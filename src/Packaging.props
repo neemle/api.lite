@@ -1,0 +1,22 @@
+<Project>
+
+  <PropertyGroup>
+    <Authors>Neemle</Authors>
+    <Copyright>Copyright (c) 2026 Neemle</Copyright>
+    <PackageProjectUrl>https://github.com/neemle/api.lite</PackageProjectUrl>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReleaseNotes>First pre-release (0.1.0-pre); the API is unstable.</PackageReleaseNotes>
+    <PackageOutputPath>$(MSBuildThisFileDirectory)../artifacts/</PackageOutputPath>
+    <IsPackable>true</IsPackable>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <!-- The README that ships inside the package is the short consumer page src/PackageReadme/README.md; the repository
+       README.md is the contributor page. -->
+  <ItemGroup>
+    <None Include="$(MSBuildThisFileDirectory)PackageReadme/README.md" Pack="true" PackagePath="/" Visible="false" />
+    <None Include="$(MSBuildThisFileDirectory)../LICENSE" Pack="true" PackagePath="/" Visible="false" />
+  </ItemGroup>
+
+</Project>

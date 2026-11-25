@@ -1,0 +1,22 @@
+namespace Alt
+{
+    public readonly struct Clearable<T> where T : struct { }
+    public readonly struct StrictNumeric<T> where T : struct { }
+    public sealed class Outcome<T> { }
+    public static class Kinds { public const string One = "one"; }
+}
+
+namespace Probe
+{
+    public sealed class R { }
+
+    public sealed class P
+    {
+        public System.Threading.Tasks.Task<Alt.Outcome<R>> Bound() => null!;
+        public System.Threading.Tasks.Task<Neemle.Api.Lite.Outcome<R>> Shipped() => null!;
+
+        public void Args(
+            Alt.Clearable<System.Guid> altClearable, Alt.StrictNumeric<int> altNumeric,
+            Neemle.Api.Lite.Clearable<System.Guid> clearable, Neemle.Api.Lite.StrictNumeric<int> numeric) { }
+    }
+}

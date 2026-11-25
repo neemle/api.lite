@@ -1,0 +1,115 @@
+# Neemle.Api.Lite
+
+Neemle.Api.Lite is a set of C# source generators for ASP.NET Core. You write a controller class once; the build turns
+it into three things:
+
+- **minimal-API endpoints**: one `MapGet`/`MapPost`/... per action, with parameter binding, declared constraints,
+  authentication and permission checks written out as plain code;
+- **an OpenAPI document**: the paths and schemas of every action, as JSON fragments the host serves;
+- **MCP tools**: the actions marked `[McpTool]` become tools of a Model Context Protocol server, with an argument schema,
+  argument validation and a typed dispatcher.
+
+Everything is decided at build time. Nothing is discovered by reflection when the application runs, so an application
+that uses the package can be published with NativeAOT.
+
+**Status:** pre-release (0.x). Names, generated shapes and build properties may change between versions. The package
+is built from source into a local NuGet feed (`artifacts/`); it is not published yet.
+
+## A first look
+
+```csharp
+[ApiController("items")]
+public class ItemsController(ItemStore store)
+{
+    [McpAccountScope(McpAccountScopeClass.AccountFree, Reason = "no accounts in this example")]
+    [McpTool("items.get", Description = "Read one item by id.", Mask = "Item not found",
+        View = typeof(ItemView), Serialized = typeof(DemoJson))]
+    [Get("{id}")]
+    public Task<Outcome<Item>> Get([ApiParam("item id")] Guid id) =>
+        Task.FromResult(store.Find(id) is { } item ? Outcome<Item>.Ok(item) : Outcome<Item>.NotFound("Item not found"));
+}
+```
+
+From this one declaration the build writes a `GET /api/v1/items/{id}` endpoint (`/api/v1` is the default global prefix), its OpenAPI path with the parameter
+description, and an MCP tool `items.get` whose `id` argument is validated before the action runs. An `Outcome<T>`
+becomes `200` with the value, or `404` with `{"error": "Item not found"}`, on HTTP and as an MCP tool error.
+
+The [demo](demo/README.md) is a complete, runnable service built this way.
+
+## What is in the repository
+
+| Path | What it is |
+| --- | --- |
+| `src/Neemle.Api.Lite.Generator` | the generators: endpoints, OpenAPI, MCP tools and the legacy request-body validation |
+| `src/Neemle.Api.Lite.Runtime` | the attributes and the small runtime the generated code calls (`Outcome<T>`, MCP wire helpers, argument binders) |
+| `src/Neemle.Api.Lite.Runner` | an optional runner that executes the generators before the compiler (pre-compile mode) |
+| `src/Neemle.Api.Lite` | the package project: it packs the three assemblies above into one `Neemle.Api.Lite` package |
+| `tests/Neemle.Api.Lite.Tests` | the library's tests; they compile small sources in memory against the generators |
+| `tests/PackConsumer` | the throwaway consumer `scripts/PackCheck.cs` builds against the packed package |
+| `demo` | an inventory service that uses only the packed package |
+| `scripts` | `PackCheck.cs` (package and consumer checks) and `NupkgTool.cs`, run with `dotnet run` |
+
+## The package
+
+One package, `Neemle.Api.Lite`:
+
+- `analyzers/dotnet/cs/Neemle.Api.Lite.Generator.dll`: the generators;
+- `lib/net10.0/Neemle.Api.Lite.Runtime.dll`: the runtime;
+- `buildTransitive/`: the build properties the generators read and the targets described below;
+- `tools/runner/`: the pre-compile runner (its own assembly and runtimeconfig, nothing else).
+
+It declares two NuGet dependencies and carries no copy of either:
+
+- `Neemle.CSharpComposer`: the generators write C# through it. A build target of the package hands the restored
+  assembly to the compiler next to the generator.
+- `Microsoft.CodeAnalysis.CSharp`, compile assets only: the pre-compile runner loads the compiler from the restored
+  package at build time. No compiler assembly is copied into an application's output.
+
+The generators run only in a project that references the package directly. A project that gets the package through
+another project receives the runtime types and no generated code; `ApiLiteRuntimeOnly=true` does the same for a direct
+reference.
+
+## Build properties
+
+The generated code calls a few types by name. Each name is a build property with a default; a host whose types live
+elsewhere sets the property in its project file.
+
+| Property | What it names |
+| --- | --- |
+| `ApiLiteApiHelpers` | the static class that turns an `Outcome<T>` into an HTTP result (`ToResult`, `Unauthorized`, `Forbidden`) |
+| `ApiLiteTenantAccess` | the tenant access contract the generated tenant and project checks call (`ITenantAccess`) |
+| `ApiLiteAccountStage` | the admission stage every generated action awaits after authentication |
+| `ApiLiteRequestFacts` | the per-request facts the generated checks write the resolved tenant and project into |
+| `ApiLiteProjectOfKinds` | the list of entity kinds an MCP tool may resolve to a project |
+| `ApiLiteOutcome`, `ApiLiteOutcomeErrorKind`, `ApiLiteClearable`, `ApiLiteStrictNumeric` | the runtime's result and argument types |
+| `ApiLiteMcpWire`, `ApiLiteMcpArgs`, `ApiLiteMcpArgumentValidation`, `ApiLiteMcpToolSpec`, `ApiLiteMcpToolArgumentSpec` | the runtime's MCP types |
+| `ApiLiteActorEnter`, `ApiLiteUniqueViolationCatch` | two data-access hooks; `none` switches either off |
+| `ApiLiteRuntimeOnly` | `true`: no generator in this project, runtime types only |
+| `ApiLitePreCompile` | `true`: run the generators with the packaged runner before the compiler instead of inside it |
+
+In this version the first three defaults name types the host supplies (the demo shows the smallest set). Defaults that
+need nothing from the host are the next step of the library.
+
+## Building and checking
+
+Everything runs with the .NET 10 SDK and `dotnet`; there are no shell scripts.
+
+```
+dotnet build Neemle.Api.Lite.slnx -c Release -warnaserror
+dotnet test tests/Neemle.Api.Lite.Tests/Neemle.Api.Lite.Tests.csproj -c Release
+dotnet pack src/Neemle.Api.Lite/Neemle.Api.Lite.csproj -c Release -o artifacts -m:1
+dotnet run scripts/PackCheck.cs -- package artifacts
+dotnet run --project demo -c Release -- --check
+```
+
+`PackCheck.cs package` checks the package entries and its declared dependencies, then builds throwaway consumers
+against the packed file: a default reference, a runtime-only reference, an analyzer-only reference (must fail), the
+pre-compile mode (its output must equal the in-compiler output), a project downstream of a consumer, and a second
+library adding the same Composer path. It also runs the packed runner's self-test against the declared compiler and
+against the SDK's own compiler, and checks that a runner with no compiler to load stops with a named error.
+
+The same steps run in `.github/workflows/ci.yml`.
+
+## License
+
+[MIT](LICENSE). Copyright (c) 2026 Neemle.

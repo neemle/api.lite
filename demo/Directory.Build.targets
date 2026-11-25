@@ -1,0 +1,23 @@
+<Project>
+
+  <!-- NuGet caches a package by id and version. The demo always builds against the 0.1.0-pre in artifacts/, so before a
+       restore the cached copy is dropped whenever the packed file changed. -->
+  <Target Name="FreshenApiLitePackage" BeforeTargets="Restore;_GenerateRestoreGraph">
+    <ItemGroup>
+      <_PackedPackage Include="$(MSBuildThisFileDirectory)../artifacts/Neemle.Api.Lite*.nupkg" />
+    </ItemGroup>
+    <GetFileHash Files="@(_PackedPackage)" Algorithm="SHA256" HashEncoding="hex" Condition="'@(_PackedPackage)' != ''">
+      <Output TaskParameter="Items" ItemName="_PackedHash" />
+    </GetFileHash>
+    <PropertyGroup>
+      <_PackedStamp>@(_PackedHash->'%(Filename)=%(FileHash)', ';')</_PackedStamp>
+      <_PackedStampFile>$(RestorePackagesPath)/.packed-stamp</_PackedStampFile>
+      <_PackedStampSeen Condition="Exists('$(_PackedStampFile)')">$([System.IO.File]::ReadAllText('$(_PackedStampFile)'))</_PackedStampSeen>
+      <_PackedIsStale Condition="'$(_PackedStamp)' != '$(_PackedStampSeen)'">true</_PackedIsStale>
+    </PropertyGroup>
+    <RemoveDir Directories="$(RestorePackagesPath)/neemle.api.lite" Condition="'$(_PackedIsStale)' == 'true'" />
+    <MakeDir Directories="$(RestorePackagesPath)" Condition="'$(_PackedIsStale)' == 'true'" />
+    <WriteLinesToFile File="$(_PackedStampFile)" Lines="$(_PackedStamp)" Overwrite="true" WriteOnlyWhenDifferent="true" Condition="'$(_PackedIsStale)' == 'true'" />
+  </Target>
+
+</Project>

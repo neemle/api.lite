@@ -1,0 +1,514 @@
+using System.Globalization;
+using System.Text.Json;
+
+namespace Neemle.Api.Lite;
+
+public readonly struct StrictNumeric<T> where T : struct
+{
+    private StrictNumeric(ClearableState state, T? value)
+    {
+        State = state;
+        Value = value;
+    }
+
+    public ClearableState State { get; }
+
+    public T? Value { get; }
+
+    public bool IsUnchanged => State == ClearableState.Unchanged;
+
+    public bool IsCleared => State == ClearableState.Cleared;
+
+    public bool IsSet => State == ClearableState.Set;
+
+    public static StrictNumeric<T> Unchanged => default;
+
+    public static StrictNumeric<T> Cleared => new(ClearableState.Cleared, null);
+
+    public static StrictNumeric<T> Of(T value) => new(ClearableState.Set, value);
+}
+
+public static class McpArgs
+{
+    public static string? Str(JsonElement a, string name) =>
+        a.ValueKind == JsonValueKind.Object && a.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+
+    public static string? StrNonBlank(JsonElement a, string name) =>
+        Str(a, name) is { } s && !string.IsNullOrWhiteSpace(s) ? s : null;
+
+    public static string Echo(string? value) =>
+        value is null ? "(null)" : value.Length <= 80 ? value : value[..80] + "…";
+
+    public static bool TryRefField(JsonElement a, string name, ref Guid? target, out string error)
+    {
+        if (!TryRefArg(a, name, out var raw, out error)) return false;
+        if (raw is null) return true;
+        target = raw.Length == 0 ? null : Guid.Parse(raw);
+        return true;
+    }
+
+    public static bool TryRefArg(JsonElement a, string name, out string? value, out string error)
+    {
+        value = null;
+        error = "";
+        if (a.ValueKind != JsonValueKind.Object || !a.TryGetProperty(name, out var v)) return true;
+        if (v.ValueKind == JsonValueKind.Null) return true;
+        if (v.ValueKind != JsonValueKind.String) { error = $"{name} must be a GUID or an empty string to clear"; return false; }
+        var s = v.GetString() ?? "";
+        if (s.Length == 0 || Guid.TryParse(s, out _)) { value = s; return true; }
+        error = $"{name} must be a GUID or an empty string to clear";
+        return false;
+    }
+
+    public static string? ClearableRef(Clearable<Guid> value) =>
+        value.IsUnchanged ? null : value.IsCleared ? "" : value.Value!.Value.ToString();
+
+    public static Guid Gid(JsonElement a, string name) => Guid.TryParse(Str(a, name), out var g) ? g : Guid.Empty;
+
+    public static Guid? GidN(JsonElement a, string name) => Guid.TryParse(Str(a, name), out var g) ? g : (Guid?)null;
+
+    public static bool TryGuid(JsonElement a, string name, out Guid? value, out string error)
+    {
+        value = null;
+        error = "";
+        if (a.ValueKind != JsonValueKind.Object || !a.TryGetProperty(name, out var v)) return true;
+        if (v.ValueKind == JsonValueKind.Null) return true;
+        if (v.ValueKind != JsonValueKind.String)
+        {
+            error = GuidRefusal(name, null);
+            return false;
+        }
+        var s = v.GetString() ?? "";
+        if (s.Length == 0) return true;
+        if (Guid.TryParse(s, out var parsed))
+        {
+            value = parsed;
+            return true;
+        }
+        error = GuidRefusal(name, s);
+        return false;
+    }
+
+    private static string GuidRefusal(string name, string? sent) =>
+        $"{name} must be a UUID"
+        + (sent is null ? "" : $"; got \"{Echo(sent)}\"")
+        + ". " + McpEmptyString.OptionalId + " A value that cannot be READ is refused rather than dropped: "
+        + "a dropped argument is indistinguishable from one that was never sent. Nothing was changed.";
+
+    public static int Int(JsonElement a, string name) => IntN(a, name) ?? 0;
+
+    public static int? IntN(JsonElement a, string name)
+    {
+        if (a.ValueKind != JsonValueKind.Object || !a.TryGetProperty(name, out var v)) return null;
+        if (v.ValueKind == JsonValueKind.Number) return v.GetInt32();
+        if (v.ValueKind == JsonValueKind.String && int.TryParse(v.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var i)) return i;
+        return null;
+    }
+
+    public static bool TryClearableInt(JsonElement a, string name, ref int? target, out string error)
+    {
+        error = "";
+        if (a.ValueKind != JsonValueKind.Object || !a.TryGetProperty(name, out var v)) return true;
+        if (v.ValueKind == JsonValueKind.Null) return true;
+        if (v.ValueKind == JsonValueKind.String && v.GetString()?.Length == 0) { target = null; return true; }
+        target = IntN(a, name) ?? target;
+        return true;
+    }
+
+    public static bool TryClearableGuid(JsonElement a, string name, out Clearable<Guid> value, out string error)
+    {
+        value = Clearable<Guid>.Unchanged;
+        error = "";
+        if (a.ValueKind != JsonValueKind.Object || !a.TryGetProperty(name, out var v)) return true;
+        if (v.ValueKind == JsonValueKind.Null) return true;
+        if (v.ValueKind != JsonValueKind.String)
+        {
+            error = ClearableRefusal(name, "a UUID", null);
+            return false;
+        }
+        var s = v.GetString() ?? "";
+        if (s.Length == 0)
+        {
+            value = Clearable<Guid>.Cleared;
+            return true;
+        }
+        if (Guid.TryParse(s, out var parsed))
+        {
+            value = Clearable<Guid>.Of(parsed);
+            return true;
+        }
+        error = ClearableRefusal(name, "a UUID", s);
+        return false;
+    }
+
+    public static bool TryClearableInteger(JsonElement a, string name, out Clearable<int> value, out string error)
+    {
+        value = Clearable<int>.Unchanged;
+        error = "";
+        if (a.ValueKind != JsonValueKind.Object || !a.TryGetProperty(name, out var v)) return true;
+        if (v.ValueKind == JsonValueKind.Null) return true;
+        if (v.ValueKind == JsonValueKind.Number)
+        {
+            if (v.TryGetInt32(out var number))
+            {
+                value = Clearable<int>.Of(number);
+                return true;
+            }
+            error = ClearableRefusal(name, "a whole number", v.GetRawText());
+            return false;
+        }
+        if (v.ValueKind != JsonValueKind.String)
+        {
+            error = ClearableRefusal(name, "a whole number", null);
+            return false;
+        }
+        var s = v.GetString() ?? "";
+        if (s.Length == 0)
+        {
+            value = Clearable<int>.Cleared;
+            return true;
+        }
+        if (int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed))
+        {
+            value = Clearable<int>.Of(parsed);
+            return true;
+        }
+        error = ClearableRefusal(name, "a whole number", s);
+        return false;
+    }
+
+    public static bool TryStrictNumericInteger(
+        JsonElement a, string name, out StrictNumeric<int> value, out string error)
+    {
+        value = StrictNumeric<int>.Unchanged;
+        error = "";
+        if (a.ValueKind != JsonValueKind.Object || !a.TryGetProperty(name, out var v)) return true;
+        if (v.ValueKind == JsonValueKind.Null) return true;
+        if (v.ValueKind == JsonValueKind.String && v.GetString()?.Length == 0)
+        {
+            value = StrictNumeric<int>.Cleared;
+            return true;
+        }
+        if (v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var number))
+        {
+            value = StrictNumeric<int>.Of(number);
+            return true;
+        }
+        error = ClearableRefusal(
+            name, "a whole-number JSON value", v.ValueKind is JsonValueKind.String or JsonValueKind.Number
+                ? v.ValueKind == JsonValueKind.String ? v.GetString() : v.GetRawText()
+                : null);
+        return false;
+    }
+
+    public static bool TryStrictNumericDouble(
+        JsonElement a, string name, out StrictNumeric<double> value, out string error)
+    {
+        value = StrictNumeric<double>.Unchanged;
+        error = "";
+        if (a.ValueKind != JsonValueKind.Object || !a.TryGetProperty(name, out var v)) return true;
+        if (v.ValueKind == JsonValueKind.Null) return true;
+        if (v.ValueKind == JsonValueKind.String && v.GetString()?.Length == 0)
+        {
+            value = StrictNumeric<double>.Cleared;
+            return true;
+        }
+        if (v.ValueKind == JsonValueKind.Number && v.TryGetDouble(out var number) && double.IsFinite(number))
+        {
+            value = StrictNumeric<double>.Of(number);
+            return true;
+        }
+        error = ClearableRefusal(
+            name, "a finite JSON number", v.ValueKind is JsonValueKind.String or JsonValueKind.Number
+                ? v.ValueKind == JsonValueKind.String ? v.GetString() : v.GetRawText()
+                : null);
+        return false;
+    }
+
+    private static string ClearableRefusal(string name, string form, string? sent) =>
+        $"{name} must be {form}, or an empty string to CLEAR it"
+        + (sent is null ? "" : $"; got \"{Echo(sent)}\"")
+        + ". " + McpEmptyString.Clear + " A value that is neither is refused rather than guessed. Nothing was changed.";
+
+    public static bool TryStrSet(JsonElement a, string name, out List<string>? value, out string error)
+    {
+        value = null;
+        error = "";
+        if (a.ValueKind != JsonValueKind.Object || !a.TryGetProperty(name, out var el)) return true;
+        switch (el.ValueKind)
+        {
+            case JsonValueKind.Undefined:
+            case JsonValueKind.Null:
+                return true;
+            case JsonValueKind.String:
+            {
+                var one = el.GetString();
+                if (string.IsNullOrWhiteSpace(one))
+                {
+                    error = $"{name} must not be blank; " + McpEmptyString.SetBlankTail;
+                    return false;
+                }
+                value = [one.Trim()];
+                return true;
+            }
+            case JsonValueKind.Array:
+            {
+                var list = new List<string>();
+                foreach (var item in el.EnumerateArray())
+                {
+                    if (item.ValueKind != JsonValueKind.String)
+                    {
+                        error = $"{name} must be an array of strings (or a single string); got a {WireKind(item.ValueKind)} element.";
+                        return false;
+                    }
+                    var v = item.GetString();
+                    if (string.IsNullOrWhiteSpace(v))
+                    {
+                        error = $"{name} must not contain blank values.";
+                        return false;
+                    }
+                    list.Add(v.Trim());
+                }
+                if (list.Count == 0)
+                {
+                    error = EmptySetArgumentMessage(name);
+                    return false;
+                }
+                value = list;
+                return true;
+            }
+            default:
+                error = $"{name} must be an array of strings (or a single string); got a {WireKind(el.ValueKind)}.";
+                return false;
+        }
+    }
+
+    public static bool TryScalarMap(
+        JsonElement a, string name, out IReadOnlyDictionary<string, object?>? value, out string error) =>
+        TryConfiguredMap(a, name, allowsStringArrayValues: false, out value, out error);
+
+    public static bool TryConfiguredMap(
+        JsonElement a,
+        string name,
+        bool allowsStringArrayValues,
+        bool allowsObjectValues,
+        out IReadOnlyDictionary<string, object?>? value,
+        out string error)
+    {
+        value = null;
+        error = "";
+        if (a.ValueKind != JsonValueKind.Object || !a.TryGetProperty(name, out var el)) return true;
+        if (el.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null) return true;
+        if (el.ValueKind != JsonValueKind.Object)
+        {
+            var got = WireKind(el.ValueKind);
+            var admitted = (allowsStringArrayValues, allowsObjectValues) switch
+            {
+                (false, false) => "an object whose values are scalars",
+                (true, false) => "an object whose values are scalars or flat arrays of strings",
+                (false, true) => "an object whose values are scalars or objects of scalars",
+                (true, true) => "an object whose values are scalars, flat arrays of strings or objects of scalars",
+            };
+            error = $"{name} must be {admitted}; got "
+                  + $"{McpArgumentValidation.Article(got)} {got}. "
+                  + "The whole call was refused and nothing was written.";
+            return false;
+        }
+
+        var map = new Dictionary<string, object?>(StringComparer.Ordinal);
+        List<string>? duplicated = null;
+        List<string>? offending = null;
+        List<string>? badElements = null;
+        List<string>? unrepresentable = null;
+        List<string>? badObjects = null;
+        Dictionary<string, NumericFieldLexeme>? numbers = null;
+        foreach (var entry in el.EnumerateObject())
+        {
+            if (map.ContainsKey(entry.Name))
+            {
+                duplicated ??= [];
+                var spelt = $"'{name}.{entry.Name}'";
+                if (!duplicated.Contains(spelt, StringComparer.Ordinal)) duplicated.Add(spelt);
+                continue;
+            }
+
+            var admission = McpArgumentValidation.AdmitMapValue(
+                name, entry.Name, entry.Value, allowsStringArrayValues, allowsObjectValues, out var bound,
+                out var token, out var refused);
+            switch (admission)
+            {
+                case McpArgumentValidation.MapValueAdmission.Admitted:
+                    map[entry.Name] = bound;
+                    if (token is { } lexeme)
+                    {
+                        numbers ??= new Dictionary<string, NumericFieldLexeme>(StringComparer.Ordinal);
+                        numbers[entry.Name] = lexeme;
+                    }
+                    break;
+                case McpArgumentValidation.MapValueAdmission.NotScalar: (offending ??= []).Add(refused!); break;
+                case McpArgumentValidation.MapValueAdmission.ArrayElementNotString:
+                    (badElements ??= []).Add(refused!);
+                    break;
+                case McpArgumentValidation.MapValueAdmission.ObjectMemberNotScalar:
+                    (badObjects ??= []).Add(refused!);
+                    break;
+                default: (unrepresentable ??= []).Add(refused!); break;
+            }
+        }
+
+        if (McpArgumentValidation.MapRefusal(
+                null, duplicated, offending, badElements, unrepresentable, badObjects) is { } refusal)
+        {
+            error = refusal;
+            return false;
+        }
+
+        value = new ConfiguredFieldMap(map, numbers);
+        return true;
+    }
+
+    public static bool TryConfiguredMap(
+        JsonElement a,
+        string name,
+        bool allowsStringArrayValues,
+        out IReadOnlyDictionary<string, object?>? value,
+        out string error) =>
+        TryConfiguredMap(a, name, allowsStringArrayValues, false, out value, out error);
+
+    public static bool TryGuidSetIgnoringUnreadable(JsonElement a, string name, out List<Guid>? value, out string error)
+    {
+        value = null;
+        error = "";
+        if (a.ValueKind != JsonValueKind.Object || !a.TryGetProperty(name, out var el)) return true;
+        if (el.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null) return true;
+        if (el.ValueKind != JsonValueKind.Array)
+        {
+            error = $"{name} must be an array of UUIDs; got a {WireKind(el.ValueKind)}. "
+                  + "A single value is not accepted in its place: the argument names a SET, and a bare value "
+                  + "would have to be guessed into one. Nothing was written.";
+            return false;
+        }
+        var list = new List<Guid>();
+        foreach (var item in el.EnumerateArray())
+            if (item.ValueKind == JsonValueKind.String && Guid.TryParse(item.GetString(), out var parsed))
+                list.Add(parsed);
+        value = list;
+        return true;
+    }
+
+    public delegate bool McpShapeReader<T>(JsonElement element, string path, out T? value, out string error);
+
+    public static bool TryShapeSet<T>(
+        JsonElement a, string name, McpShapeReader<T> element, out List<T>? value, out string error) =>
+        TryShapeSetAt(a, name, name, element, out value, out error);
+
+    public static bool TryShapeSetAt<T>(
+        JsonElement a, string name, string path, McpShapeReader<T> element, out List<T>? value, out string error)
+    {
+        value = null;
+        error = "";
+        if (a.ValueKind != JsonValueKind.Object || !a.TryGetProperty(name, out var el)) return true;
+        if (el.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null) return true;
+        if (el.ValueKind != JsonValueKind.Array)
+        {
+            error = $"{path} must be an array of objects; got a {WireKind(el.ValueKind)}. "
+                  + "A single value is not accepted in its place: the argument names a LIST of records, and a bare "
+                  + "value would have to be guessed into one. Nothing was written.";
+            return false;
+        }
+        var list = new List<T>();
+        var index = 0;
+        foreach (var item in el.EnumerateArray())
+        {
+            var at = $"{path}[{index}]";
+            if (item.ValueKind != JsonValueKind.Object)
+            {
+                error = $"{at} is a {WireKind(item.ValueKind)}, and every element of {path} must be an object. "
+                      + "The whole call was refused and nothing was written: an element this server cannot read is "
+                      + "rejected rather than skipped, because a skipped element is indistinguishable from one that "
+                      + "was never sent, and the caller would be told a list was imported that is shorter than the "
+                      + "one they gave.";
+                return false;
+            }
+            if (!element(item, at, out var bound, out error)) return false;
+            list.Add(bound!);
+            index++;
+        }
+        value = list;
+        return true;
+    }
+
+    public static string ShapeMemberUnreadable(string path, string member, string expected) =>
+        $"{path} has no readable '{member}': it must be present and {expected}. "
+        + "The whole call was refused and nothing was written — a member the element's own shape declares as "
+        + "required is refused rather than defaulted, because a value this server invented is indistinguishable "
+        + "from one the caller sent.";
+
+    public static string EmptySetArgumentMessage(string name) =>
+        $"{name} must not be an empty array — supply at least one value, or omit the argument entirely.";
+
+    public static bool TryDate(JsonElement a, string name, out DateTime? value, out string error)
+    {
+        value = null;
+        error = "";
+        if (a.ValueKind != JsonValueKind.Object || !a.TryGetProperty(name, out var v)) return true;
+        if (v.ValueKind == JsonValueKind.Null) return true;
+        if (v.ValueKind != JsonValueKind.String)
+        {
+            error = $"{name} must be a date string like 2026-08-01 (omit it to leave the date unset)";
+            return false;
+        }
+        var s = (v.GetString() ?? "").Trim();
+        if (s.Length == 0) return true;
+        if (DateTime.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed))
+        {
+            value = parsed;
+            return true;
+        }
+        error = $"{name} is not a date: \"{Echo(s)}\". Use yyyy-MM-dd (e.g. 2026-08-01), or omit it to leave the date unset. "
+              + "It was NOT ignored — nothing was created.";
+        return false;
+    }
+
+    public static double? DblN(JsonElement a, string name)
+    {
+        if (a.ValueKind != JsonValueKind.Object || !a.TryGetProperty(name, out var v)) return null;
+        if (v.ValueKind == JsonValueKind.Number) return v.GetDouble();
+        if (v.ValueKind == JsonValueKind.String && double.TryParse(v.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var d)) return d;
+        return null;
+    }
+
+    public static bool? BoolN(JsonElement a, string name)
+    {
+        if (a.ValueKind != JsonValueKind.Object || !a.TryGetProperty(name, out var v)) return null;
+        return v.ValueKind switch
+        {
+            JsonValueKind.True => true,
+            JsonValueKind.False => false,
+            _ => null,
+        };
+    }
+
+    public static IEnumerable<string> ArgumentNames(JsonElement a)
+    {
+        if (a.ValueKind != JsonValueKind.Object) yield break;
+        foreach (var prop in a.EnumerateObject()) yield return prop.Name;
+    }
+
+    public static IEnumerable<KeyValuePair<string, string>> ArgumentKinds(JsonElement a)
+    {
+        if (a.ValueKind != JsonValueKind.Object) yield break;
+        foreach (var prop in a.EnumerateObject())
+            yield return new KeyValuePair<string, string>(prop.Name, WireKind(prop.Value.ValueKind));
+    }
+
+    public static string WireKind(JsonValueKind kind) => kind switch
+    {
+        JsonValueKind.String => McpArgumentValidation.KindString,
+        JsonValueKind.Number => McpArgumentValidation.KindNumber,
+        JsonValueKind.True or JsonValueKind.False => McpArgumentValidation.KindBoolean,
+        JsonValueKind.Object => McpArgumentValidation.KindObject,
+        JsonValueKind.Array => McpArgumentValidation.KindArray,
+        _ => McpArgumentValidation.KindNull,
+    };
+}

@@ -1,0 +1,230 @@
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+namespace Neemle.Api.Lite.Generator;
+
+[Generator]
+public sealed class OpenApiGenerator : IIncrementalGenerator
+{
+    public void Initialize(IncrementalGeneratorInitializationContext context)
+    {
+        var controllers = context.SyntaxProvider
+            .ForAttributeWithMetadataName("Neemle.Api.Lite.ApiControllerAttribute",
+                static (n, _) => n is ClassDeclarationSyntax,
+                static (ctx, _) => Read((INamedTypeSymbol)ctx.TargetSymbol))
+            .Collect();
+
+        var asmToken = context.CompilationProvider.Select(static (c, _) => ApiGenerator.AsmToken(c));
+        context.RegisterSourceOutput(controllers.Combine(asmToken), static (spc, pair) => Emit(spc, pair.Left, pair.Right));
+    }
+
+    private static ControllerDoc Read(INamedTypeSymbol s)
+    {
+        var classAuth = HasAttr(s, "Neemle.Api.Lite.AuthorizeAttribute");
+        var (optIn, globalPrefix, ctrlPrefix) = ApiGenerator.ReadRoutePrefix(s);
+        var ops = new List<Op>();
+        var schemas = new List<Schema>();
+
+        foreach (var m in s.GetMembers().OfType<IMethodSymbol>())
+        foreach (var a in m.GetAttributes())
+        {
+            var verb = a.AttributeClass?.ToDisplayString() switch
+            {
+                "Neemle.Api.Lite.GetAttribute" => "get",
+                "Neemle.Api.Lite.PostAttribute" => "post",
+                "Neemle.Api.Lite.PutAttribute" => "put",
+                "Neemle.Api.Lite.DeleteAttribute" => "delete",
+                _ => null,
+            };
+            if (verb is null || a.ConstructorArguments.Length == 0) continue;
+            var rawRoute = a.ConstructorArguments[0].Value as string ?? "/";
+            var route = optIn ? ApiGenerator.CombineRoute(globalPrefix, ctrlPrefix, rawRoute) : rawRoute;
+            var tokens = Regex.Matches(route, "{(\\w+)}").Cast<Match>().Select(x => x.Groups[1].Value).ToImmutableArray();
+            var auth = classAuth || HasAttr(m, "Neemle.Api.Lite.AuthorizeAttribute")
+                || HasAttr(m, "Neemle.Api.Lite.RequirePermissionAttribute")
+                || m.Parameters.Any(p => HasAttr(p, "Neemle.Api.Lite.CurrentUserAttribute"));
+
+            string? bodySchema = null;
+            var queryParams = new List<QueryParam>();
+            var routeDocs = new Dictionary<string, ApiParamDoc>();
+            foreach (var p in m.Parameters)
+            {
+                var t = p.Type.ToDisplayString();
+                if (HasAttr(p, "Neemle.Api.Lite.CurrentUserAttribute") || HasAttr(p, "Neemle.Api.Lite.CurrentPatAttribute")
+                    || t == "Microsoft.AspNetCore.Http.HttpContext")
+                    continue;
+                if (tokens.Contains(p.Name))
+                {
+                    if (ApiParams.Read(p) is { } routeDoc) routeDocs[p.Name] = routeDoc;
+                    continue;
+                }
+                if (ApiGenerator.QueryTypeOf(p.Type) is { } queryType)
+                {
+                    var doc = ApiParams.Read(p);
+                    queryParams.Add(new QueryParam(
+                        p.Name,
+                        queryType == "multi" ? "string" : OapiType(p.Type),
+                        queryType == "multi" && doc?.Single != true,
+                        queryType != "multi" && !ApiGenerator.IsOptionalQuery(p.Type),
+                        doc));
+                    continue;
+                }
+                if (bodySchema is null && p.Type is INamedTypeSymbol bt)
+                {
+                    bodySchema = bt.Name;
+                    if (!schemas.Any(x => x.Name == bt.Name)) schemas.Add(ReadSchema(bt));
+                }
+            }
+            var routeParams = tokens
+                .Select(t => new RouteParam(t, routeDocs.TryGetValue(t, out var d) ? d : null))
+                .ToImmutableArray();
+            ops.Add(new Op(verb, route, $"{s.Name}_{m.Name}", s.Name, auth, routeParams, bodySchema, queryParams.ToImmutableArray()));
+        }
+        return new ControllerDoc(ops.ToImmutableArray(), schemas.ToImmutableArray());
+    }
+
+    private static Schema ReadSchema(INamedTypeSymbol t)
+    {
+        var props = new List<SchemaProp>();
+        var containers = new List<string>();
+        var refusals = new List<string>();
+        if (!ProjectShapedContainer.Reachable(t, out var buried)) refusals.Add(buried);
+        foreach (var p in t.GetMembers().OfType<IPropertySymbol>())
+        {
+            if (p.IsStatic || p.GetMethod is null || p.DeclaredAccessibility != Accessibility.Public) continue;
+            var name = Camel(p.Name);
+            var required = HasAttr(p, "Neemle.Api.Lite.Validation.RequiredAttribute");
+            if (ProjectShapedContainer.Marks(p) is not { } shaped)
+            {
+                props.Add(new SchemaProp(name, OapiType(p.Type), required));
+                continue;
+            }
+            var where = $"{t.Name}.{name}";
+            if (!ProjectShapedContainer.Alone(shaped, where, out var collision))
+            {
+                refusals.Add(collision);
+                continue;
+            }
+            if (!ProjectShapedContainer.Declarable(shaped, where, out var refusal))
+            {
+                refusals.Add(refusal);
+                continue;
+            }
+            containers.Add(name);
+            props.Add(new SchemaProp(
+                name, OapiType(p.Type), required,
+                ProjectShapedContainer.Node(shaped, false, ProjectShapedContainer.OpenApiProse)));
+        }
+        return new Schema(t.Name, props.ToImmutableArray(), containers.ToImmutableArray(), refusals.ToImmutableArray());
+    }
+
+    private static void Emit(SourceProductionContext spc, ImmutableArray<ControllerDoc> controllers, string asmToken)
+    {
+        var ops = controllers.SelectMany(c => c.Ops).ToArray();
+        var schemas = controllers.SelectMany(c => c.Schemas).GroupBy(s => s.Name).Select(g => g.First()).ToArray();
+
+        var pathParts = new List<string>();
+        foreach (var byRoute in ops.GroupBy(o => o.Route))
+        {
+            var verbParts = new List<string>();
+            foreach (var o in byRoute)
+            {
+                var fields = new List<string>
+                {
+                    "\"operationId\":" + Q(o.OperationId),
+                    "\"tags\":[" + Q(o.Tag) + "]",
+                };
+                var ps = new List<string>();
+                foreach (var rp in o.RouteParams)
+                    ps.Add("{\"name\":" + Q(rp.Name) + ",\"in\":\"path\""
+                        + ApiParams.DescriptionJson(rp.Doc)
+                        + ",\"required\":true,\"schema\":{\"type\":\"string\""
+                        + ApiParams.SchemaKeywordsJson(rp.Doc) + "}}");
+                foreach (var qp in o.QueryParams)
+                {
+                    var keywords = ApiParams.SchemaKeywordsJson(qp.Doc);
+                    var schema = qp.IsArray
+                        ? "{\"type\":\"array\",\"items\":{\"type\":" + Q(qp.Type) + keywords + "}}"
+                        : "{\"type\":" + Q(qp.Type) + keywords + "}";
+                    ps.Add("{\"name\":" + Q(qp.Name) + ",\"in\":\"query\""
+                        + ApiParams.DescriptionJson(qp.Doc)
+                        + ",\"required\":" + (qp.Required ? "true" : "false") + ",\"schema\":" + schema + "}");
+                }
+                if (ps.Count > 0) fields.Add("\"parameters\":[" + string.Join(",", ps) + "]");
+                if (o.Auth) fields.Add("\"security\":[{\"bearer\":[]}]");
+                if (o.BodySchema is not null)
+                    fields.Add("\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/" + o.BodySchema + "\"}}}}");
+                fields.Add("\"responses\":{\"200\":{\"description\":\"OK\"}}");
+                verbParts.Add(Q(o.Verb) + ":{" + string.Join(",", fields) + "}");
+            }
+            pathParts.Add(Q(byRoute.Key) + ":{" + string.Join(",", verbParts) + "}");
+        }
+
+        foreach (var refusal in schemas.SelectMany(s => s.Refusals))
+            spc.ReportDiagnostic(Diagnostic.Create(ProjectShapedContainerNotDeclarable, null, refusal));
+
+        var schemaParts = new List<string>();
+        var injectionParts = new List<string>();
+        foreach (var s in schemas)
+        {
+            var props = s.Props.Select(p => Q(p.Name) + ":{" + (p.Node ?? "\"type\":" + Q(p.Type)) + "}");
+            var obj = "\"type\":\"object\",\"properties\":{" + string.Join(",", props) + "}";
+            var req = s.Props.Where(p => p.Required).Select(p => Q(p.Name)).ToArray();
+            if (req.Length > 0) obj += ",\"required\":[" + string.Join(",", req) + "]";
+            schemaParts.Add(Q(s.Name) + ":{" + obj + "}");
+            foreach (var container in s.Containers)
+                injectionParts.Add(ProjectShapedContainer.InjectionPoint(s.Name, container));
+        }
+
+        var code = global::Neemle.Api.Lite.Generator.Templating.Template.RenderResource(
+            typeof(OpenApiGenerator).Assembly, "OpenApi.cs-template",
+            new
+            {
+                AsmToken = asmToken,
+                Paths = CsLiteral(string.Join(",", pathParts)),
+                Schemas = CsLiteral(string.Join(",", schemaParts)),
+                Injection = CsLiteral(string.Join(",", injectionParts)),
+            });
+        spc.AddSource("ApiLite.OpenApi.g.cs", code);
+    }
+
+    private static string OapiType(ITypeSymbol t)
+    {
+        var u = t;
+        if (t is INamedTypeSymbol nt && nt.ConstructedFrom.SpecialType == SpecialType.System_Nullable_T)
+            u = nt.TypeArguments[0];
+        return u.SpecialType switch
+        {
+            SpecialType.System_Int32 or SpecialType.System_Int64 => "integer",
+            SpecialType.System_Boolean => "boolean",
+            SpecialType.System_Double or SpecialType.System_Single or SpecialType.System_Decimal => "number",
+            _ => "string",
+        };
+    }
+
+    private static bool HasAttr(ISymbol s, string name) =>
+        s.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == name);
+
+    private static string Camel(string s) => s.Length == 0 ? s : char.ToLowerInvariant(s[0]) + s.Substring(1);
+
+    private static string Q(string s) => "\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+
+    private static string CsLiteral(string s) => "\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+
+    private static readonly DiagnosticDescriptor ProjectShapedContainerNotDeclarable = new(
+        "APILITE017", "A property carries [McpProjectShaped] where no per-project container can be declared",
+        "{0}",
+        "ApiLite", DiagnosticSeverity.Error, true);
+
+    private sealed record ControllerDoc(ImmutableArray<Op> Ops, ImmutableArray<Schema> Schemas);
+    private sealed record Op(string Verb, string Route, string OperationId, string Tag, bool Auth, ImmutableArray<RouteParam> RouteParams, string? BodySchema, ImmutableArray<QueryParam> QueryParams);
+    private sealed record RouteParam(string Name, ApiParamDoc? Doc);
+    private sealed record QueryParam(string Name, string Type, bool IsArray, bool Required, ApiParamDoc? Doc);
+    private sealed record Schema(string Name, ImmutableArray<SchemaProp> Props, ImmutableArray<string> Containers, ImmutableArray<string> Refusals);
+    private sealed record SchemaProp(string Name, string Type, bool Required, string? Node = null);
+}

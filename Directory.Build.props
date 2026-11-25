@@ -1,0 +1,31 @@
+<Project>
+
+  <!-- Settings shared by every project of the repository. The runtime assembly is compiled into a consumer's NativeAOT
+       binary, so its AOT analyzers must be on in this build: IsAotCompatible is set here unconditionally (a
+       TargetFramework condition would never match, because this file is read before a project sets its framework). -->
+  <PropertyGroup>
+    <!-- The one version of the package. The pack command of a consumer feed may override it with -p:ApiLiteVersion=. -->
+    <ApiLiteVersion>0.1.0-pre</ApiLiteVersion>
+    <Version>$(ApiLiteVersion)</Version>
+    <!-- The two packages the generators and the pre-compile runner use. Both are declared dependencies of the
+         Neemle.Api.Lite package and are never copied into it; scripts/PackCheck.cs compares the packed nuspec with
+         these two values. -->
+    <ApiLiteComposerVersion>0.5.0</ApiLiteComposerVersion>
+    <ApiLiteRoslynVersion>4.8.0</ApiLiteRoslynVersion>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <IsAotCompatible>true</IsAotCompatible>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);NU1901;NU1902;NU1903;NU1904</WarningsNotAsErrors>
+    <WarningsAsErrors>$(WarningsAsErrors);CS8785;IL2026;IL3050</WarningsAsErrors>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <Deterministic>true</Deterministic>
+    <!-- A Release build (the one that is packed) records source paths relative to the repository as /_/..., so no path
+         of the machine that built the package ends up inside its assemblies. A Debug build keeps the real paths. -->
+    <PathMap Condition="'$(Configuration)' == 'Release'">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)'))=/_/</PathMap>
+    <ApiLiteOnCi Condition="'$(GITHUB_ACTIONS)' == 'true' Or '$(CI)' == 'true'">true</ApiLiteOnCi>
+    <ContinuousIntegrationBuild Condition="'$(ApiLiteOnCi)' == 'true'">true</ContinuousIntegrationBuild>
+    <RepositoryUrl>https://github.com/neemle/api.lite</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+  </PropertyGroup>
+
+</Project>

@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <Import Project="../Packaging.props" />
+
+  <!-- The one package: the generator under analyzers/dotnet/cs, the runtime under lib/net10.0, the build files under
+       buildTransitive and the optional pre-compile runner under tools/runner (its own assembly and runtimeconfig only).
+       Neemle.CSharpComposer and Microsoft.CodeAnalysis.CSharp are declared as dependencies and never copied in. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <PackageId>Neemle.Api.Lite</PackageId>
+    <Description>Source generators that turn one controller declaration into minimal-API endpoints, an OpenAPI document and MCP tools, with the small runtime the generated code calls. NativeAOT-friendly: no reflection at run time.</Description>
+    <PackageTags>aspnetcore;minimal-api;openapi;mcp;source-generator;aot</PackageTags>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <IsAotCompatible>false</IsAotCompatible>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <!-- The generator emits code through Neemle.CSharpComposer; buildTransitive/Neemle.Api.Lite.targets hands the
+         restored Composer assembly to the compiler next to the generator. -->
+    <PackageReference Include="Neemle.CSharpComposer" Version="$(ApiLiteComposerVersion)" />
+    <!-- The pre-compile runner loads the C# compiler from this restored package. IncludeAssets="compile" restores it
+         and exposes its path without copying a compiler assembly into a consumer's output. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="$(ApiLiteRoslynVersion)" IncludeAssets="compile" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Neemle.Api.Lite.Generator/Neemle.Api.Lite.Generator.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" OutputItemType="ApiLiteAnalyzerAssembly" />
+    <ProjectReference Include="../Neemle.Api.Lite.Runtime/Neemle.Api.Lite.Runtime.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" OutputItemType="ApiLiteRuntimeAssembly" />
+    <ProjectReference Include="../Neemle.Api.Lite.Runner/Neemle.Api.Lite.Runner.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" OutputItemType="ApiLiteRunnerAssembly" />
+  </ItemGroup>
+
+  <Target Name="ApiLitePackContent" BeforeTargets="_GetPackageFiles" DependsOnTargets="ResolveProjectReferences">
+    <ItemGroup>
+      <None Include="@(ApiLiteAnalyzerAssembly)" Pack="true" PackagePath="analyzers/dotnet/cs/" />
+      <None Include="@(ApiLiteRuntimeAssembly)" Pack="true" PackagePath="lib/net10.0/" />
+      <None Include="@(ApiLiteRunnerAssembly)" Pack="true" PackagePath="tools/runner/" />
+      <None Include="@(ApiLiteRunnerAssembly->'%(RootDir)%(Directory)%(Filename).runtimeconfig.json')" Pack="true" PackagePath="tools/runner/" />
+      <None Include="assets/Neemle.Api.Lite.props" Pack="true" PackagePath="buildTransitive/" />
+      <None Include="assets/Neemle.Api.Lite.targets" Pack="true" PackagePath="buildTransitive/" />
+    </ItemGroup>
+  </Target>
+
+</Project>

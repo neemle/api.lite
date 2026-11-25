@@ -1,0 +1,2561 @@
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Linq;
+using System.Text;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+namespace Neemle.Api.Lite.Generator;
+
+[Generator]
+public sealed class McpToolGenerator : IIncrementalGenerator
+{
+    internal const string ToolAttribute = "Neemle.Api.Lite.McpToolAttribute";
+    internal const string ScopeAttribute = "Neemle.Api.Lite.McpAccountScopeAttribute";
+    internal const string BoundClass = "Bound";
+    internal const string ResolvedClass = "Resolved";
+    internal const string AccountFreeClass = "AccountFree";
+    internal const string HostAttribute = "Neemle.Api.Lite.McpToolHostAttribute";
+    internal const string CatalogueField = "Tools";
+
+    internal const string CurrentUserAttribute = "Neemle.Api.Lite.CurrentUserAttribute";
+    internal const string CurrentPatAttribute = "Neemle.Api.Lite.CurrentPatAttribute";
+
+    internal const string DenialRowsAttribute = "McpDenialRows";
+
+    private readonly ApiLiteBindings B;
+
+    public McpToolGenerator() : this(ApiLiteBindings.Default)
+    {
+    }
+
+    internal McpToolGenerator(ApiLiteBindings bindings) => B = bindings;
+
+    private string ValidationType => B.McpArgumentValidation;
+    private string WireType => B.McpWire;
+    private string ArgsType => B.McpArgs;
+    private string ClearableType => B.Clearable;
+    private string StrictNumericType => B.StrictNumeric;
+    private string OutcomeType => B.Outcome;
+    private string Wire => B.WireRef;
+    private string Args => B.ArgsRef;
+
+    private const string Scope = "__sp";
+
+    private const string Resolve =
+        "global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService";
+
+    private static readonly string[] AlwaysRequired = ["Audit", "AdmitAccount"];
+
+    private static readonly string[] WireRequired = ["ToolError", "ToolText", "BuildToolErrorEnvelope"];
+
+    internal readonly record struct Declared(string Type, bool Required);
+
+    internal readonly record struct AccountScope(
+        string Class, string Kind, string IdArg, string Reason, string TenantArg, string ProjectArg,
+        string AbsentReason);
+
+    private readonly record struct Binder(
+        string Helper, string Catalogue, bool Guard, bool Optional, bool BareString = false,
+        string TypeArgs = "", string Extra = "", string? Schema = null, bool ArrayValues = false,
+        bool ObjectValues = false);
+
+    private readonly record struct Bound(
+        string Slot, string Argument, string Catalogue, bool Required, bool BareString, string? Hint, bool Guard,
+        string? Schema = null, bool ArrayValues = false, bool ObjectValues = false);
+
+    public void Initialize(IncrementalGeneratorInitializationContext context)
+    {
+        var hosts = context.SyntaxProvider
+            .ForAttributeWithMetadataName(HostAttribute,
+                static (n, _) => n is ClassDeclarationSyntax,
+                static (ctx, _) => ctx.TargetSymbol.ToDisplayString())
+            .Collect();
+
+        var bindings = context.AnalyzerConfigOptionsProvider.Select(static (o, _) => ApiLiteBindings.From(o.GlobalOptions));
+
+        context.RegisterSourceOutput(hosts.Combine(context.CompilationProvider).Combine(bindings),
+            static (spc, pair) => new McpToolGenerator(pair.Right).Emit(spc, pair.Left.Left, pair.Left.Right));
+
+        var constants = context.SyntaxProvider
+            .ForAttributeWithMetadataName(McpEnvelopeSchema.ConstAttribute,
+                static (n, _) => n is PropertyDeclarationSyntax,
+                static (ctx, _) => McpEnvelopeSchema.Disagreement(
+                    ctx.SemanticModel, ctx.TargetSymbol, ctx.Attributes, ctx.TargetNode))
+            .Where(static x => x is not null);
+
+        context.RegisterSourceOutput(constants,
+            static (spc, reason) =>
+                spc.ReportDiagnostic(Diagnostic.Create(ConstantStatedTwice, null, reason)));
+    }
+
+    private void Emit(SourceProductionContext spc, ImmutableArray<string> hostNames, Compilation c)
+    {
+        if (hostNames.IsDefaultOrEmpty) return;
+        if (hostNames.Length > 1)
+        {
+            Refuse(spc, string.Join(", ", hostNames.OrderBy(x => x)),
+                "more than one type carries [McpToolHost]; the generated wrappers reach private helpers on exactly " +
+                "one host and cannot be split across two");
+            return;
+        }
+        if (c.GetTypeByMetadataName(hostNames[0]) is not { } host) return;
+
+        foreach (var required in AlwaysRequired)
+            if (host.GetMembers(required).Length == 0)
+            {
+                Refuse(spc, host.ToDisplayString(),
+                    $"the host declares no member named '{required}'; a generated wrapper is a partial part of the " +
+                    "host and calls that helper directly");
+                return;
+            }
+
+        if (c.GetTypeByMetadataName(WireType) is not { } wire)
+        {
+            Refuse(spc, host.ToDisplayString(),
+                $"the compilation does not reference {WireType}. Every wrapper writes its answer through that " +
+                "runtime type by its fully-qualified name, so the JSON-RPC envelope has ONE implementation no host " +
+                "member can shadow");
+            return;
+        }
+        foreach (var required in WireRequired)
+            if (wire.GetMembers(required).Length == 0)
+            {
+                Refuse(spc, host.ToDisplayString(),
+                    $"{WireType} declares no member named '{required}', which every generated wrapper calls to write " +
+                    "its answer");
+                return;
+            }
+
+        if (c.GetTypeByMetadataName(ArgsType) is not { } args)
+        {
+            Refuse(spc, host.ToDisplayString(),
+                $"the compilation does not reference {ArgsType}. Every wrapper reads its MCP arguments through that " +
+                "runtime type by its fully-qualified name, so an argument has ONE reading no host member can shadow");
+            return;
+        }
+
+        if (host.GetMembers("Audit").OfType<IMethodSymbol>().FirstOrDefault(m => m.Parameters.Length > 0)
+            is not { } audit)
+        {
+            Refuse(spc, host.ToDisplayString(),
+                "the host's 'Audit' member takes no parameters, so the wrapper cannot learn the type of the " +
+                "authenticated token it has to hand back when a migrated WRITE records what it did");
+            return;
+        }
+        var pat = audit.Parameters[0].Type;
+        var patType = pat.ToDisplayString();
+
+        var models = new Dictionary<SyntaxTree, SemanticModel>();
+        var catalogue = ReadCatalogue(c, models, host, out var catalogueError);
+        if (catalogue is null)
+        {
+            spc.ReportDiagnostic(Diagnostic.Create(CatalogueDisagrees, null, host.ToDisplayString(), catalogueError));
+            return;
+        }
+
+        var actions = Actions(c).OrderBy(x => Name(x), System.StringComparer.Ordinal).ToList();
+        var ambiguous = false;
+        foreach (var claimed in actions.GroupBy(Name, System.StringComparer.Ordinal).Where(g => g.Count() > 1))
+        {
+            spc.ReportDiagnostic(Diagnostic.Create(ToolDeclaredTwice, null, claimed.Key,
+                string.Join(", ", claimed.Select(x => $"{x.ContainingType.ToDisplayString()}.{x.Name}")
+                    .OrderBy(x => x, System.StringComparer.Ordinal))));
+            ambiguous = true;
+        }
+        if (ambiguous) return;
+
+        var covered = CoveredKinds(c, B);
+        var tools = new List<object>();
+        var schemas = new List<object>();
+        var entries = new List<object>();
+        var readers = new Dictionary<string, object>(System.StringComparer.Ordinal);
+        foreach (var action in actions)
+        {
+            var model = Build(spc, c, models, host, args, pat, catalogue, covered, action, schemas, entries, readers);
+            if (model is not null) tools.Add(model);
+        }
+        if (tools.Count == actions.Count) ProseNobodyPublishes(spc, c);
+        if (tools.Count == 0) return;
+
+        var code = global::Neemle.Api.Lite.Generator.Templating.Template.RenderResource(
+            typeof(McpToolGenerator).Assembly, "McpTools.cs-template",
+            new
+            {
+                Namespace = host.ContainingNamespace.ToDisplayString(),
+                Accessibility = Keyword(host.DeclaredAccessibility),
+                Type = host.Name,
+                PatType = patType,
+                Wire = Wire,
+                B = B,
+                Tools = tools,
+                Schemas = schemas,
+                Catalogue = entries,
+                Readers = readers.OrderBy(x => x.Key, System.StringComparer.Ordinal).Select(x => x.Value).ToList(),
+            });
+        spc.AddSource("ApiLite.McpTools.g.cs", code);
+    }
+
+    private object? Build(
+        SourceProductionContext spc, Compilation c, Dictionary<SyntaxTree, SemanticModel> models,
+        INamedTypeSymbol host, INamedTypeSymbol args, ITypeSymbol pat,
+        Dictionary<string, Dictionary<string, Declared>> catalogue,
+        ImmutableHashSet<string> covered, IMethodSymbol action, List<object> schemas,
+        List<object> entries, Dictionary<string, object> readers)
+    {
+        var built = new Dictionary<string, object>(System.StringComparer.Ordinal);
+        var attr = action.GetAttributes().First(x => x.AttributeClass?.ToDisplayString() == ToolAttribute);
+        var tool = attr.ConstructorArguments.Length > 0 ? attr.ConstructorArguments[0].Value as string ?? "" : "";
+        var where = $"{action.ContainingType.ToDisplayString()}.{action.Name} ([McpTool(\"{tool}\")])";
+        if (tool.Length == 0)
+        {
+            Refuse(spc, where, "the tool name is empty, so no dispatch key exists");
+            return null;
+        }
+
+        if (ReadScopes(spc, action, where, covered) is not { } scopes) return null;
+
+        var mask = Named(attr, "Mask") as string ?? "";
+        if (mask.Length == 0)
+        {
+            Refuse(spc, where,
+                "no Mask literal. MCP answers an absent row and a denied caller with ONE literal on purpose, so the " +
+                "wrapper cannot be emitted without knowing it — REST's own 404/403 messages must not reach MCP");
+            return null;
+        }
+
+        if (MaskParts(mask, out var maskUnreadable) is not { } maskParts)
+        {
+            Refuse(spc, where,
+                $"the Mask cannot be read: {maskUnreadable}. A '{{' opens a placeholder naming an ARGUMENT this "
+                + "wrapper binds, whose value is echoed back to the caller who sent it — write '{argument}', or "
+                + "'{argument|alias}' when one value is read from more than one spelling. Nothing else is rendered "
+                + "here, and a Mask that names nothing renders as its own bytes");
+            return null;
+        }
+        var maskEchoes = maskParts.Any(x => !x.Echo.IsDefault);
+
+        var entryMask = (Named(attr, "EntryMask") as string ?? "").Trim();
+        if (Echoes(entryMask))
+        {
+            Refuse(spc, where,
+                "the EntryMask carries a placeholder. Only the Mask renders one. An entry mask is matched against "
+                + "the message the ACTION returned, byte for byte, and passed through when they agree — so a "
+                + "placeholder here is never an echo, it is the literal braces the action would have to spell to "
+                + "reach it. It would also be a SECOND wording for a refusal the Mask already answers, which is the "
+                + "one thing two masks may not become. Write the text the action really produces");
+            return null;
+        }
+        if (entryMask.Length > 0 && entryMask == mask)
+        {
+            Refuse(spc, where,
+                "EntryMask repeats the Mask verbatim. A second mask exists so a tool can answer its WRAPPER-depth "
+                + "denial and its ENTRY-depth denial with different literals, each collapsed with the absence at the "
+                + "SAME depth. Spelling them alike declares a capability this wrapper would not have and leaves one "
+                + "identity relation where two were claimed — drop EntryMask, or give the entry depth its own literal");
+            return null;
+        }
+
+        var published = new List<string>();
+        if (Named(attr, "PublishedRefusals") is ImmutableArray<TypedConstant> declaredPublished
+            && !declaredPublished.IsDefault)
+            foreach (var entry in declaredPublished.Select(x => x.Value as string ?? ""))
+            {
+                if (entry.Trim().Length == 0)
+                {
+                    Refuse(spc, where,
+                        "PublishedRefusals declares an entry with no wording. A published refusal exists to TELL a "
+                        + "caller who already passed the read gate why the write was refused, so that they can act "
+                        + "on it. Blank bytes tell nobody anything, and they would match an error whose message is "
+                        + "empty and hand it straight out as though somebody had decided to publish it");
+                    return null;
+                }
+                if (entry == mask)
+                {
+                    Refuse(spc, where,
+                        $"PublishedRefusals repeats the Mask verbatim ({Literal(entry)}). Those are opposite claims "
+                        + "about one string: the Mask is the ONE literal an absent row and a denied caller share so "
+                        + "that neither can be told from the other, while publishing a refusal deliberately DISCLOSES "
+                        + "why it was refused. Declaring the same bytes as both discloses nothing — the answer is the "
+                        + "mask either way — while reading at this declaration as though this tool explains itself");
+                    return null;
+                }
+                if (entryMask.Length > 0 && entry == entryMask)
+                {
+                    Refuse(spc, where,
+                        $"PublishedRefusals repeats the EntryMask verbatim ({Literal(entry)}). The entry mask is one "
+                        + "half of an identity relation at entry depth — an absent entry and a denied caller answer "
+                        + "with it and cannot be told apart — and publishing is the opposite intent: it names a "
+                        + "refusal that is meant to be distinguishable. One literal cannot be both, and declaring it "
+                        + "twice does not make the tool do two things. Keep it in whichever of the two it really is");
+                    return null;
+                }
+                if (Echoes(entry))
+                {
+                    Refuse(spc, where,
+                        $"PublishedRefusals declares {Literal(entry)}, which carries a placeholder. Only the Mask "
+                        + "renders one. A published refusal is matched against the message the ACTION returned, byte "
+                        + "for byte, and handed out unchanged when they agree — so a placeholder here is never an "
+                        + "echo, it is the literal braces the action would have to spell to reach it, and this entry "
+                        + "would publish nothing while reading as though it explained itself");
+                    return null;
+                }
+                if (published.Contains(entry, System.StringComparer.Ordinal))
+                {
+                    Refuse(spc, where,
+                        $"PublishedRefusals declares {Literal(entry)} twice. The list is matched by exact bytes and a "
+                        + "second copy can never be reached, so it publishes nothing and only makes the declaration "
+                        + "read as though this tool answers two different refusals that happen to be spelt alike");
+                    return null;
+                }
+                published.Add(entry);
+            }
+
+        if (OutcomeOk(action.ReturnType) is not { } ok)
+        {
+            Refuse(spc, where,
+                "the action does not return Task<Outcome<T>>. A wrapper reads the domain answer; an action that has " +
+                "already sealed its value into an IResult has nothing to read");
+            return null;
+        }
+
+        if (published.Count > 0 && MaskedRefusals(c, models, action) is { } reachable)
+            foreach (var declared in published.Where(x => !reachable.Contains(x)))
+            {
+                Refuse(spc, where,
+                    $"PublishedRefusals declares {Literal(declared)}, which this action cannot answer with. Every "
+                    + "refusal this action reaches the mask branch by is written in its own body, and none of them "
+                    + $"spells that. Reachable here: {List(reachable)}. A published refusal is not a wish about what "
+                    + "callers should be told — it names bytes the action really produces, matched exactly, so a "
+                    + "literal nothing returns publishes nothing while leaving this declaration claiming the tool "
+                    + "explains a refusal it has no way to explain");
+                return null;
+            }
+
+        if (Named(attr, "Serialized") is not INamedTypeSymbol json)
+        {
+            Refuse(spc, where,
+                $"no Serialized context. Migrating a tool onto a REST action ADDS a public endpoint returning " +
+                $"{ok.ToDisplayString()}, which the REST half must serialize AOT-safely — name the " +
+                "JsonSerializerContext here so that cost is stated at this declaration instead of surfacing later as " +
+                "a missing Default.<T> inside generated code");
+            return null;
+        }
+        if (json.GetAttributes().FirstOrDefault(x =>
+                x.AttributeClass?.ToDisplayString() == "System.Text.Json.Serialization.JsonSerializableAttribute"
+                && x.ConstructorArguments.Length > 0
+                && x.ConstructorArguments[0].Value is INamedTypeSymbol registered
+                && SymbolEqualityComparer.Default.Equals(registered, ok)) is not { } serializable)
+        {
+            Refuse(spc, where,
+                $"{json.ToDisplayString()} does not register {ok.ToDisplayString()} — add " +
+                $"[JsonSerializable(typeof({ok.Name}))] to it");
+            return null;
+        }
+        var typeInfo = Named(serializable, "TypeInfoPropertyName") as string ?? ok.Name;
+
+        if (Named(attr, "View") is not INamedTypeSymbol view)
+        {
+            Refuse(spc, where, "no View type, so the wrapper has no agent-facing rendering for the OK value");
+            return null;
+        }
+        var renderName = Named(attr, "Render") as string ?? "Render";
+
+        var members = Positional(ok);
+        var shapes = new List<(ITypeSymbol[] Types, string Args)>();
+        if (members.Length > 0)
+            shapes.Add((members.Select(m => m.Type).ToArray(),
+                string.Join(", ", members.Select(m => "__v." + m.Name))));
+        shapes.Add(([ok], "__v"));
+
+        var render = shapes
+            .Select(s => (Shape: s, Method: Match(c, view, renderName, s.Types)))
+            .FirstOrDefault(x => x.Method is not null);
+        if (render.Method is null)
+        {
+            Refuse(spc, where,
+                $"{view.ToDisplayString()} has no static {renderName}(...) able to receive {ok.ToDisplayString()}; " +
+                "tried " + string.Join(" and ", shapes.Select(s => $"({string.Join(", ", s.Types.Select(t => t.ToDisplayString()))})")));
+            return null;
+        }
+        var resultArgs = $"global::{view.ToDisplayString()}.{render.Method!.Name}({render.Shape.Args})";
+
+        var structuredName = (Named(attr, "Structured") as string ?? "").Trim();
+        if (McpEnvelopeSchema.IsEnvelope(ok))
+        {
+            if (structuredName.Length > 0)
+            {
+                Refuse(spc, where,
+                    $"{ok.ToDisplayString()} is declared [McpEnvelope] and this tool ALSO names a Structured method. "
+                    + "The envelope record IS the wire shape: it is serialized through the JsonSerializerContext this "
+                    + "tool already names, and its outputSchema is emitted from the same declaration. A second, "
+                    + "hand-written writer is exactly the drift one declaration exists to remove — drop Structured, "
+                    + "or drop [McpEnvelope]");
+                return null;
+            }
+            if (McpEnvelopeSchema.Build(c, models, ok, out var schemaError) is not { } schema)
+            {
+                Refuse(spc, where,
+                    $"{ok.ToDisplayString()} is declared [McpEnvelope], so this tool publishes an outputSchema "
+                    + $"generated from it, but none can be emitted: {schemaError}");
+                return null;
+            }
+            resultArgs += ", global::System.Text.Json.JsonSerializer.Serialize(__v, "
+                + $"global::{json.ToDisplayString()}.Default.{typeInfo})";
+            schemas.Add(new { Tool = Literal(tool), Json = Literal("{" + schema + "}") });
+        }
+        else if (structuredName.Length > 0)
+        {
+            if (Match(c, view, structuredName, render.Shape.Types) is not { } structured)
+            {
+                Refuse(spc, where,
+                    $"{view.ToDisplayString()} has no static {structuredName}(" +
+                    string.Join(", ", render.Shape.Types.Select(t => t.ToDisplayString())) +
+                    ") to build the structuredContent this tool declares — the machine-readable channel is rendered " +
+                    "from the SAME members the text channel is, so the two cannot describe different values");
+                return null;
+            }
+            resultArgs += $", global::{view.ToDisplayString()}.{structured.Name}({render.Shape.Args})";
+        }
+
+        var stampFrom = (Named(attr, "StampFrom") as string ?? "").Trim();
+        var stampExpr = "";
+        ITypeSymbol stampTarget = ok;
+        if (stampFrom.Length > 0)
+        {
+            var sb = new StringBuilder("__v");
+            foreach (var step in stampFrom.Split('.').Where(x => x.Trim().Length > 0))
+            {
+                if (stampTarget.GetMembers().OfType<IPropertySymbol>()
+                        .FirstOrDefault(p => p.Name == step.Trim() && !p.IsStatic) is not { } hop)
+                {
+                    Refuse(spc, where, $"StampFrom '{stampFrom}' does not resolve: {stampTarget.ToDisplayString()} has no property '{step.Trim()}'");
+                    return null;
+                }
+                sb.Append('.').Append(hop.Name);
+                stampTarget = hop.Type;
+            }
+            foreach (var id in new[] { "WorkspaceId", "ProjectId" })
+                if (!stampTarget.GetMembers(id).OfType<IPropertySymbol>().Any())
+                {
+                    Refuse(spc, where,
+                        $"StampFrom '{stampFrom}' lands on {stampTarget.ToDisplayString()}, which has no '{id}' — the " +
+                        "request-log tenant stamp is derived from the OK value and cannot be guessed");
+                    return null;
+                }
+            stampExpr = sb.ToString();
+        }
+
+        var auditing = (Named(attr, "Audit") as string ?? "").Trim();
+        var auditEntity = "";
+        var auditAction = "";
+        if (auditing.Length > 0)
+        {
+            var split = auditing.IndexOf(' ');
+            auditEntity = split < 0 ? "" : auditing.Substring(0, split).Trim();
+            auditAction = split < 0 ? "" : auditing.Substring(split + 1).Trim();
+            if (auditEntity.Length == 0 || auditAction.Length == 0)
+            {
+                Refuse(spc, where,
+                    $"Audit '{auditing}' is not '<entityType> <action>'. A write's activity row is read back by " +
+                    "entity type AND action, so a wrapper cannot record one without the other");
+                return null;
+            }
+            if (stampExpr.Length == 0)
+            {
+                Refuse(spc, where,
+                    "Audit is declared but StampFrom is not. The activity row is filed against the tenant and the " +
+                    "row the write produced, and both come from the same place StampFrom names — use \".\" when the " +
+                    "OK value IS that row");
+                return null;
+            }
+            if (!stampTarget.GetMembers("Id").OfType<IPropertySymbol>().Any())
+            {
+                Refuse(spc, where,
+                    $"Audit is declared but StampFrom lands on {stampTarget.ToDisplayString()}, which has no 'Id' — " +
+                    "an activity row names the entity it is about and that id cannot be guessed");
+                return null;
+            }
+        }
+
+        var aliases = new Dictionary<string, ImmutableArray<string>>(System.StringComparer.Ordinal);
+        if (Named(attr, "Arguments") is ImmutableArray<TypedConstant> declaredAliases && !declaredAliases.IsDefault)
+            foreach (var entry in declaredAliases.Select(x => x.Value as string ?? ""))
+            {
+                var split = entry.IndexOf('=');
+                if (split < 0)
+                {
+                    Refuse(spc, where, $"Arguments entry '{entry}' is not '<parameter> = <alias> | <alias>'");
+                    return null;
+                }
+                var slot = entry.Substring(0, split).Trim();
+                var dot = slot.IndexOf('.');
+                var parameter = dot < 0 ? slot : slot.Substring(0, dot);
+                if (!action.Parameters.Any(p => p.Name == parameter))
+                {
+                    Refuse(spc, where, $"Arguments entry '{entry}' names parameter '{parameter}', which the action does not declare");
+                    return null;
+                }
+                aliases[slot] = entry.Substring(split + 1).Split('|')
+                    .Select(x => x.Trim()).Where(x => x.Length > 0).ToImmutableArray();
+            }
+
+        var aliasHints = new Dictionary<string, string>(System.StringComparer.Ordinal);
+        if (Named(attr, "AliasHints") is ImmutableArray<TypedConstant> declaredHints && !declaredHints.IsDefault)
+            foreach (var entry in declaredHints.Select(x => x.Value as string ?? ""))
+            {
+                var split = entry.IndexOf('=');
+                if (split < 0)
+                {
+                    Refuse(spc, where,
+                        $"AliasHints entry '{entry}' is not '<argument> = <published hint>'. It exists so that ONE "
+                        + "parameter read from two spellings can publish a different sentence for each — the "
+                        + "[ApiParam] on the parameter describes what the value IS, and this describes what a "
+                        + "second spelling of it means");
+                    return null;
+                }
+                var spelling = entry.Substring(0, split).Trim();
+                var prose = entry.Substring(split + 1).Trim();
+                if (spelling.Length == 0)
+                {
+                    Refuse(spc, where,
+                        $"AliasHints entry '{entry}' names no argument, so there is no spelling for the hint to "
+                        + "reach. Name the alias spelling this sentence describes");
+                    return null;
+                }
+                if (prose.Length == 0)
+                {
+                    Refuse(spc, where,
+                        $"AliasHints entry '{entry}' declares an EMPTY hint for '{spelling}'. An alias publishes its "
+                        + "OWN sentence or it inherits the [ApiParam] one — declaring blank bytes publishes neither, "
+                        + "and a caller reading tools/list would be shown an argument described by nothing");
+                    return null;
+                }
+                if (aliasHints.ContainsKey(spelling))
+                {
+                    Refuse(spc, where,
+                        $"AliasHints declares '{spelling}' twice. One spelling publishes ONE sentence, and which of "
+                        + "the two reached tools/list would be decided by declaration order");
+                    return null;
+                }
+                aliasHints[spelling] = prose;
+            }
+        var aliasHintsUsed = new HashSet<string>(System.StringComparer.Ordinal);
+
+        var requiredArguments = new List<string>();
+        if (Named(attr, "Required") is ImmutableArray<TypedConstant> declaredRequired && !declaredRequired.IsDefault)
+            foreach (var entry in declaredRequired.Select(x => (x.Value as string ?? "").Trim()))
+            {
+                if (entry.Length == 0)
+                {
+                    Refuse(spc, where,
+                        "Required declares an entry with no argument name. Every entry names an MCP argument this "
+                        + "wrapper binds, which tools/list then publishes as required and which "
+                        + $"{ValidationType} refuses the absence of before dispatch");
+                    return null;
+                }
+                if (requiredArguments.Contains(entry, System.StringComparer.Ordinal))
+                {
+                    Refuse(spc, where,
+                        $"Required declares '{entry}' twice. Requiring an argument once already refuses every call "
+                        + "that omits it, so the second entry can change nothing and only reads as though two "
+                        + "different arguments were meant");
+                    return null;
+                }
+                requiredArguments.Add(entry);
+            }
+        var requiredUsed = new HashSet<string>(System.StringComparer.Ordinal);
+
+        var requiredGroups = new List<List<string>>();
+        var groupedSpellings = new Dictionary<string, int>(System.StringComparer.Ordinal);
+        if (Named(attr, "RequiredGroups") is ImmutableArray<TypedConstant> declaredGroups && !declaredGroups.IsDefault)
+            foreach (var entry in declaredGroups.Select(x => x.Value as string ?? ""))
+            {
+                var spellings = entry.Split('|').Select(x => x.Trim()).Where(x => x.Length > 0).ToList();
+                if (spellings.Count < 2)
+                {
+                    Refuse(spc, where,
+                        $"RequiredGroups entry '{entry}' names {spellings.Count} spelling(s), and a group is what two "
+                        + "or more spellings of ONE argument are. The declaration exists to say that a caller must "
+                        + "send one of several names for the same value while NEITHER name is required on its own — "
+                        + "with one name there is no 'one of', and the thing being declared is simply that the "
+                        + "argument is required. Write it as 'first | second', or declare it with Required");
+                    return null;
+                }
+                var index = requiredGroups.Count;
+                foreach (var spelling in spellings)
+                {
+                    if (!groupedSpellings.TryGetValue(spelling, out var already))
+                    {
+                        groupedSpellings[spelling] = index;
+                        continue;
+                    }
+                    Refuse(spc, where, already == index
+                        ? $"RequiredGroups entry '{entry}' names '{spelling}' twice. A group is a SET of spellings "
+                          + "for one value, and repeating one cannot make the obligation any stronger — it only "
+                          + "reads as though two different arguments were meant"
+                        : $"RequiredGroups names '{spelling}' in two different groups. A spelling belongs to the one "
+                          + "argument it is a name for, so it can be satisfied by that argument's other spellings "
+                          + "and no others — being in two groups would make the same value answer two obligations "
+                          + "and hide whichever one it was not meant for");
+                    return null;
+                }
+                if (requiredArguments.FirstOrDefault(x => spellings.Contains(x, System.StringComparer.Ordinal))
+                    is { Length: > 0 } overlap)
+                {
+                    Refuse(spc, where,
+                        $"'{overlap}' is named by BOTH Required and RequiredGroups. Those publish opposite things: "
+                        + "Required puts the spelling in tools/list's 'required' list, and a group deliberately puts "
+                        + "NEITHER of its spellings there because the obligation belongs to the group. A caller "
+                        + "reading the schema would be told the argument is mandatory while the server accepts the "
+                        + "alias instead — declare one or the other");
+                    return null;
+                }
+                requiredGroups.Add(spellings);
+            }
+        var groupAnchors = new HashSet<string>(System.StringComparer.Ordinal);
+
+        var malformed = new Dictionary<string, string>(System.StringComparer.Ordinal);
+        if (Named(attr, "Malformed") is ImmutableArray<TypedConstant> declaredMalformed && !declaredMalformed.IsDefault)
+            foreach (var entry in declaredMalformed.Select(x => x.Value as string ?? ""))
+            {
+                var split = entry.IndexOf('=');
+                if (split < 0)
+                {
+                    Refuse(spc, where, $"Malformed entry '{entry}' is not '<parameter> = <refusal literal>'");
+                    return null;
+                }
+                var slot = entry.Substring(0, split).Trim();
+                var dot = slot.IndexOf('.');
+                var parameter = dot < 0 ? slot : slot.Substring(0, dot);
+                if (!action.Parameters.Any(p => p.Name == parameter))
+                {
+                    Refuse(spc, where, $"Malformed entry '{entry}' names parameter '{parameter}', which the action does not declare");
+                    return null;
+                }
+                var literal = entry.Substring(split + 1).Trim();
+                if (literal.Length == 0)
+                {
+                    Refuse(spc, where,
+                        $"Malformed entry '{entry}' declares an EMPTY refusal literal. A caller whose own value could "
+                        + "not be read is told what was wrong with it or nothing is declared here at all");
+                    return null;
+                }
+                if (Echoes(literal))
+                {
+                    Refuse(spc, where,
+                        $"Malformed entry '{entry}' carries a placeholder. Only the Mask renders one — this literal "
+                        + "is emitted the moment the binding fails, while the wrapper is still reading its arguments "
+                        + "and before the value it would name has been bound, so the caller would be handed the "
+                        + "braces themselves. A caller whose own value could not be READ is told so in fixed words");
+                    return null;
+                }
+                if (literal == entryMask)
+                {
+                    Refuse(spc, where,
+                        $"Malformed entry '{entry}' repeats the EntryMask verbatim. The entry mask is one half of an "
+                        + "identity relation — an absent row and a denied caller at that depth answer with it and "
+                        + "cannot be told apart. A caller whose own argument could not be read would be handed the "
+                        + "same bytes, making a typo indistinguishable from a row that is missing or forbidden, which "
+                        + "is the enumeration oracle the masking exists to close");
+                    return null;
+                }
+                if (literal == mask)
+                {
+                    Refuse(spc, where,
+                        $"Malformed entry '{entry}' repeats the Mask verbatim. The two answer opposite questions: the "
+                        + "Mask is the ONE literal an absent row and a denied caller share so neither can be told from "
+                        + "the other, while this literal is a verdict on the caller's own argument, reached before any "
+                        + "row is looked at. Spelling them the same way reports a caller's typo as an authorization "
+                        + "failure, which is exactly the confusion a per-argument literal exists to remove");
+                    return null;
+                }
+                if (published.Contains(literal, System.StringComparer.Ordinal))
+                {
+                    Refuse(spc, where,
+                        $"Malformed entry '{entry}' repeats a PublishedRefusals literal verbatim. Both reach the "
+                        + "caller as text, so spelling them alike makes a value this wrapper could not READ "
+                        + "indistinguishable from a gate that refused to WRITE — the first is a verdict on the "
+                        + "caller's own argument, reached before any row is looked at, and the second is a verdict "
+                        + "on a row the caller was allowed to see. They demand different responses, which is the "
+                        + "only reason either one is spelt out rather than masked");
+                    return null;
+                }
+                malformed[slot] = literal;
+            }
+        var malformedUsed = new HashSet<string>(System.StringComparer.Ordinal);
+
+        var bindings = new List<object>();
+        var callArgs = new List<string>();
+        var boundNames = new List<Bound>();
+        var helpers = new SortedSet<string>(System.StringComparer.Ordinal);
+        var slots = new Dictionary<string, (string Expr, string Helper, bool Optional)>(System.StringComparer.Ordinal);
+
+        string? Bindable(string slot, ITypeSymbol type, string defaultName, string? hint = null, Binder? forced = null)
+        {
+            var reading = forced ?? BinderFor(type);
+            if (reading is null && ShapeSetElement(type) is { } shapeElement)
+            {
+                if (ShapeReader(spc, where, slot, shapeElement, built, []) is not { } elementReader) return null;
+                reading = new Binder(
+                    "TryShapeSet", "array", true, true,
+                    TypeArgs: $"<global::{shapeElement.ToDisplayString()}>", Extra: ", " + elementReader);
+                helpers.Add("TryShapeSetAt");
+            }
+            if (reading is not { } binder) return null;
+            if (binder is { Optional: true, Guard: false } && IsOptionalGuid(type) && malformed.ContainsKey(slot))
+                binder = new Binder("TryGuid", "string", true, true);
+            var names = aliases.TryGetValue(slot, out var listed) ? listed : ImmutableArray.Create(defaultName);
+            foreach (var n in names)
+            {
+                var published = hint;
+                if (aliasHints.TryGetValue(n, out var spelt))
+                {
+                    if (names.Length == 1)
+                    {
+                        Refuse(spc, where,
+                            $"AliasHints gives '{n}' its own hint, but '{n}' is the ONLY spelling parameter "
+                            + $"'{slot}' is read from, so there is no second sentence for it to differ from. An "
+                            + "argument's published hint is the [ApiParam] description on the parameter it binds — "
+                            + "declaring it here as well would put one sentence in two places and let them drift");
+                        return null;
+                    }
+                    if (spelt == hint)
+                    {
+                        Refuse(spc, where,
+                            $"AliasHints gives '{n}' the sentence its parameter's [ApiParam] already publishes, "
+                            + "character for character. An alias inherits that description when it declares none, "
+                            + "so this entry changes nothing while reading as though the two spellings were "
+                            + "described differently — drop it, or say what this spelling means that the other "
+                            + "does not");
+                        return null;
+                    }
+                    published = spelt;
+                    aliasHintsUsed.Add(n);
+                }
+
+                var isRequired = !binder.Optional;
+                if (groupedSpellings.ContainsKey(n)) isRequired = false;
+                else if (requiredArguments.Contains(n, System.StringComparer.Ordinal))
+                {
+                    if (isRequired)
+                    {
+                        Refuse(spc, where,
+                            $"Required names '{n}', which parameter '{slot}' already binds as required — its type "
+                            + "is not nullable, so the wrapper refuses a value it cannot read and tools/list "
+                            + "already publishes the argument as required. The declaration adds nothing, and a "
+                            + "reader would take it for the reason the argument is required rather than a restatement");
+                        return null;
+                    }
+                    isRequired = true;
+                    requiredUsed.Add(n);
+                }
+
+                boundNames.Add(new Bound(
+                    slot, n, binder.Catalogue, isRequired, binder.BareString, published, binder.Guard, binder.Schema,
+                    binder.ArrayValues,
+                    binder.ObjectValues));
+            }
+            helpers.Add(binder.Helper);
+
+            var index = bindings.Count;
+            var local = $"__k{index}";
+            if (binder.Guard)
+            {
+                if (names.Length != 1)
+                {
+                    Refuse(spc, where,
+                        $"'{slot}' is bound through {binder.Helper}, which refuses a malformed value with its own " +
+                        $"wording rather than returning null, and that shape cannot be tried against {names.Length} " +
+                        "alias spellings in turn — declare exactly one name for it");
+                    return null;
+                }
+                var call = $"{Args}.{binder.Helper}{binder.TypeArgs}(__a, {Literal(names[0])}{binder.Extra}";
+                string guarded;
+                if (malformed.TryGetValue(slot, out var declared))
+                {
+                    malformedUsed.Add(slot);
+                    guarded = $"if (!{call}, out var {local}, out _)) "
+                        + $"return {Wire}.ToolError(__id, {Literal(declared)}, "
+                        + $"{Wire}.BuildToolErrorEnvelope(global::{B.OutcomeErrorKind}.Validation, "
+                        + $"{Literal(declared)}));";
+                }
+                else
+                    guarded = $"if (!{call}, out var {local}, out var __g{index})) "
+                        + $"return {Wire}.ToolError(__id, __g{index});";
+                bindings.Add(new { Code = guarded });
+                slots[slot] = (local, binder.Helper, true);
+                return local;
+            }
+
+            var read = $"var {local} = " + string.Join(" ?? ", names.Select(n => $"{Args}.{binder.Helper}(__a, {Literal(n)})")) + ";";
+            if (binder.Optional)
+            {
+                bindings.Add(new { Code = read });
+                slots[slot] = (local, binder.Helper, true);
+                return local;
+            }
+            var bound = $"__b{index}";
+            string refusal;
+            var unfailable = Unfailable(binder);
+            if (unfailable && malformed.ContainsKey(slot))
+            {
+                Refuse(spc, where,
+                    $"Malformed declares a refusal literal for '{slot}', which this wrapper binds through "
+                    + $"{ArgsType}.{binder.Helper}. That binder reads the ONE JSON kind "
+                    + $"{ValidationType}.ValidateKinds already admits for a '{binder.Catalogue}' argument and parses "
+                    + "nothing afterwards, and this argument is published REQUIRED, so ValidateRequired has already "
+                    + "refused both its absence and a JSON null. Every value that survives to the binder therefore "
+                    + "binds: the branch this literal would answer from cannot be taken, and a refusal no caller can "
+                    + "be shown is a promise nothing keeps. The binders that CAN still fail here are the ones that "
+                    + $"parse a kind {ValidationType} admits — {ArgsType}.GidN, {ArgsType}.IntN and "
+                    + $"{ArgsType}.DblN. A value this wrapper CAN read but the action will not accept — an empty "
+                    + "string, a blank one — is the action's verdict to word, in the action");
+                return null;
+            }
+            if (malformed.TryGetValue(slot, out var own))
+            {
+                malformedUsed.Add(slot);
+                refusal = $"{Wire}.ToolError(__id, {Literal(own)}, "
+                    + $"{Wire}.BuildToolErrorEnvelope(global::{B.OutcomeErrorKind}.Validation, {Literal(own)}))";
+            }
+            else
+            {
+                if (maskEchoes)
+                {
+                    Refuse(spc, where,
+                        $"'{slot}' is a REQUIRED argument whose bind failure is answered with the Mask, and this "
+                        + "tool's Mask echoes an argument. That refusal is emitted while the wrapper is still "
+                        + "reading its arguments, so the value the Mask names may not have been bound yet and the "
+                        + "caller would be handed the placeholder text itself. "
+                        + (unfailable
+                            ? $"Drop the echo from the Mask: this argument binds through {ArgsType}.{binder.Helper}, "
+                              + "which cannot fail behind the pre-dispatch validators, so a Malformed literal here "
+                              + "would be refused as a diagnostic no caller can be shown"
+                            : "Declare a Malformed literal for this argument — an unreadable value and a masked row "
+                              + "are different verdicts and this is the declaration that keeps them apart — or drop "
+                              + "the echo from the Mask"));
+                    return null;
+                }
+                refusal = $"{Wire}.ToolError(__id, {Literal(mask)})";
+            }
+            bindings.Add(new
+            {
+                Code = read + "\n        " + $"if ({local} is not {{ }} {bound}) return {refusal};",
+            });
+            slots[slot] = (bound, binder.Helper, false);
+            return bound;
+        }
+
+        foreach (var p in action.Parameters)
+        {
+            var carriesUser = Carries(p, CurrentUserAttribute);
+            var carriesPat = Carries(p, CurrentPatAttribute);
+
+            if (carriesUser && carriesPat)
+            {
+                Refuse(spc, where,
+                    $"parameter '{p.Name}' carries BOTH [CurrentUser] and [CurrentPat]. Those are two different "
+                    + "values the wrapper holds side by side — the id of the user this call acts as, and the token "
+                    + "that authenticated it — and one parameter cannot be bound from both");
+                return null;
+            }
+
+            if (carriesUser)
+            {
+                if (p.Type.ToDisplayString() != "System.Guid")
+                {
+                    Refuse(spc, where, $"the [CurrentUser] parameter '{p.Name}' is {p.Type.ToDisplayString()}; MCP carries the caller as a Guid");
+                    return null;
+                }
+                callArgs.Add("__uid");
+                continue;
+            }
+
+            if (carriesPat)
+            {
+                if (!SymbolEqualityComparer.Default.Equals(p.Type, pat))
+                {
+                    Refuse(spc, where,
+                        $"the [CurrentPat] parameter '{p.Name}' is {p.Type.ToDisplayString()}, but the wrapper holds "
+                        + $"the authenticated token as {pat.ToDisplayString()} — the type the host's 'Audit' member "
+                        + "declares — and hands that over unchanged. It does not read a member out of it: which "
+                        + "member a write needs is the action's decision, and a wrapper projecting one would decide "
+                        + "it silently for every action that asks");
+                    return null;
+                }
+                callArgs.Add("__pat");
+                continue;
+            }
+
+            if (BinderFor(p.Type) is not null || ShapeSetElement(p.Type) is not null)
+            {
+                var prose = ApiParams.Read(p);
+                if (prose?.DescriptionError is { } unrenderable)
+                {
+                    Refuse(spc, where,
+                        $"the [ApiParam] description on parameter '{p.Name}' cannot be rendered: {unrenderable}. "
+                        + "The description IS this argument's published hint — a placeholder left unresolved "
+                        + "would reach the caller as its own braces in tools/list");
+                    return null;
+                }
+                if (Bindable(p.Name, p.Type, p.Name, prose?.Description) is not { } scalar) return null;
+                callArgs.Add(scalar);
+                continue;
+            }
+
+            if (ClearableRefusal(p.Type) is { } unclearable)
+            {
+                Refuse(spc, where, $"parameter '{p.Name}' is {p.Type.ToDisplayString()}: {unclearable}");
+                return null;
+            }
+
+            if (SetRefusal(p.Type) is { } unreadableElement)
+            {
+                Refuse(spc, where, $"parameter '{p.Name}' is {p.Type.ToDisplayString()}: {unreadableElement}");
+                return null;
+            }
+
+            if (p.Type is INamedTypeSymbol shape && Positional(shape) is { Length: > 0 } fields)
+            {
+                var parts = new List<string>();
+                foreach (var field in fields)
+                {
+                    if (ProjectShapedContainer.Marks(field) is { } shaped)
+                    {
+                        if (MapArgument(spc, where, p.Name, shape, shaped) is not { } container) return null;
+                        if (Bindable($"{p.Name}.{field.Name}", field.Type, Camel(field.Name), null, container)
+                            is not { } mapped) return null;
+                        parts.Add(mapped);
+                        continue;
+                    }
+
+                    if (BinderFor(field.Type) is null && ShapeSetElement(field.Type) is null)
+                    {
+                        Refuse(spc, where,
+                            $"parameter '{p.Name}' is the body shape {shape.ToDisplayString()}, whose member "
+                            + $"'{field.Name}' is {field.Type.ToDisplayString()} — a body is bound member by member "
+                            + "from the SAME argument vocabulary a scalar is, and "
+                            + (ClearableRefusal(field.Type) ?? SetRefusal(field.Type) ?? "that type has no binder"));
+                        return null;
+                    }
+                    if (MemberProse(spc, where, p.Name, shape, field) is not { } read) return null;
+                    if (Bindable($"{p.Name}.{field.Name}", field.Type, Camel(field.Name), read.Hint)
+                        is not { } part) return null;
+                    parts.Add(part);
+                }
+                callArgs.Add($"new global::{shape.ToDisplayString()}({string.Join(", ", parts)})");
+                continue;
+            }
+
+            Refuse(spc, where,
+                $"parameter '{p.Name}' is {p.Type.ToDisplayString()}, which is neither an argument this wrapper can "
+                + "bind (Guid, string, int, double, bool, DateTime?, a set of strings, a set of Guids or a "
+                + $"{ClearableType.Replace("<T>", "<Guid>")}/{ClearableType.Replace("<T>", "<int>")}, each "
+                + "optionally nullable) nor a positional body shape whose members are, and it is not marked "
+                + "[CurrentUser] or [CurrentPat]");
+            return null;
+        }
+
+        foreach (var slot in malformed.Keys.Where(x => !malformedUsed.Contains(x))
+                     .OrderBy(x => x, System.StringComparer.Ordinal))
+        {
+            Refuse(spc, where,
+                $"Malformed declares a refusal literal for '{slot}', but no binding in this wrapper can ever return "
+                + "it. An OPTIONAL argument binds an absent value and an unreadable one to the SAME null and the "
+                + "action decides between them, so there is no refusal here to word — the one exception is an "
+                + "optional Guid, where this declaration is itself the request to read the argument strictly, and "
+                + "this slot is not one. Otherwise the slot is not bound as an argument at all. A diagnostic no "
+                + "caller can be shown is not a diagnostic, and leaving it declared claims a behaviour the wrapper "
+                + "does not have");
+            return null;
+        }
+
+        foreach (var spelling in aliasHints.Keys.Where(x => !aliasHintsUsed.Contains(x))
+                     .OrderBy(x => x, System.StringComparer.Ordinal))
+        {
+            Refuse(spc, where,
+                $"AliasHints describes '{spelling}', which this wrapper binds no argument from, so the sentence "
+                + "reaches no caller: tools/list never advertises that spelling and a call carrying it is refused "
+                + $"as an unknown argument before dispatch. This wrapper binds: {List(boundNames.Select(x => x.Argument))}");
+            return null;
+        }
+
+        foreach (var argument in requiredArguments.Where(x => !requiredUsed.Contains(x)))
+        {
+            Refuse(spc, where,
+                $"Required names '{argument}', which this wrapper binds no argument from. A required argument is "
+                + "one a caller must send and this server refuses the absence of, so naming a spelling nothing "
+                + "reads would publish an obligation no value can satisfy — every call would be refused for want "
+                + $"of an argument that goes nowhere. This wrapper binds: {List(boundNames.Select(x => x.Argument))}");
+            return null;
+        }
+
+        var slotOfArgument = new Dictionary<string, string>(System.StringComparer.Ordinal);
+        foreach (var bound in boundNames) slotOfArgument[bound.Argument] = bound.Slot;
+
+        foreach (var group in requiredGroups)
+        {
+            if (group.FirstOrDefault(x => !slotOfArgument.ContainsKey(x)) is { Length: > 0 } unbound)
+            {
+                Refuse(spc, where,
+                    $"RequiredGroups names '{unbound}', which this wrapper binds no argument from. A group says a "
+                    + "caller must send one of several spellings of the SAME value, so every spelling in it has to "
+                    + "be one this wrapper actually reads — a name nothing binds is advertised by nothing and "
+                    + "refused before dispatch as an unknown argument, so it could satisfy the obligation for "
+                    + $"nobody. This wrapper binds: {List(boundNames.Select(x => x.Argument))}");
+                return null;
+            }
+
+            var parameters = group.Select(x => slotOfArgument[x]).Distinct(System.StringComparer.Ordinal)
+                .OrderBy(x => x, System.StringComparer.Ordinal).ToList();
+            if (parameters.Count > 1)
+            {
+                Refuse(spc, where,
+                    $"RequiredGroups puts {List(group)} in one group, but they are read from {parameters.Count} "
+                    + $"DIFFERENT parameters ({List(parameters)}). A group is the set of SPELLINGS one value is "
+                    + "read from — that is what makes any one of them satisfy the obligation, because whichever "
+                    + "the caller sends lands in the same slot. Spellings of different parameters are different "
+                    + "arguments, and requiring 'one of' them would let a caller satisfy one by sending the other. "
+                    + "Declare each argument with Required, or alias them into one parameter");
+                return null;
+            }
+
+            var spelt = boundNames.Where(x => x.Slot == parameters[0]).Select(x => x.Argument).ToList();
+            if (spelt.FirstOrDefault(x => !group.Contains(x, System.StringComparer.Ordinal))
+                is { Length: > 0 } uncovered)
+            {
+                Refuse(spc, where,
+                    $"RequiredGroups declares {List(group)} as a group, but parameter '{parameters[0]}' is also "
+                    + $"read from '{uncovered}'. A caller who sends only that spelling binds the value and would "
+                    + "still be refused for omitting the group, because nothing but the named spellings satisfies "
+                    + "it — the obligation and the binding would disagree about what counts as having sent the "
+                    + $"argument. Name every spelling of '{parameters[0]}': {List(spelt)}");
+                return null;
+            }
+
+            groupAnchors.Add(spelt[0]);
+        }
+
+        var maskValue = Literal(mask);
+        if (maskEchoes)
+        {
+            var rendered = new List<string>();
+            foreach (var part in maskParts)
+            {
+                if (part.Echo.IsDefault)
+                {
+                    rendered.Add(Literal(part.Text));
+                    continue;
+                }
+                var reads = new List<string>();
+                foreach (var named in part.Echo)
+                {
+                    if (!slots.TryGetValue(named, out var echoed))
+                    {
+                        Refuse(spc, where,
+                            $"the Mask echoes '{named}', which this wrapper binds no argument from. A mask echoes "
+                            + "the caller's OWN input and nothing else: what it names is resolved against the "
+                            + "arguments this wrapper binds, so no value read from a row is even in scope where the "
+                            + "echo is emitted — that is what stops a mask meant to hide whether a row exists from "
+                            + $"handing back what the row said. This wrapper binds: {List(slots.Keys)}");
+                        return null;
+                    }
+                    if (echoed.Helper != "Str")
+                    {
+                        Refuse(spc, where,
+                            $"the Mask echoes '{named}', which this wrapper binds through {echoed.Helper}. An echo "
+                            + "hands back the text the caller sent, spelt as they sent it — that is the whole reason "
+                            + "for showing it, because the value they are being told about is the one that resolved "
+                            + "to nothing. A binding that PARSES its argument would echo this server's rendering of "
+                            + "the value rather than the caller's, and one that failed to parse would echo nothing "
+                            + "at all, which is the case an echo exists for");
+                        return null;
+                    }
+                    reads.Add(echoed.Expr);
+                }
+                rendered.Add($"global::{ArgsType}.{EchoHelper}({string.Join(" ?? ", reads)})");
+            }
+            maskValue = string.Join(" + ", rendered);
+            helpers.Add(EchoHelper);
+        }
+
+        foreach (var helper in helpers)
+            if (args.GetMembers(helper).Length == 0)
+            {
+                Refuse(spc, where,
+                    $"{ArgsType} declares no member named '{helper}', which this wrapper's argument binding calls by "
+                    + "that fully-qualified name. The reading of an MCP argument has exactly one implementation, in "
+                    + "the runtime library, so a wrapper cannot quietly grow a second one on a host");
+                return null;
+            }
+
+        var denying = (Named(attr, "AuditDenial") as string ?? "").Trim();
+        var denialEntity = "";
+        var denialOperation = "";
+        var denialTenantExpr = "";
+        var denialFacts = "[]";
+        if (denying.Length > 0)
+        {
+            var split = denying.IndexOf(' ');
+            denialEntity = split < 0 ? "" : denying.Substring(0, split).Trim();
+            denialOperation = split < 0 ? "" : denying.Substring(split + 1).Trim();
+            if (denialEntity.Length == 0 || denialOperation.Length == 0)
+            {
+                Refuse(spc, where,
+                    $"AuditDenial '{denying}' is not '<entityType> <operation>'. A refused caller's audit row is read "
+                    + "back by entity type AND by the operation that was refused — the row's own action is always "
+                    + "'denied', so an operation label is the only thing that says WHICH gate said no");
+                return null;
+            }
+            if (host.GetMembers("AuditDenial").Length == 0)
+            {
+                Refuse(spc, where,
+                    $"{host.ToDisplayString()} declares no 'AuditDenial' member, but this tool asks the wrapper to "
+                    + "record a refused caller. The row carries the MCP actor triple — agent, MCP, and the "
+                    + "authenticated token's id — which only the host can state, so the wrapper hands it the token "
+                    + "rather than deciding for itself");
+                return null;
+            }
+            if (DeclaredDenialRows(host) is not { Count: > 0 } denialRows)
+            {
+                NoDenialRow(spc, where, tool, denialEntity, host.ToDisplayString(),
+                    $"its 'AuditDenial' member carries no [{DenialRowsAttribute}], so the host declares NO entity "
+                    + "type it can build a denial row for. A hook that answers every entity type is a hook that "
+                    + "answers none of them: the row's shape — which tenant it is filed against, which metadata it "
+                    + "carries — differs per entity, so an undeclared type reaches a body with no arm for it. "
+                    + $"Declare [{DenialRowsAttribute}({Quoted(denialEntity)})] on that member, beside the arm that "
+                    + "builds the row");
+                return null;
+            }
+            if (!denialRows.Contains(denialEntity))
+            {
+                NoDenialRow(spc, where, tool, denialEntity, host.ToDisplayString(),
+                    $"its 'AuditDenial' member declares a denial-row shape for {List(denialRows)} and NOT for "
+                    + $"'{denialEntity}'. The refusal this tool asks to be recorded would reach a hook with no arm "
+                    + "for that entity, and a caller who was DENIED would be answered as though their request had "
+                    + "been malformed — on the masked path, where absence and denial are meant to be one answer. "
+                    + $"Add '{denialEntity}' to that [{DenialRowsAttribute}] and the arm that builds its row, or "
+                    + "declare AuditDenial for an entity the host already records");
+                return null;
+            }
+
+            var tenant = (Named(attr, "DenialTenant") as string ?? "").Trim();
+            if (tenant.Length == 0)
+            {
+                Refuse(spc, where,
+                    "AuditDenial is declared but DenialTenant is not. A denial row is filed against a tenant like "
+                    + "every other activity row, and a refused call has no OK value to read one from — name the "
+                    + "argument the tenant comes from");
+                return null;
+            }
+            if (!slots.TryGetValue(tenant, out var tenantSlot))
+            {
+                Refuse(spc, where,
+                    $"DenialTenant names '{tenant}', which this wrapper binds no argument from. The tenant reaches "
+                    + $"the denial row through the SAME binding the action is called with. This wrapper binds: "
+                    + List(slots.Keys));
+                return null;
+            }
+            if (tenantSlot.Helper != "GidN" || tenantSlot.Optional)
+            {
+                Refuse(spc, where,
+                    $"DenialTenant names '{tenant}', which this wrapper binds through {tenantSlot.Helper} as an "
+                    + "OPTIONAL value. A tenant is a required Guid: an audit row filed against nothing is filed "
+                    + "against every tenant at once, and a denial the workspace owner cannot find is not an audit event");
+                return null;
+            }
+            denialTenantExpr = tenantSlot.Expr;
+
+            var facts = new List<string>();
+            if (Named(attr, "DenialFacts") is ImmutableArray<TypedConstant> declaredFacts && !declaredFacts.IsDefault)
+                foreach (var entry in declaredFacts.Select(x => x.Value as string ?? ""))
+                {
+                    var at = entry.IndexOf('=');
+                    if (at < 0)
+                    {
+                        Refuse(spc, where, $"DenialFacts entry '{entry}' is not '<metadata key> = <parameter>'");
+                        return null;
+                    }
+                    var key = entry.Substring(0, at).Trim();
+                    var from = entry.Substring(at + 1).Trim();
+                    if (key.Length == 0)
+                    {
+                        Refuse(spc, where,
+                            $"DenialFacts entry '{entry}' declares an EMPTY metadata key. A fact nobody can read the "
+                            + "row back by is not a fact");
+                        return null;
+                    }
+                    if (!slots.TryGetValue(from, out var fact))
+                    {
+                        Refuse(spc, where,
+                            $"DenialFacts entry '{entry}' takes '{key}' from '{from}', which this wrapper binds no "
+                            + $"argument from. This wrapper binds: {List(slots.Keys)}");
+                        return null;
+                    }
+                    if (fact.Helper != "Str")
+                    {
+                        Refuse(spc, where,
+                            $"DenialFacts entry '{entry}' takes '{key}' from '{from}', which this wrapper binds "
+                            + $"through {fact.Helper}. A denial row's metadata is text the caller sent, recorded as "
+                            + "the caller spelt it — rendering some other shape into text here would put a value in "
+                            + "the audit log that no argument ever carried");
+                        return null;
+                    }
+                    facts.Add($"({Literal(key)}, {fact.Expr})");
+                }
+            if (facts.Count > 0) denialFacts = "[" + string.Join(", ", facts) + "]";
+        }
+        else if ((Named(attr, "DenialTenant") as string ?? "").Trim().Length > 0
+                 || (Named(attr, "DenialFacts") is ImmutableArray<TypedConstant> orphaned && !orphaned.IsDefault
+                     && orphaned.Length > 0))
+        {
+            Refuse(spc, where,
+                "DenialTenant or DenialFacts is declared without AuditDenial, so no denial row is ever written and "
+                + "neither is read by anything. Declare AuditDenial, or remove them — a wrapper that carries the "
+                + "shape of an audit event it never records reads as though refused callers are recorded here");
+            return null;
+        }
+
+        string ScopeText(string argument) =>
+            $"global::System.Convert.ToString({slots[boundNames.First(x => x.Argument == argument).Slot].Expr}, "
+            + "global::System.Globalization.CultureInfo.InvariantCulture)";
+
+        var scopeEntries = new List<object>();
+        var scopeArguments = new List<string>();
+        foreach (var scope in scopes)
+        {
+            if (scope.Class == ResolvedClass && !boundNames.Any(x => x.Argument == scope.IdArg && slots.ContainsKey(x.Slot)))
+            {
+                spc.ReportDiagnostic(Diagnostic.Create(
+                    ScopeIdArgUndeclared, null, where, scope.IdArg, List(boundNames.Select(x => x.Argument))));
+                return null;
+            }
+
+            var scopeWorkspaceExpr = "null";
+            var scopeProjectExpr = "null";
+            var scopeIdExpr = "null";
+            foreach (var (declaredName, role) in new[] { (scope.TenantArg, "TenantArg"), (scope.ProjectArg, "ProjectArg") })
+            {
+                if (declaredName.Length == 0) continue;
+                if (!boundNames.Any(x => x.Argument == declaredName && slots.ContainsKey(x.Slot)))
+                {
+                    spc.ReportDiagnostic(Diagnostic.Create(
+                        ScopeArgUndeclared, null, where, role, declaredName, List(boundNames.Select(x => x.Argument))));
+                    return null;
+                }
+                scopeArguments.Add(declaredName);
+                if (role == "TenantArg") scopeWorkspaceExpr = ScopeText(declaredName);
+                else scopeProjectExpr = ScopeText(declaredName);
+            }
+            if (scope.Class == ResolvedClass)
+            {
+                scopeIdExpr = ScopeText(scope.IdArg);
+                scopeArguments.Add(scope.IdArg);
+            }
+
+            scopeEntries.Add(new
+            {
+                Index = scopeEntries.Count,
+                Class = $"global::Neemle.Api.Lite.McpAccountScopeClass.{scope.Class}",
+                Kind = scope.Kind.Length > 0 ? Literal(scope.Kind) : "null",
+                IdExpr = scopeIdExpr,
+                WorkspaceExpr = scopeWorkspaceExpr,
+                ProjectExpr = scopeProjectExpr,
+            });
+        }
+
+        var register = $"{host.ToDisplayString()}.{CatalogueField}";
+        var described = (Named(attr, "Description") as string ?? "").Trim();
+        var handWritten = catalogue.TryGetValue(tool, out var declaredArgs);
+
+        if (described.Length > 0 && handWritten)
+        {
+            Disagree(spc, where,
+                $"'{tool}' is declared TWICE: this attribute carries a Description, so the generator emits the "
+                + $"tool's whole catalogue entry, and {register} still hand-declares it as well. tools/list would "
+                + $"advertise '{tool}' twice, with two descriptions and two argument lists, and whichever the "
+                + "merge happened to keep would decide the published contract. Delete the hand-written entry — "
+                + "its description belongs in this Description and each argument's prose on the parameter it "
+                + "describes, as [ApiParam]");
+            return null;
+        }
+        if (described.Length == 0 && !handWritten)
+        {
+            Disagree(spc, where,
+                $"'{tool}' is declared NOWHERE: this attribute carries no Description, so the generator emits no "
+                + $"catalogue entry, and {register} does not hand-declare it either. tools/list never advertises "
+                + "it, and McpArgumentValidation finds no declaration to enforce, so every argument this wrapper "
+                + "binds would reach dispatch unchecked — or never be sent at all. Write the Description here, or "
+                + "restore the hand-written entry");
+            return null;
+        }
+
+        bool Carried(string argument) =>
+            handWritten
+                ? declaredArgs!.TryGetValue(argument, out var published) && published.Required
+                : groupedSpellings.ContainsKey(argument)
+                  || boundNames.Any(x => x.Argument == argument && x.Required);
+        var carried = scopeArguments.Any(Carried);
+        var absent = scopes.Select(x => x.AbsentReason).FirstOrDefault(x => x.Length > 0) ?? "";
+        if (scopeArguments.Count > 0 && !carried && absent.Length == 0)
+        {
+            spc.ReportDiagnostic(Diagnostic.Create(ScopeNotCarried, null, where, List(scopeArguments.Distinct())));
+            return null;
+        }
+        if (carried && absent.Length > 0)
+        {
+            spc.ReportDiagnostic(Diagnostic.Create(
+                ScopeShape, null, where,
+                "AbsentReason is declared, but a scope argument is published required, so every call carries a scope and there is no absent case to explain"));
+            return null;
+        }
+
+        if (described.Length == 0
+            && (requiredArguments.Count > 0 || aliasHints.Count > 0 || requiredGroups.Count > 0))
+        {
+            var declares = new List<string>();
+            if (requiredArguments.Count > 0) declares.Add("Required");
+            if (requiredGroups.Count > 0) declares.Add("RequiredGroups");
+            if (aliasHints.Count > 0) declares.Add("AliasHints");
+            Disagree(spc, where,
+                $"this attribute declares {List(declares)}, but it carries no Description, so this tool's "
+                + $"catalogue entry is the hand-written one in {register} and that is where those facts are already "
+                + "stated — as Req(...) versus Opt(...), and as each argument's second constructor argument. "
+                + "Nothing here reaches tools/list, so the declaration would sit beside a register that disagrees "
+                + "with it and neither reader would know which was meant. Migrate the whole entry, or state it "
+                + "only in the register");
+            return null;
+        }
+
+        if (described.Length > 0)
+        {
+            foreach (var duplicated in boundNames.GroupBy(x => x.Argument, System.StringComparer.Ordinal)
+                         .Where(g => g.Count() > 1).OrderBy(g => g.Key, System.StringComparer.Ordinal))
+            {
+                Disagree(spc, where,
+                    $"two parameters both bind the MCP argument '{duplicated.Key}' ({List(duplicated.Select(x => x.Slot))}). "
+                    + "The generated catalogue entry would name it twice, and a caller sending it once would be "
+                    + "read into both slots — give each parameter its own argument name, or alias them apart");
+                return null;
+            }
+
+            var spellings = boundNames.GroupBy(x => x.Slot, System.StringComparer.Ordinal)
+                .ToDictionary(g => g.Key, g => g.Select(x => x.Argument).ToList(), System.StringComparer.Ordinal);
+
+            entries.Add(new
+            {
+                Name = Literal(tool),
+                Description = Literal(described),
+                Args = boundNames.Select(x => new
+                {
+                    Name = Literal(x.Argument),
+                    Type = Literal(x.Catalogue),
+                    Required = x.Required ? "true" : "false",
+                    BareString = x.BareString ? "true" : "false",
+                    Hint = x.Hint is { Length: > 0 } h ? Literal(h) : "null",
+                    SatisfiedBy = OtherSpellings(spellings[x.Slot], x.Argument),
+                    Group = groupAnchors.Contains(x.Argument) ? ", GroupRequired: true" : "",
+                    Schema = x.Schema is { Length: > 0 } node
+                        ? ", Schema: " + Literal(
+                            node + (x.Hint is { Length: > 0 } hint
+                                ? ",\"description\":" + Literal(hint)
+                                : ""))
+                        : "",
+                    ArrayValues = x.ArrayValues ? ", " + ArrayValuesArgument + ": true" : "",
+                    ObjectValues = x.ObjectValues ? ", " + ObjectValuesArgument + ": true" : "",
+                }).ToList(),
+            });
+        }
+        else if (Disagrees(spc, where, register, tool, declaredArgs!, boundNames, malformed)) return null;
+
+        var controller = action.ContainingType;
+        var controllerCtor = controller.InstanceConstructors
+            .Where(x => x.DeclaredAccessibility == Accessibility.Public)
+            .OrderByDescending(x => x.Parameters.Length)
+            .FirstOrDefault();
+        if (controllerCtor is null)
+        {
+            Refuse(spc, where, $"{controller.ToDisplayString()} has no public constructor for the wrapper to call");
+            return null;
+        }
+        var ctorArgs = controllerCtor.Parameters
+            .Select(need => $"{Resolve}<global::{need.Type.ToDisplayString()}>({Scope})")
+            .ToList();
+
+        if (stampExpr.Length > 0 && host.GetMembers("Stamp").Length == 0)
+        {
+            Refuse(spc, where, $"{host.ToDisplayString()} declares no 'Stamp' member, but StampFrom asks the wrapper to stamp");
+            return null;
+        }
+
+        var verbatim = new List<string>();
+        if (entryMask.Length > 0) verbatim.Add(entryMask);
+        verbatim.AddRange(published);
+        var passedThrough = verbatim.Count == 0
+            ? maskValue
+            : $"__e.Message is {string.Join(" or ", verbatim.Select(Literal))} "
+                + $"? __e.Message : {maskValue}";
+        var publishedEnvelope = published.Count == 0
+            ? ""
+            : $", __e.Message is {string.Join(" or ", published.Select(Literal))} "
+                + $"? {Wire}.BuildToolErrorEnvelope(__e.Kind, __e.Message) : null";
+        var maskExpr = $"{Wire}.ToolError(__id, {passedThrough}{publishedEnvelope})";
+
+        foreach (var reader in built)
+            if (!readers.ContainsKey(reader.Key))
+                readers[reader.Key] = reader.Value;
+
+        return new
+        {
+            Tool = tool,
+            Method = MethodName(tool),
+            Scopes = scopeEntries,
+            Mask = maskValue,
+            MaskExpr = maskExpr,
+            AuditsDenial = denying.Length > 0,
+            DenialEntity = Literal(denialEntity),
+            DenialOperation = Literal(denialOperation),
+            DenialTenantExpr = denialTenantExpr,
+            DenialFacts = denialFacts,
+            Controller = controller.ToDisplayString(),
+            CtorArgs = string.Join(", ", ctorArgs),
+            Action = action.Name,
+            CallArgs = string.Join(", ", callArgs),
+            Bindings = bindings,
+            Stamps = stampExpr.Length > 0,
+            StampExpr = stampExpr,
+            Audits = auditing.Length > 0,
+            AuditEntity = Literal(auditEntity),
+            AuditAction = Literal(auditAction),
+            ResultArgs = resultArgs,
+        };
+    }
+
+    private readonly record struct MemberHint(string? Hint);
+
+    private const string MapArgumentType = "object";
+    private const string MapArgumentHelper = "TryScalarMap";
+    private const string ConfiguredMapHelper = "TryConfiguredMap";
+    private const string ArrayValuesArgument = "AllowsStringArrayValues";
+    private const string ObjectValuesArgument = "AllowsObjectValues";
+
+    private static Binder? MapArgument(
+        SourceProductionContext spc, string where, string parameter, INamedTypeSymbol shape,
+        ProjectShapedContainer.Verdict shaped)
+    {
+        var member = shaped.Property;
+        var at = $"parameter '{parameter}', on member '{member.Name}' of the body shape {shape.ToDisplayString()}";
+
+        if (!ProjectShapedContainer.Alone(shaped, at, out var rival))
+        {
+            Refuse(spc, where, rival);
+            return null;
+        }
+
+        if (!ProjectShapedContainer.Declarable(shaped, at, out var undeclarable))
+        {
+            Refuse(spc, where, undeclarable);
+            return null;
+        }
+
+        if (!McpEnvelopeSchema.Unwrap(member.Type).Nullable)
+        {
+            Refuse(spc, where,
+                $"the marked container for {at} is {member.Type.ToDisplayString()}, which is not nullable. A "
+                + "caller that configures nothing on this call sends the argument as JSON null or omits it "
+                + "altogether, and both of those bind to null here — so a non-nullable member would be handed "
+                + "the null it declares it cannot hold. Publishing the argument REQUIRED instead is the other "
+                + "wrong answer: it would force every caller of this tool to send a map, and the map is the "
+                + "channel for values that are configured PER PROJECT, so a project that configures none has "
+                + "nothing to put in it. Declare the member nullable");
+            return null;
+        }
+
+        if (ApiParams.Read(member) is not null)
+        {
+            Refuse(spc, where,
+                $"the marked container for {at} also carries [ApiParam]. An argument's [ApiParam] description "
+                + "IS its published description, and the marker publishes this container's whole schema node "
+                + "with a description already in it — so the two are two sentences for one node and one would "
+                + "silently win. The marker's sentence is the one that says the keys are per-project and names "
+                + "the channel that carries them, which is the half a caller cannot work out from the shape. "
+                + "Keep the marker, or drop it and describe the member by hand");
+            return null;
+        }
+
+        var opted = shaped.ArrayValuesAllowed;
+        var objects = shaped.ObjectValuesAllowed;
+        return new Binder(
+            opted || objects ? ConfiguredMapHelper : MapArgumentHelper, MapArgumentType, Guard: true, Optional: true,
+            Extra: objects ? (opted ? ", true, true" : ", false, true") : opted ? ", true" : "",
+            Schema: ProjectShapedContainer.Node(shaped, false, ProjectShapedContainer.McpProse),
+            ArrayValues: opted,
+            ObjectValues: objects);
+    }
+
+    private static MemberHint? MemberProse(
+        SourceProductionContext spc, string where, string parameter, INamedTypeSymbol shape, IPropertySymbol member)
+    {
+        if (ApiParams.Read(member) is not { } prose) return new MemberHint(null);
+        var at = $"parameter '{parameter}', on member '{member.Name}' of the body shape {shape.ToDisplayString()}";
+
+        if (prose.DescriptionError is { } unrenderable)
+        {
+            Refuse(spc, where,
+                $"the [ApiParam] description declared for {at} cannot be rendered: {unrenderable}. A body is bound "
+                + "member by member, and that member's description IS the published hint for the argument a caller "
+                + "sends — a placeholder left unresolved would reach the caller as its own braces in tools/list");
+            return null;
+        }
+
+        if (prose.HasConstraint)
+        {
+            Refuse(spc, where,
+                $"the [ApiParam] declared for {at} carries a CONSTRAINT (Values, ValuesFrom, MinLength, MaxLength, "
+                + "Minimum, Maximum, Format or Single), and nothing anywhere would enforce it. An MCP argument is "
+                + "published as a name, a JSON type and a DESCRIPTION and nothing else, so there is no keyword in "
+                + "the inputSchema for a bound or a vocabulary to land in; and the generated REST endpoint reads a "
+                + "body through the JSON serializer, so no check is emitted for a DTO member either. The "
+                + "declaration would promise a caller that their value is verified when it is not. Describe the "
+                + "member, and let the action's own reader refuse the values it knows about");
+            return null;
+        }
+
+        if (prose.Description.Trim().Length == 0)
+        {
+            Refuse(spc, where,
+                $"the [ApiParam] declared for {at} says NOTHING — no description, and nothing it constrains. On a "
+                + "body member the description is the only thing this attribute can publish, so an empty one is a "
+                + "no-op wearing the shape of a guarantee: the argument reaches tools/list exactly as it would "
+                + "with no attribute at all. Write the description, or remove the attribute");
+            return null;
+        }
+
+        return new MemberHint(prose.Description);
+    }
+
+    private bool Disagrees(
+        SourceProductionContext spc, string where, string register, string tool,
+        Dictionary<string, Declared> declaredArgs, List<Bound> boundNames, Dictionary<string, string> malformed)
+    {
+        var disagreed = false;
+        foreach (var (slot, argument, expected, _, _, _, _, _, _, _) in boundNames)
+            if (!declaredArgs.TryGetValue(argument, out var declaration))
+            {
+                Disagree(spc, where,
+                    $"the wrapper binds argument '{argument}' for parameter '{slot}', which the MCP argument "
+                    + $"catalogue ({register}) does not declare for tool '{tool}'. The catalogue is the register "
+                    + $"clients are shown and the register McpArgumentValidation enforces: a caller sending "
+                    + $"'{argument}' is refused as an unknown argument BEFORE dispatch, so this binding can never "
+                    + $"receive a value. Declared for '{tool}': {List(declaredArgs.Keys)}");
+                disagreed = true;
+            }
+            else if (declaration.Type != expected)
+            {
+                Disagree(spc, where,
+                    $"the wrapper binds argument '{argument}' for parameter '{slot}' as a {expected}, but the MCP "
+                    + $"argument catalogue ({register}) declares it '{declaration.Type}' for tool '{tool}'. "
+                    + "McpArgumentValidation.ValidateKinds refuses the JSON shape the catalogue does NOT name, so "
+                    + "every value a caller is allowed to send would be rejected before dispatch, or read as "
+                    + "something it is not");
+                disagreed = true;
+            }
+
+        foreach (var (slot, argument, _, _, _, _, guard, _, _, _) in boundNames)
+            if (malformed.ContainsKey(slot) && !guard
+                && declaredArgs.TryGetValue(argument, out var optional) && !optional.Required)
+            {
+                Disagree(spc, where,
+                    $"the wrapper answers a malformed '{argument}' for parameter '{slot}' with its own literal, but "
+                    + $"the MCP argument catalogue ({register}) declares '{argument}' OPTIONAL for tool '{tool}'. The "
+                    + "binding that literal guards fails on an ABSENT value exactly as it does on an unreadable one, "
+                    + "so a caller who sent nothing would be told what they sent was malformed. Declaring the "
+                    + "argument REQUIRED is what makes the literal defensible, and now for two reasons: the "
+                    + "catalogue publishes it as required in tools/list, so absence is a contract violation the "
+                    + $"caller was told about, and {ValidationType}.ValidateRequired refuses that absence before "
+                    + "dispatch, so the binding this literal guards can only ever fail on a value that really was "
+                    + "sent and really could not be read. Declare it required, or let this slot take the Mask");
+                disagreed = true;
+            }
+
+        var bound = new HashSet<string>(boundNames.Select(x => x.Argument), System.StringComparer.Ordinal);
+        foreach (var required in declaredArgs.Where(x => x.Value.Required).Select(x => x.Key)
+                     .OrderBy(x => x, System.StringComparer.Ordinal))
+            if (!bound.Contains(required))
+            {
+                Disagree(spc, where,
+                    $"the MCP argument catalogue ({register}) declares '{required}' REQUIRED for tool '{tool}', but "
+                    + "the wrapper binds no parameter from it. Every caller has to send it and the wrapper would "
+                    + $"drop it without a word. The wrapper binds: {List(bound)}");
+                disagreed = true;
+            }
+
+        if (!disagreed)
+        {
+            var dropped = declaredArgs.Keys.Where(x => !bound.Contains(x))
+                .OrderBy(x => x, System.StringComparer.Ordinal).ToList();
+            if (dropped.Count > 0)
+            {
+                Disagree(spc, where,
+                    $"the MCP argument catalogue ({register}) declares {List(dropped)} for tool '{tool}', which this "
+                    + "wrapper binds nothing from. An UNDECLARED argument is refused before dispatch, but a DECLARED "
+                    + "one the wrapper never reads is accepted and then silently dropped — the caller is told the "
+                    + "value was taken and it never reaches the action. Bind it, or remove it from the catalogue");
+                disagreed = true;
+            }
+        }
+        return disagreed;
+    }
+
+    private static string OtherSpellings(List<string> spellings, string self)
+    {
+        var others = spellings.Where(x => !string.Equals(x, self, System.StringComparison.Ordinal)).ToList();
+        return others.Count == 0
+            ? "null"
+            : "new string[] { " + string.Join(", ", others.Select(Literal)) + " }";
+    }
+
+    private const string EchoHelper = "Echo";
+
+    private readonly record struct MaskPart(string Text, ImmutableArray<string> Echo);
+
+    private bool Echoes(string literal) =>
+        MaskParts(literal, out _) is { } parts && parts.Any(x => !x.Echo.IsDefault);
+
+    private List<MaskPart>? MaskParts(string literal, out string error)
+    {
+        error = "";
+        var parts = new List<MaskPart>();
+        var text = new StringBuilder();
+        for (var i = 0; i < literal.Length; i++)
+        {
+            if (literal[i] != '{')
+            {
+                text.Append(literal[i]);
+                continue;
+            }
+
+            var close = literal.IndexOf('}', i + 1);
+            if (close < 0)
+            {
+                error = $"the '{{' at index {i} is never closed";
+                return null;
+            }
+
+            var named = literal.Substring(i + 1, close - i - 1)
+                .Split('|').Select(x => x.Trim()).Where(x => x.Length > 0).ToImmutableArray();
+            if (named.Length == 0)
+            {
+                error = $"the placeholder at index {i} names no argument";
+                return null;
+            }
+            if (named.GroupBy(x => x, System.StringComparer.Ordinal).FirstOrDefault(g => g.Count() > 1)
+                is { } repeated)
+            {
+                error = $"the placeholder at index {i} names '{repeated.Key}' twice, and the second spelling can "
+                    + "never be read";
+                return null;
+            }
+
+            if (text.Length > 0)
+            {
+                parts.Add(new MaskPart(text.ToString(), default));
+                text.Clear();
+            }
+            parts.Add(new MaskPart("", named));
+            i = close;
+        }
+        if (text.Length > 0) parts.Add(new MaskPart(text.ToString(), default));
+        return parts;
+    }
+
+
+    private HashSet<string>? MaskedRefusals(
+        Compilation c, Dictionary<SyntaxTree, SemanticModel> models, IMethodSymbol action)
+    {
+        if (action.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is not MethodDeclarationSyntax declared
+            || !c.ContainsSyntaxTree(declared.SyntaxTree))
+            return null;
+
+        var returned = new List<ExpressionSyntax>();
+        if (declared.ExpressionBody?.Expression is { } only) returned.Add(only);
+        foreach (var statement in declared.DescendantNodes().OfType<ReturnStatementSyntax>())
+        {
+            if (Nested(statement, declared)) continue;
+            if (statement.Expression is not { } answer) return null;
+            returned.Add(answer);
+        }
+
+        var reachable = new HashSet<string>(System.StringComparer.Ordinal);
+        foreach (var answer in returned)
+            if (!Refusals(c, models, answer, reachable, 0))
+                return null;
+        return reachable;
+    }
+
+    private static bool Nested(SyntaxNode node, SyntaxNode root)
+    {
+        for (var walk = node.Parent; walk is not null && walk != root; walk = walk.Parent)
+            if (walk is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax)
+                return true;
+        return false;
+    }
+
+    private bool Refusals(
+        Compilation c, Dictionary<SyntaxTree, SemanticModel> models, ExpressionSyntax e,
+        HashSet<string> into, int depth)
+    {
+        if (depth > 4) return false;
+        switch (e)
+        {
+            case ParenthesizedExpressionSyntax parens:
+                return Refusals(c, models, parens.Expression, into, depth);
+            case AwaitExpressionSyntax awaited:
+                return Refusals(c, models, awaited.Expression, into, depth);
+            case ConditionalExpressionSyntax choice:
+                return Refusals(c, models, choice.WhenTrue, into, depth + 1)
+                    && Refusals(c, models, choice.WhenFalse, into, depth + 1);
+            case InvocationExpressionSyntax call when c.ContainsSyntaxTree(call.SyntaxTree):
+            {
+                if (Model(c, models, call.SyntaxTree).GetSymbolInfo(call).Symbol is not IMethodSymbol factory
+                    || factory.ContainingType.ConstructedFrom.ToDisplayString() != OutcomeType)
+                    return false;
+                if (factory.Name is not ("NotFound" or "Forbidden"))
+                    return factory.Name is not "Fail";
+                if (call.ArgumentList.Arguments.Count != 1) return false;
+                if (Strings(c, models, call.ArgumentList.Arguments[0].Expression, 0) is not { } literals)
+                    return false;
+                foreach (var literal in literals) into.Add(literal);
+                return true;
+            }
+            default:
+                return false;
+        }
+    }
+
+    private static List<string>? Strings(
+        Compilation c, Dictionary<SyntaxTree, SemanticModel> models, ExpressionSyntax? e, int depth)
+    {
+        if (e is null || depth > 4) return null;
+        switch (e)
+        {
+            case ParenthesizedExpressionSyntax parens:
+                return Strings(c, models, parens.Expression, depth);
+            case AwaitExpressionSyntax awaited:
+                return Strings(c, models, awaited.Expression, depth);
+            case ConditionalExpressionSyntax choice:
+            {
+                if (Strings(c, models, choice.WhenTrue, depth + 1) is not { } whenTrue) return null;
+                if (Strings(c, models, choice.WhenFalse, depth + 1) is not { } whenFalse) return null;
+                whenTrue.AddRange(whenFalse);
+                return whenTrue;
+            }
+            case InvocationExpressionSyntax call when c.ContainsSyntaxTree(call.SyntaxTree):
+            {
+                if (Model(c, models, call.SyntaxTree).GetSymbolInfo(call).Symbol is not IMethodSymbol target
+                    || target.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax()
+                        is not MethodDeclarationSyntax { ExpressionBody.Expression: { } forwarded }
+                    || !c.ContainsSyntaxTree(forwarded.SyntaxTree))
+                    return null;
+                return Strings(c, models, forwarded, depth + 1);
+            }
+            default:
+                return c.ContainsSyntaxTree(e.SyntaxTree) && Constant(c, models, e) is string value
+                    ? [value]
+                    : null;
+        }
+    }
+
+    private static IMethodSymbol? Match(Compilation c, INamedTypeSymbol view, string name, ITypeSymbol[] shape) =>
+        view.GetMembers(name).OfType<IMethodSymbol>().FirstOrDefault(m =>
+            m.IsStatic && m.Parameters.Length == shape.Length
+            && m.Parameters.Select((p, i) => c.ClassifyCommonConversion(shape[i], p.Type).IsImplicit).All(x => x));
+
+    private static bool Carries(IParameterSymbol p, string attribute) =>
+        p.GetAttributes().Any(x => x.AttributeClass?.ToDisplayString() == attribute);
+
+    private ITypeSymbol? ClearableArgument(ITypeSymbol type) =>
+        type is INamedTypeSymbol { TypeArguments.Length: 1 } clearable
+        && clearable.OriginalDefinition.ToDisplayString() == ClearableType
+            ? clearable.TypeArguments[0]
+            : null;
+
+    private ITypeSymbol? StrictNumericArgument(ITypeSymbol type) =>
+        type is INamedTypeSymbol { TypeArguments.Length: 1 } numeric
+        && numeric.OriginalDefinition.ToDisplayString() == StrictNumericType
+            ? numeric.TypeArguments[0]
+            : null;
+
+    private string? ClearableRefusal(ITypeSymbol type)
+    {
+        if (StrictNumericArgument(type) is { } numeric
+            && numeric.SpecialType is not SpecialType.System_Int32 and not SpecialType.System_Double)
+            return $"{StrictNumericType} selects strict JSON-number binding for int or double; "
+                + $"{numeric.ToDisplayString()} has no strict numeric reader";
+
+        if (ClearableArgument(type) is { } element)
+            return $"{ClearableType} is how an argument keeps its three answers apart — absent means UNCHANGED, "
+                + "\"\" means CLEAR, and a value means SET — and only Guid and int have a reading that can tell "
+                + $"those three apart. {element.ToDisplayString()} has none, so every call would bind to UNCHANGED "
+                + "and a caller asking to clear the field would be told it was done";
+
+        if (type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable
+            && ClearableArgument(nullable.TypeArguments[0]) is not null)
+            return $"{nullable.TypeArguments[0].ToDisplayString()} already carries absence as its own UNCHANGED "
+                + "state, so the '?' adds a FOURTH state no caller can send and no binder can produce. Drop the '?'";
+
+        return null;
+    }
+
+    private static ITypeSymbol? SetElement(ITypeSymbol type) =>
+        type is INamedTypeSymbol set
+        && set.TypeArguments.Length == 1
+        && (set.OriginalDefinition.ToDisplayString() == "System.Collections.Generic.IReadOnlyList<T>"
+            || set.OriginalDefinition.ToDisplayString() == "System.Collections.Generic.List<T>")
+            ? set.TypeArguments[0]
+            : null;
+
+    private static string? SetRefusal(ITypeSymbol type)
+    {
+        if (SetElement(Unwrapped(type)) is not { } element) return null;
+
+        const string vocabulary =
+            "a set argument's ELEMENT is read as a string or Guid, or MEMBER BY MEMBER as a positional record — "
+            + "the same three readings a lone argument has, one level further in. ";
+
+        if (element is INamedTypeSymbol { TypeKind: TypeKind.Class or TypeKind.Struct })
+            return vocabulary
+                + $"{element.ToDisplayString()} is a type with no public constructor whose parameters name its "
+                + "own properties, so there is no declared member list to walk: which members exist, which are "
+                + "required, and what an absent one holds would all have to be guessed, and guessing them is "
+                + "DESERIALIZING an element rather than BINDING it. Give it a positional constructor, or keep "
+                + "the tool hand-written";
+
+        return vocabulary
+            + $"{element.ToDisplayString()} is none of those, and reading one would not be BINDING an argument "
+            + "but DESERIALIZING it: what its JSON form is, and whether a value this server cannot read is "
+            + "skipped or refused, are the tool's own decisions and this declaration states none of them";
+    }
+
+    private static ITypeSymbol Unwrapped(ITypeSymbol type) =>
+        type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable
+            ? nullable.TypeArguments[0]
+            : type;
+
+    private static INamedTypeSymbol? ShapeSetElement(ITypeSymbol type)
+    {
+        if (SetElement(Unwrapped(type)) is not INamedTypeSymbol element) return null;
+        if (element.SpecialType == SpecialType.System_String) return null;
+        if (element.ToDisplayString() == "System.Guid") return null;
+        return Positional(element).Length > 0 ? element : null;
+    }
+
+    private static bool OptionalSlot(ITypeSymbol type) =>
+        type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T }
+        || (type.IsReferenceType && type.NullableAnnotation == NullableAnnotation.Annotated);
+
+    private static readonly Dictionary<string, string> ScalarShape = new(System.StringComparer.Ordinal)
+    {
+        ["Str"] = "a string",
+        ["GidN"] = "a UUID string",
+        ["IntN"] = "a whole number",
+        ["DblN"] = "a number",
+        ["BoolN"] = "a boolean, unquoted true or false",
+    };
+
+    private static string ReaderName(INamedTypeSymbol shape)
+    {
+        var sb = new StringBuilder("__McpShape_");
+        foreach (var ch in shape.ToDisplayString()) sb.Append(char.IsLetterOrDigit(ch) ? ch : '_');
+        return sb.ToString();
+    }
+
+    private string? ShapeReader(
+        SourceProductionContext spc, string where, string slot, INamedTypeSymbol shape,
+        Dictionary<string, object> built, List<string> walking)
+    {
+        var method = ReaderName(shape);
+        if (built.ContainsKey(method) || walking.Contains(method, System.StringComparer.Ordinal)) return method;
+        walking.Add(method);
+
+        var bindings = new List<object>();
+        var parts = new List<string>();
+        var index = 0;
+        foreach (var member in Positional(shape))
+        {
+            var argument = Camel(member.Name);
+            var local = $"__m{index}";
+            var bound = $"__b{index}";
+            var at = $"{slot}.{member.Name}";
+
+            if (ShapeSetElement(member.Type) is { } nested)
+            {
+                if (ShapeReader(spc, where, at, nested, built, walking) is not { } child) return null;
+                bindings.Add(new
+                {
+                    Code = $"if (!{Args}.TryShapeSetAt<global::{nested.ToDisplayString()}>(__el, "
+                        + $"{Literal(argument)}, __path + {Literal("." + argument)}, {child}, out var {local}, "
+                        + "out __err)) return false;",
+                });
+                if (OptionalSlot(member.Type)) parts.Add(local);
+                else
+                {
+                    bindings.Add(new
+                    {
+                        Code = $"if ({local} is not {{ }} {bound}) {{ __err = {Args}.ShapeMemberUnreadable("
+                            + $"__path, {Literal(argument)}, {Literal("an array of objects")}); return false; }}",
+                    });
+                    parts.Add(bound);
+                }
+                index++;
+                continue;
+            }
+
+            if (BinderFor(member.Type) is not { } binder)
+            {
+                Refuse(spc, where,
+                    $"'{slot}' is a set whose element is the body shape {shape.ToDisplayString()}, whose member "
+                    + $"'{member.Name}' is {member.Type.ToDisplayString()} — an element is bound member by member "
+                    + "from the SAME argument vocabulary a scalar is, and "
+                    + (ClearableRefusal(member.Type) ?? SetRefusal(member.Type) ?? "that type has no binder"));
+                return null;
+            }
+
+            if (binder.Guard)
+            {
+                Refuse(spc, where,
+                    $"'{slot}' is a set whose element is the body shape {shape.ToDisplayString()}, whose member "
+                    + $"'{member.Name}' is {member.Type.ToDisplayString()} and binds through "
+                    + $"{ArgsType}.{binder.Helper}. That binder words its own refusal around the ARGUMENT NAME it "
+                    + "was given, and inside an element there is no argument name — there is a PATH, because the "
+                    + "same member exists once per element and at every depth of the tree. A caller told that "
+                    + $"'{argument}' could not be read would not learn WHICH element was wrong, which is the one "
+                    + "thing the refusal is for. The readings that carry a path are the plain scalars and a "
+                    + "nested set of records");
+                return null;
+            }
+
+            bindings.Add(new { Code = $"var {local} = {Args}.{binder.Helper}(__el, {Literal(argument)});" });
+            if (binder.Optional) parts.Add(local);
+            else if (ScalarShape.TryGetValue(binder.Helper, out var expected))
+            {
+                bindings.Add(new
+                {
+                    Code = $"if ({local} is not {{ }} {bound}) {{ __err = {Args}.ShapeMemberUnreadable("
+                        + $"__path, {Literal(argument)}, {Literal(expected)}); return false; }}",
+                });
+                parts.Add(bound);
+            }
+            else
+            {
+                Refuse(spc, where,
+                    $"'{slot}' is a set whose element is the body shape {shape.ToDisplayString()}, whose member "
+                    + $"'{member.Name}' binds through {ArgsType}.{binder.Helper} and is REQUIRED, and no wording "
+                    + "is declared here for what a caller who sent an unreadable one should be told. A required "
+                    + "member's refusal names the path and what the value has to be, and that second half is a "
+                    + "fact about the binder that has to be stated rather than derived");
+                return null;
+            }
+            index++;
+        }
+
+        built[method] = new
+        {
+            Method = method,
+            Type = shape.ToDisplayString(),
+            Bindings = bindings,
+            Args = string.Join(", ", parts),
+        };
+        return method;
+    }
+
+    private static bool IsOptionalGuid(ITypeSymbol type) =>
+        type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable
+        && nullable.TypeArguments[0].ToDisplayString() == "System.Guid";
+
+    internal bool BindsOneArgument(ITypeSymbol type) =>
+        BinderFor(type) is not null || ShapeSetElement(type) is not null;
+
+    private static readonly string[] KindFaithfulBinders = ["Str", "BoolN"];
+
+    private static bool Unfailable(Binder binder) =>
+        binder is { Guard: false, Optional: false }
+        && System.Array.IndexOf(KindFaithfulBinders, binder.Helper) >= 0;
+
+    private Binder? BinderFor(ITypeSymbol type)
+    {
+        if (StrictNumericArgument(type) is { } numeric)
+            return numeric.SpecialType == SpecialType.System_Int32
+                ? new Binder(
+                    "TryStrictNumericInteger", "integer", true, true, BareString: true,
+                    Schema: "\"oneOf\":[{\"type\":\"integer\"},{\"type\":\"string\",\"enum\":[\"\"]}]")
+                : numeric.SpecialType == SpecialType.System_Double
+                    ? new Binder(
+                        "TryStrictNumericDouble", "number", true, true, BareString: true,
+                        Schema: "\"oneOf\":[{\"type\":\"number\"},{\"type\":\"string\",\"enum\":[\"\"]}]")
+                    : (Binder?)null;
+
+        if (ClearableArgument(type) is { } clearable)
+            return clearable.SpecialType == SpecialType.System_Int32
+                ? new Binder("TryClearableInteger", "integer", true, true)
+                : clearable.ToDisplayString() == "System.Guid"
+                    ? new Binder("TryClearableGuid", "string", true, true)
+                    : (Binder?)null;
+
+        var optional = false;
+        var target = type;
+        if (target is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable)
+        {
+            target = nullable.TypeArguments[0];
+            optional = true;
+        }
+        else if (target.IsReferenceType && target.NullableAnnotation == NullableAnnotation.Annotated)
+            optional = true;
+
+        if (SetElement(target) is { } element)
+            return element.SpecialType == SpecialType.System_String
+                ? new Binder("TryStrSet", "array", true, true, BareString: true)
+                : element.ToDisplayString() == "System.Guid"
+                    ? new Binder("TryGuidSetIgnoringUnreadable", "array", true, true)
+                    : (Binder?)null;
+
+        return target.OriginalDefinition.ToDisplayString() switch
+        {
+            "System.Guid" => new Binder("GidN", "string", false, optional),
+            "string" => new Binder("Str", "string", false, optional),
+            "int" => new Binder("IntN", "integer", false, optional),
+            "double" => new Binder("DblN", "number", false, optional),
+            "bool" => new Binder("BoolN", "boolean", false, optional),
+            "System.DateTime" when optional => new Binder("TryDate", "string", true, true),
+            _ => (Binder?)null,
+        };
+    }
+
+    private static string Camel(string name) =>
+        name.Length == 0 ? name : char.ToLowerInvariant(name[0]) + name.Substring(1);
+
+    private static Dictionary<string, Dictionary<string, Declared>>? ReadCatalogue(
+        Compilation c, Dictionary<SyntaxTree, SemanticModel> models, INamedTypeSymbol host, out string? error)
+    {
+        error = null;
+
+        var fields = host.GetMembers(CatalogueField).OfType<IFieldSymbol>().ToList();
+        if (fields.Count == 0) return new Dictionary<string, Dictionary<string, Declared>>(System.StringComparer.Ordinal);
+        if (fields.Count != 1)
+        {
+            error = $"the host declares {fields.Count} field(s) named '{CatalogueField}' where exactly one is "
+                + "required. That field IS the hand-written half of the MCP argument catalogue, and a wrapper's "
+                + "bindings are checked against it, so it cannot be read while it is duplicated. Declaring NO such "
+                + "field is a different and legal state — it says every tool's entry is generated from its own "
+                + "[McpTool] Description, and a tool that carries none is then refused by name as declared NOWHERE";
+            return null;
+        }
+        if (fields[0].DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax()
+            is not VariableDeclaratorSyntax { Initializer.Value: { } listed })
+        {
+            error = $"the '{CatalogueField}' field has no initializer readable in source, so the argument catalogue "
+                + "cannot be read here";
+            return null;
+        }
+        if (Listed(listed) is not { } entries)
+        {
+            error = $"the '{CatalogueField}' initializer is not a readable collection: {Snip(listed)}";
+            return null;
+        }
+
+        var catalogue = new Dictionary<string, Dictionary<string, Declared>>(System.StringComparer.Ordinal);
+        foreach (var entry in entries)
+        {
+            if (entry is not TupleExpressionSyntax { Arguments.Count: 3 } tuple)
+            {
+                error = $"a '{CatalogueField}' entry is not a 3-tuple of (name, description, arguments): {Snip(entry)}";
+                return null;
+            }
+            if (Constant(c, models, tuple.Arguments[0].Expression) is not string tool)
+            {
+                error = $"a '{CatalogueField}' entry has a tool name that is not a compile-time string: "
+                    + Snip(tuple.Arguments[0].Expression);
+                return null;
+            }
+            if (catalogue.ContainsKey(tool))
+            {
+                error = $"'{CatalogueField}' declares tool '{tool}' twice";
+                return null;
+            }
+            if (Listed(tuple.Arguments[2].Expression) is not { } args)
+            {
+                error = $"tool '{tool}' has an argument list this generator cannot read: {Snip(tuple.Arguments[2].Expression)}";
+                return null;
+            }
+
+            var declared = new Dictionary<string, Declared>(System.StringComparer.Ordinal);
+            foreach (var arg in args)
+            {
+                if (ReadArg(c, models, arg) is not { } read)
+                {
+                    error = $"tool '{tool}' declares an argument this generator cannot read as a (name, type, "
+                        + $"required) triple: {Snip(arg)}";
+                    return null;
+                }
+                declared[read.Name] = new Declared(read.Type, read.Required);
+            }
+            catalogue[tool] = declared;
+        }
+
+        if (catalogue.Count == 0)
+        {
+            error = $"the '{CatalogueField}' initializer is EMPTY. A register with no entries is a half-removed "
+                + "one: it still reads as the place a hand-written entry belongs while declaring none. Remove the "
+                + "field itself, which says every tool's entry is generated";
+            return null;
+        }
+        return catalogue;
+    }
+
+    private static (string Name, string Type, bool Required)? ReadArg(
+        Compilation c, Dictionary<SyntaxTree, SemanticModel> models, ExpressionSyntax arg)
+    {
+        switch (arg)
+        {
+            case InvocationExpressionSyntax call:
+            {
+                if (Model(c, models, call.SyntaxTree).GetSymbolInfo(call).Symbol is not IMethodSymbol factory) return null;
+                if (factory.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax()
+                    is not MethodDeclarationSyntax { ExpressionBody.Expression: BaseObjectCreationExpressionSyntax made })
+                    return null;
+                if (Bind(c, models, made) is not { } body) return null;
+                if (Constant(c, models, Slot(body, "Required")) is not bool required) return null;
+                if (Constant(c, models, Slot(body, "Type")) is not string type) return null;
+                if (Slot(body, "Name") is not IdentifierNameSyntax forwarded) return null;
+                if (!factory.Parameters.Any(p => p.Name == forwarded.Identifier.Text)) return null;
+                if (Bind(call.ArgumentList, factory) is not { } supplied) return null;
+                if (Constant(c, models, Slot(supplied, forwarded.Identifier.Text)) is not string name) return null;
+                return (name, type, required);
+            }
+            case BaseObjectCreationExpressionSyntax made:
+            {
+                if (Bind(c, models, made) is not { } bound) return null;
+                if (Constant(c, models, Slot(bound, "Name")) is not string name) return null;
+                if (Constant(c, models, Slot(bound, "Type")) is not string type) return null;
+                if (Constant(c, models, Slot(bound, "Required")) is not bool required) return null;
+                return (name, type, required);
+            }
+            default:
+                return null;
+        }
+    }
+
+    private static Dictionary<string, ExpressionSyntax?>? Bind(
+        Compilation c, Dictionary<SyntaxTree, SemanticModel> models, BaseObjectCreationExpressionSyntax made) =>
+        Model(c, models, made.SyntaxTree).GetSymbolInfo(made).Symbol is IMethodSymbol ctor
+            ? Bind(made.ArgumentList, ctor)
+            : null;
+
+    private static Dictionary<string, ExpressionSyntax?>? Bind(ArgumentListSyntax? list, IMethodSymbol target)
+    {
+        var bound = new Dictionary<string, ExpressionSyntax?>(System.StringComparer.Ordinal);
+        foreach (var p in target.Parameters) bound[p.Name] = null;
+
+        var positional = 0;
+        foreach (var a in list?.Arguments ?? default)
+        {
+            if (a.NameColon is { } named)
+            {
+                if (!bound.ContainsKey(named.Name.Identifier.Text)) return null;
+                bound[named.Name.Identifier.Text] = a.Expression;
+                continue;
+            }
+            if (positional >= target.Parameters.Length) return null;
+            bound[target.Parameters[positional].Name] = a.Expression;
+            positional++;
+        }
+        return bound;
+    }
+
+    private static ExpressionSyntax? Slot(Dictionary<string, ExpressionSyntax?> bound, string key) =>
+        bound.TryGetValue(key, out var e) ? e : null;
+
+    private static IEnumerable<ExpressionSyntax>? Listed(ExpressionSyntax e) => e switch
+    {
+        CollectionExpressionSyntax x when x.Elements.All(el => el is ExpressionElementSyntax) =>
+            x.Elements.Cast<ExpressionElementSyntax>().Select(el => el.Expression),
+        InitializerExpressionSyntax x => x.Expressions,
+        ImplicitArrayCreationExpressionSyntax x => x.Initializer.Expressions,
+        ArrayCreationExpressionSyntax { Initializer: { } i } => i.Expressions,
+        _ => null,
+    };
+
+    private static object? Constant(
+        Compilation c, Dictionary<SyntaxTree, SemanticModel> models, ExpressionSyntax? e)
+    {
+        if (e is null) return null;
+        var value = Model(c, models, e.SyntaxTree).GetConstantValue(e);
+        return value.HasValue ? value.Value : null;
+    }
+
+    private static SemanticModel Model(Compilation c, Dictionary<SyntaxTree, SemanticModel> models, SyntaxTree tree)
+    {
+        if (!models.TryGetValue(tree, out var model))
+            models[tree] = model = c.GetSemanticModel(tree);
+        return model;
+    }
+
+    private static string Snip(SyntaxNode? n)
+    {
+        var text = (n?.ToString() ?? "<absent>").Replace('\n', ' ').Replace('\r', ' ');
+        return text.Length <= 90 ? text : text.Substring(0, 90) + "...";
+    }
+
+    private static string List(IEnumerable<string> names)
+    {
+        var ordered = names.OrderBy(x => x, System.StringComparer.Ordinal).ToList();
+        return ordered.Count == 0 ? "(nothing)" : string.Join(", ", ordered);
+    }
+
+    private static IEnumerable<IMethodSymbol> Actions(Compilation c)
+    {
+        foreach (var assembly in Scanned(c))
+            foreach (var action in Walk(assembly.GlobalNamespace))
+                yield return action;
+    }
+
+    private static List<IAssemblySymbol> Scanned(Compilation c)
+    {
+        var scanned = new List<IAssemblySymbol>();
+        if (c.GetTypeByMetadataName(ToolAttribute) is not { } marker) return scanned;
+        var carrier = marker.ContainingAssembly.Name;
+
+        scanned.Add(c.Assembly);
+        foreach (var referenced in c.SourceModule.ReferencedAssemblySymbols)
+            if (referenced.Name != carrier
+                && referenced.Modules.Any(m => m.ReferencedAssemblies.Any(r => r.Name == carrier)))
+                scanned.Add(referenced);
+        return scanned;
+    }
+
+    private void ProseNobodyPublishes(SourceProductionContext spc, Compilation c)
+    {
+        var published = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
+        foreach (var action in Actions(c))
+        {
+            var attr = action.GetAttributes().First(x => x.AttributeClass?.ToDisplayString() == ToolAttribute);
+            if ((Named(attr, "Description") as string ?? "").Trim().Length == 0) continue;
+            foreach (var p in action.Parameters)
+                if (BinderFor(p.Type) is null && p.Type is INamedTypeSymbol shape)
+                    foreach (var member in Positional(shape))
+                        published.Add(member);
+        }
+
+        foreach (var declared in Scanned(c)
+                     .SelectMany(a => PropertiesIn(a.GlobalNamespace))
+                     .Where(x => x.GetAttributes()
+                         .Any(a => a.AttributeClass?.ToDisplayString() == ApiParams.AttributeName))
+                     .Where(x => !published.Contains(x))
+                     .OrderBy(x => x.ToDisplayString(), System.StringComparer.Ordinal))
+            spc.ReportDiagnostic(Diagnostic.Create(
+                ProseNeverPublished, null, declared.ContainingType.ToDisplayString(), declared.Name));
+    }
+
+    private static IEnumerable<IPropertySymbol> PropertiesIn(INamespaceSymbol ns)
+    {
+        foreach (var type in ns.GetTypeMembers())
+            foreach (var p in PropertiesIn(type))
+                yield return p;
+        foreach (var child in ns.GetNamespaceMembers())
+            foreach (var p in PropertiesIn(child))
+                yield return p;
+    }
+
+    private static IEnumerable<IPropertySymbol> PropertiesIn(INamedTypeSymbol type)
+    {
+        foreach (var p in type.GetMembers().OfType<IPropertySymbol>()) yield return p;
+        foreach (var nested in type.GetTypeMembers())
+            foreach (var p in PropertiesIn(nested))
+                yield return p;
+    }
+
+    private static IEnumerable<IMethodSymbol> Walk(INamespaceSymbol ns)
+    {
+        foreach (var type in ns.GetTypeMembers())
+            foreach (var m in type.GetMembers().OfType<IMethodSymbol>())
+                if (m.GetAttributes().Any(x => x.AttributeClass?.ToDisplayString() == ToolAttribute))
+                    yield return m;
+        foreach (var child in ns.GetNamespaceMembers())
+            foreach (var m in Walk(child))
+                yield return m;
+    }
+
+    internal INamedTypeSymbol? OutcomeOk(ITypeSymbol returnType)
+    {
+        if (returnType is not INamedTypeSymbol { IsGenericType: true } task
+            || task.TypeArguments.Length != 1
+            || task.ConstructedFrom.ToDisplayString() != "System.Threading.Tasks.Task<TResult>")
+            return null;
+        if (task.TypeArguments[0] is not INamedTypeSymbol { IsGenericType: true } outcome
+            || outcome.TypeArguments.Length != 1
+            || outcome.ConstructedFrom.ToDisplayString() != OutcomeType)
+            return null;
+        return outcome.TypeArguments[0] as INamedTypeSymbol;
+    }
+
+    internal static ImmutableArray<IPropertySymbol> Positional(INamedTypeSymbol type)
+    {
+        var ctor = type.InstanceConstructors
+            .Where(x => x.DeclaredAccessibility == Accessibility.Public && x.Parameters.Length > 0)
+            .OrderByDescending(x => x.Parameters.Length)
+            .FirstOrDefault();
+        if (ctor is null) return ImmutableArray<IPropertySymbol>.Empty;
+
+        var members = ImmutableArray.CreateBuilder<IPropertySymbol>();
+        foreach (var p in ctor.Parameters)
+        {
+            var match = type.GetMembers().OfType<IPropertySymbol>().FirstOrDefault(x =>
+                !x.IsStatic && string.Equals(x.Name, p.Name, System.StringComparison.OrdinalIgnoreCase));
+            if (match is null) return ImmutableArray<IPropertySymbol>.Empty;
+            members.Add(match);
+        }
+        return members.ToImmutable();
+    }
+
+    internal static string MethodName(string tool)
+    {
+        var sb = new StringBuilder();
+        var upper = true;
+        foreach (var ch in tool)
+        {
+            if (!char.IsLetterOrDigit(ch)) { upper = true; continue; }
+            sb.Append(upper ? char.ToUpperInvariant(ch) : ch);
+            upper = false;
+        }
+        return sb.Append("Tool").ToString();
+    }
+
+    internal static string Literal(string value)
+    {
+        var sb = new StringBuilder("\"");
+        foreach (var ch in value)
+            switch (ch)
+            {
+                case '\\': sb.Append("\\\\"); break;
+                case '"': sb.Append("\\\""); break;
+                case '\n': sb.Append("\\n"); break;
+                case '\r': sb.Append("\\r"); break;
+                case '\t': sb.Append("\\t"); break;
+                default:
+                    if (ch < ' ') sb.Append("\\u").Append(((int)ch).ToString("x4"));
+                    else sb.Append(ch);
+                    break;
+            }
+        return sb.Append('"').ToString();
+    }
+
+    private static string Keyword(Accessibility a) => a switch
+    {
+        Accessibility.Public => "public",
+        Accessibility.Internal => "internal",
+        _ => "internal",
+    };
+
+    private static string Name(IMethodSymbol m) =>
+        m.GetAttributes().First(x => x.AttributeClass?.ToDisplayString() == ToolAttribute) is
+            { ConstructorArguments.Length: > 0 } a
+            ? a.ConstructorArguments[0].Value as string ?? "" : "";
+
+    private static object? Named(AttributeData a, string key)
+    {
+        foreach (var n in a.NamedArguments)
+            if (n.Key == key)
+                return n.Value.Kind == TypedConstantKind.Array ? n.Value.Values : n.Value.Value;
+        return null;
+    }
+
+    private static IReadOnlyCollection<string> DeclaredDenialRows(INamedTypeSymbol host)
+    {
+        var declared = new HashSet<string>(System.StringComparer.Ordinal);
+        foreach (var member in host.GetMembers("AuditDenial"))
+            foreach (var attribute in member.GetAttributes())
+                if (attribute.AttributeClass?.Name == DenialRowsAttribute + "Attribute"
+                    && attribute.ConstructorArguments.Length > 0)
+                    foreach (var entity in attribute.ConstructorArguments[0].Values
+                                 .Select(x => (x.Value as string ?? "").Trim())
+                                 .Where(x => x.Length > 0))
+                        declared.Add(entity);
+        return declared;
+    }
+
+    private static string Quoted(string value) => "\"" + value.Replace("\"", "\\\"") + "\"";
+
+    internal static ImmutableHashSet<string> CoveredKinds(Compilation c, ApiLiteBindings b) =>
+        c.GetTypeByMetadataName(b.ProjectOfKinds) is not { } kinds
+            ? ImmutableHashSet<string>.Empty
+            : kinds.GetMembers().OfType<IFieldSymbol>()
+                .Where(f => f.IsConst && f.Type.SpecialType == SpecialType.System_String && f.ConstantValue is string)
+                .Select(f => (string)f.ConstantValue!)
+                .ToImmutableHashSet(System.StringComparer.Ordinal);
+
+    private static List<AccountScope>? ReadScopes(
+        SourceProductionContext spc, IMethodSymbol action, string where, ImmutableHashSet<string> covered)
+    {
+        var declarations = action.GetAttributes().Where(x => x.AttributeClass?.ToDisplayString() == ScopeAttribute).ToList();
+        if (declarations.Count == 0)
+        {
+            spc.ReportDiagnostic(Diagnostic.Create(ScopeUnclassified, null, where));
+            return null;
+        }
+
+        var scopes = new List<AccountScope>();
+        foreach (var declared in declarations)
+        {
+            if (ReadScope(spc, declared, where, covered) is not { } scope) return null;
+            scopes.Add(scope);
+        }
+
+        if (scopes.Count > 1 && scopes.Any(x => x.Class == AccountFreeClass))
+        {
+            spc.ReportDiagnostic(Diagnostic.Create(
+                ScopeShape, null, where, "AccountFree stands alone: a tool that names any scope is not account-free"));
+            return null;
+        }
+
+        return scopes;
+    }
+
+    private static AccountScope? ReadScope(
+        SourceProductionContext spc, AttributeData declared, string where, ImmutableHashSet<string> covered)
+    {
+        var scope = ScopeClassName(declared);
+        var kind = (Named(declared, "Kind") as string ?? "").Trim();
+        var idArg = (Named(declared, "IdArg") as string ?? "").Trim();
+        var reason = (Named(declared, "Reason") as string ?? "").Trim();
+        var workspaceArg = (Named(declared, "TenantArg") as string ?? "").Trim();
+        var projectArg = (Named(declared, "ProjectArg") as string ?? "").Trim();
+        var absentReason = (Named(declared, "AbsentReason") as string ?? "").Trim();
+
+        var shape = scope switch
+        {
+            ResolvedClass when kind.Length == 0 || idArg.Length == 0 => "Resolved needs both Kind and IdArg",
+            BoundClass or AccountFreeClass when kind.Length > 0 || idArg.Length > 0 =>
+                $"{scope} carries no Kind or IdArg",
+            BoundClass or ResolvedClass when reason.Length > 0 => $"{scope} carries no Reason",
+            AccountFreeClass when absentReason.Length > 0 => "AccountFree carries no AbsentReason",
+            BoundClass when workspaceArg.Length == 0 && projectArg.Length == 0 =>
+                "Bound needs TenantArg or ProjectArg, the declared argument its tenancy comes from",
+            ResolvedClass or AccountFreeClass when workspaceArg.Length > 0 || projectArg.Length > 0 =>
+                $"{scope} carries no TenantArg or ProjectArg",
+            BoundClass or ResolvedClass or AccountFreeClass => null,
+            _ => "the class is not Bound, Resolved or AccountFree",
+        };
+        if (shape is not null)
+        {
+            spc.ReportDiagnostic(Diagnostic.Create(ScopeShape, null, where, shape));
+            return null;
+        }
+
+        if (scope == AccountFreeClass && reason.Length == 0)
+        {
+            spc.ReportDiagnostic(Diagnostic.Create(ScopeAccountFreeNoReason, null, where));
+            return null;
+        }
+
+        if (scope == ResolvedClass && !covered.Contains(kind))
+        {
+            spc.ReportDiagnostic(Diagnostic.Create(ScopeKindNotCovered, null, where, kind, List(covered)));
+            return null;
+        }
+
+        return new AccountScope(scope, kind, idArg, reason, workspaceArg, projectArg, absentReason);
+    }
+
+    private static string ScopeClassName(AttributeData declared) =>
+        declared.ConstructorArguments.Length == 1
+        && declared.ConstructorArguments[0] is { Type: INamedTypeSymbol type, Value: { } value }
+            ? type.GetMembers().OfType<IFieldSymbol>()
+                .FirstOrDefault(f => f.HasConstantValue && Equals(f.ConstantValue, value))?.Name ?? ""
+            : "";
+
+    private static void Refuse(SourceProductionContext spc, string where, string reason) =>
+        spc.ReportDiagnostic(Diagnostic.Create(ToolNotEmittable, null, where, reason));
+
+    private static void NoDenialRow(
+        SourceProductionContext spc, string where, string tool, string entity, string host, string reason) =>
+        spc.ReportDiagnostic(Diagnostic.Create(NoDenialRowShape, null, where, tool, entity, host, reason));
+
+    private static void Disagree(SourceProductionContext spc, string where, string reason) =>
+        spc.ReportDiagnostic(Diagnostic.Create(CatalogueDisagrees, null, where, reason));
+
+    private static readonly DiagnosticDescriptor ToolNotEmittable = new(
+        "APILITE007", "An [McpTool] declaration cannot be turned into an MCP wrapper",
+        "{0}: {1}",
+        "ApiLite", DiagnosticSeverity.Error, true);
+
+    private static readonly DiagnosticDescriptor ScopeUnclassified = new(
+        "APILITE022", "An [McpTool] declares no account scope",
+        "{0}: no [McpAccountScope]. Declare Bound, Resolved or AccountFree; an unclassified tool is refused, never defaulted.",
+        "ApiLite", DiagnosticSeverity.Error, true);
+
+    private static readonly DiagnosticDescriptor ScopeKindNotCovered = new(
+        "APILITE023", "An [McpAccountScope] Resolved kind is not one ProjectOf covers",
+        "{0}: Resolved kind '{1}' is not in ProjectOfKinds ({2}). Add the kind to ProjectOf, or declare the tool AccountFree with a Reason.",
+        "ApiLite", DiagnosticSeverity.Error, true);
+
+    private static readonly DiagnosticDescriptor ScopeIdArgUndeclared = new(
+        "APILITE024", "An [McpAccountScope] Resolved IdArg names no argument the tool declares",
+        "{0}: Resolved IdArg '{1}' is not a declared argument. Declared: {2}.",
+        "ApiLite", DiagnosticSeverity.Error, true);
+
+    private static readonly DiagnosticDescriptor ScopeAccountFreeNoReason = new(
+        "APILITE025", "An [McpAccountScope] AccountFree declares no Reason",
+        "{0}: AccountFree needs a non-blank Reason stating why no workspace or project scope exists",
+        "ApiLite", DiagnosticSeverity.Error, true);
+
+    private static readonly DiagnosticDescriptor ScopeArgUndeclared = new(
+        "APILITE027", "An [McpAccountScope] TenantArg or ProjectArg names no argument the tool declares",
+        "{0}: {1} '{2}' is not a declared argument. Declared: {3}.",
+        "ApiLite", DiagnosticSeverity.Error, true);
+
+    private static readonly DiagnosticDescriptor ScopeNotCarried = new(
+        "APILITE028", "An [McpAccountScope] tool publishes every scope argument optional and declares no AbsentReason",
+        "{0}: every scope argument ({1}) is optional, so a call can carry none of them and reach the account stage with null ids. Declare each other id the action honours as its own [McpAccountScope], and state in AbsentReason what the action does when no scope argument is carried.",
+        "ApiLite", DiagnosticSeverity.Error, true);
+
+    private static readonly DiagnosticDescriptor ScopeShape = new(
+        "APILITE026", "An [McpAccountScope] declaration carries the wrong members for its class",
+        "{0}: {1}",
+        "ApiLite", DiagnosticSeverity.Error, true);
+
+    private static readonly DiagnosticDescriptor CatalogueDisagrees = new(
+        "APILITE009", "A generated MCP wrapper and the MCP argument catalogue disagree",
+        "{0}: {1}",
+        "ApiLite", DiagnosticSeverity.Error, true);
+
+    private static readonly DiagnosticDescriptor ConstantStatedTwice = new(
+        "APILITE013", "An envelope property states its schema constant twice, in two different values",
+        "{0}",
+        "ApiLite", DiagnosticSeverity.Error, true);
+
+    private static readonly DiagnosticDescriptor ProseNeverPublished = new(
+        "APILITE014", "An [ApiParam] on a property reaches no published MCP argument",
+        "'{0}.{1}' carries [ApiParam], and no MCP tool publishes it. A property-targeted [ApiParam] has exactly one "
+        + "reader: the member-by-member binding of a BODY SHAPE, on an [McpTool] action whose Description makes the "
+        + "generator emit that tool's whole catalogue entry. This property is not such a member — either no "
+        + "[McpTool] action takes its declaring type as a body shape, or the tool that does still hand-declares its "
+        + "entry in the MCP argument catalogue, where the hand-written hint wins and this text is read by nobody. "
+        + "It would compile and publish nothing, which is the silent no-op this attribute exists on a body member "
+        + "to remove. Bind the shape from a described [McpTool] action, or drop the declaration.",
+        "ApiLite", DiagnosticSeverity.Error, true);
+
+    private static readonly DiagnosticDescriptor NoDenialRowShape = new(
+        "APILITE015", "An [McpTool] declares AuditDenial for an entity type the host has no denial-row shape for",
+        "{0}: '{1}' declares AuditDenial for the entity type '{2}', and {3} cannot record one: {4}",
+        "ApiLite", DiagnosticSeverity.Error, true);
+
+    private static readonly DiagnosticDescriptor ToolDeclaredTwice = new(
+        "APILITE010", "Two [McpTool] declarations claim the same tool name",
+        "the tool '{0}' is declared on more than one action ({1}). One MCP tool name reaches ONE composition: a " +
+        "dispatcher that picked between them on which arguments happen to be present would be choosing an " +
+        "authorization path from caller-supplied input, and which of the two a client reached would depend on " +
+        "declaration order. A tool that really needs two disjoint argument sets stays hand-written until the " +
+        "selection is expressible here.",
+        "ApiLite", DiagnosticSeverity.Error, true);
+}

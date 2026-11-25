@@ -1,0 +1,103 @@
+// What this file shows
+//   The whole API of the demo, declared once. ItemsController is an ordinary class; the attributes on it and on its
+//   methods are all the generators read. From them the build writes the REST endpoints (ApiLiteDemoEndpoints.MapApi),
+//   the OpenAPI fragments (ApiLiteDemoOpenApi) and, for the three methods marked [McpTool], the MCP tools that
+//   DemoMcp in Host.cs dispatches to.
+//
+// What to notice
+//   - Every action returns Task<Outcome<T>>. Outcome<T>.Ok carries the value; Invalid and NotFound carry a message.
+//     The same Outcome answers both surfaces: an HTTP status with {"error": "..."} on REST, a tool error on MCP.
+//   - [ApiParam("...")] on a parameter or a body property is published as its description in OpenAPI and in the MCP
+//     argument schema.
+//   - Every type the API reads or writes is listed in DemoJson, a source-generated JSON context: NativeAOT has no
+//     reflection-based serializer, and the generator reports a body type missing from a context (APILITE001).
+//   - [McpAccountScope] is required on every MCP tool; AccountFree with a Reason says the tool touches no account.
+
+using System.Text.Json.Serialization;
+using Neemle.Api.Lite;
+
+namespace ApiLiteDemo;
+
+public sealed record Item(Guid Id, string Name, int Quantity);
+
+public sealed record ItemList(IReadOnlyList<Item> Items);
+
+public sealed record NewItem(
+    [property: ApiParam("what the item is called")] string Name,
+    [property: ApiParam("how many of it there are")] int Quantity);
+
+public sealed record ErrorBody(string Error);
+
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
+[JsonSerializable(typeof(Item))]
+[JsonSerializable(typeof(ItemList))]
+[JsonSerializable(typeof(NewItem))]
+[JsonSerializable(typeof(ErrorBody))]
+public partial class DemoJson : JsonSerializerContext;
+
+// The storage: an in-memory dictionary behind a lock, registered as a singleton in Program.cs.
+public sealed class ItemStore
+{
+    private readonly Dictionary<Guid, Item> items = [];
+    private readonly Lock gate = new();
+
+    public ItemList All() { lock (gate) return new([.. items.Values.OrderBy(i => i.Name, StringComparer.Ordinal)]); }
+
+    public Item? Find(Guid id) { lock (gate) return items.GetValueOrDefault(id); }
+
+    public Item Add(NewItem n) { lock (gate) { var item = Stamp(Guid.NewGuid(), n); items[item.Id] = item; return item; } }
+
+    public Item? Replace(Guid id, NewItem n) { lock (gate) return items.ContainsKey(id) ? items[id] = Stamp(id, n) : null; }
+
+    public Item? Remove(Guid id) { lock (gate) return items.Remove(id, out var gone) ? gone : null; }
+
+    private static Item Stamp(Guid id, NewItem n) => new(id, n.Name, n.Quantity);
+}
+
+// How an MCP tool shows its result as text (the View of [McpTool]); the JSON form comes from DemoJson (Serialized).
+public static class ItemView
+{
+    public static string Render(Item item) => $"{item.Name} x{item.Quantity} ({item.Id})";
+
+    public static string Render(ItemList list) => list.Items.Count == 0 ? "no items" : string.Join("\n", list.Items.Select(Render));
+}
+
+// "items" is the controller prefix, under the default global prefix /api/v1: [Get("{id}")] answers GET /api/v1/items/{id}.
+// The constructor parameter is resolved from dependency injection for each request.
+[ApiController("items")]
+public class ItemsController(ItemStore store)
+{
+    [McpAccountScope(McpAccountScopeClass.AccountFree, Reason = "the demo has no accounts")]
+    [McpTool("items.list", Description = "List every item.", Mask = "Items are unavailable",
+        View = typeof(ItemView), Serialized = typeof(DemoJson))]
+    [Get("")]
+    public Task<Outcome<ItemList>> List() => Task.FromResult(Outcome<ItemList>.Ok(store.All()));
+
+    [McpAccountScope(McpAccountScopeClass.AccountFree, Reason = "the demo has no accounts")]
+    [McpTool("items.get", Description = "Read one item by id.", Mask = "Item not found",
+        View = typeof(ItemView), Serialized = typeof(DemoJson))]
+    [Get("{id}")]
+    public Task<Outcome<Item>> Get([ApiParam("item id")] Guid id) =>
+        Task.FromResult(store.Find(id) is { } item ? Outcome<Item>.Ok(item) : Outcome<Item>.NotFound("Item not found"));
+
+    [McpAccountScope(McpAccountScopeClass.AccountFree, Reason = "the demo has no accounts")]
+    [McpTool("items.create", Description = "Create an item.", Mask = "Item could not be created",
+        View = typeof(ItemView), Serialized = typeof(DemoJson))]
+    [Post("")]
+    public Task<Outcome<Item>> Create(NewItem body) =>
+        Task.FromResult(Check(body) ?? Outcome<Item>.Ok(store.Add(body)));
+
+    // REST only: no [McpTool], so no MCP tool is generated for these two.
+    [Put("{id}")]
+    public Task<Outcome<Item>> Replace([ApiParam("item id")] Guid id, NewItem body) =>
+        Task.FromResult(Check(body) ?? (store.Replace(id, body) is { } item ? Outcome<Item>.Ok(item) : Outcome<Item>.NotFound("Item not found")));
+
+    [Delete("{id}")]
+    public Task<Outcome<Item>> Remove([ApiParam("item id")] Guid id) =>
+        Task.FromResult(store.Remove(id) is { } item ? Outcome<Item>.Ok(item) : Outcome<Item>.NotFound("Item not found"));
+
+    private static Outcome<Item>? Check(NewItem body) =>
+        string.IsNullOrWhiteSpace(body.Name) ? Outcome<Item>.Invalid("name is required")
+        : body.Quantity < 0 ? Outcome<Item>.Invalid("quantity must not be negative")
+        : null;
+}

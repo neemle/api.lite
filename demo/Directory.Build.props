@@ -1,0 +1,9 @@
+<Project>
+
+  <!-- The demo restores the package from artifacts/ (see nuget.config at the repository root) into its own package
+       folder, so a fresh pack is always the one the demo builds against (Directory.Build.targets clears it). -->
+  <PropertyGroup>
+    <RestorePackagesPath>$(MSBuildThisFileDirectory)../artifacts/.demo-packages</RestorePackagesPath>
+  </PropertyGroup>
+
+</Project>

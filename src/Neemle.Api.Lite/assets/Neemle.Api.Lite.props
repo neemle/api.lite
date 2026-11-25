@@ -1,0 +1,22 @@
+<Project>
+
+  <ItemGroup>
+    <CompilerVisibleProperty Include="ApiLiteApiHelpers" />
+    <CompilerVisibleProperty Include="ApiLiteTenantAccess" />
+    <CompilerVisibleProperty Include="ApiLiteAccountStage" />
+    <CompilerVisibleProperty Include="ApiLiteRequestFacts" />
+    <CompilerVisibleProperty Include="ApiLiteOutcome" />
+    <CompilerVisibleProperty Include="ApiLiteMcpWire" />
+    <CompilerVisibleProperty Include="ApiLiteMcpArgs" />
+    <CompilerVisibleProperty Include="ApiLiteMcpArgumentValidation" />
+    <CompilerVisibleProperty Include="ApiLiteClearable" />
+    <CompilerVisibleProperty Include="ApiLiteStrictNumeric" />
+    <CompilerVisibleProperty Include="ApiLiteProjectOfKinds" />
+    <CompilerVisibleProperty Include="ApiLiteMcpToolSpec" />
+    <CompilerVisibleProperty Include="ApiLiteMcpToolArgumentSpec" />
+    <CompilerVisibleProperty Include="ApiLiteOutcomeErrorKind" />
+    <CompilerVisibleProperty Include="ApiLiteActorEnter" />
+    <CompilerVisibleProperty Include="ApiLiteUniqueViolationCatch" />
+  </ItemGroup>
+
+</Project>
