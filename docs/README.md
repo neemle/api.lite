@@ -1,0 +1,10 @@
+# Neemle.Api.Lite documentation
+
+| Page | What it covers |
+| --- | --- |
+| [Concepts](concepts.md) | what the generators read, what they write, and the host contract the generated code calls |
+| [Build properties](build-properties.md) | every `ApiLite*` property, its default and when to set it |
+| [Pre-compile mode](precompile.md) | running the generators before the compiler with the packaged runner |
+| [Diagnostics](diagnostics.md) | every `APILITE###` diagnostic the generators report |
+
+The [demo](../demo/README.md) is a runnable service that uses the package the way these pages describe.

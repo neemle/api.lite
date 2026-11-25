@@ -36,6 +36,13 @@ becomes `200` with the value, or `404` with `{"error": "Item not found"}`, on HT
 
 The [demo](demo/README.md) is a complete, runnable service built this way.
 
+## Documentation
+
+- [Concepts](docs/concepts.md): what the generators read and write, and the host contract the generated code calls.
+- [Build properties](docs/build-properties.md): every `ApiLite*` property, its default and when to set it.
+- [Pre-compile mode](docs/precompile.md): running the generators before the compiler with the packaged runner.
+- [Diagnostics](docs/diagnostics.md): every `APILITE###` diagnostic the generators report.
+
 ## What is in the repository
 
 | Path | What it is |
