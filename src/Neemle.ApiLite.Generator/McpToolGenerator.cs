@@ -1,9 +1,11 @@
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
-using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Neemle.CSharpComposer;
+using Neemle.CSharpComposer.Model;
+using Gen = Neemle.ApiLite.Generator.McpToolEmit;
 
 namespace Neemle.ApiLite.Generator;
 
@@ -37,13 +39,22 @@ public sealed class McpToolGenerator : IIncrementalGenerator
     private string ClearableType => B.Clearable;
     private string StrictNumericType => B.StrictNumeric;
     private string OutcomeType => B.Outcome;
-    private string Wire => B.WireRef;
-    private string Args => B.ArgsRef;
+    private CsExpression Wire => Gen.TypeRef(B.McpWire);
+    private CsExpression Args => Gen.TypeRef(B.McpArgs);
+
+    private CsExpression ToolError(params CsExpression[] arguments) =>
+        Wire.Member("ToolError").Call(new[] { Cs.Id("__id") }.Concat(arguments).ToArray());
+
+    private CsExpression Envelope(CsExpression kind, CsExpression message) =>
+        Wire.Member("BuildToolErrorEnvelope").Call(kind, message);
+
+    private CsExpression ErrorKind(string member) => Gen.TypeRef(B.OutcomeErrorKind).Member(member);
+
+    private static CsStatement Guard(CsExpression condition, params CsStatement[] then) => Cs.If(condition, Cs.Body(then));
 
     private const string Scope = "__sp";
 
-    private const string Resolve =
-        "global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService";
+    private const string Resolver = "Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions";
 
     private static readonly string[] AlwaysRequired = ["Audit", "AdmitAccount"];
 
@@ -57,7 +68,7 @@ public sealed class McpToolGenerator : IIncrementalGenerator
 
     private readonly record struct Binder(
         string Helper, string Catalogue, bool Guard, bool Optional, bool BareString = false,
-        string TypeArgs = "", string Extra = "", string? Schema = null, bool ArrayValues = false,
+        string? TypeArg = null, CsExpression[]? Extra = null, string? Schema = null, bool ArrayValues = false,
         bool ObjectValues = false);
 
     private readonly record struct Bound(
@@ -166,10 +177,10 @@ public sealed class McpToolGenerator : IIncrementalGenerator
         if (ambiguous) return;
 
         var covered = CoveredKinds(c, B);
-        var tools = new List<object>();
-        var schemas = new List<object>();
-        var entries = new List<object>();
-        var readers = new Dictionary<string, object>(System.StringComparer.Ordinal);
+        var tools = new List<Gen.Tool>();
+        var schemas = new List<Gen.Schema>();
+        var entries = new List<CsExpression>();
+        var readers = new Dictionary<string, Gen.Reader>(System.StringComparer.Ordinal);
         foreach (var action in actions)
         {
             var model = Build(spc, c, models, host, args, pat, catalogue, covered, action, schemas, entries, readers);
@@ -178,32 +189,20 @@ public sealed class McpToolGenerator : IIncrementalGenerator
         if (tools.Count == actions.Count) ProseNobodyPublishes(spc, c);
         if (tools.Count == 0) return;
 
-        var code = global::Neemle.ApiLite.Generator.Templating.Template.RenderResource(
-            typeof(McpToolGenerator).Assembly, "McpTools.cs-template",
-            new
-            {
-                Namespace = host.ContainingNamespace.ToDisplayString(),
-                Accessibility = Keyword(host.DeclaredAccessibility),
-                Type = host.Name,
-                PatType = patType,
-                Wire = Wire,
-                B = B,
-                Tools = tools,
-                Schemas = schemas,
-                Catalogue = entries,
-                Readers = readers.OrderBy(x => x.Key, System.StringComparer.Ordinal).Select(x => x.Value).ToList(),
-            });
+        var code = Gen.Render(
+            host.ContainingNamespace.ToDisplayString(), Keyword(host.DeclaredAccessibility), host.Name, patType, B, tools,
+            readers.OrderBy(x => x.Key, System.StringComparer.Ordinal).Select(x => x.Value).ToList(), entries, schemas);
         spc.AddSource("ApiLite.McpTools.g.cs", code);
     }
 
-    private object? Build(
+    private Gen.Tool? Build(
         SourceProductionContext spc, Compilation c, Dictionary<SyntaxTree, SemanticModel> models,
         INamedTypeSymbol host, INamedTypeSymbol args, ITypeSymbol pat,
         Dictionary<string, Dictionary<string, Declared>> catalogue,
-        ImmutableHashSet<string> covered, IMethodSymbol action, List<object> schemas,
-        List<object> entries, Dictionary<string, object> readers)
+        ImmutableHashSet<string> covered, IMethodSymbol action, List<Gen.Schema> schemas,
+        List<CsExpression> entries, Dictionary<string, Gen.Reader> readers)
     {
-        var built = new Dictionary<string, object>(System.StringComparer.Ordinal);
+        var built = new Dictionary<string, Gen.Reader>(System.StringComparer.Ordinal);
         var attr = action.GetAttributes().First(x => x.AttributeClass?.ToDisplayString() == ToolAttribute);
         var tool = attr.ConstructorArguments.Length > 0 ? attr.ConstructorArguments[0].Value as string ?? "" : "";
         var where = $"{action.ContainingType.ToDisplayString()}.{action.Name} ([McpTool(\"{tool}\")])";
@@ -362,11 +361,11 @@ public sealed class McpToolGenerator : IIncrementalGenerator
         var renderName = Named(attr, "Render") as string ?? "Render";
 
         var members = Positional(ok);
-        var shapes = new List<(ITypeSymbol[] Types, string Args)>();
+        var shapes = new List<(ITypeSymbol[] Types, CsExpression[] Args)>();
         if (members.Length > 0)
             shapes.Add((members.Select(m => m.Type).ToArray(),
-                string.Join(", ", members.Select(m => "__v." + m.Name))));
-        shapes.Add(([ok], "__v"));
+                members.Select(m => Cs.Id("__v").Member(m.Name)).ToArray()));
+        shapes.Add(([ok], [Cs.Id("__v")]));
 
         var render = shapes
             .Select(s => (Shape: s, Method: Match(c, view, renderName, s.Types)))
@@ -378,7 +377,10 @@ public sealed class McpToolGenerator : IIncrementalGenerator
                 "tried " + string.Join(" and ", shapes.Select(s => $"({string.Join(", ", s.Types.Select(t => t.ToDisplayString()))})")));
             return null;
         }
-        var resultArgs = $"global::{view.ToDisplayString()}.{render.Method!.Name}({render.Shape.Args})";
+        var resultArgs = new List<CsExpression>
+        {
+            Gen.TypeRef(view.ToDisplayString()).Member(render.Method!.Name).Call(render.Shape.Args),
+        };
 
         var structuredName = (Named(attr, "Structured") as string ?? "").Trim();
         if (McpEnvelopeSchema.IsEnvelope(ok))
@@ -400,9 +402,9 @@ public sealed class McpToolGenerator : IIncrementalGenerator
                     + $"generated from it, but none can be emitted: {schemaError}");
                 return null;
             }
-            resultArgs += ", global::System.Text.Json.JsonSerializer.Serialize(__v, "
-                + $"global::{json.ToDisplayString()}.Default.{typeInfo})";
-            schemas.Add(new { Tool = Literal(tool), Json = Literal("{" + schema + "}") });
+            resultArgs.Add(Gen.TypeRef("System.Text.Json.JsonSerializer").Member("Serialize")
+                .Call(Cs.Id("__v"), Gen.TypeRef(json.ToDisplayString()).Member("Default").Member(typeInfo)));
+            schemas.Add(new Gen.Schema(tool, "{" + schema + "}"));
         }
         else if (structuredName.Length > 0)
         {
@@ -415,15 +417,15 @@ public sealed class McpToolGenerator : IIncrementalGenerator
                     "from the SAME members the text channel is, so the two cannot describe different values");
                 return null;
             }
-            resultArgs += $", global::{view.ToDisplayString()}.{structured.Name}({render.Shape.Args})";
+            resultArgs.Add(Gen.TypeRef(view.ToDisplayString()).Member(structured.Name).Call(render.Shape.Args));
         }
 
         var stampFrom = (Named(attr, "StampFrom") as string ?? "").Trim();
-        var stampExpr = "";
+        CsExpression? stamp = null;
         ITypeSymbol stampTarget = ok;
         if (stampFrom.Length > 0)
         {
-            var sb = new StringBuilder("__v");
+            var path = Cs.Id("__v");
             foreach (var step in stampFrom.Split('.').Where(x => x.Trim().Length > 0))
             {
                 if (stampTarget.GetMembers().OfType<IPropertySymbol>()
@@ -432,7 +434,7 @@ public sealed class McpToolGenerator : IIncrementalGenerator
                     Refuse(spc, where, $"StampFrom '{stampFrom}' does not resolve: {stampTarget.ToDisplayString()} has no property '{step.Trim()}'");
                     return null;
                 }
-                sb.Append('.').Append(hop.Name);
+                path = path.Member(hop.Name);
                 stampTarget = hop.Type;
             }
             foreach (var id in new[] { "WorkspaceId", "ProjectId" })
@@ -443,7 +445,7 @@ public sealed class McpToolGenerator : IIncrementalGenerator
                         "request-log tenant stamp is derived from the OK value and cannot be guessed");
                     return null;
                 }
-            stampExpr = sb.ToString();
+            stamp = path;
         }
 
         var auditing = (Named(attr, "Audit") as string ?? "").Trim();
@@ -461,7 +463,7 @@ public sealed class McpToolGenerator : IIncrementalGenerator
                     "entity type AND action, so a wrapper cannot record one without the other");
                 return null;
             }
-            if (stampExpr.Length == 0)
+            if (stamp is null)
             {
                 Refuse(spc, where,
                     "Audit is declared but StampFrom is not. The activity row is filed against the tenant and the " +
@@ -685,8 +687,8 @@ public sealed class McpToolGenerator : IIncrementalGenerator
             }
         var malformedUsed = new HashSet<string>(System.StringComparer.Ordinal);
 
-        var bindings = new List<object>();
-        var callArgs = new List<string>();
+        var bindings = new List<CsStatement[]>();
+        var callArgs = new List<CsExpression>();
         var boundNames = new List<Bound>();
         var helpers = new SortedSet<string>(System.StringComparer.Ordinal);
         var slots = new Dictionary<string, (string Expr, string Helper, bool Optional)>(System.StringComparer.Ordinal);
@@ -699,7 +701,7 @@ public sealed class McpToolGenerator : IIncrementalGenerator
                 if (ShapeReader(spc, where, slot, shapeElement, built, []) is not { } elementReader) return null;
                 reading = new Binder(
                     "TryShapeSet", "array", true, true,
-                    TypeArgs: $"<global::{shapeElement.ToDisplayString()}>", Extra: ", " + elementReader);
+                    TypeArg: shapeElement.ToDisplayString(), Extra: [Cs.Id(elementReader)]);
                 helpers.Add("TryShapeSetAt");
             }
             if (reading is not { } binder) return null;
@@ -770,33 +772,40 @@ public sealed class McpToolGenerator : IIncrementalGenerator
                         "alias spellings in turn — declare exactly one name for it");
                     return null;
                 }
-                var call = $"{Args}.{binder.Helper}{binder.TypeArgs}(__a, {Literal(names[0])}{binder.Extra}";
-                string guarded;
+                var call = Args.Member(binder.Helper);
+                if (binder.TypeArg is { } typeArg) call = Gen.Generic(call, Gen.TypeOf(typeArg));
+                CsExpression Call(CsExpression last) =>
+                    call.Call(new[] { Cs.Id("__a"), Cs.Literal(names[0]) }
+                        .Concat(binder.Extra ?? [])
+                        .Append(Gen.OutVar(local))
+                        .Append(last)
+                        .ToArray());
+                CsStatement guarded;
                 if (malformed.TryGetValue(slot, out var declared))
                 {
                     malformedUsed.Add(slot);
-                    guarded = $"if (!{call}, out var {local}, out _)) "
-                        + $"return {Wire}.ToolError(__id, {Literal(declared)}, "
-                        + $"{Wire}.BuildToolErrorEnvelope(global::{B.OutcomeErrorKind}.Validation, "
-                        + $"{Literal(declared)}));";
+                    guarded = Guard(Gen.Not(Call(Gen.Out(Cs.Id("_")))), Cs.Return(ToolError(
+                        Cs.Literal(declared), Envelope(ErrorKind("Validation"), Cs.Literal(declared)))));
                 }
                 else
-                    guarded = $"if (!{call}, out var {local}, out var __g{index})) "
-                        + $"return {Wire}.ToolError(__id, __g{index});";
-                bindings.Add(new { Code = guarded });
+                    guarded = Guard(Gen.Not(Call(Gen.OutVar($"__g{index}"))),
+                        Cs.Return(ToolError(Cs.Id($"__g{index}"))));
+                bindings.Add([guarded]);
                 slots[slot] = (local, binder.Helper, true);
                 return local;
             }
 
-            var read = $"var {local} = " + string.Join(" ?? ", names.Select(n => $"{Args}.{binder.Helper}(__a, {Literal(n)})")) + ";";
+            var read = Cs.Var(local, Gen.FirstOf(names
+                .Select(n => Args.Member(binder.Helper).Call(Cs.Id("__a"), Cs.Literal(n)))
+                .ToList()));
             if (binder.Optional)
             {
-                bindings.Add(new { Code = read });
+                bindings.Add([read]);
                 slots[slot] = (local, binder.Helper, true);
                 return local;
             }
             var bound = $"__b{index}";
-            string refusal;
+            CsExpression refusal;
             var unfailable = Unfailable(binder);
             if (unfailable && malformed.ContainsKey(slot))
             {
@@ -816,8 +825,7 @@ public sealed class McpToolGenerator : IIncrementalGenerator
             if (malformed.TryGetValue(slot, out var own))
             {
                 malformedUsed.Add(slot);
-                refusal = $"{Wire}.ToolError(__id, {Literal(own)}, "
-                    + $"{Wire}.BuildToolErrorEnvelope(global::{B.OutcomeErrorKind}.Validation, {Literal(own)}))";
+                refusal = ToolError(Cs.Literal(own), Envelope(ErrorKind("Validation"), Cs.Literal(own)));
             }
             else
             {
@@ -837,12 +845,9 @@ public sealed class McpToolGenerator : IIncrementalGenerator
                               + "the echo from the Mask"));
                     return null;
                 }
-                refusal = $"{Wire}.ToolError(__id, {Literal(mask)})";
+                refusal = ToolError(Cs.Literal(mask));
             }
-            bindings.Add(new
-            {
-                Code = read + "\n        " + $"if ({local} is not {{ }} {bound}) return {refusal};",
-            });
+            bindings.Add([read, Guard(Gen.Not(Gen.Is(Cs.Id(local), Gen.Capture(bound))), Cs.Return(refusal))]);
             slots[slot] = (bound, binder.Helper, false);
             return bound;
         }
@@ -868,7 +873,7 @@ public sealed class McpToolGenerator : IIncrementalGenerator
                     Refuse(spc, where, $"the [CurrentUser] parameter '{p.Name}' is {p.Type.ToDisplayString()}; MCP carries the caller as a Guid");
                     return null;
                 }
-                callArgs.Add("__uid");
+                callArgs.Add(Cs.Id("__uid"));
                 continue;
             }
 
@@ -884,7 +889,7 @@ public sealed class McpToolGenerator : IIncrementalGenerator
                         + "it silently for every action that asks");
                     return null;
                 }
-                callArgs.Add("__pat");
+                callArgs.Add(Cs.Id("__pat"));
                 continue;
             }
 
@@ -900,7 +905,7 @@ public sealed class McpToolGenerator : IIncrementalGenerator
                     return null;
                 }
                 if (Bindable(p.Name, p.Type, p.Name, prose?.Description) is not { } scalar) return null;
-                callArgs.Add(scalar);
+                callArgs.Add(Cs.Id(scalar));
                 continue;
             }
 
@@ -944,7 +949,7 @@ public sealed class McpToolGenerator : IIncrementalGenerator
                         is not { } part) return null;
                     parts.Add(part);
                 }
-                callArgs.Add($"new global::{shape.ToDisplayString()}({string.Join(", ", parts)})");
+                callArgs.Add(Gen.New(Gen.TypeOf(shape.ToDisplayString()), parts.Select(Cs.Id).ToArray()));
                 continue;
             }
 
@@ -1037,18 +1042,18 @@ public sealed class McpToolGenerator : IIncrementalGenerator
             groupAnchors.Add(spelt[0]);
         }
 
-        var maskValue = Literal(mask);
+        CsExpression maskValue = Cs.Literal(mask);
         if (maskEchoes)
         {
-            var rendered = new List<string>();
+            var rendered = new List<CsExpression>();
             foreach (var part in maskParts)
             {
                 if (part.Echo.IsDefault)
                 {
-                    rendered.Add(Literal(part.Text));
+                    rendered.Add(Cs.Literal(part.Text));
                     continue;
                 }
-                var reads = new List<string>();
+                var reads = new List<CsExpression>();
                 foreach (var named in part.Echo)
                 {
                     if (!slots.TryGetValue(named, out var echoed))
@@ -1072,11 +1077,11 @@ public sealed class McpToolGenerator : IIncrementalGenerator
                             + "at all, which is the case an echo exists for");
                         return null;
                     }
-                    reads.Add(echoed.Expr);
+                    reads.Add(Cs.Id(echoed.Expr));
                 }
-                rendered.Add($"global::{ArgsType}.{EchoHelper}({string.Join(" ?? ", reads)})");
+                rendered.Add(Args.Member(EchoHelper).Call(Gen.FirstOf(reads)));
             }
-            maskValue = string.Join(" + ", rendered);
+            maskValue = Gen.Sum(rendered);
             helpers.Add(EchoHelper);
         }
 
@@ -1094,7 +1099,7 @@ public sealed class McpToolGenerator : IIncrementalGenerator
         var denialEntity = "";
         var denialOperation = "";
         var denialTenantExpr = "";
-        var denialFacts = "[]";
+        var denialFacts = Gen.Collection();
         if (denying.Length > 0)
         {
             var split = denying.IndexOf(' ');
@@ -1167,7 +1172,7 @@ public sealed class McpToolGenerator : IIncrementalGenerator
             }
             denialTenantExpr = tenantSlot.Expr;
 
-            var facts = new List<string>();
+            var facts = new List<CsExpression>();
             if (Named(attr, "DenialFacts") is ImmutableArray<TypedConstant> declaredFacts && !declaredFacts.IsDefault)
                 foreach (var entry in declaredFacts.Select(x => x.Value as string ?? ""))
                 {
@@ -1202,9 +1207,9 @@ public sealed class McpToolGenerator : IIncrementalGenerator
                             + "the audit log that no argument ever carried");
                         return null;
                     }
-                    facts.Add($"({Literal(key)}, {fact.Expr})");
+                    facts.Add(Gen.Tuple(Cs.Literal(key), Cs.Id(fact.Expr)));
                 }
-            if (facts.Count > 0) denialFacts = "[" + string.Join(", ", facts) + "]";
+            if (facts.Count > 0) denialFacts = Gen.Collection(facts.ToArray());
         }
         else if ((Named(attr, "DenialTenant") as string ?? "").Trim().Length > 0
                  || (Named(attr, "DenialFacts") is ImmutableArray<TypedConstant> orphaned && !orphaned.IsDefault
@@ -1217,11 +1222,12 @@ public sealed class McpToolGenerator : IIncrementalGenerator
             return null;
         }
 
-        string ScopeText(string argument) =>
-            $"global::System.Convert.ToString({slots[boundNames.First(x => x.Argument == argument).Slot].Expr}, "
-            + "global::System.Globalization.CultureInfo.InvariantCulture)";
+        CsExpression ScopeText(string argument) =>
+            Gen.TypeRef("System.Convert").Member("ToString").Call(
+                Cs.Id(slots[boundNames.First(x => x.Argument == argument).Slot].Expr),
+                Gen.TypeRef("System.Globalization.CultureInfo").Member("InvariantCulture"));
 
-        var scopeEntries = new List<object>();
+        var scopeEntries = new List<CsStatement>();
         var scopeArguments = new List<string>();
         foreach (var scope in scopes)
         {
@@ -1232,9 +1238,9 @@ public sealed class McpToolGenerator : IIncrementalGenerator
                 return null;
             }
 
-            var scopeWorkspaceExpr = "null";
-            var scopeProjectExpr = "null";
-            var scopeIdExpr = "null";
+            var scopeWorkspaceExpr = Cs.Literal(null);
+            var scopeProjectExpr = Cs.Literal(null);
+            var scopeIdExpr = Cs.Literal(null);
             foreach (var (declaredName, role) in new[] { (scope.TenantArg, "TenantArg"), (scope.ProjectArg, "ProjectArg") })
             {
                 if (declaredName.Length == 0) continue;
@@ -1254,15 +1260,14 @@ public sealed class McpToolGenerator : IIncrementalGenerator
                 scopeArguments.Add(scope.IdArg);
             }
 
-            scopeEntries.Add(new
-            {
-                Index = scopeEntries.Count,
-                Class = $"global::Neemle.ApiLite.McpAccountScopeClass.{scope.Class}",
-                Kind = scope.Kind.Length > 0 ? Literal(scope.Kind) : "null",
-                IdExpr = scopeIdExpr,
-                WorkspaceExpr = scopeWorkspaceExpr,
-                ProjectExpr = scopeProjectExpr,
-            });
+            var account = $"__account{scopeEntries.Count}";
+            var admitted = Cs.Await(Cs.Id("AdmitAccount").Call(
+                Cs.Id(Scope), Cs.Id("__id"), Cs.Id("__uid"),
+                Gen.TypeRef("Neemle.ApiLite.McpAccountScopeClass").Member(scope.Class),
+                scopeWorkspaceExpr, scopeProjectExpr,
+                scope.Kind.Length > 0 ? Cs.Literal(scope.Kind) : Cs.Literal(null),
+                scopeIdExpr));
+            scopeEntries.Add(Guard(Gen.Is(admitted, Gen.Capture(account)), Cs.Return(Cs.Id(account))));
         }
 
         var register = $"{host.ToDisplayString()}.{CatalogueField}";
@@ -1343,29 +1348,28 @@ public sealed class McpToolGenerator : IIncrementalGenerator
             var spellings = boundNames.GroupBy(x => x.Slot, System.StringComparer.Ordinal)
                 .ToDictionary(g => g.Key, g => g.Select(x => x.Argument).ToList(), System.StringComparer.Ordinal);
 
-            entries.Add(new
-            {
-                Name = Literal(tool),
-                Description = Literal(described),
-                Args = boundNames.Select(x => new
+            entries.Add(Gen.New(null,
+                Cs.Literal(tool),
+                Cs.Literal(described),
+                Gen.ArrayOf(Gen.TypeOf(B.McpToolArgumentSpec), boundNames.Select(x =>
                 {
-                    Name = Literal(x.Argument),
-                    Type = Literal(x.Catalogue),
-                    Required = x.Required ? "true" : "false",
-                    BareString = x.BareString ? "true" : "false",
-                    Hint = x.Hint is { Length: > 0 } h ? Literal(h) : "null",
-                    SatisfiedBy = OtherSpellings(spellings[x.Slot], x.Argument),
-                    Group = groupAnchors.Contains(x.Argument) ? ", GroupRequired: true" : "",
-                    Schema = x.Schema is { Length: > 0 } node
-                        ? ", Schema: " + Literal(
-                            node + (x.Hint is { Length: > 0 } hint
-                                ? ",\"description\":" + Literal(hint)
-                                : ""))
-                        : "",
-                    ArrayValues = x.ArrayValues ? ", " + ArrayValuesArgument + ": true" : "",
-                    ObjectValues = x.ObjectValues ? ", " + ObjectValuesArgument + ": true" : "",
-                }).ToList(),
-            });
+                    var arguments = new List<CsExpression>
+                    {
+                        Cs.Literal(x.Argument),
+                        Cs.Literal(x.Catalogue),
+                        Cs.Literal(x.Required),
+                        Cs.Literal(x.BareString),
+                        x.Hint is { Length: > 0 } h ? Cs.Literal(h) : Cs.Literal(null),
+                        OtherSpellings(spellings[x.Slot], x.Argument),
+                    };
+                    if (groupAnchors.Contains(x.Argument)) arguments.Add(Gen.Argument("GroupRequired", Cs.Literal(true)));
+                    if (x.Schema is { Length: > 0 } node)
+                        arguments.Add(Gen.Argument("Schema", Cs.Literal(
+                            node + (x.Hint is { Length: > 0 } hint ? ",\"description\":" + Literal(hint) : ""))));
+                    if (x.ArrayValues) arguments.Add(Gen.Argument(ArrayValuesArgument, Cs.Literal(true)));
+                    if (x.ObjectValues) arguments.Add(Gen.Argument(ObjectValuesArgument, Cs.Literal(true)));
+                    return Gen.New(null, arguments.ToArray());
+                }).ToArray())));
         }
         else if (Disagrees(spc, where, register, tool, declaredArgs!, boundNames, malformed)) return null;
 
@@ -1380,56 +1384,70 @@ public sealed class McpToolGenerator : IIncrementalGenerator
             return null;
         }
         var ctorArgs = controllerCtor.Parameters
-            .Select(need => $"{Resolve}<global::{need.Type.ToDisplayString()}>({Scope})")
-            .ToList();
+            .Select(need => Gen.Generic(Gen.TypeRef(Resolver).Member("GetRequiredService"),
+                    Gen.TypeOf(need.Type.ToDisplayString()))
+                .Call(Cs.Id(Scope)))
+            .ToArray();
 
-        if (stampExpr.Length > 0 && host.GetMembers("Stamp").Length == 0)
+        if (stamp is not null && host.GetMembers("Stamp").Length == 0)
         {
             Refuse(spc, where, $"{host.ToDisplayString()} declares no 'Stamp' member, but StampFrom asks the wrapper to stamp");
             return null;
         }
 
+        var message = Cs.Id("__e").Member("Message");
+        var kind = Cs.Id("__e").Member("Kind");
         var verbatim = new List<string>();
         if (entryMask.Length > 0) verbatim.Add(entryMask);
         verbatim.AddRange(published);
         var passedThrough = verbatim.Count == 0
             ? maskValue
-            : $"__e.Message is {string.Join(" or ", verbatim.Select(Literal))} "
-                + $"? __e.Message : {maskValue}";
-        var publishedEnvelope = published.Count == 0
-            ? ""
-            : $", __e.Message is {string.Join(" or ", published.Select(Literal))} "
-                + $"? {Wire}.BuildToolErrorEnvelope(__e.Kind, __e.Message) : null";
-        var maskExpr = $"{Wire}.ToolError(__id, {passedThrough}{publishedEnvelope})";
+            : Gen.Conditional(Gen.Is(message, Gen.AnyOf(verbatim.Select(x => Cs.ConstantPattern(Cs.Literal(x))))),
+                message, maskValue);
+        var maskArguments = new List<CsExpression> { passedThrough };
+        if (published.Count > 0)
+            maskArguments.Add(Gen.Conditional(
+                Gen.Is(message, Gen.AnyOf(published.Select(x => Cs.ConstantPattern(Cs.Literal(x))))),
+                Envelope(kind, message), Cs.Literal(null)));
+        var maskExpr = ToolError(maskArguments.ToArray());
 
         foreach (var reader in built)
             if (!readers.ContainsKey(reader.Key))
                 readers[reader.Key] = reader.Value;
 
-        return new
-        {
-            Tool = tool,
-            Method = MethodName(tool),
-            Scopes = scopeEntries,
-            Mask = maskValue,
-            MaskExpr = maskExpr,
-            AuditsDenial = denying.Length > 0,
-            DenialEntity = Literal(denialEntity),
-            DenialOperation = Literal(denialOperation),
-            DenialTenantExpr = denialTenantExpr,
-            DenialFacts = denialFacts,
-            Controller = controller.ToDisplayString(),
-            CtorArgs = string.Join(", ", ctorArgs),
-            Action = action.Name,
-            CallArgs = string.Join(", ", callArgs),
-            Bindings = bindings,
-            Stamps = stampExpr.Length > 0,
-            StampExpr = stampExpr,
-            Audits = auditing.Length > 0,
-            AuditEntity = Literal(auditEntity),
-            AuditAction = Literal(auditAction),
-            ResultArgs = resultArgs,
-        };
+        var outcome = Cs.Id("__outcome");
+        var body = new List<CsStatement>();
+        if (B.ActorEnter.Length > 0)
+            body.Add(new CsStatement(StatementKind.UsingDeclaration)
+            {
+                Resource = Cs.Var("__actor", Cs.RawExpression(B.ActorEnter).Call(Cs.Id("__uid"))),
+            });
+        body.AddRange(bindings.SelectMany(x => x));
+        body.AddRange(scopeEntries);
+        body.Add(Cs.Var("__outcome", Cs.Await(
+            Gen.New(Gen.TypeOf(controller.ToDisplayString()), ctorArgs).Member(action.Name).Call(callArgs.ToArray()))));
+        if (denying.Length > 0)
+            body.Add(Guard(
+                Gen.Is(outcome.Member("Error"), Gen.Properties(Gen.Property("Kind", Cs.ConstantPattern(ErrorKind("Forbidden"))))),
+                Cs.Statement(Cs.Await(Cs.Id("AuditDenial").Call(
+                    Cs.Id("__pat"), Cs.Id("__uid"), Cs.Id(denialTenantExpr), Cs.Literal(denialEntity),
+                    Cs.Literal(denialOperation), denialFacts)))));
+        body.Add(Guard(
+            Gen.Is(outcome.Member("Error"), Gen.Capture("__e")),
+            Cs.Return(Gen.Conditional(
+                Gen.Is(kind, Cs.OrPattern(Cs.ConstantPattern(ErrorKind("NotFound")), Cs.ConstantPattern(ErrorKind("Forbidden")))),
+                maskExpr,
+                ToolError(message, Envelope(kind, message))))));
+        body.Add(Guard(Gen.Not(Gen.Is(outcome.Member("Value"), Gen.Capture("__v"))), Cs.Return(ToolError(maskValue))));
+        if (stamp is not null)
+            body.Add(Cs.Statement(Cs.Id("Stamp").Call(stamp.Member("WorkspaceId"), stamp.Member("ProjectId"))));
+        if (auditing.Length > 0)
+            body.Add(Cs.Statement(Cs.Await(Cs.Id("Audit").Call(
+                Cs.Id("__pat"), stamp!.Member("WorkspaceId"), stamp.Member("ProjectId"), Cs.Literal(auditEntity),
+                stamp.Member("Id"), Cs.Literal(auditAction)))));
+        body.Add(Cs.Return(Wire.Member("ToolText").Call(new[] { Cs.Id("__id") }.Concat(resultArgs).ToArray())));
+
+        return new Gen.Tool(tool, MethodName(tool), body);
     }
 
     private readonly record struct MemberHint(string? Hint);
@@ -1488,7 +1506,7 @@ public sealed class McpToolGenerator : IIncrementalGenerator
         var objects = shaped.ObjectValuesAllowed;
         return new Binder(
             opted || objects ? ConfiguredMapHelper : MapArgumentHelper, MapArgumentType, Guard: true, Optional: true,
-            Extra: objects ? (opted ? ", true, true" : ", false, true") : opted ? ", true" : "",
+            Extra: objects ? [Cs.Literal(opted), Cs.Literal(true)] : opted ? [Cs.Literal(true)] : null,
             Schema: ProjectShapedContainer.Node(shaped, false, ProjectShapedContainer.McpProse),
             ArrayValues: opted,
             ObjectValues: objects);
@@ -1608,12 +1626,12 @@ public sealed class McpToolGenerator : IIncrementalGenerator
         return disagreed;
     }
 
-    private static string OtherSpellings(List<string> spellings, string self)
+    private static CsExpression OtherSpellings(List<string> spellings, string self)
     {
         var others = spellings.Where(x => !string.Equals(x, self, System.StringComparison.Ordinal)).ToList();
         return others.Count == 0
-            ? "null"
-            : "new string[] { " + string.Join(", ", others.Select(Literal)) + " }";
+            ? Cs.Literal(null)
+            : Gen.ArrayOf(Cs.Type<string>(), others.Select(x => Cs.Literal(x)).ToArray());
     }
 
     private const string EchoHelper = "Echo";
@@ -1627,14 +1645,10 @@ public sealed class McpToolGenerator : IIncrementalGenerator
     {
         error = "";
         var parts = new List<MaskPart>();
-        var text = new StringBuilder();
+        var start = 0;
         for (var i = 0; i < literal.Length; i++)
         {
-            if (literal[i] != '{')
-            {
-                text.Append(literal[i]);
-                continue;
-            }
+            if (literal[i] != '{') continue;
 
             var close = literal.IndexOf('}', i + 1);
             if (close < 0)
@@ -1658,15 +1672,12 @@ public sealed class McpToolGenerator : IIncrementalGenerator
                 return null;
             }
 
-            if (text.Length > 0)
-            {
-                parts.Add(new MaskPart(text.ToString(), default));
-                text.Clear();
-            }
+            if (i > start) parts.Add(new MaskPart(literal.Substring(start, i - start), default));
             parts.Add(new MaskPart("", named));
             i = close;
+            start = close + 1;
         }
-        if (text.Length > 0) parts.Add(new MaskPart(text.ToString(), default));
+        if (literal.Length > start) parts.Add(new MaskPart(literal.Substring(start), default));
         return parts;
     }
 
@@ -1824,7 +1835,7 @@ public sealed class McpToolGenerator : IIncrementalGenerator
             "a set argument's ELEMENT is read as a string or Guid, or MEMBER BY MEMBER as a positional record — "
             + "the same three readings a lone argument has, one level further in. ";
 
-        if (element is INamedTypeSymbol { TypeKind: TypeKind.Class or TypeKind.Struct })
+        if (element is INamedTypeSymbol { TypeKind: Microsoft.CodeAnalysis.TypeKind.Class or Microsoft.CodeAnalysis.TypeKind.Struct })
             return vocabulary
                 + $"{element.ToDisplayString()} is a type with no public constructor whose parameters name its "
                 + "own properties, so there is no declared member list to walk: which members exist, which are "
@@ -1864,22 +1875,24 @@ public sealed class McpToolGenerator : IIncrementalGenerator
         ["BoolN"] = "a boolean, unquoted true or false",
     };
 
-    private static string ReaderName(INamedTypeSymbol shape)
-    {
-        var sb = new StringBuilder("__McpShape_");
-        foreach (var ch in shape.ToDisplayString()) sb.Append(char.IsLetterOrDigit(ch) ? ch : '_');
-        return sb.ToString();
-    }
+    private static string ReaderName(INamedTypeSymbol shape) =>
+        "__McpShape_" + new string(shape.ToDisplayString().Select(ch => char.IsLetterOrDigit(ch) ? ch : '_').ToArray());
+
+    private CsStatement Unreadable(string local, string bound, string argument, string expected) =>
+        Guard(Gen.Not(Gen.Is(Cs.Id(local), Gen.Capture(bound))),
+            Gen.Assign("__err", Args.Member("ShapeMemberUnreadable")
+                .Call(Cs.Id("__path"), Cs.Literal(argument), Cs.Literal(expected))),
+            Cs.Return(Cs.Literal(false)));
 
     private string? ShapeReader(
         SourceProductionContext spc, string where, string slot, INamedTypeSymbol shape,
-        Dictionary<string, object> built, List<string> walking)
+        Dictionary<string, Gen.Reader> built, List<string> walking)
     {
         var method = ReaderName(shape);
         if (built.ContainsKey(method) || walking.Contains(method, System.StringComparer.Ordinal)) return method;
         walking.Add(method);
 
-        var bindings = new List<object>();
+        var bindings = new List<CsStatement>();
         var parts = new List<string>();
         var index = 0;
         foreach (var member in Positional(shape))
@@ -1892,20 +1905,16 @@ public sealed class McpToolGenerator : IIncrementalGenerator
             if (ShapeSetElement(member.Type) is { } nested)
             {
                 if (ShapeReader(spc, where, at, nested, built, walking) is not { } child) return null;
-                bindings.Add(new
-                {
-                    Code = $"if (!{Args}.TryShapeSetAt<global::{nested.ToDisplayString()}>(__el, "
-                        + $"{Literal(argument)}, __path + {Literal("." + argument)}, {child}, out var {local}, "
-                        + "out __err)) return false;",
-                });
+                bindings.Add(Guard(
+                    Gen.Not(Gen.Generic(Args.Member("TryShapeSetAt"), Gen.TypeOf(nested.ToDisplayString())).Call(
+                        Cs.Id("__el"), Cs.Literal(argument),
+                        Cs.Binary(CsOperator.Add, Cs.Id("__path"), Cs.Literal("." + argument)),
+                        Cs.Id(child), Gen.OutVar(local), Gen.Out(Cs.Id("__err")))),
+                    Cs.Return(Cs.Literal(false))));
                 if (OptionalSlot(member.Type)) parts.Add(local);
                 else
                 {
-                    bindings.Add(new
-                    {
-                        Code = $"if ({local} is not {{ }} {bound}) {{ __err = {Args}.ShapeMemberUnreadable("
-                            + $"__path, {Literal(argument)}, {Literal("an array of objects")}); return false; }}",
-                    });
+                    bindings.Add(Unreadable(local, bound, argument, "an array of objects"));
                     parts.Add(bound);
                 }
                 index++;
@@ -1936,15 +1945,11 @@ public sealed class McpToolGenerator : IIncrementalGenerator
                 return null;
             }
 
-            bindings.Add(new { Code = $"var {local} = {Args}.{binder.Helper}(__el, {Literal(argument)});" });
+            bindings.Add(Cs.Var(local, Args.Member(binder.Helper).Call(Cs.Id("__el"), Cs.Literal(argument))));
             if (binder.Optional) parts.Add(local);
             else if (ScalarShape.TryGetValue(binder.Helper, out var expected))
             {
-                bindings.Add(new
-                {
-                    Code = $"if ({local} is not {{ }} {bound}) {{ __err = {Args}.ShapeMemberUnreadable("
-                        + $"__path, {Literal(argument)}, {Literal(expected)}); return false; }}",
-                });
+                bindings.Add(Unreadable(local, bound, argument, expected));
                 parts.Add(bound);
             }
             else
@@ -1960,13 +1965,7 @@ public sealed class McpToolGenerator : IIncrementalGenerator
             index++;
         }
 
-        built[method] = new
-        {
-            Method = method,
-            Type = shape.ToDisplayString(),
-            Bindings = bindings,
-            Args = string.Join(", ", parts),
-        };
+        built[method] = new Gen.Reader(method, shape.ToDisplayString(), bindings, parts.Select(Cs.Id).ToList());
         return method;
     }
 
@@ -2320,35 +2319,29 @@ public sealed class McpToolGenerator : IIncrementalGenerator
 
     internal static string MethodName(string tool)
     {
-        var sb = new StringBuilder();
+        var chars = new List<char>();
         var upper = true;
         foreach (var ch in tool)
         {
             if (!char.IsLetterOrDigit(ch)) { upper = true; continue; }
-            sb.Append(upper ? char.ToUpperInvariant(ch) : ch);
+            chars.Add(upper ? char.ToUpperInvariant(ch) : ch);
             upper = false;
         }
-        return sb.Append("Tool").ToString();
+        return new string(chars.ToArray()) + "Tool";
     }
 
-    internal static string Literal(string value)
+    internal static string Literal(string value) => "\"" + string.Concat(value.Select(Escaped)) + "\"";
+
+    private static string Escaped(char ch) => ch switch
     {
-        var sb = new StringBuilder("\"");
-        foreach (var ch in value)
-            switch (ch)
-            {
-                case '\\': sb.Append("\\\\"); break;
-                case '"': sb.Append("\\\""); break;
-                case '\n': sb.Append("\\n"); break;
-                case '\r': sb.Append("\\r"); break;
-                case '\t': sb.Append("\\t"); break;
-                default:
-                    if (ch < ' ') sb.Append("\\u").Append(((int)ch).ToString("x4"));
-                    else sb.Append(ch);
-                    break;
-            }
-        return sb.Append('"').ToString();
-    }
+        '\\' => "\\\\",
+        '"' => "\\\"",
+        '\n' => "\\n",
+        '\r' => "\\r",
+        '\t' => "\\t",
+        < ' ' => "\\u" + ((int)ch).ToString("x4"),
+        _ => ch.ToString(),
+    };
 
     private static string Keyword(Accessibility a) => a switch
     {
