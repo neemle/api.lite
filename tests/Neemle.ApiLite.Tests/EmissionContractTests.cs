@@ -17,14 +17,16 @@ public sealed class EmissionContractTests
 
     private static string Source(string file) => File.ReadAllText(Path.Combine(GeneratorDir, file));
 
-    [Fact(DisplayName = "the OpenAPI generator emits through the composer and its template is gone")]
-    public void The_openapi_generator_uses_no_template()
+    [Theory(DisplayName = "a generator moved to the composer emits through it and its template is gone")]
+    [InlineData("OpenApiGenerator.cs", "OpenApiGenerator.cs", "OpenApi.cs-template")]
+    [InlineData("ApiGenerator.cs", "EndpointEmit.cs", "Endpoints.cs-template")]
+    public void A_composer_generator_uses_no_template(string generator, string emitter, string template)
     {
-        Assert.DoesNotContain("Templating", Source("OpenApiGenerator.cs"), StringComparison.Ordinal);
-        Assert.Contains("CsEmit.Document(", Source("OpenApiGenerator.cs"), StringComparison.Ordinal);
+        Assert.DoesNotContain("Templating", Source(generator), StringComparison.Ordinal);
+        Assert.Contains("CsEmit.Document(", Source(emitter), StringComparison.Ordinal);
         Assert.DoesNotContain(typeof(OpenApiGenerator).Assembly.GetManifestResourceNames(),
-            n => n.EndsWith("OpenApi.cs-template", StringComparison.Ordinal));
-        Assert.False(File.Exists(Path.Combine(GeneratorDir, "Templates", "OpenApi.cs-template")));
+            n => n.EndsWith(template, StringComparison.Ordinal));
+        Assert.False(File.Exists(Path.Combine(GeneratorDir, "Templates", template)));
     }
 
     [Fact(DisplayName = "every generator file that renders a template or builds text is registered with its kind")]
