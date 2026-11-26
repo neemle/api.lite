@@ -70,8 +70,8 @@ public class GeneratorCapabilityTests
 
         var refusal = System.Text.RegularExpressions.Regex.Match(
             body,
-            @"if \(!global::Neemle.ApiLite\.McpArgs\.TryClearableGuid\(__a, ""sprintId"", out var (__k\d+), out var (__g\d+)\)\) "
-            + @"return global::Neemle.ApiLite\.McpWire\.ToolError\(__id, \2\);");
+            @"if \(!global::Neemle.ApiLite\.McpArgs\.TryClearableGuid\(__a, ""sprintId"", out var (__k\d+), out var (__g\d+)\)\)\s*\{\s*"
+            + @"return global::Neemle.ApiLite\.McpWire\.ToolError\(__id, \2\);\s*\}");
 
         Assert.True(refusal.Success, $"the clearable binder must hand back its own wording, not the mask:\n{body}");
         Assert.Contains(refusal.Groups[1].Value, body[(refusal.Index + refusal.Length)..], StringComparison.Ordinal);

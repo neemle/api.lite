@@ -90,6 +90,8 @@ internal static class GeneratorCompileHarness
             .Select(a => (MetadataReference)TestMetadataCache.FromFile(a.Location))
     ];
 
+    public static string Flat(string generated) => System.Text.RegularExpressions.Regex.Replace(generated, @"\s+", " ");
+
     public static SyntaxTree Parse(string source, CSharpParseOptions? options = null, string path = "") =>
         CSharpSyntaxTree.ParseText(source, options ?? new CSharpParseOptions(LanguageVersion.Latest), path);
 

@@ -17,7 +17,7 @@ public class BodyMemberProseTests
             member: """[property: ApiParam("active|completed|abandoned|superseded")] string? Status""")));
 
         Assert.Contains(
-            "new(\"status\", \"string\", false, \"active|completed|abandoned|superseded\", false, null),",
+            "new(\"status\", \"string\", false, \"active|completed|abandoned|superseded\", false, null)",
             entry, StringComparison.Ordinal);
     }
 
@@ -30,7 +30,7 @@ public class BodyMemberProseTests
 
         var entry = Catalogue(Emit(Fixture(member: $"""[property: ApiParam("{prose}")] string? Status""")));
 
-        Assert.Contains($"new(\"status\", \"string\", false, \"{prose}\", false, null),", entry, StringComparison.Ordinal);
+        Assert.Contains($"new(\"status\", \"string\", false, \"{prose}\", false, null)", entry, StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "AC1 a body member with no [ApiParam] still publishes no hint, so silence stays expressible")]
@@ -38,7 +38,7 @@ public class BodyMemberProseTests
     {
         var entry = Catalogue(Emit(Fixture(member: "string? Status")));
 
-        Assert.Contains("new(\"status\", \"string\", false, null, false, null),", entry, StringComparison.Ordinal);
+        Assert.Contains("new(\"status\", \"string\", false, null, false, null)", entry, StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "AC2 a description that cannot be RENDERED is refused naming the tool and the member")]

@@ -1,10 +1,11 @@
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
-using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Neemle.CSharpComposer;
+using Neemle.CSharpComposer.Model;
 
 namespace Neemle.ApiLite.Generator;
 
@@ -51,9 +52,8 @@ public sealed class ApiGenerator : IIncrementalGenerator
     internal static string AsmToken(Compilation c)
     {
         var name = c.AssemblyName ?? "App";
-        var sb = new StringBuilder();
-        foreach (var ch in name) if (char.IsLetterOrDigit(ch)) sb.Append(ch);
-        var s = sb.Length == 0 ? "App" : sb.ToString();
+        var letters = new string(name.Where(char.IsLetterOrDigit).ToArray());
+        var s = letters.Length == 0 ? "App" : letters;
         if (char.IsDigit(s[0])) s = "_" + s;
         return char.ToUpperInvariant(s[0]) + s.Substring(1);
     }
@@ -166,13 +166,11 @@ public sealed class ApiGenerator : IIncrementalGenerator
         string? jsonContext, string asmToken, ImmutableArray<string> accountScopedPermissions, ApiLiteBindings b)
     {
         if (controllers.IsDefaultOrEmpty) return;
-        var json = jsonContext is null ? null : $"global::{jsonContext}";
+        var json = jsonContext;
 
-        var actions = new List<object>();
+        var actions = new List<EndpointAction>();
         foreach (var c in controllers)
         {
-            var ctorArgs = string.Join(", ", c.CtorDeps.Select(d => $"ctx.RequestServices.GetRequiredService<global::{d}>()"));
-            var ctorNew = $"global::{c.Namespace}.{c.Type}({ctorArgs})";
             foreach (var a in c.Actions)
             {
                 if (a.HasWorkspaceIdToken && a.HasProjectIdToken)
@@ -218,89 +216,81 @@ public sealed class ApiGenerator : IIncrementalGenerator
                     spc.ReportDiagnostic(Diagnostic.Create(OutcomeWithoutJsonContext, null, a.Name, a.Route));
                 var isOutcome = outcomeOkTypeName is not null && json is not null;
 
-                var callArgs = new List<string>();
-                var pms = new List<object>();
+                var callArgs = new List<CsExpression>();
+                var bindings = new List<CsStatement>();
                 foreach (var p in a.Params)
                 {
                     if (p.InertValidation)
                         spc.ReportDiagnostic(Diagnostic.Create(InertParameterValidation, null, p.Name, a.Name, a.Route));
 
-                    var checks = ApiParams.Checks(p.Name, p.Kind, p.QueryType, p.QueryRequired, p.Doc);
+                    var checks = EndpointEmit.Checks(p.Name, p.Kind, p.QueryType, p.QueryRequired, p.Doc);
 
                     switch (p.Kind)
                     {
-                        case "ctx": callArgs.Add("ctx"); break;
-                        case "current": callArgs.Add(p.TypeFull == "System.Guid" ? "global::System.Guid.Parse(__uid)" : "__uid"); break;
+                        case "ctx": callArgs.Add(Cs.Id("ctx")); continue;
+                        case "current":
+                            callArgs.Add(p.TypeFull == "System.Guid"
+                                ? EndpointEmit.GlobalTypeReference("System.Guid").Member("Parse").Call(Cs.Id("__uid"))
+                                : Cs.Id("__uid"));
+                            continue;
                         case "pat":
-                        {
                             if (!p.Nullable)
                                 spc.ReportDiagnostic(Diagnostic.Create(NonNullableCurrentPat, null, p.Name, a.Name, a.Route));
-                            pms.Add(new { IsRoute = false, IsQuery = false, IsQueryRequired = false, IsBodyNoJson = false, IsBodyJson = false, IsPat = true, Validate = false, p.Name, p.TypeFull, BodyTypeName = "", JsonRef = "", RouteExpr = "", QueryExpr = "", QueryUnwrap = "", QueryError = "", Checks = "" });
-                            callArgs.Add(p.Name);
+                            bindings.Add(EndpointEmit.Unbound(p.TypeFull, p.Name));
                             break;
-                        }
                         case "route":
-                        {
-                            var __re = RouteParamExpr(b, p.Name, p.TypeFull, wsHookRan, pjHookRan);
-                            pms.Add(new { IsRoute = true, IsQuery = false, IsQueryRequired = false, IsBodyNoJson = false, IsBodyJson = false, IsPat = false, Validate = false, p.Name, TypeFull = "", BodyTypeName = "", JsonRef = "", RouteExpr = __re, QueryExpr = "", QueryUnwrap = "", QueryError = "", Checks = checks });
-                            callArgs.Add(p.Name);
+                            bindings.Add(EndpointEmit.Route(p.Name, RouteParamExpr(b, p.Name, p.TypeFull, wsHookRan, pjHookRan)));
+                            bindings.AddRange(checks);
                             break;
-                        }
                         case "query":
-                        {
-                            var qt = p.QueryType!;
-                            pms.Add(new { IsRoute = false, IsQuery = true, IsQueryRequired = p.QueryRequired, IsBodyNoJson = false, IsBodyJson = false, IsPat = false, Validate = false, p.Name, TypeFull = "", BodyTypeName = "", JsonRef = "", RouteExpr = "", QueryExpr = QueryParamExpr(p.Name, qt), QueryUnwrap = QueryUnwrap(qt), QueryError = QueryRequiredError(p.Name, qt), Checks = checks });
-                            callArgs.Add(p.Name);
+                            bindings.AddRange(EndpointEmit.Query(p.Name, p.QueryType!, p.QueryRequired));
+                            bindings.AddRange(checks);
                             break;
-                        }
                         default:
                             if (json is null)
                             {
                                 spc.ReportDiagnostic(Diagnostic.Create(MissingJsonContext, null, p.TypeFull));
-                                pms.Add(new { IsRoute = false, IsQuery = false, IsQueryRequired = false, IsBodyNoJson = true, IsBodyJson = false, IsPat = false, Validate = false, p.Name, p.TypeFull, BodyTypeName = "", JsonRef = "", RouteExpr = "", QueryExpr = "", QueryUnwrap = "", QueryError = "", Checks = "" });
+                                bindings.Add(EndpointEmit.Unbound(p.TypeFull, p.Name));
                             }
                             else
                             {
-                                pms.Add(new { IsRoute = false, IsQuery = false, IsQueryRequired = false, IsBodyNoJson = false, IsBodyJson = true, IsPat = false, p.Validate, p.Name, p.TypeFull, BodyTypeName = p.BodyTypeName ?? "", JsonRef = json, RouteExpr = "", QueryExpr = "", QueryUnwrap = "", QueryError = "", Checks = "" });
+                                bindings.AddRange(EndpointEmit.JsonBody(p.TypeFull, p.Name, json, p.BodyTypeName ?? "", p.Validate));
                             }
-                            callArgs.Add(p.Name);
                             break;
                     }
+                    callArgs.Add(Cs.Id(p.Name));
                 }
-                actions.Add(new
-                {
+
+                actions.Add(new EndpointAction(
                     a.Verb,
                     a.Route,
                     a.Name,
                     a.Authorize,
-                    HasPermission = a.Permission is not null,
-                    Permission = a.Permission ?? "",
-                    HasPermissionDenialAudit = permissionDenialAudit is not null,
-                    PermissionDenialEntityType = EscapeStringLiteral(permissionDenialAudit?.EntityType ?? ""),
-                    PermissionDenialAttempted = EscapeStringLiteral(permissionDenialAudit?.Attempted ?? ""),
-                    PermissionDenialEntityId = permissionDenialAudit?.EntityIdRouteParameter is { } entityIdParameter
-                        ? RouteParamExpr(b, entityIdParameter, "System.Guid", wsHookRan, pjHookRan)
-                        : "global::System.Guid.Empty",
-                    CtorNew = ctorNew,
-                    Params = pms,
-                    CallArgs = string.Join(", ", callArgs),
-                    HasWorkspaceIdToken = wsHookRan,
-                    HasProjectIdToken = pjHookRan,
-                    RequireProjectMutate = requireProjectMutate,
-                    RequireTenantOwner = requireWorkspaceOwner,
-                    RequireTenantMember = requireWorkspaceMember,
-                    RequireTenantOwnerOrPermission = workspaceOwnerOrPermission is not null,
-                    TenantOwnerOrPermissionKey = EscapeStringLiteral(workspaceOwnerOrPermission ?? ""),
-                    IsOutcome = isOutcome,
-                    OkJsonRef = isOutcome ? json! : "",
-                    OkTypeName = isOutcome ? outcomeOkTypeName! : "",
-                });
+                    wsHookRan,
+                    pjHookRan,
+                    requireWorkspaceOwner,
+                    requireWorkspaceMember,
+                    workspaceOwnerOrPermission,
+                    requireProjectMutate,
+                    a.Permission,
+                    permissionDenialAudit is null
+                        ? null
+                        : new EndpointDenialAudit(
+                            permissionDenialAudit.EntityType ?? "",
+                            permissionDenialAudit.Attempted ?? "",
+                            permissionDenialAudit.EntityIdRouteParameter is { } entityIdParameter
+                                ? RouteParamExpr(b, entityIdParameter, "System.Guid", wsHookRan, pjHookRan)
+                                : EndpointEmit.GlobalTypeReference("System.Guid").Member("Empty")),
+                    c.Namespace + "." + c.Type,
+                    c.CtorDeps,
+                    bindings,
+                    callArgs,
+                    isOutcome ? json : null,
+                    isOutcome ? outcomeOkTypeName : null));
             }
         }
 
-        var code = global::Neemle.ApiLite.Generator.Templating.Template.RenderResource(
-            typeof(ApiGenerator).Assembly, "Endpoints.cs-template", new { Actions = actions, AsmToken = asmToken, B = b });
-        spc.AddSource("ApiLite.Endpoints.g.cs", code);
+        spc.AddSource("ApiLite.Endpoints.g.cs", EndpointEmit.Render(asmToken, b, actions));
     }
 
     private static string? FindJsonContext(Compilation c)
@@ -419,40 +409,6 @@ public sealed class ApiGenerator : IIncrementalGenerator
         (type is INamedTypeSymbol { IsGenericType: true } n && n.ConstructedFrom.SpecialType == SpecialType.System_Nullable_T)
         || (type.IsReferenceType && type.NullableAnnotation == NullableAnnotation.Annotated);
 
-    internal static string QueryParamExpr(string paramName, string queryType)
-    {
-        const string inv = "global::System.Globalization.CultureInfo.InvariantCulture";
-        const string num = "global::System.Globalization.NumberStyles.Integer";
-        const string flt = "global::System.Globalization.NumberStyles.Float | global::System.Globalization.NumberStyles.AllowThousands";
-        var key = "\"" + paramName + "\"";
-        var raw = $"ctx.Request.Query[{key}].ToString()";
-        var v = "__qv_" + paramName;
-        string Parse(string type, string extra) => $"global::{type}.TryParse({raw}, {extra}out var {v}) ? {v} : (global::{type}?)null";
-
-        return queryType switch
-        {
-            "multi" => $"global::System.Linq.Enumerable.ToList(global::System.Linq.Enumerable.Select(ctx.Request.Query[{key}], static __qs => __qs ?? \"\"))",
-            "string" => $"ctx.Request.Query.TryGetValue({key}, out var {v}) ? {v}.ToString() : null",
-            "guid" => Parse("System.Guid", ""),
-            "bool" => Parse("System.Boolean", ""),
-            "int" => Parse("System.Int32", $"{num}, {inv}, "),
-            "long" => Parse("System.Int64", $"{num}, {inv}, "),
-            "double" => Parse("System.Double", $"{flt}, {inv}, "),
-            "float" => Parse("System.Single", $"{flt}, {inv}, "),
-            "decimal" => Parse("System.Decimal", $"{flt}, {inv}, "),
-            "datetime" => Parse("System.DateTime", $"{inv}, global::System.Globalization.DateTimeStyles.RoundtripKind, "),
-            "dateonly" => Parse("System.DateOnly", $"{inv}, global::System.Globalization.DateTimeStyles.None, "),
-            _ => raw,
-        };
-    }
-
-    internal static string QueryUnwrap(string queryType) => queryType is "string" or "multi" ? "" : ".Value";
-
-    internal static string QueryRequiredError(string paramName, string queryType) =>
-        queryType == "string"
-            ? $"query parameter '{paramName}' is required"
-            : $"query parameter '{paramName}' is required and must be a valid {queryType}";
-
     private static ApiParamProblem? CheckUsage(IParameterSymbol? p, ApiLiteBindings b)
     {
         if (p is null) return null;
@@ -548,21 +504,8 @@ public sealed class ApiGenerator : IIncrementalGenerator
             "Neemle.ApiLite.Validation.RequiredAttribute" or "Neemle.ApiLite.Validation.MinLengthAttribute"
             or "Neemle.ApiLite.Validation.MaxLengthAttribute" or "Neemle.ApiLite.Validation.EmailAttribute");
 
-    internal static string RouteParamExpr(ApiLiteBindings b, string paramName, string typeFull, bool wsHookRan, bool pjHookRan)
-    {
-        if (typeFull == "System.Guid" && paramName == "workspaceId" && wsHookRan)
-            return $"global::{b.RequestFacts}.Of(ctx).TenantId!.Value";
-        if (typeFull == "System.Guid" && paramName == "projectId" && pjHookRan)
-            return $"global::{b.RequestFacts}.Of(ctx).ProjectId!.Value";
-        var rv = $"ctx.Request.RouteValues[\"{paramName}\"]?.ToString() ?? \"\"";
-        if (typeFull == "System.Guid") return $"global::System.Guid.Parse({rv})";
-        if (typeFull == "System.Guid?")
-        {
-            var v = "__rt_" + paramName;
-            return $"global::System.Guid.TryParse({rv}, out var {v}) ? {v} : (global::System.Guid?)null";
-        }
-        return rv;
-    }
+    internal static CsExpression RouteParamExpr(ApiLiteBindings b, string paramName, string typeFull, bool wsHookRan, bool pjHookRan) =>
+        EndpointEmit.RouteParam(b, paramName, typeFull, wsHookRan, pjHookRan);
 
     private static bool HasAttr(ISymbol s, string name) =>
         s.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == name);
@@ -609,9 +552,6 @@ public sealed class ApiGenerator : IIncrementalGenerator
         spc.ReportDiagnostic(Diagnostic.Create(InvalidPermissionDenialAudit, null, action.Name, action.Route, reason));
         return null;
     }
-
-    private static string EscapeStringLiteral(string value) =>
-        value.Replace("\\", "\\\\").Replace("\"", "\\\"");
 
     private static readonly DiagnosticDescriptor MissingJsonContext = new(
         "APILITE001", "No JsonSerializerContext found",

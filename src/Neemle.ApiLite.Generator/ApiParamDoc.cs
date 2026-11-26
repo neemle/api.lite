@@ -461,70 +461,12 @@ internal static class ApiParams
     }
 
 
-    internal static string Checks(string name, string kind, string? queryType, bool required, ApiParamDoc? doc)
-    {
-        if (doc is null || !doc.HasConstraint) return "";
-
-        var isMulti = kind == "query" && queryType == "multi";
-
-        var arity = doc.Single && isMulti
-            ? "            if (" + name + ".Count > 1) { await Results.Text(" + ErrorLiteral(Repeated(name))
-                + ", \"application/json\", null, 400).ExecuteAsync(ctx); return; }\n"
-            : "";
-
-        var subject = "__cv_" + name;
-        var body = new StringBuilder();
-
-        foreach (var (condition, message) in Conditions(subject, name, doc))
-            body.Append("                if (").Append(condition).Append(") { await Results.Text(")
-                .Append(ErrorLiteral(message))
-                .Append(", \"application/json\", null, 400).ExecuteAsync(ctx); return; }\n");
-
-        if (body.Length == 0) return arity.Length == 0 ? "" : arity.TrimEnd('\n');
-
-        var isOptionalScalar = kind == "query" && !isMulti && !required;
-
-        var head = isMulti
-            ? "            foreach (var " + subject + " in " + name + ")\n            {\n"
-            : isOptionalScalar
-                ? "            if (" + name + " is { } " + subject + ")\n            {\n"
-                : "            {\n                var " + subject + " = " + name + ";\n";
-
-        return arity + head + body + "            }";
-    }
-
-    private static string Repeated(string name) =>
+    internal static string Repeated(string name) =>
         name + " was supplied more than once and takes a single value. Which occurrence wins is not "
         + "defined, and a later occurrence would silently override what an earlier one asked for — so this "
         + "is refused rather than guessed.";
 
-    private static IEnumerable<(string Condition, string Message)> Conditions(string subject, string name, ApiParamDoc doc)
-    {
-        if (doc.Format is { } f)
-            yield return (
-                "!global::Neemle.ApiLite.ApiParamChecks.IsFormat(" + subject + ", " + Cs(f) + ")",
-                name + " must be " + FormatProse(f));
-
-        if (!doc.Values.IsDefaultOrEmpty)
-            yield return (
-                "!global::Neemle.ApiLite.ApiParamChecks.InSet(" + subject + ", new[] { "
-                    + string.Join(", ", doc.Values.Select(Cs)) + " })",
-                name + " must be one of: " + string.Join(", ", doc.Values));
-
-        if (doc.MinLength is { } mn)
-            yield return (subject + ".Length < " + N(mn), name + " must be at least " + N(mn) + " characters");
-
-        if (doc.MaxLength is { } mx)
-            yield return (subject + ".Length > " + N(mx), name + " must be at most " + N(mx) + " characters");
-
-        if (doc.Minimum is { } mi)
-            yield return ("(double)" + subject + " < " + N(mi), name + " must be at least " + N(mi));
-
-        if (doc.Maximum is { } ma)
-            yield return ("(double)" + subject + " > " + N(ma), name + " must be at most " + N(ma));
-    }
-
-    private static string FormatProse(string format) => format switch
+    internal static string FormatProse(string format) => format switch
     {
         "uuid" => "a UUID",
         "date" => "a date in yyyy-MM-dd form",
@@ -548,15 +490,6 @@ internal static class ApiParams
                     break;
             }
         return sb.Append('"').ToString();
-    }
-
-    private static string Cs(string s) => "\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
-
-    private static string ErrorLiteral(string message)
-    {
-        var json = message.Replace("\\", "\\\\").Replace("\"", "\\\"");
-        var cs = json.Replace("\\", "\\\\").Replace("\"", "\\\"");
-        return "\"{\\\"error\\\":\\\"" + cs + "\\\"}\"";
     }
 
     private static string N(int v) => v.ToString(CultureInfo.InvariantCulture);

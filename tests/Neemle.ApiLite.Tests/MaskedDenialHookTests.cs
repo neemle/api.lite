@@ -116,8 +116,8 @@ public class MaskedDenialHookTests
 
         var call = body.IndexOf(".Read(", StringComparison.Ordinal);
         var hook = body.IndexOf(
-            "if (__outcome.Error is { Kind: global::Neemle.ApiLite.OutcomeErrorKind.Forbidden })\n"
-            + "            await AuditDenial(__pat, __uid, __b0, \"memory_entry\", \"get\", [(\"key\", __b1)]);",
+            "if (__outcome.Error is { Kind: global::Neemle.ApiLite.OutcomeErrorKind.Forbidden }) "
+            + "{ await AuditDenial(__pat, __uid, __b0, \"memory_entry\", \"get\", [(\"key\", __b1)]); }",
             StringComparison.Ordinal);
         var collapse = body.IndexOf("global::Neemle.ApiLite.OutcomeErrorKind.NotFound", StringComparison.Ordinal);
         var render = body.IndexOf($"return {Wire}.ToolText(", StringComparison.Ordinal);
@@ -138,13 +138,15 @@ public class MaskedDenialHookTests
             body,
             StringComparison.Ordinal);
         Assert.Contains(
-            $"if (__outcome.Value is not {{ }} __v) return {Wire}.ToolError(__id, \"{ProjectMask}\");",
+            $"if (!(__outcome.Value is {{ }} __v)) {{ return {Wire}.ToolError(__id, \"{ProjectMask}\"); }}",
             body,
             StringComparison.Ordinal);
 
         var survivor = body[body.IndexOf("__e.Message is", StringComparison.Ordinal)..];
+        var masked = $"\"{ProjectMask}\")";
         Assert.DoesNotContain(
-            "BuildToolErrorEnvelope", survivor[..survivor.IndexOf('\n')], StringComparison.Ordinal);
+            "BuildToolErrorEnvelope", survivor[..(survivor.IndexOf(masked, StringComparison.Ordinal) + masked.Length)],
+            StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "a tool declaring neither capability emits exactly what it emitted before either existed")]
@@ -153,10 +155,10 @@ public class MaskedDenialHookTests
         var body = Wrapper(Emit(Fixture(entryMask: "", denial: "", tenant: "", facts: "")), "EntryReadTool");
 
         Assert.Contains(
-            "if (__outcome.Error is { } __e)\n"
-            + "            return __e.Kind is global::Neemle.ApiLite.OutcomeErrorKind.NotFound or global::Neemle.ApiLite.OutcomeErrorKind.Forbidden\n"
-            + $"                ? {Wire}.ToolError(__id, \"{ProjectMask}\")\n"
-            + $"                : {Wire}.ToolError(__id, __e.Message, {Wire}.BuildToolErrorEnvelope(__e.Kind, __e.Message));",
+            "if (__outcome.Error is { } __e) { "
+            + "return __e.Kind is global::Neemle.ApiLite.OutcomeErrorKind.NotFound or global::Neemle.ApiLite.OutcomeErrorKind.Forbidden "
+            + $"? {Wire}.ToolError(__id, \"{ProjectMask}\") "
+            + $": {Wire}.ToolError(__id, __e.Message, {Wire}.BuildToolErrorEnvelope(__e.Kind, __e.Message)); }}",
             body,
             StringComparison.Ordinal);
         Assert.DoesNotContain("AuditDenial", body, StringComparison.Ordinal);
@@ -337,7 +339,7 @@ public class MaskedDenialHookTests
         var start = generated.IndexOf($"Task<string> {method}(", StringComparison.Ordinal);
         Assert.True(start >= 0, $"{method} was not emitted at all:\n{generated}");
         var end = generated.IndexOf("Task<string> ", start + 1, StringComparison.Ordinal);
-        return end < 0 ? generated.Substring(start) : generated[start..end];
+        return GeneratorCompileHarness.Flat(end < 0 ? generated.Substring(start) : generated[start..end]);
     }
 
     private static Diagnostic Only(Diagnostic[] diagnostics, string id = "APILITE007")

@@ -33,7 +33,7 @@ public sealed class SourceContractTests
 
         Assert.Contains("BuildToolErrorEnvelope", PublishedArmOf(site), StringComparison.Ordinal);
         Assert.DoesNotContain("BuildToolErrorEnvelope", MaskedArmOf(site), StringComparison.Ordinal);
-        Assert.Contains($"{{{PassThroughLocal}}}{{{PublishedLocal}}}", site, StringComparison.Ordinal);
+        Assert.Contains($"[{PassThroughLocal}, .. {PublishedLocal}]", site, StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "an entry mask takes the masked arm and a published refusal takes the envelope arm")]

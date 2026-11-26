@@ -17,29 +17,37 @@ public sealed class EmissionContractTests
 
     private static string Source(string file) => File.ReadAllText(Path.Combine(GeneratorDir, file));
 
-    [Fact(DisplayName = "the OpenAPI generator emits through the composer and its template is gone")]
-    public void The_openapi_generator_uses_no_template()
+    [Theory(DisplayName = "a generator emits through the composer document its emitter builds")]
+    [InlineData("OpenApiGenerator.cs", "OpenApiGenerator.cs")]
+    [InlineData("ApiGenerator.cs", "EndpointEmit.cs")]
+    [InlineData("McpToolGenerator.cs", "McpToolEmit.cs")]
+    public void A_generator_emits_through_the_composer(string generator, string emitter)
     {
-        Assert.DoesNotContain("Templating", Source("OpenApiGenerator.cs"), StringComparison.Ordinal);
-        Assert.Contains("CsEmit.Document(", Source("OpenApiGenerator.cs"), StringComparison.Ordinal);
-        Assert.DoesNotContain(typeof(OpenApiGenerator).Assembly.GetManifestResourceNames(),
-            n => n.EndsWith("OpenApi.cs-template", StringComparison.Ordinal));
-        Assert.False(File.Exists(Path.Combine(GeneratorDir, "Templates", "OpenApi.cs-template")));
+        Assert.Contains("Neemle.CSharpComposer", Source(generator), StringComparison.Ordinal);
+        Assert.Contains("CsEmit.Document(", Source(emitter), StringComparison.Ordinal);
     }
 
-    [Fact(DisplayName = "every generator file that renders a template or builds text is registered with its kind")]
+    [Fact(DisplayName = "the generators carry no template engine, no template file and no embedded template")]
+    public void No_template_is_left()
+    {
+        Assert.False(Directory.Exists(Path.Combine(GeneratorDir, "Templating")));
+        Assert.False(Directory.Exists(Path.Combine(GeneratorDir, "Templates")));
+        Assert.DoesNotContain(typeof(OpenApiGenerator).Assembly.GetManifestResourceNames(),
+            n => n.EndsWith(".cs-template", StringComparison.Ordinal));
+        Assert.All(Directory.GetFiles(GeneratorDir, "*.cs"),
+            p => Assert.DoesNotContain("Templating", File.ReadAllText(p), StringComparison.Ordinal));
+    }
+
+    [Fact(DisplayName = "every generator file that builds text is registered with its kind")]
     public void Every_text_emission_site_is_registered()
     {
         var register = Register().ToDictionary(r => r.File, r => r.Kind, StringComparer.Ordinal);
-        Assert.All(register.Values, k => Assert.Contains(k, new[] { "composer", "json-text", "template" }));
-        foreach (var path in Directory.GetFiles(GeneratorDir, "*.cs").Where(p => !p.Contains("Templating", StringComparison.Ordinal)))
+        Assert.All(register.Values, k => Assert.Contains(k, new[] { "composer", "json-text" }));
+        foreach (var path in Directory.GetFiles(GeneratorDir, "*.cs"))
         {
             var file = Path.GetFileName(path);
-            var text = File.ReadAllText(path);
-            if (text.Contains("Templating.Template", StringComparison.Ordinal))
-                Assert.True(register.TryGetValue(file, out var k) && k == "template", $"{file} renders a template but is not registered as one");
-            if (text.Contains("StringBuilder", StringComparison.Ordinal))
-                Assert.True(register.TryGetValue(file, out var k) && k is "json-text" or "template", $"{file} builds text with a StringBuilder but is not registered");
+            if (File.ReadAllText(path).Contains("StringBuilder", StringComparison.Ordinal))
+                Assert.True(register.TryGetValue(file, out var k) && k == "json-text", $"{file} builds text with a StringBuilder but is not registered");
         }
     }
 
@@ -52,12 +60,9 @@ public sealed class EmissionContractTests
             var text = Source(file);
             switch (kind)
             {
-                case "template":
-                    Assert.Contains("Templating.Template", text, StringComparison.Ordinal);
-                    break;
                 case "composer":
-                    Assert.DoesNotContain("Templating.Template", text, StringComparison.Ordinal);
                     Assert.Contains("Neemle.CSharpComposer", text, StringComparison.Ordinal);
+                    Assert.DoesNotContain("StringBuilder", text, StringComparison.Ordinal);
                     break;
                 case "json-text":
                     Assert.Contains("StringBuilder", text, StringComparison.Ordinal);

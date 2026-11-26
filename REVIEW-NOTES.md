@@ -65,9 +65,11 @@ that named application types (they now name `Neemle.ApiLite.*`).
 
 ## Deliberately left as it was
 
-- **Generators still emit through text templates** (`Templates/*.cs-template` and `Templating/Template.cs`), except the
-  validation generator, which already uses Neemle.CSharpComposer. Moving the other three to Composer is the next step
-  and is checked against the generated output of this snapshot.
+- **Generated code is laid out by Neemle.CSharpComposer.** All four generators emit through Composer; the text
+  templates and their engine are gone. The output differs from the template-era output in layout only: Composer
+  braces every `if` body, adds parentheses the templates left implicit, writes no trailing comma after the last
+  element of an initializer or switch expression, and the MCP dispatcher writes `!(x is { } v)` where the template
+  wrote `x is not { } v`, because Composer 0.5.0 refuses a variable declared under `not`.
 - **The defaults of three bindings name types the library does not ship yet** (`ApiLiteApiHelpers`,
   `ApiLiteTenantAccess`/`ITenantAccess`, `ApiLiteAccountStage`, plus `ApiLiteRequestFacts` and
   `ApiLiteProjectOfKinds`). A consumer that uses the endpoint generator sets them, as the demo does. Library-supplied
