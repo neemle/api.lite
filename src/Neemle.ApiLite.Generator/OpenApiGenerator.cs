@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Neemle.CSharpComposer;
 
 namespace Neemle.ApiLite.Generator;
 
@@ -181,15 +182,11 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
                 injectionParts.Add(ProjectShapedContainer.InjectionPoint(s.Name, container));
         }
 
-        var code = global::Neemle.ApiLite.Generator.Templating.Template.RenderResource(
-            typeof(OpenApiGenerator).Assembly, "OpenApi.cs-template",
-            new
-            {
-                AsmToken = asmToken,
-                Paths = CsLiteral(string.Join(",", pathParts)),
-                Schemas = CsLiteral(string.Join(",", schemaParts)),
-                Injection = CsLiteral(string.Join(",", injectionParts)),
-            });
+        var code = CsEmit.Document(CsEmit.GeneratedNamespace).Class(asmToken + "OpenApi").Public().Static()
+            .Field(Cs.Type<string>(), "Paths").Public().Const().Initialize(Cs.Literal(string.Join(",", pathParts))).End()
+            .Field(Cs.Type<string>(), "Schemas").Public().Const().Initialize(Cs.Literal(string.Join(",", schemaParts))).End()
+            .Field(Cs.Type<string>(), "ProjectShaped").Public().Const().Initialize(Cs.Literal(string.Join(",", injectionParts))).End()
+            .End().Render();
         spc.AddSource("ApiLite.OpenApi.g.cs", code);
     }
 
@@ -213,8 +210,6 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
     private static string Camel(string s) => s.Length == 0 ? s : char.ToLowerInvariant(s[0]) + s.Substring(1);
 
     private static string Q(string s) => "\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
-
-    private static string CsLiteral(string s) => "\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
 
     private static readonly DiagnosticDescriptor ProjectShapedContainerNotDeclarable = new(
         "APILITE017", "A property carries [McpProjectShaped] where no per-project container can be declared",
