@@ -26,7 +26,7 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
         var controllers = context.SyntaxProvider
             .ForAttributeWithMetadataName("Neemle.ApiLite.ApiControllerAttribute",
                 static (n, _) => n is ClassDeclarationSyntax,
-                static (ctx, _) => ApiGenerator.ReadController((INamedTypeSymbol)ctx.TargetSymbol))
+                static (ctx, _) => Read((INamedTypeSymbol)ctx.TargetSymbol))
             .Collect();
         var identity = context.CompilationProvider.Select(static (c, _) => (Token: ApiGenerator.AsmToken(c), Name: c.AssemblyName ?? "App"));
         var bindings = context.AnalyzerConfigOptionsProvider.Select(static (o, _) => ApiLiteBindings.From(o.GlobalOptions));
@@ -45,15 +45,21 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
     }
 
     private static void EmitModule(
-        SourceProductionContext spc, ImmutableArray<ApiGenerator.Controller> controllers, string token, string assembly,
+        SourceProductionContext spc, ImmutableArray<Seam> controllers, string token, string assembly,
         ApiLiteBindings b)
     {
         if (controllers.IsDefaultOrEmpty) return;
 
         var needs = new List<(string Service, string Site)>();
-        foreach (var c in controllers.OrderBy(c => c.Namespace + "." + c.Type, System.StringComparer.Ordinal))
+        var types = new Dictionary<string, CsType>(System.StringComparer.Ordinal);
+        foreach (var seam in controllers.OrderBy(s => s.Controller.Namespace + "." + s.Controller.Type, System.StringComparer.Ordinal))
         {
-            foreach (var dep in c.CtorDeps) needs.Add((dep.TrimEnd('?'), c.Type + " (constructor)"));
+            var c = seam.Controller;
+            foreach (var (key, type) in seam.Dependencies)
+            {
+                types[key] = type;
+                needs.Add((key, c.Type + " (constructor)"));
+            }
             foreach (var a in c.Actions)
             {
                 var site = c.Type + "." + a.Name;
@@ -70,7 +76,7 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
         var requirements = needs
             .GroupBy(n => n.Service, System.StringComparer.Ordinal)
             .OrderBy(g => g.Key, System.StringComparer.Ordinal)
-            .Select(g => New(Runtime + "ApiLiteRequirement", TypeOf(g.Key), Cs.Literal(Sites(g.Select(x => x.Site)))));
+            .Select(g => New(Runtime + "ApiLiteRequirement", TypeOf(types.TryGetValue(g.Key, out var typed) ? typed : TypeOfName(g.Key)), Cs.Literal(Sites(g.Select(x => x.Site)))));
 
         var generated = "global::" + CsEmit.GeneratedNamespace + ".";
         var module = New(Runtime + "ApiLiteModule",
@@ -164,8 +170,54 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
     private static CsExpression New(string type, params CsExpression[] arguments) =>
         new CsExpression(ExpressionKind.New, "", new Values<CsExpression>(arguments)) { Type = Cs.Type(type) };
 
-    private static CsExpression TypeOf(string type) =>
-        new CsExpression(ExpressionKind.TypeOf, "", Values<CsExpression>.Empty) { Type = TypeOfName(type) };
+    private static CsExpression TypeOf(CsType type) =>
+        new CsExpression(ExpressionKind.TypeOf, "", Values<CsExpression>.Empty) { Type = type };
+
+    internal sealed record Seam(ApiGenerator.Controller Controller, ImmutableArray<(string Key, CsType Type)> Dependencies);
+
+    private static Seam Read(INamedTypeSymbol controller)
+    {
+        var ctor = controller.InstanceConstructors
+            .Where(c => c.DeclaredAccessibility == Accessibility.Public)
+            .OrderByDescending(c => c.Parameters.Length)
+            .FirstOrDefault();
+        var dependencies = ctor is null
+            ? ImmutableArray<(string, CsType)>.Empty
+            : ctor.Parameters.Select(p => (Key(p.Type), Typed(p.Type))).ToImmutableArray();
+        return new Seam(ApiGenerator.ReadController(controller), dependencies);
+    }
+
+    private static string Key(ITypeSymbol type) =>
+        type.WithNullableAnnotation(NullableAnnotation.None).ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+
+    internal static CsType Typed(ITypeSymbol type)
+    {
+        switch (type)
+        {
+            case IArrayTypeSymbol array:
+                return Cs.Array(Typed(array.ElementType), array.Rank);
+            case INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable:
+                return Cs.Nullable(Typed(nullable.TypeArguments[0]));
+            case INamedTypeSymbol { IsTupleType: true } tuple:
+                return Cs.Generic("global::System.ValueTuple", tuple.TupleElements.Select(e => Typed(e.Type)).ToArray());
+            case INamedTypeSymbol named:
+                var name = "global::" + string.Join(".", Containers(named).Select(t => t.MetadataName.Split('`')[0]));
+                return named.TypeArguments.Length == 0
+                    ? Cs.Type(name)
+                    : Cs.Generic(name, named.TypeArguments.Select(Typed).ToArray());
+            default:
+                return Cs.Type(type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat));
+        }
+    }
+
+    private static IEnumerable<ISymbol> Containers(INamedTypeSymbol type)
+    {
+        var chain = new List<ISymbol>();
+        for (ISymbol? s = type; s is not null and not INamespaceSymbol { IsGlobalNamespace: true }; s = s.ContainingSymbol)
+            chain.Add(s);
+        chain.Reverse();
+        return chain;
+    }
 
     private static readonly HashSet<string> Keywords = new(System.StringComparer.Ordinal)
     {

@@ -40,7 +40,9 @@ public sealed class RegistrationSeamTests
             }
 
             [ApiController("things")]
-            public sealed class ThingsController(Store store, System.Collections.Generic.IEnumerable<Store> all)
+            public sealed class ThingsController(
+                Store store, System.Collections.Generic.IEnumerable<Store> all,
+                Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<(Guid? A, string? B)>> stamp)
             {
                 [McpAccountScope(McpAccountScopeClass.AccountFree, Reason = "fixture")]
                 [McpTool("things.get", Description = "read one thing", Mask = "Thing not found",
@@ -107,7 +109,7 @@ public sealed class RegistrationSeamTests
             .GetRequiredService<IServiceProviderIsService>();
         var all = Module();
         var module = new ApiLiteModule(all.Assembly, all.MapEndpoints, all.OpenApiPaths, all.OpenApiSchemas,
-            [.. all.Requires.Where(r => r.Service.FullName != "Seam.Store")]);
+            [.. all.Requires.Where(r => !r.NeededBy.Contains("(constructor)", StringComparison.Ordinal))]);
 
         var missing = ApiLiteExtensions.Missing(registered, [module]);
 
@@ -125,7 +127,9 @@ public sealed class RegistrationSeamTests
         RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
         var registration = Assert.Single(ApiLiteRegistry.McpHosts, h => h.Assembly == assembly.GetName().Name);
 
-        var services = new ServiceCollection().AddSingleton(assembly.GetType("Seam.Store")!).BuildServiceProvider();
+        var services = new ServiceCollection().AddSingleton(assembly.GetType("Seam.Store")!)
+            .AddSingleton<Func<CancellationToken, ValueTask<(Guid? A, string? B)>>>(_ => ValueTask.FromResult<(Guid?, string?)>((null, null)))
+            .BuildServiceProvider();
         var host = registration.Create(services);
         var options = new ApiLiteOptions();
         using var list = JsonDocument.Parse("""{"jsonrpc":"2.0","id":1,"method":"tools/list"}""");
