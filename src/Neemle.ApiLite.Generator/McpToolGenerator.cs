@@ -102,7 +102,7 @@ public sealed class McpToolGenerator : IIncrementalGenerator
         if (c.GetTypeByMetadataName(hostNames[0]) is not { } host) return;
 
         foreach (var required in AlwaysRequired)
-            if (host.GetMembers(required).Length == 0)
+            if (host.ThroughBases(required).Length == 0)
             {
                 Refuse(spc, host.ToDisplayString(),
                     $"the host declares no member named '{required}'; a generated wrapper is a partial part of the " +
@@ -135,7 +135,7 @@ public sealed class McpToolGenerator : IIncrementalGenerator
             return;
         }
 
-        if (host.GetMembers("Audit").OfType<IMethodSymbol>().FirstOrDefault(m => m.Parameters.Length > 0)
+        if (host.ThroughBases("Audit").OfType<IMethodSymbol>().FirstOrDefault(m => m.Parameters.Length > 0)
             is not { } audit)
         {
             Refuse(spc, host.ToDisplayString(),

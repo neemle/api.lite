@@ -29,8 +29,8 @@ public class ApiLiteBindingsTests
         ("McpToolSpec", "Neemle.ApiLite.McpToolSpec"),
         ("McpToolArgumentSpec", "Neemle.ApiLite.McpToolArgumentSpec"),
         ("OutcomeErrorKind", "Neemle.ApiLite.OutcomeErrorKind"),
-        ("ActorEnter", "global::MicroOrm.DbActor.EnterUser"),
-        ("UniqueViolationCatch", "catch (global::Npgsql.PostgresException __pg) when (__pg.SqlState == \"23505\")"),
+        ("ActorEnter", ""),
+        ("UniqueViolationCatch", ""),
     ];
 
     private static string Fixture(string name)
@@ -156,8 +156,21 @@ public class ApiLiteBindingsTests
         return new Emitted(text, diagnostics);
     }
 
-    private static Emitted Endpoints(Dictionary<string, string>? options = null) =>
-        Generate(EndpointsSource, new ApiGenerator(), "ApiLite.Endpoints.g.cs", options);
+    private static readonly (string Key, string Value)[] Hooks =
+    [
+        ("ActorEnter", "global::MicroOrm.DbActor.EnterUser"),
+        ("UniqueViolationCatch", "catch (global::Npgsql.PostgresException __pg) when (__pg.SqlState == \"23505\")"),
+    ];
+
+    private static Dictionary<string, string> WithHooks(Dictionary<string, string>? options, bool pinHooks)
+    {
+        var merged = pinHooks ? Set(Hooks) : new Dictionary<string, string>();
+        foreach (var (key, value) in options ?? new()) merged[key] = value;
+        return merged;
+    }
+
+    private static Emitted Endpoints(Dictionary<string, string>? options = null, bool pinHooks = true) =>
+        Generate(EndpointsSource, new ApiGenerator(), "ApiLite.Endpoints.g.cs", WithHooks(options, pinHooks));
 
     private static void OnlyTokenLinesChange(string baseline, string changed, string defaultToken, string overrideToken)
     {
@@ -198,12 +211,14 @@ public class ApiLiteBindingsTests
             Assert.Contains(token, run.Text, StringComparison.Ordinal);
     }
 
-    [Fact(DisplayName = "every option set to its default and every blank option change no byte of the Endpoints output")]
+    [Fact(DisplayName = "by default the Endpoints output opens no actor scope and catches nothing, and every option set to its default or left blank changes no byte of it")]
     public void Explicit_defaults_and_blank_options_do_not_change_the_endpoints_output()
     {
-        var baseline = Endpoints().Text;
-        Assert.Equal(baseline, Endpoints(Defaults.ToDictionary(d => OptionPrefix + d.Key, d => d.Today)).Text);
-        Assert.Equal(baseline, Endpoints(Defaults.ToDictionary(d => OptionPrefix + d.Key, _ => "")).Text);
+        var baseline = Endpoints(pinHooks: false).Text;
+        Assert.DoesNotContain("__actor", baseline, StringComparison.Ordinal);
+        Assert.DoesNotContain("catch (", baseline, StringComparison.Ordinal);
+        Assert.Equal(baseline, Endpoints(Defaults.ToDictionary(d => OptionPrefix + d.Key, d => d.Today), pinHooks: false).Text);
+        Assert.Equal(baseline, Endpoints(Defaults.ToDictionary(d => OptionPrefix + d.Key, _ => ""), pinHooks: false).Text);
     }
 
     public static TheoryData<string, string, string> EndpointKeys => new()
@@ -316,11 +331,11 @@ public class ApiLiteBindingsTests
     private static readonly string McpSource = Fixture("Mcp");
 
     private static Emitted Mcp(
-        Dictionary<string, string>? options = null, string required = "", string argsMembers = "") =>
+        Dictionary<string, string>? options = null, string required = "", string argsMembers = "", bool pinHooks = true) =>
         Generate(
             McpSource.Replace("{REQUIRED}", required, StringComparison.Ordinal)
                 .Replace("public static class Args { }", "public static class Args { " + argsMembers + " }", StringComparison.Ordinal),
-            new McpToolGenerator(), "ApiLite.McpTools.g.cs", options);
+            new McpToolGenerator(), "ApiLite.McpTools.g.cs", WithHooks(options, pinHooks));
 
     private static string ArgsStubFor(string generated) =>
         string.Concat(System.Text.RegularExpressions.Regex.Matches(generated, @"global::Neemle.ApiLite\.McpArgs\.(\w+)")
@@ -343,7 +358,7 @@ public class ApiLiteBindingsTests
 
     [Fact(DisplayName = "every option set to its default changes no byte of the MCP output")]
     public void Explicit_defaults_do_not_change_the_mcp_output() =>
-        Assert.Equal(Mcp().Text, Mcp(Defaults.ToDictionary(d => OptionPrefix + d.Key, d => d.Today)).Text);
+        Assert.Equal(Mcp(pinHooks: false).Text, Mcp(Defaults.ToDictionary(d => OptionPrefix + d.Key, d => d.Today), pinHooks: false).Text);
 
     public static TheoryData<string, string, string> McpKeys => new()
     {

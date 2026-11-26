@@ -1,0 +1,169 @@
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Linq;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Neemle.CSharpComposer;
+using Neemle.CSharpComposer.Model;
+using Neemle.CSharpComposer.Rendering;
+
+namespace Neemle.ApiLite.Generator;
+
+[Generator]
+public sealed class RegistrationGenerator : IIncrementalGenerator
+{
+    internal const string Hint = "ApiLite.Registration.g.cs";
+    internal const string McpHint = "ApiLite.McpRegistration.g.cs";
+
+    private const string Runtime = "global::Neemle.ApiLite.";
+    private const string McpHostBase = "Neemle.ApiLite.McpHost";
+    private const string McpCaller = "Neemle.ApiLite.McpCaller";
+    private const string ModuleInitializer = "global::System.Runtime.CompilerServices.ModuleInitializer";
+    private const int NamedActions = 3;
+
+    public void Initialize(IncrementalGeneratorInitializationContext context)
+    {
+        var controllers = context.SyntaxProvider
+            .ForAttributeWithMetadataName("Neemle.ApiLite.ApiControllerAttribute",
+                static (n, _) => n is ClassDeclarationSyntax,
+                static (ctx, _) => ApiGenerator.ReadController((INamedTypeSymbol)ctx.TargetSymbol))
+            .Collect();
+        var identity = context.CompilationProvider.Select(static (c, _) => (Token: ApiGenerator.AsmToken(c), Name: c.AssemblyName ?? "App"));
+        var bindings = context.AnalyzerConfigOptionsProvider.Select(static (o, _) => ApiLiteBindings.From(o.GlobalOptions));
+
+        context.RegisterSourceOutput(controllers.Combine(identity).Combine(bindings),
+            static (spc, pair) => EmitModule(spc, pair.Left.Left, pair.Left.Right.Token, pair.Left.Right.Name, pair.Right));
+
+        var hosts = context.SyntaxProvider
+            .ForAttributeWithMetadataName(McpToolGenerator.HostAttribute,
+                static (n, _) => n is ClassDeclarationSyntax,
+                static (ctx, _) => ctx.TargetSymbol.ToDisplayString())
+            .Collect();
+
+        context.RegisterSourceOutput(hosts.Combine(context.CompilationProvider).Combine(bindings),
+            static (spc, pair) => EmitMcpHost(spc, pair.Left.Left, pair.Left.Right, pair.Right));
+    }
+
+    private static void EmitModule(
+        SourceProductionContext spc, ImmutableArray<ApiGenerator.Controller> controllers, string token, string assembly,
+        ApiLiteBindings b)
+    {
+        if (controllers.IsDefaultOrEmpty) return;
+
+        var needs = new List<(string Service, string Site)>();
+        foreach (var c in controllers.OrderBy(c => c.Namespace + "." + c.Type, System.StringComparer.Ordinal))
+        {
+            foreach (var dep in c.CtorDeps) needs.Add((dep.TrimEnd('?'), c.Type + " (constructor)"));
+            foreach (var a in c.Actions)
+            {
+                var site = c.Type + "." + a.Name;
+                needs.Add((b.AccountStage, site));
+                if (!a.Authorize) continue;
+                needs.Add(("Neemle.ApiLite.IAuthenticator", site));
+                if (a.HasWorkspaceIdToken || a.HasProjectIdToken) needs.Add((b.TenantAccess, site));
+                if (a.Permission is null) continue;
+                needs.Add(("Neemle.ApiLite.IAuthorizer", site));
+                if (!a.PermissionDenialAudits.IsDefaultOrEmpty) needs.Add(("Neemle.ApiLite.IPermissionDenialAudit", site));
+            }
+        }
+
+        var requirements = needs
+            .GroupBy(n => n.Service, System.StringComparer.Ordinal)
+            .OrderBy(g => g.Key, System.StringComparer.Ordinal)
+            .Select(g => New(Runtime + "ApiLiteRequirement", TypeOf("global::" + g.Key), Cs.Literal(Sites(g.Select(x => x.Site)))));
+
+        var generated = "global::" + CsEmit.GeneratedNamespace + ".";
+        var module = New(Runtime + "ApiLiteModule",
+            new[]
+            {
+                Cs.Literal(assembly),
+                Cs.Lambda(CsEmit.TypeReference(generated + token + "Endpoints").Member("MapApi").Call(Cs.Id("app")), Cs.LambdaParameter("app")) with { IsStatic = true },
+                CsEmit.TypeReference(generated + token + "OpenApi").Member("Paths"),
+                CsEmit.TypeReference(generated + token + "OpenApi").Member("Schemas"),
+            }.Concat(requirements).ToArray());
+
+        var code = CsEmit.Document(CsEmit.GeneratedNamespace).Class(token + "Registration").Internal().Static()
+            .Method(Cs.Void, "Register").Internal().Static().Attribute(Cs.Attribute(Cs.Type(ModuleInitializer)))
+            .Body(Cs.Statement(CsEmit.TypeReference(Runtime + "ApiLiteRegistry").Member("Register").Call(module))).End()
+            .End().Render();
+        spc.AddSource(Hint, code);
+    }
+
+    private static string Sites(IEnumerable<string> sites)
+    {
+        var distinct = sites.Distinct(System.StringComparer.Ordinal).ToList();
+        var named = string.Join(", ", distinct.Take(NamedActions));
+        return distinct.Count > NamedActions ? named + " and " + (distinct.Count - NamedActions) + " more" : named;
+    }
+
+    private static void EmitMcpHost(SourceProductionContext spc, ImmutableArray<string> hostNames, Compilation c, ApiLiteBindings b)
+    {
+        if (hostNames.Length != 1 || c.GetTypeByMetadataName(hostNames[0]) is not { } host) return;
+        if (host.ContainingType is not null || host.IsGenericType || !DerivesFrom(host, McpHostBase)) return;
+        if (b.McpToolSpec != ApiLiteBindings.Default.McpToolSpec) return;
+        if (host.ThroughBases("Audit").OfType<IMethodSymbol>().FirstOrDefault(m => m.Parameters.Length > 0) is not { } audit
+            || audit.Parameters[0].Type.ToDisplayString() != McpCaller) return;
+        if (!AnyTool(c)) return;
+        if (!host.InstanceConstructors.Any(x => x.DeclaredAccessibility == Accessibility.Public && x.Parameters.Length == 0)) return;
+
+        var hostType = "global::" + host.ToDisplayString();
+        var create = Cs.Lambda(New(hostType), Cs.LambdaParameter("services")) with { IsStatic = true };
+        var registration = New(Runtime + "ApiLiteMcpHostRegistration",
+            Cs.Literal(c.AssemblyName ?? "App"), Cs.Literal(host.ToDisplayString()), create);
+
+        var catalogue = Cs.Generic("global::System.Collections.Generic.IReadOnlyList", Cs.Type(Runtime + "McpToolSpec"));
+        var schemas = Cs.Generic("global::System.Collections.Generic.IReadOnlyDictionary", Cs.Type<string>(), Cs.Type<string>());
+        var task = Cs.Nullable(Cs.Generic("global::System.Threading.Tasks.Task", Cs.Type<string>()));
+
+        var document = Cs.Document().Header(CsEmit.Header).Nullable(NullableMode.Enable);
+        if (!host.ContainingNamespace.IsGlobalNamespace) document = document.Namespace(host.ContainingNamespace.ToDisplayString());
+        var code = document.Class(host.Name).Partial()
+            .Field(catalogue, "ApiLiteCatalogue").Private().Static().ReadOnly().Initialize(Cs.Id("GeneratedCatalogue").Call()).End()
+            .Field(schemas, "ApiLiteOutputSchemas").Private().Static().ReadOnly().Initialize(Cs.Id("GeneratedOutputSchemas").Call()).End()
+            .Method(Cs.Void, "ApiLiteRegister").Internal().Static().Attribute(Cs.Attribute(Cs.Type(ModuleInitializer)))
+            .Body(Cs.Statement(CsEmit.TypeReference(Runtime + "ApiLiteRegistry").Member("RegisterMcpHost").Call(registration))).End()
+            .Property(catalogue, "Catalogue").Protected().Override().Expression(Cs.Id("ApiLiteCatalogue")).End()
+            .Property(schemas, "OutputSchemas").Protected().Override().Expression(Cs.Id("ApiLiteOutputSchemas")).End()
+            .Method(task, "Dispatch").Protected().Override()
+            .Parameter(Cs.Type<string>(), "name")
+            .Parameter(Cs.Type("global::System.IServiceProvider"), "services")
+            .Parameter(Cs.Type(Runtime + "McpCaller"), "caller")
+            .Parameter(Cs.Type<string>(), "id")
+            .Parameter(Cs.Type("global::System.Guid"), "userId")
+            .Parameter(Cs.Type("global::System.Text.Json.JsonElement"), "arguments")
+            .Expression(Cs.Id("GeneratedTool").Call(
+                Cs.Id("name"), Cs.Id("services"), Cs.Id("caller"), Cs.Id("id"), Cs.Id("userId"), Cs.Id("arguments")))
+            .End()
+            .End().Render();
+        spc.AddSource(McpHint, code);
+    }
+
+    private static bool DerivesFrom(INamedTypeSymbol type, string baseName)
+    {
+        for (var t = type.BaseType; t is not null; t = t.BaseType)
+            if (t.ToDisplayString() == baseName) return true;
+        return false;
+    }
+
+    private static bool AnyTool(Compilation c)
+    {
+        if (c.GetTypeByMetadataName(McpToolGenerator.ToolAttribute) is not { } marker) return false;
+        var carrier = marker.ContainingAssembly.Name;
+        var scanned = new List<IAssemblySymbol> { c.Assembly };
+        foreach (var referenced in c.SourceModule.ReferencedAssemblySymbols)
+            if (referenced.Name != carrier && referenced.Modules.Any(m => m.ReferencedAssemblies.Any(r => r.Name == carrier)))
+                scanned.Add(referenced);
+        return scanned.Any(a => HasTool(a.GlobalNamespace));
+    }
+
+    private static bool HasTool(INamespaceSymbol ns) =>
+        ns.GetTypeMembers().Any(t => t.GetMembers().OfType<IMethodSymbol>()
+            .Any(m => m.GetAttributes().Any(x => x.AttributeClass?.ToDisplayString() == McpToolGenerator.ToolAttribute)))
+        || ns.GetNamespaceMembers().Any(HasTool);
+
+    private static CsExpression New(string type, params CsExpression[] arguments) =>
+        new CsExpression(ExpressionKind.New, "", new Values<CsExpression>(arguments)) { Type = Cs.Type(type) };
+
+    private static CsExpression TypeOf(string type) =>
+        new CsExpression(ExpressionKind.TypeOf, "", Values<CsExpression>.Empty) { Type = Cs.Type(type) };
+}

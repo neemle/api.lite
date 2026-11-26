@@ -34,6 +34,33 @@ From this one declaration the build writes a `GET /api/v1/items/{id}` endpoint (
 description, and an MCP tool `items.get` whose `id` argument is validated before the action runs. An `Outcome<T>`
 becomes `200` with the value, or `404` with `{"error": "Item not found"}`, on HTTP and as an MCP tool error.
 
+## Serving it
+
+```csharp
+var builder = WebApplication.CreateSlimBuilder(args);
+builder.Services.AddApiLite();             // the defaults the library ships
+builder.Services.AddSingleton<ItemStore>();
+var app = builder.Build();
+app.MapApiLite();                          // every generated endpoint, GET /openapi.json and POST /mcp
+app.Run();
+```
+
+The generators register each assembly's endpoints, OpenAPI fragments and MCP host from a module initializer, so
+`MapApiLite()` finds them without reflection and without a list kept by hand. MCP needs one more line, the class the
+generator completes with the tool catalogue and dispatcher:
+
+```csharp
+[McpToolHost]
+public partial class Mcp : McpHost;
+```
+
+**Fail closed.** The library ships defaults only for what cannot let anyone in: the `{"error": "..."}` result helper,
+the per-request facts, an admission stage that adds no check of its own (`OpenAccountStage`), and an MCP host that
+admits `AccountFree` tools only. It ships no `IAuthenticator`, `IAuthorizer`, `ITenantAccess` or
+`IPermissionDenialAudit`: an application whose actions need one registers it, and `MapApiLite()` refuses to start
+without it, naming the missing service and the actions that need it. The same check covers every controller
+constructor dependency.
+
 The [demo](demo/README.md) is a complete, runnable service built this way.
 
 ## Documentation
@@ -94,8 +121,9 @@ elsewhere sets the property in its project file.
 | `ApiLiteRuntimeOnly` | `true`: no generator in this project, runtime types only |
 | `ApiLitePreCompile` | `true`: run the generators with the packaged runner before the compiler instead of inside it |
 
-In this version the first three defaults name types the host supplies (the demo shows the smallest set). Defaults that
-need nothing from the host are the next step of the library.
+Every default names a type the runtime ships, and the two data-access hooks default to `none`, so a project with no
+`ApiLite*` property compiles. A host with its own types (an existing helper, its own access service) points the
+generated code at them instead.
 
 ## Building and checking
 

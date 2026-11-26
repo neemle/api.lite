@@ -19,7 +19,8 @@ The server listens on `http://127.0.0.1:5088`. Try it:
 curl -s -X POST http://127.0.0.1:5088/api/v1/items -H 'content-type: application/json' -d '{"name":"bolts","quantity":3}'
 curl -s http://127.0.0.1:5088/api/v1/items
 curl -s http://127.0.0.1:5088/openapi.json
-curl -s -X POST http://127.0.0.1:5088/mcp -H 'content-type: application/json' \
+curl -s -X DELETE http://127.0.0.1:5088/api/v1/items/<id> -H 'authorization: Bearer demo-token'
+curl -s -X POST http://127.0.0.1:5088/mcp -H 'content-type: application/json' -H 'authorization: Bearer demo-token' \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"items.list","arguments":{}}}'
 ```
 
@@ -30,11 +31,11 @@ chapter and ends with `demo ok` (exit code 0) or `demo FAILED` (exit code 1). CI
 
 | File | What it shows |
 | --- | --- |
-| `Items.cs` | the whole API: the item records, the JSON context NativeAOT needs, and `ItemsController`. Each action is declared once with `[Get]`/`[Post]`/`[Put]`/`[Delete]`; three of them are also MCP tools (`[McpTool]`). |
-| `Program.cs` | the host: maps the generated endpoint table, serves the generated OpenAPI fragments as one document, and starts the server. |
-| `Host.cs` | what this version of the package still asks of a host: the helper that turns an `Outcome<T>` into an HTTP result, an admission stage that admits every request, and the MCP JSON-RPC endpoint around the generated dispatcher. |
+| `Items.cs` | the whole API: the item records, the JSON context NativeAOT needs, `ItemsController` and the one-line MCP host. Each action is declared once with `[Get]`/`[Post]`/`[Put]`/`[Delete]`; three of them are also MCP tools (`[McpTool]`). |
+| `Program.cs` | the host: `AddApiLite()`, the two services the demo itself owns (the store and the authenticator), `MapApiLite()`, run. |
+| `Auth.cs` | who the caller is: an `IAuthenticator` that accepts one fixed bearer token. The library ships none on purpose. |
 | `DemoCheck.cs` | the `--check` mode: the demo calling itself over HTTP. |
-| `ApiLiteDemo.csproj` | one `PackageReference`, `PublishAot=true`, and the four build properties that point the generated code at `Host.cs`. |
+| `ApiLiteDemo.csproj` | one `PackageReference` and `PublishAot=true`; no `ApiLite*` build property. |
 
 ## The chapters `--check` prints
 
@@ -42,8 +43,10 @@ chapter and ends with `demo ok` (exit code 0) or `demo FAILED` (exit code 1). CI
 | --- | --- | --- |
 | 1 | REST | `POST /api/v1/items`, `GET /api/v1/items/{id}` and `GET /api/v1/items` are generated from the controller's actions. |
 | 2 | Outcomes | an action returns `Outcome<T>`; `Invalid` becomes `400` and `NotFound` becomes `404`, with `{"error": "..."}`. |
-| 3 | OpenAPI | `GET /openapi.json` carries the routes and the `[ApiParam]` descriptions the generator published. |
-| 4 | MCP | `POST /mcp` answers `initialize`, lists the `[McpTool]` actions and calls `items.list`. |
+| 3 | OpenAPI | `GET /openapi.json`, served by `MapApiLite()`, carries the routes and the `[ApiParam]` descriptions the generator published. |
+| 4 | MCP | `POST /mcp` refuses a call without the token, answers `initialize`, lists the `[McpTool]` actions and calls `items.list`. |
+| 5 | Authentication | the `[Authorize]` `DELETE` answers `401` without the token and `200` with it. |
+| 6 | Fail closed | the same application built without an `IAuthenticator` does not start: `MapApiLite()` names the missing service and the action that needs it. |
 
 ## NativeAOT
 

@@ -47,6 +47,7 @@ public static class Runner
         new Neemle.ApiLite.Generator.McpToolGenerator().AsSourceGenerator(),
         new Neemle.ApiLite.Generator.OpenApiGenerator().AsSourceGenerator(),
         new Neemle.ApiLite.Generator.ValidationGenerator().AsSourceGenerator(),
+        new Neemle.ApiLite.Generator.RegistrationGenerator().AsSourceGenerator(),
     };
 
     public static int Execute(string[] args, IReadOnlyList<ISourceGenerator> generators, TextWriter output)

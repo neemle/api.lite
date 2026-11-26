@@ -321,6 +321,8 @@ static class DemoGuard
             findings.Add("DEMO_PACKAGE the demo must reference exactly one package, Neemle.ApiLite; it references: " + string.Join(", ", packageRefs));
         if (project.Descendants("ProjectReference").Any()) findings.Add("DEMO_PROJECT_REFERENCE the demo must consume the package, not a project");
         if (project.Descendants("Reference").Any()) findings.Add("DEMO_ASSEMBLY_REFERENCE the demo must consume the package, not an assembly file");
+        foreach (var binding in project.Descendants().Where(e => e.Name.LocalName.StartsWith("ApiLite", StringComparison.Ordinal)))
+            findings.Add($"DEMO_BINDING_PROPERTY {binding.Name.LocalName}: the demo runs on the library defaults, with no ApiLite build property");
         foreach (var file in Directory.GetFiles(demo, "*", SearchOption.AllDirectories).Where(f => !f.Contains("/bin/") && !f.Contains("/obj/")))
         {
             if (file.EndsWith(".sh", StringComparison.Ordinal)) findings.Add($"DEMO_SHELL {Path.GetRelativePath(demo, file)}: the demo runs with dotnet alone");
@@ -335,7 +337,7 @@ static class DemoGuard
     public static int Report(List<string> findings)
     {
         foreach (var f in findings) Console.WriteLine("FAIL " + f);
-        Console.WriteLine(findings.Count == 0 ? "PASS demo guard: one PackageReference to Neemle.ApiLite, no project or assembly reference, no shell script" : $"FAIL {findings.Count} finding(s)");
+        Console.WriteLine(findings.Count == 0 ? "PASS demo guard: one PackageReference to Neemle.ApiLite, no project or assembly reference, no ApiLite build property, no shell script" : $"FAIL {findings.Count} finding(s)");
         return findings.Count == 0 ? 0 : 1;
     }
 
@@ -351,6 +353,7 @@ static class DemoGuard
             ("a shell script", "<Project><ItemGroup><PackageReference Include=\"Neemle.ApiLite\" /></ItemGroup></Project>", "run.sh", "DEMO_SHELL"),
             ("a path out of the repository", "<Project><ItemGroup><PackageReference Include=\"Neemle.ApiLite\" /><Compile Include=\"../../x.cs\" /></ItemGroup></Project>", null, "DEMO_ESCAPE"),
             ("library sources compiled in", "<Project><ItemGroup><PackageReference Include=\"Neemle.ApiLite\" /><Compile Include=\"src/x.cs\" /></ItemGroup></Project>", null, "DEMO_SOURCE_INCLUDE"),
+            ("a binding property", "<Project><PropertyGroup><ApiLiteApiHelpers>X.Http</ApiLiteApiHelpers></PropertyGroup><ItemGroup><PackageReference Include=\"Neemle.ApiLite\" /></ItemGroup></Project>", null, "DEMO_BINDING_PROPERTY"),
         };
         foreach (var (name, project, extra, expected) in cases)
         {

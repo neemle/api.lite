@@ -23,8 +23,8 @@ internal sealed record ApiLiteBindings
     public string McpToolSpec { get; init; } = "Neemle.ApiLite.McpToolSpec";
     public string McpToolArgumentSpec { get; init; } = "Neemle.ApiLite.McpToolArgumentSpec";
     public string OutcomeErrorKind { get; init; } = "Neemle.ApiLite.OutcomeErrorKind";
-    public string ActorEnter { get; init; } = "global::MicroOrm.DbActor.EnterUser";
-    public string UniqueViolationCatch { get; init; } = """catch (global::Npgsql.PostgresException __pg) when (__pg.SqlState == "23505")""";
+    public string ActorEnter { get; init; } = "";
+    public string UniqueViolationCatch { get; init; } = "";
 
     public string WireRef => "global::" + McpWire;
     public string ArgsRef => "global::" + McpArgs;

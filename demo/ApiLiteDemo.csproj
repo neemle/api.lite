@@ -7,12 +7,6 @@
     <AssemblyName>ApiLiteDemo</AssemblyName>
     <RootNamespace>ApiLiteDemo</RootNamespace>
     <PublishAot>true</PublishAot>
-    <!-- The generated code names two host types; Host.cs supplies them and these two properties point at them. -->
-    <ApiLiteApiHelpers>ApiLiteDemo.Http</ApiLiteApiHelpers>
-    <ApiLiteAccountStage>ApiLiteDemo.IOpenStage</ApiLiteAccountStage>
-    <!-- The demo has no database: the two data-access hooks the generated code can call are switched off. -->
-    <ApiLiteActorEnter>none</ApiLiteActorEnter>
-    <ApiLiteUniqueViolationCatch>none</ApiLiteUniqueViolationCatch>
   </PropertyGroup>
 
   <ItemGroup>

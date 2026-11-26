@@ -8,10 +8,10 @@ default.
 
 | Property | Default | Set it when |
 | --- | --- | --- |
-| `ApiLiteApiHelpers` | `Neemle.ApiLite.ApiHelpers` | always in this version: name your static class with `Unauthorized()`, `Forbidden()` and `ToResult<T>(Outcome<T>, Func<T?, IResult>)` |
-| `ApiLiteTenantAccess` | `Neemle.ApiLite.ITenantAccess` | a route has a `{workspaceId}` or `{projectId}` token: name your tenant access type (see [concepts](concepts.md#the-host-contract)) |
-| `ApiLiteAccountStage` | `Neemle.ApiLite.IAccountStage` | always in this version: name the service with `AdmitAsync(HttpContext)` that every action awaits |
-| `ApiLiteRequestFacts` | `Neemle.ApiLite.RequestFacts` | a route has a `{workspaceId}` or `{projectId}` token, or an action requires a permission |
+| `ApiLiteApiHelpers` | `Neemle.ApiLite.ApiHelpers` | you answer refusals with your own body: name your static class with `Unauthorized()`, `Forbidden()` and `ToResult<T>(Outcome<T>, Func<T?, IResult>)` |
+| `ApiLiteTenantAccess` | `Neemle.ApiLite.ITenantAccess` | you keep your own access service instead of implementing `ITenantAccess` (see [concepts](concepts.md#the-host-contract)) |
+| `ApiLiteAccountStage` | `Neemle.ApiLite.IAccountStage` | you keep your own admission stage; `AddApiLite()` registers `OpenAccountStage` for the default |
+| `ApiLiteRequestFacts` | `Neemle.ApiLite.RequestFacts` | you keep your own per-request facts with `Of(HttpContext)`, `TenantId` and `ProjectId` |
 | `ApiLiteProjectOfKinds` | `Neemle.ApiLite.ProjectOfKinds` | an MCP tool declares a `Resolved` account scope |
 | `ApiLiteOutcome` | `Neemle.ApiLite.Outcome<T>` | you return your own result type instead of the runtime's |
 | `ApiLiteOutcomeErrorKind` | `Neemle.ApiLite.OutcomeErrorKind` | together with `ApiLiteOutcome` |
@@ -22,12 +22,12 @@ default.
 | `ApiLiteMcpArgumentValidation` | `Neemle.ApiLite.McpArgumentValidation` | rarely: the MCP argument checks |
 | `ApiLiteMcpToolSpec` | `Neemle.ApiLite.McpToolSpec` | rarely: the MCP catalogue entry type |
 | `ApiLiteMcpToolArgumentSpec` | `Neemle.ApiLite.McpToolArgumentSpec` | rarely: the MCP catalogue argument type |
-| `ApiLiteActorEnter` | an ORM hook that opens a per-user actor scope | `none` when you use no such hook (the demo does) |
-| `ApiLiteUniqueViolationCatch` | a `catch` clause for a PostgreSQL unique violation, answered `409` with `{"error":"a record with these values already exists"}` | `none` when you use no database, or your own `catch (...) when (...)` clause |
+| `ApiLiteActorEnter` | `none` | your data layer opens a per-user scope: the expression called with the user id, for example `global::My.Db.EnterUser` |
+| `ApiLiteUniqueViolationCatch` | `none` | your database reports duplicates as an exception: a `catch (...) when (...)` clause, answered `409` with `{"error":"a record with these values already exists"}` |
 
-In this version the defaults of `ApiLiteApiHelpers`, `ApiLiteTenantAccess`, `ApiLiteAccountStage`,
-`ApiLiteRequestFacts` and `ApiLiteProjectOfKinds` name types the runtime does not ship yet, so a project that uses them
-sets the property. The last two defaults are expected to become `none`.
+The defaults name types the runtime ships, so a project with no `ApiLite*` property compiles. `ITenantAccess` is an
+interface with no implementation in the library: an application with `{workspaceId}` or `{projectId}` routes registers
+one, and `MapApiLite()` refuses to start without it.
 
 ## Switches
 

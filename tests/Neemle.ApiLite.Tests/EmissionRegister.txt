@@ -5,3 +5,4 @@ ApiParamDoc.cs	json-text	builds JSON schema keywords and description text, which
 McpEnvelopeSchema.cs	json-text	builds the JSON output schemas of MCP tools, which are data inside string constants, not C# code
 ApiGenerator.cs	template	the endpoint table still renders the Endpoints template; it moves to Composer in the endpoints slice
 McpToolGenerator.cs	template	the MCP dispatcher still renders the McpTools template and interpolated bodies; it moves to Composer in the MCP slice
+RegistrationGenerator.cs	composer	the registration seam (module initializer, MCP host overrides) is emitted through Neemle.CSharpComposer

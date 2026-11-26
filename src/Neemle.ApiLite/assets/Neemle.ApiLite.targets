@@ -1,6 +1,6 @@
 <Project>
 
-  <!-- Opt-in pre-compile: with ApiLitePreCompile=true the four generators run out of the compiler (tools/runner of this
+  <!-- Opt-in pre-compile: with ApiLitePreCompile=true the generators run out of the compiler (tools/runner of this
        package), write their output where the compiler would have written it and add those files to @(Compile); the
        in-compiler generator is removed for this project only. The ApiLite* binding properties reach the runner as the
        analyzer-config options the in-compiler run would have read. The runner carries no compiler of its own: it is

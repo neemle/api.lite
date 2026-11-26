@@ -1,0 +1,16 @@
+namespace Neemle.ApiLite;
+
+public sealed class ApiLiteOptions
+{
+    public string Title { get; set; } = "API";
+
+    public string Version { get; set; } = "1.0.0";
+
+    public string OpenApiPath { get; set; } = "/openapi.json";
+
+    public string McpPath { get; set; } = "/mcp";
+
+    public string McpServerName { get; set; } = "api";
+
+    public string? McpInstructions { get; set; }
+}

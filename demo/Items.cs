@@ -1,8 +1,7 @@
 // What this file shows
 //   The whole API of the demo, declared once. ItemsController is an ordinary class; the attributes on it and on its
-//   methods are all the generators read. From them the build writes the REST endpoints (ApiLiteDemoEndpoints.MapApi),
-//   the OpenAPI fragments (ApiLiteDemoOpenApi) and, for the three methods marked [McpTool], the MCP tools that
-//   DemoMcp in Host.cs dispatches to.
+//   methods are all the generators read. From them the build writes the REST endpoints, the OpenAPI fragments and, for
+//   the three methods marked [McpTool], the MCP tools; MapApiLite() in Program.cs serves all three.
 //
 // What to notice
 //   - Every action returns Task<Outcome<T>>. Outcome<T>.Ok carries the value; Invalid and NotFound carry a message.
@@ -26,13 +25,10 @@ public sealed record NewItem(
     [property: ApiParam("what the item is called")] string Name,
     [property: ApiParam("how many of it there are")] int Quantity);
 
-public sealed record ErrorBody(string Error);
-
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(Item))]
 [JsonSerializable(typeof(ItemList))]
 [JsonSerializable(typeof(NewItem))]
-[JsonSerializable(typeof(ErrorBody))]
 public partial class DemoJson : JsonSerializerContext;
 
 // The storage: an in-memory dictionary behind a lock, registered as a singleton in Program.cs.
@@ -87,11 +83,13 @@ public class ItemsController(ItemStore store)
     public Task<Outcome<Item>> Create(NewItem body) =>
         Task.FromResult(Check(body) ?? Outcome<Item>.Ok(store.Add(body)));
 
-    // REST only: no [McpTool], so no MCP tool is generated for these two.
+    // REST only: no [McpTool], so no MCP tool is generated for these two. Removing an item needs a signed-in caller
+    // ([Authorize], chapter 5): without the bearer token of Auth.cs the generated endpoint answers 401.
     [Put("{id}")]
     public Task<Outcome<Item>> Replace([ApiParam("item id")] Guid id, NewItem body) =>
         Task.FromResult(Check(body) ?? (store.Replace(id, body) is { } item ? Outcome<Item>.Ok(item) : Outcome<Item>.NotFound("Item not found")));
 
+    [Authorize]
     [Delete("{id}")]
     public Task<Outcome<Item>> Remove([ApiParam("item id")] Guid id) =>
         Task.FromResult(store.Remove(id) is { } item ? Outcome<Item>.Ok(item) : Outcome<Item>.NotFound("Item not found"));
@@ -101,3 +99,10 @@ public class ItemsController(ItemStore store)
         : body.Quantity < 0 ? Outcome<Item>.Invalid("quantity must not be negative")
         : null;
 }
+
+// The MCP server: one line. [McpToolHost] marks the class the generator completes with the tool catalogue and the typed
+// dispatcher of every [McpTool] above; McpHost (from the package) answers JSON-RPC (initialize, tools/list, tools/call)
+// and admits AccountFree tools. MapApiLite() serves it on POST /mcp. A tool scoped to an account (Bound or Resolved)
+// is refused until the class overrides AdmitAccount, so nothing is reachable by default that should not be.
+[McpToolHost]
+public partial class DemoMcp : McpHost;

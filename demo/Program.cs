@@ -9,39 +9,40 @@
 //   dotnet run --project demo -- --check      starts it on a free loopback port, calls it over HTTP, prints one line per
 //                                             chapter and ends with "demo ok" (exit 0) or "demo FAILED" (exit 1)
 //
-// The chapters --check prints
+// The chapters --check prints (DemoCheck.cs)
 //   1  REST: POST /api/v1/items creates an item, GET /api/v1/items/{id} reads it back, GET /api/v1/items lists it.
 //   2  Outcomes: an action returns Outcome<T>; a refusal (Invalid, NotFound) becomes 400 or 404 with {"error": "..."}.
-//   3  OpenAPI: GET /openapi.json is assembled from the paths and schemas the generator wrote for this assembly.
+//   3  OpenAPI: GET /openapi.json is assembled by MapApiLite from the paths and schemas the generator wrote.
 //   4  MCP: POST /mcp answers initialize, lists the tools declared with [McpTool], and calls one of them.
+//   5  Authentication: an [Authorize] action answers 401 without a token and 200 with one (Auth.cs).
+//   6  Fail closed: the same application without an IAuthenticator refuses to start, and says which service is missing.
 //
-// What this version still asks of you (Host.cs)
-//   The generated code calls a few host types by name: the helper that turns an Outcome into an HTTP result, an
-//   admission stage, and for MCP a [McpToolHost] class with the JSON-RPC dispatcher. Host.cs supplies them, and
-//   ApiLiteDemo.csproj names the first two with the ApiLiteApiHelpers and ApiLiteAccountStage build properties. A later
-//   version of the package ships defaults for all three, after which Host.cs and those properties go away.
+// What the whole setup is
+//   AddApiLite() registers the defaults the library ships (the open admission stage, the options below). MapApiLite()
+//   maps every generated endpoint, serves the OpenAPI document and the MCP endpoint. The generators register each
+//   assembly's endpoints, OpenAPI fragments and MCP host when the application starts, so nothing is listed by hand.
+//   What the library does NOT default is who the caller is and what the caller may do: an application that declares
+//   [Authorize] registers an IAuthenticator, and MapApiLite refuses to start without it (chapter 6).
 
-using Neemle.ApiLite.Generated;
+using Neemle.ApiLite;
 using ApiLiteDemo;
 
 var check = args.Contains("--check");
 var builder = WebApplication.CreateSlimBuilder(args);
 builder.WebHost.UseUrls(check ? "http://127.0.0.1:0" : "http://127.0.0.1:5088");
 builder.Logging.ClearProviders();
+
+builder.Services.AddApiLite(o =>
+{
+    o.Title = "api.lite demo";
+    o.Version = "0.1.0";
+    o.McpServerName = "apilite-demo";
+});
 builder.Services.AddSingleton<ItemStore>();
-builder.Services.AddSingleton<IOpenStage, OpenStage>();
+builder.Services.AddSingleton<IAuthenticator, DemoAuthenticator>();
 
 var app = builder.Build();
-
-// The generated endpoint table of this assembly: one MapGet/MapPost/... per action of every [ApiController] class.
-ApiLiteDemoEndpoints.MapApi(app);
-
-// The generator writes the OpenAPI paths and schemas of this assembly as two JSON fragments; the host chooses the title,
-// the version and the URL of the document.
-app.MapGet("/openapi.json", () => Results.Text(
-    "{\"openapi\":\"3.0.3\",\"info\":{\"title\":\"api.lite demo\",\"version\":\"0.1.0\"},"
-    + "\"paths\":{" + ApiLiteDemoOpenApi.Paths + "},\"components\":{\"schemas\":{" + ApiLiteDemoOpenApi.Schemas + "}}}",
-    "application/json"));
+app.MapApiLite();
 
 if (!check)
 {
