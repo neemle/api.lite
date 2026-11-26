@@ -21,7 +21,6 @@
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="$(ApiLiteRoslynVersion)" PrivateAssets="all" />
     <PackageReference Include="Neemle.CSharpComposer" Version="$(ApiLiteComposerVersion)" PrivateAssets="all" />
     <Compile Include="../Neemle.ApiLite.Runtime/ApiRoutePrefixDefault.cs" Link="ApiRoutePrefixDefault.cs" />
-    <EmbeddedResource Include="Templates/*.cs-template" />
     <AdditionalFiles Include="AnalyzerReleases.Shipped.md" />
     <AdditionalFiles Include="AnalyzerReleases.Unshipped.md" />
   </ItemGroup>
