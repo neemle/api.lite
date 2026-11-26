@@ -40,7 +40,7 @@ public sealed class RegistrationSeamTests
             }
 
             [ApiController("things")]
-            public sealed class ThingsController(Store store)
+            public sealed class ThingsController(Store store, System.Collections.Generic.IEnumerable<Store> all)
             {
                 [McpAccountScope(McpAccountScopeClass.AccountFree, Reason = "fixture")]
                 [McpTool("things.get", Description = "read one thing", Mask = "Thing not found",
@@ -87,7 +87,8 @@ public sealed class RegistrationSeamTests
     public void The_module_initializer_registers_every_needed_service()
     {
         Assert.Contains("[global::System.Runtime.CompilerServices.ModuleInitializer]", Built.Value.Registration, StringComparison.Ordinal);
-        var needs = Module().Requires.ToDictionary(r => r.Service.FullName!, r => r.NeededBy, StringComparer.Ordinal);
+        Assert.Contains(Module().Requires, r => r.Service.IsGenericType && r.Service.GetGenericTypeDefinition() == typeof(IEnumerable<>));
+        var needs = Module().Requires.Where(r => !r.Service.IsGenericType).ToDictionary(r => r.Service.FullName!, r => r.NeededBy, StringComparer.Ordinal);
 
         Assert.Equal(
             new[] { "Neemle.ApiLite.IAccountStage", "Neemle.ApiLite.IAuthenticator", "Neemle.ApiLite.IAuthorizer", "Neemle.ApiLite.ITenantAccess", "Seam.Store" },

@@ -70,7 +70,7 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
         var requirements = needs
             .GroupBy(n => n.Service, System.StringComparer.Ordinal)
             .OrderBy(g => g.Key, System.StringComparer.Ordinal)
-            .Select(g => New(Runtime + "ApiLiteRequirement", TypeOf("global::" + g.Key), Cs.Literal(Sites(g.Select(x => x.Site)))));
+            .Select(g => New(Runtime + "ApiLiteRequirement", TypeOf(g.Key), Cs.Literal(Sites(g.Select(x => x.Site)))));
 
         var generated = "global::" + CsEmit.GeneratedNamespace + ".";
         var module = New(Runtime + "ApiLiteModule",
@@ -165,5 +165,39 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
         new CsExpression(ExpressionKind.New, "", new Values<CsExpression>(arguments)) { Type = Cs.Type(type) };
 
     private static CsExpression TypeOf(string type) =>
-        new CsExpression(ExpressionKind.TypeOf, "", Values<CsExpression>.Empty) { Type = Cs.Type(type) };
+        new CsExpression(ExpressionKind.TypeOf, "", Values<CsExpression>.Empty) { Type = TypeOfName(type) };
+
+    private static readonly HashSet<string> Keywords = new(System.StringComparer.Ordinal)
+    {
+        "bool", "byte", "sbyte", "char", "decimal", "double", "float", "int", "uint", "long", "ulong", "short", "ushort",
+        "object", "string", "nint", "nuint",
+    };
+
+    internal static CsType TypeOfName(string display)
+    {
+        var name = display.Trim();
+        if (name.EndsWith("?", System.StringComparison.Ordinal))
+        {
+            var inner = name.Substring(0, name.Length - 1);
+            return Keywords.Contains(inner) && inner is not ("object" or "string") ? Cs.Nullable(TypeOfName(inner)) : TypeOfName(inner);
+        }
+        if (name.EndsWith("[]", System.StringComparison.Ordinal)) return Cs.Array(TypeOfName(name.Substring(0, name.Length - 2)));
+        var open = name.IndexOf('<');
+        if (open < 0) return Cs.Type(Keywords.Contains(name) ? name : "global::" + name);
+        var arguments = new List<CsType>();
+        var depth = 0;
+        var start = open + 1;
+        for (var i = start; i < name.Length - 1; i++)
+        {
+            if (name[i] == '<') depth++;
+            else if (name[i] == '>') depth--;
+            else if (name[i] == ',' && depth == 0)
+            {
+                arguments.Add(TypeOfName(name.Substring(start, i - start)));
+                start = i + 1;
+            }
+        }
+        arguments.Add(TypeOfName(name.Substring(start, name.Length - 1 - start)));
+        return Cs.Generic("global::" + name.Substring(0, open), arguments.ToArray());
+    }
 }
