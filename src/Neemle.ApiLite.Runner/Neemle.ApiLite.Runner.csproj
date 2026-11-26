@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The optional pre-compile runner. It ships as two files (this assembly and its runtimeconfig) and no deps.json:
+       it finds the compiler, Neemle.CSharpComposer and the generator assembly at run time in the directories the
+       ApiLitePreCompile target passes to it, so the package never carries a copy of them. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsAotCompatible>false</IsAotCompatible>
+    <UseAppHost>false</UseAppHost>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <IsPackable>false</IsPackable>
+    <NoWarn>$(NoWarn);RS2008</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="$(ApiLiteRoslynVersion)" />
+    <PackageReference Include="Neemle.CSharpComposer" Version="$(ApiLiteComposerVersion)" />
+    <ProjectReference Include="../Neemle.ApiLite.Generator/Neemle.ApiLite.Generator.csproj" />
+  </ItemGroup>
+
+</Project>

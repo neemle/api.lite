@@ -4,7 +4,7 @@
        restore the cached copy is dropped whenever the packed file changed. -->
   <Target Name="FreshenApiLitePackage" BeforeTargets="Restore;_GenerateRestoreGraph">
     <ItemGroup>
-      <_PackedPackage Include="$(MSBuildThisFileDirectory)../artifacts/Neemle.Api.Lite*.nupkg" />
+      <_PackedPackage Include="$(MSBuildThisFileDirectory)../artifacts/Neemle.ApiLite*.nupkg" />
     </ItemGroup>
     <GetFileHash Files="@(_PackedPackage)" Algorithm="SHA256" HashEncoding="hex" Condition="'@(_PackedPackage)' != ''">
       <Output TaskParameter="Items" ItemName="_PackedHash" />
@@ -15,7 +15,7 @@
       <_PackedStampSeen Condition="Exists('$(_PackedStampFile)')">$([System.IO.File]::ReadAllText('$(_PackedStampFile)'))</_PackedStampSeen>
       <_PackedIsStale Condition="'$(_PackedStamp)' != '$(_PackedStampSeen)'">true</_PackedIsStale>
     </PropertyGroup>
-    <RemoveDir Directories="$(RestorePackagesPath)/neemle.api.lite" Condition="'$(_PackedIsStale)' == 'true'" />
+    <RemoveDir Directories="$(RestorePackagesPath)/neemle.apilite" Condition="'$(_PackedIsStale)' == 'true'" />
     <MakeDir Directories="$(RestorePackagesPath)" Condition="'$(_PackedIsStale)' == 'true'" />
     <WriteLinesToFile File="$(_PackedStampFile)" Lines="$(_PackedStamp)" Overwrite="true" WriteOnlyWhenDifferent="true" Condition="'$(_PackedIsStale)' == 'true'" />
   </Target>

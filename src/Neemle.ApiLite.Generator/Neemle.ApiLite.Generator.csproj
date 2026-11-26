@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The generators. A Roslyn component loaded by the compiler, never by an application, so the AOT analyzers do not
+       apply to it. The compiler and Neemle.CSharpComposer are compile-time references only: the package declares
+       Composer as a dependency and its build targets hand the restored assembly to the compiler. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsRoslynComponent>true</IsRoslynComponent>
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+    <NoWarn>$(NoWarn);RS1041</NoWarn>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <IsPackable>false</IsPackable>
+    <IsAotCompatible>false</IsAotCompatible>
+    <DefineConstants>$(DefineConstants);APILITE_GENERATOR</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="$(ApiLiteRoslynVersion)" PrivateAssets="all" />
+    <PackageReference Include="Neemle.CSharpComposer" Version="$(ApiLiteComposerVersion)" PrivateAssets="all" />
+    <Compile Include="../Neemle.ApiLite.Runtime/ApiRoutePrefixDefault.cs" Link="ApiRoutePrefixDefault.cs" />
+    <EmbeddedResource Include="Templates/*.cs-template" />
+    <AdditionalFiles Include="AnalyzerReleases.Shipped.md" />
+    <AdditionalFiles Include="AnalyzerReleases.Unshipped.md" />
+  </ItemGroup>
+
+</Project>

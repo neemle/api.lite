@@ -11,7 +11,7 @@
 
 using System.Text;
 using System.Text.Json;
-using Neemle.Api.Lite;
+using Neemle.ApiLite;
 
 namespace ApiLiteDemo;
 

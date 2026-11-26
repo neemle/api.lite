@@ -4,7 +4,7 @@
 //   the generators write ordinary C# into the build, so the demo also publishes with NativeAOT (PublishAot=true).
 //
 // How to run it
-//   dotnet pack src/Neemle.Api.Lite/Neemle.Api.Lite.csproj -c Release -o artifacts -m:1   (from the repository root)
+//   dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1   (from the repository root)
 //   dotnet run --project demo                 starts the server on http://127.0.0.1:5088 for curl or an MCP client
 //   dotnet run --project demo -- --check      starts it on a free loopback port, calls it over HTTP, prints one line per
 //                                             chapter and ends with "demo ok" (exit 0) or "demo FAILED" (exit 1)
@@ -21,7 +21,7 @@
 //   ApiLiteDemo.csproj names the first two with the ApiLiteApiHelpers and ApiLiteAccountStage build properties. A later
 //   version of the package ships defaults for all three, after which Host.cs and those properties go away.
 
-using Neemle.Api.Lite.Generated;
+using Neemle.ApiLite.Generated;
 using ApiLiteDemo;
 
 var check = args.Contains("--check");

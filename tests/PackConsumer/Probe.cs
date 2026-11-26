@@ -1,4 +1,4 @@
-using Neemle.Api.Lite.Validation;
+using Neemle.ApiLite.Validation;
 
 namespace PackConsumer;
 
@@ -10,5 +10,5 @@ public sealed class ProbeDto
 
 public static class Probe
 {
-    public static Neemle.Api.Lite.Outcome<int> Ok() => Neemle.Api.Lite.Outcome<int>.Ok(1);
+    public static Neemle.ApiLite.Outcome<int> Ok() => Neemle.ApiLite.Outcome<int>.Ok(1);
 }

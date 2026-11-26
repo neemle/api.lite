@@ -2,7 +2,7 @@
 
 The generators report these diagnostics at build time. `APILITE001` and `APILITE003` are warnings (they fail a build
 that treats warnings as errors); every other one is an error. The table is taken from the generator's release-tracking
-file, `src/Neemle.Api.Lite.Generator/AnalyzerReleases.Unshipped.md`; the numbers follow the generator's history, and
+file, `src/Neemle.ApiLite.Generator/AnalyzerReleases.Unshipped.md`; the numbers follow the generator's history, and
 `APILITE008` is not used.
 
 | Id | Severity | What it reports |
@@ -12,7 +12,7 @@ file, `src/Neemle.Api.Lite.Generator/AnalyzerReleases.Unshipped.md`; the numbers
 | `APILITE003` | Warning | An opted-in action route begins with a leading slash, which CombineRoute silently absorbs into the combined path |
 | `APILITE004` | Error | An action carries [RequireProjectMutate] where the generated {projectId} tenant-resolution hook does not run, so no gate is emitted at all |
 | `APILITE005` | Error | An action returns Task<Outcome<T>> in an assembly with no JsonSerializerContext, so the generator cannot serialize T on the OK path |
-| `APILITE006` | Error | An action parameter carries a Neemle.Api.Lite.Validation attribute, which compiles because the attribute targets Parameter but is never read, because ValidationGenerator only iterates properties |
+| `APILITE006` | Error | An action parameter carries a Neemle.ApiLite.Validation attribute, which compiles because the attribute targets Parameter but is never read, because ValidationGenerator only iterates properties |
 | `APILITE007` | Error | An [McpTool] declaration cannot be turned into an MCP wrapper |
 | `APILITE009` | Error | A generated MCP wrapper binds an argument the MCP catalogue does not declare or declares with a different JSON type, drops one it declares REQUIRED, leaves a declared argument unbound so a caller's value is silently discarded, names a tool the catalogue does not carry, or the catalogue itself cannot be read |
 | `APILITE010` | Error | Two [McpTool] declarations claim the same tool name, so which composition the tool reaches would depend on declaration order |

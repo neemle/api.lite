@@ -1,7 +1,7 @@
 # The api.lite demo
 
 A small inventory service: items with a name and a quantity, kept in memory. It is the library's own proof that the
-packed package works on its own: the demo references the package `Neemle.Api.Lite` from `artifacts/` and nothing else
+packed package works on its own: the demo references the package `Neemle.ApiLite` from `artifacts/` and nothing else
 of this repository.
 
 ## Run it
@@ -9,7 +9,7 @@ of this repository.
 From the repository root:
 
 ```
-dotnet pack src/Neemle.Api.Lite/Neemle.Api.Lite.csproj -c Release -o artifacts -m:1
+dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1
 dotnet run --project demo
 ```
 

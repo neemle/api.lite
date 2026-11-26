@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Neemle.ApiLite.Generator/Neemle.ApiLite.Generator.csproj" />
+    <Project Path="src/Neemle.ApiLite.Runner/Neemle.ApiLite.Runner.csproj" />
+    <Project Path="src/Neemle.ApiLite.Runtime/Neemle.ApiLite.Runtime.csproj" />
+    <Project Path="src/Neemle.ApiLite/Neemle.ApiLite.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Neemle.ApiLite.Tests/Neemle.ApiLite.Tests.csproj" />
+  </Folder>
+</Solution>

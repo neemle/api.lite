@@ -1,0 +1,46 @@
+using System;
+using System.Threading.Tasks;
+using Microsoft.AspNetCore.Http;
+using Neemle.ApiLite;
+
+namespace Alt
+{
+    public sealed class Outcome<T> { }
+}
+
+namespace Bnd
+{
+    public sealed record Item(string Name);
+
+    public partial class Ctx : System.Text.Json.Serialization.JsonSerializerContext { }
+
+    [ApiController("things")]
+    public sealed class ThingsController
+    {
+        [Get("p/{projectId}")]
+        public Task<Neemle.ApiLite.Outcome<Item>> Project([CurrentUser] Guid userId, Guid projectId) => throw null!;
+
+        [Post("m/{projectId}")]
+        [RequireProjectMutate]
+        public Task<IResult> Mutate([CurrentUser] Guid userId, Guid projectId) => throw null!;
+
+        [Get("w/{workspaceId}")]
+        public Task<global::Alt.Outcome<Item>> Workspace([CurrentUser] Guid userId, Guid workspaceId) => throw null!;
+
+        [Get("o/{workspaceId}")]
+        [RequireTenantOwner]
+        public Task<IResult> Owned([CurrentUser] Guid userId, Guid workspaceId) => throw null!;
+
+        [Get("g/{workspaceId}")]
+        [RequireTenantMember]
+        public Task<IResult> Member([CurrentUser] Guid userId, Guid workspaceId) => throw null!;
+
+        [Get("e/{workspaceId}")]
+        [RequireTenantOwnerOrPermission("k.x")]
+        public Task<IResult> Either([CurrentUser] Guid userId, Guid workspaceId) => throw null!;
+
+        [Get("perm/{workspaceId}")]
+        [RequirePermission("a.b")]
+        public Task<IResult> Gated([CurrentUser] Guid userId, Guid workspaceId) => throw null!;
+    }
+}

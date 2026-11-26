@@ -2,7 +2,7 @@
 
 ## What the generators read
 
-The generators read attributes from the runtime assembly (`Neemle.Api.Lite.Runtime`, namespace `Neemle.Api.Lite`):
+The generators read attributes from the runtime assembly (`Neemle.ApiLite.Runtime`, namespace `Neemle.ApiLite`):
 
 | Attribute | On | Meaning |
 | --- | --- | --- |
@@ -18,7 +18,7 @@ The generators read attributes from the runtime assembly (`Neemle.Api.Lite.Runti
 | `[McpAccountScope(...)]` | method | how an MCP tool's call is scoped to an account: `Bound`, `Resolved` or `AccountFree`. Every MCP tool declares one. |
 | `[McpToolHost]` | class | the partial class the generator completes with the MCP catalogue and the typed dispatcher. |
 
-Request-body DTOs may use the legacy validation attributes of `Neemle.Api.Lite.Validation` (`Required`, `Email`,
+Request-body DTOs may use the legacy validation attributes of `Neemle.ApiLite.Validation` (`Required`, `Email`,
 `MaxLength`, `MinLength`); the validation generator writes a validator for every type that uses them.
 
 ## What the generators write
@@ -32,7 +32,7 @@ Per assembly that references the package directly:
 | `ApiLite.McpTools.g.cs` | the other half of the `[McpToolHost]` class: the tool catalogue, the argument schemas and the typed dispatcher. |
 | `ApiLite.Validators.g.cs` | `GeneratedValidation.Validate(...)` for the types that use the legacy validation attributes. |
 
-The generated code lives in the namespace `Neemle.Api.Lite.Generated`.
+The generated code lives in the namespace `Neemle.ApiLite.Generated`.
 
 ## The host contract
 

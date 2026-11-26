@@ -1,7 +1,7 @@
 #:property EnableAotAnalyzer=false
 #:property EnableTrimAnalyzer=false
 #:property PublishAot=false
-// Checks the packed Neemle.Api.Lite package and runs the throwaway-consumer matrix against it.
+// Checks the packed Neemle.ApiLite package and runs the throwaway-consumer matrix against it.
 //   dotnet run scripts/PackCheck.cs -- package <artifacts dir>   the package entries, the nuspec, then the consumer matrix
 //   dotnet run scripts/PackCheck.cs -- demo-guard                 the demo consumes the package, not a project
 //   dotnet run scripts/PackCheck.cs -- demo-guard-self-test       the demo guard refuses each planted bypass
@@ -29,23 +29,23 @@ static int Usage()
 static string FindRoot()
 {
     for (var d = new DirectoryInfo(Directory.GetCurrentDirectory()); d is not null; d = d.Parent)
-        if (File.Exists(Path.Combine(d.FullName, "Neemle.Api.Lite.slnx"))) return d.FullName;
-    throw new DirectoryNotFoundException("run PackCheck.cs from inside the repository (no Neemle.Api.Lite.slnx above the current directory)");
+        if (File.Exists(Path.Combine(d.FullName, "Neemle.ApiLite.slnx"))) return d.FullName;
+    throw new DirectoryNotFoundException("run PackCheck.cs from inside the repository (no Neemle.ApiLite.slnx above the current directory)");
 }
 
 static class Package
 {
-    const string Id = "Neemle.Api.Lite";
+    const string Id = "Neemle.ApiLite";
     static readonly string[] FamilyAssemblies =
-        ["Neemle.Api.Lite.Generator.dll", "Neemle.Api.Lite.Runtime.dll", "Neemle.Api.Lite.Runner.dll"];
+        ["Neemle.ApiLite.Generator.dll", "Neemle.ApiLite.Runtime.dll", "Neemle.ApiLite.Runner.dll"];
     static readonly string[] RequiredEntries =
     [
-        "analyzers/dotnet/cs/Neemle.Api.Lite.Generator.dll",
-        "lib/net10.0/Neemle.Api.Lite.Runtime.dll",
-        "buildTransitive/Neemle.Api.Lite.props",
-        "buildTransitive/Neemle.Api.Lite.targets",
-        "tools/runner/Neemle.Api.Lite.Runner.dll",
-        "tools/runner/Neemle.Api.Lite.Runner.runtimeconfig.json",
+        "analyzers/dotnet/cs/Neemle.ApiLite.Generator.dll",
+        "lib/net10.0/Neemle.ApiLite.Runtime.dll",
+        "buildTransitive/Neemle.ApiLite.props",
+        "buildTransitive/Neemle.ApiLite.targets",
+        "tools/runner/Neemle.ApiLite.Runner.dll",
+        "tools/runner/Neemle.ApiLite.Runner.runtimeconfig.json",
         "README.md",
         "LICENSE",
     ];
@@ -119,7 +119,7 @@ static class Package
         var byId = dependencies.ToDictionary(d => d.Attribute("id")!.Value, StringComparer.Ordinal);
         foreach (var extra in byId.Keys.Where(k => k is not ("Neemle.CSharpComposer" or "Microsoft.CodeAnalysis.CSharp")))
             failures.Add($"UNEXPECTED_DEPENDENCY {extra}: the package declares Neemle.CSharpComposer and Microsoft.CodeAnalysis.CSharp only");
-        Excludes(byId, "Neemle.CSharpComposer", composer, ["Build", "Analyzers"], [], failures);
+        Excludes(byId, "Neemle.CSharpComposer", composer, ["Runtime", "Build", "Native", "Analyzers", "BuildTransitive"], ["Compile"], failures);
         Excludes(byId, "Microsoft.CodeAnalysis.CSharp", roslyn, ["Runtime", "Build", "Native", "Analyzers", "BuildTransitive"], ["Compile"], failures);
         var frameworks = meta.Element(ns + "frameworkReferences")?.Descendants(ns + "frameworkReference").Select(f => f.Attribute("name")?.Value).ToList() ?? [];
         if (!frameworks.Contains("Microsoft.AspNetCore.App")) failures.Add("NUSPEC_FRAMEWORK the package must reference Microsoft.AspNetCore.App");
@@ -165,13 +165,21 @@ static class Matrix
             if (cRun.Exit == 0) failures.Add("CONSUMER_C an analyzer-only reference compiled although the runtime types are missing");
             else if (!Regex.IsMatch(cRun.Output, "error CS0(234|246|103)")) failures.Add("CONSUMER_C the analyzer-only consumer failed, but not on a missing runtime type:\n" + Tail(cRun.Output));
             else Console.WriteLine($"  consumer C IncludeAssets=analyzers: build exit {cRun.Exit} on a missing runtime type, as required");
-            var aOutput = Directory.Exists(Path.Combine(a, "bin")) ? Directory.GetFiles(Path.Combine(a, "bin"), "*.dll", SearchOption.AllDirectories).Select(Path.GetFileName).Order(StringComparer.Ordinal).ToList() : [];
-            Console.WriteLine("  consumer A output assemblies: " + string.Join(", ", aOutput));
+            var f = Consumer(root, work, feed, "f", version, "");
+            File.WriteAllText(Path.Combine(f, "Main.cs"), "public static class EntryPoint { public static int Main() { _ = PackConsumer.Probe.Ok(); return 0; } }\n");
+            Expect(failures, "F an executable consumer", Build(f, cache, "-p:OutputType=Exe"), true);
+            var fOutput = Directory.Exists(Path.Combine(f, "bin"))
+                ? Directory.GetFiles(Path.Combine(f, "bin"), "*.dll", SearchOption.AllDirectories).Select(p => Path.GetFileName(p)!).Distinct().Order(StringComparer.Ordinal).ToList()
+                : [];
+            Console.WriteLine("  consumer F output assemblies: " + string.Join(", ", fOutput));
+            if (!fOutput.Contains("Neemle.ApiLite.Runtime.dll")) failures.Add("CONSUMER_F the executable's output lacks the runtime assembly");
+            foreach (var foreign in fOutput.Where(n => n.StartsWith("Microsoft.CodeAnalysis", StringComparison.Ordinal) || n.StartsWith("Neemle.CSharpComposer", StringComparison.Ordinal)))
+                failures.Add($"CONSUMER_F a build-time dependency reached the executable's output: {foreign}");
 
             var d = Consumer(root, work, feed, "d", version, "");
             Expect(failures, "D ApiLitePreCompile=true", Build(d, cache, "-p:ApiLitePreCompile=true"), true);
             var dFiles = Directory.GetFiles(Path.Combine(d, "obj"), "*.g.cs", SearchOption.AllDirectories)
-                .Where(f => f.Replace('\\', '/').Contains("/generated/Neemle.Api.Lite.Generator/", StringComparison.Ordinal)).ToList();
+                .Where(f => f.Replace('\\', '/').Contains("/generated/Neemle.ApiLite.Generator/", StringComparison.Ordinal)).ToList();
             var aValidators = Generated(a).FirstOrDefault(f => Path.GetFileName(f) == "ApiLite.Validators.g.cs");
             var dValidators = dFiles.FirstOrDefault(f => Path.GetFileName(f) == "ApiLite.Validators.g.cs");
             if (dValidators is null) failures.Add("CONSUMER_D the packaged runner wrote no ApiLite.Validators.g.cs");
@@ -185,7 +193,7 @@ static class Matrix
                 + "<CompilerGeneratedFilesOutputPath>$(MSBuildProjectDirectory)/gen</CompilerGeneratedFilesOutputPath><NuGetAudit>false</NuGetAudit></PropertyGroup>"
                 + "<ItemGroup><Compile Remove=\"gen/**\" /><ProjectReference Include=\"../a/Consumer.csproj\" /></ItemGroup></Project>");
             File.Copy(Path.Combine(a, "nuget.config"), Path.Combine(e, "nuget.config"));
-            File.WriteAllText(Path.Combine(e, "Downstream.cs"), "public static class Downstream { public static Neemle.Api.Lite.Outcome<int> Value() => PackConsumer.Probe.Ok(); }\n");
+            File.WriteAllText(Path.Combine(e, "Downstream.cs"), "public static class Downstream { public static Neemle.ApiLite.Outcome<int> Value() => PackConsumer.Probe.Ok(); }\n");
             Expect(failures, "E downstream of a consumer", Build(e, cache), true);
             if (Generated(e).Any()) failures.Add("CONSUMER_E a project that only references a consumer of the package loaded the generator");
 
@@ -197,8 +205,8 @@ static class Matrix
             Expect(failures, "G a second library adds the same Composer analyzer path", Build(g, cache), true);
             if (!Generated(g).Any(f => Path.GetFileName(f) == "ApiLite.Validators.g.cs")) failures.Add("CONSUMER_G with the Composer path added twice the generator emitted nothing");
 
-            var packageDir = Path.Combine(cache, "neemle.api.lite", version.ToLowerInvariant());
-            var runner = Path.Combine(packageDir, "tools", "runner", "Neemle.Api.Lite.Runner.dll");
+            var packageDir = Path.Combine(cache, "neemle.apilite", version.ToLowerInvariant());
+            var runner = Path.Combine(packageDir, "tools", "runner", "Neemle.ApiLite.Runner.dll");
             var declared = new[]
             {
                 LibDirectory(Path.Combine(cache, "microsoft.codeanalysis.csharp", roslyn)),
@@ -241,7 +249,7 @@ static class Matrix
         File.WriteAllText(Path.Combine(dir, "nuget.config"),
             "<?xml version=\"1.0\" encoding=\"utf-8\"?><configuration><packageSources><clear />"
             + $"<add key=\"fresh\" value=\"{feed}\" /><add key=\"nuget.org\" value=\"https://api.nuget.org/v3/index.json\" />"
-            + "</packageSources><packageSourceMapping><packageSource key=\"fresh\"><package pattern=\"Neemle.Api.Lite\" /></packageSource>"
+            + "</packageSources><packageSourceMapping><packageSource key=\"fresh\"><package pattern=\"Neemle.ApiLite\" /></packageSource>"
             + "<packageSource key=\"nuget.org\"><package pattern=\"*\" /></packageSource></packageSourceMapping></configuration>");
         return dir;
     }
@@ -250,7 +258,7 @@ static class Matrix
     {
         var gen = Path.Combine(dir, "gen");
         return Directory.Exists(gen)
-            ? Directory.GetFiles(gen, "*.g.cs", SearchOption.AllDirectories).Where(f => f.Replace('\\', '/').Contains("/Neemle.Api.Lite.Generator/", StringComparison.Ordinal))
+            ? Directory.GetFiles(gen, "*.g.cs", SearchOption.AllDirectories).Where(f => f.Replace('\\', '/').Contains("/Neemle.ApiLite.Generator/", StringComparison.Ordinal))
             : [];
     }
 
@@ -309,8 +317,8 @@ static class DemoGuard
         if (projects.Length != 1) { findings.Add($"DEMO_PROJECTS the demo folder holds {projects.Length} project file(s), expected one"); return findings; }
         var project = XDocument.Load(projects[0]);
         var packageRefs = project.Descendants("PackageReference").Select(e => e.Attribute("Include")?.Value).ToList();
-        if (packageRefs.Count != 1 || packageRefs[0] != "Neemle.Api.Lite")
-            findings.Add("DEMO_PACKAGE the demo must reference exactly one package, Neemle.Api.Lite; it references: " + string.Join(", ", packageRefs));
+        if (packageRefs.Count != 1 || packageRefs[0] != "Neemle.ApiLite")
+            findings.Add("DEMO_PACKAGE the demo must reference exactly one package, Neemle.ApiLite; it references: " + string.Join(", ", packageRefs));
         if (project.Descendants("ProjectReference").Any()) findings.Add("DEMO_PROJECT_REFERENCE the demo must consume the package, not a project");
         if (project.Descendants("Reference").Any()) findings.Add("DEMO_ASSEMBLY_REFERENCE the demo must consume the package, not an assembly file");
         foreach (var file in Directory.GetFiles(demo, "*", SearchOption.AllDirectories).Where(f => !f.Contains("/bin/") && !f.Contains("/obj/")))
@@ -327,7 +335,7 @@ static class DemoGuard
     public static int Report(List<string> findings)
     {
         foreach (var f in findings) Console.WriteLine("FAIL " + f);
-        Console.WriteLine(findings.Count == 0 ? "PASS demo guard: one PackageReference to Neemle.Api.Lite, no project or assembly reference, no shell script" : $"FAIL {findings.Count} finding(s)");
+        Console.WriteLine(findings.Count == 0 ? "PASS demo guard: one PackageReference to Neemle.ApiLite, no project or assembly reference, no shell script" : $"FAIL {findings.Count} finding(s)");
         return findings.Count == 0 ? 0 : 1;
     }
 
@@ -336,13 +344,13 @@ static class DemoGuard
         var bad = new List<string>();
         var cases = new (string Name, string Project, string? Extra, string Expected)[]
         {
-            ("a project reference", "<Project><ItemGroup><PackageReference Include=\"Neemle.Api.Lite\" /><ProjectReference Include=\"x.csproj\" /></ItemGroup></Project>", null, "DEMO_PROJECT_REFERENCE"),
-            ("a second package", "<Project><ItemGroup><PackageReference Include=\"Neemle.Api.Lite\" /><PackageReference Include=\"Other\" /></ItemGroup></Project>", null, "DEMO_PACKAGE"),
+            ("a project reference", "<Project><ItemGroup><PackageReference Include=\"Neemle.ApiLite\" /><ProjectReference Include=\"x.csproj\" /></ItemGroup></Project>", null, "DEMO_PROJECT_REFERENCE"),
+            ("a second package", "<Project><ItemGroup><PackageReference Include=\"Neemle.ApiLite\" /><PackageReference Include=\"Other\" /></ItemGroup></Project>", null, "DEMO_PACKAGE"),
             ("no package", "<Project><ItemGroup /></Project>", null, "DEMO_PACKAGE"),
-            ("an assembly reference", "<Project><ItemGroup><PackageReference Include=\"Neemle.Api.Lite\" /><Reference Include=\"x.dll\" /></ItemGroup></Project>", null, "DEMO_ASSEMBLY_REFERENCE"),
-            ("a shell script", "<Project><ItemGroup><PackageReference Include=\"Neemle.Api.Lite\" /></ItemGroup></Project>", "run.sh", "DEMO_SHELL"),
-            ("a path out of the repository", "<Project><ItemGroup><PackageReference Include=\"Neemle.Api.Lite\" /><Compile Include=\"../../x.cs\" /></ItemGroup></Project>", null, "DEMO_ESCAPE"),
-            ("library sources compiled in", "<Project><ItemGroup><PackageReference Include=\"Neemle.Api.Lite\" /><Compile Include=\"src/x.cs\" /></ItemGroup></Project>", null, "DEMO_SOURCE_INCLUDE"),
+            ("an assembly reference", "<Project><ItemGroup><PackageReference Include=\"Neemle.ApiLite\" /><Reference Include=\"x.dll\" /></ItemGroup></Project>", null, "DEMO_ASSEMBLY_REFERENCE"),
+            ("a shell script", "<Project><ItemGroup><PackageReference Include=\"Neemle.ApiLite\" /></ItemGroup></Project>", "run.sh", "DEMO_SHELL"),
+            ("a path out of the repository", "<Project><ItemGroup><PackageReference Include=\"Neemle.ApiLite\" /><Compile Include=\"../../x.cs\" /></ItemGroup></Project>", null, "DEMO_ESCAPE"),
+            ("library sources compiled in", "<Project><ItemGroup><PackageReference Include=\"Neemle.ApiLite\" /><Compile Include=\"src/x.cs\" /></ItemGroup></Project>", null, "DEMO_SOURCE_INCLUDE"),
         };
         foreach (var (name, project, extra, expected) in cases)
         {
@@ -361,7 +369,7 @@ static class DemoGuard
         Directory.CreateDirectory(clean);
         try
         {
-            File.WriteAllText(Path.Combine(clean, "Demo.csproj"), "<Project><ItemGroup><PackageReference Include=\"Neemle.Api.Lite\" /></ItemGroup></Project>");
+            File.WriteAllText(Path.Combine(clean, "Demo.csproj"), "<Project><ItemGroup><PackageReference Include=\"Neemle.ApiLite\" /></ItemGroup></Project>");
             if (Check(clean).Count != 0) bad.Add("a clean demo was refused");
         }
         finally { Directory.Delete(clean, true); }

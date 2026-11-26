@@ -1,0 +1,91 @@
+<Project>
+
+  <!-- Opt-in pre-compile: with ApiLitePreCompile=true the four generators run out of the compiler (tools/runner of this
+       package), write their output where the compiler would have written it and add those files to @(Compile); the
+       in-compiler generator is removed for this project only. The ApiLite* binding properties reach the runner as the
+       analyzer-config options the in-compiler run would have read. The runner carries no compiler of its own: it is
+       given the directories of the restored Microsoft.CodeAnalysis.CSharp, Microsoft.CodeAnalysis.Common and
+       Neemle.CSharpComposer packages and of this package's generator. ApiLitePreCompileOutputPath moves the output
+       directory. -->
+  <PropertyGroup>
+    <ApiLitePreCompileBefore Condition="'$(ApiLitePreCompileBefore)' == ''">NeemleRewrite;CoreCompile</ApiLitePreCompileBefore>
+    <_ApiLiteRunnerDll>$([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory)', '..', 'tools', 'runner', 'Neemle.ApiLite.Runner.dll'))</_ApiLiteRunnerDll>
+  </PropertyGroup>
+
+  <Target Name="ApiLitePreCompile"
+          Condition="'$(ApiLitePreCompile)' == 'true'"
+          BeforeTargets="$(ApiLitePreCompileBefore)"
+          DependsOnTargets="PrepareForBuild;ResolveReferences">
+    <Error Condition="!Exists('$(_ApiLiteRunnerDll)')"
+           Text="ApiLitePreCompile is true but the runner is missing from the package: $(_ApiLiteRunnerDll)" />
+    <PropertyGroup>
+      <_ApiLiteWorkDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'apilite-precompile'))</_ApiLiteWorkDir>
+      <_ApiLiteGenDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'generated', 'Neemle.ApiLite.Generator'))</_ApiLiteGenDir>
+      <_ApiLiteGenDir Condition="'$(ApiLitePreCompileOutputPath)' != ''">$([MSBuild]::EnsureTrailingSlash('$(ApiLitePreCompileOutputPath)'))</_ApiLiteGenDir>
+      <_ApiLiteDotnet>$(DOTNET_HOST_PATH)</_ApiLiteDotnet>
+      <_ApiLiteDotnet Condition="'$(_ApiLiteDotnet)' == ''">dotnet</_ApiLiteDotnet>
+    </PropertyGroup>
+    <ItemGroup>
+      <_ApiLiteSource Include="@(Compile->'%(FullPath)')" />
+      <_ApiLiteReference Include="@(ReferencePathWithRefAssemblies->'%(FullPath)')" />
+      <_ApiLiteGeneratorAnalyzer Include="@(Analyzer)" Condition="'%(Analyzer.NuGetPackageId)' == 'Neemle.ApiLite'" />
+      <_ApiLiteProbe Include="@(_ApiLiteGeneratorAnalyzer->'%(RootDir)%(Directory)')" />
+      <_ApiLiteProbe Include="@(ReferencePath->'%(RootDir)%(Directory)')" Condition="'%(ReferencePath.NuGetPackageId)' == 'Microsoft.CodeAnalysis.CSharp' Or '%(ReferencePath.NuGetPackageId)' == 'Microsoft.CodeAnalysis.Common' Or '%(ReferencePath.NuGetPackageId)' == 'Neemle.CSharpComposer'" />
+    </ItemGroup>
+    <RemoveDuplicates Inputs="@(_ApiLiteProbe)">
+      <Output TaskParameter="Filtered" ItemName="_ApiLiteProbeDistinct" />
+    </RemoveDuplicates>
+    <ItemGroup>
+      <_ApiLiteOption Include="ApiLiteApiHelpers=$([MSBuild]::Escape('$(ApiLiteApiHelpers)'))" />
+      <_ApiLiteOption Include="ApiLiteTenantAccess=$([MSBuild]::Escape('$(ApiLiteTenantAccess)'))" />
+      <_ApiLiteOption Include="ApiLiteAccountStage=$([MSBuild]::Escape('$(ApiLiteAccountStage)'))" />
+      <_ApiLiteOption Include="ApiLiteRequestFacts=$([MSBuild]::Escape('$(ApiLiteRequestFacts)'))" />
+      <_ApiLiteOption Include="ApiLiteOutcome=$([MSBuild]::Escape('$(ApiLiteOutcome)'))" />
+      <_ApiLiteOption Include="ApiLiteMcpWire=$([MSBuild]::Escape('$(ApiLiteMcpWire)'))" />
+      <_ApiLiteOption Include="ApiLiteMcpArgs=$([MSBuild]::Escape('$(ApiLiteMcpArgs)'))" />
+      <_ApiLiteOption Include="ApiLiteMcpArgumentValidation=$([MSBuild]::Escape('$(ApiLiteMcpArgumentValidation)'))" />
+      <_ApiLiteOption Include="ApiLiteClearable=$([MSBuild]::Escape('$(ApiLiteClearable)'))" />
+      <_ApiLiteOption Include="ApiLiteStrictNumeric=$([MSBuild]::Escape('$(ApiLiteStrictNumeric)'))" />
+      <_ApiLiteOption Include="ApiLiteProjectOfKinds=$([MSBuild]::Escape('$(ApiLiteProjectOfKinds)'))" />
+      <_ApiLiteOption Include="ApiLiteMcpToolSpec=$([MSBuild]::Escape('$(ApiLiteMcpToolSpec)'))" />
+      <_ApiLiteOption Include="ApiLiteMcpToolArgumentSpec=$([MSBuild]::Escape('$(ApiLiteMcpToolArgumentSpec)'))" />
+      <_ApiLiteOption Include="ApiLiteOutcomeErrorKind=$([MSBuild]::Escape('$(ApiLiteOutcomeErrorKind)'))" />
+      <_ApiLiteOption Include="ApiLiteActorEnter=$([MSBuild]::Escape('$(ApiLiteActorEnter)'))" />
+      <_ApiLiteOption Include="ApiLiteUniqueViolationCatch=$([MSBuild]::Escape('$(ApiLiteUniqueViolationCatch)'))" />
+      <_ApiLiteRunnerProbeOption Include="@(_ApiLiteProbeDistinct->'ApiLiteRunnerProbe=%(Identity)')" />
+    </ItemGroup>
+    <MakeDir Directories="$(_ApiLiteWorkDir)" />
+    <WriteLinesToFile File="$(_ApiLiteWorkDir)sources.txt" Lines="@(_ApiLiteSource)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <WriteLinesToFile File="$(_ApiLiteWorkDir)refs.txt" Lines="@(_ApiLiteReference)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <WriteLinesToFile File="$(_ApiLiteWorkDir)options.txt" Lines="@(_ApiLiteOption);@(_ApiLiteRunnerProbeOption)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <Exec Command="&quot;$(_ApiLiteDotnet)&quot; &quot;$(_ApiLiteRunnerDll)&quot; &quot;$(_ApiLiteGenDir)&quot; &quot;$(_ApiLiteWorkDir)sources.txt&quot; &quot;$(_ApiLiteWorkDir)refs.txt&quot; &quot;@$(_ApiLiteWorkDir)options.txt&quot; &quot;LangVersion=$(LangVersion)&quot; &quot;DefineConstants=$(DefineConstants)&quot; &quot;Nullable=$(Nullable)&quot; &quot;AssemblyName=$(AssemblyName)&quot; &quot;OutputType=$(OutputType)&quot; &quot;AllowUnsafeBlocks=$(AllowUnsafeBlocks)&quot; &quot;GenerateDocumentationFile=$(GenerateDocumentationFile)&quot;"
+          StandardOutputImportance="low" />
+    <ItemGroup>
+      <Analyzer Remove="@(_ApiLiteGeneratorAnalyzer)" />
+      <_ApiLiteEmitted Include="$(_ApiLiteGenDir)**/*.cs" />
+      <Compile Include="@(_ApiLiteEmitted)" />
+    </ItemGroup>
+  </Target>
+
+  <!-- The generator emits code through Neemle.CSharpComposer, a declared dependency of this package. A generator finds
+       its own dependencies only among the analyzer paths the compiler is given, so the restored Composer assembly is
+       added to @(Analyzer) next to the generator, once, and only where the generator runs. -->
+  <Target Name="ApiLiteComposerAnalyzer" BeforeTargets="CoreCompile" DependsOnTargets="ResolveReferences">
+    <ItemGroup>
+      <_ApiLiteRunsGenerator Include="@(Analyzer)" Condition="'%(Analyzer.NuGetPackageId)' == 'Neemle.ApiLite'" />
+      <_ApiLiteComposerPresent Include="@(Analyzer)" Condition="'%(Filename)' == 'Neemle.CSharpComposer'" />
+      <Analyzer Include="@(ReferencePath)" Condition="'@(_ApiLiteRunsGenerator)' != '' And '@(_ApiLiteComposerPresent)' == '' And '%(ReferencePath.NuGetPackageId)' == 'Neemle.CSharpComposer' And '%(ReferencePath.Filename)' == 'Neemle.CSharpComposer'" />
+    </ItemGroup>
+  </Target>
+
+  <!-- The generator runs only in a project that references the package directly (and not with ApiLiteRuntimeOnly=true);
+       a project that gets the package through another project gets the runtime types and no generated code. -->
+  <Target Name="ApiLiteAnalyzerScope" AfterTargets="ResolveLockFileAnalyzers" BeforeTargets="CoreCompile">
+    <ItemGroup>
+      <_ApiLiteDirect Include="@(PackageReference)" Condition="'%(Identity)' == 'Neemle.ApiLite'" />
+      <_ApiLiteAnalyzer Include="@(Analyzer)" Condition="'%(Analyzer.NuGetPackageId)' == 'Neemle.ApiLite' And ('$(ApiLiteRuntimeOnly)' == 'true' Or '@(_ApiLiteDirect)' == '')" />
+      <Analyzer Remove="@(_ApiLiteAnalyzer)" />
+    </ItemGroup>
+  </Target>
+
+</Project>

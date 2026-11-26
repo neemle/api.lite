@@ -1,0 +1,218 @@
+using System.Runtime.CompilerServices;
+using System.Text;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Text;
+
+namespace Neemle.ApiLite.Runner;
+
+public static class Program
+{
+    public const string ProbeEnvironment = "APILITE_RUNNER_PROBE";
+
+    public static int Main(string[] args)
+    {
+        var probes = Bootstrap.ProbeDirectories(args, Environment.GetEnvironmentVariable(ProbeEnvironment));
+        Bootstrap.Install(probes);
+        try
+        {
+            return Run(args);
+        }
+        catch (Exception error) when (Bootstrap.IsUnresolved(error, out var assembly))
+        {
+            Console.WriteLine(Bootstrap.Unresolved(assembly, probes));
+            return 1;
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static int Run(string[] args)
+    {
+        if (args.Contains("--self-test")) return SelfTest.Run();
+        return Runner.Execute(args, Runner.DefaultGenerators(), Console.Out);
+    }
+}
+
+public static class Runner
+{
+    static readonly (System.Text.RegularExpressions.Regex Marker, string Label, string Generator)[] Markers =
+    {
+        (new(@"[\[,]\s*(?:Neemle\s*\.\s*ApiLite\s*\.\s*)?ApiController(?:Attribute)?\b"), "ApiController", "Neemle.ApiLite.Generator.ApiGenerator"),
+        (new(@"[\[,]\s*(?:Neemle\s*\.\s*ApiLite\s*\.\s*)?McpToolHost(?:Attribute)?\b"), "McpToolHost", "Neemle.ApiLite.Generator.McpToolGenerator"),
+    };
+
+    public static IReadOnlyList<ISourceGenerator> DefaultGenerators() => new ISourceGenerator[]
+    {
+        new Neemle.ApiLite.Generator.ApiGenerator().AsSourceGenerator(),
+        new Neemle.ApiLite.Generator.McpToolGenerator().AsSourceGenerator(),
+        new Neemle.ApiLite.Generator.OpenApiGenerator().AsSourceGenerator(),
+        new Neemle.ApiLite.Generator.ValidationGenerator().AsSourceGenerator(),
+    };
+
+    public static int Execute(string[] args, IReadOnlyList<ISourceGenerator> generators, TextWriter output)
+    {
+        if (args.Length < 3)
+        {
+            output.WriteLine("ApiLiteRunner : error PRECOMPILE000: usage: Neemle.ApiLite.Runner <outDir> <sources.txt> <refs.txt> [Key=Value ...]");
+            return 2;
+        }
+
+        var outDir = Path.GetFullPath(args[0]);
+        var options = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var arg in args.Skip(3))
+        {
+            var pairs = arg.StartsWith('@') && File.Exists(arg[1..]) ? File.ReadAllLines(arg[1..]) : new[] { arg };
+            foreach (var pair in pairs)
+            {
+                var cut = pair.IndexOf('=');
+                if (cut > 0) options[pair[..cut]] = pair[(cut + 1)..];
+            }
+        }
+        var buildProperties = options
+            .Where(o => o.Key.StartsWith(GlobalOptionsProvider.OptionKeyPrefix, StringComparison.Ordinal) && o.Key != Bootstrap.ProbeKey)
+            .ToDictionary(o => o.Key, o => o.Value, StringComparer.Ordinal);
+
+        var parse = ParseOptions(options);
+        var sourceTexts = new List<string>();
+        var trees = new List<SyntaxTree>();
+        foreach (var path in File.ReadAllLines(args[1]).Where(l => l.Length > 0))
+        {
+            if (!File.Exists(path))
+            {
+                output.WriteLine($"ApiLiteRunner : error PRECOMPILE003: the compile item '{path}' does not exist.");
+                return 1;
+            }
+            var text = File.ReadAllText(path);
+            sourceTexts.Add(text);
+            var tree = CSharpSyntaxTree.ParseText(text, parse, path);
+            var syntaxError = tree.GetDiagnostics().FirstOrDefault(d => d.Severity == DiagnosticSeverity.Error);
+            if (syntaxError is not null)
+            {
+                output.WriteLine($"ApiLiteRunner : error PRECOMPILE005: the compile item '{path}' does not parse ({Format(syntaxError)}); generating from a partial tree would emit a different output than the compiler's own run.");
+                return 1;
+            }
+            trees.Add(tree);
+        }
+
+        var references = new List<MetadataReference>();
+        foreach (var path in File.ReadAllLines(args[2]).Where(l => l.Length > 0).Distinct(StringComparer.Ordinal))
+        {
+            if (!File.Exists(path))
+            {
+                output.WriteLine($"ApiLiteRunner : error PRECOMPILE004: the reference '{path}' does not exist.");
+                return 1;
+            }
+            references.Add(MetadataReference.CreateFromFile(path));
+        }
+
+        var compilation = CSharpCompilation.Create(
+            options.GetValueOrDefault("AssemblyName") is { Length: > 0 } name ? name : "ApiLitePreCompile",
+            trees, references, CompilationOptions(options));
+
+        var driver = CSharpGeneratorDriver.Create(generators, additionalTexts: null, parseOptions: parse, optionsProvider: new GlobalOptionsProvider(buildProperties));
+        driver = (CSharpGeneratorDriver)driver.RunGenerators(compilation);
+        var result = driver.GetRunResult();
+
+        var failed = false;
+        var emitted = new List<(string Dir, string Hint, SourceText Text)>();
+        foreach (var run in result.Results)
+        {
+            var type = run.Generator.GetGeneratorType().FullName ?? "generator";
+            if (run.Exception is not null)
+            {
+                failed = true;
+                output.WriteLine($"ApiLiteRunner : error PRECOMPILE001: generator {type} threw {run.Exception.GetType().Name}: {FirstLine(run.Exception.Message)}");
+                output.WriteLine(run.Exception.ToString());
+            }
+            foreach (var d in run.Diagnostics)
+            {
+                if (d.Severity is DiagnosticSeverity.Hidden or DiagnosticSeverity.Info) continue;
+                if (d.Severity == DiagnosticSeverity.Error) failed = true;
+                output.WriteLine(Format(d));
+            }
+            foreach (var s in run.GeneratedSources) emitted.Add((type, s.HintName, s.SourceText));
+        }
+
+        foreach (var (marker, label, generatorType) in Markers)
+        {
+            if (failed || !result.Results.Any(r => r.Generator.GetGeneratorType().FullName == generatorType)) continue;
+            if (!sourceTexts.Any(t => marker.IsMatch(t)) || emitted.Any(e => e.Dir == generatorType)) continue;
+            failed = true;
+            output.WriteLine($"ApiLiteRunner : error PRECOMPILE002: generator {generatorType} emitted no file although the sources declare a [{label}] type; a reference it needs is probably missing from refs.txt.");
+        }
+        if (failed) return 1;
+
+        WriteTree(outDir, emitted);
+        output.WriteLine($"ApiLiteRunner : {emitted.Count} generated file(s) in {outDir}");
+        return 0;
+    }
+
+    static string FirstLine(string text) => text.Split('\n')[0].TrimEnd('\r');
+
+    static string Format(Diagnostic d)
+    {
+        var severity = d.Severity == DiagnosticSeverity.Error ? "error" : "warning";
+        var origin = d.Location == Location.None ? "ApiLiteRunner " : d.Location.GetLineSpan().ToString();
+        return $"{origin}: {severity} {d.Id}: {d.GetMessage()}";
+    }
+
+    static bool IsTrue(Dictionary<string, string> o, string key) =>
+        o.TryGetValue(key, out var v) && v.Equals("true", StringComparison.OrdinalIgnoreCase);
+
+    static CSharpParseOptions ParseOptions(Dictionary<string, string> o)
+    {
+        var language = LanguageVersion.Latest;
+        if (o.TryGetValue("LangVersion", out var lang) && lang.Length > 0
+            && !LanguageVersionFacts.TryParse(lang, out language))
+            language = LanguageVersion.Latest;
+        var symbols = (o.GetValueOrDefault("DefineConstants") ?? "")
+            .Split(new[] { ';', ',', ' ' }, StringSplitOptions.RemoveEmptyEntries);
+        var documentation = IsTrue(o, "GenerateDocumentationFile") ? DocumentationMode.Diagnose : DocumentationMode.None;
+        return new CSharpParseOptions(language, documentation, SourceCodeKind.Regular, symbols);
+    }
+
+    static CSharpCompilationOptions CompilationOptions(Dictionary<string, string> o)
+    {
+        var kind = (o.GetValueOrDefault("OutputType") ?? "Library") switch
+        {
+            "Exe" => OutputKind.ConsoleApplication,
+            "WinExe" => OutputKind.WindowsApplication,
+            _ => OutputKind.DynamicallyLinkedLibrary,
+        };
+        var nullable = (o.GetValueOrDefault("Nullable") ?? "").ToLowerInvariant() switch
+        {
+            "enable" => NullableContextOptions.Enable,
+            "warnings" => NullableContextOptions.Warnings,
+            "annotations" => NullableContextOptions.Annotations,
+            _ => NullableContextOptions.Disable,
+        };
+        return new CSharpCompilationOptions(kind, nullableContextOptions: nullable, allowUnsafe: IsTrue(o, "AllowUnsafeBlocks"));
+    }
+
+    static void WriteTree(string outDir, List<(string Dir, string Hint, SourceText Text)> emitted)
+    {
+        Directory.CreateDirectory(outDir);
+        var keep = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (dir, hint, text) in emitted)
+        {
+            var path = Path.GetFullPath(Path.Combine(outDir, dir, hint));
+            keep.Add(path);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            var bytes = Serialize(text);
+            if (File.Exists(path) && File.ReadAllBytes(path).AsSpan().SequenceEqual(bytes)) continue;
+            File.WriteAllBytes(path, bytes);
+        }
+        foreach (var stale in Directory.GetFiles(outDir, "*", SearchOption.AllDirectories).Where(f => !keep.Contains(f)))
+            File.Delete(stale);
+        foreach (var d in Directory.GetDirectories(outDir, "*", SearchOption.AllDirectories).OrderByDescending(d => d.Length))
+            if (!Directory.EnumerateFileSystemEntries(d).Any()) Directory.Delete(d);
+    }
+
+    static byte[] Serialize(SourceText text)
+    {
+        using var stream = new MemoryStream();
+        using (var writer = new StreamWriter(stream, text.Encoding ?? new UTF8Encoding(true), 1024, leaveOpen: true))
+            text.Write(writer);
+        return stream.ToArray();
+    }
+}

@@ -1,4 +1,4 @@
-# Neemle.Api.Lite documentation
+# Neemle.ApiLite documentation
 
 | Page | What it covers |
 | --- | --- |

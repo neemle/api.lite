@@ -14,7 +14,7 @@
 //   - [McpAccountScope] is required on every MCP tool; AccountFree with a Reason says the tool touches no account.
 
 using System.Text.Json.Serialization;
-using Neemle.Api.Lite;
+using Neemle.ApiLite;
 
 namespace ApiLiteDemo;
 

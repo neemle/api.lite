@@ -1,6 +1,6 @@
-# Neemle.Api.Lite
+# Neemle.ApiLite
 
-Neemle.Api.Lite is a set of C# source generators for ASP.NET Core. You write a controller class once; the build turns
+Neemle.ApiLite is a set of C# source generators for ASP.NET Core. You write a controller class once; the build turns
 it into three things:
 
 - **minimal-API endpoints**: one `MapGet`/`MapPost`/... per action, with parameter binding, declared constraints,
@@ -47,30 +47,30 @@ The [demo](demo/README.md) is a complete, runnable service built this way.
 
 | Path | What it is |
 | --- | --- |
-| `src/Neemle.Api.Lite.Generator` | the generators: endpoints, OpenAPI, MCP tools and the legacy request-body validation |
-| `src/Neemle.Api.Lite.Runtime` | the attributes and the small runtime the generated code calls (`Outcome<T>`, MCP wire helpers, argument binders) |
-| `src/Neemle.Api.Lite.Runner` | an optional runner that executes the generators before the compiler (pre-compile mode) |
-| `src/Neemle.Api.Lite` | the package project: it packs the three assemblies above into one `Neemle.Api.Lite` package |
-| `tests/Neemle.Api.Lite.Tests` | the library's tests; they compile small sources in memory against the generators |
+| `src/Neemle.ApiLite.Generator` | the generators: endpoints, OpenAPI, MCP tools and the legacy request-body validation |
+| `src/Neemle.ApiLite.Runtime` | the attributes and the small runtime the generated code calls (`Outcome<T>`, MCP wire helpers, argument binders) |
+| `src/Neemle.ApiLite.Runner` | an optional runner that executes the generators before the compiler (pre-compile mode) |
+| `src/Neemle.ApiLite` | the package project: it packs the three assemblies above into one `Neemle.ApiLite` package |
+| `tests/Neemle.ApiLite.Tests` | the library's tests; they compile small sources in memory against the generators |
 | `tests/PackConsumer` | the throwaway consumer `scripts/PackCheck.cs` builds against the packed package |
 | `demo` | an inventory service that uses only the packed package |
 | `scripts` | `PackCheck.cs` (package and consumer checks) and `NupkgTool.cs`, run with `dotnet run` |
 
 ## The package
 
-One package, `Neemle.Api.Lite`:
+One package, `Neemle.ApiLite`:
 
-- `analyzers/dotnet/cs/Neemle.Api.Lite.Generator.dll`: the generators;
-- `lib/net10.0/Neemle.Api.Lite.Runtime.dll`: the runtime;
+- `analyzers/dotnet/cs/Neemle.ApiLite.Generator.dll`: the generators;
+- `lib/net10.0/Neemle.ApiLite.Runtime.dll`: the runtime;
 - `buildTransitive/`: the build properties the generators read and the targets described below;
 - `tools/runner/`: the pre-compile runner (its own assembly and runtimeconfig, nothing else).
 
-It declares two NuGet dependencies and carries no copy of either:
+It declares two NuGet dependencies, both with compile assets only, and carries no copy of either. Both are used at
+build time only, and nothing of them is copied into an application's output:
 
 - `Neemle.CSharpComposer`: the generators write C# through it. A build target of the package hands the restored
   assembly to the compiler next to the generator.
-- `Microsoft.CodeAnalysis.CSharp`, compile assets only: the pre-compile runner loads the compiler from the restored
-  package at build time. No compiler assembly is copied into an application's output.
+- `Microsoft.CodeAnalysis.CSharp`: the pre-compile runner loads the compiler from the restored package.
 
 The generators run only in a project that references the package directly. A project that gets the package through
 another project receives the runtime types and no generated code; `ApiLiteRuntimeOnly=true` does the same for a direct
@@ -102,9 +102,9 @@ need nothing from the host are the next step of the library.
 Everything runs with the .NET 10 SDK and `dotnet`; there are no shell scripts.
 
 ```
-dotnet build Neemle.Api.Lite.slnx -c Release -warnaserror
-dotnet test tests/Neemle.Api.Lite.Tests/Neemle.Api.Lite.Tests.csproj -c Release
-dotnet pack src/Neemle.Api.Lite/Neemle.Api.Lite.csproj -c Release -o artifacts -m:1
+dotnet build Neemle.ApiLite.slnx -c Release -warnaserror
+dotnet test tests/Neemle.ApiLite.Tests/Neemle.ApiLite.Tests.csproj -c Release
+dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1
 dotnet run scripts/PackCheck.cs -- package artifacts
 dotnet run --project demo -c Release -- --check
 ```

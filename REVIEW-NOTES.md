@@ -12,11 +12,11 @@ equivalence check of the generated code and by the later switch of the applicati
 
 | Kind | Old | New |
 | --- | --- | --- |
-| package | `Neemle.MiniApi` | `Neemle.Api.Lite` |
-| assembly / project folder | `ApiCore`, `MiniApiRuntime`, `ApiCoreRunner` | `Neemle.Api.Lite.Generator`, `Neemle.Api.Lite.Runtime`, `Neemle.Api.Lite.Runner` |
-| namespace | `MiniApi` and the application namespace that held `Outcome<T>`, `McpWire`, `McpArgs`, ... | `Neemle.Api.Lite` |
-| namespace | `MiniValidation` (legacy request-body validation) | `Neemle.Api.Lite.Validation` (not the root namespace: `Required`, `MaxLength` and `MinLength` would clash with `System.ComponentModel.DataAnnotations`) |
-| namespace | `MiniApi.Generated` | `Neemle.Api.Lite.Generated` |
+| package | `Neemle.MiniApi` | `Neemle.ApiLite` |
+| assembly / project folder | `ApiCore`, `MiniApiRuntime`, `ApiCoreRunner` | `Neemle.ApiLite.Generator`, `Neemle.ApiLite.Runtime`, `Neemle.ApiLite.Runner` |
+| namespace | `MiniApi` and the application namespace that held `Outcome<T>`, `McpWire`, `McpArgs`, ... | `Neemle.ApiLite` |
+| namespace | `MiniValidation` (legacy request-body validation) | `Neemle.ApiLite.Validation` (not the root namespace: `Required`, `MaxLength` and `MinLength` would clash with `System.ComponentModel.DataAnnotations`) |
+| namespace | `MiniApi.Generated` | `Neemle.ApiLite.Generated` |
 | generated file names | `MiniApi.Endpoints.g.cs`, `MiniApi.OpenApi.g.cs`, `MiniApi.McpTools.g.cs`, `MiniValidation.Validators.g.cs` | `ApiLite.Endpoints.g.cs`, `ApiLite.OpenApi.g.cs`, `ApiLite.McpTools.g.cs`, `ApiLite.Validators.g.cs` |
 | build properties | `MiniApi_<Name>` | `ApiLite<Name>`; `MiniApi_IAccess` became `ApiLiteTenantAccess`, `MiniApi_IAccountStage` became `ApiLiteAccountStage` |
 | build properties | `ApiCorePreCompile*`, `MiniApiRuntimeOnly`, `MiniApiVersion` | `ApiLitePreCompile*`, `ApiLiteRuntimeOnly`, `ApiLiteVersion` |
@@ -28,7 +28,7 @@ Besides the map rows, the rename applies a short list of source rules, each beca
 differently from the generated text the map is written for: the binding members behind `ApiLiteTenantAccess` and
 `ApiLiteAccountStage`, the declarations of the four host contract members, `.Of(ctx).TenantId` as the generator writes
 it, the old names inside identifiers (`MiniApiBindings` became `ApiLiteBindings`), and the defaults of the bindings
-that named application types (they now name `Neemle.Api.Lite.*`).
+that named application types (they now name `Neemle.ApiLite.*`).
 
 ## Deliberate changes
 
@@ -36,10 +36,10 @@ that named application types (they now name `Neemle.Api.Lite.*`).
   generator and, under `tools/runner`, the C# compiler assemblies and a second Composer copy (about 4 MB). The new
   package holds only its own three assemblies. `Neemle.CSharpComposer` and `Microsoft.CodeAnalysis.CSharp` are declared
   NuGet dependencies:
-  - Composer reaches the compiler through `buildTransitive/Neemle.Api.Lite.targets` (`ApiLiteComposerAnalyzer`), which
+  - Composer reaches the compiler through `buildTransitive/Neemle.ApiLite.targets` (`ApiLiteComposerAnalyzer`), which
     adds the restored Composer assembly to `@(Analyzer)` next to the generator, once.
-  - The compiler is declared with compile assets only (`IncludeAssets="compile"`), so no compiler assembly reaches an
-    application's output; the pre-compile runner loads it from the restored package.
+  - Both are declared with compile assets only (`IncludeAssets="compile"`), so neither reaches an application's
+    output; the pre-compile runner loads the compiler and Composer from the restored packages.
 - **The pre-compile runner resolves its dependencies at run time.** It ships as its assembly and runtimeconfig, with no
   deps.json. Before it touches a compiler type it installs an assembly resolver over the directories the
   `ApiLitePreCompile` target passes to it (the restored compiler and Composer packages and the package's own generator
@@ -59,7 +59,7 @@ that named application types (they now name `Neemle.Api.Lite.*`).
   about its origin; they are not emitted any more. Comments are trivia, so the generated code is unchanged token for
   token.
 - **The application test assembly no longer sees the generator's internals.** `InternalsVisibleTo` names only
-  `Neemle.Api.Lite.Tests`.
+  `Neemle.ApiLite.Tests`.
 - **The demo** keeps its controller, gains a `--check` mode (it calls itself over HTTP: REST, OpenAPI, MCP; last line
   `demo ok`) and explanatory comments, and restores the package from `artifacts/` into its own folder.
 
@@ -92,14 +92,16 @@ Labels: DRIVEN = run for this snapshot, in a Linux container with the .NET SDK 1
 - DRIVEN: the rename, run twice into two empty directories, gives byte-identical trees (one SHA-256 over every file's
   SHA-256), with no old name left (`MiniApi`, `MINIAPI`, `ApiCore`, `MiniValidation`, the old application namespace,
   lower-case forms, tracker keys) in any file text or path.
-- DRIVEN: `dotnet build Neemle.Api.Lite.slnx -c Release -warnaserror`: 0 warnings, 0 errors.
+- DRIVEN: `dotnet build Neemle.ApiLite.slnx -c Release -warnaserror`: 0 warnings, 0 errors.
 - DRIVEN: the library tests: 268 passed, 0 failed. The test names equal the old library's 268 names once the name map
   is applied to them (the only differences are renamed namespaces, file names, diagnostic ids and binding keys).
 - DRIVEN: the runner's self-test from its build output: PASS.
 - DRIVEN: `dotnet pack` gives one package of 12 entries (about 0.5 MB unpacked; the old package was 4 MB): the three
   family assemblies, the two build files, the runner's runtimeconfig, README, LICENSE. Its nuspec declares
-  `Neemle.CSharpComposer 0.5.0` (exclude `Build,Analyzers`) and `Microsoft.CodeAnalysis.CSharp 4.8.0` (exclude
-  `Runtime,Build,Native,Analyzers,BuildTransitive`), and `Microsoft.AspNetCore.App` as a framework reference.
+  `Neemle.CSharpComposer 0.5.0` and `Microsoft.CodeAnalysis.CSharp 4.8.0`, each with exclude
+  `Runtime,Build,Native,Analyzers,BuildTransitive`, and `Microsoft.AspNetCore.App` as a framework reference. (The
+  first snapshot declared Composer with exclude `Build,Analyzers`; it became compile-only in the commit that renamed
+  the package to `Neemle.ApiLite`.)
 - DRIVEN: `scripts/PackCheck.cs package artifacts`: PASS. Consumer rows: default reference (generator and Composer
   reached, no compiler assembly in the output), runtime-only, analyzer-only (fails on a missing runtime type, as it
   must), pre-compile (output equal to the in-compiler output), downstream of a consumer (no generator), a second

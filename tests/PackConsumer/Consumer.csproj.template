@@ -11,6 +11,6 @@
   <ItemGroup>
     <Compile Remove="gen/**" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
-    <PackageReference Include="Neemle.Api.Lite" Version="__VERSION__" __ASSETS__ />
+    <PackageReference Include="Neemle.ApiLite" Version="__VERSION__" __ASSETS__ />
   </ItemGroup>
 </Project>

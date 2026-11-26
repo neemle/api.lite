@@ -9,12 +9,12 @@ the compiler with the runner the package ships:
 </PropertyGroup>
 ```
 
-The `ApiLitePreCompile` target (from `buildTransitive/Neemle.Api.Lite.targets`):
+The `ApiLitePreCompile` target (from `buildTransitive/Neemle.ApiLite.targets`):
 
 1. writes the project's compile items, its references and the `ApiLite*` binding properties to
    `obj/<configuration>/<tfm>/apilite-precompile/`;
-2. runs `tools/runner/Neemle.Api.Lite.Runner.dll` with the same inputs the compiler would give the generators;
-3. adds the files the runner wrote (under `obj/<configuration>/<tfm>/generated/Neemle.Api.Lite.Generator/`, or
+2. runs `tools/runner/Neemle.ApiLite.Runner.dll` with the same inputs the compiler would give the generators;
+3. adds the files the runner wrote (under `obj/<configuration>/<tfm>/generated/Neemle.ApiLite.Generator/`, or
    `ApiLitePreCompileOutputPath`) to the compilation and removes the in-compiler generator for this project.
 
 The output is the same text the compiler's own run would produce; the package checks compare the two.
@@ -25,11 +25,12 @@ The runner ships as its own assembly and runtimeconfig only. It carries no copy 
 `Neemle.CSharpComposer` or of the generator. The target passes it the directories of three restored packages and of the
 package's own generator folder:
 
-- `Microsoft.CodeAnalysis.CSharp` and `Microsoft.CodeAnalysis.Common`: declared dependencies of `Neemle.Api.Lite`
-  with compile assets only, so they are restored and their path is known, but nothing is copied into the application's
-  output;
-- `Neemle.CSharpComposer`: a declared dependency, which the generator uses to write C#;
-- `analyzers/dotnet/cs` of `Neemle.Api.Lite`: the generator assembly itself.
+- `Microsoft.CodeAnalysis.CSharp` and `Microsoft.CodeAnalysis.Common`: the compiler;
+- `Neemle.CSharpComposer`: the library the generator writes C# with;
+- `analyzers/dotnet/cs` of `Neemle.ApiLite`: the generator assembly itself.
+
+The compiler and Composer are declared dependencies of `Neemle.ApiLite` with compile assets only: NuGet restores them
+and their paths are known to the build, but nothing of them is copied into the application's output.
 
 Before the runner touches a compiler type it installs an assembly resolver over those directories. If an assembly cannot
 be found the build stops with:
@@ -46,7 +47,7 @@ the platform path separator), for example to run the runner's own check:
 
 ```
 APILITE_RUNNER_PROBE=<compiler lib dir>:<common lib dir>:<composer lib dir>:<generator dir> \
-  dotnet tools/runner/Neemle.Api.Lite.Runner.dll --self-test
+  dotnet tools/runner/Neemle.ApiLite.Runner.dll --self-test
 ```
 
 ## Errors the runner reports
