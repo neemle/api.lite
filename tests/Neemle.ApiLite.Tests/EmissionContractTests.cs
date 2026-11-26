@@ -32,8 +32,8 @@ public sealed class EmissionContractTests
     {
         Assert.False(Directory.Exists(Path.Combine(GeneratorDir, "Templating")));
         Assert.False(Directory.Exists(Path.Combine(GeneratorDir, "Templates")));
-        Assert.Empty(typeof(OpenApiGenerator).Assembly.GetManifestResourceNames()
-            .Where(n => n.EndsWith(".cs-template", StringComparison.Ordinal)));
+        Assert.DoesNotContain(typeof(OpenApiGenerator).Assembly.GetManifestResourceNames(),
+            n => n.EndsWith(".cs-template", StringComparison.Ordinal));
         Assert.All(Directory.GetFiles(GeneratorDir, "*.cs"),
             p => Assert.DoesNotContain("Templating", File.ReadAllText(p), StringComparison.Ordinal));
     }

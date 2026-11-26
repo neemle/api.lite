@@ -27,7 +27,7 @@ public class EchoedMaskTests
             $"? {Wire}.ToolError(__id, __e.Message is \"no such entry here\" ? __e.Message : {Rendered})",
             body, StringComparison.Ordinal);
         Assert.Contains(
-            $"if (__outcome.Value is not {{ }} __v) return {Wire}.ToolError(__id, {Rendered});",
+            $"if (!(__outcome.Value is {{ }} __v)) {{ return {Wire}.ToolError(__id, {Rendered}); }}",
             body, StringComparison.Ordinal);
 
         Assert.DoesNotContain("$\"", body, StringComparison.Ordinal);
@@ -41,7 +41,7 @@ public class EchoedMaskTests
         var body = Wrapper(Emit(Fixture()), "NodeReadTool");
 
         var collapse = body[body.IndexOf("if (__outcome.Error is { } __e)", StringComparison.Ordinal)..];
-        var arm = collapse[..collapse.IndexOf("if (__outcome.Value", StringComparison.Ordinal)];
+        var arm = collapse[..collapse.IndexOf("if (!(__outcome.Value", StringComparison.Ordinal)];
 
         Assert.Contains("OutcomeErrorKind.NotFound or global::Neemle.ApiLite.OutcomeErrorKind.Forbidden", arm, StringComparison.Ordinal);
         Assert.Equal(1, Occurrences(arm, Echo + "("));
@@ -256,7 +256,7 @@ public class EchoedMaskTests
         var start = generated.IndexOf($"Task<string> {method}(", StringComparison.Ordinal);
         Assert.True(start >= 0, $"{method} was not emitted at all:\n{generated}");
         var end = generated.IndexOf("Task<string> ", start + 1, StringComparison.Ordinal);
-        return end < 0 ? generated[start..] : generated[start..end];
+        return GeneratorCompileHarness.Flat(end < 0 ? generated[start..] : generated[start..end]);
     }
 
     private static Diagnostic Only(Diagnostic[] diagnostics)

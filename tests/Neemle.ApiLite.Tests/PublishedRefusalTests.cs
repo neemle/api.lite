@@ -56,7 +56,7 @@ public class PublishedRefusalTests
 
         Assert.DoesNotContain(
             "BuildToolErrorEnvelope",
-            maskedBranch[..maskedBranch.IndexOf('\n')],
+            maskedBranch[..maskedBranch.IndexOf(" : ", StringComparison.Ordinal)],
             StringComparison.Ordinal);
         Assert.Contains(
             $"ToolError(__id, \"{Mask}\")", masked, StringComparison.Ordinal);

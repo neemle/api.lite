@@ -29,8 +29,8 @@ public class GuardBinderMalformedTests
 
         var refusal = System.Text.RegularExpressions.Regex.Match(
             body,
-            @"if \(!global::Neemle.ApiLite\.McpArgs\.TryClearableGuid\(__a, ""sprintId"", out var (__k\d+), out var (__g\d+)\)\) "
-            + @"return global::Neemle.ApiLite\.McpWire\.ToolError\(__id, \2\);");
+            @"if \(!global::Neemle.ApiLite\.McpArgs\.TryClearableGuid\(__a, ""sprintId"", out var (__k\d+), out var (__g\d+)\)\)\s*\{\s*"
+            + @"return global::Neemle.ApiLite\.McpWire\.ToolError\(__id, \2\);\s*\}");
 
         Assert.True(refusal.Success, $"the clearable binder must still hand back its own wording by default:\n{body}");
     }

@@ -23,7 +23,7 @@ public class ArrayOfBodyShapeBinderTests
     {
         var entry = Catalogue(Emit(Fixture()));
 
-        Assert.Contains("new(\"nodes\", \"array\", false, null, false, null),", entry, StringComparison.Ordinal);
+        Assert.Contains("new(\"nodes\", \"array\", false, null, false, null)", entry, StringComparison.Ordinal);
         foreach (var member in new[] { "title", "size", "children" })
             Assert.DoesNotContain($"new(\"{member}\", ", entry, StringComparison.Ordinal);
     }
@@ -62,7 +62,7 @@ public class ArrayOfBodyShapeBinderTests
     {
         var entry = Catalogue(Emit(Fixture(required: "Required = [\"nodes\"],")));
 
-        Assert.Contains("new(\"nodes\", \"array\", true, null, false, null),", entry, StringComparison.Ordinal);
+        Assert.Contains("new(\"nodes\", \"array\", true, null, false, null)", entry, StringComparison.Ordinal);
     }
 
 

@@ -1358,8 +1358,8 @@ public sealed class McpToolGenerator : IIncrementalGenerator
                         Cs.Literal(x.Argument),
                         Cs.Literal(x.Catalogue),
                         Cs.Literal(x.Required),
-                        Cs.Literal(x.BareString),
                         x.Hint is { Length: > 0 } h ? Cs.Literal(h) : Cs.Literal(null),
+                        Cs.Literal(x.BareString),
                         OtherSpellings(spellings[x.Slot], x.Argument),
                     };
                     if (groupAnchors.Contains(x.Argument)) arguments.Add(Gen.Argument("GroupRequired", Cs.Literal(true)));
@@ -1404,12 +1404,14 @@ public sealed class McpToolGenerator : IIncrementalGenerator
             ? maskValue
             : Gen.Conditional(Gen.Is(message, Gen.AnyOf(verbatim.Select(x => Cs.ConstantPattern(Cs.Literal(x))))),
                 message, maskValue);
-        var maskArguments = new List<CsExpression> { passedThrough };
-        if (published.Count > 0)
-            maskArguments.Add(Gen.Conditional(
-                Gen.Is(message, Gen.AnyOf(published.Select(x => Cs.ConstantPattern(Cs.Literal(x))))),
-                Envelope(kind, message), Cs.Literal(null)));
-        var maskExpr = ToolError(maskArguments.ToArray());
+        var publishedEnvelope = published.Count == 0
+            ? []
+            : new[]
+            {
+                Gen.Conditional(Gen.Is(message, Gen.AnyOf(published.Select(x => Cs.ConstantPattern(Cs.Literal(x))))),
+                    Wire.Member("BuildToolErrorEnvelope").Call(kind, message), Cs.Literal(null)),
+            };
+        var maskExpr = ToolError([passedThrough, .. publishedEnvelope]);
 
         foreach (var reader in built)
             if (!readers.ContainsKey(reader.Key))
