@@ -123,16 +123,37 @@ internal static class GeneratorCompileHarness
             nullable);
 
     public static Outcome Run(CSharpCompilation compilation, params IIncrementalGenerator[] generators) =>
-        Run(compilation, null, generators);
+        Run(compilation, null, BuildProperties.None, generators);
 
     public static Outcome Run(
-        CSharpCompilation compilation, CSharpParseOptions? parseOptions, params IIncrementalGenerator[] generators)
+        CSharpCompilation compilation, CSharpParseOptions? parseOptions, params IIncrementalGenerator[] generators) =>
+        Run(compilation, parseOptions, BuildProperties.None, generators);
+
+    public static Outcome Run(
+        CSharpCompilation compilation, BuildProperties properties, params IIncrementalGenerator[] generators) =>
+        Run(compilation, null, properties, generators);
+
+    public static Outcome Run(
+        CSharpCompilation compilation, CSharpParseOptions? parseOptions, BuildProperties properties,
+        params IIncrementalGenerator[] generators)
     {
-        var driver = CSharpGeneratorDriver
-            .Create(generators.Select(g => g.AsSourceGenerator()), parseOptions: parseOptions)
+        var driver = NewDriver(parseOptions, properties, generators)
             .RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);
         return new Outcome(output, diagnostics, driver.GetRunResult());
     }
+
+    public static GeneratorDriver NewDriver(params IIncrementalGenerator[] generators) =>
+        NewDriver(null, BuildProperties.None, generators);
+
+    public static GeneratorDriver NewDriver(BuildProperties properties, params IIncrementalGenerator[] generators) =>
+        NewDriver(null, properties, generators);
+
+    public static GeneratorDriver NewDriver(
+        CSharpParseOptions? parseOptions, BuildProperties properties, params IIncrementalGenerator[] generators) =>
+        CSharpGeneratorDriver.Create(
+            generators.Select(g => g.AsSourceGenerator()),
+            parseOptions: parseOptions,
+            optionsProvider: properties);
 
     public static Assembly EmitAndLoad(Outcome outcome)
     {
