@@ -14,23 +14,6 @@ internal static class EndpointRuntimeHarness
 {
     internal const string EndpointsFile = "ApiLite.Endpoints.g.cs";
 
-    private static readonly Type[] ReferenceAnchors =
-    [
-        typeof(object),
-        typeof(IAuthenticator),
-        typeof(ApiControllerAttribute),
-        typeof(ITenantAccess),
-        typeof(ApiHelpers),
-        typeof(RequestFacts),
-        typeof(IResult),
-        typeof(Results),
-        typeof(EndpointRouteBuilderExtensions),
-        typeof(RouteEndpoint),
-        typeof(RouteData),
-        typeof(ServiceCollection),
-        typeof(ServiceProviderServiceExtensions),
-    ];
-
     internal sealed record Built(byte[]? Bytes, string Source, Diagnostic[] GeneratorDiagnostics, Diagnostic[] EmitDiagnostics)
     {
         public Assembly Load()
@@ -46,14 +29,7 @@ internal static class EndpointRuntimeHarness
         public string Text => System.Text.Encoding.UTF8.GetString(Body);
     }
 
-    internal static MetadataReference[] References()
-    {
-        Assert.NotEmpty(ReferenceAnchors);
-        return AppDomain.CurrentDomain.GetAssemblies()
-            .Where(a => !a.IsDynamic && !string.IsNullOrEmpty(a.Location))
-            .Select(a => (MetadataReference)TestMetadataCache.FromFile(a.Location))
-            .ToArray();
-    }
+    internal static MetadataReference[] References() => GeneratorCompileHarness.PlatformReferences();
 
     internal static Built Build(string assemblyName, string source, BuildProperties? properties = null)
     {
