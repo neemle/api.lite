@@ -66,13 +66,33 @@ name and instructions) and `OpenAccountStage` as the default `IAccountStage`. `M
 2. maps every registered endpoint table;
 3. serves `GET /openapi.json`, assembled from every module's fragments;
 4. serves `POST /mcp` when an MCP host is registered: JSON-RPC `initialize`, `ping`, `tools/list` and `tools/call`,
-   with the argument checks of the runtime before dispatch. When an `IAuthenticator` is registered every MCP call is
+   with the argument checks of `McpToolIndex` before dispatch (see [below](#serving-mcp-from-your-own-endpoint)). When an `IAuthenticator` is registered every MCP call is
    authenticated with it (`401` without a caller); `McpHost.AdmitAccount` admits `AccountFree` tools only, until the host
    class overrides it.
 
 Module initializers run when their assembly is loaded. NativeAOT runs all of them at start-up; on the JIT runtime an
 assembly that declares controllers is registered once the application has touched one of its types, so a host that
 keeps controllers in a separate library references a type of it before `MapApiLite()`.
+
+## Serving MCP from your own endpoint
+
+`MapApiLite()` serves `POST /mcp` through `McpHost`. An application that needs its own endpoint (its own
+authentication, its own checks before a tool runs, its own handling of a tool's exception) declares a
+`[McpToolHost] partial class` that does not derive from `McpHost`, calls the generated `GeneratedCatalogue()`,
+`GeneratedOutputSchemas()` and `GeneratedTool(...)` itself, and builds the endpoint from the runtime pieces
+`McpHost` is made of:
+
+| Piece | What it does |
+| --- | --- |
+| `McpJsonRpc.ServeAsync(ctx, answer, onRequestId)` | reads the body; answers `-32700` to a body that is not JSON and `-32600` to one that is not an object; reads the id with `McpRpcId.Read`; routes a notification (no id), ignores its failure and answers `202`; otherwise answers the routed text as `application/json`. `onRequestId` receives the raw id first. |
+| `McpJsonRpc.Route(method, id, initialize, toolsList, toolsCall)` | answers `initialize`, `ping`, `notifications/initialized`, `tools/list` and `tools/call`, and `-32601` for any other method. |
+| `McpJsonRpc.InitializeResult(name, version, instructions)` | the `initialize` result: protocol version, the tools capability, server name and version, and the optional instructions. |
+| `McpToolsListJson.Render(tools, outputSchemas)` | the `tools/list` result: each tool's input schema from its argument specs (a schema node verbatim, otherwise type and hint), and its output schema when one is declared. An output schema that is not valid JSON throws. |
+| `McpToolIndex(tools)` | lookup tables over the catalogue (declared names, required arguments, required groups, argument contracts, the argument vocabulary) and the checks before dispatch: `ValidateShape` (duplicates, unknown names, kinds, required, required groups, in that order) and `ValidateValues` (numbers, maps). Each returns the refusal text or null; `McpArgumentValidation.RefusedBeforeDispatch` renders it. |
+| `McpMarkupLeakGate.Validate(tool, declared, arguments, isProse)` | optional: refuses a free-text argument that carries captured tool-call markup (a wrapper element, or a close tag naming a declared argument) outside a code span or fence. The host decides which arguments are free text. |
+
+An application's own checks go between these calls; for example a policy check before `ValidateShape`, a check of its
+own before `ValidateValues`, and `McpMarkupLeakGate` last, before the generated dispatcher runs the tool.
 
 ## Errors
 

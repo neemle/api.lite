@@ -1,6 +1,6 @@
 <Project>
 
-  <!-- NuGet caches a package by id and version. The demo always builds against the 0.1.0-pre in artifacts/, so before a
+  <!-- NuGet caches a package by id and version. The demo always builds against the package in artifacts/, so before a
        restore the cached copy is dropped whenever the packed file changed. -->
   <Target Name="FreshenApiLitePackage" BeforeTargets="Restore;_GenerateRestoreGraph">
     <ItemGroup>

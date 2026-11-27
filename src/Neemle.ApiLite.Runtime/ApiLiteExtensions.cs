@@ -1,5 +1,3 @@
-using System.Text;
-using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -84,13 +82,8 @@ public static class ApiLiteExtensions
             if (userId is null) return ApiHelpers.Unauthorized();
         }
 
-        JsonDocument doc;
-        try { doc = await JsonDocument.ParseAsync(ctx.Request.Body, cancellationToken: ctx.RequestAborted); }
-        catch (JsonException) { return Results.Text(McpWire.RpcError("null", -32700, "Parse error"), "application/json"); }
-        using (doc)
-        {
-            var answer = await host.Create(services).AnswerAsync(doc.RootElement, new McpCaller(userId), services, options);
-            return answer is null ? Results.StatusCode(StatusCodes.Status202Accepted) : Results.Text(answer, "application/json", Encoding.UTF8);
-        }
+        var caller = new McpCaller(userId);
+        return await McpJsonRpc.ServeAsync(ctx, (method, root, id) =>
+            host.Create(services).AnswerAsync(method, root, id, caller, services, options));
     }
 }
