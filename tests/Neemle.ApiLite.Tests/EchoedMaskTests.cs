@@ -290,7 +290,7 @@ public class EchoedMaskTests
     private static readonly MetadataReference[] Framework =
     [
         .. GeneratorCompileHarness.FrameworkReferences(dependencyInjection: true),
-        TestMetadataCache.FromFile(typeof(MicroOrm.DbActor).Assembly.Location),
+        TestMetadataCache.FromFile(typeof(SampleOrm.DbActor).Assembly.Location),
     ];
 
     private static string Fixture(

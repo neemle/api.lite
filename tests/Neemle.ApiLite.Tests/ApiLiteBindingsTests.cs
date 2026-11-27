@@ -162,7 +162,7 @@ public class ApiLiteBindingsTests
 
     private static readonly (string Key, string Value)[] Hooks =
     [
-        ("ActorEnter", "global::MicroOrm.DbActor.EnterUser"),
+        ("ActorEnter", "global::SampleOrm.DbActor.EnterUser"),
         ("UniqueViolationCatch", "catch (global::Npgsql.PostgresException __pg) when (__pg.SqlState == \"23505\")"),
     ];
 
@@ -209,7 +209,7 @@ public class ApiLiteBindingsTests
                      "global::Neemle.ApiLite.ApiHelpers.ToResult(", "global::Neemle.ApiLite.ITenantAccess>", "global::Neemle.ApiLite.IAdmissionStage>",
                      "global::Neemle.ApiLite.RequestFacts.Of(ctx).TenantId!.Value",
                      "global::Neemle.ApiLite.RequestFacts.Of(ctx).ScopeId!.Value",
-                     "using var __actor = global::MicroOrm.DbActor.EnterUser(",
+                     "using var __actor = global::SampleOrm.DbActor.EnterUser(",
                      "catch (global::Npgsql.PostgresException __pg) when (__pg.SqlState == \"23505\")",
                  })
             Assert.Contains(token, run.Text, StringComparison.Ordinal);
@@ -231,7 +231,7 @@ public class ApiLiteBindingsTests
         { "TenantAccess", "Neemle.ApiLite.ITenantAccess", "Alt.Access" },
         { "AdmissionStage", "Neemle.ApiLite.IAdmissionStage", "Alt.Stage" },
         { "RequestFacts", "Neemle.ApiLite.RequestFacts", "Alt.Facts" },
-        { "ActorEnter", "MicroOrm.DbActor.EnterUser", "Alt.Actor.Enter" },
+        { "ActorEnter", "SampleOrm.DbActor.EnterUser", "Alt.Actor.Enter" },
     };
 
     [Theory(DisplayName = "an override of an Endpoints key changes only the lines that carried the default, and each becomes the override")]
@@ -281,7 +281,7 @@ public class ApiLiteBindingsTests
     {
         var baseline = Endpoints().Text;
         var removed = Endpoints(Set(("ActorEnter", "none"))).Text;
-        var carried = baseline.Split('\n').Count(l => l.Contains("global::MicroOrm.DbActor.EnterUser", StringComparison.Ordinal));
+        var carried = baseline.Split('\n').Count(l => l.Contains("global::SampleOrm.DbActor.EnterUser", StringComparison.Ordinal));
         Assert.True(carried > 0);
         Assert.DoesNotContain("DbActor", removed, StringComparison.Ordinal);
         Assert.Equal(baseline.Split('\n').Length - carried, removed.Split('\n').Length);
@@ -355,7 +355,7 @@ public class ApiLiteBindingsTests
                  {
                      "global::Neemle.ApiLite.McpWire.ToolError(", "global::Neemle.ApiLite.McpArgs.", "global::Neemle.ApiLite.OutcomeErrorKind.",
                      "global::Neemle.ApiLite.McpToolSpec[]", "global::Neemle.ApiLite.McpToolArgumentSpec[]",
-                     "using var __actor = global::MicroOrm.DbActor.EnterUser(__uid);",
+                     "using var __actor = global::SampleOrm.DbActor.EnterUser(__uid);",
                  })
             Assert.Contains(token, run.Text, StringComparison.Ordinal);
     }
@@ -371,7 +371,7 @@ public class ApiLiteBindingsTests
         { "OutcomeErrorKind", "Neemle.ApiLite.OutcomeErrorKind", "Alt.Kind" },
         { "McpToolSpec", "Neemle.ApiLite.McpToolSpec", "Alt.Spec" },
         { "McpToolArgumentSpec", "Neemle.ApiLite.McpToolArgumentSpec", "Alt.ArgSpec" },
-        { "ActorEnter", "MicroOrm.DbActor.EnterUser", "Alt.Actor.Enter" },
+        { "ActorEnter", "SampleOrm.DbActor.EnterUser", "Alt.Actor.Enter" },
     };
 
     [Theory(DisplayName = "an override of an MCP key changes only the lines that carried the default, and each becomes the override")]

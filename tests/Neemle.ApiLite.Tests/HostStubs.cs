@@ -25,7 +25,7 @@ namespace Neemle.ApiLite
     }
 }
 
-namespace MicroOrm
+namespace SampleOrm
 {
     public static class DbActor
     {
