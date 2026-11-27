@@ -61,6 +61,13 @@ admits `AccountFree` tools only. It ships no `IAuthenticator`, `IAuthorizer`, `I
 without it, naming the missing service and the actions that need it. The same check covers every controller
 constructor dependency.
 
+**Your own MCP endpoint.** An application that needs its own `POST /mcp` (its own authentication, its own policy
+checks before a tool runs) declares a plain `[McpToolHost] partial class` and serves it with the same pieces
+`McpHost` uses: `McpJsonRpc.ServeAsync` (parse errors, notifications, ids), `McpJsonRpc.Route` (`initialize`, `ping`,
+`tools/list`, `tools/call`), `McpToolsListJson.Render`, and `McpToolIndex` for the argument checks before dispatch.
+`McpMarkupLeakGate` is an optional check that refuses free-text arguments carrying captured tool-call markup. See
+[Concepts](docs/concepts.md#serving-mcp-from-your-own-endpoint).
+
 The [demo](demo/README.md) is a complete, runnable service built this way.
 
 ## Documentation

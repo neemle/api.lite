@@ -135,8 +135,8 @@ public sealed class RegistrationSeamTests
         using var list = JsonDocument.Parse("""{"jsonrpc":"2.0","id":1,"method":"tools/list"}""");
         using var call = JsonDocument.Parse("""{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"things.get","arguments":{"id":"00000000-0000-0000-0000-000000000000"}}}""");
 
-        Assert.Contains("\"things.get\"", await host.AnswerAsync(list.RootElement, new McpCaller(null), services, options), StringComparison.Ordinal);
-        Assert.Contains("seen " + Guid.Empty, await host.AnswerAsync(call.RootElement, new McpCaller(null), services, options), StringComparison.Ordinal);
+        Assert.Contains("\"things.get\"", await host.AnswerAsync("tools/list", list.RootElement, "1", new McpCaller(null), services, options), StringComparison.Ordinal);
+        Assert.Contains("seen " + Guid.Empty, await host.AnswerAsync("tools/call", call.RootElement, "2", new McpCaller(null), services, options), StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "a Bound or Resolved tool is refused by the default McpHost until the host admits accounts")]

@@ -1,0 +1,51 @@
+using System.Text.Json;
+using Microsoft.AspNetCore.Http;
+
+namespace Neemle.ApiLite;
+
+public static class McpJsonRpc
+{
+    public const string ProtocolVersion = "2025-06-18";
+
+    public static async Task<IResult> ServeAsync(
+        HttpContext ctx, Func<string?, JsonElement, string, Task<string>> answer, Action<string>? onRequestId = null)
+    {
+        JsonDocument doc;
+        try { doc = await JsonDocument.ParseAsync(ctx.Request.Body, cancellationToken: ctx.RequestAborted); }
+        catch (JsonException) { return Json(McpWire.RpcError("null", -32700, "Parse error")); }
+        using (doc)
+        {
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object) return Json(McpWire.RpcError("null", -32600, "Invalid Request"));
+            var method = root.TryGetProperty("method", out var m) ? m.GetString() : null;
+            var id = McpRpcId.Read(root, scalarOnly: false);
+            if (id is null)
+            {
+                try { await answer(method, root, "null"); } catch { }
+                return Results.StatusCode(StatusCodes.Status202Accepted);
+            }
+            onRequestId?.Invoke(id);
+            return Json(await answer(method, root, id));
+        }
+    }
+
+    public static async Task<string> Route(
+        string? method, string id, Func<string> initialize, Func<string> toolsList, Func<Task<string>> toolsCall) =>
+        method switch
+        {
+            "initialize" => McpWire.Envelope(id, initialize()),
+            "notifications/initialized" => id == "null" ? "" : McpWire.Envelope(id, "{}"),
+            "ping" => McpWire.Envelope(id, "{}"),
+            "tools/list" => McpWire.Envelope(id, toolsList()),
+            "tools/call" => await toolsCall(),
+            _ => McpWire.RpcError(id, -32601, $"Method not found: {method}"),
+        };
+
+    public static string InitializeResult(string name, string version, string? instructions) =>
+        "{\"protocolVersion\":\"" + ProtocolVersion + "\",\"capabilities\":{\"tools\":{}},"
+        + "\"serverInfo\":{\"name\":\"" + McpWire.J(name) + "\",\"version\":\"" + McpWire.J(version) + "\"}"
+        + (instructions is null ? "" : ",\"instructions\":\"" + McpWire.J(instructions) + "\"")
+        + "}";
+
+    private static IResult Json(string body) => Results.Text(body, "application/json");
+}
