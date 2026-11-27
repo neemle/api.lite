@@ -29,11 +29,11 @@ public class ApiGeneratorTokenDetectionTests
         {
             public FakeController() {}
 
-            [Neemle.ApiLite.Get("/workspaces/{workspaceId}/things")]
-            public void ActionWithWorkspaceIdToken() {}
+            [Neemle.ApiLite.Get("/tenants/{tenantId}/things")]
+            public void ActionWithTenantIdToken() {}
 
-            [Neemle.ApiLite.Get("/projects/{projectId}/things")]
-            public void ActionWithProjectIdToken() {}
+            [Neemle.ApiLite.Get("/scopes/{scopeId}/things")]
+            public void ActionWithScopeIdToken() {}
 
             [Neemle.ApiLite.Get("/plain")]
             public void ActionWithNeitherToken() {}
@@ -52,23 +52,23 @@ public class ApiGeneratorTokenDetectionTests
     }
 
     [Fact]
-    public void Route_carrying_the_workspaceId_token_sets_HasWorkspaceIdToken_only()
+    public void Route_carrying_the_tenantId_token_sets_HasTenantToken_only()
     {
         var controller = ReadFakeController();
-        var action = controller.Actions.Single(a => a.Name == "ActionWithWorkspaceIdToken");
+        var action = controller.Actions.Single(a => a.Name == "ActionWithTenantIdToken");
 
-        Assert.True(action.HasWorkspaceIdToken);
-        Assert.False(action.HasProjectIdToken);
+        Assert.True(action.HasTenantToken);
+        Assert.False(action.HasScopeToken);
     }
 
     [Fact]
-    public void Route_carrying_the_projectId_token_sets_HasProjectIdToken_only()
+    public void Route_carrying_the_scopeId_token_sets_HasScopeToken_only()
     {
         var controller = ReadFakeController();
-        var action = controller.Actions.Single(a => a.Name == "ActionWithProjectIdToken");
+        var action = controller.Actions.Single(a => a.Name == "ActionWithScopeIdToken");
 
-        Assert.False(action.HasWorkspaceIdToken);
-        Assert.True(action.HasProjectIdToken);
+        Assert.False(action.HasTenantToken);
+        Assert.True(action.HasScopeToken);
     }
 
     [Fact]
@@ -77,8 +77,8 @@ public class ApiGeneratorTokenDetectionTests
         var controller = ReadFakeController();
         var action = controller.Actions.Single(a => a.Name == "ActionWithNeitherToken");
 
-        Assert.False(action.HasWorkspaceIdToken);
-        Assert.False(action.HasProjectIdToken);
+        Assert.False(action.HasTenantToken);
+        Assert.False(action.HasScopeToken);
     }
 
     [Fact]
@@ -86,8 +86,8 @@ public class ApiGeneratorTokenDetectionTests
     {
         var controller = ReadFakeController();
         Assert.Equal(3, controller.Actions.Length);
-        Assert.Contains(controller.Actions, a => a.Route == "/workspaces/{workspaceId}/things");
-        Assert.Contains(controller.Actions, a => a.Route == "/projects/{projectId}/things");
+        Assert.Contains(controller.Actions, a => a.Route == "/tenants/{tenantId}/things");
+        Assert.Contains(controller.Actions, a => a.Route == "/scopes/{scopeId}/things");
         Assert.Contains(controller.Actions, a => a.Route == "/plain");
     }
 }

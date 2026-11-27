@@ -20,22 +20,22 @@ public class EnvelopeSchemaShapesTests
       "required": ["schemaVersion","type","bodies"],
       "properties": {
         "schemaVersion": { "type": "integer", "const": 1 },
-        "type": { "type": "string", "const": "work_item" },
+        "type": { "type": "string", "const": "parcel" },
         "claim": { "type": ["object","null"],
-          "description": "the AGENT LEASE on this item, or null when it has never been claimed. Present-and-null rather than absent, so 'unclaimed' and 'this server does not report claims' stay different observations. A lease is NOT a status and changes none.",
+          "description": "the LOCK on this item, or null when it has never been claimed. Present-and-null rather than absent, so 'unclaimed' and 'this server does not report claims' stay different observations. A lease is NOT a status and changes none.",
           "required": ["state","held","claimToken","holderLabel","holderUserId","claimedAt","expiresAt"],
           "properties": {
             "state": {"type":"string","description":"held | released | lapsed | revoked. `lapsed` means the holder stopped renewing — the item is free and was interrupted."},
             "held": {"type":"boolean","description":"state == held, as a boolean, so the common branch needs no string comparison."},
             "claimToken": {"type":"string","description":"The handle on this claim. KEEP IT: presenting it is the ONLY way to extend or release the lease."},
             "holderLabel": {"type":"string"}, "holderUserId": {"type":"string"},
-            "holderAgentRunId": {"type":["string","null"]},
+            "holderJobId": {"type":["string","null"]},
             "claimedAt": {"type":"string"}, "expiresAt": {"type":"string","description":"yyyy-MM-ddTHH:mm:ssZ."},
             "releasedAt": {"type":["string","null"],"description":"Non-null ⇒ the holder deliberately FINISHED. Null with a past expiresAt ⇒ it LAPSED — the holder died or stalled."},
             "previousHolderLabel": {"type":["string","null"],"description":"One generation of lineage: who held this item before the current holder took it over."},
             "previousLapsedAt": {"type":["string","null"]} } },
         "bodies": { "type": "object",
-          "description": "One descriptor per long-text field — presence and true length, never the text. The text itself is in the prose content; pass field= to task.read for one body in full.",
+          "description": "One descriptor per long-text field — presence and true length, never the text. The text itself is in the prose content; pass field= to thing.read for one body in full.",
           "additionalProperties": { "type": "object", "required": ["present","length","truncatedInText"], "properties": {
             "present": {"type":"boolean"}, "length": {"type":"integer"},
             "truncatedInText": {"type":"boolean","description":"true when the prose rendering shortened this body; the prose carries an explicit marker naming the same lengths."} } } },
@@ -51,7 +51,7 @@ public class EnvelopeSchemaShapesTests
         "(root): required hand-written=[bodies,schemaVersion,type] "
         + "generated=[bodies,claim,provenance,schemaVersion,type]",
         "claim: required hand-written=[claimToken,claimedAt,expiresAt,held,holderLabel,holderUserId,state] "
-        + "generated=[claimToken,claimedAt,expiresAt,held,holderAgentRunId,holderLabel,holderUserId,"
+        + "generated=[claimToken,claimedAt,expiresAt,held,holderJobId,holderLabel,holderUserId,"
         + "previousHolderLabel,previousLapsedAt,releasedAt,state]",
     ];
 
@@ -316,12 +316,12 @@ public class EnvelopeSchemaShapesTests
 
         namespace Neemle.ApiLite
         {
-            public enum McpAccountScopeClass { Bound, Resolved, AccountFree }
+            public enum McpTenancyClass { Bound, Resolved, TenantFree }
 
             [AttributeUsage(AttributeTargets.Method)]
-            public sealed class McpAccountScopeAttribute(McpAccountScopeClass scope) : Attribute
+            public sealed class McpTenancyAttribute(McpTenancyClass scope) : Attribute
             {
-                public McpAccountScopeClass Scope { get; } = scope;
+                public McpTenancyClass Scope { get; } = scope;
                 public string Kind { get; set; } = "";
                 public string IdArg { get; set; } = "";
                 public string Reason { get; set; } = "";
@@ -422,7 +422,7 @@ public class EnvelopeSchemaShapesTests
 
                 public required string HolderUserId { get; init; }
 
-                public string? HolderAgentRunId { get; init; }
+                public string? HolderJobId { get; init; }
 
                 public required string ClaimedAt { get; init; }
 
@@ -453,12 +453,12 @@ public class EnvelopeSchemaShapesTests
             {
                 public int SchemaVersion => 1;
 
-                public string Type => "work_item";
+                public string Type => "parcel";
 
-                [McpSchemaProse("the AGENT LEASE on this item, or null when it has never been claimed. Present-and-null rather than absent, so 'unclaimed' and 'this server does not report claims' stay different observations. A lease is NOT a status and changes none.")]
+                [McpSchemaProse("the LOCK on this item, or null when it has never been claimed. Present-and-null rather than absent, so 'unclaimed' and 'this server does not report claims' stay different observations. A lease is NOT a status and changes none.")]
                 public ClaimBlock? Claim { get; init; }
 
-                [McpSchemaProse("One descriptor per long-text field — presence and true length, never the text. The text itself is in the prose content; pass field= to task.read for one body in full.")]
+                [McpSchemaProse("One descriptor per long-text field — presence and true length, never the text. The text itself is in the prose content; pass field= to thing.read for one body in full.")]
                 public required IReadOnlyDictionary<string, BodyDescriptor> Bodies { get; init; }
 
                 {FRAGMENT}
@@ -470,10 +470,10 @@ public class EnvelopeSchemaShapesTests
                 public string? Cursor { get; init; }
 
                 [JsonIgnore]
-                public Guid WorkspaceId => Guid.Empty;
+                public Guid TenantId => Guid.Empty;
 
                 [JsonIgnore]
-                public Guid ProjectId => Guid.Empty;
+                public Guid ScopeId => Guid.Empty;
 
                 [JsonIgnore]
                 public Guid Id => Guid.Empty;
@@ -489,7 +489,7 @@ public class EnvelopeSchemaShapesTests
 
             public sealed class ThingController
             {
-                [McpAccountScope(McpAccountScopeClass.AccountFree, Reason = "fixture")]
+                [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
                 [McpTool("thing.read",
                     Description = "read one thing",
                     Mask = "Thing not found or access denied",
@@ -503,15 +503,15 @@ public class EnvelopeSchemaShapesTests
             [McpToolHost]
             public partial class FixtureHost
             {
-                public System.Threading.Tasks.Task<string?> AdmitAccount(System.IServiceProvider sp, string rpcId, System.Guid userId, Neemle.ApiLite.McpAccountScopeClass scope, string? workspaceArg, string? projectArg, string? kind, string? idValue) =>
+                public System.Threading.Tasks.Task<string?> AdmitTenancy(System.IServiceProvider sp, string rpcId, System.Guid userId, Neemle.ApiLite.McpTenancyClass scope, string? tenantArg, string? scopeArg, string? kind, string? idValue) =>
                     System.Threading.Tasks.Task.FromResult<string?>(null);
 
                 public FixtureHost() { }
 
                 public Task Audit(
-                    Token token, Guid workspaceId, Guid projectId, string entityType, Guid entityId, string action) =>
+                    Token token, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
                     Task.CompletedTask;
-                public void Stamp(Guid workspaceId, Guid projectId) { }
+                public void Stamp(Guid tenantId, Guid scopeId) { }
 
                 private sealed record Arg(string Name, string Type, bool Required, string? Hint = null, bool AcceptsBareString = false);
                 private static Arg Req(string n, string? hint = null) => new(n, "string", true, hint);

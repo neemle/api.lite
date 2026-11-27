@@ -11,7 +11,7 @@ using Xunit;
 
 namespace Neemle.ApiLite.Tests;
 
-public sealed class ProjectShapedSurfaceAgreementTests
+public sealed class ConfiguredMapSurfaceAgreementTests
 {
     private const string Container = "fields";
 
@@ -24,31 +24,31 @@ public sealed class ProjectShapedSurfaceAgreementTests
 
     public static TheoryData<string, string, string> Corpus() => new()
     {
-        { "a marked map of object is shaped", "marked-object", """[McpProjectShaped] public IReadOnlyDictionary<string, object?> Fields { get; init; } = null!;""" },
-        { "a marked map of string is shaped", "marked-string", """[McpProjectShaped] public IReadOnlyDictionary<string, string> Fields { get; init; } = null!;""" },
-        { "a marked NULLABLE map of string is shaped", "marked-nullable-string", """[McpProjectShaped] public IReadOnlyDictionary<string, string>? Fields { get; init; }""" },
-        { "a marked nullable map is shaped", "marked-nullable", """[McpProjectShaped] public IReadOnlyDictionary<string, object?>? Fields { get; init; }""" },
+        { "a marked map of object is shaped", "marked-object", """[McpConfiguredMap] public IReadOnlyDictionary<string, object?> Fields { get; init; } = null!;""" },
+        { "a marked map of string is shaped", "marked-string", """[McpConfiguredMap] public IReadOnlyDictionary<string, string> Fields { get; init; } = null!;""" },
+        { "a marked NULLABLE map of string is shaped", "marked-nullable-string", """[McpConfiguredMap] public IReadOnlyDictionary<string, string>? Fields { get; init; }""" },
+        { "a marked nullable map is shaped", "marked-nullable", """[McpConfiguredMap] public IReadOnlyDictionary<string, object?>? Fields { get; init; }""" },
         { "an UNMARKED map spelt with the seam's own container name is plain", "unmarked-fields", """public IReadOnlyDictionary<string, object?> Fields { get; init; } = null!;""" },
         { "an UNMARKED map spelt Bag is plain", "unmarked-bag", """public IReadOnlyDictionary<string, object?> Bag { get; init; } = null!;""" },
         { "an UNMARKED map of object under any name is plain", "unmarked-extra", """public IReadOnlyDictionary<string, object?> Extra { get; init; } = null!;""" },
         { "an UNMARKED map of string is plain", "unmarked-string-map", """public IReadOnlyDictionary<string, string> Fields { get; init; } = null!;""" },
         { "an UNMARKED NULLABLE map is plain", "unmarked-nullable", """public IReadOnlyDictionary<string, object?>? Fields { get; init; }""" },
         { "an UNMARKED string named for the container is plain", "unmarked-scalar", """public string Fields { get; init; } = "";""" },
-        { "a marked non-map is refused", "marked-scalar", """[McpProjectShaped] public string Fields { get; init; } = "";""" },
-        { "a marked map of records is refused", "marked-records", """[McpProjectShaped] public IReadOnlyDictionary<string, Nested> Fields { get; init; } = null!;""" },
+        { "a marked non-map is refused", "marked-scalar", """[McpConfiguredMap] public string Fields { get; init; } = "";""" },
+        { "a marked map of records is refused", "marked-records", """[McpConfiguredMap] public IReadOnlyDictionary<string, Nested> Fields { get; init; } = null!;""" },
         { "a marked container beside [McpSchemaProse] is refused", "collision-prose", """
-            [McpProjectShaped]
+            [McpConfiguredMap]
             [McpSchemaProse("a second sentence")]
             public IReadOnlyDictionary<string, object?> Fields { get; init; } = null!;
             """ },
         { "a marked container beside [McpSchemaFragment] is refused", "collision-fragment", """
-            [McpProjectShaped]
+            [McpConfiguredMap]
             [McpSchemaFragment("{\"type\":\"object\"}")]
             public IReadOnlyDictionary<string, object?> Fields { get; init; } = null!;
             """ },
     };
 
-    [Theory(DisplayName = "AGREEMENT: no surface — OpenAPI fragment, MCP outputSchema or MCP inputSchema — publishes the per-project container for a declaration the single point calls plain")]
+    [Theory(DisplayName = "AGREEMENT: no surface — OpenAPI fragment, MCP outputSchema or MCP inputSchema — publishes the per-scope container for a declaration the single point calls plain")]
     [MemberData(nameof(Corpus))]
     public void No_surface_shapes_anything_the_single_point_calls_plain(string what, string _, string declaration)
     {
@@ -93,7 +93,7 @@ public sealed class ProjectShapedSurfaceAgreementTests
     public void The_comparison_would_see_a_surface_that_diverged()
     {
         const string plain = """public IReadOnlyDictionary<string, object?>? Fields { get; init; }""";
-        const string marked = """[McpProjectShaped] public IReadOnlyDictionary<string, object?>? Fields { get; init; }""";
+        const string marked = """[McpConfiguredMap] public IReadOnlyDictionary<string, object?>? Fields { get; init; }""";
 
         Assert.Equal(Verdict.Plain, Truth(plain));
         Assert.Equal(Verdict.Shaped, Truth(marked));
@@ -109,7 +109,7 @@ public sealed class ProjectShapedSurfaceAgreementTests
     [Fact(DisplayName = "AGREEMENT names what it cannot see: surfaces that answer identically are indistinguishable to it however each reached the answer")]
     public void The_comparison_is_about_answers_and_says_so()
     {
-        const string marked = """[McpProjectShaped] public IReadOnlyDictionary<string, object?>? Fields { get; init; }""";
+        const string marked = """[McpConfiguredMap] public IReadOnlyDictionary<string, object?>? Fields { get; init; }""";
 
         Assert.Equal(Mcp(marked).Publishes, OpenApi(marked).Publishes);
         Assert.Equal(Mcp(marked).Publishes, Argument(marked).Publishes);
@@ -119,9 +119,9 @@ public sealed class ProjectShapedSurfaceAgreementTests
     [Fact(DisplayName = "THE ARGUMENT WALK'S OWN TWO REFUSALS: a marked container that is not nullable, and one that carries [ApiParam], are refused THERE and shaped on the two payload surfaces — the one place the three legitimately differ")]
     public void The_argument_walk_asks_two_questions_the_payload_surfaces_do_not()
     {
-        const string notNullable = """[McpProjectShaped] public IReadOnlyDictionary<string, object?> Fields { get; init; } = null!;""";
+        const string notNullable = """[McpConfiguredMap] public IReadOnlyDictionary<string, object?> Fields { get; init; } = null!;""";
         const string described = """
-            [McpProjectShaped]
+            [McpConfiguredMap]
             [ApiParam("the configured fields")]
             public IReadOnlyDictionary<string, object?>? Fields { get; init; }
             """;
@@ -145,9 +145,9 @@ public sealed class ProjectShapedSurfaceAgreementTests
     {
         var (type, property) = Symbols(declaration);
 
-        if (ProjectShapedContainer.Marks(property) is not { } shaped) return Verdict.Plain;
-        if (!ProjectShapedContainer.Alone(shaped, type.Name, out _)) return Verdict.Refused;
-        if (!ProjectShapedContainer.Declarable(shaped, type.Name, out _)) return Verdict.Refused;
+        if (ConfiguredMapContainer.Marks(property) is not { } shaped) return Verdict.Plain;
+        if (!ConfiguredMapContainer.Alone(shaped, type.Name, out _)) return Verdict.Refused;
+        if (!ConfiguredMapContainer.Declarable(shaped, type.Name, out _)) return Verdict.Refused;
         return Verdict.Shaped;
     }
 
@@ -155,12 +155,12 @@ public sealed class ProjectShapedSurfaceAgreementTests
     {
         var compilation = Compile(Envelope(declaration));
         var envelope = compilation.GetTypeByMetadataName("AgreementProbe.ProbeEnvelope")!;
-        var schema = McpEnvelopeSchema.Build(compilation, new Dictionary<SyntaxTree, SemanticModel>(), envelope, out _);
+        var schema = McpEnvelopeSchema.Build(compilation, new Dictionary<SyntaxTree, SemanticModel>(), ApiLiteBindings.DefaultMapProse, envelope, out _);
         if (schema is null) return (false, true);
 
         var properties = JsonDocument.Parse("{" + schema + "}").RootElement.GetProperty("properties");
         return (properties.TryGetProperty(Container, out var node)
-                && Declares(node, ProjectShapedContainer.McpProse), false);
+                && Declares(node, ApiLiteBindings.DefaultMapProse), false);
     }
 
     private static (bool Publishes, bool Refuses) OpenApi(string declaration)
@@ -174,9 +174,9 @@ public sealed class ProjectShapedSurfaceAgreementTests
         var properties = JsonDocument.Parse("{" + Constant(generated, "Schemas") + "}").RootElement
             .GetProperty("Payload").GetProperty("properties");
         var shaped = properties.TryGetProperty(Container, out var node)
-                     && Declares(node, ProjectShapedContainer.OpenApiProse);
+                     && Declares(node, ApiLiteBindings.DefaultMapProse);
 
-        Assert.Equal(shaped, Constant(generated, "ProjectShaped").Length > 0);
+        Assert.Equal(shaped, Constant(generated, "ConfiguredMaps").Length > 0);
         return (shaped, false);
     }
 
@@ -192,7 +192,7 @@ public sealed class ProjectShapedSurfaceAgreementTests
 
         return (catalogue.Contains($"new(\"{Container}\", \"object\"", StringComparison.Ordinal)
                 && catalogue.Contains(
-                    ProjectShapedContainer.ScalarValues.Replace("\"", "\\\"", StringComparison.Ordinal),
+                    ConfiguredMapContainer.ScalarValues.Replace("\"", "\\\"", StringComparison.Ordinal),
                     StringComparison.Ordinal),
             false);
     }
@@ -205,9 +205,9 @@ public sealed class ProjectShapedSurfaceAgreementTests
             .Single(p => p.Name.Equals(Container, StringComparison.OrdinalIgnoreCase)
                       || p.Name is "Bag" or "Extra");
 
-        if (ProjectShapedContainer.Marks(property) is not { } shaped) return Verdict.Plain;
-        if (!ProjectShapedContainer.Alone(shaped, shape.Name, out _)) return Verdict.Refused;
-        if (!ProjectShapedContainer.Declarable(shaped, shape.Name, out _)) return Verdict.Refused;
+        if (ConfiguredMapContainer.Marks(property) is not { } shaped) return Verdict.Plain;
+        if (!ConfiguredMapContainer.Alone(shaped, shape.Name, out _)) return Verdict.Refused;
+        if (!ConfiguredMapContainer.Declarable(shaped, shape.Name, out _)) return Verdict.Refused;
         return Verdict.Shaped;
     }
 
@@ -256,12 +256,12 @@ public sealed class ProjectShapedSurfaceAgreementTests
     }
 
     private static bool Marked(string declaration) =>
-        declaration.Contains("[McpProjectShaped]", StringComparison.Ordinal);
+        declaration.Contains("[McpConfiguredMap]", StringComparison.Ordinal);
 
     private static bool Declares(JsonElement node, string prose) =>
         node.TryGetProperty("additionalProperties", out _)
         && node.TryGetProperty("description", out var described)
-        && described.GetString() == prose + " " + ProjectShapedContainer.ScalarValuesSentence;
+        && described.GetString() == prose + " " + ConfiguredMapContainer.ScalarValuesSentence;
 
     private static (INamedTypeSymbol Type, IPropertySymbol Property) Symbols(string declaration)
     {
@@ -348,12 +348,12 @@ public sealed class ProjectShapedSurfaceAgreementTests
 
         namespace Neemle.ApiLite
         {
-            public enum McpAccountScopeClass { Bound, Resolved, AccountFree }
+            public enum McpTenancyClass { Bound, Resolved, TenantFree }
 
             [AttributeUsage(AttributeTargets.Method)]
-            public sealed class McpAccountScopeAttribute(McpAccountScopeClass scope) : Attribute
+            public sealed class McpTenancyAttribute(McpTenancyClass scope) : Attribute
             {
-                public McpAccountScopeClass Scope { get; } = scope;
+                public McpTenancyClass Scope { get; } = scope;
                 public string Kind { get; set; } = "";
                 public string IdArg { get; set; } = "";
                 public string Reason { get; set; } = "";
@@ -410,7 +410,7 @@ public sealed class ProjectShapedSurfaceAgreementTests
             public enum OutcomeErrorKind { Validation, Forbidden, NotFound, Conflict }
 
             [AttributeUsage(AttributeTargets.Property, AllowMultiple = false, Inherited = false)]
-            public sealed class McpProjectShapedAttribute : Attribute { }
+            public sealed class McpConfiguredMapAttribute : Attribute { }
 
             [AttributeUsage(AttributeTargets.Property, AllowMultiple = false, Inherited = false)]
             public sealed class McpSchemaProseAttribute : Attribute
@@ -462,8 +462,8 @@ public sealed class ProjectShapedSurfaceAgreementTests
             public sealed class Thing
             {
                 public Guid Id { get; set; }
-                public Guid WorkspaceId { get; set; }
-                public Guid ProjectId { get; set; }
+                public Guid TenantId { get; set; }
+                public Guid ScopeId { get; set; }
             }
 
             public static class ThingView
@@ -478,7 +478,7 @@ public sealed class ProjectShapedSurfaceAgreementTests
 
             public sealed class ProbeController
             {
-                [McpAccountScope(McpAccountScopeClass.AccountFree, Reason = "fixture")]
+                [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
                 [McpTool("thing.update",
                     Description = "update one thing",
                     Mask = "Thing not found or access denied",
@@ -492,15 +492,15 @@ public sealed class ProjectShapedSurfaceAgreementTests
             [McpToolHost]
             public partial class ProbeHost
             {
-                public System.Threading.Tasks.Task<string?> AdmitAccount(System.IServiceProvider sp, string rpcId, System.Guid userId, Neemle.ApiLite.McpAccountScopeClass scope, string? workspaceArg, string? projectArg, string? kind, string? idValue) =>
+                public System.Threading.Tasks.Task<string?> AdmitTenancy(System.IServiceProvider sp, string rpcId, System.Guid userId, Neemle.ApiLite.McpTenancyClass scope, string? tenantArg, string? scopeArg, string? kind, string? idValue) =>
                     System.Threading.Tasks.Task.FromResult<string?>(null);
 
                 public ProbeHost() { }
 
                 public Task Audit(
-                    Guid workspaceId, Guid projectId, string entityType, Guid entityId, string action) =>
+                    Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
                     Task.CompletedTask;
-                public void Stamp(Guid workspaceId, Guid projectId) { }
+                public void Stamp(Guid tenantId, Guid scopeId) { }
             }
         }
         """;

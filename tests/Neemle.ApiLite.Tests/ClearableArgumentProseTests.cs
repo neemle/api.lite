@@ -10,7 +10,7 @@ public sealed class ClearableArgumentProseTests
 {
 
     [Theory(DisplayName = "an MCP argument the wrapper binds as ONE value may be described, whatever CLR shape carries it")]
-    [InlineData("Neemle.ApiLite.Clearable<System.Guid> assigneeUserId")]
+    [InlineData("Neemle.ApiLite.Clearable<System.Guid> reviewerUserId")]
     [InlineData("Neemle.ApiLite.Clearable<int> storyPoints")]
     [InlineData("System.Collections.Generic.IReadOnlyList<System.Guid>? mentions")]
     [InlineData("System.DateTime? startedAt")]
@@ -40,7 +40,7 @@ public sealed class ClearableArgumentProseTests
     {
         var reported = Assert.Single(
             Diagnose(Probe(
-                """Update([ApiParam("which assignee", MinLength = 36)] Neemle.ApiLite.Clearable<System.Guid> assigneeUserId)""")),
+                """Update([ApiParam("which reviewer", MinLength = 36)] Neemle.ApiLite.Clearable<System.Guid> reviewerUserId)""")),
             d => d.Id == "APILITE012");
 
         Assert.Contains("verified by nothing", reported.GetMessage(), StringComparison.Ordinal);
@@ -51,7 +51,7 @@ public sealed class ClearableArgumentProseTests
     {
         var reported = Assert.Single(
             Diagnose(Probe(
-                """Update([ApiParam("which assignee, described on the parameter")] Neemle.ApiLite.Clearable<System.Guid> assigneeUserId)""",
+                """Update([ApiParam("which reviewer, described on the parameter")] Neemle.ApiLite.Clearable<System.Guid> reviewerUserId)""",
                 extra: "",
                 actionAttributes: """[Post("things")]""")),
             d => d.Id == "APILITE011");

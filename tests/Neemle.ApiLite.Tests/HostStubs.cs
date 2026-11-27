@@ -7,20 +7,20 @@ namespace Neemle.ApiLite
         public string Name { get; set; } = "";
     }
 
-    public static class ProjectOfKinds
+    public static class ResolvableKinds
     {
-        public const string WorkItem = "work_item";
-        public const string Milestone = "milestone";
-        public const string Sprint = "sprint";
-        public const string SpecNode = "spec_node";
+        public const string Parcel = "parcel";
+        public const string Checkpoint = "checkpoint";
+        public const string Batch = "batch";
+        public const string Page = "page";
         public const string Comment = "comment";
-        public const string SprintGoal = "sprint_goal";
-        public const string HumanTimer = "human_timer";
-        public const string ExecutionPlan = "execution_plan";
-        public const string WorkResult = "work_result";
-        public const string HandoffNote = "handoff_note";
+        public const string Target = "target";
+        public const string Timer = "timer";
+        public const string Plan = "plan";
+        public const string Report = "report";
+        public const string Memo = "memo";
         public const string Attachment = "attachment";
-        public const string AgentRun = "agent_run";
+        public const string Job = "job";
         public const string SpecSnapshot = "spec_snapshot";
     }
 }

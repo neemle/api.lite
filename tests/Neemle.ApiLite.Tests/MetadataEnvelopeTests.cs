@@ -24,12 +24,12 @@ public class MetadataEnvelopeTests
     [Fact(DisplayName = "a nested record the host can only see through METADATA is recursed, not refused")]
     public void A_metadata_nested_record_is_recursed()
     {
-        var project = Remote().GetProperty("properties").GetProperty("project");
+        var scope = Remote().GetProperty("properties").GetProperty("scope");
 
-        Assert.Equal("\"object\"", project.GetProperty("type").GetRawText());
-        Assert.Equal(new[] { "id", "name" }, Properties(project));
-        Assert.Equal(new[] { "id", "name" }, Names(project, "required"));
-        Assert.Equal("\"uuid\"", project.GetProperty("properties").GetProperty("id").GetProperty("format").GetRawText());
+        Assert.Equal("\"object\"", scope.GetProperty("type").GetRawText());
+        Assert.Equal(new[] { "id", "name" }, Properties(scope));
+        Assert.Equal(new[] { "id", "name" }, Names(scope, "required"));
+        Assert.Equal("\"uuid\"", scope.GetProperty("properties").GetProperty("id").GetProperty("format").GetRawText());
     }
 
     [Fact(DisplayName = "a metadata record reached through a collection is recursed at the element too")]
@@ -75,8 +75,8 @@ public class MetadataEnvelopeTests
             properties.GetProperty("trust").GetProperty("description").GetString());
         Assert.Equal("One element per row.", properties.GetProperty("rows").GetProperty("description").GetString());
         Assert.Equal(
-            "Hand this to task.update as assigneeUserId.",
-            properties.GetProperty("project").GetProperty("properties").GetProperty("id")
+            "Hand this to thing.update as reviewerUserId.",
+            properties.GetProperty("scope").GetProperty("properties").GetProperty("id")
                 .GetProperty("description").GetString());
     }
 
@@ -229,12 +229,12 @@ public class MetadataEnvelopeTests
 
         namespace Neemle.ApiLite
         {
-            public enum McpAccountScopeClass { Bound, Resolved, AccountFree }
+            public enum McpTenancyClass { Bound, Resolved, TenantFree }
 
             [AttributeUsage(AttributeTargets.Method)]
-            public sealed class McpAccountScopeAttribute(McpAccountScopeClass scope) : Attribute
+            public sealed class McpTenancyAttribute(McpTenancyClass scope) : Attribute
             {
-                public McpAccountScopeClass Scope { get; } = scope;
+                public McpTenancyClass Scope { get; } = scope;
                 public string Kind { get; set; } = "";
                 public string IdArg { get; set; } = "";
                 public string Reason { get; set; } = "";
@@ -338,9 +338,9 @@ public class MetadataEnvelopeTests
 
         namespace Fx
         {
-            public sealed record RemoteProject
+            public sealed record RemoteScope
             {
-                [McpSchemaProse("Hand this to task.update as assigneeUserId.")]
+                [McpSchemaProse("Hand this to thing.update as reviewerUserId.")]
                 public required Guid Id { get; init; }
 
                 public required string Name { get; init; }
@@ -367,7 +367,7 @@ public class MetadataEnvelopeTests
                 [McpSchemaConst("untrusted_data")]
                 public string Trust => "untrusted_data";
 
-                public required RemoteProject Project { get; init; }
+                public required RemoteScope Scope { get; init; }
 
                 [McpSchemaProse("One element per row.")]
                 public required IReadOnlyList<RemoteRow> Rows { get; init; }
@@ -377,10 +377,10 @@ public class MetadataEnvelopeTests
                 {BLOB}
 
                 [JsonIgnore]
-                public Guid WorkspaceId => Guid.Empty;
+                public Guid TenantId => Guid.Empty;
 
                 [JsonIgnore]
-                public Guid ProjectId => Guid.Empty;
+                public Guid ScopeId => Guid.Empty;
             }
 
             public static class RemoteEnvelopeView
@@ -393,7 +393,7 @@ public class MetadataEnvelopeTests
 
             public sealed class RemoteController
             {
-                [McpAccountScope(McpAccountScopeClass.AccountFree, Reason = "fixture")]
+                [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
                 [McpTool("remote.read",
                     Description = "read one remote thing",
                     Mask = "Thing not found or access denied",
@@ -430,10 +430,10 @@ public class MetadataEnvelopeTests
                 public required string Name { get; init; }
 
                 [JsonIgnore]
-                public Guid WorkspaceId => Guid.Empty;
+                public Guid TenantId => Guid.Empty;
 
                 [JsonIgnore]
-                public Guid ProjectId => Guid.Empty;
+                public Guid ScopeId => Guid.Empty;
             }
 
             public static class LocalEnvelopeView
@@ -446,7 +446,7 @@ public class MetadataEnvelopeTests
 
             public sealed class LocalController
             {
-                [McpAccountScope(McpAccountScopeClass.AccountFree, Reason = "fixture")]
+                [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
                 [McpTool("local.read",
                     Description = "read one local thing",
                     Mask = "Thing not found or access denied",
@@ -460,15 +460,15 @@ public class MetadataEnvelopeTests
             [McpToolHost]
             public partial class FixtureHost
             {
-                public System.Threading.Tasks.Task<string?> AdmitAccount(System.IServiceProvider sp, string rpcId, System.Guid userId, Neemle.ApiLite.McpAccountScopeClass scope, string? workspaceArg, string? projectArg, string? kind, string? idValue) =>
+                public System.Threading.Tasks.Task<string?> AdmitTenancy(System.IServiceProvider sp, string rpcId, System.Guid userId, Neemle.ApiLite.McpTenancyClass scope, string? tenantArg, string? scopeArg, string? kind, string? idValue) =>
                     System.Threading.Tasks.Task.FromResult<string?>(null);
 
                 public FixtureHost() { }
 
                 public Task Audit(
-                    Token token, Guid workspaceId, Guid projectId, string entityType, Guid entityId, string action) =>
+                    Token token, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
                     Task.CompletedTask;
-                public void Stamp(Guid workspaceId, Guid projectId) { }
+                public void Stamp(Guid tenantId, Guid scopeId) { }
 
                 private sealed record Arg(string Name, string Type, bool Required, string? Hint = null, bool AcceptsBareString = false);
                 private static Arg Req(string n, string? hint = null) => new(n, "string", true, hint);

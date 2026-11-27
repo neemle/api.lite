@@ -16,7 +16,7 @@ public class MaskedDenialHookTests
 {
     private const string Wire = "global::Neemle.ApiLite.McpWire";
 
-    private const string ProjectMask = "Project not found or access denied";
+    private const string ScopeMask = "Scope not found or access denied";
     private const string EntryMask = "no active memory entry for this key";
 
     private const string WrapperAbsent = "wrapper-absent";
@@ -28,7 +28,7 @@ public class MaskedDenialHookTests
     private const string NoRowShape = "APILITE015";
 
     private static readonly Guid Caller = Guid.Parse("11111111-1111-1111-1111-111111111111");
-    private static readonly Guid Project = Guid.Parse("22222222-2222-2222-2222-222222222222");
+    private static readonly Guid Scope = Guid.Parse("22222222-2222-2222-2222-222222222222");
     private static readonly Guid PatId = Guid.Parse("66666666-6666-6666-6666-666666666666");
 
 
@@ -49,8 +49,8 @@ public class MaskedDenialHookTests
         var absent = Answer(WrapperAbsent).Wire;
         var denied = Answer(WrapperDenied).Wire;
 
-        AssertMasked(absent, ProjectMask);
-        AssertMasked(denied, ProjectMask);
+        AssertMasked(absent, ScopeMask);
+        AssertMasked(denied, ScopeMask);
         Assert.Equal(absent, denied);
     }
 
@@ -62,7 +62,7 @@ public class MaskedDenialHookTests
 
         Assert.NotEqual(wrapper, entry);
         Assert.DoesNotContain(EntryMask, wrapper, StringComparison.Ordinal);
-        Assert.DoesNotContain(ProjectMask, entry, StringComparison.Ordinal);
+        Assert.DoesNotContain(ScopeMask, entry, StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "a refusal that is neither absence nor denial keeps its own wording AND its machine-readable kind")]
@@ -72,7 +72,7 @@ public class MaskedDenialHookTests
 
         Assert.Contains("structuredContent", answered, StringComparison.Ordinal);
         Assert.Contains("validation", answered, StringComparison.Ordinal);
-        Assert.DoesNotContain(ProjectMask, answered, StringComparison.Ordinal);
+        Assert.DoesNotContain(ScopeMask, answered, StringComparison.Ordinal);
         Assert.DoesNotContain(EntryMask, answered, StringComparison.Ordinal);
     }
 
@@ -83,7 +83,7 @@ public class MaskedDenialHookTests
 
         var row = Assert.Single(answered.Denials);
         Assert.Equal(
-            $"denied|memory_entry|get|{Project}|{Caller}|{PatId}|key={EntryDenied}",
+            $"denied|folio|get|{Scope}|{Caller}|{PatId}|key={EntryDenied}",
             row,
             StringComparer.Ordinal);
     }
@@ -102,9 +102,9 @@ public class MaskedDenialHookTests
     [Fact(DisplayName = "an argument that could not be bound is refused BEFORE the action runs, so it is never recorded as a denial")]
     public void An_unbindable_argument_is_not_a_denial()
     {
-        var answered = Invoke($$"""{"projectId":"{{Project}}"}""");
+        var answered = Invoke($$"""{"scopeId":"{{Scope}}"}""");
 
-        AssertMasked(answered.Wire, ProjectMask);
+        AssertMasked(answered.Wire, ScopeMask);
         Assert.Empty(answered.Denials);
     }
 
@@ -117,7 +117,7 @@ public class MaskedDenialHookTests
         var call = body.IndexOf(".Read(", StringComparison.Ordinal);
         var hook = body.IndexOf(
             "if (__outcome.Error is { Kind: global::Neemle.ApiLite.OutcomeErrorKind.Forbidden }) "
-            + "{ await AuditDenial(__pat, __uid, __b0, \"memory_entry\", \"get\", [(\"key\", __b1)]); }",
+            + "{ await AuditDenial(__pat, __uid, __b0, \"folio\", \"get\", [(\"key\", __b1)]); }",
             StringComparison.Ordinal);
         var collapse = body.IndexOf("global::Neemle.ApiLite.OutcomeErrorKind.NotFound", StringComparison.Ordinal);
         var render = body.IndexOf($"return {Wire}.ToolText(", StringComparison.Ordinal);
@@ -134,16 +134,16 @@ public class MaskedDenialHookTests
         var body = Wrapper(Emit(Fixture()), "EntryReadTool");
 
         Assert.Contains(
-            $"? {Wire}.ToolError(__id, __e.Message is \"{EntryMask}\" ? __e.Message : \"{ProjectMask}\")",
+            $"? {Wire}.ToolError(__id, __e.Message is \"{EntryMask}\" ? __e.Message : \"{ScopeMask}\")",
             body,
             StringComparison.Ordinal);
         Assert.Contains(
-            $"if (!(__outcome.Value is {{ }} __v)) {{ return {Wire}.ToolError(__id, \"{ProjectMask}\"); }}",
+            $"if (__outcome.Value is not {{ }} __v) {{ return {Wire}.ToolError(__id, \"{ScopeMask}\"); }}",
             body,
             StringComparison.Ordinal);
 
         var survivor = body[body.IndexOf("__e.Message is", StringComparison.Ordinal)..];
-        var masked = $"\"{ProjectMask}\")";
+        var masked = $"\"{ScopeMask}\")";
         Assert.DoesNotContain(
             "BuildToolErrorEnvelope", survivor[..(survivor.IndexOf(masked, StringComparison.Ordinal) + masked.Length)],
             StringComparison.Ordinal);
@@ -157,7 +157,7 @@ public class MaskedDenialHookTests
         Assert.Contains(
             "if (__outcome.Error is { } __e) { "
             + "return __e.Kind is global::Neemle.ApiLite.OutcomeErrorKind.NotFound or global::Neemle.ApiLite.OutcomeErrorKind.Forbidden "
-            + $"? {Wire}.ToolError(__id, \"{ProjectMask}\") "
+            + $"? {Wire}.ToolError(__id, \"{ScopeMask}\") "
             + $": {Wire}.ToolError(__id, __e.Message, {Wire}.BuildToolErrorEnvelope(__e.Kind, __e.Message)); }}",
             body,
             StringComparison.Ordinal);
@@ -168,7 +168,7 @@ public class MaskedDenialHookTests
     [Fact(DisplayName = "a second mask spelled exactly like the first is refused — it claims two identity relations and delivers one")]
     public void An_entry_mask_that_repeats_the_mask_is_refused()
     {
-        var reported = Only(Diagnostics(Fixture(entryMask: ProjectMask)));
+        var reported = Only(Diagnostics(Fixture(entryMask: ScopeMask)));
 
         Assert.Contains("EntryMask", reported.GetMessage(), StringComparison.Ordinal);
     }
@@ -192,15 +192,15 @@ public class MaskedDenialHookTests
     [Fact(DisplayName = "a denial hook naming a tenant the wrapper binds nothing from is refused BY NAME")]
     public void A_denial_tenant_that_is_not_an_argument_is_refused()
     {
-        var reported = Only(Diagnostics(Fixture(tenant: "workspaceId")));
+        var reported = Only(Diagnostics(Fixture(tenant: "tenantId")));
 
-        Assert.Contains("workspaceId", reported.GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("tenantId", reported.GetMessage(), StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "a denial fact taken from something other than a text argument is refused rather than rendered")]
     public void A_denial_fact_from_a_non_text_argument_is_refused()
     {
-        var reported = Only(Diagnostics(Fixture(facts: """, DenialFacts = ["key = projectId"]""")));
+        var reported = Only(Diagnostics(Fixture(facts: """, DenialFacts = ["key = scopeId"]""")));
 
         Assert.Contains("GidN", reported.GetMessage(), StringComparison.Ordinal);
     }
@@ -227,13 +227,13 @@ public class MaskedDenialHookTests
     public void A_denial_for_an_entity_type_the_host_cannot_record_is_refused()
     {
         var reported = Only(Diagnostics(Fixture(denial: """
-                AuditDenial = "work_item get",
+                AuditDenial = "parcel get",
         """)), NoRowShape);
 
         var message = reported.GetMessage();
         Assert.Contains("entry.read", message, StringComparison.Ordinal);
-        Assert.Contains("work_item", message, StringComparison.Ordinal);
-        Assert.Contains("memory_entry", message, StringComparison.Ordinal);
+        Assert.Contains("parcel", message, StringComparison.Ordinal);
+        Assert.Contains("folio", message, StringComparison.Ordinal);
         Assert.Contains("FxMasked.FixtureHost", message, StringComparison.Ordinal);
     }
 
@@ -251,12 +251,12 @@ public class MaskedDenialHookTests
     {
         var body = Wrapper(Emit(Fixture(
             denial: """
-                    AuditDenial = "work_item get",
+                    AuditDenial = "parcel get",
             """,
-            denialRows: """[McpDenialRows("memory_entry", "work_item")]""")), "EntryReadTool");
+            denialRows: """[McpDenialRows("folio", "parcel")]""")), "EntryReadTool");
 
         Assert.Contains(
-            "await AuditDenial(__pat, __uid, __b0, \"work_item\", \"get\", [(\"key\", __b1)]);",
+            "await AuditDenial(__pat, __uid, __b0, \"parcel\", \"get\", [(\"key\", __b1)]);",
             body,
             StringComparison.Ordinal);
     }
@@ -265,7 +265,7 @@ public class MaskedDenialHookTests
     private readonly record struct Answered(string Wire, IReadOnlyList<string> Denials);
 
     private static Answered Answer(string key) =>
-        Invoke($$"""{"projectId":"{{Project}}","key":"{{key}}"}""");
+        Invoke($$"""{"scopeId":"{{Scope}}","key":"{{key}}"}""");
 
     private static Answered Invoke(string argumentsJson)
     {
@@ -379,12 +379,12 @@ public class MaskedDenialHookTests
     private static string Fixture(
         string entryMask = EntryMask,
         string denial = """
-                AuditDenial = "memory_entry get",
+                AuditDenial = "folio get",
         """,
-        string tenant = "projectId",
+        string tenant = "scopeId",
         string facts = """, DenialFacts = ["key = key"]""",
         string malformed = "",
-        string denialRows = """[McpDenialRows("memory_entry")]""") =>
+        string denialRows = """[McpDenialRows("folio")]""") =>
         FixtureTemplate
             .Replace("{DENIALROWS}",
                 denialRows.Length == 0 ? "" : "        " + denialRows,
@@ -412,12 +412,12 @@ public class MaskedDenialHookTests
 
         namespace Neemle.ApiLite
         {
-            public enum McpAccountScopeClass { Bound, Resolved, AccountFree }
+            public enum McpTenancyClass { Bound, Resolved, TenantFree }
 
             [AttributeUsage(AttributeTargets.Method)]
-            public sealed class McpAccountScopeAttribute(McpAccountScopeClass scope) : Attribute
+            public sealed class McpTenancyAttribute(McpTenancyClass scope) : Attribute
             {
-                public McpAccountScopeClass Scope { get; } = scope;
+                public McpTenancyClass Scope { get; } = scope;
                 public string Kind { get; set; } = "";
                 public string IdArg { get; set; } = "";
                 public string Reason { get; set; } = "";
@@ -537,8 +537,8 @@ public class MaskedDenialHookTests
             public sealed class Entry
             {
                 public Guid Id { get; set; }
-                public Guid WorkspaceId { get; set; }
-                public Guid ProjectId { get; set; }
+                public Guid TenantId { get; set; }
+                public Guid ScopeId { get; set; }
                 public string Key { get; set; } = "";
             }
 
@@ -558,35 +558,35 @@ public class MaskedDenialHookTests
 
                 public EntryStore Store { get; }
 
-                public const string ProjectMask = "Project not found or access denied";
+                public const string ScopeMask = "Scope not found or access denied";
                 public const string EntryLiteral = "no active memory entry for this key";
 
-                [McpAccountScope(McpAccountScopeClass.AccountFree, Reason = "fixture")]
+                [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
                 [McpTool("entry.read",
-                    Mask = ProjectMask,
+                    Mask = ScopeMask,
         {ENTRYMASK}
         {DENIAL}
         {TENANT}
                     View = typeof(EntryView),
                     Serialized = typeof(EntryJson),
                     StampFrom = "."{FACTS}{MALFORMED})]
-                public Task<Neemle.ApiLite.Outcome<Entry>> Read([CurrentUser] Guid userId, Guid projectId, string key) =>
+                public Task<Neemle.ApiLite.Outcome<Entry>> Read([CurrentUser] Guid userId, Guid scopeId, string key) =>
                     Task.FromResult(key switch
                     {
-                        "wrapper-absent" => Neemle.ApiLite.Outcome<Entry>.NotFound("no project with that id"),
-                        "wrapper-denied" => Neemle.ApiLite.Outcome<Entry>.NotFound(ProjectMask),
+                        "wrapper-absent" => Neemle.ApiLite.Outcome<Entry>.NotFound("no scope with that id"),
+                        "wrapper-denied" => Neemle.ApiLite.Outcome<Entry>.NotFound(ScopeMask),
                         "entry-absent" => Neemle.ApiLite.Outcome<Entry>.NotFound(EntryLiteral),
                         "entry-denied" => Neemle.ApiLite.Outcome<Entry>.Forbidden(EntryLiteral),
                         "unreadable" => Neemle.ApiLite.Outcome<Entry>.Invalid("key is longer than a key may be"),
                         _ => Neemle.ApiLite.Outcome<Entry>.Ok(
-                            new Entry { Id = projectId, WorkspaceId = projectId, ProjectId = projectId, Key = key }),
+                            new Entry { Id = scopeId, TenantId = scopeId, ScopeId = scopeId, Key = key }),
                     });
             }
 
             [McpToolHost]
             public partial class FixtureHost
             {
-                public System.Threading.Tasks.Task<string?> AdmitAccount(System.IServiceProvider sp, string rpcId, System.Guid userId, Neemle.ApiLite.McpAccountScopeClass scope, string? workspaceArg, string? projectArg, string? kind, string? idValue) =>
+                public System.Threading.Tasks.Task<string?> AdmitTenancy(System.IServiceProvider sp, string rpcId, System.Guid userId, Neemle.ApiLite.McpTenancyClass scope, string? tenantArg, string? scopeArg, string? kind, string? idValue) =>
                     System.Threading.Tasks.Task.FromResult<string?>(null);
 
                 public FixtureHost() { }
@@ -594,21 +594,21 @@ public class MaskedDenialHookTests
                 public static readonly System.Collections.Generic.List<string> DenialRows = new();
 
                 public Task Audit(
-                    Pat pat, Guid workspaceId, Guid projectId, string entityType, Guid entityId, string action) =>
+                    Pat pat, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
                     Task.CompletedTask;
 
         {DENIALROWS}
                 public Task AuditDenial(
-                    Pat pat, Guid userId, Guid projectId, string entityType, string operation,
+                    Pat pat, Guid userId, Guid scopeId, string entityType, string operation,
                     (string Key, string? Value)[] facts)
                 {
                     DenialRows.Add(
-                        "denied|" + entityType + "|" + operation + "|" + projectId + "|" + userId + "|" + pat.Id + "|"
+                        "denied|" + entityType + "|" + operation + "|" + scopeId + "|" + userId + "|" + pat.Id + "|"
                         + string.Join(",", facts.Select(f => f.Key + "=" + f.Value)));
                     return Task.CompletedTask;
                 }
 
-                public void Stamp(Guid workspaceId, Guid projectId) { }
+                public void Stamp(Guid tenantId, Guid scopeId) { }
 
                 private sealed record Arg(string Name, string Type, bool Required, string? Hint = null);
                 private static Arg Req(string n, string? hint = null) => new(n, "string", true, hint);
@@ -616,7 +616,7 @@ public class MaskedDenialHookTests
                 private static readonly (string Name, string Desc, Arg[] Args)[] Tools =
                 {
                     ("entry.read", "read one remembered entry",
-                        [Req("projectId", "project UUID"), Req("key", "entry key")]),
+                        [Req("scopeId", "scope UUID"), Req("key", "entry key")]),
                 };
             }
         }

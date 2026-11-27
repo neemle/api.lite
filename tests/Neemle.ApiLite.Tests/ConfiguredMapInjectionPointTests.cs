@@ -7,7 +7,7 @@ using Xunit;
 namespace Neemle.ApiLite.Tests;
 
 [Trait("Layer", "Unit")]
-public sealed class ProjectShapedInjectionPointTests
+public sealed class ConfiguredMapInjectionPointTests
 {
     private const string ContainerName = "attributes";
 
@@ -19,14 +19,14 @@ public sealed class ProjectShapedInjectionPointTests
 
         public sealed class WriteBody
         {
-            {{(markOnTheRequestBody ? "[McpProjectShaped]" : "")}}
+            {{(markOnTheRequestBody ? "[McpConfiguredMap]" : "")}}
             public System.Collections.Generic.IReadOnlyDictionary<string, object?> {{char.ToUpperInvariant(ContainerName[0]) + ContainerName[1..]}} { get; init; }
                 = new System.Collections.Generic.Dictionary<string, object?>();
         }
 
         public sealed class ReadBody
         {
-            {{(markOnTheRequestBody ? "" : "[McpProjectShaped]")}}
+            {{(markOnTheRequestBody ? "" : "[McpConfiguredMap]")}}
             public System.Collections.Generic.IReadOnlyDictionary<string, object?> {{char.ToUpperInvariant(ContainerName[0]) + ContainerName[1..]}} { get; init; }
                 = new System.Collections.Generic.Dictionary<string, object?>();
         }
@@ -40,7 +40,7 @@ public sealed class ProjectShapedInjectionPointTests
         }
         """;
 
-    private static string ProjectShaped(string source)
+    private static string ConfiguredMap(string source)
     {
         CSharpGeneratorDriver.Create(new OpenApiGenerator())
             .RunGeneratorsAndUpdateCompilation(Compile(source), out var output, out var diagnostics);
@@ -53,9 +53,9 @@ public sealed class ProjectShapedInjectionPointTests
 
         var model = output.GetSemanticModel(tree!);
         var declarator = tree!.GetRoot().DescendantNodes().OfType<VariableDeclaratorSyntax>()
-            .Single(v => v.Identifier.ValueText == "ProjectShaped");
+            .Single(v => v.Identifier.ValueText == "ConfiguredMaps");
         var symbol = (IFieldSymbol)model.GetDeclaredSymbol(declarator)!;
-        Assert.True(symbol.HasConstantValue, "ProjectShaped is not a compile-time constant");
+        Assert.True(symbol.HasConstantValue, "ConfiguredMap is not a compile-time constant");
         return (string)symbol.ConstantValue!;
     }
 
@@ -66,10 +66,10 @@ public sealed class ProjectShapedInjectionPointTests
         new CSharpCompilationOptions(
             OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
 
-    [Fact(DisplayName = "a project-shaped marker on a REST request body makes the generator emit an injection point")]
+    [Fact(DisplayName = "a scope-shaped marker on a REST request body makes the generator emit an injection point")]
     public void A_marked_request_body_produces_an_injection_point()
     {
-        var wired = ProjectShaped(Probe(markOnTheRequestBody: true));
+        var wired = ConfiguredMap(Probe(markOnTheRequestBody: true));
         Assert.NotEqual("", wired);
         Assert.Contains("\"container\":\"" + ContainerName + "\"", wired, StringComparison.Ordinal);
         Assert.Contains("\"schema\":\"WriteBody\"", wired, StringComparison.Ordinal);
@@ -79,7 +79,7 @@ public sealed class ProjectShapedInjectionPointTests
     [Fact(DisplayName = "the same corpus with the marker on a type that is not a request body emits no injection point")]
     public void A_marker_off_the_request_body_produces_nothing()
     {
-        var unwired = ProjectShaped(Probe(markOnTheRequestBody: false));
+        var unwired = ConfiguredMap(Probe(markOnTheRequestBody: false));
         Assert.Equal("", unwired);
     }
 }

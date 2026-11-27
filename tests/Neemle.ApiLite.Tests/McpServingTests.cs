@@ -218,7 +218,7 @@ public sealed class McpMarkupLeakGateTests
     public void The_close_tag_arm_reads_the_declared_vocabulary()
     {
         Assert.NotNull(Scan(Prose + CloseNote));
-        Assert.Null(McpMarkupLeakGate.Scan(Prose + CloseNote, ["projectId", "limit"]));
+        Assert.Null(McpMarkupLeakGate.Scan(Prose + CloseNote, ["scopeId", "limit"]));
         Assert.Null(Scan($"{Prose} Items leak `{CloseNote}` sometimes."));
         Assert.Null(Scan($"{Prose} The comment reads <sum" + "mary>what it does</sum" + "mary>."));
         Assert.NotNull(Scan($"{Prose} and then </sum" + "mary>"));

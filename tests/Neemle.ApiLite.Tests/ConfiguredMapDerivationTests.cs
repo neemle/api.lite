@@ -6,36 +6,37 @@ using Xunit;
 
 namespace Neemle.ApiLite.Tests;
 
-public sealed class ProjectShapedDerivationTests
+public sealed class ConfiguredMapDerivationTests
 {
-    private const string MarkerPath = "src/Neemle.ApiLite.Runtime/McpProjectShapedAttribute.cs";
-    private const string ReaderPath = "src/Neemle.ApiLite.Generator/ProjectShapedContainer.cs";
+    private const string MarkerPath = "src/Neemle.ApiLite.Runtime/McpConfiguredMapAttribute.cs";
+    private const string ReaderPath = "src/Neemle.ApiLite.Generator/ConfiguredMapContainer.cs";
     private const string OpenApiWalk = "src/Neemle.ApiLite.Generator/OpenApiGenerator.cs";
     private const string OutputSchemaWalk = "src/Neemle.ApiLite.Generator/McpEnvelopeSchema.cs";
     private const string ToolWalk = "src/Neemle.ApiLite.Generator/McpToolGenerator.cs";
+    private const string RestBodyWalk = "src/Neemle.ApiLite.Generator/ApiGenerator.cs";
     private const string Elsewhere = "src/Neemle.ApiLite.Runtime/Planted.cs";
 
-    private const string MarkerDeclaration = "class McpProjectShapedAttribute";
-    private const string MarkerMetadataNameInner = "Neemle.ApiLite.McpProjectShapedAttribute";
+    private const string MarkerDeclaration = "class McpConfiguredMapAttribute";
+    private const string MarkerMetadataNameInner = "Neemle.ApiLite.McpConfiguredMapAttribute";
     private const string MarkerMetadataName = "\"" + MarkerMetadataNameInner + "\"";
-    private const string Reader = "ProjectShapedContainer";
+    private const string Reader = "ConfiguredMapContainer";
     private const string ReaderCall = Reader + ".";
     private const string ReaderSuffix = "Container";
     private const string ContainerName = "\"fields\"";
     private const string ValueDeclaration =
         "\\\"additionalProperties\\\":{\\\"type\\\":[\\\"string\\\",\\\"number\\\",\\\"boolean\\\",\\\"null\\\"]}";
 
-    private static readonly (string Walk, int Calls)[] Walks = [(OpenApiWalk, 7), (OutputSchemaWalk, 6), (ToolWalk, 6)];
+    private static readonly (string Walk, int Calls)[] Walks = [(OpenApiWalk, 7), (OutputSchemaWalk, 6), (ToolWalk, 6), (RestBodyWalk, 1)];
 
-    private static readonly string[] Pinned = [MarkerPath, ReaderPath, OpenApiWalk, OutputSchemaWalk, ToolWalk];
+    private static readonly string[] Pinned = [MarkerPath, ReaderPath, OpenApiWalk, OutputSchemaWalk, ToolWalk, RestBodyWalk];
 
     private static readonly string[] MarkerSpellings =
-        [MarkerMetadataNameInner, "McpProjectShapedAttribute", "McpProjectShaped", "Neemle.ApiLite.McpProjectShaped"];
+        [MarkerMetadataNameInner, "McpConfiguredMapAttribute", "McpConfiguredMap", "Neemle.ApiLite.McpConfiguredMap"];
 
     private static readonly string[] Unforgeable =
         ["private const string MarkerAttribute =", "private Verdict(", "Node(Verdict ", "Alone(Verdict ", "Declarable(Verdict "];
 
-    private static readonly Regex Concept = new("ProjectShaped", RegexOptions.IgnoreCase);
+    private static readonly Regex Concept = new("ConfiguredMap", RegexOptions.IgnoreCase);
 
     private static readonly HashSet<SyntaxKind> LiteralKinds =
     [
@@ -52,8 +53,8 @@ public sealed class ProjectShapedDerivationTests
         SyntaxKind.InterpolatedStringEndToken, SyntaxKind.InterpolatedRawStringEndToken,
     ];
 
-    [Fact(DisplayName = "the project-shaped decision is made at one point: one marker, one reader, every walk through it")]
-    public void The_library_tree_derives_the_project_shaped_container_at_one_point()
+    [Fact(DisplayName = "the scope-shaped decision is made at one point: one marker, one reader, every walk through it")]
+    public void The_library_tree_derives_the_scope_shaped_container_at_one_point()
     {
         var corpus = LibraryCorpus();
 
@@ -65,11 +66,11 @@ public sealed class ProjectShapedDerivationTests
     public static TheoryData<string, string, string, string> Plants() => new()
     {
         { "C0", OpenApiWalk, "", "" },
-        { "C1", Elsewhere, "", "public sealed class McpProjectShapedAttribute : System.Attribute;" },
+        { "C1", Elsewhere, "", "public sealed class McpConfiguredMapAttribute : System.Attribute;" },
         { "C2", Elsewhere, "", "static class P { const string M = " + MarkerMetadataName + "; }" },
-        { "C3", ToolWalk, "", "static class P { static string R => ProjectShapedContainer.McpProse; }" },
-        { "C3", ToolWalk, "", "static class P { static bool projectShaped; }" },
-        { "C3", ToolWalk, "", "static class P { const string M = \"McpProjectShaped\"; }" },
+        { "C3", ToolWalk, "", "static class P { static string R => ConfiguredMapContainer.ScalarValues; }" },
+        { "C3", ToolWalk, "", "static class P { static bool configuredMapShaped; }" },
+        { "C3", ToolWalk, "", "static class P { const string M = \"McpConfiguredMap\"; }" },
         { "C3", ToolWalk, "", "static class P { const string F = \"Fields\"; }" },
         { "C5", Elsewhere, "", "static class P { const string V = \"" + ValueDeclaration + "\"; }" },
         { "C6", ReaderPath, "private Verdict(", "internal Verdict(" },

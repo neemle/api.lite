@@ -14,8 +14,8 @@ public sealed class PermissionDenialAuditRuntimeTests
     private static readonly Guid RuleId = Guid.Parse("33333333-3333-3333-3333-333333333333");
 
     [Theory]
-    [InlineData("/api/v1/workspaces/{workspaceId}/automation-rules", "create", false)]
-    [InlineData("/api/v1/workspaces/{workspaceId}/automation-rules/{ruleId}", "delete", true)]
+    [InlineData("/api/v1/tenants/{tenantId}/automation-rules", "create", false)]
+    [InlineData("/api/v1/tenants/{tenantId}/automation-rules/{ruleId}", "delete", true)]
     public async Task Permission_denial_records_exactly_one_descriptor_and_then_returns_the_shared_403(
         string route, string attempted, bool hasEntityId)
     {
@@ -23,8 +23,8 @@ public sealed class PermissionDenialAuditRuntimeTests
 
         var audit = Assert.Single(run.Auditor.Rows);
         Assert.Equal(UserId, audit.ActorUserId);
-        Assert.Equal(TenantId, audit.WorkspaceId);
-        Assert.Null(audit.ProjectId);
+        Assert.Equal(TenantId, audit.TenantId);
+        Assert.Null(audit.ScopeId);
         Assert.Equal("automation_rule", audit.EntityType);
         Assert.Equal(hasEntityId ? RuleId : Guid.Empty, audit.EntityId);
         Assert.Equal(attempted, audit.Attempted);
@@ -95,7 +95,7 @@ public sealed class PermissionDenialAuditRuntimeTests
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddRouting();
-        services.AddSingleton<IAccountStage, OpenAccountStage>();
+        services.AddSingleton<IAdmissionStage, OpenAdmissionStage>();
         services.AddSingleton<IAuthenticator>(new RecordingAuthenticator(trace, authenticated));
         services.AddSingleton<IAuthorizer>(new TracingAuthorizer(trace, permissionGranted));
         services.AddSingleton<ITenantAccess>(new RecordingAccess(trace, tenantGranted));
@@ -105,7 +105,7 @@ public sealed class PermissionDenialAuditRuntimeTests
         var endpoint = Endpoints(Loaded.Value, provider).Single(e => e.RoutePattern.RawText == route);
 
         var ctx = new DefaultHttpContext { RequestServices = provider };
-        ctx.Request.RouteValues["workspaceId"] = TenantId.ToString();
+        ctx.Request.RouteValues["tenantId"] = TenantId.ToString();
         ctx.Request.RouteValues["ruleId"] = RuleId.ToString();
         using var body = new MemoryStream();
         ctx.Response.Body = body;
@@ -137,11 +137,11 @@ public sealed class PermissionDenialAuditRuntimeTests
 
     private sealed class TracingAuthorizer(List<string> trace, bool granted) : IAuthorizer
     {
-        public Task<bool> HasPermissionAsync(string userId, string permission, Guid? workspaceId)
+        public Task<bool> HasPermissionAsync(string userId, string permission, Guid? tenantId)
         {
             trace.Add("permission");
-            Assert.Equal("automation.manage_workspace", permission);
-            Assert.Equal(TenantId, workspaceId);
+            Assert.Equal("automation.manage_tenant", permission);
+            Assert.Equal(TenantId, tenantId);
             return Task.FromResult(granted);
         }
     }
@@ -168,16 +168,16 @@ public sealed class PermissionDenialAuditRuntimeTests
             return Task.FromResult(granted);
         }
 
-        public Task<bool> CanAccessProject(Guid u, Guid p) => throw new NotSupportedException();
-        public Task<Guid?> ProjectTenantId(Guid p) => throw new NotSupportedException();
+        public Task<bool> CanAccessScope(Guid u, Guid p) => throw new NotSupportedException();
+        public Task<Guid?> ScopeTenantId(Guid p) => throw new NotSupportedException();
         public Task<bool> HasPermission(Guid u, Guid w, string p) => throw new NotSupportedException();
         public Task<bool> IsTenantMember(Guid u, Guid w) => throw new NotSupportedException();
         public Task<Guid?> TenantOwner(Guid id) => throw new NotSupportedException();
-        public Task<bool> CanMutateProject(Guid u, Guid p) => throw new NotSupportedException();
+        public Task<bool> CanMutateScope(Guid u, Guid p) => throw new NotSupportedException();
     }
 
-    private const string CreateRoute = "/api/v1/workspaces/{workspaceId}/automation-rules";
-    private const string DeleteRoute = "/api/v1/workspaces/{workspaceId}/automation-rules/{ruleId}";
+    private const string CreateRoute = "/api/v1/tenants/{tenantId}/automation-rules";
+    private const string DeleteRoute = "/api/v1/tenants/{tenantId}/automation-rules/{ruleId}";
 
     private const string HarnessSource = """
         using System;
@@ -187,19 +187,19 @@ public sealed class PermissionDenialAuditRuntimeTests
 
         namespace AuditRuntimeHarness;
 
-        [ApiController("workspaces/{workspaceId}")]
+        [ApiController("tenants/{tenantId}")]
         public sealed class Controller
         {
             [Post("automation-rules")]
-            [RequirePermission("automation.manage_workspace")]
+            [RequirePermission("automation.manage_tenant")]
             [AuditPermissionDenial("automation_rule", "create")]
-            public Task<IResult> Create([CurrentUser] Guid userId, Guid workspaceId) =>
+            public Task<IResult> Create([CurrentUser] Guid userId, Guid tenantId) =>
                 Task.FromResult(Results.Text("handler-ran"));
 
             [Delete("automation-rules/{ruleId}")]
-            [RequirePermission("automation.manage_workspace")]
+            [RequirePermission("automation.manage_tenant")]
             [AuditPermissionDenial("automation_rule", "delete", EntityIdRouteParameter = "ruleId")]
-            public Task<IResult> Delete([CurrentUser] Guid userId, Guid workspaceId, Guid ruleId) =>
+            public Task<IResult> Delete([CurrentUser] Guid userId, Guid tenantId, Guid ruleId) =>
                 Task.FromResult(Results.Text("handler-ran"));
         }
         """;

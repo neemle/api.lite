@@ -5,17 +5,17 @@ using Xunit;
 
 namespace Neemle.ApiLite.Tests;
 
-public class McpAccountScopeClassificationTests
+public class McpTenancyClassificationTests
 {
 
-    private const string AccountFree = "[McpAccountScope(McpAccountScopeClass.AccountFree, Reason = \"user-level tool\")]";
+    private const string TenantFree = "[McpTenancy(McpTenancyClass.TenantFree, Reason = \"user-level tool\")]";
 
-    internal const string Bound = "[McpAccountScope(McpAccountScopeClass.Bound, ProjectArg = \"projectId\")]";
+    internal const string Bound = "[McpTenancy(McpTenancyClass.Bound, ScopeArg = \"scopeId\")]";
 
     private const string Resolved =
-        "[McpAccountScope(McpAccountScopeClass.Resolved, Kind = ProjectOfKinds.WorkItem, IdArg = \"id\")]";
+        "[McpTenancy(McpTenancyClass.Resolved, Kind = ResolvableKinds.Parcel, IdArg = \"id\")]";
 
-    [Fact(DisplayName = "a tool with no [McpAccountScope] is refused by name, never defaulted")]
+    [Fact(DisplayName = "a tool with no [McpTenancy] is refused by name, never defaulted")]
     public void An_unclassified_tool_is_a_build_error_naming_the_tool()
     {
         var run = Run(Fixture(scope: null));
@@ -25,11 +25,11 @@ public class McpAccountScopeClassificationTests
         Assert.DoesNotContain("ThingUpdateTool", run.Generated, StringComparison.Ordinal);
     }
 
-    [Fact(DisplayName = "a Resolved kind ProjectOf does not cover is refused, not treated as AccountFree")]
+    [Fact(DisplayName = "a Resolved kind ScopeOf does not cover is refused, not treated as TenantFree")]
     public void A_resolved_kind_outside_the_covered_set_is_a_build_error()
     {
         var run = Run(Fixture(
-            "[McpAccountScope(McpAccountScopeClass.Resolved, Kind = \"note\", IdArg = \"id\")]"));
+            "[McpTenancy(McpTenancyClass.Resolved, Kind = \"note\", IdArg = \"id\")]"));
 
         var reported = Only(run.Diagnostics, "APILITE023");
         Assert.Contains("thing.update", reported.GetMessage(), StringComparison.Ordinal);
@@ -37,20 +37,20 @@ public class McpAccountScopeClassificationTests
         Assert.DoesNotContain("ThingUpdateTool", run.Generated, StringComparison.Ordinal);
     }
 
-    [Fact(DisplayName = "only a compile-time constant on ProjectOfKinds counts as a covered kind")]
+    [Fact(DisplayName = "only a compile-time constant on ResolvableKinds counts as a covered kind")]
     public void A_non_constant_field_is_not_a_covered_kind()
     {
         var run = Run(Fixture(
-            "[McpAccountScope(McpAccountScopeClass.Resolved, Kind = \"sprint\", IdArg = \"id\")]"));
+            "[McpTenancy(McpTenancyClass.Resolved, Kind = \"batch\", IdArg = \"id\")]"));
 
-        Assert.Contains("'sprint'", Only(run.Diagnostics, "APILITE023").GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("'batch'", Only(run.Diagnostics, "APILITE023").GetMessage(), StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "a Resolved IdArg that names no declared argument is refused, not skipped")]
     public void A_resolved_id_argument_the_tool_does_not_declare_is_a_build_error()
     {
         var run = Run(Fixture(
-            "[McpAccountScope(McpAccountScopeClass.Resolved, Kind = ProjectOfKinds.WorkItem, IdArg = \"missing\")]"));
+            "[McpTenancy(McpTenancyClass.Resolved, Kind = ResolvableKinds.Parcel, IdArg = \"missing\")]"));
 
         var reported = Only(run.Diagnostics, "APILITE024");
         Assert.Contains("thing.update", reported.GetMessage(), StringComparison.Ordinal);
@@ -58,65 +58,65 @@ public class McpAccountScopeClassificationTests
         Assert.DoesNotContain("ThingUpdateTool", run.Generated, StringComparison.Ordinal);
     }
 
-    [Fact(DisplayName = "a Resolved tool that also takes a projectId is still held to its IdArg, so no name makes it Bound")]
-    public void A_resolved_tool_with_a_project_id_parameter_stays_resolved()
+    [Fact(DisplayName = "a Resolved tool that also takes a scopeId is still held to its IdArg, so no name makes it Bound")]
+    public void A_resolved_tool_with_a_scope_id_parameter_stays_resolved()
     {
         var run = Run(Fixture(
-            "[McpAccountScope(McpAccountScopeClass.Resolved, Kind = ProjectOfKinds.WorkItem, IdArg = \"missing\")]",
-            "Guid id, string projectId"));
+            "[McpTenancy(McpTenancyClass.Resolved, Kind = ResolvableKinds.Parcel, IdArg = \"missing\")]",
+            "Guid id, string scopeId"));
 
         Assert.Equal("APILITE024", Only(run.Diagnostics, "APILITE024").Id);
     }
 
-    [Theory(DisplayName = "an AccountFree with a blank Reason is refused")]
+    [Theory(DisplayName = "an TenantFree with a blank Reason is refused")]
     [InlineData("")]
     [InlineData("   ")]
-    public void An_account_free_tool_with_no_reason_is_a_build_error(string reason)
+    public void An_tenant_free_tool_with_no_reason_is_a_build_error(string reason)
     {
-        var run = Run(Fixture($"[McpAccountScope(McpAccountScopeClass.AccountFree, Reason = \"{reason}\")]"));
+        var run = Run(Fixture($"[McpTenancy(McpTenancyClass.TenantFree, Reason = \"{reason}\")]"));
 
         var reported = Only(run.Diagnostics, "APILITE025");
         Assert.Contains("thing.update", reported.GetMessage(), StringComparison.Ordinal);
         Assert.DoesNotContain("ThingUpdateTool", run.Generated, StringComparison.Ordinal);
     }
 
-    [Fact(DisplayName = "an AccountFree with no Reason member at all is refused")]
-    public void An_account_free_tool_with_the_reason_omitted_is_a_build_error()
+    [Fact(DisplayName = "an TenantFree with no Reason member at all is refused")]
+    public void An_tenant_free_tool_with_the_reason_omitted_is_a_build_error()
     {
-        var run = Run(Fixture("[McpAccountScope(McpAccountScopeClass.AccountFree)]"));
+        var run = Run(Fixture("[McpTenancy(McpTenancyClass.TenantFree)]"));
 
         Assert.Equal("APILITE025", Only(run.Diagnostics, "APILITE025").Id);
     }
 
     [Theory(DisplayName = "a declaration carrying members its class does not take, or missing ones it needs, is refused")]
-    [InlineData("McpAccountScopeClass.Resolved, IdArg = \"id\"", "Resolved needs both Kind and IdArg")]
-    [InlineData("McpAccountScopeClass.Resolved, Kind = ProjectOfKinds.WorkItem", "Resolved needs both Kind and IdArg")]
-    [InlineData("McpAccountScopeClass.Bound, Kind = ProjectOfKinds.WorkItem", "Bound carries no Kind or IdArg")]
-    [InlineData("McpAccountScopeClass.Bound, IdArg = \"id\"", "Bound carries no Kind or IdArg")]
-    [InlineData("McpAccountScopeClass.AccountFree, Reason = \"user-level\", IdArg = \"id\"", "AccountFree carries no Kind or IdArg")]
-    [InlineData("McpAccountScopeClass.Bound, Reason = \"because\"", "Bound carries no Reason")]
-    [InlineData("McpAccountScopeClass.Resolved, Kind = ProjectOfKinds.WorkItem, IdArg = \"id\", Reason = \"because\"", "Resolved carries no Reason")]
+    [InlineData("McpTenancyClass.Resolved, IdArg = \"id\"", "Resolved needs both Kind and IdArg")]
+    [InlineData("McpTenancyClass.Resolved, Kind = ResolvableKinds.Parcel", "Resolved needs both Kind and IdArg")]
+    [InlineData("McpTenancyClass.Bound, Kind = ResolvableKinds.Parcel", "Bound carries no Kind or IdArg")]
+    [InlineData("McpTenancyClass.Bound, IdArg = \"id\"", "Bound carries no Kind or IdArg")]
+    [InlineData("McpTenancyClass.TenantFree, Reason = \"user-level\", IdArg = \"id\"", "TenantFree carries no Kind or IdArg")]
+    [InlineData("McpTenancyClass.Bound, Reason = \"because\"", "Bound carries no Reason")]
+    [InlineData("McpTenancyClass.Resolved, Kind = ResolvableKinds.Parcel, IdArg = \"id\", Reason = \"because\"", "Resolved carries no Reason")]
     public void A_declaration_with_the_wrong_members_is_a_build_error(string arguments, string expected)
     {
-        var run = Run(Fixture($"[McpAccountScope({arguments})]"));
+        var run = Run(Fixture($"[McpTenancy({arguments})]"));
 
         var reported = Only(run.Diagnostics, "APILITE026");
         Assert.Contains("thing.update", reported.GetMessage(), StringComparison.Ordinal);
         Assert.Contains(expected, reported.GetMessage(), StringComparison.Ordinal);
     }
 
-    [Fact(DisplayName = "a class outside Bound, Resolved and AccountFree is refused")]
+    [Fact(DisplayName = "a class outside Bound, Resolved and TenantFree is refused")]
     public void An_unknown_class_value_is_a_build_error()
     {
-        var run = Run(Fixture("[McpAccountScope((McpAccountScopeClass)7)]"));
+        var run = Run(Fixture("[McpTenancy((McpTenancyClass)7)]"));
 
-        Assert.Contains("is not Bound, Resolved or AccountFree", Only(run.Diagnostics, "APILITE026").GetMessage(),
+        Assert.Contains("is not Bound, Resolved or TenantFree", Only(run.Diagnostics, "APILITE026").GetMessage(),
             StringComparison.Ordinal);
     }
 
     [Theory(DisplayName = "each of the three classes, correctly declared, builds clean and emits the tool")]
-    [InlineData(AccountFree, "Guid id")]
-    [InlineData(Bound, "Guid id, string projectId")]
+    [InlineData(TenantFree, "Guid id")]
+    [InlineData(Bound, "Guid id, string scopeId")]
     [InlineData(Resolved, "Guid id")]
     public void A_correctly_classified_tool_is_emitted(string scope, string parameters)
     {
@@ -126,29 +126,29 @@ public class McpAccountScopeClassificationTests
         Assert.Contains("ThingUpdateTool", run.Generated, StringComparison.Ordinal);
     }
 
-    [Fact(DisplayName = "a Bound declaration is honoured when its project binding is renamed")]
-    public void A_bound_tool_whose_project_parameter_is_renamed_is_classified_bound()
+    [Fact(DisplayName = "a Bound declaration is honoured when its scope binding is renamed")]
+    public void A_bound_tool_whose_scope_parameter_is_renamed_is_classified_bound()
     {
-        var run = Run(Fixture(Bound.Replace("projectId", "ws", StringComparison.Ordinal), "Guid id, string ws"));
+        var run = Run(Fixture(Bound.Replace("scopeId", "ws", StringComparison.Ordinal), "Guid id, string ws"));
 
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         Assert.Contains("ThingUpdateTool", run.Generated, StringComparison.Ordinal);
     }
 
-    [Fact(DisplayName = "a Bound declaration is honoured when its project binding is nested in a DTO")]
-    public void A_bound_tool_whose_project_binding_is_nested_in_a_body_is_classified_bound()
+    [Fact(DisplayName = "a Bound declaration is honoured when its scope binding is nested in a DTO")]
+    public void A_bound_tool_whose_scope_binding_is_nested_in_a_body_is_classified_bound()
     {
         var run = Run(Fixture(
-            "[McpAccountScope(McpAccountScopeClass.Bound, ProjectArg = \"projectId\", AbsentReason = \"nothing is read without it\")]", "ThingBody body"));
+            "[McpTenancy(McpTenancyClass.Bound, ScopeArg = \"scopeId\", AbsentReason = \"nothing is read without it\")]", "ThingBody body"));
 
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         Assert.Contains("ThingUpdateTool", run.Generated, StringComparison.Ordinal);
     }
 
-    [Fact(DisplayName = "a tool with a projectId argument and no declaration is still unclassified")]
-    public void A_project_id_argument_does_not_classify_a_tool()
+    [Fact(DisplayName = "a tool with a scopeId argument and no declaration is still unclassified")]
+    public void A_scope_id_argument_does_not_classify_a_tool()
     {
-        var run = Run(Fixture(scope: null, "Guid id, string projectId"));
+        var run = Run(Fixture(scope: null, "Guid id, string scopeId"));
 
         Assert.Equal("APILITE022", Only(run.Diagnostics, "APILITE022").Id);
     }
@@ -158,9 +158,9 @@ public class McpAccountScopeClassificationTests
     {
         foreach (var (scope, parameters, expected) in new[]
         {
-            (AccountFree, "Guid id", "McpAccountScopeClass.AccountFree"),
-            (Bound, "Guid id, string projectId", "McpAccountScopeClass.Bound"),
-            (Resolved, "Guid id", "McpAccountScopeClass.Resolved"),
+            (TenantFree, "Guid id", "McpTenancyClass.TenantFree"),
+            (Bound, "Guid id, string scopeId", "McpTenancyClass.Bound"),
+            (Resolved, "Guid id", "McpTenancyClass.Resolved"),
         })
         {
             var generated = Run(Fixture(scope, parameters)).Generated;
@@ -170,18 +170,18 @@ public class McpAccountScopeClassificationTests
         }
     }
 
-    [Fact(DisplayName = "the covered kinds the generator reads are exactly the ones ProjectOfKinds declares")]
+    [Fact(DisplayName = "the covered kinds the generator reads are exactly the ones ResolvableKinds declares")]
     public void The_generator_reads_the_covered_kinds_from_the_bound_declaration()
     {
         var declared = GeneratorCompileHarness.Compile(
             "KindsDeclaration",
             "class Marker { }",
             [.. GeneratorCompileHarness.FrameworkReferences(),
-                TestMetadataCache.FromFile(typeof(Neemle.ApiLite.ProjectOfKinds).Assembly.Location)]);
+                TestMetadataCache.FromFile(typeof(Neemle.ApiLite.ResolvableKinds).Assembly.Location)]);
 
         var read = McpToolGenerator.CoveredKinds(declared, ApiLiteBindings.Default);
 
-        var expected = typeof(Neemle.ApiLite.ProjectOfKinds)
+        var expected = typeof(Neemle.ApiLite.ResolvableKinds)
             .GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
             .Where(f => f.IsLiteral && f.FieldType == typeof(string))
             .Select(f => (string)f.GetRawConstantValue()!);
@@ -189,7 +189,7 @@ public class McpAccountScopeClassificationTests
         Assert.NotEmpty(read);
     }
 
-    [Fact(DisplayName = "a compilation that cannot see ProjectOfKinds covers no kind")]
+    [Fact(DisplayName = "a compilation that cannot see ResolvableKinds covers no kind")]
     public void Without_the_declaration_no_resolved_kind_is_covered()
     {
         var bare = GeneratorCompileHarness.Compile("NoKindsDeclaration", "class Marker { }", FrameworkOnly);
@@ -234,17 +234,17 @@ public class McpAccountScopeClassificationTests
             [AttributeUsage(AttributeTargets.Class)]
             public sealed class McpToolHostAttribute : Attribute { }
 
-            public enum McpAccountScopeClass { Bound, Resolved, AccountFree }
+            public enum McpTenancyClass { Bound, Resolved, TenantFree }
 
             [AttributeUsage(AttributeTargets.Method, AllowMultiple = true)]
-            public sealed class McpAccountScopeAttribute(McpAccountScopeClass scope) : Attribute
+            public sealed class McpTenancyAttribute(McpTenancyClass scope) : Attribute
             {
-                public McpAccountScopeClass Scope { get; } = scope;
+                public McpTenancyClass Scope { get; } = scope;
                 public string Kind { get; set; } = "";
                 public string IdArg { get; set; } = "";
                 public string Reason { get; set; } = "";
                 public string TenantArg { get; set; } = "";
-                public string ProjectArg { get; set; } = "";
+                public string ScopeArg { get; set; } = "";
                 public string AbsentReason { get; set; } = "";
             }
 
@@ -283,11 +283,11 @@ public class McpAccountScopeClassificationTests
 
         namespace Neemle.ApiLite
         {
-            public static class ProjectOfKinds
+            public static class ResolvableKinds
             {
-                public const string WorkItem = "work_item";
-                public const string SpecNode = "spec_node";
-                public static readonly string NotAConstant = "sprint";
+                public const string Parcel = "parcel";
+                public const string Page = "page";
+                public static readonly string NotAConstant = "batch";
             }
         }
 
@@ -320,7 +320,7 @@ public class McpAccountScopeClassificationTests
 
         namespace ScopeFixture
         {
-            public sealed record ThingBody(string? Name, string? ProjectId);
+            public sealed record ThingBody(string? Name, string? ScopeId);
 
             public sealed class Thing
             {
@@ -350,15 +350,15 @@ public class McpAccountScopeClassificationTests
             [McpToolHost]
             public partial class FixtureHost
             {
-                public System.Threading.Tasks.Task<string?> AdmitAccount(System.IServiceProvider sp, string rpcId, System.Guid userId, Neemle.ApiLite.McpAccountScopeClass scope, string? workspaceArg, string? projectArg, string? kind, string? idValue) =>
+                public System.Threading.Tasks.Task<string?> AdmitTenancy(System.IServiceProvider sp, string rpcId, System.Guid userId, Neemle.ApiLite.McpTenancyClass scope, string? tenantArg, string? scopeArg, string? kind, string? idValue) =>
                     System.Threading.Tasks.Task.FromResult<string?>(null);
 
                 public FixtureHost() { }
 
                 public Task Audit(
-                    object token, Guid workspaceId, Guid projectId, string entityType, Guid entityId, string action) =>
+                    object token, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
                     Task.CompletedTask;
-                public void Stamp(Guid workspaceId, Guid projectId) { }
+                public void Stamp(Guid tenantId, Guid scopeId) { }
 
                 private sealed record Arg(string Name, string Type, bool Required, string? Hint = null, bool AcceptsBareString = false);
                 private static Arg Req(string n, string? hint = null) => new(n, "string", true, hint);

@@ -16,8 +16,8 @@ public class TenantOwnerOrPermissionGateTests
     private static readonly Guid TenantId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
 
     private const string PermissionKey = "fixture.compound.manage";
-    private const string CompoundRoute = "/api/v1/workspaces/{workspaceId}/company";
-    private const string DefaultRoute = "/api/v1/workspaces/{workspaceId}/company/list";
+    private const string CompoundRoute = "/api/v1/tenants/{tenantId}/company";
+    private const string DefaultRoute = "/api/v1/tenants/{tenantId}/company/list";
 
     private const string HarnessSource = """
         using System;
@@ -27,17 +27,17 @@ public class TenantOwnerOrPermissionGateTests
 
         namespace CompoundHarness;
 
-        [ApiController("workspaces/{workspaceId}/company")]
+        [ApiController("tenants/{tenantId}/company")]
         public class HarnessController
         {
             [Get("")]
             [RequireTenantOwnerOrPermission("fixture.compound.manage")]
-            public Task<IResult> Get([CurrentUser] Guid userId, Guid workspaceId) =>
-                Task.FromResult(Results.Text("got:" + workspaceId, "text/plain"));
+            public Task<IResult> Get([CurrentUser] Guid userId, Guid tenantId) =>
+                Task.FromResult(Results.Text("got:" + tenantId, "text/plain"));
 
             [Get("list")]
-            public Task<IResult> List([CurrentUser] Guid userId, Guid workspaceId) =>
-                Task.FromResult(Results.Text("listed:" + workspaceId, "text/plain"));
+            public Task<IResult> List([CurrentUser] Guid userId, Guid tenantId) =>
+                Task.FromResult(Results.Text("listed:" + tenantId, "text/plain"));
         }
         """;
 
@@ -113,7 +113,7 @@ public class TenantOwnerOrPermissionGateTests
     public static TheoryData<string, string> InertShapes() => new()
     {
         {
-            "no {workspaceId} token on the combined route",
+            "no {tenantId} token on the combined route",
             """
             using System;
             using System.Threading.Tasks;
@@ -137,12 +137,12 @@ public class TenantOwnerOrPermissionGateTests
             using Microsoft.AspNetCore.Http;
             using Neemle.ApiLite;
             namespace CompoundInert;
-            [ApiController("workspaces/{workspaceId}/things", SkipTenantResolution = true)]
+            [ApiController("tenants/{tenantId}/things", SkipTenantResolution = true)]
             public class SkippedController
             {
                 [Post("")]
                 [RequireTenantOwnerOrPermission("fixture.compound.manage")]
-                public Task<IResult> Create([CurrentUser] Guid userId, Guid workspaceId) => Task.FromResult(Results.Ok());
+                public Task<IResult> Create([CurrentUser] Guid userId, Guid tenantId) => Task.FromResult(Results.Ok());
             }
             """
         },
@@ -154,12 +154,12 @@ public class TenantOwnerOrPermissionGateTests
             using Microsoft.AspNetCore.Http;
             using Neemle.ApiLite;
             namespace CompoundInert;
-            [ApiController("workspaces/{workspaceId}/things")]
+            [ApiController("tenants/{tenantId}/things")]
             public class AnonymousController
             {
                 [Post("")]
                 [RequireTenantOwnerOrPermission("fixture.compound.manage")]
-                public Task<IResult> Create(Guid workspaceId) => Task.FromResult(Results.Ok());
+                public Task<IResult> Create(Guid tenantId) => Task.FromResult(Results.Ok());
             }
             """
         },
@@ -188,13 +188,13 @@ public class TenantOwnerOrPermissionGateTests
         using Microsoft.AspNetCore.Http;
         using Neemle.ApiLite;
         namespace CompoundConflict;
-        [ApiController("workspaces/{workspaceId}/things")]
+        [ApiController("tenants/{tenantId}/things")]
         public class OwnerAndCompoundController
         {
             [Post("")]
             [RequireTenantOwner]
             [RequireTenantOwnerOrPermission("fixture.compound.manage")]
-            public Task<IResult> Create([CurrentUser] Guid userId, Guid workspaceId) => Task.FromResult(Results.Ok());
+            public Task<IResult> Create([CurrentUser] Guid userId, Guid tenantId) => Task.FromResult(Results.Ok());
         }
         """,
         """
@@ -203,13 +203,13 @@ public class TenantOwnerOrPermissionGateTests
         using Microsoft.AspNetCore.Http;
         using Neemle.ApiLite;
         namespace CompoundConflict;
-        [ApiController("workspaces/{workspaceId}/things")]
+        [ApiController("tenants/{tenantId}/things")]
         public class MemberAndCompoundController
         {
             [Post("")]
             [RequireTenantMember]
             [RequireTenantOwnerOrPermission("fixture.compound.manage")]
-            public Task<IResult> Create([CurrentUser] Guid userId, Guid workspaceId) => Task.FromResult(Results.Ok());
+            public Task<IResult> Create([CurrentUser] Guid userId, Guid tenantId) => Task.FromResult(Results.Ok());
         }
         """,
     };
@@ -241,8 +241,8 @@ public class TenantOwnerOrPermissionGateTests
     {
         _ = Loaded.Value;
         var emitted = Generated.Value.Source;
-        const string ownerHalf = "await __wsAccess.TenantOwner(__wsId) != global::System.Guid.Parse(__uid)";
-        const string permissionHalf = "!(await __wsAccess.HasPermission(global::System.Guid.Parse(__uid), __wsId, \"fixture.compound.manage\"))";
+        const string ownerHalf = "await __tenantAccess.TenantOwner(__tenantId) != global::System.Guid.Parse(__uid)";
+        const string permissionHalf = "!(await __tenantAccess.HasPermission(global::System.Guid.Parse(__uid), __tenantId, \"fixture.compound.manage\"))";
 
         Assert.Equal(1, Count(emitted, ownerHalf));
         Assert.Equal(1, Count(emitted, permissionHalf));
@@ -250,8 +250,8 @@ public class TenantOwnerOrPermissionGateTests
         var between = emitted.Substring(ownerIndex + ownerHalf.Length,
             emitted.IndexOf(permissionHalf, StringComparison.Ordinal) - (ownerIndex + ownerHalf.Length));
         Assert.Equal("&&", between.Trim());
-        Assert.Equal(1, Count(emitted, "await __wsAccess.CanAccessTenant(global::System.Guid.Parse(__uid), __wsId)"));
-        Assert.Equal(2, Count(emitted, "global::Neemle.ApiLite.RequestFacts.Of(ctx).TenantId = __wsId;"));
+        Assert.Equal(1, Count(emitted, "await __tenantAccess.CanAccessTenant(global::System.Guid.Parse(__uid), __tenantId)"));
+        Assert.Equal(2, Count(emitted, "global::Neemle.ApiLite.RequestFacts.Of(ctx).TenantId = __tenantId;"));
         Assert.DoesNotContain(permissionHalf + " || ", emitted);
     }
 
@@ -288,7 +288,7 @@ public class TenantOwnerOrPermissionGateTests
 
     private sealed class UnusedAuthorizer : IAuthorizer
     {
-        public Task<bool> HasPermissionAsync(string userId, string permission, Guid? workspaceId) =>
+        public Task<bool> HasPermissionAsync(string userId, string permission, Guid? tenantId) =>
             throw new NotSupportedException("no action in this harness declares [RequirePermission]");
     }
 
@@ -322,8 +322,8 @@ public class TenantOwnerOrPermissionGateTests
             return Task.FromResult(canAccess);
         }
 
-        public Task<bool> CanAccessProject(Guid u, Guid p) => throw new NotSupportedException(nameof(CanAccessProject));
-        public Task<Guid?> ProjectTenantId(Guid p) => throw new NotSupportedException(nameof(ProjectTenantId));
-        public Task<bool> CanMutateProject(Guid u, Guid p) => throw new NotSupportedException(nameof(CanMutateProject));
+        public Task<bool> CanAccessScope(Guid u, Guid p) => throw new NotSupportedException(nameof(CanAccessScope));
+        public Task<Guid?> ScopeTenantId(Guid p) => throw new NotSupportedException(nameof(ScopeTenantId));
+        public Task<bool> CanMutateScope(Guid u, Guid p) => throw new NotSupportedException(nameof(CanMutateScope));
     }
 }

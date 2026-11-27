@@ -129,10 +129,10 @@ public class ConfiguredMapArrayBindingTests
     public void The_published_node_carries_the_widened_union()
     {
         Assert.Contains(
-            ProjectShapedContainer.ScalarOrArrayValues.Replace("\"", "\\\"", StringComparison.Ordinal),
+            ConfiguredMapContainer.ScalarOrArrayValues.Replace("\"", "\\\"", StringComparison.Ordinal),
             Opted.Source, StringComparison.Ordinal);
         Assert.Contains(
-            ProjectShapedContainer.ScalarValues.Replace("\"", "\\\"", StringComparison.Ordinal),
+            ConfiguredMapContainer.ScalarValues.Replace("\"", "\\\"", StringComparison.Ordinal),
             Unopted.Source, StringComparison.Ordinal);
     }
 
@@ -232,11 +232,11 @@ public class ConfiguredMapArrayBindingTests
     private static Compiled Unopted => UnoptedHost.Value;
 
     private static readonly Lazy<Compiled> OptedHost = new(
-        () => Build("OptedFixture", "[property: McpProjectShaped(AllowsStringArrayValues = true)]"),
+        () => Build("OptedFixture", "[property: McpConfiguredMap(AllowsStringArrayValues = true)]"),
         isThreadSafe: true);
 
     private static readonly Lazy<Compiled> UnoptedHost = new(
-        () => Build("UnoptedFixture", "[property: McpProjectShaped]"),
+        () => Build("UnoptedFixture", "[property: McpConfiguredMap]"),
         isThreadSafe: true);
 
     private static Compiled Build(string space, string marker)
@@ -303,7 +303,7 @@ public class ConfiguredMapArrayBindingTests
             {
                 public static int Calls;
 
-                [McpAccountScope(McpAccountScopeClass.AccountFree, Reason = "fixture")]
+                [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
                 [McpTool("thing.update",
                     Description = "update one thing",
                     Mask = "Thing not found or access denied",
@@ -341,13 +341,13 @@ public class ConfiguredMapArrayBindingTests
             [McpToolHost]
             public partial class FixtureHost
             {
-                public System.Threading.Tasks.Task<string?> AdmitAccount(System.IServiceProvider sp, string rpcId, System.Guid userId, Neemle.ApiLite.McpAccountScopeClass scope, string? workspaceArg, string? projectArg, string? kind, string? idValue) =>
+                public System.Threading.Tasks.Task<string?> AdmitTenancy(System.IServiceProvider sp, string rpcId, System.Guid userId, Neemle.ApiLite.McpTenancyClass scope, string? tenantArg, string? scopeArg, string? kind, string? idValue) =>
                     System.Threading.Tasks.Task.FromResult<string?>(null);
 
                 public FixtureHost() { }
 
                 public Task Audit(
-                    Pat pat, Guid workspaceId, Guid projectId, string entityType, Guid entityId, string action) =>
+                    Pat pat, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
                     Task.CompletedTask;
 
                 public Task<string>? Run(

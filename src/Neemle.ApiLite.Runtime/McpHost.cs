@@ -16,16 +16,16 @@ public abstract class McpHost
         string name, IServiceProvider services, McpCaller caller, string id, Guid userId, JsonElement arguments) => null;
 
     protected virtual Task Audit(
-        McpCaller caller, Guid tenantId, Guid projectId, string entityType, Guid entityId, string action) => Task.CompletedTask;
+        McpCaller caller, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) => Task.CompletedTask;
 
-    protected virtual Task<string?> AdmitAccount(
-        IServiceProvider services, string rpcId, Guid userId, McpAccountScopeClass scope,
-        string? tenantArg, string? projectArg, string? kind, string? idValue) =>
-        Task.FromResult(scope == McpAccountScopeClass.AccountFree
+    protected virtual Task<string?> AdmitTenancy(
+        IServiceProvider services, string rpcId, Guid userId, McpTenancyClass scope,
+        string? tenantArg, string? scopeArg, string? kind, string? idValue) =>
+        Task.FromResult(scope == McpTenancyClass.TenantFree
             ? null
             : McpWire.ToolError(rpcId,
-                $"this tool is declared [McpAccountScope({scope})] and {GetType().FullName} admits no account: "
-                + "override AdmitAccount in the host class to decide which accounts a caller may reach"));
+                $"this tool is declared [McpTenancy({scope})] and {GetType().FullName} admits no tenancy: "
+                + "override AdmitTenancy in the host class to decide which tenants and scopes a caller may reach"));
 
     private McpToolIndex Index => index ??= new McpToolIndex(Catalogue);
 

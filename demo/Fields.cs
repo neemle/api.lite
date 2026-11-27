@@ -2,7 +2,7 @@
 //   Fields an item carries that are defined while the server runs, not in C#. A caller POSTs a field definition to
 //   /api/v1/fields ("color" is text, "weight" is a number), and from then on items accept and return a value for it.
 //   The C# side declares ONE container for those values: the Fields member of NewItem in Items.cs, marked
-//   [McpProjectShaped]. The generators publish that container in OpenAPI and in the MCP argument schema as an object
+//   [McpConfiguredMap]. The generators publish that container in OpenAPI and in the MCP argument schema as an object
 //   whose values are scalars, and the generated MCP binding refuses a value that is not one (chapter 8).
 //
 // What the library leaves to the application
@@ -84,7 +84,7 @@ public class FieldsController(FieldRegistry registry)
     [Post("")]
     public Task<Outcome<FieldDef>> Define(FieldDef body) => Task.FromResult(registry.Define(body));
 
-    [McpAccountScope(McpAccountScopeClass.AccountFree, Reason = "the demo has no accounts")]
+    [McpTenancy(McpTenancyClass.TenantFree, Reason = "the demo has no tenants")]
     [McpTool("fields.list", Description = "List the fields an item may carry, with the type of each.",
         Mask = "Fields are unavailable", View = typeof(FieldView), Serialized = typeof(DemoJson))]
     [Get("")]

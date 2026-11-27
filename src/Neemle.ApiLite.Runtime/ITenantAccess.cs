@@ -10,9 +10,9 @@ public interface ITenantAccess
 
     Task<bool> CanAccessTenant(Guid userId, Guid tenantId);
 
-    Task<bool> CanAccessProject(Guid userId, Guid projectId);
+    Task<bool> CanAccessScope(Guid userId, Guid scopeId);
 
-    Task<bool> CanMutateProject(Guid userId, Guid projectId);
+    Task<bool> CanMutateScope(Guid userId, Guid scopeId);
 
-    Task<Guid?> ProjectTenantId(Guid projectId);
+    Task<Guid?> ScopeTenantId(Guid scopeId);
 }

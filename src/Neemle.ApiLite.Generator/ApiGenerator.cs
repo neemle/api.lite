@@ -22,11 +22,11 @@ public sealed class ApiGenerator : IIncrementalGenerator
 
         var jsonContext = context.CompilationProvider.Select(static (c, _) => FindJsonContext(c));
         var asmToken = context.CompilationProvider.Select(static (c, _) => AsmToken(c));
-        var accountScoped = context.CompilationProvider.Select(static (c, _) => ReadAccountScoped(c));
+        var tenantFree = context.CompilationProvider.Select(static (c, _) => ReadTenantFreePermissions(c));
         var bindings = context.AnalyzerConfigOptionsProvider.Select(static (o, _) => ApiLiteBindings.From(o.GlobalOptions));
 
         context.RegisterSourceOutput(
-            controllers.Combine(jsonContext).Combine(asmToken).Combine(accountScoped).Combine(bindings),
+            controllers.Combine(jsonContext).Combine(asmToken).Combine(tenantFree).Combine(bindings),
             static (spc, pair) => Emit(
                 spc, pair.Left.Left.Left.Left, pair.Left.Left.Left.Right, pair.Left.Left.Right,
                 pair.Left.Right, pair.Right));
@@ -58,9 +58,9 @@ public sealed class ApiGenerator : IIncrementalGenerator
         return char.ToUpperInvariant(s[0]) + s.Substring(1);
     }
 
-    internal static ImmutableArray<string> ReadAccountScoped(Compilation compilation)
+    internal static ImmutableArray<string> ReadTenantFreePermissions(Compilation compilation)
     {
-        const string metadataKey = "Neemle.ApiLite.AccountScopedPermissions.v1";
+        const string metadataKey = "Neemle.ApiLite.TenantFreePermissions.v1";
         var carriers = new List<string?>();
         var assemblies = new[] { compilation.Assembly }
             .Concat(compilation.SourceModule.ReferencedAssemblySymbols);
@@ -121,12 +121,10 @@ public sealed class ApiGenerator : IIncrementalGenerator
                         x.ConstructorArguments.Length > 1 ? x.ConstructorArguments[1].Value as string : null,
                         x.NamedArguments.FirstOrDefault(n => n.Key == "EntityIdRouteParameter").Value.Value as string))
                     .ToImmutableArray();
-                var hasWorkspaceIdToken = !skipTenantResolution && tokens.Contains("workspaceId");
-                var hasProjectIdToken = !skipTenantResolution && tokens.Contains("projectId");
-                var requireProjectMutate = HasAttr(m, "Neemle.ApiLite.RequireProjectMutateAttribute");
-                var requireWorkspaceOwner = HasAttr(m, "Neemle.ApiLite.RequireTenantOwnerAttribute");
-                var requireWorkspaceMember = HasAttr(m, "Neemle.ApiLite.RequireTenantMemberAttribute");
-                var workspaceOwnerOrPermission = AttrArg(m, "Neemle.ApiLite.RequireTenantOwnerOrPermissionAttribute");
+                var requireScopeMutate = HasAttr(m, "Neemle.ApiLite.RequireScopeMutateAttribute");
+                var requireTenantOwner = HasAttr(m, "Neemle.ApiLite.RequireTenantOwnerAttribute");
+                var requireTenantMember = HasAttr(m, "Neemle.ApiLite.RequireTenantMemberAttribute");
+                var tenantOwnerOrPermission = AttrArg(m, "Neemle.ApiLite.RequireTenantOwnerOrPermissionAttribute");
 
                 var ps = m.Parameters.Select(p =>
                 {
@@ -147,23 +145,23 @@ public sealed class ApiGenerator : IIncrementalGenerator
                         .Any(pr => pr.GetAttributes().Any(at => at.AttributeClass?.ToDisplayString() is
                             "Neemle.ApiLite.Validation.RequiredAttribute" or "Neemle.ApiLite.Validation.MinLengthAttribute"
                             or "Neemle.ApiLite.Validation.MaxLengthAttribute" or "Neemle.ApiLite.Validation.EmailAttribute"));
-                    return new AParam(p.Name, t, "body", BodyTypeName(p.Type), validate, InertValidation: inert);
+                    return new AParam(p.Name, t, "body", BodyTypeName(p.Type), validate, InertValidation: inert, Maps: MapValueChecks(p.Type));
                 }).ToImmutableArray();
 
                 var authorize = classAuthorize || HasAttr(m, "Neemle.ApiLite.AuthorizeAttribute")
                     || permission is not null || ps.Any(p => p.Kind == "current");
 
                 actions.Add(new Action(verb, route, rawRoute, hasLeadingSlash, m.Name, authorize, permission,
-                    permissionDenialAudits, ps, hasWorkspaceIdToken, hasProjectIdToken, requireProjectMutate,
-                    requireWorkspaceOwner, requireWorkspaceMember, OutcomeCarrier(m.ReturnType), OutcomeOkTypeName(m.ReturnType),
-                    workspaceOwnerOrPermission));
+                    permissionDenialAudits, ps, false, false, requireScopeMutate,
+                    requireTenantOwner, requireTenantMember, OutcomeCarrier(m.ReturnType), OutcomeOkTypeName(m.ReturnType),
+                    tenantOwnerOrPermission, tokens.ToImmutableArray(), skipTenantResolution));
             }
         }
         return new Controller(s.ContainingNamespace.ToDisplayString(), s.Name, deps, actions.ToImmutableArray());
     }
 
     private static void Emit(SourceProductionContext spc, ImmutableArray<Controller> controllers,
-        string? jsonContext, string asmToken, ImmutableArray<string> accountScopedPermissions, ApiLiteBindings b)
+        string? jsonContext, string asmToken, ImmutableArray<string> tenantFreePermissions, ApiLiteBindings b)
     {
         if (controllers.IsDefaultOrEmpty) return;
         var json = jsonContext;
@@ -171,45 +169,46 @@ public sealed class ApiGenerator : IIncrementalGenerator
         var actions = new List<EndpointAction>();
         foreach (var c in controllers)
         {
-            foreach (var a in c.Actions)
+            foreach (var declared in c.Actions)
             {
-                if (a.HasWorkspaceIdToken && a.HasProjectIdToken)
+                var a = declared.Resolve(b);
+                if (a.HasTenantToken && a.HasScopeToken)
                     spc.ReportDiagnostic(Diagnostic.Create(BothTenantTokens, null, a.Route));
 
                 if (a.HasLeadingSlash)
                     spc.ReportDiagnostic(Diagnostic.Create(LeadingSlashInActionRoute, null, a.RawRoute));
 
-                var wsHookRan = a.Authorize && a.HasWorkspaceIdToken;
-                var pjHookRan = a.Authorize && a.HasProjectIdToken;
+                var tenantHookRan = a.Authorize && a.HasTenantToken;
+                var scopeHookRan = a.Authorize && a.HasScopeToken;
 
                 if (a.Permission is { } permission
-                    && !accountScopedPermissions.Contains(permission, System.StringComparer.Ordinal)
-                    && !wsHookRan && !pjHookRan)
+                    && !tenantFreePermissions.Contains(permission, System.StringComparer.Ordinal)
+                    && !tenantHookRan && !scopeHookRan)
                     spc.ReportDiagnostic(Diagnostic.Create(
                         PermissionWithoutTenant, null, a.Name, a.Route, permission));
 
-                var permissionDenialAudit = ValidatePermissionDenialAudit(spc, a, wsHookRan);
+                var permissionDenialAudit = ValidatePermissionDenialAudit(spc, a, tenantHookRan);
 
-                if (a.RequireProjectMutate && !pjHookRan)
-                    spc.ReportDiagnostic(Diagnostic.Create(InertProjectMutateAttribute, null, a.Name, a.Route));
+                if (a.RequireScopeMutate && !scopeHookRan)
+                    spc.ReportDiagnostic(Diagnostic.Create(InertScopeMutateAttribute, null, a.Name, a.Route));
 
-                var requireProjectMutate = a.RequireProjectMutate;
+                var requireScopeMutate = a.RequireScopeMutate;
 
-                var workspacePredicateCount = (a.RequireTenantOwner ? 1 : 0) + (a.RequireTenantMember ? 1 : 0)
-                    + (a.WorkspaceOwnerOrPermission is not null ? 1 : 0);
+                var tenantPredicateCount = (a.RequireTenantOwner ? 1 : 0) + (a.RequireTenantMember ? 1 : 0)
+                    + (a.TenantOwnerOrPermission is not null ? 1 : 0);
 
-                if (workspacePredicateCount > 1)
-                    spc.ReportDiagnostic(Diagnostic.Create(BothWorkspacePredicateAttributes, null, a.Name, a.Route));
+                if (tenantPredicateCount > 1)
+                    spc.ReportDiagnostic(Diagnostic.Create(BothTenantPredicateAttributes, null, a.Name, a.Route));
 
-                if (workspacePredicateCount > 0 && !wsHookRan)
-                    spc.ReportDiagnostic(Diagnostic.Create(InertWorkspacePredicateAttribute, null, a.Name, a.Route,
+                if (tenantPredicateCount > 0 && !tenantHookRan)
+                    spc.ReportDiagnostic(Diagnostic.Create(InertTenantPredicateAttribute, null, a.Name, a.Route,
                         a.RequireTenantOwner ? "[RequireTenantOwner]"
                             : a.RequireTenantMember ? "[RequireTenantMember]"
                             : "[RequireTenantOwnerOrPermission]"));
 
-                var requireWorkspaceOwner = a.RequireTenantOwner;
-                var requireWorkspaceMember = a.RequireTenantMember;
-                var workspaceOwnerOrPermission = a.WorkspaceOwnerOrPermission;
+                var requireTenantOwner = a.RequireTenantOwner;
+                var requireTenantMember = a.RequireTenantMember;
+                var tenantOwnerOrPermission = a.TenantOwnerOrPermission;
 
                 var outcomeOkTypeName = a.OutcomeCarrier == b.Outcome ? a.OutcomeOkTypeName : null;
                 if (outcomeOkTypeName is not null && json is null)
@@ -239,7 +238,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
                             bindings.Add(EndpointEmit.Unbound(p.TypeFull, p.Name));
                             break;
                         case "route":
-                            bindings.Add(EndpointEmit.Route(p.Name, RouteParamExpr(b, p.Name, p.TypeFull, wsHookRan, pjHookRan)));
+                            bindings.Add(EndpointEmit.Route(p.Name, RouteParamExpr(b, p.Name, p.TypeFull, tenantHookRan, scopeHookRan)));
                             bindings.AddRange(checks);
                             break;
                         case "query":
@@ -254,7 +253,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
                             }
                             else
                             {
-                                bindings.AddRange(EndpointEmit.JsonBody(p.TypeFull, p.Name, json, p.BodyTypeName ?? "", p.Validate));
+                                bindings.AddRange(EndpointEmit.JsonBody(p.TypeFull, p.Name, json, p.BodyTypeName ?? "", p.Validate, b.McpArgumentValidation, p.Maps.IsDefault ? null : p.Maps));
                             }
                             break;
                     }
@@ -266,12 +265,12 @@ public sealed class ApiGenerator : IIncrementalGenerator
                     a.Route,
                     a.Name,
                     a.Authorize,
-                    wsHookRan,
-                    pjHookRan,
-                    requireWorkspaceOwner,
-                    requireWorkspaceMember,
-                    workspaceOwnerOrPermission,
-                    requireProjectMutate,
+                    tenantHookRan,
+                    scopeHookRan,
+                    requireTenantOwner,
+                    requireTenantMember,
+                    tenantOwnerOrPermission,
+                    requireScopeMutate,
                     a.Permission,
                     permissionDenialAudit is null
                         ? null
@@ -279,7 +278,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
                             permissionDenialAudit.EntityType ?? "",
                             permissionDenialAudit.Attempted ?? "",
                             permissionDenialAudit.EntityIdRouteParameter is { } entityIdParameter
-                                ? RouteParamExpr(b, entityIdParameter, "System.Guid", wsHookRan, pjHookRan)
+                                ? RouteParamExpr(b, entityIdParameter, "System.Guid", tenantHookRan, scopeHookRan)
                                 : EndpointEmit.GlobalTypeReference("System.Guid").Member("Empty")),
                     c.Namespace + "." + c.Type,
                     c.CtorDeps,
@@ -504,8 +503,8 @@ public sealed class ApiGenerator : IIncrementalGenerator
             "Neemle.ApiLite.Validation.RequiredAttribute" or "Neemle.ApiLite.Validation.MinLengthAttribute"
             or "Neemle.ApiLite.Validation.MaxLengthAttribute" or "Neemle.ApiLite.Validation.EmailAttribute");
 
-    internal static CsExpression RouteParamExpr(ApiLiteBindings b, string paramName, string typeFull, bool wsHookRan, bool pjHookRan) =>
-        EndpointEmit.RouteParam(b, paramName, typeFull, wsHookRan, pjHookRan);
+    internal static CsExpression RouteParamExpr(ApiLiteBindings b, string paramName, string typeFull, bool tenantHookRan, bool scopeHookRan) =>
+        EndpointEmit.RouteParam(b, paramName, typeFull, tenantHookRan, scopeHookRan);
 
     private static bool HasAttr(ISymbol s, string name) =>
         s.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == name);
@@ -517,7 +516,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
     }
 
     private static PermissionDenialAuditDeclaration? ValidatePermissionDenialAudit(
-        SourceProductionContext spc, Action action, bool workspaceHookRan)
+        SourceProductionContext spc, Action action, bool tenantHookRan)
     {
         if (action.PermissionDenialAudits.IsDefaultOrEmpty) return null;
 
@@ -526,8 +525,8 @@ public sealed class ApiGenerator : IIncrementalGenerator
             reason = "exactly one [AuditPermissionDenial] declaration is allowed";
 
         var declaration = action.PermissionDenialAudits[0];
-        if (reason is null && (action.Permission is null || !workspaceHookRan))
-            reason = "the declaration requires [RequirePermission] and a generated literal {workspaceId} tenant hook";
+        if (reason is null && (action.Permission is null || !tenantHookRan))
+            reason = "the declaration requires [RequirePermission] and a generated tenant hook (the route carries the tenant route token)";
         if (reason is null && (string.IsNullOrWhiteSpace(declaration.EntityType)
                                || string.IsNullOrWhiteSpace(declaration.Attempted)))
             reason = "entityType and attempted must be non-blank compile-time strings";
@@ -567,38 +566,36 @@ public sealed class ApiGenerator : IIncrementalGenerator
         "ApiLite", DiagnosticSeverity.Error, true);
 
     private static readonly DiagnosticDescriptor BothTenantTokens = new(
-        "APILITE002", "Route declares both workspaceId and projectId route tokens",
-        "Route '{0}' declares both {{workspaceId}} and {{projectId}} tokens; the generated tenant-" +
+        "APILITE002", "Route declares both the tenant and the scope route token",
+        "Route '{0}' declares both the tenant route token and the scope route token; the generated tenant-" +
         "resolution hook assumes exactly one or neither — add an explicit reconciliation branch " +
         "before a route may declare both",
         "ApiLite", DiagnosticSeverity.Error, true);
 
-    private static readonly DiagnosticDescriptor InertProjectMutateAttribute = new(
-        "APILITE004", "[RequireProjectMutate] cannot take effect on this action",
-        "Action '{0}' (route '{1}') carries [RequireProjectMutate] but the generated {{projectId}} " +
-        "tenant-resolution hook does not run for it — the combined route declares no literal " +
-        "{{projectId}} token, or the controller sets [ApiController(SkipTenantResolution = true)], or the " +
+    private static readonly DiagnosticDescriptor InertScopeMutateAttribute = new(
+        "APILITE004", "[RequireScopeMutate] cannot take effect on this action",
+        "Action '{0}' (route '{1}') carries [RequireScopeMutate] but the generated scope " +
+        "resolution hook does not run for it — the combined route declares no scope route " +
+        "token, or the controller sets [ApiController(SkipTenantResolution = true)], or the " +
         "action is not authenticated (no [Authorize], no [RequirePermission], no [CurrentUser] parameter) " +
-        "— so NO gate is emitted at all, while guardrail-tenant-scope.cs matches the attribute's text and " +
-        "reports the endpoint as gated",
+        "— so NO gate is emitted at all, while the attribute still reads as a gate",
         "ApiLite", DiagnosticSeverity.Error, true);
 
-    private static readonly DiagnosticDescriptor InertWorkspacePredicateAttribute = new(
+    private static readonly DiagnosticDescriptor InertTenantPredicateAttribute = new(
         "APILITE020",
         "[RequireTenantOwner]/[RequireTenantMember]/[RequireTenantOwnerOrPermission] cannot take effect on this action",
-        "Action '{0}' (route '{1}') carries {2} but the generated {{workspaceId}} " +
-        "tenant-resolution hook does not run for it — the combined route declares no literal " +
-        "{{workspaceId}} token, or the controller sets [ApiController(SkipTenantResolution = true)], or the " +
+        "Action '{0}' (route '{1}') carries {2} but the generated tenant " +
+        "resolution hook does not run for it — the combined route declares no tenant route " +
+        "token, or the controller sets [ApiController(SkipTenantResolution = true)], or the " +
         "action is not authenticated (no [Authorize], no [RequirePermission], no [CurrentUser] parameter) " +
-        "— so NO gate is emitted at all, while guardrail-tenant-scope.cs matches the attribute's text and " +
-        "reports the endpoint as gated. This is the same class of failure as APILITE004 for [RequireProjectMutate].",
+        "— so NO gate is emitted at all, while the attribute still reads as a gate. This is the same class of failure as APILITE004 for [RequireScopeMutate].",
         "ApiLite", DiagnosticSeverity.Error, true);
 
-    private static readonly DiagnosticDescriptor BothWorkspacePredicateAttributes = new(
-        "APILITE021", "An action cannot carry more than one workspace-predicate attribute",
+    private static readonly DiagnosticDescriptor BothTenantPredicateAttributes = new(
+        "APILITE021", "An action cannot carry more than one tenant-predicate attribute",
         "Action '{0}' (route '{1}') carries more than one of [RequireTenantOwner], [RequireTenantMember] " +
         "and [RequireTenantOwnerOrPermission]. Exactly one predicate substitutes for the generated " +
-        "{{workspaceId}} hook's default CanAccessTenant check, never a composition of two or three — pick " +
+        "tenant hook's default CanAccessTenant check, never a composition of two or three — pick " +
         "the one predicate this action actually needs. [RequireTenantOwnerOrPermission] already expresses " +
         "an owner-OR-permission disjunction inside its own single substituted predicate; it is not a second " +
         "arm to combine with the other two.",
@@ -661,22 +658,46 @@ public sealed class ApiGenerator : IIncrementalGenerator
 
     private static readonly DiagnosticDescriptor PermissionWithoutTenant = new(
         "APILITE019", "A tenant-scoped permission has no authenticated tenant hook",
-        "Action '{0}' (route '{1}') requires permission '{2}', but neither the authenticated workspace nor " +
-        "project tenant-resolution hook runs. The permission is treated as tenant-scoped, so the runtime " +
-        "authorizer would always deny it without a validated workspace.",
+        "Action '{0}' (route '{1}') requires permission '{2}', but neither the authenticated tenant nor " +
+        "scope resolution hook runs. The permission is treated as tenant-scoped, so the runtime " +
+        "authorizer would always deny it without a validated tenant.",
         "ApiLite", DiagnosticSeverity.Error, true);
 
     internal sealed record Controller(string Namespace, string Type, ImmutableArray<string> CtorDeps, ImmutableArray<Action> Actions);
     internal sealed record Action(string Verb, string Route, string RawRoute, bool HasLeadingSlash, string Name,
         bool Authorize, string? Permission, ImmutableArray<PermissionDenialAuditDeclaration> PermissionDenialAudits,
-        ImmutableArray<AParam> Params, bool HasWorkspaceIdToken, bool HasProjectIdToken,
-        bool RequireProjectMutate = false, bool RequireTenantOwner = false, bool RequireTenantMember = false,
-        string? OutcomeCarrier = null, string? OutcomeOkTypeName = null, string? WorkspaceOwnerOrPermission = null);
+        ImmutableArray<AParam> Params, bool HasTenantToken, bool HasScopeToken,
+        bool RequireScopeMutate = false, bool RequireTenantOwner = false, bool RequireTenantMember = false,
+        string? OutcomeCarrier = null, string? OutcomeOkTypeName = null, string? TenantOwnerOrPermission = null,
+        ImmutableArray<string> RouteTokens = default, bool SkipTenantResolution = false)
+    {
+        internal Action Resolve(ApiLiteBindings b) => RouteTokens.IsDefault
+            ? this
+            : this with
+            {
+                HasTenantToken = !SkipTenantResolution && b.TenantRouteToken.Length > 0 && RouteTokens.Contains(b.TenantRouteToken),
+                HasScopeToken = !SkipTenantResolution && b.ScopeRouteToken.Length > 0 && RouteTokens.Contains(b.ScopeRouteToken),
+            };
+    }
     internal sealed record PermissionDenialAuditDeclaration(
         string? EntityType, string? Attempted, string? EntityIdRouteParameter);
     internal sealed record AParam(string Name, string TypeFull, string Kind, string? BodyTypeName, bool Validate = false,
         string? QueryType = null, bool QueryRequired = false, bool InertValidation = false, ApiParamDoc? Doc = null,
-        bool Nullable = false);
+        bool Nullable = false, ImmutableArray<EndpointEmit.MapValueCheck> Maps = default);
+
+    private static string Camel(string name) =>
+        name.Length == 0 ? name : char.ToLowerInvariant(name[0]) + name.Substring(1);
+
+    private static ImmutableArray<EndpointEmit.MapValueCheck> MapValueChecks(ITypeSymbol type) =>
+        type is INamedTypeSymbol named
+            ? named.GetMembers().OfType<IPropertySymbol>()
+                .Where(x => !x.IsStatic && x.GetMethod is not null && x.DeclaredAccessibility == Accessibility.Public)
+                .Select(x => (Property: x, Verdict: ConfiguredMapContainer.Marks(x)))
+                .Where(x => x.Verdict is not null)
+                .Select(x => new EndpointEmit.MapValueCheck(
+                    x.Property.Name, Camel(x.Property.Name), x.Verdict!.ArrayValuesAllowed, x.Verdict.ObjectValuesAllowed))
+                .ToImmutableArray()
+            : ImmutableArray<EndpointEmit.MapValueCheck>.Empty;
 
     internal sealed record ApiParamProblem(string Parameter, string Method, string Reason, bool Inert);
 }

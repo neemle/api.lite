@@ -20,7 +20,7 @@ public sealed class ConfiguredArraySchemaTests
     public void An_opted_in_container_over_object_values_widens_the_mcp_schema()
     {
         var node = McpNode(Envelope(
-            """[McpProjectShaped(AllowsStringArrayValues = true)] public IReadOnlyDictionary<string, object?> Fields { get; init; }"""));
+            """[McpConfiguredMap(AllowsStringArrayValues = true)] public IReadOnlyDictionary<string, object?> Fields { get; init; }"""));
 
         Assert.Equal(
             """["string","number","boolean","null","array"]""",
@@ -34,7 +34,7 @@ public sealed class ConfiguredArraySchemaTests
     public void An_opted_in_container_over_a_flat_string_array_map_is_declarable()
     {
         var node = McpNode(Envelope(
-            """[McpProjectShaped(AllowsStringArrayValues = true)] public IReadOnlyDictionary<string, IReadOnlyList<string>>? Fields { get; init; }"""));
+            """[McpConfiguredMap(AllowsStringArrayValues = true)] public IReadOnlyDictionary<string, IReadOnlyList<string>>? Fields { get; init; }"""));
 
         Assert.Equal(
             """["string","number","boolean","null","array"]""",
@@ -45,7 +45,7 @@ public sealed class ConfiguredArraySchemaTests
     public void An_unopted_array_valued_map_stays_refused()
     {
         var error = McpError(Envelope(
-            """[McpProjectShaped] public IReadOnlyDictionary<string, IReadOnlyList<string>>? Fields { get; init; }"""));
+            """[McpConfiguredMap] public IReadOnlyDictionary<string, IReadOnlyList<string>>? Fields { get; init; }"""));
 
         Assert.Contains("scalar", error, StringComparison.Ordinal);
     }
@@ -54,7 +54,7 @@ public sealed class ConfiguredArraySchemaTests
     public void The_opt_in_does_not_admit_non_string_arrays()
     {
         var error = McpError(Envelope(
-            """[McpProjectShaped(AllowsStringArrayValues = true)] public IReadOnlyDictionary<string, IReadOnlyList<int>>? Fields { get; init; }"""));
+            """[McpConfiguredMap(AllowsStringArrayValues = true)] public IReadOnlyDictionary<string, IReadOnlyList<int>>? Fields { get; init; }"""));
 
         Assert.Contains("scalar", error, StringComparison.Ordinal);
     }
@@ -63,7 +63,7 @@ public sealed class ConfiguredArraySchemaTests
     public void The_opt_in_does_not_admit_a_map_of_records()
     {
         var error = McpError(Envelope(
-            """[McpProjectShaped(AllowsStringArrayValues = true)] public IReadOnlyDictionary<string, Nested>? Fields { get; init; }""",
+            """[McpConfiguredMap(AllowsStringArrayValues = true)] public IReadOnlyDictionary<string, Nested>? Fields { get; init; }""",
             "public sealed record Nested(string Only);"));
 
         Assert.Contains("scalar", error, StringComparison.Ordinal);
@@ -74,7 +74,7 @@ public sealed class ConfiguredArraySchemaTests
     public void The_default_marker_is_unchanged()
     {
         var node = McpNode(Envelope(
-            """[McpProjectShaped] public IReadOnlyDictionary<string, object?> Fields { get; init; }"""));
+            """[McpConfiguredMap] public IReadOnlyDictionary<string, object?> Fields { get; init; }"""));
 
         Assert.Equal(
             """["string","number","boolean","null"]""",
@@ -87,7 +87,7 @@ public sealed class ConfiguredArraySchemaTests
     public void The_openapi_fragment_also_widens_for_an_opted_in_container()
     {
         var node = OpenApiNode(Body(
-            """[Neemle.ApiLite.McpProjectShaped(AllowsStringArrayValues = true)] public System.Collections.Generic.IReadOnlyDictionary<string, System.Collections.Generic.IReadOnlyList<string>>? Fields { get; set; }"""));
+            """[Neemle.ApiLite.McpConfiguredMap(AllowsStringArrayValues = true)] public System.Collections.Generic.IReadOnlyDictionary<string, System.Collections.Generic.IReadOnlyList<string>>? Fields { get; set; }"""));
 
         Assert.Equal(
             """["string","number","boolean","null","array"]""",
@@ -101,7 +101,7 @@ public sealed class ConfiguredArraySchemaTests
     public void The_openapi_walk_still_refuses_an_unopted_array_valued_map()
     {
         var diagnostics = OpenApiDiagnostics(Body(
-            "[Neemle.ApiLite.McpProjectShaped] public System.Collections.Generic.IReadOnlyDictionary<string, System.Collections.Generic.IReadOnlyList<string>>? Fields { get; set; }"));
+            "[Neemle.ApiLite.McpConfiguredMap] public System.Collections.Generic.IReadOnlyDictionary<string, System.Collections.Generic.IReadOnlyList<string>>? Fields { get; set; }"));
 
         var only = Assert.Single(diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToList());
         Assert.Equal("APILITE017", only.Id);
@@ -112,14 +112,14 @@ public sealed class ConfiguredArraySchemaTests
     [Fact(DisplayName = "the marker declares AllowsStringArrayValues as a public settable bool, and stays a property-only, non-multiple attribute")]
     public void The_marker_declares_the_opt_in_as_a_public_bool()
     {
-        var property = typeof(McpProjectShapedAttribute).GetProperty("AllowsStringArrayValues");
+        var property = typeof(McpConfiguredMapAttribute).GetProperty("AllowsStringArrayValues");
 
         Assert.NotNull(property);
         Assert.Equal(typeof(bool), property!.PropertyType);
         Assert.True(property.CanRead);
         Assert.True(property.CanWrite);
 
-        var usage = typeof(McpProjectShapedAttribute)
+        var usage = typeof(McpConfiguredMapAttribute)
             .GetCustomAttributes(typeof(AttributeUsageAttribute), false)
             .Cast<AttributeUsageAttribute>()
             .Single();
@@ -127,10 +127,10 @@ public sealed class ConfiguredArraySchemaTests
         Assert.False(usage.AllowMultiple);
     }
 
-    [Fact(DisplayName = "the opt-in defaults to false, so a bare [McpProjectShaped] is unaffected by it")]
+    [Fact(DisplayName = "the opt-in defaults to false, so a bare [McpConfiguredMap] is unaffected by it")]
     public void The_opt_in_defaults_to_false()
     {
-        var marker = new McpProjectShapedAttribute();
+        var marker = new McpConfiguredMapAttribute();
 
         Assert.False(marker.AllowsStringArrayValues);
     }
@@ -140,12 +140,12 @@ public sealed class ConfiguredArraySchemaTests
     public void The_argument_walk_also_widens_for_an_opted_in_container()
     {
         var entry = Catalogue(Emit(ArgumentFixture(
-            "[property: McpProjectShaped(AllowsStringArrayValues = true)] "
+            "[property: McpConfiguredMap(AllowsStringArrayValues = true)] "
             + "System.Collections.Generic.IReadOnlyDictionary<string, System.Collections.Generic.IReadOnlyList<string>>? Fields")));
 
         Assert.Contains("new(\"fields\", \"object\", false", entry, StringComparison.Ordinal);
         Assert.Contains(
-            ProjectShapedContainer.ScalarOrArrayValues.Replace("\"", "\\\"", StringComparison.Ordinal),
+            ConfiguredMapContainer.ScalarOrArrayValues.Replace("\"", "\\\"", StringComparison.Ordinal),
             entry, StringComparison.Ordinal);
     }
 
@@ -154,11 +154,11 @@ public sealed class ConfiguredArraySchemaTests
     {
         var reported = Only(
             Diagnostics(ArgumentFixture(
-                "[property: McpProjectShaped] "
+                "[property: McpConfiguredMap] "
                 + "System.Collections.Generic.IReadOnlyDictionary<string, System.Collections.Generic.IReadOnlyList<string>>? Fields")),
             "APILITE007");
 
-        Assert.Contains("[McpProjectShaped]", reported.GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("[McpConfiguredMap]", reported.GetMessage(), StringComparison.Ordinal);
         Assert.Contains("scalar", reported.GetMessage(), StringComparison.Ordinal);
     }
 
@@ -174,26 +174,26 @@ public sealed class ConfiguredArraySchemaTests
         + "for a key whose configured type is a string array.";
 
     private const string OptedObjectMap =
-        "[McpProjectShaped(AllowsStringArrayValues = true)] "
+        "[McpConfiguredMap(AllowsStringArrayValues = true)] "
         + "public IReadOnlyDictionary<string, object?> Fields { get; init; }";
 
     private const string BareObjectMap =
-        "[McpProjectShaped] public IReadOnlyDictionary<string, object?> Fields { get; init; }";
+        "[McpConfiguredMap] public IReadOnlyDictionary<string, object?> Fields { get; init; }";
 
     private const string OptedOpenApiMap =
-        "[Neemle.ApiLite.McpProjectShaped(AllowsStringArrayValues = true)] "
+        "[Neemle.ApiLite.McpConfiguredMap(AllowsStringArrayValues = true)] "
         + "public System.Collections.Generic.IReadOnlyDictionary<string, object?>? Fields { get; set; }";
 
     private const string BareOpenApiMap =
-        "[Neemle.ApiLite.McpProjectShaped] "
+        "[Neemle.ApiLite.McpConfiguredMap] "
         + "public System.Collections.Generic.IReadOnlyDictionary<string, object?>? Fields { get; set; }";
 
     private const string OptedArgumentMember =
-        "[property: McpProjectShaped(AllowsStringArrayValues = true)] "
+        "[property: McpConfiguredMap(AllowsStringArrayValues = true)] "
         + "System.Collections.Generic.IReadOnlyDictionary<string, object?>? Fields";
 
     private const string BareArgumentMember =
-        "[property: McpProjectShaped] "
+        "[property: McpConfiguredMap] "
         + "System.Collections.Generic.IReadOnlyDictionary<string, object?>? Fields";
 
     [Fact(DisplayName = "the MCP outputSchema's description states the values its OWN additionalProperties "
@@ -259,7 +259,7 @@ public sealed class ConfiguredArraySchemaTests
 
         var envelope = compilation.GetTypeByMetadataName("ConfiguredArrayProbe.ProbeEnvelope");
         Assert.NotNull(envelope);
-        return McpEnvelopeSchema.Build(compilation, new Dictionary<SyntaxTree, SemanticModel>(), envelope!, out error);
+        return McpEnvelopeSchema.Build(compilation, new Dictionary<SyntaxTree, SemanticModel>(), ApiLiteBindings.DefaultMapProse, envelope!, out error);
     }
 
     private static JsonElement OpenApiNode(string fixture) =>
@@ -385,12 +385,12 @@ public sealed class ConfiguredArraySchemaTests
 
         namespace Neemle.ApiLite
         {
-            public enum McpAccountScopeClass { Bound, Resolved, AccountFree }
+            public enum McpTenancyClass { Bound, Resolved, TenantFree }
 
             [AttributeUsage(AttributeTargets.Method)]
-            public sealed class McpAccountScopeAttribute(McpAccountScopeClass scope) : Attribute
+            public sealed class McpTenancyAttribute(McpTenancyClass scope) : Attribute
             {
-                public McpAccountScopeClass Scope { get; } = scope;
+                public McpTenancyClass Scope { get; } = scope;
                 public string Kind { get; set; } = "";
                 public string IdArg { get; set; } = "";
                 public string Reason { get; set; } = "";
@@ -445,7 +445,7 @@ public sealed class ConfiguredArraySchemaTests
             public enum OutcomeErrorKind { Validation, Forbidden, NotFound, Conflict }
 
             [AttributeUsage(AttributeTargets.Property, AllowMultiple = false, Inherited = false)]
-            public sealed class McpProjectShapedAttribute : Attribute
+            public sealed class McpConfiguredMapAttribute : Attribute
             {
                 public bool AllowsStringArrayValues { get; set; }
             }
@@ -488,8 +488,8 @@ public sealed class ConfiguredArraySchemaTests
             public sealed class Thing
             {
                 public Guid Id { get; set; }
-                public Guid WorkspaceId { get; set; }
-                public Guid ProjectId { get; set; }
+                public Guid TenantId { get; set; }
+                public Guid ScopeId { get; set; }
             }
 
             public static class ThingView
@@ -504,7 +504,7 @@ public sealed class ConfiguredArraySchemaTests
 
             public sealed class ThingController
             {
-                [McpAccountScope(McpAccountScopeClass.AccountFree, Reason = "fixture")]
+                [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
                 [McpTool("thing.update",
                     Description = "update one thing",
                     Mask = "Thing not found or access denied",
@@ -518,15 +518,15 @@ public sealed class ConfiguredArraySchemaTests
             [McpToolHost]
             public partial class FixtureHost
             {
-                public System.Threading.Tasks.Task<string?> AdmitAccount(System.IServiceProvider sp, string rpcId, System.Guid userId, Neemle.ApiLite.McpAccountScopeClass scope, string? workspaceArg, string? projectArg, string? kind, string? idValue) =>
+                public System.Threading.Tasks.Task<string?> AdmitTenancy(System.IServiceProvider sp, string rpcId, System.Guid userId, Neemle.ApiLite.McpTenancyClass scope, string? tenantArg, string? scopeArg, string? kind, string? idValue) =>
                     System.Threading.Tasks.Task.FromResult<string?>(null);
 
                 public FixtureHost() { }
 
                 public Task Audit(
-                    Guid workspaceId, Guid projectId, string entityType, Guid entityId, string action) =>
+                    Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
                     Task.CompletedTask;
-                public void Stamp(Guid workspaceId, Guid projectId) { }
+                public void Stamp(Guid tenantId, Guid scopeId) { }
             }
         }
         """;

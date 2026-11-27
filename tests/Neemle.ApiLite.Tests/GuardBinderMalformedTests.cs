@@ -10,12 +10,12 @@ namespace Neemle.ApiLite.Tests;
 
 public class GuardBinderMalformedTests
 {
-    private const string Own = "sprintId must be a GUID or an empty string to clear";
+    private const string Own = "batchId must be a GUID or an empty string to clear";
 
     [Fact(DisplayName = "a guard-bound slot answers the literal ITS TOOL declared, not the helper's own wording")]
     public void A_declared_literal_replaces_the_helpers_wording()
     {
-        var body = Wrapper(Emit(Fixture(malformed: $""", Malformed = ["sprintId = {Own}"]""")), "ThingUpdateTool");
+        var body = Wrapper(Emit(Fixture(malformed: $""", Malformed = ["batchId = {Own}"]""")), "ThingUpdateTool");
 
         Assert.Contains($"return global::Neemle.ApiLite.McpWire.ToolError(__id, \"{Own}\"", body, StringComparison.Ordinal);
         Assert.Contains("OutcomeErrorKind.Validation", body, StringComparison.Ordinal);
@@ -29,7 +29,7 @@ public class GuardBinderMalformedTests
 
         var refusal = System.Text.RegularExpressions.Regex.Match(
             body,
-            @"if \(!global::Neemle.ApiLite\.McpArgs\.TryClearableGuid\(__a, ""sprintId"", out var (__k\d+), out var (__g\d+)\)\)\s*\{\s*"
+            @"if \(!global::Neemle.ApiLite\.McpArgs\.TryClearableGuid\(__a, ""batchId"", out var (__k\d+), out var (__g\d+)\)\)\s*\{\s*"
             + @"return global::Neemle.ApiLite\.McpWire\.ToolError\(__id, \2\);\s*\}");
 
         Assert.True(refusal.Success, $"the clearable binder must still hand back its own wording by default:\n{body}");
@@ -38,7 +38,7 @@ public class GuardBinderMalformedTests
     [Fact(DisplayName = "a declared literal never reaches the OTHER guard slot, which keeps its own wording")]
     public void One_declared_literal_does_not_leak_onto_a_sibling_slot()
     {
-        var body = Wrapper(Emit(Fixture(malformed: $""", Malformed = ["sprintId = {Own}"]""")), "ThingUpdateTool");
+        var body = Wrapper(Emit(Fixture(malformed: $""", Malformed = ["batchId = {Own}"]""")), "ThingUpdateTool");
 
         Assert.Contains(
             "global::Neemle.ApiLite.McpArgs.TryClearableInteger(__a, \"storyPoints\", out var", body, StringComparison.Ordinal);
@@ -49,7 +49,7 @@ public class GuardBinderMalformedTests
     [Fact(DisplayName = "a guard-bound slot may carry a declared literal while staying OPTIONAL in the catalogue")]
     public void A_guard_slot_with_a_literal_is_not_forced_required()
     {
-        var (diagnostics, generated) = Run(HandDeclared($""", Malformed = ["sprintId = {Own}"]"""));
+        var (diagnostics, generated) = Run(HandDeclared($""", Malformed = ["batchId = {Own}"]"""));
 
         Assert.True(diagnostics.All(d => d.Severity != DiagnosticSeverity.Error),
             "a guard binder answers ABSENT as one of its legal states, so its literal is only ever reached by a "
@@ -73,7 +73,7 @@ public class GuardBinderMalformedTests
     public void A_literal_that_repeats_the_mask_is_refused()
     {
         var reported = Diagnostics(
-                Fixture(malformed: """, Malformed = ["sprintId = Thing not found or access denied"]"""))
+                Fixture(malformed: """, Malformed = ["batchId = Thing not found or access denied"]"""))
             .Where(d => d.Id == "APILITE007").ToList();
 
         Assert.True(reported.Count == 1, "expected exactly one APILITE007, got " + reported.Count);
@@ -120,7 +120,7 @@ public class GuardBinderMalformedTests
             .Replace("{DESCRIPTION}", "", StringComparison.Ordinal)
             .Replace(
                 "{HANDDECLARED}",
-                """("thing.update", "update one thing", [Req("id"), Opt("sprintId"), OptInt("storyPoints"), Opt("note")]),""",
+                """("thing.update", "update one thing", [Req("id"), Opt("batchId"), OptInt("storyPoints"), Opt("note")]),""",
                 StringComparison.Ordinal);
 
     private const string FixtureTemplate = """
@@ -130,12 +130,12 @@ public class GuardBinderMalformedTests
 
         namespace Neemle.ApiLite
         {
-            public enum McpAccountScopeClass { Bound, Resolved, AccountFree }
+            public enum McpTenancyClass { Bound, Resolved, TenantFree }
 
             [AttributeUsage(AttributeTargets.Method)]
-            public sealed class McpAccountScopeAttribute(McpAccountScopeClass scope) : Attribute
+            public sealed class McpTenancyAttribute(McpTenancyClass scope) : Attribute
             {
-                public McpAccountScopeClass Scope { get; } = scope;
+                public McpTenancyClass Scope { get; } = scope;
                 public string Kind { get; set; } = "";
                 public string IdArg { get; set; } = "";
                 public string Reason { get; set; } = "";
@@ -218,8 +218,8 @@ public class GuardBinderMalformedTests
             public sealed class Thing
             {
                 public Guid Id { get; set; }
-                public Guid WorkspaceId { get; set; }
-                public Guid ProjectId { get; set; }
+                public Guid TenantId { get; set; }
+                public Guid ScopeId { get; set; }
             }
 
             public static class ThingView
@@ -232,14 +232,14 @@ public class GuardBinderMalformedTests
 
             public sealed class ThingController
             {
-                [McpAccountScope(McpAccountScopeClass.AccountFree, Reason = "fixture")]
+                [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
                 [McpTool("thing.update",
                     {DESCRIPTION}
                     Mask = "Thing not found or access denied",
                     View = typeof(ThingView),
                     Serialized = typeof(ThingJson){MALFORMED})]
                 public Task<Neemle.ApiLite.Outcome<Thing>> Update(
-                    [CurrentUser] Guid userId, Guid id, Clearable<Guid> sprintId, Clearable<int> storyPoints,
+                    [CurrentUser] Guid userId, Guid id, Clearable<Guid> batchId, Clearable<int> storyPoints,
                     string? note) =>
                     Task.FromResult(new Neemle.ApiLite.Outcome<Thing>());
             }
@@ -247,15 +247,15 @@ public class GuardBinderMalformedTests
             [McpToolHost]
             public partial class FixtureHost
             {
-                public System.Threading.Tasks.Task<string?> AdmitAccount(System.IServiceProvider sp, string rpcId, System.Guid userId, Neemle.ApiLite.McpAccountScopeClass scope, string? workspaceArg, string? projectArg, string? kind, string? idValue) =>
+                public System.Threading.Tasks.Task<string?> AdmitTenancy(System.IServiceProvider sp, string rpcId, System.Guid userId, Neemle.ApiLite.McpTenancyClass scope, string? tenantArg, string? scopeArg, string? kind, string? idValue) =>
                     System.Threading.Tasks.Task.FromResult<string?>(null);
 
                 public FixtureHost() { }
 
                 public Task Audit(
-                    Guid patId, Guid workspaceId, Guid projectId, string entityType, Guid entityId, string action) =>
+                    Guid patId, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
                     Task.CompletedTask;
-                public void Stamp(Guid workspaceId, Guid projectId) { }
+                public void Stamp(Guid tenantId, Guid scopeId) { }
 
                 private sealed record Arg(string Name, string Type, bool Required, string? Hint = null, bool AcceptsBareString = false);
                 private static Arg Req(string n, string? hint = null) => new(n, "string", true, hint);

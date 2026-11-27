@@ -65,9 +65,9 @@ public sealed class CurrentPatRestBindingTests
                         + "nullable-Guid route token compiles")]
     public void Both_new_bindings_compile()
     {
-        var source = Probe("""[Delete("things/{projectId}/entries/{id}")]""",
+        var source = Probe("""[Delete("things/{scopeId}/entries/{id}")]""",
             "Retire([CurrentUser] System.Guid userId, [CurrentPat] Neemle.ApiLite.Pat? pat, "
-            + "System.Guid projectId, System.Guid? id, string? note)");
+            + "System.Guid scopeId, System.Guid? id, string? note)");
 
         GeneratorCompileHarness.NewDriver(new ApiGenerator())
             .RunGeneratorsAndUpdateCompilation(Compile(source), out var output, out _);

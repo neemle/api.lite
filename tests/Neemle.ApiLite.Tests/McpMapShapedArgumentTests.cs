@@ -240,7 +240,7 @@ public class McpMapShapedArgumentTests
         Assert.Contains(
             "\\\"additionalProperties\\\":{\\\"type\\\":[\\\"string\\\",\\\"number\\\",\\\"boolean\\\",\\\"null\\\"]}",
             entry, StringComparison.Ordinal);
-        Assert.Contains("rules.describe_project", entry, StringComparison.Ordinal);
+        Assert.Contains(McpEnvelopeSchema.Json(ApiLiteBindings.DefaultMapProse).Trim('"'), entry, StringComparison.Ordinal);
         Assert.Contains("new(\"title\", \"string\", false", entry, StringComparison.Ordinal);
     }
 
@@ -268,7 +268,7 @@ public class McpMapShapedArgumentTests
     {
         var reported = Only(Diagnostics(Fixture(container: "string? Fields")), "APILITE007");
 
-        Assert.Contains("[McpProjectShaped]", reported.GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("[McpConfiguredMap]", reported.GetMessage(), StringComparison.Ordinal);
         Assert.Contains("not a string-keyed map", reported.GetMessage(), StringComparison.Ordinal);
     }
 
@@ -280,7 +280,7 @@ public class McpMapShapedArgumentTests
                 "System.Collections.Generic.IReadOnlyDictionary<string, MapShapedFixture.Thing>? Fields")),
             "APILITE007");
 
-        Assert.Contains("[McpProjectShaped]", reported.GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("[McpConfiguredMap]", reported.GetMessage(), StringComparison.Ordinal);
         Assert.Contains("MapShapedFixture.Thing", reported.GetMessage(), StringComparison.Ordinal);
     }
 
@@ -355,7 +355,7 @@ public class McpMapShapedArgumentTests
 
     private static string Fixture(
         string container = "System.Collections.Generic.IReadOnlyDictionary<string, object?>? Fields",
-        string marker = "[property: McpProjectShaped]",
+        string marker = "[property: McpConfiguredMap]",
         string prose = "") =>
         FixtureTemplate
             .Replace("{CONTAINER}", container, StringComparison.Ordinal)
@@ -369,12 +369,12 @@ public class McpMapShapedArgumentTests
 
         namespace Neemle.ApiLite
         {
-            public enum McpAccountScopeClass { Bound, Resolved, AccountFree }
+            public enum McpTenancyClass { Bound, Resolved, TenantFree }
 
             [AttributeUsage(AttributeTargets.Method)]
-            public sealed class McpAccountScopeAttribute(McpAccountScopeClass scope) : Attribute
+            public sealed class McpTenancyAttribute(McpTenancyClass scope) : Attribute
             {
-                public McpAccountScopeClass Scope { get; } = scope;
+                public McpTenancyClass Scope { get; } = scope;
                 public string Kind { get; set; } = "";
                 public string IdArg { get; set; } = "";
                 public string Reason { get; set; } = "";
@@ -429,7 +429,7 @@ public class McpMapShapedArgumentTests
             public enum OutcomeErrorKind { Validation, Forbidden, NotFound, Conflict }
 
             [AttributeUsage(AttributeTargets.Property, AllowMultiple = false, Inherited = false)]
-            public sealed class McpProjectShapedAttribute : Attribute { }
+            public sealed class McpConfiguredMapAttribute : Attribute { }
 
             public static class McpWire
             {
@@ -465,8 +465,8 @@ public class McpMapShapedArgumentTests
             public sealed class Thing
             {
                 public Guid Id { get; set; }
-                public Guid WorkspaceId { get; set; }
-                public Guid ProjectId { get; set; }
+                public Guid TenantId { get; set; }
+                public Guid ScopeId { get; set; }
             }
 
             public static class ThingView
@@ -481,7 +481,7 @@ public class McpMapShapedArgumentTests
 
             public sealed class ThingController
             {
-                [McpAccountScope(McpAccountScopeClass.AccountFree, Reason = "fixture")]
+                [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
                 [McpTool("thing.update",
                     Description = "update one thing",
                     Mask = "Thing not found or access denied",
@@ -495,15 +495,15 @@ public class McpMapShapedArgumentTests
             [McpToolHost]
             public partial class FixtureHost
             {
-                public System.Threading.Tasks.Task<string?> AdmitAccount(System.IServiceProvider sp, string rpcId, System.Guid userId, Neemle.ApiLite.McpAccountScopeClass scope, string? workspaceArg, string? projectArg, string? kind, string? idValue) =>
+                public System.Threading.Tasks.Task<string?> AdmitTenancy(System.IServiceProvider sp, string rpcId, System.Guid userId, Neemle.ApiLite.McpTenancyClass scope, string? tenantArg, string? scopeArg, string? kind, string? idValue) =>
                     System.Threading.Tasks.Task.FromResult<string?>(null);
 
                 public FixtureHost() { }
 
                 public Task Audit(
-                    Guid workspaceId, Guid projectId, string entityType, Guid entityId, string action) =>
+                    Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
                     Task.CompletedTask;
-                public void Stamp(Guid workspaceId, Guid projectId) { }
+                public void Stamp(Guid tenantId, Guid scopeId) { }
             }
         }
         """;

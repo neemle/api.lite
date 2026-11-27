@@ -21,7 +21,9 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
             .Collect();
 
         var asmToken = context.CompilationProvider.Select(static (c, _) => ApiGenerator.AsmToken(c));
-        context.RegisterSourceOutput(controllers.Combine(asmToken), static (spc, pair) => Emit(spc, pair.Left, pair.Right));
+        var bindings = context.AnalyzerConfigOptionsProvider.Select(static (o, _) => ApiLiteBindings.From(o.GlobalOptions));
+        context.RegisterSourceOutput(controllers.Combine(asmToken).Combine(bindings),
+            static (spc, pair) => Emit(spc, pair.Left.Left, pair.Left.Right, pair.Right));
     }
 
     private static ControllerDoc Read(INamedTypeSymbol s)
@@ -94,24 +96,24 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
         var props = new List<SchemaProp>();
         var containers = new List<string>();
         var refusals = new List<string>();
-        if (!ProjectShapedContainer.Reachable(t, out var buried)) refusals.Add(buried);
+        if (!ConfiguredMapContainer.Reachable(t, out var buried)) refusals.Add(buried);
         foreach (var p in t.GetMembers().OfType<IPropertySymbol>())
         {
             if (p.IsStatic || p.GetMethod is null || p.DeclaredAccessibility != Accessibility.Public) continue;
             var name = Camel(p.Name);
             var required = HasAttr(p, "Neemle.ApiLite.Validation.RequiredAttribute");
-            if (ProjectShapedContainer.Marks(p) is not { } shaped)
+            if (ConfiguredMapContainer.Marks(p) is not { } shaped)
             {
                 props.Add(new SchemaProp(name, OapiType(p.Type), required));
                 continue;
             }
             var where = $"{t.Name}.{name}";
-            if (!ProjectShapedContainer.Alone(shaped, where, out var collision))
+            if (!ConfiguredMapContainer.Alone(shaped, where, out var collision))
             {
                 refusals.Add(collision);
                 continue;
             }
-            if (!ProjectShapedContainer.Declarable(shaped, where, out var refusal))
+            if (!ConfiguredMapContainer.Declarable(shaped, where, out var refusal))
             {
                 refusals.Add(refusal);
                 continue;
@@ -119,12 +121,12 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
             containers.Add(name);
             props.Add(new SchemaProp(
                 name, OapiType(p.Type), required,
-                ProjectShapedContainer.Node(shaped, false, ProjectShapedContainer.OpenApiProse)));
+                ConfiguredMapContainer.Split(shaped, false)));
         }
         return new Schema(t.Name, props.ToImmutableArray(), containers.ToImmutableArray(), refusals.ToImmutableArray());
     }
 
-    private static void Emit(SourceProductionContext spc, ImmutableArray<ControllerDoc> controllers, string asmToken)
+    private static void Emit(SourceProductionContext spc, ImmutableArray<ControllerDoc> controllers, string asmToken, ApiLiteBindings b)
     {
         var ops = controllers.SelectMany(c => c.Ops).ToArray();
         var schemas = controllers.SelectMany(c => c.Schemas).GroupBy(s => s.Name).Select(g => g.First()).ToArray();
@@ -167,25 +169,25 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
         }
 
         foreach (var refusal in schemas.SelectMany(s => s.Refusals))
-            spc.ReportDiagnostic(Diagnostic.Create(ProjectShapedContainerNotDeclarable, null, refusal));
+            spc.ReportDiagnostic(Diagnostic.Create(ConfiguredMapContainerNotDeclarable, null, refusal));
 
         var schemaParts = new List<string>();
         var injectionParts = new List<string>();
         foreach (var s in schemas)
         {
-            var props = s.Props.Select(p => Q(p.Name) + ":{" + (p.Node ?? "\"type\":" + Q(p.Type)) + "}");
+            var props = s.Props.Select(p => Q(p.Name) + ":{" + (p.Node?.With(b.OpenApiMapProse) ?? "\"type\":" + Q(p.Type)) + "}");
             var obj = "\"type\":\"object\",\"properties\":{" + string.Join(",", props) + "}";
             var req = s.Props.Where(p => p.Required).Select(p => Q(p.Name)).ToArray();
             if (req.Length > 0) obj += ",\"required\":[" + string.Join(",", req) + "]";
             schemaParts.Add(Q(s.Name) + ":{" + obj + "}");
             foreach (var container in s.Containers)
-                injectionParts.Add(ProjectShapedContainer.InjectionPoint(s.Name, container));
+                injectionParts.Add(ConfiguredMapContainer.InjectionPoint(s.Name, container));
         }
 
         var code = CsEmit.Document(CsEmit.GeneratedNamespace).Class(asmToken + "OpenApi").Public().Static()
             .Field(Cs.Type<string>(), "Paths").Public().Const().Initialize(Cs.Literal(string.Join(",", pathParts))).End()
             .Field(Cs.Type<string>(), "Schemas").Public().Const().Initialize(Cs.Literal(string.Join(",", schemaParts))).End()
-            .Field(Cs.Type<string>(), "ProjectShaped").Public().Const().Initialize(Cs.Literal(string.Join(",", injectionParts))).End()
+            .Field(Cs.Type<string>(), "ConfiguredMaps").Public().Const().Initialize(Cs.Literal(string.Join(",", injectionParts))).End()
             .End().Render();
         spc.AddSource("ApiLite.OpenApi.g.cs", code);
     }
@@ -211,8 +213,8 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
 
     private static string Q(string s) => "\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
 
-    private static readonly DiagnosticDescriptor ProjectShapedContainerNotDeclarable = new(
-        "APILITE017", "A property carries [McpProjectShaped] where no per-project container can be declared",
+    private static readonly DiagnosticDescriptor ConfiguredMapContainerNotDeclarable = new(
+        "APILITE017", "A property carries [McpConfiguredMap] where no configured-map container can be declared",
         "{0}",
         "ApiLite", DiagnosticSeverity.Error, true);
 
@@ -221,5 +223,5 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
     private sealed record RouteParam(string Name, ApiParamDoc? Doc);
     private sealed record QueryParam(string Name, string Type, bool IsArray, bool Required, ApiParamDoc? Doc);
     private sealed record Schema(string Name, ImmutableArray<SchemaProp> Props, ImmutableArray<string> Containers, ImmutableArray<string> Refusals);
-    private sealed record SchemaProp(string Name, string Type, bool Required, string? Node = null);
+    private sealed record SchemaProp(string Name, string Type, bool Required, ConfiguredMapContainer.Parts? Node = null);
 }

@@ -13,10 +13,10 @@ namespace Neemle.ApiLite.Generator;
 public sealed class McpToolGenerator : IIncrementalGenerator
 {
     internal const string ToolAttribute = "Neemle.ApiLite.McpToolAttribute";
-    internal const string ScopeAttribute = "Neemle.ApiLite.McpAccountScopeAttribute";
+    internal const string ScopeAttribute = "Neemle.ApiLite.McpTenancyAttribute";
     internal const string BoundClass = "Bound";
     internal const string ResolvedClass = "Resolved";
-    internal const string AccountFreeClass = "AccountFree";
+    internal const string TenantFreeClass = "TenantFree";
     internal const string HostAttribute = "Neemle.ApiLite.McpToolHostAttribute";
     internal const string CatalogueField = "Tools";
 
@@ -56,14 +56,14 @@ public sealed class McpToolGenerator : IIncrementalGenerator
 
     private const string Resolver = "Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions";
 
-    private static readonly string[] AlwaysRequired = ["Audit", "AdmitAccount"];
+    private static readonly string[] AlwaysRequired = ["Audit", "AdmitTenancy"];
 
     private static readonly string[] WireRequired = ["ToolError", "ToolText", "BuildToolErrorEnvelope"];
 
     internal readonly record struct Declared(string Type, bool Required);
 
-    internal readonly record struct AccountScope(
-        string Class, string Kind, string IdArg, string Reason, string TenantArg, string ProjectArg,
+    internal readonly record struct Tenancy(
+        string Class, string Kind, string IdArg, string Reason, string TenantArg, string ScopeArg,
         string AbsentReason);
 
     private readonly record struct Binder(
@@ -395,7 +395,7 @@ public sealed class McpToolGenerator : IIncrementalGenerator
                     + "or drop [McpEnvelope]");
                 return null;
             }
-            if (McpEnvelopeSchema.Build(c, models, ok, out var schemaError) is not { } schema)
+            if (McpEnvelopeSchema.Build(c, models, B.McpMapProse, ok, out var schemaError) is not { } schema)
             {
                 Refuse(spc, where,
                     $"{ok.ToDisplayString()} is declared [McpEnvelope], so this tool publishes an outputSchema "
@@ -437,12 +437,12 @@ public sealed class McpToolGenerator : IIncrementalGenerator
                 path = path.Member(hop.Name);
                 stampTarget = hop.Type;
             }
-            foreach (var id in new[] { "WorkspaceId", "ProjectId" })
+            foreach (var id in new[] { B.TenantStampMember, B.ScopeStampMember })
                 if (!stampTarget.GetMembers(id).OfType<IPropertySymbol>().Any())
                 {
                     Refuse(spc, where,
                         $"StampFrom '{stampFrom}' lands on {stampTarget.ToDisplayString()}, which has no '{id}' — the " +
-                        "request-log tenant stamp is derived from the OK value and cannot be guessed");
+                        "tenant stamp is derived from the OK value and cannot be guessed");
                     return null;
                 }
             stamp = path;
@@ -459,14 +459,14 @@ public sealed class McpToolGenerator : IIncrementalGenerator
             if (auditEntity.Length == 0 || auditAction.Length == 0)
             {
                 Refuse(spc, where,
-                    $"Audit '{auditing}' is not '<entityType> <action>'. A write's activity row is read back by " +
+                    $"Audit '{auditing}' is not '<entityType> <action>'. A write's audit record is read back by " +
                     "entity type AND action, so a wrapper cannot record one without the other");
                 return null;
             }
             if (stamp is null)
             {
                 Refuse(spc, where,
-                    "Audit is declared but StampFrom is not. The activity row is filed against the tenant and the " +
+                    "Audit is declared but StampFrom is not. The audit record is filed against the tenant and the " +
                     "row the write produced, and both come from the same place StampFrom names — use \".\" when the " +
                     "OK value IS that row");
                 return null;
@@ -475,7 +475,7 @@ public sealed class McpToolGenerator : IIncrementalGenerator
             {
                 Refuse(spc, where,
                     $"Audit is declared but StampFrom lands on {stampTarget.ToDisplayString()}, which has no 'Id' — " +
-                    "an activity row names the entity it is about and that id cannot be guessed");
+                    "an audit record names the entity it is about and that id cannot be guessed");
                 return null;
             }
         }
@@ -847,7 +847,7 @@ public sealed class McpToolGenerator : IIncrementalGenerator
                 }
                 refusal = ToolError(Cs.Literal(mask));
             }
-            bindings.Add([read, Guard(Gen.Not(Gen.Is(Cs.Id(local), Gen.Capture(bound))), Cs.Return(refusal))]);
+            bindings.Add([read, Guard(Gen.IsNot(Cs.Id(local), Gen.Capture(bound)), Cs.Return(refusal))]);
             slots[slot] = (bound, binder.Helper, false);
             return bound;
         }
@@ -926,9 +926,9 @@ public sealed class McpToolGenerator : IIncrementalGenerator
                 var parts = new List<string>();
                 foreach (var field in fields)
                 {
-                    if (ProjectShapedContainer.Marks(field) is { } shaped)
+                    if (ConfiguredMapContainer.Marks(field) is { } shaped)
                     {
-                        if (MapArgument(spc, where, p.Name, shape, shaped) is not { } container) return null;
+                        if (MapArgument(spc, where, p.Name, shape, shaped, B.McpMapProse) is not { } container) return null;
                         if (Bindable($"{p.Name}.{field.Name}", field.Type, Camel(field.Name), null, container)
                             is not { } mapped) return null;
                         parts.Add(mapped);
@@ -1167,7 +1167,7 @@ public sealed class McpToolGenerator : IIncrementalGenerator
                 Refuse(spc, where,
                     $"DenialTenant names '{tenant}', which this wrapper binds through {tenantSlot.Helper} as an "
                     + "OPTIONAL value. A tenant is a required Guid: an audit row filed against nothing is filed "
-                    + "against every tenant at once, and a denial the workspace owner cannot find is not an audit event");
+                    + "against every tenant at once, and a denial the tenant owner cannot find is not an audit event");
                 return null;
             }
             denialTenantExpr = tenantSlot.Expr;
@@ -1238,10 +1238,10 @@ public sealed class McpToolGenerator : IIncrementalGenerator
                 return null;
             }
 
-            var scopeWorkspaceExpr = Cs.Literal(null);
-            var scopeProjectExpr = Cs.Literal(null);
+            var scopeTenantExpr = Cs.Literal(null);
+            var scopeScopeExpr = Cs.Literal(null);
             var scopeIdExpr = Cs.Literal(null);
-            foreach (var (declaredName, role) in new[] { (scope.TenantArg, "TenantArg"), (scope.ProjectArg, "ProjectArg") })
+            foreach (var (declaredName, role) in new[] { (scope.TenantArg, "TenantArg"), (scope.ScopeArg, "ScopeArg") })
             {
                 if (declaredName.Length == 0) continue;
                 if (!boundNames.Any(x => x.Argument == declaredName && slots.ContainsKey(x.Slot)))
@@ -1251,8 +1251,8 @@ public sealed class McpToolGenerator : IIncrementalGenerator
                     return null;
                 }
                 scopeArguments.Add(declaredName);
-                if (role == "TenantArg") scopeWorkspaceExpr = ScopeText(declaredName);
-                else scopeProjectExpr = ScopeText(declaredName);
+                if (role == "TenantArg") scopeTenantExpr = ScopeText(declaredName);
+                else scopeScopeExpr = ScopeText(declaredName);
             }
             if (scope.Class == ResolvedClass)
             {
@@ -1260,14 +1260,14 @@ public sealed class McpToolGenerator : IIncrementalGenerator
                 scopeArguments.Add(scope.IdArg);
             }
 
-            var account = $"__account{scopeEntries.Count}";
-            var admitted = Cs.Await(Cs.Id("AdmitAccount").Call(
+            var admission = $"__admission{scopeEntries.Count}";
+            var admitted = Cs.Await(Cs.Id("AdmitTenancy").Call(
                 Cs.Id(Scope), Cs.Id("__id"), Cs.Id("__uid"),
-                Gen.TypeRef("Neemle.ApiLite.McpAccountScopeClass").Member(scope.Class),
-                scopeWorkspaceExpr, scopeProjectExpr,
+                Gen.TypeRef("Neemle.ApiLite.McpTenancyClass").Member(scope.Class),
+                scopeTenantExpr, scopeScopeExpr,
                 scope.Kind.Length > 0 ? Cs.Literal(scope.Kind) : Cs.Literal(null),
                 scopeIdExpr));
-            scopeEntries.Add(Guard(Gen.Is(admitted, Gen.Capture(account)), Cs.Return(Cs.Id(account))));
+            scopeEntries.Add(Guard(Gen.Is(admitted, Gen.Capture(admission)), Cs.Return(Cs.Id(admission))));
         }
 
         var register = $"{host.ToDisplayString()}.{CatalogueField}";
@@ -1440,12 +1440,12 @@ public sealed class McpToolGenerator : IIncrementalGenerator
                 Gen.Is(kind, Cs.OrPattern(Cs.ConstantPattern(ErrorKind("NotFound")), Cs.ConstantPattern(ErrorKind("Forbidden")))),
                 maskExpr,
                 ToolError(message, Envelope(kind, message))))));
-        body.Add(Guard(Gen.Not(Gen.Is(outcome.Member("Value"), Gen.Capture("__v"))), Cs.Return(ToolError(maskValue))));
+        body.Add(Guard(Gen.IsNot(outcome.Member("Value"), Gen.Capture("__v")), Cs.Return(ToolError(maskValue))));
         if (stamp is not null)
-            body.Add(Cs.Statement(Cs.Id("Stamp").Call(stamp.Member("WorkspaceId"), stamp.Member("ProjectId"))));
+            body.Add(Cs.Statement(Cs.Id("Stamp").Call(stamp.Member(B.TenantStampMember), stamp.Member(B.ScopeStampMember))));
         if (auditing.Length > 0)
             body.Add(Cs.Statement(Cs.Await(Cs.Id("Audit").Call(
-                Cs.Id("__pat"), stamp!.Member("WorkspaceId"), stamp.Member("ProjectId"), Cs.Literal(auditEntity),
+                Cs.Id("__pat"), stamp!.Member(B.TenantStampMember), stamp.Member(B.ScopeStampMember), Cs.Literal(auditEntity),
                 stamp.Member("Id"), Cs.Literal(auditAction)))));
         body.Add(Cs.Return(Wire.Member("ToolText").Call(new[] { Cs.Id("__id") }.Concat(resultArgs).ToArray())));
 
@@ -1462,18 +1462,18 @@ public sealed class McpToolGenerator : IIncrementalGenerator
 
     private static Binder? MapArgument(
         SourceProductionContext spc, string where, string parameter, INamedTypeSymbol shape,
-        ProjectShapedContainer.Verdict shaped)
+        ConfiguredMapContainer.Verdict shaped, string prose)
     {
         var member = shaped.Property;
         var at = $"parameter '{parameter}', on member '{member.Name}' of the body shape {shape.ToDisplayString()}";
 
-        if (!ProjectShapedContainer.Alone(shaped, at, out var rival))
+        if (!ConfiguredMapContainer.Alone(shaped, at, out var rival))
         {
             Refuse(spc, where, rival);
             return null;
         }
 
-        if (!ProjectShapedContainer.Declarable(shaped, at, out var undeclarable))
+        if (!ConfiguredMapContainer.Declarable(shaped, at, out var undeclarable))
         {
             Refuse(spc, where, undeclarable);
             return null;
@@ -1487,7 +1487,7 @@ public sealed class McpToolGenerator : IIncrementalGenerator
                 + "altogether, and both of those bind to null here — so a non-nullable member would be handed "
                 + "the null it declares it cannot hold. Publishing the argument REQUIRED instead is the other "
                 + "wrong answer: it would force every caller of this tool to send a map, and the map is the "
-                + "channel for values that are configured PER PROJECT, so a project that configures none has "
+                + "channel for values whose keys are configured at run time, so a caller whose configuration has none has "
                 + "nothing to put in it. Declare the member nullable");
             return null;
         }
@@ -1498,8 +1498,8 @@ public sealed class McpToolGenerator : IIncrementalGenerator
                 $"the marked container for {at} also carries [ApiParam]. An argument's [ApiParam] description "
                 + "IS its published description, and the marker publishes this container's whole schema node "
                 + "with a description already in it — so the two are two sentences for one node and one would "
-                + "silently win. The marker's sentence is the one that says the keys are per-project and names "
-                + "the channel that carries them, which is the half a caller cannot work out from the shape. "
+                + "silently win. The marker's sentence is the one that says the keys are configured at run time, "
+                + "which is the half a caller cannot work out from the shape. "
                 + "Keep the marker, or drop it and describe the member by hand");
             return null;
         }
@@ -1509,7 +1509,7 @@ public sealed class McpToolGenerator : IIncrementalGenerator
         return new Binder(
             opted || objects ? ConfiguredMapHelper : MapArgumentHelper, MapArgumentType, Guard: true, Optional: true,
             Extra: objects ? [Cs.Literal(opted), Cs.Literal(true)] : opted ? [Cs.Literal(true)] : null,
-            Schema: ProjectShapedContainer.Node(shaped, false, ProjectShapedContainer.McpProse),
+            Schema: ConfiguredMapContainer.Node(shaped, false, prose),
             ArrayValues: opted,
             ObjectValues: objects);
     }
@@ -1881,7 +1881,7 @@ public sealed class McpToolGenerator : IIncrementalGenerator
         "__McpShape_" + new string(shape.ToDisplayString().Select(ch => char.IsLetterOrDigit(ch) ? ch : '_').ToArray());
 
     private CsStatement Unreadable(string local, string bound, string argument, string expected) =>
-        Guard(Gen.Not(Gen.Is(Cs.Id(local), Gen.Capture(bound))),
+        Guard(Gen.IsNot(Cs.Id(local), Gen.Capture(bound)),
             Gen.Assign("__err", Args.Member("ShapeMemberUnreadable")
                 .Call(Cs.Id("__path"), Cs.Literal(argument), Cs.Literal(expected))),
             Cs.Return(Cs.Literal(false)));
@@ -2382,14 +2382,14 @@ public sealed class McpToolGenerator : IIncrementalGenerator
     private static string Quoted(string value) => "\"" + value.Replace("\"", "\\\"") + "\"";
 
     internal static ImmutableHashSet<string> CoveredKinds(Compilation c, ApiLiteBindings b) =>
-        c.GetTypeByMetadataName(b.ProjectOfKinds) is not { } kinds
+        c.GetTypeByMetadataName(b.ResolvableKinds) is not { } kinds
             ? ImmutableHashSet<string>.Empty
             : kinds.GetMembers().OfType<IFieldSymbol>()
                 .Where(f => f.IsConst && f.Type.SpecialType == SpecialType.System_String && f.ConstantValue is string)
                 .Select(f => (string)f.ConstantValue!)
                 .ToImmutableHashSet(System.StringComparer.Ordinal);
 
-    private static List<AccountScope>? ReadScopes(
+    private static List<Tenancy>? ReadScopes(
         SourceProductionContext spc, IMethodSymbol action, string where, ImmutableHashSet<string> covered)
     {
         var declarations = action.GetAttributes().Where(x => x.AttributeClass?.ToDisplayString() == ScopeAttribute).ToList();
@@ -2399,47 +2399,47 @@ public sealed class McpToolGenerator : IIncrementalGenerator
             return null;
         }
 
-        var scopes = new List<AccountScope>();
+        var scopes = new List<Tenancy>();
         foreach (var declared in declarations)
         {
             if (ReadScope(spc, declared, where, covered) is not { } scope) return null;
             scopes.Add(scope);
         }
 
-        if (scopes.Count > 1 && scopes.Any(x => x.Class == AccountFreeClass))
+        if (scopes.Count > 1 && scopes.Any(x => x.Class == TenantFreeClass))
         {
             spc.ReportDiagnostic(Diagnostic.Create(
-                ScopeShape, null, where, "AccountFree stands alone: a tool that names any scope is not account-free"));
+                ScopeShape, null, where, "TenantFree stands alone: a tool that names a tenant or a scope is not tenant-free"));
             return null;
         }
 
         return scopes;
     }
 
-    private static AccountScope? ReadScope(
+    private static Tenancy? ReadScope(
         SourceProductionContext spc, AttributeData declared, string where, ImmutableHashSet<string> covered)
     {
         var scope = ScopeClassName(declared);
         var kind = (Named(declared, "Kind") as string ?? "").Trim();
         var idArg = (Named(declared, "IdArg") as string ?? "").Trim();
         var reason = (Named(declared, "Reason") as string ?? "").Trim();
-        var workspaceArg = (Named(declared, "TenantArg") as string ?? "").Trim();
-        var projectArg = (Named(declared, "ProjectArg") as string ?? "").Trim();
+        var tenantArg = (Named(declared, "TenantArg") as string ?? "").Trim();
+        var scopeArg = (Named(declared, "ScopeArg") as string ?? "").Trim();
         var absentReason = (Named(declared, "AbsentReason") as string ?? "").Trim();
 
         var shape = scope switch
         {
             ResolvedClass when kind.Length == 0 || idArg.Length == 0 => "Resolved needs both Kind and IdArg",
-            BoundClass or AccountFreeClass when kind.Length > 0 || idArg.Length > 0 =>
+            BoundClass or TenantFreeClass when kind.Length > 0 || idArg.Length > 0 =>
                 $"{scope} carries no Kind or IdArg",
             BoundClass or ResolvedClass when reason.Length > 0 => $"{scope} carries no Reason",
-            AccountFreeClass when absentReason.Length > 0 => "AccountFree carries no AbsentReason",
-            BoundClass when workspaceArg.Length == 0 && projectArg.Length == 0 =>
-                "Bound needs TenantArg or ProjectArg, the declared argument its tenancy comes from",
-            ResolvedClass or AccountFreeClass when workspaceArg.Length > 0 || projectArg.Length > 0 =>
-                $"{scope} carries no TenantArg or ProjectArg",
-            BoundClass or ResolvedClass or AccountFreeClass => null,
-            _ => "the class is not Bound, Resolved or AccountFree",
+            TenantFreeClass when absentReason.Length > 0 => "TenantFree carries no AbsentReason",
+            BoundClass when tenantArg.Length == 0 && scopeArg.Length == 0 =>
+                "Bound needs TenantArg or ScopeArg, the declared argument its tenancy comes from",
+            ResolvedClass or TenantFreeClass when tenantArg.Length > 0 || scopeArg.Length > 0 =>
+                $"{scope} carries no TenantArg or ScopeArg",
+            BoundClass or ResolvedClass or TenantFreeClass => null,
+            _ => "the class is not Bound, Resolved or TenantFree",
         };
         if (shape is not null)
         {
@@ -2447,9 +2447,9 @@ public sealed class McpToolGenerator : IIncrementalGenerator
             return null;
         }
 
-        if (scope == AccountFreeClass && reason.Length == 0)
+        if (scope == TenantFreeClass && reason.Length == 0)
         {
-            spc.ReportDiagnostic(Diagnostic.Create(ScopeAccountFreeNoReason, null, where));
+            spc.ReportDiagnostic(Diagnostic.Create(TenancyTenantFreeNoReason, null, where));
             return null;
         }
 
@@ -2459,7 +2459,7 @@ public sealed class McpToolGenerator : IIncrementalGenerator
             return null;
         }
 
-        return new AccountScope(scope, kind, idArg, reason, workspaceArg, projectArg, absentReason);
+        return new Tenancy(scope, kind, idArg, reason, tenantArg, scopeArg, absentReason);
     }
 
     private static string ScopeClassName(AttributeData declared) =>
@@ -2485,37 +2485,37 @@ public sealed class McpToolGenerator : IIncrementalGenerator
         "ApiLite", DiagnosticSeverity.Error, true);
 
     private static readonly DiagnosticDescriptor ScopeUnclassified = new(
-        "APILITE022", "An [McpTool] declares no account scope",
-        "{0}: no [McpAccountScope]. Declare Bound, Resolved or AccountFree; an unclassified tool is refused, never defaulted.",
+        "APILITE022", "An [McpTool] declares no tenancy",
+        "{0}: no [McpTenancy]. Declare Bound, Resolved or TenantFree; an unclassified tool is refused, never defaulted.",
         "ApiLite", DiagnosticSeverity.Error, true);
 
     private static readonly DiagnosticDescriptor ScopeKindNotCovered = new(
-        "APILITE023", "An [McpAccountScope] Resolved kind is not one ProjectOf covers",
-        "{0}: Resolved kind '{1}' is not in ProjectOfKinds ({2}). Add the kind to ProjectOf, or declare the tool AccountFree with a Reason.",
+        "APILITE023", "An [McpTenancy] Resolved kind is not one the resolvable kinds cover",
+        "{0}: Resolved kind '{1}' is not in ResolvableKinds ({2}). Add the kind to the type the ApiLiteResolvableKinds binding names, or declare the tool TenantFree with a Reason.",
         "ApiLite", DiagnosticSeverity.Error, true);
 
     private static readonly DiagnosticDescriptor ScopeIdArgUndeclared = new(
-        "APILITE024", "An [McpAccountScope] Resolved IdArg names no argument the tool declares",
+        "APILITE024", "An [McpTenancy] Resolved IdArg names no argument the tool declares",
         "{0}: Resolved IdArg '{1}' is not a declared argument. Declared: {2}.",
         "ApiLite", DiagnosticSeverity.Error, true);
 
-    private static readonly DiagnosticDescriptor ScopeAccountFreeNoReason = new(
-        "APILITE025", "An [McpAccountScope] AccountFree declares no Reason",
-        "{0}: AccountFree needs a non-blank Reason stating why no workspace or project scope exists",
+    private static readonly DiagnosticDescriptor TenancyTenantFreeNoReason = new(
+        "APILITE025", "An [McpTenancy] TenantFree declares no Reason",
+        "{0}: TenantFree needs a non-blank Reason stating why no tenant or scope applies",
         "ApiLite", DiagnosticSeverity.Error, true);
 
     private static readonly DiagnosticDescriptor ScopeArgUndeclared = new(
-        "APILITE027", "An [McpAccountScope] TenantArg or ProjectArg names no argument the tool declares",
+        "APILITE027", "An [McpTenancy] TenantArg or ScopeArg names no argument the tool declares",
         "{0}: {1} '{2}' is not a declared argument. Declared: {3}.",
         "ApiLite", DiagnosticSeverity.Error, true);
 
     private static readonly DiagnosticDescriptor ScopeNotCarried = new(
-        "APILITE028", "An [McpAccountScope] tool publishes every scope argument optional and declares no AbsentReason",
-        "{0}: every scope argument ({1}) is optional, so a call can carry none of them and reach the account stage with null ids. Declare each other id the action honours as its own [McpAccountScope], and state in AbsentReason what the action does when no scope argument is carried.",
+        "APILITE028", "An [McpTenancy] tool publishes every scope argument optional and declares no AbsentReason",
+        "{0}: every scope argument ({1}) is optional, so a call can carry none of them and reach the admission stage with null ids. Declare each other id the action honours as its own [McpTenancy], and state in AbsentReason what the action does when no scope argument is carried.",
         "ApiLite", DiagnosticSeverity.Error, true);
 
     private static readonly DiagnosticDescriptor ScopeShape = new(
-        "APILITE026", "An [McpAccountScope] declaration carries the wrong members for its class",
+        "APILITE026", "An [McpTenancy] declaration carries the wrong members for its class",
         "{0}: {1}",
         "ApiLite", DiagnosticSeverity.Error, true);
 

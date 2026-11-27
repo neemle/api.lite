@@ -31,7 +31,7 @@ public sealed class PermissionDenialAuditGeneratorTests
 
     [Theory]
     [InlineData("[RequirePermission(\"harness.manage\")]", "", "requires [RequirePermission]")]
-    [InlineData("[ApiController(\"workspaces/{workspaceId}\")]", "[ApiController(\"workspaces/{workspaceId}\", SkipTenantResolution = true)]", "tenant hook")]
+    [InlineData("[ApiController(\"tenants/{tenantId}\")]", "[ApiController(\"tenants/{tenantId}\", SkipTenantResolution = true)]", "tenant hook")]
     [InlineData("[AuditPermissionDenial(\"automation_rule\", \"delete\", EntityIdRouteParameter = \"ruleId\")]", "[AuditPermissionDenial(\"automation_rule\", \"delete\", EntityIdRouteParameter = \"ruleId\")]\n            [AuditPermissionDenial(\"automation_rule\", \"delete\")]", "exactly one")]
     [InlineData("[AuditPermissionDenial(\"automation_rule\", \"delete\", EntityIdRouteParameter = \"ruleId\")]", "[AuditPermissionDenial(\"\", \"delete\", EntityIdRouteParameter = \"ruleId\")]", "non-blank")]
     [InlineData("EntityIdRouteParameter = \"ruleId\"", "EntityIdRouteParameter = \"missing\"", "exactly one Guid")]
@@ -57,7 +57,7 @@ public sealed class PermissionDenialAuditGeneratorTests
         var diagnostic = Assert.Single(run.Diagnostics, d => d.Id == "APILITE018");
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
         Assert.Equal(
-            "Action 'Delete' (route '/api/v1/workspaces/{workspaceId}/automation-rules/{ruleId}') carries an "
+            "Action 'Delete' (route '/api/v1/tenants/{tenantId}/automation-rules/{ruleId}') carries an "
             + "invalid permission-denial audit "
             + $"declaration: {reason}. The audit is part of the generated permission-denial branch, so an "
             + "ambiguous or provenance-free declaration is refused instead of compiling without the promised audit.",
@@ -108,13 +108,13 @@ public sealed class PermissionDenialAuditGeneratorTests
 
         namespace FxGeneratorHarness;
 
-        [ApiController("workspaces/{workspaceId}")]
+        [ApiController("tenants/{tenantId}")]
         public sealed class Controller
         {
             [Delete("automation-rules/{ruleId}")]
             [RequirePermission("harness.manage")]
             [AuditPermissionDenial("automation_rule", "delete", EntityIdRouteParameter = "ruleId")]
-            public Task<IResult> Delete([CurrentUser] Guid userId, Guid workspaceId, Guid ruleId) =>
+            public Task<IResult> Delete([CurrentUser] Guid userId, Guid tenantId, Guid ruleId) =>
                 Task.FromResult(Results.Ok());
         }
         """;

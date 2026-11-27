@@ -8,10 +8,10 @@ using Xunit;
 namespace Neemle.ApiLite.Tests;
 
 [Trait("Layer", "Unit")]
-public class AccountStagePositionTests
+public class AdmissionStagePositionTests
 {
     internal const string StageStatement =
-        "if (!(await ctx.RequestServices.GetRequiredService<global::Neemle.ApiLite.IAccountStage>().AdmitAsync(ctx))) { return; }";
+        "if (!(await ctx.RequestServices.GetRequiredService<global::Neemle.ApiLite.IAdmissionStage>().AdmitAsync(ctx))) { return; }";
 
     private sealed record Shape(string Name, string Route, int HookBlocks, bool Permission, bool Authorized);
 
@@ -19,15 +19,15 @@ public class AccountStagePositionTests
 
     private static readonly Shape[] Shapes =
     [
-        new("tenant", "/api/v1/workspaces/{workspaceId}/tenant-gated", 1, true, true),
-        new("project", "/api/v1/projects/{projectId}/project-gated", 1, true, true),
+        new("tenant", "/api/v1/tenants/{tenantId}/tenant-gated", 1, true, true),
+        new("scope", "/api/v1/scopes/{scopeId}/scope-gated", 1, true, true),
         new("user", "/api/v1/fixture-user/user-level", 0, false, true),
-        new("skip", "/api/v1/accounts/{workspaceId}/skip-gated", 0, true, true),
-        new("anonymous", "/api/v1/public/{workspaceId}/anonymous", 0, false, false),
-        new("tenant-owner", "/api/v1/owned/{workspaceId}/owner-gated", 1, false, true),
-        new("tenant-member", "/api/v1/members/{workspaceId}/member-gated", 1, false, true),
-        new("tenant-owner-or-permission", "/api/v1/either/{workspaceId}/owner-or-permission-gated", 1, false, true),
-        new("project-mutate", "/api/v1/mutable/{projectId}/mutate-gated", 1, false, true),
+        new("skip", "/api/v1/tenants/{tenantId}/skip-gated", 0, true, true),
+        new("anonymous", "/api/v1/public/{tenantId}/anonymous", 0, false, false),
+        new("tenant-owner", "/api/v1/owned/{tenantId}/owner-gated", 1, false, true),
+        new("tenant-member", "/api/v1/members/{tenantId}/member-gated", 1, false, true),
+        new("tenant-owner-or-permission", "/api/v1/either/{tenantId}/owner-or-permission-gated", 1, false, true),
+        new("scope-mutate", "/api/v1/mutable/{scopeId}/mutate-gated", 1, false, true),
     ];
 
     private const string Source = """
@@ -36,7 +36,7 @@ public class AccountStagePositionTests
         using Microsoft.AspNetCore.Http;
         using Neemle.ApiLite;
 
-        [assembly: System.Reflection.AssemblyMetadata("Neemle.ApiLite.AccountScopedPermissions.v1", "fixture.create")]
+        [assembly: System.Reflection.AssemblyMetadata("Neemle.ApiLite.TenantFreePermissions.v1", "fixture.create")]
 
         namespace StagePositionFixture;
 
@@ -45,20 +45,20 @@ public class AccountStagePositionTests
             public static int Count;
         }
 
-        [ApiController("workspaces/{workspaceId}")]
+        [ApiController("tenants/{tenantId}")]
         public sealed class TenantController
         {
             [Get("tenant-gated")]
             [RequirePermission("fixture.read")]
-            public Task<IResult> Gated(Guid workspaceId) { Reached.Count++; return Task.FromResult(Results.Text("ran")); }
+            public Task<IResult> Gated(Guid tenantId) { Reached.Count++; return Task.FromResult(Results.Text("ran")); }
         }
 
-        [ApiController("projects/{projectId}")]
-        public sealed class ProjectController
+        [ApiController("scopes/{scopeId}")]
+        public sealed class ScopeController
         {
-            [Get("project-gated")]
+            [Get("scope-gated")]
             [RequirePermission("fixture.read")]
-            public Task<IResult> Gated(Guid projectId) { Reached.Count++; return Task.FromResult(Results.Text("ran")); }
+            public Task<IResult> Gated(Guid scopeId) { Reached.Count++; return Task.FromResult(Results.Text("ran")); }
         }
 
         [ApiController("fixture-user")]
@@ -69,55 +69,55 @@ public class AccountStagePositionTests
             public Task<IResult> Level() { Reached.Count++; return Task.FromResult(Results.Text("ran")); }
         }
 
-        [ApiController("accounts/{workspaceId}", SkipTenantResolution = true)]
+        [ApiController("tenants/{tenantId}", SkipTenantResolution = true)]
         public sealed class SkipController
         {
             [Get("skip-gated")]
             [RequirePermission("fixture.create")]
-            public Task<IResult> Gated(Guid workspaceId) { Reached.Count++; return Task.FromResult(Results.Text("ran")); }
+            public Task<IResult> Gated(Guid tenantId) { Reached.Count++; return Task.FromResult(Results.Text("ran")); }
         }
 
-        [ApiController("public/{workspaceId}")]
+        [ApiController("public/{tenantId}")]
         public sealed class PublicController
         {
             [Get("anonymous")]
-            public Task<IResult> Open(Guid workspaceId) { Reached.Count++; return Task.FromResult(Results.Text("ran")); }
+            public Task<IResult> Open(Guid tenantId) { Reached.Count++; return Task.FromResult(Results.Text("ran")); }
         }
 
-        [ApiController("owned/{workspaceId}")]
+        [ApiController("owned/{tenantId}")]
         public sealed class OwnerController
         {
             [Get("owner-gated")]
             [Authorize]
             [RequireTenantOwner]
-            public Task<IResult> Gated(Guid workspaceId) { Reached.Count++; return Task.FromResult(Results.Text("ran")); }
+            public Task<IResult> Gated(Guid tenantId) { Reached.Count++; return Task.FromResult(Results.Text("ran")); }
         }
 
-        [ApiController("members/{workspaceId}")]
+        [ApiController("members/{tenantId}")]
         public sealed class MemberController
         {
             [Get("member-gated")]
             [Authorize]
             [RequireTenantMember]
-            public Task<IResult> Gated(Guid workspaceId) { Reached.Count++; return Task.FromResult(Results.Text("ran")); }
+            public Task<IResult> Gated(Guid tenantId) { Reached.Count++; return Task.FromResult(Results.Text("ran")); }
         }
 
-        [ApiController("either/{workspaceId}")]
+        [ApiController("either/{tenantId}")]
         public sealed class OwnerOrPermissionController
         {
             [Get("owner-or-permission-gated")]
             [Authorize]
             [RequireTenantOwnerOrPermission("fixture.read")]
-            public Task<IResult> Gated(Guid workspaceId) { Reached.Count++; return Task.FromResult(Results.Text("ran")); }
+            public Task<IResult> Gated(Guid tenantId) { Reached.Count++; return Task.FromResult(Results.Text("ran")); }
         }
 
-        [ApiController("mutable/{projectId}")]
+        [ApiController("mutable/{scopeId}")]
         public sealed class MutateController
         {
             [Get("mutate-gated")]
             [Authorize]
-            [RequireProjectMutate]
-            public Task<IResult> Gated(Guid projectId) { Reached.Count++; return Task.FromResult(Results.Text("ran")); }
+            [RequireScopeMutate]
+            public Task<IResult> Gated(Guid scopeId) { Reached.Count++; return Task.FromResult(Results.Text("ran")); }
         }
         """;
 
@@ -209,7 +209,7 @@ public class AccountStagePositionTests
             delegates.Select(d => d.Route).Order(StringComparer.Ordinal));
     }
 
-    [Theory(DisplayName = "in the generated delegate the account stage is exactly one direct statement, textually the one "
+    [Theory(DisplayName = "in the generated delegate the admission stage is exactly one direct statement, textually the one "
                           + "line, after the authentication refusal and every tenant hook, before the permission gate and "
                           + "the controller construction, and first for an anonymous action")]
     [MemberData(nameof(ShapeNames))]
