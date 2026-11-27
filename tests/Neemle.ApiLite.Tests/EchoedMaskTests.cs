@@ -41,7 +41,7 @@ public class EchoedMaskTests
         var body = Wrapper(Emit(Fixture()), "NodeReadTool");
 
         var collapse = body[body.IndexOf("if (__outcome.Error is { } __e)", StringComparison.Ordinal)..];
-        var arm = collapse[..collapse.IndexOf("if (!(__outcome.Value", StringComparison.Ordinal)];
+        var arm = collapse[..collapse.IndexOf("if (__outcome.Value is not", StringComparison.Ordinal)];
 
         Assert.Contains("OutcomeErrorKind.NotFound or global::Neemle.ApiLite.OutcomeErrorKind.Forbidden", arm, StringComparison.Ordinal);
         Assert.Equal(1, Occurrences(arm, Echo + "("));

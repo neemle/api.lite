@@ -22,7 +22,7 @@ public class McpGeneratedWritePathTests
         var body = Wrapper(Emit(Fixture()), "ThingUpdateTool");
 
         var collapse = body.IndexOf("global::Neemle.ApiLite.OutcomeErrorKind.NotFound", StringComparison.Ordinal);
-        var unwrap = body.IndexOf("__outcome.Value is {  } __v", StringComparison.Ordinal);
+        var unwrap = body.IndexOf("__outcome.Value is not {  } __v", StringComparison.Ordinal);
         var stamp = body.IndexOf("Stamp(__v.TenantId, __v.ScopeId)", StringComparison.Ordinal);
         var audit = body.IndexOf("Audit(__pat, __v.TenantId, __v.ScopeId, \"thing\", __v.Id, \"updated\")", StringComparison.Ordinal);
         var render = body.IndexOf($"return {Wire}.ToolText(", StringComparison.Ordinal);

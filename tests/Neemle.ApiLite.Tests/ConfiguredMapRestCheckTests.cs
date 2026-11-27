@@ -39,7 +39,7 @@ public sealed class ConfiguredMapRestCheckTests
 
         var read = code.IndexOf("ReadFromJsonAsync", StringComparison.Ordinal);
         var check = code.IndexOf(
-            "global::Neemle.ApiLite.McpArgumentValidation.ConfiguredMapBody(\"fields\", dto.Fields, true, false) is { } __mapRefusal0",
+            "global::Neemle.ApiLite.McpArgumentValidation.ConfiguredMapBody(\"fields\", dto.Fields, true, false) is {  } __mapRefusal0",
             StringComparison.Ordinal);
         var action = code.IndexOf("__c.Create(", StringComparison.Ordinal);
         Assert.True(read >= 0 && check > read && action > check, code);

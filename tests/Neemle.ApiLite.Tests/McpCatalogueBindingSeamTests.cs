@@ -195,7 +195,7 @@ public class McpCatalogueBindingSeamTests
             + $" ? {masked}",
             withOwn, StringComparison.Ordinal);
         Assert.Matches(
-            @"if \(!\(__outcome\.Value is \{\s*\} __v\)\)\s*\{\s*return " + System.Text.RegularExpressions.Regex.Escape(masked) + @";\s*\}",
+            @"if \(__outcome\.Value is not \{\s*\} __v\)\s*\{\s*return " + System.Text.RegularExpressions.Regex.Escape(masked) + @";\s*\}",
             withOwn);
         Assert.DoesNotContain($"{masked},", withOwn, StringComparison.Ordinal);
     }

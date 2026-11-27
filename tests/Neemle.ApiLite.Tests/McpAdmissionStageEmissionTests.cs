@@ -41,7 +41,7 @@ public class McpAdmissionStageEmissionTests
     {
         var match = Regex.Match(
             generated,
-            $"var (?<read>__[a-z]\\d+) = [^\\n]*\"{argument}\"[^\\n]*\\n(\\s*if \\(!\\(\\k<read> is \\{{\\s*\\}} (?<bound>__[a-z]\\d+)\\)\\))?");
+            $"var (?<read>__[a-z]\\d+) = [^\\n]*\"{argument}\"[^\\n]*\\n(\\s*if \\(\\k<read> is not \\{{\\s*\\}} (?<bound>__[a-z]\\d+)\\))?");
         Assert.True(match.Success, $"no binding for '{argument}' in:\n{generated}");
         return match.Groups["bound"].Success ? match.Groups["bound"].Value : match.Groups["read"].Value;
     }
