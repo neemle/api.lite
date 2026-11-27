@@ -1,6 +1,6 @@
 # The api.lite demo
 
-A small inventory service: items with a name and a quantity, kept in memory. It is the library's own proof that the
+A small inventory service: items with a name, a quantity and any fields defined while it runs, kept in memory. It is the library's own proof that the
 packed package works on its own: the demo references the package `Neemle.ApiLite` from `artifacts/` and nothing else
 of this repository.
 
@@ -17,6 +17,8 @@ The server listens on `http://127.0.0.1:5088`. Try it:
 
 ```
 curl -s -X POST http://127.0.0.1:5088/api/v1/items -H 'content-type: application/json' -d '{"name":"bolts","quantity":3}'
+curl -s -X POST http://127.0.0.1:5088/api/v1/fields -H 'content-type: application/json' -d '{"key":"color","kind":"text"}'
+curl -s -X POST http://127.0.0.1:5088/api/v1/items -H 'content-type: application/json' -d '{"name":"paint","quantity":2,"fields":{"color":"red"}}'
 curl -s http://127.0.0.1:5088/api/v1/items
 curl -s http://127.0.0.1:5088/openapi.json
 curl -s -X DELETE http://127.0.0.1:5088/api/v1/items/<id> -H 'authorization: Bearer demo-token'
@@ -32,8 +34,9 @@ chapter and ends with `demo ok` (exit code 0) or `demo FAILED` (exit code 1). CI
 | File | What it shows |
 | --- | --- |
 | `Items.cs` | the whole API: the item records, the JSON context NativeAOT needs, `ItemsController` and the one-line MCP host. Each action is declared once with `[Get]`/`[Post]`/`[Put]`/`[Delete]`; three of them are also MCP tools (`[McpTool]`). |
-| `Program.cs` | the host: `AddApiLite()`, the two services the demo itself owns (the store and the authenticator), `MapApiLite()`, run. |
+| `Program.cs` | the host: `AddApiLite()`, the three services the demo itself owns (the store, the field registry and the authenticator), `MapApiLite()`, run. |
 | `Auth.cs` | who the caller is: an `IAuthenticator` that accepts one fixed bearer token. The library ships none on purpose. |
+| `Fields.cs` | fields defined at run time: the in-memory field registry, the check that holds an item's values against it, and the `fields` controller. |
 | `DemoCheck.cs` | the `--check` mode: the demo calling itself over HTTP. |
 | `ApiLiteDemo.csproj` | one `PackageReference` and `PublishAot=true`; no `ApiLite*` build property. |
 
@@ -47,6 +50,8 @@ chapter and ends with `demo ok` (exit code 0) or `demo FAILED` (exit code 1). CI
 | 4 | MCP | `POST /mcp` refuses a call without the token, answers `initialize`, lists the `[McpTool]` actions and calls `items.list`. |
 | 5 | Authentication | the `[Authorize]` `DELETE` answers `401` without the token and `200` with it. |
 | 6 | Fail closed | the same application built without an `IAuthenticator` does not start: `MapApiLite()` names the missing service and the action that needs it. |
+| 7 | Dynamic fields: declared | two fields are defined at run time (`POST /api/v1/fields`); `/openapi.json` and the `items.create` argument schema in `tools/list` publish `NewItem.fields` as the generator declares it, one container whose values are scalars and whose keys are not listed; the generated `ProjectShaped` pointer names where an application would splice keys in; the `fields.list` tool lists them. See [dynamic fields](../docs/dynamic-fields.md). |
+| 8 | Dynamic fields: values | a value written over REST reads back over REST and MCP, a value written over MCP comes back from it; an undeclared field and a value of the wrong type are refused with `400` on REST and a tool error on MCP (the application's check), and a non-scalar value is refused by the generated MCP argument check before the action runs. |
 
 ## NativeAOT
 
