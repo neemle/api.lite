@@ -2,12 +2,12 @@ using Microsoft.AspNetCore.Http;
 
 namespace Neemle.ApiLite;
 
-public interface IAccountStage
+public interface IAdmissionStage
 {
     ValueTask<bool> AdmitAsync(HttpContext ctx);
 }
 
-public sealed class OpenAccountStage : IAccountStage
+public sealed class OpenAdmissionStage : IAdmissionStage
 {
     public ValueTask<bool> AdmitAsync(HttpContext ctx) => ValueTask.FromResult(true);
 }

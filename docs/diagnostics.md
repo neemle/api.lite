@@ -8,9 +8,9 @@ file, `src/Neemle.ApiLite.Generator/AnalyzerReleases.Unshipped.md`; the numbers 
 | Id | Severity | What it reports |
 | --- | --- | --- |
 | `APILITE001` | Warning | A request-body DTO has no JsonSerializerContext for AOT-safe deserialization |
-| `APILITE002` | Error | A route declares both {workspaceId} and {projectId} tokens, which the generated tenant-resolution hook does not support |
+| `APILITE002` | Error | A route declares both the tenant route token and the scope route token, which the generated tenant-resolution hook does not support |
 | `APILITE003` | Warning | An opted-in action route begins with a leading slash, which CombineRoute silently absorbs into the combined path |
-| `APILITE004` | Error | An action carries [RequireProjectMutate] where the generated {projectId} tenant-resolution hook does not run, so no gate is emitted at all |
+| `APILITE004` | Error | An action carries [RequireScopeMutate] where the generated scope resolution hook does not run, so no gate is emitted at all |
 | `APILITE005` | Error | An action returns Task<Outcome<T>> in an assembly with no JsonSerializerContext, so the generator cannot serialize T on the OK path |
 | `APILITE006` | Error | An action parameter carries a Neemle.ApiLite.Validation attribute, which compiles because the attribute targets Parameter but is never read, because ValidationGenerator only iterates properties |
 | `APILITE007` | Error | An [McpTool] declaration cannot be turned into an MCP wrapper |
@@ -22,15 +22,15 @@ file, `src/Neemle.ApiLite.Generator/AnalyzerReleases.Unshipped.md`; the numbers 
 | `APILITE014` | Error | A property carries [ApiParam] that no MCP tool publishes, because its declaring type is bound as a body shape by no described [McpTool] action, so the hint would compile and reach no caller |
 | `APILITE015` | Error | An [McpTool] declares AuditDenial for an entity type the host declares no denial-row shape for, so a DENIED caller would reach a hook with no arm for that entity and be answered as though the request had been malformed |
 | `APILITE016` | Error | A verb-carrying action declares a non-nullable [CurrentPat] parameter, which the REST pipeline has no token to bind, so the generator would hand it null against its declared type |
-| `APILITE017` | Error | A property carries [McpProjectShaped] where no per-project container can be declared, because it is not a string-keyed map of scalars or because a second attribute states the same schema node |
-| `APILITE018` | Error | An [AuditPermissionDenial] declaration is duplicated, lacks its generated permission/workspace provenance, carries blank metadata, or names anything other than one Guid route parameter |
-| `APILITE019` | Error | A tenant-scoped [RequirePermission] action has neither an authenticated workspace nor project tenant-resolution hook, so its permission check would always deny |
-| `APILITE020` | Error | An action carries [RequireTenantOwner] or [RequireTenantMember] where the generated {workspaceId} tenant-resolution hook does not run, so no gate is emitted at all |
+| `APILITE017` | Error | A property carries [McpConfiguredMap] where no configured-map container can be declared, because it is not a string-keyed map of scalars or because a second attribute states the same schema node |
+| `APILITE018` | Error | An [AuditPermissionDenial] declaration is duplicated, lacks its generated permission/tenant provenance, carries blank metadata, or names anything other than one Guid route parameter |
+| `APILITE019` | Error | A tenant-scoped [RequirePermission] action has neither an authenticated tenant nor scope resolution hook, so its permission check would always deny |
+| `APILITE020` | Error | An action carries [RequireTenantOwner] or [RequireTenantMember] where the generated tenant resolution hook does not run, so no gate is emitted at all |
 | `APILITE021` | Error | An action carries both [RequireTenantOwner] and [RequireTenantMember], which would require composing two predicates the generated hook only ever substitutes one of |
-| `APILITE022` | Error | An [McpTool] declares no [McpAccountScope], so no account scope class is known for it |
-| `APILITE023` | Error | An [McpAccountScope] Resolved kind is not one EntityProjectLookup.ProjectOf covers |
-| `APILITE024` | Error | An [McpAccountScope] Resolved IdArg names no argument the tool declares |
-| `APILITE025` | Error | An [McpAccountScope] AccountFree declares no Reason |
-| `APILITE026` | Error | An [McpAccountScope] declaration carries members its class does not take, or lacks ones it needs |
-| `APILITE027` | Error | An [McpAccountScope] TenantArg or ProjectArg names no argument the tool declares |
-| `APILITE028` | Error | An [McpTool] publishes every account scope argument optional and declares no AbsentReason |
+| `APILITE022` | Error | An [McpTool] declares no [McpTenancy], so no tenancy class is known for it |
+| `APILITE023` | Error | An [McpTenancy] Resolved kind is not one the ApiLiteResolvableKinds type lists |
+| `APILITE024` | Error | An [McpTenancy] Resolved IdArg names no argument the tool declares |
+| `APILITE025` | Error | An [McpTenancy] TenantFree declares no Reason |
+| `APILITE026` | Error | An [McpTenancy] declaration carries members its class does not take, or lacks ones it needs |
+| `APILITE027` | Error | An [McpTenancy] TenantArg or ScopeArg names no argument the tool declares |
+| `APILITE028` | Error | An [McpTool] publishes every tenant and scope argument optional and declares no AbsentReason |

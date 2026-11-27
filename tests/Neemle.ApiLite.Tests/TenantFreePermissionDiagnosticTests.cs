@@ -7,14 +7,14 @@ using Xunit;
 namespace Neemle.ApiLite.Tests;
 
 [Trait("Layer", "Unit")]
-public sealed class AccountScopedPermissionDiagnosticTests
+public sealed class TenantFreePermissionDiagnosticTests
 {
-    private const string MetadataKey = "Neemle.ApiLite.AccountScopedPermissions.v1";
-    private const string AccountScoped = "fixture.create";
+    private const string MetadataKey = "Neemle.ApiLite.TenantFreePermissions.v1";
+    private const string TenantFree = "fixture.create";
 
     [Theory]
-    [InlineData("workspaces/{workspaceId}")]
-    [InlineData("projects/{projectId}")]
+    [InlineData("tenants/{tenantId}")]
+    [InlineData("scopes/{scopeId}")]
     public void Named_tenant_permissions_are_legal_when_the_authenticated_hook_runs(string route)
     {
         foreach (var permission in new[] { "harness.read", "harness.tenant", "harness.unknown" })
@@ -25,18 +25,18 @@ public sealed class AccountScopedPermissionDiagnosticTests
     }
 
     [Fact]
-    public void Account_scoped_permission_is_legal_on_a_tokenless_route_from_the_referenced_authority()
+    public void Tenant_free_permission_is_legal_on_a_tokenless_route_from_the_referenced_authority()
     {
-        var diagnostics = Generate(Source("account", AccountScoped), includeAuthority: true);
+        var diagnostics = Generate(Source("tenant", TenantFree), includeAuthority: true);
 
         Assert.DoesNotContain(diagnostics, d => d.Id == "APILITE019");
         Assert.DoesNotContain(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
     }
 
     [Fact]
-    public void Account_scoped_permission_is_legal_from_one_well_formed_current_assembly_carrier()
+    public void Tenant_free_permission_is_legal_from_one_well_formed_current_assembly_carrier()
     {
-        var source = Source("account", AccountScoped, authority: Metadata(AccountScoped));
+        var source = Source("tenant", TenantFree, authority: Metadata(TenantFree));
         var diagnostics = Generate(source, includeAuthority: false);
 
         Assert.DoesNotContain(diagnostics, d => d.Id == "APILITE019");
@@ -45,10 +45,10 @@ public sealed class AccountScopedPermissionDiagnosticTests
     [Fact]
     public void A_referenced_authority_reads_every_line_of_its_manifest()
     {
-        var authority = AuthorityReference(AccountScoped + "\\nfixture.second");
-        foreach (var permission in new[] { AccountScoped, "fixture.second" })
+        var authority = AuthorityReference(TenantFree + "\\nfixture.second");
+        foreach (var permission in new[] { TenantFree, "fixture.second" })
         {
-            var diagnostics = Generate(Source("account", permission), References.Append(authority));
+            var diagnostics = Generate(Source("tenant", permission), References.Append(authority));
             Assert.DoesNotContain(diagnostics, d => d.Id == "APILITE019");
         }
     }
@@ -58,21 +58,21 @@ public sealed class AccountScopedPermissionDiagnosticTests
     {
         foreach (var permission in new[] { "harness.unknown", "harness.read", "harness.tenant" })
         {
-            var diagnostic = OnlyError(Generate(Source("account", permission), includeAuthority: true));
+            var diagnostic = OnlyError(Generate(Source("tenant", permission), includeAuthority: true));
 
             Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
             Assert.Equal(
-                $"Action 'List' (route '/api/v1/account/things') requires permission '{permission}', but neither "
-                + "the authenticated workspace nor project tenant-resolution hook runs. The permission is treated "
-                + "as tenant-scoped, so the runtime authorizer would always deny it without a validated workspace.",
+                $"Action 'List' (route '/api/v1/tenant/things') requires permission '{permission}', but neither "
+                + "the authenticated tenant nor scope resolution hook runs. The permission is treated "
+                + "as tenant-scoped, so the runtime authorizer would always deny it without a validated tenant.",
                 diagnostic.GetMessage());
         }
     }
 
     [Fact]
-    public void Account_scoped_matching_is_ordinal_and_does_not_accept_uppercase()
+    public void Tenant_free_matching_is_ordinal_and_does_not_accept_uppercase()
     {
-        var diagnostic = OnlyError(Generate(Source("account", "FIXTURE.CREATE"), includeAuthority: true));
+        var diagnostic = OnlyError(Generate(Source("tenant", "FIXTURE.CREATE"), includeAuthority: true));
 
         Assert.Contains("permission 'FIXTURE.CREATE'", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
@@ -80,29 +80,29 @@ public sealed class AccountScopedPermissionDiagnosticTests
     [Fact]
     public void Skip_tenant_resolution_refuses_a_tenant_permission_even_with_a_literal_tenant_token()
     {
-        var source = Source("admin/{workspaceId}", "harness.tenant", skipTenantResolution: true);
+        var source = Source("admin/{tenantId}", "harness.tenant", skipTenantResolution: true);
         var diagnostic = OnlyError(Generate(source, includeAuthority: true));
 
         Assert.Equal(
-            "Action 'List' (route '/api/v1/admin/{workspaceId}/things') requires permission 'harness.tenant', "
-            + "but neither the authenticated workspace nor project tenant-resolution hook runs. The permission "
+            "Action 'List' (route '/api/v1/admin/{tenantId}/things') requires permission 'harness.tenant', "
+            + "but neither the authenticated tenant nor scope resolution hook runs. The permission "
             + "is treated as tenant-scoped, so the runtime authorizer would always deny it without a validated "
-            + "workspace.",
+            + "tenant.",
             diagnostic.GetMessage());
     }
 
     [Theory]
     [InlineData("")]
-    [InlineData("[assembly: System.Reflection.AssemblyMetadata(\"Neemle.ApiLite.AccountScopedPermissions.v1\", "
+    [InlineData("[assembly: System.Reflection.AssemblyMetadata(\"Neemle.ApiLite.TenantFreePermissions.v1\", "
         + "\" fixture.create\")]\n")]
-    [InlineData("[assembly: System.Reflection.AssemblyMetadata(\"Neemle.ApiLite.AccountScopedPermissions.v1\", "
+    [InlineData("[assembly: System.Reflection.AssemblyMetadata(\"Neemle.ApiLite.TenantFreePermissions.v1\", "
         + "\"fixture.create\\n\")]\n")]
-    [InlineData("[assembly: System.Reflection.AssemblyMetadata(\"Neemle.ApiLite.AccountScopedPermissions.v1\", "
+    [InlineData("[assembly: System.Reflection.AssemblyMetadata(\"Neemle.ApiLite.TenantFreePermissions.v1\", "
         + "\"fixture.create\\nfixture.create\")]\n")]
     public void Missing_or_malformed_authority_fails_closed(string authority)
     {
         var diagnostic = OnlyError(Generate(
-            Source("account", AccountScoped, authority: authority), includeAuthority: false));
+            Source("tenant", TenantFree, authority: authority), includeAuthority: false));
 
         Assert.Contains("permission 'fixture.create'", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
@@ -110,8 +110,8 @@ public sealed class AccountScopedPermissionDiagnosticTests
     [Fact]
     public void Duplicate_current_authority_fails_closed()
     {
-        var authority = Metadata(AccountScoped) + Metadata(AccountScoped);
-        var source = Source("account", AccountScoped, authority: authority);
+        var authority = Metadata(TenantFree) + Metadata(TenantFree);
+        var source = Source("tenant", TenantFree, authority: authority);
 
         Assert.Equal("APILITE019", OnlyError(Generate(source, includeAuthority: false)).Id);
     }
@@ -119,7 +119,7 @@ public sealed class AccountScopedPermissionDiagnosticTests
     [Fact]
     public void Current_and_referenced_authorities_are_ambiguous_and_fail_closed()
     {
-        var source = Source("account", AccountScoped, authority: Metadata(AccountScoped));
+        var source = Source("tenant", TenantFree, authority: Metadata(TenantFree));
 
         Assert.Equal("APILITE019", OnlyError(Generate(source, includeAuthority: true)).Id);
     }
@@ -136,7 +136,7 @@ public sealed class AccountScopedPermissionDiagnosticTests
 
     private static Diagnostic[] Generate(string source, IEnumerable<MetadataReference> references) =>
         [.. GeneratorCompileHarness.Run(
-            GeneratorCompileHarness.Compile("AccountScopedHarness", source, references, nullable: false),
+            GeneratorCompileHarness.Compile("TenantFreeHarness", source, references, nullable: false),
             new ApiGenerator()).Diagnostics];
 
     private static string Source(
@@ -147,7 +147,7 @@ public sealed class AccountScopedPermissionDiagnosticTests
         using Neemle.ApiLite;
 
         {{authority}}
-        namespace AccountScopedHarness;
+        namespace TenantFreeHarness;
 
         [ApiController("{{route}}"{{(skipTenantResolution ? ", SkipTenantResolution = true" : "")}})]
         public sealed class Controller
@@ -161,14 +161,14 @@ public sealed class AccountScopedPermissionDiagnosticTests
 
     private static string RouteParameter(string route)
     {
-        if (route.Contains("{workspaceId}", StringComparison.Ordinal)) return ", Guid workspaceId";
-        return route.Contains("{projectId}", StringComparison.Ordinal) ? ", Guid projectId" : "";
+        if (route.Contains("{tenantId}", StringComparison.Ordinal)) return ", Guid tenantId";
+        return route.Contains("{scopeId}", StringComparison.Ordinal) ? ", Guid scopeId" : "";
     }
 
     private static string Metadata(string value) =>
         $"[assembly: System.Reflection.AssemblyMetadata(\"{MetadataKey}\", \"{value}\")]\n";
 
-    private static readonly Lazy<MetadataReference> Authority = new(() => AuthorityReference(AccountScoped));
+    private static readonly Lazy<MetadataReference> Authority = new(() => AuthorityReference(TenantFree));
 
     private static MetadataReference AuthorityReference(string manifest)
     {

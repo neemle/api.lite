@@ -22,9 +22,9 @@ public class McpGeneratedWritePathTests
         var body = Wrapper(Emit(Fixture()), "ThingUpdateTool");
 
         var collapse = body.IndexOf("global::Neemle.ApiLite.OutcomeErrorKind.NotFound", StringComparison.Ordinal);
-        var unwrap = body.IndexOf("__outcome.Value is {  } __v", StringComparison.Ordinal);
-        var stamp = body.IndexOf("Stamp(__v.WorkspaceId, __v.ProjectId)", StringComparison.Ordinal);
-        var audit = body.IndexOf("Audit(__pat, __v.WorkspaceId, __v.ProjectId, \"thing\", __v.Id, \"updated\")", StringComparison.Ordinal);
+        var unwrap = body.IndexOf("__outcome.Value is not {  } __v", StringComparison.Ordinal);
+        var stamp = body.IndexOf("Stamp(__v.TenantId, __v.ScopeId)", StringComparison.Ordinal);
+        var audit = body.IndexOf("Audit(__pat, __v.TenantId, __v.ScopeId, \"thing\", __v.Id, \"updated\")", StringComparison.Ordinal);
         var render = body.IndexOf($"return {Wire}.ToolText(", StringComparison.Ordinal);
 
         Assert.True(collapse >= 0, $"no denial collapse was emitted at all:\n{body}");
@@ -54,7 +54,7 @@ public class McpGeneratedWritePathTests
     {
         var body = Wrapper(Emit(Fixture()), "ThingUpdateTool");
 
-        Assert.Contains("        Stamp(__v.WorkspaceId", body, StringComparison.Ordinal);
+        Assert.Contains("        Stamp(__v.TenantId", body, StringComparison.Ordinal);
         Assert.Contains("await Audit(__pat,", body, StringComparison.Ordinal);
 
         foreach (var envelope in new[] { " ToolError(", " ToolText(", " BuildToolErrorEnvelope(" })
@@ -156,8 +156,8 @@ public class McpGeneratedWritePathTests
                 "",
                 StringComparison.Ordinal)
             .Replace(
-                "public void Stamp(Guid workspaceId, Guid projectId) { }",
-                "public void Stamp(Guid workspaceId, Guid projectId) { }\n\n"
+                "public void Stamp(Guid tenantId, Guid scopeId) { }",
+                "public void Stamp(Guid tenantId, Guid scopeId) { }\n\n"
                 + "                public static bool TryStrSet(object a, string name, out System.Collections.Generic.List<string>? value, out string error) { value = null; error = \"\"; return true; }",
                 StringComparison.Ordinal);
 
@@ -208,7 +208,7 @@ public class McpGeneratedWritePathTests
 
             public sealed class TwinController
             {
-                [McpAccountScope(McpAccountScopeClass.AccountFree, Reason = "fixture")]
+                [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
                 [McpTool("thing.update",
                     Mask = "Thing not found or access denied",
                     View = typeof(ThingView),
@@ -234,12 +234,12 @@ public class McpGeneratedWritePathTests
 
         namespace Neemle.ApiLite
         {
-            public enum McpAccountScopeClass { Bound, Resolved, AccountFree }
+            public enum McpTenancyClass { Bound, Resolved, TenantFree }
 
             [AttributeUsage(AttributeTargets.Method)]
-            public sealed class McpAccountScopeAttribute(McpAccountScopeClass scope) : Attribute
+            public sealed class McpTenancyAttribute(McpTenancyClass scope) : Attribute
             {
-                public McpAccountScopeClass Scope { get; } = scope;
+                public McpTenancyClass Scope { get; } = scope;
                 public string Kind { get; set; } = "";
                 public string IdArg { get; set; } = "";
                 public string Reason { get; set; } = "";
@@ -325,8 +325,8 @@ public class McpGeneratedWritePathTests
             public sealed class Thing
             {
                 public Guid Id { get; set; }
-                public Guid WorkspaceId { get; set; }
-                public Guid ProjectId { get; set; }
+                public Guid TenantId { get; set; }
+                public Guid ScopeId { get; set; }
             }
 
             public sealed record ThingPatch(
@@ -351,7 +351,7 @@ public class McpGeneratedWritePathTests
             {
                 public ThingStore Store => store;
 
-                [McpAccountScope(McpAccountScopeClass.AccountFree, Reason = "fixture")]
+                [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
                 [McpTool("thing.update",
                     Mask = "Thing not found or access denied",
                     View = typeof(ThingView),
@@ -367,15 +367,15 @@ public class McpGeneratedWritePathTests
             [McpToolHost]
             public partial class FixtureHost
             {
-                public System.Threading.Tasks.Task<string?> AdmitAccount(System.IServiceProvider sp, string rpcId, System.Guid userId, Neemle.ApiLite.McpAccountScopeClass scope, string? workspaceArg, string? projectArg, string? kind, string? idValue) =>
+                public System.Threading.Tasks.Task<string?> AdmitTenancy(System.IServiceProvider sp, string rpcId, System.Guid userId, Neemle.ApiLite.McpTenancyClass scope, string? tenantArg, string? scopeArg, string? kind, string? idValue) =>
                     System.Threading.Tasks.Task.FromResult<string?>(null);
 
                 public FixtureHost() { }
 
                 public Task Audit(
-                    Pat pat, Guid workspaceId, Guid projectId, string entityType, Guid entityId, string action) =>
+                    Pat pat, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
                     Task.CompletedTask;
-                public void Stamp(Guid workspaceId, Guid projectId) { }
+                public void Stamp(Guid tenantId, Guid scopeId) { }
 
                 private sealed record Arg(string Name, string Type, bool Required, string? Hint = null, bool AcceptsBareString = false);
                 private static Arg Req(string n, string? hint = null) => new(n, "string", true, hint);

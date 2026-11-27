@@ -27,7 +27,7 @@ public class EchoedMaskTests
             $"? {Wire}.ToolError(__id, __e.Message is \"no such entry here\" ? __e.Message : {Rendered})",
             body, StringComparison.Ordinal);
         Assert.Contains(
-            $"if (!(__outcome.Value is {{ }} __v)) {{ return {Wire}.ToolError(__id, {Rendered}); }}",
+            $"if (__outcome.Value is not {{ }} __v) {{ return {Wire}.ToolError(__id, {Rendered}); }}",
             body, StringComparison.Ordinal);
 
         Assert.DoesNotContain("$\"", body, StringComparison.Ordinal);
@@ -41,7 +41,7 @@ public class EchoedMaskTests
         var body = Wrapper(Emit(Fixture()), "NodeReadTool");
 
         var collapse = body[body.IndexOf("if (__outcome.Error is { } __e)", StringComparison.Ordinal)..];
-        var arm = collapse[..collapse.IndexOf("if (!(__outcome.Value", StringComparison.Ordinal)];
+        var arm = collapse[..collapse.IndexOf("if (__outcome.Value is not", StringComparison.Ordinal)];
 
         Assert.Contains("OutcomeErrorKind.NotFound or global::Neemle.ApiLite.OutcomeErrorKind.Forbidden", arm, StringComparison.Ordinal);
         Assert.Equal(1, Occurrences(arm, Echo + "("));
@@ -115,10 +115,10 @@ public class EchoedMaskTests
     [Fact(DisplayName = "a placeholder naming nothing the wrapper binds fails the build, naming the tool and the placeholder")]
     public void An_unbound_placeholder_is_refused_by_name()
     {
-        var reported = Only(Diagnostics(Fixture(mask: "Node not found: {workItemId}")));
+        var reported = Only(Diagnostics(Fixture(mask: "Node not found: {parcelId}")));
 
         Assert.Contains("node.read", reported.GetMessage(), StringComparison.Ordinal);
-        Assert.Contains("workItemId", reported.GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("parcelId", reported.GetMessage(), StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "a placeholder misspelling a real argument is refused, and the refusal lists what IS bound")]
@@ -127,15 +127,15 @@ public class EchoedMaskTests
         var reported = Only(Diagnostics(Fixture(mask: "Node not found: {nodeID}")));
 
         Assert.Contains("nodeID", reported.GetMessage(), StringComparison.Ordinal);
-        Assert.Contains("id, mode, nodeId, projectId", reported.GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("id, mode, nodeId, scopeId", reported.GetMessage(), StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "[SEC][SI-6] a placeholder naming a PARSED argument is refused — an echo hands back the caller's own text")]
     public void A_placeholder_over_a_non_text_binding_is_refused()
     {
-        var reported = Only(Diagnostics(Fixture(mask: "Node not found: {projectId}")));
+        var reported = Only(Diagnostics(Fixture(mask: "Node not found: {scopeId}")));
 
-        Assert.Contains("projectId", reported.GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("scopeId", reported.GetMessage(), StringComparison.Ordinal);
         Assert.Contains("GidN", reported.GetMessage(), StringComparison.Ordinal);
     }
 
@@ -154,9 +154,9 @@ public class EchoedMaskTests
     [Fact(DisplayName = "a REQUIRED argument whose bind failure would print the Mask is refused rather than shown the braces")]
     public void A_required_binding_under_an_echoing_mask_is_refused()
     {
-        var reported = Only(Diagnostics(Fixture(tenant: "Guid projectId")));
+        var reported = Only(Diagnostics(Fixture(tenant: "Guid scopeId")));
 
-        Assert.Contains("projectId", reported.GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("scopeId", reported.GetMessage(), StringComparison.Ordinal);
         Assert.Contains("Malformed", reported.GetMessage(), StringComparison.Ordinal);
     }
 
@@ -290,13 +290,13 @@ public class EchoedMaskTests
     private static readonly MetadataReference[] Framework =
     [
         .. GeneratorCompileHarness.FrameworkReferences(dependencyInjection: true),
-        TestMetadataCache.FromFile(typeof(MicroOrm.DbActor).Assembly.Location),
+        TestMetadataCache.FromFile(typeof(SampleOrm.DbActor).Assembly.Location),
     ];
 
     private static string Fixture(
         string mask = Mask,
         string entryMask = """            EntryMask = "no such entry here",""",
-        string tenant = "Guid? projectId") =>
+        string tenant = "Guid? scopeId") =>
         FixtureTemplate
             .Replace("{MASK}", mask, StringComparison.Ordinal)
             .Replace("{ENTRYMASK}", entryMask, StringComparison.Ordinal)
@@ -311,12 +311,12 @@ public class EchoedMaskTests
 
         namespace Neemle.ApiLite
         {
-            public enum McpAccountScopeClass { Bound, Resolved, AccountFree }
+            public enum McpTenancyClass { Bound, Resolved, TenantFree }
 
             [AttributeUsage(AttributeTargets.Method)]
-            public sealed class McpAccountScopeAttribute(McpAccountScopeClass scope) : Attribute
+            public sealed class McpTenancyAttribute(McpTenancyClass scope) : Attribute
             {
-                public McpAccountScopeClass Scope { get; } = scope;
+                public McpTenancyClass Scope { get; } = scope;
                 public string Kind { get; set; } = "";
                 public string IdArg { get; set; } = "";
                 public string Reason { get; set; } = "";
@@ -426,8 +426,8 @@ public class EchoedMaskTests
             public sealed class Node
             {
                 public Guid Id { get; set; }
-                public Guid WorkspaceId { get; set; }
-                public Guid ProjectId { get; set; }
+                public Guid TenantId { get; set; }
+                public Guid ScopeId { get; set; }
                 public string Reference { get; set; } = "";
             }
 
@@ -447,7 +447,7 @@ public class EchoedMaskTests
 
                 public NodeStore Store { get; }
 
-                [McpAccountScope(McpAccountScopeClass.AccountFree, Reason = "fixture")]
+                [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
                 [McpTool("node.read",
                     Mask = "{MASK}",
         {ENTRYMASK}
@@ -461,7 +461,7 @@ public class EchoedMaskTests
                     return Task.FromResult(mode switch
                     {
                         "absent" => Neemle.ApiLite.Outcome<Node>.NotFound("no node with that id"),
-                        "denied" => Neemle.ApiLite.Outcome<Node>.Forbidden("caller may not read that node's project"),
+                        "denied" => Neemle.ApiLite.Outcome<Node>.Forbidden("caller may not read that node's scope"),
                         "entry" => Neemle.ApiLite.Outcome<Node>.NotFound("no such entry here"),
                         "unreadable" => Neemle.ApiLite.Outcome<Node>.Invalid("that is not a node reference"),
                         _ => Neemle.ApiLite.Outcome<Node>.Ok(new Node { Reference = reference }),
@@ -472,16 +472,16 @@ public class EchoedMaskTests
             [McpToolHost]
             public partial class FixtureHost
             {
-                public System.Threading.Tasks.Task<string?> AdmitAccount(System.IServiceProvider sp, string rpcId, System.Guid userId, Neemle.ApiLite.McpAccountScopeClass scope, string? workspaceArg, string? projectArg, string? kind, string? idValue) =>
+                public System.Threading.Tasks.Task<string?> AdmitTenancy(System.IServiceProvider sp, string rpcId, System.Guid userId, Neemle.ApiLite.McpTenancyClass scope, string? tenantArg, string? scopeArg, string? kind, string? idValue) =>
                     System.Threading.Tasks.Task.FromResult<string?>(null);
 
                 public FixtureHost() { }
 
                 public Task Audit(
-                    Pat pat, Guid workspaceId, Guid projectId, string entityType, Guid entityId, string action) =>
+                    Pat pat, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
                     Task.CompletedTask;
 
-                public void Stamp(Guid workspaceId, Guid projectId) { }
+                public void Stamp(Guid tenantId, Guid scopeId) { }
 
                 private sealed record Arg(string Name, string Type, bool Required, string? Hint = null);
                 private static Arg Opt(string n, string? hint = null) => new(n, "string", false, hint);
@@ -490,7 +490,7 @@ public class EchoedMaskTests
                 {
                     ("node.read", "read one node",
                         [Opt("nodeId", "node UUID"), Opt("id", "alias for nodeId"), Opt("mode", "which arm to take"),
-                         Opt("projectId", "project UUID")]),
+                         Opt("scopeId", "scope UUID")]),
                 };
             }
         }

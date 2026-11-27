@@ -17,7 +17,7 @@
 //   4  MCP: POST /mcp answers initialize, lists the tools declared with [McpTool], and calls one of them.
 //   5  Authentication: an [Authorize] action answers 401 without a token and 200 with one (Auth.cs).
 //   6  Fail closed: the same application without an IAuthenticator refuses to start, and says which service is missing.
-//   7  Dynamic fields, declared: fields defined at run time (Fields.cs) sit in one [McpProjectShaped] container, which
+//   7  Dynamic fields, declared: fields defined at run time (Fields.cs) sit in one [McpConfiguredMap] container, which
 //      OpenAPI and the MCP argument schema publish as an object of scalars.
 //   8  Dynamic fields, values: a value round-trips over REST and MCP; an undeclared or ill-typed one is refused on both.
 //

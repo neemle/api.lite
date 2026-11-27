@@ -6,6 +6,6 @@
 | [Build properties](build-properties.md) | every `ApiLite*` property, its default and when to set it |
 | [Pre-compile mode](precompile.md) | running the generators before the compiler with the packaged runner |
 | [Diagnostics](diagnostics.md) | every `APILITE###` diagnostic the generators report |
-| [Dynamic fields](dynamic-fields.md) | fields defined at run time: the `[McpProjectShaped]` container, what is generated for it, the application's seam and the limits |
+| [Dynamic fields](dynamic-fields.md) | fields defined at run time: the `[McpConfiguredMap]` container, what is generated for it, the application's seam and the limits |
 
 The [demo](../demo/README.md) is a runnable service that uses the package the way these pages describe.

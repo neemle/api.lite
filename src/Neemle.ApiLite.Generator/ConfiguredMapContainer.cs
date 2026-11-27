@@ -4,9 +4,9 @@ using Microsoft.CodeAnalysis;
 
 namespace Neemle.ApiLite.Generator;
 
-internal static class ProjectShapedContainer
+internal static class ConfiguredMapContainer
 {
-    private const string MarkerAttribute = "Neemle.ApiLite.McpProjectShapedAttribute";
+    private const string MarkerAttribute = "Neemle.ApiLite.McpConfiguredMapAttribute";
 
     private const string ObjectType = "\"object\"";
 
@@ -48,20 +48,6 @@ internal static class ProjectShapedContainer
 
     private const string ObjectValuesArgument = "AllowsObjectValues";
 
-    internal const string McpProse =
-        "Configured per project. The keys of this object are the fields this project configures for this "
-        + "entity's type, so this schema declares the container and does not enumerate it: this schema is a "
-        + "build-time walk over a C# record, and a project's configured fields are rows rather than declared "
-        + "properties, so no walk can list them. Read the legal keys, each key's type and whether each is "
-        + "required from rules.describe_project, which is the channel that carries this half of the contract.";
-
-    internal const string OpenApiProse =
-        "Configured per project. The keys of this object are the fields this project configures for this "
-        + "entity's type, and this document is generated at build time for no one project, so it declares the "
-        + "container and does not enumerate it. The expansion into named properties belongs to the per-project "
-        + "OpenAPI document; describing the container unexpanded here is what stops this document implying the "
-        + "unexpanded form is the whole contract.";
-
     internal sealed class Verdict
     {
         private Verdict(IPropertySymbol property, bool arrayValuesAllowed, bool objectValuesAllowed)
@@ -96,10 +82,10 @@ internal static class ProjectShapedContainer
 
         if (McpEnvelopeSchema.MapValue(target) is not { } value)
         {
-            refusal = $"'{where}' carries [McpProjectShaped] and is {p.Type.ToDisplayString()}, which is not a "
-                + "string-keyed map. The marker names ONE container whose contents the project's field registry "
-                + "describes at request time; on a property that is not a container there is nothing left "
-                + "unexpanded, and the surfaces would publish a per-project promise over a value whose shape is "
+            refusal = $"'{where}' carries [McpConfiguredMap] and is {p.Type.ToDisplayString()}, which is not a "
+                + "string-keyed map. The marker names ONE container whose keys the host's field configuration "
+                + "supplies at request time; on a property that is not a container there is nothing left "
+                + "unexpanded, and the surfaces would publish a run-time-configured promise over a value whose shape is "
                 + "already fixed at build time. Mark the map, or drop the marker";
             return false;
         }
@@ -110,7 +96,7 @@ internal static class ProjectShapedContainer
 
         if (verdict.ArrayValuesAllowed && FlatStringArray(element)) return true;
 
-        refusal = $"'{where}' carries [McpProjectShaped] over a map whose values are "
+        refusal = $"'{where}' carries [McpConfiguredMap] over a map whose values are "
             + $"{value.ToDisplayString()}. A configured field's value is a scalar — string, number, boolean, "
             + "or null for unset"
             + (verdict.ArrayValuesAllowed
@@ -135,14 +121,14 @@ internal static class ProjectShapedContainer
         foreach (var rival in new[] { McpEnvelopeSchema.FragmentAttribute, McpEnvelopeSchema.ProseAttribute })
         {
             if (!p.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == rival)) continue;
-            refusal = $"'{where}' carries [McpProjectShaped] AND [{Short(rival)}]. The marker publishes this "
+            refusal = $"'{where}' carries [McpConfiguredMap] AND [{Short(rival)}]. The marker publishes this "
                 + "container's whole schema node, its description included, so the two are two statements "
                 + "about one node and one would silently win. EVERY walk asks this question — the OpenAPI "
                 + "fragment, the MCP outputSchema and the MCP inputSchema — so a declaration refused on one "
                 + "surface is refused on all of them: a marked container legal for every one of the three is "
                 + "the only kind there is, and a walk that asked on its own behalf would accept exactly what "
                 + "its neighbours refuse. A container whose "
-                + "contents vary per project has no second shape to state and no second sentence to carry: "
+                + "keys are configured at run time has no second shape to state and no second sentence to carry: "
                 + "keep the marker, or drop it and state the shape by hand";
             return false;
         }
@@ -168,7 +154,7 @@ internal static class ProjectShapedContainer
 
             if (depth > 0 && Marks(p) is not null)
             {
-                refusal = $"'{where}' carries [McpProjectShaped] below the top level of a request-body shape. "
+                refusal = $"'{where}' carries [McpConfiguredMap] below the top level of a request-body shape. "
                     + "The OpenAPI walk describes a body type's OWN properties and descends into none of them, "
                     + "so a nested record is emitted in this fragment as a plain string. A marked container "
                     + "below the top level would therefore be DECLARED by the MCP schema and emitted as a "
@@ -204,7 +190,15 @@ internal static class ProjectShapedContainer
             : null;
     }
 
-    internal static string Node(Verdict verdict, bool typeCarriesNullability, string prose)
+    internal sealed record Parts(string Head, string Sentence)
+    {
+        internal string With(string prose) => Head + ",\"description\":" + McpEnvelopeSchema.Json(prose + " " + Sentence);
+    }
+
+    internal static string Node(Verdict verdict, bool typeCarriesNullability, string prose) =>
+        Split(verdict, typeCarriesNullability).With(prose);
+
+    internal static Parts Split(Verdict verdict, bool typeCarriesNullability)
     {
         var typeToken = typeCarriesNullability && McpEnvelopeSchema.Unwrap(verdict.Property.Type).Nullable
             ? NullableObjectType
@@ -216,8 +210,7 @@ internal static class ProjectShapedContainer
             (false, true) => (ScalarOrObjectValues, ScalarOrObjectValuesSentence),
             (true, true) => (ScalarArrayOrObjectValues, ScalarArrayOrObjectValuesSentence),
         };
-        return "\"type\":" + typeToken + "," + values
-            + ",\"description\":" + McpEnvelopeSchema.Json(prose + " " + sentence);
+        return new Parts("\"type\":" + typeToken + "," + values, sentence);
     }
 
     internal static string InjectionPoint(string schema, string container) =>

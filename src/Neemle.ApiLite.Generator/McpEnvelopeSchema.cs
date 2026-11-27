@@ -23,16 +23,16 @@ internal static class McpEnvelopeSchema
         type.GetAttributes().Any(x => x.AttributeClass?.ToDisplayString() == EnvelopeAttribute);
 
     internal static string? Build(
-        Compilation c, Dictionary<SyntaxTree, SemanticModel> models, INamedTypeSymbol envelope, out string error)
+        Compilation c, Dictionary<SyntaxTree, SemanticModel> models, string mapProse, INamedTypeSymbol envelope, out string error)
     {
         error = "";
         var sb = new StringBuilder();
         var seen = new List<INamedTypeSymbol>();
-        return Object(c, models, envelope, ObjectType, seen, sb, out error) ? sb.ToString() : null;
+        return Object(c, models, mapProse, envelope, ObjectType, seen, sb, out error) ? sb.ToString() : null;
     }
 
     private static bool Object(
-        Compilation c, Dictionary<SyntaxTree, SemanticModel> models,
+        Compilation c, Dictionary<SyntaxTree, SemanticModel> models, string mapProse,
         INamedTypeSymbol type, string typeToken, List<INamedTypeSymbol> seen, StringBuilder sb, out string error)
     {
         error = "";
@@ -58,7 +58,7 @@ internal static class McpEnvelopeSchema
                 if (!optional) required.Add(name);
 
                 var body = new StringBuilder();
-                if (!Describe(c, models, p, seen, body, out error)) return false;
+                if (!Describe(c, models, mapProse, p, seen, body, out error)) return false;
                 properties.Add($"{Json(name)}:{{{body}}}");
             }
 
@@ -85,36 +85,36 @@ internal static class McpEnvelopeSchema
     }
 
     private static bool Describe(
-        Compilation c, Dictionary<SyntaxTree, SemanticModel> models,
+        Compilation c, Dictionary<SyntaxTree, SemanticModel> models, string mapProse,
         IPropertySymbol p, List<INamedTypeSymbol> seen, StringBuilder sb, out string error) =>
-        ProjectShapedContainer.Marks(p) is { } shaped
-            ? DeclaredNotExpanded(shaped, sb, out error)
+        ConfiguredMapContainer.Marks(p) is { } shaped
+            ? DeclaredNotExpanded(shaped, mapProse, sb, out error)
             : Declared(p) is { } fragment
-                ? Hatch(c, models, p, fragment, seen, sb, out error)
-                : Derive(c, models, p, seen, sb, out error);
+                ? Hatch(c, models, mapProse, p, fragment, seen, sb, out error)
+                : Derive(c, models, mapProse, p, seen, sb, out error);
 
     private static bool DeclaredNotExpanded(
-        ProjectShapedContainer.Verdict shaped, StringBuilder sb, out string error)
+        ConfiguredMapContainer.Verdict shaped, string mapProse, StringBuilder sb, out string error)
     {
         var name = Name(shaped.Property);
-        if (!ProjectShapedContainer.Alone(shaped, name, out error)) return false;
-        if (!ProjectShapedContainer.Declarable(shaped, name, out error)) return false;
+        if (!ConfiguredMapContainer.Alone(shaped, name, out error)) return false;
+        if (!ConfiguredMapContainer.Declarable(shaped, name, out error)) return false;
 
-        sb.Append(ProjectShapedContainer.Node(shaped, true, ProjectShapedContainer.McpProse));
+        sb.Append(ConfiguredMapContainer.Node(shaped, true, mapProse));
         return true;
     }
 
     private static bool Derive(
-        Compilation c, Dictionary<SyntaxTree, SemanticModel> models,
+        Compilation c, Dictionary<SyntaxTree, SemanticModel> models, string mapProse,
         IPropertySymbol p, List<INamedTypeSymbol> seen, StringBuilder sb, out string error)
     {
         var (target, nullable) = Unwrap(p.Type);
         return Shape(
-            c, models, target, nullable, Constant(c, models, p), Description(p), Name(p), seen, sb, out error);
+            c, models, mapProse, target, nullable, Constant(c, models, p), Description(p), Name(p), seen, sb, out error);
     }
 
     private static bool Shape(
-        Compilation c, Dictionary<SyntaxTree, SemanticModel> models,
+        Compilation c, Dictionary<SyntaxTree, SemanticModel> models, string mapProse,
         ITypeSymbol target, bool nullable, string? constant, string? description, string where,
         List<INamedTypeSymbol> seen, StringBuilder sb, out string error)
     {
@@ -126,7 +126,7 @@ internal static class McpEnvelopeSchema
             if (description is { } listed) sb.Append(",\"description\":").Append(Json(listed));
             sb.Append(",\"items\":{");
             var (item, itemNullable) = Unwrap(element);
-            if (!Shape(c, models, item, itemNullable, null, null, where + "[]", seen, sb, out error)) return false;
+            if (!Shape(c, models, mapProse, item, itemNullable, null, null, where + "[]", seen, sb, out error)) return false;
             sb.Append('}');
             return true;
         }
@@ -137,22 +137,22 @@ internal static class McpEnvelopeSchema
             if (description is { } keyed) sb.Append(",\"description\":").Append(Json(keyed));
             sb.Append(",\"additionalProperties\":{");
             var (value, valueNullable) = Unwrap(mapped);
-            if (!Shape(c, models, value, valueNullable, null, null, where + "[key]", seen, sb, out error)) return false;
+            if (!Shape(c, models, mapProse, value, valueNullable, null, null, where + "[key]", seen, sb, out error)) return false;
             sb.Append('}');
             return true;
         }
 
-        return Leaf(c, models, target, nullable, constant, description, where, seen, sb, out error);
+        return Leaf(c, models, mapProse, target, nullable, constant, description, where, seen, sb, out error);
     }
 
     private static bool Hatch(
-        Compilation c, Dictionary<SyntaxTree, SemanticModel> models,
+        Compilation c, Dictionary<SyntaxTree, SemanticModel> models, string mapProse,
         IPropertySymbol p, string fragment, List<INamedTypeSymbol> seen, StringBuilder sb, out string error)
     {
         error = "";
         var name = Name(p);
 
-        if (Derive(c, models, p, seen, new StringBuilder(), out _))
+        if (Derive(c, models, mapProse, p, seen, new StringBuilder(), out _))
         {
             error = $"'{name}' carries [McpSchemaFragment], but this generator CAN derive a schema from "
                 + $"{p.Type.ToDisplayString()}. The escape hatch exists for a value whose shape the generator "
@@ -184,7 +184,7 @@ internal static class McpEnvelopeSchema
     }
 
     private static bool Leaf(
-        Compilation c, Dictionary<SyntaxTree, SemanticModel> models,
+        Compilation c, Dictionary<SyntaxTree, SemanticModel> models, string mapProse,
         ITypeSymbol target, bool nullable, string? constant, string? description, string where,
         List<INamedTypeSymbol> seen, StringBuilder sb, out string error)
     {
@@ -235,7 +235,7 @@ internal static class McpEnvelopeSchema
         }
 
         var body = new StringBuilder();
-        if (!Object(c, models, nested, nullable ? NullableObjectType : ObjectType, seen, body, out error))
+        if (!Object(c, models, mapProse, nested, nullable ? NullableObjectType : ObjectType, seen, body, out error))
             return false;
         if ((description ?? declared) is { } prose) sb.Append("\"description\":").Append(Json(prose)).Append(',');
         sb.Append(body);

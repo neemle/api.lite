@@ -15,7 +15,7 @@ public class ActorScopeEmissionTests
 {
     private const string Helper = "global::Fixture.Actor.EnterUser";
 
-    private const string Bound = "[McpAccountScope(McpAccountScopeClass.Bound, ProjectArg = \"projectId\")]";
+    private const string Bound = "[McpTenancy(McpTenancyClass.Bound, ScopeArg = \"scopeId\")]";
 
     private const string ActorSource = """
 
@@ -100,7 +100,7 @@ public class ActorScopeEmissionTests
     {
         var source = McpTemplate
             .Replace("{SCOPE}", Bound, StringComparison.Ordinal)
-            .Replace("{PARAMS}", "Guid id, string projectId", StringComparison.Ordinal) + ActorSource;
+            .Replace("{PARAMS}", "Guid id, string scopeId", StringComparison.Ordinal) + ActorSource;
         var run = GeneratorCompileHarness.Run(
             GeneratorCompileHarness.Compile("ActorScope", source, GeneratorCompileHarness.FrameworkReferences(systemTextJson: false)),
             BuildProperties.WithActorAndUniqueCatch,
@@ -159,7 +159,7 @@ public class ActorScopeEmissionTests
         }
     }
 
-    [Fact(DisplayName = "the REST actor scope sits after the 401 return and before the hooks, the account stage, the permission gate and the action call")]
+    [Fact(DisplayName = "the REST actor scope sits after the 401 return and before the hooks, the admission stage, the permission gate and the action call")]
     public void The_rest_actor_scope_precedes_every_later_step()
     {
         var actions = EmittedActions(RestTree.Value);
@@ -173,8 +173,8 @@ public class ActorScopeEmissionTests
 
             Assert.True(unauthorized >= 0 && stage >= 0 && action >= 0, "the emitted action no longer carries the 401, the stage or the action call");
             Assert.True(unauthorized < scope, "the actor is entered before the caller is known to be authenticated");
-            Assert.True(scope < stage, "the actor scope does not cover the account stage");
-            Assert.True(stage < action, "the account stage does not precede the action");
+            Assert.True(scope < stage, "the actor scope does not cover the admission stage");
+            Assert.True(stage < action, "the admission stage does not precede the action");
             Assert.True(scope < action, "the actor scope does not cover the action call");
         }
     }
@@ -234,17 +234,17 @@ public class ActorScopeEmissionTests
             [AttributeUsage(AttributeTargets.Class)]
             public sealed class McpToolHostAttribute : Attribute { }
 
-            public enum McpAccountScopeClass { Bound, Resolved, AccountFree }
+            public enum McpTenancyClass { Bound, Resolved, TenantFree }
 
             [AttributeUsage(AttributeTargets.Method, AllowMultiple = true)]
-            public sealed class McpAccountScopeAttribute(McpAccountScopeClass scope) : Attribute
+            public sealed class McpTenancyAttribute(McpTenancyClass scope) : Attribute
             {
-                public McpAccountScopeClass Scope { get; } = scope;
+                public McpTenancyClass Scope { get; } = scope;
                 public string Kind { get; set; } = "";
                 public string IdArg { get; set; } = "";
                 public string Reason { get; set; } = "";
                 public string TenantArg { get; set; } = "";
-                public string ProjectArg { get; set; } = "";
+                public string ScopeArg { get; set; } = "";
                 public string AbsentReason { get; set; } = "";
             }
 
@@ -283,11 +283,11 @@ public class ActorScopeEmissionTests
 
         namespace Neemle.ApiLite
         {
-            public static class ProjectOfKinds
+            public static class ResolvableKinds
             {
-                public const string WorkItem = "work_item";
-                public const string SpecNode = "spec_node";
-                public static readonly string NotAConstant = "sprint";
+                public const string Parcel = "parcel";
+                public const string Page = "page";
+                public static readonly string NotAConstant = "batch";
             }
         }
 
@@ -320,7 +320,7 @@ public class ActorScopeEmissionTests
 
         namespace ActorScope
         {
-            public sealed record ThingBody(string? Name, string? ProjectId);
+            public sealed record ThingBody(string? Name, string? ScopeId);
 
             public sealed class Thing
             {
@@ -350,15 +350,15 @@ public class ActorScopeEmissionTests
             [McpToolHost]
             public partial class FixtureHost
             {
-                public System.Threading.Tasks.Task<string?> AdmitAccount(System.IServiceProvider sp, string rpcId, System.Guid userId, Neemle.ApiLite.McpAccountScopeClass scope, string? workspaceArg, string? projectArg, string? kind, string? idValue) =>
+                public System.Threading.Tasks.Task<string?> AdmitTenancy(System.IServiceProvider sp, string rpcId, System.Guid userId, Neemle.ApiLite.McpTenancyClass scope, string? tenantArg, string? scopeArg, string? kind, string? idValue) =>
                     System.Threading.Tasks.Task.FromResult<string?>(null);
 
                 public FixtureHost() { }
 
                 public Task Audit(
-                    object token, Guid workspaceId, Guid projectId, string entityType, Guid entityId, string action) =>
+                    object token, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
                     Task.CompletedTask;
-                public void Stamp(Guid workspaceId, Guid projectId) { }
+                public void Stamp(Guid tenantId, Guid scopeId) { }
 
                 private sealed record Arg(string Name, string Type, bool Required, string? Hint = null, bool AcceptsBareString = false);
                 private static Arg Req(string n, string? hint = null) => new(n, "string", true, hint);

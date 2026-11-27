@@ -13,7 +13,7 @@ public static class ApiLiteExtensions
         var options = new ApiLiteOptions();
         configure?.Invoke(options);
         services.AddSingleton(options);
-        services.TryAddSingleton<IAccountStage, OpenAccountStage>();
+        services.TryAddSingleton<IAdmissionStage, OpenAdmissionStage>();
         return services;
     }
 

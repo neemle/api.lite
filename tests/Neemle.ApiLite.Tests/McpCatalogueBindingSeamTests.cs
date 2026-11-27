@@ -195,7 +195,7 @@ public class McpCatalogueBindingSeamTests
             + $" ? {masked}",
             withOwn, StringComparison.Ordinal);
         Assert.Matches(
-            @"if \(!\(__outcome\.Value is \{\s*\} __v\)\)\s*\{\s*return " + System.Text.RegularExpressions.Regex.Escape(masked) + @";\s*\}",
+            @"if \(__outcome\.Value is not \{\s*\} __v\)\s*\{\s*return " + System.Text.RegularExpressions.Regex.Escape(masked) + @";\s*\}",
             withOwn);
         Assert.DoesNotContain($"{masked},", withOwn, StringComparison.Ordinal);
     }
@@ -352,12 +352,12 @@ public class McpCatalogueBindingSeamTests
 
         namespace Neemle.ApiLite
         {
-            public enum McpAccountScopeClass { Bound, Resolved, AccountFree }
+            public enum McpTenancyClass { Bound, Resolved, TenantFree }
 
             [AttributeUsage(AttributeTargets.Method)]
-            public sealed class McpAccountScopeAttribute(McpAccountScopeClass scope) : Attribute
+            public sealed class McpTenancyAttribute(McpTenancyClass scope) : Attribute
             {
-                public McpAccountScopeClass Scope { get; } = scope;
+                public McpTenancyClass Scope { get; } = scope;
                 public string Kind { get; set; } = "";
                 public string IdArg { get; set; } = "";
                 public string Reason { get; set; } = "";
@@ -429,7 +429,7 @@ public class McpCatalogueBindingSeamTests
         {
             public sealed class Pat { }
 
-            public sealed record Thing(Guid Id, Guid WorkspaceId, Guid ProjectId);
+            public sealed record Thing(Guid Id, Guid TenantId, Guid ScopeId);
 
             public sealed record ThingDetail(Thing Thing);
 
@@ -443,7 +443,7 @@ public class McpCatalogueBindingSeamTests
 
             public sealed class ThingController
             {
-                [McpAccountScope(McpAccountScopeClass.AccountFree, Reason = "fixture")]
+                [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
                 [McpTool("{TOOL}",
                     Mask = "Thing not found or access denied",
                     View = typeof(ThingView),
@@ -455,13 +455,13 @@ public class McpCatalogueBindingSeamTests
             [McpToolHost]
             public partial class FixtureHost
             {
-                public System.Threading.Tasks.Task<string?> AdmitAccount(System.IServiceProvider sp, string rpcId, System.Guid userId, Neemle.ApiLite.McpAccountScopeClass scope, string? workspaceArg, string? projectArg, string? kind, string? idValue) =>
+                public System.Threading.Tasks.Task<string?> AdmitTenancy(System.IServiceProvider sp, string rpcId, System.Guid userId, Neemle.ApiLite.McpTenancyClass scope, string? tenantArg, string? scopeArg, string? kind, string? idValue) =>
                     System.Threading.Tasks.Task.FromResult<string?>(null);
 
                 public FixtureHost() { }
 
                 public System.Threading.Tasks.Task Audit(
-                    Pat pat, Guid workspaceId, Guid projectId, string entityType, Guid entityId, string action) =>
+                    Pat pat, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
                     System.Threading.Tasks.Task.CompletedTask;
 
         {REGISTER}

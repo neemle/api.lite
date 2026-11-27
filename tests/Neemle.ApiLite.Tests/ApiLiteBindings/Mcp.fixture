@@ -33,18 +33,18 @@ namespace Bnd2
 
     public sealed class ThingController
     {
-        [McpAccountScope(McpAccountScopeClass.AccountFree, Reason = "fixture")]
+        [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
         [McpTool("thing.update",
             Description = "update one thing",
             Mask = "Thing not found or access denied",
             View = typeof(ThingView),
             Serialized = typeof(ThingJson),
-            Arguments = ["id = id"], Malformed = ["sprintId = sprintId must be a GUID or an empty string to clear"]{REQUIRED})]
+            Arguments = ["id = id"], Malformed = ["batchId = batchId must be a GUID or an empty string to clear"]{REQUIRED})]
         public Task<Outcome<Thing>> Update(
             [CurrentUser] Guid userId,
             [CurrentPat] Pat pat,
             Guid id,
-            Guid? sprintId,
+            Guid? batchId,
             string? note)
         {
             return Task.FromResult(Outcome<Thing>.Ok(new Thing { Id = id, Seen = note ?? "" }));
@@ -54,13 +54,13 @@ namespace Bnd2
     [McpToolHost]
     public partial class FixtureHost
     {
-        public System.Threading.Tasks.Task<string?> AdmitAccount(System.IServiceProvider sp, string rpcId, System.Guid userId, Neemle.ApiLite.McpAccountScopeClass scope, string? workspaceArg, string? projectArg, string? kind, string? idValue) =>
+        public System.Threading.Tasks.Task<string?> AdmitTenancy(System.IServiceProvider sp, string rpcId, System.Guid userId, Neemle.ApiLite.McpTenancyClass scope, string? tenantArg, string? scopeArg, string? kind, string? idValue) =>
             System.Threading.Tasks.Task.FromResult<string?>(null);
 
         public FixtureHost() { }
 
         public Task Audit(
-            Pat pat, Guid workspaceId, Guid projectId, string entityType, Guid entityId, string action) =>
+            Pat pat, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
             Task.CompletedTask;
 
         private sealed record Arg(string Name, string Type, bool Required, string? Hint = null, bool AcceptsBareString = false);

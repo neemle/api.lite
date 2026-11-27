@@ -8,7 +8,7 @@ public sealed class RequestFacts
 
     public Guid? TenantId { get; set; }
 
-    public Guid? ProjectId { get; set; }
+    public Guid? ScopeId { get; set; }
 
     public static RequestFacts Of(HttpContext ctx)
     {

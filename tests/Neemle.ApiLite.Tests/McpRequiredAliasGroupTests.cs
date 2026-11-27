@@ -83,11 +83,11 @@ public class McpRequiredAliasGroupTests
     public void A_group_spanning_two_parameters_is_refused()
     {
         var reported = Only(
-            Diagnostics(Fixture(groups: """"RequiredGroups = ["id | projectId"]"""")), "APILITE007");
+            Diagnostics(Fixture(groups: """"RequiredGroups = ["id | scopeId"]"""")), "APILITE007");
 
         Assert.Contains("DIFFERENT parameters", reported.GetMessage(), StringComparison.Ordinal);
         Assert.Contains("id", reported.GetMessage(), StringComparison.Ordinal);
-        Assert.Contains("projectId", reported.GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("scopeId", reported.GetMessage(), StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "a group that misses one of its parameter's spellings fails the build — that spelling "
@@ -123,7 +123,7 @@ public class McpRequiredAliasGroupTests
         var reported = Only(
             Diagnostics(Fixture(
                 arguments: """"Arguments = ["id = id | thingId"]"""",
-                groups: """"RequiredGroups = ["id | thingId", "id | projectId"]"""")),
+                groups: """"RequiredGroups = ["id | thingId", "id | scopeId"]"""")),
             "APILITE007");
 
         Assert.Contains("two different groups", reported.GetMessage(), StringComparison.Ordinal);
@@ -281,7 +281,7 @@ public class McpRequiredAliasGroupTests
                 StringComparison.Ordinal)
             .Replace("{REGISTERED}",
                 registered
-                    ? """("thing.read", "the hand-written entry", [Opt("id"), Opt("thingId"), Opt("projectId")]),"""
+                    ? """("thing.read", "the hand-written entry", [Opt("id"), Opt("thingId"), Opt("scopeId")]),"""
                     : "",
                 StringComparison.Ordinal);
     }
@@ -295,12 +295,12 @@ public class McpRequiredAliasGroupTests
 
         namespace Neemle.ApiLite
         {
-            public enum McpAccountScopeClass { Bound, Resolved, AccountFree }
+            public enum McpTenancyClass { Bound, Resolved, TenantFree }
 
             [AttributeUsage(AttributeTargets.Method)]
-            public sealed class McpAccountScopeAttribute(McpAccountScopeClass scope) : Attribute
+            public sealed class McpTenancyAttribute(McpTenancyClass scope) : Attribute
             {
-                public McpAccountScopeClass Scope { get; } = scope;
+                public McpTenancyClass Scope { get; } = scope;
                 public string Kind { get; set; } = "";
                 public string IdArg { get; set; } = "";
                 public string Reason { get; set; } = "";
@@ -403,7 +403,7 @@ public class McpRequiredAliasGroupTests
             {
                 public ThingController() { }
 
-                [McpAccountScope(McpAccountScopeClass.AccountFree, Reason = "fixture")]
+                [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
                 [McpTool("thing.read",
                     {DESCRIPTION}
                     Mask = "Thing not found or access denied",
@@ -412,7 +412,7 @@ public class McpRequiredAliasGroupTests
                 public Task<Neemle.ApiLite.Outcome<Thing>> Read(
                     [CurrentUser] Guid userId,
                     [ApiParam("the thing to read")] {ID},
-                    [ApiParam("project UUID")] Guid? projectId)
+                    [ApiParam("scope UUID")] Guid? scopeId)
                 {
                     return Task.FromResult(Neemle.ApiLite.Outcome<Thing>.Ok(new Thing()));
                 }
@@ -421,13 +421,13 @@ public class McpRequiredAliasGroupTests
             [McpToolHost]
             public partial class FixtureHost
             {
-                public System.Threading.Tasks.Task<string?> AdmitAccount(System.IServiceProvider sp, string rpcId, System.Guid userId, Neemle.ApiLite.McpAccountScopeClass scope, string? workspaceArg, string? projectArg, string? kind, string? idValue) =>
+                public System.Threading.Tasks.Task<string?> AdmitTenancy(System.IServiceProvider sp, string rpcId, System.Guid userId, Neemle.ApiLite.McpTenancyClass scope, string? tenantArg, string? scopeArg, string? kind, string? idValue) =>
                     System.Threading.Tasks.Task.FromResult<string?>(null);
 
                 public FixtureHost() { }
 
                 public Task Audit(
-                    Pat pat, Guid workspaceId, Guid projectId, string entityType, Guid entityId, string action) =>
+                    Pat pat, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
                     Task.CompletedTask;
 
                 private sealed record Arg(string Name, string Type, bool Required, string? Hint = null);

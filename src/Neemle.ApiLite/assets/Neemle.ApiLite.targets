@@ -38,7 +38,7 @@
     <ItemGroup>
       <_ApiLiteOption Include="ApiLiteApiHelpers=$([MSBuild]::Escape('$(ApiLiteApiHelpers)'))" />
       <_ApiLiteOption Include="ApiLiteTenantAccess=$([MSBuild]::Escape('$(ApiLiteTenantAccess)'))" />
-      <_ApiLiteOption Include="ApiLiteAccountStage=$([MSBuild]::Escape('$(ApiLiteAccountStage)'))" />
+      <_ApiLiteOption Include="ApiLiteAdmissionStage=$([MSBuild]::Escape('$(ApiLiteAdmissionStage)'))" />
       <_ApiLiteOption Include="ApiLiteRequestFacts=$([MSBuild]::Escape('$(ApiLiteRequestFacts)'))" />
       <_ApiLiteOption Include="ApiLiteOutcome=$([MSBuild]::Escape('$(ApiLiteOutcome)'))" />
       <_ApiLiteOption Include="ApiLiteMcpWire=$([MSBuild]::Escape('$(ApiLiteMcpWire)'))" />
@@ -46,12 +46,14 @@
       <_ApiLiteOption Include="ApiLiteMcpArgumentValidation=$([MSBuild]::Escape('$(ApiLiteMcpArgumentValidation)'))" />
       <_ApiLiteOption Include="ApiLiteClearable=$([MSBuild]::Escape('$(ApiLiteClearable)'))" />
       <_ApiLiteOption Include="ApiLiteStrictNumeric=$([MSBuild]::Escape('$(ApiLiteStrictNumeric)'))" />
-      <_ApiLiteOption Include="ApiLiteProjectOfKinds=$([MSBuild]::Escape('$(ApiLiteProjectOfKinds)'))" />
+      <_ApiLiteOption Include="ApiLiteResolvableKinds=$([MSBuild]::Escape('$(ApiLiteResolvableKinds)'))" />
       <_ApiLiteOption Include="ApiLiteMcpToolSpec=$([MSBuild]::Escape('$(ApiLiteMcpToolSpec)'))" />
       <_ApiLiteOption Include="ApiLiteMcpToolArgumentSpec=$([MSBuild]::Escape('$(ApiLiteMcpToolArgumentSpec)'))" />
       <_ApiLiteOption Include="ApiLiteOutcomeErrorKind=$([MSBuild]::Escape('$(ApiLiteOutcomeErrorKind)'))" />
       <_ApiLiteOption Include="ApiLiteActorEnter=$([MSBuild]::Escape('$(ApiLiteActorEnter)'))" />
       <_ApiLiteOption Include="ApiLiteUniqueViolationCatch=$([MSBuild]::Escape('$(ApiLiteUniqueViolationCatch)'))" />
+      <_ApiLiteOption Include="ApiLiteTenantRouteToken=$([MSBuild]::Escape('$(ApiLiteTenantRouteToken)'))" />
+      <_ApiLiteOption Include="ApiLiteScopeRouteToken=$([MSBuild]::Escape('$(ApiLiteScopeRouteToken)'))" />
       <_ApiLiteRunnerProbeOption Include="@(_ApiLiteProbeDistinct->'ApiLiteRunnerProbe=%(Identity)')" />
     </ItemGroup>
     <MakeDir Directories="$(_ApiLiteWorkDir)" />

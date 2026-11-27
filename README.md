@@ -21,7 +21,7 @@ is built from source into a local NuGet feed (`artifacts/`); it is not published
 [ApiController("items")]
 public class ItemsController(ItemStore store)
 {
-    [McpAccountScope(McpAccountScopeClass.AccountFree, Reason = "no accounts in this example")]
+    [McpTenancy(McpTenancyClass.TenantFree, Reason = "no tenants in this example")]
     [McpTool("items.get", Description = "Read one item by id.", Mask = "Item not found",
         View = typeof(ItemView), Serialized = typeof(DemoJson))]
     [Get("{id}")]
@@ -55,8 +55,8 @@ public partial class Mcp : McpHost;
 ```
 
 **Fail closed.** The library ships defaults only for what cannot let anyone in: the `{"error": "..."}` result helper,
-the per-request facts, an admission stage that adds no check of its own (`OpenAccountStage`), and an MCP host that
-admits `AccountFree` tools only. It ships no `IAuthenticator`, `IAuthorizer`, `ITenantAccess` or
+the per-request facts, an admission stage that adds no check of its own (`OpenAdmissionStage`), and an MCP host that
+admits `TenantFree` tools only. It ships no `IAuthenticator`, `IAuthorizer`, `ITenantAccess` or
 `IPermissionDenialAudit`: an application whose actions need one registers it, and `MapApiLite()` refuses to start
 without it, naming the missing service and the actions that need it. The same check covers every controller
 constructor dependency.
@@ -76,7 +76,7 @@ The [demo](demo/README.md) is a complete, runnable service built this way.
 - [Build properties](docs/build-properties.md): every `ApiLite*` property, its default and when to set it.
 - [Pre-compile mode](docs/precompile.md): running the generators before the compiler with the packaged runner.
 - [Diagnostics](docs/diagnostics.md): every `APILITE###` diagnostic the generators report.
-- [Dynamic fields](docs/dynamic-fields.md): fields defined while the application runs, carried in one `[McpProjectShaped]` container.
+- [Dynamic fields](docs/dynamic-fields.md): fields defined while the application runs, carried in one `[McpConfiguredMap]` container.
 
 ## What is in the repository
 
@@ -119,13 +119,14 @@ elsewhere sets the property in its project file.
 | Property | What it names |
 | --- | --- |
 | `ApiLiteApiHelpers` | the static class that turns an `Outcome<T>` into an HTTP result (`ToResult`, `Unauthorized`, `Forbidden`) |
-| `ApiLiteTenantAccess` | the tenant access contract the generated tenant and project checks call (`ITenantAccess`) |
-| `ApiLiteAccountStage` | the admission stage every generated action awaits after authentication |
-| `ApiLiteRequestFacts` | the per-request facts the generated checks write the resolved tenant and project into |
-| `ApiLiteProjectOfKinds` | the list of entity kinds an MCP tool may resolve to a project |
+| `ApiLiteTenantAccess` | the tenant access contract the generated tenant and scope checks call (`ITenantAccess`) |
+| `ApiLiteAdmissionStage` | the admission stage every generated action awaits after authentication |
+| `ApiLiteRequestFacts` | the per-request facts the generated checks write the resolved tenant and scope into |
+| `ApiLiteResolvableKinds` | the list of entity kinds an MCP tool may resolve to a scope |
 | `ApiLiteOutcome`, `ApiLiteOutcomeErrorKind`, `ApiLiteClearable`, `ApiLiteStrictNumeric` | the runtime's result and argument types |
 | `ApiLiteMcpWire`, `ApiLiteMcpArgs`, `ApiLiteMcpArgumentValidation`, `ApiLiteMcpToolSpec`, `ApiLiteMcpToolArgumentSpec` | the runtime's MCP types |
 | `ApiLiteActorEnter`, `ApiLiteUniqueViolationCatch` | two data-access hooks; `none` switches either off |
+| `ApiLiteTenantRouteToken`, `ApiLiteScopeRouteToken` | the route tokens that carry the tenant id and the scope id (default `tenantId`, `scopeId`) |
 | `ApiLiteRuntimeOnly` | `true`: no generator in this project, runtime types only |
 | `ApiLitePreCompile` | `true`: run the generators with the packaged runner before the compiler instead of inside it |
 

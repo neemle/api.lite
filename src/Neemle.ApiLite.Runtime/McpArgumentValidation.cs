@@ -438,6 +438,31 @@ public static class McpArgumentValidation
         return MapRefusal(toolName, duplicated, offending, badElements, unrepresentable, badObjects);
     }
 
+    public static string? ConfiguredMapBody<TValue>(
+        string argument, IEnumerable<KeyValuePair<string, TValue>>? map, bool allowsStringArrayValues, bool allowsObjectValues)
+    {
+        if (map is null) return null;
+        List<string>? offending = null;
+        List<string>? badElements = null;
+        List<string>? unrepresentable = null;
+        List<string>? badObjects = null;
+        foreach (var entry in map)
+        {
+            if ((object?)entry.Value is not JsonElement element) continue;
+            switch (AdmitMapValue(
+                argument, entry.Key, element, allowsStringArrayValues, allowsObjectValues, out _, out _, out var refused))
+            {
+                case MapValueAdmission.NotScalar: (offending ??= []).Add(refused!); break;
+                case MapValueAdmission.ArrayElementNotString: (badElements ??= []).Add(refused!); break;
+                case MapValueAdmission.Unrepresentable: (unrepresentable ??= []).Add(refused!); break;
+                case MapValueAdmission.ObjectMemberNotScalar: (badObjects ??= []).Add(refused!); break;
+            }
+        }
+        return MapRefusal(null, null, offending, badElements, unrepresentable, badObjects) is { } message
+            ? "{\"error\":\"" + JsonEncodedText.Encode(message, System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping) + "\"}"
+            : null;
+    }
+
     public static string? MapRefusal(
         string? toolName,
         IReadOnlyList<string>? duplicated,

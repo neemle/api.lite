@@ -9,34 +9,34 @@ using Xunit;
 
 namespace Neemle.ApiLite.Tests;
 
-public sealed class ProjectShapedContainerTests
+public sealed class ConfiguredMapContainerTests
 {
     private const string Container = "fields";
 
     [Fact(DisplayName = "the MCP outputSchema DECLARES the marked container and does not expand it")]
     public void The_mcp_schema_declares_the_container_without_enumerating_it()
     {
-        var node = McpNode(Envelope("""[McpProjectShaped] public IReadOnlyDictionary<string, object?> Fields { get; init; }"""));
+        var node = McpNode(Envelope("""[McpConfiguredMap] public IReadOnlyDictionary<string, object?> Fields { get; init; }"""));
 
         Assert.Equal("\"object\"", node.GetProperty("type").GetRawText());
         Assert.False(node.TryGetProperty("properties", out _),
-            "an expanded container would name keys the derivation cannot know: a project's configured fields "
+            "an expanded container would name keys the derivation cannot know: a scope's configured fields "
             + "are rows, and this schema is a build-time walk over a C# record");
         Assert.Equal(JsonValueKind.Object, node.GetProperty("additionalProperties").ValueKind);
     }
 
-    [Fact(DisplayName = "the MCP container's prose names rules.describe_project as the channel carrying the expansion")]
-    public void The_mcp_prose_names_the_channel()
+    [Fact(DisplayName = "the MCP container's prose is the library default when the host supplies none")]
+    public void The_mcp_prose_is_the_default_without_a_host_sentence()
     {
-        var node = McpNode(Envelope("""[McpProjectShaped] public IReadOnlyDictionary<string, object?> Fields { get; init; }"""));
+        var node = McpNode(Envelope("""[McpConfiguredMap] public IReadOnlyDictionary<string, object?> Fields { get; init; }"""));
 
-        Assert.Contains("rules.describe_project", node.GetProperty("description").GetString(), StringComparison.Ordinal);
+        Assert.StartsWith(MapProse.Default + " ", node.GetProperty("description").GetString(), StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "the container's values are declared as scalars — string, number, boolean, or null for unset")]
     public void The_container_values_are_declared_scalars()
     {
-        var node = McpNode(Envelope("""[McpProjectShaped] public IReadOnlyDictionary<string, object?> Fields { get; init; }"""));
+        var node = McpNode(Envelope("""[McpConfiguredMap] public IReadOnlyDictionary<string, object?> Fields { get; init; }"""));
 
         Assert.Equal(
             """["string","number","boolean","null"]""",
@@ -46,7 +46,7 @@ public sealed class ProjectShapedContainerTests
     [Fact(DisplayName = "a nullable marked container is the null union of object, so absent and empty stay different")]
     public void A_nullable_container_is_a_null_union()
     {
-        var node = McpNode(Envelope("""[McpProjectShaped] public IReadOnlyDictionary<string, object?>? Fields { get; init; }"""));
+        var node = McpNode(Envelope("""[McpConfiguredMap] public IReadOnlyDictionary<string, object?>? Fields { get; init; }"""));
 
         Assert.Equal("""["object","null"]""", node.GetProperty("type").GetRawText());
     }
@@ -54,7 +54,7 @@ public sealed class ProjectShapedContainerTests
     [Fact(DisplayName = "the marker on a property that is not a string-keyed map is refused, naming what it is")]
     public void The_marker_needs_a_container_to_mark()
     {
-        var error = McpError(Envelope("""[McpProjectShaped] public string Fields { get; init; }"""));
+        var error = McpError(Envelope("""[McpConfiguredMap] public string Fields { get; init; }"""));
 
         Assert.Contains("is not a", error, StringComparison.Ordinal);
         Assert.Contains("string-keyed map", error, StringComparison.Ordinal);
@@ -64,7 +64,7 @@ public sealed class ProjectShapedContainerTests
     public void The_marker_refuses_a_map_whose_values_are_not_scalars()
     {
         var error = McpError(Envelope(
-            """[McpProjectShaped] public IReadOnlyDictionary<string, Nested> Fields { get; init; }""",
+            """[McpConfiguredMap] public IReadOnlyDictionary<string, Nested> Fields { get; init; }""",
             "public sealed record Nested(string Only);"));
 
         Assert.Contains("scalar", error, StringComparison.Ordinal);
@@ -76,7 +76,7 @@ public sealed class ProjectShapedContainerTests
     {
         var error = McpError(Envelope(
             """
-            [McpProjectShaped]
+            [McpConfiguredMap]
             [McpSchemaFragment("{\"type\":\"object\"}")]
             public IReadOnlyDictionary<string, object?> Fields { get; init; }
             """));
@@ -89,7 +89,7 @@ public sealed class ProjectShapedContainerTests
     {
         var error = McpError(Envelope(
             """
-            [McpProjectShaped]
+            [McpConfiguredMap]
             [McpSchemaProse("a second sentence")]
             public IReadOnlyDictionary<string, object?> Fields { get; init; }
             """));
@@ -100,21 +100,35 @@ public sealed class ProjectShapedContainerTests
     [Fact(DisplayName = "the OpenAPI fragment declares the same container unexpanded, and its prose is the OpenAPI one")]
     public void The_openapi_fragment_declares_the_container_unexpanded()
     {
-        var node = OpenApiNode(Body("""[Neemle.ApiLite.McpProjectShaped] public System.Collections.Generic.IReadOnlyDictionary<string, object?>? Fields { get; set; }"""));
+        var node = OpenApiNode(Body("""[Neemle.ApiLite.McpConfiguredMap] public System.Collections.Generic.IReadOnlyDictionary<string, object?>? Fields { get; set; }"""));
 
         Assert.Equal("\"object\"", node.GetProperty("type").GetRawText());
         Assert.False(node.TryGetProperty("properties", out _));
         Assert.Equal(
             """["string","number","boolean","null"]""",
             node.GetProperty("additionalProperties").GetProperty("type").GetRawText());
-        Assert.Contains("per-project OpenAPI document", node.GetProperty("description").GetString(), StringComparison.Ordinal);
+        Assert.StartsWith(MapProse.Default + " ", node.GetProperty("description").GetString(), StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "an application states the container sentence of each surface in assembly metadata, and characters an editorconfig value would cut survive")]
+    public void The_application_states_the_sentences_in_assembly_metadata()
+    {
+        const string Sentence = "Keys come from the C# registry; see #fields.";
+        var fixture = Body("""[Neemle.ApiLite.McpConfiguredMap] public System.Collections.Generic.IReadOnlyDictionary<string, object?>? Fields { get; set; }""")
+            .Replace("namespace ShapedProbe;",
+                "[assembly: System.Reflection.AssemblyMetadata(\"Neemle.ApiLite.OpenApiMapProse\", \"" + Sentence + "\")]\n"
+                + "[assembly: System.Reflection.AssemblyMetadata(\"Neemle.ApiLite.McpMapProse\", \"MCP: " + Sentence + "\")]\n"
+                + "namespace ShapedProbe;", StringComparison.Ordinal);
+
+        Assert.StartsWith(Sentence + " ", OpenApiNode(fixture).GetProperty("description").GetString(), StringComparison.Ordinal);
+        Assert.Equal("MCP: " + Sentence, MapProse.Read(Compile(fixture), MapProse.McpKey));
     }
 
     [Fact(DisplayName = "the OpenAPI fragment is emitted in two parts: the static schemas, and an injection point naming the container and its pointer")]
     public void The_openapi_fragment_declares_where_the_expansion_goes()
     {
-        var generated = OpenApi(Body("""[Neemle.ApiLite.McpProjectShaped] public System.Collections.Generic.IReadOnlyDictionary<string, object?>? Fields { get; set; }"""));
-        var injection = JsonDocument.Parse("[" + Constant(generated, "ProjectShaped") + "]").RootElement;
+        var generated = OpenApi(Body("""[Neemle.ApiLite.McpConfiguredMap] public System.Collections.Generic.IReadOnlyDictionary<string, object?>? Fields { get; set; }"""));
+        var injection = JsonDocument.Parse("[" + Constant(generated, "ConfiguredMaps") + "]").RootElement;
 
         var only = Assert.Single(injection.EnumerateArray().ToList());
         Assert.Equal("Payload", only.GetProperty("schema").GetString());
@@ -132,13 +146,13 @@ public sealed class ProjectShapedContainerTests
             "Payload":{"type":"object","properties":{"name":{"type":"string"}}}
             """,
             Constant(generated, "Schemas"));
-        Assert.Equal("", Constant(generated, "ProjectShaped"));
+        Assert.Equal("", Constant(generated, "ConfiguredMaps"));
     }
 
     [Fact(DisplayName = "the OpenAPI walk refuses the same marker the MCP walk refuses, as APILITE017 rather than a silent fragment")]
     public void The_openapi_walk_refuses_an_undeclarable_container()
     {
-        var diagnostics = OpenApiDiagnostics(Body("[Neemle.ApiLite.McpProjectShaped] public string? Fields { get; set; }"));
+        var diagnostics = OpenApiDiagnostics(Body("[Neemle.ApiLite.McpConfiguredMap] public string? Fields { get; set; }"));
 
         var only = Assert.Single(diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToList());
         Assert.Equal("APILITE017", only.Id);
@@ -149,7 +163,7 @@ public sealed class ProjectShapedContainerTests
     public void Both_walks_refuse_the_same_collision()
     {
         const string colliding = """
-            [Neemle.ApiLite.McpProjectShaped]
+            [Neemle.ApiLite.McpConfiguredMap]
             [Neemle.ApiLite.McpSchemaProse("a second sentence")]
             public System.Collections.Generic.IReadOnlyDictionary<string, object?>? Fields { get; set; }
             """;
@@ -157,7 +171,7 @@ public sealed class ProjectShapedContainerTests
         var openApi = OpenApiDiagnostics(Body(colliding));
         var mcp = McpError(Envelope(
             """
-            [McpProjectShaped]
+            [McpConfiguredMap]
             [McpSchemaProse("a second sentence")]
             public IReadOnlyDictionary<string, object?> Fields { get; init; }
             """));
@@ -172,12 +186,12 @@ public sealed class ProjectShapedContainerTests
     public void A_refused_collision_publishes_no_injection_point()
     {
         var (generated, _) = RunOpenApi(Body("""
-            [Neemle.ApiLite.McpProjectShaped]
+            [Neemle.ApiLite.McpConfiguredMap]
             [Neemle.ApiLite.McpSchemaProse("a second sentence")]
             public System.Collections.Generic.IReadOnlyDictionary<string, object?>? Fields { get; set; }
             """));
 
-        Assert.Equal("", Constant(generated, "ProjectShaped"));
+        Assert.Equal("", Constant(generated, "ConfiguredMaps"));
     }
 
     [Fact(DisplayName = "a marked container BELOW the top level of a body shape is refused, because this walk descends into no property")]
@@ -188,7 +202,7 @@ public sealed class ProjectShapedContainerTests
             """
             public sealed class Inner
             {
-                [Neemle.ApiLite.McpProjectShaped]
+                [Neemle.ApiLite.McpConfiguredMap]
                 public System.Collections.Generic.IReadOnlyDictionary<string, object?>? Fields { get; set; }
             }
             """));
@@ -207,7 +221,7 @@ public sealed class ProjectShapedContainerTests
             """
             public sealed class Inner
             {
-                [McpProjectShaped]
+                [McpConfiguredMap]
                 public IReadOnlyDictionary<string, object?> Fields { get; init; } = null!;
             }
             """), out _) + "}").RootElement
@@ -234,7 +248,7 @@ public sealed class ProjectShapedContainerTests
     [Fact(DisplayName = "the marker is ONE attribute the product ships, declared for a property and never for a type and never twice - this test reflects over that attribute and drives no walk")]
     public void The_marker_is_one_attribute_and_it_targets_a_property()
     {
-        var usage = typeof(McpProjectShapedAttribute)
+        var usage = typeof(McpConfiguredMapAttribute)
             .GetCustomAttributes(typeof(AttributeUsageAttribute), false)
             .Cast<AttributeUsageAttribute>()
             .Single();
@@ -246,7 +260,7 @@ public sealed class ProjectShapedContainerTests
     [Fact(DisplayName = "the marker's metadata name is PRIVATE to the one point, so no surface can read the literal and ask the attribute question for itself - the relocation that nothing saw was written by reading it, and widening it back to internal is what this test refuses")]
     public void The_marker_literal_is_unreadable_outside_the_one_point()
     {
-        var literal = typeof(ProjectShapedContainer).GetField(
+        var literal = typeof(ConfiguredMapContainer).GetField(
             "MarkerAttribute",
             System.Reflection.BindingFlags.Static
                 | System.Reflection.BindingFlags.NonPublic
@@ -255,16 +269,16 @@ public sealed class ProjectShapedContainerTests
         Assert.NotNull(literal);
         Assert.True(
             literal!.IsPrivate,
-            "MarkerAttribute must stay private to ProjectShapedContainer. A surface that can read the marker's "
+            "MarkerAttribute must stay private to ConfiguredMapContainer. A surface that can read the marker's "
             + "metadata name can reproduce the whole decision locally while still reaching this reader the "
             + "pinned number of times, which is the relocation the source fence's call count cannot see.");
-        Assert.Equal(typeof(McpProjectShapedAttribute).FullName, literal.GetRawConstantValue());
+        Assert.Equal(typeof(McpConfiguredMapAttribute).FullName, literal.GetRawConstantValue());
     }
 
-    [Fact(DisplayName = "the decision is a token no surface can mint: ProjectShapedContainer.Verdict declares exactly one constructor and it is private, so a walk that answered for itself has nothing to hand the questions or the publishing door")]
+    [Fact(DisplayName = "the decision is a token no surface can mint: ConfiguredMapContainer.Verdict declares exactly one constructor and it is private, so a walk that answered for itself has nothing to hand the questions or the publishing door")]
     public void The_verdict_cannot_be_minted_outside_the_one_point()
     {
-        var ctors = typeof(ProjectShapedContainer.Verdict).GetConstructors(
+        var ctors = typeof(ConfiguredMapContainer.Verdict).GetConstructors(
             System.Reflection.BindingFlags.Instance
                 | System.Reflection.BindingFlags.NonPublic
                 | System.Reflection.BindingFlags.Public);
@@ -273,32 +287,32 @@ public sealed class ProjectShapedContainerTests
         Assert.True(
             only.IsPrivate,
             "Verdict's only constructor must stay private to Verdict itself. A constructor a surface can call "
-            + "is a project-shaped answer a surface can fabricate, and the trace goes back to being a call "
+            + "is a scope-shaped answer a surface can fabricate, and the trace goes back to being a call "
             + "count that proves the calls happened and not that the answer came from here.");
     }
 
     [Fact(DisplayName = "the container's schema node cannot be published without a verdict: Node takes the token the one point mints, which is what makes a locally-decided answer unpublishable rather than merely discouraged")]
     public void The_publishing_door_takes_the_verdict()
     {
-        var node = typeof(ProjectShapedContainer).GetMethod(
+        var node = typeof(ConfiguredMapContainer).GetMethod(
             "Node",
             System.Reflection.BindingFlags.Static
                 | System.Reflection.BindingFlags.NonPublic
                 | System.Reflection.BindingFlags.Public);
 
         Assert.NotNull(node);
-        Assert.Equal(typeof(ProjectShapedContainer.Verdict), node!.GetParameters()[0].ParameterType);
+        Assert.Equal(typeof(ConfiguredMapContainer.Verdict), node!.GetParameters()[0].ParameterType);
 
         foreach (var asking in new[] { "Alone", "Declarable" })
         {
-            var question = typeof(ProjectShapedContainer).GetMethod(
+            var question = typeof(ConfiguredMapContainer).GetMethod(
                 asking,
                 System.Reflection.BindingFlags.Static
                     | System.Reflection.BindingFlags.NonPublic
                     | System.Reflection.BindingFlags.Public);
 
             Assert.NotNull(question);
-            Assert.Equal(typeof(ProjectShapedContainer.Verdict), question!.GetParameters()[0].ParameterType);
+            Assert.Equal(typeof(ConfiguredMapContainer.Verdict), question!.GetParameters()[0].ParameterType);
         }
     }
 
@@ -323,7 +337,7 @@ public sealed class ProjectShapedContainerTests
 
         var envelope = compilation.GetTypeByMetadataName("ShapedProbe.ProbeEnvelope");
         Assert.NotNull(envelope);
-        return McpEnvelopeSchema.Build(compilation, new Dictionary<SyntaxTree, SemanticModel>(), envelope!, out error);
+        return McpEnvelopeSchema.Build(compilation, new Dictionary<SyntaxTree, SemanticModel>(), MapProse.Default, envelope!, out error);
     }
 
     private static JsonElement OpenApiNode(string fixture) =>

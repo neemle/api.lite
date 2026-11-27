@@ -126,6 +126,8 @@ internal static class McpToolEmit
     internal static CsExpression Is(CsExpression value, CsPattern pattern) =>
         new CsExpression(ExpressionKind.Is, "", new[] { value }) { Pattern = pattern };
 
+    internal static CsExpression IsNot(CsExpression value, CsPattern pattern) => Is(value, Cs.NotPattern(pattern));
+
     internal static CsPattern Capture(string local) => new CsPattern(PatternKind.Recursive) { HasProperties = true, Name = local };
 
     internal static CsPattern Property(string member, CsPattern pattern) =>

@@ -7,7 +7,7 @@ using Xunit;
 namespace Neemle.ApiLite.Tests;
 
 [Trait("Layer", "Unit")]
-public class ProjectGateStructureTests
+public class ScopeGateStructureTests
 {
     private const string HarnessSource = """
         using System;
@@ -17,22 +17,22 @@ public class ProjectGateStructureTests
 
         namespace GateStructureHarness;
 
-        [ApiController("projects/{projectId}/things")]
+        [ApiController("scopes/{scopeId}/things")]
         public class HarnessController
         {
             [Post("")]
-            [RequireProjectMutate]
-            public Task<IResult> Create([CurrentUser] Guid userId, Guid projectId) =>
-                Task.FromResult(Results.Text("created:" + projectId, "text/plain"));
+            [RequireScopeMutate]
+            public Task<IResult> Create([CurrentUser] Guid userId, Guid scopeId) =>
+                Task.FromResult(Results.Text("created:" + scopeId, "text/plain"));
 
             [Get("list")]
-            public Task<IResult> List([CurrentUser] Guid userId, Guid projectId) =>
-                Task.FromResult(Results.Text("listed:" + projectId, "text/plain"));
+            public Task<IResult> List([CurrentUser] Guid userId, Guid scopeId) =>
+                Task.FromResult(Results.Text("listed:" + scopeId, "text/plain"));
         }
         """;
 
-    private const string MutatePredicate = "CanMutateProject";
-    private const string AccessPredicate = "CanAccessProject";
+    private const string MutatePredicate = "CanMutateScope";
+    private const string AccessPredicate = "CanAccessScope";
 
     private const string ArmCensusSource = """
         using System;
@@ -42,35 +42,35 @@ public class ProjectGateStructureTests
 
         namespace GateArmCensus;
 
-        [ApiController("projects/{projectId}/arms")]
+        [ApiController("scopes/{scopeId}/arms")]
         public class ArmController
         {
             [Get("plain")]
-            public Task<IResult> Plain([CurrentUser] Guid userId, Guid projectId) =>
+            public Task<IResult> Plain([CurrentUser] Guid userId, Guid scopeId) =>
                 Task.FromResult(Results.Text("x", "text/plain"));
 
             [Post("mutate")]
-            [RequireProjectMutate]
-            public Task<IResult> Mutate([CurrentUser] Guid userId, Guid projectId) =>
+            [RequireScopeMutate]
+            public Task<IResult> Mutate([CurrentUser] Guid userId, Guid scopeId) =>
                 Task.FromResult(Results.Text("x", "text/plain"));
         }
 
-        [ApiController("workspaces/{workspaceId}/members")]
+        [ApiController("tenants/{tenantId}/members")]
         public class TenantArmController
         {
             [Get("member")]
             [RequireTenantMember]
-            public Task<IResult> Member([CurrentUser] Guid userId, Guid workspaceId) =>
+            public Task<IResult> Member([CurrentUser] Guid userId, Guid tenantId) =>
                 Task.FromResult(Results.Text("x", "text/plain"));
 
             [Get("owner")]
             [RequireTenantOwner]
-            public Task<IResult> Owner([CurrentUser] Guid userId, Guid workspaceId) =>
+            public Task<IResult> Owner([CurrentUser] Guid userId, Guid tenantId) =>
                 Task.FromResult(Results.Text("x", "text/plain"));
 
             [Get("owner-or-permission")]
             [RequireTenantOwnerOrPermission("arm.read")]
-            public Task<IResult> OwnerOrPermission([CurrentUser] Guid userId, Guid workspaceId) =>
+            public Task<IResult> OwnerOrPermission([CurrentUser] Guid userId, Guid tenantId) =>
                 Task.FromResult(Results.Text("x", "text/plain"));
         }
         """;
@@ -99,7 +99,7 @@ public class ProjectGateStructureTests
         return names;
     }
 
-    [Fact(DisplayName = "the generated project gate runs UNCONDITIONALLY on every path into its endpoint, on BOTH arms of the emitted conditional")]
+    [Fact(DisplayName = "the generated scope gate runs UNCONDITIONALLY on every path into its endpoint, on BOTH arms of the emitted conditional")]
     public void The_generated_gate_is_unconditional_on_both_emitted_arms()
     {
         var gates = GateSites();
@@ -114,7 +114,7 @@ public class ProjectGateStructureTests
         var conditional = gates.Where(g => g.Failure is not null).ToList();
 
         Assert.True(conditional.Count == 0,
-            "a generated project gate is NOT unconditional on every path into its endpoint:\n"
+            "a generated scope gate is NOT unconditional on every path into its endpoint:\n"
             + string.Join("\n", conditional.Select(g => "  " + g.Predicate + ": " + g.Failure))
             + "\nThis run examined " + gates.Count + " emitted gate instance(s).");
     }
@@ -126,7 +126,7 @@ public class ProjectGateStructureTests
         var composed = gates.Where(g => g.PredicateCount != 1).ToList();
 
         Assert.True(composed.Count == 0,
-            "an emitted project gate does not test exactly one authorization predicate: "
+            "an emitted scope gate does not test exactly one authorization predicate: "
             + string.Join("; ", composed.Select(g => g.Predicate + " — "
                 + (g.PredicateCount < 0
                     ? "its condition COMPOSES with a logical operator"
@@ -148,28 +148,28 @@ public class ProjectGateStructureTests
         {
             var siblings = g.EnclosingBlock.Statements.Where(s => s != g.Test).ToList();
             var inside = g.Test.DescendantNodes().OfType<InvocationExpressionSyntax>()
-                .Any(i => i.ToString().Contains("ProjectTenantId", StringComparison.Ordinal));
+                .Any(i => i.ToString().Contains("ScopeTenantId", StringComparison.Ordinal));
             var stamps = siblings.Count(s => s.ToString().Contains("RequestFacts", StringComparison.Ordinal));
-            var lookup = siblings.Count(s => s.ToString().Contains("ProjectTenantId", StringComparison.Ordinal));
+            var lookup = siblings.Count(s => s.ToString().Contains("ScopeTenantId", StringComparison.Ordinal));
 
-            if (inside) orphaned.Add(g.Predicate + ": the ProjectTenantId lookup is INSIDE the gate's if");
+            if (inside) orphaned.Add(g.Predicate + ": the ScopeTenantId lookup is INSIDE the gate's if");
             if (stamps < 2) orphaned.Add(g.Predicate + ": only " + stamps
                 + " RequestFacts stamp(s) are siblings of the gate rather than 2");
-            if (lookup < 1) orphaned.Add(g.Predicate + ": the ProjectTenantId lookup is not a sibling of the gate");
+            if (lookup < 1) orphaned.Add(g.Predicate + ": the ScopeTenantId lookup is not a sibling of the gate");
         }
 
         Assert.True(orphaned.Count == 0,
             "a RequestFacts stamp has moved inside the predicate choice: " + string.Join("; ", orphaned));
     }
 
-    [Fact(DisplayName = "the emitted endpoint text carries both project predicates, so the population examined here exists")]
-    public void The_emitted_endpoints_carry_both_project_predicates()
+    [Fact(DisplayName = "the emitted endpoint text carries both scope predicates, so the population examined here exists")]
+    public void The_emitted_endpoints_carry_both_scope_predicates()
     {
         var endpoints = ArmCensus.Value;
 
         Assert.True(endpoints.Contains(MutatePredicate, StringComparison.Ordinal)
                  && endpoints.Contains(AccessPredicate, StringComparison.Ordinal),
-            "the emitted endpoint text no longer carries both project predicates, so the population this "
+            "the emitted endpoint text no longer carries both scope predicates, so the population this "
             + "file examines has moved and every other test here is examining nothing");
     }
 
@@ -180,7 +180,7 @@ public class ProjectGateStructureTests
             {
                 var __app = Route.MapPost("/x", async (HttpContext ctx) =>
                 {
-                    if (!await __access.CanMutateProject(__uid, __pjId))
+                    if (!await __access.CanMutateScope(__uid, __scopeId))
                     {
                         if (bypass) { await InvokeHandler(ctx); return; }
                         await global::Neemle.ApiLite.ApiHelpers.Forbidden().ExecuteAsync(ctx);
@@ -199,7 +199,7 @@ public class ProjectGateStructureTests
             {
                 var __app = Route.MapPost("/x", async (HttpContext ctx) =>
                 {
-                    if (!await __access.CanMutateProject(__uid, __pjId))
+                    if (!await __access.CanMutateScope(__uid, __scopeId))
                     {
                         await global::Neemle.ApiLite.ApiHelpers.Forbidden().ExecuteAsync(ctx);
                         return;
@@ -232,9 +232,9 @@ public class ProjectGateStructureTests
     {
         var real = EmittedArmPredicates();
         var withAThirdArm = EmittedArmPredicates(
-            "if (!await __access.CanMutateProject(u, p)) { }\n"
-            + "else if (!await __access.CanAdministerProject(u, p)) { }\n"
-            + "else if (!await __access.CanAccessProject(u, p)) { }\n");
+            "if (!await __access.CanMutateScope(u, p)) { }\n"
+            + "else if (!await __access.CanAdministerScope(u, p)) { }\n"
+            + "else if (!await __access.CanAccessScope(u, p)) { }\n");
 
         Assert.True(real.SequenceEqual(new[] { AccessPredicate, MutatePredicate }, StringComparer.Ordinal),
             "the arm set derived from the real emitted endpoint text is now [" + string.Join(", ", real)
@@ -242,7 +242,7 @@ public class ProjectGateStructureTests
 
         Assert.True(
             withAThirdArm.SequenceEqual(
-                new[] { AccessPredicate, "CanAdministerProject", MutatePredicate }, StringComparer.Ordinal),
+                new[] { AccessPredicate, "CanAdministerScope", MutatePredicate }, StringComparer.Ordinal),
             "EmittedArmPredicates did not pick up a third authorization arm from synthetic text that contains one. It returned ["
             + string.Join(", ", withAThirdArm) + "]");
 
@@ -291,7 +291,7 @@ public class ProjectGateStructureTests
         }
 
         Assert.True(sites.Count > 0,
-            "no project gate was found in the emitted endpoint source at all. This assertion exists so "
+            "no scope gate was found in the emitted endpoint source at all. This assertion exists so "
             + "that a generator change which stops emitting the hook fails LOUDLY here instead of "
             + "turning every clause below vacuously true.");
         return sites;

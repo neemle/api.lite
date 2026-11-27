@@ -82,7 +82,7 @@ internal static class EndpointRuntimeHarness
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddRouting();
-        services.AddSingleton<IAccountStage, OpenAccountStage>();
+        services.AddSingleton<IAdmissionStage, OpenAdmissionStage>();
         services.AddSingleton<IAuthenticator>(new StubAuthenticator(userId));
         return services;
     }
@@ -124,16 +124,16 @@ internal static class EndpointRuntimeHarness
 
     internal sealed class StubAuthorizer(bool granted) : IAuthorizer
     {
-        public Task<bool> HasPermissionAsync(string userId, string permission, Guid? workspaceId) => Task.FromResult(granted);
+        public Task<bool> HasPermissionAsync(string userId, string permission, Guid? tenantId) => Task.FromResult(granted);
     }
 
     internal sealed class RecordingAuthorizer(bool granted) : IAuthorizer
     {
         public List<(string UserId, string Permission, Guid? TenantId)> Calls { get; } = [];
 
-        public Task<bool> HasPermissionAsync(string userId, string permission, Guid? workspaceId)
+        public Task<bool> HasPermissionAsync(string userId, string permission, Guid? tenantId)
         {
-            Calls.Add((userId, permission, workspaceId));
+            Calls.Add((userId, permission, tenantId));
             return Task.FromResult(granted);
         }
     }

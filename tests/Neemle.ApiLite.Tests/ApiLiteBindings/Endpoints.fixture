@@ -17,30 +17,30 @@ namespace Bnd
     [ApiController("things")]
     public sealed class ThingsController
     {
-        [Get("p/{projectId}")]
-        public Task<Neemle.ApiLite.Outcome<Item>> Project([CurrentUser] Guid userId, Guid projectId) => throw null!;
+        [Get("p/{scopeId}")]
+        public Task<Neemle.ApiLite.Outcome<Item>> Scope([CurrentUser] Guid userId, Guid scopeId) => throw null!;
 
-        [Post("m/{projectId}")]
-        [RequireProjectMutate]
-        public Task<IResult> Mutate([CurrentUser] Guid userId, Guid projectId) => throw null!;
+        [Post("m/{scopeId}")]
+        [RequireScopeMutate]
+        public Task<IResult> Mutate([CurrentUser] Guid userId, Guid scopeId) => throw null!;
 
-        [Get("w/{workspaceId}")]
-        public Task<global::Alt.Outcome<Item>> Workspace([CurrentUser] Guid userId, Guid workspaceId) => throw null!;
+        [Get("w/{tenantId}")]
+        public Task<global::Alt.Outcome<Item>> Tenant([CurrentUser] Guid userId, Guid tenantId) => throw null!;
 
-        [Get("o/{workspaceId}")]
+        [Get("o/{tenantId}")]
         [RequireTenantOwner]
-        public Task<IResult> Owned([CurrentUser] Guid userId, Guid workspaceId) => throw null!;
+        public Task<IResult> Owned([CurrentUser] Guid userId, Guid tenantId) => throw null!;
 
-        [Get("g/{workspaceId}")]
+        [Get("g/{tenantId}")]
         [RequireTenantMember]
-        public Task<IResult> Member([CurrentUser] Guid userId, Guid workspaceId) => throw null!;
+        public Task<IResult> Member([CurrentUser] Guid userId, Guid tenantId) => throw null!;
 
-        [Get("e/{workspaceId}")]
+        [Get("e/{tenantId}")]
         [RequireTenantOwnerOrPermission("k.x")]
-        public Task<IResult> Either([CurrentUser] Guid userId, Guid workspaceId) => throw null!;
+        public Task<IResult> Either([CurrentUser] Guid userId, Guid tenantId) => throw null!;
 
-        [Get("perm/{workspaceId}")]
+        [Get("perm/{tenantId}")]
         [RequirePermission("a.b")]
-        public Task<IResult> Gated([CurrentUser] Guid userId, Guid workspaceId) => throw null!;
+        public Task<IResult> Gated([CurrentUser] Guid userId, Guid tenantId) => throw null!;
     }
 }

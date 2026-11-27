@@ -13,11 +13,11 @@ internal sealed record EndpointAction(
     string Name,
     bool Authorize,
     bool TenantHook,
-    bool ProjectHook,
+    bool ScopeHook,
     bool RequireTenantOwner,
     bool RequireTenantMember,
     string? TenantOwnerOrPermissionKey,
-    bool RequireProjectMutate,
+    bool RequireScopeMutate,
     string? Permission,
     EndpointDenialAudit? DenialAudit,
     string Controller,
@@ -54,7 +54,7 @@ internal static class EndpointEmit
     {
         var s = new List<CsStatement>();
         if (a.Authorize) s.AddRange(Authenticate(b, a));
-        s.Add(Cs.If(Cs.Unary(CsOperator.Not, Service(b.AccountStage).Member("AdmitAsync").Call(Ctx).Await()), Cs.Body(Cs.Return())));
+        s.Add(Cs.If(Cs.Unary(CsOperator.Not, Service(b.AdmissionStage).Member("AdmitAsync").Call(Ctx).Await()), Cs.Body(Cs.Return())));
         if (a.Authorize && a.Permission is { } permission) s.Add(PermissionCheck(b, a, permission));
         s.Add(Cs.Var("__c", New(Global(a.Controller), a.CtorDeps.Select(Service).ToArray())));
         s.AddRange(a.Bindings);
@@ -73,13 +73,13 @@ internal static class EndpointEmit
                 Resource = Cs.Var("__actor", Cs.RawExpression(b.ActorEnter).Call(UidGuid())),
             };
         if (a.TenantHook) yield return TenantHook(b, a);
-        if (a.ProjectHook) yield return ProjectHook(b, a);
+        if (a.ScopeHook) yield return ScopeHook(b, a);
     }
 
     private static CsStatement TenantHook(ApiLiteBindings b, EndpointAction a)
     {
-        var access = Cs.Id("__wsAccess");
-        var id = Cs.Id("__wsId");
+        var access = Cs.Id("__tenantAccess");
+        var id = Cs.Id("__tenantId");
         CsExpression Owner() => Cs.Binary(CsOperator.NotEqual, access.Member("TenantOwner").Call(id).Await(), UidGuid());
         CsExpression Not(string check, params CsExpression[] args) =>
             Cs.Unary(CsOperator.Not, access.Member(check).Call(args).Await());
@@ -90,25 +90,25 @@ internal static class EndpointEmit
                 ? Cs.Binary(CsOperator.AndAlso, Owner(), Not("HasPermission", UidGuid(), id, Cs.Literal(key)))
                 : Not("CanAccessTenant", UidGuid(), id);
         return Cs.Block(
-            Cs.Var("__wsId", GuidParse(RouteValue("workspaceId"))),
-            Cs.Var("__wsAccess", Service(b.TenantAccess)),
+            Cs.Var("__tenantId", GuidParse(RouteValue(b.TenantRouteToken))),
+            Cs.Var("__tenantAccess", Service(b.TenantAccess)),
             Refuse(denied, Forbidden(b)),
             Assign(Facts(b).Member("TenantId"), id));
     }
 
-    private static CsStatement ProjectHook(ApiLiteBindings b, EndpointAction a)
+    private static CsStatement ScopeHook(ApiLiteBindings b, EndpointAction a)
     {
         var access = Cs.Id("__access");
-        var id = Cs.Id("__pjId");
-        var check = a.RequireProjectMutate ? "CanMutateProject" : "CanAccessProject";
+        var id = Cs.Id("__scopeId");
+        var check = a.RequireScopeMutate ? "CanMutateScope" : "CanAccessScope";
         return Cs.Block(
-            Cs.Var("__pjId", GuidParse(RouteValue("projectId"))),
+            Cs.Var("__scopeId", GuidParse(RouteValue(b.ScopeRouteToken))),
             Cs.Var("__access", Service(b.TenantAccess)),
             Refuse(Cs.Unary(CsOperator.Not, access.Member(check).Call(UidGuid(), id).Await()), Forbidden(b)),
-            Assign(Facts(b).Member("ProjectId"), id),
-            Cs.Var("__pjWs", access.Member("ProjectTenantId").Call(id).Await()),
-            Cs.If(Is(Cs.Id("__pjWs"), Bound("__pjWsV")),
-                Cs.Body(Assign(Facts(b).Member("TenantId"), Cs.Id("__pjWsV")))));
+            Assign(Facts(b).Member("ScopeId"), id),
+            Cs.Var("__scopeTenant", access.Member("ScopeTenantId").Call(id).Await()),
+            Cs.If(Is(Cs.Id("__scopeTenant"), Bound("__scopeTenantV")),
+                Cs.Body(Assign(Facts(b).Member("TenantId"), Cs.Id("__scopeTenantV")))));
     }
 
     private static CsStatement PermissionCheck(ApiLiteBindings b, EndpointAction a, string permission)
@@ -172,7 +172,11 @@ internal static class EndpointEmit
     internal static CsStatement Unbound(string typeFull, string name) =>
         Cs.Local(GlobalType(typeFull), name, NotNull(CsEmit.Default()));
 
-    internal static IEnumerable<CsStatement> JsonBody(string typeFull, string name, string jsonContext, string bodyTypeName, bool validate)
+    internal sealed record MapValueCheck(string Member, string Name, bool ArrayValues, bool ObjectValues);
+
+    internal static IEnumerable<CsStatement> JsonBody(
+        string typeFull, string name, string jsonContext, string bodyTypeName, bool validate,
+        string argumentValidation = "Neemle.ApiLite.McpArgumentValidation", IReadOnlyList<MapValueCheck>? maps = null)
     {
         var value = Cs.Id(name);
         yield return Cs.Local(GlobalType(typeFull), name);
@@ -184,6 +188,16 @@ internal static class EndpointEmit
             Cs.Body(Assign(value, NotNull(read))),
             new Values<CsCatch>(new[] { Cs.Catch(GlobalType("System.Text.Json.JsonException"), Cs.Body(Respond(Text(Error("invalid JSON body"), 400)))) }));
         yield return Refuse(CsEmit.IsNull(value), Text(Error("request body required"), 400));
+        var mapIndex = 0;
+        foreach (var map in maps ?? [])
+        {
+            var refusal = "__mapRefusal" + mapIndex++;
+            yield return Refuse(
+                Is(Global(argumentValidation).Member("ConfiguredMapBody").Call(
+                        Cs.Literal(map.Name), value.Member(map.Member), Cs.Literal(map.ArrayValues), Cs.Literal(map.ObjectValues)),
+                    Bound(refusal)),
+                Text(Cs.Id(refusal), 400));
+        }
         if (!validate) yield break;
         var error = Cs.Id("__verr");
         var message = Cs.Binary(CsOperator.Add, Cs.Binary(CsOperator.Add, Cs.Literal("{\"error\":\""), error), Cs.Literal("\"}"));
@@ -241,12 +255,12 @@ internal static class EndpointEmit
             yield return (Cs.Binary(CsOperator.GreaterThan, Cast(Cs.Type("double"), subject), Number(ma)), name + " must be at most " + Digits(ma));
     }
 
-    internal static CsExpression RouteParam(ApiLiteBindings b, string paramName, string typeFull, bool wsHookRan, bool pjHookRan)
+    internal static CsExpression RouteParam(ApiLiteBindings b, string paramName, string typeFull, bool tenantHookRan, bool scopeHookRan)
     {
-        if (typeFull == "System.Guid" && paramName == "workspaceId" && wsHookRan)
+        if (typeFull == "System.Guid" && paramName == b.TenantRouteToken && tenantHookRan)
             return NotNull(Facts(b).Member("TenantId")).Member("Value");
-        if (typeFull == "System.Guid" && paramName == "projectId" && pjHookRan)
-            return NotNull(Facts(b).Member("ProjectId")).Member("Value");
+        if (typeFull == "System.Guid" && paramName == b.ScopeRouteToken && scopeHookRan)
+            return NotNull(Facts(b).Member("ScopeId")).Member("Value");
         var raw = RouteValue(paramName);
         if (typeFull == "System.Guid") return GuidParse(raw);
         if (typeFull == "System.Guid?") return TryParse("System.Guid", "__rt_" + paramName, raw);

@@ -16,9 +16,9 @@ public class TenantPredicateGateTests
     private static readonly Guid OtherUid = Guid.Parse("55555555-5555-5555-5555-555555555555");
     private static readonly Guid TenantId = Guid.Parse("66666666-6666-6666-6666-666666666666");
 
-    private const string OwnerRoute = "/api/v1/workspaces/{workspaceId}/things";
-    private const string MemberRoute = "/api/v1/workspaces/{workspaceId}/things/join";
-    private const string DefaultRoute = "/api/v1/workspaces/{workspaceId}/things/list";
+    private const string OwnerRoute = "/api/v1/tenants/{tenantId}/things";
+    private const string MemberRoute = "/api/v1/tenants/{tenantId}/things/join";
+    private const string DefaultRoute = "/api/v1/tenants/{tenantId}/things/list";
 
     private const string HarnessSource = """
         using System;
@@ -28,22 +28,22 @@ public class TenantPredicateGateTests
 
         namespace PredicateHarness;
 
-        [ApiController("workspaces/{workspaceId}/things")]
+        [ApiController("tenants/{tenantId}/things")]
         public class HarnessController
         {
             [Post("")]
             [RequireTenantOwner]
-            public Task<IResult> Create([CurrentUser] Guid userId, Guid workspaceId) =>
-                Task.FromResult(Results.Text("created:" + workspaceId, "text/plain"));
+            public Task<IResult> Create([CurrentUser] Guid userId, Guid tenantId) =>
+                Task.FromResult(Results.Text("created:" + tenantId, "text/plain"));
 
             [Post("join")]
             [RequireTenantMember]
-            public Task<IResult> Join([CurrentUser] Guid userId, Guid workspaceId) =>
-                Task.FromResult(Results.Text("joined:" + workspaceId, "text/plain"));
+            public Task<IResult> Join([CurrentUser] Guid userId, Guid tenantId) =>
+                Task.FromResult(Results.Text("joined:" + tenantId, "text/plain"));
 
             [Get("list")]
-            public Task<IResult> List([CurrentUser] Guid userId, Guid workspaceId) =>
-                Task.FromResult(Results.Text("listed:" + workspaceId, "text/plain"));
+            public Task<IResult> List([CurrentUser] Guid userId, Guid tenantId) =>
+                Task.FromResult(Results.Text("listed:" + tenantId, "text/plain"));
         }
         """;
 
@@ -139,7 +139,7 @@ public class TenantPredicateGateTests
     public static TheoryData<string, string> InertOwnerShapes() => new()
     {
         {
-            "no {workspaceId} token on the combined route",
+            "no {tenantId} token on the combined route",
             """
             using System;
             using System.Threading.Tasks;
@@ -163,12 +163,12 @@ public class TenantPredicateGateTests
             using Microsoft.AspNetCore.Http;
             using Neemle.ApiLite;
             namespace PredicateInert;
-            [ApiController("workspaces/{workspaceId}/things", SkipTenantResolution = true)]
+            [ApiController("tenants/{tenantId}/things", SkipTenantResolution = true)]
             public class SkippedController
             {
                 [Post("")]
                 [RequireTenantOwner]
-                public Task<IResult> Create([CurrentUser] Guid userId, Guid workspaceId) => Task.FromResult(Results.Ok());
+                public Task<IResult> Create([CurrentUser] Guid userId, Guid tenantId) => Task.FromResult(Results.Ok());
             }
             """
         },
@@ -180,12 +180,12 @@ public class TenantPredicateGateTests
             using Microsoft.AspNetCore.Http;
             using Neemle.ApiLite;
             namespace PredicateInert;
-            [ApiController("workspaces/{workspaceId}/things")]
+            [ApiController("tenants/{tenantId}/things")]
             public class AnonymousController
             {
                 [Post("")]
                 [RequireTenantOwner]
-                public Task<IResult> Create(Guid workspaceId) => Task.FromResult(Results.Ok());
+                public Task<IResult> Create(Guid tenantId) => Task.FromResult(Results.Ok());
             }
             """
         },
@@ -241,13 +241,13 @@ public class TenantPredicateGateTests
             using Microsoft.AspNetCore.Http;
             using Neemle.ApiLite;
             namespace PredicateInert;
-            [ApiController("workspaces/{workspaceId}/things")]
+            [ApiController("tenants/{tenantId}/things")]
             public class BothController
             {
                 [Post("")]
                 [RequireTenantOwner]
                 [RequireTenantMember]
-                public Task<IResult> Create([CurrentUser] Guid userId, Guid workspaceId) => Task.FromResult(Results.Ok());
+                public Task<IResult> Create([CurrentUser] Guid userId, Guid tenantId) => Task.FromResult(Results.Ok());
             }
             """;
 
@@ -275,13 +275,13 @@ public class TenantPredicateGateTests
         _ = Loaded.Value;
         var emitted = Generated.Value.Source;
 
-        Assert.Equal(1, Count(emitted, "await __wsAccess.TenantOwner(__wsId) != global::System.Guid.Parse(__uid)"));
-        Assert.Equal(1, Count(emitted, "await __wsAccess.IsTenantMember(global::System.Guid.Parse(__uid), __wsId)"));
-        Assert.Equal(1, Count(emitted, "await __wsAccess.CanAccessTenant(global::System.Guid.Parse(__uid), __wsId)"));
-        Assert.Equal(3, Count(emitted, "global::Neemle.ApiLite.RequestFacts.Of(ctx).TenantId = __wsId;"));
-        Assert.DoesNotContain("CanAccessTenant(global::System.Guid.Parse(__uid), __wsId) || ", emitted);
-        Assert.DoesNotContain("CanAccessTenant(global::System.Guid.Parse(__uid), __wsId) && ", emitted);
-        Assert.DoesNotContain("IsTenantMember(global::System.Guid.Parse(__uid), __wsId) || ", emitted);
+        Assert.Equal(1, Count(emitted, "await __tenantAccess.TenantOwner(__tenantId) != global::System.Guid.Parse(__uid)"));
+        Assert.Equal(1, Count(emitted, "await __tenantAccess.IsTenantMember(global::System.Guid.Parse(__uid), __tenantId)"));
+        Assert.Equal(1, Count(emitted, "await __tenantAccess.CanAccessTenant(global::System.Guid.Parse(__uid), __tenantId)"));
+        Assert.Equal(3, Count(emitted, "global::Neemle.ApiLite.RequestFacts.Of(ctx).TenantId = __tenantId;"));
+        Assert.DoesNotContain("CanAccessTenant(global::System.Guid.Parse(__uid), __tenantId) || ", emitted);
+        Assert.DoesNotContain("CanAccessTenant(global::System.Guid.Parse(__uid), __tenantId) && ", emitted);
+        Assert.DoesNotContain("IsTenantMember(global::System.Guid.Parse(__uid), __tenantId) || ", emitted);
     }
 
     private static int Count(string haystack, string needle)
@@ -320,7 +320,7 @@ public class TenantPredicateGateTests
 
     private sealed class UnusedAuthorizer : IAuthorizer
     {
-        public Task<bool> HasPermissionAsync(string userId, string permission, Guid? workspaceId) =>
+        public Task<bool> HasPermissionAsync(string userId, string permission, Guid? tenantId) =>
             throw new NotSupportedException("no action in this harness declares [RequirePermission]");
     }
 
@@ -347,8 +347,8 @@ public class TenantPredicateGateTests
         }
 
         public Task<bool> HasPermission(Guid u, Guid w, string p) => throw new NotSupportedException(nameof(HasPermission));
-        public Task<bool> CanAccessProject(Guid u, Guid p) => throw new NotSupportedException(nameof(CanAccessProject));
-        public Task<Guid?> ProjectTenantId(Guid p) => throw new NotSupportedException(nameof(ProjectTenantId));
-        public Task<bool> CanMutateProject(Guid u, Guid p) => throw new NotSupportedException(nameof(CanMutateProject));
+        public Task<bool> CanAccessScope(Guid u, Guid p) => throw new NotSupportedException(nameof(CanAccessScope));
+        public Task<Guid?> ScopeTenantId(Guid p) => throw new NotSupportedException(nameof(ScopeTenantId));
+        public Task<bool> CanMutateScope(Guid u, Guid p) => throw new NotSupportedException(nameof(CanMutateScope));
     }
 }

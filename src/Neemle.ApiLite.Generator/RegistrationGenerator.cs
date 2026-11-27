@@ -60,13 +60,14 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
                 types[key] = type;
                 needs.Add((key, c.Type + " (constructor)"));
             }
-            foreach (var a in c.Actions)
+            foreach (var declared in c.Actions)
             {
+                var a = declared.Resolve(b);
                 var site = c.Type + "." + a.Name;
-                needs.Add((b.AccountStage, site));
+                needs.Add((b.AdmissionStage, site));
                 if (!a.Authorize) continue;
                 needs.Add(("Neemle.ApiLite.IAuthenticator", site));
-                if (a.HasWorkspaceIdToken || a.HasProjectIdToken) needs.Add((b.TenantAccess, site));
+                if (a.HasTenantToken || a.HasScopeToken) needs.Add((b.TenantAccess, site));
                 if (a.Permission is null) continue;
                 needs.Add(("Neemle.ApiLite.IAuthorizer", site));
                 if (!a.PermissionDenialAudits.IsDefaultOrEmpty) needs.Add(("Neemle.ApiLite.IPermissionDenialAudit", site));

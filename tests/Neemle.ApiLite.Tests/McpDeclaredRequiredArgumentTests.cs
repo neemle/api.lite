@@ -213,12 +213,12 @@ public class McpDeclaredRequiredArgumentTests
     public void An_absent_required_argument_is_refused_by_name()
     {
         var refusal = McpArgumentValidation.ValidateRequired(
-            "thing.get", [new("projectId"), new("key")], Sent(("projectId", "string")));
+            "thing.get", [new("scopeId"), new("key")], Sent(("scopeId", "string")));
 
         Assert.NotNull(refusal);
         Assert.Contains("thing.get", refusal, StringComparison.Ordinal);
         Assert.Contains("'key'", refusal, StringComparison.Ordinal);
-        Assert.DoesNotContain("'projectId'", refusal, StringComparison.Ordinal);
+        Assert.DoesNotContain("'scopeId'", refusal, StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "an argument sent as JSON null counts as ABSENT, so null is no way past the refusal")]
@@ -251,7 +251,7 @@ public class McpDeclaredRequiredArgumentTests
     public void A_complete_call_is_not_refused()
     {
         Assert.Null(McpArgumentValidation.ValidateRequired(
-            "thing.get", [new("projectId"), new("key")], Sent(("projectId", "string"), ("key", "string"))));
+            "thing.get", [new("scopeId"), new("key")], Sent(("scopeId", "string"), ("key", "string"))));
     }
 
     private static IEnumerable<KeyValuePair<string, string>> Sent(params (string Name, string Kind)[] supplied) =>
@@ -311,7 +311,7 @@ public class McpDeclaredRequiredArgumentTests
                 declarations.Count == 0 ? "" : ",\n            " + string.Join(",\n            ", declarations),
                 StringComparison.Ordinal)
             .Replace("{REGISTERED}",
-                registered ? """("thing.read", "the hand-written entry", [Opt("slug"), Opt("chapter"), Opt("projectId")]),""" : "",
+                registered ? """("thing.read", "the hand-written entry", [Opt("slug"), Opt("chapter"), Opt("scopeId")]),""" : "",
                 StringComparison.Ordinal);
     }
 
@@ -324,12 +324,12 @@ public class McpDeclaredRequiredArgumentTests
 
         namespace Neemle.ApiLite
         {
-            public enum McpAccountScopeClass { Bound, Resolved, AccountFree }
+            public enum McpTenancyClass { Bound, Resolved, TenantFree }
 
             [AttributeUsage(AttributeTargets.Method)]
-            public sealed class McpAccountScopeAttribute(McpAccountScopeClass scope) : Attribute
+            public sealed class McpTenancyAttribute(McpTenancyClass scope) : Attribute
             {
-                public McpAccountScopeClass Scope { get; } = scope;
+                public McpTenancyClass Scope { get; } = scope;
                 public string Kind { get; set; } = "";
                 public string IdArg { get; set; } = "";
                 public string Reason { get; set; } = "";
@@ -438,7 +438,7 @@ public class McpDeclaredRequiredArgumentTests
             {
                 public ThingController() { }
 
-                [McpAccountScope(McpAccountScopeClass.AccountFree, Reason = "fixture")]
+                [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
                 [McpTool("thing.read",
                     {DESCRIPTION}
                     Mask = "Thing not found or access denied",
@@ -447,7 +447,7 @@ public class McpDeclaredRequiredArgumentTests
                 public Task<Neemle.ApiLite.Outcome<Thing>> Read(
                     [CurrentUser] Guid userId,
                     [ApiParam("the slug to read")] {SLUG},
-                    [ApiParam("project UUID")] Guid? projectId)
+                    [ApiParam("scope UUID")] Guid? scopeId)
                 {
                     return Task.FromResult(Neemle.ApiLite.Outcome<Thing>.Ok(new Thing { Name = slug ?? "" }));
                 }
@@ -456,13 +456,13 @@ public class McpDeclaredRequiredArgumentTests
             [McpToolHost]
             public partial class FixtureHost
             {
-                public System.Threading.Tasks.Task<string?> AdmitAccount(System.IServiceProvider sp, string rpcId, System.Guid userId, Neemle.ApiLite.McpAccountScopeClass scope, string? workspaceArg, string? projectArg, string? kind, string? idValue) =>
+                public System.Threading.Tasks.Task<string?> AdmitTenancy(System.IServiceProvider sp, string rpcId, System.Guid userId, Neemle.ApiLite.McpTenancyClass scope, string? tenantArg, string? scopeArg, string? kind, string? idValue) =>
                     System.Threading.Tasks.Task.FromResult<string?>(null);
 
                 public FixtureHost() { }
 
                 public Task Audit(
-                    Pat pat, Guid workspaceId, Guid projectId, string entityType, Guid entityId, string action) =>
+                    Pat pat, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
                     Task.CompletedTask;
 
                 private sealed record Arg(string Name, string Type, bool Required, string? Hint = null);

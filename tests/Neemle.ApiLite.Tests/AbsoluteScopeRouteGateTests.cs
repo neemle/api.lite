@@ -7,35 +7,35 @@ using Xunit;
 
 namespace Neemle.ApiLite.Tests;
 
-public sealed class AbsoluteProjectRouteGateTests
+public sealed class AbsoluteScopeRouteGateTests
 {
-    private const string GateCall = "__access.CanAccessProject(";
+    private const string GateCall = "__access.CanAccessScope(";
     private const string Construction = "new global::AbsoluteRouteProbe.ProbeController()";
 
-    [Fact(DisplayName = "a ROOT-LEVEL absolute route carrying {projectId} still emits the generated CanAccessProject "
-        + "gate, and it stands ahead of every statement that could read a row for that project")]
-    public void The_root_level_project_route_is_gated_by_the_generated_hook()
+    [Fact(DisplayName = "a ROOT-LEVEL absolute route carrying {scopeId} still emits the generated CanAccessScope "
+        + "gate, and it stands ahead of every statement that could read a row for that scope")]
+    public void The_root_level_scope_route_is_gated_by_the_generated_hook()
     {
         var gated = Endpoints("""
-            [Get("/projects/{projectId}/openapi.json")]
-            public System.Threading.Tasks.Task<IResult> Document([CurrentUser] Guid userId, Guid projectId) =>
+            [Get("/scopes/{scopeId}/openapi.json")]
+            public System.Threading.Tasks.Task<IResult> Document([CurrentUser] Guid userId, Guid scopeId) =>
                 System.Threading.Tasks.Task.FromResult(Results.Text("PROBE-HANDLER-BODY", "application/json"));
             """);
 
         var gate = gated.IndexOf(GateCall, StringComparison.Ordinal);
         var controller = gated.IndexOf(Construction, StringComparison.Ordinal);
 
-        Assert.Contains("\"/projects/{projectId}/openapi.json\"", gated, StringComparison.Ordinal);
-        Assert.True(gate >= 0, "the emitted endpoint for a root-level {projectId} route carries no "
-            + "CanAccessProject gate, so this route would answer a project's data to anyone who asked:\n" + gated);
+        Assert.Contains("\"/scopes/{scopeId}/openapi.json\"", gated, StringComparison.Ordinal);
+        Assert.True(gate >= 0, "the emitted endpoint for a root-level {scopeId} route carries no "
+            + "CanAccessScope gate, so this route would answer a scope's data to anyone who asked:\n" + gated);
         Assert.True(controller > gate,
             "the controller is CONSTRUCTED before the gate runs, so the handler could read a row for a "
-            + "project the caller may not see:\n" + gated);
+            + "scope the caller may not see:\n" + gated);
     }
 
-    [Fact(DisplayName = "the same absolute route WITHOUT a {projectId} token emits no CanAccessProject at all, so the "
+    [Fact(DisplayName = "the same absolute route WITHOUT a {scopeId} token emits no CanAccessScope at all, so the "
         + "assertion above is reading this route's own gate rather than something the template emits regardless")]
-    public void The_control_route_emits_no_project_gate()
+    public void The_control_route_emits_no_scope_gate()
     {
         var ungated = Endpoints("""
             [Get("/openapi.json")]

@@ -17,7 +17,7 @@ public class GeneratedBinderExecutionTests
     private static readonly Guid Item = Guid.Parse("11111111-1111-1111-1111-111111111111");
     private static readonly Guid Caller = Guid.Parse("22222222-2222-2222-2222-222222222222");
     private static readonly Guid TokenId = Guid.Parse("33333333-3333-3333-3333-333333333333");
-    private static readonly Guid Sprint = Guid.Parse("44444444-4444-4444-4444-444444444444");
+    private static readonly Guid Batch = Guid.Parse("44444444-4444-4444-4444-444444444444");
 
     [Fact(DisplayName = "the calling PAT reaches the action through the generated wrapper, not merely into it")]
     public void The_generated_wrapper_hands_the_action_the_authenticated_token()
@@ -32,22 +32,22 @@ public class GeneratedBinderExecutionTests
     [Fact(DisplayName = "a clearable REFERENCE argument reaches the action as three states that never collapse")]
     public void A_clearable_reference_keeps_its_three_states_apart()
     {
-        var unchanged = State(Ok($$"""{"id":"{{Item}}"}"""), "sprint");
-        var cleared = State(Ok($$"""{"id":"{{Item}}","sprintId":""}"""), "sprint");
-        var set = State(Ok($$"""{"id":"{{Item}}","sprintId":"{{Sprint}}"}"""), "sprint");
+        var unchanged = State(Ok($$"""{"id":"{{Item}}"}"""), "batch");
+        var cleared = State(Ok($$"""{"id":"{{Item}}","batchId":""}"""), "batch");
+        var set = State(Ok($$"""{"id":"{{Item}}","batchId":"{{Batch}}"}"""), "batch");
 
         Assert.Equal(3, new HashSet<string>(StringComparer.Ordinal) { unchanged, cleared, set }.Count);
         Assert.Equal("Unchanged:", unchanged);
         Assert.Equal("Cleared:", cleared);
-        Assert.Equal($"Set:{Sprint}", set);
+        Assert.Equal($"Set:{Batch}", set);
     }
 
     [Fact(DisplayName = "a clearable INTEGER argument reaches the action as three states that never collapse")]
     public void A_clearable_integer_keeps_its_three_states_apart()
     {
         var unchanged = State(Ok($$"""{"id":"{{Item}}"}"""), "points");
-        var cleared = State(Ok($$"""{"id":"{{Item}}","storyPoints":""}"""), "points");
-        var set = State(Ok($$"""{"id":"{{Item}}","storyPoints":8}"""), "points");
+        var cleared = State(Ok($$"""{"id":"{{Item}}","estimate":""}"""), "points");
+        var set = State(Ok($$"""{"id":"{{Item}}","estimate":8}"""), "points");
 
         Assert.Equal(3, new HashSet<string>(StringComparer.Ordinal) { unchanged, cleared, set }.Count);
         Assert.Equal("Unchanged:", unchanged);
@@ -58,35 +58,35 @@ public class GeneratedBinderExecutionTests
     [Fact(DisplayName = "a clearable inside a BODY SHAPE keeps its three states too — the shape a migrated update uses")]
     public void A_clearable_inside_a_body_shape_keeps_its_three_states_apart()
     {
-        var unchanged = State(Ok($$"""{"id":"{{Item}}"}"""), "milestone");
-        var cleared = State(Ok($$"""{"id":"{{Item}}","milestoneId":""}"""), "milestone");
-        var set = State(Ok($$"""{"id":"{{Item}}","milestoneId":"{{Sprint}}"}"""), "milestone");
+        var unchanged = State(Ok($$"""{"id":"{{Item}}"}"""), "checkpoint");
+        var cleared = State(Ok($$"""{"id":"{{Item}}","checkpointId":""}"""), "checkpoint");
+        var set = State(Ok($$"""{"id":"{{Item}}","checkpointId":"{{Batch}}"}"""), "checkpoint");
 
         Assert.Equal(3, new HashSet<string>(StringComparer.Ordinal) { unchanged, cleared, set }.Count);
         Assert.Equal("Unchanged:", unchanged);
         Assert.Equal("Cleared:", cleared);
-        Assert.Equal($"Set:{Sprint}", set);
+        Assert.Equal($"Set:{Batch}", set);
     }
 
     [Fact(DisplayName = "an explicit JSON null on a clearable means UNCHANGED, exactly as omitting it does")]
     public void An_explicit_null_leaves_a_clearable_unchanged()
     {
-        Assert.Equal("Unchanged:", State(Ok($$"""{"id":"{{Item}}","sprintId":null}"""), "sprint"));
-        Assert.Equal("Unchanged:", State(Ok($$"""{"id":"{{Item}}","storyPoints":null}"""), "points"));
+        Assert.Equal("Unchanged:", State(Ok($$"""{"id":"{{Item}}","batchId":null}"""), "batch"));
+        Assert.Equal("Unchanged:", State(Ok($$"""{"id":"{{Item}}","estimate":null}"""), "points"));
     }
 
     [Fact(DisplayName = "a clearable that can be read as none of its three answers is REFUSED, never silently dropped")]
     public void An_unreadable_clearable_is_refused_in_the_binders_own_wording()
     {
-        var refusal = Error($$"""{"id":"{{Item}}","sprintId":"not-a-uuid"}""");
+        var refusal = Error($$"""{"id":"{{Item}}","batchId":"not-a-uuid"}""");
 
-        Assert.Contains("sprintId", refusal, StringComparison.Ordinal);
+        Assert.Contains("batchId", refusal, StringComparison.Ordinal);
         Assert.Contains("CLEAR", refusal, StringComparison.Ordinal);
         Assert.Contains("Nothing was changed.", refusal, StringComparison.Ordinal);
         Assert.DoesNotContain("Thing not found or access denied", refusal, StringComparison.Ordinal);
 
-        var points = Error($$"""{"id":"{{Item}}","storyPoints":"eight"}""");
-        Assert.Contains("storyPoints", points, StringComparison.Ordinal);
+        var points = Error($$"""{"id":"{{Item}}","estimate":"eight"}""");
+        Assert.Contains("estimate", points, StringComparison.Ordinal);
         Assert.Contains("CLEAR", points, StringComparison.Ordinal);
     }
 
@@ -94,7 +94,7 @@ public class GeneratedBinderExecutionTests
     public void A_refused_clearable_never_reaches_the_action()
     {
         var before = Calls();
-        Error($$"""{"id":"{{Item}}","sprintId":"not-a-uuid"}""");
+        Error($$"""{"id":"{{Item}}","batchId":"not-a-uuid"}""");
 
         Assert.Equal(before, Calls());
     }
@@ -183,7 +183,7 @@ public class GeneratedBinderExecutionTests
                 public string Seen { get; set; } = "";
             }
 
-            public sealed record ThingPatch(Clearable<Guid> MilestoneId);
+            public sealed record ThingPatch(Clearable<Guid> CheckpointId);
 
             public static class ThingView
             {
@@ -197,7 +197,7 @@ public class GeneratedBinderExecutionTests
             {
                 public static int Calls;
 
-                [McpAccountScope(McpAccountScopeClass.AccountFree, Reason = "fixture")]
+                [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
                 [McpTool("thing.update",
                     Description = "update one thing",
                     Mask = "Thing not found or access denied",
@@ -207,8 +207,8 @@ public class GeneratedBinderExecutionTests
                     [CurrentUser] Guid userId,
                     [CurrentPat] Pat pat,
                     Guid id,
-                    Clearable<Guid> sprintId,
-                    Clearable<int> storyPoints,
+                    Clearable<Guid> batchId,
+                    Clearable<int> estimate,
                     ThingPatch patch)
                 {
                     Calls++;
@@ -216,9 +216,9 @@ public class GeneratedBinderExecutionTests
                         "user=" + userId
                         + "|pat=" + pat.Id
                         + "|patName=" + pat.Name
-                        + "|sprint=" + sprintId.State + ":" + sprintId.Value
-                        + "|points=" + storyPoints.State + ":" + storyPoints.Value
-                        + "|milestone=" + patch.MilestoneId.State + ":" + patch.MilestoneId.Value;
+                        + "|batch=" + batchId.State + ":" + batchId.Value
+                        + "|points=" + estimate.State + ":" + estimate.Value
+                        + "|checkpoint=" + patch.CheckpointId.State + ":" + patch.CheckpointId.Value;
                     return Task.FromResult(Outcome<Thing>.Ok(new Thing { Id = id, Seen = seen }));
                 }
             }
@@ -226,13 +226,13 @@ public class GeneratedBinderExecutionTests
             [McpToolHost]
             public partial class FixtureHost
             {
-                public System.Threading.Tasks.Task<string?> AdmitAccount(System.IServiceProvider sp, string rpcId, System.Guid userId, Neemle.ApiLite.McpAccountScopeClass scope, string? workspaceArg, string? projectArg, string? kind, string? idValue) =>
+                public System.Threading.Tasks.Task<string?> AdmitTenancy(System.IServiceProvider sp, string rpcId, System.Guid userId, Neemle.ApiLite.McpTenancyClass scope, string? tenantArg, string? scopeArg, string? kind, string? idValue) =>
                     System.Threading.Tasks.Task.FromResult<string?>(null);
 
                 public FixtureHost() { }
 
                 public Task Audit(
-                    Pat pat, Guid workspaceId, Guid projectId, string entityType, Guid entityId, string action) =>
+                    Pat pat, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
                     Task.CompletedTask;
 
                 public Task<string>? Run(

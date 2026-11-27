@@ -29,7 +29,7 @@ public class GeneratorCapabilityTests
 
         Assert.DoesNotContain("\"token\"", entry, StringComparison.Ordinal);
         Assert.DoesNotContain("\"pat\"", entry, StringComparison.Ordinal);
-        Assert.Contains("\"sprintId\"", entry, StringComparison.Ordinal);
+        Assert.Contains("\"batchId\"", entry, StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "a [CurrentPat] parameter of a type the wrapper does not hold fails the build BY NAME")]
@@ -57,10 +57,10 @@ public class GeneratorCapabilityTests
     {
         var body = Wrapper(Emit(Fixture()), "ThingUpdateTool");
 
-        Assert.Contains($"{Args}.TryClearableGuid(__a, \"sprintId\", out var", body, StringComparison.Ordinal);
-        Assert.Contains($"{Args}.TryClearableInteger(__a, \"storyPoints\", out var", body, StringComparison.Ordinal);
-        Assert.DoesNotContain($"{Args}.GidN(__a, \"sprintId\")", body, StringComparison.Ordinal);
-        Assert.DoesNotContain($"{Args}.IntN(__a, \"storyPoints\")", body, StringComparison.Ordinal);
+        Assert.Contains($"{Args}.TryClearableGuid(__a, \"batchId\", out var", body, StringComparison.Ordinal);
+        Assert.Contains($"{Args}.TryClearableInteger(__a, \"estimate\", out var", body, StringComparison.Ordinal);
+        Assert.DoesNotContain($"{Args}.GidN(__a, \"batchId\")", body, StringComparison.Ordinal);
+        Assert.DoesNotContain($"{Args}.IntN(__a, \"estimate\")", body, StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "a clearable argument refuses an unreadable value in the helper's own wording, not the mask")]
@@ -70,7 +70,7 @@ public class GeneratorCapabilityTests
 
         var refusal = System.Text.RegularExpressions.Regex.Match(
             body,
-            @"if \(!global::Neemle.ApiLite\.McpArgs\.TryClearableGuid\(__a, ""sprintId"", out var (__k\d+), out var (__g\d+)\)\)\s*\{\s*"
+            @"if \(!global::Neemle.ApiLite\.McpArgs\.TryClearableGuid\(__a, ""batchId"", out var (__k\d+), out var (__g\d+)\)\)\s*\{\s*"
             + @"return global::Neemle.ApiLite\.McpWire\.ToolError\(__id, \2\);\s*\}");
 
         Assert.True(refusal.Success, $"the clearable binder must hand back its own wording, not the mask:\n{body}");
@@ -82,8 +82,8 @@ public class GeneratorCapabilityTests
     {
         var entry = Catalogue(Emit(Fixture()));
 
-        Assert.Contains("new(\"sprintId\", \"string\", false, ", entry, StringComparison.Ordinal);
-        Assert.Contains("new(\"storyPoints\", \"integer\", false, ", entry, StringComparison.Ordinal);
+        Assert.Contains("new(\"batchId\", \"string\", false, ", entry, StringComparison.Ordinal);
+        Assert.Contains("new(\"estimate\", \"integer\", false, ", entry, StringComparison.Ordinal);
         Assert.Contains("new(\"id\", \"string\", true, ", entry, StringComparison.Ordinal);
     }
 
@@ -100,9 +100,9 @@ public class GeneratorCapabilityTests
     [Fact(DisplayName = "a NULLABLE clearable fails the build, because absence is already one of its states")]
     public void A_nullable_clearable_is_refused()
     {
-        var reported = Only(Diagnostics(Fixture(sprint: "Clearable<Guid>? sprintId")), "APILITE007");
+        var reported = Only(Diagnostics(Fixture(batch: "Clearable<Guid>? batchId")), "APILITE007");
 
-        Assert.Contains("sprintId", reported.GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("batchId", reported.GetMessage(), StringComparison.Ordinal);
         Assert.Contains("FOURTH", reported.GetMessage(), StringComparison.Ordinal);
     }
 
@@ -110,9 +110,9 @@ public class GeneratorCapabilityTests
     public void A_clearable_cannot_be_aliased_two_ways()
     {
         var reported = Only(
-            Diagnostics(Fixture(aliases: """, "sprintId = sprintId | sprint" """)), "APILITE007");
+            Diagnostics(Fixture(aliases: """, "batchId = batchId | batch" """)), "APILITE007");
 
-        Assert.Contains("sprintId", reported.GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("batchId", reported.GetMessage(), StringComparison.Ordinal);
         Assert.Contains("TryClearableGuid", reported.GetMessage(), StringComparison.Ordinal);
     }
 
@@ -178,12 +178,12 @@ public class GeneratorCapabilityTests
 
     private static string Fixture(
         string pat = "[CurrentPat] Token token",
-        string sprint = "Clearable<Guid> sprintId",
-        string points = "Clearable<int> storyPoints",
+        string batch = "Clearable<Guid> batchId",
+        string points = "Clearable<int> estimate",
         string aliases = "") =>
         FixtureTemplate
             .Replace("{PAT}", pat, StringComparison.Ordinal)
-            .Replace("{SPRINT}", sprint, StringComparison.Ordinal)
+            .Replace("{BATCH}", batch, StringComparison.Ordinal)
             .Replace("{POINTS}", points, StringComparison.Ordinal)
             .Replace("{ALIASES}", aliases, StringComparison.Ordinal);
 
@@ -194,12 +194,12 @@ public class GeneratorCapabilityTests
 
         namespace Neemle.ApiLite
         {
-            public enum McpAccountScopeClass { Bound, Resolved, AccountFree }
+            public enum McpTenancyClass { Bound, Resolved, TenantFree }
 
             [AttributeUsage(AttributeTargets.Method)]
-            public sealed class McpAccountScopeAttribute(McpAccountScopeClass scope) : Attribute
+            public sealed class McpTenancyAttribute(McpTenancyClass scope) : Attribute
             {
-                public McpAccountScopeClass Scope { get; } = scope;
+                public McpTenancyClass Scope { get; } = scope;
                 public string Kind { get; set; } = "";
                 public string IdArg { get; set; } = "";
                 public string Reason { get; set; } = "";
@@ -292,8 +292,8 @@ public class GeneratorCapabilityTests
             public sealed class Thing
             {
                 public Guid Id { get; set; }
-                public Guid WorkspaceId { get; set; }
-                public Guid ProjectId { get; set; }
+                public Guid TenantId { get; set; }
+                public Guid ScopeId { get; set; }
             }
 
             public static class ThingView
@@ -306,7 +306,7 @@ public class GeneratorCapabilityTests
 
             public sealed class ThingController
             {
-                [McpAccountScope(McpAccountScopeClass.AccountFree, Reason = "fixture")]
+                [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
                 [McpTool("thing.update",
                     Description = "update one thing",
                     Mask = "Thing not found or access denied",
@@ -314,22 +314,22 @@ public class GeneratorCapabilityTests
                     Serialized = typeof(ThingJson),
                     Arguments = ["id = id"{ALIASES}])]
                 public Task<Neemle.ApiLite.Outcome<Thing>> Update(
-                    [CurrentUser] Guid userId, {PAT}, Guid id, {SPRINT}, {POINTS}) =>
+                    [CurrentUser] Guid userId, {PAT}, Guid id, {BATCH}, {POINTS}) =>
                     Task.FromResult(new Neemle.ApiLite.Outcome<Thing>());
             }
 
             [McpToolHost]
             public partial class FixtureHost
             {
-                public System.Threading.Tasks.Task<string?> AdmitAccount(System.IServiceProvider sp, string rpcId, System.Guid userId, Neemle.ApiLite.McpAccountScopeClass scope, string? workspaceArg, string? projectArg, string? kind, string? idValue) =>
+                public System.Threading.Tasks.Task<string?> AdmitTenancy(System.IServiceProvider sp, string rpcId, System.Guid userId, Neemle.ApiLite.McpTenancyClass scope, string? tenantArg, string? scopeArg, string? kind, string? idValue) =>
                     System.Threading.Tasks.Task.FromResult<string?>(null);
 
                 public FixtureHost() { }
 
                 public Task Audit(
-                    Token token, Guid workspaceId, Guid projectId, string entityType, Guid entityId, string action) =>
+                    Token token, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
                     Task.CompletedTask;
-                public void Stamp(Guid workspaceId, Guid projectId) { }
+                public void Stamp(Guid tenantId, Guid scopeId) { }
 
                 private sealed record Arg(string Name, string Type, bool Required, string? Hint = null, bool AcceptsBareString = false);
                 private static Arg Req(string n, string? hint = null) => new(n, "string", true, hint);

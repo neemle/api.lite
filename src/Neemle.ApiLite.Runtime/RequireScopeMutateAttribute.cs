@@ -1,4 +1,4 @@
 namespace Neemle.ApiLite;
 
     [System.AttributeUsage(System.AttributeTargets.Method)]
-    public sealed class RequireProjectMutateAttribute : System.Attribute { }
+    public sealed class RequireScopeMutateAttribute : System.Attribute { }

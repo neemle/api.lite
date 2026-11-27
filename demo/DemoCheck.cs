@@ -97,7 +97,7 @@ public static class DemoCheck
         return ok;
     }
 
-    // Chapters 7 and 8. Fields defined at run time (Fields.cs): NewItem.Fields is the [McpProjectShaped] container.
+    // Chapters 7 and 8. Fields defined at run time (Fields.cs): NewItem.Fields is the [McpConfiguredMap] container.
     static async Task<bool> DynamicFieldsAsync(HttpClient http)
     {
         var ok = true;
@@ -115,19 +115,21 @@ public static class DemoCheck
             .FirstOrDefault(t => t.GetProperty("name").GetString() == "items.create");
         var mcpNode = create.ValueKind == JsonValueKind.Object ? Walk(create, "inputSchema", "properties", "fields") : null;
         var listed = await Rpc(http, """{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"fields.list","arguments":{}}}""");
-        var pointer = Neemle.ApiLite.Generated.ApiLiteDemoOpenApi.ProjectShaped;
+        var pointer = Neemle.ApiLite.Generated.ApiLiteDemoOpenApi.ConfiguredMaps;
         var keyListed = openapi.RootElement.GetRawText().Contains("\"color\"") || tools.RootElement.GetRawText().Contains("\"color\"");
         ok &= Report(7, "fields defined at run time, declared as one container",
             color.StatusCode == HttpStatusCode.OK && weight.StatusCode == HttpStatusCode.OK
             && ScalarContainer(restNode) && ScalarContainer(mcpNode) && !keyListed
+            && Described(mcpNode).StartsWith(DemoMapProse + " ") && Described(restNode).StartsWith("The keys of this object are configured at run time")
             && pointer.Contains("/components/schemas/NewItem/properties/fields") && listed.Contains("color: text") && listed.Contains("weight: number"),
             $"POST {Fields} color (text), weight (number) -> {(int)color.StatusCode}, {(int)weight.StatusCode}; "
             + $"NewItem.fields in /openapi.json -> {Shape(restNode)}; items.create argument fields in tools/list -> {Shape(mcpNode)}; "
+            + $"MCP prose \"{First(Described(mcpNode))}\"; OpenAPI prose \"{First(Described(restNode))}\"; "
             + $"{(keyListed ? "a key IS listed" : "neither lists a key")}; splice point {pointer}; fields.list answers \"{Text(listed).Replace("\n", ", ")}\"");
 
         // Chapter 8. A value round-trips over both surfaces, and a refusal comes back on both. The value check against
         // the field definitions is the application's (FieldRegistry.Check, an Outcome.Invalid); the MCP argument check
-        // that a configured value is a scalar runs in McpHost before the tool is dispatched, and refuses before the action runs.
+        // that a configured value is a scalar runs in McpHost before the tool is dispatched, and refuses before the action runs; the generated REST endpoint runs the same value check on the body.
         var restMade = await http.PostAsync(Items, Json("""{"name":"paint","quantity":2,"fields":{"color":"red","weight":1.5}}"""));
         var restId = IdOf(await restMade.Content.ReadAsStringAsync());
         var restRead = restId is null ? "" : await http.GetStringAsync($"{Items}/{restId}");
@@ -139,6 +141,8 @@ public static class DemoCheck
         var restWrongBody = await restWrong.Content.ReadAsStringAsync();
         var mcpUnknown = await Rpc(http, """{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"items.create","arguments":{"name":"tape","quantity":1,"fields":{"size":"L"}}}}""");
         var mcpNested = await Rpc(http, """{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"items.create","arguments":{"name":"tape","quantity":1,"fields":{"color":["red"]}}}}""");
+        var restNested = await http.PostAsync(Items, Json("""{"name":"tape","quantity":1,"fields":{"color":["red"]}}"""));
+        var restNestedBody = await restNested.Content.ReadAsStringAsync();
         var stored = await http.GetStringAsync(Items);
         ok &= Report(8, "field values round-trip, and undeclared or ill-typed values are refused on both surfaces",
             restMade.StatusCode == HttpStatusCode.OK && restRead.Contains("\"fields\":{\"color\":\"red\",\"weight\":1.5}")
@@ -147,12 +151,13 @@ public static class DemoCheck
             && restWrong.StatusCode == HttpStatusCode.BadRequest && restWrongBody.Contains("fields.weight must be number")
             && IsToolError(mcpUnknown) && Text(mcpUnknown).Contains("fields.size is not a defined field")
             && IsToolError(mcpNested) && Text(mcpNested).Contains("Non-scalar map value: 'fields.color'")
+            && restNested.StatusCode == HttpStatusCode.BadRequest && restNestedBody.Contains("Non-scalar map value: 'fields.color'")
             && !stored.Contains("\"tape\""),
             $"REST POST with color=red, weight=1.5 -> {(int)restMade.StatusCode}, GET reads back fields {FieldsOf(restRead)}, "
             + $"MCP items.get reads \"{mcpRead}\"; MCP items.create answers \"{mcpMade}\"; "
             + $"undeclared size -> REST {(int)restUnknown.StatusCode} {restUnknownBody}, MCP {Kind(mcpUnknown)} \"{Text(mcpUnknown)}\"; "
             + $"weight \"heavy\" -> REST {(int)restWrong.StatusCode} {restWrongBody}; "
-            + $"color [\"red\"] -> MCP {Kind(mcpNested)} \"{First(Text(mcpNested))}\"; " + (stored.Contains("\"tape\"") ? "a refused item WAS stored" : "nothing refused was stored"));
+            + $"color [\"red\"] -> MCP {Kind(mcpNested)} \"{First(Text(mcpNested))}\", REST {(int)restNested.StatusCode} {First(restNestedBody)}; " + (stored.Contains("\"tape\"") ? "a refused item WAS stored" : "nothing refused was stored"));
 
         return ok;
     }
@@ -165,6 +170,10 @@ public static class DemoCheck
             if (at.ValueKind != JsonValueKind.Object || !at.TryGetProperty(step, out at)) return null;
         return at;
     }
+
+    const string DemoMapProse = FieldProse.Mcp;
+
+    static string Described(JsonElement? node) => node is { } n ? Walk(n, "description")?.GetString() ?? "" : "";
 
     static bool ScalarContainer(JsonElement? node) =>
         node is { } n && Walk(n, "type")?.GetString() == "object"

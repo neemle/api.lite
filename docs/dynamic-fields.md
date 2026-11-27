@@ -3,7 +3,7 @@
 Some models are not fixed at build time: an application lets its users define extra fields (a "color" on an item, a
 "due date" on a task), and the API has to accept and return values for fields that did not exist when it was compiled.
 The generators run at build time, so they cannot list those fields. What they can do is declare **one container** for
-them: a string-keyed map whose keys the application decides while it runs. `[McpProjectShaped]` marks that container.
+them: a string-keyed map whose keys the application decides while it runs. `[McpConfiguredMap]` marks that container.
 
 Chapters 7 and 8 of the [demo](../demo/README.md) show the whole round trip: `demo/Fields.cs` and `NewItem` in
 `demo/Items.cs`.
@@ -17,7 +17,7 @@ record is also an MCP tool's body:
 public sealed record NewItem(
     string Name,
     int Quantity,
-    [property: McpProjectShaped] IReadOnlyDictionary<string, object?>? Fields = null);
+    [property: McpConfiguredMap] IReadOnlyDictionary<string, object?>? Fields = null);
 ```
 
 The map's value type is `object` or a scalar type (string, a number, bool). Two options widen what a value may be:
@@ -32,7 +32,7 @@ The map's value type is `object` or a scalar type (string, a number, bool). Two 
 **OpenAPI.** In the body's component schema, the marked property is an object whose `additionalProperties` are the
 admitted value types (`["string","number","boolean","null"]` by default), with a fixed description saying the keys
 are configured at run time and are not listed in this document. `ApiLite.OpenApi.g.cs` also writes
-`<Assembly>OpenApi.ProjectShaped`: one `{"schema", "container", "pointer"}` entry per marked property, where `pointer`
+`<Assembly>OpenApi.ConfiguredMaps`: one `{"schema", "container", "pointer"}` entry per marked property, where `pointer`
 is the JSON pointer of the container node (for the demo, `/components/schemas/NewItem/properties/fields`). `GET
 /openapi.json` serves the container as declared; an application that wants a document listing its own keys splices them
 in at that pointer.
@@ -77,7 +77,9 @@ application's data. The application provides three things, and the demo shows ea
   sends nothing) and a marked member that also carries `[ApiParam]` (the marker already publishes the description).
 - Nested body types are checked only when they are declared in source: a marked container inside a type from a
   referenced assembly is not seen.
-- The descriptions published for the container are fixed sentences of the library. They speak of fields configured
-  "per project" and name a tool for reading the keys; they are not configurable.
+- The description published for the container is a neutral sentence of the library followed by a sentence on the
+  value types. An application states its own first sentence in assembly metadata, `Neemle.ApiLite.McpMapProse` and
+  `Neemle.ApiLite.OpenApiMapProse` (see [build properties](build-properties.md#route-tokens)), for example to name where
+  a caller reads the keys.
 - `GET /openapi.json` and `tools/list` are built once at start-up and never list a key. A per-tenant expanded document
-  is the application's to serve, from the `ProjectShaped` pointers.
+  is the application's to serve, from the `ConfiguredMaps` pointers.

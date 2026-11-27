@@ -14,7 +14,7 @@ public sealed class AuthenticationEmissionTests
         { "no attribute, a route token only", "", """[Get("b/{id}")] public Task<IResult> B(System.Guid id) => Task.FromResult(Results.Ok());""", false },
         { "a method-level Authorize", "", """[Get("c")] [Authorize] public Task<IResult> C() => Task.FromResult(Results.Ok());""", true },
         { "a class-level Authorize alone", "[Authorize]", """[Get("d")] public Task<IResult> D() => Task.FromResult(Results.Ok());""", true },
-        { "a RequirePermission alone", "", """[Get("workspaces/{workspaceId}/e")] [RequirePermission("thing.read")] public Task<IResult> E(System.Guid workspaceId) => Task.FromResult(Results.Ok());""", true },
+        { "a RequirePermission alone", "", """[Get("tenants/{tenantId}/e")] [RequirePermission("thing.read")] public Task<IResult> E(System.Guid tenantId) => Task.FromResult(Results.Ok());""", true },
         { "a current-user parameter alone", "", """[Get("f")] public Task<IResult> F([CurrentUser] System.Guid userId) => Task.FromResult(Results.Ok());""", true },
     };
 

@@ -11,7 +11,7 @@ namespace Neemle.ApiLite.Tests;
 public class PublishedRefusalTests
 {
     private const string ReadOnly = "Read-only access — writes are not permitted";
-    private const string Strategic = "Business-level work-item types require the workitem.strategic permission";
+    private const string Strategic = "Special parcel types require the parcel.special permission";
     private const string Mask = "Thing not found or access denied";
 
     [Fact(DisplayName = "a declared published refusal reaches the caller verbatim; everything else at that depth is masked")]
@@ -116,10 +116,10 @@ public class PublishedRefusalTests
     public void An_unreachable_published_refusal_is_refused()
     {
         var reported = Only(Diagnostics(Fixture(
-            published: ", PublishedRefusals = [\"Some other project's denial\"]")));
+            published: ", PublishedRefusals = [\"Some other scope's denial\"]")));
 
         Assert.Contains("thing.create", reported, StringComparison.Ordinal);
-        Assert.Contains("Some other project's denial", reported, StringComparison.Ordinal);
+        Assert.Contains("Some other scope's denial", reported, StringComparison.Ordinal);
         Assert.Contains(ReadOnly, reported, StringComparison.Ordinal);
     }
 
@@ -197,12 +197,12 @@ public class PublishedRefusalTests
 
         namespace Neemle.ApiLite
         {
-            public enum McpAccountScopeClass { Bound, Resolved, AccountFree }
+            public enum McpTenancyClass { Bound, Resolved, TenantFree }
 
             [AttributeUsage(AttributeTargets.Method)]
-            public sealed class McpAccountScopeAttribute(McpAccountScopeClass scope) : Attribute
+            public sealed class McpTenancyAttribute(McpTenancyClass scope) : Attribute
             {
-                public McpAccountScopeClass Scope { get; } = scope;
+                public McpTenancyClass Scope { get; } = scope;
                 public string Kind { get; set; } = "";
                 public string IdArg { get; set; } = "";
                 public string Reason { get; set; } = "";
@@ -300,15 +300,15 @@ public class PublishedRefusalTests
             public static class Denials
             {
                 public const string ReadOnly = "Read-only access — writes are not permitted";
-                public const string Strategic = "Business-level work-item types require the workitem.strategic permission";
+                public const string Strategic = "Special parcel types require the parcel.special permission";
                 public static string Write(bool businessLevel) => businessLevel ? Strategic : ReadOnly;
             }
 
             public sealed class Thing
             {
                 public Guid Id { get; set; }
-                public Guid WorkspaceId { get; set; }
-                public Guid ProjectId { get; set; }
+                public Guid TenantId { get; set; }
+                public Guid ScopeId { get; set; }
             }
 
             public static class Store
@@ -329,7 +329,7 @@ public class PublishedRefusalTests
 
             public sealed class ThingController
             {
-                [McpAccountScope(McpAccountScopeClass.AccountFree, Reason = "fixture")]
+                [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
                 [McpTool("thing.create",
                     Description = "create one thing",
                     Mask = "Thing not found or access denied"{ENTRYMASK}{PUBLISHED}{MALFORMED},
@@ -349,15 +349,15 @@ public class PublishedRefusalTests
             [McpToolHost]
             public partial class FixtureHost
             {
-                public System.Threading.Tasks.Task<string?> AdmitAccount(System.IServiceProvider sp, string rpcId, System.Guid userId, Neemle.ApiLite.McpAccountScopeClass scope, string? workspaceArg, string? projectArg, string? kind, string? idValue) =>
+                public System.Threading.Tasks.Task<string?> AdmitTenancy(System.IServiceProvider sp, string rpcId, System.Guid userId, Neemle.ApiLite.McpTenancyClass scope, string? tenantArg, string? scopeArg, string? kind, string? idValue) =>
                     System.Threading.Tasks.Task.FromResult<string?>(null);
 
                 public FixtureHost() { }
 
                 public Task Audit(
-                    Token token, Guid workspaceId, Guid projectId, string entityType, Guid entityId, string action) =>
+                    Token token, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
                     Task.CompletedTask;
-                public void Stamp(Guid workspaceId, Guid projectId) { }
+                public void Stamp(Guid tenantId, Guid scopeId) { }
 
                 private sealed record Arg(string Name, string Type, bool Required, string? Hint = null, bool AcceptsBareString = false);
                 private static Arg Req(string n, string? hint = null) => new(n, "string", true, hint);

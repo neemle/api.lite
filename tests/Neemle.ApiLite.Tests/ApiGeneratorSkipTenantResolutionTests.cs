@@ -35,7 +35,7 @@ public class ApiGeneratorSkipTenantResolutionTests
         {
             public FakeSuperAdminController() {}
 
-            [Neemle.ApiLite.Post("{workspaceId}/plan")]
+            [Neemle.ApiLite.Post("{tenantId}/plan")]
             public void SetPlan() {}
         }
 
@@ -44,8 +44,8 @@ public class ApiGeneratorSkipTenantResolutionTests
         {
             public FakeOrdinaryController() {}
 
-            [Neemle.ApiLite.Get("/workspaces/{workspaceId}/things")]
-            public void ActionWithWorkspaceIdToken() {}
+            [Neemle.ApiLite.Get("/tenants/{tenantId}/things")]
+            public void ActionWithTenantIdToken() {}
         }
         """;
 
@@ -61,23 +61,23 @@ public class ApiGeneratorSkipTenantResolutionTests
     }
 
     [Fact]
-    public void SkipTenantResolution_true_suppresses_HasWorkspaceIdToken_even_though_the_route_carries_the_token()
+    public void SkipTenantResolution_true_suppresses_HasTenantToken_even_though_the_route_carries_the_token()
     {
         var controller = ReadFakeController("FakeSuperAdminController");
-        var action = controller.Actions.Single(a => a.Name == "SetPlan");
+        var action = controller.Actions.Single(a => a.Name == "SetPlan").Resolve(ApiLiteBindings.Default);
 
-        Assert.Contains("{workspaceId}", action.Route);
-        Assert.False(action.HasWorkspaceIdToken);
-        Assert.False(action.HasProjectIdToken);
+        Assert.Contains("{tenantId}", action.Route);
+        Assert.False(action.HasTenantToken);
+        Assert.False(action.HasScopeToken);
     }
 
     [Fact]
     public void SkipTenantResolution_absent_leaves_ordinary_token_detection_unchanged()
     {
         var controller = ReadFakeController("FakeOrdinaryController");
-        var action = controller.Actions.Single(a => a.Name == "ActionWithWorkspaceIdToken");
+        var action = controller.Actions.Single(a => a.Name == "ActionWithTenantIdToken").Resolve(ApiLiteBindings.Default);
 
-        Assert.True(action.HasWorkspaceIdToken);
+        Assert.True(action.HasTenantToken);
     }
 
     [Fact]

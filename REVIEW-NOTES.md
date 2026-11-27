@@ -68,19 +68,13 @@ that named application types (they now name `Neemle.ApiLite.*`).
 - **Generated code is laid out by Neemle.CSharpComposer.** All four generators emit through Composer; the text
   templates and their engine are gone. The output differs from the template-era output in layout only: Composer
   braces every `if` body, adds parentheses the templates left implicit, writes no trailing comma after the last
-  element of an initializer or switch expression, and the MCP dispatcher writes `!(x is { } v)` where the template
-  wrote `x is not { } v`, because Composer 0.5.0 refuses a variable declared under `not`.
-- **The defaults of three bindings name types the library does not ship yet** (`ApiLiteApiHelpers`,
-  `ApiLiteTenantAccess`/`ITenantAccess`, `ApiLiteAccountStage`, plus `ApiLiteRequestFacts` and
-  `ApiLiteProjectOfKinds`). A consumer that uses the endpoint generator sets them, as the demo does. Library-supplied
-  defaults, `AddApiLite()`/`MapApiLite()`, a built-in MCP endpoint and a fail-closed start-up check come next.
-- **Two data-access defaults are unchanged**: `ApiLiteActorEnter` still names an ORM hook and
-  `ApiLiteUniqueViolationCatch` a PostgreSQL driver catch. Both become `none` together with the other defaults.
-- **The route tokens are still `{workspaceId}` and `{projectId}`**, recognised by name, and the vocabulary inside
-  generator code and messages still says "workspace" in places. Making the token names build properties is part of the
-  defaults step.
-- **`PermissionDenialAudit.WorkspaceId` and the `workspaceId` parameter of `IAuthorizer.HasPermissionAsync`** keep
-  their names for now (runtime API; renamed with the defaults step).
+  element of an initializer or switch expression, and X  wrote `x is not { } v`, because Composer 0.5.0 refuses a variable declared under `not`.
+
+Resolved since this snapshot: the binding defaults name runtime types and the data-access hooks default to `none`
+(0.1.0-pre.3); the library carries no vocabulary of the application it came from (0.1.0-pre.5): the second level
+below a tenant is a neutral scope (`ITenantAccess.CanAccessScope`, `RequestFacts.ScopeId`,
+`PermissionDenialAudit.TenantId`/`ScopeId`, `[McpTenancy]`, `[McpConfiguredMap]`), the route tokens and the published
+container prose are build properties, and Composer 0.6.0 writes `x is not { } v` again.
 
 ## License
 

@@ -16,11 +16,11 @@ public sealed class ClassAuthorizeIsANoOpTests
 
         namespace FxProbe;
 
-        [ApiController("projects/{projectId}/probe")]
+        [ApiController("scopes/{scopeId}/probe")]
         public class ProbeController
         {
             [Get("")]
-            public System.Threading.Tasks.Task<IResult> Get([CurrentUser] System.Guid userId, System.Guid projectId) =>
+            public System.Threading.Tasks.Task<IResult> Get([CurrentUser] System.Guid userId, System.Guid scopeId) =>
                 System.Threading.Tasks.Task.FromResult(Results.Ok());
         }
         """;
@@ -31,12 +31,12 @@ public sealed class ClassAuthorizeIsANoOpTests
 
         namespace FxProbe;
 
-        [ApiController("projects/{projectId}/probe")]
+        [ApiController("scopes/{scopeId}/probe")]
         [Authorize]
         public class ProbeController
         {
             [Get("")]
-            public System.Threading.Tasks.Task<IResult> Get([CurrentUser] System.Guid userId, System.Guid projectId) =>
+            public System.Threading.Tasks.Task<IResult> Get([CurrentUser] System.Guid userId, System.Guid scopeId) =>
                 System.Threading.Tasks.Task.FromResult(Results.Ok());
         }
         """;
@@ -48,8 +48,8 @@ public sealed class ClassAuthorizeIsANoOpTests
         var with = Generate(new ApiGenerator(), "ApiLite.Endpoints.g.cs", With);
 
         Assert.False(string.IsNullOrWhiteSpace(without), "the generator produced no endpoint source for the probe controller");
-        Assert.Contains("CanAccessProject", without, StringComparison.Ordinal);
-        Assert.Contains("CanAccessProject", with, StringComparison.Ordinal);
+        Assert.Contains("CanAccessScope", without, StringComparison.Ordinal);
+        Assert.Contains("CanAccessScope", with, StringComparison.Ordinal);
 
         Assert.Equal(without, with);
     }
@@ -68,77 +68,77 @@ public sealed class ClassAuthorizeIsANoOpTests
     public static TheoryData<string, string, string, bool> ActionShapes() => new()
     {
         {
-            "List: {workspaceId} token",
-            """[Get("workspaces/{workspaceId}/projects")]""",
-            "List([CurrentUser] System.Guid userId, System.Guid workspaceId)",
+            "List: {tenantId} token",
+            """[Get("tenants/{tenantId}/scopes")]""",
+            "List([CurrentUser] System.Guid userId, System.Guid tenantId)",
             true
         },
         {
             "Update: {id} token, which the generator does not match",
-            """[Put("projects/{id}")]""",
+            """[Put("scopes/{id}")]""",
             "Update([CurrentUser] System.Guid userId, System.Guid id)",
             false
         },
         {
             "ReadBySlugs: slug-only route, no tenant token",
-            """[Get("workspaces/by-slug/{wsSlug}/projects/by-slug/{projSlug}")]""",
+            """[Get("tenants/by-slug/{wsSlug}/scopes/by-slug/{projSlug}")]""",
             "ReadBySlugs([CurrentUser] System.Guid userId, string wsSlug, string projSlug)",
             false
         },
         {
             "Create: [RequirePermission] makes authorize true independently of the parameter",
             """
-            [Post("workspaces/{workspaceId}/projects")]
-                [RequirePermission("project.create")]
+            [Post("tenants/{tenantId}/scopes")]
+                [RequirePermission("scope.create")]
             """,
-            "Create([CurrentUser] System.Guid userId, System.Guid workspaceId)",
+            "Create([CurrentUser] System.Guid userId, System.Guid tenantId)",
             true
         },
         {
             "Search: an optional scalar query parameter",
-            """[Get("workspaces/{workspaceId}/projects/search")]""",
-            "Search([CurrentUser] System.Guid userId, System.Guid workspaceId, string? q, int? limit)",
+            """[Get("tenants/{tenantId}/scopes/search")]""",
+            "Search([CurrentUser] System.Guid userId, System.Guid tenantId, string? q, int? limit)",
             true
         },
         {
             "Filter: a multi-value query parameter, no tenant token",
-            """[Get("projects/filter")]""",
+            """[Get("scopes/filter")]""",
             "Filter([CurrentUser] System.Guid userId, System.Collections.Generic.IReadOnlyList<string> tag)",
             false
         },
         {
             "Fetch: a REQUIRED (non-nullable) query parameter, which emits a 400 guard",
-            """[Get("projects/fetch")]""",
+            """[Get("scopes/fetch")]""",
             "Fetch([CurrentUser] System.Guid userId, System.Guid tenant)",
             false
         },
         {
             "Described: a documented query parameter, which emits a description but no check",
-            """[Get("projects/described")]""",
-            """Described([CurrentUser] System.Guid userId, [ApiParam("which projects to return")] string? kind)""",
+            """[Get("scopes/described")]""",
+            """Described([CurrentUser] System.Guid userId, [ApiParam("which scopes to return")] string? kind)""",
             false
         },
         {
             "Constrained: an enumerated multi-value parameter, which emits both a check and an enum",
-            """[Get("projects/constrained")]""",
+            """[Get("scopes/constrained")]""",
             """Constrained([CurrentUser] System.Guid userId, [ApiParam("phases", Values = new[] { "open", "closed" })] System.Collections.Generic.IReadOnlyList<string> phase)""",
             false
         },
         {
             "Bounded: a documented route token beside a bounded numeric query parameter",
-            """[Get("projects/{slug}/bounded")]""",
-            """Bounded([CurrentUser] System.Guid userId, [ApiParam("the project slug", MinLength = 2)] string slug, [ApiParam("page size", Minimum = 1, Maximum = 200)] int? limit)""",
+            """[Get("scopes/{slug}/bounded")]""",
+            """Bounded([CurrentUser] System.Guid userId, [ApiParam("the scope slug", MinLength = 2)] string slug, [ApiParam("page size", Minimum = 1, Maximum = 200)] int? limit)""",
             false
         },
         {
             "Restricted: a single-valued multi parameter, which emits an arity guard and a non-array schema",
-            """[Get("projects/restricted")]""",
+            """[Get("scopes/restricted")]""",
             """Restricted([CurrentUser] System.Guid userId, [ApiParam("which phase", Single = true)] System.Collections.Generic.IReadOnlyList<string> phase)""",
             false
         },
         {
             "Both: a single-valued multi parameter that ALSO constrains its one occurrence",
-            """[Get("projects/both")]""",
+            """[Get("scopes/both")]""",
             """Both([CurrentUser] System.Guid userId, [ApiParam("which phase", Single = true, Values = new[] { "open", "closed" })] System.Collections.Generic.IReadOnlyList<string> phase)""",
             false
         },
@@ -168,7 +168,7 @@ public sealed class ClassAuthorizeIsANoOpTests
         var endpoints = Generate(new ApiGenerator(), "ApiLite.Endpoints.g.cs", with);
         Assert.Contains("Authenticate", endpoints, StringComparison.Ordinal);
         var hooked = endpoints.Contains("CanAccessTenant", StringComparison.Ordinal)
-                  || endpoints.Contains("CanAccessProject", StringComparison.Ordinal);
+                  || endpoints.Contains("CanAccessScope", StringComparison.Ordinal);
         Assert.Equal(expectHook, hooked);
     }
 

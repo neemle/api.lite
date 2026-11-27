@@ -10,7 +10,7 @@ namespace Neemle.ApiLite.Tests;
 public class PermissionGateOrderTests
 {
     private static readonly Guid Uid = Guid.Parse("11111111-1111-1111-1111-111111111111");
-    private static readonly Guid ProjectId = Guid.Parse("22222222-2222-2222-2222-222222222222");
+    private static readonly Guid ScopeId = Guid.Parse("22222222-2222-2222-2222-222222222222");
     private static readonly Guid TenantId = Guid.Parse("33333333-3333-3333-3333-333333333333");
 
     private static readonly Guid OwningTenantId = Guid.Parse("44444444-4444-4444-4444-444444444444");
@@ -25,21 +25,21 @@ public class PermissionGateOrderTests
 
         namespace GateOrderHarness;
 
-        [ApiController("workspaces/{workspaceId}")]
+        [ApiController("tenants/{tenantId}")]
         public class HarnessTenantPermissionController
         {
             [Get("things")]
             [RequirePermission("harness.tenant")]
-            public Task<IResult> List([CurrentUser] Guid userId, Guid workspaceId) =>
+            public Task<IResult> List([CurrentUser] Guid userId, Guid tenantId) =>
                 Task.FromResult(Results.Text("handler-ran", "text/plain"));
         }
 
-        [ApiController("projects/{projectId}")]
-        public class HarnessProjectPermissionController
+        [ApiController("scopes/{scopeId}")]
+        public class HarnessScopePermissionController
         {
             [Get("things")]
             [RequirePermission("harness.tenant")]
-            public Task<IResult> List([CurrentUser] Guid userId, Guid projectId) =>
+            public Task<IResult> List([CurrentUser] Guid userId, Guid scopeId) =>
                 Task.FromResult(Results.Text("handler-ran", "text/plain"));
         }
         """;
@@ -48,8 +48,8 @@ public class PermissionGateOrderTests
     private static readonly Lazy<Assembly> Loaded = new(() => Generated.Value.Load());
 
     [Theory]
-    [InlineData("/api/v1/workspaces/{workspaceId}/things")]
-    [InlineData("/api/v1/projects/{projectId}/things")]
+    [InlineData("/api/v1/tenants/{tenantId}/things")]
+    [InlineData("/api/v1/scopes/{scopeId}/things")]
     public async Task Tenant_hook_denial_short_circuits_before_the_permission_gate_is_consulted(string route)
     {
         var authorizer = new RecordingAuthorizer(granted: true);
@@ -61,8 +61,8 @@ public class PermissionGateOrderTests
     }
 
     [Theory]
-    [InlineData("/api/v1/workspaces/{workspaceId}/things")]
-    [InlineData("/api/v1/projects/{projectId}/things")]
+    [InlineData("/api/v1/tenants/{tenantId}/things")]
+    [InlineData("/api/v1/scopes/{scopeId}/things")]
     public async Task Permission_gate_is_reached_exactly_once_when_the_tenant_hook_grants(string route)
     {
         var authorizer = new RecordingAuthorizer(granted: false);
@@ -78,7 +78,7 @@ public class PermissionGateOrderTests
     {
         var authorizer = new RecordingAuthorizer(granted: true);
 
-        var actual = await InvokeAsync("/api/v1/workspaces/{workspaceId}/things", authorizer, accessGranted: true);
+        var actual = await InvokeAsync("/api/v1/tenants/{tenantId}/things", authorizer, accessGranted: true);
 
         Assert.Equal(200, actual.StatusCode);
         Assert.Equal("handler-ran", actual.Text);
@@ -86,11 +86,11 @@ public class PermissionGateOrderTests
     }
 
     [Fact]
-    public async Task Project_only_route_reaches_the_gate_with_the_tenant_resolved_from_the_project()
+    public async Task Scope_only_route_reaches_the_gate_with_the_tenant_resolved_from_the_scope()
     {
         var authorizer = new RecordingAuthorizer(granted: true);
 
-        var actual = await InvokeAsync("/api/v1/projects/{projectId}/things", authorizer, accessGranted: true);
+        var actual = await InvokeAsync("/api/v1/scopes/{scopeId}/things", authorizer, accessGranted: true);
 
         Assert.Equal(200, actual.StatusCode);
         Assert.Equal([(Uid.ToString(), TenantKey, (Guid?)OwningTenantId)], authorizer.Calls);
@@ -103,7 +103,7 @@ public class PermissionGateOrderTests
         var authorizer = new RecordingAuthorizer(granted: false);
         var expected = await CaptureAsync(ApiHelpers.Forbidden(), Services(new RecordingAuthorizer(true), accessGranted: true));
 
-        var actual = await InvokeAsync("/api/v1/workspaces/{workspaceId}/things", authorizer, accessGranted: true);
+        var actual = await InvokeAsync("/api/v1/tenants/{tenantId}/things", authorizer, accessGranted: true);
 
         Assert.Equal(403, actual.StatusCode);
         Assert.Equal(expected.StatusCode, actual.StatusCode);
@@ -133,7 +133,7 @@ public class PermissionGateOrderTests
             generated);
         Assert.DoesNotContain("HasPermissionAsync(__uid, \"" + TenantKey + "\", global::System.Guid.Parse(ctx.Request.RouteValues", generated);
 
-        var deposit = generated.IndexOf("RequestFacts.Of(ctx).TenantId = __wsId", StringComparison.Ordinal);
+        var deposit = generated.IndexOf("RequestFacts.Of(ctx).TenantId = __tenantId", StringComparison.Ordinal);
         var gate = generated.IndexOf("HasPermissionAsync(__uid,", StringComparison.Ordinal);
         Assert.True(deposit >= 0, "the tenant hook's deposit is missing from the emitted source");
         Assert.True(gate > deposit, "the permission gate must be emitted AFTER the hook that deposits the tenant it reads");
@@ -145,8 +145,8 @@ public class PermissionGateOrderTests
         var endpoint = EndpointFor(Loaded.Value, route, sp, expectedCount: 2);
         return await EndpointRuntimeHarness.InvokeAsync(endpoint, sp, new Dictionary<string, string>
         {
-            ["projectId"] = ProjectId.ToString(),
-            ["workspaceId"] = TenantId.ToString(),
+            ["scopeId"] = ScopeId.ToString(),
+            ["tenantId"] = TenantId.ToString(),
         });
     }
 
@@ -160,13 +160,13 @@ public class PermissionGateOrderTests
 
     private sealed class StubAccess(bool granted) : ITenantAccess
     {
-        public Task<bool> CanAccessProject(Guid userId, Guid projectId) => Task.FromResult(granted);
+        public Task<bool> CanAccessScope(Guid userId, Guid scopeId) => Task.FromResult(granted);
         public Task<bool> CanAccessTenant(Guid userId, Guid tenantId) => Task.FromResult(granted);
-        public Task<Guid?> ProjectTenantId(Guid projectId) => Task.FromResult<Guid?>(OwningTenantId);
+        public Task<Guid?> ScopeTenantId(Guid scopeId) => Task.FromResult<Guid?>(OwningTenantId);
 
         public Task<Guid?> TenantOwner(Guid tenantId) => throw new NotSupportedException(nameof(TenantOwner));
         public Task<bool> IsTenantMember(Guid userId, Guid tenantId) => throw new NotSupportedException(nameof(IsTenantMember));
         public Task<bool> HasPermission(Guid userId, Guid tenantId, string permission) => throw new NotSupportedException(nameof(HasPermission));
-        public Task<bool> CanMutateProject(Guid userId, Guid projectId) => throw new NotSupportedException(nameof(CanMutateProject));
+        public Task<bool> CanMutateScope(Guid userId, Guid scopeId) => throw new NotSupportedException(nameof(CanMutateScope));
     }
 }

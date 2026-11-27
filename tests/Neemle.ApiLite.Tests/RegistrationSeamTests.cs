@@ -44,7 +44,7 @@ public sealed class RegistrationSeamTests
                 Store store, System.Collections.Generic.IEnumerable<Store> all,
                 Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<(Guid? A, string? B)>> stamp)
             {
-                [McpAccountScope(McpAccountScopeClass.AccountFree, Reason = "fixture")]
+                [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
                 [McpTool("things.get", Description = "read one thing", Mask = "Thing not found",
                     View = typeof(ThingView), Serialized = typeof(SeamJson))]
                 [Get("{id}")]
@@ -55,8 +55,8 @@ public sealed class RegistrationSeamTests
                 public Task<Outcome<Thing>> Remove(Guid id) => Task.FromResult(Outcome<Thing>.NotFound("gone"));
 
                 [RequirePermission("things.audit")]
-                [Get("w/{workspaceId}")]
-                public Task<Outcome<Thing>> Audit(Guid workspaceId) => Task.FromResult(Outcome<Thing>.NotFound("none"));
+                [Get("w/{tenantId}")]
+                public Task<Outcome<Thing>> Audit(Guid tenantId) => Task.FromResult(Outcome<Thing>.NotFound("none"));
             }
 
             [McpToolHost]
@@ -93,7 +93,7 @@ public sealed class RegistrationSeamTests
         var needs = Module().Requires.Where(r => !r.Service.IsGenericType).ToDictionary(r => r.Service.FullName!, r => r.NeededBy, StringComparer.Ordinal);
 
         Assert.Equal(
-            new[] { "Neemle.ApiLite.IAccountStage", "Neemle.ApiLite.IAuthenticator", "Neemle.ApiLite.IAuthorizer", "Neemle.ApiLite.ITenantAccess", "Seam.Store" },
+            new[] { "Neemle.ApiLite.IAdmissionStage", "Neemle.ApiLite.IAuthenticator", "Neemle.ApiLite.IAuthorizer", "Neemle.ApiLite.ITenantAccess", "Seam.Store" },
             needs.Keys.Order(StringComparer.Ordinal));
         Assert.Contains("ThingsController.Remove", needs["Neemle.ApiLite.IAuthenticator"], StringComparison.Ordinal);
         Assert.Contains("ThingsController.Audit", needs["Neemle.ApiLite.IAuthenticator"], StringComparison.Ordinal);
@@ -116,7 +116,7 @@ public sealed class RegistrationSeamTests
         Assert.Equal(3, missing.Count);
         Assert.StartsWith("- Neemle.ApiLite.IAuthenticator, needed by ", missing[0], StringComparison.Ordinal);
         Assert.Contains("ThingsController.Remove", missing[0], StringComparison.Ordinal);
-        Assert.DoesNotContain(missing, m => m.Contains("IAccountStage", StringComparison.Ordinal));
+        Assert.DoesNotContain(missing, m => m.Contains("IAdmissionStage", StringComparison.Ordinal));
     }
 
     [Fact(DisplayName = "an MCP host deriving from McpHost is registered and answers tools/list and tools/call through the generated dispatcher")]
@@ -139,20 +139,20 @@ public sealed class RegistrationSeamTests
         Assert.Contains("seen " + Guid.Empty, await host.AnswerAsync("tools/call", call.RootElement, "2", new McpCaller(null), services, options), StringComparison.Ordinal);
     }
 
-    [Fact(DisplayName = "a Bound or Resolved tool is refused by the default McpHost until the host admits accounts")]
-    public async Task The_default_host_refuses_account_scoped_tools()
+    [Fact(DisplayName = "a Bound or Resolved tool is refused by the default McpHost until the host admits tenants")]
+    public async Task The_default_host_refuses_tenant_free_tools()
     {
-        var refusal = await new Refusing().Admit(McpAccountScopeClass.Bound);
+        var refusal = await new Refusing().Admit(McpTenancyClass.Bound);
         Assert.NotNull(refusal);
-        Assert.Contains("AdmitAccount", refusal, StringComparison.Ordinal);
-        Assert.Null(await new Refusing().Admit(McpAccountScopeClass.AccountFree));
+        Assert.Contains("AdmitTenancy", refusal, StringComparison.Ordinal);
+        Assert.Null(await new Refusing().Admit(McpTenancyClass.TenantFree));
     }
 
     private sealed class Seam;
 
     private sealed class Refusing : McpHost
     {
-        public Task<string?> Admit(McpAccountScopeClass scope) =>
-            AdmitAccount(new ServiceCollection().BuildServiceProvider(), "1", Guid.Empty, scope, null, null, null, null);
+        public Task<string?> Admit(McpTenancyClass scope) =>
+            AdmitTenancy(new ServiceCollection().BuildServiceProvider(), "1", Guid.Empty, scope, null, null, null, null);
     }
 }

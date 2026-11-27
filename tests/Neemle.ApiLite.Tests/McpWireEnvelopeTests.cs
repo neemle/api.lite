@@ -201,8 +201,8 @@ public class McpWireEnvelopeTests
     public void Bare_two_arg_ToolError_and_ToolText_still_omit_structuredContent_entirely()
     {
         const string expectedError =
-            """{"jsonrpc":"2.0","id":1,"result":{"isError":true,"content":[{"type":"text","text":"Project not found"}]}}""";
-        var actualError = McpWire.ToolError("1", "Project not found");
+            """{"jsonrpc":"2.0","id":1,"result":{"isError":true,"content":[{"type":"text","text":"Scope not found"}]}}""";
+        var actualError = McpWire.ToolError("1", "Scope not found");
         Assert.Equal(expectedError, actualError);
 
         using var doc = JsonDocument.Parse(actualError);

@@ -276,6 +276,7 @@ public sealed class QueryBindingKindTests
             typeof(Microsoft.Extensions.Primitives.StringValues),
             typeof(System.Linq.Enumerable),
             typeof(Neemle.ApiLite.ApiHelpers),
+            typeof(System.Text.Json.Serialization.JsonSerializerContext),
         ];
         _ = required.Length;
 

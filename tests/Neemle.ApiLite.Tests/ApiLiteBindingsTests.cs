@@ -17,7 +17,7 @@ public class ApiLiteBindingsTests
     [
         ("ApiHelpers", "Neemle.ApiLite.ApiHelpers"),
         ("TenantAccess", "Neemle.ApiLite.ITenantAccess"),
-        ("AccountStage", "Neemle.ApiLite.IAccountStage"),
+        ("AdmissionStage", "Neemle.ApiLite.IAdmissionStage"),
         ("RequestFacts", "Neemle.ApiLite.RequestFacts"),
         ("Outcome", "Neemle.ApiLite.Outcome<T>"),
         ("McpWire", "Neemle.ApiLite.McpWire"),
@@ -25,12 +25,14 @@ public class ApiLiteBindingsTests
         ("McpArgumentValidation", "Neemle.ApiLite.McpArgumentValidation"),
         ("Clearable", "Neemle.ApiLite.Clearable<T>"),
         ("StrictNumeric", "Neemle.ApiLite.StrictNumeric<T>"),
-        ("ProjectOfKinds", "Neemle.ApiLite.ProjectOfKinds"),
+        ("ResolvableKinds", "Neemle.ApiLite.ResolvableKinds"),
         ("McpToolSpec", "Neemle.ApiLite.McpToolSpec"),
         ("McpToolArgumentSpec", "Neemle.ApiLite.McpToolArgumentSpec"),
         ("OutcomeErrorKind", "Neemle.ApiLite.OutcomeErrorKind"),
         ("ActorEnter", ""),
         ("UniqueViolationCatch", ""),
+        ("TenantRouteToken", "tenantId"),
+        ("ScopeRouteToken", "scopeId"),
     ];
 
     private static string Fixture(string name)
@@ -158,7 +160,7 @@ public class ApiLiteBindingsTests
 
     private static readonly (string Key, string Value)[] Hooks =
     [
-        ("ActorEnter", "global::MicroOrm.DbActor.EnterUser"),
+        ("ActorEnter", "global::SampleOrm.DbActor.EnterUser"),
         ("UniqueViolationCatch", "catch (global::Npgsql.PostgresException __pg) when (__pg.SqlState == \"23505\")"),
     ];
 
@@ -202,10 +204,10 @@ public class ApiLiteBindingsTests
         foreach (var token in new[]
                  {
                      "global::Neemle.ApiLite.ApiHelpers.Unauthorized()", "global::Neemle.ApiLite.ApiHelpers.Forbidden()",
-                     "global::Neemle.ApiLite.ApiHelpers.ToResult(", "global::Neemle.ApiLite.ITenantAccess>", "global::Neemle.ApiLite.IAccountStage>",
+                     "global::Neemle.ApiLite.ApiHelpers.ToResult(", "global::Neemle.ApiLite.ITenantAccess>", "global::Neemle.ApiLite.IAdmissionStage>",
                      "global::Neemle.ApiLite.RequestFacts.Of(ctx).TenantId!.Value",
-                     "global::Neemle.ApiLite.RequestFacts.Of(ctx).ProjectId!.Value",
-                     "using var __actor = global::MicroOrm.DbActor.EnterUser(",
+                     "global::Neemle.ApiLite.RequestFacts.Of(ctx).ScopeId!.Value",
+                     "using var __actor = global::SampleOrm.DbActor.EnterUser(",
                      "catch (global::Npgsql.PostgresException __pg) when (__pg.SqlState == \"23505\")",
                  })
             Assert.Contains(token, run.Text, StringComparison.Ordinal);
@@ -225,9 +227,9 @@ public class ApiLiteBindingsTests
     {
         { "ApiHelpers", "Neemle.ApiLite.ApiHelpers", "Alt.Helpers" },
         { "TenantAccess", "Neemle.ApiLite.ITenantAccess", "Alt.Access" },
-        { "AccountStage", "Neemle.ApiLite.IAccountStage", "Alt.Stage" },
+        { "AdmissionStage", "Neemle.ApiLite.IAdmissionStage", "Alt.Stage" },
         { "RequestFacts", "Neemle.ApiLite.RequestFacts", "Alt.Facts" },
-        { "ActorEnter", "MicroOrm.DbActor.EnterUser", "Alt.Actor.Enter" },
+        { "ActorEnter", "SampleOrm.DbActor.EnterUser", "Alt.Actor.Enter" },
     };
 
     [Theory(DisplayName = "an override of an Endpoints key changes only the lines that carried the default, and each becomes the override")]
@@ -277,7 +279,7 @@ public class ApiLiteBindingsTests
     {
         var baseline = Endpoints().Text;
         var removed = Endpoints(Set(("ActorEnter", "none"))).Text;
-        var carried = baseline.Split('\n').Count(l => l.Contains("global::MicroOrm.DbActor.EnterUser", StringComparison.Ordinal));
+        var carried = baseline.Split('\n').Count(l => l.Contains("global::SampleOrm.DbActor.EnterUser", StringComparison.Ordinal));
         Assert.True(carried > 0);
         Assert.DoesNotContain("DbActor", removed, StringComparison.Ordinal);
         Assert.Equal(baseline.Split('\n').Length - carried, removed.Split('\n').Length);
@@ -290,14 +292,14 @@ public class ApiLiteBindingsTests
     public void The_outcome_key_selects_the_return_type_that_converts_through_ToResult()
     {
         var byDefault = Endpoints().Text;
-        Assert.Equal(1, Count(byDefault, ".ToResult(await __c.Project("));
-        Assert.Equal(0, Count(byDefault, ".ToResult(await __c.Workspace("));
-        Assert.Contains("var __r = await __c.Workspace(", byDefault, StringComparison.Ordinal);
+        Assert.Equal(1, Count(byDefault, ".ToResult(await __c.Scope("));
+        Assert.Equal(0, Count(byDefault, ".ToResult(await __c.Tenant("));
+        Assert.Contains("var __r = await __c.Tenant(", byDefault, StringComparison.Ordinal);
 
         var moved = Endpoints(Set(("Outcome", "Alt.Outcome<T>"))).Text;
-        Assert.Equal(0, Count(moved, ".ToResult(await __c.Project("));
-        Assert.Equal(1, Count(moved, ".ToResult(await __c.Workspace("));
-        Assert.Contains("var __r = await __c.Project(", moved, StringComparison.Ordinal);
+        Assert.Equal(0, Count(moved, ".ToResult(await __c.Scope("));
+        Assert.Equal(1, Count(moved, ".ToResult(await __c.Tenant("));
+        Assert.Contains("var __r = await __c.Scope(", moved, StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "APILITE005 names the action whose return type the Outcome key selects, and APILITE002 still refuses both tenant tokens")]
@@ -310,19 +312,19 @@ public class ApiLiteBindingsTests
         var shipped = Generate(noContext, new ApiGenerator(), "ApiLite.Endpoints.g.cs").Diagnostics
             .Where(d => d.Id == "APILITE005").ToArray();
         Assert.Single(shipped);
-        Assert.Contains("Action 'Project'", shipped[0].GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("Action 'Scope'", shipped[0].GetMessage(), StringComparison.Ordinal);
 
         var bound = Generate(noContext, new ApiGenerator(), "ApiLite.Endpoints.g.cs", Set(("Outcome", "Alt.Outcome<T>")))
             .Diagnostics.Where(d => d.Id == "APILITE005").ToArray();
         Assert.Single(bound);
-        Assert.Contains("Action 'Workspace'", bound[0].GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("Action 'Tenant'", bound[0].GetMessage(), StringComparison.Ordinal);
 
         var both = EndpointsSource.Replace(
-            "[Get(\"w/{workspaceId}\")]", "[Get(\"x/{workspaceId}/{projectId}\")]", StringComparison.Ordinal);
+            "[Get(\"w/{tenantId}\")]", "[Get(\"x/{tenantId}/{scopeId}\")]", StringComparison.Ordinal);
         var refused = Generate(both, new ApiGenerator(), "ApiLite.Endpoints.g.cs").Diagnostics
             .Where(d => d.Id == "APILITE002").ToArray();
         Assert.Single(refused);
-        Assert.Contains("x/{workspaceId}/{projectId}", refused[0].GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("x/{tenantId}/{scopeId}", refused[0].GetMessage(), StringComparison.Ordinal);
     }
 
     private static int Count(string text, string needle) =>
@@ -351,7 +353,7 @@ public class ApiLiteBindingsTests
                  {
                      "global::Neemle.ApiLite.McpWire.ToolError(", "global::Neemle.ApiLite.McpArgs.", "global::Neemle.ApiLite.OutcomeErrorKind.",
                      "global::Neemle.ApiLite.McpToolSpec[]", "global::Neemle.ApiLite.McpToolArgumentSpec[]",
-                     "using var __actor = global::MicroOrm.DbActor.EnterUser(__uid);",
+                     "using var __actor = global::SampleOrm.DbActor.EnterUser(__uid);",
                  })
             Assert.Contains(token, run.Text, StringComparison.Ordinal);
     }
@@ -367,7 +369,7 @@ public class ApiLiteBindingsTests
         { "OutcomeErrorKind", "Neemle.ApiLite.OutcomeErrorKind", "Alt.Kind" },
         { "McpToolSpec", "Neemle.ApiLite.McpToolSpec", "Alt.Spec" },
         { "McpToolArgumentSpec", "Neemle.ApiLite.McpToolArgumentSpec", "Alt.ArgSpec" },
-        { "ActorEnter", "MicroOrm.DbActor.EnterUser", "Alt.Actor.Enter" },
+        { "ActorEnter", "SampleOrm.DbActor.EnterUser", "Alt.Actor.Enter" },
     };
 
     [Theory(DisplayName = "an override of an MCP key changes only the lines that carried the default, and each becomes the override")]
@@ -457,14 +459,14 @@ public class ApiLiteBindingsTests
         Assert.Equal("Alt.Outcome<T>", ApiGenerator.OutcomeCarrier(bound));
     }
 
-    [Fact(DisplayName = "the ProjectOfKinds key decides which type's constants are the covered kinds")]
-    public void The_project_of_kinds_key_decides_the_covered_kinds()
+    [Fact(DisplayName = "the ResolvableKinds key decides which type's constants are the covered kinds")]
+    public void The_scope_of_kinds_key_decides_the_covered_kinds()
     {
         var (compilation, _) = Probe();
-        Assert.Empty(McpToolGenerator.CoveredKinds(compilation, ApiLiteBindings.Default with { ProjectOfKinds = "Alt.Missing" }));
+        Assert.Empty(McpToolGenerator.CoveredKinds(compilation, ApiLiteBindings.Default with { ResolvableKinds = "Alt.Missing" }));
         Assert.Equal(
             ["one"],
-            McpToolGenerator.CoveredKinds(compilation, ApiLiteBindings.Default with { ProjectOfKinds = "Alt.Kinds" }).ToArray());
+            McpToolGenerator.CoveredKinds(compilation, ApiLiteBindings.Default with { ResolvableKinds = "Alt.Kinds" }).ToArray());
         Assert.NotEmpty(McpToolGenerator.CoveredKinds(compilation, ApiLiteBindings.Default));
     }
 }

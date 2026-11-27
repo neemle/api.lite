@@ -11,7 +11,7 @@
 //     schema; on a property of a body record it describes that member's MCP argument in tools/list.
 //   - Every type the API reads or writes is listed in DemoJson, a source-generated JSON context: NativeAOT has no
 //     reflection-based serializer, and the generator reports a body type missing from a context (APILITE001).
-//   - [McpAccountScope] is required on every MCP tool; AccountFree with a Reason says the tool touches no account.
+//   - [McpTenancy] is required on every MCP tool; TenantFree with a Reason says the tool touches no tenant.
 
 using System.Text.Json.Serialization;
 using Neemle.ApiLite;
@@ -22,12 +22,12 @@ public sealed record Item(Guid Id, string Name, int Quantity, IReadOnlyDictionar
 
 public sealed record ItemList(IReadOnlyList<Item> Items);
 
-// Fields holds the values of the fields defined at run time (Fields.cs). [McpProjectShaped] marks it as the one
+// Fields holds the values of the fields defined at run time (Fields.cs). [McpConfiguredMap] marks it as the one
 // container whose keys the application decides: OpenAPI and the MCP argument schema publish it as an object of scalars.
 public sealed record NewItem(
     [property: ApiParam("what the item is called")] string Name,
     [property: ApiParam("how many of it there are")] int Quantity,
-    [property: McpProjectShaped] IReadOnlyDictionary<string, object?>? Fields = null);
+    [property: McpConfiguredMap] IReadOnlyDictionary<string, object?>? Fields = null);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(Item))]
@@ -71,20 +71,20 @@ public static class ItemView
 [ApiController("items")]
 public class ItemsController(ItemStore store, FieldRegistry registry)
 {
-    [McpAccountScope(McpAccountScopeClass.AccountFree, Reason = "the demo has no accounts")]
+    [McpTenancy(McpTenancyClass.TenantFree, Reason = "the demo has no tenants")]
     [McpTool("items.list", Description = "List every item.", Mask = "Items are unavailable",
         View = typeof(ItemView), Serialized = typeof(DemoJson))]
     [Get("")]
     public Task<Outcome<ItemList>> List() => Task.FromResult(Outcome<ItemList>.Ok(store.All()));
 
-    [McpAccountScope(McpAccountScopeClass.AccountFree, Reason = "the demo has no accounts")]
+    [McpTenancy(McpTenancyClass.TenantFree, Reason = "the demo has no tenants")]
     [McpTool("items.get", Description = "Read one item by id.", Mask = "Item not found",
         View = typeof(ItemView), Serialized = typeof(DemoJson))]
     [Get("{id}")]
     public Task<Outcome<Item>> Get([ApiParam("item id")] Guid id) =>
         Task.FromResult(store.Find(id) is { } item ? Outcome<Item>.Ok(item) : Outcome<Item>.NotFound("Item not found"));
 
-    [McpAccountScope(McpAccountScopeClass.AccountFree, Reason = "the demo has no accounts")]
+    [McpTenancy(McpTenancyClass.TenantFree, Reason = "the demo has no tenants")]
     [McpTool("items.create", Description = "Create an item.", Mask = "Item could not be created",
         View = typeof(ItemView), Serialized = typeof(DemoJson))]
     [Post("")]
@@ -111,7 +111,7 @@ public class ItemsController(ItemStore store, FieldRegistry registry)
 
 // The MCP server: one line. [McpToolHost] marks the class the generator completes with the tool catalogue and the typed
 // dispatcher of every [McpTool] above; McpHost (from the package) answers JSON-RPC (initialize, tools/list, tools/call)
-// and admits AccountFree tools. MapApiLite() serves it on POST /mcp. A tool scoped to an account (Bound or Resolved)
-// is refused until the class overrides AdmitAccount, so nothing is reachable by default that should not be.
+// and admits TenantFree tools. MapApiLite() serves it on POST /mcp. A tool scoped to a tenant (Bound or Resolved)
+// is refused until the class overrides AdmitTenancy, so nothing is reachable by default that should not be.
 [McpToolHost]
 public partial class DemoMcp : McpHost;

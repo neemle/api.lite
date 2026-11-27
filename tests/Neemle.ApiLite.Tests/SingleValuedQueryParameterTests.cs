@@ -201,7 +201,7 @@ public sealed class SingleValuedQueryParameterTests
 
         var ctx = new DefaultHttpContext
         {
-            RequestServices = new ServiceCollection().AddLogging().AddSingleton<IAccountStage, OpenAccountStage>().BuildServiceProvider(),
+            RequestServices = new ServiceCollection().AddLogging().AddSingleton<IAdmissionStage, OpenAdmissionStage>().BuildServiceProvider(),
         };
         ctx.Request.Method = "GET";
         ctx.Request.Path = "/api/v1/things";

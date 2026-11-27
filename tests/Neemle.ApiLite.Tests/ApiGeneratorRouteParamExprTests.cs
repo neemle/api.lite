@@ -14,43 +14,43 @@ public class ApiGeneratorRouteParamExprTests
     }
 
     [Fact]
-    public void WorkspaceId_param_binds_from_RequestFacts_when_the_hook_ran()
+    public void TenantId_param_binds_from_RequestFacts_when_the_hook_ran()
     {
-        var expr = Render(ApiGenerator.RouteParamExpr(ApiLiteBindings.Default, "workspaceId", "System.Guid", wsHookRan: true, pjHookRan: false));
+        var expr = Render(ApiGenerator.RouteParamExpr(ApiLiteBindings.Default, "tenantId", "System.Guid", tenantHookRan: true, scopeHookRan: false));
         Assert.Equal("global::Neemle.ApiLite.RequestFacts.Of(ctx).TenantId!.Value", expr);
     }
 
     [Fact]
-    public void ProjectId_param_binds_from_RequestFacts_when_the_hook_ran()
+    public void ScopeId_param_binds_from_RequestFacts_when_the_hook_ran()
     {
-        var expr = Render(ApiGenerator.RouteParamExpr(ApiLiteBindings.Default, "projectId", "System.Guid", wsHookRan: false, pjHookRan: true));
-        Assert.Equal("global::Neemle.ApiLite.RequestFacts.Of(ctx).ProjectId!.Value", expr);
+        var expr = Render(ApiGenerator.RouteParamExpr(ApiLiteBindings.Default, "scopeId", "System.Guid", tenantHookRan: false, scopeHookRan: true));
+        Assert.Equal("global::Neemle.ApiLite.RequestFacts.Of(ctx).ScopeId!.Value", expr);
     }
 
     [Theory]
-    [InlineData("workspaceId", false, false)]
-    [InlineData("workspaceId", false, true)]
-    [InlineData("projectId", false, false)]
-    [InlineData("projectId", true, false)]
-    public void Falls_back_to_the_route_value_when_the_hook_did_not_run_for_this_token(string paramName, bool wsHookRan, bool pjHookRan)
+    [InlineData("tenantId", false, false)]
+    [InlineData("tenantId", false, true)]
+    [InlineData("scopeId", false, false)]
+    [InlineData("scopeId", true, false)]
+    public void Falls_back_to_the_route_value_when_the_hook_did_not_run_for_this_token(string paramName, bool tenantHookRan, bool scopeHookRan)
     {
-        var expr = Render(ApiGenerator.RouteParamExpr(ApiLiteBindings.Default, paramName, "System.Guid", wsHookRan, pjHookRan));
+        var expr = Render(ApiGenerator.RouteParamExpr(ApiLiteBindings.Default, paramName, "System.Guid", tenantHookRan, scopeHookRan));
         Assert.Equal($"global::System.Guid.Parse(ctx.Request.RouteValues[\"{paramName}\"]?.ToString() ?? \"\")", expr);
     }
 
     [Fact]
     public void Unrelated_param_name_is_never_redirected_to_RequestFacts_even_if_a_hook_ran()
     {
-        var expr = Render(ApiGenerator.RouteParamExpr(ApiLiteBindings.Default, "id", "System.Guid", wsHookRan: false, pjHookRan: true));
+        var expr = Render(ApiGenerator.RouteParamExpr(ApiLiteBindings.Default, "id", "System.Guid", tenantHookRan: false, scopeHookRan: true));
         Assert.Equal("global::System.Guid.Parse(ctx.Request.RouteValues[\"id\"]?.ToString() ?? \"\")", expr);
     }
 
     [Theory]
-    [InlineData("workspaceId", true, false)]
-    [InlineData("projectId", false, true)]
-    public void Non_Guid_typed_param_keeps_the_plain_route_string_value(string paramName, bool wsHookRan, bool pjHookRan)
+    [InlineData("tenantId", true, false)]
+    [InlineData("scopeId", false, true)]
+    public void Non_Guid_typed_param_keeps_the_plain_route_string_value(string paramName, bool tenantHookRan, bool scopeHookRan)
     {
-        var expr = Render(ApiGenerator.RouteParamExpr(ApiLiteBindings.Default, paramName, "System.String", wsHookRan, pjHookRan));
+        var expr = Render(ApiGenerator.RouteParamExpr(ApiLiteBindings.Default, paramName, "System.String", tenantHookRan, scopeHookRan));
         Assert.Equal($"ctx.Request.RouteValues[\"{paramName}\"]?.ToString() ?? \"\"", expr);
     }
 }
