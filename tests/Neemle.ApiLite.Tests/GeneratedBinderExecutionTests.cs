@@ -46,8 +46,8 @@ public class GeneratedBinderExecutionTests
     public void A_clearable_integer_keeps_its_three_states_apart()
     {
         var unchanged = State(Ok($$"""{"id":"{{Item}}"}"""), "points");
-        var cleared = State(Ok($$"""{"id":"{{Item}}","storyPoints":""}"""), "points");
-        var set = State(Ok($$"""{"id":"{{Item}}","storyPoints":8}"""), "points");
+        var cleared = State(Ok($$"""{"id":"{{Item}}","estimate":""}"""), "points");
+        var set = State(Ok($$"""{"id":"{{Item}}","estimate":8}"""), "points");
 
         Assert.Equal(3, new HashSet<string>(StringComparer.Ordinal) { unchanged, cleared, set }.Count);
         Assert.Equal("Unchanged:", unchanged);
@@ -72,7 +72,7 @@ public class GeneratedBinderExecutionTests
     public void An_explicit_null_leaves_a_clearable_unchanged()
     {
         Assert.Equal("Unchanged:", State(Ok($$"""{"id":"{{Item}}","batchId":null}"""), "batch"));
-        Assert.Equal("Unchanged:", State(Ok($$"""{"id":"{{Item}}","storyPoints":null}"""), "points"));
+        Assert.Equal("Unchanged:", State(Ok($$"""{"id":"{{Item}}","estimate":null}"""), "points"));
     }
 
     [Fact(DisplayName = "a clearable that can be read as none of its three answers is REFUSED, never silently dropped")]
@@ -85,8 +85,8 @@ public class GeneratedBinderExecutionTests
         Assert.Contains("Nothing was changed.", refusal, StringComparison.Ordinal);
         Assert.DoesNotContain("Thing not found or access denied", refusal, StringComparison.Ordinal);
 
-        var points = Error($$"""{"id":"{{Item}}","storyPoints":"eight"}""");
-        Assert.Contains("storyPoints", points, StringComparison.Ordinal);
+        var points = Error($$"""{"id":"{{Item}}","estimate":"eight"}""");
+        Assert.Contains("estimate", points, StringComparison.Ordinal);
         Assert.Contains("CLEAR", points, StringComparison.Ordinal);
     }
 
@@ -208,7 +208,7 @@ public class GeneratedBinderExecutionTests
                     [CurrentPat] Pat pat,
                     Guid id,
                     Clearable<Guid> batchId,
-                    Clearable<int> storyPoints,
+                    Clearable<int> estimate,
                     ThingPatch patch)
                 {
                     Calls++;
@@ -217,7 +217,7 @@ public class GeneratedBinderExecutionTests
                         + "|pat=" + pat.Id
                         + "|patName=" + pat.Name
                         + "|batch=" + batchId.State + ":" + batchId.Value
-                        + "|points=" + storyPoints.State + ":" + storyPoints.Value
+                        + "|points=" + estimate.State + ":" + estimate.Value
                         + "|checkpoint=" + patch.CheckpointId.State + ":" + patch.CheckpointId.Value;
                     return Task.FromResult(Outcome<Thing>.Ok(new Thing { Id = id, Seen = seen }));
                 }

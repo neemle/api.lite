@@ -58,9 +58,9 @@ public class GeneratorCapabilityTests
         var body = Wrapper(Emit(Fixture()), "ThingUpdateTool");
 
         Assert.Contains($"{Args}.TryClearableGuid(__a, \"batchId\", out var", body, StringComparison.Ordinal);
-        Assert.Contains($"{Args}.TryClearableInteger(__a, \"storyPoints\", out var", body, StringComparison.Ordinal);
+        Assert.Contains($"{Args}.TryClearableInteger(__a, \"estimate\", out var", body, StringComparison.Ordinal);
         Assert.DoesNotContain($"{Args}.GidN(__a, \"batchId\")", body, StringComparison.Ordinal);
-        Assert.DoesNotContain($"{Args}.IntN(__a, \"storyPoints\")", body, StringComparison.Ordinal);
+        Assert.DoesNotContain($"{Args}.IntN(__a, \"estimate\")", body, StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "a clearable argument refuses an unreadable value in the helper's own wording, not the mask")]
@@ -83,7 +83,7 @@ public class GeneratorCapabilityTests
         var entry = Catalogue(Emit(Fixture()));
 
         Assert.Contains("new(\"batchId\", \"string\", false, ", entry, StringComparison.Ordinal);
-        Assert.Contains("new(\"storyPoints\", \"integer\", false, ", entry, StringComparison.Ordinal);
+        Assert.Contains("new(\"estimate\", \"integer\", false, ", entry, StringComparison.Ordinal);
         Assert.Contains("new(\"id\", \"string\", true, ", entry, StringComparison.Ordinal);
     }
 
@@ -179,11 +179,11 @@ public class GeneratorCapabilityTests
     private static string Fixture(
         string pat = "[CurrentPat] Token token",
         string batch = "Clearable<Guid> batchId",
-        string points = "Clearable<int> storyPoints",
+        string points = "Clearable<int> estimate",
         string aliases = "") =>
         FixtureTemplate
             .Replace("{PAT}", pat, StringComparison.Ordinal)
-            .Replace("{SPRINT}", batch, StringComparison.Ordinal)
+            .Replace("{BATCH}", batch, StringComparison.Ordinal)
             .Replace("{POINTS}", points, StringComparison.Ordinal)
             .Replace("{ALIASES}", aliases, StringComparison.Ordinal);
 
@@ -314,7 +314,7 @@ public class GeneratorCapabilityTests
                     Serialized = typeof(ThingJson),
                     Arguments = ["id = id"{ALIASES}])]
                 public Task<Neemle.ApiLite.Outcome<Thing>> Update(
-                    [CurrentUser] Guid userId, {PAT}, Guid id, {SPRINT}, {POINTS}) =>
+                    [CurrentUser] Guid userId, {PAT}, Guid id, {BATCH}, {POINTS}) =>
                     Task.FromResult(new Neemle.ApiLite.Outcome<Thing>());
             }
 

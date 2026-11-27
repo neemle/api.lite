@@ -41,8 +41,8 @@ public class GuardBinderMalformedTests
         var body = Wrapper(Emit(Fixture(malformed: $""", Malformed = ["batchId = {Own}"]""")), "ThingUpdateTool");
 
         Assert.Contains(
-            "global::Neemle.ApiLite.McpArgs.TryClearableInteger(__a, \"storyPoints\", out var", body, StringComparison.Ordinal);
-        var points = body[body.IndexOf("storyPoints", StringComparison.Ordinal)..];
+            "global::Neemle.ApiLite.McpArgs.TryClearableInteger(__a, \"estimate\", out var", body, StringComparison.Ordinal);
+        var points = body[body.IndexOf("estimate", StringComparison.Ordinal)..];
         Assert.DoesNotContain(Own, points[..points.IndexOf(';')], StringComparison.Ordinal);
     }
 
@@ -120,7 +120,7 @@ public class GuardBinderMalformedTests
             .Replace("{DESCRIPTION}", "", StringComparison.Ordinal)
             .Replace(
                 "{HANDDECLARED}",
-                """("thing.update", "update one thing", [Req("id"), Opt("batchId"), OptInt("storyPoints"), Opt("note")]),""",
+                """("thing.update", "update one thing", [Req("id"), Opt("batchId"), OptInt("estimate"), Opt("note")]),""",
                 StringComparison.Ordinal);
 
     private const string FixtureTemplate = """
@@ -239,7 +239,7 @@ public class GuardBinderMalformedTests
                     View = typeof(ThingView),
                     Serialized = typeof(ThingJson){MALFORMED})]
                 public Task<Neemle.ApiLite.Outcome<Thing>> Update(
-                    [CurrentUser] Guid userId, Guid id, Clearable<Guid> batchId, Clearable<int> storyPoints,
+                    [CurrentUser] Guid userId, Guid id, Clearable<Guid> batchId, Clearable<int> estimate,
                     string? note) =>
                     Task.FromResult(new Neemle.ApiLite.Outcome<Thing>());
             }

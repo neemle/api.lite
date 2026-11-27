@@ -11,7 +11,7 @@ public sealed class ClearableArgumentProseTests
 
     [Theory(DisplayName = "an MCP argument the wrapper binds as ONE value may be described, whatever CLR shape carries it")]
     [InlineData("Neemle.ApiLite.Clearable<System.Guid> reviewerUserId")]
-    [InlineData("Neemle.ApiLite.Clearable<int> storyPoints")]
+    [InlineData("Neemle.ApiLite.Clearable<int> estimate")]
     [InlineData("System.Collections.Generic.IReadOnlyList<System.Guid>? mentions")]
     [InlineData("System.DateTime? startedAt")]
     public void A_single_valued_mcp_argument_may_carry_prose(string parameter)
