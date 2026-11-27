@@ -1,7 +1,8 @@
 // What this demo shows
-//   One controller class (ItemsController in Items.cs) declared once, and three surfaces the build generates from it:
-//   minimal-API endpoints (REST), an OpenAPI document, and MCP tools. Nothing is discovered by reflection at run time:
-//   the generators write ordinary C# into the build, so the demo also publishes with NativeAOT (PublishAot=true).
+//   Controller classes declared once (ItemsController in Items.cs, FieldsController in Fields.cs), and three surfaces
+//   the build generates from them: minimal-API endpoints (REST), an OpenAPI document, and MCP tools. Nothing is
+//   discovered by reflection at run time: the generators write ordinary C# into the build, so the demo also publishes
+//   with NativeAOT (PublishAot=true).
 //
 // How to run it
 //   dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1   (from the repository root)
@@ -16,6 +17,9 @@
 //   4  MCP: POST /mcp answers initialize, lists the tools declared with [McpTool], and calls one of them.
 //   5  Authentication: an [Authorize] action answers 401 without a token and 200 with one (Auth.cs).
 //   6  Fail closed: the same application without an IAuthenticator refuses to start, and says which service is missing.
+//   7  Dynamic fields, declared: fields defined at run time (Fields.cs) sit in one [McpProjectShaped] container, which
+//      OpenAPI and the MCP argument schema publish as an object of scalars.
+//   8  Dynamic fields, values: a value round-trips over REST and MCP; an undeclared or ill-typed one is refused on both.
 //
 // What the whole setup is
 //   AddApiLite() registers the defaults the library ships (the open admission stage, the options below). MapApiLite()
@@ -39,6 +43,7 @@ builder.Services.AddApiLite(o =>
     o.McpServerName = "apilite-demo";
 });
 builder.Services.AddSingleton<ItemStore>();
+builder.Services.AddSingleton<FieldRegistry>();
 builder.Services.AddSingleton<IAuthenticator, DemoAuthenticator>();
 
 var app = builder.Build();

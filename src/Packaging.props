@@ -6,7 +6,7 @@
     <PackageProjectUrl>https://github.com/neemle/api.lite</PackageProjectUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <PackageReleaseNotes>First pre-release (0.1.0-pre); the API is unstable.</PackageReleaseNotes>
+    <PackageReleaseNotes>Pre-release; the API is unstable.</PackageReleaseNotes>
     <PackageOutputPath>$(MSBuildThisFileDirectory)../artifacts/</PackageOutputPath>
     <IsPackable>true</IsPackable>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>

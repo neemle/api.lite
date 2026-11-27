@@ -83,6 +83,7 @@ public static class DemoCheck
         bare.Logging.ClearProviders();
         bare.Services.AddApiLite();
         bare.Services.AddSingleton<ItemStore>();
+        bare.Services.AddSingleton<FieldRegistry>();
         await using var unstartable = bare.Build();
         string? refusal = null;
         try { unstartable.MapApiLite(); }
@@ -92,8 +93,119 @@ public static class DemoCheck
             && refusal.Contains("ItemsController.Remove", StringComparison.Ordinal),
             refusal is null ? "MapApiLite() started without an IAuthenticator" : "MapApiLite() refused: " + refusal.Replace("\n", " "));
 
+        ok &= await DynamicFieldsAsync(http);
         return ok;
     }
+
+    // Chapters 7 and 8. Fields defined at run time (Fields.cs): NewItem.Fields is the [McpProjectShaped] container.
+    static async Task<bool> DynamicFieldsAsync(HttpClient http)
+    {
+        var ok = true;
+
+        // Chapter 7. Two fields are defined over REST. The generated documents were written at build time, before any
+        // field existed, so they declare the CONTAINER (an object whose values are scalars) and list no key; the
+        // generated OpenApi class names the JSON pointer where an application would splice its own keys in, and the
+        // fields.list tool is the channel that tells an MCP caller which keys exist now.
+        var color = await http.PostAsync(Fields, Json("""{"key":"color","kind":"text"}"""));
+        var weight = await http.PostAsync(Fields, Json("""{"key":"weight","kind":"number"}"""));
+        using var openapi = JsonDocument.Parse(await http.GetStringAsync("/openapi.json"));
+        var restNode = Walk(openapi.RootElement, "components", "schemas", "NewItem", "properties", "fields");
+        using var tools = JsonDocument.Parse(await Rpc(http, """{"jsonrpc":"2.0","id":7,"method":"tools/list"}"""));
+        var create = tools.RootElement.GetProperty("result").GetProperty("tools").EnumerateArray()
+            .FirstOrDefault(t => t.GetProperty("name").GetString() == "items.create");
+        var mcpNode = create.ValueKind == JsonValueKind.Object ? Walk(create, "inputSchema", "properties", "fields") : null;
+        var listed = await Rpc(http, """{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"fields.list","arguments":{}}}""");
+        var pointer = Neemle.ApiLite.Generated.ApiLiteDemoOpenApi.ProjectShaped;
+        var keyListed = openapi.RootElement.GetRawText().Contains("\"color\"") || tools.RootElement.GetRawText().Contains("\"color\"");
+        ok &= Report(7, "fields defined at run time, declared as one container",
+            color.StatusCode == HttpStatusCode.OK && weight.StatusCode == HttpStatusCode.OK
+            && ScalarContainer(restNode) && ScalarContainer(mcpNode) && !keyListed
+            && pointer.Contains("/components/schemas/NewItem/properties/fields") && listed.Contains("color: text") && listed.Contains("weight: number"),
+            $"POST {Fields} color (text), weight (number) -> {(int)color.StatusCode}, {(int)weight.StatusCode}; "
+            + $"NewItem.fields in /openapi.json -> {Shape(restNode)}; items.create argument fields in tools/list -> {Shape(mcpNode)}; "
+            + $"{(keyListed ? "a key IS listed" : "neither lists a key")}; splice point {pointer}; fields.list answers \"{Text(listed).Replace("\n", ", ")}\"");
+
+        // Chapter 8. A value round-trips over both surfaces, and a refusal comes back on both. The value check against
+        // the field definitions is the application's (FieldRegistry.Check, an Outcome.Invalid); the MCP argument check
+        // that a configured value is a scalar runs in McpHost before the tool is dispatched, and refuses before the action runs.
+        var restMade = await http.PostAsync(Items, Json("""{"name":"paint","quantity":2,"fields":{"color":"red","weight":1.5}}"""));
+        var restId = IdOf(await restMade.Content.ReadAsStringAsync());
+        var restRead = restId is null ? "" : await http.GetStringAsync($"{Items}/{restId}");
+        var mcpRead = restId is null ? "" : Text(await Rpc(http, """{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"items.get","arguments":{"id":""" + "\"" + restId + "\"}}}"));
+        var mcpMade = Text(await Rpc(http, """{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"items.create","arguments":{"name":"rope","quantity":1,"fields":{"color":"blue"}}}}"""));
+        var restUnknown = await http.PostAsync(Items, Json("""{"name":"tape","quantity":1,"fields":{"size":"L"}}"""));
+        var restUnknownBody = await restUnknown.Content.ReadAsStringAsync();
+        var restWrong = await http.PostAsync(Items, Json("""{"name":"tape","quantity":1,"fields":{"weight":"heavy"}}"""));
+        var restWrongBody = await restWrong.Content.ReadAsStringAsync();
+        var mcpUnknown = await Rpc(http, """{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"items.create","arguments":{"name":"tape","quantity":1,"fields":{"size":"L"}}}}""");
+        var mcpNested = await Rpc(http, """{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"items.create","arguments":{"name":"tape","quantity":1,"fields":{"color":["red"]}}}}""");
+        var stored = await http.GetStringAsync(Items);
+        ok &= Report(8, "field values round-trip, and undeclared or ill-typed values are refused on both surfaces",
+            restMade.StatusCode == HttpStatusCode.OK && restRead.Contains("\"fields\":{\"color\":\"red\",\"weight\":1.5}")
+            && mcpRead.Contains("paint x2") && mcpRead.Contains("color=red weight=1.5") && mcpMade.StartsWith("rope x1") && mcpMade.Contains("color=blue")
+            && restUnknown.StatusCode == HttpStatusCode.BadRequest && restUnknownBody.Contains("fields.size is not a defined field")
+            && restWrong.StatusCode == HttpStatusCode.BadRequest && restWrongBody.Contains("fields.weight must be number")
+            && IsToolError(mcpUnknown) && Text(mcpUnknown).Contains("fields.size is not a defined field")
+            && IsToolError(mcpNested) && Text(mcpNested).Contains("Non-scalar map value: 'fields.color'")
+            && !stored.Contains("\"tape\""),
+            $"REST POST with color=red, weight=1.5 -> {(int)restMade.StatusCode}, GET reads back fields {FieldsOf(restRead)}, "
+            + $"MCP items.get reads \"{mcpRead}\"; MCP items.create answers \"{mcpMade}\"; "
+            + $"undeclared size -> REST {(int)restUnknown.StatusCode} {restUnknownBody}, MCP {Kind(mcpUnknown)} \"{Text(mcpUnknown)}\"; "
+            + $"weight \"heavy\" -> REST {(int)restWrong.StatusCode} {restWrongBody}; "
+            + $"color [\"red\"] -> MCP {Kind(mcpNested)} \"{First(Text(mcpNested))}\"; " + (stored.Contains("\"tape\"") ? "a refused item WAS stored" : "nothing refused was stored"));
+
+        return ok;
+    }
+
+    const string Fields = "/api/v1/fields";
+
+    static JsonElement? Walk(JsonElement at, params string[] path)
+    {
+        foreach (var step in path)
+            if (at.ValueKind != JsonValueKind.Object || !at.TryGetProperty(step, out at)) return null;
+        return at;
+    }
+
+    static bool ScalarContainer(JsonElement? node) =>
+        node is { } n && Walk(n, "type")?.GetString() == "object"
+        && Walk(n, "additionalProperties", "type")?.GetRawText() == """["string","number","boolean","null"]""";
+
+    static string Shape(JsonElement? node) =>
+        node is { } n ? $"type {Walk(n, "type")?.GetRawText()}, values {Walk(n, "additionalProperties", "type")?.GetRawText()}" : "absent";
+
+    static bool IsToolError(string rpc) => rpc.Contains("\"isError\":true");
+
+    static string Kind(string rpc) => IsToolError(rpc) ? "tool error" : "result";
+
+    static string Text(string rpc)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(rpc);
+            return Walk(doc.RootElement, "result") is { } result && result.TryGetProperty("content", out var content)
+                ? string.Concat(content.EnumerateArray().Select(c => c.GetProperty("text").GetString()))
+                : rpc;
+        }
+        catch (JsonException)
+        {
+            return rpc;
+        }
+    }
+
+    static string FieldsOf(string body)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            return Walk(doc.RootElement, "fields")?.GetRawText() ?? "absent";
+        }
+        catch (JsonException)
+        {
+            return "unreadable";
+        }
+    }
+
+    static string First(string text) => text.Split(". ")[0] + ".";
 
     static string? IdOf(string body)
     {

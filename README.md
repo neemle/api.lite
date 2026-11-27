@@ -61,6 +61,13 @@ admits `AccountFree` tools only. It ships no `IAuthenticator`, `IAuthorizer`, `I
 without it, naming the missing service and the actions that need it. The same check covers every controller
 constructor dependency.
 
+**Your own MCP endpoint.** An application that needs its own `POST /mcp` (its own authentication, its own policy
+checks before a tool runs) declares a plain `[McpToolHost] partial class` and serves it with the same pieces
+`McpHost` uses: `McpJsonRpc.ServeAsync` (parse errors, notifications, ids), `McpJsonRpc.Route` (`initialize`, `ping`,
+`tools/list`, `tools/call`), `McpToolsListJson.Render`, and `McpToolIndex` for the argument checks before dispatch.
+`McpMarkupLeakGate` is an optional check that refuses free-text arguments carrying captured tool-call markup. See
+[Concepts](docs/concepts.md#serving-mcp-from-your-own-endpoint).
+
 The [demo](demo/README.md) is a complete, runnable service built this way.
 
 ## Documentation
@@ -69,12 +76,13 @@ The [demo](demo/README.md) is a complete, runnable service built this way.
 - [Build properties](docs/build-properties.md): every `ApiLite*` property, its default and when to set it.
 - [Pre-compile mode](docs/precompile.md): running the generators before the compiler with the packaged runner.
 - [Diagnostics](docs/diagnostics.md): every `APILITE###` diagnostic the generators report.
+- [Dynamic fields](docs/dynamic-fields.md): fields defined while the application runs, carried in one `[McpProjectShaped]` container.
 
 ## What is in the repository
 
 | Path | What it is |
 | --- | --- |
-| `src/Neemle.ApiLite.Generator` | the generators: endpoints, OpenAPI, MCP tools and the legacy request-body validation |
+| `src/Neemle.ApiLite.Generator` | the generators: endpoints, OpenAPI, MCP tools, the legacy request-body validation and the start-up registration; they write C# through `Neemle.CSharpComposer` |
 | `src/Neemle.ApiLite.Runtime` | the attributes and the small runtime the generated code calls (`Outcome<T>`, MCP wire helpers, argument binders) |
 | `src/Neemle.ApiLite.Runner` | an optional runner that executes the generators before the compiler (pre-compile mode) |
 | `src/Neemle.ApiLite` | the package project: it packs the three assemblies above into one `Neemle.ApiLite` package |
@@ -131,9 +139,12 @@ Everything runs with the .NET 10 SDK and `dotnet`; there are no shell scripts.
 
 ```
 dotnet build Neemle.ApiLite.slnx -c Release -warnaserror
+dotnet src/Neemle.ApiLite.Runner/bin/Release/net10.0/Neemle.ApiLite.Runner.dll --self-test
 dotnet test tests/Neemle.ApiLite.Tests/Neemle.ApiLite.Tests.csproj -c Release
 dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1
 dotnet run scripts/PackCheck.cs -- package artifacts
+dotnet run scripts/PackCheck.cs -- demo-guard-self-test
+dotnet run scripts/PackCheck.cs -- demo-guard
 dotnet run --project demo -c Release -- --check
 ```
 
@@ -142,6 +153,8 @@ against the packed file: a default reference, a runtime-only reference, an analy
 pre-compile mode (its output must equal the in-compiler output), a project downstream of a consumer, and a second
 library adding the same Composer path. It also runs the packed runner's self-test against the declared compiler and
 against the SDK's own compiler, and checks that a runner with no compiler to load stops with a named error.
+`PackCheck.cs demo-guard` checks that the demo consumes the packed package and no project of this repository, and
+`demo-guard-self-test` plants each way around that check and requires the guard to refuse it.
 
 The same steps run in `.github/workflows/ci.yml`.
 

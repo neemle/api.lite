@@ -1,13 +1,14 @@
 // What this file shows
-//   The whole API of the demo, declared once. ItemsController is an ordinary class; the attributes on it and on its
-//   methods are all the generators read. From them the build writes the REST endpoints, the OpenAPI fragments and, for
-//   the three methods marked [McpTool], the MCP tools; MapApiLite() in Program.cs serves all three.
+//   The items API of the demo, declared once (the fields defined at run time are in Fields.cs). ItemsController is an
+//   ordinary class; the attributes on it and on its methods are all the generators read. From them the build writes the
+//   REST endpoints, the OpenAPI fragments and, for the three methods marked [McpTool], the MCP tools; MapApiLite() in
+//   Program.cs serves all three.
 //
 // What to notice
 //   - Every action returns Task<Outcome<T>>. Outcome<T>.Ok carries the value; Invalid and NotFound carry a message.
 //     The same Outcome answers both surfaces: an HTTP status with {"error": "..."} on REST, a tool error on MCP.
-//   - [ApiParam("...")] on a parameter or a body property is published as its description in OpenAPI and in the MCP
-//     argument schema.
+//   - [ApiParam("...")] on an action parameter is published as its description in OpenAPI and in the MCP argument
+//     schema; on a property of a body record it describes that member's MCP argument in tools/list.
 //   - Every type the API reads or writes is listed in DemoJson, a source-generated JSON context: NativeAOT has no
 //     reflection-based serializer, and the generator reports a body type missing from a context (APILITE001).
 //   - [McpAccountScope] is required on every MCP tool; AccountFree with a Reason says the tool touches no account.
@@ -17,18 +18,26 @@ using Neemle.ApiLite;
 
 namespace ApiLiteDemo;
 
-public sealed record Item(Guid Id, string Name, int Quantity);
+public sealed record Item(Guid Id, string Name, int Quantity, IReadOnlyDictionary<string, object> Fields);
 
 public sealed record ItemList(IReadOnlyList<Item> Items);
 
+// Fields holds the values of the fields defined at run time (Fields.cs). [McpProjectShaped] marks it as the one
+// container whose keys the application decides: OpenAPI and the MCP argument schema publish it as an object of scalars.
 public sealed record NewItem(
     [property: ApiParam("what the item is called")] string Name,
-    [property: ApiParam("how many of it there are")] int Quantity);
+    [property: ApiParam("how many of it there are")] int Quantity,
+    [property: McpProjectShaped] IReadOnlyDictionary<string, object?>? Fields = null);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(Item))]
 [JsonSerializable(typeof(ItemList))]
 [JsonSerializable(typeof(NewItem))]
+[JsonSerializable(typeof(FieldDef))]
+[JsonSerializable(typeof(FieldList))]
+[JsonSerializable(typeof(string))]
+[JsonSerializable(typeof(double))]
+[JsonSerializable(typeof(bool))]
 public partial class DemoJson : JsonSerializerContext;
 
 // The storage: an in-memory dictionary behind a lock, registered as a singleton in Program.cs.
@@ -41,19 +50,18 @@ public sealed class ItemStore
 
     public Item? Find(Guid id) { lock (gate) return items.GetValueOrDefault(id); }
 
-    public Item Add(NewItem n) { lock (gate) { var item = Stamp(Guid.NewGuid(), n); items[item.Id] = item; return item; } }
+    public Item Add(NewItem n, Dictionary<string, object> fields) { lock (gate) { var item = new Item(Guid.NewGuid(), n.Name, n.Quantity, fields); items[item.Id] = item; return item; } }
 
-    public Item? Replace(Guid id, NewItem n) { lock (gate) return items.ContainsKey(id) ? items[id] = Stamp(id, n) : null; }
+    public Item? Replace(Guid id, NewItem n, Dictionary<string, object> fields) { lock (gate) return items.ContainsKey(id) ? items[id] = new(id, n.Name, n.Quantity, fields) : null; }
 
     public Item? Remove(Guid id) { lock (gate) return items.Remove(id, out var gone) ? gone : null; }
-
-    private static Item Stamp(Guid id, NewItem n) => new(id, n.Name, n.Quantity);
 }
 
 // How an MCP tool shows its result as text (the View of [McpTool]); the JSON form comes from DemoJson (Serialized).
 public static class ItemView
 {
-    public static string Render(Item item) => $"{item.Name} x{item.Quantity} ({item.Id})";
+    public static string Render(Item item) =>
+        $"{item.Name} x{item.Quantity} ({item.Id})" + string.Concat(item.Fields.OrderBy(f => f.Key, StringComparer.Ordinal).Select(f => " " + f.Key + "=" + Convert.ToString(f.Value, System.Globalization.CultureInfo.InvariantCulture)));
 
     public static string Render(ItemList list) => list.Items.Count == 0 ? "no items" : string.Join("\n", list.Items.Select(Render));
 }
@@ -61,7 +69,7 @@ public static class ItemView
 // "items" is the controller prefix, under the default global prefix /api/v1: [Get("{id}")] answers GET /api/v1/items/{id}.
 // The constructor parameter is resolved from dependency injection for each request.
 [ApiController("items")]
-public class ItemsController(ItemStore store)
+public class ItemsController(ItemStore store, FieldRegistry registry)
 {
     [McpAccountScope(McpAccountScopeClass.AccountFree, Reason = "the demo has no accounts")]
     [McpTool("items.list", Description = "List every item.", Mask = "Items are unavailable",
@@ -81,21 +89,22 @@ public class ItemsController(ItemStore store)
         View = typeof(ItemView), Serialized = typeof(DemoJson))]
     [Post("")]
     public Task<Outcome<Item>> Create(NewItem body) =>
-        Task.FromResult(Check(body) ?? Outcome<Item>.Ok(store.Add(body)));
+        Task.FromResult(Check(body, out var fields) ?? Outcome<Item>.Ok(store.Add(body, fields)));
 
     // REST only: no [McpTool], so no MCP tool is generated for these two. Removing an item needs a signed-in caller
     // ([Authorize], chapter 5): without the bearer token of Auth.cs the generated endpoint answers 401.
     [Put("{id}")]
     public Task<Outcome<Item>> Replace([ApiParam("item id")] Guid id, NewItem body) =>
-        Task.FromResult(Check(body) ?? (store.Replace(id, body) is { } item ? Outcome<Item>.Ok(item) : Outcome<Item>.NotFound("Item not found")));
+        Task.FromResult(Check(body, out var fields) ?? (store.Replace(id, body, fields) is { } item ? Outcome<Item>.Ok(item) : Outcome<Item>.NotFound("Item not found")));
 
     [Authorize]
     [Delete("{id}")]
     public Task<Outcome<Item>> Remove([ApiParam("item id")] Guid id) =>
         Task.FromResult(store.Remove(id) is { } item ? Outcome<Item>.Ok(item) : Outcome<Item>.NotFound("Item not found"));
 
-    private static Outcome<Item>? Check(NewItem body) =>
-        string.IsNullOrWhiteSpace(body.Name) ? Outcome<Item>.Invalid("name is required")
+    private Outcome<Item>? Check(NewItem body, out Dictionary<string, object> fields) =>
+        registry.Check(body.Fields, out fields) is { } refused ? Outcome<Item>.Invalid(refused)
+        : string.IsNullOrWhiteSpace(body.Name) ? Outcome<Item>.Invalid("name is required")
         : body.Quantity < 0 ? Outcome<Item>.Invalid("quantity must not be negative")
         : null;
 }
