@@ -60,8 +60,9 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
                 types[key] = type;
                 needs.Add((key, c.Type + " (constructor)"));
             }
-            foreach (var a in c.Actions)
+            foreach (var declared in c.Actions)
             {
+                var a = declared.Resolve(b);
                 var site = c.Type + "." + a.Name;
                 needs.Add((b.AdmissionStage, site));
                 if (!a.Authorize) continue;

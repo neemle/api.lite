@@ -64,7 +64,7 @@ public class ApiGeneratorSkipTenantResolutionTests
     public void SkipTenantResolution_true_suppresses_HasTenantToken_even_though_the_route_carries_the_token()
     {
         var controller = ReadFakeController("FakeSuperAdminController");
-        var action = controller.Actions.Single(a => a.Name == "SetPlan");
+        var action = controller.Actions.Single(a => a.Name == "SetPlan").Resolve(ApiLiteBindings.Default);
 
         Assert.Contains("{tenantId}", action.Route);
         Assert.False(action.HasTenantToken);
@@ -75,7 +75,7 @@ public class ApiGeneratorSkipTenantResolutionTests
     public void SkipTenantResolution_absent_leaves_ordinary_token_detection_unchanged()
     {
         var controller = ReadFakeController("FakeOrdinaryController");
-        var action = controller.Actions.Single(a => a.Name == "ActionWithTenantIdToken");
+        var action = controller.Actions.Single(a => a.Name == "ActionWithTenantIdToken").Resolve(ApiLiteBindings.Default);
 
         Assert.True(action.HasTenantToken);
     }

@@ -55,7 +55,7 @@ public class ApiGeneratorTokenDetectionTests
     public void Route_carrying_the_tenantId_token_sets_HasTenantToken_only()
     {
         var controller = ReadFakeController();
-        var action = controller.Actions.Single(a => a.Name == "ActionWithTenantIdToken");
+        var action = controller.Actions.Single(a => a.Name == "ActionWithTenantIdToken").Resolve(ApiLiteBindings.Default);
 
         Assert.True(action.HasTenantToken);
         Assert.False(action.HasScopeToken);
@@ -65,17 +65,27 @@ public class ApiGeneratorTokenDetectionTests
     public void Route_carrying_the_scopeId_token_sets_HasScopeToken_only()
     {
         var controller = ReadFakeController();
-        var action = controller.Actions.Single(a => a.Name == "ActionWithScopeIdToken");
+        var action = controller.Actions.Single(a => a.Name == "ActionWithScopeIdToken").Resolve(ApiLiteBindings.Default);
 
         Assert.False(action.HasTenantToken);
         Assert.True(action.HasScopeToken);
+    }
+
+    [Fact(DisplayName = "the route tokens are the host's to name: a configured token makes its route a tenant route, and none turns the scope check off")]
+    public void Configured_tokens_decide_which_routes_are_tenant_and_scope_routes()
+    {
+        var action = ReadFakeController().Actions.Single(a => a.Name == "ActionWithScopeIdToken")
+            .Resolve(ApiLiteBindings.Default with { TenantRouteToken = "scopeId", ScopeRouteToken = "" });
+
+        Assert.True(action.HasTenantToken);
+        Assert.False(action.HasScopeToken);
     }
 
     [Fact]
     public void Route_carrying_neither_token_sets_neither_flag()
     {
         var controller = ReadFakeController();
-        var action = controller.Actions.Single(a => a.Name == "ActionWithNeitherToken");
+        var action = controller.Actions.Single(a => a.Name == "ActionWithNeitherToken").Resolve(ApiLiteBindings.Default);
 
         Assert.False(action.HasTenantToken);
         Assert.False(action.HasScopeToken);
