@@ -120,9 +120,11 @@ public static class DemoCheck
         ok &= Report(7, "fields defined at run time, declared as one container",
             color.StatusCode == HttpStatusCode.OK && weight.StatusCode == HttpStatusCode.OK
             && ScalarContainer(restNode) && ScalarContainer(mcpNode) && !keyListed
+            && Described(mcpNode).StartsWith(DemoMapProse + " ") && Described(restNode).StartsWith("The keys of this object are configured at run time")
             && pointer.Contains("/components/schemas/NewItem/properties/fields") && listed.Contains("color: text") && listed.Contains("weight: number"),
             $"POST {Fields} color (text), weight (number) -> {(int)color.StatusCode}, {(int)weight.StatusCode}; "
             + $"NewItem.fields in /openapi.json -> {Shape(restNode)}; items.create argument fields in tools/list -> {Shape(mcpNode)}; "
+            + $"MCP prose \"{First(Described(mcpNode))}\"; OpenAPI prose \"{First(Described(restNode))}\"; "
             + $"{(keyListed ? "a key IS listed" : "neither lists a key")}; splice point {pointer}; fields.list answers \"{Text(listed).Replace("\n", ", ")}\"");
 
         // Chapter 8. A value round-trips over both surfaces, and a refusal comes back on both. The value check against
@@ -168,6 +170,11 @@ public static class DemoCheck
             if (at.ValueKind != JsonValueKind.Object || !at.TryGetProperty(step, out at)) return null;
         return at;
     }
+
+    // ApiLiteMcpMapProse in ApiLiteDemo.csproj states the MCP sentence; the OpenAPI one keeps the library default.
+    const string DemoMapProse = "Fields are defined at run time (C# side: Fields.cs; the keys: the fields.list tool).";
+
+    static string Described(JsonElement? node) => node is { } n ? Walk(n, "description")?.GetString() ?? "" : "";
 
     static bool ScalarContainer(JsonElement? node) =>
         node is { } n && Walk(n, "type")?.GetString() == "object"

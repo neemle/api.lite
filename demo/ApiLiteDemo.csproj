@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
+    <ApiLiteMcpMapProse>Fields are defined at run time (C# side: Fields.cs; the keys: the fields.list tool).</ApiLiteMcpMapProse>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>ApiLiteDemo</AssemblyName>
@@ -10,7 +11,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Neemle.ApiLite" Version="0.1.0-pre.4" />
+    <PackageReference Include="Neemle.ApiLite" Version="0.1.0-pre.5" />
   </ItemGroup>
 
 </Project>
