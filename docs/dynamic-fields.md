@@ -41,10 +41,11 @@ in at that pointer.
 the same container node in `tools/list`. An `[McpEnvelope]` result type with a marked property gets the same node in
 the tool's `outputSchema`.
 
-**MCP argument check.** Before the action runs, the generated binding (`McpArgs.TryScalarMap`, or
-`McpArgs.TryConfiguredMap` when an option is set) refuses a value of a kind the container does not admit, a duplicated
-key, and an argument that is not an object; the tool answers with an error and the action is not called. The demo's
-chapter 8 sends `{"color": ["red"]}` and gets `Non-scalar map value: 'fields.color' is an array. ...`. Admitted values
+**MCP argument check.** Before the tool is dispatched, `McpToolIndex.ValidateValues` (which `McpHost` runs) refuses a
+value of a kind the container does not admit; the generated binding (`McpArgs.TryScalarMap`, or `McpArgs.TryConfiguredMap`
+when an option is set) refuses the same and also a duplicated key and an argument that is not an object. Either way the
+tool answers with an error and the action is not called. The demo's chapter 8 sends `{"color": ["red"]}` and gets
+`Tool 'items.create': Non-scalar map value: 'fields.color' is an array. ...`. Admitted values
 arrive as a `ConfiguredFieldMap`: `string`, `double`, `bool` or `null`, and `NumberTokenOf(key)` keeps the number
 exactly as it was written on the wire.
 

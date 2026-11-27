@@ -127,7 +127,7 @@ public static class DemoCheck
 
         // Chapter 8. A value round-trips over both surfaces, and a refusal comes back on both. The value check against
         // the field definitions is the application's (FieldRegistry.Check, an Outcome.Invalid); the MCP argument check
-        // that a configured value is a scalar is generated, and refuses before the action runs.
+        // that a configured value is a scalar runs in McpHost before the tool is dispatched, and refuses before the action runs.
         var restMade = await http.PostAsync(Items, Json("""{"name":"paint","quantity":2,"fields":{"color":"red","weight":1.5}}"""));
         var restId = IdOf(await restMade.Content.ReadAsStringAsync());
         var restRead = restId is null ? "" : await http.GetStringAsync($"{Items}/{restId}");
@@ -146,7 +146,7 @@ public static class DemoCheck
             && restUnknown.StatusCode == HttpStatusCode.BadRequest && restUnknownBody.Contains("fields.size is not a defined field")
             && restWrong.StatusCode == HttpStatusCode.BadRequest && restWrongBody.Contains("fields.weight must be number")
             && IsToolError(mcpUnknown) && Text(mcpUnknown).Contains("fields.size is not a defined field")
-            && IsToolError(mcpNested) && Text(mcpNested).StartsWith("Non-scalar map value: 'fields.color'")
+            && IsToolError(mcpNested) && Text(mcpNested).Contains("Non-scalar map value: 'fields.color'")
             && !stored.Contains("\"tape\""),
             $"REST POST with color=red, weight=1.5 -> {(int)restMade.StatusCode}, GET reads back fields {FieldsOf(restRead)}, "
             + $"MCP items.get reads \"{mcpRead}\"; MCP items.create answers \"{mcpMade}\"; "
