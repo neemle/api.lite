@@ -26,7 +26,7 @@ public sealed class ConfiguredMapDerivationTests
     private const string ValueDeclaration =
         "\\\"additionalProperties\\\":{\\\"type\\\":[\\\"string\\\",\\\"number\\\",\\\"boolean\\\",\\\"null\\\"]}";
 
-    private static readonly (string Walk, int Calls)[] Walks = [(OpenApiWalk, 7), (OutputSchemaWalk, 6), (ToolWalk, 6), (RestBodyWalk, 1)];
+    private static readonly (string Walk, int Calls)[] Walks = [(OpenApiWalk, 7), (OutputSchemaWalk, 5), (ToolWalk, 5), (RestBodyWalk, 1)];
 
     private static readonly string[] Pinned = [MarkerPath, ReaderPath, OpenApiWalk, OutputSchemaWalk, ToolWalk, RestBodyWalk];
 

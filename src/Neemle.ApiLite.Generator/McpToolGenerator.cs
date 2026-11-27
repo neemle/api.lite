@@ -1456,7 +1456,7 @@ public sealed class McpToolGenerator : IIncrementalGenerator
 
     private const string MapArgumentType = "object";
     private const string MapArgumentHelper = "TryScalarMap";
-    private const string ConfiguredMapHelper = "TryConfiguredMap";
+    private const string ConfiguredValuesHelper = "TryConfiguredMap";
     private const string ArrayValuesArgument = "AllowsStringArrayValues";
     private const string ObjectValuesArgument = "AllowsObjectValues";
 
@@ -1507,7 +1507,7 @@ public sealed class McpToolGenerator : IIncrementalGenerator
         var opted = shaped.ArrayValuesAllowed;
         var objects = shaped.ObjectValuesAllowed;
         return new Binder(
-            opted || objects ? ConfiguredMapHelper : MapArgumentHelper, MapArgumentType, Guard: true, Optional: true,
+            opted || objects ? ConfiguredValuesHelper : MapArgumentHelper, MapArgumentType, Guard: true, Optional: true,
             Extra: objects ? [Cs.Literal(opted), Cs.Literal(true)] : opted ? [Cs.Literal(true)] : null,
             Schema: ConfiguredMapContainer.Node(shaped, false, prose),
             ArrayValues: opted,
