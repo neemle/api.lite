@@ -240,7 +240,7 @@ public class McpMapShapedArgumentTests
         Assert.Contains(
             "\\\"additionalProperties\\\":{\\\"type\\\":[\\\"string\\\",\\\"number\\\",\\\"boolean\\\",\\\"null\\\"]}",
             entry, StringComparison.Ordinal);
-        Assert.Contains(McpEnvelopeSchema.Json(ApiLiteBindings.DefaultMapProse).Trim('"'), entry, StringComparison.Ordinal);
+        Assert.Contains(McpEnvelopeSchema.Json(MapProse.Default).Trim('"'), entry, StringComparison.Ordinal);
         Assert.Contains("new(\"title\", \"string\", false", entry, StringComparison.Ordinal);
     }
 

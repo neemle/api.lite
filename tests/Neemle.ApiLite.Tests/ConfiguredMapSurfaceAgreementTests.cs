@@ -155,12 +155,12 @@ public sealed class ConfiguredMapSurfaceAgreementTests
     {
         var compilation = Compile(Envelope(declaration));
         var envelope = compilation.GetTypeByMetadataName("AgreementProbe.ProbeEnvelope")!;
-        var schema = McpEnvelopeSchema.Build(compilation, new Dictionary<SyntaxTree, SemanticModel>(), ApiLiteBindings.DefaultMapProse, envelope, out _);
+        var schema = McpEnvelopeSchema.Build(compilation, new Dictionary<SyntaxTree, SemanticModel>(), MapProse.Default, envelope, out _);
         if (schema is null) return (false, true);
 
         var properties = JsonDocument.Parse("{" + schema + "}").RootElement.GetProperty("properties");
         return (properties.TryGetProperty(Container, out var node)
-                && Declares(node, ApiLiteBindings.DefaultMapProse), false);
+                && Declares(node, MapProse.Default), false);
     }
 
     private static (bool Publishes, bool Refuses) OpenApi(string declaration)
@@ -174,7 +174,7 @@ public sealed class ConfiguredMapSurfaceAgreementTests
         var properties = JsonDocument.Parse("{" + Constant(generated, "Schemas") + "}").RootElement
             .GetProperty("Payload").GetProperty("properties");
         var shaped = properties.TryGetProperty(Container, out var node)
-                     && Declares(node, ApiLiteBindings.DefaultMapProse);
+                     && Declares(node, MapProse.Default);
 
         Assert.Equal(shaped, Constant(generated, "ConfiguredMaps").Length > 0);
         return (shaped, false);

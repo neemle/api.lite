@@ -54,8 +54,6 @@
       <_ApiLiteOption Include="ApiLiteUniqueViolationCatch=$([MSBuild]::Escape('$(ApiLiteUniqueViolationCatch)'))" />
       <_ApiLiteOption Include="ApiLiteTenantRouteToken=$([MSBuild]::Escape('$(ApiLiteTenantRouteToken)'))" />
       <_ApiLiteOption Include="ApiLiteScopeRouteToken=$([MSBuild]::Escape('$(ApiLiteScopeRouteToken)'))" />
-      <_ApiLiteOption Include="ApiLiteMcpMapProse=$([MSBuild]::Escape('$(ApiLiteMcpMapProse)'))" />
-      <_ApiLiteOption Include="ApiLiteOpenApiMapProse=$([MSBuild]::Escape('$(ApiLiteOpenApiMapProse)'))" />
       <_ApiLiteRunnerProbeOption Include="@(_ApiLiteProbeDistinct->'ApiLiteRunnerProbe=%(Identity)')" />
     </ItemGroup>
     <MakeDir Directories="$(_ApiLiteWorkDir)" />

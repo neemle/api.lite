@@ -2,7 +2,6 @@
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
-    <ApiLiteMcpMapProse>Fields are defined at run time (C# side: Fields.cs; the keys: the fields.list tool).</ApiLiteMcpMapProse>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>ApiLiteDemo</AssemblyName>

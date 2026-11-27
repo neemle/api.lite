@@ -21,8 +21,8 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
             .Collect();
 
         var asmToken = context.CompilationProvider.Select(static (c, _) => ApiGenerator.AsmToken(c));
-        var bindings = context.AnalyzerConfigOptionsProvider.Select(static (o, _) => ApiLiteBindings.From(o.GlobalOptions));
-        context.RegisterSourceOutput(controllers.Combine(asmToken).Combine(bindings),
+        var prose = context.CompilationProvider.Select(static (c, _) => MapProse.Read(c, MapProse.OpenApiKey));
+        context.RegisterSourceOutput(controllers.Combine(asmToken).Combine(prose),
             static (spc, pair) => Emit(spc, pair.Left.Left, pair.Left.Right, pair.Right));
     }
 
@@ -126,7 +126,7 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
         return new Schema(t.Name, props.ToImmutableArray(), containers.ToImmutableArray(), refusals.ToImmutableArray());
     }
 
-    private static void Emit(SourceProductionContext spc, ImmutableArray<ControllerDoc> controllers, string asmToken, ApiLiteBindings b)
+    private static void Emit(SourceProductionContext spc, ImmutableArray<ControllerDoc> controllers, string asmToken, string prose)
     {
         var ops = controllers.SelectMany(c => c.Ops).ToArray();
         var schemas = controllers.SelectMany(c => c.Schemas).GroupBy(s => s.Name).Select(g => g.First()).ToArray();
@@ -175,7 +175,7 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
         var injectionParts = new List<string>();
         foreach (var s in schemas)
         {
-            var props = s.Props.Select(p => Q(p.Name) + ":{" + (p.Node?.With(b.OpenApiMapProse) ?? "\"type\":" + Q(p.Type)) + "}");
+            var props = s.Props.Select(p => Q(p.Name) + ":{" + (p.Node?.With(prose) ?? "\"type\":" + Q(p.Type)) + "}");
             var obj = "\"type\":\"object\",\"properties\":{" + string.Join(",", props) + "}";
             var req = s.Props.Where(p => p.Required).Select(p => Q(p.Name)).ToArray();
             if (req.Length > 0) obj += ",\"required\":[" + string.Join(",", req) + "]";

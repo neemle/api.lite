@@ -33,8 +33,6 @@ public class ApiLiteBindingsTests
         ("UniqueViolationCatch", ""),
         ("TenantRouteToken", "tenantId"),
         ("ScopeRouteToken", "scopeId"),
-        ("McpMapProse", ApiLiteBindings.DefaultMapProse),
-        ("OpenApiMapProse", ApiLiteBindings.DefaultMapProse),
     ];
 
     private static string Fixture(string name)

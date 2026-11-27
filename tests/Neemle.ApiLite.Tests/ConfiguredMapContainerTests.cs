@@ -30,7 +30,7 @@ public sealed class ConfiguredMapContainerTests
     {
         var node = McpNode(Envelope("""[McpConfiguredMap] public IReadOnlyDictionary<string, object?> Fields { get; init; }"""));
 
-        Assert.StartsWith(ApiLiteBindings.DefaultMapProse + " ", node.GetProperty("description").GetString(), StringComparison.Ordinal);
+        Assert.StartsWith(MapProse.Default + " ", node.GetProperty("description").GetString(), StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "the container's values are declared as scalars — string, number, boolean, or null for unset")]
@@ -107,7 +107,21 @@ public sealed class ConfiguredMapContainerTests
         Assert.Equal(
             """["string","number","boolean","null"]""",
             node.GetProperty("additionalProperties").GetProperty("type").GetRawText());
-        Assert.StartsWith(ApiLiteBindings.DefaultMapProse + " ", node.GetProperty("description").GetString(), StringComparison.Ordinal);
+        Assert.StartsWith(MapProse.Default + " ", node.GetProperty("description").GetString(), StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "an application states the container sentence of each surface in assembly metadata, and characters an editorconfig value would cut survive")]
+    public void The_application_states_the_sentences_in_assembly_metadata()
+    {
+        const string Sentence = "Keys come from the C# registry; see #fields.";
+        var fixture = Body("""[Neemle.ApiLite.McpConfiguredMap] public System.Collections.Generic.IReadOnlyDictionary<string, object?>? Fields { get; set; }""")
+            .Replace("namespace ShapedProbe;",
+                "[assembly: System.Reflection.AssemblyMetadata(\"Neemle.ApiLite.OpenApiMapProse\", \"" + Sentence + "\")]\n"
+                + "[assembly: System.Reflection.AssemblyMetadata(\"Neemle.ApiLite.McpMapProse\", \"MCP: " + Sentence + "\")]\n"
+                + "namespace ShapedProbe;", StringComparison.Ordinal);
+
+        Assert.StartsWith(Sentence + " ", OpenApiNode(fixture).GetProperty("description").GetString(), StringComparison.Ordinal);
+        Assert.Equal("MCP: " + Sentence, MapProse.Read(Compile(fixture), MapProse.McpKey));
     }
 
     [Fact(DisplayName = "the OpenAPI fragment is emitted in two parts: the static schemas, and an injection point naming the container and its pointer")]
@@ -323,7 +337,7 @@ public sealed class ConfiguredMapContainerTests
 
         var envelope = compilation.GetTypeByMetadataName("ShapedProbe.ProbeEnvelope");
         Assert.NotNull(envelope);
-        return McpEnvelopeSchema.Build(compilation, new Dictionary<SyntaxTree, SemanticModel>(), ApiLiteBindings.DefaultMapProse, envelope!, out error);
+        return McpEnvelopeSchema.Build(compilation, new Dictionary<SyntaxTree, SemanticModel>(), MapProse.Default, envelope!, out error);
     }
 
     private static JsonElement OpenApiNode(string fixture) =>

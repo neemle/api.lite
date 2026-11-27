@@ -78,7 +78,8 @@ application's data. The application provides three things, and the demo shows ea
 - Nested body types are checked only when they are declared in source: a marked container inside a type from a
   referenced assembly is not seen.
 - The description published for the container is a neutral sentence of the library followed by a sentence on the
-  value types. An application states its own first sentence with `ApiLiteMcpMapProse` and `ApiLiteOpenApiMapProse`
-  (see [build properties](build-properties.md)), for example to name where a caller reads the keys.
+  value types. An application states its own first sentence in assembly metadata, `Neemle.ApiLite.McpMapProse` and
+  `Neemle.ApiLite.OpenApiMapProse` (see [build properties](build-properties.md#route-tokens)), for example to name where
+  a caller reads the keys.
 - `GET /openapi.json` and `tools/list` are built once at start-up and never list a key. A per-tenant expanded document
   is the application's to serve, from the `ConfiguredMaps` pointers.

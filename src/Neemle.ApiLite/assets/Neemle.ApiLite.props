@@ -19,8 +19,6 @@
     <CompilerVisibleProperty Include="ApiLiteUniqueViolationCatch" />
     <CompilerVisibleProperty Include="ApiLiteTenantRouteToken" />
     <CompilerVisibleProperty Include="ApiLiteScopeRouteToken" />
-    <CompilerVisibleProperty Include="ApiLiteMcpMapProse" />
-    <CompilerVisibleProperty Include="ApiLiteOpenApiMapProse" />
   </ItemGroup>
 
 </Project>

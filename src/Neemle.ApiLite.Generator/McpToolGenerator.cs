@@ -395,7 +395,7 @@ public sealed class McpToolGenerator : IIncrementalGenerator
                     + "or drop [McpEnvelope]");
                 return null;
             }
-            if (McpEnvelopeSchema.Build(c, models, B.McpMapProse, ok, out var schemaError) is not { } schema)
+            if (McpEnvelopeSchema.Build(c, models, MapProse.Read(c, MapProse.McpKey), ok, out var schemaError) is not { } schema)
             {
                 Refuse(spc, where,
                     $"{ok.ToDisplayString()} is declared [McpEnvelope], so this tool publishes an outputSchema "
@@ -928,7 +928,7 @@ public sealed class McpToolGenerator : IIncrementalGenerator
                 {
                     if (ConfiguredMapContainer.Marks(field) is { } shaped)
                     {
-                        if (MapArgument(spc, where, p.Name, shape, shaped, B.McpMapProse) is not { } container) return null;
+                        if (MapArgument(spc, where, p.Name, shape, shaped, MapProse.Read(c, MapProse.McpKey)) is not { } container) return null;
                         if (Bindable($"{p.Name}.{field.Name}", field.Type, Camel(field.Name), null, container)
                             is not { } mapped) return null;
                         parts.Add(mapped);

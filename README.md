@@ -127,7 +127,6 @@ elsewhere sets the property in its project file.
 | `ApiLiteMcpWire`, `ApiLiteMcpArgs`, `ApiLiteMcpArgumentValidation`, `ApiLiteMcpToolSpec`, `ApiLiteMcpToolArgumentSpec` | the runtime's MCP types |
 | `ApiLiteActorEnter`, `ApiLiteUniqueViolationCatch` | two data-access hooks; `none` switches either off |
 | `ApiLiteTenantRouteToken`, `ApiLiteScopeRouteToken` | the route tokens that carry the tenant id and the scope id (default `tenantId`, `scopeId`) |
-| `ApiLiteMcpMapProse`, `ApiLiteOpenApiMapProse` | the description a `[McpConfiguredMap]` container publishes in MCP and in OpenAPI |
 | `ApiLiteRuntimeOnly` | `true`: no generator in this project, runtime types only |
 | `ApiLitePreCompile` | `true`: run the generators with the packaged runner before the compiler instead of inside it |
 

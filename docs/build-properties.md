@@ -25,17 +25,21 @@ default.
 | `ApiLiteActorEnter` | `none` | your data layer opens a per-user scope: the expression called with the user id, for example `global::My.Db.EnterUser` |
 | `ApiLiteUniqueViolationCatch` | `none` | your database reports duplicates as an exception: a `catch (...) when (...)` clause, answered `409` with `{"error":"a record with these values already exists"}` |
 
-## Route tokens and published prose
+## Route tokens
 
 | Property | Default | Effect |
 | --- | --- | --- |
 | `ApiLiteTenantRouteToken` | `tenantId` | the route token whose value is the tenant id: a route carrying it runs the generated tenant check. `none` turns the tenant check off. |
 | `ApiLiteScopeRouteToken` | `scopeId` | the route token whose value is the id of a scope inside a tenant: a route carrying it runs the generated scope check. `none` turns it off. |
-| `ApiLiteMcpMapProse` | a neutral sentence | the description the MCP schemas publish for a `[McpConfiguredMap]` container, before the sentence on its value types |
-| `ApiLiteOpenApiMapProse` | a neutral sentence | the same, for the OpenAPI document |
 
 A `StampFrom` value carries the tenant and scope ids as properties named after the two tokens with the first letter
 upper-cased (`TenantId` and `ScopeId` by default).
+
+The first sentence a `[McpConfiguredMap]` container publishes is not a build property, because an analyzer-config value
+is cut at `#` or `;`. State it in assembly metadata, in the assembly that declares the container or in one it references:
+`[assembly: AssemblyMetadata("Neemle.ApiLite.McpMapProse", "...")]` for the MCP schemas and
+`[assembly: AssemblyMetadata("Neemle.ApiLite.OpenApiMapProse", "...")]` for the OpenAPI document. Without one, the
+library's neutral sentence is published.
 
 The defaults name types the runtime ships, so a project with no `ApiLite*` property compiles. `ITenantAccess` is an
 interface with no implementation in the library: an application with tenant or scope routes registers

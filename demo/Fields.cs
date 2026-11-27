@@ -13,7 +13,16 @@
 using System.Text.Json;
 using Neemle.ApiLite;
 
+// The first sentence the MCP schemas publish for the Fields container. The OpenAPI document keeps the library's
+// neutral sentence, because no Neemle.ApiLite.OpenApiMapProse is stated.
+[assembly: System.Reflection.AssemblyMetadata("Neemle.ApiLite.McpMapProse", ApiLiteDemo.FieldProse.Mcp)]
+
 namespace ApiLiteDemo;
+
+static class FieldProse
+{
+    public const string Mcp = "Fields are defined at run time (C# side: Fields.cs; the keys: the fields.list tool).";
+}
 
 // Key is what an item carries the value under; Kind is text, number or flag.
 public sealed record FieldDef(string Key, string Kind);

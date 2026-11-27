@@ -171,8 +171,7 @@ public static class DemoCheck
         return at;
     }
 
-    // ApiLiteMcpMapProse in ApiLiteDemo.csproj states the MCP sentence; the OpenAPI one keeps the library default.
-    const string DemoMapProse = "Fields are defined at run time (C# side: Fields.cs; the keys: the fields.list tool).";
+    const string DemoMapProse = FieldProse.Mcp;
 
     static string Described(JsonElement? node) => node is { } n ? Walk(n, "description")?.GetString() ?? "" : "";
 

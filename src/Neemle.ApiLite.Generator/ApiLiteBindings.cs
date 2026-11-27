@@ -27,13 +27,6 @@ internal sealed record ApiLiteBindings
     public string UniqueViolationCatch { get; init; } = "";
     public string TenantRouteToken { get; init; } = "tenantId";
     public string ScopeRouteToken { get; init; } = "scopeId";
-    public string McpMapProse { get; init; } = DefaultMapProse;
-    public string OpenApiMapProse { get; init; } = DefaultMapProse;
-
-    internal const string DefaultMapProse =
-        "The keys of this object are configured at run time, so this schema declares the container and does not "
-        + "enumerate its keys.";
-
     public string TenantStampMember => Pascal(TenantRouteToken);
     public string ScopeStampMember => Pascal(ScopeRouteToken);
 
@@ -78,8 +71,6 @@ internal sealed record ApiLiteBindings
             UniqueViolationCatch = Optional(nameof(UniqueViolationCatch), Default.UniqueViolationCatch),
             TenantRouteToken = Optional(nameof(TenantRouteToken), Default.TenantRouteToken),
             ScopeRouteToken = Optional(nameof(ScopeRouteToken), Default.ScopeRouteToken),
-            McpMapProse = Read(nameof(McpMapProse), Default.McpMapProse),
-            OpenApiMapProse = Read(nameof(OpenApiMapProse), Default.OpenApiMapProse),
         };
     }
 }

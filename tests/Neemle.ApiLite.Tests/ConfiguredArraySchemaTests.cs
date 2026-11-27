@@ -259,7 +259,7 @@ public sealed class ConfiguredArraySchemaTests
 
         var envelope = compilation.GetTypeByMetadataName("ConfiguredArrayProbe.ProbeEnvelope");
         Assert.NotNull(envelope);
-        return McpEnvelopeSchema.Build(compilation, new Dictionary<SyntaxTree, SemanticModel>(), ApiLiteBindings.DefaultMapProse, envelope!, out error);
+        return McpEnvelopeSchema.Build(compilation, new Dictionary<SyntaxTree, SemanticModel>(), MapProse.Default, envelope!, out error);
     }
 
     private static JsonElement OpenApiNode(string fixture) =>
