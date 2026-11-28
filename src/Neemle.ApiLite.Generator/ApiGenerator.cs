@@ -141,7 +141,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
                 permissionDenialAudits, ps, false, false, requireScopeMutate,
                 requireTenantOwner, requireTenantMember, OutcomeCarrier(m.ReturnType), OutcomeOkTypeName(m.ReturnType),
                 tenantOwnerOrPermission, tokens.ToImmutableArray(), skipTenantResolution,
-                OutcomeShape(m.ReturnType)?.TypeArguments[0].ToDisplayString()));
+                OutcomeShape(m.ReturnType)?.TypeArguments[0].ToDisplayString(), OutcomeCarriesOkStatus(m.ReturnType)));
         }
         return new Controller(s.ContainingNamespace.ToDisplayString(), s.Name, deps, actions.ToImmutableArray());
     }
@@ -318,7 +318,8 @@ public sealed class ApiGenerator : IIncrementalGenerator
                     callArgs,
                     isOutcome ? json : null,
                     isOutcome ? outcomeOkTypeName : null,
-                    isOutcome && b.UsesJsonLite ? a.OutcomeOkTypeFull : null));
+                    isOutcome && b.UsesJsonLite ? a.OutcomeOkTypeFull : null,
+                    isOutcome && a.OutcomeOkStatus));
             }
         }
 
@@ -379,6 +380,13 @@ public sealed class ApiGenerator : IIncrementalGenerator
 
     internal static string? OutcomeOkTypeName(ITypeSymbol returnType) =>
         OutcomeShape(returnType) is { } outcome ? BodyTypeName(outcome.TypeArguments[0]) : null;
+
+    // An outcome type that states the status of its OK answer (Outcome<T>.OkStatusCode: 201 for Created, 200 otherwise) is
+    // answered with that status; a bound outcome type without the property is answered 200 as before.
+    internal static bool OutcomeCarriesOkStatus(ITypeSymbol returnType) =>
+        OutcomeShape(returnType) is { } outcome
+        && outcome.GetMembers("OkStatusCode").OfType<IPropertySymbol>().Any(p =>
+            !p.IsStatic && p.DeclaredAccessibility == Accessibility.Public && p.Type.SpecialType == SpecialType.System_Int32);
 
     private static INamedTypeSymbol? OutcomeShape(ITypeSymbol returnType)
     {
@@ -702,7 +710,8 @@ public sealed class ApiGenerator : IIncrementalGenerator
         ImmutableArray<AParam> Params, bool HasTenantToken, bool HasScopeToken,
         bool RequireScopeMutate = false, bool RequireTenantOwner = false, bool RequireTenantMember = false,
         string? OutcomeCarrier = null, string? OutcomeOkTypeName = null, string? TenantOwnerOrPermission = null,
-        ImmutableArray<string> RouteTokens = default, bool SkipTenantResolution = false, string? OutcomeOkTypeFull = null)
+        ImmutableArray<string> RouteTokens = default, bool SkipTenantResolution = false, string? OutcomeOkTypeFull = null,
+        bool OutcomeOkStatus = false)
     {
         internal Action Resolve(ApiLiteBindings b) => RouteTokens.IsDefault
             ? this
