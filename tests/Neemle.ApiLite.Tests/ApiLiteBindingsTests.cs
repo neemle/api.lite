@@ -309,7 +309,8 @@ public class ApiLiteBindingsTests
     public void The_outcome_key_selects_the_return_type_that_converts_through_ToResult()
     {
         var byDefault = Endpoints().Text;
-        Assert.Equal(1, Count(byDefault, ".ToResult(await __c.Scope("));
+        Assert.Equal(1, Count(byDefault, "var __o = await __c.Scope("));
+        Assert.Equal(1, Count(byDefault, ".ToResult(__o, "));
         Assert.Equal(0, Count(byDefault, ".ToResult(await __c.Tenant("));
         Assert.Contains("var __r = await __c.Tenant(", byDefault, StringComparison.Ordinal);
 

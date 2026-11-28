@@ -210,7 +210,7 @@ public sealed class JsonLiteBoundaryTests
         var tools = run.Text("ApiLite.McpTools.g.cs");
 
         Assert.Contains("global::Neemle.ApiLite.JsonLiteHttp.ReadBodyAsync<global::Wire.Thing>(ctx.Request)", endpoints, StringComparison.Ordinal);
-        Assert.True(endpoints.Contains("new global::Neemle.ApiLite.JsonLiteResult<global::Wire.Thing>(__v!)", StringComparison.Ordinal), endpoints);
+        Assert.True(endpoints.Contains("new global::Neemle.ApiLite.JsonLiteResult<global::Wire.Thing>(__v!, __o.OkStatusCode)", StringComparison.Ordinal), endpoints);
         Assert.Contains("global::Neemle.JsonLite.JsonCodec<global::Wire.Card>.Serialize(__v)", tools, StringComparison.Ordinal);
         foreach (var context in new[] { "ReadFromJsonAsync", "Results.Json", "WireJson", "JsonSerializer.Serialize" })
         {

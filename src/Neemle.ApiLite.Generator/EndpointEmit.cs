@@ -26,7 +26,8 @@ internal sealed record EndpointAction(
     IReadOnlyList<CsExpression> CallArgs,
     string? OkJsonContext,
     string? OkTypeName,
-    string? OkJsonLiteType = null);
+    string? OkJsonLiteType = null,
+    bool OkStatus = false);
 
 internal sealed record EndpointDenialAudit(string EntityType, string Attempted, CsExpression EntityId);
 
@@ -133,21 +134,32 @@ internal static class EndpointEmit
     private static CsStatement Invoke(ApiLiteBindings b, EndpointAction a)
     {
         var call = Cs.Id("__c").Member(a.Name).Call(a.CallArgs.ToArray()).Await();
+        var held = a.OkStatus && (a.OkJsonLiteType is not null || a.OkTypeName is not null);
+        var outcome = held ? Cs.Id("__o") : call;
+        var status = Cs.Id("__o").Member("OkStatusCode");
         var result = a.OkJsonLiteType is { } okType
-            ? Global(b.ApiHelpers).Member("ToResult").Call(call, Cs.Lambda(
-                new CsExpression(ExpressionKind.New, "", new Values<CsExpression>(new[] { NotNull(Cs.Id("__v")) }))
+            ? Global(b.ApiHelpers).Member("ToResult").Call(outcome, Cs.Lambda(
+                new CsExpression(ExpressionKind.New, "", new Values<CsExpression>(
+                    held ? new[] { NotNull(Cs.Id("__v")), status } : new[] { NotNull(Cs.Id("__v")) }))
                 {
                     Type = Cs.Generic("global::" + JsonLiteResult, GlobalType(okType)),
                 },
                 Cs.LambdaParameter("__v")))
             : a.OkTypeName is { } ok
-            ? Global(b.ApiHelpers).Member("ToResult").Call(call, Cs.Lambda(
-                Cs.Id("Results").Member("Json").Call(Cs.Id("__v"), Global(a.OkJsonContext!).Member("Default").Member(ok)),
+            ? Global(b.ApiHelpers).Member("ToResult").Call(outcome, Cs.Lambda(
+                held
+                    ? Cs.Id("Results").Member("Json").Call(Cs.Id("__v"), Global(a.OkJsonContext!).Member("Default").Member(ok), Cs.Literal(null), status)
+                    : Cs.Id("Results").Member("Json").Call(Cs.Id("__v"), Global(a.OkJsonContext!).Member("Default").Member(ok)),
                 Cs.LambdaParameter("__v")))
             : call;
-        var run = Cs.Body(
-            Cs.Var("__r", result),
-            Cs.Statement(Cs.Id("__r").Member("ExecuteAsync").Call(Ctx).Await()));
+        var run = held
+            ? Cs.Body(
+                Cs.Var("__o", call),
+                Cs.Var("__r", result),
+                Cs.Statement(Cs.Id("__r").Member("ExecuteAsync").Call(Ctx).Await()))
+            : Cs.Body(
+                Cs.Var("__r", result),
+                Cs.Statement(Cs.Id("__r").Member("ExecuteAsync").Call(Ctx).Await()));
         if (b.UniqueViolationCatch.Length == 0) return new CsStatement(StatementKind.Block) { Body = run };
         var conflict = Cs.Body(Cs.Statement(Text(Error("a record with these values already exists"), 409).Member("ExecuteAsync").Call(Ctx).Await()));
         return Cs.Try(run, new Values<CsCatch>(new[] { Catch(b.UniqueViolationCatch, conflict) }));

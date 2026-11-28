@@ -4,6 +4,7 @@ using System.Collections.Immutable;
 using System.Linq;
 using System.Threading;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Neemle.JsonLite.Emit;
 
@@ -11,8 +12,9 @@ namespace Neemle.ApiLite.Generator;
 
 // Emits the JSON codecs of this assembly through the embedded Neemle.JsonLite emitter: one codec class that registers a
 // reader and a writer for every type the generated endpoints and MCP tools read or write. The roots are the request
-// bodies, the T of every Task<Outcome<T>> action, every [McpEnvelope] type, and whatever the consumer names itself with
-// [assembly: JsonLiteRoot(typeof(T))] or the JsonLiteRootAttributes build property. Nothing is emitted with
+// bodies, the T of every Task<Outcome<T>> action, every [McpEnvelope] type, the T of every JsonLiteResult<T> the source
+// writes, and whatever the consumer names itself with [JsonLiteRoot] on a type, [assembly: JsonLiteRoot(typeof(T))] or the
+// JsonLiteRootAttributes build property. Nothing is emitted with
 // ApiLiteJson=stj, where the System.Text.Json context of the assembly does the work.
 [Generator]
 public sealed class JsonCodecGenerator : IIncrementalGenerator
@@ -70,12 +72,51 @@ public sealed class JsonCodecGenerator : IIncrementalGenerator
             cancellation.ThrowIfCancellationRequested();
             roots.AddRange(ApiGenerator.JsonRoots(controller, bindings));
         }
+        roots.AddRange(ResultRoots(compilation, cancellation));
         return roots
             .Select(t => t.WithNullableAnnotation(NullableAnnotation.NotAnnotated))
             .Distinct<ITypeSymbol>(SymbolEqualityComparer.Default)
             .OrderBy(t => t.ToDisplayString(), StringComparer.Ordinal)
             .ToImmutableArray();
     }
+
+    // The T of every JsonLiteResult<T> the assembly's own source writes, by name or as a target-typed new(...): an action or a
+    // helper that answers with a status of its own gets the codec it writes without naming the type a second time.
+    internal static IEnumerable<ITypeSymbol> ResultRoots(Compilation compilation, CancellationToken cancellation)
+    {
+        foreach (var tree in compilation.SyntaxTrees)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            if (tree.GetText(cancellation).ToString().IndexOf(ResultTypeName, StringComparison.Ordinal) < 0) continue;
+            var model = compilation.GetSemanticModel(tree);
+            foreach (var node in tree.GetRoot(cancellation).DescendantNodes())
+            {
+                var named = node switch
+                {
+                    GenericNameSyntax { Identifier.ValueText: ResultTypeName, TypeArgumentList.Arguments.Count: 1 } =>
+                        model.GetTypeInfo(node, cancellation).Type ?? model.GetSymbolInfo(node, cancellation).Symbol as ITypeSymbol,
+                    ImplicitObjectCreationExpressionSyntax => model.GetTypeInfo(node, cancellation).Type,
+                    _ => null,
+                };
+                if (named is INamedTypeSymbol { TypeArguments.Length: 1 } result
+                    && result.OriginalDefinition.ToDisplayString() == ResultTypeFull
+                    && result.TypeArguments[0] is { TypeKind: not TypeKind.Error } value
+                    && !OpenGeneric(value))
+                    yield return value;
+            }
+        }
+    }
+
+    private const string ResultTypeName = "JsonLiteResult";
+    private const string ResultTypeFull = "Neemle.ApiLite.JsonLiteResult<T>";
+
+    private static bool OpenGeneric(ITypeSymbol type) => type switch
+    {
+        ITypeParameterSymbol => true,
+        IArrayTypeSymbol array => OpenGeneric(array.ElementType),
+        INamedTypeSymbol named => named.TypeArguments.Any(OpenGeneric),
+        _ => false,
+    };
 
     private static IEnumerable<INamedTypeSymbol> Controllers(INamespaceSymbol ns)
     {

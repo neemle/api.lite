@@ -98,5 +98,6 @@ own before `ValidateValues`, and `McpMarkupLeakGate` last, before the generated 
 
 An action returning `Outcome<T>` is answered by `ApiLiteApiHelpers.ToResult`: the helper decides the status of each
 error kind and the body (`ApiHelpers` maps `NotFound` to `404`, `Forbidden` to `403`, `Conflict` to `409`, the rest
-to `400`, with `{"error": "<message>"}`). Refusals the generated code writes itself (a body that is not JSON, a
+to `400`, with `{"error": "<message>"}`). An OK outcome is answered with its value and its `OkStatusCode`: `200` for
+`Outcome<T>.Ok`, `201` for `Outcome<T>.Created`. Refusals the generated code writes itself (a body that is not JSON, a
 declared constraint that failed) use the shape `{"error": "<message>"}`.
