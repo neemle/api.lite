@@ -31,6 +31,15 @@ public static class JsonLiteAdapters
         return Clearable<T>.Of(read(ref reader, spelt));
     }
 
+    public static void WriteOptional<T>(Utf8JsonWriter writer, Optional<T> value, JsonWriteHandler<T> write)
+    {
+        if (value.Value is null) writer.WriteNullValue();
+        else write(writer, value.Value);
+    }
+
+    public static Optional<T> ReadOptional<T>(ref Utf8JsonReader reader, JsonLiteReadOptions options, JsonReadHandler<T> read) =>
+        reader.TokenType == JsonTokenType.Null ? Optional<T>.Of(default) : Optional<T>.Of(read(ref reader, options));
+
     public static void WriteStrictNumeric<T>(Utf8JsonWriter writer, StrictNumeric<T> value, JsonWriteHandler<T> write) where T : struct
     {
         if (value.IsSet) write(writer, value.Value!.Value);

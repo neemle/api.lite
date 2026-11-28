@@ -35,13 +35,14 @@ writes for the same value. An `object` member is read as a `JsonElement` and wri
 
 ## The value types of this package
 
-`Clearable<T>`, `StrictNumeric<T>`, `ConfiguredFieldMap` and `FieldObjectValue` are read and written by adapters in
+`Clearable<T>`, `StrictNumeric<T>`, `Optional<T>`, `ConfiguredFieldMap` and `FieldObjectValue` are read and written by adapters in
 `Neemle.ApiLite.JsonLiteAdapters`:
 
 | Type | Read | Written |
 | --- | --- | --- |
 | `Clearable<T>` | absent or `null`: unchanged; `""`: cleared; a value, also spelt as a string (`"5"`) | unchanged `null`, cleared `""`, a value as itself |
 | `StrictNumeric<T>` | as `Clearable<T>`, but a value must be a JSON number | the same |
+| `Optional<T>` | absent: `IsPresent` false; `null`: present with a null value; a value of `T`: present with it | its value, or `null` |
 | `ConfiguredFieldMap` | an object of scalars, flat string arrays or objects of scalars, refused as the MCP binder refuses | keys in ordinal order |
 | `FieldObjectValue` | an object of scalars, each member once | members in ordinal order |
 
