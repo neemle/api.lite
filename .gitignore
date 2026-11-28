@@ -2,5 +2,8 @@ bin/
 obj/
 gen/
 TestResults/
+# docker/test/run.sh: NuGet caches and stage results (docs/testing.md)
+.dev-data/
+.dev-temp/
 artifacts/*
 !artifacts/.gitkeep

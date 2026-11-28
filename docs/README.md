@@ -8,5 +8,6 @@
 | [Diagnostics](diagnostics.md) | every `APILITE###` diagnostic the generators report |
 | [Dynamic fields](dynamic-fields.md) | fields defined at run time: the `[McpConfiguredMap]` container, what is generated for it, the application's seam and the limits |
 | [JSON](json.md) | how request bodies, `Outcome<T>` values and MCP envelopes are read and written, the codec roots and the `ApiLiteJson` switch |
+| [Testing](testing.md) | the test stages, `docker/test/run.sh`, where results go and the stages that do not apply |
 
 The [demo](../demo/README.md) is a runnable service that uses the package the way these pages describe.

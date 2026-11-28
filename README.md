@@ -78,6 +78,7 @@ The [demo](demo/README.md) is a complete, runnable service built this way.
 - [Diagnostics](docs/diagnostics.md): every `APILITE###` diagnostic the generators report.
 - [Dynamic fields](docs/dynamic-fields.md): fields defined while the application runs, carried in one `[McpConfiguredMap]` container.
 - [JSON](docs/json.md): request bodies, `Outcome<T>` values and MCP envelopes through generated json.lite codecs.
+- [Testing](docs/testing.md): the test stages, run in Docker with `docker/test/run.sh`.
 
 ## What is in the repository
 
@@ -91,6 +92,7 @@ The [demo](demo/README.md) is a complete, runnable service built this way.
 | `tests/PackConsumer` | the throwaway consumer `scripts/PackCheck.cs` builds against the packed package |
 | `demo` | an inventory service that uses only the packed package |
 | `scripts` | `PackCheck.cs` (package and consumer checks) and `NupkgTool.cs`, run with `dotnet run` |
+| `docker/test` | the test stages' image, compose file and `run.sh`, which runs every check in Docker ([Testing](docs/testing.md)) |
 
 ## The package
 
@@ -137,18 +139,28 @@ generated code at them instead.
 
 ## Building and checking
 
-Everything runs with the .NET 10 SDK and `dotnet`; there are no shell scripts.
+Every check runs in Docker; the host needs Docker with Compose and no .NET SDK:
+
+```
+docker/test/run.sh implemented
+```
+
+This runs stage `unit` (the strict build and every test) and then stage `integration`, stopping at the first failure.
+Inside the container they run these commands, in this order:
 
 ```
 dotnet build Neemle.ApiLite.slnx -c Release -warnaserror
+dotnet test tests/Neemle.ApiLite.Tests/Neemle.ApiLite.Tests.csproj -c Release --no-build
 dotnet src/Neemle.ApiLite.Runner/bin/Release/net10.0/Neemle.ApiLite.Runner.dll --self-test
-dotnet test tests/Neemle.ApiLite.Tests/Neemle.ApiLite.Tests.csproj -c Release
 dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1
 dotnet run scripts/PackCheck.cs -- package artifacts
 dotnet run scripts/PackCheck.cs -- demo-guard-self-test
 dotnet run scripts/PackCheck.cs -- demo-guard
 dotnet run --project demo -c Release -- --check
 ```
+
+[Testing](docs/testing.md) lists the stages, the exit statuses, where results go (`.dev-temp/test-results/<stage>/`)
+and the stages that do not apply.
 
 `dotnet pack` first deletes this package's earlier `Neemle.ApiLite.<version>` packages (those whose nuspec names the id
 `Neemle.ApiLite`) from the top of the output folder, so it holds exactly one.
@@ -160,7 +172,7 @@ against the SDK's own compiler, and checks that a runner with no compiler to loa
 `PackCheck.cs demo-guard` checks that the demo consumes the packed package and no project of this repository, and
 `demo-guard-self-test` plants each way around that check and requires the guard to refuse it.
 
-The same steps run in `.github/workflows/ci.yml`.
+`.github/workflows/ci.yml` runs the same commands, still directly on the runner rather than through Docker.
 
 ## License
 
