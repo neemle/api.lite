@@ -49,6 +49,10 @@ tool answers with an error and the action is not called. The demo's chapter 8 se
 arrive as a `ConfiguredFieldMap`: `string`, `double`, `bool` or `null`, and `NumberTokenOf(key)` keeps the number
 exactly as it was written on the wire.
 
+**Writing a map back.** A response member typed `ConfiguredFieldMap` is written with its keys in ordinal order. A map the
+server builds itself (from its own store) becomes one with `ConfiguredFieldMap.From(dictionary)`; it carries no number
+tokens, and a map that already is a `ConfiguredFieldMap` is returned as it is.
+
 **REST.** The endpoint reads the body with the generated JSON codec, which reads an `object` value as `JsonElement`, so the values arrive as `JsonElement`. No
 value check is generated on this surface: the application's own check (below) is what refuses a wrong value over HTTP.
 
