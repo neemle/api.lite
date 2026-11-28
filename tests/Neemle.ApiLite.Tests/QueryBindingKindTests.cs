@@ -17,7 +17,7 @@ public sealed class QueryBindingKindTests
         var code = Endpoints("""[Get("things")]""", "Read([CurrentUser] System.Guid userId, string? q)");
 
         Assert.Contains("""var q = ctx.Request.Query.TryGetValue("q", out var __qv_q) ? __qv_q.ToString() : null;""", code, StringComparison.Ordinal);
-        Assert.DoesNotContain("ReadFromJsonAsync", code, StringComparison.Ordinal);
+        Assert.DoesNotContain("JsonLiteHttp.ReadBodyAsync", code, StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "a complex parameter still binds from the JSON body")]
@@ -25,7 +25,7 @@ public sealed class QueryBindingKindTests
     {
         var code = Endpoints("""[Post("things")]""", "Create([CurrentUser] System.Guid userId, QueryBindingProbe.Payload dto)");
 
-        Assert.Contains("ReadFromJsonAsync", code, StringComparison.Ordinal);
+        Assert.Contains("JsonLiteHttp.ReadBodyAsync", code, StringComparison.Ordinal);
         Assert.DoesNotContain("ctx.Request.Query", code, StringComparison.Ordinal);
     }
 

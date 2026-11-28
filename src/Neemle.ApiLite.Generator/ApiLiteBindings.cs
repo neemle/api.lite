@@ -27,6 +27,10 @@ internal sealed record ApiLiteBindings
     public string UniqueViolationCatch { get; init; } = "";
     public string TenantRouteToken { get; init; } = "tenantId";
     public string ScopeRouteToken { get; init; } = "scopeId";
+    public string Json { get; init; } = JsonLite;
+    internal const string JsonLite = "jsonlite";
+    internal const string JsonStj = "stj";
+    public bool UsesJsonLite => Json != JsonStj;
     public string TenantStampMember => Pascal(TenantRouteToken);
     public string ScopeStampMember => Pascal(ScopeRouteToken);
 
@@ -71,6 +75,7 @@ internal sealed record ApiLiteBindings
             UniqueViolationCatch = Optional(nameof(UniqueViolationCatch), Default.UniqueViolationCatch),
             TenantRouteToken = Optional(nameof(TenantRouteToken), Default.TenantRouteToken),
             ScopeRouteToken = Optional(nameof(ScopeRouteToken), Default.ScopeRouteToken),
+            Json = Read(nameof(Json), Default.Json),
         };
     }
 }

@@ -25,7 +25,8 @@ internal sealed record EndpointAction(
     IReadOnlyList<CsStatement> Bindings,
     IReadOnlyList<CsExpression> CallArgs,
     string? OkJsonContext,
-    string? OkTypeName);
+    string? OkTypeName,
+    string? OkJsonLiteType = null);
 
 internal sealed record EndpointDenialAudit(string EntityType, string Attempted, CsExpression EntityId);
 
@@ -132,7 +133,14 @@ internal static class EndpointEmit
     private static CsStatement Invoke(ApiLiteBindings b, EndpointAction a)
     {
         var call = Cs.Id("__c").Member(a.Name).Call(a.CallArgs.ToArray()).Await();
-        var result = a.OkTypeName is { } ok
+        var result = a.OkJsonLiteType is { } okType
+            ? Global(b.ApiHelpers).Member("ToResult").Call(call, Cs.Lambda(
+                new CsExpression(ExpressionKind.New, "", new Values<CsExpression>(new[] { NotNull(Cs.Id("__v")) }))
+                {
+                    Type = Cs.Generic("global::" + JsonLiteResult, GlobalType(okType)),
+                },
+                Cs.LambdaParameter("__v")))
+            : a.OkTypeName is { } ok
             ? Global(b.ApiHelpers).Member("ToResult").Call(call, Cs.Lambda(
                 Cs.Id("Results").Member("Json").Call(Cs.Id("__v"), Global(a.OkJsonContext!).Member("Default").Member(ok)),
                 Cs.LambdaParameter("__v")))
@@ -175,7 +183,7 @@ internal static class EndpointEmit
     internal sealed record MapValueCheck(string Member, string Name, bool ArrayValues, bool ObjectValues);
 
     internal static IEnumerable<CsStatement> JsonBody(
-        string typeFull, string name, string jsonContext, string bodyTypeName, bool validate,
+        string typeFull, string name, string? jsonContext, string bodyTypeName, bool validate,
         string argumentValidation = "Neemle.ApiLite.McpArgumentValidation", IReadOnlyList<MapValueCheck>? maps = null)
     {
         var value = Cs.Id(name);
@@ -183,7 +191,10 @@ internal static class EndpointEmit
         yield return Refuse(
             Cs.Unary(CsOperator.Not, Global("Microsoft.AspNetCore.Http.HttpRequestJsonExtensions").Member("HasJsonContentType").Call(Ctx.Member("Request"))),
             Text(Error("request body must be JSON"), 400));
-        var read = Ctx.Member("Request").Member("ReadFromJsonAsync").Call(Global(jsonContext).Member("Default").Member(bodyTypeName)).Await();
+        var read = jsonContext is null
+            ? (Global(JsonLiteHttp).Member("ReadBodyAsync") with { TypeArguments = new Values<CsType>(new[] { GlobalType(typeFull) }) })
+                .Call(Ctx.Member("Request")).Await()
+            : Ctx.Member("Request").Member("ReadFromJsonAsync").Call(Global(jsonContext).Member("Default").Member(bodyTypeName)).Await();
         yield return Cs.Try(
             Cs.Body(Assign(value, NotNull(read))),
             new Values<CsCatch>(new[] { Cs.Catch(GlobalType("System.Text.Json.JsonException"), Cs.Body(Respond(Text(Error("invalid JSON body"), 400)))) }));
@@ -341,6 +352,9 @@ internal static class EndpointEmit
     private static CsStatement Refuse(CsExpression condition, CsExpression result) => Cs.If(condition, Cs.Body(Respond(result)));
 
     private static CsStatement Assign(CsExpression target, CsExpression value) => Cs.Statement(Cs.Assign(target, value));
+
+    internal const string JsonLiteHttp = "Neemle.ApiLite.JsonLiteHttp";
+    internal const string JsonLiteResult = "Neemle.ApiLite.JsonLiteResult";
 
     internal static CsExpression GlobalTypeReference(string typeName) => Global(typeName);
 

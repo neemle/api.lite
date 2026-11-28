@@ -33,7 +33,7 @@ chapter and ends with `demo ok` (exit code 0) or `demo FAILED` (exit code 1). CI
 
 | File | What it shows |
 | --- | --- |
-| `Items.cs` | the whole API: the item records, the JSON context NativeAOT needs, `ItemsController` and the one-line MCP host. Each action is declared once with `[Get]`/`[Post]`/`[Put]`/`[Delete]`; three of them are also MCP tools (`[McpTool]`). |
+| `Items.cs` | the whole API: the item records, `ItemsController` and the one-line MCP host. Each action is declared once with `[Get]`/`[Post]`/`[Put]`/`[Delete]`; three of them are also MCP tools (`[McpTool]`). |
 | `Program.cs` | the host: `AddApiLite()`, the three services the demo itself owns (the store, the field registry and the authenticator), `MapApiLite()`, run. |
 | `Auth.cs` | who the caller is: an `IAuthenticator` that accepts one fixed bearer token. The library ships none on purpose. |
 | `Fields.cs` | fields defined at run time: the in-memory field registry, the check that holds an item's values against it, and the `fields` controller. |
@@ -56,5 +56,5 @@ chapter and ends with `demo ok` (exit code 0) or `demo FAILED` (exit code 1). CI
 ## NativeAOT
 
 `PublishAot=true` is set in the project. The generated code uses no reflection: request bodies and responses go through
-the `DemoJson` source-generated JSON context, which is why every type the API reads or writes is listed there. A body
-type missing from a JSON context is reported by the generator at build time (`APILITE001`).
+the JSON codecs the generator writes at build time for every body and every `Outcome<T>` value (see
+[JSON](../docs/json.md)), so the demo has no JSON code and lists no type by hand.

@@ -23,7 +23,7 @@ public class ItemsController(ItemStore store)
 {
     [McpTenancy(McpTenancyClass.TenantFree, Reason = "no tenants in this example")]
     [McpTool("items.get", Description = "Read one item by id.", Mask = "Item not found",
-        View = typeof(ItemView), Serialized = typeof(DemoJson))]
+        View = typeof(ItemView))]
     [Get("{id}")]
     public Task<Outcome<Item>> Get([ApiParam("item id")] Guid id) =>
         Task.FromResult(store.Find(id) is { } item ? Outcome<Item>.Ok(item) : Outcome<Item>.NotFound("Item not found"));
@@ -77,6 +77,7 @@ The [demo](demo/README.md) is a complete, runnable service built this way.
 - [Pre-compile mode](docs/precompile.md): running the generators before the compiler with the packaged runner.
 - [Diagnostics](docs/diagnostics.md): every `APILITE###` diagnostic the generators report.
 - [Dynamic fields](docs/dynamic-fields.md): fields defined while the application runs, carried in one `[McpConfiguredMap]` container.
+- [JSON](docs/json.md): request bodies, `Outcome<T>` values and MCP envelopes through generated json.lite codecs.
 
 ## What is in the repository
 

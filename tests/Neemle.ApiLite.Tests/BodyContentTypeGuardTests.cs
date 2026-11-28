@@ -18,10 +18,10 @@ public sealed class BodyContentTypeGuardTests
         Assert.Contains("""{\"error\":\"request body must be JSON\"}""", code, StringComparison.Ordinal);
 
         var guard = code.IndexOf(Guard, StringComparison.Ordinal);
-        var read = code.IndexOf("ReadFromJsonAsync", StringComparison.Ordinal);
+        var read = code.IndexOf("JsonLiteHttp.ReadBodyAsync", StringComparison.Ordinal);
         Assert.True(guard >= 0 && read >= 0 && guard < read,
             "the content-type guard must precede the read: catching the failure afterwards is the defect, "
-            + "because ReadFromJsonAsync signals it with InvalidOperationException and not JsonException");
+            + "because the reader would parse a non-JSON body and report it as malformed JSON instead of as the wrong content type");
     }
 
     [Fact(DisplayName = "EVERY body-bearing action gets the guard, not just the first — the binder is generated, so the fix is one change covering the whole surface and this is what proves it is not per-endpoint")]
@@ -32,7 +32,7 @@ public sealed class BodyContentTypeGuardTests
             """[Put("things/{id}")]""", "Replace([CurrentUser] System.Guid userId, System.Guid id, BodyProbe.Payload dto)");
 
         var guards = code.Split(Guard).Length - 1;
-        var reads = code.Split("ReadFromJsonAsync").Length - 1;
+        var reads = code.Split("JsonLiteHttp.ReadBodyAsync").Length - 1;
 
         Assert.Equal(2, reads);
         Assert.Equal(reads, guards);
@@ -80,7 +80,7 @@ public sealed class BodyContentTypeGuardTests
 
         Assert.DoesNotContain(Guard, code, StringComparison.Ordinal);
         Assert.DoesNotContain("request body must be JSON", code, StringComparison.Ordinal);
-        Assert.DoesNotContain("ReadFromJsonAsync", code, StringComparison.Ordinal);
+        Assert.DoesNotContain("JsonLiteHttp.ReadBodyAsync", code, StringComparison.Ordinal);
     }
 
     private const string Guard =

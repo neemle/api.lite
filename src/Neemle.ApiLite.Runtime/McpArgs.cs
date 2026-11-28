@@ -298,6 +298,19 @@ public static class McpArgs
         value = null;
         error = "";
         if (a.ValueKind != JsonValueKind.Object || !a.TryGetProperty(name, out var el)) return true;
+        return TryConfiguredMapValue(el, name, allowsStringArrayValues, allowsObjectValues, out value, out error);
+    }
+
+    internal static bool TryConfiguredMapValue(
+        JsonElement el,
+        string name,
+        bool allowsStringArrayValues,
+        bool allowsObjectValues,
+        out IReadOnlyDictionary<string, object?>? value,
+        out string error)
+    {
+        value = null;
+        error = "";
         if (el.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null) return true;
         if (el.ValueKind != JsonValueKind.Object)
         {

@@ -1,5 +1,12 @@
 <Project>
 
+  <!-- The api.lite generator emits the JSON codecs of this assembly through the embedded Neemle.JsonLite emitter, so the
+       standalone Neemle.JsonLite generator stands down wherever the api.lite generator runs (set here, after the
+       project, so ApiLiteRuntimeOnly is known). -->
+  <PropertyGroup>
+    <JsonLiteEmbedded Condition="'$(JsonLiteEmbedded)' == '' And '$(ApiLiteRuntimeOnly)' != 'true'">true</JsonLiteEmbedded>
+  </PropertyGroup>
+
   <!-- Opt-in pre-compile: with ApiLitePreCompile=true the generators run out of the compiler (tools/runner of this
        package), write their output where the compiler would have written it and add those files to @(Compile); the
        in-compiler generator is removed for this project only. The ApiLite* binding properties reach the runner as the
@@ -31,6 +38,7 @@
       <_ApiLiteGeneratorAnalyzer Include="@(Analyzer)" Condition="'%(Analyzer.NuGetPackageId)' == 'Neemle.ApiLite'" />
       <_ApiLiteProbe Include="@(_ApiLiteGeneratorAnalyzer->'%(RootDir)%(Directory)')" />
       <_ApiLiteProbe Include="@(ReferencePath->'%(RootDir)%(Directory)')" Condition="'%(ReferencePath.NuGetPackageId)' == 'Microsoft.CodeAnalysis.CSharp' Or '%(ReferencePath.NuGetPackageId)' == 'Microsoft.CodeAnalysis.Common' Or '%(ReferencePath.NuGetPackageId)' == 'Neemle.CSharpComposer'" />
+      <_ApiLiteProbe Include="@(Analyzer->'%(RootDir)%(Directory)')" Condition="'%(Analyzer.NuGetPackageId)' == 'Neemle.JsonLite'" />
     </ItemGroup>
     <RemoveDuplicates Inputs="@(_ApiLiteProbe)">
       <Output TaskParameter="Filtered" ItemName="_ApiLiteProbeDistinct" />
@@ -54,6 +62,13 @@
       <_ApiLiteOption Include="ApiLiteUniqueViolationCatch=$([MSBuild]::Escape('$(ApiLiteUniqueViolationCatch)'))" />
       <_ApiLiteOption Include="ApiLiteTenantRouteToken=$([MSBuild]::Escape('$(ApiLiteTenantRouteToken)'))" />
       <_ApiLiteOption Include="ApiLiteScopeRouteToken=$([MSBuild]::Escape('$(ApiLiteScopeRouteToken)'))" />
+      <_ApiLiteOption Include="ApiLiteJson=$([MSBuild]::Escape('$(ApiLiteJson)'))" />
+      <_ApiLiteOption Include="JsonLiteRootAttributes=$([MSBuild]::Escape('$(JsonLiteRootAttributes)'))" />
+      <_ApiLiteOption Include="JsonLiteNaming=$([MSBuild]::Escape('$(JsonLiteNaming)'))" />
+      <_ApiLiteOption Include="JsonLiteEnumStyle=$([MSBuild]::Escape('$(JsonLiteEnumStyle)'))" />
+      <_ApiLiteOption Include="JsonLiteNameAttributes=$([MSBuild]::Escape('$(JsonLiteNameAttributes)'))" />
+      <_ApiLiteOption Include="JsonLiteIgnoreAttributes=$([MSBuild]::Escape('$(JsonLiteIgnoreAttributes)'))" />
+      <_ApiLiteOption Include="JsonLiteStringEnumAttributes=$([MSBuild]::Escape('$(JsonLiteStringEnumAttributes)'))" />
       <_ApiLiteRunnerProbeOption Include="@(_ApiLiteProbeDistinct->'ApiLiteRunnerProbe=%(Identity)')" />
     </ItemGroup>
     <MakeDir Directories="$(_ApiLiteWorkDir)" />

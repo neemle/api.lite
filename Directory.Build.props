@@ -5,13 +5,16 @@
        TargetFramework condition would never match, because this file is read before a project sets its framework). -->
   <PropertyGroup>
     <!-- The one version of the package. The pack command of a consumer feed may override it with -p:ApiLiteVersion=. -->
-    <ApiLiteVersion>0.1.0-pre.5</ApiLiteVersion>
+    <ApiLiteVersion>0.1.0-pre.6</ApiLiteVersion>
     <Version>$(ApiLiteVersion)</Version>
     <!-- The two packages the generators and the pre-compile runner use. Both are declared dependencies of the
          Neemle.ApiLite package and are never copied into it; scripts/PackCheck.cs compares the packed nuspec with
          these two values. -->
     <ApiLiteComposerVersion>0.6.0</ApiLiteComposerVersion>
     <ApiLiteRoslynVersion>4.8.0</ApiLiteRoslynVersion>
+    <!-- The JSON codec emitter the generators embed. A declared dependency of the package, restored from nuget-local/
+         until it is published; scripts/PackCheck.cs checks that it pins the same Composer as this repository. -->
+    <ApiLiteJsonLiteVersion>0.1.0-pre.1</ApiLiteJsonLiteVersion>
     <InvariantGlobalization>true</InvariantGlobalization>
     <IsAotCompatible>true</IsAotCompatible>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>

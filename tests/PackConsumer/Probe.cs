@@ -1,5 +1,7 @@
 using Neemle.ApiLite.Validation;
 
+[assembly: Neemle.JsonLite.JsonLiteRoot(typeof(PackConsumer.ProbeDto))]
+
 namespace PackConsumer;
 
 public sealed class ProbeDto

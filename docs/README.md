@@ -7,5 +7,6 @@
 | [Pre-compile mode](precompile.md) | running the generators before the compiler with the packaged runner |
 | [Diagnostics](diagnostics.md) | every `APILITE###` diagnostic the generators report |
 | [Dynamic fields](dynamic-fields.md) | fields defined at run time: the `[McpConfiguredMap]` container, what is generated for it, the application's seam and the limits |
+| [JSON](json.md) | how request bodies, `Outcome<T>` values and MCP envelopes are read and written, the codec roots and the `ApiLiteJson` switch |
 
 The [demo](../demo/README.md) is a runnable service that uses the package the way these pages describe.

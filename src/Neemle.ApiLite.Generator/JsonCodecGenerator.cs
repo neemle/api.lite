@@ -1,0 +1,142 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Linq;
+using System.Threading;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Diagnostics;
+using Neemle.JsonLite.Emit;
+
+namespace Neemle.ApiLite.Generator;
+
+// Emits the JSON codecs of this assembly through the embedded Neemle.JsonLite emitter: one codec class that registers a
+// reader and a writer for every type the generated endpoints and MCP tools read or write. The roots are the request
+// bodies, the T of every Task<Outcome<T>> action, every [McpEnvelope] type, and whatever the consumer names itself with
+// [assembly: JsonLiteRoot(typeof(T))] or the JsonLiteRootAttributes build property. Nothing is emitted with
+// ApiLiteJson=stj, where the System.Text.Json context of the assembly does the work.
+[Generator]
+public sealed class JsonCodecGenerator : IIncrementalGenerator
+{
+    internal const string HintName = "ApiLite.JsonCodecs.g.cs";
+    internal const string EnvelopeAttribute = "Neemle.ApiLite.McpEnvelopeAttribute";
+    private const string ControllerAttribute = "Neemle.ApiLite.ApiControllerAttribute";
+
+    public void Initialize(IncrementalGeneratorInitializationContext context)
+    {
+        var settings = context.AnalyzerConfigOptionsProvider.Select(static (o, _) => Settings.From(o.GlobalOptions));
+        var output = context.CompilationProvider.Combine(settings).Select(static (pair, cancellation) =>
+        {
+            var (compilation, settings) = pair;
+            if (!settings.Bindings.UsesJsonLite) return Output.None;
+            var roots = Roots(compilation, settings.Bindings, settings.RootAttributes, cancellation);
+            var plan = JsonLiteEmitter.Plan(compilation, roots, settings.Options, cancellation);
+            var settingProblems = JsonLiteEmitter.Plan(compilation, [], settings.BuildOptions, cancellation).Diagnostics;
+            return new Output(plan, JsonLiteEmitter.DefaultNamespace(compilation), settingProblems);
+        });
+        context.RegisterSourceOutput(output, static (spc, result) =>
+        {
+            if (result.Plan is null) return;
+            foreach (var diagnostic in result.SettingProblems) spc.ReportDiagnostic(diagnostic);
+            foreach (var diagnostic in result.Plan.Diagnostics) spc.ReportDiagnostic(diagnostic);
+            if (!result.Plan.IsEmpty) spc.AddSource(HintName, JsonLiteEmitter.Render(result.Plan, result.Namespace));
+        });
+        context.RegisterSourceOutput(settings, static (spc, s) =>
+        {
+            if (s.Bindings.Json is not (ApiLiteBindings.JsonLite or ApiLiteBindings.JsonStj))
+                spc.ReportDiagnostic(Diagnostic.Create(UnknownJsonMode, null, s.Bindings.Json));
+        });
+    }
+
+    // The adapters of the value types this package owns, keyed by metadata name as the emitter looks them up.
+    internal static ImmutableDictionary<string, JsonLiteAdapter> Adapters { get; } = new Dictionary<string, JsonLiteAdapter>
+    {
+        ["Neemle.ApiLite.Clearable`1"] = Adapter("WriteClearable", "ReadClearable"),
+        ["Neemle.ApiLite.StrictNumeric`1"] = Adapter("WriteStrictNumeric", "ReadStrictNumeric"),
+        ["Neemle.ApiLite.ConfiguredFieldMap"] = Adapter("WriteConfiguredFieldMap", "ReadConfiguredFieldMap"),
+        ["Neemle.ApiLite.FieldObjectValue"] = Adapter("WriteFieldObjectValue", "ReadFieldObjectValue"),
+        ["System.Object"] = Adapter("WriteObject", "ReadObject"),
+    }.ToImmutableDictionary(StringComparer.Ordinal);
+
+    private static JsonLiteAdapter Adapter(string write, string read) =>
+        new("global::Neemle.ApiLite.JsonLiteAdapters." + write, "global::Neemle.ApiLite.JsonLiteAdapters." + read);
+
+    internal static ImmutableArray<ITypeSymbol> Roots(
+        Compilation compilation, ApiLiteBindings bindings, ImmutableArray<string> rootAttributes, CancellationToken cancellation)
+    {
+        var roots = new List<ITypeSymbol>(JsonLiteRoots.Collect(compilation, rootAttributes.Add(EnvelopeAttribute), cancellation));
+        foreach (var controller in Controllers(compilation.Assembly.GlobalNamespace))
+        {
+            cancellation.ThrowIfCancellationRequested();
+            roots.AddRange(ApiGenerator.JsonRoots(controller, bindings));
+        }
+        return roots
+            .Select(t => t.WithNullableAnnotation(NullableAnnotation.NotAnnotated))
+            .Distinct<ITypeSymbol>(SymbolEqualityComparer.Default)
+            .OrderBy(t => t.ToDisplayString(), StringComparer.Ordinal)
+            .ToImmutableArray();
+    }
+
+    private static IEnumerable<INamedTypeSymbol> Controllers(INamespaceSymbol ns)
+    {
+        foreach (var type in ns.GetTypeMembers())
+            if (type.TypeKind == TypeKind.Class
+                && type.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == ControllerAttribute))
+                yield return type;
+        foreach (var inner in ns.GetNamespaceMembers())
+        foreach (var type in Controllers(inner))
+            yield return type;
+    }
+
+    private static readonly DiagnosticDescriptor UnknownJsonMode = new(
+        "APILITE029", "ApiLiteJson names no JSON path",
+        "ApiLiteJson is '{0}'; it must be 'jsonlite' (the default: codecs emitted through the embedded json.lite " +
+        "emitter) or 'stj' (the temporary System.Text.Json context path). The jsonlite path is used.",
+        "ApiLite", DiagnosticSeverity.Error, true);
+
+    private sealed record Output(JsonLitePlan? Plan, string Namespace, ImmutableArray<Diagnostic> SettingProblems)
+    {
+        public static Output None { get; } = new(null, "", ImmutableArray<Diagnostic>.Empty);
+    }
+
+    // BuildOptions are the emitter options the build properties state; Options are the same plus this package's adapters.
+    // The emitter reports a build property it does not recognise while planning with the options it parsed, so those are
+    // planned once with no roots to keep that report.
+    private sealed class Settings
+    {
+        public ApiLiteBindings Bindings { get; private set; } = ApiLiteBindings.Default;
+
+        public ImmutableArray<string> RootAttributes { get; private set; } = ImmutableArray<string>.Empty;
+
+        public JsonLiteEmitOptions BuildOptions { get; private set; } = JsonLiteEmitOptions.Default;
+
+        public JsonLiteEmitOptions Options { get; private set; } = JsonLiteEmitOptions.Default;
+
+        public static Settings From(AnalyzerConfigOptions options)
+        {
+            var emit = JsonLiteEmitOptions.FromBuildProperties(options);
+            return new Settings
+            {
+                Bindings = ApiLiteBindings.From(options),
+                RootAttributes = List(options, "JsonLiteRootAttributes"),
+                BuildOptions = emit,
+                Options = new JsonLiteEmitOptions
+                {
+                    Naming = emit.Naming,
+                    EnumStyle = emit.EnumStyle,
+                    NameAttributes = emit.NameAttributes,
+                    IgnoreAttributes = emit.IgnoreAttributes,
+                    StringEnumAttributes = emit.StringEnumAttributes,
+                    EnumMemberNameAttributes = emit.EnumMemberNameAttributes,
+                    HonorJsonConverterAttribute = emit.HonorJsonConverterAttribute,
+                    Adapters = emit.Adapters.SetItems(Adapters),
+                },
+            };
+        }
+
+        private static ImmutableArray<string> List(AnalyzerConfigOptions options, string property) =>
+            options.TryGetValue("build_property." + property, out var value)
+                ? value.Split(new[] { ';', ',' }, StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim())
+                    .Where(x => x.Length > 0).ToImmutableArray()
+                : ImmutableArray<string>.Empty;
+    }
+}

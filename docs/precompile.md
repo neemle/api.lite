@@ -22,11 +22,12 @@ The output is the same text the compiler's own run would produce; the package ch
 ## How the runner finds the compiler
 
 The runner ships as its own assembly and runtimeconfig only. It carries no copy of the compiler, of
-`Neemle.CSharpComposer` or of the generator. The target passes it the directories of three restored packages and of the
-package's own generator folder:
+`Neemle.CSharpComposer`, of the json.lite emitter or of the generator. The target passes it the directories of four
+restored packages and of the package's own generator folder:
 
 - `Microsoft.CodeAnalysis.CSharp` and `Microsoft.CodeAnalysis.Common`: the compiler;
 - `Neemle.CSharpComposer`: the library the generator writes C# with;
+- `analyzers/dotnet/cs` of `Neemle.JsonLite`: the JSON codec emitter the generator embeds;
 - `analyzers/dotnet/cs` of `Neemle.ApiLite`: the generator assembly itself.
 
 The compiler and Composer are declared dependencies of `Neemle.ApiLite` with compile assets only: NuGet restores them
@@ -60,4 +61,4 @@ APILITE_RUNNER_PROBE=<compiler lib dir>:<common lib dir>:<composer lib dir>:<gen
 | `PRECOMPILE003` | a compile item does not exist |
 | `PRECOMPILE004` | a reference does not exist |
 | `PRECOMPILE005` | a compile item does not parse |
-| `PRECOMPILE006` | the compiler, Composer or the generator could not be loaded from the given directories |
+| `PRECOMPILE006` | the compiler, Composer, the json.lite emitter or the generator could not be loaded from the given directories |

@@ -55,7 +55,7 @@ public static class Bootstrap
     public static string Unresolved(string assembly, IReadOnlyList<string> probes) =>
         "ApiLiteRunner : error PRECOMPILE006: cannot load " + assembly
         + "; probed " + (probes.Count == 0 ? "no directory" : string.Join(", ", probes))
-        + ". The runner loads the compiler, Neemle.CSharpComposer and the generator from the packages the build restored:"
-        + " keep the Microsoft.CodeAnalysis.CSharp and Neemle.CSharpComposer dependencies of Neemle.ApiLite restorable"
+        + ". The runner loads the compiler, Neemle.CSharpComposer, the json.lite emitter and the generator from the packages the build restored:"
+        + " keep the Microsoft.CodeAnalysis.CSharp, Neemle.CSharpComposer and Neemle.JsonLite dependencies of Neemle.ApiLite restorable"
         + " (do not exclude their compile assets).";
 }

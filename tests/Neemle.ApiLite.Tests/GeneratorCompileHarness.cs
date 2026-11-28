@@ -16,7 +16,7 @@ internal static class GeneratorCompileHarness
     ];
 
     private static readonly string[] ShippedAssemblyFiles =
-        ["Neemle.ApiLite.Runtime.dll", "Neemle.ApiLite.Tests.dll"];
+        ["Neemle.ApiLite.Runtime.dll", "Neemle.JsonLite.Runtime.dll", "Neemle.ApiLite.Tests.dll"];
 
     public sealed record Outcome(Compilation Output, ImmutableArray<Diagnostic> Diagnostics, GeneratorDriverRunResult Result)
     {

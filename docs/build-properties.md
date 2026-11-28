@@ -25,6 +25,14 @@ default.
 | `ApiLiteActorEnter` | `none` | your data layer opens a per-user scope: the expression called with the user id, for example `global::My.Db.EnterUser` |
 | `ApiLiteUniqueViolationCatch` | `none` | your database reports duplicates as an exception: a `catch (...) when (...)` clause, answered `409` with `{"error":"a record with these values already exists"}` |
 
+## JSON
+
+| Property | Default | Effect |
+| --- | --- | --- |
+| `ApiLiteJson` | `jsonlite` | `jsonlite`: request bodies, `Outcome<T>` values and `[McpEnvelope]` results go through the codecs the generator emits with the embedded json.lite emitter (see [JSON](json.md)). `stj`: the System.Text.Json context path of 0.1.0-pre.5, kept for one release so a consumer can compare both outputs; it will be removed. |
+| `JsonLiteRootAttributes` | empty | more codec roots: metadata names of attributes whose carriers (a type, or the declared type of a property, field or parameter) get a codec too |
+| `JsonLiteNaming`, `JsonLiteEnumStyle`, `JsonLiteNameAttributes`, `JsonLiteIgnoreAttributes`, `JsonLiteStringEnumAttributes` | json.lite's defaults | passed to the emitter as json.lite documents them |
+
 ## Route tokens
 
 | Property | Default | Effect |

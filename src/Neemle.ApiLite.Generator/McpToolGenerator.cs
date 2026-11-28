@@ -331,27 +331,34 @@ public sealed class McpToolGenerator : IIncrementalGenerator
                 return null;
             }
 
-        if (Named(attr, "Serialized") is not INamedTypeSymbol json)
+        // The System.Text.Json context path (ApiLiteJson=stj) needs the context named and registering the OK type; the
+        // json.lite path serializes through the codec generated for it and ignores Serialized.
+        var json = Named(attr, "Serialized") as INamedTypeSymbol;
+        var typeInfo = ok.Name;
+        if (!B.UsesJsonLite)
         {
-            Refuse(spc, where,
-                $"no Serialized context. Migrating a tool onto a REST action ADDS a public endpoint returning " +
-                $"{ok.ToDisplayString()}, which the REST half must serialize AOT-safely — name the " +
-                "JsonSerializerContext here so that cost is stated at this declaration instead of surfacing later as " +
-                "a missing Default.<T> inside generated code");
-            return null;
+            if (json is null)
+            {
+                Refuse(spc, where,
+                    $"no Serialized context. Migrating a tool onto a REST action ADDS a public endpoint returning " +
+                    $"{ok.ToDisplayString()}, which the REST half must serialize AOT-safely — name the " +
+                    "JsonSerializerContext here so that cost is stated at this declaration instead of surfacing later as " +
+                    "a missing Default.<T> inside generated code");
+                return null;
+            }
+            if (json.GetAttributes().FirstOrDefault(x =>
+                    x.AttributeClass?.ToDisplayString() == "System.Text.Json.Serialization.JsonSerializableAttribute"
+                    && x.ConstructorArguments.Length > 0
+                    && x.ConstructorArguments[0].Value is INamedTypeSymbol registered
+                    && SymbolEqualityComparer.Default.Equals(registered, ok)) is not { } serializable)
+            {
+                Refuse(spc, where,
+                    $"{json.ToDisplayString()} does not register {ok.ToDisplayString()} — add " +
+                    $"[JsonSerializable(typeof({ok.Name}))] to it");
+                return null;
+            }
+            typeInfo = Named(serializable, "TypeInfoPropertyName") as string ?? ok.Name;
         }
-        if (json.GetAttributes().FirstOrDefault(x =>
-                x.AttributeClass?.ToDisplayString() == "System.Text.Json.Serialization.JsonSerializableAttribute"
-                && x.ConstructorArguments.Length > 0
-                && x.ConstructorArguments[0].Value is INamedTypeSymbol registered
-                && SymbolEqualityComparer.Default.Equals(registered, ok)) is not { } serializable)
-        {
-            Refuse(spc, where,
-                $"{json.ToDisplayString()} does not register {ok.ToDisplayString()} — add " +
-                $"[JsonSerializable(typeof({ok.Name}))] to it");
-            return null;
-        }
-        var typeInfo = Named(serializable, "TypeInfoPropertyName") as string ?? ok.Name;
 
         if (Named(attr, "View") is not INamedTypeSymbol view)
         {
@@ -389,8 +396,8 @@ public sealed class McpToolGenerator : IIncrementalGenerator
             {
                 Refuse(spc, where,
                     $"{ok.ToDisplayString()} is declared [McpEnvelope] and this tool ALSO names a Structured method. "
-                    + "The envelope record IS the wire shape: it is serialized through the JsonSerializerContext this "
-                    + "tool already names, and its outputSchema is emitted from the same declaration. A second, "
+                    + "The envelope record IS the wire shape: it is serialized by the JSON codec generated for it, "
+                    + "and its outputSchema is emitted from the same declaration. A second, "
                     + "hand-written writer is exactly the drift one declaration exists to remove — drop Structured, "
                     + "or drop [McpEnvelope]");
                 return null;
@@ -402,8 +409,13 @@ public sealed class McpToolGenerator : IIncrementalGenerator
                     + $"generated from it, but none can be emitted: {schemaError}");
                 return null;
             }
-            resultArgs.Add(Gen.TypeRef("System.Text.Json.JsonSerializer").Member("Serialize")
-                .Call(Cs.Id("__v"), Gen.TypeRef(json.ToDisplayString()).Member("Default").Member(typeInfo)));
+            resultArgs.Add(B.UsesJsonLite
+                ? new CsExpression(ExpressionKind.TypeReference, "", Values<CsExpression>.Empty)
+                    {
+                        Type = Cs.Generic("global::Neemle.JsonLite.JsonCodec", Gen.TypeOf(ok.ToDisplayString())),
+                    }.Member("Serialize").Call(Cs.Id("__v"))
+                : Gen.TypeRef("System.Text.Json.JsonSerializer").Member("Serialize")
+                    .Call(Cs.Id("__v"), Gen.TypeRef(json!.ToDisplayString()).Member("Default").Member(typeInfo)));
             schemas.Add(new Gen.Schema(tool, "{" + schema + "}"));
         }
         else if (structuredName.Length > 0)

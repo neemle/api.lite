@@ -9,11 +9,10 @@
 //     The same Outcome answers both surfaces: an HTTP status with {"error": "..."} on REST, a tool error on MCP.
 //   - [ApiParam("...")] on an action parameter is published as its description in OpenAPI and in the MCP argument
 //     schema; on a property of a body record it describes that member's MCP argument in tools/list.
-//   - Every type the API reads or writes is listed in DemoJson, a source-generated JSON context: NativeAOT has no
-//     reflection-based serializer, and the generator reports a body type missing from a context (APILITE001).
+//   - No JSON code: the generator writes a json.lite reader and writer for every request body and every Outcome<T>
+//     value at build time (NativeAOT has no reflection-based serializer), so nothing is listed by hand.
 //   - [McpTenancy] is required on every MCP tool; TenantFree with a Reason says the tool touches no tenant.
 
-using System.Text.Json.Serialization;
 using Neemle.ApiLite;
 
 namespace ApiLiteDemo;
@@ -28,17 +27,6 @@ public sealed record NewItem(
     [property: ApiParam("what the item is called")] string Name,
     [property: ApiParam("how many of it there are")] int Quantity,
     [property: McpConfiguredMap] IReadOnlyDictionary<string, object?>? Fields = null);
-
-[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
-[JsonSerializable(typeof(Item))]
-[JsonSerializable(typeof(ItemList))]
-[JsonSerializable(typeof(NewItem))]
-[JsonSerializable(typeof(FieldDef))]
-[JsonSerializable(typeof(FieldList))]
-[JsonSerializable(typeof(string))]
-[JsonSerializable(typeof(double))]
-[JsonSerializable(typeof(bool))]
-public partial class DemoJson : JsonSerializerContext;
 
 // The storage: an in-memory dictionary behind a lock, registered as a singleton in Program.cs.
 public sealed class ItemStore
@@ -57,7 +45,7 @@ public sealed class ItemStore
     public Item? Remove(Guid id) { lock (gate) return items.Remove(id, out var gone) ? gone : null; }
 }
 
-// How an MCP tool shows its result as text (the View of [McpTool]); the JSON form comes from DemoJson (Serialized).
+// How an MCP tool shows its result as text (the View of [McpTool]); the JSON form is the generated codec.
 public static class ItemView
 {
     public static string Render(Item item) =>
@@ -73,20 +61,20 @@ public class ItemsController(ItemStore store, FieldRegistry registry)
 {
     [McpTenancy(McpTenancyClass.TenantFree, Reason = "the demo has no tenants")]
     [McpTool("items.list", Description = "List every item.", Mask = "Items are unavailable",
-        View = typeof(ItemView), Serialized = typeof(DemoJson))]
+        View = typeof(ItemView))]
     [Get("")]
     public Task<Outcome<ItemList>> List() => Task.FromResult(Outcome<ItemList>.Ok(store.All()));
 
     [McpTenancy(McpTenancyClass.TenantFree, Reason = "the demo has no tenants")]
     [McpTool("items.get", Description = "Read one item by id.", Mask = "Item not found",
-        View = typeof(ItemView), Serialized = typeof(DemoJson))]
+        View = typeof(ItemView))]
     [Get("{id}")]
     public Task<Outcome<Item>> Get([ApiParam("item id")] Guid id) =>
         Task.FromResult(store.Find(id) is { } item ? Outcome<Item>.Ok(item) : Outcome<Item>.NotFound("Item not found"));
 
     [McpTenancy(McpTenancyClass.TenantFree, Reason = "the demo has no tenants")]
     [McpTool("items.create", Description = "Create an item.", Mask = "Item could not be created",
-        View = typeof(ItemView), Serialized = typeof(DemoJson))]
+        View = typeof(ItemView))]
     [Post("")]
     public Task<Outcome<Item>> Create(NewItem body) =>
         Task.FromResult(Check(body, out var fields) ?? Outcome<Item>.Ok(store.Add(body, fields)));

@@ -46,7 +46,7 @@ public sealed class FieldRegistry
         lock (gate) return fields.TryAdd(field.Key, field) ? Outcome<FieldDef>.Ok(field) : Outcome<FieldDef>.Invalid($"{field.Key} is already defined");
     }
 
-    // REST hands the values over as JsonElement (the body is read by the JSON context); MCP hands them over already
+    // REST hands the values over as JsonElement (the body is read by the generated codec); MCP hands them over already
     // bound to string, double, bool or null by the generated argument check. Both end up as the same three types here.
     public string? Check(IReadOnlyDictionary<string, object?>? values, out Dictionary<string, object> kept)
     {
@@ -95,7 +95,7 @@ public class FieldsController(FieldRegistry registry)
 
     [McpTenancy(McpTenancyClass.TenantFree, Reason = "the demo has no tenants")]
     [McpTool("fields.list", Description = "List the fields an item may carry, with the type of each.",
-        Mask = "Fields are unavailable", View = typeof(FieldView), Serialized = typeof(DemoJson))]
+        Mask = "Fields are unavailable", View = typeof(FieldView))]
     [Get("")]
     public Task<Outcome<FieldList>> List() => Task.FromResult(Outcome<FieldList>.Ok(registry.All()));
 }

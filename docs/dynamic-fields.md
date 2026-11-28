@@ -49,7 +49,7 @@ tool answers with an error and the action is not called. The demo's chapter 8 se
 arrive as a `ConfiguredFieldMap`: `string`, `double`, `bool` or `null`, and `NumberTokenOf(key)` keeps the number
 exactly as it was written on the wire.
 
-**REST.** The endpoint reads the body with the application's JSON context, so the values arrive as `JsonElement`. No
+**REST.** The endpoint reads the body with the generated JSON codec, which reads an `object` value as `JsonElement`, so the values arrive as `JsonElement`. No
 value check is generated on this surface: the application's own check (below) is what refuses a wrong value over HTTP.
 
 ## The runtime lookup seam

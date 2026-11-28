@@ -20,6 +20,10 @@
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="$(ApiLiteRoslynVersion)" />
     <PackageReference Include="Neemle.CSharpComposer" Version="$(ApiLiteComposerVersion)" />
     <ProjectReference Include="../Neemle.ApiLite.Generator/Neemle.ApiLite.Generator.csproj" />
+    <!-- The emitter beside the build output only, for the self-test; the package carries the runner alone and the
+         ApiLitePreCompile target hands it the restored Neemle.JsonLite analyzers directory. -->
+    <PackageReference Include="Neemle.JsonLite" Version="$(ApiLiteJsonLiteVersion)" GeneratePathProperty="true" IncludeAssets="none" PrivateAssets="all" />
+    <Reference Include="$(PkgNeemle_JsonLite)/analyzers/dotnet/cs/Neemle.JsonLite.Emit.dll" Private="true" />
   </ItemGroup>
 
 </Project>

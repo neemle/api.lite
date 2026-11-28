@@ -1,6 +1,15 @@
 <Project>
 
+  <!-- JSON at the API boundary is read and written by codecs the api.lite generator emits through the embedded
+       Neemle.JsonLite emitter, so the standalone Neemle.JsonLite generator stands down: one emitter per assembly.
+       ApiLiteJson=stj is the temporary System.Text.Json context path, kept only so a consumer can compare the two
+       outputs side by side; it emits no codecs. -->
+  <PropertyGroup>
+    <ApiLiteJson Condition="'$(ApiLiteJson)' == ''">jsonlite</ApiLiteJson>
+  </PropertyGroup>
+
   <ItemGroup>
+    <CompilerVisibleProperty Include="ApiLiteJson" />
     <CompilerVisibleProperty Include="ApiLiteApiHelpers" />
     <CompilerVisibleProperty Include="ApiLiteTenantAccess" />
     <CompilerVisibleProperty Include="ApiLiteAdmissionStage" />

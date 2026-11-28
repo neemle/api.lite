@@ -24,6 +24,10 @@
          to the generator); the pre-compile runner loads the C# compiler, Composer and the generator from those paths. -->
     <PackageReference Include="Neemle.CSharpComposer" Version="$(ApiLiteComposerVersion)" IncludeAssets="compile" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="$(ApiLiteRoslynVersion)" IncludeAssets="compile" />
+    <!-- Neemle.JsonLite flows whole to a consumer: its runtime (JsonCodec<T>, which the runtime of this package calls),
+         its analyzers (the emitter the generator binds to; its own generator stands down, see Neemle.ApiLite.props) and
+         its build files. -->
+    <PackageReference Include="Neemle.JsonLite" Version="$(ApiLiteJsonLiteVersion)" PrivateAssets="none" />
   </ItemGroup>
 
   <ItemGroup>

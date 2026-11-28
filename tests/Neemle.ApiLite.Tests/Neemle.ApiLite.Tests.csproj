@@ -16,6 +16,8 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="$(ApiLiteRoslynVersion)" />
     <PackageReference Include="Neemle.CSharpComposer" Version="$(ApiLiteComposerVersion)" />
+    <PackageReference Include="Neemle.JsonLite" Version="$(ApiLiteJsonLiteVersion)" GeneratePathProperty="true" ExcludeAssets="analyzers;build;buildTransitive" />
+    <Reference Include="$(PkgNeemle_JsonLite)/analyzers/dotnet/cs/Neemle.JsonLite.Emit.dll" Private="true" />
     <ProjectReference Include="../../src/Neemle.ApiLite.Generator/Neemle.ApiLite.Generator.csproj" />
     <ProjectReference Include="../../src/Neemle.ApiLite.Runtime/Neemle.ApiLite.Runtime.csproj" />
     <EmbeddedResource Include="ApiLiteBindings/*.fixture"
