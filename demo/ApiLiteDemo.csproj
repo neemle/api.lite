@@ -10,7 +10,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Neemle.ApiLite" Version="0.1.0-pre.6" />
+    <PackageReference Include="Neemle.ApiLite" Version="0.1.0-pre.7" />
   </ItemGroup>
 
 </Project>

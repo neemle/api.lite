@@ -52,6 +52,7 @@ public sealed class JsonCodecGenerator : IIncrementalGenerator
     {
         ["Neemle.ApiLite.Clearable`1"] = Adapter("WriteClearable", "ReadClearable"),
         ["Neemle.ApiLite.StrictNumeric`1"] = Adapter("WriteStrictNumeric", "ReadStrictNumeric"),
+        ["Neemle.ApiLite.Optional`1"] = Adapter("WriteOptional", "ReadOptional"),
         ["Neemle.ApiLite.ConfiguredFieldMap"] = Adapter("WriteConfiguredFieldMap", "ReadConfiguredFieldMap"),
         ["Neemle.ApiLite.FieldObjectValue"] = Adapter("WriteFieldObjectValue", "ReadFieldObjectValue"),
         ["System.Object"] = Adapter("WriteObject", "ReadObject"),

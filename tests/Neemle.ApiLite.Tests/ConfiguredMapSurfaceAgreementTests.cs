@@ -28,6 +28,8 @@ public sealed class ConfiguredMapSurfaceAgreementTests
         { "a marked map of string is shaped", "marked-string", """[McpConfiguredMap] public IReadOnlyDictionary<string, string> Fields { get; init; } = null!;""" },
         { "a marked NULLABLE map of string is shaped", "marked-nullable-string", """[McpConfiguredMap] public IReadOnlyDictionary<string, string>? Fields { get; init; }""" },
         { "a marked nullable map is shaped", "marked-nullable", """[McpConfiguredMap] public IReadOnlyDictionary<string, object?>? Fields { get; init; }""" },
+        { "a marked ConfiguredFieldMap is shaped", "marked-configured-map", """[McpConfiguredMap] public ConfiguredFieldMap Fields { get; init; } = null!;""" },
+        { "a marked NULLABLE ConfiguredFieldMap is shaped", "marked-nullable-configured-map", """[McpConfiguredMap] public ConfiguredFieldMap? Fields { get; init; }""" },
         { "an UNMARKED map spelt with the seam's own container name is plain", "unmarked-fields", """public IReadOnlyDictionary<string, object?> Fields { get; init; } = null!;""" },
         { "an UNMARKED map spelt Bag is plain", "unmarked-bag", """public IReadOnlyDictionary<string, object?> Bag { get; init; } = null!;""" },
         { "an UNMARKED map of object under any name is plain", "unmarked-extra", """public IReadOnlyDictionary<string, object?> Extra { get; init; } = null!;""" },
@@ -77,6 +79,29 @@ public sealed class ConfiguredMapSurfaceAgreementTests
         string what, string _, string declaration)
     {
         Assert.Equal((what, Truth(declaration)), (what, TruthOfArgumentMember(declaration)));
+    }
+
+    [Fact(DisplayName = "a ConfiguredFieldMap body member is bound through a cast: the generated binding compiles exactly as it does for an IReadOnlyDictionary member")]
+    public void A_configured_field_map_member_adds_no_compile_error_to_the_generated_binding()
+    {
+        static string[] Errors(string declaration)
+        {
+            var run = GeneratorCompileHarness.Run(CompileFrameworkOnly(ArgumentFixture(declaration)), new McpToolGenerator());
+            Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+            return run.Output.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error)
+                .Select(d => d.Id).OrderBy(x => x, StringComparer.Ordinal).ToArray();
+        }
+
+        var dictionary = Errors("""[McpConfiguredMap] public IReadOnlyDictionary<string, object?>? Fields { get; init; }""");
+        var map = Errors("""[McpConfiguredMap] public ConfiguredFieldMap? Fields { get; init; }""");
+
+        Assert.Equal(dictionary, map);
+        var generated = GeneratorCompileHarness.Run(
+                CompileFrameworkOnly(ArgumentFixture("""[McpConfiguredMap] public ConfiguredFieldMap? Fields { get; init; }""")),
+                new McpToolGenerator())
+            .Result.Results.SelectMany(r => r.GeneratedSources).Single(s => s.HintName == "ApiLite.McpTools.g.cs")
+            .SourceText.ToString();
+        Assert.Contains("(global::Neemle.ApiLite.ConfiguredFieldMap?)", generated, StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "AGREEMENT is not vacuous: the corpus exercises all three verdicts, and the three surfaces are asked separately")]
@@ -411,6 +436,8 @@ public sealed class ConfiguredMapSurfaceAgreementTests
 
             [AttributeUsage(AttributeTargets.Property, AllowMultiple = false, Inherited = false)]
             public sealed class McpConfiguredMapAttribute : Attribute { }
+
+            public sealed class ConfiguredFieldMap : System.Collections.Generic.Dictionary<string, object?> { }
 
             [AttributeUsage(AttributeTargets.Property, AllowMultiple = false, Inherited = false)]
             public sealed class McpSchemaProseAttribute : Attribute

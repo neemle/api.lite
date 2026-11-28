@@ -390,8 +390,12 @@ internal static class McpEnvelopeSchema
         };
     }
 
+    internal const string ConfiguredFieldMapType = "Neemle.ApiLite.ConfiguredFieldMap";
+
     internal static ITypeSymbol? MapValue(ITypeSymbol type)
     {
+        if (type is INamedTypeSymbol { TypeArguments.Length: 0 } plain && plain.OriginalDefinition.ToDisplayString() == ConfiguredFieldMapType)
+            return plain.AllInterfaces.FirstOrDefault(i => i.OriginalDefinition.MetadataName == "IReadOnlyDictionary`2")?.TypeArguments[1];
         if (type is not INamedTypeSymbol { TypeArguments.Length: 2 } generic) return null;
         if (generic.TypeArguments[0].SpecialType != SpecialType.System_String) return null;
         if (generic.OriginalDefinition.ContainingNamespace?.ToDisplayString() != "System.Collections.Generic")

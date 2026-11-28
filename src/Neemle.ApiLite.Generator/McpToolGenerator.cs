@@ -935,7 +935,7 @@ public sealed class McpToolGenerator : IIncrementalGenerator
 
             if (p.Type is INamedTypeSymbol shape && Positional(shape) is { Length: > 0 } fields)
             {
-                var parts = new List<string>();
+                var parts = new List<CsExpression>();
                 foreach (var field in fields)
                 {
                     if (ConfiguredMapContainer.Marks(field) is { } shaped)
@@ -943,7 +943,12 @@ public sealed class McpToolGenerator : IIncrementalGenerator
                         if (MapArgument(spc, where, p.Name, shape, shaped, MapProse.Read(c, MapProse.McpKey)) is not { } container) return null;
                         if (Bindable($"{p.Name}.{field.Name}", field.Type, Camel(field.Name), null, container)
                             is not { } mapped) return null;
-                        parts.Add(mapped);
+                        parts.Add(McpEnvelopeSchema.Unwrap(field.Type).Target.OriginalDefinition.ToDisplayString() == McpEnvelopeSchema.ConfiguredFieldMapType
+                            ? new CsExpression(ExpressionKind.Cast, "", new Values<CsExpression>(new[] { (CsExpression)Cs.Id(mapped) }))
+                            {
+                                Type = Gen.TypeOf(McpEnvelopeSchema.ConfiguredFieldMapType + "?"),
+                            }
+                            : Cs.Id(mapped));
                         continue;
                     }
 
@@ -959,9 +964,9 @@ public sealed class McpToolGenerator : IIncrementalGenerator
                     if (MemberProse(spc, where, p.Name, shape, field) is not { } read) return null;
                     if (Bindable($"{p.Name}.{field.Name}", field.Type, Camel(field.Name), read.Hint)
                         is not { } part) return null;
-                    parts.Add(part);
+                    parts.Add(Cs.Id(part));
                 }
-                callArgs.Add(Gen.New(Gen.TypeOf(shape.ToDisplayString()), parts.Select(Cs.Id).ToArray()));
+                callArgs.Add(Gen.New(Gen.TypeOf(shape.ToDisplayString()), parts.ToArray()));
                 continue;
             }
 

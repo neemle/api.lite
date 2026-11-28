@@ -14,6 +14,17 @@ public sealed class ConfiguredFieldMap : IReadOnlyDictionary<string, object?>
         _numbers = numbers is { Count: > 0 } ? numbers : null;
     }
 
+    // A map a server builds itself (from its own store, to write in a response) carries no number tokens: only a bound
+    // argument has a written form to keep. A map that already is a ConfiguredFieldMap is returned as it is.
+    public static ConfiguredFieldMap From(IReadOnlyDictionary<string, object?> values)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        if (values is ConfiguredFieldMap map) return map;
+        var copy = new Dictionary<string, object?>(values.Count, StringComparer.Ordinal);
+        foreach (var pair in values) copy.Add(pair.Key, pair.Value);
+        return new ConfiguredFieldMap(copy, null);
+    }
+
     public NumericFieldLexeme? NumberTokenOf(string key) =>
         _numbers is not null && _numbers.TryGetValue(key, out var lexeme) ? lexeme : null;
 
