@@ -145,8 +145,8 @@ Every check runs in Docker; the host needs Docker with Compose and no .NET SDK:
 docker/test/run.sh implemented
 ```
 
-This runs stage `unit` (the strict build and every test) and then stage `integration`, stopping at the first failure.
-Inside the container they run these commands, in this order:
+This runs stage `unit` (the runner's own shell tests in `tests/shell`, the strict build and every test) and then stage
+`integration`, stopping at the first failure. Inside the containers the two stages run these commands, in this order:
 
 ```
 dotnet build Neemle.ApiLite.slnx -c Release -warnaserror

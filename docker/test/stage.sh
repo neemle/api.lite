@@ -11,8 +11,15 @@ if [ "$#" -ne 1 ]; then
   exit 2
 fi
 readonly stage="$1"
-if [ "$(id -u)" -eq 0 ]; then
-  echo "stage.sh: refusing to run as root (UID 0)" >&2
+# EUID is bash's own effective UID, read-only; no function or PATH entry named id can change it.
+case "$EUID" in
+  '' | *[!0-9]*)
+    echo "stage.sh: refused: the effective UID '$EUID' is not a number" >&2
+    exit 2
+    ;;
+esac
+if [ "$EUID" -eq 0 ]; then
+  echo "stage.sh: refused: running as root (UID 0)" >&2
   exit 2
 fi
 readonly results="/src/.dev-temp/test-results/$stage"

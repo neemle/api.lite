@@ -15,7 +15,7 @@ The stages run in the order below and the first failure stops the run: a later s
 
 | # | Name (`run.sh` argument) | What runs | State |
 | --- | --- | --- | --- |
-| 1 | `unit` | `dotnet build Neemle.ApiLite.slnx -c Release -warnaserror`, then every test of `tests/Neemle.ApiLite.Tests` | implemented |
+| 1 | `unit` | the runner's own shell tests (`tests/shell`, see below), `dotnet build Neemle.ApiLite.slnx -c Release -warnaserror`, then every test of `tests/Neemle.ApiLite.Tests` | implemented |
 | 2 | `integration` | the same strict build, the pre-compile runner's `--self-test`, `dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1`, `scripts/PackCheck.cs` `package artifacts`, `demo-guard-self-test` and `demo-guard`, then `dotnet run --project demo -c Release -- --check`, whose output must hold the line `demo ok` | implemented |
 | 3a | AI eval | none: N/A, see below | N/A |
 | 3 | `curl-dev` | curl suite against the dev/runtime demo image | not implemented (APIL-25) |
@@ -37,7 +37,7 @@ stage is NOT RUN, and naming such a stage (`run.sh curl-dev`) exits 4 with `NOT 
 | --- | --- |
 | 0 | every requested stage ran and passed |
 | 1 | a stage failed; the failing stage and its own exit status are printed, and no later stage ran |
-| 2 | usage error, or refused: run as root, or `docker` not on `PATH` |
+| 2 | usage error, or refused before anything runs: run as root, a group id that is not a number, `docker` not on `PATH` or `docker info` unreadable, rootless Docker or user-namespace remapping, or an output folder (`.dev-temp`, `.dev-data`, `artifacts` and the folders `run.sh` makes in them) that is a symbolic link or not a folder |
 | 3 | `all` only: every implemented stage passed, but at least one stage is NOT RUN, so the run is incomplete |
 | 4 | a stage that is not implemented yet was requested by name |
 
@@ -63,14 +63,40 @@ stage is NOT RUN, and naming such a stage (`run.sh curl-dev`) exits 4 with `NOT 
 
 `docker/test/run.sh` builds `docker/test/Dockerfile` (the .NET SDK image, pinned by digest), then starts one container
 per stage with `docker/test/compose.yml`. The repository is mounted read-write at `/src`. The container runs as the
-calling user's UID:GID, so every file it writes into the repository belongs to that user; `run.sh` refuses to run as
-root. `HOME` and `DOTNET_CLI_HOME` are a folder inside the container that any UID can write, so nothing the SDK keeps
-for itself lands in the repository. `run.sh` creates the mounted folders before a stage starts. Inside the container
-`docker/test/stage.sh` runs the stage's steps under `set -euo pipefail`; each step's output goes through `tee` into its
-log, and the step's own status decides.
+calling user's UID:GID, so every file it writes into the repository belongs to that user. `run.sh` takes the UID from
+bash's own read-only `EUID` and refuses root; it refuses a group id from `id -g` that is not a plain number, and
+`stage.sh` refuses root inside the container the same way. `HOME` and `DOTNET_CLI_HOME` are a folder inside the
+container that any UID can write, so nothing the SDK keeps for itself lands in the repository.
 
-The stages build into the same `bin/` and `obj/` as a build on the host. A host build in between is harmless (the next
-restore inside the container rewrites `obj/`), but an IDE holding those folders open can slow a stage down.
+Before it deletes or creates anything, `run.sh` checks every output folder it uses (`.dev-temp`,
+`.dev-temp/test-results` and each stage's folder in it, `.dev-data` and its two caches, `artifacts` and
+`artifacts/.demo-packages`): each must be a real folder or absent. A symbolic link there would let the cleanup of
+earlier results delete, or the stages write, outside the repository, so the run is refused. `run.sh` then creates the
+mounted folders before a stage starts. Inside the container `docker/test/stage.sh` runs the stage's steps under
+`set -euo pipefail`; each step's output goes through `tee` into its log, and the step's own status decides.
+
+Builds happen only in the container (§601.2): every stage rebuilds `bin/`, `obj/` and `artifacts/` in the working tree
+from inside its container, restoring into `.dev-data/`. Do not build on the host between runs; run the stage again
+instead.
+
+### Rootless Docker and user-namespace remapping are not supported
+
+The ownership guarantee rests on the container's UID being the host UID. Under rootless Docker or a daemon with
+`userns-remap`, a container UID maps to a different host UID, so the files the stages write would belong to someone
+else. `run.sh` reads `docker info` and refuses (exit 2) when its security options name `rootless` or `userns`, rather
+than leave wrongly owned files in the repository. Run the stages with a rootful daemon without remapping (Docker
+Desktop, or Docker Engine in its default mode).
+
+### The runner's own tests
+
+`tests/shell` holds shell tests of `run.sh` and `stage.sh` themselves. Stage `unit` runs each first, in a throwaway
+container of the same image with no network and the repository mounted read-only:
+
+- `apil13-result-boundary.sh`, as container user 1000:1000: with `.dev-temp` a symbolic link to a folder outside a copy
+  of the repository (inside the container's own temporary folder), `run.sh unit` must refuse and delete nothing there.
+- `apil13-root-refusal.sh`, as container UID 0: `run.sh` and `stage.sh` must refuse root with exit 2 even when a
+  function named `id` claims another UID; `rm`, `mkdir`, `cd`, `docker`, `dotnet` and `tee` are replaced with
+  functions that do nothing, so nothing runs if a script did not refuse.
 
 ### Online restore is required
 
