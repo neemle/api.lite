@@ -20,6 +20,10 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="$(ApiLiteRoslynVersion)" PrivateAssets="all" />
     <PackageReference Include="Neemle.CSharpComposer" Version="$(ApiLiteComposerVersion)" PrivateAssets="all" />
+    <!-- The JSON codec emitter, compiled against here and loaded at consumption from the analyzers of the Neemle.JsonLite
+         package, a declared dependency of Neemle.ApiLite (see docs/json.md). -->
+    <PackageReference Include="Neemle.JsonLite" Version="$(ApiLiteJsonLiteVersion)" GeneratePathProperty="true" IncludeAssets="none" PrivateAssets="all" />
+    <Reference Include="$(PkgNeemle_JsonLite)/analyzers/dotnet/cs/Neemle.JsonLite.Emit.dll" Private="false" />
     <Compile Include="../Neemle.ApiLite.Runtime/ApiRoutePrefixDefault.cs" Link="ApiRoutePrefixDefault.cs" />
     <AdditionalFiles Include="AnalyzerReleases.Shipped.md" />
     <AdditionalFiles Include="AnalyzerReleases.Unshipped.md" />

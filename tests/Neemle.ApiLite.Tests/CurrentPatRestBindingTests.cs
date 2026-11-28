@@ -17,7 +17,7 @@ public sealed class CurrentPatRestBindingTests
             "Read([CurrentUser] System.Guid userId, [CurrentPat] Neemle.ApiLite.Pat? pat)");
 
         Assert.Contains("global::Neemle.ApiLite.Pat? pat = default!;", code, StringComparison.Ordinal);
-        Assert.DoesNotContain("ReadFromJsonAsync", code, StringComparison.Ordinal);
+        Assert.DoesNotContain("JsonLiteHttp.ReadBodyAsync", code, StringComparison.Ordinal);
         Assert.DoesNotContain("ctx.Request.Query", code, StringComparison.Ordinal);
         Assert.Contains("__c.Read(global::System.Guid.Parse(__uid), pat)", code, StringComparison.Ordinal);
     }

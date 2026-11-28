@@ -66,14 +66,16 @@ static class Package
         string Prop(string name) => props.Descendants(name).Select(e => e.Value).FirstOrDefault() ?? "";
         var composer = Prop("ApiLiteComposerVersion");
         var roslyn = Prop("ApiLiteRoslynVersion");
+        var jsonLite = Prop("ApiLiteJsonLiteVersion");
 
         CheckEntries(nupkg, failures);
-        CheckNuspec(nupkg, version, composer, roslyn, failures);
-        if (failures.Count == 0) Matrix.Run(root, nupkg, version, composer, roslyn, failures);
+        CheckNuspec(nupkg, version, composer, roslyn, jsonLite, failures);
+        JsonLite.Check(root, jsonLite, composer, failures);
+        if (failures.Count == 0) Matrix.Run(root, nupkg, version, composer, roslyn, jsonLite, failures);
 
         foreach (var f in failures) Console.WriteLine("FAIL " + f);
         Console.WriteLine(failures.Count == 0
-            ? $"PASS {Path.GetFileName(nupkg)}: one package, family assemblies only, Neemle.CSharpComposer {composer} and Microsoft.CodeAnalysis.CSharp {roslyn} declared and not embedded, consumer matrix green"
+            ? $"PASS {Path.GetFileName(nupkg)}: one package, family assemblies only, Neemle.CSharpComposer {composer}, Microsoft.CodeAnalysis.CSharp {roslyn} and Neemle.JsonLite {jsonLite} (same Composer) declared and not embedded, consumer matrix green"
             : $"FAIL {failures.Count} check(s)");
         return failures.Count == 0 ? 0 : 1;
     }
@@ -98,7 +100,7 @@ static class Package
         if (analyzers.Count != 1) failures.Add("ANALYZER_FOLDER analyzers/ must hold the generator alone, holds: " + string.Join(", ", analyzers));
     }
 
-    static void CheckNuspec(string nupkg, string version, string composer, string roslyn, List<string> failures)
+    static void CheckNuspec(string nupkg, string version, string composer, string roslyn, string jsonLite, List<string> failures)
     {
         using var zip = ZipFile.OpenRead(nupkg);
         var entry = zip.Entries.Single(e => e.FullName.EndsWith(".nuspec", StringComparison.Ordinal));
@@ -117,10 +119,11 @@ static class Package
         if (groups.Count != 1 || groups[0].Attribute("targetFramework")?.Value != "net10.0")
             failures.Add("NUSPEC_GROUPS the dependencies must be one net10.0 group");
         var byId = dependencies.ToDictionary(d => d.Attribute("id")!.Value, StringComparer.Ordinal);
-        foreach (var extra in byId.Keys.Where(k => k is not ("Neemle.CSharpComposer" or "Microsoft.CodeAnalysis.CSharp")))
-            failures.Add($"UNEXPECTED_DEPENDENCY {extra}: the package declares Neemle.CSharpComposer and Microsoft.CodeAnalysis.CSharp only");
+        foreach (var extra in byId.Keys.Where(k => k is not ("Neemle.CSharpComposer" or "Microsoft.CodeAnalysis.CSharp" or "Neemle.JsonLite")))
+            failures.Add($"UNEXPECTED_DEPENDENCY {extra}: the package declares Neemle.CSharpComposer, Microsoft.CodeAnalysis.CSharp and Neemle.JsonLite only");
         Excludes(byId, "Neemle.CSharpComposer", composer, ["Runtime", "Build", "Native", "Analyzers", "BuildTransitive"], ["Compile"], failures);
         Excludes(byId, "Microsoft.CodeAnalysis.CSharp", roslyn, ["Runtime", "Build", "Native", "Analyzers", "BuildTransitive"], ["Compile"], failures);
+        Excludes(byId, "Neemle.JsonLite", jsonLite, [], ["Compile", "Runtime", "Analyzers", "BuildTransitive"], failures);
         var frameworks = meta.Element(ns + "frameworkReferences")?.Descendants(ns + "frameworkReference").Select(f => f.Attribute("name")?.Value).ToList() ?? [];
         if (!frameworks.Contains("Microsoft.AspNetCore.App")) failures.Add("NUSPEC_FRAMEWORK the package must reference Microsoft.AspNetCore.App");
     }
@@ -137,9 +140,42 @@ static class Package
     }
 }
 
+// Neemle.JsonLite is a declared dependency restored from nuget-local/ until it is published. Its emitter returns
+// Neemle.CSharpComposer nodes the api.lite generator renders, so both must pin the same Composer: the package in
+// nuget-local/ is the one checked, together with the provenance record beside it.
+static class JsonLite
+{
+    public static void Check(string root, string version, string composer, List<string> failures)
+    {
+        var nupkg = Path.Combine(root, "nuget-local", $"Neemle.JsonLite.{version}.nupkg");
+        if (!File.Exists(nupkg)) { failures.Add($"JSONLITE_PACKAGE {nupkg} is missing (ApiLiteJsonLiteVersion {version})"); return; }
+        var source = Path.Combine(root, "nuget-local", "Neemle.JsonLite.source");
+        var record = File.Exists(source)
+            ? File.ReadAllLines(source).Select(l => l.Split('=', 2)).Where(p => p.Length == 2).ToDictionary(p => p[0], p => p[1], StringComparer.Ordinal)
+            : new Dictionary<string, string>(StringComparer.Ordinal);
+        if (record.GetValueOrDefault("version") != version)
+            failures.Add($"JSONLITE_SOURCE {source} records version {record.GetValueOrDefault("version") ?? "(none)"}, expected {version}");
+        var sha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(nupkg)));
+        if (record.GetValueOrDefault("sha256") != sha)
+            failures.Add($"JSONLITE_SOURCE {source} records sha256 {record.GetValueOrDefault("sha256") ?? "(none)"}, the package is {sha}");
+
+        using var zip = ZipFile.OpenRead(nupkg);
+        if (zip.GetEntry("analyzers/dotnet/cs/Neemle.JsonLite.Emit.dll") is null)
+            failures.Add("JSONLITE_EMIT the Neemle.JsonLite package carries no analyzers/dotnet/cs/Neemle.JsonLite.Emit.dll for the generator to bind to");
+        var entry = zip.Entries.Single(e => e.FullName.EndsWith(".nuspec", StringComparison.Ordinal));
+        using var stream = entry.Open();
+        var doc = XDocument.Load(stream);
+        var ns = doc.Root!.GetDefaultNamespace();
+        var pinned = doc.Descendants(ns + "dependency").FirstOrDefault(d => d.Attribute("id")?.Value == "Neemle.CSharpComposer")?.Attribute("version")?.Value;
+        if (pinned != composer)
+            failures.Add($"COMPOSER_LOCKSTEP Neemle.JsonLite {version} pins Neemle.CSharpComposer {pinned ?? "(none)"} and this repository pins {composer} (ApiLiteComposerVersion): the emitter's nodes would come from a Composer the generator was not built against");
+        else Console.WriteLine($"  Neemle.JsonLite {version} pins Neemle.CSharpComposer {pinned}, the same as ApiLiteComposerVersion");
+    }
+}
+
 static class Matrix
 {
-    public static void Run(string root, string nupkg, string version, string composer, string roslyn, List<string> failures)
+    public static void Run(string root, string nupkg, string version, string composer, string roslyn, string jsonLite, List<string> failures)
     {
         var work = Path.Combine(Path.GetTempPath(), "apilite-packcheck-" + Guid.NewGuid().ToString("N"));
         var feed = Path.Combine(work, "feed");
@@ -150,8 +186,11 @@ static class Matrix
         {
             var a = Consumer(root, work, feed, "a", version, "");
             Expect(failures, "A default reference", Build(a, cache), true);
-            foreach (var hint in new[] { "ApiLite.Validators.g.cs", "ApiLite.OpenApi.g.cs" })
-                if (!Generated(a).Any(f => Path.GetFileName(f) == hint)) failures.Add($"CONSUMER_A the default reference emitted no {hint} (generator or Composer unreachable)");
+            foreach (var hint in new[] { "ApiLite.Validators.g.cs", "ApiLite.OpenApi.g.cs", "ApiLite.JsonCodecs.g.cs" })
+                if (!Generated(a).Any(f => Path.GetFileName(f) == hint)) failures.Add($"CONSUMER_A the default reference emitted no {hint} (generator, Composer or the json.lite emitter unreachable)");
+            if (Directory.Exists(Path.Combine(a, "gen")) && Directory.GetFiles(Path.Combine(a, "gen"), "*.g.cs", SearchOption.AllDirectories)
+                    .Any(f => f.Replace('\\', '/').Contains("/Neemle.JsonLite.Generator/", StringComparison.Ordinal)))
+                failures.Add("CONSUMER_A the standalone json.lite generator emitted codecs beside the embedded emitter: an assembly must be served by one emitter");
             foreach (var dll in Directory.Exists(Path.Combine(a, "bin")) ? Directory.GetFiles(Path.Combine(a, "bin"), "*.dll", SearchOption.AllDirectories) : [])
                 if (Path.GetFileName(dll).StartsWith("Microsoft.CodeAnalysis", StringComparison.Ordinal))
                     failures.Add($"CONSUMER_A a compiler assembly reached the consumer's output: {Path.GetFileName(dll)}");
@@ -173,7 +212,9 @@ static class Matrix
                 : [];
             Console.WriteLine("  consumer F output assemblies: " + string.Join(", ", fOutput));
             if (!fOutput.Contains("Neemle.ApiLite.Runtime.dll")) failures.Add("CONSUMER_F the executable's output lacks the runtime assembly");
-            foreach (var foreign in fOutput.Where(n => n.StartsWith("Microsoft.CodeAnalysis", StringComparison.Ordinal) || n.StartsWith("Neemle.CSharpComposer", StringComparison.Ordinal)))
+            if (!fOutput.Contains("Neemle.JsonLite.Runtime.dll")) failures.Add("CONSUMER_F the executable's output lacks the json.lite runtime the generated codecs call");
+            foreach (var foreign in fOutput.Where(n => n.StartsWith("Microsoft.CodeAnalysis", StringComparison.Ordinal) || n.StartsWith("Neemle.CSharpComposer", StringComparison.Ordinal)
+                         || n is "Neemle.JsonLite.Emit.dll" or "Neemle.JsonLite.Generator.dll"))
                 failures.Add($"CONSUMER_F a build-time dependency reached the executable's output: {foreign}");
 
             var d = Consumer(root, work, feed, "d", version, "");
@@ -185,6 +226,11 @@ static class Matrix
             if (dValidators is null) failures.Add("CONSUMER_D the packaged runner wrote no ApiLite.Validators.g.cs");
             else if (aValidators is null || !File.ReadAllBytes(aValidators).AsSpan().SequenceEqual(File.ReadAllBytes(dValidators)))
                 failures.Add("CONSUMER_D the runner's output differs from the in-compiler output for ApiLite.Validators.g.cs");
+            var aCodecs = Generated(a).FirstOrDefault(f => Path.GetFileName(f) == "ApiLite.JsonCodecs.g.cs");
+            var dCodecs = dFiles.FirstOrDefault(f => Path.GetFileName(f) == "ApiLite.JsonCodecs.g.cs");
+            if (dCodecs is null) failures.Add("CONSUMER_D the packaged runner wrote no ApiLite.JsonCodecs.g.cs (the json.lite emitter was not found among its probes)");
+            else if (aCodecs is null || !File.ReadAllBytes(aCodecs).AsSpan().SequenceEqual(File.ReadAllBytes(dCodecs)))
+                failures.Add("CONSUMER_D the runner's output differs from the in-compiler output for ApiLite.JsonCodecs.g.cs");
 
             var e = Path.Combine(work, "e");
             Directory.CreateDirectory(e);
@@ -212,6 +258,7 @@ static class Matrix
                 LibDirectory(Path.Combine(cache, "microsoft.codeanalysis.csharp", roslyn)),
                 LibDirectory(Path.Combine(cache, "microsoft.codeanalysis.common", roslyn)),
                 LibDirectory(Path.Combine(cache, "neemle.csharpcomposer", composer)),
+                Path.Combine(cache, "neemle.jsonlite", jsonLite.ToLowerInvariant(), "analyzers", "dotnet", "cs"),
                 Path.Combine(packageDir, "analyzers", "dotnet", "cs"),
             };
             foreach (var dir in declared.Where(dir => !Directory.Exists(dir))) failures.Add($"RUNNER_PROBE the restored directory {dir} does not exist");
@@ -248,8 +295,9 @@ static class Matrix
         File.Copy(Path.Combine(root, "tests", "PackConsumer", "Probe.cs"), Path.Combine(dir, "Probe.cs"));
         File.WriteAllText(Path.Combine(dir, "nuget.config"),
             "<?xml version=\"1.0\" encoding=\"utf-8\"?><configuration><packageSources><clear />"
-            + $"<add key=\"fresh\" value=\"{feed}\" /><add key=\"nuget.org\" value=\"https://api.nuget.org/v3/index.json\" />"
+            + $"<add key=\"fresh\" value=\"{feed}\" /><add key=\"jsonlite\" value=\"{Path.Combine(root, "nuget-local")}\" /><add key=\"nuget.org\" value=\"https://api.nuget.org/v3/index.json\" />"
             + "</packageSources><packageSourceMapping><packageSource key=\"fresh\"><package pattern=\"Neemle.ApiLite\" /></packageSource>"
+            + "<packageSource key=\"jsonlite\"><package pattern=\"Neemle.JsonLite\" /></packageSource>"
             + "<packageSource key=\"nuget.org\"><package pattern=\"*\" /></packageSource></packageSourceMapping></configuration>");
         return dir;
     }

@@ -33,6 +33,7 @@ public class ApiLiteBindingsTests
         ("UniqueViolationCatch", ""),
         ("TenantRouteToken", "tenantId"),
         ("ScopeRouteToken", "scopeId"),
+        ("Json", "jsonlite"),
     ];
 
     private static string Fixture(string name)
@@ -87,7 +88,7 @@ public class ApiLiteBindingsTests
 
     public static TheoryData<string> EveryKey => new(Defaults.Select(d => d.Key));
 
-    [Theory(DisplayName = "every one of the 16 keys is read from its own option, and from no other option")]
+    [Theory(DisplayName = "every binding key is read from its own option, and from no other option")]
     [MemberData(nameof(EveryKey))]
     public void Each_key_is_read_from_its_own_option_only(string key)
     {
@@ -100,7 +101,7 @@ public class ApiLiteBindingsTests
     private static XDocument PackageAsset(string name) =>
         XDocument.Load(LibraryTree.Path("src", "Neemle.ApiLite", "assets", name));
 
-    [Fact(DisplayName = "the package's build assets declare exactly the 16 binding keys as compiler-visible properties")]
+    [Fact(DisplayName = "the package's build assets declare exactly the binding keys as compiler-visible properties")]
     public void The_compiler_visible_properties_are_exactly_the_binding_keys()
     {
         var expected = Defaults.Select(d => "ApiLite" + d.Key).Order(StringComparer.Ordinal).ToArray();
@@ -109,16 +110,32 @@ public class ApiLiteBindingsTests
         Assert.Equal(expected, declared);
     }
 
-    [Fact(DisplayName = "the pre-compile target forwards each of the 16 binding keys to the runner from its own build property")]
+    [Fact(DisplayName = "the pre-compile target forwards each binding key to the runner from its own build property")]
     public void The_precompile_target_forwards_every_binding_key_from_its_own_property()
     {
         var forwarded = PackageAsset("Neemle.ApiLite.targets").Descendants("_ApiLiteOption")
-            .Select(e => (string)e.Attribute("Include")!).ToArray();
+            .Select(e => (string)e.Attribute("Include")!).Where(f => f.StartsWith("ApiLite", StringComparison.Ordinal)).ToArray();
         Assert.Equal(Defaults.Count(), forwarded.Length);
         foreach (var (key, _) in Defaults)
         {
             var line = Assert.Single(forwarded, f => f.StartsWith("ApiLite" + key + "=", StringComparison.Ordinal));
             Assert.Contains("$(ApiLite" + key + ")", line, StringComparison.Ordinal);
+        }
+    }
+
+    private static readonly string[] JsonLiteEmitterProperties =
+        ["JsonLiteRootAttributes", "JsonLiteNaming", "JsonLiteEnumStyle", "JsonLiteNameAttributes", "JsonLiteIgnoreAttributes", "JsonLiteStringEnumAttributes"];
+
+    [Fact(DisplayName = "the pre-compile target forwards every json.lite emitter build property to the runner from its own property, so a pre-compiled build plans the same codecs as the in-compiler one")]
+    public void The_precompile_target_forwards_the_json_lite_emitter_properties()
+    {
+        var forwarded = PackageAsset("Neemle.ApiLite.targets").Descendants("_ApiLiteOption")
+            .Select(e => (string)e.Attribute("Include")!).Where(f => f.StartsWith("JsonLite", StringComparison.Ordinal)).ToArray();
+        Assert.Equal(JsonLiteEmitterProperties.Length, forwarded.Length);
+        foreach (var key in JsonLiteEmitterProperties)
+        {
+            var line = Assert.Single(forwarded, f => f.StartsWith(key + "=", StringComparison.Ordinal));
+            Assert.Contains("$(" + key + ")", line, StringComparison.Ordinal);
         }
     }
 
@@ -302,19 +319,23 @@ public class ApiLiteBindingsTests
         Assert.Contains("var __r = await __c.Scope(", moved, StringComparison.Ordinal);
     }
 
-    [Fact(DisplayName = "APILITE005 names the action whose return type the Outcome key selects, and APILITE002 still refuses both tenant tokens")]
+    [Fact(DisplayName = "with ApiLiteJson=stj, APILITE005 names the action whose return type the Outcome key selects; on the json.lite path a missing context is no refusal at all; APILITE002 still refuses both tenant tokens")]
     public void The_outcome_and_tenant_token_refusals_survive_the_binding()
     {
         var noContext = EndpointsSource.Replace(
             "public partial class Ctx : System.Text.Json.Serialization.JsonSerializerContext { }", "", StringComparison.Ordinal);
         Assert.NotEqual(EndpointsSource, noContext);
 
-        var shipped = Generate(noContext, new ApiGenerator(), "ApiLite.Endpoints.g.cs").Diagnostics
+        var jsonLite = Generate(noContext, new ApiGenerator(), "ApiLite.Endpoints.g.cs").Diagnostics
+            .Where(d => d.Id is "APILITE005" or "APILITE001").ToArray();
+        Assert.Empty(jsonLite);
+
+        var shipped = Generate(noContext, new ApiGenerator(), "ApiLite.Endpoints.g.cs", Set(("Json", "stj"))).Diagnostics
             .Where(d => d.Id == "APILITE005").ToArray();
         Assert.Single(shipped);
         Assert.Contains("Action 'Scope'", shipped[0].GetMessage(), StringComparison.Ordinal);
 
-        var bound = Generate(noContext, new ApiGenerator(), "ApiLite.Endpoints.g.cs", Set(("Outcome", "Alt.Outcome<T>")))
+        var bound = Generate(noContext, new ApiGenerator(), "ApiLite.Endpoints.g.cs", Set(("Outcome", "Alt.Outcome<T>"), ("Json", "stj")))
             .Diagnostics.Where(d => d.Id == "APILITE005").ToArray();
         Assert.Single(bound);
         Assert.Contains("Action 'Tenant'", bound[0].GetMessage(), StringComparison.Ordinal);

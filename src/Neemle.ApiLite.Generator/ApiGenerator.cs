@@ -92,79 +92,111 @@ public sealed class ApiGenerator : IIncrementalGenerator
         var deps = ctor.Parameters.Select(p => p.Type.ToDisplayString()).ToImmutableArray();
         var classAuthorize = HasAttr(s, "Neemle.ApiLite.AuthorizeAttribute");
 
-        var (optIn, globalPrefix, ctrlPrefix) = ReadRoutePrefix(s);
+        var optIn = ReadRoutePrefix(s).OptIn;
         var skipTenantResolution = HasSkipTenantResolution(s);
 
         var actions = new List<Action>();
-        foreach (var m in s.GetMembers().OfType<IMethodSymbol>())
+        foreach (var (m, verb, rawRoute, route, tokens) in VerbActions(s))
         {
-            foreach (var a in m.GetAttributes())
+            var hasLeadingSlash = optIn && rawRoute.StartsWith("/");
+            var permission = AttrArg(m, "Neemle.ApiLite.RequirePermissionAttribute");
+            var permissionDenialAudits = m.GetAttributes()
+                .Where(x => x.AttributeClass?.ToDisplayString() == "Neemle.ApiLite.AuditPermissionDenialAttribute")
+                .Select(x => new PermissionDenialAuditDeclaration(
+                    x.ConstructorArguments.Length > 0 ? x.ConstructorArguments[0].Value as string : null,
+                    x.ConstructorArguments.Length > 1 ? x.ConstructorArguments[1].Value as string : null,
+                    x.NamedArguments.FirstOrDefault(n => n.Key == "EntityIdRouteParameter").Value.Value as string))
+                .ToImmutableArray();
+            var requireScopeMutate = HasAttr(m, "Neemle.ApiLite.RequireScopeMutateAttribute");
+            var requireTenantOwner = HasAttr(m, "Neemle.ApiLite.RequireTenantOwnerAttribute");
+            var requireTenantMember = HasAttr(m, "Neemle.ApiLite.RequireTenantMemberAttribute");
+            var tenantOwnerOrPermission = AttrArg(m, "Neemle.ApiLite.RequireTenantOwnerOrPermissionAttribute");
+
+            var ps = m.Parameters.Select(p =>
             {
-                var verb = a.AttributeClass?.ToDisplayString() switch
-                {
-                    "Neemle.ApiLite.GetAttribute" => "Get",
-                    "Neemle.ApiLite.PostAttribute" => "Post",
-                    "Neemle.ApiLite.PutAttribute" => "Put",
-                    "Neemle.ApiLite.DeleteAttribute" => "Delete",
-                    _ => null,
-                };
-                if (verb is null || a.ConstructorArguments.Length == 0) continue;
-                var rawRoute = a.ConstructorArguments[0].Value as string ?? "/";
-                var route = optIn ? CombineRoute(globalPrefix, ctrlPrefix, rawRoute) : rawRoute;
-                var hasLeadingSlash = optIn && rawRoute.StartsWith("/");
-                var tokens = Regex.Matches(route, "{(\\w+)}").Cast<Match>().Select(x => x.Groups[1].Value).ToImmutableHashSet();
-                var permission = AttrArg(m, "Neemle.ApiLite.RequirePermissionAttribute");
-                var permissionDenialAudits = m.GetAttributes()
-                    .Where(x => x.AttributeClass?.ToDisplayString() == "Neemle.ApiLite.AuditPermissionDenialAttribute")
-                    .Select(x => new PermissionDenialAuditDeclaration(
-                        x.ConstructorArguments.Length > 0 ? x.ConstructorArguments[0].Value as string : null,
-                        x.ConstructorArguments.Length > 1 ? x.ConstructorArguments[1].Value as string : null,
-                        x.NamedArguments.FirstOrDefault(n => n.Key == "EntityIdRouteParameter").Value.Value as string))
-                    .ToImmutableArray();
-                var requireScopeMutate = HasAttr(m, "Neemle.ApiLite.RequireScopeMutateAttribute");
-                var requireTenantOwner = HasAttr(m, "Neemle.ApiLite.RequireTenantOwnerAttribute");
-                var requireTenantMember = HasAttr(m, "Neemle.ApiLite.RequireTenantMemberAttribute");
-                var tenantOwnerOrPermission = AttrArg(m, "Neemle.ApiLite.RequireTenantOwnerOrPermissionAttribute");
+                var t = p.Type.ToDisplayString();
+                var inert = HasInertParameterValidation(p);
+                var doc = ApiParams.Read(p);
+                if (HasAttr(p, "Neemle.ApiLite.CurrentUserAttribute")) return new AParam(p.Name, t, "current", null, InertValidation: inert);
+                if (HasAttr(p, "Neemle.ApiLite.CurrentPatAttribute"))
+                    return new AParam(p.Name, t, "pat", null, InertValidation: inert,
+                        Nullable: p.Type.IsReferenceType && p.Type.NullableAnnotation == NullableAnnotation.Annotated);
+                if (t == HttpContextType) return new AParam(p.Name, t, "ctx", null, InertValidation: inert);
+                if (tokens.Contains(p.Name)) return new AParam(p.Name, t, "route", null, InertValidation: inert, Doc: doc);
+                if (QueryTypeOf(p.Type) is { } queryType)
+                    return new AParam(p.Name, t, "query", null, QueryType: queryType,
+                        QueryRequired: queryType != "multi" && !IsOptionalQuery(p.Type), InertValidation: inert, Doc: doc);
+                var validate = p.Type is INamedTypeSymbol bt && bt.GetMembers().OfType<IPropertySymbol>()
+                    .Where(pr => pr.Type.SpecialType == SpecialType.System_String)
+                    .Any(pr => pr.GetAttributes().Any(at => at.AttributeClass?.ToDisplayString() is
+                        "Neemle.ApiLite.Validation.RequiredAttribute" or "Neemle.ApiLite.Validation.MinLengthAttribute"
+                        or "Neemle.ApiLite.Validation.MaxLengthAttribute" or "Neemle.ApiLite.Validation.EmailAttribute"));
+                return new AParam(p.Name, t, "body", BodyTypeName(p.Type), validate, InertValidation: inert, Maps: MapValueChecks(p.Type));
+            }).ToImmutableArray();
 
-                var ps = m.Parameters.Select(p =>
-                {
-                    var t = p.Type.ToDisplayString();
-                    var inert = HasInertParameterValidation(p);
-                    var doc = ApiParams.Read(p);
-                    if (HasAttr(p, "Neemle.ApiLite.CurrentUserAttribute")) return new AParam(p.Name, t, "current", null, InertValidation: inert);
-                    if (HasAttr(p, "Neemle.ApiLite.CurrentPatAttribute"))
-                        return new AParam(p.Name, t, "pat", null, InertValidation: inert,
-                            Nullable: p.Type.IsReferenceType && p.Type.NullableAnnotation == NullableAnnotation.Annotated);
-                    if (t == "Microsoft.AspNetCore.Http.HttpContext") return new AParam(p.Name, t, "ctx", null, InertValidation: inert);
-                    if (tokens.Contains(p.Name)) return new AParam(p.Name, t, "route", null, InertValidation: inert, Doc: doc);
-                    if (QueryTypeOf(p.Type) is { } queryType)
-                        return new AParam(p.Name, t, "query", null, QueryType: queryType,
-                            QueryRequired: queryType != "multi" && !IsOptionalQuery(p.Type), InertValidation: inert, Doc: doc);
-                    var validate = p.Type is INamedTypeSymbol bt && bt.GetMembers().OfType<IPropertySymbol>()
-                        .Where(pr => pr.Type.SpecialType == SpecialType.System_String)
-                        .Any(pr => pr.GetAttributes().Any(at => at.AttributeClass?.ToDisplayString() is
-                            "Neemle.ApiLite.Validation.RequiredAttribute" or "Neemle.ApiLite.Validation.MinLengthAttribute"
-                            or "Neemle.ApiLite.Validation.MaxLengthAttribute" or "Neemle.ApiLite.Validation.EmailAttribute"));
-                    return new AParam(p.Name, t, "body", BodyTypeName(p.Type), validate, InertValidation: inert, Maps: MapValueChecks(p.Type));
-                }).ToImmutableArray();
+            var authorize = classAuthorize || HasAttr(m, "Neemle.ApiLite.AuthorizeAttribute")
+                || permission is not null || ps.Any(p => p.Kind == "current");
 
-                var authorize = classAuthorize || HasAttr(m, "Neemle.ApiLite.AuthorizeAttribute")
-                    || permission is not null || ps.Any(p => p.Kind == "current");
-
-                actions.Add(new Action(verb, route, rawRoute, hasLeadingSlash, m.Name, authorize, permission,
-                    permissionDenialAudits, ps, false, false, requireScopeMutate,
-                    requireTenantOwner, requireTenantMember, OutcomeCarrier(m.ReturnType), OutcomeOkTypeName(m.ReturnType),
-                    tenantOwnerOrPermission, tokens.ToImmutableArray(), skipTenantResolution));
-            }
+            actions.Add(new Action(verb, route, rawRoute, hasLeadingSlash, m.Name, authorize, permission,
+                permissionDenialAudits, ps, false, false, requireScopeMutate,
+                requireTenantOwner, requireTenantMember, OutcomeCarrier(m.ReturnType), OutcomeOkTypeName(m.ReturnType),
+                tenantOwnerOrPermission, tokens.ToImmutableArray(), skipTenantResolution,
+                OutcomeShape(m.ReturnType)?.TypeArguments[0].ToDisplayString()));
         }
         return new Controller(s.ContainingNamespace.ToDisplayString(), s.Name, deps, actions.ToImmutableArray());
+    }
+
+    private const string HttpContextType = "Microsoft.AspNetCore.Http.HttpContext";
+
+    // Every action of a controller: the method, its verb, the route as written, the combined route and its tokens.
+    internal static IEnumerable<(IMethodSymbol Method, string Verb, string RawRoute, string Route, ImmutableHashSet<string> Tokens)> VerbActions(INamedTypeSymbol s)
+    {
+        var (optIn, globalPrefix, ctrlPrefix) = ReadRoutePrefix(s);
+        foreach (var m in s.GetMembers().OfType<IMethodSymbol>())
+        foreach (var a in m.GetAttributes())
+        {
+            var verb = a.AttributeClass?.ToDisplayString() switch
+            {
+                "Neemle.ApiLite.GetAttribute" => "Get",
+                "Neemle.ApiLite.PostAttribute" => "Post",
+                "Neemle.ApiLite.PutAttribute" => "Put",
+                "Neemle.ApiLite.DeleteAttribute" => "Delete",
+                _ => null,
+            };
+            if (verb is null || a.ConstructorArguments.Length == 0) continue;
+            var rawRoute = a.ConstructorArguments[0].Value as string ?? "/";
+            var route = optIn ? CombineRoute(globalPrefix, ctrlPrefix, rawRoute) : rawRoute;
+            var tokens = Regex.Matches(route, "{(\\w+)}").Cast<Match>().Select(x => x.Groups[1].Value).ToImmutableHashSet();
+            yield return (m, verb, rawRoute, route, tokens);
+        }
+    }
+
+    // The parameter is bound from the JSON request body: the classification ReadController ends in "body".
+    internal static bool IsBodyParameter(IParameterSymbol p, ImmutableHashSet<string> tokens) =>
+        !HasAttr(p, "Neemle.ApiLite.CurrentUserAttribute")
+        && !HasAttr(p, "Neemle.ApiLite.CurrentPatAttribute")
+        && p.Type.ToDisplayString() != HttpContextType
+        && !tokens.Contains(p.Name)
+        && QueryTypeOf(p.Type) is null;
+
+    // The types the JSON codecs of a controller must cover: each request body and the T of each Task<Outcome<T>> whose
+    // carrier is the bound Outcome type.
+    internal static IEnumerable<ITypeSymbol> JsonRoots(INamedTypeSymbol controller, ApiLiteBindings b)
+    {
+        foreach (var (m, _, _, _, tokens) in VerbActions(controller))
+        {
+            foreach (var p in m.Parameters)
+                if (IsBodyParameter(p, tokens)) yield return p.Type;
+            if (OutcomeShape(m.ReturnType) is { } outcome && outcome.ConstructedFrom.ToDisplayString() == b.Outcome)
+                yield return outcome.TypeArguments[0];
+        }
     }
 
     private static void Emit(SourceProductionContext spc, ImmutableArray<Controller> controllers,
         string? jsonContext, string asmToken, ImmutableArray<string> tenantFreePermissions, ApiLiteBindings b)
     {
         if (controllers.IsDefaultOrEmpty) return;
-        var json = jsonContext;
+        var json = b.UsesJsonLite ? null : jsonContext;
 
         var actions = new List<EndpointAction>();
         foreach (var c in controllers)
@@ -211,9 +243,9 @@ public sealed class ApiGenerator : IIncrementalGenerator
                 var tenantOwnerOrPermission = a.TenantOwnerOrPermission;
 
                 var outcomeOkTypeName = a.OutcomeCarrier == b.Outcome ? a.OutcomeOkTypeName : null;
-                if (outcomeOkTypeName is not null && json is null)
+                if (outcomeOkTypeName is not null && json is null && !b.UsesJsonLite)
                     spc.ReportDiagnostic(Diagnostic.Create(OutcomeWithoutJsonContext, null, a.Name, a.Route));
-                var isOutcome = outcomeOkTypeName is not null && json is not null;
+                var isOutcome = outcomeOkTypeName is not null && (json is not null || b.UsesJsonLite);
 
                 var callArgs = new List<CsExpression>();
                 var bindings = new List<CsStatement>();
@@ -246,7 +278,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
                             bindings.AddRange(checks);
                             break;
                         default:
-                            if (json is null)
+                            if (json is null && !b.UsesJsonLite)
                             {
                                 spc.ReportDiagnostic(Diagnostic.Create(MissingJsonContext, null, p.TypeFull));
                                 bindings.Add(EndpointEmit.Unbound(p.TypeFull, p.Name));
@@ -285,7 +317,8 @@ public sealed class ApiGenerator : IIncrementalGenerator
                     bindings,
                     callArgs,
                     isOutcome ? json : null,
-                    isOutcome ? outcomeOkTypeName : null));
+                    isOutcome ? outcomeOkTypeName : null,
+                    isOutcome && b.UsesJsonLite ? a.OutcomeOkTypeFull : null));
             }
         }
 
@@ -669,7 +702,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
         ImmutableArray<AParam> Params, bool HasTenantToken, bool HasScopeToken,
         bool RequireScopeMutate = false, bool RequireTenantOwner = false, bool RequireTenantMember = false,
         string? OutcomeCarrier = null, string? OutcomeOkTypeName = null, string? TenantOwnerOrPermission = null,
-        ImmutableArray<string> RouteTokens = default, bool SkipTenantResolution = false)
+        ImmutableArray<string> RouteTokens = default, bool SkipTenantResolution = false, string? OutcomeOkTypeFull = null)
     {
         internal Action Resolve(ApiLiteBindings b) => RouteTokens.IsDefault
             ? this

@@ -48,6 +48,7 @@ public static class Runner
         new Neemle.ApiLite.Generator.OpenApiGenerator().AsSourceGenerator(),
         new Neemle.ApiLite.Generator.ValidationGenerator().AsSourceGenerator(),
         new Neemle.ApiLite.Generator.RegistrationGenerator().AsSourceGenerator(),
+        new Neemle.ApiLite.Generator.JsonCodecGenerator().AsSourceGenerator(),
     };
 
     public static int Execute(string[] args, IReadOnlyList<ISourceGenerator> generators, TextWriter output)

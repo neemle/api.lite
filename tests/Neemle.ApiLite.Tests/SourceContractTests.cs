@@ -145,7 +145,7 @@ public sealed class SourceContractTests
     }
 
     [Theory(DisplayName = "neither map door keeps a map-value decision of its own")]
-    [InlineData("McpArgs.cs", "public static bool TryConfiguredMap(")]
+    [InlineData("McpArgs.cs", "internal static bool TryConfiguredMapValue(")]
     [InlineData("McpArgumentValidation.cs", "public static string? ValidateMapArguments(")]
     public void Neither_door_holds_its_own_copy_of_the_decision(string file, string signature)
     {

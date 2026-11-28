@@ -8,6 +8,8 @@
 
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <!-- JsonCodec<T> and the adapter contract. The JSON generator itself runs only in a consumer, never here. -->
+    <PackageReference Include="Neemle.JsonLite" Version="$(ApiLiteJsonLiteVersion)" ExcludeAssets="analyzers;build;buildTransitive" PrivateAssets="all" />
   </ItemGroup>
 
 </Project>

@@ -5,11 +5,11 @@
 
 Rule ID | Category | Severity | Notes
 --------|----------|----------|-------
-APILITE001 | ApiLite | Warning | A request-body DTO has no JsonSerializerContext for AOT-safe deserialization
+APILITE001 | ApiLite | Warning | With ApiLiteJson=stj only: a request-body DTO has no JsonSerializerContext for AOT-safe deserialization
 APILITE002 | ApiLite | Error | A route declares both the tenant route token and the scope route token, which the generated tenant-resolution hook does not support
 APILITE003 | ApiLite | Warning | An opted-in action route begins with a leading slash, which CombineRoute silently absorbs into the combined path
 APILITE004 | ApiLite | Error | An action carries [RequireScopeMutate] where the generated scope resolution hook does not run, so no gate is emitted at all
-APILITE005 | ApiLite | Error | An action returns Task<Outcome<T>> in an assembly with no JsonSerializerContext, so the generator cannot serialize T on the OK path
+APILITE005 | ApiLite | Error | With ApiLiteJson=stj only: an action returns Task<Outcome<T>> in an assembly with no JsonSerializerContext, so the generator cannot serialize T on the OK path
 APILITE006 | ApiLite | Error | An action parameter carries a Neemle.ApiLite.Validation attribute, which compiles because the attribute targets Parameter but is never read, because ValidationGenerator only iterates properties
 APILITE007 | ApiLite | Error | An [McpTool] declaration cannot be turned into an MCP wrapper
 APILITE009 | ApiLite | Error | A generated MCP wrapper binds an argument the MCP catalogue does not declare or declares with a different JSON type, drops one it declares REQUIRED, leaves a declared argument unbound so a caller's value is silently discarded, names a tool the catalogue does not carry, or the catalogue itself cannot be read
@@ -32,3 +32,4 @@ APILITE025 | ApiLite | Error | An [McpTenancy] TenantFree declares no Reason
 APILITE026 | ApiLite | Error | An [McpTenancy] declaration carries members its class does not take, or lacks ones it needs
 APILITE027 | ApiLite | Error | An [McpTenancy] TenantArg or ScopeArg names no argument the tool declares
 APILITE028 | ApiLite | Error | An [McpTool] publishes every tenant and scope argument optional and declares no AbsentReason
+APILITE029 | ApiLite | Error | The ApiLiteJson build property names neither jsonlite nor stj
