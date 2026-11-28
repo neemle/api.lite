@@ -36,6 +36,26 @@
     <ProjectReference Include="../Neemle.ApiLite.Runner/Neemle.ApiLite.Runner.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" OutputItemType="ApiLiteRunnerAssembly" />
   </ItemGroup>
 
+  <!-- Before the package is written, delete this package's earlier packages from the output folder, so it holds exactly
+       one Neemle.ApiLite package after every pack. Only files named $(PackageId).<version>.nupkg or .snupkg whose
+       version starts with a digit are deleted (a package such as Neemle.ApiLite.Extensions.1.0.0.nupkg is kept), only
+       at the top of the folder, and nothing at all when the output folder is empty, a filesystem root or this project's
+       directory. Everything else in the folder (.gitkeep, the demo's .demo-packages) is left alone. -->
+  <Target Name="ApiLiteCleanPackageOutput" BeforeTargets="GenerateNuspec">
+    <PropertyGroup>
+      <_ApiLitePackageOutputDir Condition="'$(PackageOutputPath)' != ''">$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(PackageOutputPath)'))</_ApiLitePackageOutputDir>
+      <_ApiLiteProjectDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)'))</_ApiLiteProjectDir>
+      <_ApiLiteCleanOutput>false</_ApiLiteCleanOutput>
+      <_ApiLiteCleanOutput Condition="'$(_ApiLitePackageOutputDir)' != '' and '$(_ApiLitePackageOutputDir)' != '$([System.IO.Path]::GetPathRoot($(_ApiLitePackageOutputDir)))' and '$(_ApiLitePackageOutputDir)' != '$(_ApiLiteProjectDir)'">true</_ApiLiteCleanOutput>
+      <_ApiLiteOwnPackagePattern>^$([System.Text.RegularExpressions.Regex]::Escape('$(PackageId)'))\.[0-9][^/\\]*\.s?nupkg$</_ApiLiteOwnPackagePattern>
+    </PropertyGroup>
+    <ItemGroup Condition="'$(_ApiLiteCleanOutput)' == 'true'">
+      <_ApiLiteOldPackage Include="$(_ApiLitePackageOutputDir)$(PackageId).*.nupkg;$(_ApiLitePackageOutputDir)$(PackageId).*.snupkg" />
+      <_ApiLiteOldPackage Remove="@(_ApiLiteOldPackage)" Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('%(Filename)%(Extension)', '$(_ApiLiteOwnPackagePattern)'))" />
+    </ItemGroup>
+    <Delete Files="@(_ApiLiteOldPackage)" Condition="'$(_ApiLiteCleanOutput)' == 'true'" />
+  </Target>
+
   <Target Name="ApiLitePackContent" BeforeTargets="_GetPackageFiles" DependsOnTargets="ResolveProjectReferences">
     <ItemGroup>
       <None Include="@(ApiLiteAnalyzerAssembly)" Pack="true" PackagePath="analyzers/dotnet/cs/" />

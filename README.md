@@ -150,6 +150,8 @@ dotnet run scripts/PackCheck.cs -- demo-guard
 dotnet run --project demo -c Release -- --check
 ```
 
+`dotnet pack` first deletes this package's earlier `Neemle.ApiLite.<version>` packages from the output folder, so it holds
+exactly one.
 `PackCheck.cs package` checks the package entries and its declared dependencies, then builds throwaway consumers
 against the packed file: a default reference, a runtime-only reference, an analyzer-only reference (must fail), the
 pre-compile mode (its output must equal the in-compiler output), a project downstream of a consumer, and a second
