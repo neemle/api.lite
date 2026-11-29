@@ -1,5 +1,5 @@
 library=https://github.com/neemle/json.lite
-commit=769ab5f2df371d3af5b3b5cb1b7472605b59ddc4
-version=0.1.0-pre.5
-sha256=abcf54e0c4a3173375de3b0be0061bb9e9dde7d08a907ad431088177d5910f32
-command=dotnet pack src/Neemle.JsonLite -c Release -m:1 -p:JsonLiteVersion=0.1.0-pre.5
+commit=c5a743bc2e91bd77a3bd26c734f25535e125d861
+version=0.1.0-pre.6
+sha256=008eb06136be9976241b33d1e0cdb39998455bfe5f51f97dd2ed6ff8a6f7e4f1
+command=bash docker/test/run.sh api-lite-pack --library json.lite --source <json.lite checkout> --commit c5a743bc2e91bd77a3bd26c734f25535e125d861 --version 0.1.0-pre.6 (the LeaseVibe feed's pack; this file is that same nupkg)

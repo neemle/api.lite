@@ -112,5 +112,24 @@ JSON kind is accepted (absent and `null` read as absent, as for every other argu
 `[McpEnvelope]` member it is written back as it was read, and the outputSchema node carries only its description. The
 demo's `items.inspect` shows all three.
 
+An `[McpEnvelope]` member of type `JsonLiteValue` may carry an `[McpSchemaFragment]` narrowing it to the shapes it can
+take (for example `{"type":["object","string","null"]}`); the fragment is published verbatim, as for any member whose
+shape the generator cannot know.
+
 Where a member carries more than one ignore or name attribute, json.lite's own (`JsonLiteIgnore`, `JsonLiteName`) wins,
 then System.Text.Json's, then `WireIgnore`; the codecs and the `[McpEnvelope]` outputSchema read them in that order.
+
+## JSON the application exchanges itself
+
+Outside a generated endpoint an application still meets JSON at an HTTP boundary: a token or header that carries a JSON
+document, a response it reads back from another server, an answer it writes before the request reaches an endpoint.
+These members keep it holding typed values, through the codec of `T` (which must be a codec root, see above):
+
+- `JsonLiteHttp.ToJson(value)` and `JsonLiteHttp.ToUtf8Json(value)` write a value; `JsonLiteHttp.FromJson<T>(text)` reads
+  one and throws `JsonException` on malformed input; `JsonLiteHttp.TryFromJson<T>(text, out value)` answers false for
+  null, blank or malformed text.
+- `new JsonLiteResult<T>(value).ExecuteAsync(ctx)` writes a typed body from middleware or an exception handler, with
+  `application/json; charset=utf-8` and the status already set on the response.
+- `McpRpcId.Recover(body, scalarOnly)` finds the JSON-RPC id of an MCP request body held as bytes, for a refusal written
+  before the MCP host runs; null when the body is malformed or carries no such id.
+- `McpProse.Quoted(token)` quotes a token for the prose channel as a JSON string literal with relaxed escaping.

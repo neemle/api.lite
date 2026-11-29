@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.1.0-pre.12
+
+- Neemle.JsonLite 0.1.0-pre.6 (the package-icon build of 0.1.0-pre.5 under a version of its own; the library is unchanged).
+- `OpenApiDocument`: `Compose` (an `OpenApiInfo` and the security schemes around merged paths and schemas), `Merge`,
+  `ConfiguredMapPoints` (the `ConfiguredMaps` fragments read) and `ExpandConfiguredMaps`, which writes each configured-map
+  container as a `ConfiguredMapExpansion` of titled `ConfiguredMapVariant`s and keeps every other byte of the fragments.
+  The demo serves its expanded document at `/openapi-fields.json`.
+- `ConfiguredMapBody.ReadAsync`: a configured-map container read from a body by an action that reads its own body (so
+  the OpenAPI document states none), admitted as the MCP binder admits it, with a status per outcome (`Supplied`,
+  `Absent`, `Unreadable`, `NotAnObject`, `Refused`) so the action answers each in its own words.
+- `JsonLiteHttp.ToJson`, `ToUtf8Json`, `FromJson` and `TryFromJson`: typed JSON text for a token, a header or an
+  outbound body, through the codec of `T`.
+- `McpRpcId.Recover`: the JSON-RPC id of an MCP body held as bytes, for a refusal written before the MCP host runs.
+- `McpProse.Quoted`: a token quoted for MCP prose as a JSON string literal with relaxed escaping.
+- An `[McpEnvelope]` member of type `JsonLiteValue` may carry an `[McpSchemaFragment]`; until now the fragment was
+  refused because the empty schema can be derived for it.
+
 ## 0.1.0-pre.11
 
 - Neemle.JsonLite 0.1.0-pre.5. Its own attributes (`JsonLiteName`, `JsonLiteIgnore` and the rest) are honoured by the

@@ -1,0 +1,149 @@
+using System.Text;
+using System.Text.Json;
+
+namespace Neemle.ApiLite;
+
+// The info of the document and the OpenAPI version it states.
+public sealed record OpenApiInfo(string Title, string Version, string OpenApi = "3.0.3");
+
+// A security scheme of the document's components, e.g. new("bearer", "http", "bearer").
+public sealed record OpenApiSecurityScheme(string Name, string Type, string Scheme);
+
+// Where a configured-map container sits: the property Container of the component schema Schema. The generator
+// publishes one per container as an entry of the assembly's ConfiguredMaps fragment.
+public sealed record ConfiguredMapPoint(string Schema, string Container);
+
+// One key of a configured map: its schema members (a JSON object's members without the braces, e.g.
+// "type":"string","enum":["a","b"], written verbatim as an [McpSchemaFragment] is), its description and whether a
+// value must carry it.
+public sealed record ConfiguredMapKey(string Name, string SchemaMembers, string Description, bool Required);
+
+// One shape a configured map can take, titled: the keys legal in it.
+public sealed record ConfiguredMapVariant(string Title, IReadOnlyList<ConfiguredMapKey> Keys);
+
+// What a container is expanded to: a description and one anyOf branch per variant (no variant: an empty properties
+// object, which matches any object).
+public sealed record ConfiguredMapExpansion(string Description, IReadOnlyList<ConfiguredMapVariant> Variants);
+
+// The OpenAPI document built from the fragments the generator publishes per assembly (Paths, Schemas,
+// ConfiguredMaps). The fragments are kept byte for byte; only an expanded container is written anew. MapApiLite serves
+// the document of every registered assembly unexpanded; an application serving one of its own (expanded per caller,
+// or stating security schemes) builds it with these members.
+public static class OpenApiDocument
+{
+    public static string Compose(
+        OpenApiInfo info, string paths, string schemas, IReadOnlyList<OpenApiSecurityScheme> securitySchemes)
+    {
+        ArgumentNullException.ThrowIfNull(info);
+        ArgumentNullException.ThrowIfNull(securitySchemes);
+        var schemes = string.Join(",", securitySchemes.Select(s =>
+            Q(s.Name) + ":{\"type\":" + Q(s.Type) + ",\"scheme\":" + Q(s.Scheme) + "}"));
+        return "{\"openapi\":" + Q(info.OpenApi) + ",\"info\":{\"title\":" + Q(info.Title) + ",\"version\":" + Q(info.Version) + "},"
+            + "\"paths\":{" + paths + "},"
+            + "\"components\":{\"securitySchemes\":{" + schemes + "},"
+            + "\"schemas\":{" + schemas + "}}}";
+    }
+
+    // The fragments of several assemblies as one: the non-empty ones, comma-joined.
+    public static string Merge(IReadOnlyList<string> fragments)
+    {
+        ArgumentNullException.ThrowIfNull(fragments);
+        return string.Join(",", fragments.Where(s => s.Length > 0));
+    }
+
+    public static IReadOnlyList<ConfiguredMapPoint> ConfiguredMapPoints(IReadOnlyList<string> configuredMapFragments)
+    {
+        var merged = Merge(configuredMapFragments);
+        if (merged.Length == 0) return [];
+
+        var points = new List<ConfiguredMapPoint>();
+        using var doc = JsonDocument.Parse("[" + merged + "]");
+        foreach (var point in doc.RootElement.EnumerateArray())
+            points.Add(new ConfiguredMapPoint(
+                point.GetProperty("schema").GetString() ?? "", point.GetProperty("container").GetString() ?? ""));
+        return points;
+    }
+
+    // The schemas fragment with every container at a point expanded. A schema with no container is kept byte for
+    // byte; in a schema with one, every member but "properties" is, and every property but the container. The
+    // expanded container keeps its unexpanded members except description, properties and anyOf, then states the
+    // expansion's description and its variants.
+    public static string ExpandConfiguredMaps(
+        string schemas, IReadOnlyList<ConfiguredMapPoint> points, ConfiguredMapExpansion expansion)
+    {
+        ArgumentNullException.ThrowIfNull(schemas);
+        ArgumentNullException.ThrowIfNull(points);
+        ArgumentNullException.ThrowIfNull(expansion);
+        if (points.Count == 0) return schemas;
+
+        using var doc = JsonDocument.Parse("{" + schemas + "}");
+        var sb = new StringBuilder();
+        foreach (var schema in doc.RootElement.EnumerateObject())
+        {
+            if (sb.Length > 0) sb.Append(',');
+            sb.Append(Q(schema.Name)).Append(':');
+            var containers = points.Where(p => p.Schema == schema.Name).Select(p => p.Container).ToList();
+            sb.Append(containers.Count == 0 ? schema.Value.GetRawText() : ExpandSchema(schema.Value, containers, expansion));
+        }
+        return sb.ToString();
+    }
+
+    private static string ExpandSchema(JsonElement schema, List<string> containers, ConfiguredMapExpansion expansion)
+    {
+        var sb = new StringBuilder("{");
+        foreach (var member in schema.EnumerateObject())
+        {
+            if (sb.Length > 1) sb.Append(',');
+            sb.Append(Q(member.Name)).Append(':');
+            if (member.Name != "properties") { sb.Append(member.Value.GetRawText()); continue; }
+
+            var properties = new StringBuilder("{");
+            foreach (var property in member.Value.EnumerateObject())
+            {
+                if (properties.Length > 1) properties.Append(',');
+                properties.Append(Q(property.Name)).Append(':');
+                properties.Append(containers.Contains(property.Name)
+                    ? Expansion(property.Value, expansion)
+                    : property.Value.GetRawText());
+            }
+            sb.Append(properties.Append('}'));
+        }
+        return sb.Append('}').ToString();
+    }
+
+    private static string Expansion(JsonElement unexpanded, ConfiguredMapExpansion expansion)
+    {
+        var sb = new StringBuilder("{");
+        foreach (var member in unexpanded.EnumerateObject())
+        {
+            if (member.Name is "description" or "properties" or "anyOf") continue;
+            if (sb.Length > 1) sb.Append(',');
+            sb.Append(Q(member.Name)).Append(':').Append(member.Value.GetRawText());
+        }
+
+        if (sb.Length > 1) sb.Append(',');
+        sb.Append("\"description\":").Append(Q(expansion.Description));
+
+        var branches = expansion.Variants.Select(Branch).ToList();
+        sb.Append(branches.Count == 0
+            ? ",\"properties\":{}"
+            : ",\"anyOf\":[" + string.Join(",", branches) + "]");
+        return sb.Append('}').ToString();
+    }
+
+    private static string Branch(ConfiguredMapVariant variant)
+    {
+        var properties = variant.Keys.Select(k =>
+            Q(k.Name) + ":{" + k.SchemaMembers + ",\"description\":" + Q(k.Description) + "}");
+        var required = variant.Keys.Where(k => k.Required).Select(k => Q(k.Name)).ToList();
+
+        var sb = new StringBuilder("{\"title\":").Append(Q(variant.Title))
+            .Append(",\"type\":\"object\",\"properties\":{")
+            .Append(string.Join(",", properties)).Append('}');
+        if (required.Count > 0)
+            sb.Append(",\"required\":[").Append(string.Join(",", required)).Append(']');
+        return sb.Append('}').ToString();
+    }
+
+    private static string Q(string s) => "\"" + McpWire.J(s) + "\"";
+}

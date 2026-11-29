@@ -171,7 +171,7 @@ internal static class McpEnvelopeSchema
         error = "";
         var name = Name(p);
 
-        if (!IsFragmentValue(p.Type) && Derive(c, models, mapProse, p, seen, new StringBuilder(), out _))
+        if (!IsFragmentValue(p.Type) && !IsAnyJsonValue(p.Type) && Derive(c, models, mapProse, p, seen, new StringBuilder(), out _))
         {
             error = $"'{name}' carries [McpSchemaFragment], but this generator CAN derive a schema from "
                 + $"{p.Type.ToDisplayString()}. The escape hatch exists for a value whose shape the generator "
@@ -398,6 +398,11 @@ internal static class McpEnvelopeSchema
 
     private static bool IsFragmentValue(ITypeSymbol type) =>
         Unwrap(type).Target.OriginalDefinition.ToDisplayString() == FragmentValueType;
+
+    // A JsonLiteValue holds JSON of any shape, so the schema derived for it is the empty one; a fragment on such a
+    // member narrows it to the shapes the value can take, which is not a second statement of a derivable shape.
+    private static bool IsAnyJsonValue(ITypeSymbol type) =>
+        Unwrap(type).Target.OriginalDefinition.ToDisplayString() == JsonLiteValueType;
 
     internal static (ITypeSymbol Target, bool Nullable) Unwrap(ITypeSymbol type)
     {

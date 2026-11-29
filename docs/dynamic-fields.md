@@ -86,4 +86,12 @@ application's data. The application provides three things, and the demo shows ea
   `Neemle.ApiLite.OpenApiMapProse` (see [build properties](build-properties.md#route-tokens)), for example to name where
   a caller reads the keys.
 - `GET /openapi.json` and `tools/list` are built once at start-up and never list a key. A per-tenant expanded document
-  is the application's to serve, from the `ConfiguredMaps` pointers.
+  is the application's to serve: `OpenApiDocument.ConfiguredMapPoints` reads the `ConfiguredMaps` fragments,
+  `OpenApiDocument.ExpandConfiguredMaps` writes each container as a `ConfiguredMapExpansion` (a description and one
+  titled `anyOf` branch per `ConfiguredMapVariant`, whose `ConfiguredMapKey`s carry their schema members, description
+  and requiredness) and keeps every other byte of the fragments, and `OpenApiDocument.Compose` wraps paths and schemas
+  in the document with the `OpenApiInfo` and security schemes the application states. The demo serves one at
+  `/openapi-fields.json` (`FieldsOpenApi` in `demo/Fields.cs`). An action that reads its own body, so that the document
+  states no request body for it, reads the container with `ConfiguredMapBody.ReadAsync`, which admits it as the MCP
+  binder does and tells an unreadable body, a non-object, an absent container and a refused one apart, so the action
+  answers each in its own words.
