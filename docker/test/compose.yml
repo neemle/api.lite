@@ -1,0 +1,21 @@
+# Used by docker/test/run.sh; run that script rather than this file (it sets APILITE_TEST_IMAGE, HOST_UID and HOST_GID
+# and runs the stages in order).
+name: apilite-test
+
+services:
+  tests:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    # The image name is run.sh's; the SDK is named only on the FROM line of the Dockerfile.
+    image: "${APILITE_TEST_IMAGE:?run docker/test/run.sh}"
+    # The host user's UID:GID, so everything the stages write into the repository (bin/, obj/, artifacts/, .dev-data/,
+    # .dev-temp/) belongs to that user. run.sh refuses to run as root.
+    user: "${HOST_UID:?run docker/test/run.sh}:${HOST_GID:?run docker/test/run.sh}"
+    init: true
+    environment:
+      # The deadline of a nested process a test starts (docs/testing.md); unset or empty means the default of 180 s.
+      APILITE_TEST_SUBPROCESS_TIMEOUT_SECONDS: "${APILITE_TEST_SUBPROCESS_TIMEOUT_SECONDS:-}"
+    working_dir: /src
+    volumes:
+      - ../..:/src

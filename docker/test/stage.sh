@@ -1,0 +1,157 @@
+#!/usr/bin/env bash
+# The container half of docker/test/run.sh: every change to the repository's output folders happens here, inside the
+# test container, never on the host. Not meant to be run on the host: use docker/test/run.sh.
+#
+#   stage.sh clean <stage>...      drop those stages' results
+#   stage.sh prepare <stage>       drop the stage's results and create its results folder and the NuGet caches
+#   stage.sh log <stage> <name>    copy standard input to the console and to the stage's <name>.log
+#   stage.sh run <stage>           run the stage's steps (unit or integration)
+#
+# Symbolic links: before it changes anything, every command checks that each output folder is a real folder or absent.
+# A link swapped in after that check is resolved inside this container, whose only view of the host is the repository
+# mounted at /src, so no deletion or write here can reach a host path outside the repository.
+#
+# Every step runs under errexit and pipefail: a step's output goes through tee into its log, and the step's own exit
+# status, not tee's, decides. The first failing step ends the stage with that status.
+set -euo pipefail
+
+# EUID is bash's own effective UID, read-only; no function or PATH entry named id can change it.
+case "$EUID" in
+  '' | *[!0-9]*)
+    echo "stage.sh: refused: the effective UID '$EUID' is not a number" >&2
+    exit 2
+    ;;
+esac
+if [ "$EUID" -eq 0 ]; then
+  echo "stage.sh: refused: running as root (UID 0)" >&2
+  exit 2
+fi
+
+refuse() {
+  echo "stage.sh: refused: $*" >&2
+  exit 2
+}
+
+usage() {
+  refuse "usage: stage.sh <clean <stage>...|prepare <stage>|log <stage> <name>|run <stage>> (use docker/test/run.sh)"
+}
+
+# The repository root: /src in the container (this file is /src/docker/test/stage.sh).
+repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+readonly repo
+
+# The same folders run.sh checks before it starts a container, outermost first.
+readonly output_dirs=".dev-temp .dev-temp/test-results .dev-temp/test-results/unit .dev-temp/test-results/integration
+.dev-data .dev-data/nuget .dev-data/nuget-http artifacts artifacts/.demo-packages"
+check_output_dirs() {
+  local dir
+  for dir in $output_dirs; do
+    if [ -L "$repo/$dir" ]; then
+      refuse "$dir is a symbolic link; the stages write only into real folders of the repository"
+    fi
+    if [ -e "$repo/$dir" ] && [ ! -d "$repo/$dir" ]; then
+      refuse "$dir exists and is not a folder"
+    fi
+  done
+}
+
+check_stage() {
+  case "$1" in
+    unit | integration) ;;
+    *) refuse "no stage '$1' (unit or integration)" ;;
+  esac
+}
+
+[ "$#" -ge 2 ] || usage
+readonly command="$1"
+shift
+case "$command" in
+  log) check_stage "$1" ;;
+  *)
+    for stage in "$@"; do
+      check_stage "$stage"
+    done
+    ;;
+esac
+check_output_dirs
+
+case "$command" in
+  clean)
+    for stage in "$@"; do
+      rm -rf "$repo/.dev-temp/test-results/$stage"
+    done
+    exit 0
+    ;;
+  prepare)
+    [ "$#" -eq 1 ] || usage
+    rm -rf "$repo/.dev-temp/test-results/$1"
+    mkdir -p "$repo/.dev-temp/test-results/$1" "$repo/.dev-data/nuget" "$repo/.dev-data/nuget-http" \
+      "$repo/artifacts/.demo-packages"
+    check_output_dirs
+    exit 0
+    ;;
+  log)
+    [ "$#" -eq 2 ] || usage
+    case "$2" in
+      '' | *[!a-z0-9-]*) refuse "log name '$2' is not lower-case letters, digits and dashes" ;;
+    esac
+    [ -d "$repo/.dev-temp/test-results/$1" ] || refuse ".dev-temp/test-results/$1 does not exist (run prepare first)"
+    tee "$repo/.dev-temp/test-results/$1/$2.log"
+    exit 0
+    ;;
+  run)
+    [ "$#" -eq 1 ] || usage
+    ;;
+  *)
+    usage
+    ;;
+esac
+
+readonly stage="$1"
+readonly results="$repo/.dev-temp/test-results/$stage"
+[ -d "$results" ] || refuse ".dev-temp/test-results/$stage does not exist (run prepare first)"
+cd "$repo"
+
+current=""
+on_exit() {
+  local status=$?
+  if [ "$status" -ne 0 ] && [ -n "$current" ]; then
+    echo "--- $stage/$current: FAILED (exit $status); log: .dev-temp/test-results/$stage/$current.log" >&2
+  fi
+}
+trap on_exit EXIT
+
+# step <name> <command...>: runs the command, writing its output to the console and to <results>/<name>.log.
+step() {
+  current="$1"
+  shift
+  echo "--- $stage/$current: $*"
+  "$@" 2>&1 | tee "$results/$current.log"
+  current=""
+}
+
+build() {
+  step build dotnet build Neemle.ApiLite.slnx -c Release -warnaserror
+}
+
+case "$stage" in
+  unit)
+    build
+    step test dotnet test tests/Neemle.ApiLite.Tests/Neemle.ApiLite.Tests.csproj -c Release --no-build \
+      --logger "trx;LogFileName=unit.trx" --logger "console;verbosity=normal" --results-directory "$results"
+    ;;
+  integration)
+    build
+    step runner-self-test dotnet src/Neemle.ApiLite.Runner/bin/Release/net10.0/Neemle.ApiLite.Runner.dll --self-test
+    step pack dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1
+    step packcheck-package dotnet run scripts/PackCheck.cs -- package artifacts
+    step packcheck-demo-guard-self-test dotnet run scripts/PackCheck.cs -- demo-guard-self-test
+    step packcheck-demo-guard dotnet run scripts/PackCheck.cs -- demo-guard
+    step demo-check dotnet run --project demo -c Release -- --check
+    current="demo-check"
+    # The demo reports every check and ends with "demo ok" only when all of them passed.
+    grep -qx 'demo ok' "$results/demo-check.log"
+    current=""
+    ;;
+esac
+echo "--- $stage: PASS"

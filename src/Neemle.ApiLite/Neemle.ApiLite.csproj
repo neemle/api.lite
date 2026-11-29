@@ -36,6 +36,45 @@
     <ProjectReference Include="../Neemle.ApiLite.Runner/Neemle.ApiLite.Runner.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" OutputItemType="ApiLiteRunnerAssembly" />
   </ItemGroup>
 
+  <!-- Before the package is written, delete this package's earlier packages from the output folder, so it holds exactly
+       one Neemle.ApiLite package after every pack. A file is deleted only when all of these hold:
+       - it sits at the top of the output folder and is named $(PackageId).<version>.nupkg or .snupkg with a version that
+         starts with a digit;
+       - the package itself says it is this package: its $(PackageId).nuspec names <id>$(PackageId)</id> (a package such
+         as Neemle.ApiLite.2 3.4.5, file Neemle.ApiLite.2.3.4.5.nupkg, names another id and is kept).
+       Nothing at all is deleted when the output folder is empty, missing, a filesystem root, a symbolic link, or this
+       project's directory (by path, or because it holds this project file). Everything else in the folder (.gitkeep,
+       the demo's .demo-packages, other packages) is left alone. The nuspecs are read from a scratch folder under obj/. -->
+  <Target Name="ApiLiteCleanPackageOutput" BeforeTargets="GenerateNuspec">
+    <PropertyGroup>
+      <_ApiLitePackageOutputDir Condition="'$(PackageOutputPath)' != ''">$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(PackageOutputPath)'))</_ApiLitePackageOutputDir>
+      <_ApiLiteProjectDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)'))</_ApiLiteProjectDir>
+      <_ApiLiteCleanOutput>false</_ApiLiteCleanOutput>
+      <_ApiLiteCleanOutput Condition="'$(_ApiLitePackageOutputDir)' != '' and Exists('$(_ApiLitePackageOutputDir)') and '$(_ApiLitePackageOutputDir)' != '$([System.IO.Path]::GetPathRoot($(_ApiLitePackageOutputDir)))' and '$(_ApiLitePackageOutputDir)' != '$(_ApiLiteProjectDir)' and !Exists('$(_ApiLitePackageOutputDir)$(MSBuildProjectFile)')">true</_ApiLiteCleanOutput>
+      <_ApiLiteOutputAttributes Condition="'$(_ApiLiteCleanOutput)' == 'true'">$([System.IO.File]::GetAttributes($([System.IO.Path]::GetDirectoryName('$(_ApiLitePackageOutputDir)'))))</_ApiLiteOutputAttributes>
+      <_ApiLiteCleanOutput Condition="$(_ApiLiteOutputAttributes.Contains('ReparsePoint'))">false</_ApiLiteCleanOutput>
+      <_ApiLiteOwnPackagePattern>^$([System.Text.RegularExpressions.Regex]::Escape('$(PackageId)'))\.[0-9][^/\\]*\.s?nupkg$</_ApiLiteOwnPackagePattern>
+      <_ApiLiteOwnNuspecId>&lt;id&gt;$(PackageId.ToLowerInvariant())&lt;/id&gt;</_ApiLiteOwnNuspecId>
+      <_ApiLiteCleanScratch Condition="'$(BaseIntermediateOutputPath)' != ''">$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(BaseIntermediateOutputPath)', 'apilite-package-clean'))</_ApiLiteCleanScratch>
+      <_ApiLiteCleanScratch Condition="'$(BaseIntermediateOutputPath)' == ''">$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', 'obj', 'apilite-package-clean'))</_ApiLiteCleanScratch>
+    </PropertyGroup>
+    <ItemGroup Condition="'$(_ApiLiteCleanOutput)' == 'true'">
+      <_ApiLiteOldPackage Include="$(_ApiLitePackageOutputDir)$(PackageId).*.nupkg;$(_ApiLitePackageOutputDir)$(PackageId).*.snupkg" />
+      <_ApiLiteOldPackage Remove="@(_ApiLiteOldPackage)" Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('%(Filename)%(Extension)', '$(_ApiLiteOwnPackagePattern)'))" />
+      <_ApiLiteOldPackage>
+        <Scratch>$(_ApiLiteCleanScratch)%(Filename)%(Extension)/</Scratch>
+      </_ApiLiteOldPackage>
+    </ItemGroup>
+    <RemoveDir Directories="$(_ApiLiteCleanScratch)" Condition="'@(_ApiLiteOldPackage)' != ''" />
+    <Unzip SourceFiles="@(_ApiLiteOldPackage)" DestinationFolder="%(_ApiLiteOldPackage.Scratch)" Include="$(PackageId).nuspec" ContinueOnError="true" Condition="'@(_ApiLiteOldPackage)' != ''" />
+    <ItemGroup Condition="'@(_ApiLiteOldPackage)' != ''">
+      <_ApiLiteOwnPackage Include="@(_ApiLiteOldPackage)" Condition="Exists('%(_ApiLiteOldPackage.Scratch)$(PackageId).nuspec')" />
+      <_ApiLiteOwnPackage Remove="@(_ApiLiteOwnPackage)" Condition="!$([System.IO.File]::ReadAllText('%(_ApiLiteOwnPackage.Scratch)$(PackageId).nuspec').ToLowerInvariant().Contains('$(_ApiLiteOwnNuspecId)'))" />
+    </ItemGroup>
+    <Delete Files="@(_ApiLiteOwnPackage)" />
+    <RemoveDir Directories="$(_ApiLiteCleanScratch)" Condition="'@(_ApiLiteOldPackage)' != ''" />
+  </Target>
+
   <Target Name="ApiLitePackContent" BeforeTargets="_GetPackageFiles" DependsOnTargets="ResolveProjectReferences">
     <ItemGroup>
       <None Include="@(ApiLiteAnalyzerAssembly)" Pack="true" PackagePath="analyzers/dotnet/cs/" />

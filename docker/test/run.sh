@@ -1,0 +1,222 @@
+#!/usr/bin/env bash
+# Runs the test stages of this repository in Docker (docs/testing.md). The host runs nothing but docker.
+#
+#   docker/test/run.sh unit          stage 1: the runner's shell tests (tests/shell), the strict build and every test
+#                                    of tests/Neemle.ApiLite.Tests
+#   docker/test/run.sh integration   stage 2: build, runner self-test, pack, PackCheck (package, demo-guard-self-test,
+#                                    demo-guard) and the demo's --check against the packed package
+#   docker/test/run.sh implemented   stages 1 and 2, in that order
+#   docker/test/run.sh all           every stage in rulebook order; a stage that does not exist yet is NOT RUN
+#   docker/test/run.sh curl-dev      stage 3 (not implemented yet: APIL-25)
+#   docker/test/run.sh curl-prod     stage 6 (not implemented yet: APIL-18)
+#   docker/test/run.sh prod          stage 7 (not implemented yet: APIL-18)
+#
+# Stages run in order and the first failure stops the run: no later stage starts.
+# Exit status:
+#   0  every requested stage ran and passed
+#   1  a stage failed (its own exit status is printed); later stages did not run
+#   2  usage error, or refused: run as root, an identity that cannot be read, docker missing or unreadable, rootless
+#      Docker or user-namespace remapping, or an output folder that is a symbolic link or not a folder
+#   3  'all' only: every implemented stage passed, but at least one stage is NOT RUN, so the run is incomplete
+#   4  a stage that is not implemented yet was requested by name
+# Results: .dev-temp/test-results/<stage>/ (TRX and one log per step). NuGet caches: .dev-data/. Both are gitignored.
+#
+# This script changes nothing in the repository itself: it validates, then only starts containers. Deleting earlier
+# results, creating the output folders and writing every log happen inside the test container (docker/test/stage.sh),
+# where a path swapped for a symbolic link cannot reach the host outside the mounted repository.
+set -euo pipefail
+
+readonly EXIT_STAGE_FAILED=1
+readonly EXIT_USAGE=2
+readonly EXIT_INCOMPLETE=3
+readonly EXIT_NOT_IMPLEMENTED=4
+
+# The one name of the test image: compose.yml builds and runs it under this name (APILITE_TEST_IMAGE) and the shell
+# tests start it directly. The SDK it is built from is named only on the FROM line of docker/test/Dockerfile.
+readonly image="apilite-test:local"
+
+usage() {
+  echo "usage: docker/test/run.sh <unit|integration|implemented|all|curl-dev|curl-prod|prod>"
+}
+
+refuse() {
+  echo "run.sh: refused: $*" >&2
+  exit "$EXIT_USAGE"
+}
+
+if [ "$#" -ne 1 ]; then
+  usage >&2
+  exit "$EXIT_USAGE"
+fi
+readonly target="$1"
+case "$target" in
+  unit | integration | implemented | all | curl-dev | curl-prod | prod) ;;
+  *)
+    usage >&2
+    exit "$EXIT_USAGE"
+    ;;
+esac
+
+# The identity comes from bash itself: EUID is the shell's effective UID, read-only, and no function or PATH entry
+# named id can change it. The group comes from id -g and must be a plain number; anything else refuses the run.
+case "$EUID" in
+  '' | *[!0-9]*) refuse "the effective UID '$EUID' is not a number" ;;
+esac
+if [ "$EUID" -eq 0 ]; then
+  refuse "running as root (UID 0); the stages write into the repository as the calling user"
+fi
+readonly uid="$EUID"
+if ! gid="$(id -g)"; then
+  refuse "cannot read the group id (id -g failed)"
+fi
+case "$gid" in
+  '' | *[!0-9]*) refuse "the group id '$gid' from id -g is not a number" ;;
+esac
+readonly gid
+
+repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+readonly repo
+readonly compose_file="$repo/docker/test/compose.yml"
+
+# Every output folder the stages delete or create, outermost first (docker/test/stage.sh checks the same list again,
+# inside the container, right before it changes anything). Each must be a real folder of the repository or absent: a
+# symbolic link is refused here, before any container starts. This check only reads.
+readonly output_dirs=".dev-temp .dev-temp/test-results .dev-temp/test-results/unit .dev-temp/test-results/integration
+.dev-data .dev-data/nuget .dev-data/nuget-http artifacts artifacts/.demo-packages"
+check_output_dirs() {
+  local dir
+  for dir in $output_dirs; do
+    if [ -L "$repo/$dir" ]; then
+      refuse "$dir is a symbolic link; the stages write only into real folders of the repository"
+    fi
+    if [ -e "$repo/$dir" ] && [ ! -d "$repo/$dir" ]; then
+      refuse "$dir exists and is not a folder"
+    fi
+  done
+}
+
+# Under rootless Docker or user-namespace remapping, the container's UID is not the host UID, so the files the stages
+# write would not belong to the calling user. Neither is supported (docs/testing.md).
+check_docker() {
+  if ! command -v docker >/dev/null 2>&1; then
+    refuse "docker is not on PATH; the stages run only in Docker"
+  fi
+  local security
+  if ! security="$(docker info --format '{{json .SecurityOptions}}')"; then
+    refuse "cannot read 'docker info' (is the Docker daemon running?)"
+  fi
+  case "$security" in
+    *name=rootless* | *name=userns*)
+      refuse "rootless Docker or user-namespace remapping ($security) is not supported; see docs/testing.md"
+      ;;
+  esac
+}
+
+# The step that is running. Every command below runs under errexit, so the first one that fails ends the script; this
+# trap names it and turns any failure into EXIT_STAGE_FAILED, so a failing tool's own status can never read as one of
+# the statuses above.
+current=""
+on_exit() {
+  local status=$?
+  if [ "$status" -ne 0 ] && [ -n "$current" ]; then
+    echo "=== $current: FAILED (exit $status); later stages NOT RUN" >&2
+    exit "$EXIT_STAGE_FAILED"
+  fi
+}
+trap on_exit EXIT
+
+compose() {
+  APILITE_TEST_IMAGE="$image" HOST_UID="$uid" HOST_GID="$gid" docker compose -f "$compose_file" "$@"
+}
+
+# in_container <args...>: docker/test/stage.sh <args...> in a test container, as the calling user.
+in_container() {
+  compose run --rm tests bash docker/test/stage.sh "$@"
+}
+
+build_image() {
+  current="image"
+  echo "=== image: build docker/test/Dockerfile"
+  compose build --quiet tests
+  current=""
+}
+
+# shell_test <name> <user>: runs tests/shell/<name>.sh in a throwaway container with no network and the repository
+# mounted read-only, as the container user the test requires (the root-refusal test needs UID 0 inside the container;
+# nothing it does can reach the host). A second container, as the calling user, writes the output into the log.
+shell_test() {
+  local name="$1" user="$2"
+  echo "--- unit/shell-$name: tests/shell/$name.sh as container user $user"
+  docker run --rm --network none --user "$user" --workdir /src \
+    --mount "type=bind,src=$repo,dst=/src,readonly" \
+    "$image" bash "/src/tests/shell/$name.sh" 2>&1 \
+    | compose run --rm -T tests bash docker/test/stage.sh log unit "shell-$name"
+}
+
+run_stage() {
+  local stage="$1"
+  current="stage $stage"
+  echo "=== stage $stage: start"
+  # Drops this stage's earlier results so nothing stale reads as this run's, and creates the folders it writes.
+  in_container prepare "$stage"
+  case "$stage" in
+    unit)
+      shell_test apil13-result-boundary 1000:1000
+      shell_test apil13-root-refusal 0:0
+      shell_test apil13-boundary-round-two 1000:1000
+      shell_test apil13-stage-boundary 1000:1000
+      ;;
+  esac
+  in_container run "$stage"
+  echo "=== stage $stage: PASS"
+  current=""
+}
+
+# Drops the earlier results of every stage this run covers before the first one starts, so a stage that does not run
+# because an earlier one failed is left with no folder rather than a stale one.
+clear_results() {
+  current="results cleanup"
+  in_container clean "$@"
+  current=""
+}
+
+not_implemented() {
+  echo "=== stage $1: NOT IMPLEMENTED ($2)" >&2
+  exit "$EXIT_NOT_IMPLEMENTED"
+}
+
+case "$target" in
+  curl-dev) not_implemented curl-dev "stage 3, APIL-25" ;;
+  curl-prod) not_implemented curl-prod "stage 6, APIL-18" ;;
+  prod) not_implemented prod "stage 7, APIL-18" ;;
+esac
+
+check_output_dirs
+check_docker
+build_image
+case "$target" in
+  implemented | all) clear_results unit integration ;;
+esac
+case "$target" in
+  unit | integration)
+    run_stage "$target"
+    ;;
+  implemented)
+    run_stage unit
+    run_stage integration
+    echo "=== implemented: stages unit and integration PASS"
+    ;;
+  all)
+    run_stage unit
+    run_stage integration
+    echo "=== stage 3a ai-eval: N/A (no §701.7 surface; docs/testing.md)"
+    echo "=== stage curl-dev (3): NOT RUN (not implemented: APIL-25)"
+    echo "=== stage 4 base-ui: N/A (no UI; docs/testing.md)"
+    echo "=== stage 5 ui: N/A (no UI; docs/testing.md)"
+    echo "=== stage curl-prod (6): NOT RUN (not implemented: APIL-18)"
+    echo "=== stage prod (7): NOT RUN (not implemented: APIL-18)"
+    echo "=== all: INCOMPLETE: unit and integration PASS;" \
+      "curl-dev, curl-prod and prod NOT RUN (exit $EXIT_INCOMPLETE)" >&2
+    exit "$EXIT_INCOMPLETE"
+    ;;
+esac
