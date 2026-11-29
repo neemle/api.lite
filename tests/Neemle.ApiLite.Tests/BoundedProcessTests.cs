@@ -1,5 +1,6 @@
 // APIL-29: the deadline harness of the pack-clean tests' nested process. The setting is checked before anything starts,
-// a timeout kills the whole tree and fails with the partial output and the tree, and a normal run returns its output.
+// the process leads its own group, a timeout kills the whole group and fails with the partial output, and a normal run
+// returns its exit code and output.
 // The processes are /bin/sh scripts; the stages run these tests in the Linux test container.
 using System.Diagnostics;
 using Xunit;
@@ -40,9 +41,9 @@ public sealed class BoundedProcessTests
     }
 
     [Fact]
-    public void A_timeout_kills_the_whole_tree_and_fails_with_the_partial_output_and_the_tree()
+    public void A_timeout_kills_the_whole_group_and_fails_with_the_partial_output()
     {
-        // The script prints a line, leaves a child holding the output pipe open, and never ends by itself.
+        // The script prints a line to each stream, leaves a child holding both pipes open, and never ends by itself.
         var clock = Stopwatch.StartNew();
         using var process = BoundedProcess.Start(
             Shell("echo partial-output-line; echo partial-error-line >&2; sleep 300 & wait"), "probe script", "1");
@@ -54,10 +55,26 @@ public sealed class BoundedProcessTests
             "probe script timed out after 1 s (" + BoundedProcess.TimeoutVariable + ").", timeout.Message);
         Assert.Contains("partial-output-line", timeout.Message);
         Assert.Contains("partial-error-line", timeout.Message);
-        Assert.Contains("sleep 300", timeout.Message);
-        Assert.True(timeout.Message.Contains("Killed the process tree.", StringComparison.Ordinal), timeout.Message);
         Assert.True(
-            timeout.Message.Contains("Survivors after the kill: none.", StringComparison.Ordinal), timeout.Message);
+            timeout.Message.Contains("Sent SIGKILL to process group", StringComparison.Ordinal), timeout.Message);
+        Assert.True(
+            timeout.Message.Contains("Survivors after the kill: none", StringComparison.Ordinal), timeout.Message);
+        process.Dispose();
+        process.Dispose();
+    }
+
+    [Fact]
+    public void The_process_leads_its_own_process_group()
+    {
+        // Field 5 of /proc/<pid>/stat is the process group id; the shell's comm "sh" holds no blank.
+        using var process = BoundedProcess.Start(
+            Shell("echo \"$$ $(cut -d' ' -f5 /proc/$$/stat)\""), "probe script", "60");
+
+        Assert.True(process.WaitForExit());
+
+        var ids = process.Output.Trim().Split(' ');
+        Assert.Equal(2, ids.Length);
+        Assert.Equal(ids[0], ids[1]);
     }
 
     [Fact]
