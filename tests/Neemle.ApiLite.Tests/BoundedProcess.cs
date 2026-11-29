@@ -134,11 +134,22 @@ internal sealed class BoundedProcess : IDisposable
 
     private static string Shown(string text) => text.Length == 0 ? "  (none)" : text;
 
-    /// <summary>Kills whatever is left of the group and the process itself. Idempotent, and never throws.</summary>
+    /// <summary>
+    /// Kills whatever is left of the group and the process itself, and returns once the group is gone (within a
+    /// bound), so nothing killed here is still being torn down afterwards. Idempotent, and never throws.
+    /// </summary>
     public void Dispose()
     {
         if (Interlocked.Exchange(ref disposed, 1) != 0) return;
-        if (groupFormed) Step(group.Kill);
+        if (groupFormed)
+        {
+            Step(group.Kill);
+            Step(() =>
+            {
+                group.WaitEmpty(AfterKillWait);
+                return "";
+            });
+        }
         Step(() =>
         {
             // The process is this host's child, so its pid cannot belong to anyone else until it is reaped.
