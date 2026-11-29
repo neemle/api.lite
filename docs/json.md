@@ -103,3 +103,14 @@ A host writes no JSON for its MCP tools. The library types below carry what the 
   hand the host an `McpRequest` and, for `tools/call`, an `McpToolCall` with its `McpArguments`. A host checks the
   arguments with `McpArguments.Names` and `McpArguments.String(name)`, with the `McpArguments` overloads of
   `McpToolIndex` and `McpMarkupLeakGate`, and dispatches them with the generated `GeneratedToolCall`.
+
+## Any JSON value
+
+`Neemle.JsonLite.JsonLiteValue` holds JSON of any shape. As a REST body or a member of one it is read whole and published
+as the empty schema; as an MCP argument it is declared `any`, published with its description and no `type`, and every
+JSON kind is accepted (absent and `null` read as absent, as for every other argument); as an `Outcome<T>` value or an
+`[McpEnvelope]` member it is written back as it was read, and the outputSchema node carries only its description. The
+demo's `items.inspect` shows all three.
+
+Where a member carries more than one ignore or name attribute, json.lite's own (`JsonLiteIgnore`, `JsonLiteName`) wins,
+then System.Text.Json's, then `WireIgnore`; the codecs and the `[McpEnvelope]` outputSchema read them in that order.

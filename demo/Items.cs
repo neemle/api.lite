@@ -14,6 +14,7 @@
 //   - [McpTenancy] is required on every MCP tool; TenantFree with a Reason says the tool touches no tenant.
 
 using Neemle.ApiLite;
+using Neemle.JsonLite;
 
 namespace ApiLiteDemo;
 
@@ -24,6 +25,9 @@ public sealed record ItemList(IReadOnlyList<Item> Items);
 // The structuredContent of items.list: a typed record the view returns and the generated codec writes, so the demo holds
 // no JSON for it either.
 public sealed record ItemListSummary(int Count, IReadOnlyList<string> Names);
+
+// items.inspect answers with the kind of the value it was sent and the value itself, written back as it arrived.
+public sealed record Inspected(string Kind, JsonLiteValue Value);
 
 // Fields holds the values of the fields defined at run time (Fields.cs). [McpConfiguredMap] marks it as the one
 // container whose keys the application decides: OpenAPI and the MCP argument schema publish it as an object of scalars.
@@ -59,6 +63,8 @@ public static class ItemView
 
     // Named by Structured = "Summary" on items.list. Returning null would leave the structuredContent out.
     public static ItemListSummary Summary(ItemList list) => new(list.Items.Count, [.. list.Items.Select(i => i.Name)]);
+
+    public static string RenderInspected(Inspected inspected) => inspected.Kind + ": " + inspected.Value.ToJsonString();
 }
 
 // "items" is the controller prefix, under the default global prefix /api/v1: [Get("{id}")] answers GET /api/v1/items/{id}.
@@ -85,6 +91,14 @@ public class ItemsController(ItemStore store, FieldRegistry registry)
     [Post("")]
     public Task<Outcome<Item>> Create(NewItem body) =>
         Task.FromResult(Check(body, out var fields) ?? Outcome<Item>.Ok(store.Add(body, fields)));
+
+    // A JsonLiteValue parameter takes any JSON: the REST body and the MCP argument "value" alike, published with no type (a body parameter carries no [ApiParam], so no description either).
+    [McpTenancy(McpTenancyClass.TenantFree, Reason = "the demo has no tenants")]
+    [McpTool("items.inspect", Description = "Name the kind of any JSON value.", Mask = "The value could not be read",
+        View = typeof(ItemView), Render = "RenderInspected")]
+    [Post("inspect")]
+    public Task<Outcome<Inspected>> Inspect(JsonLiteValue value) =>
+        Task.FromResult(Outcome<Inspected>.Ok(new Inspected(value.Kind.ToString(), value)));
 
     // REST only: no [McpTool], so no MCP tool is generated for these two. Removing an item needs a signed-in caller
     // ([Authorize], chapter 5): without the bearer token of Auth.cs the generated endpoint answers 401.

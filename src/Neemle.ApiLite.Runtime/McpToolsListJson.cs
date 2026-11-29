@@ -23,6 +23,10 @@ public static class McpToolsListJson
                     sb.Append($"\"{McpWire.J(args[j].Name)}\":{{");
                     if (args[j].Schema is { Length: > 0 } node)
                         sb.Append(node);
+                    else if (args[j].Type == McpArgumentValidation.TypeAny)
+                    {
+                        if (args[j].Hint is { } any) sb.Append($"\"description\":\"{McpWire.J(any)}\"");
+                    }
                     else
                     {
                         sb.Append($"\"type\":\"{McpWire.J(args[j].Type)}\"");

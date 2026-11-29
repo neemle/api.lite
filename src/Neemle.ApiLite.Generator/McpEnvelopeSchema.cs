@@ -17,6 +17,10 @@ internal static class McpEnvelopeSchema
     private const string WireIgnoreAttribute = "Neemle.ApiLite.WireIgnoreAttribute";
     internal const string FragmentValueType = "Neemle.ApiLite.McpFragmentValue<T>";
     private const string NameAttribute = "System.Text.Json.Serialization.JsonPropertyNameAttribute";
+    private static readonly string[] IgnoreAttributes =
+        ["Neemle.JsonLite.JsonLiteIgnoreAttribute", IgnoreAttribute, WireIgnoreAttribute];
+    private static readonly string[] NameAttributes = ["Neemle.JsonLite.JsonLiteNameAttribute", NameAttribute];
+    internal const string JsonLiteValueType = "Neemle.JsonLite.JsonLiteValue";
 
     private const string ObjectType = "\"object\"";
     private const string NullableObjectType = "[\"object\",\"null\"]";
@@ -128,6 +132,12 @@ internal static class McpEnvelopeSchema
         List<INamedTypeSymbol> seen, StringBuilder sb, out string error)
     {
         error = "";
+
+        if (target.OriginalDefinition.ToDisplayString() == JsonLiteValueType)
+        {
+            if (description is { } any) sb.Append("\"description\":").Append(Json(any));
+            return true;
+        }
 
         if (Element(target) is { } element)
         {
@@ -267,13 +277,17 @@ internal static class McpEnvelopeSchema
             && p.GetMethod is not null
             && p.Parameters.Length == 0);
 
+    // The first ignore attribute in precedence order decides: json.lite's own, then System.Text.Json's, then WireIgnore, the
+    // order the codec reads them in. A condition is a named argument or, on json.lite's, a constructor argument.
     private static (bool Skipped, bool Optional) Ignoring(IPropertySymbol p)
     {
-        if (p.GetAttributes().FirstOrDefault(x => x.AttributeClass?.ToDisplayString() is IgnoreAttribute or WireIgnoreAttribute)
-            is not { } ignore)
+        if (First(p, IgnoreAttributes) is not { } ignore)
             return (false, false);
 
-        var condition = ignore.NamedArguments.FirstOrDefault(n => n.Key == "Condition").Value.Value;
+        var condition = ignore.NamedArguments.FirstOrDefault(n => n.Key == "Condition").Value.Value
+            ?? (ignore.ConstructorArguments.Length == 1 && ignore.ConstructorArguments[0].Kind == TypedConstantKind.Enum
+                ? ignore.ConstructorArguments[0].Value
+                : null);
         return condition switch
         {
             null => (true, false),
@@ -285,10 +299,17 @@ internal static class McpEnvelopeSchema
     }
 
     private static string Name(IPropertySymbol p) =>
-        p.GetAttributes().FirstOrDefault(x => x.AttributeClass?.ToDisplayString() == NameAttribute)
+        First(p, NameAttributes)
             is { ConstructorArguments.Length: > 0 } named && named.ConstructorArguments[0].Value is string spelt
             ? spelt
             : Camel(p.Name);
+
+    private static AttributeData? First(IPropertySymbol p, string[] names)
+    {
+        foreach (var name in names)
+            if (p.GetAttributes().FirstOrDefault(x => x.AttributeClass?.ToDisplayString() == name) is { } found) return found;
+        return null;
+    }
 
     private static string? Prose(ITypeSymbol type) =>
         type.GetAttributes().FirstOrDefault(x => x.AttributeClass?.ToDisplayString() == ProseAttribute)

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.0-pre.11
+
+- Neemle.JsonLite 0.1.0-pre.5. Its own attributes (`JsonLiteName`, `JsonLiteIgnore` and the rest) are honoured by the
+  codecs and, for names and ignores, by the `[McpEnvelope]` outputSchema, in the codec's precedence: json.lite's attribute,
+  then System.Text.Json's, then `WireIgnore`. `WireIgnore` therefore ranks below `JsonLiteIgnore` and `JsonIgnore` on one
+  member.
+- `JsonLiteValue` crosses both surfaces as any JSON: a REST body or body member (the empty schema in OpenAPI), an MCP
+  argument (declared type `any`, published with its description and no type, every JSON kind accepted; absent and JSON
+  null both read as absent, through `McpArgs.ValueN`), an `Outcome<T>` value, and an `[McpEnvelope]` member, whose
+  outputSchema node carries only its description. A value is written back as it was read, number text included.
+
 ## 0.1.0-pre.10
 
 - A `Structured` method named by `[McpTool]` may return a class or record instead of a string of JSON: the generated

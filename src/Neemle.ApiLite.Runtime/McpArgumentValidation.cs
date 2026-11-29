@@ -165,6 +165,10 @@ public static class McpArgumentValidation
     public const string TypeArray = "array";
     public const string TypeObject = "object";
 
+    // An argument that takes any JSON value (a JsonLiteValue): it is published with no type and every kind is accepted.
+    // It is not among DeclarableTypes, which are the types that both accept some kind and refuse another.
+    public const string TypeAny = "any";
+
     public static readonly IReadOnlyList<string> DeclarableTypes =
         [TypeString, TypeInteger, TypeNumber, TypeBoolean, TypeArray, TypeObject];
 
@@ -236,6 +240,7 @@ public static class McpArgumentValidation
         TypeBoolean => kind == KindBoolean,
         TypeArray => kind == KindArray || (bareString && kind == KindString),
         TypeObject => kind == KindObject,
+        TypeAny => true,
         _ => false,
     };
 
@@ -249,6 +254,7 @@ public static class McpArgumentValidation
         TypeObject => "an object whose values are scalars (a string, a number, a boolean, or null for unset)"
             + (contract.AllowsStringArrayValues ? ", or flat arrays of strings" : "")
             + (contract.AllowsObjectValues ? ", or objects of scalars" : ""),
+        TypeAny => "any JSON value",
         _ => $"a {contract.DeclaredType}",
     };
 

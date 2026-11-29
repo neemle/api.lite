@@ -161,6 +161,25 @@ public static class DemoCheck
             + $"weight \"heavy\" -> REST {(int)restWrong.StatusCode} {restWrongBody}; "
             + $"color [\"red\"] -> MCP {Kind(mcpNested)} \"{First(Text(mcpNested))}\", REST {(int)restNested.StatusCode} {First(restNestedBody)}; " + (stored.Contains("\"tape\"") ? "a refused item WAS stored" : "nothing refused was stored"));
 
+        // Chapter 9. Any JSON value: items.inspect takes a JsonLiteValue, so the REST body and the MCP argument "value"
+        // accept every shape and come back as they were sent, number text included. Both documents publish it with no
+        // type: the empty schema in OpenAPI, no "type" member in the MCP input schema.
+        var anyRest = await http.PostAsync($"{Items}/inspect", Json("""{"a":[1,2.50,"x"],"b":null}"""));
+        var anyRestBody = await anyRest.Content.ReadAsStringAsync();
+        var anyArray = Text(await Rpc(http, """{"jsonrpc":"2.0","id":13,"method":"tools/call","params":{"name":"items.inspect","arguments":{"value":[true,"y"]}}}"""));
+        var anyNumber = Text(await Rpc(http, """{"jsonrpc":"2.0","id":14,"method":"tools/call","params":{"name":"items.inspect","arguments":{"value":7.0}}}"""));
+        var inspect = tools.RootElement.GetProperty("result").GetProperty("tools").EnumerateArray()
+            .FirstOrDefault(t => t.GetProperty("name").GetString() == "items.inspect");
+        var anyNode = inspect.ValueKind == JsonValueKind.Object ? Walk(inspect, "inputSchema", "properties", "value") : null;
+        var bodyNode = Walk(openapi.RootElement, "paths", Items + "/inspect", "post", "requestBody", "content", "application/json", "schema");
+        ok &= Report(9, "any JSON value over both surfaces",
+            anyRest.StatusCode == HttpStatusCode.OK && anyRestBody == """{"kind":"Object","value":{"a":[1,2.50,"x"],"b":null}}"""
+            && anyArray == """Array: [true,"y"]""" && anyNumber == "Number: 7.0"
+            && anyNode is { } node && !node.TryGetProperty("type", out _) && anyNode.Value.GetRawText() == "{}"
+            && bodyNode is { } schema && schema.GetRawText() == "{}",
+            $"REST POST {Items}/inspect -> {(int)anyRest.StatusCode} {anyRestBody}; MCP items.inspect [true,\"y\"] -> \"{anyArray}\", 7.0 -> \"{anyNumber}\"; "
+            + $"MCP value schema {(anyNode is { } n ? n.GetRawText() : "missing")}; OpenAPI request body schema {(bodyNode is { } b ? b.GetRawText() : "missing")}");
+
         return ok;
     }
 

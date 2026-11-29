@@ -19,6 +19,7 @@ public sealed class McpToolGenerator : IIncrementalGenerator
     internal const string TenantFreeClass = "TenantFree";
     internal const string HostAttribute = "Neemle.ApiLite.McpToolHostAttribute";
     internal const string McpArgumentsType = "Neemle.ApiLite.McpArguments";
+    internal const string JsonLiteValueType = "Neemle.JsonLite.JsonLiteValue";
     internal const string CatalogueField = "Tools";
 
     internal const string CurrentUserAttribute = "Neemle.ApiLite.CurrentUserAttribute";
@@ -2026,7 +2027,7 @@ public sealed class McpToolGenerator : IIncrementalGenerator
     internal bool BindsOneArgument(ITypeSymbol type) =>
         BinderFor(type) is not null || ShapeSetElement(type) is not null;
 
-    private static readonly string[] KindFaithfulBinders = ["Str", "BoolN"];
+    private static readonly string[] KindFaithfulBinders = ["Str", "BoolN", "ValueN"];
 
     private static bool Unfailable(Binder binder) =>
         binder is { Guard: false, Optional: false }
@@ -2061,6 +2062,9 @@ public sealed class McpToolGenerator : IIncrementalGenerator
         }
         else if (target.IsReferenceType && target.NullableAnnotation == NullableAnnotation.Annotated)
             optional = true;
+
+        if (target.OriginalDefinition.ToDisplayString() == JsonLiteValueType)
+            return new Binder("ValueN", "any", false, optional);
 
         if (SetElement(target) is { } element)
             return element.SpecialType == SpecialType.System_String

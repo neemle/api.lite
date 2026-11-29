@@ -77,6 +77,11 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
                         doc));
                     continue;
                 }
+                if (bodySchema is null && IsAnyJson(p.Type))
+                {
+                    bodySchema = "";
+                    continue;
+                }
                 if (bodySchema is null && p.Type is INamedTypeSymbol bt)
                 {
                     bodySchema = bt.Name;
@@ -160,7 +165,9 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
                 }
                 if (ps.Count > 0) fields.Add("\"parameters\":[" + string.Join(",", ps) + "]");
                 if (o.Auth) fields.Add("\"security\":[{\"bearer\":[]}]");
-                if (o.BodySchema is not null)
+                if (o.BodySchema is { Length: 0 })
+                    fields.Add("\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{}}}}");
+                else if (o.BodySchema is not null)
                     fields.Add("\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/" + o.BodySchema + "\"}}}}");
                 fields.Add("\"responses\":{\"200\":{\"description\":\"OK\"}}");
                 verbParts.Add(Q(o.Verb) + ":{" + string.Join(",", fields) + "}");
@@ -175,7 +182,7 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
         var injectionParts = new List<string>();
         foreach (var s in schemas)
         {
-            var props = s.Props.Select(p => Q(p.Name) + ":{" + (p.Node?.With(prose) ?? "\"type\":" + Q(p.Type)) + "}");
+            var props = s.Props.Select(p => Q(p.Name) + ":{" + (p.Node?.With(prose) ?? (p.Type.Length == 0 ? "" : "\"type\":" + Q(p.Type))) + "}");
             var obj = "\"type\":\"object\",\"properties\":{" + string.Join(",", props) + "}";
             var req = s.Props.Where(p => p.Required).Select(p => Q(p.Name)).ToArray();
             if (req.Length > 0) obj += ",\"required\":[" + string.Join(",", req) + "]";
@@ -192,8 +199,13 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
         spc.AddSource("ApiLite.OpenApi.g.cs", code);
     }
 
+    // A JsonLiteValue carries any JSON, so its schema is the empty one.
+    private static bool IsAnyJson(ITypeSymbol t) =>
+        t.OriginalDefinition.ToDisplayString() == McpToolGenerator.JsonLiteValueType;
+
     private static string OapiType(ITypeSymbol t)
     {
+        if (IsAnyJson(t)) return "";
         var u = t;
         if (t is INamedTypeSymbol nt && nt.ConstructedFrom.SpecialType == SpecialType.System_Nullable_T)
             u = nt.TypeArguments[0];

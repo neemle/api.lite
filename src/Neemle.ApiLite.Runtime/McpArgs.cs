@@ -33,6 +33,12 @@ public static class McpArgs
     public static string? Str(JsonElement a, string name) =>
         a.ValueKind == JsonValueKind.Object && a.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
 
+    // Any JSON value, read as a JsonLiteValue; absent and JSON null are both null, as every other argument reads them.
+    public static Neemle.JsonLite.JsonLiteValue? ValueN(JsonElement a, string name) =>
+        a.ValueKind == JsonValueKind.Object && a.TryGetProperty(name, out var v) && v.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined)
+            ? Neemle.JsonLite.JsonLiteValue.Parse(v.GetRawText())
+            : null;
+
     public static string? StrNonBlank(JsonElement a, string name) =>
         Str(a, name) is { } s && !string.IsNullOrWhiteSpace(s) ? s : null;
 

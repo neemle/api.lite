@@ -1,5 +1,5 @@
 library=https://github.com/neemle/json.lite
-commit=bdfbef4ba6e809ab94759b3d14ee31f1b3991feb
-version=0.1.0-pre.4
-sha256=8cf984bc22fd5bdead0f427a797d167de98fb33e7742e253b6a706fb037e5974
-command=dotnet pack src/Neemle.JsonLite -c Release -m:1 -p:JsonLiteVersion=0.1.0-pre.4
+commit=769ab5f2df371d3af5b3b5cb1b7472605b59ddc4
+version=0.1.0-pre.5
+sha256=abcf54e0c4a3173375de3b0be0061bb9e9dde7d08a907ad431088177d5910f32
+command=dotnet pack src/Neemle.JsonLite -c Release -m:1 -p:JsonLiteVersion=0.1.0-pre.5
