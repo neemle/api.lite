@@ -36,6 +36,10 @@ with its `JSONLITE` diagnostic at build time.
   as `Results.Json` does without one.
 - **MCP envelope.** The structured content of an `[McpEnvelope]` tool is the codec's output. `[McpTool]` no longer needs
   `Serialized = typeof(...)`; on this path the argument is ignored.
+- **Typed structured writer.** A tool whose OK value is not an envelope can name a `Structured` method on its `View`
+  that returns a record. The wrapper writes that record with its codec, so the application builds the structuredContent
+  from typed values only; returning null leaves it out. The return type is a codec root of the assembly that hosts the
+  tools.
 
 The reader follows System.Text.Json's defaults: member names are matched case-sensitively, an unknown member is skipped,
 a repeated member takes the last value, comments and trailing commas are refused, and a number is read only from a JSON
@@ -52,6 +56,7 @@ writes for the same value. An `object` member is read as a `JsonElement` and wri
 | `Clearable<T>` | absent or `null`: unchanged; `""`: cleared; a value, also spelt as a string (`"5"`) | unchanged `null`, cleared `""`, a value as itself |
 | `StrictNumeric<T>` | as `Clearable<T>`, but a value must be a JSON number | the same |
 | `Optional<T>` | absent: `IsPresent` false; `null`: present with a null value; a value of `T`: present with it | its value, or `null`; with `[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]` an absent one is left out |
+| `McpFragmentValue<T>` | as `T` | as the `T` it holds |
 | `ConfiguredFieldMap` | an object of scalars, flat string arrays or objects of scalars, refused as the MCP binder refuses | keys in ordinal order |
 | `FieldObjectValue` | an object of scalars, each member once | members in ordinal order |
 
@@ -76,3 +81,25 @@ Both packages emit through `Neemle.CSharpComposer` and must pin the same version
 compare the answers: bodies are read with `ReadFromJsonAsync` and the context's `Default.<T>`, `Outcome<T>` values are
 answered with `Results.Json` (with the outcome's `OkStatusCode` where it has one), an `[McpTool]` must name its context with `Serialized`, and `APILITE001` and `APILITE005`
 apply. No codec is emitted on that path. It will be removed once consumers have switched.
+
+## Declaring the MCP surface with typed values
+
+A host writes no JSON for its MCP tools. The library types below carry what the structured channel has to say:
+
+- **Leaving a member out.** `[WireIgnore(Condition = WireIgnoreCondition.WhenWritingNull)]` leaves a member out while it is
+  null, `WhenWritingDefault` while it holds its default, and a bare `[WireIgnore]` always. The codecs honour it exactly as
+  System.Text.Json's `JsonIgnore`, and an `[McpEnvelope]` outputSchema lists such a member as not required (or not at
+  all, for `Always`). Key absent, `null` and a value are then three different statements: an `Optional<T>` member with
+  `WhenWritingDefault` writes all three.
+- **A long text body.** `McpBodyPreview.Carried(value, cap)` carries the body's characters, cut at the same cap the prose
+  rendering applies (`int.MaxValue` for the whole body), with `present`, the true `length`, `presentInText: true` and
+  `truncatedInText`. `McpBodyPreview.Announced(value)` names the body's presence and length and leaves the `text` key out.
+  `text` is written if and only if the body is carried, and is null there if and only if the body is unset.
+- **A retry receipt.** A write that took a retry key returns `McpIdempotentReceipt.For(keyed, entityType, id, replayed)`
+  from its `Structured` method; for a write without a key it is null, and the tool carries no structuredContent.
+- **A member the envelope schema states loosely.** `McpFragmentValue<T>` is written as its `T` while its outputSchema node
+  is the `[McpSchemaFragment]` on the property, for a value whose published schema is deliberately looser than its type.
+- **Requests and arguments.** `McpJsonRpc.ServeAsync(ctx, request => ...)` and `McpJsonRpc.Route(request, ..., call => ...)`
+  hand the host an `McpRequest` and, for `tools/call`, an `McpToolCall` with its `McpArguments`. A host checks the
+  arguments with `McpArguments.Names` and `McpArguments.String(name)`, with the `McpArguments` overloads of
+  `McpToolIndex` and `McpMarkupLeakGate`, and dispatches them with the generated `GeneratedToolCall`.

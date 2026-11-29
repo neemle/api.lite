@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.1.0-pre.10
+
+- A `Structured` method named by `[McpTool]` may return a class or record instead of a string of JSON: the generated
+  wrapper writes it with the codec the generator emits for it (`McpStructured.Json`), the type is rooted on its own, and
+  a null return leaves the structuredContent out. A value type or void is refused with `APILITE007`, and so is a typed
+  one with `ApiLiteJson=stj`. A method returning `string` is written as before.
+- `McpIdempotentReceipt` is the structuredContent of a write that took a retry key (`schemaVersion`, `type`
+  `idempotent_write`, `entityType`, `id`, `replayed`); `McpIdempotentReceipt.For` answers null for a write without one.
+- `McpBodyPreview` states one long text body the way its prose treats it: `Carried(value, cap)` (whole, or cut at the
+  prose cap with `truncatedInText`) or `Announced(value)` (presence and length, the `text` key left out).
+- `[WireIgnore(Condition = WireIgnoreCondition.WhenWritingNull)]` and its other conditions leave a member out of the JSON
+  the codecs write and out of the `required` list of an `[McpEnvelope]` outputSchema, as System.Text.Json's
+  `JsonIgnore` does, so a consumer declares key-absent and null without naming System.Text.Json.
+- `McpFragmentValue<T>` is an `[McpEnvelope]` member whose outputSchema node is the `[McpSchemaFragment]` on it and whose
+  value is written by the codec of `T`; without a fragment it is refused.
+- `McpJsonRpc.ServeAsync` and `McpJsonRpc.Route` take a typed `McpRequest` and hand `tools/call` over as an
+  `McpToolCall` (name and `McpArguments`), answering `-32602` themselves when no tool is named. `McpArguments` reads the
+  argument names and string values; `McpToolIndex.ValidateShape`, `ValidateValues` and `McpMarkupLeakGate.Validate`
+  accept it, and the generator emits `GeneratedToolCall`, the dispatcher taking it. A host that dispatches this way
+  holds no JSON node.
+
 ## 0.1.0-pre.9
 
 - Neemle.JsonLite 0.1.0-pre.4: a `DateOnly`, `TimeOnly` or `TimeSpan` member of a request body, an `Outcome<T>` value, an

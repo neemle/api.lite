@@ -40,6 +40,16 @@ public static class JsonLiteAdapters
     public static Optional<T> ReadOptional<T>(ref Utf8JsonReader reader, JsonLiteReadOptions options, JsonReadHandler<T> read) =>
         reader.TokenType == JsonTokenType.Null ? Optional<T>.Of(default) : Optional<T>.Of(read(ref reader, options));
 
+    // An McpFragmentValue<T> is written and read as the T it holds.
+    public static void WriteFragmentValue<T>(Utf8JsonWriter writer, McpFragmentValue<T> value, JsonWriteHandler<T> write)
+    {
+        if (value is null) writer.WriteNullValue();
+        else write(writer, value.Get());
+    }
+
+    public static McpFragmentValue<T> ReadFragmentValue<T>(ref Utf8JsonReader reader, JsonLiteReadOptions options, JsonReadHandler<T> read) =>
+        new(read(ref reader, options));
+
     public static void WriteStrictNumeric<T>(Utf8JsonWriter writer, StrictNumeric<T> value, JsonWriteHandler<T> write) where T : struct
     {
         if (value.IsSet) write(writer, value.Value!.Value);

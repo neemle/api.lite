@@ -7,6 +7,8 @@ public static class McpJsonRpc
 {
     public const string ProtocolVersion = "2025-06-18";
 
+    public const string ToolNameRequired = "Invalid params: 'name' is required";
+
     public static async Task<IResult> ServeAsync(
         HttpContext ctx, Func<string?, JsonElement, string, Task<string>> answer, Action<string>? onRequestId = null)
     {
@@ -29,6 +31,11 @@ public static class McpJsonRpc
         }
     }
 
+    // The same framing for a host that dispatches on the typed request: it never holds the request document.
+    public static Task<IResult> ServeAsync(
+        HttpContext ctx, Func<McpRequest, Task<string>> answer, Action<string>? onRequestId = null) =>
+        ServeAsync(ctx, (method, root, id) => answer(new McpRequest(method, id, root)), onRequestId);
+
     public static async Task<string> Route(
         string? method, string id, Func<string> initialize, Func<string> toolsList, Func<Task<string>> toolsCall) =>
         method switch
@@ -40,6 +47,13 @@ public static class McpJsonRpc
             "tools/call" => await toolsCall(),
             _ => McpWire.RpcError(id, -32601, $"Method not found: {method}"),
         };
+
+    // Routes a typed request; a tools/call whose params name no tool is answered -32602 before toolsCall runs.
+    public static Task<string> Route(
+        McpRequest request, Func<string> initialize, Func<string> toolsList, Func<McpToolCall, Task<string>> toolsCall) =>
+        Route(request.Method, request.Id, initialize, toolsList, () => request.TryReadToolCall(out var call)
+            ? toolsCall(call)
+            : Task.FromResult(McpWire.RpcError(request.Id, -32602, ToolNameRequired)));
 
     public static string InitializeResult(string name, string version, string? instructions) =>
         "{\"protocolVersion\":\"" + ProtocolVersion + "\",\"capabilities\":{\"tools\":{}},"

@@ -21,6 +21,7 @@ public sealed class JsonCodecGenerator : IIncrementalGenerator
 {
     internal const string HintName = "ApiLite.JsonCodecs.g.cs";
     internal const string EnvelopeAttribute = "Neemle.ApiLite.McpEnvelopeAttribute";
+    internal const string WireIgnoreAttribute = "Neemle.ApiLite.WireIgnoreAttribute";
     private const string ControllerAttribute = "Neemle.ApiLite.ApiControllerAttribute";
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
@@ -55,6 +56,7 @@ public sealed class JsonCodecGenerator : IIncrementalGenerator
         ["Neemle.ApiLite.Clearable`1"] = Adapter("WriteClearable", "ReadClearable"),
         ["Neemle.ApiLite.StrictNumeric`1"] = Adapter("WriteStrictNumeric", "ReadStrictNumeric"),
         ["Neemle.ApiLite.Optional`1"] = Adapter("WriteOptional", "ReadOptional"),
+        ["Neemle.ApiLite.McpFragmentValue`1"] = Adapter("WriteFragmentValue", "ReadFragmentValue"),
         ["Neemle.ApiLite.ConfiguredFieldMap"] = Adapter("WriteConfiguredFieldMap", "ReadConfiguredFieldMap"),
         ["Neemle.ApiLite.FieldObjectValue"] = Adapter("WriteFieldObjectValue", "ReadFieldObjectValue"),
         ["System.Object"] = Adapter("WriteObject", "ReadObject"),
@@ -73,6 +75,9 @@ public sealed class JsonCodecGenerator : IIncrementalGenerator
             roots.AddRange(ApiGenerator.JsonRoots(controller, bindings));
         }
         roots.AddRange(ResultRoots(compilation, cancellation));
+        foreach (var assembly in StructuredScope(compilation))
+            roots.AddRange(StructuredRoots(assembly.GlobalNamespace, cancellation)
+                .Where(t => compilation.IsSymbolAccessibleWithin(t, compilation.Assembly)));
         return roots
             .Select(t => t.WithNullableAnnotation(NullableAnnotation.NotAnnotated))
             .Distinct<ITypeSymbol>(SymbolEqualityComparer.Default)
@@ -105,6 +110,45 @@ public sealed class JsonCodecGenerator : IIncrementalGenerator
                     yield return value;
             }
         }
+    }
+
+    // The assembly that hosts the MCP tools emits the wrappers of every tool it scans, so it roots their structured values
+    // as well; any other assembly roots those of its own tools.
+    private static IEnumerable<IAssemblySymbol> StructuredScope(Compilation compilation) =>
+        HostsTools(compilation.Assembly.GlobalNamespace) ? McpToolGenerator.Scanned(compilation) : new[] { compilation.Assembly };
+
+    private static bool HostsTools(INamespaceSymbol ns) =>
+        ns.GetTypeMembers().Any(t => t.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == McpToolGenerator.HostAttribute))
+        || ns.GetNamespaceMembers().Any(HostsTools);
+
+    // The value type of every typed Structured method an [McpTool] of this assembly names: the tool writes it as its
+    // structuredContent through the codec emitted for it. A Structured method that returns string writes its own JSON.
+    internal static IEnumerable<ITypeSymbol> StructuredRoots(INamespaceSymbol ns, CancellationToken cancellation)
+    {
+        foreach (var type in ns.GetTypeMembers())
+        foreach (var root in StructuredRoots(type, cancellation))
+            yield return root;
+        foreach (var inner in ns.GetNamespaceMembers())
+        foreach (var root in StructuredRoots(inner, cancellation))
+            yield return root;
+    }
+
+    private static IEnumerable<ITypeSymbol> StructuredRoots(INamedTypeSymbol type, CancellationToken cancellation)
+    {
+        cancellation.ThrowIfCancellationRequested();
+        foreach (var method in type.GetMembers().OfType<IMethodSymbol>())
+        foreach (var tool in method.GetAttributes().Where(a => a.AttributeClass?.ToDisplayString() == McpToolGenerator.ToolAttribute))
+        {
+            var view = tool.NamedArguments.FirstOrDefault(a => a.Key == "View").Value.Value as INamedTypeSymbol;
+            var name = (tool.NamedArguments.FirstOrDefault(a => a.Key == "Structured").Value.Value as string ?? "").Trim();
+            if (view is null || name.Length == 0) continue;
+            foreach (var writer in view.GetMembers(name).OfType<IMethodSymbol>())
+                if (writer.IsStatic && McpToolGenerator.TypedStructured(writer.ReturnType) is { } value)
+                    yield return value;
+        }
+        foreach (var nested in type.GetTypeMembers())
+        foreach (var root in StructuredRoots(nested, cancellation))
+            yield return root;
     }
 
     private const string ResultTypeName = "JsonLiteResult";
@@ -166,7 +210,7 @@ public sealed class JsonCodecGenerator : IIncrementalGenerator
                     Naming = emit.Naming,
                     EnumStyle = emit.EnumStyle,
                     NameAttributes = emit.NameAttributes,
-                    IgnoreAttributes = emit.IgnoreAttributes,
+                    IgnoreAttributes = emit.IgnoreAttributes.Add(WireIgnoreAttribute),
                     StringEnumAttributes = emit.StringEnumAttributes,
                     EnumMemberNameAttributes = emit.EnumMemberNameAttributes,
                     HonorJsonConverterAttribute = emit.HonorJsonConverterAttribute,

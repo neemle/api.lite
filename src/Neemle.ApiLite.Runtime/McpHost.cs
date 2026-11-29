@@ -42,7 +42,7 @@ public abstract class McpHost
         if (!request.TryGetProperty("params", out var p) || p.ValueKind != JsonValueKind.Object
             || !p.TryGetProperty("name", out var nameElement) || nameElement.ValueKind != JsonValueKind.String
             || nameElement.GetString() is not { } name)
-            return McpWire.RpcError(id, -32602, "Invalid params: 'name' is required");
+            return McpWire.RpcError(id, -32602, McpJsonRpc.ToolNameRequired);
         if (!Index.Declared.ContainsKey(name)) return McpWire.RpcError(id, -32601, $"Unknown MCP tool: {name}");
         var a = p.TryGetProperty("arguments", out var argumentsElement) ? argumentsElement : default;
         if ((Index.ValidateShape(name, a) ?? Index.ValidateValues(name, a)) is { } refused)

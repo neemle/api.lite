@@ -64,8 +64,10 @@ public static class DemoCheck
         var call = await Rpc(http, """{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"items.list","arguments":{}}}""");
         ok &= Report(4, "MCP initialize, tools/list and tools/call",
             anonymous.StatusCode == HttpStatusCode.Unauthorized && init.Contains("\"serverInfo\"") && tools.Contains("\"items.list\"") && tools.Contains("\"items.create\"")
-            && !tools.Contains("\"items.replace\"") && call.Contains("bolts x3"),
-            "without a token -> " + (int)anonymous.StatusCode + "; tools: items.list, items.get, items.create (the REST-only actions are no tools); items.list answers \"bolts x3\"");
+            && !tools.Contains("\"items.replace\"") && call.Contains("bolts x3")
+            && call.Contains("\"structuredContent\":{\"count\":1,\"names\":[\"bolts\"]}"),
+            "without a token -> " + (int)anonymous.StatusCode + "; tools: items.list, items.get, items.create (the REST-only actions are no tools); items.list answers \"bolts x3\" "
+            + "and the structuredContent its typed Summary returns, {\"count\":1,\"names\":[\"bolts\"]}");
 
         // Chapter 5. Authentication: DELETE is [Authorize]. Without a token the generated endpoint answers 401 before the
         // action runs; with the token of Auth.cs it runs and answers 200 with the removed item.

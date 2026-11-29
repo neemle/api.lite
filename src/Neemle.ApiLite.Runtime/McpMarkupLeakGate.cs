@@ -27,6 +27,10 @@ public static class McpMarkupLeakGate
         return offending is null ? null : Refusal(toolName, offending);
     }
 
+    public static string? Validate(
+        string toolName, IReadOnlyCollection<string> declared, McpArguments args, Func<string, bool> isProseArgument) =>
+        Validate(toolName, declared, args.Json, isProseArgument);
+
     public static string Refusal(string toolName, IReadOnlyList<string> offending)
     {
         var plural = offending.Count == 1 ? "argument" : "arguments";

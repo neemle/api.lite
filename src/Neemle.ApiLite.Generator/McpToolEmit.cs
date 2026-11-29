@@ -15,13 +15,14 @@ internal static class McpToolEmit
 
     private const string Task = "global::System.Threading.Tasks.Task";
     private const string JsonElement = "global::System.Text.Json.JsonElement";
+    private const string ArgumentsType = "global::Neemle.ApiLite.McpArguments";
     private const string ServiceProvider = "global::System.IServiceProvider";
     private const string Guid = "global::System.Guid";
 
     internal static string Render(
         string ns, string accessibility, string type, string patType, ApiLiteBindings b,
         IReadOnlyList<Tool> tools, IReadOnlyList<Reader> readers, IReadOnlyList<CsExpression> catalogue,
-        IReadOnlyList<Schema> schemas)
+        IReadOnlyList<Schema> schemas, bool typedArguments = false)
     {
         var cls = CsEmit.Document(ns).Class(type).Modifier(accessibility).Partial();
         foreach (var tool in tools)
@@ -80,6 +81,18 @@ internal static class McpToolEmit
             .Parameter(Cs.Type(Guid), "__uid")
             .Parameter(Cs.Type(JsonElement), "__a")
             .Expression(Cs.SwitchExpression(Cs.Id("__name"), arms)).End();
+
+        // The same dispatch for a host that holds the arguments as McpArguments and never the JSON node behind them.
+        if (typedArguments)
+            cls = cls.Method(Cs.Generic(Task, Cs.Type<string>()).Nullable(), "GeneratedToolCall").Private()
+            .Parameter(Cs.Type<string>(), "__name")
+            .Parameter(Cs.Type(ServiceProvider), "__sp")
+            .Parameter(TypeOf(patType), "__pat")
+            .Parameter(Cs.Type<string>(), "__id")
+            .Parameter(Cs.Type(Guid), "__uid")
+            .Parameter(Cs.Type(ArgumentsType), "__a")
+            .Expression(Cs.Id("GeneratedTool").Call(
+                Cs.Id("__name"), Cs.Id("__sp"), Cs.Id("__pat"), Cs.Id("__id"), Cs.Id("__uid"), Cs.Id("__a").Member("Json"))).End();
 
         return cls.End().Render();
     }

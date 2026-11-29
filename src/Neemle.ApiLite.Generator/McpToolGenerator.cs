@@ -18,6 +18,7 @@ public sealed class McpToolGenerator : IIncrementalGenerator
     internal const string ResolvedClass = "Resolved";
     internal const string TenantFreeClass = "TenantFree";
     internal const string HostAttribute = "Neemle.ApiLite.McpToolHostAttribute";
+    internal const string McpArgumentsType = "Neemle.ApiLite.McpArguments";
     internal const string CatalogueField = "Tools";
 
     internal const string CurrentUserAttribute = "Neemle.ApiLite.CurrentUserAttribute";
@@ -191,7 +192,8 @@ public sealed class McpToolGenerator : IIncrementalGenerator
 
         var code = Gen.Render(
             host.ContainingNamespace.ToDisplayString(), Keyword(host.DeclaredAccessibility), host.Name, patType, B, tools,
-            readers.OrderBy(x => x.Key, System.StringComparer.Ordinal).Select(x => x.Value).ToList(), entries, schemas);
+            readers.OrderBy(x => x.Key, System.StringComparer.Ordinal).Select(x => x.Value).ToList(), entries, schemas,
+            c.GetTypeByMetadataName(McpArgumentsType) is not null);
         spc.AddSource("ApiLite.McpTools.g.cs", code);
     }
 
@@ -429,7 +431,27 @@ public sealed class McpToolGenerator : IIncrementalGenerator
                     "from the SAME members the text channel is, so the two cannot describe different values");
                 return null;
             }
-            resultArgs.Add(Gen.TypeRef(view.ToDisplayString()).Member(structured.Name).Call(render.Shape.Args));
+            var written = Gen.TypeRef(view.ToDisplayString()).Member(structured.Name).Call(render.Shape.Args);
+            if (structured.ReturnType.SpecialType == SpecialType.System_String)
+                resultArgs.Add(written);
+            else if (TypedStructured(structured.ReturnType) is not { } value)
+            {
+                Refuse(spc, where,
+                    $"{view.ToDisplayString()}.{structuredName} returns {structured.ReturnType.ToDisplayString()}. A Structured "
+                    + "method returns the structuredContent either as a class or record the generated codec writes, or as "
+                    + "a string of JSON it wrote itself; a value type or void is neither");
+                return null;
+            }
+            else if (!B.UsesJsonLite)
+            {
+                Refuse(spc, where,
+                    $"{view.ToDisplayString()}.{structuredName} returns {value.ToDisplayString()}, which is written by the "
+                    + "codec the json.lite path emits; with ApiLiteJson=stj there is no such codec, so return the JSON as a "
+                    + "string or use the json.lite path");
+                return null;
+            }
+            else
+                resultArgs.Add(Gen.TypeRef("Neemle.ApiLite.McpStructured").Member("Json").Call(written));
         }
 
         var stampFrom = (Named(attr, "StampFrom") as string ?? "").Trim();
@@ -1797,6 +1819,15 @@ public sealed class McpToolGenerator : IIncrementalGenerator
         }
     }
 
+    // The value a typed Structured method returns, without its nullable annotation: a class or record. Null for string,
+    // which is JSON the method wrote itself, and for anything the codec path cannot carry as a structuredContent object.
+    internal static ITypeSymbol? TypedStructured(ITypeSymbol returned) =>
+        returned.SpecialType != SpecialType.System_String
+        && returned.IsReferenceType
+        && returned.TypeKind is Microsoft.CodeAnalysis.TypeKind.Class
+            ? returned.WithNullableAnnotation(NullableAnnotation.NotAnnotated)
+            : null;
+
     private static IMethodSymbol? Match(Compilation c, INamedTypeSymbol view, string name, ITypeSymbol[] shape) =>
         view.GetMembers(name).OfType<IMethodSymbol>().FirstOrDefault(m =>
             m.IsStatic && m.Parameters.Length == shape.Length
@@ -2238,7 +2269,7 @@ public sealed class McpToolGenerator : IIncrementalGenerator
                 yield return action;
     }
 
-    private static List<IAssemblySymbol> Scanned(Compilation c)
+    internal static List<IAssemblySymbol> Scanned(Compilation c)
     {
         var scanned = new List<IAssemblySymbol>();
         if (c.GetTypeByMetadataName(ToolAttribute) is not { } marker) return scanned;

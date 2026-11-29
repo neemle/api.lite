@@ -21,6 +21,10 @@ public sealed record Item(Guid Id, string Name, int Quantity, IReadOnlyDictionar
 
 public sealed record ItemList(IReadOnlyList<Item> Items);
 
+// The structuredContent of items.list: a typed record the view returns and the generated codec writes, so the demo holds
+// no JSON for it either.
+public sealed record ItemListSummary(int Count, IReadOnlyList<string> Names);
+
 // Fields holds the values of the fields defined at run time (Fields.cs). [McpConfiguredMap] marks it as the one
 // container whose keys the application decides: OpenAPI and the MCP argument schema publish it as an object of scalars.
 public sealed record NewItem(
@@ -52,6 +56,9 @@ public static class ItemView
         $"{item.Name} x{item.Quantity} ({item.Id})" + string.Concat(item.Fields.OrderBy(f => f.Key, StringComparer.Ordinal).Select(f => " " + f.Key + "=" + Convert.ToString(f.Value, System.Globalization.CultureInfo.InvariantCulture)));
 
     public static string Render(ItemList list) => list.Items.Count == 0 ? "no items" : string.Join("\n", list.Items.Select(Render));
+
+    // Named by Structured = "Summary" on items.list. Returning null would leave the structuredContent out.
+    public static ItemListSummary Summary(ItemList list) => new(list.Items.Count, [.. list.Items.Select(i => i.Name)]);
 }
 
 // "items" is the controller prefix, under the default global prefix /api/v1: [Get("{id}")] answers GET /api/v1/items/{id}.
@@ -61,7 +68,7 @@ public class ItemsController(ItemStore store, FieldRegistry registry)
 {
     [McpTenancy(McpTenancyClass.TenantFree, Reason = "the demo has no tenants")]
     [McpTool("items.list", Description = "List every item.", Mask = "Items are unavailable",
-        View = typeof(ItemView))]
+        View = typeof(ItemView), Structured = "Summary")]
     [Get("")]
     public Task<Outcome<ItemList>> List() => Task.FromResult(Outcome<ItemList>.Ok(store.All()));
 

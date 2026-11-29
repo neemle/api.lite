@@ -14,6 +14,8 @@ internal static class McpEnvelopeSchema
     internal const string ConstAttribute = "Neemle.ApiLite.McpSchemaConstAttribute";
 
     private const string IgnoreAttribute = "System.Text.Json.Serialization.JsonIgnoreAttribute";
+    private const string WireIgnoreAttribute = "Neemle.ApiLite.WireIgnoreAttribute";
+    internal const string FragmentValueType = "Neemle.ApiLite.McpFragmentValue<T>";
     private const string NameAttribute = "System.Text.Json.Serialization.JsonPropertyNameAttribute";
 
     private const string ObjectType = "\"object\"";
@@ -108,6 +110,13 @@ internal static class McpEnvelopeSchema
         Compilation c, Dictionary<SyntaxTree, SemanticModel> models, string mapProse,
         IPropertySymbol p, List<INamedTypeSymbol> seen, StringBuilder sb, out string error)
     {
+        if (IsFragmentValue(p.Type))
+        {
+            error = $"'{Name(p)}' is {p.Type.ToDisplayString()}, whose schema is the one stated on the property: declare it "
+                + "with [McpSchemaFragment]. An McpFragmentValue exists for a value the declared schema describes and the "
+                + "type would not, so there is nothing to derive";
+            return false;
+        }
         var (target, nullable) = Unwrap(p.Type);
         return Shape(
             c, models, mapProse, target, nullable, Constant(c, models, p), Description(p), Name(p), seen, sb, out error);
@@ -152,7 +161,7 @@ internal static class McpEnvelopeSchema
         error = "";
         var name = Name(p);
 
-        if (Derive(c, models, mapProse, p, seen, new StringBuilder(), out _))
+        if (!IsFragmentValue(p.Type) && Derive(c, models, mapProse, p, seen, new StringBuilder(), out _))
         {
             error = $"'{name}' carries [McpSchemaFragment], but this generator CAN derive a schema from "
                 + $"{p.Type.ToDisplayString()}. The escape hatch exists for a value whose shape the generator "
@@ -260,7 +269,7 @@ internal static class McpEnvelopeSchema
 
     private static (bool Skipped, bool Optional) Ignoring(IPropertySymbol p)
     {
-        if (p.GetAttributes().FirstOrDefault(x => x.AttributeClass?.ToDisplayString() == IgnoreAttribute)
+        if (p.GetAttributes().FirstOrDefault(x => x.AttributeClass?.ToDisplayString() is IgnoreAttribute or WireIgnoreAttribute)
             is not { } ignore)
             return (false, false);
 
@@ -365,6 +374,9 @@ internal static class McpEnvelopeSchema
         bool flag => flag ? "true" : "false",
         _ => System.Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture) ?? "",
     };
+
+    private static bool IsFragmentValue(ITypeSymbol type) =>
+        Unwrap(type).Target.OriginalDefinition.ToDisplayString() == FragmentValueType;
 
     internal static (ITypeSymbol Target, bool Nullable) Unwrap(ITypeSymbol type)
     {

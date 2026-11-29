@@ -44,6 +44,10 @@ public sealed class McpToolIndex
         return null;
     }
 
+    public string? ValidateShape(string toolName, McpArguments arguments) => ValidateShape(toolName, arguments.Json);
+
+    public string? ValidateValues(string toolName, McpArguments arguments) => ValidateValues(toolName, arguments.Json);
+
     public string? ValidateValues(string toolName, JsonElement arguments)
     {
         if (!Contracts.TryGetValue(toolName, out var contracts)) return null;
