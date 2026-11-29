@@ -36,6 +36,8 @@ internal sealed class BoundedOutput
             int read;
             while ((read = await stream.ReadAsync(bytes).ConfigureAwait(false)) > 0)
                 Append(chars.AsSpan(0, decoder.GetChars(bytes, 0, read, chars, 0)));
+            // The end of the stream completes (as U+FFFD) a sequence its last bytes left unfinished.
+            Append(chars.AsSpan(0, decoder.GetChars(bytes, 0, 0, chars, 0, flush: true)));
         }
         catch (Exception e) when (e is IOException or ObjectDisposedException)
         {

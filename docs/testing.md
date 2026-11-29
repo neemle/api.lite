@@ -69,8 +69,9 @@ has started, that stage fails (status 1) with the same message.
 A test that starts a nested process (the pack-clean tests' `dotnet msbuild`) gives it
 `APILITE_TEST_SUBPROCESS_TIMEOUT_SECONDS` seconds (a whole number from 1 to 900, default 180; `run.sh` passes the
 variable into the container, and any other value fails the test before the process starts). The process runs in its
-own process group; on a timeout the whole group is killed, and the failure shows the partial output and whether any
-process of the group survived. There is no retry.
+own process group, and the harness stops that group: on a timeout the whole group is killed, and the failure shows the
+partial output and whether any process of the group survived. A descendant that leaves the group (`setsid`,
+`setpgid`) is out of scope; containing those would need a cgroup or a container of its own. There is no retry.
 
 `.dev-data/` and `.dev-temp/` are gitignored. Coverage is not collected yet (APIL-15); the stages write TRX only.
 

@@ -44,10 +44,15 @@ public sealed class BoundedProcessTests
     public void A_timeout_kills_the_whole_group_and_fails_with_the_partial_output()
     {
         // The script prints a line to each stream, leaves a child holding both pipes open, and never ends by itself.
-        var clock = Stopwatch.StartNew();
         using var process = BoundedProcess.Start(
             Shell("echo partial-output-line; echo partial-error-line >&2; sleep 300 & wait"), "probe script", "1");
+        // Both lines are read before the deadline starts counting, however loaded the machine is.
+        Assert.True(
+            Eventually(() => process.Output.Contains("partial-output-line\n", StringComparison.Ordinal)
+                && process.Output.Contains("partial-error-line\n", StringComparison.Ordinal)),
+            "the script's lines did not arrive: " + process.Output);
 
+        var clock = Stopwatch.StartNew();
         var timeout = Assert.Throws<SubprocessTimeoutException>(() => process.WaitForExit());
 
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(60), "the timeout took " + clock.Elapsed);
@@ -78,6 +83,25 @@ public sealed class BoundedProcessTests
     }
 
     [Fact]
+    public void The_group_outlives_its_exited_leader_until_dispose()
+    {
+        // The command exits at once; the group (its id still in use) is only ended by Dispose.
+        var process = BoundedProcess.Start(Shell("exit 0"), "probe script", "60");
+        var group = process.GroupId;
+        try
+        {
+            Assert.True(process.WaitForExit());
+            Assert.True(GroupMembers(group) > 0, "the group was gone before Dispose, so its id could be reused");
+        }
+        finally
+        {
+            process.Dispose();
+        }
+
+        Assert.True(Eventually(() => GroupMembers(group) == 0), "Dispose left a member of the group running");
+    }
+
+    [Fact]
     public void A_process_that_ends_in_time_returns_its_exit_code_and_output()
     {
         using var process = BoundedProcess.Start(
@@ -87,6 +111,39 @@ public sealed class BoundedProcessTests
 
         Assert.Equal(3, process.ExitCode);
         Assert.Equal("out-line\nerr-line\n", process.Output);
+    }
+
+    private static bool Eventually(Func<bool> condition)
+    {
+        var clock = Stopwatch.StartNew();
+        while (!condition())
+        {
+            if (clock.Elapsed > TimeSpan.FromSeconds(30)) return false;
+            Thread.Sleep(20);
+        }
+        return true;
+    }
+
+    // Live (not zombie) processes whose process group id (field 5 of /proc/<pid>/stat) is the given one.
+    private static int GroupMembers(int group)
+    {
+        var count = 0;
+        foreach (var dir in Directory.EnumerateDirectories("/proc"))
+        {
+            if (!Path.GetFileName(dir).All(char.IsAsciiDigit)) continue;
+            try
+            {
+                var stat = File.ReadAllText(Path.Combine(dir, "stat"));
+                var fields = stat[(stat.LastIndexOf(')') + 2)..].Split(' ');
+                if (fields[0] != "Z" && fields[2] == group.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                    count++;
+            }
+            catch (IOException)
+            {
+                // Not a process, or it ended while being read.
+            }
+        }
+        return count;
     }
 
     private static ProcessStartInfo Shell(string script)

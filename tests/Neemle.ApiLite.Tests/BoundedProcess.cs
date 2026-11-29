@@ -1,8 +1,10 @@
 // APIL-29: a nested process a test starts (the pack-clean tests' `dotnet msbuild`) gets one honest deadline.
 // - The deadline is APILITE_TEST_SUBPROCESS_TIMEOUT_SECONDS, a whole number of seconds from 1 to 900 (default 180),
 //   checked before the process starts.
-// - The process runs in its own process group (started through setsid), so it and every descendant, also one left
-//   behind after the process itself exited, are killed together.
+// - The process runs in its own process group (started through setsid), so it and every descendant that stays in the
+//   group, also one left behind after the process itself exited, are killed together. A sentinel member keeps the
+//   group id in use until teardown (ProcessGroup). A descendant that leaves the group (setsid, setpgid) is out of
+//   scope: full containment would need a cgroup or a container of its own.
 // - Both streams are read in fixed-size chunks into bounded stores (BoundedOutput).
 // - The process is done when it has exited and both streams have ended. Otherwise, at the deadline, the group is
 //   killed and given a bounded wait to be empty, and SubprocessTimeoutException reports the group, the partial output
@@ -31,6 +33,7 @@ internal sealed class BoundedProcess : IDisposable
     private readonly int timeoutSeconds;
     private readonly string timeoutSource;
     private int disposed;
+    private bool groupFormed;
 
     private BoundedProcess(Process process, string what, int timeoutSeconds, string timeoutSource)
     {
@@ -72,19 +75,23 @@ internal sealed class BoundedProcess : IDisposable
         throw new InvalidOperationException($"{what}: setsid did not form process group {process.Id} in time.");
     }
 
-    // The group exists once setsid has run in the new process; until then signalling the group would find nothing.
+    // The group exists once setsid has run in the new process, and its sentinel keeps it until teardown; a group
+    // that was never seen is never signalled.
     private bool WaitGroupFormed()
     {
         var clock = Stopwatch.StartNew();
-        while (!group.Exists() && !process.HasExited)
+        while (!(groupFormed = group.Exists()))
         {
-            if (clock.Elapsed >= GroupFormWait) return false;
+            if (process.HasExited || clock.Elapsed >= GroupFormWait) return groupFormed = group.Exists();
             Thread.Sleep(10);
         }
         return true;
     }
 
     public int ExitCode => process.ExitCode;
+
+    /// <summary>The id of the process group the process leads.</summary>
+    internal int GroupId => group.Id;
 
     /// <summary>Standard output then standard error, as read so far.</summary>
     public string Output => stdout.Snapshot() + stderr.Snapshot();
@@ -103,7 +110,7 @@ internal sealed class BoundedProcess : IDisposable
         var report = new StringBuilder($"{what} timed out after {timeoutSeconds} s ({timeoutSource}).\n");
         report.AppendLine(Step(() => $"Process {process.Id} (group {group.Id}) "
             + (process.HasExited ? "had exited; something in its group still held its output." : "was running.")));
-        report.AppendLine(Step(group.Kill));
+        report.AppendLine(Step(() => groupFormed ? group.Kill() : "The process group was never formed."));
         report.AppendLine(Step(() => group.WaitEmpty(AfterKillWait)
             ? $"Survivors after the kill: none (process group {group.Id} is empty)."
             : $"Survivors after the kill: process group {group.Id} still has processes "
@@ -131,7 +138,7 @@ internal sealed class BoundedProcess : IDisposable
     public void Dispose()
     {
         if (Interlocked.Exchange(ref disposed, 1) != 0) return;
-        Step(group.Kill);
+        if (groupFormed) Step(group.Kill);
         Step(() =>
         {
             // The process is this host's child, so its pid cannot belong to anyone else until it is reaped.
@@ -142,7 +149,10 @@ internal sealed class BoundedProcess : IDisposable
     }
 
     // The same command, run through setsid: the process becomes the leader of a new session and process group whose
-    // id is its own pid (a child of this test host is never a group leader, so setsid execs in place).
+    // id is its own pid (a child of this test host is never a group leader, so setsid execs in place). A shell starts
+    // the sentinel, a sleep with its streams closed so it holds no pipe, and then becomes the command.
+    private const string Sentinel = "sleep 86400 </dev/null >/dev/null 2>&1 & exec \"$@\"";
+
     private static ProcessStartInfo InOwnGroup(ProcessStartInfo start)
     {
         if (start.UseShellExecute || !string.IsNullOrEmpty(start.Arguments))
@@ -155,7 +165,8 @@ internal sealed class BoundedProcess : IDisposable
             RedirectStandardOutput = true,
             RedirectStandardError = true,
         };
-        grouped.ArgumentList.Add(start.FileName);
+        foreach (var argument in new[] { "/bin/sh", "-c", Sentinel, "bounded-process", start.FileName })
+            grouped.ArgumentList.Add(argument);
         foreach (var argument in start.ArgumentList) grouped.ArgumentList.Add(argument);
         foreach (var (name, value) in start.Environment) grouped.Environment[name] = value;
         return grouped;
