@@ -118,16 +118,12 @@ public sealed class PackageCleanupRoundOneTests
             })
                 start.ArgumentList.Add(argument);
 
-            using var process = Process.Start(start)!;
-            var stdout = process.StandardOutput.ReadToEndAsync();
-            var stderr = process.StandardError.ReadToEndAsync();
+            using var process = BoundedProcess.Start(start, "Isolated MSBuild target");
 
-            var exited = process.WaitForExit(30_000);
-            if (!exited) process.Kill(entireProcessTree: true);
+            var exited = process.WaitForExit();
             Assert.True(exited, "Isolated MSBuild target timed out.");
 
-            var log = stdout.GetAwaiter().GetResult()
-                + stderr.GetAwaiter().GetResult();
+            var log = process.Output;
             Assert.True(process.ExitCode == 0, log);
         }
 

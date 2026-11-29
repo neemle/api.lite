@@ -13,6 +13,9 @@ services:
     # .dev-temp/) belongs to that user. run.sh refuses to run as root.
     user: "${HOST_UID:?run docker/test/run.sh}:${HOST_GID:?run docker/test/run.sh}"
     init: true
+    environment:
+      # The deadline of a nested process a test starts (docs/testing.md); unset or empty means the default of 180 s.
+      APILITE_TEST_SUBPROCESS_TIMEOUT_SECONDS: "${APILITE_TEST_SUBPROCESS_TIMEOUT_SECONDS:-}"
     working_dir: /src
     volumes:
       - ../..:/src

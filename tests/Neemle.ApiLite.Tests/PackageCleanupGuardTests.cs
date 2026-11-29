@@ -83,12 +83,10 @@ public sealed class PackageCleanupGuardTests : IDisposable
         foreach (var argument in new[] { "msbuild", project, "-t:GenerateNuspec", "-nologo", "-v:quiet", "-nr:false" })
             start.ArgumentList.Add(argument);
 
-        using var process = Process.Start(start)!;
-        var stdout = process.StandardOutput.ReadToEndAsync();
-        var stderr = process.StandardError.ReadToEndAsync();
-        var exited = process.WaitForExit(30_000);
-        if (!exited) process.Kill(entireProcessTree: true);
+        // The deadline, the output reading and the kill on a timeout are BoundedProcess's (APIL-29).
+        using var process = BoundedProcess.Start(start, "the cleanup target");
+        var exited = process.WaitForExit();
         Assert.True(exited, "the cleanup target timed out");
-        Assert.True(process.ExitCode == 0, stdout.GetAwaiter().GetResult() + stderr.GetAwaiter().GetResult());
+        Assert.True(process.ExitCode == 0, process.Output);
     }
 }
