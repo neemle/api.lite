@@ -13,16 +13,18 @@ docker/test/run.sh unit          # one stage
 
 The stages run in the order below and the first failure stops the run: a later stage never starts after one failed.
 
-| # | Name (`run.sh` argument) | What runs | State |
-| --- | --- | --- | --- |
-| 1 | `unit` | the runner's own shell tests (`tests/shell`, see below), `dotnet build Neemle.ApiLite.slnx -c Release -warnaserror`, then every test of `tests/Neemle.ApiLite.Tests` | implemented |
-| 2 | `integration` | the same strict build, the pre-compile runner's `--self-test`, `dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1`, `scripts/PackCheck.cs` `package artifacts`, `demo-guard-self-test` and `demo-guard`, then `dotnet run --project demo -c Release -- --check`, whose output must hold the line `demo ok` | implemented |
-| 3a | AI eval | none: N/A, see below | N/A |
-| 3 | `curl-dev` | curl suite against the dev/runtime demo image | not implemented (APIL-25) |
-| 4 | Base UI | none: N/A, see below | N/A |
-| 5 | UI | none: N/A, see below | N/A |
-| 6 | `curl-prod` | the stage-3 curl suite against the production image | not implemented (APIL-18) |
-| 7 | `prod` | the full stack with every curl test | not implemented (APIL-18) |
+- **1, `unit`**: the runner's own shell tests (`tests/shell`, see below), then
+   `dotnet build Neemle.ApiLite.slnx -c Release -warnaserror` and every test of `tests/Neemle.ApiLite.Tests`.
+   Implemented.
+- **2, `integration`**: the same strict build, the pre-compile runner's `--self-test`,
+   `dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1`, `scripts/PackCheck.cs` with
+   `package artifacts`, `demo-guard-self-test` and `demo-guard`, then `dotnet run --project demo -c Release -- --check`,
+   whose output must hold the line `demo ok`. Implemented.
+- **3a, AI eval**: N/A, see below.
+- **3, `curl-dev`**: the curl suite against the dev/runtime demo image. Not implemented (APIL-25).
+- **4, Base UI** and **5, UI**: N/A, see below.
+- **6, `curl-prod`**: the stage-3 curl suite against the production image. Not implemented (APIL-18).
+- **7, `prod`**: the full stack with every curl test. Not implemented (APIL-18).
 
 Until the test project is split (APIL-24), `unit` runs the whole of `tests/Neemle.ApiLite.Tests`, which holds both unit
 and in-memory compilation tests, and `integration` runs the package and demo checks that build real consumers.
@@ -37,9 +39,14 @@ stage is NOT RUN, and naming such a stage (`run.sh curl-dev`) exits 4 with `NOT 
 | --- | --- |
 | 0 | every requested stage ran and passed |
 | 1 | a stage failed; the failing stage and its own exit status are printed, and no later stage ran |
-| 2 | usage error, or refused before anything runs: run as root, a group id that is not a number, `docker` not on `PATH` or `docker info` unreadable, rootless Docker or user-namespace remapping, or an output folder (`.dev-temp`, `.dev-data`, `artifacts` and the folders `run.sh` makes in them) that is a symbolic link or not a folder |
+| 2 | usage error, or refused before any container starts (the list follows the table) |
 | 3 | `all` only: every implemented stage passed, but at least one stage is NOT RUN, so the run is incomplete |
 | 4 | a stage that is not implemented yet was requested by name |
+
+Status 2 refusals: run as root; a group id that is not a number; `docker` not on `PATH` or `docker info` unreadable;
+rootless Docker or user-namespace remapping; an output folder (`.dev-temp`, `.dev-data`, `artifacts` and the folders
+the stages make in them) that is a symbolic link or not a folder. When the container finds such a folder after the run
+has started, that stage fails (status 1) with the same message.
 
 ## N/A record
 
@@ -51,29 +58,38 @@ stage is NOT RUN, and naming such a stage (`run.sh curl-dev`) exits 4 with `NOT 
 
 ## Where things go
 
-| Path | Holds |
-| --- | --- |
-| `.dev-temp/test-results/<stage>/` | the stage's results: `unit.trx` (TRX) for `unit`, and one `<step>.log` per step for every stage. A stage's folder is emptied when the stage starts, and `implemented` and `all` empty every stage's folder before the first stage, so a stage that did not run has none. |
-| `.dev-data/nuget/`, `.dev-data/nuget-http/` | the NuGet package and HTTP caches the container restores into, kept between runs |
-| `bin/`, `obj/`, `artifacts/` | the build output and the packed package, in the working tree exactly as the `dotnet` commands write them on a host |
+- `.dev-temp/test-results/<stage>/`: the stage's results, `unit.trx` (TRX) for `unit` and one `<step>.log` per step
+  for every stage. A stage's folder is emptied when the stage starts, and `implemented` and `all` empty every stage's
+  folder before the first stage, so a stage that did not run has none.
+- `.dev-data/nuget/`, `.dev-data/nuget-http/`: the NuGet package and HTTP caches the container restores into, kept
+  between runs.
+- `bin/`, `obj/`, `artifacts/`: the build output and the packed package, in the working tree where the `dotnet`
+  commands write them.
 
 `.dev-data/` and `.dev-temp/` are gitignored. Coverage is not collected yet (APIL-15); the stages write TRX only.
 
 ## How it runs
 
-`docker/test/run.sh` builds `docker/test/Dockerfile` (the .NET SDK image, pinned by digest), then starts one container
-per stage with `docker/test/compose.yml`. The repository is mounted read-write at `/src`. The container runs as the
-calling user's UID:GID, so every file it writes into the repository belongs to that user. `run.sh` takes the UID from
-bash's own read-only `EUID` and refuses root; it refuses a group id from `id -g` that is not a plain number, and
-`stage.sh` refuses root inside the container the same way. `HOME` and `DOTNET_CLI_HOME` are a folder inside the
-container that any UID can write, so nothing the SDK keeps for itself lands in the repository.
+`docker/test/run.sh` builds `docker/test/Dockerfile` (the .NET SDK image, pinned by digest) under the name
+`apilite-test:local`, then starts the stages' containers with `docker/test/compose.yml`. The repository is mounted
+read-write at `/src`. The container runs as the calling user's UID:GID, so every file it writes into the repository
+belongs to that user. `run.sh` takes the UID from bash's own read-only `EUID` and refuses root; it refuses a group id
+from `id -g` that is not a plain number, and `stage.sh` refuses root inside the container the same way. `HOME` and
+`DOTNET_CLI_HOME` are a folder inside the container that any UID can write, so nothing the SDK keeps for itself lands
+in the repository.
 
-Before it deletes or creates anything, `run.sh` checks every output folder it uses (`.dev-temp`,
-`.dev-temp/test-results` and each stage's folder in it, `.dev-data` and its two caches, `artifacts` and
-`artifacts/.demo-packages`): each must be a real folder or absent. A symbolic link there would let the cleanup of
-earlier results delete, or the stages write, outside the repository, so the run is refused. `run.sh` then creates the
-mounted folders before a stage starts. Inside the container `docker/test/stage.sh` runs the stage's steps under
-`set -euo pipefail`; each step's output goes through `tee` into its log, and the step's own status decides.
+`run.sh` changes nothing in the repository on the host: it validates, then only starts containers and reads their exit
+statuses. Deleting earlier results, creating the output folders (`.dev-temp/test-results/<stage>`, the two NuGet
+caches, `artifacts/.demo-packages`) and writing every log happen inside a test container, through
+`docker/test/stage.sh` (`clean`, `prepare`, `log` and `run`). This matters for symbolic links. `run.sh` refuses an
+output folder that is a link before any container starts, and `stage.sh` checks the same folders again right before it
+changes anything. A link swapped in after a check is resolved inside the container, whose only view of the host is the
+repository mounted at `/src`, so no deletion or write can reach a host path outside the repository. A check on the host
+followed by a deletion on the host could not promise that: the path could change between the two.
+
+Inside the container `stage.sh run` runs the stage's steps under `set -euo pipefail`; each step's output goes through
+`tee` into its log, and the step's own status decides. The shell tests' output is written by a second container
+(`stage.sh log`) that reads it from a pipe.
 
 Builds happen only in the container (§601.2): every stage rebuilds `bin/`, `obj/` and `artifacts/` in the working tree
 from inside its container, restoring into `.dev-data/`. Do not build on the host between runs; run the stage again
@@ -97,6 +113,13 @@ container of the same image with no network and the repository mounted read-only
 - `apil13-root-refusal.sh`, as container UID 0: `run.sh` and `stage.sh` must refuse root with exit 2 even when a
   function named `id` claims another UID; `rm`, `mkdir`, `cd`, `docker`, `dotnet` and `tee` are replaced with
   functions that do nothing, so nothing runs if a script did not refuse.
+- `apil13-boundary-round-two.sh`, as container user 1000:1000: a stand-in `docker` swaps `.dev-temp`, or the unit
+  results folder, for a link to an outside folder after `run.sh` has checked it; `run.sh` must neither delete there
+  nor write a log there. It covers the host side only: its stand-in `docker` runs no container.
+- `apil13-stage-boundary.sh`, as container user 1000:1000: the container side. With `.dev-temp`,
+  `.dev-temp/test-results` or the unit results folder a link to an outside folder, `stage.sh` `clean`, `prepare`,
+  `log` and `run` must each refuse with exit 2 and touch nothing outside; with real folders, `prepare`, `log` and
+  `clean` must do their job.
 
 ### Online restore is required
 
@@ -106,14 +129,16 @@ stage work offline. Run the stages with network access.
 
 ### Updating the SDK image
 
-The Dockerfile names the SDK as `mcr.microsoft.com/dotnet/sdk:<tag>@sha256:<digest>`; Docker uses the digest, which is
-the digest of the multi-arch manifest list, so the same image is used on amd64 and arm64 hosts. To move to a newer SDK:
+The SDK is named in one place, the `FROM` line of `docker/test/Dockerfile`, as
+`mcr.microsoft.com/dotnet/sdk:<tag>@sha256:<digest>`. Docker uses the digest, which is the digest of the multi-arch
+manifest list, so the same image is used on amd64 and arm64 hosts. The test image built from it is always called
+`apilite-test:local`: `run.sh` holds that name and hands it to `compose.yml`, so it does not change with the SDK. To
+move to a newer SDK:
 
 1. `docker pull mcr.microsoft.com/dotnet/sdk:<new tag>`
 2. `docker image inspect mcr.microsoft.com/dotnet/sdk:<new tag> --format '{{json .RepoDigests}}'` and take the
    `sha256:` value (`docker buildx imagetools inspect mcr.microsoft.com/dotnet/sdk:<new tag>` shows the same digest
    with `MediaType` a manifest list, which confirms it is the multi-arch one).
-3. Put the tag and the digest on the `FROM` line of `docker/test/Dockerfile`, and the tag in the `image:` name in
-   `docker/test/compose.yml`.
+3. Put the tag and the digest on the `FROM` line of `docker/test/Dockerfile`. Nothing else names the SDK.
 4. Check that the new SDK still satisfies `global.json`, then run `docker/test/run.sh implemented` and commit the change
    together with its result.

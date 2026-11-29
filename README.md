@@ -92,7 +92,7 @@ The [demo](demo/README.md) is a complete, runnable service built this way.
 | `tests/PackConsumer` | the throwaway consumer `scripts/PackCheck.cs` builds against the packed package |
 | `demo` | an inventory service that uses only the packed package |
 | `scripts` | `PackCheck.cs` (package and consumer checks) and `NupkgTool.cs`, run with `dotnet run` |
-| `docker/test` | the test stages' image, compose file and `run.sh`, which runs every check in Docker ([Testing](docs/testing.md)) |
+| `docker/test` | `run.sh`, which runs every check in Docker, and its image ([Testing](docs/testing.md)) |
 
 ## The package
 

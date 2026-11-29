@@ -20,6 +20,10 @@
 #   3  'all' only: every implemented stage passed, but at least one stage is NOT RUN, so the run is incomplete
 #   4  a stage that is not implemented yet was requested by name
 # Results: .dev-temp/test-results/<stage>/ (TRX and one log per step). NuGet caches: .dev-data/. Both are gitignored.
+#
+# This script changes nothing in the repository itself: it validates, then only starts containers. Deleting earlier
+# results, creating the output folders and writing every log happen inside the test container (docker/test/stage.sh),
+# where a path swapped for a symbolic link cannot reach the host outside the mounted repository.
 set -euo pipefail
 
 readonly EXIT_STAGE_FAILED=1
@@ -27,8 +31,9 @@ readonly EXIT_USAGE=2
 readonly EXIT_INCOMPLETE=3
 readonly EXIT_NOT_IMPLEMENTED=4
 
-# The image compose.yml builds; the shell tests start it directly. Keep the two names the same.
-readonly image="apilite-test-sdk:10.0.302"
+# The one name of the test image: compose.yml builds and runs it under this name (APILITE_TEST_IMAGE) and the shell
+# tests start it directly. The SDK it is built from is named only on the FROM line of docker/test/Dockerfile.
+readonly image="apilite-test:local"
 
 usage() {
   echo "usage: docker/test/run.sh <unit|integration|implemented|all|curl-dev|curl-prod|prod>"
@@ -73,8 +78,9 @@ repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 readonly repo
 readonly compose_file="$repo/docker/test/compose.yml"
 
-# Every folder this script deletes or creates, outermost first. Each must be a real folder of the repository or absent:
-# a symbolic link would let the cleanup below delete, or the stages write, somewhere outside the repository.
+# Every output folder the stages delete or create, outermost first (docker/test/stage.sh checks the same list again,
+# inside the container, right before it changes anything). Each must be a real folder of the repository or absent: a
+# symbolic link is refused here, before any container starts. This check only reads.
 readonly output_dirs=".dev-temp .dev-temp/test-results .dev-temp/test-results/unit .dev-temp/test-results/integration
 .dev-data .dev-data/nuget .dev-data/nuget-http artifacts artifacts/.demo-packages"
 check_output_dirs() {
@@ -120,7 +126,12 @@ on_exit() {
 trap on_exit EXIT
 
 compose() {
-  HOST_UID="$uid" HOST_GID="$gid" docker compose -f "$compose_file" "$@"
+  APILITE_TEST_IMAGE="$image" HOST_UID="$uid" HOST_GID="$gid" docker compose -f "$compose_file" "$@"
+}
+
+# in_container <args...>: docker/test/stage.sh <args...> in a test container, as the calling user.
+in_container() {
+  compose run --rm tests bash docker/test/stage.sh "$@"
 }
 
 build_image() {
@@ -130,33 +141,33 @@ build_image() {
   current=""
 }
 
-# shell_test <results> <name> <user>: runs tests/shell/<name>.sh in a throwaway container with no network and the
-# repository mounted read-only, as the container user the test requires (the root-refusal test needs UID 0 inside the
-# container; nothing it does can reach the host).
+# shell_test <name> <user>: runs tests/shell/<name>.sh in a throwaway container with no network and the repository
+# mounted read-only, as the container user the test requires (the root-refusal test needs UID 0 inside the container;
+# nothing it does can reach the host). A second container, as the calling user, writes the output into the log.
 shell_test() {
-  local results="$1" name="$2" user="$3"
+  local name="$1" user="$2"
   echo "--- unit/shell-$name: tests/shell/$name.sh as container user $user"
   docker run --rm --network none --user "$user" --workdir /src \
     --mount "type=bind,src=$repo,dst=/src,readonly" \
-    "$image" bash "/src/tests/shell/$name.sh" 2>&1 | tee "$results/shell-$name.log"
+    "$image" bash "/src/tests/shell/$name.sh" 2>&1 \
+    | compose run --rm -T tests bash docker/test/stage.sh log unit "shell-$name"
 }
 
 run_stage() {
   local stage="$1"
   current="stage $stage"
-  local results="$repo/.dev-temp/test-results/$stage"
-  # Pre-create every mounted folder the container writes, as the host user, and drop this stage's earlier results so
-  # nothing stale reads as this run's.
-  rm -rf "$results"
-  mkdir -p "$results" "$repo/.dev-data/nuget" "$repo/.dev-data/nuget-http" "$repo/artifacts/.demo-packages"
   echo "=== stage $stage: start"
+  # Drops this stage's earlier results so nothing stale reads as this run's, and creates the folders it writes.
+  in_container prepare "$stage"
   case "$stage" in
     unit)
-      shell_test "$results" apil13-result-boundary 1000:1000
-      shell_test "$results" apil13-root-refusal 0:0
+      shell_test apil13-result-boundary 1000:1000
+      shell_test apil13-root-refusal 0:0
+      shell_test apil13-boundary-round-two 1000:1000
+      shell_test apil13-stage-boundary 1000:1000
       ;;
   esac
-  compose run --rm tests bash docker/test/stage.sh "$stage"
+  in_container run "$stage"
   echo "=== stage $stage: PASS"
   current=""
 }
@@ -164,10 +175,9 @@ run_stage() {
 # Drops the earlier results of every stage this run covers before the first one starts, so a stage that does not run
 # because an earlier one failed is left with no folder rather than a stale one.
 clear_results() {
-  local stage
-  for stage in "$@"; do
-    rm -rf "$repo/.dev-temp/test-results/$stage"
-  done
+  current="results cleanup"
+  in_container clean "$@"
+  current=""
 }
 
 not_implemented() {
@@ -183,10 +193,10 @@ esac
 
 check_output_dirs
 check_docker
+build_image
 case "$target" in
   implemented | all) clear_results unit integration ;;
 esac
-build_image
 case "$target" in
   unit | integration)
     run_stage "$target"

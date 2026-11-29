@@ -1,16 +1,20 @@
 #!/usr/bin/env bash
-# One test stage, inside the container that docker/test/run.sh starts (the repository is mounted at /src). Not meant to
-# be run on the host: use docker/test/run.sh.
+# The container half of docker/test/run.sh: every change to the repository's output folders happens here, inside the
+# test container, never on the host. Not meant to be run on the host: use docker/test/run.sh.
+#
+#   stage.sh clean <stage>...      drop those stages' results
+#   stage.sh prepare <stage>       drop the stage's results and create its results folder and the NuGet caches
+#   stage.sh log <stage> <name>    copy standard input to the console and to the stage's <name>.log
+#   stage.sh run <stage>           run the stage's steps (unit or integration)
+#
+# Symbolic links: before it changes anything, every command checks that each output folder is a real folder or absent.
+# A link swapped in after that check is resolved inside this container, whose only view of the host is the repository
+# mounted at /src, so no deletion or write here can reach a host path outside the repository.
 #
 # Every step runs under errexit and pipefail: a step's output goes through tee into its log, and the step's own exit
 # status, not tee's, decides. The first failing step ends the stage with that status.
 set -euo pipefail
 
-if [ "$#" -ne 1 ]; then
-  echo "usage: docker/test/stage.sh <unit|integration> (inside the test container; use docker/test/run.sh)" >&2
-  exit 2
-fi
-readonly stage="$1"
 # EUID is bash's own effective UID, read-only; no function or PATH entry named id can change it.
 case "$EUID" in
   '' | *[!0-9]*)
@@ -22,9 +26,91 @@ if [ "$EUID" -eq 0 ]; then
   echo "stage.sh: refused: running as root (UID 0)" >&2
   exit 2
 fi
-readonly results="/src/.dev-temp/test-results/$stage"
-mkdir -p "$results"
-cd /src
+
+refuse() {
+  echo "stage.sh: refused: $*" >&2
+  exit 2
+}
+
+usage() {
+  refuse "usage: stage.sh <clean <stage>...|prepare <stage>|log <stage> <name>|run <stage>> (use docker/test/run.sh)"
+}
+
+# The repository root: /src in the container (this file is /src/docker/test/stage.sh).
+repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+readonly repo
+
+# The same folders run.sh checks before it starts a container, outermost first.
+readonly output_dirs=".dev-temp .dev-temp/test-results .dev-temp/test-results/unit .dev-temp/test-results/integration
+.dev-data .dev-data/nuget .dev-data/nuget-http artifacts artifacts/.demo-packages"
+check_output_dirs() {
+  local dir
+  for dir in $output_dirs; do
+    if [ -L "$repo/$dir" ]; then
+      refuse "$dir is a symbolic link; the stages write only into real folders of the repository"
+    fi
+    if [ -e "$repo/$dir" ] && [ ! -d "$repo/$dir" ]; then
+      refuse "$dir exists and is not a folder"
+    fi
+  done
+}
+
+check_stage() {
+  case "$1" in
+    unit | integration) ;;
+    *) refuse "no stage '$1' (unit or integration)" ;;
+  esac
+}
+
+[ "$#" -ge 2 ] || usage
+readonly command="$1"
+shift
+case "$command" in
+  log) check_stage "$1" ;;
+  *)
+    for stage in "$@"; do
+      check_stage "$stage"
+    done
+    ;;
+esac
+check_output_dirs
+
+case "$command" in
+  clean)
+    for stage in "$@"; do
+      rm -rf "$repo/.dev-temp/test-results/$stage"
+    done
+    exit 0
+    ;;
+  prepare)
+    [ "$#" -eq 1 ] || usage
+    rm -rf "$repo/.dev-temp/test-results/$1"
+    mkdir -p "$repo/.dev-temp/test-results/$1" "$repo/.dev-data/nuget" "$repo/.dev-data/nuget-http" \
+      "$repo/artifacts/.demo-packages"
+    check_output_dirs
+    exit 0
+    ;;
+  log)
+    [ "$#" -eq 2 ] || usage
+    case "$2" in
+      '' | *[!a-z0-9-]*) refuse "log name '$2' is not lower-case letters, digits and dashes" ;;
+    esac
+    [ -d "$repo/.dev-temp/test-results/$1" ] || refuse ".dev-temp/test-results/$1 does not exist (run prepare first)"
+    tee "$repo/.dev-temp/test-results/$1/$2.log"
+    exit 0
+    ;;
+  run)
+    [ "$#" -eq 1 ] || usage
+    ;;
+  *)
+    usage
+    ;;
+esac
+
+readonly stage="$1"
+readonly results="$repo/.dev-temp/test-results/$stage"
+[ -d "$results" ] || refuse ".dev-temp/test-results/$stage does not exist (run prepare first)"
+cd "$repo"
 
 current=""
 on_exit() {
@@ -66,10 +152,6 @@ case "$stage" in
     # The demo reports every check and ends with "demo ok" only when all of them passed.
     grep -qx 'demo ok' "$results/demo-check.log"
     current=""
-    ;;
-  *)
-    echo "stage.sh: no stage '$stage' (unit or integration)" >&2
-    exit 2
     ;;
 esac
 echo "--- $stage: PASS"

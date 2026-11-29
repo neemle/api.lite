@@ -1,5 +1,5 @@
-# Used by docker/test/run.sh; run that script rather than this file (it sets HOST_UID and HOST_GID, pre-creates the
-# mounted folders and runs the stages in order).
+# Used by docker/test/run.sh; run that script rather than this file (it sets APILITE_TEST_IMAGE, HOST_UID and HOST_GID
+# and runs the stages in order).
 name: apilite-test
 
 services:
@@ -7,7 +7,8 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: apilite-test-sdk:10.0.302
+    # The image name is run.sh's; the SDK is named only on the FROM line of the Dockerfile.
+    image: "${APILITE_TEST_IMAGE:?run docker/test/run.sh}"
     # The host user's UID:GID, so everything the stages write into the repository (bin/, obj/, artifacts/, .dev-data/,
     # .dev-temp/) belongs to that user. run.sh refuses to run as root.
     user: "${HOST_UID:?run docker/test/run.sh}:${HOST_GID:?run docker/test/run.sh}"

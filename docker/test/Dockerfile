@@ -1,6 +1,6 @@
-# The image every test stage of docker/test/run.sh runs in (see docs/testing.md). The base is pinned by the digest of
-# the multi-arch manifest list behind the 10.0.302 tag: the tag is there for the reader, Docker pulls the digest.
-# docs/testing.md says how to move the pin to a newer SDK.
+# The image every test stage of docker/test/run.sh runs in (see docs/testing.md); run.sh names it apilite-test:local.
+# The FROM line below is the one place the SDK is named: the base is pinned by the digest of the multi-arch manifest
+# list behind the tag, which is there for the reader; Docker pulls the digest. docs/testing.md says how to move it.
 FROM mcr.microsoft.com/dotnet/sdk:10.0.302@sha256:72dd743782f2ae7e5476fd64f6a460045e3998dc862218b80e6944cba79a01b0
 
 # The container runs as the host user's UID:GID (compose.yml), which has no home in the image. HOME and
