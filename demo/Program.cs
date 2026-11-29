@@ -48,6 +48,8 @@ builder.Services.AddSingleton<IAuthenticator, DemoAuthenticator>();
 
 var app = builder.Build();
 app.MapApiLite();
+app.MapGet(FieldsOpenApi.Path, (HttpContext ctx) =>
+    Results.Text(FieldsOpenApi.Document(ctx.RequestServices.GetRequiredService<FieldRegistry>()), "application/json").ExecuteAsync(ctx));
 
 if (!check)
 {

@@ -99,3 +99,31 @@ public class FieldsController(FieldRegistry registry)
     [Get("")]
     public Task<Outcome<FieldList>> List() => Task.FromResult(Outcome<FieldList>.Ok(registry.All()));
 }
+
+// The OpenAPI document with the Fields container expanded to the keys defined now (chapter 7), served at
+// /openapi-fields.json. The generated fragments are kept as they are; OpenApiDocument writes only the container: one
+// variant, titled Item, whose keys are the defined fields.
+public static class FieldsOpenApi
+{
+    public const string Path = "/openapi-fields.json";
+
+    public static string Document(FieldRegistry registry)
+    {
+        var keys = registry.All().Fields
+            .Select(f => new ConfiguredMapKey(f.Key, "\"type\":" + Type(f.Kind), $"a {f.Kind} field", false))
+            .ToList();
+        var schemas = OpenApiDocument.ExpandConfiguredMaps(
+            Neemle.ApiLite.Generated.ApiLiteDemoOpenApi.Schemas,
+            OpenApiDocument.ConfiguredMapPoints([Neemle.ApiLite.Generated.ApiLiteDemoOpenApi.ConfiguredMaps]),
+            new ConfiguredMapExpansion("The fields defined now.", [new ConfiguredMapVariant("Item", keys)]));
+        return OpenApiDocument.Compose(
+            new OpenApiInfo("api.lite demo", "0.1.0"), Neemle.ApiLite.Generated.ApiLiteDemoOpenApi.Paths, schemas, []);
+    }
+
+    static string Type(string kind) => kind switch
+    {
+        "number" => "\"number\"",
+        "flag" => "\"boolean\"",
+        _ => "\"string\"",
+    };
+}

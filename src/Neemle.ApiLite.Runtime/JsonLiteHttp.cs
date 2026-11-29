@@ -1,10 +1,13 @@
+using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Neemle.JsonLite;
 
 namespace Neemle.ApiLite;
 
-// The request-body half of JSON at the HTTP boundary: the generated endpoint reads its body through the json.lite codec
-// this assembly's generator registered for T.
+// JSON at the HTTP boundary, through the json.lite codec this assembly's generator registered for T. The generated
+// endpoint reads its body with ReadBodyAsync; the other members are for JSON the application exchanges over HTTP outside
+// a generated endpoint (a token or header carrying a JSON document, the body of an outbound request or of a response it
+// reads back), so that it holds the typed value and never the text. T must be a codec root (see docs/json.md).
 public static class JsonLiteHttp
 {
     public const string ContentType = "application/json; charset=utf-8";
@@ -18,5 +21,31 @@ public static class JsonLiteHttp
         ReadOnlySpan<byte> bytes = buffer.GetBuffer().AsSpan(0, checked((int)buffer.Length));
         if (bytes.StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF])) bytes = bytes[3..];
         return JsonCodec<T>.Deserialize(bytes);
+    }
+
+    // The JSON text of a value.
+    public static string ToJson<T>(T value) => JsonCodec<T>.Serialize(value);
+
+    // The UTF-8 bytes of the JSON text of a value.
+    public static byte[] ToUtf8Json<T>(T value) => JsonCodec<T>.SerializeToUtf8Bytes(value);
+
+    // Decodes a JSON text. Malformed input and a wrong token throw JsonException.
+    public static T FromJson<T>(string json) => JsonCodec<T>.Deserialize(json);
+
+    // Decodes a JSON text received from elsewhere: false, with the default value, when the text is null, empty or
+    // whitespace, is malformed or does not hold a T. A JSON null is decoded (true) as the default value.
+    public static bool TryFromJson<T>(string? json, out T? value)
+    {
+        value = default;
+        if (string.IsNullOrWhiteSpace(json)) return false;
+        try
+        {
+            value = JsonCodec<T>.Deserialize(json);
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
     }
 }
