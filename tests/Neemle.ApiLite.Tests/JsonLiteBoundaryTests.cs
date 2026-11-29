@@ -31,7 +31,7 @@ public sealed class JsonLiteBoundaryTests
 
             public sealed record Thing(
                 string Name, int Count, Guid? Owner, List<string> Tags, Shade Shade, DateTimeOffset At, double Ratio,
-                string? Note, Part[] Parts, Dictionary<string, int> Scores);
+                string? Note, Part[] Parts, Dictionary<string, int> Scores, DateOnly Due, TimeOnly? Opens);
 
             [McpEnvelope]
             public sealed record Card(string Name, int Count, Guid? Owner, List<string> Tags, double Ratio, string? Note);
@@ -89,7 +89,7 @@ public sealed class JsonLiteBoundaryTests
         """;
 
     private const string Canonical =
-        """{"name":"bolt <&> é \"q\"","count":3,"owner":"0b4f8c55-2d1c-4c7a-9a35-6f2f9d2a7e11","tags":["a","b"],"shade":1,"at":"2026-11-28T10:00:00+02:00","ratio":0.1,"note":null,"parts":[{"label":"x","weight":1.5}],"scores":{"b":2,"a":1}}""";
+        """{"name":"bolt <&> é \"q\"","count":3,"owner":"0b4f8c55-2d1c-4c7a-9a35-6f2f9d2a7e11","tags":["a","b"],"shade":1,"at":"2026-11-28T10:00:00+02:00","ratio":0.1,"note":null,"parts":[{"label":"x","weight":1.5}],"scores":{"b":2,"a":1},"due":"2026-12-01","opens":"09:30:00"}""";
 
     private static readonly Lazy<Assembly> JsonLitePath = new(() => Build("jsonlite"));
     private static readonly Lazy<Assembly> ContextPath = new(() => Build("stj"));
@@ -141,6 +141,11 @@ public sealed class JsonLiteBoundaryTests
         { "a number out of range", "application/json", Utf8("""{"count":3000000000}""") },
         { "a fraction for an integer", "application/json", Utf8("""{"count":1.5}""") },
         { "a malformed GUID", "application/json", Utf8("""{"owner":"not-a-guid"}""") },
+        { "a date spelt in ISO 8601 and a time of day without seconds", "application/json", Utf8("""{"due":"2027-01-31","opens":"7:05"}""") },
+        { "a date that does not exist", "application/json", Utf8("""{"due":"2026-02-30"}""") },
+        { "a date and time where a date belongs", "application/json", Utf8("""{"due":"2026-12-01T00:00:00"}""") },
+        { "a date as an object of its parts", "application/json", Utf8("""{"due":{"year":2026,"month":12,"day":1}}""") },
+        { "a time of day past midnight", "application/json", Utf8("""{"opens":"24:00:00"}""") },
         { "a trailing comma", "application/json", Utf8("""{"name":"a",}""") },
         { "a comment", "application/json", Utf8("""{"name":"a" /* c */}""") },
         { "truncated JSON", "application/json", Utf8("""{"name":""") },
@@ -172,7 +177,7 @@ public sealed class JsonLiteBoundaryTests
         Assert.Equal(200, answer.StatusCode);
         Assert.Equal("application/json; charset=utf-8", answer.ContentType);
         Assert.Equal(
-            """{"name":"bolt \u003C\u0026\u003E \u00E9 \u0022q\u0022","count":3,"owner":"0b4f8c55-2d1c-4c7a-9a35-6f2f9d2a7e11","tags":["a","b"],"shade":1,"at":"2026-11-28T10:00:00+02:00","ratio":0.1,"note":null,"parts":[{"label":"x","weight":1.5}],"scores":{"b":2,"a":1}}""",
+            """{"name":"bolt \u003C\u0026\u003E \u00E9 \u0022q\u0022","count":3,"owner":"0b4f8c55-2d1c-4c7a-9a35-6f2f9d2a7e11","tags":["a","b"],"shade":1,"at":"2026-11-28T10:00:00+02:00","ratio":0.1,"note":null,"parts":[{"label":"x","weight":1.5}],"scores":{"b":2,"a":1},"due":"2026-12-01","opens":"09:30:00"}""",
             answer.Text);
         var refused = await Post(JsonLitePath.Value, "application/json", Utf8("""{"name":"""));
         Assert.Equal(400, refused.StatusCode);
