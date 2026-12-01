@@ -16,7 +16,7 @@ public class McpDeclaredRequiredArgumentTests
     {
         var entry = Catalogue(Emit(Fixture(required: """"Required = ["slug"]"""")));
 
-        Assert.Contains("new(\"slug\", \"string\", true, \"the slug to read\", false, null)", entry, StringComparison.Ordinal);
+        Layout.Contains("new(\"slug\", \"string\", true, \"the slug to read\", false, null)", entry);
     }
 
     [Fact(DisplayName = "the same parameter without the declaration is published OPTIONAL, so the declaration is "
@@ -25,7 +25,7 @@ public class McpDeclaredRequiredArgumentTests
     {
         var entry = Catalogue(Emit(Fixture()));
 
-        Assert.Contains("new(\"slug\", \"string\", false, \"the slug to read\", false, null)", entry, StringComparison.Ordinal);
+        Layout.Contains("new(\"slug\", \"string\", false, \"the slug to read\", false, null)", entry);
     }
 
     [Fact(DisplayName = "Required naming an argument the wrapper binds nothing from fails the build, naming the "
@@ -34,9 +34,9 @@ public class McpDeclaredRequiredArgumentTests
     {
         var reported = Only(Diagnostics(Fixture(required: """"Required = ["chapter"]"""")), "APILITE007");
 
-        Assert.Contains("thing.read", reported.GetMessage(), StringComparison.Ordinal);
-        Assert.Contains("chapter", reported.GetMessage(), StringComparison.Ordinal);
-        Assert.Contains("slug", reported.GetMessage(), StringComparison.Ordinal);
+        Layout.Contains("thing.read", reported.GetMessage());
+        Layout.Contains("chapter", reported.GetMessage());
+        Layout.Contains("slug", reported.GetMessage());
     }
 
     [Fact(DisplayName = "Required naming an argument its own binding already requires fails the build rather "
@@ -46,9 +46,9 @@ public class McpDeclaredRequiredArgumentTests
         var reported = Only(
             Diagnostics(Fixture(slug: "string slug", required: """"Required = ["slug"]"""")), "APILITE007");
 
-        Assert.Contains("thing.read", reported.GetMessage(), StringComparison.Ordinal);
-        Assert.Contains("slug", reported.GetMessage(), StringComparison.Ordinal);
-        Assert.Contains("not nullable", reported.GetMessage(), StringComparison.Ordinal);
+        Layout.Contains("thing.read", reported.GetMessage());
+        Layout.Contains("slug", reported.GetMessage());
+        Layout.Contains("not nullable", reported.GetMessage());
     }
 
     [Fact(DisplayName = "Required declaring one argument twice fails the build")]
@@ -57,8 +57,8 @@ public class McpDeclaredRequiredArgumentTests
         var reported = Only(
             Diagnostics(Fixture(required: """"Required = ["slug", "slug"]"""")), "APILITE007");
 
-        Assert.Contains("slug", reported.GetMessage(), StringComparison.Ordinal);
-        Assert.Contains("twice", reported.GetMessage(), StringComparison.Ordinal);
+        Layout.Contains("slug", reported.GetMessage());
+        Layout.Contains("twice", reported.GetMessage());
     }
 
     [Fact(DisplayName = "a Required entry with no argument name fails the build")]
@@ -66,8 +66,8 @@ public class McpDeclaredRequiredArgumentTests
     {
         var reported = Only(Diagnostics(Fixture(required: """"Required = ["  "]"""")), "APILITE007");
 
-        Assert.Contains("thing.read", reported.GetMessage(), StringComparison.Ordinal);
-        Assert.Contains("no argument name", reported.GetMessage(), StringComparison.Ordinal);
+        Layout.Contains("thing.read", reported.GetMessage());
+        Layout.Contains("no argument name", reported.GetMessage());
     }
 
     [Fact(DisplayName = "Required on a tool whose entry is still hand-written in the register fails the build, "
@@ -78,9 +78,9 @@ public class McpDeclaredRequiredArgumentTests
             Diagnostics(Fixture(described: false, registered: true, required: """"Required = ["slug"]"""")),
             "APILITE009");
 
-        Assert.Contains("thing.read", reported.GetMessage(), StringComparison.Ordinal);
-        Assert.Contains("Required", reported.GetMessage(), StringComparison.Ordinal);
-        Assert.Contains("hand-written", reported.GetMessage(), StringComparison.Ordinal);
+        Layout.Contains("thing.read", reported.GetMessage());
+        Layout.Contains("Required", reported.GetMessage());
+        Layout.Contains("hand-written", reported.GetMessage());
     }
 
 
@@ -91,10 +91,10 @@ public class McpDeclaredRequiredArgumentTests
             arguments: """"Arguments = ["slug = slug | chapter"]"""",
             aliasHints: """"AliasHints = ["chapter = legacy alias of slug; slug wins when both are given"]"""")));
 
-        Assert.Contains("new(\"slug\", \"string\", false, \"the slug to read\", false,", entry, StringComparison.Ordinal);
-        Assert.Contains(
+        Layout.Contains("new(\"slug\", \"string\", false, \"the slug to read\", false,", entry);
+        Layout.Contains(
             "new(\"chapter\", \"string\", false, \"legacy alias of slug; slug wins when both are given\", false,",
-            entry, StringComparison.Ordinal);
+            entry);
     }
 
     [Fact(DisplayName = "each alias spelling of one parameter publishes its OWN required flag")]
@@ -105,12 +105,12 @@ public class McpDeclaredRequiredArgumentTests
             aliasHints: """"AliasHints = ["chapter = legacy alias of slug"]"""",
             required: """"Required = ["slug"]"""")));
 
-        Assert.Contains(
+        Layout.Contains(
             "new(\"slug\", \"string\", true, \"the slug to read\", false, new string[] { \"chapter\" })",
-            entry, StringComparison.Ordinal);
-        Assert.Contains(
+            entry);
+        Layout.Contains(
             "new(\"chapter\", \"string\", false, \"legacy alias of slug\", false, new string[] { \"slug\" })",
-            entry, StringComparison.Ordinal);
+            entry);
     }
 
     [Fact(DisplayName = "every spelling of a slot records the OTHERS, so a required spelling can be satisfied "
@@ -119,8 +119,8 @@ public class McpDeclaredRequiredArgumentTests
     {
         var entry = Catalogue(Emit(Fixture(arguments: """"Arguments = ["slug = slug | chapter"]"""")));
 
-        Assert.Contains("new string[] { \"chapter\" }", entry, StringComparison.Ordinal);
-        Assert.Contains("new string[] { \"slug\" }", entry, StringComparison.Ordinal);
+        Layout.Contains("new string[] { \"chapter\" }", entry);
+        Layout.Contains("new string[] { \"slug\" }", entry);
     }
 
     [Fact(DisplayName = "AliasHints on the ONLY spelling of a parameter fails the build — that sentence belongs "
@@ -130,9 +130,9 @@ public class McpDeclaredRequiredArgumentTests
         var reported = Only(
             Diagnostics(Fixture(aliasHints: """"AliasHints = ["slug = something else entirely"]"""")), "APILITE007");
 
-        Assert.Contains("slug", reported.GetMessage(), StringComparison.Ordinal);
-        Assert.Contains("ONLY spelling", reported.GetMessage(), StringComparison.Ordinal);
-        Assert.Contains("[ApiParam]", reported.GetMessage(), StringComparison.Ordinal);
+        Layout.Contains("slug", reported.GetMessage());
+        Layout.Contains("ONLY spelling", reported.GetMessage());
+        Layout.Contains("[ApiParam]", reported.GetMessage());
     }
 
     [Fact(DisplayName = "an AliasHints entry that repeats the [ApiParam] sentence fails the build")]
@@ -144,8 +144,8 @@ public class McpDeclaredRequiredArgumentTests
                 aliasHints: """"AliasHints = ["chapter = the slug to read"]"""")),
             "APILITE007");
 
-        Assert.Contains("chapter", reported.GetMessage(), StringComparison.Ordinal);
-        Assert.Contains("character for character", reported.GetMessage(), StringComparison.Ordinal);
+        Layout.Contains("chapter", reported.GetMessage());
+        Layout.Contains("character for character", reported.GetMessage());
     }
 
     [Fact(DisplayName = "AliasHints naming a spelling the wrapper binds nothing from fails the build")]
@@ -155,8 +155,8 @@ public class McpDeclaredRequiredArgumentTests
             Diagnostics(Fixture(aliasHints: """"AliasHints = ["chapter = a spelling nothing reads"]"""")),
             "APILITE007");
 
-        Assert.Contains("chapter", reported.GetMessage(), StringComparison.Ordinal);
-        Assert.Contains("no argument", reported.GetMessage(), StringComparison.Ordinal);
+        Layout.Contains("chapter", reported.GetMessage());
+        Layout.Contains("no argument", reported.GetMessage());
     }
 
     [Fact(DisplayName = "an AliasHints entry that is not '<argument> = <hint>' fails the build")]
@@ -165,7 +165,7 @@ public class McpDeclaredRequiredArgumentTests
         var reported = Only(
             Diagnostics(Fixture(aliasHints: """"AliasHints = ["chapter is the legacy spelling"]"""")), "APILITE007");
 
-        Assert.Contains("chapter is the legacy spelling", reported.GetMessage(), StringComparison.Ordinal);
+        Layout.Contains("chapter is the legacy spelling", reported.GetMessage());
     }
 
     [Fact(DisplayName = "an AliasHints entry with an empty hint fails the build")]
@@ -177,8 +177,8 @@ public class McpDeclaredRequiredArgumentTests
                 aliasHints: """"AliasHints = ["chapter =   "]"""")),
             "APILITE007");
 
-        Assert.Contains("EMPTY hint", reported.GetMessage(), StringComparison.Ordinal);
-        Assert.Contains("chapter", reported.GetMessage(), StringComparison.Ordinal);
+        Layout.Contains("EMPTY hint", reported.GetMessage());
+        Layout.Contains("chapter", reported.GetMessage());
     }
 
     [Fact(DisplayName = "AliasHints describing one spelling twice fails the build")]
@@ -190,8 +190,8 @@ public class McpDeclaredRequiredArgumentTests
                 aliasHints: """"AliasHints = ["chapter = one sentence", "chapter = another"]"""")),
             "APILITE007");
 
-        Assert.Contains("chapter", reported.GetMessage(), StringComparison.Ordinal);
-        Assert.Contains("twice", reported.GetMessage(), StringComparison.Ordinal);
+        Layout.Contains("chapter", reported.GetMessage());
+        Layout.Contains("twice", reported.GetMessage());
     }
 
     [Fact(DisplayName = "AliasHints on a tool whose entry is still hand-written in the register fails the build")]
@@ -204,8 +204,8 @@ public class McpDeclaredRequiredArgumentTests
                 aliasHints: """"AliasHints = ["chapter = legacy alias of slug"]"""")),
             "APILITE009");
 
-        Assert.Contains("AliasHints", reported.GetMessage(), StringComparison.Ordinal);
-        Assert.Contains("hand-written", reported.GetMessage(), StringComparison.Ordinal);
+        Layout.Contains("AliasHints", reported.GetMessage());
+        Layout.Contains("hand-written", reported.GetMessage());
     }
 
 
@@ -216,9 +216,9 @@ public class McpDeclaredRequiredArgumentTests
             "thing.get", [new("scopeId"), new("key")], Sent(("scopeId", "string")));
 
         Assert.NotNull(refusal);
-        Assert.Contains("thing.get", refusal, StringComparison.Ordinal);
-        Assert.Contains("'key'", refusal, StringComparison.Ordinal);
-        Assert.DoesNotContain("'scopeId'", refusal, StringComparison.Ordinal);
+        Layout.Contains("thing.get", refusal);
+        Layout.Contains("'key'", refusal);
+        Layout.DoesNotContain("'scopeId'", refusal);
     }
 
     [Fact(DisplayName = "an argument sent as JSON null counts as ABSENT, so null is no way past the refusal")]
@@ -244,7 +244,7 @@ public class McpDeclaredRequiredArgumentTests
 
         var neither = McpArgumentValidation.ValidateRequired("doc.read", required, Sent());
         Assert.NotNull(neither);
-        Assert.Contains("'slug' (or its alias 'chapter')", neither, StringComparison.Ordinal);
+        Layout.Contains("'slug' (or its alias 'chapter')", neither);
     }
 
     [Fact(DisplayName = "a call carrying every required argument is not refused here")]

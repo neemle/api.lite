@@ -215,9 +215,10 @@ public sealed class ConfiguredMapSurfaceAgreementTests
         var end = generated.IndexOf("GeneratedOutputSchemas()", start, StringComparison.Ordinal);
         var catalogue = end < 0 ? generated[start..] : generated[start..end];
 
-        return (catalogue.Contains($"new(\"{Container}\", \"object\"", StringComparison.Ordinal)
-                && catalogue.Contains(
-                    ConfiguredMapContainer.ScalarValues.Replace("\"", "\\\"", StringComparison.Ordinal),
+        var flat = Layout.Squash(catalogue);
+        return (flat.Contains(Layout.Squash($"new(\"{Container}\", \"object\""), StringComparison.Ordinal)
+                && flat.Contains(
+                    Layout.Squash(ConfiguredMapContainer.ScalarValues.Replace("\"", "\\\"", StringComparison.Ordinal)),
                     StringComparison.Ordinal),
             false);
     }

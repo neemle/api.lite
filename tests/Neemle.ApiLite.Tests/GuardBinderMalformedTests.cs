@@ -17,9 +17,9 @@ public class GuardBinderMalformedTests
     {
         var body = Wrapper(Emit(Fixture(malformed: $""", Malformed = ["batchId = {Own}"]""")), "ThingUpdateTool");
 
-        Assert.Contains($"return global::Neemle.ApiLite.McpWire.ToolError(__id, \"{Own}\"", body, StringComparison.Ordinal);
-        Assert.Contains("OutcomeErrorKind.Validation", body, StringComparison.Ordinal);
-        Assert.Contains("out _))", body, StringComparison.Ordinal);
+        Layout.Contains($"return global::Neemle.ApiLite.McpWire.ToolError(__id, \"{Own}\"", body);
+        Layout.Contains("OutcomeErrorKind.Validation", body);
+        Layout.Contains("out _))", body);
     }
 
     [Fact(DisplayName = "without a declared literal a guard-bound slot still answers in the helper's own wording")]
@@ -40,10 +40,10 @@ public class GuardBinderMalformedTests
     {
         var body = Wrapper(Emit(Fixture(malformed: $""", Malformed = ["batchId = {Own}"]""")), "ThingUpdateTool");
 
-        Assert.Contains(
-            "global::Neemle.ApiLite.McpArgs.TryClearableInteger(__a, \"estimate\", out var", body, StringComparison.Ordinal);
+        Layout.Contains(
+            "global::Neemle.ApiLite.McpArgs.TryClearableInteger(__a, \"estimate\", out var", body);
         var points = body[body.IndexOf("estimate", StringComparison.Ordinal)..];
-        Assert.DoesNotContain(Own, points[..points.IndexOf(';')], StringComparison.Ordinal);
+        Layout.DoesNotContain(Own, points[..points.IndexOf(';')]);
     }
 
     [Fact(DisplayName = "a guard-bound slot may carry a declared literal while staying OPTIONAL in the catalogue")]
@@ -55,7 +55,7 @@ public class GuardBinderMalformedTests
             "a guard binder answers ABSENT as one of its legal states, so its literal is only ever reached by a "
             + "value the caller really sent — declaring the argument required must NOT be forced: "
             + string.Join(" | ", diagnostics.Select(d => d.Id + ":" + d.GetMessage())));
-        Assert.Contains("ThingUpdateTool", generated, StringComparison.Ordinal);
+        Layout.Contains("ThingUpdateTool", generated);
     }
 
     [Fact(DisplayName = "a NON-guard optional slot carrying a declared literal is still a named compile-time refusal")]
@@ -65,8 +65,8 @@ public class GuardBinderMalformedTests
             .Where(d => d.Id == "APILITE007").ToList();
 
         Assert.True(reported.Count == 1, "expected exactly one APILITE007, got " + reported.Count);
-        Assert.Contains("note", reported[0].GetMessage(), StringComparison.Ordinal);
-        Assert.Contains("no binding in this wrapper can ever return", reported[0].GetMessage(), StringComparison.Ordinal);
+        Layout.Contains("note", reported[0].GetMessage());
+        Layout.Contains("no binding in this wrapper can ever return", reported[0].GetMessage());
     }
 
     [Fact(DisplayName = "a declared literal that repeats the Mask is refused, guard-bound or not")]
@@ -77,7 +77,7 @@ public class GuardBinderMalformedTests
             .Where(d => d.Id == "APILITE007").ToList();
 
         Assert.True(reported.Count == 1, "expected exactly one APILITE007, got " + reported.Count);
-        Assert.Contains("repeats the Mask", reported[0].GetMessage(), StringComparison.Ordinal);
+        Layout.Contains("repeats the Mask", reported[0].GetMessage());
     }
 
     private static string Wrapper(string generated, string method)

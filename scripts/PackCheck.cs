@@ -140,31 +140,21 @@ static class Package
     }
 }
 
-// Neemle.JsonLite is a declared dependency restored from nuget-local/ until it is published. Its emitter returns
-// Neemle.CSharpComposer nodes the api.lite generator renders, so both must pin the same Composer: the package in
-// nuget-local/ is the one checked, together with the provenance record beside it.
+// Neemle.JsonLite is a declared dependency restored from nuget.org. Its emitter returns Neemle.CSharpComposer nodes the
+// api.lite generator renders, so both must pin the same Composer: the restored package in the NuGet package folder is
+// the one checked.
 static class JsonLite
 {
     public static void Check(string root, string version, string composer, List<string> failures)
     {
-        var nupkg = Path.Combine(root, "nuget-local", $"Neemle.JsonLite.{version}.nupkg");
-        if (!File.Exists(nupkg)) { failures.Add($"JSONLITE_PACKAGE {nupkg} is missing (ApiLiteJsonLiteVersion {version})"); return; }
-        var source = Path.Combine(root, "nuget-local", "Neemle.JsonLite.source");
-        var record = File.Exists(source)
-            ? File.ReadAllLines(source).Select(l => l.Split('=', 2)).Where(p => p.Length == 2).ToDictionary(p => p[0], p => p[1], StringComparer.Ordinal)
-            : new Dictionary<string, string>(StringComparer.Ordinal);
-        if (record.GetValueOrDefault("version") != version)
-            failures.Add($"JSONLITE_SOURCE {source} records version {record.GetValueOrDefault("version") ?? "(none)"}, expected {version}");
-        var sha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(nupkg)));
-        if (record.GetValueOrDefault("sha256") != sha)
-            failures.Add($"JSONLITE_SOURCE {source} records sha256 {record.GetValueOrDefault("sha256") ?? "(none)"}, the package is {sha}");
-
-        using var zip = ZipFile.OpenRead(nupkg);
-        if (zip.GetEntry("analyzers/dotnet/cs/Neemle.JsonLite.Emit.dll") is null)
+        var folder = Environment.GetEnvironmentVariable("NUGET_PACKAGES");
+        if (string.IsNullOrWhiteSpace(folder)) folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".nuget", "packages");
+        var dir = Path.Combine(folder, "neemle.jsonlite", version);
+        var nuspec = Path.Combine(dir, "neemle.jsonlite.nuspec");
+        if (!File.Exists(nuspec)) { failures.Add($"JSONLITE_PACKAGE {nuspec} is missing (ApiLiteJsonLiteVersion {version} is restored from nuget.org by the build)"); return; }
+        if (!File.Exists(Path.Combine(dir, "analyzers", "dotnet", "cs", "Neemle.JsonLite.Emit.dll")))
             failures.Add("JSONLITE_EMIT the Neemle.JsonLite package carries no analyzers/dotnet/cs/Neemle.JsonLite.Emit.dll for the generator to bind to");
-        var entry = zip.Entries.Single(e => e.FullName.EndsWith(".nuspec", StringComparison.Ordinal));
-        using var stream = entry.Open();
-        var doc = XDocument.Load(stream);
+        var doc = XDocument.Load(nuspec);
         var ns = doc.Root!.GetDefaultNamespace();
         var pinned = doc.Descendants(ns + "dependency").FirstOrDefault(d => d.Attribute("id")?.Value == "Neemle.CSharpComposer")?.Attribute("version")?.Value;
         if (pinned != composer)
@@ -295,9 +285,8 @@ static class Matrix
         File.Copy(Path.Combine(root, "tests", "PackConsumer", "Probe.cs"), Path.Combine(dir, "Probe.cs"));
         File.WriteAllText(Path.Combine(dir, "nuget.config"),
             "<?xml version=\"1.0\" encoding=\"utf-8\"?><configuration><packageSources><clear />"
-            + $"<add key=\"fresh\" value=\"{feed}\" /><add key=\"jsonlite\" value=\"{Path.Combine(root, "nuget-local")}\" /><add key=\"nuget.org\" value=\"https://api.nuget.org/v3/index.json\" />"
+            + $"<add key=\"fresh\" value=\"{feed}\" /><add key=\"nuget.org\" value=\"https://api.nuget.org/v3/index.json\" />"
             + "</packageSources><packageSourceMapping><packageSource key=\"fresh\"><package pattern=\"Neemle.ApiLite\" /></packageSource>"
-            + "<packageSource key=\"jsonlite\"><package pattern=\"Neemle.JsonLite\" /></packageSource>"
             + "<packageSource key=\"nuget.org\"><package pattern=\"*\" /></packageSource></packageSourceMapping></configuration>");
         return dir;
     }

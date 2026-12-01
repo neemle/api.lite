@@ -23,16 +23,16 @@ public class EchoedMaskTests
     {
         var body = Wrapper(Emit(Fixture()), "NodeReadTool");
 
-        Assert.Contains(
+        Layout.Contains(
             $"? {Wire}.ToolError(__id, __e.Message is \"no such entry here\" ? __e.Message : {Rendered})",
-            body, StringComparison.Ordinal);
-        Assert.Contains(
+            body);
+        Layout.Contains(
             $"if (__outcome.Value is not {{ }} __v) {{ return {Wire}.ToolError(__id, {Rendered}); }}",
-            body, StringComparison.Ordinal);
+            body);
 
-        Assert.DoesNotContain("$\"", body, StringComparison.Ordinal);
-        Assert.DoesNotContain("WriteRawValue", body, StringComparison.Ordinal);
-        Assert.DoesNotContain("{nodeId", body, StringComparison.Ordinal);
+        Layout.DoesNotContain("$\"", body);
+        Layout.DoesNotContain("WriteRawValue", body);
+        Layout.DoesNotContain("{nodeId", body);
     }
 
     [Fact(DisplayName = "ONE rendered expression answers both masked kinds, so a NotFound and a Forbidden cannot be worded apart")]
@@ -43,7 +43,7 @@ public class EchoedMaskTests
         var collapse = body[body.IndexOf("if (__outcome.Error is { } __e)", StringComparison.Ordinal)..];
         var arm = collapse[..collapse.IndexOf("if (__outcome.Value is not", StringComparison.Ordinal)];
 
-        Assert.Contains("OutcomeErrorKind.NotFound or global::Neemle.ApiLite.OutcomeErrorKind.Forbidden", arm, StringComparison.Ordinal);
+        Layout.Contains("OutcomeErrorKind.NotFound or global::Neemle.ApiLite.OutcomeErrorKind.Forbidden", arm);
         Assert.Equal(1, Occurrences(arm, Echo + "("));
         Assert.Equal(1, Occurrences(arm, "Node not found or access denied"));
     }
@@ -55,9 +55,9 @@ public class EchoedMaskTests
         var denied = Answer("""{"nodeId":"the-very-same-argument","mode":"denied"}""");
 
         Assert.Equal(absent, denied, StringComparer.Ordinal);
-        Assert.Contains(
-            "Node not found or access denied: the-very-same-argument", absent, StringComparison.Ordinal);
-        Assert.DoesNotContain("structuredContent", absent, StringComparison.Ordinal);
+        Layout.Contains(
+            "Node not found or access denied: the-very-same-argument", absent);
+        Layout.DoesNotContain("structuredContent", absent);
     }
 
     [Fact(DisplayName = "[SEC][SI-6] neither action message survives the collapse — only the caller's own argument does")]
@@ -66,18 +66,18 @@ public class EchoedMaskTests
         var absent = Answer("""{"nodeId":"the-very-same-argument","mode":"absent"}""");
         var denied = Answer("""{"nodeId":"the-very-same-argument","mode":"denied"}""");
 
-        Assert.DoesNotContain("no node with that id", absent, StringComparison.Ordinal);
-        Assert.DoesNotContain("caller may not read", denied, StringComparison.Ordinal);
+        Layout.DoesNotContain("no node with that id", absent);
+        Layout.DoesNotContain("caller may not read", denied);
     }
 
     [Fact(DisplayName = "the alias spelling is echoed when it is the one the caller used")]
     public void The_fallback_chain_echoes_whichever_spelling_arrived()
     {
-        Assert.Contains(
+        Layout.Contains(
             "access denied: only-through-the-alias",
-            Answer("""{"id":"only-through-the-alias","mode":"absent"}"""), StringComparison.Ordinal);
-        Assert.Contains(
-            "access denied: (null)", Answer("""{"mode":"absent"}"""), StringComparison.Ordinal);
+            Answer("""{"id":"only-through-the-alias","mode":"absent"}"""));
+        Layout.Contains(
+            "access denied: (null)", Answer("""{"mode":"absent"}"""));
     }
 
     [Fact(DisplayName = "a refusal that is neither absence nor denial keeps its own wording and never picks up the echo")]
@@ -85,18 +85,18 @@ public class EchoedMaskTests
     {
         var answered = Answer("""{"nodeId":"whatever","mode":"unreadable"}""");
 
-        Assert.Contains("that is not a node reference", answered, StringComparison.Ordinal);
-        Assert.Contains("structuredContent", answered, StringComparison.Ordinal);
-        Assert.DoesNotContain("Node not found or access denied", answered, StringComparison.Ordinal);
+        Layout.Contains("that is not a node reference", answered);
+        Layout.Contains("structuredContent", answered);
+        Layout.DoesNotContain("Node not found or access denied", answered);
     }
 
     [Fact(DisplayName = "a second mask still survives the collapse, and the echoing Mask answers everything else")]
     public void The_entry_mask_and_an_echoing_mask_coexist()
     {
-        Assert.Contains(
-            "no such entry here", Answer("""{"nodeId":"whatever","mode":"entry"}"""), StringComparison.Ordinal);
-        Assert.Contains(
-            "access denied: whatever", Answer("""{"nodeId":"whatever","mode":"absent"}"""), StringComparison.Ordinal);
+        Layout.Contains(
+            "no such entry here", Answer("""{"nodeId":"whatever","mode":"entry"}"""));
+        Layout.Contains(
+            "access denied: whatever", Answer("""{"nodeId":"whatever","mode":"absent"}"""));
     }
 
     [Fact(DisplayName = "a Mask that names nothing emits exactly the bare literal it emitted before echoes existed")]
@@ -104,11 +104,11 @@ public class EchoedMaskTests
     {
         var body = Wrapper(Emit(Fixture(mask: "Node not found or access denied")), "NodeReadTool");
 
-        Assert.Contains(
+        Layout.Contains(
             $"? {Wire}.ToolError(__id, __e.Message is \"no such entry here\" ? __e.Message : "
             + "\"Node not found or access denied\")",
-            body, StringComparison.Ordinal);
-        Assert.DoesNotContain(Echo, body, StringComparison.Ordinal);
+            body);
+        Layout.DoesNotContain(Echo, body);
     }
 
 
@@ -117,8 +117,8 @@ public class EchoedMaskTests
     {
         var reported = Only(Diagnostics(Fixture(mask: "Node not found: {parcelId}")));
 
-        Assert.Contains("node.read", reported.GetMessage(), StringComparison.Ordinal);
-        Assert.Contains("parcelId", reported.GetMessage(), StringComparison.Ordinal);
+        Layout.Contains("node.read", reported.GetMessage());
+        Layout.Contains("parcelId", reported.GetMessage());
     }
 
     [Fact(DisplayName = "a placeholder misspelling a real argument is refused, and the refusal lists what IS bound")]
@@ -126,8 +126,8 @@ public class EchoedMaskTests
     {
         var reported = Only(Diagnostics(Fixture(mask: "Node not found: {nodeID}")));
 
-        Assert.Contains("nodeID", reported.GetMessage(), StringComparison.Ordinal);
-        Assert.Contains("id, mode, nodeId, scopeId", reported.GetMessage(), StringComparison.Ordinal);
+        Layout.Contains("nodeID", reported.GetMessage());
+        Layout.Contains("id, mode, nodeId, scopeId", reported.GetMessage());
     }
 
     [Fact(DisplayName = "[SEC][SI-6] a placeholder naming a PARSED argument is refused — an echo hands back the caller's own text")]
@@ -135,8 +135,8 @@ public class EchoedMaskTests
     {
         var reported = Only(Diagnostics(Fixture(mask: "Node not found: {scopeId}")));
 
-        Assert.Contains("scopeId", reported.GetMessage(), StringComparison.Ordinal);
-        Assert.Contains("GidN", reported.GetMessage(), StringComparison.Ordinal);
+        Layout.Contains("scopeId", reported.GetMessage());
+        Layout.Contains("GidN", reported.GetMessage());
     }
 
     [Theory(DisplayName = "a Mask this generator cannot read is refused rather than emitted as its own braces")]
@@ -148,7 +148,7 @@ public class EchoedMaskTests
     {
         var reported = Only(Diagnostics(Fixture(mask: mask)));
 
-        Assert.Contains(because, reported.GetMessage(), StringComparison.Ordinal);
+        Layout.Contains(because, reported.GetMessage());
     }
 
     [Fact(DisplayName = "a REQUIRED argument whose bind failure would print the Mask is refused rather than shown the braces")]
@@ -156,8 +156,8 @@ public class EchoedMaskTests
     {
         var reported = Only(Diagnostics(Fixture(tenant: "Guid scopeId")));
 
-        Assert.Contains("scopeId", reported.GetMessage(), StringComparison.Ordinal);
-        Assert.Contains("Malformed", reported.GetMessage(), StringComparison.Ordinal);
+        Layout.Contains("scopeId", reported.GetMessage());
+        Layout.Contains("Malformed", reported.GetMessage());
     }
 
     [Theory(DisplayName = "only the Mask renders a placeholder — every literal matched byte for byte refuses one")]
@@ -168,8 +168,8 @@ public class EchoedMaskTests
     {
         var reported = Only(Diagnostics(Fixture(entryMask: declaration)));
 
-        Assert.Contains(named, reported.GetMessage(), StringComparison.Ordinal);
-        Assert.Contains("Only the Mask renders one", reported.GetMessage(), StringComparison.Ordinal);
+        Layout.Contains(named, reported.GetMessage());
+        Layout.Contains("Only the Mask renders one", reported.GetMessage());
     }
 
     [Fact(DisplayName = "the echo has ONE implementation, in the runtime library — a host cannot grow a second")]
@@ -179,8 +179,8 @@ public class EchoedMaskTests
             "public static string Echo(", "public static string NotTheEchoTheWrapperCalls(",
             StringComparison.Ordinal)));
 
-        Assert.Contains("Echo", reported.GetMessage(), StringComparison.Ordinal);
-        Assert.Contains("Neemle.ApiLite.McpArgs", reported.GetMessage(), StringComparison.Ordinal);
+        Layout.Contains("Echo", reported.GetMessage());
+        Layout.Contains("Neemle.ApiLite.McpArgs", reported.GetMessage());
     }
 
     [Fact(DisplayName = "the echoed value is bounded by McpArgs.Echo before it reaches the message")]
@@ -190,8 +190,8 @@ public class EchoedMaskTests
         var answered = Answer(
             """{"mode":"absent","nodeId":""" + JsonSerializer.Serialize(sent) + "}");
 
-        Assert.Contains("access denied: " + new string('x', 80) + "…", answered, StringComparison.Ordinal);
-        Assert.DoesNotContain(new string('x', 81), answered, StringComparison.Ordinal);
+        Layout.Contains("access denied: " + new string('x', 80) + "…", answered);
+        Layout.DoesNotContain(new string('x', 81), answered);
     }
 
 

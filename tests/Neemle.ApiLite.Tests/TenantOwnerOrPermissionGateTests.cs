@@ -242,7 +242,7 @@ public class TenantOwnerOrPermissionGateTests
         _ = Loaded.Value;
         var emitted = Generated.Value.Source;
         const string ownerHalf = "await __tenantAccess.TenantOwner(__tenantId) != global::System.Guid.Parse(__uid)";
-        const string permissionHalf = "!(await __tenantAccess.HasPermission(global::System.Guid.Parse(__uid), __tenantId, \"fixture.compound.manage\"))";
+        const string permissionHalf = "!await __tenantAccess.HasPermission(global::System.Guid.Parse(__uid), __tenantId, \"fixture.compound.manage\")";
 
         Assert.Equal(1, Count(emitted, ownerHalf));
         Assert.Equal(1, Count(emitted, permissionHalf));

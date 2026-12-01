@@ -37,13 +37,14 @@ public sealed class ConfiguredMapRestCheckTests
     {
         var code = Endpoints();
 
-        var read = code.IndexOf("JsonLiteHttp.ReadBodyAsync", StringComparison.Ordinal);
-        var check = code.IndexOf(
-            "global::Neemle.ApiLite.McpArgumentValidation.ConfiguredMapBody(\"fields\", dto.Fields, true, false) is {  } __mapRefusal0",
+        var flat = Layout.Squash(code);
+        var read = flat.IndexOf(Layout.Squash("JsonLiteHttp.ReadBodyAsync"), StringComparison.Ordinal);
+        var check = flat.IndexOf(
+            Layout.Squash("global::Neemle.ApiLite.McpArgumentValidation.ConfiguredMapBody(\"fields\", dto.Fields, true, false) is { } __mapRefusal0"),
             StringComparison.Ordinal);
-        var action = code.IndexOf("__c.Create(", StringComparison.Ordinal);
+        var action = flat.IndexOf(Layout.Squash("__c.Create("), StringComparison.Ordinal);
         Assert.True(read >= 0 && check > read && action > check, code);
-        Assert.Equal(1, code.Split("ConfiguredMapBody(").Length - 1);
+        Assert.Equal(1, flat.Split("ConfiguredMapBody(").Length - 1);
     }
 
     private static IReadOnlyDictionary<string, object?> Map(string json) =>

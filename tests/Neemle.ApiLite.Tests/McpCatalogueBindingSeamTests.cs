@@ -114,7 +114,7 @@ public class McpCatalogueBindingSeamTests
             StringComparison.Ordinal));
 
         var reported = Only(diagnostics);
-        Assert.Contains("'thing.read' is declared NOWHERE", reported.GetMessage(), StringComparison.Ordinal);
+        Layout.Contains("'thing.read' is declared NOWHERE", reported.GetMessage());
         Assert.Equal("", generated);
     }
 
@@ -126,7 +126,7 @@ public class McpCatalogueBindingSeamTests
             Source("thing.read", LegalArguments, null, null, "read one thing"));
 
         Assert.DoesNotContain(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
-        Assert.Contains("\"thing.read\" => ThingReadTool(", generated, StringComparison.Ordinal);
+        Layout.Contains("\"thing.read\" => ThingReadTool(", generated);
     }
 
     [Fact(DisplayName = "a register that is present but EMPTY is a half-removed one and still fails the build")]
@@ -135,7 +135,7 @@ public class McpCatalogueBindingSeamTests
         var (diagnostics, generated) = Run(Source("thing.read", LegalArguments, ""));
 
         var reported = Only(diagnostics, "APILITE009");
-        Assert.Contains("EMPTY", reported.GetMessage(), StringComparison.Ordinal);
+        Layout.Contains("EMPTY", reported.GetMessage());
         Assert.Equal("", generated);
     }
 
@@ -145,10 +145,10 @@ public class McpCatalogueBindingSeamTests
         var (diagnostics, generated) = Run(Source("thing.read", null, RequiredCatalogue, OwnLiteralEntry));
 
         Assert.DoesNotContain(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
-        Assert.Contains($"{Wire}.ToolError(__id, \"{OwnLiteral}\", ", generated, StringComparison.Ordinal);
-        Assert.Contains(
+        Layout.Contains($"{Wire}.ToolError(__id, \"{OwnLiteral}\", ", generated);
+        Layout.Contains(
             $"{Wire}.BuildToolErrorEnvelope(global::Neemle.ApiLite.OutcomeErrorKind.Validation, \"{OwnLiteral}\")",
-            generated, StringComparison.Ordinal);
+            generated);
     }
 
     [Fact(DisplayName = "the wrapper reaches the envelope and the argument readers by their FULLY-QUALIFIED runtime names, so no host member can shadow them")]
@@ -156,12 +156,12 @@ public class McpCatalogueBindingSeamTests
     {
         var generated = Run(Source("thing.read", LegalArguments, LegalCatalogue)).Generated;
 
-        Assert.Contains($"{Wire}.ToolError(__id,", generated, StringComparison.Ordinal);
-        Assert.Contains($"{Wire}.ToolText(__id,", generated, StringComparison.Ordinal);
-        Assert.Contains("global::Neemle.ApiLite.McpArgs.GidN(__a,", generated, StringComparison.Ordinal);
+        Layout.Contains($"{Wire}.ToolError(__id,", generated);
+        Layout.Contains($"{Wire}.ToolText(__id,", generated);
+        Layout.Contains("global::Neemle.ApiLite.McpArgs.GidN(__a,", generated);
 
         foreach (var unqualified in new[] { " ToolError(", " ToolText(", " BuildToolErrorEnvelope(", " GidN(" })
-            Assert.DoesNotContain(unqualified, generated, StringComparison.Ordinal);
+            Layout.DoesNotContain(unqualified, generated);
     }
 
     [Fact(DisplayName = "a host that declares its own ToolError does NOT capture the wrapper's envelope call")]
@@ -175,8 +175,8 @@ public class McpCatalogueBindingSeamTests
         var (diagnostics, generated) = Run(shadowing);
 
         Assert.DoesNotContain(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
-        Assert.Contains($"{Wire}.ToolError(__id,", generated, StringComparison.Ordinal);
-        Assert.DoesNotContain(" ToolError(", generated, StringComparison.Ordinal);
+        Layout.Contains($"{Wire}.ToolError(__id,", generated);
+        Layout.DoesNotContain(" ToolError(", generated);
     }
 
     [Fact(DisplayName = "the per-argument literal replaces ONLY the binding refusal — the masked collapse keeps both of its arms")]
@@ -187,17 +187,17 @@ public class McpCatalogueBindingSeamTests
         var withoutOwn = Run(Source("thing.read", null, RequiredCatalogue)).Generated;
         var withOwn = Run(Source("thing.read", null, RequiredCatalogue, OwnLiteralEntry)).Generated;
 
-        Assert.Equal(3, Occurrences(withoutOwn, masked));
-        Assert.Equal(2, Occurrences(withOwn, masked));
+        Assert.Equal(3, Occurrences(Layout.Squash(withoutOwn), Layout.Squash(masked)));
+        Assert.Equal(2, Occurrences(Layout.Squash(withOwn), Layout.Squash(masked)));
 
-        Assert.Contains(
+        Layout.Contains(
             "return __e.Kind is global::Neemle.ApiLite.OutcomeErrorKind.NotFound or global::Neemle.ApiLite.OutcomeErrorKind.Forbidden"
             + $" ? {masked}",
-            withOwn, StringComparison.Ordinal);
+            withOwn);
         Assert.Matches(
             @"if \(__outcome\.Value is not \{\s*\} __v\)\s*\{\s*return " + System.Text.RegularExpressions.Regex.Escape(masked) + @";\s*\}",
             withOwn);
-        Assert.DoesNotContain($"{masked},", withOwn, StringComparison.Ordinal);
+        Layout.DoesNotContain($"{masked},", withOwn);
     }
 
     [Fact(DisplayName = "a malformed literal on an argument the catalogue calls OPTIONAL is refused — absence would be reported as a typo")]
@@ -206,8 +206,8 @@ public class McpCatalogueBindingSeamTests
         var (diagnostics, generated) = Run(Source("thing.read", null, LegalCatalogue, OwnLiteralEntry));
 
         var reported = Only(diagnostics);
-        Assert.Contains("OPTIONAL", reported.GetMessage(), StringComparison.Ordinal);
-        Assert.Contains("'id'", reported.GetMessage(), StringComparison.Ordinal);
+        Layout.Contains("OPTIONAL", reported.GetMessage());
+        Layout.Contains("'id'", reported.GetMessage());
         Assert.Equal("", generated);
     }
 
@@ -218,7 +218,7 @@ public class McpCatalogueBindingSeamTests
             "thing.read", null, RequiredCatalogue, "\"userId = Invalid userId: expected a UUID\""));
 
         var reported = Only(diagnostics, Unemittable);
-        Assert.Contains("userId", reported.GetMessage(), StringComparison.Ordinal);
+        Layout.Contains("userId", reported.GetMessage());
         Assert.Equal("", generated);
     }
 
@@ -229,7 +229,7 @@ public class McpCatalogueBindingSeamTests
             "thing.read", null, RequiredCatalogue, $"\"id = {Mask}\""));
 
         var reported = Only(diagnostics, Unemittable);
-        Assert.Contains("Mask", reported.GetMessage(), StringComparison.Ordinal);
+        Layout.Contains("Mask", reported.GetMessage());
         Assert.Equal("", generated);
     }
 
@@ -242,7 +242,7 @@ public class McpCatalogueBindingSeamTests
         var (diagnostics, generated) = Run(Source("thing.read", null, RequiredCatalogue, entry));
 
         var reported = Only(diagnostics, Unemittable);
-        Assert.Contains(named, reported.GetMessage(), StringComparison.Ordinal);
+        Layout.Contains(named, reported.GetMessage());
         Assert.Equal("", generated);
     }
 
@@ -270,7 +270,7 @@ public class McpCatalogueBindingSeamTests
         var (diagnostics, generated) = Run(SetSource(hostDeclaresHelper: false));
 
         var reported = Only(diagnostics, Unemittable);
-        Assert.Contains("TryStrSet", reported.GetMessage(), StringComparison.Ordinal);
+        Layout.Contains("TryStrSet", reported.GetMessage());
         Assert.Equal("", generated);
     }
 
@@ -284,9 +284,9 @@ public class McpCatalogueBindingSeamTests
             @"if \(!global::Neemle\.ApiLite\.McpArgs\.TryStrSet\(__a, ""id"", out var __k0, out var __g0\)\)\s*\{\s*return global::Neemle\.ApiLite\.McpWire\.ToolError\(__id, __g0\);\s*\}",
             generated);
 
-        Assert.DoesNotContain("var __k0 = global::Neemle.ApiLite.McpArgs.TryStrSet(", generated, StringComparison.Ordinal);
-        Assert.DoesNotContain($"if (__k0 is not {{ }} __b0) return ToolError(__id, \"{Mask}\");",
-            generated, StringComparison.Ordinal);
+        Layout.DoesNotContain("var __k0 = global::Neemle.ApiLite.McpArgs.TryStrSet(", generated);
+        Layout.DoesNotContain($"if (__k0 is not {{ }} __b0) return ToolError(__id, \"{Mask}\");",
+            generated);
     }
 
     private static Diagnostic Only(Diagnostic[] diagnostics) => Only(diagnostics, Diagnostic);

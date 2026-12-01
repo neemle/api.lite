@@ -24,7 +24,7 @@ public class McpStrictSetBinderTests
     {
         var entry = Catalogue(Emit(Fixture()));
 
-        Assert.Contains("new(\"mentions\", \"array\", false, null, false, null),", entry, StringComparison.Ordinal);
+        Layout.Contains("new(\"mentions\", \"array\", false, null, false, null),", entry);
     }
 
     [Fact(DisplayName = "a set of STRINGS still publishes accepts-bare-string, so the existing contract is untouched")]
@@ -32,7 +32,7 @@ public class McpStrictSetBinderTests
     {
         var entry = Catalogue(Emit(Fixture()));
 
-        Assert.Contains("new(\"labels\", \"array\", false, null, true, null)", entry, StringComparison.Ordinal);
+        Layout.Contains("new(\"labels\", \"array\", false, null, true, null)", entry);
     }
 
     [Fact(DisplayName = "the two set kinds bind through two different helpers, so neither reads the other's shape")]
@@ -40,12 +40,12 @@ public class McpStrictSetBinderTests
     {
         var body = Wrapper(Emit(Fixture()), "ThingUpdateTool");
 
-        Assert.Contains(
+        Layout.Contains(
             "global::Neemle.ApiLite.McpArgs.TryGuidSetIgnoringUnreadable(__a, \"mentions\", out var",
-            body, StringComparison.Ordinal);
-        Assert.Contains("global::Neemle.ApiLite.McpArgs.TryStrSet(__a, \"labels\", out var", body, StringComparison.Ordinal);
-        Assert.DoesNotContain(
-            "global::Neemle.ApiLite.McpArgs.TryStrSet(__a, \"mentions\"", body, StringComparison.Ordinal);
+            body);
+        Layout.Contains("global::Neemle.ApiLite.McpArgs.TryStrSet(__a, \"labels\", out var", body);
+        Layout.DoesNotContain(
+            "global::Neemle.ApiLite.McpArgs.TryStrSet(__a, \"mentions\"", body);
     }
 
     [Fact(DisplayName = "a set whose element has no DECLARED member list fails the build BY NAME instead of "
@@ -54,10 +54,10 @@ public class McpStrictSetBinderTests
     {
         var reported = Only(Diagnostics(Fixture(mentions: "IReadOnlyList<Bag>? nodes")), "APILITE007");
 
-        Assert.Contains("nodes", reported.GetMessage(), StringComparison.Ordinal);
-        Assert.Contains("StrictSetFixture.Bag", reported.GetMessage(), StringComparison.Ordinal);
-        Assert.Contains("DESERIALIZING", reported.GetMessage(), StringComparison.Ordinal);
-        Assert.Contains("positional constructor", reported.GetMessage(), StringComparison.Ordinal);
+        Layout.Contains("nodes", reported.GetMessage());
+        Layout.Contains("StrictSetFixture.Bag", reported.GetMessage());
+        Layout.Contains("DESERIALIZING", reported.GetMessage());
+        Layout.Contains("positional constructor", reported.GetMessage());
     }
 
     [Fact(DisplayName = "a set of ints is refused by the same named diagnostic — the vocabulary is stated, not guessed")]
@@ -65,9 +65,9 @@ public class McpStrictSetBinderTests
     {
         var reported = Only(Diagnostics(Fixture(mentions: "List<int>? counts")), "APILITE007");
 
-        Assert.Contains("counts", reported.GetMessage(), StringComparison.Ordinal);
-        Assert.Contains("int", reported.GetMessage(), StringComparison.Ordinal);
-        Assert.Contains("string or Guid", reported.GetMessage(), StringComparison.Ordinal);
+        Layout.Contains("counts", reported.GetMessage());
+        Layout.Contains("int", reported.GetMessage());
+        Layout.Contains("string or Guid", reported.GetMessage());
     }
 
     [Fact(DisplayName = "a set inside a BODY SHAPE is refused by element too, not silently dropped")]
@@ -75,8 +75,8 @@ public class McpStrictSetBinderTests
     {
         var reported = Only(Diagnostics(Fixture(patch: "IReadOnlyList<Bag> Nodes")), "APILITE007");
 
-        Assert.Contains("Nodes", reported.GetMessage(), StringComparison.Ordinal);
-        Assert.Contains("DESERIALIZING", reported.GetMessage(), StringComparison.Ordinal);
+        Layout.Contains("Nodes", reported.GetMessage());
+        Layout.Contains("DESERIALIZING", reported.GetMessage());
     }
 
 
@@ -85,8 +85,8 @@ public class McpStrictSetBinderTests
     {
         var entry = Catalogue(Emit(Fixture(mentions: "IReadOnlyList<Guid> mentions")));
 
-        Assert.Contains("new(\"mentions\", \"array\", false, null, false, null),", entry, StringComparison.Ordinal);
-        Assert.DoesNotContain("new(\"mentions\", \"array\", true,", entry, StringComparison.Ordinal);
+        Layout.Contains("new(\"mentions\", \"array\", false, null, false, null),", entry);
+        Layout.DoesNotContain("new(\"mentions\", \"array\", true,", entry);
     }
 
     [Fact(DisplayName = "a RECURSIVE record element is BOUND through a named shape, not refused")]
@@ -94,13 +94,13 @@ public class McpStrictSetBinderTests
     {
         var generated = Emit(Fixture(mentions: "IReadOnlyList<Tree>? nodes"));
 
-        Assert.Contains(
+        Layout.Contains(
             "global::Neemle.ApiLite.McpArgs.TryShapeSet<global::StrictSetFixture.Tree>(__a, \"nodes\", "
             + "__McpShape_StrictSetFixture_Tree, out var",
-            Wrapper(generated, "ThingUpdateTool"), StringComparison.Ordinal);
-        Assert.Contains(
+            Wrapper(generated, "ThingUpdateTool"));
+        Layout.Contains(
             "__path + \".children\", __McpShape_StrictSetFixture_Tree, out var",
-            generated, StringComparison.Ordinal);
+            generated);
     }
 
     [Fact(DisplayName = "an array of UUIDs reaches the action as every UUID it named, in order")]
@@ -128,9 +128,9 @@ public class McpStrictSetBinderTests
     {
         var refusal = Error($$"""{"mentions":"{{First}}"}""");
 
-        Assert.Contains("mentions", refusal, StringComparison.Ordinal);
-        Assert.Contains("array of UUIDs", refusal, StringComparison.Ordinal);
-        Assert.DoesNotContain("Thing not found or access denied", refusal, StringComparison.Ordinal);
+        Layout.Contains("mentions", refusal);
+        Layout.Contains("array of UUIDs", refusal);
+        Layout.DoesNotContain("Thing not found or access denied", refusal);
     }
 
 

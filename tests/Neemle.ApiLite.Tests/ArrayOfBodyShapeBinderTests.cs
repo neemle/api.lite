@@ -34,10 +34,10 @@ public class ArrayOfBodyShapeBinderTests
     {
         var generated = Emit(Fixture());
 
-        Assert.Contains(
+        Layout.Contains(
             "global::Neemle.ApiLite.McpArgs.TryShapeSet<global::FxExec.TreeNode>(__a, \"nodes\", "
             + "__McpShape_FxExec_TreeNode, out var",
-            Wrapper(generated, "ThingImportTool"), StringComparison.Ordinal);
+            Wrapper(generated, "ThingImportTool"));
 
         Assert.Contains("global::Neemle.ApiLite.McpArgs.Str(__el, \"title\")", generated, StringComparison.Ordinal);
         Assert.Contains("global::Neemle.ApiLite.McpArgs.IntN(__el, \"size\")", generated, StringComparison.Ordinal);
@@ -50,10 +50,10 @@ public class ArrayOfBodyShapeBinderTests
         var generated = Emit(Fixture());
 
         Assert.Equal(1, Occurrences(generated, "private static bool __McpShape_FxExec_TreeNode("));
-        Assert.Contains(
+        Layout.Contains(
             "global::Neemle.ApiLite.McpArgs.TryShapeSetAt<global::FxExec.TreeNode>(__el, \"children\", "
             + "__path + \".children\", __McpShape_FxExec_TreeNode, out var",
-            generated, StringComparison.Ordinal);
+            generated);
     }
 
     [Fact(DisplayName = "AC1 declaring the array Required publishes it REQUIRED — the half a set binder could never "

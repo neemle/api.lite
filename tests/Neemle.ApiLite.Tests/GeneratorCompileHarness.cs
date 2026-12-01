@@ -170,3 +170,21 @@ internal static class GeneratorCompileHarness
         return ([.. run.Diagnostics], run.Text(generatedFileSuffix));
     }
 }
+
+internal static class Layout
+{
+    public static string Squash(string text) => System.Text.RegularExpressions.Regex.Replace(text, @"\s+", "");
+
+    public static void Contains(string expected, string actual) =>
+        Assert.Contains(Squash(expected), Squash(actual), StringComparison.Ordinal);
+
+    public static string Flat(string text) => System.Text.RegularExpressions.Regex.Replace(text, @"\s+", " ");
+
+    public static void DoesNotContain(string expected, string actual)
+    {
+        if (expected.Length > 0 && char.IsWhiteSpace(expected[0]))
+            Assert.DoesNotContain(Flat(expected), Flat(actual), StringComparison.Ordinal);
+        else
+            Assert.DoesNotContain(Squash(expected), Squash(actual), StringComparison.Ordinal);
+    }
+}

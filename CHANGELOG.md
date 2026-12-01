@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.0-pre.13
+
+- Neemle.JsonLite 0.1.0, the published release, restored from nuget.org. `nuget-local/` and its provenance record are
+  gone; `scripts/PackCheck.cs` checks the restored package's emitter and Composer lockstep from the NuGet package folder.
+- Neemle.CSharpComposer 0.7.1 (the Composer json.lite 0.1.0 pins, emitter contract version 4). Generated code is laid out
+  by Composer's formatter, so only whitespace and line breaks differ from pre.12.
+
 ## 0.1.0-pre.12
 
 - Neemle.JsonLite 0.1.0-pre.6 (the package-icon build of 0.1.0-pre.5 under a version of its own; the library is unchanged).

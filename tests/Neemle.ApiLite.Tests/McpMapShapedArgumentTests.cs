@@ -235,13 +235,13 @@ public class McpMapShapedArgumentTests
     {
         var entry = Catalogue(Emit(Fixture()));
 
-        Assert.Contains("new(\"fields\", \"object\", false", entry, StringComparison.Ordinal);
-        Assert.Contains("Schema: \"", entry, StringComparison.Ordinal);
-        Assert.Contains(
+        Layout.Contains("new(\"fields\", \"object\", false", entry);
+        Layout.Contains("Schema: \"", entry);
+        Layout.Contains(
             "\\\"additionalProperties\\\":{\\\"type\\\":[\\\"string\\\",\\\"number\\\",\\\"boolean\\\",\\\"null\\\"]}",
-            entry, StringComparison.Ordinal);
-        Assert.Contains(McpEnvelopeSchema.Json(MapProse.Default).Trim('"'), entry, StringComparison.Ordinal);
-        Assert.Contains("new(\"title\", \"string\", false", entry, StringComparison.Ordinal);
+            entry);
+        Layout.Contains(McpEnvelopeSchema.Json(MapProse.Default).Trim('"'), entry);
+        Layout.Contains("new(\"title\", \"string\", false", entry);
     }
 
     [Fact(DisplayName = "the marked container binds through the map helper and hands back that helper's own refusal")]
@@ -249,9 +249,9 @@ public class McpMapShapedArgumentTests
     {
         var body = Wrapper(Emit(Fixture()), "ThingUpdateTool");
 
-        Assert.Contains(
-            "global::Neemle.ApiLite.McpArgs.TryScalarMap(__a, \"fields\", out var", body, StringComparison.Ordinal);
-        Assert.Contains("global::Neemle.ApiLite.McpWire.ToolError(__id, __g", body, StringComparison.Ordinal);
+        Layout.Contains(
+            "global::Neemle.ApiLite.McpArgs.TryScalarMap(__a, \"fields\", out var", body);
+        Layout.Contains("global::Neemle.ApiLite.McpWire.ToolError(__id, __g", body);
     }
 
     [Fact(DisplayName = "an UNMARKED map member is still not a declarable argument, so the marker is what declares it and not the type")]
@@ -259,8 +259,8 @@ public class McpMapShapedArgumentTests
     {
         var reported = Only(Diagnostics(Fixture(marker: "")), "APILITE007");
 
-        Assert.Contains("'Fields'", reported.GetMessage(), StringComparison.Ordinal);
-        Assert.Contains("has no binder", reported.GetMessage(), StringComparison.Ordinal);
+        Layout.Contains("'Fields'", reported.GetMessage());
+        Layout.Contains("has no binder", reported.GetMessage());
     }
 
     [Fact(DisplayName = "the marker on a member that is not a string-keyed map is refused by the same reader all three walks use")]
@@ -268,8 +268,8 @@ public class McpMapShapedArgumentTests
     {
         var reported = Only(Diagnostics(Fixture(container: "string? Fields")), "APILITE007");
 
-        Assert.Contains("[McpConfiguredMap]", reported.GetMessage(), StringComparison.Ordinal);
-        Assert.Contains("not a string-keyed map", reported.GetMessage(), StringComparison.Ordinal);
+        Layout.Contains("[McpConfiguredMap]", reported.GetMessage());
+        Layout.Contains("not a string-keyed map", reported.GetMessage());
     }
 
     [Fact(DisplayName = "the marker over a map of non-scalar values is refused, because the published node says scalars")]
@@ -280,8 +280,8 @@ public class McpMapShapedArgumentTests
                 "System.Collections.Generic.IReadOnlyDictionary<string, MapShapedFixture.Thing>? Fields")),
             "APILITE007");
 
-        Assert.Contains("[McpConfiguredMap]", reported.GetMessage(), StringComparison.Ordinal);
-        Assert.Contains("MapShapedFixture.Thing", reported.GetMessage(), StringComparison.Ordinal);
+        Layout.Contains("[McpConfiguredMap]", reported.GetMessage());
+        Layout.Contains("MapShapedFixture.Thing", reported.GetMessage());
     }
 
     [Fact(DisplayName = "a marked container that is not nullable is refused, because an absent map binds to null")]
@@ -292,8 +292,8 @@ public class McpMapShapedArgumentTests
                 "System.Collections.Generic.IReadOnlyDictionary<string, object?> Fields")),
             "APILITE007");
 
-        Assert.Contains("not nullable", reported.GetMessage(), StringComparison.Ordinal);
-        Assert.Contains("Declare the member nullable", reported.GetMessage(), StringComparison.Ordinal);
+        Layout.Contains("not nullable", reported.GetMessage());
+        Layout.Contains("Declare the member nullable", reported.GetMessage());
     }
 
     [Fact(DisplayName = "a marked container that also carries [ApiParam] is refused, because one node cannot carry two descriptions")]
@@ -303,8 +303,8 @@ public class McpMapShapedArgumentTests
             Diagnostics(Fixture(prose: "[property: ApiParam(Description = \"the configured fields\")]")),
             "APILITE007");
 
-        Assert.Contains("[ApiParam]", reported.GetMessage(), StringComparison.Ordinal);
-        Assert.Contains("two sentences for one node", reported.GetMessage(), StringComparison.Ordinal);
+        Layout.Contains("[ApiParam]", reported.GetMessage());
+        Layout.Contains("two sentences for one node", reported.GetMessage());
     }
 
     private static string Catalogue(string generated)

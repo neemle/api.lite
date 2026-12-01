@@ -32,11 +32,11 @@ public class McpUnreachableMalformedLiteralTests
     {
         var reported = Only(Diagnostics(Fixture(malformed: """, Malformed = ["title = title was unreadable"]""")));
 
-        Assert.Contains("'title'", reported.GetMessage(), StringComparison.Ordinal);
-        Assert.Contains("McpArgs.Str", reported.GetMessage(), StringComparison.Ordinal);
-        Assert.Contains("ValidateKinds", reported.GetMessage(), StringComparison.Ordinal);
-        Assert.Contains("ValidateRequired", reported.GetMessage(), StringComparison.Ordinal);
-        Assert.Contains("cannot be taken", reported.GetMessage(), StringComparison.Ordinal);
+        Layout.Contains("'title'", reported.GetMessage());
+        Layout.Contains("McpArgs.Str", reported.GetMessage());
+        Layout.Contains("ValidateKinds", reported.GetMessage());
+        Layout.Contains("ValidateRequired", reported.GetMessage());
+        Layout.Contains("cannot be taken", reported.GetMessage());
     }
 
     [Fact(DisplayName = "a Malformed literal on a required BOOLEAN argument fails the build for the same reason")]
@@ -44,9 +44,9 @@ public class McpUnreachableMalformedLiteralTests
     {
         var reported = Only(Diagnostics(Fixture(malformed: """, Malformed = ["flag = flag was unreadable"]""")));
 
-        Assert.Contains("'flag'", reported.GetMessage(), StringComparison.Ordinal);
-        Assert.Contains("McpArgs.BoolN", reported.GetMessage(), StringComparison.Ordinal);
-        Assert.Contains("'boolean'", reported.GetMessage(), StringComparison.Ordinal);
+        Layout.Contains("'flag'", reported.GetMessage());
+        Layout.Contains("McpArgs.BoolN", reported.GetMessage());
+        Layout.Contains("'boolean'", reported.GetMessage());
     }
 
     [Fact(DisplayName = "the refusal names the binders that CAN still fail, so an author is told where a literal "
@@ -56,7 +56,7 @@ public class McpUnreachableMalformedLiteralTests
         var message = Only(Diagnostics(Fixture(malformed: """, Malformed = ["title = unreadable"]"""))).GetMessage();
 
         foreach (var live in new[] { "McpArgs.GidN", "McpArgs.IntN", "McpArgs.DblN" })
-            Assert.Contains(live, message, StringComparison.Ordinal);
+            Layout.Contains(live, message);
     }
 
     [Fact(DisplayName = "a Malformed literal on a required GUID argument still compiles and still reaches the "
@@ -65,8 +65,8 @@ public class McpUnreachableMalformedLiteralTests
     {
         var body = Wrapper(Emit(Fixture(malformed: """, Malformed = ["id = id must be a UUID"]""")), "ThingReadTool");
 
-        Assert.Contains(
-            "return global::Neemle.ApiLite.McpWire.ToolError(__id, \"id must be a UUID\"", body, StringComparison.Ordinal);
+        Layout.Contains(
+            "return global::Neemle.ApiLite.McpWire.ToolError(__id, \"id must be a UUID\"", body);
     }
 
     [Fact(DisplayName = "a required string with NO literal still compiles, so the refusal fires on the "
@@ -75,7 +75,7 @@ public class McpUnreachableMalformedLiteralTests
     {
         var body = Wrapper(Emit(Fixture()), "ThingReadTool");
 
-        Assert.Contains("global::Neemle.ApiLite.McpArgs.Str(__a, \"title\")", body, StringComparison.Ordinal);
+        Layout.Contains("global::Neemle.ApiLite.McpArgs.Str(__a, \"title\")", body);
     }
 
     [Fact(DisplayName = "an echoing Mask over an unfailable required argument is told to drop the echo, and no "
@@ -86,8 +86,8 @@ public class McpUnreachableMalformedLiteralTests
             Fixture(parameters: "[CurrentUser] Guid userId, string title", mask: "Thing not found: {title}")))
             .GetMessage();
 
-        Assert.Contains("Drop the echo from the Mask", message, StringComparison.Ordinal);
-        Assert.DoesNotContain("Declare a Malformed literal", message, StringComparison.Ordinal);
+        Layout.Contains("Drop the echo from the Mask", message);
+        Layout.DoesNotContain("Declare a Malformed literal", message);
     }
 
     [Fact(DisplayName = "an echoing Mask over a required GUID still asks for the literal, because there the "
@@ -98,7 +98,7 @@ public class McpUnreachableMalformedLiteralTests
             Fixture(parameters: "[CurrentUser] Guid userId, Guid id, string? note", mask: "Thing not found: {note}")))
             .GetMessage();
 
-        Assert.Contains("Declare a Malformed literal", message, StringComparison.Ordinal);
+        Layout.Contains("Declare a Malformed literal", message);
     }
 
 

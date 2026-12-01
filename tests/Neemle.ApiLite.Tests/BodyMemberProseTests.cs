@@ -30,7 +30,7 @@ public class BodyMemberProseTests
 
         var entry = Catalogue(Emit(Fixture(member: $"""[property: ApiParam("{prose}")] string? Status""")));
 
-        Assert.Contains($"new(\"status\", \"string\", false, \"{prose}\", false, null)", entry, StringComparison.Ordinal);
+        Layout.Contains($"new(\"status\", \"string\", false, \"{prose}\", false, null)", entry);
     }
 
     [Fact(DisplayName = "AC1 a body member with no [ApiParam] still publishes no hint, so silence stays expressible")]

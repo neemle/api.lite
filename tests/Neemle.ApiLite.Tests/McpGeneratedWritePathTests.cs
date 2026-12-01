@@ -21,11 +21,12 @@ public class McpGeneratedWritePathTests
     {
         var body = Wrapper(Emit(Fixture()), "ThingUpdateTool");
 
-        var collapse = body.IndexOf("global::Neemle.ApiLite.OutcomeErrorKind.NotFound", StringComparison.Ordinal);
-        var unwrap = body.IndexOf("__outcome.Value is not {  } __v", StringComparison.Ordinal);
-        var stamp = body.IndexOf("Stamp(__v.TenantId, __v.ScopeId)", StringComparison.Ordinal);
-        var audit = body.IndexOf("Audit(__pat, __v.TenantId, __v.ScopeId, \"thing\", __v.Id, \"updated\")", StringComparison.Ordinal);
-        var render = body.IndexOf($"return {Wire}.ToolText(", StringComparison.Ordinal);
+        var flat = Layout.Squash(body);
+        var collapse = flat.IndexOf(Layout.Squash("global::Neemle.ApiLite.OutcomeErrorKind.NotFound"), StringComparison.Ordinal);
+        var unwrap = flat.IndexOf(Layout.Squash("__outcome.Value is not { } __v"), StringComparison.Ordinal);
+        var stamp = flat.IndexOf(Layout.Squash("Stamp(__v.TenantId, __v.ScopeId)"), StringComparison.Ordinal);
+        var audit = flat.IndexOf(Layout.Squash("Audit(__pat, __v.TenantId, __v.ScopeId, \"thing\", __v.Id, \"updated\")"), StringComparison.Ordinal);
+        var render = flat.IndexOf(Layout.Squash($"return {Wire}.ToolText("), StringComparison.Ordinal);
 
         Assert.True(collapse >= 0, $"no denial collapse was emitted at all:\n{body}");
         Assert.True(audit >= 0, $"no Audit call was emitted at all:\n{body}");
@@ -40,13 +41,13 @@ public class McpGeneratedWritePathTests
     {
         var body = Wrapper(Emit(Fixture()), "ThingUpdateTool");
 
-        Assert.Contains($"{Args}.GidN(__a, \"id\")", body, StringComparison.Ordinal);
-        Assert.Contains($"{Args}.Str(__a, \"title\")", body, StringComparison.Ordinal);
-        Assert.Contains($"{Args}.IntN(__a, \"position\")", body, StringComparison.Ordinal);
-        Assert.Contains($"{Args}.DblN(__a, \"weight\")", body, StringComparison.Ordinal);
-        Assert.Contains($"{Args}.BoolN(__a, \"pinned\")", body, StringComparison.Ordinal);
-        Assert.Contains($"{Args}.TryStrSet(__a, \"labels\", out var", body, StringComparison.Ordinal);
-        Assert.Contains($"{Args}.TryDate(__a, \"startDate\", out var", body, StringComparison.Ordinal);
+        Layout.Contains($"{Args}.GidN(__a, \"id\")", body);
+        Layout.Contains($"{Args}.Str(__a, \"title\")", body);
+        Layout.Contains($"{Args}.IntN(__a, \"position\")", body);
+        Layout.Contains($"{Args}.DblN(__a, \"weight\")", body);
+        Layout.Contains($"{Args}.BoolN(__a, \"pinned\")", body);
+        Layout.Contains($"{Args}.TryStrSet(__a, \"labels\", out var", body);
+        Layout.Contains($"{Args}.TryDate(__a, \"startDate\", out var", body);
     }
 
     [Fact(DisplayName = "the only unqualified names a wrapper leaves on the host are the ones that reach host instance state")]
@@ -54,13 +55,13 @@ public class McpGeneratedWritePathTests
     {
         var body = Wrapper(Emit(Fixture()), "ThingUpdateTool");
 
-        Assert.Contains("        Stamp(__v.TenantId", body, StringComparison.Ordinal);
-        Assert.Contains("await Audit(__pat,", body, StringComparison.Ordinal);
+        Layout.Contains("        Stamp(__v.TenantId", body);
+        Layout.Contains("await Audit(__pat,", body);
 
         foreach (var envelope in new[] { " ToolError(", " ToolText(", " BuildToolErrorEnvelope(" })
-            Assert.DoesNotContain(envelope, body, StringComparison.Ordinal);
+            Layout.DoesNotContain(envelope, body);
         foreach (var reader in new[] { " GidN(", " Str(", " IntN(", " DblN(", " BoolN(", " TryStrSet(", "!TryDate(" })
-            Assert.DoesNotContain(reader, body, StringComparison.Ordinal);
+            Layout.DoesNotContain(reader, body);
     }
 
     [Fact(DisplayName = "the wrapper resolves its controller's dependencies from the request scope, not from the host's own constructor")]
@@ -69,15 +70,14 @@ public class McpGeneratedWritePathTests
         var generated = Emit(Fixture());
         var body = Wrapper(generated, "ThingUpdateTool");
 
-        Assert.Contains(
+        Layout.Contains(
             "new global::WritePathFixture.ThingController(global::Microsoft.Extensions.DependencyInjection"
             + ".ServiceProviderServiceExtensions.GetRequiredService<global::WritePathFixture.ThingStore>(__sp))",
-            body,
-            StringComparison.Ordinal);
-        Assert.Contains("global::System.IServiceProvider __sp", body, StringComparison.Ordinal);
-        Assert.Contains(
-            "GeneratedTool(string __name, global::System.IServiceProvider __sp,", generated, StringComparison.Ordinal);
-        Assert.Contains("ThingUpdateTool(__sp, __pat, __id, __uid, __a)", generated, StringComparison.Ordinal);
+            body);
+        Layout.Contains("global::System.IServiceProvider __sp", body);
+        Layout.Contains(
+            "GeneratedTool(string __name, global::System.IServiceProvider __sp,", generated);
+        Layout.Contains("ThingUpdateTool(__sp, __pat, __id, __uid, __a)", generated);
     }
 
     [Fact(DisplayName = "a body shape is bound member by member from the same argument vocabulary a scalar is")]
@@ -85,8 +85,8 @@ public class McpGeneratedWritePathTests
     {
         var body = Wrapper(Emit(Fixture()), "ThingUpdateTool");
 
-        Assert.Contains("new global::WritePathFixture.ThingPatch(", body, StringComparison.Ordinal);
-        Assert.DoesNotContain("Deserialize", body, StringComparison.Ordinal);
+        Layout.Contains("new global::WritePathFixture.ThingPatch(", body);
+        Layout.DoesNotContain("Deserialize", body);
     }
 
     [Fact(DisplayName = "a date argument keeps the host's own refusal wording instead of collapsing into the mask")]
@@ -101,8 +101,8 @@ public class McpGeneratedWritePathTests
 
         Assert.True(refusal.Success,
             $"the date binder must hand back TryDate's own wording, not the mask:\n{body}");
-        Assert.Contains(refusal.Groups[1].Value, body[(refusal.Index + refusal.Length)..], StringComparison.Ordinal);
-        Assert.DoesNotContain("TryDate(__a, \"startDate\", out var", body[(refusal.Index + refusal.Length)..], StringComparison.Ordinal);
+        Layout.Contains(refusal.Groups[1].Value, body[(refusal.Index + refusal.Length)..]);
+        Layout.DoesNotContain("TryDate(__a, \"startDate\", out var", body[(refusal.Index + refusal.Length)..]);
     }
 
     [Fact(DisplayName = "an argument the catalogue declares with a DIFFERENT JSON type fails the build BY NAME")]

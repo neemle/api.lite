@@ -19,7 +19,10 @@ public class McpAdmissionStageEmissionTests
         "[McpTenancy(McpTenancyClass.Resolved, Kind = ResolvableKinds.Parcel, IdArg = \"id\")]";
 
     private static readonly Regex StageLine = new(
-        @"if \(await AdmitTenancy\((?<args>[^\n]*)\) is \{\s*\} __admission\d+\)\s*\{\s*return __admission\d+;\s*\}", RegexOptions.CultureInvariant);
+        @"if \(await AdmitTenancy\((?<args>[\s\S]*?)\) is \{\s*\} __admission\d+\)\s*\{\s*return __admission\d+;\s*\}", RegexOptions.CultureInvariant);
+
+    private static string OneLine(string args) => Regex.Replace(
+        Regex.Replace(Regex.Replace(args.Trim(), @"([(\[])\s*\n\s*", "$1"), @"\s*\n\s*([)\]])", "$1"), @"\s*\n\s*", " ");
 
     private static string Generated(string scope, string parameters = "Guid id") =>
         McpTenancyClassificationTests.Run(McpTenancyClassificationTests.Fixture(scope, parameters)).Generated;
@@ -28,11 +31,11 @@ public class McpAdmissionStageEmissionTests
     {
         var lines = StageLine.Matches(generated);
         Assert.True(lines.Count == 1, $"expected exactly one stage line, found {lines.Count} in:\n{generated}");
-        return lines[0].Groups["args"].Value;
+        return OneLine(lines[0].Groups["args"].Value);
     }
 
     private static List<string> Stages(string generated) =>
-        [.. StageLine.Matches(generated).Select(x => x.Groups["args"].Value)];
+        [.. StageLine.Matches(generated).Select(x => OneLine(x.Groups["args"].Value))];
 
     private static string ConvertOf(string local) =>
         $"global::System.Convert.ToString({local}, global::System.Globalization.CultureInfo.InvariantCulture)";
@@ -77,7 +80,7 @@ public class McpAdmissionStageEmissionTests
         Assert.Equal(
             $"__sp, __id, __uid, global::Neemle.ApiLite.McpTenancyClass.Bound, null, {ConvertOf(local)}, null, null",
             Stage(generated));
-        Assert.Contains($"new global::ScopeFixture.ThingBody(", generated, StringComparison.Ordinal);
+        Layout.Contains($"new global::ScopeFixture.ThingBody(", generated);
     }
 
     [Fact(DisplayName = "a Resolved tool's stage line carries its kind literal and its id argument's local")]
@@ -107,7 +110,7 @@ public class McpAdmissionStageEmissionTests
         Assert.Equal(
             "__sp, __id, __uid, global::Neemle.ApiLite.McpTenancyClass.TenantFree, null, null, null, null",
             Stage(generated));
-        Assert.Contains("\"scopeId\"", generated, StringComparison.Ordinal);
+        Layout.Contains("\"scopeId\"", generated);
     }
 
     [Theory(DisplayName = "the stage call follows the actor and every binding and precedes the action call")]
@@ -133,9 +136,9 @@ public class McpAdmissionStageEmissionTests
             "[McpTenancy(McpTenancyClass.Bound)]", "Guid id, string scopeId"));
 
         var reported = Only(run.Diagnostics, "APILITE026");
-        Assert.Contains("thing.update", reported.GetMessage(), StringComparison.Ordinal);
-        Assert.Contains("Bound needs TenantArg or ScopeArg", reported.GetMessage(), StringComparison.Ordinal);
-        Assert.DoesNotContain("ThingUpdateTool", run.Generated, StringComparison.Ordinal);
+        Layout.Contains("thing.update", reported.GetMessage());
+        Layout.Contains("Bound needs TenantArg or ScopeArg", reported.GetMessage());
+        Layout.DoesNotContain("ThingUpdateTool", run.Generated);
     }
 
     [Theory(DisplayName = "Resolved and TenantFree declarations carrying a tenant or scope argument are refused")]
@@ -149,8 +152,8 @@ public class McpAdmissionStageEmissionTests
             $"[McpTenancy({arguments})]", "Guid id, string scopeId, string ws"));
 
         var reported = Only(run.Diagnostics, "APILITE026");
-        Assert.Contains(expected, reported.GetMessage(), StringComparison.Ordinal);
-        Assert.DoesNotContain("ThingUpdateTool", run.Generated, StringComparison.Ordinal);
+        Layout.Contains(expected, reported.GetMessage());
+        Layout.DoesNotContain("ThingUpdateTool", run.Generated);
     }
 
     [Theory(DisplayName = "a TenantArg or ScopeArg that names no declared argument is refused by name, never skipped")]
@@ -163,9 +166,9 @@ public class McpAdmissionStageEmissionTests
             $"[McpTenancy({arguments})]", "Guid id, string ws"));
 
         var reported = Only(run.Diagnostics, "APILITE027");
-        Assert.Contains("thing.update", reported.GetMessage(), StringComparison.Ordinal);
-        Assert.Contains(expected, reported.GetMessage(), StringComparison.Ordinal);
-        Assert.DoesNotContain("ThingUpdateTool", run.Generated, StringComparison.Ordinal);
+        Layout.Contains("thing.update", reported.GetMessage());
+        Layout.Contains(expected, reported.GetMessage());
+        Layout.DoesNotContain("ThingUpdateTool", run.Generated);
     }
 
     [Fact(DisplayName = "a host that declares no AdmitTenancy member is refused, since an emitted tool could not reach the stage")]
@@ -177,8 +180,8 @@ public class McpAdmissionStageEmissionTests
         var run = McpTenancyClassificationTests.Run(source);
 
         var reported = Only(run.Diagnostics, "APILITE007");
-        Assert.Contains("AdmitTenancy", reported.GetMessage(), StringComparison.Ordinal);
-        Assert.DoesNotContain("ThingUpdateTool", run.Generated, StringComparison.Ordinal);
+        Layout.Contains("AdmitTenancy", reported.GetMessage());
+        Layout.DoesNotContain("ThingUpdateTool", run.Generated);
     }
 
     private const string OptionalScope =
@@ -194,9 +197,9 @@ public class McpAdmissionStageEmissionTests
             BoundOnScope, "Guid id, string? scopeId"));
 
         var reported = Only(run.Diagnostics, "APILITE028");
-        Assert.Contains("thing.update", reported.GetMessage(), StringComparison.Ordinal);
-        Assert.Contains("scopeId", reported.GetMessage(), StringComparison.Ordinal);
-        Assert.DoesNotContain("ThingUpdateTool", run.Generated, StringComparison.Ordinal);
+        Layout.Contains("thing.update", reported.GetMessage());
+        Layout.Contains("scopeId", reported.GetMessage());
+        Layout.DoesNotContain("ThingUpdateTool", run.Generated);
     }
 
     [Fact(DisplayName = "an optional scope argument that states what the action does without it is emitted, and still reaches the stage")]
@@ -214,7 +217,7 @@ public class McpAdmissionStageEmissionTests
             OptionalScope, "Guid id, string scopeId"));
 
         var reported = Only(run.Diagnostics, "APILITE026");
-        Assert.Contains("AbsentReason", reported.GetMessage(), StringComparison.Ordinal);
+        Layout.Contains("AbsentReason", reported.GetMessage());
     }
 
     [Fact(DisplayName = "an optional scope argument beside a required alternative id needs no AbsentReason, and both declarations reach the stage in declaration order before the action")]
@@ -225,8 +228,8 @@ public class McpAdmissionStageEmissionTests
 
         var stages = Stages(generated);
         Assert.Equal(2, stages.Count);
-        Assert.Contains("McpTenancyClass.Bound, null, ", stages[0], StringComparison.Ordinal);
-        Assert.Contains("McpTenancyClass.Resolved, null, null, \"page\", ", stages[1], StringComparison.Ordinal);
+        Layout.Contains("McpTenancyClass.Bound, null, ", stages[0]);
+        Layout.Contains("McpTenancyClass.Resolved, null, null, \"page\", ", stages[1]);
         Assert.True(generated.LastIndexOf("await AdmitTenancy(", StringComparison.Ordinal)
             < generated.IndexOf("var __outcome = await new", StringComparison.Ordinal));
     }
@@ -247,7 +250,7 @@ public class McpAdmissionStageEmissionTests
             TenantFree + "\n" + BoundOnScope, "Guid id, string scopeId"));
 
         var reported = Only(run.Diagnostics, "APILITE026");
-        Assert.Contains("TenantFree stands alone", reported.GetMessage(), StringComparison.Ordinal);
+        Layout.Contains("TenantFree stands alone", reported.GetMessage());
     }
 
     private static Diagnostic Only(Diagnostic[] diagnostics, string id)

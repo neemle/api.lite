@@ -143,10 +143,8 @@ public sealed class ConfiguredArraySchemaTests
             "[property: McpConfiguredMap(AllowsStringArrayValues = true)] "
             + "System.Collections.Generic.IReadOnlyDictionary<string, System.Collections.Generic.IReadOnlyList<string>>? Fields")));
 
-        Assert.Contains("new(\"fields\", \"object\", false", entry, StringComparison.Ordinal);
-        Assert.Contains(
-            ConfiguredMapContainer.ScalarOrArrayValues.Replace("\"", "\\\"", StringComparison.Ordinal),
-            entry, StringComparison.Ordinal);
+        Layout.Contains("new(\"fields\", \"object\", false", entry);
+        Layout.Contains(ConfiguredMapContainer.ScalarOrArrayValues.Replace("\"", "\\\"", StringComparison.Ordinal), entry);
     }
 
     [Fact(DisplayName = "the argument walk still refuses an unopted array-valued map as APILITE007, naming it a scalar mismatch")]

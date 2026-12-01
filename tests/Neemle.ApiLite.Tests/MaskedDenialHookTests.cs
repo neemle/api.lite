@@ -61,8 +61,8 @@ public class MaskedDenialHookTests
         var entry = Answer(EntryDenied).Wire;
 
         Assert.NotEqual(wrapper, entry);
-        Assert.DoesNotContain(EntryMask, wrapper, StringComparison.Ordinal);
-        Assert.DoesNotContain(ScopeMask, entry, StringComparison.Ordinal);
+        Layout.DoesNotContain(EntryMask, wrapper);
+        Layout.DoesNotContain(ScopeMask, entry);
     }
 
     [Fact(DisplayName = "a refusal that is neither absence nor denial keeps its own wording AND its machine-readable kind")]
@@ -70,10 +70,10 @@ public class MaskedDenialHookTests
     {
         var answered = Answer(Unreadable).Wire;
 
-        Assert.Contains("structuredContent", answered, StringComparison.Ordinal);
-        Assert.Contains("validation", answered, StringComparison.Ordinal);
-        Assert.DoesNotContain(ScopeMask, answered, StringComparison.Ordinal);
-        Assert.DoesNotContain(EntryMask, answered, StringComparison.Ordinal);
+        Layout.Contains("structuredContent", answered);
+        Layout.Contains("validation", answered);
+        Layout.DoesNotContain(ScopeMask, answered);
+        Layout.DoesNotContain(EntryMask, answered);
     }
 
     [Fact(DisplayName = "a DENIED caller writes exactly one denial row, carrying the MCP token, the operation and the argument the caller sent")]
@@ -133,20 +133,17 @@ public class MaskedDenialHookTests
     {
         var body = Wrapper(Emit(Fixture()), "EntryReadTool");
 
-        Assert.Contains(
+        Layout.Contains(
             $"? {Wire}.ToolError(__id, __e.Message is \"{EntryMask}\" ? __e.Message : \"{ScopeMask}\")",
-            body,
-            StringComparison.Ordinal);
-        Assert.Contains(
+            body);
+        Layout.Contains(
             $"if (__outcome.Value is not {{ }} __v) {{ return {Wire}.ToolError(__id, \"{ScopeMask}\"); }}",
-            body,
-            StringComparison.Ordinal);
+            body);
 
         var survivor = body[body.IndexOf("__e.Message is", StringComparison.Ordinal)..];
         var masked = $"\"{ScopeMask}\")";
-        Assert.DoesNotContain(
-            "BuildToolErrorEnvelope", survivor[..(survivor.IndexOf(masked, StringComparison.Ordinal) + masked.Length)],
-            StringComparison.Ordinal);
+        Layout.DoesNotContain(
+            "BuildToolErrorEnvelope", survivor[..(survivor.IndexOf(masked, StringComparison.Ordinal) + masked.Length)]);
     }
 
     [Fact(DisplayName = "a tool declaring neither capability emits exactly what it emitted before either existed")]
@@ -154,14 +151,13 @@ public class MaskedDenialHookTests
     {
         var body = Wrapper(Emit(Fixture(entryMask: "", denial: "", tenant: "", facts: "")), "EntryReadTool");
 
-        Assert.Contains(
+        Layout.Contains(
             "if (__outcome.Error is { } __e) { "
             + "return __e.Kind is global::Neemle.ApiLite.OutcomeErrorKind.NotFound or global::Neemle.ApiLite.OutcomeErrorKind.Forbidden "
             + $"? {Wire}.ToolError(__id, \"{ScopeMask}\") "
             + $": {Wire}.ToolError(__id, __e.Message, {Wire}.BuildToolErrorEnvelope(__e.Kind, __e.Message)); }}",
-            body,
-            StringComparison.Ordinal);
-        Assert.DoesNotContain("AuditDenial", body, StringComparison.Ordinal);
+            body);
+        Layout.DoesNotContain("AuditDenial", body);
     }
 
 
@@ -170,7 +166,7 @@ public class MaskedDenialHookTests
     {
         var reported = Only(Diagnostics(Fixture(entryMask: ScopeMask)));
 
-        Assert.Contains("EntryMask", reported.GetMessage(), StringComparison.Ordinal);
+        Layout.Contains("EntryMask", reported.GetMessage());
     }
 
     [Fact(DisplayName = "an argument literal spelled like the ENTRY mask is refused for the reason it is refused for the Mask")]
@@ -178,7 +174,7 @@ public class MaskedDenialHookTests
     {
         var reported = Only(Diagnostics(Fixture(malformed: $""", Malformed = ["key = {EntryMask}"]""")));
 
-        Assert.Contains("EntryMask", reported.GetMessage(), StringComparison.Ordinal);
+        Layout.Contains("EntryMask", reported.GetMessage());
     }
 
     [Fact(DisplayName = "a denial hook with no tenant is refused — a row filed against nothing is filed against everything")]
@@ -186,7 +182,7 @@ public class MaskedDenialHookTests
     {
         var reported = Only(Diagnostics(Fixture(tenant: "")));
 
-        Assert.Contains("DenialTenant", reported.GetMessage(), StringComparison.Ordinal);
+        Layout.Contains("DenialTenant", reported.GetMessage());
     }
 
     [Fact(DisplayName = "a denial hook naming a tenant the wrapper binds nothing from is refused BY NAME")]
@@ -194,7 +190,7 @@ public class MaskedDenialHookTests
     {
         var reported = Only(Diagnostics(Fixture(tenant: "tenantId")));
 
-        Assert.Contains("tenantId", reported.GetMessage(), StringComparison.Ordinal);
+        Layout.Contains("tenantId", reported.GetMessage());
     }
 
     [Fact(DisplayName = "a denial fact taken from something other than a text argument is refused rather than rendered")]
@@ -202,7 +198,7 @@ public class MaskedDenialHookTests
     {
         var reported = Only(Diagnostics(Fixture(facts: """, DenialFacts = ["key = scopeId"]""")));
 
-        Assert.Contains("GidN", reported.GetMessage(), StringComparison.Ordinal);
+        Layout.Contains("GidN", reported.GetMessage());
     }
 
     [Fact(DisplayName = "a host with no AuditDenial member is refused BY NAME rather than emitting a wrapper that records nothing")]
@@ -211,7 +207,7 @@ public class MaskedDenialHookTests
         var reported = Only(Diagnostics(Fixture().Replace(
             "public Task AuditDenial(", "public Task NotTheHookTheWrapperCalls(", StringComparison.Ordinal)));
 
-        Assert.Contains("AuditDenial", reported.GetMessage(), StringComparison.Ordinal);
+        Layout.Contains("AuditDenial", reported.GetMessage());
     }
 
     [Fact(DisplayName = "the shape of a denial row without the hook that writes it is refused — it reads as though refusals were recorded")]
@@ -219,7 +215,7 @@ public class MaskedDenialHookTests
     {
         var reported = Only(Diagnostics(Fixture(denial: "")));
 
-        Assert.Contains("AuditDenial", reported.GetMessage(), StringComparison.Ordinal);
+        Layout.Contains("AuditDenial", reported.GetMessage());
     }
 
 
@@ -231,10 +227,10 @@ public class MaskedDenialHookTests
         """)), NoRowShape);
 
         var message = reported.GetMessage();
-        Assert.Contains("entry.read", message, StringComparison.Ordinal);
-        Assert.Contains("parcel", message, StringComparison.Ordinal);
-        Assert.Contains("folio", message, StringComparison.Ordinal);
-        Assert.Contains("FxMasked.FixtureHost", message, StringComparison.Ordinal);
+        Layout.Contains("entry.read", message);
+        Layout.Contains("parcel", message);
+        Layout.Contains("folio", message);
+        Layout.Contains("FxMasked.FixtureHost", message);
     }
 
     [Fact(DisplayName = "a host whose denial hook declares NO row shapes is refused, so the declaration cannot be silently absent")]
@@ -242,8 +238,8 @@ public class MaskedDenialHookTests
     {
         var reported = Only(Diagnostics(Fixture(denialRows: "")), NoRowShape);
 
-        Assert.Contains("carries no [McpDenialRows]", reported.GetMessage(), StringComparison.Ordinal);
-        Assert.Contains("entry.read", reported.GetMessage(), StringComparison.Ordinal);
+        Layout.Contains("carries no [McpDenialRows]", reported.GetMessage());
+        Layout.Contains("entry.read", reported.GetMessage());
     }
 
     [Fact(DisplayName = "a SECOND declared entity type is emitted — the refusal reads the host's declaration, not a name the generator knows")]
@@ -255,10 +251,9 @@ public class MaskedDenialHookTests
             """,
             denialRows: """[McpDenialRows("folio", "parcel")]""")), "EntryReadTool");
 
-        Assert.Contains(
+        Layout.Contains(
             "await AuditDenial(__pat, __uid, __b0, \"parcel\", \"get\", [(\"key\", __b1)]);",
-            body,
-            StringComparison.Ordinal);
+            body);
     }
 
 
@@ -310,7 +305,7 @@ public class MaskedDenialHookTests
         Assert.Equal(expected, result.GetProperty("content")[0].GetProperty("text").GetString(), StringComparer.Ordinal);
         Assert.False(result.TryGetProperty("structuredContent", out _));
         Assert.Equal(["isError", "content"], result.EnumerateObject().Select(p => p.Name).ToList());
-        Assert.DoesNotContain("structuredContent", wire, StringComparison.Ordinal);
+        Layout.DoesNotContain("structuredContent", wire);
     }
 
 

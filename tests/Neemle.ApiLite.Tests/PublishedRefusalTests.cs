@@ -19,9 +19,9 @@ public class PublishedRefusalTests
     {
         var body = Wrapper(Emit(Fixture(published: $", PublishedRefusals = [Denials.ReadOnly, Denials.Strategic]")));
 
-        Assert.Contains(
+        Layout.Contains(
             $"__e.Message is \"{ReadOnly}\" or \"{Strategic}\" ? __e.Message : \"{Mask}\"",
-            body, StringComparison.Ordinal);
+            body);
     }
 
     [Fact(DisplayName = "with nothing declared the refusal branch is the bare mask, so a new denial cannot leak by accretion")]
@@ -29,9 +29,9 @@ public class PublishedRefusalTests
     {
         var body = Wrapper(Emit(Fixture()));
 
-        Assert.Contains($"ToolError(__id, \"{Mask}\")", body, StringComparison.Ordinal);
-        Assert.DoesNotContain(ReadOnly, body, StringComparison.Ordinal);
-        Assert.DoesNotContain(Strategic, body, StringComparison.Ordinal);
+        Layout.Contains($"ToolError(__id, \"{Mask}\")", body);
+        Layout.DoesNotContain(ReadOnly, body);
+        Layout.DoesNotContain(Strategic, body);
     }
 
     [Fact(DisplayName = "a published refusal carries the error envelope, and the mask standing beside it in the same expression carries none")]
@@ -40,26 +40,25 @@ public class PublishedRefusalTests
         var body = Wrapper(Emit(Fixture(published: ", PublishedRefusals = [Denials.ReadOnly]")));
 
         var branch = body[body.IndexOf("__e.Message is", StringComparison.Ordinal)..];
-        var refusal = branch[..branch.IndexOf('\n')];
+        var refusal = branch[..branch.IndexOf("__outcome.Value is not", StringComparison.Ordinal)];
 
-        Assert.Contains(
+        Layout.Contains(
             $"__e.Message is \"{ReadOnly}\" ? __e.Message : \"{Mask}\"",
-            refusal, StringComparison.Ordinal);
+            refusal);
 
-        Assert.Contains(
+        Layout.Contains(
             $"__e.Message is \"{ReadOnly}\" ? global::Neemle.ApiLite.McpWire.BuildToolErrorEnvelope("
                 + "__e.Kind, __e.Message) : null",
-            refusal, StringComparison.Ordinal);
+            refusal);
 
         var masked = Wrapper(Emit(Fixture()));
         var maskedBranch = masked[masked.IndexOf("OutcomeErrorKind.NotFound", StringComparison.Ordinal)..];
 
-        Assert.DoesNotContain(
+        Layout.DoesNotContain(
             "BuildToolErrorEnvelope",
-            maskedBranch[..maskedBranch.IndexOf(" : ", StringComparison.Ordinal)],
-            StringComparison.Ordinal);
-        Assert.Contains(
-            $"ToolError(__id, \"{Mask}\")", masked, StringComparison.Ordinal);
+            maskedBranch[..System.Text.RegularExpressions.Regex.Match(maskedBranch, @"\)\s+:\s+").Index]);
+        Layout.Contains(
+            $"ToolError(__id, \"{Mask}\")", masked);
     }
 
     [Fact(DisplayName = "publishing the Mask itself fails the build, naming the tool and the literal")]
@@ -67,8 +66,8 @@ public class PublishedRefusalTests
     {
         var reported = Only(Diagnostics(Fixture(published: $", PublishedRefusals = [\"{Mask}\"]")));
 
-        Assert.Contains("thing.create", reported, StringComparison.Ordinal);
-        Assert.Contains(Mask, reported, StringComparison.Ordinal);
+        Layout.Contains("thing.create", reported);
+        Layout.Contains(Mask, reported);
     }
 
     [Fact(DisplayName = "publishing the EntryMask fails the build, naming the tool and the literal")]
@@ -78,8 +77,8 @@ public class PublishedRefusalTests
             entryMask: ", EntryMask = Denials.ReadOnly",
             published: ", PublishedRefusals = [Denials.ReadOnly]")));
 
-        Assert.Contains("thing.create", reported, StringComparison.Ordinal);
-        Assert.Contains(ReadOnly, reported, StringComparison.Ordinal);
+        Layout.Contains("thing.create", reported);
+        Layout.Contains(ReadOnly, reported);
     }
 
     [Fact(DisplayName = "the same literal published twice fails the build, naming the tool and the literal")]
@@ -88,8 +87,8 @@ public class PublishedRefusalTests
         var reported = Only(Diagnostics(Fixture(
             published: ", PublishedRefusals = [Denials.ReadOnly, Denials.ReadOnly]")));
 
-        Assert.Contains("thing.create", reported, StringComparison.Ordinal);
-        Assert.Contains(ReadOnly, reported, StringComparison.Ordinal);
+        Layout.Contains("thing.create", reported);
+        Layout.Contains(ReadOnly, reported);
     }
 
     [Fact(DisplayName = "a published refusal with no wording fails the build")]
@@ -97,8 +96,8 @@ public class PublishedRefusalTests
     {
         var reported = Only(Diagnostics(Fixture(published: ", PublishedRefusals = [\"  \"]")));
 
-        Assert.Contains("thing.create", reported, StringComparison.Ordinal);
-        Assert.Contains("no wording", reported, StringComparison.Ordinal);
+        Layout.Contains("thing.create", reported);
+        Layout.Contains("no wording", reported);
     }
 
     [Fact(DisplayName = "a Malformed literal that repeats a published refusal fails the build, naming the tool")]
@@ -108,8 +107,8 @@ public class PublishedRefusalTests
             published: ", PublishedRefusals = [Denials.ReadOnly]",
             malformed: $", Malformed = [\"id = {ReadOnly}\"]")));
 
-        Assert.Contains("thing.create", reported, StringComparison.Ordinal);
-        Assert.Contains("PublishedRefusals", reported, StringComparison.Ordinal);
+        Layout.Contains("thing.create", reported);
+        Layout.Contains("PublishedRefusals", reported);
     }
 
     [Fact(DisplayName = "publishing a literal the action cannot answer with fails the build, naming the tool and the literal")]
@@ -118,9 +117,9 @@ public class PublishedRefusalTests
         var reported = Only(Diagnostics(Fixture(
             published: ", PublishedRefusals = [\"Some other scope's denial\"]")));
 
-        Assert.Contains("thing.create", reported, StringComparison.Ordinal);
-        Assert.Contains("Some other scope's denial", reported, StringComparison.Ordinal);
-        Assert.Contains(ReadOnly, reported, StringComparison.Ordinal);
+        Layout.Contains("thing.create", reported);
+        Layout.Contains("Some other scope's denial", reported);
+        Layout.Contains(ReadOnly, reported);
     }
 
     [Fact(DisplayName = "a refusal the action picks between at RUNTIME is reachable through the helper that picks it")]
@@ -128,7 +127,7 @@ public class PublishedRefusalTests
     {
         var body = Wrapper(Emit(Fixture(published: ", PublishedRefusals = [Denials.Strategic]")));
 
-        Assert.Contains($"__e.Message is \"{Strategic}\" ? __e.Message", body, StringComparison.Ordinal);
+        Layout.Contains($"__e.Message is \"{Strategic}\" ? __e.Message", body);
     }
 
     [Fact(DisplayName = "an action that forwards an outcome it did not build cannot have its refusals read, so nothing is refused")]
@@ -138,7 +137,7 @@ public class PublishedRefusalTests
             tail: "if (id == Guid.Empty) return Neemle.ApiLite.Outcome<Thing>.Fail(await Store.Failure());",
             published: ", PublishedRefusals = [\"a literal only the service knows\"]")));
 
-        Assert.Contains("__e.Message is \"a literal only the service knows\"", body, StringComparison.Ordinal);
+        Layout.Contains("__e.Message is \"a literal only the service knows\"", body);
     }
 
     private static string Wrapper(string generated)
