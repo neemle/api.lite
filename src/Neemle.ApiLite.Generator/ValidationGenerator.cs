@@ -24,6 +24,16 @@ public sealed class ValidationGenerator : IIncrementalGenerator
     private static ValidatedType? Read(INamedTypeSymbol? t)
     {
         if (t is null) return null;
+        var rules = RuleSet(t);
+        return rules.Count == 0 ? null : new ValidatedType(t.ToDisplayString(), rules.ToImmutableArray());
+    }
+
+    // A validator overload is written for the type exactly when Read returns a model, and the REST endpoint calls it
+    // exactly when this says so: one predicate, so a body's call and its overload cannot disagree.
+    internal static bool HasValidator(INamedTypeSymbol type) => Read(type) is not null;
+
+    private static List<Rule> RuleSet(INamedTypeSymbol t)
+    {
         var rules = new List<Rule>();
         foreach (var p in t.GetMembers().OfType<IPropertySymbol>())
         {
@@ -35,7 +45,9 @@ public sealed class ValidationGenerator : IIncrementalGenerator
 
             foreach (var a in p.GetAttributes())
             {
-                var num = a.ConstructorArguments.Length > 0 && a.ConstructorArguments[0].Value is int v ? v : 0;
+                // Value of an array-kind constant throws, and a body type from a referenced assembly carries such attributes
+                // (MemberNotNull and the like), so only a primitive first argument is read.
+                var num = a.ConstructorArguments.Length > 0 && a.ConstructorArguments[0] is { Kind: TypedConstantKind.Primitive, Value: int v } ? v : 0;
                 switch (a.AttributeClass?.ToDisplayString())
                 {
                     case "Neemle.ApiLite.Validation.RequiredAttribute":
@@ -49,7 +61,7 @@ public sealed class ValidationGenerator : IIncrementalGenerator
                 }
             }
         }
-        return rules.Count == 0 ? null : new ValidatedType(t.ToDisplayString(), rules.ToImmutableArray());
+        return rules;
     }
 
     private static bool DefaultIsAbsent(ITypeSymbol t)

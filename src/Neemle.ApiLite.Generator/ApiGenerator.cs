@@ -126,11 +126,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
                 if (QueryTypeOf(p.Type) is { } queryType)
                     return new AParam(p.Name, t, "query", null, QueryType: queryType,
                         QueryRequired: queryType != "multi" && !IsOptionalQuery(p.Type), InertValidation: inert, Doc: doc);
-                var validate = p.Type is INamedTypeSymbol bt && bt.GetMembers().OfType<IPropertySymbol>()
-                    .Where(pr => pr.Type.SpecialType == SpecialType.System_String)
-                    .Any(pr => pr.GetAttributes().Any(at => at.AttributeClass?.ToDisplayString() is
-                        "Neemle.ApiLite.Validation.RequiredAttribute" or "Neemle.ApiLite.Validation.MinLengthAttribute"
-                        or "Neemle.ApiLite.Validation.MaxLengthAttribute" or "Neemle.ApiLite.Validation.EmailAttribute"));
+                var validate = p.Type is INamedTypeSymbol bt && ValidationGenerator.HasValidator(bt);
                 return new AParam(p.Name, t, "body", BodyTypeName(p.Type), validate, InertValidation: inert, Maps: MapValueChecks(p.Type));
             }).ToImmutableArray();
 
