@@ -61,7 +61,8 @@ public sealed class PeerAddedMemberAnalyzer : DiagnosticAnalyzer
             if (!HasRuntime(compilation) || Manifest.Read(compilation) is not { } manifest) return;
             // The order of the trees is read once per compilation, and only when a partial type needs it.
             var order = new Lazy<Dictionary<SyntaxTree, int>>(() => TreeOrder(compilation));
-            start.RegisterSymbolAction(c => Check(c, order, manifest), SymbolKind.NamedType);
+            var cache = new SeenMembersCache();
+            start.RegisterSymbolAction(c => Check(c, order, manifest, cache), SymbolKind.NamedType);
         });
     }
 
@@ -78,13 +79,19 @@ public sealed class PeerAddedMemberAnalyzer : DiagnosticAnalyzer
         return order;
     }
 
-    private static void Check(SymbolAnalysisContext context, Lazy<Dictionary<SyntaxTree, int>> order, Manifest manifest)
+    private static void Check(
+        SymbolAnalysisContext context,
+        Lazy<Dictionary<SyntaxTree, int>> order,
+        Manifest manifest,
+        SeenMembersCache cache)
     {
         // The full metadata name is built only for a type whose simple name some manifest key ends with.
         if (context.Symbol is not INamedTypeSymbol type
             || !manifest.SimpleNames.Contains(type.MetadataName)
             || manifest.Seen(BodyGraph.MetadataName(type)) is not { } seen) return;
-        var added = SeenMembers.Members(type, manifest.IgnoreNames).Where(name => !seen.Contains(name)).ToArray();
+        var added = SeenMembers.Members(type, manifest.IgnoreNames, cache)
+            .Where(name => !seen.Contains(name))
+            .ToArray();
         if (added.Length == 0) return;
         context.ReportDiagnostic(Diagnostic.Create(
             PeerAddedMember,

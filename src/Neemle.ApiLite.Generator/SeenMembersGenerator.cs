@@ -46,10 +46,11 @@ public sealed class SeenMembersGenerator : IIncrementalGenerator
         System.Threading.CancellationToken cancellation)
     {
         var document = Cs.Document().Header(CsEmit.Header).Attribute(Entry(SeenMembers.IgnoreKey, ignoreNames));
+        var cache = new SeenMembersCache();
         foreach (var type in types)
         {
             cancellation.ThrowIfCancellationRequested();
-            document = document.Attribute(Entry(SeenMembers.Key(type), SeenMembers.Members(type, ignoreNames)));
+            document = document.Attribute(Entry(SeenMembers.Key(type), SeenMembers.Members(type, ignoreNames, cache)));
         }
         return document.Render();
     }
