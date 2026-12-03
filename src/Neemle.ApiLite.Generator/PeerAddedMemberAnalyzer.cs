@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
@@ -82,7 +83,7 @@ public sealed class PeerAddedMemberAnalyzer : DiagnosticAnalyzer
         // The full metadata name is built only for a type whose simple name some manifest key ends with.
         if (context.Symbol is not INamedTypeSymbol type
             || !manifest.SimpleNames.Contains(type.MetadataName)
-            || !manifest.Types.TryGetValue(BodyGraph.MetadataName(type), out var seen)) return;
+            || manifest.Seen(BodyGraph.MetadataName(type)) is not { } seen) return;
         var added = SeenMembers.Members(type, manifest.IgnoreNames).Where(name => !seen.Contains(name)).ToArray();
         if (added.Length == 0) return;
         context.ReportDiagnostic(Diagnostic.Create(
@@ -117,11 +118,21 @@ public sealed class PeerAddedMemberAnalyzer : DiagnosticAnalyzer
     // The manifest as the ApiLite generator wrote it: the member names it saw per type metadata name, and the ignore
     // names the lists were made with. Reading never throws: an attribute that is not a pair of strings is not an
     // entry. A key stated twice with the same value is one entry; with two values the manifest is malformed.
-    private sealed class Manifest(ImmutableArray<string> ignoreNames, Dictionary<string, HashSet<string>> types)
+    private sealed class Manifest(ImmutableArray<string> ignoreNames, Dictionary<string, string> types)
     {
         public ImmutableArray<string> IgnoreNames { get; } = ignoreNames;
 
-        public Dictionary<string, HashSet<string>> Types { get; } = types;
+        // The member lists as written, by type metadata name: a list is split only for a type that is diffed (a
+        // manifest may name any number of types the compilation does not hold, each with a long list).
+        public Dictionary<string, string> Types { get; } = types;
+
+        // A payload shared by many types is split once (the sets are only read).
+        private readonly ConcurrentDictionary<string, HashSet<string>> parsed = new(StringComparer.Ordinal);
+
+        public HashSet<string>? Seen(string key) =>
+            Types.TryGetValue(key, out var list)
+                ? parsed.GetOrAdd(list, l => new HashSet<string>(Names(l), StringComparer.Ordinal))
+                : null;
 
         // The last segment of each key (after the last '.' or '+'), as a type's MetadataName spells it; ordinal.
         public HashSet<string> SimpleNames { get; } =
@@ -131,10 +142,10 @@ public sealed class PeerAddedMemberAnalyzer : DiagnosticAnalyzer
         {
             if (Entries(compilation) is not { } entries || !entries.TryGetValue(SeenMembers.IgnoreKey, out var ignore))
                 return null;
-            var types = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+            var types = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var (key, value) in entries)
                 if (key.Length > SeenMembers.Prefix.Length && key != SeenMembers.IgnoreKey)
-                    types[key.Substring(SeenMembers.Prefix.Length)] = [.. Names(value)];
+                    types[key.Substring(SeenMembers.Prefix.Length)] = value;
             // A name listed twice decides nothing the first did not (the first match wins): each stays once, in order.
             return new Manifest([.. Names(ignore)], types);
         }
