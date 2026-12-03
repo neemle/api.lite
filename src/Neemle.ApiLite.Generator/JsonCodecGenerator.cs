@@ -182,6 +182,12 @@ public sealed class JsonCodecGenerator : IIncrementalGenerator
                 .Where(x => x.Length > 0).ToImmutableArray()
             : ImmutableArray<string>.Empty;
 
+    // The ignore attribute names the codec reads, in the order it reads them (the order is the precedence): the
+    // emitter's defaults, the JsonLiteIgnoreAttributes build property, then WireIgnore. Settings.From hands them to
+    // the emitter and SeenMembers reads them through here, so a member the codec skips is a member the predicate skips.
+    internal static ImmutableArray<string> EffectiveIgnoreNames(AnalyzerConfigOptions options) =>
+        JsonLiteEmitOptions.FromBuildProperties(options).IgnoreAttributes.Add(WireIgnoreAttribute);
+
     private static readonly DiagnosticDescriptor UnknownJsonMode = new(
         "APILITE029", "ApiLiteJson names no JSON path",
         "ApiLiteJson is '{0}'; it must be 'jsonlite' (the default: codecs emitted through the embedded json.lite " +
@@ -219,7 +225,7 @@ public sealed class JsonCodecGenerator : IIncrementalGenerator
                     Naming = emit.Naming,
                     EnumStyle = emit.EnumStyle,
                     NameAttributes = emit.NameAttributes,
-                    IgnoreAttributes = emit.IgnoreAttributes.Add(WireIgnoreAttribute),
+                    IgnoreAttributes = EffectiveIgnoreNames(options),
                     StringEnumAttributes = emit.StringEnumAttributes,
                     EnumMemberNameAttributes = emit.EnumMemberNameAttributes,
                     HonorJsonConverterAttribute = emit.HonorJsonConverterAttribute,
