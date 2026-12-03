@@ -79,7 +79,9 @@ public sealed class PeerAddedMemberAnalyzer : DiagnosticAnalyzer
 
     private static void Check(SymbolAnalysisContext context, Lazy<Dictionary<SyntaxTree, int>> order, Manifest manifest)
     {
+        // The full metadata name is built only for a type whose simple name some manifest key ends with.
         if (context.Symbol is not INamedTypeSymbol type
+            || !manifest.SimpleNames.Contains(type.MetadataName)
             || !manifest.Types.TryGetValue(BodyGraph.MetadataName(type), out var seen)) return;
         var added = SeenMembers.Members(type, manifest.IgnoreNames).Where(name => !seen.Contains(name)).ToArray();
         if (added.Length == 0) return;
@@ -120,6 +122,10 @@ public sealed class PeerAddedMemberAnalyzer : DiagnosticAnalyzer
         public ImmutableArray<string> IgnoreNames { get; } = ignoreNames;
 
         public Dictionary<string, HashSet<string>> Types { get; } = types;
+
+        // The last segment of each key (after the last '.' or '+'), as a type's MetadataName spells it; ordinal.
+        public HashSet<string> SimpleNames { get; } =
+            new(types.Keys.Select(k => k.Substring(k.LastIndexOfAny(['.', '+']) + 1)), StringComparer.Ordinal);
 
         public static Manifest? Read(Compilation compilation)
         {

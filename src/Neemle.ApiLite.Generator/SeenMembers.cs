@@ -43,13 +43,21 @@ internal static class SeenMembers
     {
         if (ignoreNames.IsDefaultOrEmpty) return false;
         var attributes = property.GetAttributes();
+        if (attributes.IsEmpty) return false;
+        // An attribute's name is built the first time a name is compared with it and kept, not rebuilt for each ignore
+        // name, and not built at all for an attribute the search never reaches; the first name in list order that
+        // matches decides.
+        var names = new string?[attributes.Length];
         foreach (var name in ignoreNames)
-            foreach (var attribute in attributes)
-                if (attribute.AttributeClass is { TypeKind: not TypeKind.Error } type
-                    && BodyGraph.MetadataName(type) == name)
-                    return Always(attribute);
+            for (var i = 0; i < names.Length; i++)
+                if ((names[i] ??= NameOf(attributes[i])) == name)
+                    return Always(attributes[i]);
         return false;
     }
+
+    // The metadata name of an attribute's class, null for a class that does not resolve (it matches no name).
+    private static string? NameOf(AttributeData attribute) =>
+        attribute.AttributeClass is { TypeKind: not TypeKind.Error } type ? BodyGraph.MetadataName(type) : null;
 
     private static bool Always(AttributeData attribute)
     {
