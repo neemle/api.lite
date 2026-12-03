@@ -84,20 +84,45 @@ public sealed class PeerAddedMemberCacheScopeTests
         Assert.True(allocated < Budget, $"the generator allocated {allocated:N0} bytes; budget {Budget:N0}");
     }
 
-    [Fact(DisplayName = "no type of the generator assembly holds a cache or a map of symbols in a static field")]
-    public void No_type_holds_the_cache_statically()
+    private static readonly Type[] SymbolHolders =
+        [typeof(ISymbol), typeof(Compilation), typeof(SemanticModel), typeof(SyntaxTree), typeof(SyntaxNode),
+         typeof(SyntaxReference), typeof(SeenMembersCache)];
+
+    // Whether a field of this type (an array's element, a generic type's arguments, recursively) can hold a symbol,
+    // a compilation, a semantic model, a syntax tree, node or reference, or the cache that holds symbols.
+    private static bool HoldsSymbols(Type type) =>
+        type.IsArray
+            ? HoldsSymbols(type.GetElementType()!)
+            : SymbolHolders.Any(h => h.IsAssignableFrom(type)) || type.GenericTypeArguments.Any(HoldsSymbols);
+
+    [Fact(DisplayName = "no static field of the generator assembly can hold a symbol, compilation, semantic model, "
+        + "syntax or SeenMembersCache, itself, as an array element or as a generic argument")]
+    public void No_static_field_holds_symbols_or_the_cache()
     {
         const BindingFlags all =
             BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
         var holders = typeof(SeenMembersCache).Assembly.GetTypes()
             .Where(t => !t.IsDefined(typeof(System.Runtime.CompilerServices.CompilerGeneratedAttribute), false))
             .SelectMany(t => t.GetFields(all))
-            .Where(f => f.FieldType.ToString().Contains("SeenMembersCache", StringComparison.Ordinal))
-            .Select(f => f.DeclaringType + "." + f.Name);
+            .Where(f => HoldsSymbols(f.FieldType))
+            .Select(f => f.DeclaringType + "." + f.Name + ": " + f.FieldType);
 
         Assert.Empty(holders);
-        Assert.Empty(typeof(SeenMembersCache).GetFields(all));
     }
+
+    [Theory(DisplayName = "the static-field scan sees symbol holders, arrays and generic arguments, not plain data")]
+    [InlineData(typeof(INamedTypeSymbol), true)]
+    [InlineData(typeof(Compilation), true)]
+    [InlineData(typeof(SeenMembersCache), true)]
+    [InlineData(typeof(System.Collections.Concurrent.ConcurrentDictionary<INamedTypeSymbol, string>), true)]
+    [InlineData(typeof(System.Collections.Immutable.ImmutableArray<ISymbol>[]), true)]
+    [InlineData(typeof(Lazy<Dictionary<SyntaxTree, int>>), true)]
+    [InlineData(typeof(SyntaxNode[]), true)]
+    [InlineData(typeof(Dictionary<string, int>), false)]
+    [InlineData(typeof(System.Collections.Immutable.ImmutableArray<string>), false)]
+    [InlineData(typeof(string[]), false)]
+    public void The_static_field_scan_sees_what_it_is_meant_to(Type type, bool holds) =>
+        Assert.Equal(holds, HoldsSymbols(type));
 
     // Value 4294967297 has the hash code of 0, as every (n * 4294967297) does.
     [Fact(DisplayName = "an Always constant is compared by value: a constant with the same hash code is not Always")]
