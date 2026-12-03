@@ -196,7 +196,7 @@ internal static class EndpointEmit
 
     internal static IEnumerable<CsStatement> JsonBody(
         string typeFull, string name, string? jsonContext, string bodyTypeName, bool validate,
-        string argumentValidation = "Neemle.ApiLite.McpArgumentValidation", IReadOnlyList<MapValueCheck>? maps = null)
+        string argumentValidation = "Neemle.ApiLite.McpArgumentValidation", IReadOnlyList<MapValueCheck>? maps = null, bool validateUnderlying = false)
     {
         var value = Cs.Id(name);
         yield return Cs.Local(GlobalType(typeFull), name);
@@ -225,7 +225,7 @@ internal static class EndpointEmit
         var error = Cs.Id("__verr");
         var message = Cs.Binary(CsOperator.Add, Cs.Binary(CsOperator.Add, Cs.Literal("{\"error\":\""), error), Cs.Literal("\"}"));
         yield return Cs.Block(
-            Cs.Var("__verr", Global("Neemle.ApiLite.Validation.GeneratedValidation").Member("Validate").Call(value)),
+            Cs.Var("__verr", Global("Neemle.ApiLite.Validation.GeneratedValidation").Member("Validate").Call(validateUnderlying ? value.Member("Value") : value)),
             Refuse(Is(error, Cs.NotPattern(Cs.ConstantPattern(Cs.Literal(null)))), Text(message, 400)));
     }
 

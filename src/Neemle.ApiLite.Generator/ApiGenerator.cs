@@ -126,8 +126,13 @@ public sealed class ApiGenerator : IIncrementalGenerator
                 if (QueryTypeOf(p.Type) is { } queryType)
                     return new AParam(p.Name, t, "query", null, QueryType: queryType,
                         QueryRequired: queryType != "multi" && !IsOptionalQuery(p.Type), InertValidation: inert, Doc: doc);
-                var validate = p.Type is INamedTypeSymbol bt && ValidationGenerator.HasValidator(bt);
-                return new AParam(p.Name, t, "body", BodyTypeName(p.Type), validate, InertValidation: inert, Maps: MapValueChecks(p.Type));
+                // A nullable struct body (Payload?) is validated as its underlying type, through .Value after the null check.
+                var underlying = p.Type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } wrapped
+                    ? wrapped.TypeArguments[0]
+                    : null;
+                var validate = (underlying ?? p.Type) is INamedTypeSymbol bt && ValidationGenerator.HasValidator(bt);
+                return new AParam(p.Name, t, "body", BodyTypeName(p.Type), validate, InertValidation: inert, Maps: MapValueChecks(p.Type),
+                    ValidateUnderlying: validate && underlying is not null);
             }).ToImmutableArray();
 
             var authorize = classAuthorize || HasAttr(m, "Neemle.ApiLite.AuthorizeAttribute")
@@ -281,7 +286,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
                             }
                             else
                             {
-                                bindings.AddRange(EndpointEmit.JsonBody(p.TypeFull, p.Name, json, p.BodyTypeName ?? "", p.Validate, b.McpArgumentValidation, p.Maps.IsDefault ? null : p.Maps));
+                                bindings.AddRange(EndpointEmit.JsonBody(p.TypeFull, p.Name, json, p.BodyTypeName ?? "", p.Validate, b.McpArgumentValidation, p.Maps.IsDefault ? null : p.Maps, p.ValidateUnderlying));
                             }
                             break;
                     }
@@ -721,7 +726,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
         string? EntityType, string? Attempted, string? EntityIdRouteParameter);
     internal sealed record AParam(string Name, string TypeFull, string Kind, string? BodyTypeName, bool Validate = false,
         string? QueryType = null, bool QueryRequired = false, bool InertValidation = false, ApiParamDoc? Doc = null,
-        bool Nullable = false, ImmutableArray<EndpointEmit.MapValueCheck> Maps = default);
+        bool Nullable = false, ImmutableArray<EndpointEmit.MapValueCheck> Maps = default, bool ValidateUnderlying = false);
 
     private static string Camel(string name) =>
         name.Length == 0 ? name : char.ToLowerInvariant(name[0]) + name.Substring(1);
