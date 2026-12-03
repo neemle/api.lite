@@ -173,6 +173,15 @@ public sealed class JsonCodecGenerator : IIncrementalGenerator
             yield return type;
     }
 
+    // The attributes the JsonLiteRootAttributes build property names: a type that carries one is a codec root.
+    // Settings.From reads the list here, and so does every other reader of the property, so that a configured root is
+    // the same root everywhere.
+    internal static ImmutableArray<string> RootAttributesOf(AnalyzerConfigOptions options) =>
+        options.TryGetValue("build_property.JsonLiteRootAttributes", out var value)
+            ? value.Split(new[] { ';', ',' }, StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim())
+                .Where(x => x.Length > 0).ToImmutableArray()
+            : ImmutableArray<string>.Empty;
+
     private static readonly DiagnosticDescriptor UnknownJsonMode = new(
         "APILITE029", "ApiLiteJson names no JSON path",
         "ApiLiteJson is '{0}'; it must be 'jsonlite' (the default: codecs emitted through the embedded json.lite " +
@@ -203,7 +212,7 @@ public sealed class JsonCodecGenerator : IIncrementalGenerator
             return new Settings
             {
                 Bindings = ApiLiteBindings.From(options),
-                RootAttributes = List(options, "JsonLiteRootAttributes"),
+                RootAttributes = RootAttributesOf(options),
                 BuildOptions = emit,
                 Options = new JsonLiteEmitOptions
                 {
@@ -218,11 +227,5 @@ public sealed class JsonCodecGenerator : IIncrementalGenerator
                 },
             };
         }
-
-        private static ImmutableArray<string> List(AnalyzerConfigOptions options, string property) =>
-            options.TryGetValue("build_property." + property, out var value)
-                ? value.Split(new[] { ';', ',' }, StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim())
-                    .Where(x => x.Length > 0).ToImmutableArray()
-                : ImmutableArray<string>.Empty;
     }
 }

@@ -1834,7 +1834,7 @@ public sealed class McpToolGenerator : IIncrementalGenerator
             m.IsStatic && m.Parameters.Length == shape.Length
             && m.Parameters.Select((p, i) => c.ClassifyCommonConversion(shape[i], p.Type).IsImplicit).All(x => x));
 
-    private static bool Carries(IParameterSymbol p, string attribute) =>
+    internal static bool Carries(IParameterSymbol p, string attribute) =>
         p.GetAttributes().Any(x => x.AttributeClass?.ToDisplayString() == attribute);
 
     private ITypeSymbol? ClearableArgument(ITypeSymbol type) =>
@@ -1849,7 +1849,7 @@ public sealed class McpToolGenerator : IIncrementalGenerator
             ? numeric.TypeArguments[0]
             : null;
 
-    private string? ClearableRefusal(ITypeSymbol type)
+    internal string? ClearableRefusal(ITypeSymbol type)
     {
         if (StrictNumericArgument(type) is { } numeric
             && numeric.SpecialType is not SpecialType.System_Int32 and not SpecialType.System_Double)
@@ -1878,7 +1878,7 @@ public sealed class McpToolGenerator : IIncrementalGenerator
             ? set.TypeArguments[0]
             : null;
 
-    private static string? SetRefusal(ITypeSymbol type)
+    internal static string? SetRefusal(ITypeSymbol type)
     {
         if (SetElement(Unwrapped(type)) is not { } element) return null;
 
@@ -1905,7 +1905,7 @@ public sealed class McpToolGenerator : IIncrementalGenerator
             ? nullable.TypeArguments[0]
             : type;
 
-    private static INamedTypeSymbol? ShapeSetElement(ITypeSymbol type)
+    internal static INamedTypeSymbol? ShapeSetElement(ITypeSymbol type)
     {
         if (SetElement(Unwrapped(type)) is not INamedTypeSymbol element) return null;
         if (element.SpecialType == SpecialType.System_String) return null;
@@ -2266,7 +2266,7 @@ public sealed class McpToolGenerator : IIncrementalGenerator
         return ordered.Count == 0 ? "(nothing)" : string.Join(", ", ordered);
     }
 
-    private static IEnumerable<IMethodSymbol> Actions(Compilation c)
+    internal static IEnumerable<IMethodSymbol> Actions(Compilation c)
     {
         foreach (var assembly in Scanned(c))
             foreach (var action in Walk(assembly.GlobalNamespace))

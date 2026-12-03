@@ -117,22 +117,30 @@ public sealed class ApiGenerator : IIncrementalGenerator
                 var t = p.Type.ToDisplayString();
                 var inert = HasInertParameterValidation(p);
                 var doc = ApiParams.Read(p);
+                // A body is what IsBodyParameter says: the one predicate JsonRoots (so the body graph) reads too.
+                if (IsBodyParameter(p, tokens))
+                {
+                    // A nullable struct body (Payload?) is validated as its underlying type, through .Value after
+                    // the null check.
+                    var underlying = p.Type is INamedTypeSymbol
+                        { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } wrapped
+                        ? wrapped.TypeArguments[0]
+                        : null;
+                    var validate = (underlying ?? p.Type) is INamedTypeSymbol bt
+                        && ValidationGenerator.HasValidator(bt);
+                    return new AParam(p.Name, t, "body", BodyTypeName(p.Type), validate, InertValidation: inert,
+                        Maps: MapValueChecks(p.Type), ValidateUnderlying: validate && underlying is not null);
+                }
                 if (HasAttr(p, "Neemle.ApiLite.CurrentUserAttribute")) return new AParam(p.Name, t, "current", null, InertValidation: inert);
                 if (HasAttr(p, "Neemle.ApiLite.CurrentPatAttribute"))
                     return new AParam(p.Name, t, "pat", null, InertValidation: inert,
                         Nullable: p.Type.IsReferenceType && p.Type.NullableAnnotation == NullableAnnotation.Annotated);
                 if (t == HttpContextType) return new AParam(p.Name, t, "ctx", null, InertValidation: inert);
                 if (tokens.Contains(p.Name)) return new AParam(p.Name, t, "route", null, InertValidation: inert, Doc: doc);
-                if (QueryTypeOf(p.Type) is { } queryType)
-                    return new AParam(p.Name, t, "query", null, QueryType: queryType,
-                        QueryRequired: queryType != "multi" && !IsOptionalQuery(p.Type), InertValidation: inert, Doc: doc);
-                // A nullable struct body (Payload?) is validated as its underlying type, through .Value after the null check.
-                var underlying = p.Type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } wrapped
-                    ? wrapped.TypeArguments[0]
-                    : null;
-                var validate = (underlying ?? p.Type) is INamedTypeSymbol bt && ValidationGenerator.HasValidator(bt);
-                return new AParam(p.Name, t, "body", BodyTypeName(p.Type), validate, InertValidation: inert, Maps: MapValueChecks(p.Type),
-                    ValidateUnderlying: validate && underlying is not null);
+                // Not a body, [CurrentUser], [CurrentPat], HttpContext or route token: only a query is left.
+                var queryType = QueryTypeOf(p.Type)!;
+                return new AParam(p.Name, t, "query", null, QueryType: queryType,
+                    QueryRequired: queryType != "multi" && !IsOptionalQuery(p.Type), InertValidation: inert, Doc: doc);
             }).ToImmutableArray();
 
             var authorize = classAuthorize || HasAttr(m, "Neemle.ApiLite.AuthorizeAttribute")
