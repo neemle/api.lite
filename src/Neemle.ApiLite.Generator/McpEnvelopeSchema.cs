@@ -34,7 +34,9 @@ internal static class McpEnvelopeSchema
         error = "";
         var sb = new StringBuilder();
         var seen = new List<INamedTypeSymbol>();
-        return Object(c, models, mapProse, envelope, ObjectType, seen, sb, out error) ? sb.ToString() : null;
+        if (!Object(c, models, mapProse, envelope, ObjectType, seen, sb, out error)) return null;
+        // The root node carries the type's own [McpSchemaProse] exactly as Leaf does for a nested record's node.
+        return Prose(envelope) is { } prose ? "\"description\":" + Json(prose) + "," + sb : sb.ToString();
     }
 
     private static bool Object(
