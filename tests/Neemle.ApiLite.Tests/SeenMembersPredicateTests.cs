@@ -40,7 +40,7 @@ public sealed class SeenMembersPredicateTests
     [
         "PlainRow", "RecordRow", "VisibilityRow", "SetterOnlyRow", "BaseRow", "DerivedRow", "NewRow", "NewIgnoredRow",
         "GenericDerivedRow", "JsonLiteIgnoreRow", "StjIgnoreRow", "WireIgnoreRow", "CustomIgnoreRow", "PrecedenceRow",
-        "UnsupportedRow",
+        "ReverseOrderRow", "UnsupportedRow",
     ];
 
     // What Members may list beyond the writer, by row, each with the planner rule that makes the writer leave it out.
@@ -190,6 +190,20 @@ public sealed class SeenMembersPredicateTests
                 public int ConfiguredAlways { get; set; }
             }
 
+            // The attributes are declared in the REVERSE of the name-list order (defaults, configured, WireIgnore): the
+            // list decides, never the order a member declares them in.
+            public sealed class ReverseOrderRow
+            {
+                public int Sentinel { get; set; }
+                [WireIgnore] [Hide(Cond.Never)] public int ConfiguredBeforeWireKept { get; set; }
+                [Hide(Cond.Never)] [JsonIgnore] public int StjBeforeConfiguredExcluded { get; set; }
+                [Hide(Cond.Never)] [JsonLiteIgnore] public int LiteBeforeConfiguredExcluded { get; set; }
+                [WireIgnore(Condition = WireIgnoreCondition.Never)] [Hide(Cond.Always)]
+                public int ConfiguredAlwaysBeforeWireNeverExcluded { get; set; }
+                [WireIgnore] [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+                public int StjNeverBeforeWireAlwaysKept { get; set; }
+            }
+
             public sealed class UnsupportedRow
             {
                 public int Sentinel { get; set; }
@@ -323,6 +337,19 @@ public sealed class SeenMembersPredicateTests
         Assert.Equal(["BaseOnly", "Sentinel", "Virt"], Own("Wire.BaseRow"));
         Assert.Equal(["GenericOnly", "Sentinel", "Value"], Own("Wire.GenericBaseRow`1"));
         Assert.Equal(["Own"], Own("Wire.GenericDerivedRow"));
+        // A member that hides a base member is the derived type's own member, unless it is itself ignored Always.
+        Assert.Equal(["BaseOnly"], Own("Wire.NewRow"));
+        Assert.Empty(Own("Wire.NewIgnoredRow"));
+    }
+
+    [Fact(DisplayName = "the first NAME of the list that any attribute matches decides, not the first attribute")]
+    public void The_name_list_order_is_the_precedence_not_the_declaration_order()
+    {
+        var oracle = Emitted.Value;
+
+        Assert.Equal(
+            ["ConfiguredBeforeWireKept", "Sentinel", "StjNeverBeforeWireAlwaysKept"],
+            OwnMembers(oracle, "Wire.ReverseOrderRow"));
     }
 
     [Fact(DisplayName = "a member needs a public getter, an instance and no index parameter to be listed")]
@@ -412,6 +439,23 @@ public sealed class SeenMembersPredicateTests
                 "Neemle.ApiLite.WireIgnoreAttribute",
             ],
             [.. JsonCodecGenerator.EffectiveIgnoreNames(Options(null).GlobalOptions)]);
+    }
+
+    [Fact(DisplayName = "the envelope helper matches a configured NESTED attribute by its metadata name (Outer+Inner)")]
+    public void Envelope_ignoring_matches_a_nested_attribute_by_metadata_name()
+    {
+        var compilation = Compile("""
+            namespace Wire
+            {
+                public static class Holder { public sealed class NestedHideAttribute : Attribute { } }
+                public sealed class Probe { [Holder.NestedHide] public int Value { get; init; } }
+            }
+            """);
+        var property = compilation.GetTypeByMetadataName("Wire.Probe")!
+            .GetMembers("Value").OfType<IPropertySymbol>().Single();
+
+        Assert.Equal((true, false), McpEnvelopeSchema.Ignoring(property, ["Wire.Holder+NestedHideAttribute"]));
+        Assert.Equal((false, false), McpEnvelopeSchema.Ignoring(property, ["Wire.Holder.NestedHideAttribute"]));
     }
 
     private const string Envelope = """
