@@ -464,4 +464,42 @@ public sealed class BodyGraphReachabilityTests
         Assert.NotEmpty(Registered(built));
         Assert.Equal(Registered(built).ToArray(), emitted.ToArray());
     }
+
+    private const string WireIgnored = """
+        namespace Wire
+        {
+            [ApiController("ignored")]
+            public sealed class IgnoredController
+            {
+                [Post("")]
+                public Task<Outcome<int>> Go(Root body) => throw new NotImplementedException();
+            }
+
+            public sealed class Root
+            {
+                public Kept? Visible { get; set; }
+                [WireIgnore] public Dropped? Hidden { get; set; }
+            }
+            public sealed class Kept { public string? A { get; set; } }
+            public sealed class Dropped { public string? B { get; set; } }
+        }
+        """;
+
+    [Fact(DisplayName = "the plan options register what the generated codec registers for a [WireIgnore] member: "
+                        + "the ignored member's type is no plan type, so the walk's extra type is a superset fact")]
+    public void The_plan_options_carry_the_WireIgnore_attribute()
+    {
+        var built = Build(WireIgnored);
+        var outcome = GeneratorCompileHarness.Run(built.Compilation, new JsonCodecGenerator());
+        var emitted = Regex.Matches(
+                GeneratorCompileHarness.Flat(outcome.Text(JsonCodecGenerator.HintName)),
+                @"JsonCodec<(?<type>.+?)>\s*\.\s*Register")
+            .Select(m => m.Groups["type"].Value)
+            .Order(StringComparer.Ordinal);
+
+        Assert.Contains("global::Wire.Kept", emitted);
+        Assert.DoesNotContain("global::Wire.Dropped", emitted);
+        Assert.Equal(emitted.ToArray(), Registered(built).ToArray());
+        Assert.Equal(["Wire.Dropped", "Wire.Kept", "Wire.Root"], Names(built.Graph.Types));
+    }
 }
