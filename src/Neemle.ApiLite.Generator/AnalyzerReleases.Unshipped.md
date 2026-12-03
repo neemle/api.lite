@@ -33,3 +33,4 @@ APILITE026 | ApiLite | Error | An [McpTenancy] declaration carries members its c
 APILITE027 | ApiLite | Error | An [McpTenancy] TenantArg or ScopeArg names no argument the tool declares
 APILITE028 | ApiLite | Error | An [McpTool] publishes every tenant and scope argument optional and declares no AbsentReason
 APILITE029 | ApiLite | Error | The ApiLiteJson build property names neither jsonlite nor stj
+APILITE031 | ApiLite | Warning | A public property of a type the ApiLite generators read is one they never saw, because another generator added it after they read the type, so the generated JSON codec, OpenAPI and MCP schemas and validators leave it out
