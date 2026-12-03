@@ -118,6 +118,19 @@ public sealed class InheritedBodyRuleTests
     }
 
     [Fact]
+    public void Base_indexer_with_a_rule_is_not_a_rule_and_gives_the_body_no_validator()
+    {
+        var run = Generate("""
+            public class Base { [Required] public string this[int index] { get => ""; set { } } }
+            public sealed class Payload : Base { public string Free { get; set; } = ""; }
+            """, "Probe.Payload", "Payload");
+
+        AssertCompiles(run);
+        Assert.DoesNotContain("Validate(global::Probe.Payload d)", run.Text("ApiLite.Validators.g.cs"), StringComparison.Ordinal);
+        Assert.DoesNotContain(Call, GeneratorCompileHarness.Flat(run.Text("ApiLite.Endpoints.g.cs")), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Rules_of_a_base_and_of_its_override_with_different_bounds_both_apply()
     {
         var run = Generate("""

@@ -49,7 +49,8 @@ public sealed class ValidationGenerator : IIncrementalGenerator
     // read as d.Name (not hidden by a member of a more derived type, an instance property with a public getter, or an
     // internal one of the same assembly). A property's rules include those of the properties it overrides: the
     // attributes are inherited, so [Required] on a virtual property still applies to its override, when the override is
-    // itself one the validator can read (an inherited rule never makes d.Name name a member the validator cannot reach).
+    // itself one the validator can read (an inherited rule never makes d.Name name a member the validator cannot
+    // reach).
     private static List<Rule> RuleSet(INamedTypeSymbol t)
     {
         var rules = new List<Rule>();
@@ -60,7 +61,8 @@ public sealed class ValidationGenerator : IIncrementalGenerator
             foreach (var p in x.GetMembers().OfType<IPropertySymbol>())
                 if (own || (!hidden.Contains(p.Name) && Readable(p, t)))
                     AddRules(rules, p, Readable(p, t));
-            // GetMembers, not MemberNames: the names of nested types hide a base property too, and MemberNames leaves them out.
+            // GetMembers, not MemberNames: the names of nested types hide a base property too, and MemberNames
+            // leaves them out.
             hidden.UnionWith(x.GetMembers().Select(m => m.Name));
         }
         return rules.Distinct().ToList();
