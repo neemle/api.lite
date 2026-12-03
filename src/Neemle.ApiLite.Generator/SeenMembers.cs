@@ -54,6 +54,8 @@ internal static class SeenMembers
     private static bool Always(AttributeData attribute)
     {
         var condition = attribute.NamedArguments.FirstOrDefault(a => a.Key == "Condition").Value;
+        // A Condition that is an array is no enum value (reading its Value throws): the member stays listed.
+        if (condition.Kind == TypedConstantKind.Array) return false;
         if ((condition.IsNull || condition.Value is null) && attribute.ConstructorArguments.Length == 1
             && attribute.ConstructorArguments[0].Kind == TypedConstantKind.Enum)
             condition = attribute.ConstructorArguments[0];
