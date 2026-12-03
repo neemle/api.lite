@@ -28,13 +28,15 @@ public sealed class BodyGraphTests
     private static Built Build(
         string source, IEnumerable<MetadataReference> references, params (string Key, string Value)[] properties)
     {
+        // A walk that does not end must fail its test, not hang the run: every graph is built under a deadline.
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var compilation = GeneratorCompileHarness.Compile("Graph", Header + source, references);
         var options = new BuildProperties(properties.ToDictionary(p => "build_property." + p.Key, p => p.Value)).GlobalOptions;
         var bindings = ApiLiteBindings.From(options);
         var rootAttributes = JsonCodecGenerator.RootAttributesOf(options);
         return new Built(
             compilation,
-            BodyGraph.Of(compilation, bindings, rootAttributes),
+            BodyGraph.Of(compilation, bindings, rootAttributes, deadline.Token),
             JsonCodecGenerator.Roots(compilation, bindings, rootAttributes, default));
     }
 
