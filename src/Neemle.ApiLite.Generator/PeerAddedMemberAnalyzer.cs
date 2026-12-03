@@ -136,7 +136,7 @@ public sealed class PeerAddedMemberAnalyzer : DiagnosticAnalyzer
                 if (key.Length > SeenMembers.Prefix.Length && key != SeenMembers.IgnoreKey)
                     types[key.Substring(SeenMembers.Prefix.Length)] = [.. Names(value)];
             // A name listed twice decides nothing the first did not (the first match wins): each stays once, in order.
-            return new Manifest([.. Names(ignore).Distinct(StringComparer.Ordinal)], types);
+            return new Manifest([.. Names(ignore)], types);
         }
 
         // The prefixed entries by key, null when a key is stated with two values.
@@ -154,7 +154,9 @@ public sealed class PeerAddedMemberAnalyzer : DiagnosticAnalyzer
         // The key and value of an AssemblyMetadata attribute of two strings whose key has the manifest prefix.
         private static KeyValuePair<string, string>? Entry(AttributeData attribute)
         {
+            // The simple name first: the full name is built only for an attribute that could be the metadata one.
             if (attribute.AttributeClass is not { TypeKind: not TypeKind.Error } type
+                || type.MetadataName != "AssemblyMetadataAttribute"
                 || BodyGraph.MetadataName(type) != MetadataAttribute
                 || attribute.ConstructorArguments is not
                 [
@@ -165,6 +167,22 @@ public sealed class PeerAddedMemberAnalyzer : DiagnosticAnalyzer
             return new KeyValuePair<string, string>(key, value);
         }
 
-        private static string[] Names(string list) => list.Split([','], StringSplitOptions.RemoveEmptyEntries);
+        // The distinct names of a comma list in first-occurrence order, none empty. A name is allocated once however
+        // often the list repeats it (a list of millions of copies of one name costs one string).
+        private static List<string> Names(string list)
+        {
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            var known = seen.GetAlternateLookup<ReadOnlySpan<char>>();
+            var names = new List<string>();
+            foreach (var range in list.AsSpan().Split(','))
+            {
+                var token = list.AsSpan(range);
+                if (token.IsEmpty || known.Contains(token)) continue;
+                var name = token.ToString();
+                seen.Add(name);
+                names.Add(name);
+            }
+            return names;
+        }
     }
 }
