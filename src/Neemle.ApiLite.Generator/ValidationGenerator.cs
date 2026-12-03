@@ -44,36 +44,64 @@ public sealed class ValidationGenerator : IIncrementalGenerator
     // exactly when this says so: one predicate, so a body's call and its overload cannot disagree.
     internal static bool HasValidator(INamedTypeSymbol type) => Read(type) is not null;
 
+    // The one rule loop: every effective rule of the type, with no question of whether an overload can be written for
+    // it. The rules are those of the type's own properties, then those of each base type's properties the validator can
+    // read as d.Name (not hidden by a member of a more derived type, an instance property with a public getter, or an
+    // internal one of the same assembly). A property's rules include those of the properties it overrides: the
+    // attributes are inherited, so [Required] on a virtual property still applies to its override, when the override is
+    // itself one the validator can read (an inherited rule never makes d.Name name a member the validator cannot reach).
     private static List<Rule> RuleSet(INamedTypeSymbol t)
     {
         var rules = new List<Rule>();
-        foreach (var p in t.GetMembers().OfType<IPropertySymbol>())
+        var hidden = new HashSet<string>(System.StringComparer.Ordinal);
+        for (var x = t; x is not null; x = x.BaseType)
         {
-            var isString = p.Type.SpecialType == SpecialType.System_String;
-            var inner = p.Type is INamedTypeSymbol { IsGenericType: true } n
-                && n.ConstructedFrom.SpecialType == SpecialType.System_Nullable_T ? n.TypeArguments[0] : null;
-            var isNullableValue = inner is not null && DefaultIsAbsent(inner);
-            var isValue = inner is null && DefaultIsAbsent(p.Type);
+            var own = SymbolEqualityComparer.Default.Equals(x, t);
+            foreach (var p in x.GetMembers().OfType<IPropertySymbol>())
+                if (own || (!hidden.Contains(p.Name) && Readable(p, t)))
+                    AddRules(rules, p, Readable(p, t));
+            // GetMembers, not MemberNames: the names of nested types hide a base property too, and MemberNames leaves them out.
+            hidden.UnionWith(x.GetMembers().Select(m => m.Name));
+        }
+        return rules.Distinct().ToList();
+    }
 
-            foreach (var a in p.GetAttributes())
+    private static bool Readable(IPropertySymbol p, INamedTypeSymbol t)
+    {
+        if (p.IsStatic || p.IsIndexer || p.GetMethod is not { } get) return false;
+        return get.DeclaredAccessibility == Accessibility.Public
+            || (get.DeclaredAccessibility is Accessibility.Internal or Accessibility.ProtectedOrInternal
+                && SymbolEqualityComparer.Default.Equals(p.ContainingAssembly, t.ContainingAssembly));
+    }
+
+    private static void AddRules(List<Rule> rules, IPropertySymbol p, bool inherits)
+    {
+        var isString = p.Type.SpecialType == SpecialType.System_String;
+        var inner = p.Type is INamedTypeSymbol { IsGenericType: true } n
+            && n.ConstructedFrom.SpecialType == SpecialType.System_Nullable_T ? n.TypeArguments[0] : null;
+        var isNullableValue = inner is not null && DefaultIsAbsent(inner);
+        var isValue = inner is null && DefaultIsAbsent(p.Type);
+
+        var attributes = p.GetAttributes().AsEnumerable();
+        for (var o = inherits ? p.OverriddenProperty : null; o is not null; o = o.OverriddenProperty)
+            attributes = attributes.Concat(o.GetAttributes());
+        foreach (var a in attributes)
+        {
+            // Value of an array-kind constant throws, and a body type from a referenced assembly carries such attributes
+            // (MemberNotNull and the like), so only a primitive first argument is read.
+            var num = a.ConstructorArguments.Length > 0 && a.ConstructorArguments[0] is { Kind: TypedConstantKind.Primitive, Value: int v } ? v : 0;
+            switch (a.AttributeClass?.ToDisplayString())
             {
-                // Value of an array-kind constant throws, and a body type from a referenced assembly carries such attributes
-                // (MemberNotNull and the like), so only a primitive first argument is read.
-                var num = a.ConstructorArguments.Length > 0 && a.ConstructorArguments[0] is { Kind: TypedConstantKind.Primitive, Value: int v } ? v : 0;
-                switch (a.AttributeClass?.ToDisplayString())
-                {
-                    case "Neemle.ApiLite.Validation.RequiredAttribute":
-                        if (isString) rules.Add(new Rule(p.Name, "required", 0));
-                        else if (isNullableValue) rules.Add(new Rule(p.Name, "required-nullable", 0));
-                        else if (isValue) rules.Add(new Rule(p.Name, "required-value", 0));
-                        break;
-                    case "Neemle.ApiLite.Validation.EmailAttribute": if (isString) rules.Add(new Rule(p.Name, "email", 0)); break;
-                    case "Neemle.ApiLite.Validation.MinLengthAttribute": if (isString) rules.Add(new Rule(p.Name, "min", num)); break;
-                    case "Neemle.ApiLite.Validation.MaxLengthAttribute": if (isString) rules.Add(new Rule(p.Name, "max", num)); break;
-                }
+                case "Neemle.ApiLite.Validation.RequiredAttribute":
+                    if (isString) rules.Add(new Rule(p.Name, "required", 0));
+                    else if (isNullableValue) rules.Add(new Rule(p.Name, "required-nullable", 0));
+                    else if (isValue) rules.Add(new Rule(p.Name, "required-value", 0));
+                    break;
+                case "Neemle.ApiLite.Validation.EmailAttribute": if (isString) rules.Add(new Rule(p.Name, "email", 0)); break;
+                case "Neemle.ApiLite.Validation.MinLengthAttribute": if (isString) rules.Add(new Rule(p.Name, "min", num)); break;
+                case "Neemle.ApiLite.Validation.MaxLengthAttribute": if (isString) rules.Add(new Rule(p.Name, "max", num)); break;
             }
         }
-        return rules;
     }
 
     private static bool DefaultIsAbsent(ITypeSymbol t)
