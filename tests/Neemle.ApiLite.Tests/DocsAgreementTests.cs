@@ -18,11 +18,23 @@ public sealed class DocsAgreementTests
     private static string[] UnshippedLines() =>
         File.ReadAllLines(LibraryTree.Path("src", "Neemle.ApiLite.Generator", "AnalyzerReleases.Unshipped.md"));
 
-    private static List<Row> UnshippedRows() =>
-        [.. UnshippedLines()
-            .Where(l => Regex.IsMatch(l, @"^APILITE\d+ \|"))
-            .Select(l => l.Split('|', 4).Select(c => c.Trim()).ToArray())
-            .Select(c => new Row(c[0], c[1], c[2], c[3]))];
+    // Every line that starts (after whitespace) with APILITE is a row and must parse into id | category | severity |
+    // notes: a row that is indented or malformed is a failure, never skipped.
+    private static List<Row> UnshippedRows()
+    {
+        var rows = new List<Row>();
+        foreach (var line in UnshippedLines().Where(l => Regex.IsMatch(l, @"^\s*APILITE")))
+        {
+            var cells = line.Split('|', 4).Select(c => c.Trim()).ToArray();
+            Assert.True(
+                cells.Length == 4 && Regex.IsMatch(cells[0], @"^APILITE\d{3}$") && cells[1].Length > 0
+                    && cells[2] is "Error" or "Warning" && cells[3].Length > 0,
+                "AnalyzerReleases.Unshipped.md has a line that is not 'APILITEnnn | category | severity | notes': "
+                + line);
+            rows.Add(new Row(cells[0], cells[1], cells[2], cells[3]));
+        }
+        return rows;
+    }
 
     // The rows of the page's first table, by the names of its columns: Id, Severity, "What it reports" and, if the
     // page has one, Category.
@@ -38,7 +50,7 @@ public sealed class DocsAgreementTests
             Column("What it reports", "Notes"));
         Assert.True(id >= 0 && severity >= 0 && notes >= 0, "the table lacks an Id, Severity or Notes column");
         var rows = new List<Row>();
-        foreach (var line in lines.Skip(start + 2).TakeWhile(l => l.StartsWith('|')))
+        foreach (var line in lines.Skip(start + 2).TakeWhile(l => l.TrimStart().StartsWith('|')))
         {
             var cells = Cells(line);
             rows.Add(new Row(
@@ -108,22 +120,57 @@ public sealed class DocsAgreementTests
     private static HashSet<string> Anchors(string markdown)
     {
         var anchors = new HashSet<string>(StringComparer.Ordinal);
-        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var line in Unfenced(markdown).Split('\n'))
         {
             var heading = Regex.Match(line, @"^#{1,6} +(.+?) *#* *$");
             if (!heading.Success) continue;
             var text = Regex.Replace(heading.Groups[1].Value, @"\[([^\]]*)\]\([^)]*\)", "$1");
             var slug = Regex.Replace(text.ToLowerInvariant(), @"[^\p{L}\p{N}_\- ]", "").Replace(' ', '-');
-            var n = counts.GetValueOrDefault(slug);
-            counts[slug] = n + 1;
-            anchors.Add(n == 0 ? slug : $"{slug}-{n}");
+            var candidate = slug;
+            for (var suffix = 1; !anchors.Add(candidate); suffix++) candidate = $"{slug}-{suffix}";
         }
         return anchors;
     }
 
-    private static string Unfenced(string markdown) =>
-        Regex.Replace(markdown, @"^```.*?^```", "", RegexOptions.Singleline | RegexOptions.Multiline);
+    // The text outside fenced code: a fence opens with three or more backticks or tildes after at most three spaces and
+    // closes with the same character, at least as many times, alone on a line.
+    private static string Unfenced(string markdown)
+    {
+        var kept = new List<string>();
+        (char Mark, int Length)? open = null;
+        foreach (var line in markdown.Split('\n'))
+        {
+            var text = line.TrimEnd('\r');
+            if (open is { } fence)
+            {
+                var close = Regex.Match(text, @"^ {0,3}(`{3,}|~{3,})\s*$");
+                if (close.Success && close.Groups[1].Value[0] == fence.Mark
+                    && close.Groups[1].Value.Length >= fence.Length)
+                    open = null;
+                continue;
+            }
+            var start = Regex.Match(text, @"^ {0,3}(`{3,}|~{3,})(.*)$");
+            if (start.Success && !(start.Groups[1].Value[0] == '`' && start.Groups[2].Value.Contains('`')))
+            {
+                open = (start.Groups[1].Value[0], start.Groups[1].Value.Length);
+                continue;
+            }
+            kept.Add(text);
+        }
+        return string.Join('\n', kept);
+    }
+
+    // The destinations of a text's links: inline [t](dest "title") and [t](<dest>), and reference definitions
+    // [name]: dest, with the angle brackets of a destination taken off.
+    private static IEnumerable<string> Destinations(string prose)
+    {
+        foreach (Match link in Regex.Matches(
+                     prose, "!?\\[[^\\]]*\\]\\(\\s*(?:<([^>]*)>|([^)\\s]+))(?:\\s+(?:\"[^\"]*\"|'[^']*'))?\\s*\\)"))
+            yield return link.Groups[1].Success ? link.Groups[1].Value : link.Groups[2].Value;
+        foreach (Match definition in Regex.Matches(
+                     prose, @"^ {0,3}\[[^\]]+\]:\s*(?:<([^>]*)>|(\S+))", RegexOptions.Multiline))
+            yield return definition.Groups[1].Success ? definition.Groups[1].Value : definition.Groups[2].Value;
+    }
 
     [Fact(DisplayName = "every relative markdown link of README.md and docs/*.md resolves to a file and its anchor")]
     public void Relative_links_resolve()
@@ -137,9 +184,8 @@ public sealed class DocsAgreementTests
         {
             var text = File.ReadAllText(file);
             var prose = Regex.Replace(Unfenced(text), @"`[^`\n]*`", "");
-            foreach (Match link in Regex.Matches(prose, "!?\\[[^\\]]*\\]\\(([^)\\s]+)(?:\\s+\"[^\"]*\")?\\)"))
+            foreach (var target in Destinations(prose))
             {
-                var target = link.Groups[1].Value;
                 if (Regex.IsMatch(target, @"^[A-Za-z][A-Za-z0-9+.\-]*:")) continue;
                 var hash = target.IndexOf('#');
                 var (path, anchor) = hash < 0 ? (target, "") : (target[..hash], target[(hash + 1)..]);
