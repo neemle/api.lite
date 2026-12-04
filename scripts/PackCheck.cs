@@ -643,6 +643,7 @@ Clean(
 
             PeerAdded(root, work, feed, cache, version, roslyn, failures);
             Materialized(root, work, feed, cache, version, failures);
+            UncheckedPragma(root, work, feed, cache, version, failures);
 
             // APIL-53 FULL round 2 reviewer arm (F3), admitted unchanged (wrapped in a block only)
             {
@@ -1018,6 +1019,71 @@ Clean(
                     + @"\.MaterializedToolShape\(__b\d+, " + read.Groups["v"].Value + @"\)\)"))
                 failures.Add($"{Code("MCP")} the wrapper does not read the argument added and hand it to the "
                     + "shape's two-argument constructor");
+        }
+    }
+
+    // CONSUMER K (APIL-50), APILITE030 and #pragma warning disable in both build modes. Two actions take a generic body
+    // with a [Required] rule (no validator is generated for it, so each body parameter gets APILITE030); the second is
+    // written between #pragma warning disable APILITE030 and restore, the first is its unsuppressed twin. Counted as
+    // lines of the build output, distinct by text, per action:
+    //   default mode: the compiler's pragma applies: Plain 1, Quiet 0 (CONSUMER_K_DEFAULT);
+    //   ApiLitePreCompile=true: the runner prints what the generator driver reports and applies no #pragma:
+    //   Plain 1, Quiet 1 (CONSUMER_K_PRECOMPILE). The Runner option filtering (APIL-58) is about the build properties
+    //   the generators are given; it does not touch what the runner prints (Program.cs, the loop over run.Diagnostics).
+    const string UncheckedBodies = """
+        using Neemle.ApiLite;
+        using Neemle.ApiLite.Validation;
+
+        namespace PackConsumer.Unchecked;
+
+        public sealed record Payload<T>([property: Required] string Name, T Id);
+
+        [ApiController("unchecked")]
+        public sealed class UncheckedRows
+        {
+            [Post("plain")]
+            public Task<Outcome<int>> Plain(Payload<Guid> body) => throw new NotImplementedException();
+
+        #pragma warning disable APILITE030
+            [Post("quiet")]
+            public Task<Outcome<int>> Quiet(Payload<Guid> body) => throw new NotImplementedException();
+        #pragma warning restore APILITE030
+        }
+        """;
+
+    static void UncheckedPragma(
+        string root, string work, string feed, string cache, string version, List<string> failures)
+    {
+        foreach (var preCompile in new[] { false, true })
+        {
+            var name = preCompile ? "k-precompile" : "k";
+            var dir = Consumer(root, work, feed, name, version, "");
+            File.WriteAllText(Path.Combine(dir, "UncheckedBodies.cs"), UncheckedBodies);
+            // Normal verbosity: a line the runner prints that MSBuild does not read as a warning is still shown.
+            var run = Build(dir, cache, preCompile
+                ? ["-v", "n", "-p:ApiLitePreCompile=true"]
+                : ["-v", "n"]);
+            var mode = preCompile ? "ApiLitePreCompile=true" : "default mode";
+            if (run.Exit != 0)
+            {
+                failures.Add($"CONSUMER_K_BUILD {mode}: the consumer with two unchecked bodies did not build "
+                    + $"(exit {run.Exit}):\n" + Tail(run.Output));
+                continue;
+            }
+            var lines = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var text in run.Output.Split('\n'))
+            {
+                var m = Regex.Match(text.TrimEnd('\r'), @"warning APILITE030: (?<text>.*?)(?: \[[^\]]*\])?$");
+                if (m.Success) lines.Add(m.Groups["text"].Value);
+            }
+            int Count(string action) => lines.Count(l => l.Contains($"of action '{action}'", StringComparison.Ordinal));
+            var expected = (Plain: 1, Quiet: preCompile ? 1 : 0);
+            var code = preCompile ? "CONSUMER_K_PRECOMPILE" : "CONSUMER_K_DEFAULT";
+            if (lines.Count != Count("Plain") + Count("Quiet") || (Count("Plain"), Count("Quiet")) != expected)
+                failures.Add($"{code} {mode}: APILITE030 printed {Count("Plain")} line(s) for Plain and "
+                    + $"{Count("Quiet")} for Quiet under #pragma warning disable (of {lines.Count} in all), "
+                    + $"expected {expected.Plain} and {expected.Quiet}:\n" + Tail(run.Output));
+            else Console.WriteLine($"  consumer K {mode}: APILITE030 Plain {expected.Plain}, Quiet {expected.Quiet}");
         }
     }
 
