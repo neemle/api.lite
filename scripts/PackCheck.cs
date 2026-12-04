@@ -368,7 +368,8 @@ static class Matrix
 
             var d = Consumer(root, work, feed, "d", version, "");
             AnalyzerProbe(d, withoutComposer: false);
-            Expect(failures, "D ApiLitePreCompile=true", Build(d, cache, "-p:ApiLitePreCompile=true"), true);
+            var dRun = Build(d, cache, "-p:ApiLitePreCompile=true");
+            Expect(failures, "D ApiLitePreCompile=true", dRun, true);
             var dFiles = Directory.GetFiles(Path.Combine(d, "obj"), "*.g.cs", SearchOption.AllDirectories)
                 .Where(f => f.Replace('\\', '/').Contains("/generated/Neemle.ApiLite.Generator/", StringComparison.Ordinal)).ToList();
 
@@ -440,7 +441,8 @@ static class Matrix
             Expect(failures, "G a second library adds the same Composer analyzer path", Build(g, cache), true);
             if (!Generated(g).Any(f => Path.GetFileName(f) == "ApiLite.Validators.g.cs")) failures.Add("CONSUMER_G with the Composer path added twice the generator emitted nothing");
 
-            PeerAdded(root, work, feed, cache, version, roslyn, failures);
+            PeerAdded(root, work, feed, cache, version, roslyn, failures,
+                [.. Diagnostics(dRun.Output).Where(x => x.File == "ApiLiteRunner")]);
             Materialized(root, work, feed, cache, version, failures);
 
             var packageDir = Path.Combine(cache, "neemle.apilite", version.ToLowerInvariant());
@@ -496,7 +498,8 @@ static class Matrix
     // source trees), the message must name the member, a promoted APILITE031 must fail the build with that diagnostic
     // alone, and #pragma / .editorconfig must each make the build clean.
     static void PeerAdded(
-        string root, string work, string feed, string cache, string version, string roslyn, List<string> failures)
+        string root, string work, string feed, string cache, string version, string roslyn, List<string> failures,
+        List<Diag> runnerBaseline)
     {
         var folder = Path.Combine(root, "tests", "PackConsumer");
         var peer = Path.Combine(work, "i-peer");
@@ -577,6 +580,112 @@ static class Matrix
         var config = Variant(Consumer(root, work, feed, "i-editorconfig", version, ""), bodies, editorconfig);
         Clean(failures, "CONSUMER_I_EDITORCONFIG", "an .editorconfig severity of none", Build(config, cache));
         PeerRan(failures, config, "editorconfig");
+
+        PeerAddedModes(root, work, feed, cache, version, generator, bodies, i, (dir, source) => Variant(dir, source),
+            runnerBaseline, failures);
+    }
+
+    // CONSUMER J (APIL-55), the same synthetic in-compiler peer generator under the other build modes.
+    //   ApiLitePreCompile=true: the ApiLite generators stand down in the compiler and the runner wrote the files, but
+    //   the peer still adds its member in the compiler run, so the analyzer (which stays) reports exactly one
+    //   APILITE031 per type at the source declaration against the manifest the runner wrote (CONSUMER_J_COUNT); the
+    //   runner's files equal the files of the default-mode build apart from location (CONSUMER_J_EQUAL); what the
+    //   runner itself prints is what it prints with no peer in the build (CONSUMER_J_RUNNER).
+    //   ApiLiteRuntimeOnly=true, and a project that gets the package through another project, with the peer present:
+    //   no APILITE031, no analyzer exception and no generated file (CONSUMER_J_RUNTIMEONLY).
+    static void PeerAddedModes(
+        string root, string work, string feed, string cache, string version, string generator, string bodies,
+        string defaultMode, Func<string, string, string> variant, List<Diag> runnerBaseline, List<string> failures)
+    {
+        var j = variant(Consumer(root, work, feed, "j", version, ""), bodies);
+        var run = Build(j, cache, "-p:ApiLitePreCompile=true");
+        Expect(failures, "J a peer generator adds a member, ApiLitePreCompile=true", run, true);
+        var found = Diagnostics(run.Output);
+        var lines = bodies.Split('\n');
+        foreach (var type in new[] { PeerRest, PeerTool })
+        {
+            var named = $"{PeerNamespace}.{type} has ";
+            var mine = found
+                .Where(d => d.Code == "APILITE031" && d.Text.StartsWith(named, StringComparison.Ordinal)).ToList();
+            var line = Array.FindIndex(lines, l => Regex.IsMatch(l, $@"\bpartial (class|record) {type}\b")) + 1;
+            if (mine.Count != 1)
+                failures.Add($"CONSUMER_J_COUNT {type}: {mine.Count} APILITE031 report(s) under "
+                    + "ApiLitePreCompile=true, expected exactly one");
+            else if (mine[0].File != "PeerBodies.cs" || mine[0].Line != line)
+                failures.Add($"CONSUMER_J_COUNT {type}: reported at {mine[0].File}({mine[0].Line}), expected "
+                    + $"PeerBodies.cs({line}), the source declaration");
+        }
+        var total = found.Count(d => d.Code == "APILITE031");
+        if (total != 2)
+            failures.Add($"CONSUMER_J_COUNT {total} APILITE031 report(s) in all under ApiLitePreCompile=true, "
+                + "expected two");
+        foreach (var other in found.Where(d => d.Code != "APILITE031" && d.File != "ApiLiteRunner"))
+            failures.Add($"CONSUMER_J_COUNT ApiLitePreCompile=true reported {other.Code} besides APILITE031: "
+                + other.Text);
+        var printed = found.Where(d => d.File == "ApiLiteRunner").ToList();
+        if (!printed.SequenceEqual(runnerBaseline))
+            failures.Add("CONSUMER_J_RUNNER the runner printed different diagnostics with the peer in the build: ["
+                + string.Join("; ", printed.Select(d => d.Code)) + "] against ["
+                + string.Join("; ", runnerBaseline.Select(d => d.Code)) + "]");
+
+        var runnerFiles = Directory.GetFiles(Path.Combine(j, "obj"), "*.g.cs", SearchOption.AllDirectories)
+            .Where(f => f.Replace('\\', '/').Contains("/generated/Neemle.ApiLite.Generator/", StringComparison.Ordinal))
+            .ToDictionary(Path.GetFileName, f => File.ReadAllBytes(f));
+        var compilerFiles = Generated(defaultMode).ToDictionary(Path.GetFileName, f => File.ReadAllBytes(f));
+        if (compilerFiles.Count == 0)
+            failures.Add("CONSUMER_J_EQUAL the default-mode build wrote no file, so there is nothing to compare");
+        foreach (var name in compilerFiles.Keys.Union(runnerFiles.Keys).Order(StringComparer.Ordinal))
+        {
+            if (!runnerFiles.TryGetValue(name, out var runnerText))
+                failures.Add($"CONSUMER_J_EQUAL {name}: the default-mode build wrote it, the runner did not");
+            else if (!compilerFiles.TryGetValue(name, out var compilerText))
+                failures.Add($"CONSUMER_J_EQUAL {name}: the runner wrote it, the default-mode build did not");
+            else if (!runnerText.AsSpan().SequenceEqual(compilerText))
+                failures.Add($"CONSUMER_J_EQUAL {name}: the runner's text differs from the default-mode text");
+        }
+        foreach (var inCompiler in Generated(j))
+            failures.Add($"CONSUMER_J_EQUAL the compiler wrote {Path.GetFileName(inCompiler)} under "
+                + "ApiLitePreCompile=true");
+
+        var runtimeOnly = variant(Consumer(root, work, feed, "j-runtimeonly", version, ""), bodies);
+        RuntimeOnlyClean(
+            failures, "ApiLiteRuntimeOnly=true", runtimeOnly, Build(runtimeOnly, cache, "-p:ApiLiteRuntimeOnly=true"));
+
+        // Reached through another project: the downstream project holds a type the peer extends and gets the package
+        // from consumer A, so the package's analyzer is not among its analyzers.
+        var downstream = Path.Combine(work, "j-transitive");
+        Directory.CreateDirectory(downstream);
+        File.WriteAllText(Path.Combine(downstream, "Downstream.csproj"),
+            "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net10.0</TargetFramework>"
+            + "<EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>"
+            + "<CompilerGeneratedFilesOutputPath>$(MSBuildProjectDirectory)/gen</CompilerGeneratedFilesOutputPath>"
+            + "<NuGetAudit>false</NuGetAudit></PropertyGroup><ItemGroup><Compile Remove=\"gen/**\" />"
+            + "<ProjectReference Include=\"../a/Consumer.csproj\" /></ItemGroup></Project>");
+        File.Copy(Path.Combine(work, "a", "nuget.config"), Path.Combine(downstream, "nuget.config"));
+        File.WriteAllText(Path.Combine(downstream, "Downstream.cs"),
+            "namespace PackConsumer.Peered { [System.AttributeUsage(System.AttributeTargets.Class)] "
+            + "public sealed class PeerExtendsAttribute : System.Attribute { } }\n"
+            + "namespace Down { [PackConsumer.Peered.PeerExtends] public partial class DownBody { } }\n");
+        File.WriteAllText(Path.Combine(downstream, "Directory.Build.props"),
+            $"<Project><ItemGroup><Analyzer Include=\"{generator}\" /></ItemGroup></Project>");
+        RuntimeOnlyClean(failures, "a package reached through another project", downstream, Build(downstream, cache));
+    }
+
+    // The package's analyzer and generators are not in the build: no APILITE031, no analyzer exception, no generated
+    // ApiLite file, and the peer generator did run in it (its tree is there), so the silence is not an empty build.
+    static void RuntimeOnlyClean(List<string> failures, string mode, string dir, (int Exit, string Output) run)
+    {
+        Expect(failures, $"J a peer generator is present, {mode}", run, true);
+        foreach (var found in Diagnostics(run.Output).Where(x => x.Code is "APILITE031" or "AD0001"))
+            failures.Add($"CONSUMER_J_RUNTIMEONLY {mode}: {found.Code} {found.Text}");
+        foreach (var file in Generated(dir))
+            failures.Add($"CONSUMER_J_RUNTIMEONLY {mode} still emitted {Path.GetFileName(file)}");
+        var gen = Path.Combine(dir, "gen");
+        var added = Directory.Exists(gen)
+            ? Directory.GetFiles(gen, "Peer.*.g.cs", SearchOption.AllDirectories).Length
+            : 0;
+        if (added == 0)
+            failures.Add($"CONSUMER_J_RUNTIMEONLY {mode}: the peer generator added no tree, the build proves nothing");
     }
 
     // CONSUMER H (APIL-54), the peer contract for a MATERIALIZED peer: an MSBuild-only synthetic peer (a target of the
