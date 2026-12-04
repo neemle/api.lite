@@ -6,8 +6,9 @@ The generators read attributes from the runtime assembly (`Neemle.ApiLite.Runtim
 
 | Attribute | On | Meaning |
 | --- | --- | --- |
-| `[ApiController(prefix)]` | class | the class is a controller; its actions are routed under `prefix`. `Versioned` and `SkipTenantResolution` are options of the same attribute. |
-| `[Get(route)]`, `[Post(route)]`, `[Put(route)]`, `[Delete(route)]` | method | the method is an action answering that verb on `route` (relative to the controller prefix). |
+| `[ApiController(prefix)]` | class | the class is a controller. A `prefix`, or `Versioned = true`, puts it in the route-prefix model, and `SkipTenantResolution = true` turns the tenant and scope checks off for it: both are explained in [Routes, tenants and scopes](#routes-tenants-and-scopes). |
+| `[ApiRoutePrefix(prefix)]` | assembly | the global prefix the route-prefix model puts before a controller's prefix; `/api/v1` when the assembly declares none. |
+| `[Get(route)]`, `[Post(route)]`, `[Put(route)]`, `[Delete(route)]` | method | the method is an action answering that verb on `route` (joined to the controller's prefix in the route-prefix model, used as written otherwise). |
 | `[ApiParam(description)]` | parameter or property | on an action parameter: publishes a description and, optionally, constraints (`Values`, `MinLength`, `MaxLength`, `Minimum`, `Maximum`, `Format`, ...) in OpenAPI and enforces them in the endpoint. On a property of a body record: the description of that member's MCP argument, published in `tools/list` only (the OpenAPI body schema carries none); `APILITE014` refuses one that no `[McpTool]` publishes. |
 | `[Authorize]` | method | the action requires an authenticated caller (`IAuthenticator`). |
 | `[RequirePermission(permission)]` | method | the action requires a permission (`IAuthorizer`) in the tenant the route resolved. |
@@ -18,9 +19,38 @@ The generators read attributes from the runtime assembly (`Neemle.ApiLite.Runtim
 | `[McpTenancy(...)]` | method | how an MCP tool's call is admitted to a tenant or scope: `Bound` (the ids come from its arguments), `Resolved` (the host resolves an entity id to its scope) or `TenantFree` (no tenant applies). Every MCP tool declares one. |
 | `[McpToolHost]` | class | the partial class the generator completes with the MCP catalogue and the typed dispatcher. |
 | `[McpConfiguredMap]` | property | the property is a string-keyed map of fields defined at run time: published as one container in OpenAPI and in the MCP argument schema. See [dynamic fields](dynamic-fields.md). |
+| `[AuditPermissionDenial(entityType, attempted)]` | method | on an action with `[RequirePermission]` whose route carries the tenant token: when the permission check denies, the endpoint records a `PermissionDenialAudit` through `IPermissionDenialAudit` before it answers `403`. `EntityIdRouteParameter` names the `Guid` route parameter that holds the entity id. One declaration per action; `APILITE018` refuses any other. |
+| `[McpDenialRows(entityTypes...)]` | method | on the `AuditDenial` member of an `[McpToolHost]` class: the entity types for which that member has an arm that builds a denial row. `APILITE015` refuses a tool whose `AuditDenial` names an entity type the member does not list. |
+| `[McpEnvelope]` | class | the type is the structured result of an MCP tool: the generator writes its JSON codec and publishes its schema as the tool's `outputSchema`. |
+| `[McpSchemaConst(value)]` | property | the constant the published schema states for the property; `APILITE013` refuses a property whose expression body returns a different constant. |
+| `[McpSchemaProse(description)]` | property or class | the description of that node of an envelope's schema: on a property, its node; on a record type, the node of that record; on the envelope type itself, the root node. |
+| `[McpSchemaFragment(schema)]` | property | the JSON schema of the property, written once by hand and published verbatim, for a value whose shape the generator cannot derive; refused where a schema can be derived or the property also states a constant. |
+| `[WireIgnore]` | property or field | the member is left out of the JSON object the codecs write: always (the default), or under the `Condition` (`WhenWritingDefault`, `WhenWritingNull`). The schema of an envelope does not require a member left out under a condition and does not describe one left out always. |
 
-Request-body DTOs may use the legacy validation attributes of `Neemle.ApiLite.Validation` (`Required`, `Email`,
-`MaxLength`, `MinLength`); the validation generator writes a validator for every type that uses them.
+Request-body DTOs may use the validation attributes of `Neemle.ApiLite.Validation` (`Required`, `Email`, `MaxLength`,
+`MinLength`) on their properties. Which bodies those rules are checked on is stated in
+[Which body types are validated](#which-body-types-are-validated).
+
+## Routes, tenants and scopes
+
+**Route-prefix model.** A controller whose `[ApiController]` has a non-empty `prefix`, or `Versioned = true`, is in the
+route-prefix model: the route of each action is the global prefix (`[ApiRoutePrefix]`, `/api/v1` by default), the
+controller prefix and the action route joined with single slashes. `Versioned = true` is what puts a controller with no
+prefix of its own in the model. Any other controller routes each action as written. In the model a leading slash on an
+action route is dropped, which `APILITE003` warns about.
+
+**Tenant and scope.** A tenant is the party a caller acts for; a route names it with the tenant route token
+(`{tenantId}` by default). A scope is a subdivision of a tenant with an access rule of its own; a route names it with
+the scope route token (`{scopeId}` by default). The tokens are the `ApiLiteTenantRouteToken` and
+`ApiLiteScopeRouteToken` build properties ([build properties](build-properties.md)). On an authenticated action a route
+that carries the tenant token runs the tenant check and a route that carries the scope token runs the scope check
+(`CanAccessScope`, or `CanMutateScope` with `[RequireScopeMutate]`), which also sets the request's tenant from
+`ScopeTenantId`. A route may not carry both tokens: `APILITE002` refuses it.
+
+**`SkipTenantResolution`.** With `SkipTenantResolution = true` the generator recognises neither token on the routes of
+that controller. No tenant or scope check is generated for them, `APILITE002` is not reported for them, and a tenant
+attribute such as `[RequireTenantOwner]` on one of its actions is refused (`APILITE020`), as is a tenant-scoped
+`[RequirePermission]` (`APILITE019`).
 
 ## What the generators write
 
@@ -31,12 +61,41 @@ Per assembly that references the package directly:
 | `ApiLite.Endpoints.g.cs` | `<Assembly>Endpoints.MapApi(app)`: one `Map<Verb>` per action, in the order authenticate, tenant check, scope check, admission stage, permission check, binding, action call, result. |
 | `ApiLite.OpenApi.g.cs` | `<Assembly>OpenApi.Paths` and `<Assembly>OpenApi.Schemas`: the OpenAPI paths and component schemas as JSON fragments; `<Assembly>OpenApi.ConfiguredMaps`: the JSON pointer of every `[McpConfiguredMap]` container. |
 | `ApiLite.McpTools.g.cs` | the other half of the `[McpToolHost]` class: the tool catalogue, the argument schemas and the typed dispatcher. |
-| `ApiLite.Validators.g.cs` | `GeneratedValidation.Validate(...)` for the types that use the legacy validation attributes. |
+| `ApiLite.JsonCodecs.g.cs` | with the default `ApiLiteJson=jsonlite`: the json.lite reader and writer of every request body, `Outcome<T>` value and `[McpEnvelope]` type, and of every type they reach; see [JSON](json.md). |
+| `ApiLite.Validators.g.cs` | `GeneratedValidation.Validate(...)` for each type of the project that has a validation rule and is neither generic nor nested in a generic type; see [Which body types are validated](#which-body-types-are-validated). |
+| `ApiLite.SeenMembers.g.cs` | the manifest of the members the generators saw: assembly metadata only, one `Neemle.ApiLite.SeenMembers.v1:<metadata name>` entry per source type of the body graph plus a `#ignore` entry, written by `SeenMembersGenerator` (by the runner under `ApiLitePreCompile=true`) whenever the body graph is not empty. The `APILITE031` analyzer compares it with the final symbols; see [peer generators](peer-generators.md). |
 | `ApiLite.Registration.g.cs` | a module initializer that registers the assembly with `ApiLiteRegistry`: its endpoint table, its OpenAPI fragments and every service its controllers need: each constructor parameter of a controller, and per action the admission stage; for an `[Authorize]` action also `IAuthenticator`, `ITenantAccess` on a route carrying the tenant or the scope token, `IAuthorizer` for a permission check and `IPermissionDenialAudit` when it audits denials (`MapApiLite()` checks them at start-up). |
 | `ApiLite.McpRegistration.g.cs` | when the `[McpToolHost]` class derives from `McpHost` and has a public parameterless constructor: the overrides that hand `McpHost` the generated catalogue and dispatcher, and a module initializer that registers the host. |
 
 The generated code lives in the namespace `Neemle.ApiLite.Generated`. The generators build it as syntax through `Neemle.CSharpComposer`;
 no generator renders a text template.
+
+## Which body types are validated
+
+The rules are the `Neemle.ApiLite.Validation` attributes on a type's properties, and on the properties of its base types
+that the validator can read. They are checked on a **REST** body, and only where the project generates a validator for
+the exact type of the body parameter:
+
+- A validator is generated for a type declared in the project's source that has at least one rule and is neither
+  generic nor nested in a generic type. A derived type is checked against its own rules and those of its base types. The
+  endpoint calls the validator before the action and answers `400` with `{"error": "<message>"}` when it refuses; a body
+  declared `Payload?` (a nullable struct) is checked as `Payload`.
+- A body type declared in a referenced assembly, a generic type and a type nested in a generic type get no validator, so
+  the endpoint accepts them unchecked; when such a type has rules, `APILITE030` reports it at the body parameter, once
+  for each route of the action. A type with no rule is not reported.
+- A body declared as an array is not validated, and neither the array nor its element type is reported: the rules of the
+  element type are not applied to the elements.
+- MCP arguments and bodies are not checked by these validators: the generated validators are called by REST endpoints
+  only, and calling them from MCP tools is the work of APIL-9. An MCP tool's arguments are checked against its declared
+  argument contract by [`McpToolIndex`](#serving-mcp-from-your-own-endpoint).
+
+Two warnings are about a body that is not checked completely, and they are disjoint. `APILITE030` is a validation rule
+the generators saw but could not emit a validator for. `APILITE031` is a public property of a type the ApiLite
+generators read that they never saw, because another generator added it after they read the type, so the generated JSON
+codec, OpenAPI and MCP schemas and validators leave it out; the analyzer finds it by comparing the final symbols of the
+type with the generated manifest (`ApiLite.SeenMembers.g.cs`). A body can have one, the other or both. How a member
+added by another generator is made visible, and where the warning stops, are on the page
+[Generators that work with the ApiLite generators](peer-generators.md); the ids are in [diagnostics](diagnostics.md).
 
 ## The host contract
 
@@ -96,8 +155,22 @@ own before `ValidateValues`, and `McpMarkupLeakGate` last, before the generated 
 
 ## Errors
 
-An action returning `Outcome<T>` is answered by `ApiLiteApiHelpers.ToResult`: the helper decides the status of each
-error kind and the body (`ApiHelpers` maps `NotFound` to `404`, `Forbidden` to `403`, `Conflict` to `409`, the rest
-to `400`, with `{"error": "<message>"}`). An OK outcome is answered with its value and its `OkStatusCode`: `200` for
-`Outcome<T>.Ok`, `201` for `Outcome<T>.Created`. Refusals the generated code writes itself (a body that is not JSON, a
-declared constraint that failed) use the shape `{"error": "<message>"}`.
+An action returning `Outcome<T>` is answered by `ApiLiteApiHelpers.ToResult`. With the `ApiHelpers` the runtime ships
+(the default binding; a host can bind its own) an OK outcome is answered with its value and its `OkStatusCode`, and an
+error with the status of its kind and the body `{"error": "<message>"}`. The kinds (`OutcomeErrorKind`) and the
+factories of `Outcome<T>`:
+
+| Factory | Kind | Status |
+| --- | --- | --- |
+| `Ok(value)` | none | `200` |
+| `Created(value)` | none | `201` |
+| `Invalid(message)` | `Validation` | `400` |
+| `Forbidden(message)` | `Forbidden` | `403` |
+| `NotFound(message)` | `NotFound` | `404` |
+| `Conflict(message)` | `Conflict` | `409` |
+
+`Fail(OutcomeError)` carries an `OutcomeError` made with `OutcomeError.Validation`, `Forbidden`, `NotFound` or
+`Conflict`; the status is the one of its kind, as above (`ApiHelpers.StatusOf`). The generated gates answer `401`
+(`Unauthorized()`) and `403` (`Forbidden()`) of the same binding in the same body shape. Refusals the generated code
+writes itself (a body that is not JSON, a declared constraint that failed, a validator that refused) answer `400` with
+that shape too.
