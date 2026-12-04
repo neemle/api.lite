@@ -630,8 +630,8 @@ static class Matrix
 
         var runnerFiles = Directory.GetFiles(Path.Combine(j, "obj"), "*.g.cs", SearchOption.AllDirectories)
             .Where(f => f.Replace('\\', '/').Contains("/generated/Neemle.ApiLite.Generator/", StringComparison.Ordinal))
-            .ToDictionary(Path.GetFileName, f => File.ReadAllBytes(f));
-        var compilerFiles = Generated(defaultMode).ToDictionary(Path.GetFileName, f => File.ReadAllBytes(f));
+            .ToDictionary(f => Path.GetFileName(f)!, f => File.ReadAllBytes(f));
+        var compilerFiles = Generated(defaultMode).ToDictionary(f => Path.GetFileName(f)!, f => File.ReadAllBytes(f));
         if (compilerFiles.Count == 0)
             failures.Add("CONSUMER_J_EQUAL the default-mode build wrote no file, so there is nothing to compare");
         foreach (var name in compilerFiles.Keys.Union(runnerFiles.Keys).Order(StringComparer.Ordinal))
