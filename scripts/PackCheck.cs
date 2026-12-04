@@ -789,18 +789,46 @@ Clean(
             if (!validators.Contains("MaterializedRestBody", StringComparison.Ordinal)
                 || !validators.Contains("Added is required", StringComparison.Ordinal))
                 failures.Add($"{Code("VALIDATOR")} the validator text has no rule for MaterializedRestBody.Added");
-            if (!Regex.IsMatch(Text("ApiLite.OpenApi.g.cs"), @"required\\?""\s*:\s*\[[^\]]*added"))
-                failures.Add($"{Code("SCHEMA")} ApiLite.OpenApi.g.cs does not list Added as required");
+            var schemas = Regex.Match(Text("ApiLite.OpenApi.g.cs"), @"Schemas = ""(?<s>(?:\\.|[^""\\])*)"";");
+            if (!SchemaRequiresOnly(schemas.Groups["s"].Value, "MaterializedRestBody", "added"))
+                failures.Add($"{Code("SCHEMA")} the Schemas of ApiLite.OpenApi.g.cs do not give MaterializedRestBody "
+                    + "a property added and the required list [added], exactly");
             var codecs = Text("ApiLite.JsonCodecs.g.cs");
             if (!codecs.Contains("MaterializedRestBody", StringComparison.Ordinal)
                 || Regex.Matches(codecs, @"\bAdded\b").Count < 2)
                 failures.Add($"{Code("CODEC")} ApiLite.JsonCodecs.g.cs does not read and write "
                     + "MaterializedRestBody.Added");
             var tools = Text("ApiLite.McpTools.g.cs");
-            if (!tools.Contains("\"added\"", StringComparison.Ordinal)
-                || !Regex.IsMatch(tools, @"MaterializedToolShape\("))
-                failures.Add($"{Code("MCP")} ApiLite.McpTools.g.cs neither lists the argument added nor binds it "
-                    + "through the shape's longer constructor");
+            if (!Regex.IsMatch(tools, @"new\(""materialized\.pick"", ""[^""]*"", new global::Neemle\.ApiLite"
+                    + @"\.McpToolArgumentSpec\[\] \{[^}]*new\(""added"", ""string"", false, null, false, null\)"))
+                failures.Add($"{Code("MCP")} the catalogue entry of materialized.pick does not list the argument "
+                    + "added");
+            var read = Regex.Match(
+                tools, @"var (?<v>__k\d+) = global::Neemle\.ApiLite\.McpArgs\.Str\(__a, ""added""\);");
+            if (!read.Success || !Regex.IsMatch(tools, @"\.Pick\(new global::PackConsumer\.Materialized"
+                    + @"\.MaterializedToolShape\(__b\d+, " + read.Groups["v"].Value + @"\)\)"))
+                failures.Add($"{Code("MCP")} the wrapper does not read the argument added and hand it to the "
+                    + "shape's two-argument constructor");
+        }
+    }
+
+    // The emitted Schemas constant is the members of a JSON object as a C# string literal: decoded, the schema of the
+    // type has a property of exactly this name and a required list of exactly this name.
+    static bool SchemaRequiresOnly(string literal, string type, string member)
+    {
+        try
+        {
+            var json = "{" + Regex.Replace(literal, @"\\(.)", "$1") + "}";
+            using var document = System.Text.Json.JsonDocument.Parse(json);
+            var schema = document.RootElement.GetProperty(type);
+            var required = schema.GetProperty("required").EnumerateArray().Select(e => e.GetString()).ToList();
+            return schema.GetProperty("properties").TryGetProperty(member, out _)
+                && required.SequenceEqual(new[] { member });
+        }
+        catch (Exception e) when (
+            e is System.Text.Json.JsonException or KeyNotFoundException or InvalidOperationException)
+        {
+            return false;
         }
     }
 
