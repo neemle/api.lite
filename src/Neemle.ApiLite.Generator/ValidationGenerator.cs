@@ -14,16 +14,18 @@ public sealed class ValidationGenerator : IIncrementalGenerator
     {
         var types = context.SyntaxProvider.CreateSyntaxProvider(
                 static (n, _) => n is TypeDeclarationSyntax,
-                static (ctx, _) => Read(ctx.SemanticModel.GetDeclaredSymbol(ctx.Node) as INamedTypeSymbol))
+                static (ctx, _) => Read(
+                    ctx.SemanticModel.GetDeclaredSymbol(ctx.Node) as INamedTypeSymbol,
+                    ctx.SemanticModel.Compilation.Assembly))
             .Where(static x => x is not null)
             .Collect();
 
         context.RegisterSourceOutput(types, static (spc, models) => Emit(spc, models));
     }
 
-    private static ValidatedType? Read(INamedTypeSymbol? t)
+    private static ValidatedType? Read(INamedTypeSymbol? t, IAssemblySymbol assembly)
     {
-        if (t is null || !Emittable(t)) return null;
+        if (t is null || !Emittable(t, assembly)) return null;
         var rules = RuleSet(t);
         return rules.Count == 0 ? null : new ValidatedType(t.ToDisplayString(), rules.ToImmutableArray());
     }
@@ -31,9 +33,11 @@ public sealed class ValidationGenerator : IIncrementalGenerator
     // An overload is written only for a type declared in this compilation's source (GeneratedValidation is internal, so
     // a referenced assembly's overloads are not visible here) and only for a type no generic type encloses: a closed
     // Payload<Guid> still names the open Payload<T> declaration, and a non-generic Validate parameter cannot name an
-    // open type parameter.
-    private static bool Emittable(INamedTypeSymbol t)
+    // open type parameter. A type from a project reference has source locations too, so the containing assembly is
+    // what says the type is this compilation's own.
+    private static bool Emittable(INamedTypeSymbol t, IAssemblySymbol assembly)
     {
+        if (!SymbolEqualityComparer.Default.Equals(t.ContainingAssembly, assembly)) return false;
         if (!t.Locations.Any(l => l.IsInSource)) return false;
         for (var x = t; x is not null; x = x.ContainingType)
             if (x.IsGenericType) return false;
@@ -42,7 +46,8 @@ public sealed class ValidationGenerator : IIncrementalGenerator
 
     // A validator overload is written for the type exactly when Read returns a model, and the REST endpoint calls it
     // exactly when this says so: one predicate, so a body's call and its overload cannot disagree.
-    internal static bool HasValidator(INamedTypeSymbol type) => Read(type) is not null;
+    internal static bool HasValidator(INamedTypeSymbol type, IAssemblySymbol assembly) =>
+        Read(type, assembly) is not null;
 
     // The one rule loop: every effective rule of the type, with no question of whether an overload can be written for
     // it. The rules are those of the type's own properties, then those of each base type's properties the validator can

@@ -126,8 +126,9 @@ public sealed class ApiGenerator : IIncrementalGenerator
                         { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } wrapped
                         ? wrapped.TypeArguments[0]
                         : null;
+                    // The controller is declared in this compilation, so its assembly is the compilation's assembly.
                     var validate = (underlying ?? p.Type) is INamedTypeSymbol bt
-                        && ValidationGenerator.HasValidator(bt);
+                        && ValidationGenerator.HasValidator(bt, s.ContainingAssembly);
                     return new AParam(p.Name, t, "body", BodyTypeName(p.Type), validate, InertValidation: inert,
                         Maps: MapValueChecks(p.Type), ValidateUnderlying: validate && underlying is not null);
                 }
