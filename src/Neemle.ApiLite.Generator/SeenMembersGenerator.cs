@@ -1,0 +1,73 @@
+using System.Collections.Immutable;
+using Microsoft.CodeAnalysis;
+using Neemle.CSharpComposer;
+using Neemle.CSharpComposer.Builders;
+using Neemle.CSharpComposer.Model;
+
+namespace Neemle.ApiLite.Generator;
+
+// Writes the MANIFEST of the members the ApiLite generators saw, as assembly metadata: one entry per source-declared
+// type of the body graph (key SeenMembers.Key, value the ordinal comma-joined SeenMembers.Members of the type, empty
+// for a type with no readable member) and the entry SeenMembers.IgnoreKey with the effective ignore names in the order
+// the codec reads them (the order is the precedence the predicate applies, so it is never sorted). Generators in one
+// Roslyn driver never see each other's output, so a member a peer generator adds to a type is in no list: the
+// analyzer diffs the final symbols against this manifest to find it. It reads the INPUT compilation, which is what
+// every other generator of this package reads, and it does not depend on ApiLiteJson: the graph and the lists are the
+// same whichever JSON path serves the assembly. An empty graph writes no file, and a manifest that is absent means
+// the assembly was not generated here.
+[Generator]
+public sealed class SeenMembersGenerator : IIncrementalGenerator
+{
+    internal const string HintName = "ApiLite.SeenMembers.g.cs";
+
+    // The name of the one pipeline step that renders the manifest; its output is text, so a compilation that changes
+    // without changing the manifest leaves the output Unchanged and the source output is not run again.
+    internal const string ManifestStep = "ApiLiteSeenMembersManifest";
+
+    private const string Metadata = "global::System.Reflection.AssemblyMetadata";
+
+    public void Initialize(IncrementalGeneratorInitializationContext context)
+    {
+        var settings = context.AnalyzerConfigOptionsProvider.Select(static (o, _) => Settings.From(o.GlobalOptions));
+        var manifest = context.CompilationProvider.Combine(settings).Select(static (pair, cancellation) =>
+        {
+            var (compilation, settings) = pair;
+            var graph = BodyGraph.Of(compilation, settings.Bindings, settings.RootAttributes, cancellation);
+            return graph.Types.IsEmpty ? null : Render(graph.Types, settings.IgnoreNames, cancellation);
+        }).WithTrackingName(ManifestStep);
+        context.RegisterSourceOutput(manifest, static (spc, text) =>
+        {
+            if (text is not null) spc.AddSource(HintName, text);
+        });
+    }
+
+    private static string Render(
+        ImmutableArray<INamedTypeSymbol> types, ImmutableArray<string> ignoreNames,
+        System.Threading.CancellationToken cancellation)
+    {
+        var document = Cs.Document().Header(CsEmit.Header).Attribute(Entry(SeenMembers.IgnoreKey, ignoreNames));
+        foreach (var type in types)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            document = document.Attribute(Entry(SeenMembers.Key(type), SeenMembers.Members(type, ignoreNames)));
+        }
+        return document.Render();
+    }
+
+    private static CsAttribute Entry(string key, ImmutableArray<string> names) =>
+        Cs.Attribute(
+            Cs.Type(Metadata),
+            new AttributeArgument(Cs.Literal(key), null, false),
+            new AttributeArgument(Cs.Literal(string.Join(",", names)), null, false)) with { Target = "assembly" };
+
+    // The three inputs of the graph and the lists, read once through the helpers the codec generator itself uses, so a
+    // root or an ignore name that counts for the codec counts here.
+    private sealed record Settings(
+        ApiLiteBindings Bindings, ImmutableArray<string> RootAttributes, ImmutableArray<string> IgnoreNames)
+    {
+        public static Settings From(Microsoft.CodeAnalysis.Diagnostics.AnalyzerConfigOptions options) => new(
+            ApiLiteBindings.From(options),
+            JsonCodecGenerator.RootAttributesOf(options),
+            JsonCodecGenerator.EffectiveIgnoreNames(options));
+    }
+}

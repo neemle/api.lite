@@ -173,6 +173,21 @@ public sealed class JsonCodecGenerator : IIncrementalGenerator
             yield return type;
     }
 
+    // The attributes the JsonLiteRootAttributes build property names: a type that carries one is a codec root.
+    // Settings.From reads the list here, and so does every other reader of the property, so that a configured root is
+    // the same root everywhere.
+    internal static ImmutableArray<string> RootAttributesOf(AnalyzerConfigOptions options) =>
+        options.TryGetValue("build_property.JsonLiteRootAttributes", out var value)
+            ? value.Split(new[] { ';', ',' }, StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim())
+                .Where(x => x.Length > 0).ToImmutableArray()
+            : ImmutableArray<string>.Empty;
+
+    // The ignore attribute names the codec reads, in the order it reads them (the order is the precedence): the
+    // emitter's defaults, the JsonLiteIgnoreAttributes build property, then WireIgnore. Settings.From hands them to
+    // the emitter and SeenMembers reads them through here, so a member the codec skips is a member the predicate skips.
+    internal static ImmutableArray<string> EffectiveIgnoreNames(AnalyzerConfigOptions options) =>
+        JsonLiteEmitOptions.FromBuildProperties(options).IgnoreAttributes.Add(WireIgnoreAttribute);
+
     private static readonly DiagnosticDescriptor UnknownJsonMode = new(
         "APILITE029", "ApiLiteJson names no JSON path",
         "ApiLiteJson is '{0}'; it must be 'jsonlite' (the default: codecs emitted through the embedded json.lite " +
@@ -203,14 +218,14 @@ public sealed class JsonCodecGenerator : IIncrementalGenerator
             return new Settings
             {
                 Bindings = ApiLiteBindings.From(options),
-                RootAttributes = List(options, "JsonLiteRootAttributes"),
+                RootAttributes = RootAttributesOf(options),
                 BuildOptions = emit,
                 Options = new JsonLiteEmitOptions
                 {
                     Naming = emit.Naming,
                     EnumStyle = emit.EnumStyle,
                     NameAttributes = emit.NameAttributes,
-                    IgnoreAttributes = emit.IgnoreAttributes.Add(WireIgnoreAttribute),
+                    IgnoreAttributes = EffectiveIgnoreNames(options),
                     StringEnumAttributes = emit.StringEnumAttributes,
                     EnumMemberNameAttributes = emit.EnumMemberNameAttributes,
                     HonorJsonConverterAttribute = emit.HonorJsonConverterAttribute,
@@ -218,11 +233,5 @@ public sealed class JsonCodecGenerator : IIncrementalGenerator
                 },
             };
         }
-
-        private static ImmutableArray<string> List(AnalyzerConfigOptions options, string property) =>
-            options.TryGetValue("build_property." + property, out var value)
-                ? value.Split(new[] { ';', ',' }, StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim())
-                    .Where(x => x.Length > 0).ToImmutableArray()
-                : ImmutableArray<string>.Empty;
     }
 }

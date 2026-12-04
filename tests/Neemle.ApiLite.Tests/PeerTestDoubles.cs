@@ -1,0 +1,62 @@
+using System.Text;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Text;
+
+namespace Neemle.ApiLite.Tests;
+
+// One public property a peer adds to a named partial type: the namespace and name of the type, the property's name and
+// type, an optional attribute written on it as C# text (for example "[Wire.Hide]") and the kind of type that is
+// declared ("class", "record", "struct"). The text is the same whichever double adds it.
+internal sealed record PeerMember(
+    string Namespace,
+    string Type,
+    string Name,
+    string PropertyType = "int",
+    string? Attribute = null,
+    string Kind = "class")
+{
+    public string Text()
+    {
+        var member = $"{(Attribute is null ? "" : Attribute + " ")}public {PropertyType} {Name} {{ get; set; }}";
+        var type = $"partial {Kind} {Type} {{ {member} }}";
+        return Namespace.Length == 0 ? type : $"namespace {Namespace} {{ {type} }}";
+    }
+}
+
+// The two ways a peer of the ApiLite generators puts a member on a type, authored once for every test that needs one
+// (APIL-57, APIL-52, APIL-43, APIL-54, APIL-48 reuse them and do not write their own).
+//
+//   Generator:   a generator in the same driver that adds the member through AddSource. It registers a source output,
+//                as a generator that does not run first does, so the ApiLite generators never see it: it is in the
+//                compilation Run returns and in no compilation a generator in that driver was given.
+//   Materialize: the same text added as an ordinary syntax tree to the compilation before any generator runs, as a
+//                peer that materializes its output ahead of the compiler does. The ApiLite generators see it as source.
+internal static class PeerTestDoubles
+{
+    public const string DefaultHintName = "Peer.g.cs";
+
+    public sealed class Generator(PeerMember member, string hintName = DefaultHintName) : IIncrementalGenerator
+    {
+        public PeerMember Member { get; } = member;
+
+        public void Initialize(IncrementalGeneratorInitializationContext context) =>
+            context.RegisterSourceOutput(
+                context.CompilationProvider,
+                (spc, _) => spc.AddSource(hintName, SourceText.From(Member.Text(), Encoding.UTF8)));
+    }
+
+    // Runs the peer generator double and any other generators in ONE driver; the outcome's Output holds what they
+    // added.
+    public static GeneratorCompileHarness.Outcome Run(
+        CSharpCompilation compilation,
+        BuildProperties properties,
+        PeerMember member,
+        string hintName = DefaultHintName,
+        params IIncrementalGenerator[] others) =>
+        GeneratorCompileHarness.Run(compilation, properties, [new Generator(member, hintName), .. others]);
+
+    public static CSharpCompilation Materialize(
+        CSharpCompilation compilation, PeerMember member, string path = "Peer.cs") =>
+        compilation.AddSyntaxTrees(GeneratorCompileHarness.Parse(member.Text(), path: path));
+}

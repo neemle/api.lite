@@ -14,42 +14,109 @@ public sealed class ValidationGenerator : IIncrementalGenerator
     {
         var types = context.SyntaxProvider.CreateSyntaxProvider(
                 static (n, _) => n is TypeDeclarationSyntax,
-                static (ctx, _) => Read(ctx.SemanticModel.GetDeclaredSymbol(ctx.Node) as INamedTypeSymbol))
+                static (ctx, _) => Read(
+                    ctx.SemanticModel.GetDeclaredSymbol(ctx.Node) as INamedTypeSymbol,
+                    ctx.SemanticModel.Compilation.Assembly))
             .Where(static x => x is not null)
             .Collect();
 
         context.RegisterSourceOutput(types, static (spc, models) => Emit(spc, models));
     }
 
-    private static ValidatedType? Read(INamedTypeSymbol? t)
+    private static ValidatedType? Read(INamedTypeSymbol? t, IAssemblySymbol assembly)
     {
-        if (t is null) return null;
-        var rules = new List<Rule>();
-        foreach (var p in t.GetMembers().OfType<IPropertySymbol>())
-        {
-            var isString = p.Type.SpecialType == SpecialType.System_String;
-            var inner = p.Type is INamedTypeSymbol { IsGenericType: true } n
-                && n.ConstructedFrom.SpecialType == SpecialType.System_Nullable_T ? n.TypeArguments[0] : null;
-            var isNullableValue = inner is not null && DefaultIsAbsent(inner);
-            var isValue = inner is null && DefaultIsAbsent(p.Type);
+        if (t is null || !Emittable(t, assembly)) return null;
+        var rules = RuleSet(t);
+        return rules.Count == 0 ? null : new ValidatedType(t.ToDisplayString(), rules.ToImmutableArray());
+    }
 
-            foreach (var a in p.GetAttributes())
+    // An overload is written only for a type declared in this compilation's source (GeneratedValidation is internal, so
+    // a referenced assembly's overloads are not visible here) and only for a type no generic type encloses: a closed
+    // Payload<Guid> still names the open Payload<T> declaration, and a non-generic Validate parameter cannot name an
+    // open type parameter. A type from a project reference has source locations too, so the containing assembly is
+    // what says the type is this compilation's own.
+    private static bool Emittable(INamedTypeSymbol t, IAssemblySymbol assembly)
+    {
+        if (!SymbolEqualityComparer.Default.Equals(t.ContainingAssembly, assembly)) return false;
+        if (!t.Locations.Any(l => l.IsInSource)) return false;
+        for (var x = t; x is not null; x = x.ContainingType)
+            if (x.IsGenericType) return false;
+        return true;
+    }
+
+    // A validator overload is written for the type exactly when Read returns a model, and the REST endpoint calls it
+    // exactly when this says so: one predicate, so a body's call and its overload cannot disagree.
+    internal static bool HasValidator(INamedTypeSymbol type, IAssemblySymbol assembly) =>
+        Read(type, assembly) is not null;
+
+    // The one rule loop: every effective rule of the type, with no question of whether an overload can be written for
+    // it. The rules are those of the type's own properties, then those of each base type's properties the validator can
+    // read as d.Name (not hidden by a member of a more derived type the validator can name, an instance property with a
+    // public getter, or an internal one of the same assembly). A property's rules include those of the properties it
+    // overrides: the attributes are inherited, so [Required] on a virtual property still applies to its override, when
+    // the override is itself one the validator can read (an inherited rule never makes d.Name name a member the
+    // validator cannot reach).
+    private static List<Rule> RuleSet(INamedTypeSymbol t)
+    {
+        var rules = new List<Rule>();
+        var hidden = new HashSet<string>(System.StringComparer.Ordinal);
+        for (var x = t; x is not null; x = x.BaseType)
+        {
+            var own = SymbolEqualityComparer.Default.Equals(x, t);
+            foreach (var p in x.GetMembers().OfType<IPropertySymbol>())
+                if (own || (!hidden.Contains(p.Name) && Readable(p, t)))
+                    AddRules(rules, p, Readable(p, t));
+            // GetMembers, not MemberNames: the names of nested types hide a base property too, and MemberNames
+            // leaves them out. Only a member the validator can name hides: a private or protected one is no
+            // candidate for d.Name, which still binds to the base property.
+            hidden.UnionWith(x.GetMembers().Where(m => Visible(m, t)).Select(m => m.Name));
+        }
+        return rules.Distinct().ToList();
+    }
+
+    // A member the generated validator, which stands outside the type, finds when it looks up d.Name: public, or
+    // internal in the assembly of the type (the validator is written into that assembly).
+    private static bool Visible(ISymbol m, INamedTypeSymbol t) =>
+        m.DeclaredAccessibility == Accessibility.Public
+        || (m.DeclaredAccessibility is Accessibility.Internal or Accessibility.ProtectedOrInternal
+            && SymbolEqualityComparer.Default.Equals(m.ContainingAssembly, t.ContainingAssembly));
+
+    private static bool Readable(IPropertySymbol p, INamedTypeSymbol t)
+    {
+        if (p.IsStatic || p.IsIndexer || p.GetMethod is not { } get) return false;
+        return get.DeclaredAccessibility == Accessibility.Public
+            || (get.DeclaredAccessibility is Accessibility.Internal or Accessibility.ProtectedOrInternal
+                && SymbolEqualityComparer.Default.Equals(p.ContainingAssembly, t.ContainingAssembly));
+    }
+
+    private static void AddRules(List<Rule> rules, IPropertySymbol p, bool inherits)
+    {
+        var isString = p.Type.SpecialType == SpecialType.System_String;
+        var inner = p.Type is INamedTypeSymbol { IsGenericType: true } n
+            && n.ConstructedFrom.SpecialType == SpecialType.System_Nullable_T ? n.TypeArguments[0] : null;
+        var isNullableValue = inner is not null && DefaultIsAbsent(inner);
+        var isValue = inner is null && DefaultIsAbsent(p.Type);
+
+        var attributes = p.GetAttributes().AsEnumerable();
+        for (var o = inherits ? p.OverriddenProperty : null; o is not null; o = o.OverriddenProperty)
+            attributes = attributes.Concat(o.GetAttributes());
+        foreach (var a in attributes)
+        {
+            // Value of an array-kind constant throws, and a body type from a referenced assembly carries such attributes
+            // (MemberNotNull and the like), so only a primitive first argument is read.
+            var num = a.ConstructorArguments.Length > 0 && a.ConstructorArguments[0] is { Kind: TypedConstantKind.Primitive, Value: int v } ? v : 0;
+            switch (a.AttributeClass?.ToDisplayString())
             {
-                var num = a.ConstructorArguments.Length > 0 && a.ConstructorArguments[0].Value is int v ? v : 0;
-                switch (a.AttributeClass?.ToDisplayString())
-                {
-                    case "Neemle.ApiLite.Validation.RequiredAttribute":
-                        if (isString) rules.Add(new Rule(p.Name, "required", 0));
-                        else if (isNullableValue) rules.Add(new Rule(p.Name, "required-nullable", 0));
-                        else if (isValue) rules.Add(new Rule(p.Name, "required-value", 0));
-                        break;
-                    case "Neemle.ApiLite.Validation.EmailAttribute": if (isString) rules.Add(new Rule(p.Name, "email", 0)); break;
-                    case "Neemle.ApiLite.Validation.MinLengthAttribute": if (isString) rules.Add(new Rule(p.Name, "min", num)); break;
-                    case "Neemle.ApiLite.Validation.MaxLengthAttribute": if (isString) rules.Add(new Rule(p.Name, "max", num)); break;
-                }
+                case "Neemle.ApiLite.Validation.RequiredAttribute":
+                    if (isString) rules.Add(new Rule(p.Name, "required", 0));
+                    else if (isNullableValue) rules.Add(new Rule(p.Name, "required-nullable", 0));
+                    else if (isValue) rules.Add(new Rule(p.Name, "required-value", 0));
+                    break;
+                case "Neemle.ApiLite.Validation.EmailAttribute": if (isString) rules.Add(new Rule(p.Name, "email", 0)); break;
+                case "Neemle.ApiLite.Validation.MinLengthAttribute": if (isString) rules.Add(new Rule(p.Name, "min", num)); break;
+                case "Neemle.ApiLite.Validation.MaxLengthAttribute": if (isString) rules.Add(new Rule(p.Name, "max", num)); break;
             }
         }
-        return rules.Count == 0 ? null : new ValidatedType(t.ToDisplayString(), rules.ToImmutableArray());
     }
 
     private static bool DefaultIsAbsent(ITypeSymbol t)

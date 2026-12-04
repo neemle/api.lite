@@ -231,6 +231,17 @@ static class Matrix
             if (dCodecs is null) failures.Add("CONSUMER_D the packaged runner wrote no ApiLite.JsonCodecs.g.cs (the json.lite emitter was not found among its probes)");
             else if (aCodecs is null || !File.ReadAllBytes(aCodecs).AsSpan().SequenceEqual(File.ReadAllBytes(dCodecs)))
                 failures.Add("CONSUMER_D the runner's output differs from the in-compiler output for ApiLite.JsonCodecs.g.cs");
+            var aSeen = Generated(a).FirstOrDefault(f => Path.GetFileName(f) == "ApiLite.SeenMembers.g.cs");
+            var dSeen = dFiles.FirstOrDefault(f => Path.GetFileName(f) == "ApiLite.SeenMembers.g.cs");
+            if (aSeen is null)
+                failures.Add("CONSUMER_D_SEENMEMBERS the default reference (consumer A) emitted no "
+                    + "ApiLite.SeenMembers.g.cs, so there is nothing to compare");
+            else if (dSeen is null)
+                failures.Add("CONSUMER_D_SEENMEMBERS the packaged runner wrote no ApiLite.SeenMembers.g.cs "
+                    + "(the generator is missing from the runner's set)");
+            else if (!File.ReadAllBytes(aSeen).AsSpan().SequenceEqual(File.ReadAllBytes(dSeen)))
+                failures.Add("CONSUMER_D_SEENMEMBERS the runner's output differs from the in-compiler output "
+                    + "for ApiLite.SeenMembers.g.cs");
 
             var e = Path.Combine(work, "e");
             Directory.CreateDirectory(e);

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using System.Text;
 using Microsoft.CodeAnalysis;
@@ -17,7 +18,7 @@ internal static class McpEnvelopeSchema
     private const string WireIgnoreAttribute = "Neemle.ApiLite.WireIgnoreAttribute";
     internal const string FragmentValueType = "Neemle.ApiLite.McpFragmentValue<T>";
     private const string NameAttribute = "System.Text.Json.Serialization.JsonPropertyNameAttribute";
-    private static readonly string[] IgnoreAttributes =
+    private static readonly ImmutableArray<string> IgnoreAttributes =
         ["Neemle.JsonLite.JsonLiteIgnoreAttribute", IgnoreAttribute, WireIgnoreAttribute];
     private static readonly string[] NameAttributes = ["Neemle.JsonLite.JsonLiteNameAttribute", NameAttribute];
     internal const string JsonLiteValueType = "Neemle.JsonLite.JsonLiteValue";
@@ -34,7 +35,9 @@ internal static class McpEnvelopeSchema
         error = "";
         var sb = new StringBuilder();
         var seen = new List<INamedTypeSymbol>();
-        return Object(c, models, mapProse, envelope, ObjectType, seen, sb, out error) ? sb.ToString() : null;
+        if (!Object(c, models, mapProse, envelope, ObjectType, seen, sb, out error)) return null;
+        // The root node carries the type's own [McpSchemaProse] exactly as Leaf does for a nested record's node.
+        return Prose(envelope) is { } prose ? "\"description\":" + Json(prose) + "," + sb : sb.ToString();
     }
 
     private static bool Object(
@@ -279,9 +282,15 @@ internal static class McpEnvelopeSchema
 
     // The first ignore attribute in precedence order decides: json.lite's own, then System.Text.Json's, then WireIgnore, the
     // order the codec reads them in. A condition is a named argument or, on json.lite's, a constructor argument.
-    private static (bool Skipped, bool Optional) Ignoring(IPropertySymbol p)
+    private static (bool Skipped, bool Optional) Ignoring(IPropertySymbol p) => Ignoring(p, IgnoreAttributes);
+
+    // The same decision over a given list of ignore attribute names, in precedence order. The list is matched by
+    // metadata name, as the codec matches it. The condition values stay the numeric ones of System.Text.Json's
+    // JsonIgnoreCondition, which WireIgnoreCondition and json.lite's own enum share; SeenMembers resolves a configured
+    // attribute's condition by the enum field name instead.
+    internal static (bool Skipped, bool Optional) Ignoring(IPropertySymbol p, ImmutableArray<string> names)
     {
-        if (First(p, IgnoreAttributes) is not { } ignore)
+        if (First(p, names) is not { } ignore)
             return (false, false);
 
         var condition = ignore.NamedArguments.FirstOrDefault(n => n.Key == "Condition").Value.Value
@@ -304,10 +313,14 @@ internal static class McpEnvelopeSchema
             ? spelt
             : Camel(p.Name);
 
-    private static AttributeData? First(IPropertySymbol p, string[] names)
+    private static AttributeData? First(IPropertySymbol p, IEnumerable<string> names)
     {
         foreach (var name in names)
-            if (p.GetAttributes().FirstOrDefault(x => x.AttributeClass?.ToDisplayString() == name) is { } found) return found;
+        {
+            var found = p.GetAttributes()
+                .FirstOrDefault(x => x.AttributeClass is { } c && BodyGraph.MetadataName(c) == name);
+            if (found is not null) return found;
+        }
         return null;
     }
 

@@ -117,21 +117,31 @@ public sealed class ApiGenerator : IIncrementalGenerator
                 var t = p.Type.ToDisplayString();
                 var inert = HasInertParameterValidation(p);
                 var doc = ApiParams.Read(p);
+                // A body is what IsBodyParameter says: the one predicate JsonRoots (so the body graph) reads too.
+                if (IsBodyParameter(p, tokens))
+                {
+                    // A nullable struct body (Payload?) is validated as its underlying type, through .Value after
+                    // the null check.
+                    var underlying = p.Type is INamedTypeSymbol
+                        { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } wrapped
+                        ? wrapped.TypeArguments[0]
+                        : null;
+                    // The controller is declared in this compilation, so its assembly is the compilation's assembly.
+                    var validate = (underlying ?? p.Type) is INamedTypeSymbol bt
+                        && ValidationGenerator.HasValidator(bt, s.ContainingAssembly);
+                    return new AParam(p.Name, t, "body", BodyTypeName(p.Type), validate, InertValidation: inert,
+                        Maps: MapValueChecks(p.Type), ValidateUnderlying: validate && underlying is not null);
+                }
                 if (HasAttr(p, "Neemle.ApiLite.CurrentUserAttribute")) return new AParam(p.Name, t, "current", null, InertValidation: inert);
                 if (HasAttr(p, "Neemle.ApiLite.CurrentPatAttribute"))
                     return new AParam(p.Name, t, "pat", null, InertValidation: inert,
                         Nullable: p.Type.IsReferenceType && p.Type.NullableAnnotation == NullableAnnotation.Annotated);
                 if (t == HttpContextType) return new AParam(p.Name, t, "ctx", null, InertValidation: inert);
                 if (tokens.Contains(p.Name)) return new AParam(p.Name, t, "route", null, InertValidation: inert, Doc: doc);
-                if (QueryTypeOf(p.Type) is { } queryType)
-                    return new AParam(p.Name, t, "query", null, QueryType: queryType,
-                        QueryRequired: queryType != "multi" && !IsOptionalQuery(p.Type), InertValidation: inert, Doc: doc);
-                var validate = p.Type is INamedTypeSymbol bt && bt.GetMembers().OfType<IPropertySymbol>()
-                    .Where(pr => pr.Type.SpecialType == SpecialType.System_String)
-                    .Any(pr => pr.GetAttributes().Any(at => at.AttributeClass?.ToDisplayString() is
-                        "Neemle.ApiLite.Validation.RequiredAttribute" or "Neemle.ApiLite.Validation.MinLengthAttribute"
-                        or "Neemle.ApiLite.Validation.MaxLengthAttribute" or "Neemle.ApiLite.Validation.EmailAttribute"));
-                return new AParam(p.Name, t, "body", BodyTypeName(p.Type), validate, InertValidation: inert, Maps: MapValueChecks(p.Type));
+                // Not a body, [CurrentUser], [CurrentPat], HttpContext or route token: only a query is left.
+                var queryType = QueryTypeOf(p.Type)!;
+                return new AParam(p.Name, t, "query", null, QueryType: queryType,
+                    QueryRequired: queryType != "multi" && !IsOptionalQuery(p.Type), InertValidation: inert, Doc: doc);
             }).ToImmutableArray();
 
             var authorize = classAuthorize || HasAttr(m, "Neemle.ApiLite.AuthorizeAttribute")
@@ -285,7 +295,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
                             }
                             else
                             {
-                                bindings.AddRange(EndpointEmit.JsonBody(p.TypeFull, p.Name, json, p.BodyTypeName ?? "", p.Validate, b.McpArgumentValidation, p.Maps.IsDefault ? null : p.Maps));
+                                bindings.AddRange(EndpointEmit.JsonBody(p.TypeFull, p.Name, json, p.BodyTypeName ?? "", p.Validate, b.McpArgumentValidation, p.Maps.IsDefault ? null : p.Maps, p.ValidateUnderlying));
                             }
                             break;
                     }
@@ -725,7 +735,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
         string? EntityType, string? Attempted, string? EntityIdRouteParameter);
     internal sealed record AParam(string Name, string TypeFull, string Kind, string? BodyTypeName, bool Validate = false,
         string? QueryType = null, bool QueryRequired = false, bool InertValidation = false, ApiParamDoc? Doc = null,
-        bool Nullable = false, ImmutableArray<EndpointEmit.MapValueCheck> Maps = default);
+        bool Nullable = false, ImmutableArray<EndpointEmit.MapValueCheck> Maps = default, bool ValidateUnderlying = false);
 
     private static string Camel(string name) =>
         name.Length == 0 ? name : char.ToLowerInvariant(name[0]) + name.Substring(1);
