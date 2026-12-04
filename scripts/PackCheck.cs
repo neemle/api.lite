@@ -1027,9 +1027,11 @@ Clean(
     // written between #pragma warning disable APILITE030 and restore, the first is its unsuppressed twin. Counted as
     // lines of the build output, distinct by text, per action:
     //   default mode: the compiler's pragma applies: Plain 1, Quiet 0 (CONSUMER_K_DEFAULT);
-    //   ApiLitePreCompile=true: the runner prints what the generator driver reports and applies no #pragma:
-    //   Plain 1, Quiet 1 (CONSUMER_K_PRECOMPILE). The Runner option filtering (APIL-58) is about the build properties
-    //   the generators are given; it does not touch what the runner prints (Program.cs, the loop over run.Diagnostics).
+    //   ApiLitePreCompile=true: the runner prints what the generator driver reports and applies no #pragma, so it
+    //   prints Plain 1, Quiet 1 (CONSUMER_K_PRECOMPILE, read at detailed verbosity because the package runs the runner
+    //   with its standard output at low importance). MSBuild does not read those located lines as warnings: the build
+    //   reports none (CONSUMER_K_PRECOMPILE_SURFACE). The Runner option filtering (APIL-58) is about the build
+    //   properties the generators are given; it does not touch what the runner prints (Program.cs, run.Diagnostics).
     const string UncheckedBodies = """
         using Neemle.ApiLite;
         using Neemle.ApiLite.Validation;
@@ -1059,10 +1061,11 @@ Clean(
             var name = preCompile ? "k-precompile" : "k";
             var dir = Consumer(root, work, feed, name, version, "");
             File.WriteAllText(Path.Combine(dir, "UncheckedBodies.cs"), UncheckedBodies);
-            // Normal verbosity: a line the runner prints that MSBuild does not read as a warning is still shown.
+            // Detailed verbosity: the package runs the runner with its standard output at low importance, so a line
+            // it prints that MSBuild does not read as a warning is shown only here.
             var run = Build(dir, cache, preCompile
-                ? ["-v", "n", "-p:ApiLitePreCompile=true"]
-                : ["-v", "n"]);
+                ? ["-v", "d", "-p:ApiLitePreCompile=true"]
+                : ["-v", "d"]);
             var mode = preCompile ? "ApiLitePreCompile=true" : "default mode";
             if (run.Exit != 0)
             {
@@ -1084,6 +1087,13 @@ Clean(
                     + $"{Count("Quiet")} for Quiet under #pragma warning disable (of {lines.Count} in all), "
                     + $"expected {expected.Plain} and {expected.Quiet}:\n" + Tail(run.Output));
             else Console.WriteLine($"  consumer K {mode}: APILITE030 Plain {expected.Plain}, Quiet {expected.Quiet}");
+            if (!preCompile) continue;
+            // What the build itself reports: the runner's located lines are not MSBuild warnings, so none.
+            var summary = Regex.Match(run.Output, @"^\s*(\d+) Warning\(s\)\s*$", RegexOptions.Multiline);
+            if (!summary.Success || summary.Groups[1].Value != "0")
+                failures.Add("CONSUMER_K_PRECOMPILE_SURFACE ApiLitePreCompile=true: the build reports "
+                    + (summary.Success ? summary.Groups[1].Value : "no count of") + " warning(s), expected 0 "
+                    + "(the runner's APILITE030 lines are not read as MSBuild warnings)");
         }
     }
 
