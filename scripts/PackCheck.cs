@@ -197,8 +197,11 @@ static class Matrix
                     failures.Add($"CONSUMER_A a compiler assembly reached the consumer's output: {Path.GetFileName(dll)}");
 
             var b = Consumer(root, work, feed, "b", version, "");
-            Expect(failures, "B ApiLiteRuntimeOnly=true", Build(b, cache, "-p:ApiLiteRuntimeOnly=true"), true);
+            var bRun = Build(b, cache, "-p:ApiLiteRuntimeOnly=true");
+            Expect(failures, "B ApiLiteRuntimeOnly=true", bRun, true);
             if (Generated(b).Any()) failures.Add("CONSUMER_B ApiLiteRuntimeOnly=true still emitted generated files");
+            foreach (var found in Diagnostics(bRun.Output).Where(x => x.Code is "APILITE031" or "AD0001"))
+                failures.Add($"CONSUMER_B_ANALYZER ApiLiteRuntimeOnly=true loaded the analyzer anyway: {found.Code} {found.Text}");
 
             var c = Consumer(root, work, feed, "c", version, "IncludeAssets=\"analyzers\"");
             var cRun = Build(c, cache);
@@ -219,9 +222,20 @@ static class Matrix
                 failures.Add($"CONSUMER_F a build-time dependency reached the executable's output: {foreign}");
 
             var d = Consumer(root, work, feed, "d", version, "");
+            AnalyzerProbe(d, withoutComposer: false);
             Expect(failures, "D ApiLitePreCompile=true", Build(d, cache, "-p:ApiLitePreCompile=true"), true);
             var dFiles = Directory.GetFiles(Path.Combine(d, "obj"), "*.g.cs", SearchOption.AllDirectories)
                 .Where(f => f.Replace('\\', '/').Contains("/generated/Neemle.ApiLite.Generator/", StringComparison.Ordinal)).ToList();
+
+            // APIL-53: under ApiLitePreCompile the package's analyzer assembly stays in the compiler's analyzer list,
+            // and the generators in it stand down: the compiler writes no file, the runner's are the only ones.
+            if (!ProbedAnalyzers(d).Contains("Neemle.ApiLite.Generator"))
+                failures.Add("CONSUMER_D_ANALYZER_ABSENT the compiler's analyzer list under ApiLitePreCompile=true lacks "
+                    + "Neemle.ApiLite.Generator: " + string.Join(", ", ProbedAnalyzers(d)));
+            if (dFiles.Count == 0)
+                failures.Add("CONSUMER_D_STANDDOWN the runner wrote no file, so the compiler standing down proves nothing");
+            foreach (var inCompiler in Generated(d))
+                failures.Add($"CONSUMER_D_STANDDOWN a generator still ran in the compiler under ApiLitePreCompile=true: {Path.GetFileName(inCompiler)}");
             var aValidators = Generated(a).FirstOrDefault(f => Path.GetFileName(f) == "ApiLite.Validators.g.cs");
             var dValidators = dFiles.FirstOrDefault(f => Path.GetFileName(f) == "ApiLite.Validators.g.cs");
             if (dValidators is null) failures.Add("CONSUMER_D the packaged runner wrote no ApiLite.Validators.g.cs");
@@ -243,6 +257,20 @@ static class Matrix
             else if (!File.ReadAllBytes(aSeen).AsSpan().SequenceEqual(File.ReadAllBytes(dSeen)))
                 failures.Add("CONSUMER_D_SEENMEMBERS the runner's output differs from the in-compiler output "
                     + "for ApiLite.SeenMembers.g.cs");
+
+            // The analyzer reads a manifest and a shared predicate and nothing that writes C#: it must load and run in a
+            // compiler that is not given the Composer analyzer path the package adds.
+            var dBare = Consumer(root, work, feed, "d-nocomposer", version, "");
+            AnalyzerProbe(dBare, withoutComposer: true);
+            var bareRun = Build(dBare, cache, "-p:ApiLitePreCompile=true");
+            var bareAnalyzers = ProbedAnalyzers(dBare);
+            var broken = Diagnostics(bareRun.Output).Where(x => x.Code is "AD0001" or "CS8032" or "CS8034").ToList();
+            if (bareRun.Exit != 0 || broken.Count != 0 || !bareAnalyzers.Contains("Neemle.ApiLite.Generator")
+                || bareAnalyzers.Contains("Neemle.CSharpComposer"))
+                failures.Add("CONSUMER_D_ANALYZER_NEEDS_COMPOSER without the Composer analyzer path the analyzer did not load "
+                    + $"cleanly (exit {bareRun.Exit}, analyzers [{string.Join(", ", bareAnalyzers)}], "
+                    + $"{broken.Count} analyzer failure(s)):\n" + Tail(bareRun.Output));
+            else Console.WriteLine("  consumer D without the Composer analyzer path: the analyzer loaded and ran cleanly");
 
             var e = Path.Combine(work, "e");
             Directory.CreateDirectory(e);
@@ -456,6 +484,27 @@ static class Matrix
             + "<packageSource key=\"jsonlite\"><package pattern=\"Neemle.JsonLite\" /></packageSource>"
             + "<packageSource key=\"nuget.org\"><package pattern=\"*\" /></packageSource></packageSourceMapping></configuration>");
         return dir;
+    }
+
+    // The analyzers the compiler is given, written after CoreCompile (so after every target that adds or removes one)
+    // by a target of the consumer's own Directory.Build.targets; with withoutComposer, the Composer analyzer path the
+    // package adds is taken out again just before the compiler runs.
+    static void AnalyzerProbe(string dir, bool withoutComposer)
+    {
+        var remove = withoutComposer
+            ? "<Target Name=\"PackCheckNoComposer\" AfterTargets=\"ApiLiteComposerAnalyzer\" BeforeTargets=\"CoreCompile\"><ItemGroup>"
+                + "<Analyzer Remove=\"@(Analyzer)\" Condition=\"'%(Analyzer.Filename)' == 'Neemle.CSharpComposer'\" /></ItemGroup></Target>"
+            : "";
+        File.WriteAllText(Path.Combine(dir, "Directory.Build.targets"),
+            "<Project>" + remove + "<Target Name=\"PackCheckAnalyzerProbe\" AfterTargets=\"CoreCompile\">"
+            + "<WriteLinesToFile File=\"$(MSBuildProjectDirectory)/analyzers.txt\" Lines=\"probe;@(Analyzer->'%(Filename)')\" Overwrite=\"true\" />"
+            + "</Target></Project>");
+    }
+
+    static string[] ProbedAnalyzers(string dir)
+    {
+        var file = Path.Combine(dir, "analyzers.txt");
+        return File.Exists(file) ? File.ReadAllLines(file).Select(l => l.Trim()).Where(l => l.Length > 0 && l != "probe").ToArray() : [];
     }
 
     static IEnumerable<string> Generated(string dir)

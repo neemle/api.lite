@@ -117,7 +117,7 @@ which compares the graph with the codec plan, before releasing it.
 | --- | --- | --- |
 | default (`ApiLiteJson=jsonlite`, generators in the compiler) | written | reported |
 | `ApiLiteJson=stj` | the same file, byte for byte | reported, once, with the same message |
-| `ApiLitePreCompile=true` | written by the runner; the package check compares it with the in-compiler output | not reported: the pre-compile target removes the package's analyzer assembly, and the diagnostic is reported from it |
+| `ApiLitePreCompile=true` | written by the runner; the package check compares it with the in-compiler output | reported: the analyzer stays loaded (the in-compiler generators stand down) and compares the runner's manifest with the final symbols |
 | `ApiLiteRuntimeOnly=true`, or a project that gets the package through another project (`ApiLitePreCompile` not set) | none: no generators run | none: the analyzer is not loaded |
 
 With `ApiLitePreCompile=true` the runner is given the `JsonLite*` build properties the compiler would read

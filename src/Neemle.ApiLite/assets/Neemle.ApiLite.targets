@@ -8,12 +8,16 @@
   </PropertyGroup>
 
   <!-- Opt-in pre-compile: with ApiLitePreCompile=true the generators run out of the compiler (tools/runner of this
-       package), write their output where the compiler would have written it and add those files to @(Compile); the
-       in-compiler generator is removed for this project only. The ApiLite* binding properties reach the runner as the
-       analyzer-config options the in-compiler run would have read. The runner carries no compiler of its own: it is
-       given the directories of the restored Microsoft.CodeAnalysis.CSharp, Microsoft.CodeAnalysis.Common and
-       Neemle.CSharpComposer packages and of this package's generator. ApiLitePreCompileOutputPath moves the output
-       directory. -->
+       package), write their output where the compiler would have written it and add those files to @(Compile). The
+       package's assembly stays in @(Analyzer): ApiLitePreCompile is a compiler-visible property (Neemle.ApiLite.props),
+       so the generators in that assembly stand down inside the compiler, and its analyzer (APILITE031) still runs, over
+       the manifest the runner wrote with the rest of its output. A project that does not run the generators at all
+       (ApiLiteRuntimeOnly, or a package reached through another project) loses the whole assembly in the target below
+       (ApiLiteAnalyzerScope). The ApiLite* binding properties reach the runner as the analyzer-config options the
+       in-compiler run would have read, except ApiLitePreCompile itself: the runner never stands itself down. The runner
+       carries no compiler of its own: it is given the directories of the restored Microsoft.CodeAnalysis.CSharp,
+       Microsoft.CodeAnalysis.Common and Neemle.CSharpComposer packages and of this package's generator.
+       ApiLitePreCompileOutputPath moves the output directory. -->
   <PropertyGroup>
     <ApiLitePreCompileBefore Condition="'$(ApiLitePreCompileBefore)' == ''">NeemleRewrite;CoreCompile</ApiLitePreCompileBefore>
     <_ApiLiteRunnerDll>$([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory)', '..', 'tools', 'runner', 'Neemle.ApiLite.Runner.dll'))</_ApiLiteRunnerDll>
@@ -78,7 +82,6 @@
     <Exec Command="&quot;$(_ApiLiteDotnet)&quot; &quot;$(_ApiLiteRunnerDll)&quot; &quot;$(_ApiLiteGenDir)&quot; &quot;$(_ApiLiteWorkDir)sources.txt&quot; &quot;$(_ApiLiteWorkDir)refs.txt&quot; &quot;@$(_ApiLiteWorkDir)options.txt&quot; &quot;LangVersion=$(LangVersion)&quot; &quot;DefineConstants=$(DefineConstants)&quot; &quot;Nullable=$(Nullable)&quot; &quot;AssemblyName=$(AssemblyName)&quot; &quot;OutputType=$(OutputType)&quot; &quot;AllowUnsafeBlocks=$(AllowUnsafeBlocks)&quot; &quot;GenerateDocumentationFile=$(GenerateDocumentationFile)&quot;"
           StandardOutputImportance="low" />
     <ItemGroup>
-      <Analyzer Remove="@(_ApiLiteGeneratorAnalyzer)" />
       <_ApiLiteEmitted Include="$(_ApiLiteGenDir)**/*.cs" />
       <Compile Include="@(_ApiLiteEmitted)" />
     </ItemGroup>

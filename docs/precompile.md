@@ -15,7 +15,15 @@ The `ApiLitePreCompile` target (from `buildTransitive/Neemle.ApiLite.targets`):
    `obj/<configuration>/<tfm>/apilite-precompile/`;
 2. runs `tools/runner/Neemle.ApiLite.Runner.dll` with the same inputs the compiler would give the generators;
 3. adds the files the runner wrote (under `obj/<configuration>/<tfm>/generated/Neemle.ApiLite.Generator/`, or
-   `ApiLitePreCompileOutputPath`) to the compilation and removes the in-compiler generator for this project.
+   `ApiLitePreCompileOutputPath`) to the compilation.
+
+The package's generator assembly stays among the project's analyzers. `ApiLitePreCompile` is a compiler-visible
+property, so every generator in that assembly stands down inside the compiler: it writes no file and reports no
+diagnostic, and the generated code exists once, as the runner's files. The analyzer in the same assembly still runs
+(the diagnostic of [peer generators](peer-generators.md), APILITE031): the runner's output carries the manifest of the
+members the generators saw, as it does in the compiler, and the analyzer compares it with the final symbols. A project
+that does not run the generators at all (`ApiLiteRuntimeOnly=true`, or a package reached through another project)
+loses the whole assembly, analyzer included.
 
 The output is the same text the compiler's own run would produce; the package checks compare the two.
 
