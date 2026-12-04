@@ -62,18 +62,20 @@ public static class Runner
 
         var outDir = Path.GetFullPath(args[0]);
         var options = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        // The build properties keep each key as written: a generator reads a property by its exact name, so a key that
+        // an earlier spelling of the same name would absorb stays a property of its own.
+        var buildProperties = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var arg in args.Skip(3))
         {
             var pairs = arg.StartsWith('@') && File.Exists(arg[1..]) ? File.ReadAllLines(arg[1..]) : new[] { arg };
             foreach (var pair in pairs)
             {
                 var cut = pair.IndexOf('=');
-                if (cut > 0) options[pair[..cut]] = pair[(cut + 1)..];
+                if (cut <= 0) continue;
+                options[pair[..cut]] = pair[(cut + 1)..];
+                if (GlobalOptionsProvider.Forwards(pair[..cut])) buildProperties[pair[..cut]] = pair[(cut + 1)..];
             }
         }
-        var buildProperties = options
-            .Where(o => o.Key.StartsWith(GlobalOptionsProvider.OptionKeyPrefix, StringComparison.Ordinal) && o.Key != Bootstrap.ProbeKey)
-            .ToDictionary(o => o.Key, o => o.Value, StringComparer.Ordinal);
 
         var parse = ParseOptions(options);
         var sourceTexts = new List<string>();
