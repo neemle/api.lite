@@ -441,6 +441,7 @@ static class Matrix
             if (!Generated(g).Any(f => Path.GetFileName(f) == "ApiLite.Validators.g.cs")) failures.Add("CONSUMER_G with the Composer path added twice the generator emitted nothing");
 
             PeerAdded(root, work, feed, cache, version, roslyn, failures);
+            Materialized(root, work, feed, cache, version, failures);
 
             var packageDir = Path.Combine(cache, "neemle.apilite", version.ToLowerInvariant());
             var runner = Path.Combine(packageDir, "tools", "runner", "Neemle.ApiLite.Runner.dll");
@@ -576,6 +577,76 @@ static class Matrix
         var config = Variant(Consumer(root, work, feed, "i-editorconfig", version, ""), bodies, editorconfig);
         Clean(failures, "CONSUMER_I_EDITORCONFIG", "an .editorconfig severity of none", Build(config, cache));
         PeerRan(failures, config, "editorconfig");
+    }
+
+    // CONSUMER H (APIL-54), the peer contract for a MATERIALIZED peer: an MSBuild-only synthetic peer (a target of the
+    // consumer that copies one source file into @(Compile)) completes a partial REST body with a [Required] property
+    // and a partial [McpTool] body-shape class with the property and the longer constructor that binds it. The target
+    // runs before the compiler (default mode) or before the ApiLitePreCompile target (pre-compile mode), so the
+    // generators read the members as source. The build passes with warnings as errors and reports no APILITE031, and
+    // the text the generators wrote carries the member in the validator, the OpenAPI schema, the JSON codec and the
+    // MCP tool (in pre-compile mode: the text the runner wrote). The runtime half is MaterializedPeerRuntimeTests.
+    static void Materialized(
+        string root, string work, string feed, string cache, string version, List<string> failures)
+    {
+        var folder = Path.Combine(root, "tests", "PackConsumer");
+        foreach (var preCompile in new[] { false, true })
+        {
+            var name = preCompile ? "h-precompile" : "h";
+            var dir = Consumer(root, work, feed, name, version, "");
+            File.Copy(Path.Combine(folder, "MaterializedBodies.cs"), Path.Combine(dir, "MaterializedBodies.cs"));
+            File.Copy(Path.Combine(folder, "MaterializedPeer.cs.txt"), Path.Combine(dir, "Peer.Materialized.cs.txt"));
+            File.WriteAllText(
+                Path.Combine(dir, "Directory.Build.targets"),
+                "<Project><Target Name=\"MaterializePeer\" "
+                + $"BeforeTargets=\"{(preCompile ? "ApiLitePreCompile" : "CoreCompile")}\">"
+                + "<Copy SourceFiles=\"$(MSBuildProjectDirectory)/Peer.Materialized.cs.txt\" "
+                + "DestinationFiles=\"$(MSBuildProjectDirectory)/obj/peer/Peer.Materialized.cs\" />"
+                + "<ItemGroup><Compile Include=\"$(MSBuildProjectDirectory)/obj/peer/Peer.Materialized.cs\" />"
+                + "</ItemGroup>"
+                + "</Target></Project>");
+
+            // The failure line of one assertion: its own code in default mode, CONSUMER_H_PRECOMPILE in pre-compile
+            // mode.
+            string Code(string kind) => preCompile ? $"CONSUMER_H_PRECOMPILE ({kind})" : "CONSUMER_H_" + kind;
+            var run = Build(dir, cache, preCompile
+                ? ["-p:TreatWarningsAsErrors=true", "-p:ApiLitePreCompile=true"]
+                : ["-p:TreatWarningsAsErrors=true"]);
+            if (run.Exit != 0)
+            {
+                failures.Add($"{Code("BUILD")} the consumer with a materialized peer did not build with warnings as "
+                    + $"errors (exit {run.Exit}):\n" + Tail(run.Output));
+                continue;
+            }
+            Console.WriteLine($"  consumer {name.ToUpperInvariant()} a materialized peer: build exit 0, "
+                + "warnings as errors");
+            foreach (var found in Diagnostics(run.Output).Where(x => x.Code == "APILITE031"))
+                failures.Add($"{Code("FALSE_POSITIVE")} APILITE031 for a member the generators saw: {found.Text}");
+
+            var written = preCompile
+                ? Directory.GetFiles(Path.Combine(dir, "obj"), "*.g.cs", SearchOption.AllDirectories)
+                    .Where(f => f.Replace('\\', '/')
+                        .Contains("/generated/Neemle.ApiLite.Generator/", StringComparison.Ordinal))
+                : Generated(dir);
+            string Text(string hint) => string.Concat(
+                written.Where(f => Path.GetFileName(f) == hint).Select(File.ReadAllText));
+            var validators = Text("ApiLite.Validators.g.cs");
+            if (!validators.Contains("MaterializedRestBody", StringComparison.Ordinal)
+                || !validators.Contains("Added is required", StringComparison.Ordinal))
+                failures.Add($"{Code("VALIDATOR")} the validator text has no rule for MaterializedRestBody.Added");
+            if (!Regex.IsMatch(Text("ApiLite.OpenApi.g.cs"), @"required\\?""\s*:\s*\[[^\]]*added"))
+                failures.Add($"{Code("SCHEMA")} ApiLite.OpenApi.g.cs does not list Added as required");
+            var codecs = Text("ApiLite.JsonCodecs.g.cs");
+            if (!codecs.Contains("MaterializedRestBody", StringComparison.Ordinal)
+                || Regex.Matches(codecs, @"\bAdded\b").Count < 2)
+                failures.Add($"{Code("CODEC")} ApiLite.JsonCodecs.g.cs does not read and write "
+                    + "MaterializedRestBody.Added");
+            var tools = Text("ApiLite.McpTools.g.cs");
+            if (!tools.Contains("\"added\"", StringComparison.Ordinal)
+                || !Regex.IsMatch(tools, @"MaterializedToolShape\("))
+                failures.Add($"{Code("MCP")} ApiLite.McpTools.g.cs neither lists the argument added nor binds it "
+                    + "through the shape's longer constructor");
+        }
     }
 
     // Both types got the peer's tree: a clean build counts only when there was something to report.
