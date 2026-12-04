@@ -80,10 +80,13 @@ type that is not generic and that no generic type encloses, so that a validator 
 
 **Suppressing APILITE030.** In the default build the compiler applies `#pragma warning disable APILITE030` around the
 action and an `.editorconfig` entry `dotnet_diagnostic.APILITE030.severity = none`. With `ApiLitePreCompile=true` (see
-[pre-compile mode](precompile.md)) the generators run in the runner, not in the compiler: the runner prints APILITE030
-for every such body parameter, including one under `#pragma warning disable APILITE030`, and it is given no
-`.editorconfig` severities. The package check (consumer K) pins this: a parameter without the pragma gets one line in
-both modes, its twin under the pragma gets none in the default build and one under `ApiLitePreCompile=true`. The
-runner's build-property filtering does not change this: it concerns the properties given to the generators, not what
-the runner prints. In that mode the warning is therefore removed only by the fix above. APILITE031 is reported by an
-analyzer that stays in the compiler in every mode, so its `#pragma` and `.editorconfig` apply in all of them.
+[pre-compile mode](precompile.md)) the generators run in the runner, not in the compiler, and neither applies: the
+runner prints APILITE030 for every such body parameter, including one under `#pragma warning disable APILITE030`, and
+it is given no `.editorconfig` severities. Its output is not read by MSBuild as warnings either: the build reports no
+warning for those lines, and they appear only in the build's detailed output (`-v:d`), where the package runs the
+runner. The package check (consumer K) pins both facts: a parameter without the pragma gets one warning in the default
+build; its twin under the pragma gets none there. Under `ApiLitePreCompile=true` both are printed by the runner (one
+line each) and the build reports no warning. The runner's build-property filtering does not change this: it concerns
+the properties given to the generators, not what the runner prints. In that mode the warning cannot be relied on to
+find such a body; the fix above removes the cause. APILITE031 is reported by an analyzer that stays in the compiler in every mode, so
+its `#pragma` and `.editorconfig` apply in all of them.
