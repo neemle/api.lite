@@ -61,7 +61,7 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
             var c = seam.Controller;
             foreach (var (key, type) in seam.Dependencies)
             {
-                types[key] = type;
+                types[key] = ToCs(type);
                 needs.Add((key, c.Type + " (constructor)"));
             }
             foreach (var declared in c.Actions)
@@ -178,7 +178,13 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
     private static CsExpression TypeOf(CsType type) =>
         new CsExpression(ExpressionKind.TypeOf, "", Values<CsExpression>.Empty) { Type = type };
 
-    internal sealed record Seam(ApiGenerator.Controller Controller, ImmutableArray<(string Key, CsType Type)> Dependencies);
+    // A dependency's type as the read stage states it, with no Composer type in it: the read stage and the model it
+    // yields are loaded by the compiler even where the Composer is not (the analyzer of a pre-compiled project shares
+    // this assembly), and the Composer type is built from this only where the module is written.
+    internal sealed record TypeShape(string Kind, string Name, int Rank, ImmutableArray<TypeShape> Arguments);
+
+    internal sealed record Seam(
+        ApiGenerator.Controller Controller, ImmutableArray<(string Key, TypeShape Type)> Dependencies);
 
     private static Seam Read(INamedTypeSymbol controller)
     {
@@ -187,33 +193,42 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
             .OrderByDescending(c => c.Parameters.Length)
             .FirstOrDefault();
         var dependencies = ctor is null
-            ? ImmutableArray<(string, CsType)>.Empty
-            : ctor.Parameters.Select(p => (Key(p.Type), Typed(p.Type))).ToImmutableArray();
+            ? ImmutableArray<(string, TypeShape)>.Empty
+            : ctor.Parameters.Select(p => (Key(p.Type), Shape(p.Type))).ToImmutableArray();
         return new Seam(ApiGenerator.ReadController(controller), dependencies);
     }
 
     private static string Key(ITypeSymbol type) =>
         type.WithNullableAnnotation(NullableAnnotation.None).ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
 
-    internal static CsType Typed(ITypeSymbol type)
+    private static TypeShape Shape(ITypeSymbol type)
     {
         switch (type)
         {
             case IArrayTypeSymbol array:
-                return Cs.Array(Typed(array.ElementType), array.Rank);
+                return new TypeShape("array", "", array.Rank, [Shape(array.ElementType)]);
             case INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable:
-                return Cs.Nullable(Typed(nullable.TypeArguments[0]));
+                return new TypeShape("nullable", "", 0, [Shape(nullable.TypeArguments[0])]);
             case INamedTypeSymbol { IsTupleType: true } tuple:
-                return Cs.Generic("global::System.ValueTuple", tuple.TupleElements.Select(e => Typed(e.Type)).ToArray());
+                return new TypeShape(
+                    "generic", "global::System.ValueTuple", 0, [.. tuple.TupleElements.Select(e => Shape(e.Type))]);
             case INamedTypeSymbol named:
                 var name = "global::" + string.Join(".", Containers(named).Select(t => t.MetadataName.Split('`')[0]));
                 return named.TypeArguments.Length == 0
-                    ? Cs.Type(name)
-                    : Cs.Generic(name, named.TypeArguments.Select(Typed).ToArray());
+                    ? new TypeShape("type", name, 0, [])
+                    : new TypeShape("generic", name, 0, [.. named.TypeArguments.Select(Shape)]);
             default:
-                return Cs.Type(type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat));
+                return new TypeShape("type", type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), 0, []);
         }
     }
+
+    private static CsType ToCs(TypeShape shape) => shape.Kind switch
+    {
+        "array" => Cs.Array(ToCs(shape.Arguments[0]), shape.Rank),
+        "nullable" => Cs.Nullable(ToCs(shape.Arguments[0])),
+        "generic" => Cs.Generic(shape.Name, shape.Arguments.Select(ToCs).ToArray()),
+        _ => Cs.Type(shape.Name),
+    };
 
     private static IEnumerable<ISymbol> Containers(INamedTypeSymbol type)
     {
