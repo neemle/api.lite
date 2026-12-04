@@ -9,6 +9,12 @@ namespace Neemle.ApiLite.Generator;
 // output registration order is the one the generator has always had.
 internal static class ApiPipeline
 {
+    // The names of the steps that read the compilation for the endpoint emission: tracked so a test can see what they
+    // hold, and that they do not run while the generators stand down.
+    internal const string JsonContextStep = "ApiLiteApiJsonContext";
+    internal const string AsmTokenStep = "ApiLiteApiAsmToken";
+    internal const string TenantFreeStep = "ApiLiteApiTenantFree";
+
     // One read of each controller: the endpoint model and, beside it, the bodies whose validation attributes no
     // generated validator checks. The second carries real source locations (a #pragma and an .editorconfig act
     // through a location's syntax tree), so it feeds its own output and never the endpoint emission.
@@ -46,11 +52,14 @@ internal static class ApiPipeline
         IncrementalValueProvider<ImmutableArray<ApiGenerator.Controller>> controllers)
     {
         var jsonContext = context.CompilationProvider.ReadUnlessStoodDown(
-            standDown, static (c, _) => ApiGenerator.FindJsonContext(c), (string?)null);
+            standDown, static (c, _) => ApiGenerator.FindJsonContext(c), (string?)null)
+            .WithTrackingName(JsonContextStep);
         var asmToken = context.CompilationProvider.ReadUnlessStoodDown(
-            standDown, static (c, _) => ApiGenerator.AsmToken(c), "");
+            standDown, static (c, _) => ApiGenerator.AsmToken(c), "")
+            .WithTrackingName(AsmTokenStep);
         var tenantFree = context.CompilationProvider.ReadUnlessStoodDown(
-            standDown, static (c, _) => ApiGenerator.ReadTenantFreePermissions(c), ImmutableArray<string>.Empty);
+            standDown, static (c, _) => ApiGenerator.ReadTenantFreePermissions(c), ImmutableArray<string>.Empty)
+            .WithTrackingName(TenantFreeStep);
 
         context.RegisterApiLiteOutput(
             controllers.Combine(jsonContext).Combine(asmToken).Combine(tenantFree).Combine(bindings),

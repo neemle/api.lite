@@ -23,6 +23,7 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
 
     // The name of the step that reads a controller into a registration seam: tracked so a test can see what it holds.
     internal const string ReadStep = "ApiLiteRegistrationRead";
+    internal const string IdentityStep = "ApiLiteRegistrationIdentity";
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
@@ -39,7 +40,8 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
             .Collect();
         var identity = context.CompilationProvider.ReadUnlessStoodDown(
             standDown, static (c, _) => (Token: ApiGenerator.AsmToken(c), Name: c.AssemblyName ?? "App"),
-            (Token: "", Name: ""));
+            (Token: "", Name: ""))
+            .WithTrackingName(IdentityStep);
         var bindings = context.AnalyzerConfigOptionsProvider.Select(static (o, _) => ApiLiteBindings.From(o.GlobalOptions));
 
         context.RegisterApiLiteOutput(controllers.Combine(identity).Combine(bindings),

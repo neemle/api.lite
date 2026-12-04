@@ -14,6 +14,8 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
 {
     // The name of the step that reads a controller into an OpenAPI model: tracked so a test can see what it holds.
     internal const string ReadStep = "ApiLiteOpenApiRead";
+    internal const string AsmTokenStep = "ApiLiteOpenApiAsmToken";
+    internal const string ProseStep = "ApiLiteOpenApiProse";
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
@@ -30,9 +32,11 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
             .Collect();
 
         var asmToken = context.CompilationProvider.ReadUnlessStoodDown(
-            standDown, static (c, _) => ApiGenerator.AsmToken(c), "");
+            standDown, static (c, _) => ApiGenerator.AsmToken(c), "")
+            .WithTrackingName(AsmTokenStep);
         var prose = context.CompilationProvider.ReadUnlessStoodDown(
-            standDown, static (c, _) => MapProse.Read(c, MapProse.OpenApiKey), "");
+            standDown, static (c, _) => MapProse.Read(c, MapProse.OpenApiKey), "")
+            .WithTrackingName(ProseStep);
         context.RegisterApiLiteOutput(controllers.Combine(asmToken).Combine(prose),
             static (spc, pair) => Emit(spc, pair.Left.Left, pair.Left.Right, pair.Right));
     }
