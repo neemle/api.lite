@@ -39,30 +39,48 @@ internal static class DemoGuard
     public static int SelfTest()
     {
         var bad = new List<string>();
-        var cases = new (string Name, string Project, string? Extra, string Expected)[]
-        {
-            ("a project reference", "<Project><ItemGroup><PackageReference Include=\"Neemle.ApiLite\" /><ProjectReference Include=\"x.csproj\" /></ItemGroup></Project>", null, "DEMO_PROJECT_REFERENCE"),
-            ("a second package", "<Project><ItemGroup><PackageReference Include=\"Neemle.ApiLite\" /><PackageReference Include=\"Other\" /></ItemGroup></Project>", null, "DEMO_PACKAGE"),
-            ("no package", "<Project><ItemGroup /></Project>", null, "DEMO_PACKAGE"),
-            ("an assembly reference", "<Project><ItemGroup><PackageReference Include=\"Neemle.ApiLite\" /><Reference Include=\"x.dll\" /></ItemGroup></Project>", null, "DEMO_ASSEMBLY_REFERENCE"),
-            ("a shell script", "<Project><ItemGroup><PackageReference Include=\"Neemle.ApiLite\" /></ItemGroup></Project>", "run.sh", "DEMO_SHELL"),
-            ("a path out of the repository", "<Project><ItemGroup><PackageReference Include=\"Neemle.ApiLite\" /><Compile Include=\"../../x.cs\" /></ItemGroup></Project>", null, "DEMO_ESCAPE"),
-            ("library sources compiled in", "<Project><ItemGroup><PackageReference Include=\"Neemle.ApiLite\" /><Compile Include=\"src/x.cs\" /></ItemGroup></Project>", null, "DEMO_SOURCE_INCLUDE"),
-            ("a binding property", "<Project><PropertyGroup><ApiLiteApiHelpers>X.Http</ApiLiteApiHelpers></PropertyGroup><ItemGroup><PackageReference Include=\"Neemle.ApiLite\" /></ItemGroup></Project>", null, "DEMO_BINDING_PROPERTY"),
-        };
+        var cases = PlantedBypasses();
         foreach (var (name, project, extra, expected) in cases)
+            bad.AddRange(Planted(name, project, extra, expected));
+        bad.AddRange(CleanDemo());
+        foreach (var b in bad) Console.WriteLine("FAIL " + b);
+        Console.WriteLine(bad.Count == 0 ? $"PASS demo guard self-test: {cases.Length} planted bypasses refused, a clean demo accepted" : $"FAIL demo guard self-test: {bad.Count}");
+        return bad.Count == 0 ? 0 : 1;
+    }
+
+    static (string Name, string Project, string? Extra, string Expected)[] PlantedBypasses() =>
+    [
+        ("a project reference", "<Project><ItemGroup><PackageReference Include=\"Neemle.ApiLite\" /><ProjectReference Include=\"x.csproj\" /></ItemGroup></Project>", null, "DEMO_PROJECT_REFERENCE"),
+        ("a second package", "<Project><ItemGroup><PackageReference Include=\"Neemle.ApiLite\" /><PackageReference Include=\"Other\" /></ItemGroup></Project>", null, "DEMO_PACKAGE"),
+        ("no package", "<Project><ItemGroup /></Project>", null, "DEMO_PACKAGE"),
+        ("an assembly reference", "<Project><ItemGroup><PackageReference Include=\"Neemle.ApiLite\" /><Reference Include=\"x.dll\" /></ItemGroup></Project>", null, "DEMO_ASSEMBLY_REFERENCE"),
+        ("a shell script", "<Project><ItemGroup><PackageReference Include=\"Neemle.ApiLite\" /></ItemGroup></Project>", "run.sh", "DEMO_SHELL"),
+        ("a path out of the repository", "<Project><ItemGroup><PackageReference Include=\"Neemle.ApiLite\" /><Compile Include=\"../../x.cs\" /></ItemGroup></Project>", null, "DEMO_ESCAPE"),
+        ("library sources compiled in", "<Project><ItemGroup><PackageReference Include=\"Neemle.ApiLite\" /><Compile Include=\"src/x.cs\" /></ItemGroup></Project>", null, "DEMO_SOURCE_INCLUDE"),
+        ("a binding property", "<Project><PropertyGroup><ApiLiteApiHelpers>X.Http</ApiLiteApiHelpers></PropertyGroup><ItemGroup><PackageReference Include=\"Neemle.ApiLite\" /></ItemGroup></Project>", null, "DEMO_BINDING_PROPERTY"),
+    ];
+
+    // One planted bypass in a throwaway demo folder: the guard must report the code it is planted for.
+    static List<string> Planted(string name, string project, string? extra, string expected)
+    {
+        var bad = new List<string>();
+        var dir = Path.Combine(Path.GetTempPath(), "apilite-demoguard-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
         {
-            var dir = Path.Combine(Path.GetTempPath(), "apilite-demoguard-" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(dir);
-            try
-            {
-                File.WriteAllText(Path.Combine(dir, "Demo.csproj"), project);
-                if (extra is not null) File.WriteAllText(Path.Combine(dir, extra), "echo\n");
-                var findings = Check(dir);
-                if (!findings.Any(f => f.StartsWith(expected, StringComparison.Ordinal))) bad.Add($"{name}: expected {expected}, got [{string.Join("; ", findings)}]");
-            }
-            finally { Directory.Delete(dir, true); }
+            File.WriteAllText(Path.Combine(dir, "Demo.csproj"), project);
+            if (extra is not null) File.WriteAllText(Path.Combine(dir, extra), "echo\n");
+            var findings = Check(dir);
+            if (!findings.Any(f => f.StartsWith(expected, StringComparison.Ordinal))) bad.Add($"{name}: expected {expected}, got [{string.Join("; ", findings)}]");
         }
+        finally { Directory.Delete(dir, true); }
+        return bad;
+    }
+
+    // A demo that consumes the package and nothing else is accepted.
+    static List<string> CleanDemo()
+    {
+        var bad = new List<string>();
         var clean = Path.Combine(Path.GetTempPath(), "apilite-demoguard-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(clean);
         try
@@ -71,8 +89,6 @@ internal static class DemoGuard
             if (Check(clean).Count != 0) bad.Add("a clean demo was refused");
         }
         finally { Directory.Delete(clean, true); }
-        foreach (var b in bad) Console.WriteLine("FAIL " + b);
-        Console.WriteLine(bad.Count == 0 ? $"PASS demo guard self-test: {cases.Length} planted bypasses refused, a clean demo accepted" : $"FAIL demo guard self-test: {bad.Count}");
-        return bad.Count == 0 ? 0 : 1;
+        return bad;
     }
 }

@@ -20,11 +20,20 @@ public sealed class ApiGenerator : IIncrementalGenerator
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
-        // One read of each controller: the endpoint model and, beside it, the bodies whose validation attributes no
-        // generated validator checks. The second carries real source locations (a #pragma and an .editorconfig act
-        // through a location's syntax tree), so it feeds its own output and never the endpoint emission.
         var standDown = context.Flag();
-        var read = context.SyntaxProvider
+        var bindings = context.AnalyzerConfigOptionsProvider.Select(static (o, _) => ApiLiteBindings.From(o.GlobalOptions));
+        var read = ReadControllers(context, standDown);
+        ReportUncheckedBodies(context, read);
+        EmitControllers(context, standDown, bindings, read.Select(static (r, _) => r.Controller).Collect());
+        ReportParameterProblems(context, standDown, bindings);
+    }
+
+    // One read of each controller: the endpoint model and, beside it, the bodies whose validation attributes no
+    // generated validator checks. The second carries real source locations (a #pragma and an .editorconfig act
+    // through a location's syntax tree), so it feeds its own output and never the endpoint emission.
+    private static IncrementalValuesProvider<ControllerRead> ReadControllers(
+        IncrementalGeneratorInitializationContext context, IncrementalValueProvider<bool> standDown) =>
+        context.SyntaxProvider
             .ForAttributeWithMetadataName("Neemle.ApiLite.ApiControllerAttribute",
                 static (n, _) => n is ClassDeclarationSyntax,
                 static (ctx, _) => (ClassDeclarationSyntax)ctx.TargetNode)
@@ -35,30 +44,41 @@ public sealed class ApiGenerator : IIncrementalGenerator
             .WithTrackingName(ReadStep)
             .Where(static x => x is not null)
             .Select(static (x, _) => x!);
-        var controllers = read.Select(static (r, _) => r.Controller).Collect();
-        var uncheckedBodies = read.SelectMany(static (r, _) => (ImmutableArray<UncheckedBody>)r.UncheckedBodies).Collect();
 
+    private static void ReportUncheckedBodies(
+        IncrementalGeneratorInitializationContext context, IncrementalValuesProvider<ControllerRead> read)
+    {
+        var uncheckedBodies = read.SelectMany(static (r, _) => (ImmutableArray<UncheckedBody>)r.UncheckedBodies).Collect();
         context.RegisterApiLiteOutput(uncheckedBodies, static (spc, bodies) =>
         {
             foreach (var b in bodies)
                 spc.ReportDiagnostic(Diagnostic.Create(
                     UncheckedBodyValidation, b.Where, b.Parameter, b.Action, b.Route, b.Type, b.Reason));
         });
+    }
 
+    private static void EmitControllers(
+        IncrementalGeneratorInitializationContext context, IncrementalValueProvider<bool> standDown,
+        IncrementalValueProvider<ApiLiteBindings> bindings, IncrementalValueProvider<ImmutableArray<Controller>> controllers)
+    {
         var jsonContext = context.CompilationProvider.ReadUnlessStoodDown(
             standDown, static (c, _) => FindJsonContext(c), (string?)null);
         var asmToken = context.CompilationProvider.ReadUnlessStoodDown(
             standDown, static (c, _) => AsmToken(c), "");
         var tenantFree = context.CompilationProvider.ReadUnlessStoodDown(
             standDown, static (c, _) => ReadTenantFreePermissions(c), ImmutableArray<string>.Empty);
-        var bindings = context.AnalyzerConfigOptionsProvider.Select(static (o, _) => ApiLiteBindings.From(o.GlobalOptions));
 
         context.RegisterApiLiteOutput(
             controllers.Combine(jsonContext).Combine(asmToken).Combine(tenantFree).Combine(bindings),
             static (spc, pair) => Emit(
                 spc, pair.Left.Left.Left.Left, pair.Left.Left.Left.Right, pair.Left.Left.Right,
                 pair.Left.Right, pair.Right));
+    }
 
+    private static void ReportParameterProblems(
+        IncrementalGeneratorInitializationContext context, IncrementalValueProvider<bool> standDown,
+        IncrementalValueProvider<ApiLiteBindings> bindings)
+    {
         var declarations = context.SyntaxProvider
             .ForAttributeWithMetadataName(ApiParams.AttributeName,
                 static (n, _) => n is ParameterSyntax,

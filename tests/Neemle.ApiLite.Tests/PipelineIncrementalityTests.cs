@@ -79,11 +79,7 @@ public sealed class PipelineIncrementalityTests(ITestOutputHelper output)
     [Fact(DisplayName = "two hundred controllers: an unrelated tree reads every node again, finds each unchanged, and writes nothing again")]
     public void Two_hundred_controllers_are_read_again_and_found_unchanged()
     {
-        var source = new StringBuilder("using Neemle.ApiLite;\nusing System.Threading.Tasks;\nnamespace Wire;\n");
-        for (var i = 0; i < 200; i++)
-            source.Append(
-                $"[ApiController(\"c{i}\")] public sealed class C{i}Controller {{ [Get(\"ping\")] public Task Ping() => Task.CompletedTask; }}\n");
-        var compilation = PipelineFixture.Compile(source.ToString(), "TwoHundred");
+        var compilation = PipelineFixture.Compile(TwoHundredControllers(), "TwoHundred");
         var driver = PipelineFixture.Driver(new Generator.ApiGenerator(), BuildProperties.None);
 
         var cold = Stopwatch.StartNew();
@@ -92,18 +88,8 @@ public sealed class PipelineIncrementalityTests(ITestOutputHelper output)
         var sources = PipelineFixture.Sources(driver);
         Assert.Equal(200, PipelineFixture.Read(driver, Generator.ApiGenerator.ReadStep).Count);
 
-        // Five edits in a row, each one more unrelated tree: the first runs code the cold run did not reach, so the later
-        // ones say what an edit costs once warm. The time is reported, not asserted.
-        var edited = compilation;
         var times = new List<long>();
-        for (var i = 0; i < 5; i++)
-        {
-            edited = edited.AddSyntaxTrees(GeneratorCompileHarness.Parse($"namespace Other{i} {{ public sealed class Unrelated {{ }} }}"));
-            var run = Stopwatch.StartNew();
-            driver = driver.RunGenerators(edited);
-            run.Stop();
-            times.Add(run.ElapsedMilliseconds);
-        }
+        driver = EditFiveTimes(driver, compilation, times);
 
         var reads = PipelineFixture.Read(driver, Generator.ApiGenerator.ReadStep);
         output.WriteLine(
@@ -117,5 +103,30 @@ public sealed class PipelineIncrementalityTests(ITestOutputHelper output)
         Assert.All(outputs, r => Assert.True(
             r is IncrementalStepRunReason.Cached or IncrementalStepRunReason.Unchanged, $"an output reran: {r}"));
         Assert.Equal(sources, PipelineFixture.Sources(driver));
+    }
+
+    private static string TwoHundredControllers()
+    {
+        var source = new StringBuilder("using Neemle.ApiLite;\nusing System.Threading.Tasks;\nnamespace Wire;\n");
+        for (var i = 0; i < 200; i++)
+            source.Append(
+                $"[ApiController(\"c{i}\")] public sealed class C{i}Controller {{ [Get(\"ping\")] public Task Ping() => Task.CompletedTask; }}\n");
+        return source.ToString();
+    }
+
+    // Five edits in a row, each one more unrelated tree: the first runs code the cold run did not reach, so the later
+    // ones say what an edit costs once warm. The time is reported, not asserted.
+    private static GeneratorDriver EditFiveTimes(GeneratorDriver driver, Compilation compilation, List<long> times)
+    {
+        var edited = compilation;
+        for (var i = 0; i < 5; i++)
+        {
+            edited = edited.AddSyntaxTrees(GeneratorCompileHarness.Parse($"namespace Other{i} {{ public sealed class Unrelated {{ }} }}"));
+            var run = Stopwatch.StartNew();
+            driver = driver.RunGenerators(edited);
+            run.Stop();
+            times.Add(run.ElapsedMilliseconds);
+        }
+        return driver;
     }
 }

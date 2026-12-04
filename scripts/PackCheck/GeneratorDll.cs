@@ -116,33 +116,41 @@ internal static class GeneratorDll
     static void SelfTest(byte[] dll, List<string> failures)
     {
         var bad = new List<string>();
-        var cases = new (string Name, byte[] Sample, string Code, string Other, string Message)[]
-        {
-            ("the analyzer without its attribute", Rename(dll, AnalyzerAttribute), "ANALYZER_PRESENT",
-                "MANIFEST_GENERATOR_PRESENT", "carries no [DiagnosticAnalyzer]"),
-            ("the attribute on another type name", Rename(dll, Analyzer), "ANALYZER_PRESENT",
-                "MANIFEST_GENERATOR_PRESENT", "holds no type"),
-            ("neither the type nor the attribute", Rename(Rename(dll, Analyzer), AnalyzerAttribute), "ANALYZER_PRESENT",
-                "MANIFEST_GENERATOR_PRESENT", "holds no type"),
-            ("the generator without its attribute", Rename(dll, ManifestAttribute), "MANIFEST_GENERATOR_PRESENT",
-                "ANALYZER_PRESENT", "carries no [Generator]"),
-            ("the attribute on another generator name", Rename(dll, Manifest), "MANIFEST_GENERATOR_PRESENT",
-                "ANALYZER_PRESENT", "holds no type"),
-            ("neither the generator nor the attribute", Rename(Rename(dll, Manifest), ManifestAttribute),
-                "MANIFEST_GENERATOR_PRESENT", "ANALYZER_PRESENT", "holds no type"),
-        };
+        var cases = PlantedCases(dll);
         foreach (var (name, sample, code, other, message) in cases)
-        {
-            var found = Check(sample);
-            if (!found.Any(f => f.StartsWith(code + " ", StringComparison.Ordinal)
-                    && f.Contains(message, StringComparison.Ordinal)))
-                bad.Add($"{name}: expected {code} ({message}), got [{string.Join("; ", found)}]");
-            if (found.Any(f => f.StartsWith(other + " ", StringComparison.Ordinal)))
-                bad.Add($"{name}: {other} fired as well, the two checks are not separate");
-        }
+            bad.AddRange(Refused(name, sample, code, other, message));
         foreach (var b in bad) failures.Add("GENERATOR_SELF_TEST " + b);
         if (bad.Count == 0)
             Console.WriteLine($"  generator assembly contract self-test: {cases.Length} planted failures refused, "
                 + "the real assembly accepted");
+    }
+
+    static (string Name, byte[] Sample, string Code, string Other, string Message)[] PlantedCases(byte[] dll) =>
+    [
+        ("the analyzer without its attribute", Rename(dll, AnalyzerAttribute), "ANALYZER_PRESENT",
+            "MANIFEST_GENERATOR_PRESENT", "carries no [DiagnosticAnalyzer]"),
+        ("the attribute on another type name", Rename(dll, Analyzer), "ANALYZER_PRESENT",
+            "MANIFEST_GENERATOR_PRESENT", "holds no type"),
+        ("neither the type nor the attribute", Rename(Rename(dll, Analyzer), AnalyzerAttribute), "ANALYZER_PRESENT",
+            "MANIFEST_GENERATOR_PRESENT", "holds no type"),
+        ("the generator without its attribute", Rename(dll, ManifestAttribute), "MANIFEST_GENERATOR_PRESENT",
+            "ANALYZER_PRESENT", "carries no [Generator]"),
+        ("the attribute on another generator name", Rename(dll, Manifest), "MANIFEST_GENERATOR_PRESENT",
+            "ANALYZER_PRESENT", "holds no type"),
+        ("neither the generator nor the attribute", Rename(Rename(dll, Manifest), ManifestAttribute),
+            "MANIFEST_GENERATOR_PRESENT", "ANALYZER_PRESENT", "holds no type"),
+    ];
+
+    // What a planted sample must show: its own code with its message, and not the other check's code.
+    static List<string> Refused(string name, byte[] sample, string code, string other, string message)
+    {
+        var bad = new List<string>();
+        var found = Check(sample);
+        if (!found.Any(f => f.StartsWith(code + " ", StringComparison.Ordinal)
+                && f.Contains(message, StringComparison.Ordinal)))
+            bad.Add($"{name}: expected {code} ({message}), got [{string.Join("; ", found)}]");
+        if (found.Any(f => f.StartsWith(other + " ", StringComparison.Ordinal)))
+            bad.Add($"{name}: {other} fired as well, the two checks are not separate");
+        return bad;
     }
 }

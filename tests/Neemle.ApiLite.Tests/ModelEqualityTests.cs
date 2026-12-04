@@ -52,21 +52,18 @@ public sealed class ModelEqualityTests
         type = Nullable.GetUnderlyingType(type) ?? type;
         if (type.IsPrimitive || type.IsEnum || type == typeof(string) || type == typeof(decimal) || type == typeof(Location))
             return;
-        if (type.IsArray || type.IsInterface || type.Namespace == "System.Collections.Generic"
-            || (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(System.Collections.Immutable.ImmutableArray<>)))
+        if (ComparesByReference(type))
         {
             problems.Add($"{path}: {type.Name} compares by reference");
             return;
         }
-        if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(EquatableArray<>)
-            || type.IsGenericType && type.FullName!.StartsWith("System.ValueTuple", StringComparison.Ordinal))
+        if (IsStructural(type))
         {
             foreach (var argument in type.GetGenericArguments()) Walk(argument, path + "<>", seen, problems);
             return;
         }
         if (!seen.Add(type)) return;
-        if (typeof(ISymbol).IsAssignableFrom(type) || typeof(SemanticModel).IsAssignableFrom(type)
-            || typeof(Compilation).IsAssignableFrom(type) || typeof(SyntaxNode).IsAssignableFrom(type))
+        if (IsCompilationObject(type))
         {
             problems.Add($"{path}: {type.Name} is a compilation object");
             return;
@@ -76,10 +73,27 @@ public sealed class ModelEqualityTests
             problems.Add($"{path}: {type.Name} is not a record, so it compares by reference");
             return;
         }
-        foreach (var property in type.GetProperties(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
-                     .Where(p => p.GetIndexParameters().Length == 0 && p.Name != "EqualityContract"
-                         && p.GetMethod is { } getter && !getter.IsStatic)
-                     .Where(p => type.GetField($"<{p.Name}>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic) is not null))
+        foreach (var property in RecordProperties(type))
             Walk(property.PropertyType, $"{path}.{property.Name}", seen, problems);
     }
+
+    private static bool ComparesByReference(Type type) =>
+        type.IsArray || type.IsInterface || type.Namespace == "System.Collections.Generic"
+        || (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(System.Collections.Immutable.ImmutableArray<>));
+
+    // An EquatableArray and a value tuple compare by their elements: the walk goes on into the element types.
+    private static bool IsStructural(Type type) =>
+        type.IsGenericType && (type.GetGenericTypeDefinition() == typeof(EquatableArray<>)
+            || type.FullName!.StartsWith("System.ValueTuple", StringComparison.Ordinal));
+
+    private static bool IsCompilationObject(Type type) =>
+        typeof(ISymbol).IsAssignableFrom(type) || typeof(SemanticModel).IsAssignableFrom(type)
+        || typeof(Compilation).IsAssignableFrom(type) || typeof(SyntaxNode).IsAssignableFrom(type);
+
+    // The positional and declared properties of a record: the ones a compiler-made backing field stores.
+    private static IEnumerable<PropertyInfo> RecordProperties(Type type) =>
+        type.GetProperties(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+            .Where(p => p.GetIndexParameters().Length == 0 && p.Name != "EqualityContract"
+                && p.GetMethod is { } getter && !getter.IsStatic)
+            .Where(p => type.GetField($"<{p.Name}>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic) is not null);
 }

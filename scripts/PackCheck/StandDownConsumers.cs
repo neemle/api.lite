@@ -195,14 +195,11 @@ internal static class StandDownConsumers
     // The packed runner against the declared compiler, against the SDK compiler, and with no compiler at all.
     internal static void RunnerProbes(ConsumerContext ctx)
     {
-        var work = ctx.Work;
         var cache = ctx.Cache;
-        var version = ctx.Version;
         var composer = ctx.Composer;
         var roslyn = ctx.Roslyn;
         var jsonLite = ctx.JsonLite;
-        var failures = ctx.Failures;
-        var packageDir = Path.Combine(cache, "neemle.apilite", version.ToLowerInvariant());
+        var packageDir = Path.Combine(cache, "neemle.apilite", ctx.Version.ToLowerInvariant());
         var runner = Path.Combine(packageDir, "tools", "runner", "Neemle.ApiLite.Runner.dll");
         var declared = new[]
         {
@@ -212,23 +209,38 @@ internal static class StandDownConsumers
             Path.Combine(cache, "neemle.jsonlite", jsonLite.ToLowerInvariant(), "analyzers", "dotnet", "cs"),
             Path.Combine(packageDir, "analyzers", "dotnet", "cs"),
         };
-        foreach (var dir in declared.Where(dir => !Directory.Exists(dir))) failures.Add($"RUNNER_PROBE the restored directory {dir} does not exist");
-        var selfTest = Dotnet(work, [runner, "--self-test"], ("APILITE_RUNNER_PROBE", string.Join(Path.PathSeparator, declared)));
-        if (selfTest.Exit != 0 || !selfTest.Output.Contains("self-test PASS", StringComparison.Ordinal))
-            failures.Add("RUNNER_DECLARED the packed runner's self-test against the declared compiler failed:\n" + Tail(selfTest.Output));
+        foreach (var dir in declared.Where(dir => !Directory.Exists(dir))) ctx.Failures.Add($"RUNNER_PROBE the restored directory {dir} does not exist");
+        RunnerAgainstDeclared(ctx, runner, declared);
+        RunnerAgainstSdk(ctx, runner, declared);
+        RunnerWithoutCompiler(ctx, runner);
+    }
 
-        var sdkCompiler = SdkCompilerDirectory(work);
+    static void RunnerAgainstDeclared(ConsumerContext ctx, string runner, string[] declared)
+    {
+        var selfTest = Dotnet(ctx.Work, [runner, "--self-test"], ("APILITE_RUNNER_PROBE", string.Join(Path.PathSeparator, declared)));
+        if (selfTest.Exit != 0 || !selfTest.Output.Contains("self-test PASS", StringComparison.Ordinal))
+            ctx.Failures.Add("RUNNER_DECLARED the packed runner's self-test against the declared compiler failed:\n" + Tail(selfTest.Output));
+    }
+
+    static void RunnerAgainstSdk(ConsumerContext ctx, string runner, string[] declared)
+    {
+        var failures = ctx.Failures;
+        var sdkCompiler = SdkCompilerDirectory(ctx.Work);
         if (sdkCompiler is null) failures.Add("RUNNER_SDK the SDK's own compiler directory was not found");
         else
         {
-            var sdk = Dotnet(work, [runner, "--self-test"], ("APILITE_RUNNER_PROBE", string.Join(Path.PathSeparator, new[] { sdkCompiler }.Concat(declared.Skip(2)))));
+            var sdk = Dotnet(ctx.Work, [runner, "--self-test"], ("APILITE_RUNNER_PROBE", string.Join(Path.PathSeparator, new[] { sdkCompiler }.Concat(declared.Skip(2)))));
             if (sdk.Exit != 0 || !sdk.Output.Contains("self-test PASS", StringComparison.Ordinal))
                 failures.Add($"RUNNER_SDK the packed runner's self-test against the SDK compiler ({sdkCompiler}) failed:\n" + Tail(sdk.Output));
             else Console.WriteLine($"  runner self-test passed against the SDK compiler in {sdkCompiler}");
         }
+    }
 
+    static void RunnerWithoutCompiler(ConsumerContext ctx, string runner)
+    {
+        var work = ctx.Work;
         var none = Dotnet(work, [runner, Path.Combine(work, "none-out"), Path.Combine(work, "none-sources.txt"), Path.Combine(work, "none-refs.txt")], ("APILITE_RUNNER_PROBE", ""));
         if (none.Exit != 1 || !none.Output.Contains("PRECOMPILE006", StringComparison.Ordinal) || none.Output.Contains("Unhandled exception", StringComparison.Ordinal))
-            failures.Add("RUNNER_NEGATIVE without the compiler the runner must stop with error PRECOMPILE006 and exit 1, not abort:\n" + Tail(none.Output));
+            ctx.Failures.Add("RUNNER_NEGATIVE without the compiler the runner must stop with error PRECOMPILE006 and exit 1, not abort:\n" + Tail(none.Output));
     }
 }
