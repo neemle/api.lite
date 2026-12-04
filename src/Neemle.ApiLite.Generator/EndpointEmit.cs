@@ -224,9 +224,24 @@ internal static class EndpointEmit
         if (!validate) yield break;
         var error = Cs.Id("__verr");
         var message = Cs.Binary(CsOperator.Add, Cs.Binary(CsOperator.Add, Cs.Literal("{\"error\":\""), error), Cs.Literal("\"}"));
+        // A contracts assembly that grants this one InternalsVisibleTo exposes its own internal GeneratedValidation
+        // too; the call binds this compilation's class (the one with the overload) and CS0436 says so. The pragma
+        // keeps that warning from failing a -warnaserror build.
+        yield return PragmaWarning(DirectiveAction.Disable, "CS0436");
         yield return Cs.Block(
             Cs.Var("__verr", Global("Neemle.ApiLite.Validation.GeneratedValidation").Member("Validate").Call(validateUnderlying ? value.Member("Value") : value)),
             Refuse(Is(error, Cs.NotPattern(Cs.ConstantPattern(Cs.Literal(null)))), Text(message, 400)));
+        yield return PragmaWarning(DirectiveAction.Restore, "CS0436");
+    }
+
+    private static CsStatement PragmaWarning(DirectiveAction action, string warning)
+    {
+        var text = "#pragma warning " + (action == DirectiveAction.Disable ? "disable " : "restore ") + warning + "\n";
+        var parsed = Cs.RawBody(text).Parse(new ParseContext(ParseKind.Statements));
+        if (parsed.Root is CsBody { Statements.Count: 1 } body
+            && body.Statements[0] is { Kind: StatementKind.Directive } directive)
+            return (CsStatement)directive.Detach();
+        throw new System.InvalidOperationException("not one pragma directive: " + text);
     }
 
     internal static IEnumerable<CsStatement> Checks(string name, string kind, string? queryType, bool required, ApiParamDoc? doc)
