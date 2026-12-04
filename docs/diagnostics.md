@@ -56,19 +56,20 @@ then tenant-scoped again.
 
 ## APILITE030 and APILITE031: a body that is not checked completely
 
-Both are warnings about a type the generators cannot cover completely. They report different things and never the
-same member:
+Both are warnings about a type the generators read whose generated artifacts do not cover it completely. They report
+different things and never the same member:
 
 - **APILITE030**: the generators saw a validation rule on the body type (`[Required]`, `[MinLength]`, `[MaxLength]` or
   `[Email]` on a property of the type or of a base type) but cannot write a validator for the type, so the endpoint
   accepts the body unchecked. That is the case for a type declared in a referenced assembly, a generic type, and a type
   nested in a generic type. It is reported at the body parameter of the action, once for each route the action has.
-- **APILITE031**: a member of a body or response type of the generators' JSON codecs (request bodies and the `T` of
-  `Task<Outcome<T>>`) that the generators never saw, because another generator added it to the type after they read it;
-  the generated JSON codec, OpenAPI and MCP schemas and validators therefore leave it out. The analyzer finds it by
-  comparing the final symbols of each type with the manifest the generators wrote, `ApiLite.SeenMembers.g.cs` (assembly
-  metadata `Neemle.ApiLite.SeenMembers.v1:<metadata name>`). The three ways to make such a member visible, and where the
-  warning stops, are on the page [Generators that work with the ApiLite generators](peer-generators.md).
+- **APILITE031**: a member of a type the generators read for any generated artifact (request bodies, the `T` of
+  `Task<Outcome<T>>`, MCP argument and result shapes and the types reachable from them) that the generators never saw,
+  because another generator added it to the type after they read it; the artifacts generated for that type (JSON codec,
+  OpenAPI and MCP schemas, validators) therefore leave it out. The analyzer finds it by comparing the final symbols of
+  each type with the manifest the generators wrote, `ApiLite.SeenMembers.g.cs` (assembly metadata
+  `Neemle.ApiLite.SeenMembers.v1:<metadata name>`). The three ways to make such a member visible, and where the warning
+  stops, are on the page [Generators that work with the ApiLite generators](peer-generators.md).
 
 A body can have both: a generic body with a `[Required]` rule that a peer generator extends gets one APILITE030, at the
 body parameter, and one APILITE031, at the source declaration of the type (the unit test `UncheckedAndPeerBodyTests`).
