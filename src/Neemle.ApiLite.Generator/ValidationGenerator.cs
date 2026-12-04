@@ -10,6 +10,10 @@ namespace Neemle.ApiLite.Generator;
 [Generator]
 public sealed class ValidationGenerator : IIncrementalGenerator
 {
+    // The name of the one pipeline step that reads a declared type into a validation model: tracked so a test can see
+    // that the stage does not run while the generators stand down.
+    internal const string ReadStep = "ApiLiteValidationRead";
+
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         var types = context.SyntaxProvider.CreateSyntaxProvider(
@@ -19,6 +23,7 @@ public sealed class ValidationGenerator : IIncrementalGenerator
             // that compilation's assembly: the assembly is worked out here, inside the gated read, and no pipeline
             // value carries an IAssemblySymbol.
             .ReadUnlessStoodDown(context.Flag(), static (t, _) => Read(t, t?.ContainingAssembly))
+            .WithTrackingName(ReadStep)
             .Where(static x => x is not null)
             .Collect();
 
