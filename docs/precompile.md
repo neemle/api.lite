@@ -37,9 +37,9 @@ present when it runs, which are the project's own, the ones found in its directo
 add before it; a target of the project that adds one between the check and the compiler is outside it.
 
 The package hands `ApiLitePreCompile` and its other build properties to the compiler through the `.editorconfig` the SDK
-generates for them. With `GenerateMSBuildEditorConfigFile` set to a value other than `true` (`false` or any other text) the compiler's
-generators would not know the mode is on and would write the files the runner writes, so `ApiLitePreCompile=true`
-together with it fails the build with `PRECOMPILE008`.
+generates for them. With `GenerateMSBuildEditorConfigFile` set to a value other than `true` (`false` or any other
+text) the compiler's generators would not know the mode is on and would write the files the runner writes, so
+`ApiLitePreCompile=true` together with it fails the build with `PRECOMPILE008`.
 
 ## How the runner finds the compiler
 
