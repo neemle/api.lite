@@ -77,6 +77,9 @@ public sealed class McpToolGenerator : IIncrementalGenerator
         string Slot, string Argument, string Catalogue, bool Required, bool BareString, string? Hint, bool Guard,
         string? Schema = null, bool ArrayValues = false, bool ObjectValues = false);
 
+    // The name of the step that reads a [McpSchemaConst] property: tracked so a test can see what the step holds.
+    internal const string ConstantStep = "ApiLiteMcpConstantRead";
+
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         var hosts = context.SyntaxProvider
@@ -90,12 +93,18 @@ public sealed class McpToolGenerator : IIncrementalGenerator
         context.RegisterApiLiteOutput(hosts.Combine(context.CompilationProvider).Combine(bindings),
             static (spc, pair) => new McpToolGenerator(pair.Right).Emit(spc, pair.Left.Left, pair.Left.Right));
 
+        // The first stage yields only the property's declaration node: a GeneratorAttributeSyntaxContext holds the
+        // semantic model of its tree, and a node read by the pipeline must not keep one alive.
         var constants = context.SyntaxProvider
             .ForAttributeWithMetadataName(McpEnvelopeSchema.ConstAttribute,
                 static (n, _) => n is PropertyDeclarationSyntax,
-                static (ctx, _) => ctx)
-            .ReadUnlessStoodDown(context.Flag(), static (ctx, _) => McpEnvelopeSchema.Disagreement(
-                ctx.SemanticModel, ctx.TargetSymbol, ctx.Attributes, ctx.TargetNode))
+                static (ctx, _) => (PropertyDeclarationSyntax)ctx.TargetNode)
+            .ReadNodesUnlessStoodDown(context.Flag(), context.CompilationProvider, static (c, node, cancellation) =>
+                c.DeclaredSymbol<IPropertySymbol>(node, cancellation) is { } property
+                    ? McpEnvelopeSchema.Disagreement(
+                        c.GetSemanticModel(node.SyntaxTree), property, property.GetAttributes(), node)
+                    : null)
+            .WithTrackingName(ConstantStep)
             .Where(static x => x is not null);
 
         context.RegisterApiLiteOutput(constants,

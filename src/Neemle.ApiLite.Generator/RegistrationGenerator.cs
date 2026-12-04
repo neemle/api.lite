@@ -21,14 +21,21 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
     private const string ModuleInitializer = "global::System.Runtime.CompilerServices.ModuleInitializer";
     private const int NamedActions = 3;
 
+    // The name of the step that reads a controller into a registration seam: tracked so a test can see what it holds.
+    internal const string ReadStep = "ApiLiteRegistrationRead";
+
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         var standDown = context.Flag();
         var controllers = context.SyntaxProvider
             .ForAttributeWithMetadataName("Neemle.ApiLite.ApiControllerAttribute",
                 static (n, _) => n is ClassDeclarationSyntax,
-                static (ctx, _) => (INamedTypeSymbol)ctx.TargetSymbol)
-            .ReadUnlessStoodDown(standDown, static (s, _) => Read(s))
+                static (ctx, _) => (ClassDeclarationSyntax)ctx.TargetNode)
+            .ReadNodesUnlessStoodDown(standDown, context.CompilationProvider, static (c, node, cancellation) =>
+                c.DeclaredSymbol<INamedTypeSymbol>(node, cancellation) is { } symbol ? Read(symbol) : null)
+            .WithTrackingName(ReadStep)
+            .Where(static x => x is not null)
+            .Select(static (x, _) => x!)
             .Collect();
         var identity = context.CompilationProvider.ReadUnlessStoodDown(
             standDown, static (c, _) => (Token: ApiGenerator.AsmToken(c), Name: c.AssemblyName ?? "App"),
@@ -181,10 +188,10 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
     // A dependency's type as the read stage states it, with no Composer type in it: the read stage and the model it
     // yields are loaded by the compiler even where the Composer is not (the analyzer of a pre-compiled project shares
     // this assembly), and the Composer type is built from this only where the module is written.
-    internal sealed record TypeShape(string Kind, string Name, int Rank, ImmutableArray<TypeShape> Arguments);
+    internal sealed record TypeShape(string Kind, string Name, int Rank, EquatableArray<TypeShape> Arguments);
 
     internal sealed record Seam(
-        ApiGenerator.Controller Controller, ImmutableArray<(string Key, TypeShape Type)> Dependencies);
+        ApiGenerator.Controller Controller, EquatableArray<(string Key, TypeShape Type)> Dependencies);
 
     private static Seam Read(INamedTypeSymbol controller)
     {

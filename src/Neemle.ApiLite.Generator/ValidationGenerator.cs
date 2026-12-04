@@ -16,19 +16,30 @@ public sealed class ValidationGenerator : IIncrementalGenerator
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
+        // A rule needs a validation attribute on a property or on a primary-constructor parameter of the type, or one
+        // inherited from a base type (which needs a base list: an override of a base member needs one too). A type with
+        // none of the three has no rule, so the syntactic test only narrows the nodes the read stage visits.
         var types = context.SyntaxProvider.CreateSyntaxProvider(
-                static (n, _) => n is TypeDeclarationSyntax,
-                static (ctx, _) => ctx.SemanticModel.GetDeclaredSymbol(ctx.Node) as INamedTypeSymbol)
+                static (n, _) => n is TypeDeclarationSyntax t && MayHaveRules(t),
+                static (ctx, _) => (TypeDeclarationSyntax)ctx.Node)
             // A symbol this stage reads is declared in the compilation being generated, so its containing assembly is
             // that compilation's assembly: the assembly is worked out here, inside the gated read, and no pipeline
             // value carries an IAssemblySymbol.
-            .ReadUnlessStoodDown(context.Flag(), static (t, _) => Read(t, t?.ContainingAssembly))
+            .ReadNodesUnlessStoodDown(context.Flag(), context.CompilationProvider, static (c, node, cancellation) =>
+                c.DeclaredSymbol<INamedTypeSymbol>(node, cancellation) is { } t
+                    ? Read(t, t.ContainingAssembly)
+                    : null)
             .WithTrackingName(ReadStep)
             .Where(static x => x is not null)
             .Collect();
 
         context.RegisterApiLiteOutput(types, static (spc, models) => Emit(spc, models));
     }
+
+    private static bool MayHaveRules(TypeDeclarationSyntax t) =>
+        t.BaseList is not null
+        || t.ParameterList?.Parameters.Any(p => p.AttributeLists.Count > 0) == true
+        || t.Members.OfType<PropertyDeclarationSyntax>().Any(p => p.AttributeLists.Count > 0);
 
     private static ValidatedType? Read(INamedTypeSymbol? t, IAssemblySymbol? assembly)
     {
@@ -174,6 +185,6 @@ public sealed class ValidationGenerator : IIncrementalGenerator
         spc.AddSource("ApiLite.Validators.g.cs", code);
     }
 
-    private sealed record ValidatedType(string TypeFull, ImmutableArray<Rule> Rules);
+    private sealed record ValidatedType(string TypeFull, EquatableArray<Rule> Rules);
     private sealed record Rule(string Prop, string Kind, int N);
 }

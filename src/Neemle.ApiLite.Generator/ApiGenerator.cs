@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Text.RegularExpressions;
+using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Neemle.CSharpComposer;
@@ -12,6 +13,11 @@ namespace Neemle.ApiLite.Generator;
 [Generator]
 public sealed class ApiGenerator : IIncrementalGenerator
 {
+    // The names of the steps that read a controller and an [ApiParam] declaration: tracked so a test can see what they
+    // hold.
+    internal const string ReadStep = "ApiLiteApiRead";
+    internal const string ParameterStep = "ApiLiteApiParameterRead";
+
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         // One read of each controller: the endpoint model and, beside it, the bodies whose validation attributes no
@@ -21,10 +27,16 @@ public sealed class ApiGenerator : IIncrementalGenerator
         var read = context.SyntaxProvider
             .ForAttributeWithMetadataName("Neemle.ApiLite.ApiControllerAttribute",
                 static (n, _) => n is ClassDeclarationSyntax,
-                static (ctx, _) => (INamedTypeSymbol)ctx.TargetSymbol)
-            .ReadUnlessStoodDown(standDown, static (s, _) => ReadControllerAndUncheckedBodies(s));
+                static (ctx, _) => (ClassDeclarationSyntax)ctx.TargetNode)
+            .ReadNodesUnlessStoodDown(standDown, context.CompilationProvider, static (c, node, cancellation) =>
+                c.DeclaredSymbol<INamedTypeSymbol>(node, cancellation) is { } symbol
+                    ? ReadControllerAndUncheckedBodies(symbol)
+                    : null)
+            .WithTrackingName(ReadStep)
+            .Where(static x => x is not null)
+            .Select(static (x, _) => x!);
         var controllers = read.Select(static (r, _) => r.Controller).Collect();
-        var uncheckedBodies = read.SelectMany(static (r, _) => r.UncheckedBodies).Collect();
+        var uncheckedBodies = read.SelectMany(static (r, _) => (ImmutableArray<UncheckedBody>)r.UncheckedBodies).Collect();
 
         context.RegisterApiLiteOutput(uncheckedBodies, static (spc, bodies) =>
         {
@@ -50,10 +62,11 @@ public sealed class ApiGenerator : IIncrementalGenerator
         var declarations = context.SyntaxProvider
             .ForAttributeWithMetadataName(ApiParams.AttributeName,
                 static (n, _) => n is ParameterSyntax,
-                static (ctx, _) => ctx.TargetSymbol as IParameterSymbol)
-            .Where(static x => x is not null)
+                static (ctx, _) => (ParameterSyntax)ctx.TargetNode)
             .Combine(bindings)
-            .Select(static (pair, _) => pair.Right.PreCompile ? null : CheckUsage(pair.Left, pair.Right))
+            .ReadNodesUnlessStoodDown(standDown, context.CompilationProvider, static (c, node, cancellation) =>
+                CheckParameter(c, node, cancellation))
+            .WithTrackingName(ParameterStep)
             .Where(static x => x is not null)
             .Collect();
 
@@ -179,7 +192,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
     internal sealed record UncheckedBody(
         Location Where, string Parameter, string Action, string Route, string Type, string Reason);
 
-    internal sealed record ControllerRead(Controller Controller, ImmutableArray<UncheckedBody> UncheckedBodies);
+    internal sealed record ControllerRead(Controller Controller, EquatableArray<UncheckedBody> UncheckedBodies);
 
     internal static ControllerRead ReadControllerAndUncheckedBodies(INamedTypeSymbol s)
     {
@@ -513,6 +526,14 @@ public sealed class ApiGenerator : IIncrementalGenerator
         (type is INamedTypeSymbol { IsGenericType: true } n && n.ConstructedFrom.SpecialType == SpecialType.System_Nullable_T)
         || (type.IsReferenceType && type.NullableAnnotation == NullableAnnotation.Annotated);
 
+    // The parameter's symbol is resolved here and used here: only the problem it states leaves this method.
+    private static ApiParamProblem? CheckParameter(
+        Compilation compilation, (ParameterSyntax Left, ApiLiteBindings Right) declaration, CancellationToken cancellation)
+    {
+        var pair = (Left: compilation.DeclaredSymbol<IParameterSymbol>(declaration.Left, cancellation), declaration.Right);
+        return CheckUsage(pair.Left, pair.Right);
+    }
+
     private static ApiParamProblem? CheckUsage(IParameterSymbol? p, ApiLiteBindings b)
     {
         if (p is null) return null;
@@ -775,13 +796,13 @@ public sealed class ApiGenerator : IIncrementalGenerator
         "authorizer would always deny it without a validated tenant.",
         "ApiLite", DiagnosticSeverity.Error, true);
 
-    internal sealed record Controller(string Namespace, string Type, ImmutableArray<string> CtorDeps, ImmutableArray<Action> Actions);
+    internal sealed record Controller(string Namespace, string Type, EquatableArray<string> CtorDeps, EquatableArray<Action> Actions);
     internal sealed record Action(string Verb, string Route, string RawRoute, bool HasLeadingSlash, string Name,
-        bool Authorize, string? Permission, ImmutableArray<PermissionDenialAuditDeclaration> PermissionDenialAudits,
-        ImmutableArray<AParam> Params, bool HasTenantToken, bool HasScopeToken,
+        bool Authorize, string? Permission, EquatableArray<PermissionDenialAuditDeclaration> PermissionDenialAudits,
+        EquatableArray<AParam> Params, bool HasTenantToken, bool HasScopeToken,
         bool RequireScopeMutate = false, bool RequireTenantOwner = false, bool RequireTenantMember = false,
         string? OutcomeCarrier = null, string? OutcomeOkTypeName = null, string? TenantOwnerOrPermission = null,
-        ImmutableArray<string> RouteTokens = default, bool SkipTenantResolution = false, string? OutcomeOkTypeFull = null,
+        EquatableArray<string> RouteTokens = default, bool SkipTenantResolution = false, string? OutcomeOkTypeFull = null,
         bool OutcomeOkStatus = false)
     {
         internal Action Resolve(ApiLiteBindings b) => RouteTokens.IsDefault
@@ -796,7 +817,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
         string? EntityType, string? Attempted, string? EntityIdRouteParameter);
     internal sealed record AParam(string Name, string TypeFull, string Kind, string? BodyTypeName, bool Validate = false,
         string? QueryType = null, bool QueryRequired = false, bool InertValidation = false, ApiParamDoc? Doc = null,
-        bool Nullable = false, ImmutableArray<EndpointEmit.MapValueCheck> Maps = default, bool ValidateUnderlying = false);
+        bool Nullable = false, EquatableArray<EndpointEmit.MapValueCheck> Maps = default, bool ValidateUnderlying = false);
 
     private static string Camel(string name) =>
         name.Length == 0 ? name : char.ToLowerInvariant(name[0]) + name.Substring(1);

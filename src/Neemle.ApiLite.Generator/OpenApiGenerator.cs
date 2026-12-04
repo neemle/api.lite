@@ -12,14 +12,21 @@ namespace Neemle.ApiLite.Generator;
 [Generator]
 public sealed class OpenApiGenerator : IIncrementalGenerator
 {
+    // The name of the step that reads a controller into an OpenAPI model: tracked so a test can see what it holds.
+    internal const string ReadStep = "ApiLiteOpenApiRead";
+
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         var standDown = context.Flag();
         var controllers = context.SyntaxProvider
             .ForAttributeWithMetadataName("Neemle.ApiLite.ApiControllerAttribute",
                 static (n, _) => n is ClassDeclarationSyntax,
-                static (ctx, _) => (INamedTypeSymbol)ctx.TargetSymbol)
-            .ReadUnlessStoodDown(standDown, static (s, _) => Read(s))
+                static (ctx, _) => (ClassDeclarationSyntax)ctx.TargetNode)
+            .ReadNodesUnlessStoodDown(standDown, context.CompilationProvider, static (c, node, cancellation) =>
+                c.DeclaredSymbol<INamedTypeSymbol>(node, cancellation) is { } symbol ? Read(symbol) : null)
+            .WithTrackingName(ReadStep)
+            .Where(static x => x is not null)
+            .Select(static (x, _) => x!)
             .Collect();
 
         var asmToken = context.CompilationProvider.ReadUnlessStoodDown(
@@ -234,10 +241,10 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
         "{0}",
         "ApiLite", DiagnosticSeverity.Error, true);
 
-    private sealed record ControllerDoc(ImmutableArray<Op> Ops, ImmutableArray<Schema> Schemas);
-    private sealed record Op(string Verb, string Route, string OperationId, string Tag, bool Auth, ImmutableArray<RouteParam> RouteParams, string? BodySchema, ImmutableArray<QueryParam> QueryParams);
+    private sealed record ControllerDoc(EquatableArray<Op> Ops, EquatableArray<Schema> Schemas);
+    private sealed record Op(string Verb, string Route, string OperationId, string Tag, bool Auth, EquatableArray<RouteParam> RouteParams, string? BodySchema, EquatableArray<QueryParam> QueryParams);
     private sealed record RouteParam(string Name, ApiParamDoc? Doc);
     private sealed record QueryParam(string Name, string Type, bool IsArray, bool Required, ApiParamDoc? Doc);
-    private sealed record Schema(string Name, ImmutableArray<SchemaProp> Props, ImmutableArray<string> Containers, ImmutableArray<string> Refusals);
+    private sealed record Schema(string Name, EquatableArray<SchemaProp> Props, EquatableArray<string> Containers, EquatableArray<string> Refusals);
     private sealed record SchemaProp(string Name, string Type, bool Required, ConfiguredMapContainer.Parts? Node = null);
 }

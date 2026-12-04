@@ -21,6 +21,25 @@ internal static class StandDown
         source.Combine(standDown).Where(static pair => !pair.Right).Select((pair, cancellation) =>
             read(pair.Left, cancellation));
 
+    // A read stage over declaration nodes, for a read that needs a symbol. The first stage of such a pipeline yields only
+    // the declaration's SyntaxNode (reference-equal until its tree changes, and retaining no compilation); the gate is
+    // next, so a stood-down build never reaches symbol resolution; the symbol is resolved only inside read, from the
+    // compilation read is handed, and nothing that holds a symbol, a semantic model or a compilation leaves read: what
+    // it returns is compared structurally (EquatableArray), so a node read again to the same model stops the stages
+    // after it from running.
+    internal static IncrementalValuesProvider<TOut> ReadNodesUnlessStoodDown<TNode, TOut>(
+        this IncrementalValuesProvider<TNode> nodes, IncrementalValueProvider<bool> standDown,
+        IncrementalValueProvider<Compilation> compilation, Func<Compilation, TNode, CancellationToken, TOut> read) =>
+        nodes.Combine(standDown).Where(static pair => !pair.Right).Select(static (pair, _) => pair.Left)
+            .Combine(compilation).Select((pair, cancellation) => read(pair.Right, pair.Left, cancellation));
+
+    // The declared symbol of a node, or null when the node's tree is not in the compilation (the compilation moved on).
+    internal static TSymbol? DeclaredSymbol<TSymbol>(this Compilation compilation, SyntaxNode node, CancellationToken cancellation)
+        where TSymbol : class, ISymbol =>
+        compilation.ContainsSyntaxTree(node.SyntaxTree)
+            ? compilation.GetSemanticModel(node.SyntaxTree).GetDeclaredSymbol(node, cancellation) as TSymbol
+            : null;
+
     // A read stage over one input: with the flag true the input is not read and the stage yields standingDown.
     internal static IncrementalValueProvider<TOut> ReadUnlessStoodDown<TIn, TOut>(
         this IncrementalValueProvider<TIn> source, IncrementalValueProvider<bool> standDown,

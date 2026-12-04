@@ -9,7 +9,7 @@ namespace Neemle.ApiLite.Generator;
 
 internal sealed record ApiParamDoc(
     string Description,
-    ImmutableArray<string> Values,
+    EquatableArray<string> Values,
     ApiParamVocabulary? ValuesFrom,
     ApiParamNumbers? NumbersFrom,
     int? MinLength,
@@ -35,16 +35,16 @@ internal sealed record ApiParamDoc(
         !Values.IsDefaultOrEmpty || MinLength.HasValue || MaxLength.HasValue
         || Minimum.HasValue || Maximum.HasValue || Format is not null;
 
-    internal ImmutableArray<string> PublishedValues =>
+    internal EquatableArray<string> PublishedValues =>
         ValuesFrom is { Members: var members } ? members : Values;
 }
 
 internal sealed record ApiParamVocabulary(
-    string TypeName, bool IsEnum, bool IsFlags, bool HasAliases, ImmutableArray<string> Members);
+    string TypeName, bool IsEnum, bool IsFlags, bool HasAliases, EquatableArray<string> Members);
 
 internal sealed record ApiParamConstant(string Name, string? Text, string Kind, bool IsConstant);
 
-internal sealed record ApiParamNumbers(string TypeName, ImmutableArray<ApiParamConstant> Members)
+internal sealed record ApiParamNumbers(string TypeName, EquatableArray<ApiParamConstant> Members)
 {
     internal ApiParamConstant? Find(string name) =>
         Members.FirstOrDefault(m => string.Equals(m.Name, name, System.StringComparison.Ordinal));
