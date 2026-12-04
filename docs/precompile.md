@@ -25,7 +25,9 @@ members the generators saw, as it does in the compiler, and the analyzer compare
 that does not run the generators at all (`ApiLiteRuntimeOnly=true`, or a package reached through another project)
 loses the whole assembly, analyzer included.
 
-The output is the same text the compiler's own run would produce; the package checks compare the two.
+The output is the same text the compiler's own run would produce; the package checks compare the two. A build with the
+mode off leaves the files of an earlier build out of the compilation, even where `ApiLitePreCompileOutputPath` puts
+them inside the project; it deletes nothing.
 
 `ApiLitePreCompile` is read from MSBuild only (the project file, `Directory.Build.props` or `-p:`). A copy of the key in
 a `.globalconfig` or `.editorconfig` could start the compiler's generators and the runner out of step, with no

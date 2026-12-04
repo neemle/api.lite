@@ -553,6 +553,58 @@ foreach (var (property, configured) in new[]
             + property + "/" + configured + ":\n" + Tail(run.Output));
 }
 
+            // TL i1 reviewer arms, unchanged (the CONSUMER_D_LATER_PROPERTY arm was not reproduced and is not carried)
+{
+    var consumer = Consumer(root, work, feed, "d-explicit-config", version, "");
+    File.WriteAllText(Path.Combine(consumer, "external.globalconfig"),
+        "is_global = true\n"
+        + "global_level = 1000000\n"
+        + "build_property.ApiLitePreCompile = true\n");
+    File.WriteAllText(Path.Combine(consumer, "Directory.Build.targets"), """
+        <Project>
+          <ItemGroup>
+            <EditorConfigFiles Include="$(MSBuildProjectDirectory)/external.globalconfig" />
+          </ItemGroup>
+        </Project>
+        """);
+
+    var run = Build(consumer, cache);
+    if (run.Exit == 0 ||
+        !run.Output.Contains("error PRECOMPILE007", StringComparison.Ordinal))
+        failures.Add("CONSUMER_D_EXPLICIT_CONFIG expected PRECOMPILE007:\n"
+            + Tail(run.Output));
+}
+
+{
+    var consumer = Consumer(root, work, feed, "d-flip-output", version, "");
+    var on = Build(consumer, cache,
+        "-p:ApiLitePreCompile=true",
+        "-p:ApiLitePreCompileOutputPath=precompiled");
+    if (on.Exit != 0)
+        failures.Add("CONSUMER_D_FLIP_OUTPUT setup failed:\n" + Tail(on.Output));
+
+    var off = Build(consumer, cache,
+        "-p:ApiLitePreCompile=false",
+        "-p:ApiLitePreCompileOutputPath=precompiled");
+    if (off.Exit != 0)
+        failures.Add("CONSUMER_D_FLIP_OUTPUT expected a green build after "
+            + "switching off pre-compile:\n" + Tail(off.Output));
+}
+
+// DEV control: the mode on twice with the output directory inside the project stays green.
+{
+    var twice = Consumer(root, work, feed, "d-on-twice", version, "");
+    foreach (var attempt in new[] { 1, 2 })
+    {
+        var again = Build(twice, cache,
+            "-p:ApiLitePreCompile=true",
+            "-p:ApiLitePreCompileOutputPath=precompiled");
+        if (again.Exit != 0)
+            failures.Add($"CONSUMER_D_FLIP_OUTPUT control: pre-compile on, build {attempt} of 2, failed:\n"
+                + Tail(again.Output));
+    }
+}
+
             // APIL-53 FULL round 1 reviewer arm, admitted unchanged (wrapped in a block only)
             {
 var strictBare = Consumer(

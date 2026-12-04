@@ -30,12 +30,33 @@
     <_ApiLiteRunnerDll>$([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory)', '..', 'tools', 'runner', 'Neemle.ApiLite.Runner.dll'))</_ApiLiteRunnerDll>
   </PropertyGroup>
 
+  <!-- The directory the runner writes to: the one place it is worked out, for the target that runs the runner and the
+       target that keeps its files out of a build that does not. -->
+  <Target Name="_ApiLiteGenDirResolve">
+    <PropertyGroup>
+      <_ApiLiteGenDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'generated', 'Neemle.ApiLite.Generator'))</_ApiLiteGenDir>
+      <_ApiLiteGenDir Condition="'$(ApiLitePreCompileOutputPath)' != ''">$([MSBuild]::EnsureTrailingSlash('$(ApiLitePreCompileOutputPath)'))</_ApiLiteGenDir>
+    </PropertyGroup>
+  </Target>
+
+  <!-- With pre-compile off the runner's files of an earlier build must not be compiled: an output directory inside the
+       project (ApiLitePreCompileOutputPath) is part of the SDK's @(Compile) glob, and the compiler's generators write
+       the same files again. The files are taken out of @(Compile) only; nothing is deleted. -->
+  <Target Name="ApiLiteStalePreCompileOutput"
+          Condition="!$([System.String]::Equals('$(ApiLitePreCompile.Trim().ToLowerInvariant())', 'true'))"
+          BeforeTargets="CoreCompile"
+          DependsOnTargets="_ApiLiteGenDirResolve">
+    <ItemGroup>
+      <Compile Remove="$(_ApiLiteGenDir)**/*.cs" />
+    </ItemGroup>
+  </Target>
+
   <Target Name="ApiLitePreCompile"
           Condition="$([System.String]::Equals('$(ApiLitePreCompile.Trim().ToLowerInvariant())', 'true'))
                      And '$(ApiLiteRuntimeOnly)' != 'true'
                      And '@(PackageReference->WithMetadataValue('Identity', 'Neemle.ApiLite'))' != ''"
           BeforeTargets="$(ApiLitePreCompileBefore)"
-          DependsOnTargets="PrepareForBuild;ResolveReferences">
+          DependsOnTargets="_ApiLiteGenDirResolve;PrepareForBuild;ResolveReferences">
     <Error Condition="!Exists('$(_ApiLiteRunnerDll)')"
            Text="ApiLitePreCompile is true but the runner is missing from the package: $(_ApiLiteRunnerDll)" />
     <Error Condition="'$(GenerateMSBuildEditorConfigFile)' != '' And '$(GenerateMSBuildEditorConfigFile)' != 'true'"
@@ -45,8 +66,6 @@
                  (duplicate declarations)." />
     <PropertyGroup>
       <_ApiLiteWorkDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'apilite-precompile'))</_ApiLiteWorkDir>
-      <_ApiLiteGenDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'generated', 'Neemle.ApiLite.Generator'))</_ApiLiteGenDir>
-      <_ApiLiteGenDir Condition="'$(ApiLitePreCompileOutputPath)' != ''">$([MSBuild]::EnsureTrailingSlash('$(ApiLitePreCompileOutputPath)'))</_ApiLiteGenDir>
       <_ApiLiteDotnet>$(DOTNET_HOST_PATH)</_ApiLiteDotnet>
       <_ApiLiteDotnet Condition="'$(_ApiLiteDotnet)' == ''">dotnet</_ApiLiteDotnet>
     </PropertyGroup>
