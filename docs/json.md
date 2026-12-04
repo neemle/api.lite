@@ -72,7 +72,7 @@ The `Neemle.JsonLite` package is a declared dependency of `Neemle.ApiLite` and a
 `JsonLiteEmbedded=true` wherever the api.lite generator runs, so json.lite's own generator emits nothing there. With
 `ApiLiteRuntimeOnly=true` it is not set, and json.lite's generator serves that project on its own.
 
-Both packages emit through `Neemle.CSharpComposer` and must pin the same version of it; `scripts/PackCheck.cs` refuses a
+Both packages emit through `Neemle.CSharpComposer` and must pin the same version of it; `scripts/PackCheck` refuses a
 `Neemle.JsonLite` package that pins another.
 
 ## The System.Text.Json path

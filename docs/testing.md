@@ -17,7 +17,7 @@ The stages run in the order below and the first failure stops the run: a later s
    `dotnet build Neemle.ApiLite.slnx -c Release -warnaserror` and every test of `tests/Neemle.ApiLite.Tests`.
    Implemented.
 - **2, `integration`**: the same strict build, the pre-compile runner's `--self-test`,
-   `dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1`, `scripts/PackCheck.cs` with
+   `dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1`, `scripts/PackCheck` with
    `package artifacts`, `demo-guard-self-test` and `demo-guard`, then `dotnet run --project demo -c Release -- --check`,
    whose output must hold the line `demo ok`. Implemented.
 - **3a, AI eval**: N/A, see below.
@@ -130,7 +130,7 @@ container of the same image with no network and the repository mounted read-only
 
 ### The throwaway consumers
 
-`scripts/PackCheck.cs package` builds small consumers of the packed package, each in its own folder with its own
+`scripts/PackCheck package` builds small consumers of the packed package, each in its own folder with its own
 build properties, and a consumer fails the stage with a code that names the arm. Every consumer build runs under one
 deadline of 300 s; a build that is still running at its end is killed and the stage fails with
 `CONSUMER_BUILD_DEADLINE <letter>` (a hang is the host, the feed or the compiler, and later consumers would wait as
@@ -173,7 +173,7 @@ failure).
 
 ### Online restore is required
 
-The stages restore from nuget.org. `scripts/PackCheck.cs package` also restores its throwaway consumers into a fresh,
+The stages restore from nuget.org. `scripts/PackCheck package` also restores its throwaway consumers into a fresh,
 empty package cache on purpose (it checks what a first-time consumer gets), so no cache, `.dev-data/` included, makes a
 stage work offline. Run the stages with network access.
 

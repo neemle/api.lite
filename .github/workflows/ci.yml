@@ -49,11 +49,11 @@ jobs:
       - name: Pack the package into the local feed (nothing is published)
         run: dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1
       - name: Check the package entries and declared dependencies, then run the throwaway-consumer matrix
-        run: dotnet run scripts/PackCheck.cs -- package artifacts
+        run: dotnet run --project scripts/PackCheck -- package artifacts
       - name: Check that the demo guard refuses the bypasses it is meant to refuse
-        run: dotnet run scripts/PackCheck.cs -- demo-guard-self-test
+        run: dotnet run --project scripts/PackCheck -- demo-guard-self-test
       - name: Check that the demo consumes the package, not a project
-        run: dotnet run scripts/PackCheck.cs -- demo-guard
+        run: dotnet run --project scripts/PackCheck -- demo-guard
 
   # Stage 3: the demo, built from the package the stage packs, started on a loopback port and driven over HTTP.
   demo:

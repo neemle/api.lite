@@ -1,0 +1,368 @@
+using System.Text.RegularExpressions;
+using static PackCheck.ConsumerKit;
+
+namespace PackCheck;
+
+// The consumers of the peer contract: I (a peer generator adds a member, default mode), J (the same peer under
+// pre-compile, runtime only and through another project), H (a materialized peer) and K (APILITE030 and #pragma).
+internal static class PeerConsumers
+{
+    const string PeerRest = "PeerRestBody";
+    const string PeerTool = "PeerToolShape";
+    const string PeerNamespace = "PackConsumer.Peered";
+    // CONSUMER I (APIL-46), the real compiler in default mode: a synthetic peer GENERATOR (tests/PackConsumer/Peer, a
+    // net10.0 Roslyn component of no real library) adds one public property to a partial REST body and a partial
+    // [McpTool] body shape in the SAME compiler run as the ApiLite generators. The analyzer of the package must report
+    // APILITE031 once per type, at the type's SOURCE declaration (the compiler appends the peer's trees after the
+    // source trees), the message must name the member, a promoted APILITE031 must fail the build with that diagnostic
+    // alone, and #pragma / .editorconfig must each make the build clean.
+    internal static void PeerAdded(ConsumerContext ctx)
+    {
+        var root = ctx.Root;
+        var work = ctx.Work;
+        var cache = ctx.Cache;
+        var roslyn = ctx.Roslyn;
+        var failures = ctx.Failures;
+        var folder = Path.Combine(root, "tests", "PackConsumer");
+        var peer = Path.Combine(work, "i-peer");
+        Directory.CreateDirectory(peer);
+        File.WriteAllText(
+            Path.Combine(peer, "Peer.csproj"),
+            File.ReadAllText(Path.Combine(folder, "Peer", "Peer.csproj.template")).Replace("__ROSLYN__", roslyn));
+        File.Copy(Path.Combine(folder, "Peer", "PeerGenerator.cs"), Path.Combine(peer, "PeerGenerator.cs"));
+        var i = Consumer(ctx, "i");
+        File.Copy(Path.Combine(i, "nuget.config"), Path.Combine(peer, "nuget.config"));
+        var built = Build(peer, cache);
+        var generator = Path.Combine(peer, "bin", "Release", "net10.0", "Peer.dll");
+        if (built.Exit != 0 || !File.Exists(generator))
+        {
+            failures.Add($"CONSUMER_I_PEER the peer generator did not build (exit {built.Exit}):\n"
+                + Tail(built.Output));
+            return;
+        }
+        var bodies = File.ReadAllText(Path.Combine(folder, "PeerBodies.cs"));
+
+        // The consumer's sources, the peer generator as an analyzer of it, and optionally an .editorconfig.
+        string Variant(string dir, string source, string? editorconfig = null)
+        {
+            File.WriteAllText(Path.Combine(dir, "PeerBodies.cs"), source);
+            File.WriteAllText(
+                Path.Combine(dir, "Directory.Build.props"),
+                $"<Project><ItemGroup><Analyzer Include=\"{generator}\" /></ItemGroup></Project>");
+            if (editorconfig is not null) File.WriteAllText(Path.Combine(dir, ".editorconfig"), editorconfig);
+            return dir;
+        }
+
+        // Default mode: one APILITE031 per type, at the source declaration, naming the member, and nothing else.
+        Variant(i, bodies);
+        var run = Build(i, cache);
+        Expect(failures, "I a peer generator adds a member, default mode", run, true);
+        var found = Diagnostics(run.Output);
+        PeerRan(failures, i, "default mode");
+        foreach (var other in found.Where(d => d.Code != "APILITE031"))
+            failures.Add($"CONSUMER_I_OTHER default mode reported {other.Code} besides APILITE031: {other.Text}");
+        var lines = bodies.Split('\n');
+        foreach (var type in new[] { PeerRest, PeerTool })
+        {
+            var named = $"{PeerNamespace}.{type} has ";
+            var mine = found
+                .Where(d => d.Code == "APILITE031" && d.Text.StartsWith(named, StringComparison.Ordinal))
+                .ToList();
+            if (mine.Count != 1)
+            {
+                failures.Add($"CONSUMER_I_COUNT {type}: {mine.Count} APILITE031 report(s), expected exactly one");
+                continue;
+            }
+            var line = Array.FindIndex(lines, l => Regex.IsMatch(l, $@"\bpartial (class|record) {type}\b")) + 1;
+            if (mine[0].File != "PeerBodies.cs" || mine[0].Line != line)
+                failures.Add($"CONSUMER_I_LOCATION {type}: reported at {mine[0].File}({mine[0].Line}), "
+                    + $"expected PeerBodies.cs({line}), the source declaration");
+            if (!Regex.IsMatch(mine[0].Text, @"\bPeerAdded\b"))
+                failures.Add($"CONSUMER_I_MESSAGE {type}: the message does not name PeerAdded: {mine[0].Text}");
+        }
+        var total = found.Count(d => d.Code == "APILITE031");
+        if (total != 2) failures.Add($"CONSUMER_I_COUNT {total} APILITE031 report(s) in all, expected two");
+
+        // APILITE031 promoted to an error: the build fails, with that diagnostic only.
+        var promoted = Build(Variant(Consumer(ctx, "i-warnaserror"), bodies), cache,
+            "-p:WarningsAsErrors=APILITE031");
+        var reported = Diagnostics(promoted.Output);
+        if (promoted.Exit == 0) failures.Add("CONSUMER_I_WARNASERROR the build succeeded with APILITE031 an error");
+        else if (reported.Count != 2 || reported.Any(d => d.Kind != "error" || d.Code != "APILITE031"))
+            failures.Add("CONSUMER_I_WARNASERROR the failed build is not exactly the two APILITE031 errors:\n"
+                + Tail(promoted.Output));
+        else Console.WriteLine("  consumer I APILITE031 promoted to an error: failed on its two errors alone");
+
+        // A #pragma before each declaration and an .editorconfig severity of none each leave the build clean.
+        var withPragma = bodies.Replace("[PeerExtends]", "#pragma warning disable APILITE031\n[PeerExtends]");
+        var pragma = Variant(Consumer(ctx, "i-pragma"), withPragma);
+        Clean(failures, "CONSUMER_I_PRAGMA", "#pragma warning disable APILITE031", Build(pragma, cache));
+        PeerRan(failures, pragma, "pragma");
+        var editorconfig = "root = true\n[*.cs]\ndotnet_diagnostic.APILITE031.severity = none\n";
+        var config = Variant(Consumer(ctx, "i-editorconfig"), bodies, editorconfig);
+        Clean(failures, "CONSUMER_I_EDITORCONFIG", "an .editorconfig severity of none", Build(config, cache));
+        PeerRan(failures, config, "editorconfig");
+
+        PeerAddedModes(ctx, generator, bodies, i, (dir, source) => Variant(dir, source));
+    }
+
+    // CONSUMER J (APIL-55), the same synthetic in-compiler peer generator under the other build modes.
+    //   ApiLitePreCompile=true: the ApiLite generators stand down in the compiler and the runner wrote the files, but
+    //   the peer still adds its member in the compiler run, so the analyzer (which stays) reports exactly one
+    //   APILITE031 per type at the source declaration against the manifest the runner wrote (CONSUMER_J_COUNT); the
+    //   runner's files equal the files of the default-mode build apart from location (CONSUMER_J_EQUAL); what the
+    //   runner itself prints is what it prints with no peer in the build, for one diagnostic it really prints
+    //   (CONSUMER_J_RUNNER).
+    //   ApiLiteRuntimeOnly=true, and a project that gets the package through another project, with the peer present:
+    //   no APILITE031, no analyzer exception and no generated file (CONSUMER_J_RUNTIMEONLY).
+    static void PeerAddedModes(
+        ConsumerContext ctx, string generator, string bodies, string defaultMode, Func<string, string, string> variant)
+    {
+        var work = ctx.Work;
+        var cache = ctx.Cache;
+        var failures = ctx.Failures;
+        var j = variant(Consumer(ctx, "j"), bodies);
+        var run = Build(j, cache, "-p:ApiLitePreCompile=true");
+        Expect(failures, "J a peer generator adds a member, ApiLitePreCompile=true", run, true);
+        var found = Diagnostics(run.Output);
+        var lines = bodies.Split('\n');
+        foreach (var type in new[] { PeerRest, PeerTool })
+        {
+            var named = $"{PeerNamespace}.{type} has ";
+            var mine = found
+                .Where(d => d.Code == "APILITE031" && d.Text.StartsWith(named, StringComparison.Ordinal)).ToList();
+            var line = Array.FindIndex(lines, l => Regex.IsMatch(l, $@"\bpartial (class|record) {type}\b")) + 1;
+            if (mine.Count != 1)
+                failures.Add($"CONSUMER_J_COUNT {type}: {mine.Count} APILITE031 report(s) under "
+                    + "ApiLitePreCompile=true, expected exactly one");
+            else if (mine[0].File != "PeerBodies.cs" || mine[0].Line != line)
+                failures.Add($"CONSUMER_J_COUNT {type}: reported at {mine[0].File}({mine[0].Line}), expected "
+                    + $"PeerBodies.cs({line}), the source declaration");
+        }
+        var total = found.Count(d => d.Code == "APILITE031");
+        if (total != 2)
+            failures.Add($"CONSUMER_J_COUNT {total} APILITE031 report(s) in all under ApiLitePreCompile=true, "
+                + "expected two");
+        foreach (var other in found.Where(d => d.Code != "APILITE031" && d.File != "ApiLiteRunner"))
+            failures.Add($"CONSUMER_J_COUNT ApiLitePreCompile=true reported {other.Code} besides APILITE031: "
+                + other.Text);
+
+        // What the runner prints is what it prints with no peer in the build. The oracle is one diagnostic the runner
+        // really prints (a json.lite build property it refuses, JSONLITE008, which fails the build in both runs): the
+        // lists must be the same and not empty, so a runner that prints nothing cannot pass.
+        const string refused = "-p:JsonLiteNaming=nonsense";
+        var peered = Build(variant(Consumer(ctx, "j-runner"), bodies), cache,
+            "-p:ApiLitePreCompile=true", refused);
+        var plain = Consumer(ctx, "j-runner-plain");
+        File.WriteAllText(Path.Combine(plain, "PeerBodies.cs"), bodies);
+        var unpeered = Build(plain, cache, "-p:ApiLitePreCompile=true", refused);
+        List<Diag> Printed((int Exit, string Output) run) =>
+            [.. Diagnostics(run.Output).Where(d => d.File == "ApiLiteRunner")];
+        var withPeer = Printed(peered);
+        var withoutPeer = Printed(unpeered);
+        if (withoutPeer.Count == 0 || !withPeer.SequenceEqual(withoutPeer))
+            failures.Add("CONSUMER_J_RUNNER the runner prints [" + string.Join("; ", withPeer.Select(d => d.Code))
+                + "] with the peer in the build and [" + string.Join("; ", withoutPeer.Select(d => d.Code))
+                + "] without it (at least one expected)");
+
+        var runnerFiles = Directory.GetFiles(Path.Combine(j, "obj"), "*.g.cs", SearchOption.AllDirectories)
+            .Where(f => f.Replace('\\', '/').Contains("/generated/Neemle.ApiLite.Generator/", StringComparison.Ordinal))
+            .ToDictionary(f => Path.GetFileName(f)!, f => File.ReadAllBytes(f));
+        var compilerFiles = Generated(defaultMode).ToDictionary(f => Path.GetFileName(f)!, f => File.ReadAllBytes(f));
+        if (compilerFiles.Count == 0)
+            failures.Add("CONSUMER_J_EQUAL the default-mode build wrote no file, so there is nothing to compare");
+        foreach (var name in compilerFiles.Keys.Union(runnerFiles.Keys).Order(StringComparer.Ordinal))
+        {
+            if (!runnerFiles.TryGetValue(name, out var runnerText))
+                failures.Add($"CONSUMER_J_EQUAL {name}: the default-mode build wrote it, the runner did not");
+            else if (!compilerFiles.TryGetValue(name, out var compilerText))
+                failures.Add($"CONSUMER_J_EQUAL {name}: the runner wrote it, the default-mode build did not");
+            else if (!runnerText.AsSpan().SequenceEqual(compilerText))
+                failures.Add($"CONSUMER_J_EQUAL {name}: the runner's text differs from the default-mode text");
+        }
+        foreach (var inCompiler in Generated(j))
+            failures.Add($"CONSUMER_J_EQUAL the compiler wrote {Path.GetFileName(inCompiler)} under "
+                + "ApiLitePreCompile=true");
+
+        var runtimeOnly = variant(Consumer(ctx, "j-runtimeonly"), bodies);
+        AnalyzerProbe(runtimeOnly, withoutComposer: false);
+        RuntimeOnlyClean(
+            failures, "ApiLiteRuntimeOnly=true", runtimeOnly, Build(runtimeOnly, cache, "-p:ApiLiteRuntimeOnly=true"));
+
+        // Reached through another project: the downstream project holds a type the peer extends and gets the package
+        // from consumer A, so the package's analyzer is not among its analyzers.
+        var downstream = Path.Combine(work, "j-transitive");
+        Directory.CreateDirectory(downstream);
+        File.WriteAllText(Path.Combine(downstream, "Downstream.csproj"),
+            "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net10.0</TargetFramework>"
+            + "<EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>"
+            + "<CompilerGeneratedFilesOutputPath>$(MSBuildProjectDirectory)/gen</CompilerGeneratedFilesOutputPath>"
+            + "<NuGetAudit>false</NuGetAudit></PropertyGroup><ItemGroup><Compile Remove=\"gen/**\" />"
+            + "<ProjectReference Include=\"../a/Consumer.csproj\" /></ItemGroup></Project>");
+        File.Copy(Path.Combine(work, "a", "nuget.config"), Path.Combine(downstream, "nuget.config"));
+        File.WriteAllText(Path.Combine(downstream, "Downstream.cs"),
+            "namespace PackConsumer.Peered { [System.AttributeUsage(System.AttributeTargets.Class)] "
+            + "public sealed class PeerExtendsAttribute : System.Attribute { } }\n"
+            + "namespace Down { [PackConsumer.Peered.PeerExtends] public partial class DownBody { } }\n");
+        File.WriteAllText(Path.Combine(downstream, "Directory.Build.props"),
+            $"<Project><ItemGroup><Analyzer Include=\"{generator}\" /></ItemGroup></Project>");
+        AnalyzerProbe(downstream, withoutComposer: false);
+        RuntimeOnlyClean(failures, "a package reached through another project", downstream, Build(downstream, cache));
+    }
+
+    // CONSUMER H (APIL-54), the peer contract for a MATERIALIZED peer: an MSBuild-only synthetic peer (a target of the
+    // consumer that copies one source file into @(Compile)) completes a partial REST body with a [Required] property
+    // and a partial [McpTool] body-shape class with the property and the longer constructor that binds it. The target
+    // runs before the compiler (default mode) or before the ApiLitePreCompile target (pre-compile mode), so the
+    // generators read the members as source. The build passes with warnings as errors and reports no APILITE031, and
+    // the text the generators wrote carries the member in the validator, the OpenAPI schema, the JSON codec and the
+    // MCP tool (in pre-compile mode: the text the runner wrote). The runtime half is MaterializedPeerRuntimeTests.
+    internal static void Materialized(ConsumerContext ctx)
+    {
+        var root = ctx.Root;
+        var cache = ctx.Cache;
+        var failures = ctx.Failures;
+        var folder = Path.Combine(root, "tests", "PackConsumer");
+        foreach (var preCompile in new[] { false, true })
+        {
+            var name = preCompile ? "h-precompile" : "h";
+            var dir = Consumer(ctx, name);
+            File.Copy(Path.Combine(folder, "MaterializedBodies.cs"), Path.Combine(dir, "MaterializedBodies.cs"));
+            File.Copy(Path.Combine(folder, "MaterializedPeer.cs.txt"), Path.Combine(dir, "Peer.Materialized.cs.txt"));
+            File.WriteAllText(
+                Path.Combine(dir, "Directory.Build.targets"),
+                "<Project><Target Name=\"MaterializePeer\" "
+                + $"BeforeTargets=\"{(preCompile ? "ApiLitePreCompile" : "CoreCompile")}\">"
+                + "<Copy SourceFiles=\"$(MSBuildProjectDirectory)/Peer.Materialized.cs.txt\" "
+                + "DestinationFiles=\"$(MSBuildProjectDirectory)/obj/peer/Peer.Materialized.cs\" />"
+                + "<ItemGroup><Compile Include=\"$(MSBuildProjectDirectory)/obj/peer/Peer.Materialized.cs\" />"
+                + "</ItemGroup>"
+                + "</Target></Project>");
+
+            // The failure line of one assertion: its own code in default mode, CONSUMER_H_PRECOMPILE in pre-compile
+            // mode.
+            string Code(string kind) => preCompile ? $"CONSUMER_H_PRECOMPILE ({kind})" : "CONSUMER_H_" + kind;
+            var run = Build(dir, cache, preCompile
+                ? ["-p:TreatWarningsAsErrors=true", "-p:ApiLitePreCompile=true"]
+                : ["-p:TreatWarningsAsErrors=true"]);
+            if (run.Exit != 0)
+            {
+                failures.Add($"{Code("BUILD")} the consumer with a materialized peer did not build with warnings as "
+                    + $"errors (exit {run.Exit}):\n" + Tail(run.Output));
+                continue;
+            }
+            Console.WriteLine($"  consumer {name.ToUpperInvariant()} a materialized peer: build exit 0, "
+                + "warnings as errors");
+            foreach (var found in Diagnostics(run.Output).Where(x => x.Code == "APILITE031"))
+                failures.Add($"{Code("FALSE_POSITIVE")} APILITE031 for a member the generators saw: {found.Text}");
+
+            var written = preCompile
+                ? Directory.GetFiles(Path.Combine(dir, "obj"), "*.g.cs", SearchOption.AllDirectories)
+                    .Where(f => f.Replace('\\', '/')
+                        .Contains("/generated/Neemle.ApiLite.Generator/", StringComparison.Ordinal))
+                : Generated(dir);
+            string Text(string hint) => string.Concat(
+                written.Where(f => Path.GetFileName(f) == hint).Select(File.ReadAllText));
+            var validators = Text("ApiLite.Validators.g.cs");
+            if (!validators.Contains("MaterializedRestBody", StringComparison.Ordinal)
+                || !validators.Contains("Added is required", StringComparison.Ordinal))
+                failures.Add($"{Code("VALIDATOR")} the validator text has no rule for MaterializedRestBody.Added");
+            var schemas = Regex.Match(Text("ApiLite.OpenApi.g.cs"), @"Schemas = ""(?<s>(?:\\.|[^""\\])*)"";");
+            if (!SchemaRequiresOnly(schemas.Groups["s"].Value, "MaterializedRestBody", "added"))
+                failures.Add($"{Code("SCHEMA")} the Schemas of ApiLite.OpenApi.g.cs do not give MaterializedRestBody "
+                    + "a property added and the required list [added], exactly");
+            var codecs = Text("ApiLite.JsonCodecs.g.cs");
+            if (!codecs.Contains("MaterializedRestBody", StringComparison.Ordinal)
+                || Regex.Matches(codecs, @"\bAdded\b").Count < 2)
+                failures.Add($"{Code("CODEC")} ApiLite.JsonCodecs.g.cs does not read and write "
+                    + "MaterializedRestBody.Added");
+            var tools = Text("ApiLite.McpTools.g.cs");
+            if (!Regex.IsMatch(tools, @"new\(""materialized\.pick"", ""[^""]*"", new global::Neemle\.ApiLite"
+                    + @"\.McpToolArgumentSpec\[\] \{[^}]*new\(""added"", ""string"", false, null, false, null\)"))
+                failures.Add($"{Code("MCP")} the catalogue entry of materialized.pick does not list the argument "
+                    + "added");
+            var read = Regex.Match(
+                tools, @"var (?<v>__k\d+) = global::Neemle\.ApiLite\.McpArgs\.Str\(__a, ""added""\);");
+            if (!read.Success || !Regex.IsMatch(tools, @"\.Pick\(new global::PackConsumer\.Materialized"
+                    + @"\.MaterializedToolShape\(__b\d+, " + read.Groups["v"].Value + @"\)\)"))
+                failures.Add($"{Code("MCP")} the wrapper does not read the argument added and hand it to the "
+                    + "shape's two-argument constructor");
+        }
+    }
+
+    // CONSUMER K (APIL-50), APILITE030 and #pragma warning disable in both build modes. Two actions take a generic body
+    // with a [Required] rule (no validator is generated for it, so each body parameter gets APILITE030); the second is
+    // written between #pragma warning disable APILITE030 and restore, the first is its unsuppressed twin. Counted as
+    // lines of the build output, distinct by text, per action:
+    //   default mode: the compiler's pragma applies: Plain 1, Quiet 0 (CONSUMER_K_DEFAULT);
+    //   ApiLitePreCompile=true: the runner prints what the generator driver reports and applies no #pragma, so it
+    //   prints Plain 1, Quiet 1 (CONSUMER_K_PRECOMPILE, read at detailed verbosity because the package runs the runner
+    //   with its standard output at low importance). MSBuild does not read those located lines as warnings: the build
+    //   reports none (CONSUMER_K_PRECOMPILE_SURFACE). The Runner option filtering (APIL-58) is about the build
+    //   properties the generators are given; it does not touch what the runner prints (Program.cs, run.Diagnostics).
+    const string UncheckedBodies = """
+        using Neemle.ApiLite;
+        using Neemle.ApiLite.Validation;
+
+        namespace PackConsumer.Unchecked;
+
+        public sealed record Payload<T>([property: Required] string Name, T Id);
+
+        [ApiController("unchecked")]
+        public sealed class UncheckedRows
+        {
+            [Post("plain")]
+            public Task<Outcome<int>> Plain(Payload<Guid> body) => throw new NotImplementedException();
+
+        #pragma warning disable APILITE030
+            [Post("quiet")]
+            public Task<Outcome<int>> Quiet(Payload<Guid> body) => throw new NotImplementedException();
+        #pragma warning restore APILITE030
+        }
+        """;
+
+    internal static void UncheckedPragma(ConsumerContext ctx)
+    {
+        var cache = ctx.Cache;
+        var failures = ctx.Failures;
+        foreach (var preCompile in new[] { false, true })
+        {
+            var name = preCompile ? "k-precompile" : "k";
+            var dir = Consumer(ctx, name);
+            File.WriteAllText(Path.Combine(dir, "UncheckedBodies.cs"), UncheckedBodies);
+            // Detailed verbosity: the package runs the runner with its standard output at low importance, so a line
+            // it prints that MSBuild does not read as a warning is shown only here.
+            var run = Build(dir, cache, preCompile
+                ? ["-v", "d", "-p:ApiLitePreCompile=true"]
+                : ["-v", "d"]);
+            var mode = preCompile ? "ApiLitePreCompile=true" : "default mode";
+            if (run.Exit != 0)
+            {
+                failures.Add($"CONSUMER_K_BUILD {mode}: the consumer with two unchecked bodies did not build "
+                    + $"(exit {run.Exit}):\n" + Tail(run.Output));
+                continue;
+            }
+            var lines = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var text in run.Output.Split('\n'))
+            {
+                var m = Regex.Match(text.TrimEnd('\r'), @"warning APILITE030: (?<text>.*?)(?: \[[^\]]*\])?$");
+                if (m.Success) lines.Add(m.Groups["text"].Value);
+            }
+            int Count(string action) => lines.Count(l => l.Contains($"of action '{action}'", StringComparison.Ordinal));
+            var expected = (Plain: 1, Quiet: preCompile ? 1 : 0);
+            var code = preCompile ? "CONSUMER_K_PRECOMPILE" : "CONSUMER_K_DEFAULT";
+            if (lines.Count != Count("Plain") + Count("Quiet") || (Count("Plain"), Count("Quiet")) != expected)
+                failures.Add($"{code} {mode}: APILITE030 printed {Count("Plain")} line(s) for Plain and "
+                    + $"{Count("Quiet")} for Quiet under #pragma warning disable (of {lines.Count} in all), "
+                    + $"expected {expected.Plain} and {expected.Quiet}:\n" + Tail(run.Output));
+            else Console.WriteLine($"  consumer K {mode}: APILITE030 Plain {expected.Plain}, Quiet {expected.Quiet}");
+            if (!preCompile) continue;
+            // What the build itself reports: the runner's located lines are not MSBuild warnings, so none.
+            var summary = Regex.Match(run.Output, @"^\s*(\d+) Warning\(s\)\s*$", RegexOptions.Multiline);
+            if (!summary.Success || summary.Groups[1].Value != "0")
+                failures.Add("CONSUMER_K_PRECOMPILE_SURFACE ApiLitePreCompile=true: the build reports "
+                    + (summary.Success ? summary.Groups[1].Value : "no count of") + " warning(s), expected 0 "
+                    + "(the runner's APILITE030 lines are not read as MSBuild warnings)");
+        }
+    }
+}

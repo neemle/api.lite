@@ -144,9 +144,9 @@ case "$stage" in
     build
     step runner-self-test dotnet src/Neemle.ApiLite.Runner/bin/Release/net10.0/Neemle.ApiLite.Runner.dll --self-test
     step pack dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1
-    step packcheck-package dotnet run scripts/PackCheck.cs -- package artifacts
-    step packcheck-demo-guard-self-test dotnet run scripts/PackCheck.cs -- demo-guard-self-test
-    step packcheck-demo-guard dotnet run scripts/PackCheck.cs -- demo-guard
+    step packcheck-package dotnet run --project scripts/PackCheck -- package artifacts
+    step packcheck-demo-guard-self-test dotnet run --project scripts/PackCheck -- demo-guard-self-test
+    step packcheck-demo-guard dotnet run --project scripts/PackCheck -- demo-guard
     step demo-check dotnet run --project demo -c Release -- --check
     current="demo-check"
     # The demo reports every check and ends with "demo ok" only when all of them passed.

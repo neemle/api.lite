@@ -97,9 +97,9 @@ The [demo](demo/README.md) is a complete, runnable service built this way.
 | `src/Neemle.ApiLite.Runner` | an optional runner that executes the generators before the compiler (pre-compile mode) |
 | `src/Neemle.ApiLite` | the package project: it packs the three assemblies above into one `Neemle.ApiLite` package |
 | `tests/Neemle.ApiLite.Tests` | the library's tests; they compile small sources in memory against the generators |
-| `tests/PackConsumer` | the throwaway consumer `scripts/PackCheck.cs` builds against the packed package |
+| `tests/PackConsumer` | the throwaway consumer `scripts/PackCheck` builds against the packed package |
 | `demo` | an inventory service that uses only the packed package |
-| `scripts` | `PackCheck.cs` (package and consumer checks) and `NupkgTool.cs`, run with `dotnet run` |
+| `scripts` | `PackCheck` (a project: package and consumer checks) and `NupkgTool.cs`, run with `dotnet run` |
 | `docker/test` | `run.sh`, which runs every check in Docker, and its image ([Testing](docs/testing.md)) |
 
 ## The package
@@ -150,9 +150,9 @@ dotnet build Neemle.ApiLite.slnx -c Release -warnaserror
 dotnet test tests/Neemle.ApiLite.Tests/Neemle.ApiLite.Tests.csproj -c Release --no-build
 dotnet src/Neemle.ApiLite.Runner/bin/Release/net10.0/Neemle.ApiLite.Runner.dll --self-test
 dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1
-dotnet run scripts/PackCheck.cs -- package artifacts
-dotnet run scripts/PackCheck.cs -- demo-guard-self-test
-dotnet run scripts/PackCheck.cs -- demo-guard
+dotnet run --project scripts/PackCheck -- package artifacts
+dotnet run --project scripts/PackCheck -- demo-guard-self-test
+dotnet run --project scripts/PackCheck -- demo-guard
 dotnet run --project demo -c Release -- --check
 ```
 
@@ -161,12 +161,12 @@ and the stages that do not apply.
 
 `dotnet pack` first deletes this package's earlier `Neemle.ApiLite.<version>` packages (those whose nuspec names the id
 `Neemle.ApiLite`) from the top of the output folder, so it holds exactly one.
-`PackCheck.cs package` checks the package entries and its declared dependencies, then builds throwaway consumers
+`PackCheck package` checks the package entries and its declared dependencies, then builds throwaway consumers
 against the packed file: a default reference, a runtime-only reference, an analyzer-only reference (must fail), the
 pre-compile mode (its output must equal the in-compiler output), a project downstream of a consumer, and a second
 library adding the same Composer path. It also runs the packed runner's self-test against the declared compiler and
 against the SDK's own compiler, and checks that a runner with no compiler to load stops with a named error.
-`PackCheck.cs demo-guard` checks that the demo consumes the packed package and no project of this repository, and
+`PackCheck demo-guard` checks that the demo consumes the packed package and no project of this repository, and
 `demo-guard-self-test` plants each way around that check and requires the guard to refuse it.
 
 `.github/workflows/ci.yml` runs the same commands, still directly on the runner rather than through Docker.
