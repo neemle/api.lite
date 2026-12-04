@@ -20,14 +20,20 @@
        ApiLitePreCompileOutputPath moves the output directory. The target reads the property when it runs, so a target
        that sets it late (before PrepareForBuild) starts the runner as the compiler-visible property stands the
        generators down, and it reads it as the generators do, as the text true in any case and trimmed and nothing
-       else (MSBuild's own == also accepts yes and on, which would run the runner beside the compiler's generators). -->
+       else (MSBuild's own == also accepts yes and on, which would run the runner beside the compiler's generators).
+       The runner runs only where the generators would: not with ApiLiteRuntimeOnly=true and only in a project that
+       references the package directly, the rule of ApiLiteAnalyzerScope below. A project that gets the package through
+       another project has no generator assembly for the runner to load (PRECOMPILE006), so a global
+       ApiLitePreCompile=true leaves it alone. -->
   <PropertyGroup>
     <ApiLitePreCompileBefore Condition="'$(ApiLitePreCompileBefore)' == ''">NeemleRewrite;CoreCompile</ApiLitePreCompileBefore>
     <_ApiLiteRunnerDll>$([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory)', '..', 'tools', 'runner', 'Neemle.ApiLite.Runner.dll'))</_ApiLiteRunnerDll>
   </PropertyGroup>
 
   <Target Name="ApiLitePreCompile"
-          Condition="$([System.String]::Equals('$(ApiLitePreCompile.Trim().ToLowerInvariant())', 'true'))"
+          Condition="$([System.String]::Equals('$(ApiLitePreCompile.Trim().ToLowerInvariant())', 'true'))
+                     And '$(ApiLiteRuntimeOnly)' != 'true'
+                     And '@(PackageReference->WithMetadataValue('Identity', 'Neemle.ApiLite'))' != ''"
           BeforeTargets="$(ApiLitePreCompileBefore)"
           DependsOnTargets="PrepareForBuild;ResolveReferences">
     <Error Condition="!Exists('$(_ApiLiteRunnerDll)')"

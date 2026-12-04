@@ -520,6 +520,36 @@ Clean(
             PeerAdded(root, work, feed, cache, version, roslyn, failures);
             Materialized(root, work, feed, cache, version, failures);
 
+            // APIL-53 FULL round 2 reviewer arm (F3), admitted unchanged (wrapped in a block only)
+            {
+    var combined = Consumer(
+        root, work, feed, "b-precompile-runtimeonly", version, "");
+    AnalyzerProbe(combined, withoutComposer: false);
+
+    var combinedRun = Build(
+        combined, cache,
+        "-p:ApiLiteRuntimeOnly=true",
+        "-p:ApiLitePreCompile=true");
+
+    Clean(
+        failures,
+        "CONSUMER_PRECOMPILE_RUNTIMEONLY",
+        "runtime-only combined with pre-compile",
+        combinedRun);
+
+    // E already references A and has no direct package reference.
+    // The global property also reaches A, where pre-compile is eligible.
+    AnalyzerProbe(e, withoutComposer: false);
+    var transitiveRun = Build(
+        e, cache, "-p:ApiLitePreCompile=true");
+
+    Clean(
+        failures,
+        "CONSUMER_PRECOMPILE_TRANSITIVE",
+        "transitive consumer with global pre-compile",
+        transitiveRun);
+            }
+
             var packageDir = Path.Combine(cache, "neemle.apilite", version.ToLowerInvariant());
             var runner = Path.Combine(packageDir, "tools", "runner", "Neemle.ApiLite.Runner.dll");
             var declared = new[]
