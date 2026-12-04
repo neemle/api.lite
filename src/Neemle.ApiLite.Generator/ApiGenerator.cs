@@ -182,6 +182,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
         // ReadController adds one action per VerbActions entry and one AParam per parameter, in order: the body
         // classification is the one it made, not a second test.
         var verbActions = VerbActions(s).ToList();
+        var reported = new HashSet<(IParameterSymbol, string)>();
         for (var i = 0; i < verbActions.Count; i++)
         {
             var parameters = verbActions[i].Method.Parameters;
@@ -192,7 +193,9 @@ public sealed class ApiGenerator : IIncrementalGenerator
                 if (read.Kind != "body" || read.Validate) continue;
                 var parameter = parameters[j];
                 if ((NullableUnderlying(parameter.Type) ?? parameter.Type) is not INamedTypeSymbol bodyType) continue;
-                if (ValidationGenerator.HasRules(bodyType)
+                // One report per parameter and route: a second verb on the same route says nothing new.
+                if (reported.Add((parameter, action.Route))
+                    && ValidationGenerator.HasRules(bodyType)
                     && ValidationGenerator.NoValidatorReason(bodyType) is { } reason)
                     found.Add(new UncheckedBody(parameter.Locations.FirstOrDefault() ?? Location.None,
                         read.Name, action.Name, action.Route, read.TypeFull, reason));
