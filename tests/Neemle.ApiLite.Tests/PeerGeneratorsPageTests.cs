@@ -33,11 +33,11 @@ public sealed partial class PeerGeneratorsPageTests
         var page = Page;
 
         var neemle = NeemleName().Matches(page).Select(m => m.Value).Distinct().ToArray();
-        Assert.Empty(neemle.Where(n => !Allowed.Contains(n)));
+        Assert.All(neemle, n => Assert.Contains(n, Allowed));
         Assert.Contains("Neemle.ApiLite", neemle);
         Assert.Contains("Neemle.JsonLite", neemle);
 
-        Assert.Empty(Foreign.Where(f => page.Contains(f, StringComparison.OrdinalIgnoreCase)));
+        Assert.All(Foreign, f => Assert.DoesNotContain(f, page, StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact(DisplayName = "the scan is not vacuous: a page that names a foreign library or product, or a longer "
@@ -49,7 +49,7 @@ public sealed partial class PeerGeneratorsPageTests
         var foreign = NeemleName().Matches(spoiled).Select(m => m.Value).Where(n => !Allowed.Contains(n)).ToArray();
         Assert.Contains("Neemle.Orm", foreign);
         Assert.Contains("Neemle.ApiLite2", foreign);
-        Assert.NotEmpty(Foreign.Where(f => spoiled.Contains(f, StringComparison.OrdinalIgnoreCase)));
+        Assert.Contains(Foreign, f => spoiled.Contains(f, StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact(DisplayName = "the page quotes the manifest keys, the file and the diagnostic id the code uses")]
