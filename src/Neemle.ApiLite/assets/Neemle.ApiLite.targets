@@ -19,12 +19,16 @@
        Microsoft.CodeAnalysis.Common and Neemle.CSharpComposer packages and of this package's generator.
        ApiLitePreCompileOutputPath moves the output directory. -->
   <PropertyGroup>
+    <!-- The mode is on for the text true, in any case and with spaces around it, and for nothing else: MSBuild's own
+         == also accepts yes and on, and the generators read the property as true only (ApiLiteBindings.PreCompile), so
+         the same text must turn on the runner and the stand-down, or the output is written twice. -->
+    <_ApiLitePreCompileValue>$(ApiLitePreCompile.Trim().ToLowerInvariant())</_ApiLitePreCompileValue>
     <ApiLitePreCompileBefore Condition="'$(ApiLitePreCompileBefore)' == ''">NeemleRewrite;CoreCompile</ApiLitePreCompileBefore>
     <_ApiLiteRunnerDll>$([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory)', '..', 'tools', 'runner', 'Neemle.ApiLite.Runner.dll'))</_ApiLiteRunnerDll>
   </PropertyGroup>
 
   <Target Name="ApiLitePreCompile"
-          Condition="'$(ApiLitePreCompile)' == 'true'"
+          Condition="$([System.String]::Equals('$(_ApiLitePreCompileValue)', 'true'))"
           BeforeTargets="$(ApiLitePreCompileBefore)"
           DependsOnTargets="PrepareForBuild;ResolveReferences">
     <Error Condition="!Exists('$(_ApiLiteRunnerDll)')"

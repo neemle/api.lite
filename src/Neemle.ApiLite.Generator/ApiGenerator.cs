@@ -17,10 +17,12 @@ public sealed class ApiGenerator : IIncrementalGenerator
         // One read of each controller: the endpoint model and, beside it, the bodies whose validation attributes no
         // generated validator checks. The second carries real source locations (a #pragma and an .editorconfig act
         // through a location's syntax tree), so it feeds its own output and never the endpoint emission.
+        var standDown = context.Flag();
         var read = context.SyntaxProvider
             .ForAttributeWithMetadataName("Neemle.ApiLite.ApiControllerAttribute",
                 static (n, _) => n is ClassDeclarationSyntax,
-                static (ctx, _) => ReadControllerAndUncheckedBodies((INamedTypeSymbol)ctx.TargetSymbol));
+                static (ctx, _) => (INamedTypeSymbol)ctx.TargetSymbol)
+            .ReadUnlessStoodDown(standDown, static (s, _) => ReadControllerAndUncheckedBodies(s));
         var controllers = read.Select(static (r, _) => r.Controller).Collect();
         var uncheckedBodies = read.SelectMany(static (r, _) => r.UncheckedBodies).Collect();
 
@@ -31,9 +33,12 @@ public sealed class ApiGenerator : IIncrementalGenerator
                     UncheckedBodyValidation, b.Where, b.Parameter, b.Action, b.Route, b.Type, b.Reason));
         });
 
-        var jsonContext = context.CompilationProvider.Select(static (c, _) => FindJsonContext(c));
-        var asmToken = context.CompilationProvider.Select(static (c, _) => AsmToken(c));
-        var tenantFree = context.CompilationProvider.Select(static (c, _) => ReadTenantFreePermissions(c));
+        var jsonContext = context.CompilationProvider.ReadUnlessStoodDown(
+            standDown, static (c, _) => FindJsonContext(c), (string?)null);
+        var asmToken = context.CompilationProvider.ReadUnlessStoodDown(
+            standDown, static (c, _) => AsmToken(c), "");
+        var tenantFree = context.CompilationProvider.ReadUnlessStoodDown(
+            standDown, static (c, _) => ReadTenantFreePermissions(c), ImmutableArray<string>.Empty);
         var bindings = context.AnalyzerConfigOptionsProvider.Select(static (o, _) => ApiLiteBindings.From(o.GlobalOptions));
 
         context.RegisterApiLiteOutput(
@@ -48,7 +53,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
                 static (ctx, _) => ctx.TargetSymbol as IParameterSymbol)
             .Where(static x => x is not null)
             .Combine(bindings)
-            .Select(static (pair, _) => CheckUsage(pair.Left, pair.Right))
+            .Select(static (pair, _) => pair.Right.PreCompile ? null : CheckUsage(pair.Left, pair.Right))
             .Where(static x => x is not null)
             .Collect();
 

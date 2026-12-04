@@ -425,6 +425,32 @@ static class Matrix
             else Console.WriteLine("  consumer D without the Composer analyzer path: the analyzer loaded and ran "
                 + "cleanly");
 
+            // APIL-44 FULL round 1 reviewer arm, admitted unchanged (wrapped in a block only)
+            {
+foreach (var value in new[] { "yes", "on" })
+{
+    var alias = Consumer(
+        root, work, feed, "d-alias-" + value, version, "");
+
+    var run = Build(alias, cache, "-p:ApiLitePreCompile=" + value);
+    Expect(failures, "D stand-down value " + value, run, true);
+
+    var obj = Path.Combine(alias, "obj");
+    var runnerFiles = Directory.Exists(obj)
+        ? Directory.GetFiles(obj, "*.g.cs", SearchOption.AllDirectories)
+            .Where(p => p.Replace('\\', '/')
+                .Contains("/generated/Neemle.ApiLite.Generator/",
+                    StringComparison.Ordinal))
+            .ToArray()
+        : [];
+
+    if (runnerFiles.Length > 0 && Generated(alias).Any())
+        failures.Add(
+            "CONSUMER_D_ALIAS duplicate runner/compiler output for " + value);
+}
+
+            }
+
             var e = Path.Combine(work, "e");
             Directory.CreateDirectory(e);
             File.WriteAllText(Path.Combine(e, "Downstream.csproj"),

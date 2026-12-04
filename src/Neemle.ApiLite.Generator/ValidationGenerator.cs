@@ -14,7 +14,8 @@ public sealed class ValidationGenerator : IIncrementalGenerator
     {
         var types = context.SyntaxProvider.CreateSyntaxProvider(
                 static (n, _) => n is TypeDeclarationSyntax,
-                static (ctx, _) => Read(ctx.SemanticModel.GetDeclaredSymbol(ctx.Node) as INamedTypeSymbol))
+                static (ctx, _) => ctx.SemanticModel.GetDeclaredSymbol(ctx.Node) as INamedTypeSymbol)
+            .ReadUnlessStoodDown(context.Flag(), static (t, _) => Read(t))
             .Where(static x => x is not null)
             .Collect();
 

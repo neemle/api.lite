@@ -93,8 +93,9 @@ public sealed class McpToolGenerator : IIncrementalGenerator
         var constants = context.SyntaxProvider
             .ForAttributeWithMetadataName(McpEnvelopeSchema.ConstAttribute,
                 static (n, _) => n is PropertyDeclarationSyntax,
-                static (ctx, _) => McpEnvelopeSchema.Disagreement(
-                    ctx.SemanticModel, ctx.TargetSymbol, ctx.Attributes, ctx.TargetNode))
+                static (ctx, _) => ctx)
+            .ReadUnlessStoodDown(context.Flag(), static (ctx, _) => McpEnvelopeSchema.Disagreement(
+                ctx.SemanticModel, ctx.TargetSymbol, ctx.Attributes, ctx.TargetNode))
             .Where(static x => x is not null);
 
         context.RegisterApiLiteOutput(constants,

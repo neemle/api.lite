@@ -23,12 +23,16 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
+        var standDown = context.Flag();
         var controllers = context.SyntaxProvider
             .ForAttributeWithMetadataName("Neemle.ApiLite.ApiControllerAttribute",
                 static (n, _) => n is ClassDeclarationSyntax,
-                static (ctx, _) => Read((INamedTypeSymbol)ctx.TargetSymbol))
+                static (ctx, _) => (INamedTypeSymbol)ctx.TargetSymbol)
+            .ReadUnlessStoodDown(standDown, static (s, _) => Read(s))
             .Collect();
-        var identity = context.CompilationProvider.Select(static (c, _) => (Token: ApiGenerator.AsmToken(c), Name: c.AssemblyName ?? "App"));
+        var identity = context.CompilationProvider.ReadUnlessStoodDown(
+            standDown, static (c, _) => (Token: ApiGenerator.AsmToken(c), Name: c.AssemblyName ?? "App"),
+            (Token: "", Name: ""));
         var bindings = context.AnalyzerConfigOptionsProvider.Select(static (o, _) => ApiLiteBindings.From(o.GlobalOptions));
 
         context.RegisterApiLiteOutput(controllers.Combine(identity).Combine(bindings),

@@ -30,7 +30,7 @@ public sealed class JsonCodecGenerator : IIncrementalGenerator
         var output = context.CompilationProvider.Combine(settings).Select(static (pair, cancellation) =>
         {
             var (compilation, settings) = pair;
-            if (!settings.Bindings.UsesJsonLite) return Output.None;
+            if (settings.Bindings.PreCompile || !settings.Bindings.UsesJsonLite) return Output.None;
             var roots = Roots(compilation, settings.Bindings, settings.RootAttributes, cancellation);
             var plan = JsonLiteEmitter.Plan(compilation, roots, settings.Options, cancellation);
             var settingProblems = JsonLiteEmitter.Plan(compilation, [], settings.BuildOptions, cancellation).Diagnostics;

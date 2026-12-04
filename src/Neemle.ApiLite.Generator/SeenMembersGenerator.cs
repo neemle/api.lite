@@ -32,6 +32,7 @@ public sealed class SeenMembersGenerator : IIncrementalGenerator
         var manifest = context.CompilationProvider.Combine(settings).Select(static (pair, cancellation) =>
         {
             var (compilation, settings) = pair;
+            if (settings.Bindings.PreCompile) return null;
             var graph = BodyGraph.Of(compilation, settings.Bindings, settings.RootAttributes, cancellation);
             return graph.Types.IsEmpty ? null : Render(graph.Types, settings.IgnoreNames, cancellation);
         }).WithTrackingName(ManifestStep);
