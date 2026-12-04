@@ -30,9 +30,15 @@ public class ItemsController(ItemStore store)
 }
 ```
 
-From this one declaration the build writes a `GET /api/v1/items/{id}` endpoint (`/api/v1` is the default global prefix), its OpenAPI path with the parameter
+From this one declaration the build writes a `GET /api/v1/items/{id}` endpoint, its OpenAPI path with the parameter
 description, and an MCP tool `items.get` whose `id` argument is validated before the action runs. An `Outcome<T>`
 becomes `200` with the value, or `404` with `{"error": "Item not found"}`, on HTTP and as an MCP tool error.
+
+**Routes.** The global prefix `/api/v1` is opt-in per controller: it applies only to a controller with a non-empty
+prefix (`[ApiController("items")]`) or with `Versioned = true`. The route of such an action is the global prefix, the
+controller prefix and the action's route, joined. A controller with an empty prefix and no `Versioned = true` is
+served at the route its actions state, with no global prefix. An assembly attribute
+`[assembly: ApiRoutePrefix("/internal/v2")]` replaces `/api/v1` for every opted-in controller of that assembly.
 
 ## Serving it
 
@@ -78,6 +84,8 @@ The [demo](demo/README.md) is a complete, runnable service built this way.
 - [Diagnostics](docs/diagnostics.md): every `APILITE###` diagnostic the generators report.
 - [Dynamic fields](docs/dynamic-fields.md): fields defined while the application runs, carried in one `[McpConfiguredMap]` container.
 - [JSON](docs/json.md): request bodies, `Outcome<T>` values and MCP envelopes through generated json.lite codecs.
+- [Peer generators](docs/peer-generators.md): what a generator that adds members to a body type must do for the ApiLite
+  generators to see them, and the APILITE031 warning when it does not.
 - [Testing](docs/testing.md): the test stages, run in Docker with `docker/test/run.sh`.
 
 ## What is in the repository
@@ -116,22 +124,11 @@ reference.
 
 ## Build properties
 
-The generated code calls a few types by name. Each name is a build property with a default; a host whose types live
-elsewhere sets the property in its project file.
-
-| Property | What it names |
-| --- | --- |
-| `ApiLiteApiHelpers` | the static class that turns an `Outcome<T>` into an HTTP result (`ToResult`, `Unauthorized`, `Forbidden`) |
-| `ApiLiteTenantAccess` | the tenant access contract the generated tenant and scope checks call (`ITenantAccess`) |
-| `ApiLiteAdmissionStage` | the admission stage every generated action awaits after authentication |
-| `ApiLiteRequestFacts` | the per-request facts the generated checks write the resolved tenant and scope into |
-| `ApiLiteResolvableKinds` | the list of entity kinds an MCP tool may resolve to a scope |
-| `ApiLiteOutcome`, `ApiLiteOutcomeErrorKind`, `ApiLiteClearable`, `ApiLiteStrictNumeric` | the runtime's result and argument types |
-| `ApiLiteMcpWire`, `ApiLiteMcpArgs`, `ApiLiteMcpArgumentValidation`, `ApiLiteMcpToolSpec`, `ApiLiteMcpToolArgumentSpec` | the runtime's MCP types |
-| `ApiLiteActorEnter`, `ApiLiteUniqueViolationCatch` | two data-access hooks; `none` switches either off |
-| `ApiLiteTenantRouteToken`, `ApiLiteScopeRouteToken` | the route tokens that carry the tenant id and the scope id (default `tenantId`, `scopeId`) |
-| `ApiLiteRuntimeOnly` | `true`: no generator in this project, runtime types only |
-| `ApiLitePreCompile` | `true`: run the generators with the packaged runner before the compiler instead of inside it |
+The generated code calls a few types by name, and a few switches change how the generators run. Each is an `ApiLite*`
+build property with a default, set in the project file of the host. [Build properties](docs/build-properties.md) is
+the one full table: every property, its default and when to set it, among them `ApiLiteRuntimeOnly` (no generator in
+this project, runtime types only) and `ApiLitePreCompile` (run the generators with the packaged runner before the
+compiler instead of inside it).
 
 Every default names a type the runtime ships, and the two data-access hooks default to `none`, so a project with no
 `ApiLite*` property compiles. A host with its own types (an existing helper, its own access service) points the
