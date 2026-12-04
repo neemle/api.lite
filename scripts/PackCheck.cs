@@ -344,9 +344,13 @@ static class Matrix
                     failures.Add($"CONSUMER_A a compiler assembly reached the consumer's output: {Path.GetFileName(dll)}");
 
             var b = Consumer(root, work, feed, "b", version, "");
+            AnalyzerProbe(b, withoutComposer: false);
             var bRun = Build(b, cache, "-p:ApiLiteRuntimeOnly=true");
             Expect(failures, "B ApiLiteRuntimeOnly=true", bRun, true);
             if (Generated(b).Any()) failures.Add("CONSUMER_B ApiLiteRuntimeOnly=true still emitted generated files");
+            if (ProbedAnalyzers(b).Contains("Neemle.ApiLite.Generator"))
+                failures.Add("CONSUMER_B_ANALYZER ApiLiteRuntimeOnly=true left the package's analyzer assembly in the "
+                    + "compiler's list");
             foreach (var found in Diagnostics(bRun.Output).Where(x => x.Code is "APILITE031" or "AD0001"))
                 failures.Add("CONSUMER_B_ANALYZER ApiLiteRuntimeOnly=true loaded the analyzer anyway: "
                     + $"{found.Code} {found.Text}");
