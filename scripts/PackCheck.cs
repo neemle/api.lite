@@ -745,8 +745,9 @@ Clean(
         foreach (var found in Diagnostics(run.Output)
                      .Where(x => x.Code is "APILITE031" or "AD0001" or "CS8032" or "CS8034"))
             failures.Add($"CONSUMER_J_RUNTIMEONLY {mode}: {found.Code} {found.Text}");
-        if (ProbedAnalyzers(dir).Contains("Neemle.ApiLite.Generator"))
-            failures.Add($"CONSUMER_J_RUNTIMEONLY {mode} left the package's analyzer assembly in the compiler's list");
+        if (ScopedAnalyzers(dir) is not { } scoped || scoped.Contains("Neemle.ApiLite.Generator"))
+            failures.Add($"CONSUMER_J_RUNTIMEONLY {mode} left the package's analyzer assembly in the compiler's list, "
+                + "or the list was not probed");
         var obj = Path.Combine(dir, "obj");
         var runnerFiles = Directory.Exists(obj)
             ? Directory.GetFiles(obj, "*.g.cs", SearchOption.AllDirectories).Where(f => f.Replace('\\', '/')
