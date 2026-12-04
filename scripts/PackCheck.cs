@@ -487,8 +487,7 @@ Clean(
             Expect(failures, "G a second library adds the same Composer analyzer path", Build(g, cache), true);
             if (!Generated(g).Any(f => Path.GetFileName(f) == "ApiLite.Validators.g.cs")) failures.Add("CONSUMER_G with the Composer path added twice the generator emitted nothing");
 
-            PeerAdded(root, work, feed, cache, version, roslyn, failures,
-                [.. Diagnostics(dRun.Output).Where(x => x.File == "ApiLiteRunner")]);
+            PeerAdded(root, work, feed, cache, version, roslyn, failures);
             Materialized(root, work, feed, cache, version, failures);
 
             var packageDir = Path.Combine(cache, "neemle.apilite", version.ToLowerInvariant());
@@ -544,8 +543,7 @@ Clean(
     // source trees), the message must name the member, a promoted APILITE031 must fail the build with that diagnostic
     // alone, and #pragma / .editorconfig must each make the build clean.
     static void PeerAdded(
-        string root, string work, string feed, string cache, string version, string roslyn, List<string> failures,
-        List<Diag> runnerBaseline)
+        string root, string work, string feed, string cache, string version, string roslyn, List<string> failures)
     {
         var folder = Path.Combine(root, "tests", "PackConsumer");
         var peer = Path.Combine(work, "i-peer");
@@ -628,7 +626,7 @@ Clean(
         PeerRan(failures, config, "editorconfig");
 
         PeerAddedModes(root, work, feed, cache, version, generator, bodies, i, (dir, source) => Variant(dir, source),
-            runnerBaseline, failures);
+            failures);
     }
 
     // CONSUMER J (APIL-55), the same synthetic in-compiler peer generator under the other build modes.
@@ -636,12 +634,13 @@ Clean(
     //   the peer still adds its member in the compiler run, so the analyzer (which stays) reports exactly one
     //   APILITE031 per type at the source declaration against the manifest the runner wrote (CONSUMER_J_COUNT); the
     //   runner's files equal the files of the default-mode build apart from location (CONSUMER_J_EQUAL); what the
-    //   runner itself prints is what it prints with no peer in the build (CONSUMER_J_RUNNER).
+    //   runner itself prints is what it prints with no peer in the build, for one diagnostic it really prints
+    //   (CONSUMER_J_RUNNER).
     //   ApiLiteRuntimeOnly=true, and a project that gets the package through another project, with the peer present:
     //   no APILITE031, no analyzer exception and no generated file (CONSUMER_J_RUNTIMEONLY).
     static void PeerAddedModes(
         string root, string work, string feed, string cache, string version, string generator, string bodies,
-        string defaultMode, Func<string, string, string> variant, List<Diag> runnerBaseline, List<string> failures)
+        string defaultMode, Func<string, string, string> variant, List<string> failures)
     {
         var j = variant(Consumer(root, work, feed, "j", version, ""), bodies);
         var run = Build(j, cache, "-p:ApiLitePreCompile=true");
@@ -668,11 +667,24 @@ Clean(
         foreach (var other in found.Where(d => d.Code != "APILITE031" && d.File != "ApiLiteRunner"))
             failures.Add($"CONSUMER_J_COUNT ApiLitePreCompile=true reported {other.Code} besides APILITE031: "
                 + other.Text);
-        var printed = found.Where(d => d.File == "ApiLiteRunner").ToList();
-        if (!printed.SequenceEqual(runnerBaseline))
-            failures.Add("CONSUMER_J_RUNNER the runner printed different diagnostics with the peer in the build: ["
-                + string.Join("; ", printed.Select(d => d.Code)) + "] against ["
-                + string.Join("; ", runnerBaseline.Select(d => d.Code)) + "]");
+
+        // What the runner prints is what it prints with no peer in the build. The oracle is one diagnostic the runner
+        // really prints (a json.lite build property it refuses, JSONLITE008, which fails the build in both runs): the
+        // lists must be the same and not empty, so a runner that prints nothing cannot pass.
+        const string refused = "-p:JsonLiteNaming=nonsense";
+        var peered = Build(variant(Consumer(root, work, feed, "j-runner", version, ""), bodies), cache,
+            "-p:ApiLitePreCompile=true", refused);
+        var plain = Consumer(root, work, feed, "j-runner-plain", version, "");
+        File.WriteAllText(Path.Combine(plain, "PeerBodies.cs"), bodies);
+        var unpeered = Build(plain, cache, "-p:ApiLitePreCompile=true", refused);
+        List<Diag> Printed((int Exit, string Output) run) =>
+            [.. Diagnostics(run.Output).Where(d => d.File == "ApiLiteRunner")];
+        var withPeer = Printed(peered);
+        var withoutPeer = Printed(unpeered);
+        if (withoutPeer.Count == 0 || !withPeer.SequenceEqual(withoutPeer))
+            failures.Add("CONSUMER_J_RUNNER the runner prints [" + string.Join("; ", withPeer.Select(d => d.Code))
+                + "] with the peer in the build and [" + string.Join("; ", withoutPeer.Select(d => d.Code))
+                + "] without it (at least one expected)");
 
         var runnerFiles = Directory.GetFiles(Path.Combine(j, "obj"), "*.g.cs", SearchOption.AllDirectories)
             .Where(f => f.Replace('\\', '/').Contains("/generated/Neemle.ApiLite.Generator/", StringComparison.Ordinal))
@@ -694,6 +706,7 @@ Clean(
                 + "ApiLitePreCompile=true");
 
         var runtimeOnly = variant(Consumer(root, work, feed, "j-runtimeonly", version, ""), bodies);
+        AnalyzerProbe(runtimeOnly, withoutComposer: false);
         RuntimeOnlyClean(
             failures, "ApiLiteRuntimeOnly=true", runtimeOnly, Build(runtimeOnly, cache, "-p:ApiLiteRuntimeOnly=true"));
 
@@ -714,17 +727,28 @@ Clean(
             + "namespace Down { [PackConsumer.Peered.PeerExtends] public partial class DownBody { } }\n");
         File.WriteAllText(Path.Combine(downstream, "Directory.Build.props"),
             $"<Project><ItemGroup><Analyzer Include=\"{generator}\" /></ItemGroup></Project>");
+        AnalyzerProbe(downstream, withoutComposer: false);
         RuntimeOnlyClean(failures, "a package reached through another project", downstream, Build(downstream, cache));
     }
 
-    // The package's analyzer and generators are not in the build: no APILITE031, no analyzer exception, no generated
-    // ApiLite file, and the peer generator did run in it (its tree is there), so the silence is not an empty build.
+    // The package's analyzer and generators are not in the build: the compiler's analyzer list lacks the package's
+    // assembly, no APILITE031 and no analyzer failure (AD0001, CS8032, CS8034), no generated ApiLite file from the
+    // compiler (gen/) or from the runner (obj/.../generated/), and the peer generator did run in it (its tree is
+    // there), so the silence is not an empty build. The dir has been given AnalyzerProbe before its build.
     static void RuntimeOnlyClean(List<string> failures, string mode, string dir, (int Exit, string Output) run)
     {
         Expect(failures, $"J a peer generator is present, {mode}", run, true);
-        foreach (var found in Diagnostics(run.Output).Where(x => x.Code is "APILITE031" or "AD0001"))
+        foreach (var found in Diagnostics(run.Output)
+                     .Where(x => x.Code is "APILITE031" or "AD0001" or "CS8032" or "CS8034"))
             failures.Add($"CONSUMER_J_RUNTIMEONLY {mode}: {found.Code} {found.Text}");
-        foreach (var file in Generated(dir))
+        if (ProbedAnalyzers(dir).Contains("Neemle.ApiLite.Generator"))
+            failures.Add($"CONSUMER_J_RUNTIMEONLY {mode} left the package's analyzer assembly in the compiler's list");
+        var obj = Path.Combine(dir, "obj");
+        var runnerFiles = Directory.Exists(obj)
+            ? Directory.GetFiles(obj, "*.g.cs", SearchOption.AllDirectories).Where(f => f.Replace('\\', '/')
+                .Contains("/generated/Neemle.ApiLite.Generator/", StringComparison.Ordinal))
+            : [];
+        foreach (var file in Generated(dir).Concat(runnerFiles))
             failures.Add($"CONSUMER_J_RUNTIMEONLY {mode} still emitted {Path.GetFileName(file)}");
         var gen = Path.Combine(dir, "gen");
         var added = Directory.Exists(gen)
