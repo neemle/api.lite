@@ -46,12 +46,14 @@ public sealed class DocsAgreementTests
             .Split('\n').Select(l => l.TrimEnd('\r')).ToArray();
         var start = Array.FindIndex(lines, l => l.StartsWith("| Id |", StringComparison.Ordinal));
         Assert.True(start >= 0, "docs/diagnostics.md has no table whose first column is Id");
-        Assert.True(
-            start + 1 < lines.Length
-                && Regex.IsMatch(lines[start + 1], @"^\s*\|?(\s*:?-{3,}:?\s*\|)+(\s*:?-{3,}:?\s*)?$"),
-            "the row under the Id header of docs/diagnostics.md is not a table separator row");
         string[] Cells(string line) => [.. line.Trim().Trim('|').Split('|').Select(c => c.Trim())];
         var header = Cells(lines[start]);
+        Assert.True(
+            start + 1 < lines.Length
+                && Regex.IsMatch(lines[start + 1], @"^\s*\|?(\s*:?-{3,}:?\s*\|)+(\s*:?-{3,}:?\s*)?$")
+                && Cells(lines[start + 1]).Length == header.Length,
+            "the row under the Id header of docs/diagnostics.md is not a table separator row with one cell per "
+            + "header cell");
         int Column(params string[] names) => Array.FindIndex(header, h => names.Contains(h));
         var (id, category, severity, notes) = (Column("Id"), Column("Category"), Column("Severity"),
             Column("What it reports", "Notes"));
@@ -182,6 +184,22 @@ public sealed class DocsAgreementTests
             yield return definition.Groups[1].Success ? definition.Groups[1].Value : definition.Groups[2].Value;
     }
 
+    // A reference label as markdown compares it: case-folded, whitespace collapsed.
+    private static string Label(string label) => Regex.Replace(label.Trim(), @"\s+", " ").ToLowerInvariant();
+
+    // The reference links a text uses, [text][label] and the collapsed [label][], that have no definition [label]: dest
+    // (without one the page shows the raw text).
+    private static IEnumerable<string> UndefinedReferences(string prose)
+    {
+        var defined = Regex.Matches(prose, @"^ {0,3}\[([^\]]+)\]:", RegexOptions.Multiline)
+            .Select(m => Label(m.Groups[1].Value)).ToHashSet(StringComparer.Ordinal);
+        foreach (Match use in Regex.Matches(prose, @"\[((?:[^\[\]]|\[[^\]]*\])*)\]\[([^\]]*)\]"))
+        {
+            var label = use.Groups[2].Value.Trim().Length > 0 ? use.Groups[2].Value : use.Groups[1].Value;
+            if (!defined.Contains(Label(label))) yield return use.Value;
+        }
+    }
+
     [Fact(DisplayName = "every relative markdown link of README.md and docs/*.md resolves to a file and its anchor")]
     public void Relative_links_resolve()
     {
@@ -194,6 +212,8 @@ public sealed class DocsAgreementTests
         {
             var text = File.ReadAllText(file);
             var prose = Regex.Replace(Unfenced(text), @"`[^`\n]*`", "");
+            problems.AddRange(UndefinedReferences(prose).Select(use =>
+                $"{Path.GetRelativePath(root, file)}: the reference link '{use}' has no definition"));
             foreach (var target in Destinations(prose))
             {
                 if (Regex.IsMatch(target, @"^[A-Za-z][A-Za-z0-9+.\-]*:")) continue;
