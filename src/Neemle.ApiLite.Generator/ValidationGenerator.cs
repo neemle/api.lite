@@ -8,7 +8,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace Neemle.ApiLite.Generator;
 
 [Generator]
-public sealed class ValidationGenerator : IIncrementalGenerator
+public sealed partial class ValidationGenerator : IIncrementalGenerator
 {
     // The name of the one pipeline step that reads a declared type into a validation model: tracked so a test can see
     // that the stage does not run while the generators stand down.
@@ -39,13 +39,17 @@ public sealed class ValidationGenerator : IIncrementalGenerator
     private static bool MayHaveRules(TypeDeclarationSyntax t) =>
         t.BaseList is not null
         || t.ParameterList?.Parameters.Any(p => p.AttributeLists.Count > 0) == true
-        || t.Members.OfType<PropertyDeclarationSyntax>().Any(p => p.AttributeLists.Count > 0);
+        || t.Members.OfType<PropertyDeclarationSyntax>().Any(p => p.AttributeLists.Count > 0)
+        || t.Members.OfType<IndexerDeclarationSyntax>().Any(p => p.AttributeLists.Count > 0);
 
     private static ValidatedType? Read(INamedTypeSymbol? t, IAssemblySymbol? assembly)
     {
         if (t is null || assembly is null || !Emittable(t, assembly)) return null;
         var rules = RuleSet(t);
-        return rules.Count == 0 ? null : new ValidatedType(t.ToDisplayString(), rules.ToImmutableArray());
+        var skipped = SkippedRules(t);
+        return rules.Count == 0 && skipped.Count == 0
+            ? null
+            : new ValidatedType(t.ToDisplayString(), rules.ToImmutableArray(), skipped.ToImmutableArray());
     }
 
     // An overload is written only for a type declared in this compilation's source (GeneratedValidation is internal, so
@@ -68,7 +72,7 @@ public sealed class ValidationGenerator : IIncrementalGenerator
     // A validator overload is written for the type exactly when Read returns a model, and the REST endpoint calls it
     // exactly when this says so: one predicate, so a body's call and its overload cannot disagree.
     internal static bool HasValidator(INamedTypeSymbol type, IAssemblySymbol assembly) =>
-        Read(type, assembly) is not null;
+        Read(type, assembly) is { Rules.Count: > 0 };
 
     // The same for a symbol known to be declared in the compilation being generated (its containing assembly is that
     // compilation's): the form the unit tests of this predicate use. Generator code passes the compilation's assembly.
@@ -109,8 +113,8 @@ public sealed class ValidationGenerator : IIncrementalGenerator
         {
             var own = SymbolEqualityComparer.Default.Equals(x, t);
             foreach (var p in x.GetMembers().OfType<IPropertySymbol>())
-                if (own || (!hidden.Contains(p.Name) && Readable(p, t)))
-                    AddRules(rules, p, Readable(p, t));
+                if (Readable(p, t) && (own || !hidden.Contains(p.Name)))
+                    AddRules(rules, p, true);
             // GetMembers, not MemberNames: the names of nested types hide a base property too, and MemberNames
             // leaves them out. Only a member the validator can name hides: a private or protected one is no
             // candidate for d.Name, which still binds to the base property.
@@ -178,6 +182,8 @@ public sealed class ValidationGenerator : IIncrementalGenerator
     {
         var distinct = models.Where(m => m is not null).Select(m => m!)
             .GroupBy(m => m.TypeFull).Select(g => g.First()).ToArray();
+        ReportSkipped(spc, distinct.SelectMany(m => m.Skipped));
+        distinct = [.. distinct.Where(m => m.Rules.Count > 0)];
         if (distinct.Length == 0) return;
 
         var code = ValidationEmit.Render(
@@ -185,6 +191,7 @@ public sealed class ValidationGenerator : IIncrementalGenerator
         spc.AddSource("ApiLite.Validators.g.cs", code);
     }
 
-    private sealed record ValidatedType(string TypeFull, EquatableArray<Rule> Rules);
+    private sealed record ValidatedType(
+        string TypeFull, EquatableArray<Rule> Rules, EquatableArray<SkippedRule> Skipped);
     private sealed record Rule(string Prop, string Kind, int N);
 }

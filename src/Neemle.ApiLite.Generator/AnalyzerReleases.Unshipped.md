@@ -34,4 +34,5 @@ APILITE027 | ApiLite | Error | An [McpTenancy] TenantArg or ScopeArg names no ar
 APILITE028 | ApiLite | Error | An [McpTool] publishes every tenant and scope argument optional and declares no AbsentReason
 APILITE029 | ApiLite | Error | The ApiLiteJson build property names neither jsonlite nor stj
 APILITE031 | ApiLite | Warning | A public property of a type the ApiLite generators read is one they never saw, because another generator added it after they read the type, so the generated JSON codec, OpenAPI and MCP schemas and validators leave it out
+APILITE032 | ApiLite | Warning | A validation rule is on a property the generated validator cannot read (static, an indexer, no getter, or a getter that is not public or internal), so the rule is not checked and the property's value is accepted unchecked
 APILITE030 | ApiLite | Warning | A request body's type has Neemle.ApiLite.Validation rules but gets no generated validator (declared in a referenced assembly, generic, or nested in a generic type), so the endpoint accepts it unchecked
