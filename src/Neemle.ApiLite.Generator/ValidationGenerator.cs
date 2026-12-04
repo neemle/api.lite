@@ -51,11 +51,11 @@ public sealed class ValidationGenerator : IIncrementalGenerator
 
     // The one rule loop: every effective rule of the type, with no question of whether an overload can be written for
     // it. The rules are those of the type's own properties, then those of each base type's properties the validator can
-    // read as d.Name (not hidden by a member of a more derived type, an instance property with a public getter, or an
-    // internal one of the same assembly). A property's rules include those of the properties it overrides: the
-    // attributes are inherited, so [Required] on a virtual property still applies to its override, when the override is
-    // itself one the validator can read (an inherited rule never makes d.Name name a member the validator cannot
-    // reach).
+    // read as d.Name (not hidden by a member of a more derived type the validator can name, an instance property with a
+    // public getter, or an internal one of the same assembly). A property's rules include those of the properties it
+    // overrides: the attributes are inherited, so [Required] on a virtual property still applies to its override, when
+    // the override is itself one the validator can read (an inherited rule never makes d.Name name a member the
+    // validator cannot reach).
     private static List<Rule> RuleSet(INamedTypeSymbol t)
     {
         var rules = new List<Rule>();
@@ -67,11 +67,19 @@ public sealed class ValidationGenerator : IIncrementalGenerator
                 if (own || (!hidden.Contains(p.Name) && Readable(p, t)))
                     AddRules(rules, p, Readable(p, t));
             // GetMembers, not MemberNames: the names of nested types hide a base property too, and MemberNames
-            // leaves them out.
-            hidden.UnionWith(x.GetMembers().Select(m => m.Name));
+            // leaves them out. Only a member the validator can name hides: a private or protected one is no
+            // candidate for d.Name, which still binds to the base property.
+            hidden.UnionWith(x.GetMembers().Where(m => Visible(m, t)).Select(m => m.Name));
         }
         return rules.Distinct().ToList();
     }
+
+    // A member the generated validator, which stands outside the type, finds when it looks up d.Name: public, or
+    // internal in the assembly of the type (the validator is written into that assembly).
+    private static bool Visible(ISymbol m, INamedTypeSymbol t) =>
+        m.DeclaredAccessibility == Accessibility.Public
+        || (m.DeclaredAccessibility is Accessibility.Internal or Accessibility.ProtectedOrInternal
+            && SymbolEqualityComparer.Default.Equals(m.ContainingAssembly, t.ContainingAssembly));
 
     private static bool Readable(IPropertySymbol p, INamedTypeSymbol t)
     {
