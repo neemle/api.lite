@@ -138,7 +138,7 @@
       <_ApiLiteConfigKey Include="@(EditorConfigFiles)"
                          Condition="'%(EditorConfigFiles.FullPath)' != '$(_ApiLiteGeneratedConfig)'
                          And Exists('%(EditorConfigFiles.FullPath)')
-                         And ($([System.IO.File]::ReadAllText('%(EditorConfigFiles.FullPath)').ToLowerInvariant().Replace(' ', '').Replace($([System.Char]::ConvertFromUtf32(9)), '').Contains('build_property.apiliteprecompile=')
+                         And ($([System.IO.File]::ReadAllText('%(EditorConfigFiles.FullPath)').ToLowerInvariant().Replace(' ', '').Replace($([System.Char]::ConvertFromUtf32(9)), '').Contains('build_property.apiliteprecompile='))
                          Or $([System.IO.File]::ReadAllText('%(EditorConfigFiles.FullPath)').ToLowerInvariant().Replace(' ', '').Replace($([System.Char]::ConvertFromUtf32(9)), '').Contains('build_property.apiliteprecompile:')))" />
     </ItemGroup>
     <Error Condition="'@(_ApiLiteConfigKey)' != ''"
