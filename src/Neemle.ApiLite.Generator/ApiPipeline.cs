@@ -1,0 +1,61 @@
+using System.Collections.Immutable;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+namespace Neemle.ApiLite.Generator;
+
+// The controller half of ApiGenerator's pipeline: the one read of each controller, the diagnostic of the bodies no
+// generated validator checks, and the endpoint emission. ApiGenerator.Initialize calls these in this order, so the
+// output registration order is the one the generator has always had.
+internal static class ApiPipeline
+{
+    // One read of each controller: the endpoint model and, beside it, the bodies whose validation attributes no
+    // generated validator checks. The second carries real source locations (a #pragma and an .editorconfig act
+    // through a location's syntax tree), so it feeds its own output and never the endpoint emission.
+    internal static IncrementalValuesProvider<ApiGenerator.ControllerRead> ReadControllers(
+        IncrementalGeneratorInitializationContext context, IncrementalValueProvider<bool> standDown) =>
+        context.SyntaxProvider
+            .ForAttributeWithMetadataName("Neemle.ApiLite.ApiControllerAttribute",
+                static (n, _) => n is ClassDeclarationSyntax,
+                static (ctx, _) => (ClassDeclarationSyntax)ctx.TargetNode)
+            .ReadNodesUnlessStoodDown(standDown, context.CompilationProvider, static (c, node, cancellation) =>
+                c.DeclaredSymbol<INamedTypeSymbol>(node, cancellation) is { } symbol
+                    ? ApiGenerator.ReadControllerAndUncheckedBodies(symbol)
+                    : null)
+            .WithTrackingName(ApiGenerator.ReadStep)
+            .Where(static x => x is not null)
+            .Select(static (x, _) => x!);
+
+    internal static void ReportUncheckedBodies(
+        IncrementalGeneratorInitializationContext context, IncrementalValuesProvider<ApiGenerator.ControllerRead> read)
+    {
+        var uncheckedBodies = read
+            .SelectMany(static (r, _) => (ImmutableArray<ApiGenerator.UncheckedBody>)r.UncheckedBodies)
+            .Collect();
+        context.RegisterApiLiteOutput(uncheckedBodies, static (spc, bodies) =>
+        {
+            foreach (var b in bodies)
+                spc.ReportDiagnostic(Diagnostic.Create(
+                    ApiGenerator.UncheckedBodyValidation, b.Where, b.Parameter, b.Action, b.Route, b.Type, b.Reason));
+        });
+    }
+
+    internal static void EmitControllers(
+        IncrementalGeneratorInitializationContext context, IncrementalValueProvider<bool> standDown,
+        IncrementalValueProvider<ApiLiteBindings> bindings,
+        IncrementalValueProvider<ImmutableArray<ApiGenerator.Controller>> controllers)
+    {
+        var jsonContext = context.CompilationProvider.ReadUnlessStoodDown(
+            standDown, static (c, _) => ApiGenerator.FindJsonContext(c), (string?)null);
+        var asmToken = context.CompilationProvider.ReadUnlessStoodDown(
+            standDown, static (c, _) => ApiGenerator.AsmToken(c), "");
+        var tenantFree = context.CompilationProvider.ReadUnlessStoodDown(
+            standDown, static (c, _) => ApiGenerator.ReadTenantFreePermissions(c), ImmutableArray<string>.Empty);
+
+        context.RegisterApiLiteOutput(
+            controllers.Combine(jsonContext).Combine(asmToken).Combine(tenantFree).Combine(bindings),
+            static (spc, pair) => ApiGenerator.Emit(
+                spc, pair.Left.Left.Left.Left, pair.Left.Left.Left.Right, pair.Left.Left.Right,
+                pair.Left.Right, pair.Right));
+    }
+}

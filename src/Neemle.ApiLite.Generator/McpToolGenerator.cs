@@ -93,23 +93,7 @@ public sealed class McpToolGenerator : IIncrementalGenerator
         context.RegisterApiLiteOutput(hosts.Combine(context.CompilationProvider).Combine(bindings),
             static (spc, pair) => new McpToolGenerator(pair.Right).Emit(spc, pair.Left.Left, pair.Left.Right));
 
-        // The first stage yields only the property's declaration node: a GeneratorAttributeSyntaxContext holds the
-        // semantic model of its tree, and a node read by the pipeline must not keep one alive.
-        var constants = context.SyntaxProvider
-            .ForAttributeWithMetadataName(McpEnvelopeSchema.ConstAttribute,
-                static (n, _) => n is PropertyDeclarationSyntax,
-                static (ctx, _) => (PropertyDeclarationSyntax)ctx.TargetNode)
-            .ReadNodesUnlessStoodDown(context.Flag(), context.CompilationProvider, static (c, node, cancellation) =>
-                c.DeclaredSymbol<IPropertySymbol>(node, cancellation) is { } property
-                    ? McpEnvelopeSchema.Disagreement(
-                        c.GetSemanticModel(node.SyntaxTree), property, property.GetAttributes(), node)
-                    : null)
-            .WithTrackingName(ConstantStep)
-            .Where(static x => x is not null);
-
-        context.RegisterApiLiteOutput(constants,
-            static (spc, reason) =>
-                spc.ReportDiagnostic(Diagnostic.Create(ConstantStatedTwice, null, reason)));
+        McpConstantStage.Register(context);
     }
 
     private void Emit(SourceProductionContext spc, ImmutableArray<string> hostNames, Compilation c)
@@ -2586,7 +2570,7 @@ public sealed class McpToolGenerator : IIncrementalGenerator
         "{0}: {1}",
         "ApiLite", DiagnosticSeverity.Error, true);
 
-    private static readonly DiagnosticDescriptor ConstantStatedTwice = new(
+    internal static readonly DiagnosticDescriptor ConstantStatedTwice = new(
         "APILITE013", "An envelope property states its schema constant twice, in two different values",
         "{0}",
         "ApiLite", DiagnosticSeverity.Error, true);
