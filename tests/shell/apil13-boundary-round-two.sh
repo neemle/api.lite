@@ -53,6 +53,12 @@ for mode in ancestor stage; do
   bash "$APIL13_RACE_REPO/docker/test/run.sh" unit \
     > "$case_dir/run.log" 2>&1 || status=$?
 
+  # run.sh ran to the end of its stage past the swap, so a script that died on something else cannot pass.
+  if ! grep -qF '=== stage unit: PASS' "$case_dir/run.log"; then
+    echo "FAIL: $mode: run.sh did not reach the end of the stage; exit=$status," \
+      "log: $(tail -n 3 "$case_dir/run.log")" >&2
+    failures=$((failures + 1))
+  fi
   if [ "$mode" = ancestor ]; then
     if [ ! -L "$APIL13_RACE_REPO/.dev-temp" ]; then
       echo "FAIL: ancestor schedule was not reached." >&2

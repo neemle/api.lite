@@ -23,9 +23,10 @@ docker() { return 0; }
 export -f docker
 
 set +e
-bash "$fixture/repo/docker/test/run.sh" unit
+bash "$fixture/repo/docker/test/run.sh" unit 2> "$fixture/run.err"
 status=$?
 set -e
+cat "$fixture/run.err" >&2
 
 if [ ! -f "$fixture/outside/test-results/unit/sentinel" ]; then
   echo "FAIL: cleanup deleted data through .dev-temp's symlink." >&2
@@ -33,6 +34,11 @@ if [ ! -f "$fixture/outside/test-results/unit/sentinel" ]; then
 fi
 if [ "$status" -eq 0 ]; then
   echo "FAIL: runner accepted an output path outside its repository." >&2
+  exit 1
+fi
+# The refusal is the intended one: a link where an output folder belongs, not a script that died on something else.
+if ! grep -qF 'run.sh: refused: .dev-temp is a symbolic link' "$fixture/run.err"; then
+  echo "FAIL: run.sh did not refuse .dev-temp as a symbolic link; it said: $(cat "$fixture/run.err")" >&2
   exit 1
 fi
 echo "PASS apil13-result-boundary: run.sh refused an output path outside its repository and deleted nothing"
