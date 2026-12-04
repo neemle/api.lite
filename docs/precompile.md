@@ -27,6 +27,11 @@ loses the whole assembly, analyzer included.
 
 The output is the same text the compiler's own run would produce; the package checks compare the two.
 
+`ApiLitePreCompile` is read from MSBuild only (the project file, `Directory.Build.props` or `-p:`). A copy of the key in
+a `.globalconfig` or `.editorconfig` could start the compiler's generators and the runner out of step, with no
+generated output or with it twice, so such a file fails the build, whatever its value and before the compiler runs,
+with the error `PRECOMPILE007` (raised by the targets, not by the runner).
+
 ## How the runner finds the compiler
 
 The runner ships as its own assembly and runtimeconfig only. It carries no copy of the compiler, of

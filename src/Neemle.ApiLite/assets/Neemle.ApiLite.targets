@@ -96,6 +96,30 @@
     </ItemGroup>
   </Target>
 
+  <!-- ApiLitePreCompile is an MSBuild property and nothing else: the package writes it into the analyzer-config options
+       the generators read (Neemle.ApiLite.props, CompilerVisibleProperty), from the same property that starts the
+       runner. A second copy of the key in a .globalconfig or .editorconfig can disagree with it: the generators then
+       stand down while no runner runs (no generated output at all), or run beside the runner (output twice). The
+       build refuses such a file, in every project that gets the package, before the compiler runs. The file the SDK
+       generates from the property is the one legitimate carrier and is not read. A file is refused when it states the
+       key at all, in any case, with or without spaces around the equals sign. -->
+  <Target Name="ApiLitePreCompileConfigGuard" BeforeTargets="CoreCompile"
+          DependsOnTargets="GenerateMSBuildEditorConfigFile">
+    <PropertyGroup>
+      <_ApiLiteGeneratedConfig>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(GeneratedMSBuildEditorConfigFile)'))</_ApiLiteGeneratedConfig>
+    </PropertyGroup>
+    <ItemGroup>
+      <_ApiLiteConfigKey Include="@(EditorConfigFiles)"
+                         Condition="'%(EditorConfigFiles.FullPath)' != '$(_ApiLiteGeneratedConfig)'
+                         And Exists('%(EditorConfigFiles.FullPath)')
+                         And $([System.IO.File]::ReadAllText('%(EditorConfigFiles.FullPath)').ToLowerInvariant().Replace(' ', '').Replace($([System.Char]::ConvertFromUtf32(9)), '').Contains('build_property.apiliteprecompile='))" />
+    </ItemGroup>
+    <Error Condition="'@(_ApiLiteConfigKey)' != ''"
+           Code="PRECOMPILE007"
+           Text="ApiLitePreCompile is set in an analyzer-config file: @(_ApiLiteConfigKey->'%(FullPath)', ', ').
+                 It is an MSBuild property (Directory.Build.props, the project file or -p:); set it there. The package writes its own copy for the compiler, and a second copy here can start the compiler's generators and the runner out of step (no generated output, or output twice)." />
+  </Target>
+
   <!-- The generator emits code through Neemle.CSharpComposer, a declared dependency of this package. A generator finds
        its own dependencies only among the analyzer paths the compiler is given, so the restored Composer assembly is
        added to @(Analyzer) next to the generator, once, and only where the generator runs. -->
