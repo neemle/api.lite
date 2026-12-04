@@ -70,7 +70,9 @@ run inside the compiler read it too: when it is `true` every one of them stands 
 file and reporting no diagnostic (`ApiLiteBindings.PreCompile`). The `ApiLitePreCompile` target reads it as well, and
 both read it the same way: `true`, in any case and with spaces around it, is the only value that turns the mode on
 (`yes` and `on` do not). It is read from MSBuild only: a copy of the key in a `.globalconfig` or `.editorconfig` is
-refused at build time with `PRECOMPILE007`. When it is `true` the target runs the packaged runner and adds the files
+refused at build time with `PRECOMPILE007` (the files present when the check runs, see
+[pre-compile mode](precompile.md)). It needs the generated `.editorconfig`: with `GenerateMSBuildEditorConfigFile=false`
+it fails the build with `PRECOMPILE008`. When it is `true` the target runs the packaged runner and adds the files
 the runner wrote to the compilation. The package's generator assembly stays among the project's analyzers, so its
 analyzer still runs; the generators in it run once, in the runner, and not again inside the compiler
 (`assets/Neemle.ApiLite.targets`). The runner is given every `ApiLite*` and `JsonLite*` build property of the project

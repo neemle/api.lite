@@ -499,6 +499,25 @@ foreach (var value in new[] { "yes", "on" })
                     + "with PRECOMPILE007");
             }
 
+            // APIL-44 (DEV-authored): the package hands ApiLitePreCompile to the compiler through the SDK-generated
+            // editorconfig. Without it a pre-compile build would have the runner and the compiler write the same
+            // files, so it fails with PRECOMPILE008 and not with duplicate declarations; the same property alone,
+            // without pre-compile, builds as before (the compiler's generators write their files).
+            var noConfig = Consumer(root, work, feed, "d-no-sdk-config", version, "");
+            var noConfigRun = Build(
+                noConfig, cache, "-p:ApiLitePreCompile=true", "-p:GenerateMSBuildEditorConfigFile=false");
+            if (noConfigRun.Exit == 0 || !noConfigRun.Output.Contains("error PRECOMPILE008", StringComparison.Ordinal)
+                || noConfigRun.Output.Contains("CS0111", StringComparison.Ordinal)
+                || noConfigRun.Output.Contains("CS0101", StringComparison.Ordinal))
+                failures.Add("CONSUMER_D_NO_SDK_CONFIG pre-compile without the generated editorconfig did not "
+                    + $"fail with PRECOMPILE008 alone (exit {noConfigRun.Exit}):\n" + Tail(noConfigRun.Output));
+            else Console.WriteLine("  consumer D without the generated editorconfig: refused with PRECOMPILE008");
+            var noConfigPlain = Consumer(root, work, feed, "d-no-sdk-config-plain", version, "");
+            Expect(failures, "D GenerateMSBuildEditorConfigFile=false without pre-compile",
+                Build(noConfigPlain, cache, "-p:GenerateMSBuildEditorConfigFile=false"), true);
+            if (!Generated(noConfigPlain).Any(f => Path.GetFileName(f) == "ApiLite.Validators.g.cs"))
+                failures.Add("CONSUMER_D_NO_SDK_CONFIG the control (no pre-compile) wrote no generated file");
+
             // APIL-53 FULL round 1 reviewer arm, admitted unchanged (wrapped in a block only)
             {
 var strictBare = Consumer(

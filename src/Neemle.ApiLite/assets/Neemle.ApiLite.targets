@@ -38,6 +38,11 @@
           DependsOnTargets="PrepareForBuild;ResolveReferences">
     <Error Condition="!Exists('$(_ApiLiteRunnerDll)')"
            Text="ApiLitePreCompile is true but the runner is missing from the package: $(_ApiLiteRunnerDll)" />
+    <Error Condition="'$(GenerateMSBuildEditorConfigFile)' == 'false'"
+           Code="PRECOMPILE008"
+           Text="ApiLitePreCompile needs GenerateMSBuildEditorConfigFile: the package hands its options to the compiler through the generated .editorconfig.
+                 Without it the compiler's generators do not stand down while the runner writes the same files
+                 (duplicate declarations)." />
     <PropertyGroup>
       <_ApiLiteWorkDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'apilite-precompile'))</_ApiLiteWorkDir>
       <_ApiLiteGenDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'generated', 'Neemle.ApiLite.Generator'))</_ApiLiteGenDir>
@@ -102,7 +107,9 @@
        stand down while no runner runs (no generated output at all), or run beside the runner (output twice). The
        build refuses such a file, in every project that gets the package, before the compiler runs. The file the SDK
        generates from the property is the one legitimate carrier and is not read. A file is refused when it states the
-       key at all, in any case, with or without spaces around the equals sign. -->
+       key at all, in any case, with or without spaces around the equals sign. The guard reads the files present when it
+       runs: the project's own and discovered ones and those that props and targets add before it. A target that adds
+       one between the guard and the compiler is outside it. -->
   <Target Name="ApiLitePreCompileConfigGuard" BeforeTargets="CoreCompile"
           DependsOnTargets="GenerateMSBuildEditorConfigFile">
     <PropertyGroup>
