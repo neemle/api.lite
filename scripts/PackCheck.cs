@@ -348,9 +348,9 @@ static class Matrix
             var bRun = Build(b, cache, "-p:ApiLiteRuntimeOnly=true");
             Expect(failures, "B ApiLiteRuntimeOnly=true", bRun, true);
             if (Generated(b).Any()) failures.Add("CONSUMER_B ApiLiteRuntimeOnly=true still emitted generated files");
-            if (ProbedAnalyzers(b).Contains("Neemle.ApiLite.Generator"))
+            if (ScopedAnalyzers(b) is not { } bScoped || bScoped.Contains("Neemle.ApiLite.Generator"))
                 failures.Add("CONSUMER_B_ANALYZER ApiLiteRuntimeOnly=true left the package's analyzer assembly in the "
-                    + "compiler's list");
+                    + "compiler's list, or the list was not probed");
             foreach (var found in Diagnostics(bRun.Output).Where(x => x.Code is "APILITE031" or "AD0001"))
                 failures.Add("CONSUMER_B_ANALYZER ApiLiteRuntimeOnly=true loaded the analyzer anyway: "
                     + $"{found.Code} {found.Text}");
@@ -928,10 +928,23 @@ Clean(
                 + "Condition=\"'%(Analyzer.Filename)' == 'Neemle.CSharpComposer'\" /></ItemGroup></Target>"
             : "";
         File.WriteAllText(Path.Combine(dir, "Directory.Build.targets"),
-            "<Project>" + remove + "<Target Name=\"PackCheckAnalyzerProbe\" AfterTargets=\"CoreCompile\">"
+            "<Project>" + remove + "<Target Name=\"PackCheckScopeProbe\" AfterTargets=\"ApiLiteAnalyzerScope\">"
+            + "<WriteLinesToFile File=\"$(MSBuildProjectDirectory)/analyzers-scoped.txt\" "
+            + "Lines=\"probe;@(Analyzer->'%(Filename)')\" Overwrite=\"true\" /></Target>"
+            + "<Target Name=\"PackCheckAnalyzerProbe\" AfterTargets=\"CoreCompile\">"
             + "<WriteLinesToFile File=\"$(MSBuildProjectDirectory)/analyzers.txt\" "
             + "Lines=\"probe;@(Analyzer->'%(Filename)')\" Overwrite=\"true\" />"
             + "</Target></Project>");
+    }
+
+    // The list the compiler is given, as the package's own scope target leaves it (written whether or not the compiler
+    // then succeeds), or null when the probe did not run.
+    static string[]? ScopedAnalyzers(string dir)
+    {
+        var file = Path.Combine(dir, "analyzers-scoped.txt");
+        return File.Exists(file)
+            ? File.ReadAllLines(file).Select(l => l.Trim()).Where(l => l.Length > 0 && l != "probe").ToArray()
+            : null;
     }
 
     static string[] ProbedAnalyzers(string dir)
