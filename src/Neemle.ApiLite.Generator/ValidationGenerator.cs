@@ -29,20 +29,30 @@ public sealed class ValidationGenerator : IIncrementalGenerator
     }
 
     // An overload is written only for a type declared in this compilation's source (GeneratedValidation is internal, so
-    // a referenced assembly's overloads are not visible here) and only for a type no generic type encloses: a closed
-    // Payload<Guid> still names the open Payload<T> declaration, and a non-generic Validate parameter cannot name an
-    // open type parameter.
-    private static bool Emittable(INamedTypeSymbol t)
-    {
-        if (!t.Locations.Any(l => l.IsInSource)) return false;
-        for (var x = t; x is not null; x = x.ContainingType)
-            if (x.IsGenericType) return false;
-        return true;
-    }
+    // a referenced assembly's overloads are not visible here) and only for a type that is not generic and that no
+    // generic type encloses (Roslyn's IsGenericType is true for both): a closed Payload<Guid> still names the open
+    // Payload<T> declaration, and a non-generic Validate parameter cannot name an open type parameter.
+    private static bool Emittable(INamedTypeSymbol t) => InSource(t) && !t.IsGenericType;
+
+    private static bool InSource(INamedTypeSymbol t) => t.Locations.Any(l => l.IsInSource);
 
     // A validator overload is written for the type exactly when Read returns a model, and the REST endpoint calls it
     // exactly when this says so: one predicate, so a body's call and its overload cannot disagree.
     internal static bool HasValidator(INamedTypeSymbol type) => Read(type) is not null;
+
+    // The type has at least one effective rule, whether or not an overload can be written for it: the question
+    // "is the type's validation attribute doing anything" that Read cannot answer for a type it refuses.
+    internal static bool HasRules(INamedTypeSymbol type) => RuleSet(type).Count > 0;
+
+    // Why no validator overload is written for the type: null exactly when Emittable, else the first of these that
+    // holds. The type's own arity is tested before its containers, because a generic type nested in a generic type
+    // is generic itself and its own parameters are the nearer cause.
+    internal static string? NoValidatorReason(INamedTypeSymbol type)
+    {
+        if (Emittable(type)) return null;
+        if (!InSource(type)) return "it is declared in a referenced assembly";
+        return type.Arity > 0 ? "it is generic" : "it is nested in a generic type";
+    }
 
     // The one rule loop: every effective rule of the type, with no question of whether an overload can be written for
     // it. The rules are those of the type's own properties, then those of each base type's properties the validator can

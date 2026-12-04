@@ -14,11 +14,22 @@ public sealed class ApiGenerator : IIncrementalGenerator
 {
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
-        var controllers = context.SyntaxProvider
+        // One read of each controller: the endpoint model and, beside it, the bodies whose validation attributes no
+        // generated validator checks. The second carries real source locations (a #pragma and an .editorconfig act
+        // through a location's syntax tree), so it feeds its own output and never the endpoint emission.
+        var read = context.SyntaxProvider
             .ForAttributeWithMetadataName("Neemle.ApiLite.ApiControllerAttribute",
                 static (n, _) => n is ClassDeclarationSyntax,
-                static (ctx, _) => ReadController((INamedTypeSymbol)ctx.TargetSymbol))
-            .Collect();
+                static (ctx, _) => ReadControllerAndUncheckedBodies((INamedTypeSymbol)ctx.TargetSymbol));
+        var controllers = read.Select(static (r, _) => r.Controller).Collect();
+        var uncheckedBodies = read.SelectMany(static (r, _) => r.UncheckedBodies).Collect();
+
+        context.RegisterSourceOutput(uncheckedBodies, static (spc, bodies) =>
+        {
+            foreach (var b in bodies)
+                spc.ReportDiagnostic(Diagnostic.Create(
+                    UncheckedBodyValidation, b.Where, b.Parameter, b.Action, b.Route, b.Type, b.Reason));
+        });
 
         var jsonContext = context.CompilationProvider.Select(static (c, _) => FindJsonContext(c));
         var asmToken = context.CompilationProvider.Select(static (c, _) => AsmToken(c));
@@ -122,10 +133,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
                 {
                     // A nullable struct body (Payload?) is validated as its underlying type, through .Value after
                     // the null check.
-                    var underlying = p.Type is INamedTypeSymbol
-                        { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } wrapped
-                        ? wrapped.TypeArguments[0]
-                        : null;
+                    var underlying = NullableUnderlying(p.Type);
                     var validate = (underlying ?? p.Type) is INamedTypeSymbol bt
                         && ValidationGenerator.HasValidator(bt);
                     return new AParam(p.Name, t, "body", BodyTypeName(p.Type), validate, InertValidation: inert,
@@ -153,6 +161,44 @@ public sealed class ApiGenerator : IIncrementalGenerator
                 OutcomeShape(m.ReturnType)?.TypeArguments[0].ToDisplayString(), OutcomeCarriesOkStatus(m.ReturnType)));
         }
         return new Controller(s.ContainingNamespace.ToDisplayString(), s.Name, deps, actions.ToImmutableArray());
+    }
+
+    // The T of a Nullable<T> body (a struct body written Payload?), else null.
+    private static ITypeSymbol? NullableUnderlying(ITypeSymbol type) =>
+        type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } wrapped
+            ? wrapped.TypeArguments[0]
+            : null;
+
+    // A REST body parameter whose type carries Neemle.ApiLite.Validation rules that no generated validator checks.
+    internal sealed record UncheckedBody(
+        Location Where, string Parameter, string Action, string Route, string Type, string Reason);
+
+    internal sealed record ControllerRead(Controller Controller, ImmutableArray<UncheckedBody> UncheckedBodies);
+
+    internal static ControllerRead ReadControllerAndUncheckedBodies(INamedTypeSymbol s)
+    {
+        var controller = ReadController(s);
+        var found = ImmutableArray.CreateBuilder<UncheckedBody>();
+        // ReadController adds one action per VerbActions entry and one AParam per parameter, in order: the body
+        // classification is the one it made, not a second test.
+        var verbActions = VerbActions(s).ToList();
+        for (var i = 0; i < verbActions.Count; i++)
+        {
+            var parameters = verbActions[i].Method.Parameters;
+            var action = controller.Actions[i];
+            for (var j = 0; j < parameters.Length; j++)
+            {
+                var read = action.Params[j];
+                if (read.Kind != "body" || read.Validate) continue;
+                var parameter = parameters[j];
+                if ((NullableUnderlying(parameter.Type) ?? parameter.Type) is not INamedTypeSymbol bodyType) continue;
+                if (ValidationGenerator.HasRules(bodyType)
+                    && ValidationGenerator.NoValidatorReason(bodyType) is { } reason)
+                    found.Add(new UncheckedBody(parameter.Locations.FirstOrDefault() ?? Location.None,
+                        read.Name, action.Name, action.Route, read.TypeFull, reason));
+            }
+        }
+        return new ControllerRead(controller, found.ToImmutable());
     }
 
     private const string HttpContextType = "Microsoft.AspNetCore.Http.HttpContext";
@@ -661,6 +707,13 @@ public sealed class ApiGenerator : IIncrementalGenerator
         "nullable and decide in the action what an absent token means — it is the fact that separates an " +
         "agent's call over MCP from a person's over REST.",
         "ApiLite", DiagnosticSeverity.Error, true);
+
+    private static readonly DiagnosticDescriptor UncheckedBodyValidation = new(
+        "APILITE030", "A request body's validation attributes are not checked",
+        "Body parameter '{0}' of action '{1}' (route '{2}') has type '{3}', whose Neemle.ApiLite.Validation " +
+        "attributes are not checked because {4}: no validator is generated for it. Validate the body in the action, " +
+        "or use a non-generic body type declared in this project.",
+        "ApiLite", DiagnosticSeverity.Warning, true);
 
     private static readonly DiagnosticDescriptor InertParameterValidation = new(
         "APILITE006", "A Neemle.ApiLite.Validation attribute on an action parameter does nothing",
