@@ -45,7 +45,8 @@ the scope route token (`{scopeId}` by default). The tokens are the `ApiLiteTenan
 `ApiLiteScopeRouteToken` build properties ([build properties](build-properties.md)). On an authenticated action a route
 that carries the tenant token runs the tenant check and a route that carries the scope token runs the scope check
 (`CanAccessScope`, or `CanMutateScope` with `[RequireScopeMutate]`), which also sets the request's tenant from
-`ScopeTenantId`. A route may not carry both tokens: `APILITE002` refuses it.
+`ScopeTenantId` when that returns a tenant; it may return none, and then the request's tenant is left as it was. A
+route may not carry both tokens: `APILITE002` refuses it.
 
 **`SkipTenantResolution`.** With `SkipTenantResolution = true` the generator recognises neither token on the routes of
 that controller. No tenant or scope check is generated for them, `APILITE002` is not reported for them, and a tenant
@@ -72,14 +73,17 @@ no generator renders a text template.
 
 ## Which body types are validated
 
-The rules are the `Neemle.ApiLite.Validation` attributes on a type's properties, and on the properties of its base types
-that the validator can read. They are checked on a **REST** body, and only where the project generates a validator for
-the exact type of the body parameter:
+A rule is one of these pairs of a `Neemle.ApiLite.Validation` attribute and a property type, on a property of the type
+or on a readable property of a base type: `[Required]` on a `string`, on a value type whose default the validator treats
+as absent (`Guid`, `DateTime`, `DateTimeOffset` and the numeric types; not an enum or a `bool`), or on a nullable of
+such a type; `[Email]`, `[MinLength]` and `[MaxLength]` on a `string`. Any other pair makes no rule. Rules are checked
+on a **REST** body, and only where the project generates a validator for the exact type of the body parameter:
 
-- A validator is generated for a type declared in the project's source that has at least one rule and is neither
-  generic nor nested in a generic type. A derived type is checked against its own rules and those of its base types. The
-  endpoint calls the validator before the action and answers `400` with `{"error": "<message>"}` when it refuses; a body
-  declared `Payload?` (a nullable struct) is checked as `Payload`.
+- A validator is generated for a type declared in the project's source that has at least one rule (a type whose
+  attributes are only other pairs has none) and is neither generic nor nested in a generic type. A derived type is
+  checked against its own rules and those of its base types. The endpoint calls the validator before the action and
+  answers `400` with `{"error": "<message>"}` when it refuses; a body declared `Payload?` (a nullable struct) is checked
+  as `Payload`.
 - A body type declared in a referenced assembly, a generic type and a type nested in a generic type get no validator, so
   the endpoint accepts them unchecked; when such a type has rules, `APILITE030` reports it at the body parameter, once
   for each route of the action. A type with no rule is not reported.
