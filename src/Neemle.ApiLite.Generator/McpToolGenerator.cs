@@ -10,7 +10,7 @@ using Gen = Neemle.ApiLite.Generator.McpToolEmit;
 namespace Neemle.ApiLite.Generator;
 
 [Generator]
-public sealed class McpToolGenerator : IIncrementalGenerator
+public sealed partial class McpToolGenerator : IIncrementalGenerator
 {
     internal const string ToolAttribute = "Neemle.ApiLite.McpToolAttribute";
     internal const string ScopeAttribute = "Neemle.ApiLite.McpTenancyAttribute";
@@ -717,6 +717,7 @@ public sealed class McpToolGenerator : IIncrementalGenerator
         var malformedUsed = new HashSet<string>(System.StringComparer.Ordinal);
 
         var bindings = new List<CsStatement[]>();
+        var bodyChecks = new List<CsStatement>();
         var callArgs = new List<CsExpression>();
         var boundNames = new List<Bound>();
         var helpers = new SortedSet<string>(System.StringComparer.Ordinal);
@@ -983,7 +984,8 @@ public sealed class McpToolGenerator : IIncrementalGenerator
                         is not { } part) return null;
                     parts.Add(Cs.Id(part));
                 }
-                callArgs.Add(Gen.New(Gen.TypeOf(shape.ToDisplayString()), parts.ToArray()));
+                callArgs.Add(ValidatedBody(
+                    c, shape, callArgs.Count, Gen.New(Gen.TypeOf(shape.ToDisplayString()), parts.ToArray()), bodyChecks));
                 continue;
             }
 
@@ -1460,6 +1462,7 @@ public sealed class McpToolGenerator : IIncrementalGenerator
             });
         body.AddRange(bindings.SelectMany(x => x));
         body.AddRange(scopeEntries);
+        body.AddRange(bodyChecks);
         body.Add(Cs.Var("__outcome", Cs.Await(
             Gen.New(Gen.TypeOf(controller.ToDisplayString()), ctorArgs).Member(action.Name).Call(callArgs.ToArray()))));
         if (denying.Length > 0)

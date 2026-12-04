@@ -78,7 +78,8 @@ or on a readable property of a base type: `[Required]` on a `string`, on a value
 as absent (`Guid`, `DateTime`, `DateTimeOffset`, `Int16`, `Int32`, `Int64`, `UInt16`, `UInt32`, `UInt64`, `Byte`,
 `SByte`, `Single`, `Double` and `Decimal`; not an enum, `bool`, `Half` or `Int128`), or on a nullable of such a type;
 `[Email]`, `[MinLength]` and `[MaxLength]` on a `string`. Any other pair makes no rule. Rules are checked on a **REST**
-body, and only where the project generates a validator for the exact type of the body parameter:
+body and on the body shape of an **MCP** tool, and only where the project generates a validator for the exact type of the
+body parameter:
 
 - A validator is generated for a type declared in the project's source that has at least one rule (a type whose
   attributes are only other pairs has none) and is neither generic nor nested in a generic type. A derived type is
@@ -90,9 +91,12 @@ body, and only where the project generates a validator for the exact type of the
   for each route of the action. A type with no rule is not reported.
 - A body declared as an array is not validated, and neither the array nor its element type is reported: the rules of the
   element type are not applied to the elements.
-- MCP arguments and bodies are not checked by these validators: the generated validators are called by REST endpoints
-  only, and calling them from MCP tools is the work of APIL-9. An MCP tool's arguments are checked against its declared
-  argument contract by [`McpToolIndex`](#serving-mcp-from-your-own-endpoint).
+- An MCP tool that takes a body shape (a positional record or class bound member by member from the tool's arguments) is
+  checked by the same validator, with the same predicate that says whether one exists for the type: the generated
+  wrapper calls it after the tool's admission and before the action, and a refusal is the tool error carrying the
+  validator's text (`Name is required`, the text REST puts in `{"error": "..."}`). A shape with no validator is not
+  checked, as on REST. An MCP tool's scalar arguments are checked against its declared argument contract by
+  [`McpToolIndex`](#serving-mcp-from-your-own-endpoint).
 
 Two warnings are about a body that is not checked completely, and they are disjoint. `APILITE030` is a validation rule
 the generators saw but could not emit a validator for. `APILITE031` is a public property of a type the ApiLite

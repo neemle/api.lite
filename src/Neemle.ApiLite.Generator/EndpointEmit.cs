@@ -234,7 +234,7 @@ internal static class EndpointEmit
         yield return PragmaWarning(DirectiveAction.Restore, "CS0436");
     }
 
-    private static CsStatement PragmaWarning(DirectiveAction action, string warning)
+    internal static CsStatement PragmaWarning(DirectiveAction action, string warning)
     {
         var text = "#pragma warning " + (action == DirectiveAction.Disable ? "disable " : "restore ") + warning + "\n";
         var parsed = Cs.RawBody(text).Parse(new ParseContext(ParseKind.Statements));
