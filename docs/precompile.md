@@ -27,12 +27,15 @@ loses the whole assembly, analyzer included.
 
 The output is the same text the compiler's own run would produce; the package checks compare the two. A build with the
 mode off leaves the files of an earlier build out of the compilation, even where `ApiLitePreCompileOutputPath` puts
-them inside the project; it deletes nothing.
+them inside the project; it deletes nothing. The output directory must be one the runner owns: with the mode on the
+runner deletes the files in it that it did not write, and with the mode off the compiler's items under it are removed
+from the compilation.
 
 `ApiLitePreCompile` is read from MSBuild only (the project file, `Directory.Build.props` or `-p:`). A copy of the key in
 a `.globalconfig` or `.editorconfig` could start the compiler's generators and the runner out of step, with no
-generated output or with it twice, so such a file fails the build, whatever its value and before the compiler runs,
-with the error `PRECOMPILE007` (raised by the targets, not by the runner). The check reads the analyzer-config files
+generated output or with it twice, so such a file fails the build, whatever its value, its case and its separator (`=`
+or `:`, with or without spaces) and before the compiler runs, with the error `PRECOMPILE007` (raised by the targets, not
+by the runner). The check reads the analyzer-config files
 present when it runs, which are the project's own, the ones found in its directories and the ones its props and targets
 add before it; a target of the project that adds one between the check and the compiler is outside it.
 

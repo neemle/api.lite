@@ -485,18 +485,22 @@ foreach (var value in new[] { "yes", "on" })
             // either value, fails the build with PRECOMPILE007 before the compiler runs (no silent empty build, no
             // output twice); a build with no such file is the control (consumers A to G), and the file the SDK
             // generates from the property under pre-compile (consumer D) is not refused.
+            // The key is refused with either separator an analyzer-config file accepts: = and :.
+            foreach (var (separator, name) in new[] { (" = ", "eq"), (":", "colon") })
             foreach (var configured in new[] { "true", "false" })
             {
-                var guarded = Consumer(root, work, feed, "d-guard-" + configured, version, "");
+                var guarded = Consumer(root, work, feed, $"d-guard-{name}-{configured}", version, "");
                 File.WriteAllText(Path.Combine(guarded, ".globalconfig"),
-                    $"is_global = true\nglobal_level = 1000000\nbuild_property.ApiLitePreCompile = {configured}\n");
+                    "is_global = true\nglobal_level = 1000000\n"
+                    + $"build_property.ApiLitePreCompile{separator}{configured}\n");
                 var guardRun = Build(guarded, cache);
                 if (guardRun.Exit == 0 || !guardRun.Output.Contains("error PRECOMPILE007", StringComparison.Ordinal))
-                    failures.Add($"CONSUMER_D_GLOBALCONFIG a .globalconfig that sets ApiLitePreCompile = {configured} "
+                    failures.Add("CONSUMER_D_GLOBALCONFIG a .globalconfig that sets "
+                        + $"build_property.ApiLitePreCompile{separator}{configured} "
                         + $"did not fail the build with PRECOMPILE007 (exit {guardRun.Exit}):\n"
                         + Tail(guardRun.Output));
-                else Console.WriteLine($"  consumer D .globalconfig with ApiLitePreCompile = {configured}: refused "
-                    + "with PRECOMPILE007");
+                else Console.WriteLine("  consumer D .globalconfig with "
+                    + $"build_property.ApiLitePreCompile{separator}{configured}: refused with PRECOMPILE007");
             }
 
             // APIL-44 (DEV-authored): the package hands ApiLitePreCompile to the compiler through the SDK-generated
