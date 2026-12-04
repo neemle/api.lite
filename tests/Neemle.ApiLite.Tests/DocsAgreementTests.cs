@@ -40,9 +40,16 @@ public sealed class DocsAgreementTests
     // page has one, Category.
     private static List<Row> PageRows()
     {
-        var lines = File.ReadAllLines(LibraryTree.Path("docs", "diagnostics.md"));
+        // Only a table that renders as a table: outside fenced code and HTML comments, with its separator row directly
+        // under the header.
+        var lines = Unfenced(File.ReadAllText(LibraryTree.Path("docs", "diagnostics.md")))
+            .Split('\n').Select(l => l.TrimEnd('\r')).ToArray();
         var start = Array.FindIndex(lines, l => l.StartsWith("| Id |", StringComparison.Ordinal));
         Assert.True(start >= 0, "docs/diagnostics.md has no table whose first column is Id");
+        Assert.True(
+            start + 1 < lines.Length
+                && Regex.IsMatch(lines[start + 1], @"^\s*\|?(\s*:?-{3,}:?\s*\|)+(\s*:?-{3,}:?\s*)?$"),
+            "the row under the Id header of docs/diagnostics.md is not a table separator row");
         string[] Cells(string line) => [.. line.Trim().Trim('|').Split('|').Select(c => c.Trim())];
         var header = Cells(lines[start]);
         int Column(params string[] names) => Array.FindIndex(header, h => names.Contains(h));
@@ -134,11 +141,12 @@ public sealed class DocsAgreementTests
 
     // The text outside fenced code: a fence opens with three or more backticks or tildes after at most three spaces and
     // closes with the same character, at least as many times, alone on a line.
+    // HTML comments (also over several lines) are removed first: a heading or link in one is not rendered.
     private static string Unfenced(string markdown)
     {
         var kept = new List<string>();
         (char Mark, int Length)? open = null;
-        foreach (var line in markdown.Split('\n'))
+        foreach (var line in Regex.Replace(markdown, @"<!--.*?-->", "", RegexOptions.Singleline).Split('\n'))
         {
             var text = line.TrimEnd('\r');
             if (open is { } fence)
@@ -165,7 +173,9 @@ public sealed class DocsAgreementTests
     private static IEnumerable<string> Destinations(string prose)
     {
         foreach (Match link in Regex.Matches(
-                     prose, "!?\\[[^\\]]*\\]\\(\\s*(?:<([^>]*)>|([^)\\s]+))(?:\\s+(?:\"[^\"]*\"|'[^']*'))?\\s*\\)"))
+                     prose,
+                     "!?\\[(?:[^\\[\\]]|\\[[^\\]]*\\])*\\]"
+                     + "\\(\\s*(?:<([^>]*)>|([^)\\s]+))(?:\\s+(?:\"[^\"]*\"|'[^']*'))?\\s*\\)"))
             yield return link.Groups[1].Success ? link.Groups[1].Value : link.Groups[2].Value;
         foreach (Match definition in Regex.Matches(
                      prose, @"^ {0,3}\[[^\]]+\]:\s*(?:<([^>]*)>|(\S+))", RegexOptions.Multiline))
