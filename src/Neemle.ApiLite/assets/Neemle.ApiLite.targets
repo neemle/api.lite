@@ -38,7 +38,7 @@
           DependsOnTargets="PrepareForBuild;ResolveReferences">
     <Error Condition="!Exists('$(_ApiLiteRunnerDll)')"
            Text="ApiLitePreCompile is true but the runner is missing from the package: $(_ApiLiteRunnerDll)" />
-    <Error Condition="'$(GenerateMSBuildEditorConfigFile)' == 'false'"
+    <Error Condition="'$(GenerateMSBuildEditorConfigFile)' != '' And '$(GenerateMSBuildEditorConfigFile)' != 'true'"
            Code="PRECOMPILE008"
            Text="ApiLitePreCompile needs GenerateMSBuildEditorConfigFile: the package hands its options to the compiler through the generated .editorconfig.
                  Without it the compiler's generators do not stand down while the runner writes the same files

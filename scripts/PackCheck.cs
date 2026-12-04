@@ -518,6 +518,41 @@ foreach (var value in new[] { "yes", "on" })
             if (plainRun.Output.Contains("PRECOMPILE008", StringComparison.Ordinal))
                 failures.Add("CONSUMER_D_NO_SDK_CONFIG PRECOMPILE008 was raised without ApiLitePreCompile");
 
+            // TL h1 reviewer arms, unchanged
+{
+    var consumer = Consumer(root, work, feed, "d-config-disabled", version, "");
+    var run = Build(consumer, cache,
+        "-p:ApiLitePreCompile=true",
+        "-p:GenerateMSBuildEditorConfigFile=disabled");
+
+    if (run.Exit == 0 ||
+        !run.Output.Contains("error PRECOMPILE008", StringComparison.Ordinal))
+        failures.Add("CONSUMER_D_CONFIG_DISABLED expected PRECOMPILE008:\n"
+            + Tail(run.Output));
+}
+
+foreach (var (property, configured) in new[]
+{
+    ("false", "true"),
+    ("true", "false"),
+})
+{
+    var consumer = Consumer(root, work, feed,
+        "d-global-mixed-" + property, version, "");
+
+    File.WriteAllText(Path.Combine(consumer, ".globalconfig"),
+        "is_global = true\r\n"
+        + "global_level = 1000000\r\n"
+        + "\tBuIlD_PrOpErTy.ApIlItEpReCoMpIlE\t=\t"
+        + configured + "\r\n");
+
+    var run = Build(consumer, cache, "-p:ApiLitePreCompile=" + property);
+    if (run.Exit == 0 ||
+        !run.Output.Contains("error PRECOMPILE007", StringComparison.Ordinal))
+        failures.Add("CONSUMER_D_GLOBAL_MIXED expected PRECOMPILE007 for "
+            + property + "/" + configured + ":\n" + Tail(run.Output));
+}
+
             // APIL-53 FULL round 1 reviewer arm, admitted unchanged (wrapped in a block only)
             {
 var strictBare = Consumer(
