@@ -13,7 +13,7 @@ that file; the numbers follow the history of the package, and `APILITE008` is no
 | `APILITE003` | Warning | An action route begins with a leading slash on a controller that uses a route prefix (an [ApiController] prefix or Versioned = true), where the slash is dropped when the route is joined to the prefix, so the route is not the absolute path it appears to be |
 | `APILITE004` | Error | An action carries [RequireScopeMutate] where the generated scope resolution hook does not run, so no gate is emitted at all |
 | `APILITE005` | Error | With ApiLiteJson=stj only: an action returns Task<Outcome<T>> in an assembly with no JsonSerializerContext, so the generator cannot serialize T on the OK path |
-| `APILITE006` | Error | An action parameter carries a Neemle.ApiLite.Validation attribute ([Required], [MinLength], [MaxLength] or [Email]), which compiles on a parameter but is read by nothing there; put it on a property of the request body type, where the generated validator checks it, or validate in the action |
+| `APILITE006` | Error | An action parameter carries a Neemle.ApiLite.Validation attribute ([Required], [MinLength], [MaxLength] or [Email]), which compiles on a parameter but is read by nothing there; put it on a property of a request body type the generated validator covers (see concepts.md, Which body types are validated; the validator reads [Required] on a string, Guid, DateTime, DateTimeOffset or numeric property or a nullable of one of those, and the other three on a string), or validate in the action |
 | `APILITE007` | Error | An [McpTool] declaration cannot be turned into an MCP wrapper |
 | `APILITE009` | Error | A generated MCP wrapper binds an argument the MCP catalogue does not declare or declares with a different JSON type, drops one it declares REQUIRED, leaves a declared argument unbound so a caller's value is silently discarded, names a tool the catalogue does not carry, or the catalogue itself cannot be read |
 | `APILITE010` | Error | Two [McpTool] declarations claim the same tool name, so which composition the tool reaches would depend on declaration order |
@@ -26,8 +26,8 @@ that file; the numbers follow the history of the package, and `APILITE008` is no
 | `APILITE017` | Error | A property carries [McpConfiguredMap] where no configured-map container can be declared, because it is not a string-keyed map of scalars or because a second attribute states the same schema node |
 | `APILITE018` | Error | An [AuditPermissionDenial] declaration is not emitted because the action declares it more than once, has no [RequirePermission] or no route token that runs the tenant check, gives a blank entity type or attempted text, or names an EntityIdRouteParameter that is not exactly one Guid route parameter |
 | `APILITE019` | Error | A tenant-scoped [RequirePermission] action has neither an authenticated tenant nor scope resolution hook, so its permission check would always deny; a permission listed in the assembly metadata Neemle.ApiLite.TenantFreePermissions.v1 is not tenant-scoped and is exempt |
-| `APILITE020` | Error | An action carries [RequireTenantOwner] or [RequireTenantMember] where the generated tenant resolution hook does not run, so no gate is emitted at all |
-| `APILITE021` | Error | An action carries both [RequireTenantOwner] and [RequireTenantMember], which would require composing two predicates the generated hook only ever substitutes one of |
+| `APILITE020` | Error | An action carries [RequireTenantOwner], [RequireTenantMember] or [RequireTenantOwnerOrPermission] where the generated tenant resolution hook does not run, so no gate is emitted at all |
+| `APILITE021` | Error | An action carries two or more of [RequireTenantOwner], [RequireTenantMember] and [RequireTenantOwnerOrPermission], which would require composing predicates the generated hook only ever substitutes one of |
 | `APILITE022` | Error | An [McpTool] declares no [McpTenancy], so no tenancy class is known for it |
 | `APILITE023` | Error | An [McpTenancy] Resolved kind is not one the resolvable kinds cover |
 | `APILITE024` | Error | An [McpTenancy] Resolved IdArg names no argument the tool declares |
@@ -56,19 +56,19 @@ then tenant-scoped again.
 
 ## APILITE030 and APILITE031: a body that is not checked completely
 
-Both are warnings about a request body whose validation is not complete. They report different things and never the
+Both are warnings about a type the generators cannot cover completely. They report different things and never the
 same member:
 
 - **APILITE030**: the generators saw a validation rule on the body type (`[Required]`, `[MinLength]`, `[MaxLength]` or
   `[Email]` on a property of the type or of a base type) but cannot write a validator for the type, so the endpoint
   accepts the body unchecked. That is the case for a type declared in a referenced assembly, a generic type, and a type
   nested in a generic type. It is reported at the body parameter of the action, once for each route the action has.
-- **APILITE031**: a member of a body type that the generators never saw, because another generator added it to the
-  type after they read it; the generated JSON codec, OpenAPI and MCP schemas and validators therefore leave it out.
-  The analyzer finds it by comparing the final symbols of each type with the manifest the generators wrote,
-  `ApiLite.SeenMembers.g.cs` (assembly metadata `Neemle.ApiLite.SeenMembers.v1:<metadata name>`). The three ways to make
-  such a member visible, and where the warning stops, are on the page
-  [Generators that work with the ApiLite generators](peer-generators.md).
+- **APILITE031**: a member of a body or response type of the generators' JSON codecs (request bodies and the `T` of
+  `Task<Outcome<T>>`) that the generators never saw, because another generator added it to the type after they read it;
+  the generated JSON codec, OpenAPI and MCP schemas and validators therefore leave it out. The analyzer finds it by
+  comparing the final symbols of each type with the manifest the generators wrote, `ApiLite.SeenMembers.g.cs` (assembly
+  metadata `Neemle.ApiLite.SeenMembers.v1:<metadata name>`). The three ways to make such a member visible, and where the
+  warning stops, are on the page [Generators that work with the ApiLite generators](peer-generators.md).
 
 A body can have both: a generic body with a `[Required]` rule that a peer generator extends gets one APILITE030, at the
 body parameter, and one APILITE031, at the source declaration of the type (the unit test `UncheckedAndPeerBodyTests`).
