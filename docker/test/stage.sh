@@ -40,9 +40,9 @@ usage() {
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 readonly repo
 
-# The same folders run.sh checks before it starts a container, outermost first.
-readonly output_dirs=".dev-temp .dev-temp/test-results .dev-temp/test-results/unit .dev-temp/test-results/integration
-.dev-data .dev-data/nuget .dev-data/nuget-http artifacts artifacts/.demo-packages"
+# The same folders run.sh checks before it starts a container, outermost first: one list, in its own file.
+# shellcheck source=docker/test/output-dirs.sh
+source "$repo/docker/test/output-dirs.sh"
 check_output_dirs() {
   local dir
   for dir in $output_dirs; do

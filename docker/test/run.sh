@@ -79,10 +79,11 @@ readonly repo
 readonly compose_file="$repo/docker/test/compose.yml"
 
 # Every output folder the stages delete or create, outermost first (docker/test/stage.sh checks the same list again,
-# inside the container, right before it changes anything). Each must be a real folder of the repository or absent: a
-# symbolic link is refused here, before any container starts. This check only reads.
-readonly output_dirs=".dev-temp .dev-temp/test-results .dev-temp/test-results/unit .dev-temp/test-results/integration
-.dev-data .dev-data/nuget .dev-data/nuget-http artifacts artifacts/.demo-packages"
+# inside the container, right before it changes anything; both read it from docker/test/output-dirs.sh). Each must be
+# a real folder of the repository or absent: a symbolic link is refused here, before any container starts. This check
+# only reads.
+# shellcheck source=docker/test/output-dirs.sh
+source "$repo/docker/test/output-dirs.sh"
 check_output_dirs() {
   local dir
   for dir in $output_dirs; do

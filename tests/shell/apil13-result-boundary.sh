@@ -14,6 +14,7 @@ trap 'rm -rf "$fixture"' EXIT
 mkdir -p "$fixture/repo/docker/test"
 mkdir -p "$fixture/outside/test-results/unit"
 cp "$repo/docker/test/run.sh" "$fixture/repo/docker/test/run.sh"
+cp "$repo/docker/test/output-dirs.sh" "$fixture/repo/docker/test/output-dirs.sh"
 ln -s "$fixture/outside" "$fixture/repo/.dev-temp"
 printf 'keep\n' > "$fixture/outside/test-results/unit/sentinel"
 
@@ -34,3 +35,4 @@ if [ "$status" -eq 0 ]; then
   echo "FAIL: runner accepted an output path outside its repository." >&2
   exit 1
 fi
+echo "PASS apil13-result-boundary: run.sh refused an output path outside its repository and deleted nothing"

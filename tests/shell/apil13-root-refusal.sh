@@ -33,3 +33,4 @@ for script in run.sh stage.sh; do
 done
 
 [ "$failures" -eq 0 ]
+echo "PASS apil13-root-refusal: run.sh and stage.sh refused root with exit 2"

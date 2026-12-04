@@ -34,10 +34,13 @@ internal sealed class BoundedProcess : IDisposable
     private readonly string timeoutSource;
     private int disposed;
     private bool groupFormed;
+    private readonly Func<int, bool>? groupExists;
 
-    private BoundedProcess(Process process, string what, int timeoutSeconds, string timeoutSource)
+    private BoundedProcess(
+        Process process, string what, int timeoutSeconds, string timeoutSource, Func<int, bool>? groupExists)
     {
         this.process = process;
+        this.groupExists = groupExists;
         this.what = what;
         this.timeoutSeconds = timeoutSeconds;
         this.timeoutSource = timeoutSource;
@@ -63,16 +66,24 @@ internal sealed class BoundedProcess : IDisposable
     internal static BoundedProcess Start(ProcessStartInfo start, string what) =>
         Start(start, what, Environment.GetEnvironmentVariable(TimeoutVariable));
 
-    internal static BoundedProcess Start(ProcessStartInfo start, string what, string? setting)
+    internal static BoundedProcess Start(ProcessStartInfo start, string what, string? setting) =>
+        Start(start, what, setting, null);
+
+    // groupExists is a test's own answer to "has the group formed" in place of the real probe of the group.
+    internal static BoundedProcess Start(
+        ProcessStartInfo start, string what, string? setting, Func<int, bool>? groupExists)
     {
         var seconds = TimeoutSeconds(setting);
         var process = Process.Start(InOwnGroup(start))
             ?? throw new InvalidOperationException(what + ": the process did not start.");
+        // The id is read before Dispose: a disposed Process has none, and asking for it would raise another
+        // exception in place of the one that says the group did not form.
+        var id = process.Id;
         var bounded = new BoundedProcess(
-            process, what, seconds, string.IsNullOrEmpty(setting) ? "default" : TimeoutVariable);
+            process, what, seconds, string.IsNullOrEmpty(setting) ? "default" : TimeoutVariable, groupExists);
         if (bounded.WaitGroupFormed()) return bounded;
         bounded.Dispose();
-        throw new InvalidOperationException($"{what}: setsid did not form process group {process.Id} in time.");
+        throw new InvalidOperationException($"{what}: setsid did not form process group {id} in time.");
     }
 
     // The group exists once setsid has run in the new process, and its sentinel keeps it until teardown; a group
@@ -80,13 +91,15 @@ internal sealed class BoundedProcess : IDisposable
     private bool WaitGroupFormed()
     {
         var clock = Stopwatch.StartNew();
-        while (!(groupFormed = group.Exists()))
+        while (!(groupFormed = GroupExists()))
         {
-            if (process.HasExited || clock.Elapsed >= GroupFormWait) return groupFormed = group.Exists();
+            if (process.HasExited || clock.Elapsed >= GroupFormWait) return groupFormed = GroupExists();
             Thread.Sleep(10);
         }
         return true;
     }
+
+    private bool GroupExists() => groupExists?.Invoke(group.Id) ?? group.Exists();
 
     public int ExitCode => process.ExitCode;
 

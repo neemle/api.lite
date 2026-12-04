@@ -32,6 +32,7 @@ new_case() {
   outside="$case_dir/outside"
   mkdir -p "$case_repo/docker/test" "$case_repo/.dev-temp/test-results/unit" "$outside/test-results/unit"
   cp "$repo/docker/test/stage.sh" "$case_repo/docker/test/stage.sh"
+  cp "$repo/docker/test/output-dirs.sh" "$case_repo/docker/test/output-dirs.sh"
   printf 'keep\n' > "$outside/test-results/unit/sentinel"
   printf 'keep\n' > "$outside/sentinel"
 }
@@ -79,3 +80,4 @@ bash "$case_repo/docker/test/stage.sh" clean unit > /dev/null 2>&1 || fail "real
 [ ! -e "$case_repo/.dev-temp/test-results/unit" ] || fail "real clean: the results folder is still there"
 
 [ "$failures" -eq 0 ]
+echo "PASS apil13-stage-boundary: stage.sh refused every linked output folder and did its job on real folders"

@@ -46,6 +46,7 @@ for mode in ancestor stage; do
   mkdir -p "$APIL13_RACE_REPO/.dev-temp/test-results/unit"
   mkdir -p "$APIL13_RACE_OUTSIDE/test-results/unit"
   cp "$repo/docker/test/run.sh" "$APIL13_RACE_REPO/docker/test/run.sh"
+  cp "$repo/docker/test/output-dirs.sh" "$APIL13_RACE_REPO/docker/test/output-dirs.sh"
   printf 'keep\n' > "$APIL13_RACE_OUTSIDE/test-results/unit/sentinel"
 
   status=0
@@ -72,3 +73,4 @@ for mode in ancestor stage; do
 done
 
 [ "$failures" -eq 0 ]
+echo "PASS apil13-boundary-round-two: run.sh deleted and wrote nothing outside after the swap"

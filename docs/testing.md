@@ -67,11 +67,16 @@ has started, that stage fails (status 1) with the same message.
   commands write them.
 
 A test that starts a nested process (the pack-clean tests' `dotnet msbuild`) gives it
-`APILITE_TEST_SUBPROCESS_TIMEOUT_SECONDS` seconds (a whole number from 1 to 900, default 180; `run.sh` passes the
-variable into the container, and any other value fails the test before the process starts). The process runs in its
+`APILITE_TEST_SUBPROCESS_TIMEOUT_SECONDS` seconds (a whole number from 1 to 900, default 180; `compose.yml` forwards the
+variable into the container from the caller's environment, `run.sh` does not set it, and any other value fails the
+test before the process starts). The process runs in its
 own process group, and the harness stops that group: on a timeout the whole group is killed, and the failure shows the
 partial output and whether any process of the group survived. A descendant that leaves the group (`setsid`,
 `setpgid`) is out of scope; containing those would need a cgroup or a container of its own. There is no retry.
+
+`compose.yml` sets `init: true`, so the container has an init process that reaps orphans. Without one, a member of the
+killed group that is a zombie is not reaped, and `BoundedProcess.Dispose` waits for the group to be empty for up to 10 s
+before it gives up.
 
 `.dev-data/` and `.dev-temp/` are gitignored. Coverage is not collected yet (APIL-15); the stages write TRX only.
 
@@ -127,6 +132,11 @@ container of the same image with no network and the repository mounted read-only
   `.dev-temp/test-results` or the unit results folder a link to an outside folder, `stage.sh` `clean`, `prepare`,
   `log` and `run` must each refuse with exit 2 and touch nothing outside; with real folders, `prepare`, `log` and
   `clean` must do their job.
+
+Each script ends with a `PASS <name>: ...` line when every check held, and the stage writes it into
+`.dev-temp/test-results/unit/shell-<name>.log`, so the log carries positive evidence and not only the absence of a
+failure. `run.sh` and `stage.sh` read the list of output folders from one file, `docker/test/output-dirs.sh`; a shell
+test that copies one of them into a fixture copies that file too.
 
 ### The throwaway consumers
 
