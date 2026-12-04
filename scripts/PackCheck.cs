@@ -170,8 +170,11 @@ static class GeneratorDll
         using var copy = new MemoryStream();
         stream.CopyTo(copy);
         var dll = copy.ToArray();
-        failures.AddRange(Check(dll));
-        SelfTest(dll, failures);
+        var real = Check(dll);
+        failures.AddRange(real);
+        // The planted samples are made from the real assembly's own names: a real assembly that already fails has no
+        // such names to rename, and its failure is the report.
+        if (real.Count == 0) SelfTest(dll, failures);
     }
 
     public static List<string> Check(byte[] dll)
