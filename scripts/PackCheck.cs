@@ -8,6 +8,7 @@
 // Exit code 0 when every check passed, 1 when one failed, 2 when the check could not run.
 using System.Diagnostics;
 using System.IO.Compression;
+using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
@@ -262,6 +263,8 @@ static class Matrix
             Expect(failures, "G a second library adds the same Composer analyzer path", Build(g, cache), true);
             if (!Generated(g).Any(f => Path.GetFileName(f) == "ApiLite.Validators.g.cs")) failures.Add("CONSUMER_G with the Composer path added twice the generator emitted nothing");
 
+            PeerAdded(root, work, feed, cache, version, roslyn, failures);
+
             var packageDir = Path.Combine(cache, "neemle.apilite", version.ToLowerInvariant());
             var runner = Path.Combine(packageDir, "tools", "runner", "Neemle.ApiLite.Runner.dll");
             var declared = new[]
@@ -291,10 +294,152 @@ static class Matrix
             if (none.Exit != 1 || !none.Output.Contains("PRECOMPILE006", StringComparison.Ordinal) || none.Output.Contains("Unhandled exception", StringComparison.Ordinal))
                 failures.Add("RUNNER_NEGATIVE without the compiler the runner must stop with error PRECOMPILE006 and exit 1, not abort:\n" + Tail(none.Output));
         }
+        catch (ConsumerBuildDeadline expired)
+        {
+            failures.Add(expired.Message);
+        }
         finally
         {
             try { Directory.Delete(work, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
+    }
+
+    const string PeerRest = "PeerRestBody";
+    const string PeerTool = "PeerToolShape";
+    const string PeerNamespace = "PackConsumer.Peered";
+
+    // One compiler diagnostic as the build prints it: file name, line, column, kind, code and message.
+    sealed record Diag(string File, int Line, int Column, string Kind, string Code, string Text);
+
+    // CONSUMER I (APIL-46), the real compiler in default mode: a synthetic peer GENERATOR (tests/PackConsumer/Peer, a
+    // net10.0 Roslyn component of no real library) adds one public property to a partial REST body and a partial
+    // [McpTool] body shape in the SAME compiler run as the ApiLite generators. The analyzer of the package must report
+    // APILITE031 once per type, at the type's SOURCE declaration (the compiler appends the peer's trees after the
+    // source trees), the message must name the member, a promoted APILITE031 must fail the build with that diagnostic
+    // alone, and #pragma / .editorconfig must each make the build clean.
+    static void PeerAdded(
+        string root, string work, string feed, string cache, string version, string roslyn, List<string> failures)
+    {
+        var folder = Path.Combine(root, "tests", "PackConsumer");
+        var peer = Path.Combine(work, "i-peer");
+        Directory.CreateDirectory(peer);
+        File.WriteAllText(
+            Path.Combine(peer, "Peer.csproj"),
+            File.ReadAllText(Path.Combine(folder, "Peer", "Peer.csproj.template")).Replace("__ROSLYN__", roslyn));
+        File.Copy(Path.Combine(folder, "Peer", "PeerGenerator.cs"), Path.Combine(peer, "PeerGenerator.cs"));
+        var i = Consumer(root, work, feed, "i", version, "");
+        File.Copy(Path.Combine(i, "nuget.config"), Path.Combine(peer, "nuget.config"));
+        var built = Build(peer, cache);
+        var generator = Path.Combine(peer, "bin", "Release", "net10.0", "Peer.dll");
+        if (built.Exit != 0 || !File.Exists(generator))
+        {
+            failures.Add($"CONSUMER_I_PEER the peer generator did not build (exit {built.Exit}):\n"
+                + Tail(built.Output));
+            return;
+        }
+        var bodies = File.ReadAllText(Path.Combine(folder, "PeerBodies.cs"));
+
+        // The consumer's sources, the peer generator as an analyzer of it, and optionally an .editorconfig.
+        string Variant(string dir, string source, string? editorconfig = null)
+        {
+            File.WriteAllText(Path.Combine(dir, "PeerBodies.cs"), source);
+            File.WriteAllText(
+                Path.Combine(dir, "Directory.Build.props"),
+                $"<Project><ItemGroup><Analyzer Include=\"{generator}\" /></ItemGroup></Project>");
+            if (editorconfig is not null) File.WriteAllText(Path.Combine(dir, ".editorconfig"), editorconfig);
+            return dir;
+        }
+
+        // Default mode: one APILITE031 per type, at the source declaration, naming the member, and nothing else.
+        Variant(i, bodies);
+        var run = Build(i, cache);
+        Expect(failures, "I a peer generator adds a member, default mode", run, true);
+        var found = Diagnostics(run.Output);
+        PeerRan(failures, i, "default mode");
+        foreach (var other in found.Where(d => d.Code != "APILITE031"))
+            failures.Add($"CONSUMER_I_OTHER default mode reported {other.Code} besides APILITE031: {other.Text}");
+        var lines = bodies.Split('\n');
+        foreach (var type in new[] { PeerRest, PeerTool })
+        {
+            var named = $"{PeerNamespace}.{type} has ";
+            var mine = found
+                .Where(d => d.Code == "APILITE031" && d.Text.StartsWith(named, StringComparison.Ordinal))
+                .ToList();
+            if (mine.Count != 1)
+            {
+                failures.Add($"CONSUMER_I_COUNT {type}: {mine.Count} APILITE031 report(s), expected exactly one");
+                continue;
+            }
+            var line = Array.FindIndex(lines, l => Regex.IsMatch(l, $@"\bpartial (class|record) {type}\b")) + 1;
+            if (mine[0].File != "PeerBodies.cs" || mine[0].Line != line)
+                failures.Add($"CONSUMER_I_LOCATION {type}: reported at {mine[0].File}({mine[0].Line}), "
+                    + $"expected PeerBodies.cs({line}), the source declaration");
+            if (!Regex.IsMatch(mine[0].Text, @"\bPeerAdded\b"))
+                failures.Add($"CONSUMER_I_MESSAGE {type}: the message does not name PeerAdded: {mine[0].Text}");
+        }
+        var total = found.Count(d => d.Code == "APILITE031");
+        if (total != 2) failures.Add($"CONSUMER_I_COUNT {total} APILITE031 report(s) in all, expected two");
+
+        // APILITE031 promoted to an error: the build fails, with that diagnostic only.
+        var promoted = Build(Variant(Consumer(root, work, feed, "i-warnaserror", version, ""), bodies), cache,
+            "-p:WarningsAsErrors=APILITE031");
+        var reported = Diagnostics(promoted.Output);
+        if (promoted.Exit == 0) failures.Add("CONSUMER_I_WARNASERROR the build succeeded with APILITE031 an error");
+        else if (reported.Count != 2 || reported.Any(d => d.Kind != "error" || d.Code != "APILITE031"))
+            failures.Add("CONSUMER_I_WARNASERROR the failed build is not exactly the two APILITE031 errors:\n"
+                + Tail(promoted.Output));
+        else Console.WriteLine("  consumer I APILITE031 promoted to an error: failed on its two errors alone");
+
+        // A #pragma before each declaration and an .editorconfig severity of none each leave the build clean.
+        var withPragma = bodies.Replace("[PeerExtends]", "#pragma warning disable APILITE031\n[PeerExtends]");
+        var pragma = Variant(Consumer(root, work, feed, "i-pragma", version, ""), withPragma);
+        Clean(failures, "CONSUMER_I_PRAGMA", "#pragma warning disable APILITE031", Build(pragma, cache));
+        PeerRan(failures, pragma, "pragma");
+        var editorconfig = "root = true\n[*.cs]\ndotnet_diagnostic.APILITE031.severity = none\n";
+        var config = Variant(Consumer(root, work, feed, "i-editorconfig", version, ""), bodies, editorconfig);
+        Clean(failures, "CONSUMER_I_EDITORCONFIG", "an .editorconfig severity of none", Build(config, cache));
+        PeerRan(failures, config, "editorconfig");
+    }
+
+    // Both types got the peer's tree: a clean build counts only when there was something to report.
+    static void PeerRan(List<string> failures, string dir, string row)
+    {
+        var gen = Path.Combine(dir, "gen");
+        var added = Directory.Exists(gen)
+            ? Directory.GetFiles(gen, "Peer.*.g.cs", SearchOption.AllDirectories).Length
+            : 0;
+        if (added != 2)
+            failures.Add($"CONSUMER_I_PEER {row}: the peer generator added {added} tree(s), expected 2");
+    }
+
+    static void Clean(List<string> failures, string code, string what, (int Exit, string Output) run)
+    {
+        var found = Diagnostics(run.Output);
+        if (run.Exit != 0 || found.Count != 0)
+            failures.Add($"{code} {what} did not leave the build clean "
+                + $"(exit {run.Exit}, {found.Count} diagnostic(s)):\n" + Tail(run.Output));
+        else Console.WriteLine($"  consumer I {what}: build clean");
+    }
+
+    // The distinct diagnostics a build printed (the compiler's closing summary repeats each one): with a source
+    // location, or without one (a tool's own, such as CSC : warning AD0001 for an analyzer that threw).
+    static List<Diag> Diagnostics(string output)
+    {
+        var found = new List<Diag>();
+        foreach (var text in output.Split('\n'))
+        {
+            var m = Regex.Match(
+                text.TrimEnd('\r'),
+                @"^(?:(?<file>.+?)\((?<line>\d+),(?<col>\d+)\)|(?<origin>.*?)) ?: (?<kind>warning|error) "
+                + @"(?<code>[A-Za-z]+\d+): (?<text>.*?)(?: \[[^\]]*\])?$");
+            if (!m.Success) continue;
+            var located = m.Groups["file"].Success;
+            found.Add(new Diag(
+                Path.GetFileName(located ? m.Groups["file"].Value : m.Groups["origin"].Value.Trim()),
+                located ? int.Parse(m.Groups["line"].Value) : 0, located ? int.Parse(m.Groups["col"].Value) : 0,
+                m.Groups["kind"].Value, m.Groups["code"].Value, m.Groups["text"].Value));
+        }
+        return [.. found.Distinct()];
     }
 
     static string Consumer(string root, string work, string feed, string name, string version, string assets)
@@ -321,8 +466,33 @@ static class Matrix
             : [];
     }
 
-    static (int Exit, string Output) Build(string dir, string cache, params string[] extra) =>
-        Dotnet(dir, ["build", "-c", "Release", "-v", "q", "--nologo", "-p:UseSharedCompilation=false", "-nodeReuse:false", .. extra], ("NUGET_PACKAGES", cache));
+    // THE per-build deadline, defined once for every PackCheck leaf (APIL-46): a consumer build that has not ended
+    // after this many seconds is killed with its process tree, and the run fails with CONSUMER_BUILD_DEADLINE and the
+    // consumer's letter (the first segment of its directory name). It guards against a hang, not against slowness.
+    // Basis (APIL-41 baseline, recorded on that item): the whole of packcheck-package took about 33 s warm for the
+    // eight builds of the matrix (about 5 s a build); the slowest whole integration stage seen on this shared, loaded
+    // host was 113 s (QA of APIL-41). 300 s for ONE build is 2.7 times that whole stage and 60 times a warm build.
+    const int ConsumerBuildDeadlineSeconds = 300;
+    const int DeadlineExit = -9999;
+
+    // Thrown by Build when its deadline ends: the matrix stops there (a build that hangs says the host, the feed or the
+    // compiler is stuck, and every later consumer would wait as long) and reports it as a failure of the run.
+    sealed class ConsumerBuildDeadline(string message) : Exception(message);
+
+    static (int Exit, string Output) Build(string dir, string cache, params string[] extra)
+    {
+        var run = Dotnet(
+            dir,
+            ["build", "-c", "Release", "-v", "q", "--nologo", "-p:UseSharedCompilation=false", "-nodeReuse:false",
+                .. extra],
+            TimeSpan.FromSeconds(ConsumerBuildDeadlineSeconds),
+            ("NUGET_PACKAGES", cache));
+        if (run.Exit != DeadlineExit) return run;
+        var name = Path.GetFileName(dir);
+        var letter = name.Split('-')[0].ToUpperInvariant();
+        throw new ConsumerBuildDeadline($"CONSUMER_BUILD_DEADLINE {letter}: the build of consumer {name} did not end "
+            + $"within {ConsumerBuildDeadlineSeconds} s and was killed:\n" + Tail(run.Output));
+    }
 
     static void Expect(List<string> failures, string row, (int Exit, string Output) run, bool succeed)
     {
@@ -353,17 +523,50 @@ static class Matrix
 
     static string Tail(string text) => string.Join("\n", text.Split('\n').TakeLast(30));
 
-    public static (int Exit, string Output) Dotnet(string dir, string[] arguments, params (string Key, string Value)[] environment)
+    public static (int Exit, string Output) Dotnet(
+        string dir, string[] arguments, params (string Key, string Value)[] environment) =>
+        Dotnet(dir, arguments, null, environment);
+
+    // With a deadline, a process (or an output pipe a child keeps open) still running at its end is killed with its
+    // children; the answer is DeadlineExit and the output written so far.
+    static (int Exit, string Output) Dotnet(
+        string dir, string[] arguments, TimeSpan? deadline, params (string Key, string Value)[] environment)
     {
         var psi = new ProcessStartInfo("dotnet") { WorkingDirectory = dir, RedirectStandardOutput = true, RedirectStandardError = true };
         foreach (var a in arguments) psi.ArgumentList.Add(a);
         foreach (var (key, value) in environment) psi.Environment[key] = value;
         psi.Environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
-        using var p = Process.Start(psi)!;
-        var stdout = p.StandardOutput.ReadToEndAsync();
-        var stderr = p.StandardError.ReadToEndAsync();
-        p.WaitForExit();
-        return (p.ExitCode, stdout.Result + stderr.Result);
+        var output = new StringBuilder();
+        var ended = new[] { new TaskCompletionSource(), new TaskCompletionSource() };
+        using var p = new Process { StartInfo = psi };
+        p.OutputDataReceived += (_, e) => Collect(output, ended[0], e);
+        p.ErrorDataReceived += (_, e) => Collect(output, ended[1], e);
+        p.Start();
+        p.BeginOutputReadLine();
+        p.BeginErrorReadLine();
+        var limit = deadline ?? Timeout.InfiniteTimeSpan;
+        var clock = Stopwatch.StartNew();
+        var streams = new Task[] { ended[0].Task, ended[1].Task };
+        if (p.WaitForExit(limit) && Task.WaitAll(streams, Remaining(limit, clock)))
+            return (p.ExitCode, Written(output));
+        if (!p.HasExited) p.Kill(entireProcessTree: true);
+        Task.WaitAll(streams, TimeSpan.FromSeconds(10));
+        return (DeadlineExit, Written(output));
+    }
+
+    static TimeSpan Remaining(TimeSpan limit, Stopwatch clock) =>
+        limit == Timeout.InfiniteTimeSpan ? limit : TimeSpan.FromTicks(Math.Max(0, (limit - clock.Elapsed).Ticks));
+
+    // A line of either stream joins the one output; the end of a stream (null data) is noted.
+    static void Collect(StringBuilder output, TaskCompletionSource ended, DataReceivedEventArgs e)
+    {
+        if (e.Data is null) { ended.TrySetResult(); return; }
+        lock (output) output.AppendLine(e.Data);
+    }
+
+    static string Written(StringBuilder output)
+    {
+        lock (output) return output.ToString();
     }
 }
 
