@@ -1,18 +1,19 @@
 # Diagnostics
 
-The generators report these diagnostics at build time. `APILITE001` and `APILITE003` are warnings (they fail a build
-that treats warnings as errors); every other one is an error. The table is taken from the generator's release-tracking
-file, `src/Neemle.ApiLite.Generator/AnalyzerReleases.Unshipped.md`; the numbers follow the generator's history, and
-`APILITE008` is not used.
+The generators and the analyzer report these diagnostics at build time. `APILITE001`, `APILITE003`, `APILITE030` and
+`APILITE031` are warnings (they fail a build that treats warnings as errors); every other one is an error. The table is
+taken from the release-tracking file of the generator assembly,
+`src/Neemle.ApiLite.Generator/AnalyzerReleases.Unshipped.md`: the severity and the text of each row are the ones in
+that file; the numbers follow the history of the package, and `APILITE008` is not used.
 
 | Id | Severity | What it reports |
 | --- | --- | --- |
-| `APILITE001` | Warning | With `ApiLiteJson=stj` only: a request-body DTO has no JsonSerializerContext for AOT-safe deserialization |
-| `APILITE002` | Error | A route declares both the tenant route token and the scope route token, which the generated tenant-resolution hook does not support |
-| `APILITE003` | Warning | An opted-in action route begins with a leading slash, which CombineRoute silently absorbs into the combined path |
+| `APILITE001` | Warning | With ApiLiteJson=stj only: a request-body DTO has no JsonSerializerContext for AOT-safe deserialization |
+| `APILITE002` | Error | A route declares both the tenant route token and the scope route token (the ApiLiteTenantRouteToken and ApiLiteScopeRouteToken build properties, default tenantId and scopeId), which the generated tenant-resolution hook does not support; a controller declared with SkipTenantResolution = true runs neither check, so it is never reported for it |
+| `APILITE003` | Warning | An action route begins with a leading slash on a controller that uses a route prefix (an [ApiController] prefix or Versioned = true), where the slash is dropped when the route is joined to the prefix, so the route is not the absolute path it appears to be |
 | `APILITE004` | Error | An action carries [RequireScopeMutate] where the generated scope resolution hook does not run, so no gate is emitted at all |
-| `APILITE005` | Error | With `ApiLiteJson=stj` only: an action returns Task<Outcome<T>> in an assembly with no JsonSerializerContext, so the generator cannot serialize T on the OK path |
-| `APILITE006` | Error | An action parameter carries a Neemle.ApiLite.Validation attribute, which compiles because the attribute targets Parameter but is never read, because ValidationGenerator only iterates properties |
+| `APILITE005` | Error | With ApiLiteJson=stj only: an action returns Task<Outcome<T>> in an assembly with no JsonSerializerContext, so the generator cannot serialize T on the OK path |
+| `APILITE006` | Error | An action parameter carries a Neemle.ApiLite.Validation attribute ([Required], [MinLength], [MaxLength] or [Email]), which compiles on a parameter but is read by nothing there; put it on a property of a request body type the generated validator covers (see concepts.md, Which body types are validated; the validator reads [Required] on a string, Guid, DateTime, DateTimeOffset or numeric property or a nullable of one of those, and the other three on a string), or validate in the action |
 | `APILITE007` | Error | An [McpTool] declaration cannot be turned into an MCP wrapper |
 | `APILITE009` | Error | A generated MCP wrapper binds an argument the MCP catalogue does not declare or declares with a different JSON type, drops one it declares REQUIRED, leaves a declared argument unbound so a caller's value is silently discarded, names a tool the catalogue does not carry, or the catalogue itself cannot be read |
 | `APILITE010` | Error | Two [McpTool] declarations claim the same tool name, so which composition the tool reaches would depend on declaration order |
@@ -23,15 +24,70 @@ file, `src/Neemle.ApiLite.Generator/AnalyzerReleases.Unshipped.md`; the numbers 
 | `APILITE015` | Error | An [McpTool] declares AuditDenial for an entity type the host declares no denial-row shape for, so a DENIED caller would reach a hook with no arm for that entity and be answered as though the request had been malformed |
 | `APILITE016` | Error | A verb-carrying action declares a non-nullable [CurrentPat] parameter, which the REST pipeline has no token to bind, so the generator would hand it null against its declared type |
 | `APILITE017` | Error | A property carries [McpConfiguredMap] where no configured-map container can be declared, because it is not a string-keyed map of scalars or because a second attribute states the same schema node |
-| `APILITE018` | Error | An [AuditPermissionDenial] declaration is duplicated, lacks its generated permission/tenant provenance, carries blank metadata, or names anything other than one Guid route parameter |
-| `APILITE019` | Error | A tenant-scoped [RequirePermission] action has neither an authenticated tenant nor scope resolution hook, so its permission check would always deny |
-| `APILITE020` | Error | An action carries [RequireTenantOwner] or [RequireTenantMember] where the generated tenant resolution hook does not run, so no gate is emitted at all |
-| `APILITE021` | Error | An action carries both [RequireTenantOwner] and [RequireTenantMember], which would require composing two predicates the generated hook only ever substitutes one of |
+| `APILITE018` | Error | An [AuditPermissionDenial] declaration is not emitted because the action declares it more than once, has no [RequirePermission] or no route token that runs the tenant check, gives a blank entity type or attempted text, or names an EntityIdRouteParameter that is not exactly one Guid route parameter |
+| `APILITE019` | Error | A tenant-scoped [RequirePermission] action has neither an authenticated tenant nor scope resolution hook, so its permission check would always deny; a permission listed in the assembly metadata Neemle.ApiLite.TenantFreePermissions.v1 is not tenant-scoped and is exempt |
+| `APILITE020` | Error | An action carries [RequireTenantOwner], [RequireTenantMember] or [RequireTenantOwnerOrPermission] where the generated tenant resolution hook does not run, so no gate is emitted at all |
+| `APILITE021` | Error | An action carries two or more of [RequireTenantOwner], [RequireTenantMember] and [RequireTenantOwnerOrPermission], which would require composing predicates the generated hook only ever substitutes one of |
 | `APILITE022` | Error | An [McpTool] declares no [McpTenancy], so no tenancy class is known for it |
-| `APILITE023` | Error | An [McpTenancy] Resolved kind is not one the ApiLiteResolvableKinds type lists |
+| `APILITE023` | Error | An [McpTenancy] Resolved kind is not one the resolvable kinds cover |
 | `APILITE024` | Error | An [McpTenancy] Resolved IdArg names no argument the tool declares |
 | `APILITE025` | Error | An [McpTenancy] TenantFree declares no Reason |
 | `APILITE026` | Error | An [McpTenancy] declaration carries members its class does not take, or lacks ones it needs |
 | `APILITE027` | Error | An [McpTenancy] TenantArg or ScopeArg names no argument the tool declares |
 | `APILITE028` | Error | An [McpTool] publishes every tenant and scope argument optional and declares no AbsentReason |
-| `APILITE029` | Error | The `ApiLiteJson` build property names neither `jsonlite` nor `stj` |
+| `APILITE029` | Error | The ApiLiteJson build property names neither jsonlite nor stj |
+| `APILITE030` | Warning | A request body's type has Neemle.ApiLite.Validation rules but gets no generated validator (declared in a referenced assembly, generic, or nested in a generic type), so the endpoint accepts it unchecked |
+| `APILITE031` | Warning | A public property of a type the ApiLite generators read is one they never saw, because another generator added it after they read the type, so the generated JSON codec, OpenAPI and MCP schemas and validators leave it out |
+
+## APILITE019: permissions that need no tenant
+
+A permission named in `[RequirePermission]` is tenant-scoped: its check needs a tenant (or scope) the generated hook has
+validated, which the route gets from the tenant or scope route token. A permission that is not tenant-scoped is listed
+in assembly metadata, and APILITE019 does not apply to it:
+
+```csharp
+[assembly: System.Reflection.AssemblyMetadata("Neemle.ApiLite.TenantFreePermissions.v1", "audit.read\naudit.export")]
+```
+
+The value is the permission names separated by a newline, each non-blank, without leading or trailing space, none twice.
+The key is read from the project and from the assemblies it references, and it must be stated exactly once among them:
+a list that is stated twice, or that has a blank, padded or repeated name, is ignored as a whole and every permission is
+then tenant-scoped again.
+
+## APILITE030 and APILITE031: a body that is not checked completely
+
+Both are warnings about a type the generators read whose generated artifacts do not cover it completely. They report
+different things and never the same member:
+
+- **APILITE030**: the generators saw a validation rule on the body type (`[Required]`, `[MinLength]`, `[MaxLength]` or
+  `[Email]` on a property of the type or of a base type) but cannot write a validator for the type, so the endpoint
+  accepts the body unchecked. That is the case for a type declared in a referenced assembly, a generic type, and a type
+  nested in a generic type. It is reported at the body parameter of the action, once for each route the action has.
+- **APILITE031**: a member of a type the generators read for any generated artifact (request bodies, the `T` of
+  `Task<Outcome<T>>`, MCP argument and result shapes and the types reachable from them) that the generators never saw,
+  because another generator added it to the type after they read it; the artifacts generated for that type (JSON codec,
+  OpenAPI and MCP schemas, validators) therefore leave it out. The analyzer finds it by comparing the final symbols of
+  each type with the manifest the generators wrote, `ApiLite.SeenMembers.g.cs` (assembly metadata
+  `Neemle.ApiLite.SeenMembers.v1:<metadata name>`). The three ways to make such a member visible, and where the warning
+  stops, are on the page [Generators that work with the ApiLite generators](peer-generators.md).
+
+A body can have both: a generic body with a `[Required]` rule that a peer generator extends gets one APILITE030, at the
+body parameter, and one APILITE031, at the source declaration of the type (the unit test `UncheckedAndPeerBodyTests`).
+Neither names the other's member: APILITE030 is about a rule that exists and is not enforced, APILITE031 about a member
+that the generated code does not know.
+
+**Fixing APILITE030.** Validate the body in the action and suppress the warning, or declare the type in the project as a
+type that is not generic and that no generic type encloses, so that a validator is generated for it.
+
+**Suppressing APILITE030.** In the default build the compiler applies `#pragma warning disable APILITE030` around the
+action and an `.editorconfig` entry `dotnet_diagnostic.APILITE030.severity = none`. With `ApiLitePreCompile=true` (see
+[pre-compile mode](precompile.md)) the generators run in the runner, not in the compiler, and neither applies: the
+runner prints APILITE030 for every such body parameter, including one under `#pragma warning disable APILITE030`, and it
+is given no `.editorconfig` severities. Its output is not read by MSBuild as warnings either: the build reports no
+warning for those lines, and they appear only in the build's detailed output (`-v:d`), where the package runs the
+runner. The package check (consumer K) pins both facts: a parameter without the pragma gets one warning in the default
+build; its twin under the pragma gets none there. Under `ApiLitePreCompile=true` both are printed by the runner (one
+line each) and the build reports no warning. The runner's build-property filtering does not change this: it concerns the
+properties given to the generators, not what the runner prints. In that mode the warning cannot be relied on to find
+such a body; the fix above removes the cause. APILITE031 is reported by an analyzer that stays in the compiler in every
+mode, so its `#pragma` and `.editorconfig` apply in all of them.

@@ -30,20 +30,20 @@ public sealed class JsonCodecGenerator : IIncrementalGenerator
         var output = context.CompilationProvider.Combine(settings).Select(static (pair, cancellation) =>
         {
             var (compilation, settings) = pair;
-            if (!settings.Bindings.UsesJsonLite) return Output.None;
+            if (settings.Bindings.PreCompile || !settings.Bindings.UsesJsonLite) return Output.None;
             var roots = Roots(compilation, settings.Bindings, settings.RootAttributes, cancellation);
             var plan = JsonLiteEmitter.Plan(compilation, roots, settings.Options, cancellation);
             var settingProblems = JsonLiteEmitter.Plan(compilation, [], settings.BuildOptions, cancellation).Diagnostics;
             return new Output(plan, JsonLiteEmitter.DefaultNamespace(compilation), settingProblems);
         });
-        context.RegisterSourceOutput(output, static (spc, result) =>
+        context.RegisterApiLiteOutput(output, static (spc, result) =>
         {
             if (result.Plan is null) return;
             foreach (var diagnostic in result.SettingProblems) spc.ReportDiagnostic(diagnostic);
             foreach (var diagnostic in result.Plan.Diagnostics) spc.ReportDiagnostic(diagnostic);
             if (!result.Plan.IsEmpty) spc.AddSource(HintName, JsonLiteEmitter.Render(result.Plan, result.Namespace));
         });
-        context.RegisterSourceOutput(settings, static (spc, s) =>
+        context.RegisterApiLiteOutput(settings, static (spc, s) =>
         {
             if (s.Bindings.Json is not (ApiLiteBindings.JsonLite or ApiLiteBindings.JsonStj))
                 spc.ReportDiagnostic(Diagnostic.Create(UnknownJsonMode, null, s.Bindings.Json));

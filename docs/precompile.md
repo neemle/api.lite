@@ -15,9 +15,31 @@ The `ApiLitePreCompile` target (from `buildTransitive/Neemle.ApiLite.targets`):
    `obj/<configuration>/<tfm>/apilite-precompile/`;
 2. runs `tools/runner/Neemle.ApiLite.Runner.dll` with the same inputs the compiler would give the generators;
 3. adds the files the runner wrote (under `obj/<configuration>/<tfm>/generated/Neemle.ApiLite.Generator/`, or
-   `ApiLitePreCompileOutputPath`) to the compilation and removes the in-compiler generator for this project.
+   `ApiLitePreCompileOutputPath`) to the compilation.
 
-The output is the same text the compiler's own run would produce; the package checks compare the two.
+The package's generator assembly stays among the project's analyzers. `ApiLitePreCompile` is a compiler-visible
+property, so every generator in that assembly stands down inside the compiler: it writes no file and reports no
+diagnostic, and the generated code exists once, as the runner's files. The analyzer in the same assembly still runs
+(the diagnostic of [peer generators](peer-generators.md), APILITE031): the runner's output carries the manifest of the
+members the generators saw, as it does in the compiler, and the analyzer compares it with the final symbols. A project
+that does not run the generators at all (`ApiLiteRuntimeOnly=true`, or a package reached through another project)
+loses the whole assembly, analyzer included.
+
+The output is the same text the compiler's own run would produce; the package checks compare the two. A build with the
+mode off leaves the files of an earlier build out of the compilation, even where `ApiLitePreCompileOutputPath` puts
+them inside the project; it deletes nothing.
+
+`ApiLitePreCompile` is read from MSBuild only (the project file, `Directory.Build.props` or `-p:`). A copy of the key in
+a `.globalconfig` or `.editorconfig` could start the compiler's generators and the runner out of step, with no
+generated output or with it twice, so such a file fails the build, whatever its value and before the compiler runs,
+with the error `PRECOMPILE007` (raised by the targets, not by the runner). The check reads the analyzer-config files
+present when it runs, which are the project's own, the ones found in its directories and the ones its props and targets
+add before it; a target of the project that adds one between the check and the compiler is outside it.
+
+The package hands `ApiLitePreCompile` and its other build properties to the compiler through the `.editorconfig` the SDK
+generates for them. With `GenerateMSBuildEditorConfigFile` set to a value other than `true` (`false` or any other
+text) the compiler's generators would not know the mode is on and would write the files the runner writes, so
+`ApiLitePreCompile=true` together with it fails the build with `PRECOMPILE008`.
 
 ## How the runner finds the compiler
 

@@ -1,0 +1,16 @@
+// What the synthetic peer of consumer H writes before the compiler runs (see MaterializedBodies.cs).
+namespace PackConsumer.Materialized
+{
+    public sealed partial class MaterializedRestBody
+    {
+        [Neemle.ApiLite.Validation.Required]
+        public string? Added { get; set; }
+    }
+
+    public sealed partial class MaterializedToolShape
+    {
+        public MaterializedToolShape(string name, string? added) : this(name) => Added = added;
+
+        public string? Added { get; }
+    }
+}

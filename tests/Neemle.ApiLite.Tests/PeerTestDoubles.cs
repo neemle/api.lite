@@ -1,6 +1,8 @@
+using System.Collections.Immutable;
 using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Text;
 
 namespace Neemle.ApiLite.Tests;
@@ -46,6 +48,16 @@ internal static class PeerTestDoubles
                 (spc, _) => spc.AddSource(hintName, SourceText.From(Member.Text(), Encoding.UTF8)));
     }
 
+    // The same generator double for a text no PeerMember can state (a constructor, a whole type, a constant): it adds
+    // the text as it is.
+    public sealed class TextGenerator(string text, string hintName = DefaultHintName) : IIncrementalGenerator
+    {
+        public void Initialize(IncrementalGeneratorInitializationContext context) =>
+            context.RegisterSourceOutput(
+                context.CompilationProvider,
+                (spc, _) => spc.AddSource(hintName, SourceText.From(text, Encoding.UTF8)));
+    }
+
     // Runs the peer generator double and any other generators in ONE driver; the outcome's Output holds what they
     // added.
     public static GeneratorCompileHarness.Outcome Run(
@@ -59,4 +71,21 @@ internal static class PeerTestDoubles
     public static CSharpCompilation Materialize(
         CSharpCompilation compilation, PeerMember member, string path = "Peer.cs") =>
         compilation.AddSyntaxTrees(GeneratorCompileHarness.Parse(member.Text(), path: path));
+
+    // Runs analyzers over a compilation the way the compiler does (Compilation.WithAnalyzers) and returns what they
+    // reported, an analyzer that threw included (AD0001), under a deadline so a walk that does not end fails its test.
+    // A diagnostic a #pragma suppresses is left out unless reportSuppressed asks for it.
+    public static ImmutableArray<Diagnostic> Analyze(
+        Compilation compilation, bool reportSuppressed, params DiagnosticAnalyzer[] analyzers)
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var options = new CompilationWithAnalyzersOptions(
+            new AnalyzerOptions([]), null, concurrentAnalysis: true, logAnalyzerExecutionTime: false,
+            reportSuppressedDiagnostics: reportSuppressed);
+        return compilation.WithAnalyzers([.. analyzers], options)
+            .GetAnalyzerDiagnosticsAsync(deadline.Token).GetAwaiter().GetResult();
+    }
+
+    public static ImmutableArray<Diagnostic> Analyze(Compilation compilation, params DiagnosticAnalyzer[] analyzers) =>
+        Analyze(compilation, false, analyzers);
 }

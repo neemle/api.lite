@@ -32,10 +32,11 @@ public sealed class SeenMembersGenerator : IIncrementalGenerator
         var manifest = context.CompilationProvider.Combine(settings).Select(static (pair, cancellation) =>
         {
             var (compilation, settings) = pair;
+            if (settings.Bindings.PreCompile) return null;
             var graph = BodyGraph.Of(compilation, settings.Bindings, settings.RootAttributes, cancellation);
             return graph.Types.IsEmpty ? null : Render(graph.Types, settings.IgnoreNames, cancellation);
         }).WithTrackingName(ManifestStep);
-        context.RegisterSourceOutput(manifest, static (spc, text) =>
+        context.RegisterApiLiteOutput(manifest, static (spc, text) =>
         {
             if (text is not null) spc.AddSource(HintName, text);
         });
@@ -46,10 +47,11 @@ public sealed class SeenMembersGenerator : IIncrementalGenerator
         System.Threading.CancellationToken cancellation)
     {
         var document = Cs.Document().Header(CsEmit.Header).Attribute(Entry(SeenMembers.IgnoreKey, ignoreNames));
+        var cache = new SeenMembersCache();
         foreach (var type in types)
         {
             cancellation.ThrowIfCancellationRequested();
-            document = document.Attribute(Entry(SeenMembers.Key(type), SeenMembers.Members(type, ignoreNames)));
+            document = document.Attribute(Entry(SeenMembers.Key(type), SeenMembers.Members(type, ignoreNames, cache)));
         }
         return document.Render();
     }

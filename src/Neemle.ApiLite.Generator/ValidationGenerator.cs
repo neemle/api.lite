@@ -14,18 +14,20 @@ public sealed class ValidationGenerator : IIncrementalGenerator
     {
         var types = context.SyntaxProvider.CreateSyntaxProvider(
                 static (n, _) => n is TypeDeclarationSyntax,
-                static (ctx, _) => Read(
-                    ctx.SemanticModel.GetDeclaredSymbol(ctx.Node) as INamedTypeSymbol,
-                    ctx.SemanticModel.Compilation.Assembly))
+                static (ctx, _) => ctx.SemanticModel.GetDeclaredSymbol(ctx.Node) as INamedTypeSymbol)
+            // A symbol this stage reads is declared in the compilation being generated, so its containing assembly is
+            // that compilation's assembly: the assembly is worked out here, inside the gated read, and no pipeline
+            // value carries an IAssemblySymbol.
+            .ReadUnlessStoodDown(context.Flag(), static (t, _) => Read(t, t?.ContainingAssembly))
             .Where(static x => x is not null)
             .Collect();
 
-        context.RegisterSourceOutput(types, static (spc, models) => Emit(spc, models));
+        context.RegisterApiLiteOutput(types, static (spc, models) => Emit(spc, models));
     }
 
-    private static ValidatedType? Read(INamedTypeSymbol? t, IAssemblySymbol assembly)
+    private static ValidatedType? Read(INamedTypeSymbol? t, IAssemblySymbol? assembly)
     {
-        if (t is null || !Emittable(t, assembly)) return null;
+        if (t is null || assembly is null || !Emittable(t, assembly)) return null;
         var rules = RuleSet(t);
         return rules.Count == 0 ? null : new ValidatedType(t.ToDisplayString(), rules.ToImmutableArray());
     }
@@ -37,17 +39,44 @@ public sealed class ValidationGenerator : IIncrementalGenerator
     // what says the type is this compilation's own.
     private static bool Emittable(INamedTypeSymbol t, IAssemblySymbol assembly)
     {
-        if (!SymbolEqualityComparer.Default.Equals(t.ContainingAssembly, assembly)) return false;
-        if (!t.Locations.Any(l => l.IsInSource)) return false;
+        if (!InSource(t, assembly)) return false;
         for (var x = t; x is not null; x = x.ContainingType)
             if (x.IsGenericType) return false;
         return true;
     }
 
+    // Declared in this compilation: the containing assembly is its own and the declaration is in source.
+    private static bool InSource(INamedTypeSymbol t, IAssemblySymbol assembly) =>
+        SymbolEqualityComparer.Default.Equals(t.ContainingAssembly, assembly) && t.Locations.Any(l => l.IsInSource);
+
     // A validator overload is written for the type exactly when Read returns a model, and the REST endpoint calls it
     // exactly when this says so: one predicate, so a body's call and its overload cannot disagree.
     internal static bool HasValidator(INamedTypeSymbol type, IAssemblySymbol assembly) =>
         Read(type, assembly) is not null;
+
+    // The same for a symbol known to be declared in the compilation being generated (its containing assembly is that
+    // compilation's): the form the unit tests of this predicate use. Generator code passes the compilation's assembly.
+    internal static bool HasValidator(INamedTypeSymbol type) => HasValidator(type, type.ContainingAssembly);
+
+    // The type has at least one effective rule, whether or not an overload can be written for it: the question
+    // "is the type's validation attribute doing anything" that Read cannot answer for a type it refuses.
+    internal static bool HasRules(INamedTypeSymbol type) => RuleSet(type).Count > 0;
+
+    // The same for a symbol known to be declared in the compilation being generated; generator code passes the
+    // compilation's assembly.
+    internal static string? NoValidatorReason(INamedTypeSymbol type) =>
+        NoValidatorReason(type, type.ContainingAssembly);
+
+    // Why no validator overload is written for the type: null exactly when Emittable, else the first of these that
+    // holds. The type's own arity is tested before its containers, because a generic type nested in a generic type
+    // is generic itself and its own parameters are the nearer cause. A type of a project reference has source
+    // locations but another assembly, so it is a referenced type.
+    internal static string? NoValidatorReason(INamedTypeSymbol type, IAssemblySymbol assembly)
+    {
+        if (Emittable(type, assembly)) return null;
+        if (!InSource(type, assembly)) return "it is declared in a referenced assembly";
+        return type.Arity > 0 ? "it is generic" : "it is nested in a generic type";
+    }
 
     // The one rule loop: every effective rule of the type, with no question of whether an overload can be written for
     // it. The rules are those of the type's own properties, then those of each base type's properties the validator can

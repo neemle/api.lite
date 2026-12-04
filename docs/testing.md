@@ -128,6 +128,49 @@ container of the same image with no network and the repository mounted read-only
   `log` and `run` must each refuse with exit 2 and touch nothing outside; with real folders, `prepare`, `log` and
   `clean` must do their job.
 
+### The throwaway consumers
+
+`scripts/PackCheck.cs package` builds small consumers of the packed package, each in its own folder with its own
+build properties, and a consumer fails the stage with a code that names the arm. Every consumer build runs under one
+deadline of 300 s; a build that is still running at its end is killed and the stage fails with
+`CONSUMER_BUILD_DEADLINE <letter>` (a hang is the host, the feed or the compiler, and later consumers would wait as
+long). Three of them prove the peer-added-member diagnostic (APILITE031, [peer generators](peer-generators.md)); the
+sources they build are in `tests/PackConsumer`.
+
+- **Consumer H, a peer that materializes its members.** A synthetic peer written in MSBuild alone, a target that copies
+  one source file into `@(Compile)`, completes a partial REST body with a `[Required]` property and a partial
+  `[McpTool]` body-shape class with a property and the longer constructor that binds it. The target runs before the
+  compiler; a second build with `ApiLitePreCompile=true` runs it before the `ApiLitePreCompile` target. Both builds
+  treat warnings as errors. Codes: `CONSUMER_H_BUILD` (the build failed), `CONSUMER_H_FALSE_POSITIVE` (an APILITE031
+  for a member the generators saw), `CONSUMER_H_VALIDATOR` (no validator rule for the member), `CONSUMER_H_SCHEMA` (the
+  OpenAPI schema does not list it as required), `CONSUMER_H_CODEC` (the JSON codec does not read and write it),
+  `CONSUMER_H_MCP` (the tool schema does not list the argument or the wrapper does not bind it); the same four text
+  checks on the runner's files in the pre-compile build fail as `CONSUMER_H_PRECOMPILE (<kind>)`. The runtime half is
+  `MaterializedPeerRuntimeTests`, in the unit stage.
+- **Consumer I, a generator in the same compiler run.** A synthetic peer generator (`tests/PackConsumer/Peer`) adds one
+  property to a partial REST body and to a partial `[McpTool]` shape in the compiler run, in default mode. Codes:
+  `CONSUMER_I_PEER` (the peer did not build or added the wrong number of trees), `CONSUMER_I_COUNT` (not exactly one
+  APILITE031 per type), `CONSUMER_I_LOCATION` (not at the source declaration), `CONSUMER_I_MESSAGE` (the message does
+  not name the member), `CONSUMER_I_OTHER` (another diagnostic besides APILITE031), `CONSUMER_I_WARNASERROR` (APILITE031
+  promoted to an error does not fail the build with those two errors alone), `CONSUMER_I_PRAGMA` and
+  `CONSUMER_I_EDITORCONFIG` (a `#pragma` or an `.editorconfig` severity of `none` does not leave the build clean). A
+  peer that cannot be built or restored fails the run with `CONSUMER_I_PEER`: it is never skipped, and the arms of
+  consumer J, which need the same peer, then do not run.
+- **Consumer J, the same peer under the other build modes.** With `ApiLitePreCompile=true`: `CONSUMER_J_COUNT` (not
+  exactly one APILITE031 per type at its source declaration, or another diagnostic), `CONSUMER_J_EQUAL` (the runner's
+  files and the default-mode files differ in name or text, or the compiler wrote a file) and `CONSUMER_J_RUNNER` (the
+  runner prints other diagnostics than it does with no peer). With `ApiLiteRuntimeOnly=true`, and with the package
+  reached through another project, the peer present: `CONSUMER_J_RUNTIMEONLY` (an APILITE031, an analyzer exception, a
+  generated ApiLite file, or no peer tree at all, which would make the silence an empty build).
+
+The older consumers report as well: `CONSUMER_B_ANALYZER` (a runtime-only project loaded the analyzer),
+`CONSUMER_D_ANALYZER_ABSENT` (the analyzer is not in the compiler's list under `ApiLitePreCompile=true`),
+`CONSUMER_D_STANDDOWN` (a generator wrote a file in the compiler under it, or the runner wrote none),
+`CONSUMER_D_ANALYZER_NEEDS_COMPOSER` (the analyzer does not load cleanly without the Composer analyzer path), and, for
+the packed generator assembly, `ANALYZER_PRESENT` and `MANIFEST_GENERATOR_PRESENT` (the analyzer type or the manifest
+generator is missing or has lost its attribute) and `GENERATOR_SELF_TEST` (the check does not refuse a planted
+failure).
+
 ### Online restore is required
 
 The stages restore from nuget.org. `scripts/PackCheck.cs package` also restores its throwaway consumers into a fresh,

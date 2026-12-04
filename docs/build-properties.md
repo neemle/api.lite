@@ -33,6 +33,9 @@ default.
 | `JsonLiteRootAttributes` | empty | more codec roots: metadata names of attributes whose carriers (a type, or the declared type of a property, field or parameter) get a codec too |
 | `JsonLiteNaming`, `JsonLiteEnumStyle`, `JsonLiteNameAttributes`, `JsonLiteIgnoreAttributes`, `JsonLiteStringEnumAttributes` | json.lite's defaults | passed to the emitter as json.lite documents them |
 
+`JsonLiteRootAttributes` and `JsonLiteIgnoreAttributes` also decide which types and members the manifest of seen
+members lists, so what the `APILITE031` warning compares: see [peer generators](peer-generators.md).
+
 ## Route tokens
 
 | Property | Default | Effect |
@@ -61,6 +64,29 @@ one, and `MapApiLite()` refuses to start without it.
 | `ApiLitePreCompile` | `true`: run the generators before the compiler (see [pre-compile mode](precompile.md)) |
 | `ApiLitePreCompileOutputPath` | where the pre-compile runner writes its files (default `obj/<cfg>/<tfm>/generated/Neemle.ApiLite.Generator/`) |
 | `ApiLitePreCompileBefore` | the targets the pre-compile target runs before (default `NeemleRewrite;CoreCompile`) |
+
+**`ApiLitePreCompile`.** The property is compiler-visible (`assets/Neemle.ApiLite.props`), so the generators that
+run inside the compiler read it too: when it is `true` every one of them stands down, reading nothing, writing no
+file and reporting no diagnostic (`ApiLiteBindings.PreCompile`). The `ApiLitePreCompile` target reads it as well, and
+both read it the same way: `true`, in any case and with spaces around it, is the only value that turns the mode on
+(`yes` and `on` do not). It is read from MSBuild only: a copy of the key in a `.globalconfig` or `.editorconfig` is
+refused at build time with `PRECOMPILE007` (the files present when the check runs, see
+[pre-compile mode](precompile.md)). It needs the generated `.editorconfig`: with `GenerateMSBuildEditorConfigFile`
+set to a value other than `true` it fails the build with `PRECOMPILE008`. When it is `true` the target runs the
+packaged runner and adds the files the runner wrote to the compilation. The package's generator assembly stays among
+the project's analyzers, so its analyzer still runs; the generators in it run once, in the runner, and not again
+inside the compiler (`assets/Neemle.ApiLite.targets`). The runner is given every `ApiLite*` and `JsonLite*` build
+property of the project that the compiler's run would read, so `JsonLiteRootAttributes`, `JsonLiteIgnoreAttributes`
+and the other emitter properties reach it. It is never given `ApiLitePreCompile` itself
+(`GlobalOptionsProvider.Forwards`).
+
+**`NeemleRewrite`.** The default of `ApiLitePreCompileBefore` names `NeemleRewrite` ahead of `CoreCompile`. It is a
+target of another package. MSBuild ignores a name in `BeforeTargets` that no target defines, so the default is harmless
+in a project that has no such target. To order the pre-compile target before other targets, set the property to their
+names; an empty value means the default.
+
+A generator of another package that adds members to a body type has its own contract with these generators, and its
+own routes; [peer generators](peer-generators.md) states it.
 
 The generator runs only in a project that references the package directly. A project that gets the package through
 another project receives the runtime types and no generated code.

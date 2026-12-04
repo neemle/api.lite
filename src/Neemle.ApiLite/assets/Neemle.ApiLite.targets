@@ -8,27 +8,64 @@
   </PropertyGroup>
 
   <!-- Opt-in pre-compile: with ApiLitePreCompile=true the generators run out of the compiler (tools/runner of this
-       package), write their output where the compiler would have written it and add those files to @(Compile); the
-       in-compiler generator is removed for this project only. The ApiLite* binding properties reach the runner as the
-       analyzer-config options the in-compiler run would have read. The runner carries no compiler of its own: it is
-       given the directories of the restored Microsoft.CodeAnalysis.CSharp, Microsoft.CodeAnalysis.Common and
-       Neemle.CSharpComposer packages and of this package's generator. ApiLitePreCompileOutputPath moves the output
-       directory. -->
+       package), write their output where the compiler would have written it and add those files to @(Compile). The
+       package's assembly stays in @(Analyzer): ApiLitePreCompile is a compiler-visible property (Neemle.ApiLite.props),
+       so the generators in that assembly stand down inside the compiler, and its analyzer (APILITE031) still runs, over
+       the manifest the runner wrote with the rest of its output. A project that does not run the generators at all
+       (ApiLiteRuntimeOnly, or a package reached through another project) loses the whole assembly in the target below
+       (ApiLiteAnalyzerScope). The ApiLite* binding properties reach the runner as the analyzer-config options the
+       in-compiler run would have read, except ApiLitePreCompile itself: the runner never stands itself down. The runner
+       carries no compiler of its own: it is given the directories of the restored Microsoft.CodeAnalysis.CSharp,
+       Microsoft.CodeAnalysis.Common and Neemle.CSharpComposer packages and of this package's generator.
+       ApiLitePreCompileOutputPath moves the output directory. The target reads the property when it runs, so a target
+       that sets it late (before PrepareForBuild) starts the runner as the compiler-visible property stands the
+       generators down, and it reads it as the generators do, as the text true in any case and trimmed and nothing
+       else (MSBuild's own == also accepts yes and on, which would run the runner beside the compiler's generators).
+       The runner runs only where the generators would: not with ApiLiteRuntimeOnly=true and only in a project that
+       references the package directly, the rule of ApiLiteAnalyzerScope below. A project that gets the package through
+       another project has no generator assembly for the runner to load (PRECOMPILE006), so a global
+       ApiLitePreCompile=true leaves it alone. -->
   <PropertyGroup>
     <ApiLitePreCompileBefore Condition="'$(ApiLitePreCompileBefore)' == ''">NeemleRewrite;CoreCompile</ApiLitePreCompileBefore>
     <_ApiLiteRunnerDll>$([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory)', '..', 'tools', 'runner', 'Neemle.ApiLite.Runner.dll'))</_ApiLiteRunnerDll>
   </PropertyGroup>
 
-  <Target Name="ApiLitePreCompile"
-          Condition="'$(ApiLitePreCompile)' == 'true'"
-          BeforeTargets="$(ApiLitePreCompileBefore)"
-          DependsOnTargets="PrepareForBuild;ResolveReferences">
-    <Error Condition="!Exists('$(_ApiLiteRunnerDll)')"
-           Text="ApiLitePreCompile is true but the runner is missing from the package: $(_ApiLiteRunnerDll)" />
+  <!-- The directory the runner writes to: the one place it is worked out, for the target that runs the runner and the
+       target that keeps its files out of a build that does not. -->
+  <Target Name="_ApiLiteGenDirResolve">
     <PropertyGroup>
-      <_ApiLiteWorkDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'apilite-precompile'))</_ApiLiteWorkDir>
       <_ApiLiteGenDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'generated', 'Neemle.ApiLite.Generator'))</_ApiLiteGenDir>
       <_ApiLiteGenDir Condition="'$(ApiLitePreCompileOutputPath)' != ''">$([MSBuild]::EnsureTrailingSlash('$(ApiLitePreCompileOutputPath)'))</_ApiLiteGenDir>
+    </PropertyGroup>
+  </Target>
+
+  <!-- With pre-compile off the runner's files of an earlier build must not be compiled: an output directory inside the
+       project (ApiLitePreCompileOutputPath) is part of the SDK's @(Compile) glob, and the compiler's generators write
+       the same files again. The files are taken out of @(Compile) only; nothing is deleted. -->
+  <Target Name="ApiLiteStalePreCompileOutput"
+          Condition="!$([System.String]::Equals('$(ApiLitePreCompile.Trim().ToLowerInvariant())', 'true'))"
+          BeforeTargets="CoreCompile"
+          DependsOnTargets="_ApiLiteGenDirResolve">
+    <ItemGroup>
+      <Compile Remove="$(_ApiLiteGenDir)**/*.cs" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="ApiLitePreCompile"
+          Condition="$([System.String]::Equals('$(ApiLitePreCompile.Trim().ToLowerInvariant())', 'true'))
+                     And '$(ApiLiteRuntimeOnly)' != 'true'
+                     And '@(PackageReference->WithMetadataValue('Identity', 'Neemle.ApiLite'))' != ''"
+          BeforeTargets="$(ApiLitePreCompileBefore)"
+          DependsOnTargets="_ApiLiteGenDirResolve;PrepareForBuild;ResolveReferences">
+    <Error Condition="!Exists('$(_ApiLiteRunnerDll)')"
+           Text="ApiLitePreCompile is true but the runner is missing from the package: $(_ApiLiteRunnerDll)" />
+    <Error Condition="'$(GenerateMSBuildEditorConfigFile)' != '' And '$(GenerateMSBuildEditorConfigFile)' != 'true'"
+           Code="PRECOMPILE008"
+           Text="ApiLitePreCompile needs GenerateMSBuildEditorConfigFile: the package hands its options to the compiler through the generated .editorconfig.
+                 Without it the compiler's generators do not stand down while the runner writes the same files
+                 (duplicate declarations)." />
+    <PropertyGroup>
+      <_ApiLiteWorkDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'apilite-precompile'))</_ApiLiteWorkDir>
       <_ApiLiteDotnet>$(DOTNET_HOST_PATH)</_ApiLiteDotnet>
       <_ApiLiteDotnet Condition="'$(_ApiLiteDotnet)' == ''">dotnet</_ApiLiteDotnet>
     </PropertyGroup>
@@ -78,10 +115,35 @@
     <Exec Command="&quot;$(_ApiLiteDotnet)&quot; &quot;$(_ApiLiteRunnerDll)&quot; &quot;$(_ApiLiteGenDir)&quot; &quot;$(_ApiLiteWorkDir)sources.txt&quot; &quot;$(_ApiLiteWorkDir)refs.txt&quot; &quot;@$(_ApiLiteWorkDir)options.txt&quot; &quot;LangVersion=$(LangVersion)&quot; &quot;DefineConstants=$(DefineConstants)&quot; &quot;Nullable=$(Nullable)&quot; &quot;AssemblyName=$(AssemblyName)&quot; &quot;OutputType=$(OutputType)&quot; &quot;AllowUnsafeBlocks=$(AllowUnsafeBlocks)&quot; &quot;GenerateDocumentationFile=$(GenerateDocumentationFile)&quot;"
           StandardOutputImportance="low" />
     <ItemGroup>
-      <Analyzer Remove="@(_ApiLiteGeneratorAnalyzer)" />
       <_ApiLiteEmitted Include="$(_ApiLiteGenDir)**/*.cs" />
       <Compile Include="@(_ApiLiteEmitted)" />
     </ItemGroup>
+  </Target>
+
+  <!-- ApiLitePreCompile is an MSBuild property and nothing else: the package writes it into the analyzer-config options
+       the generators read (Neemle.ApiLite.props, CompilerVisibleProperty), from the same property that starts the
+       runner. A second copy of the key in a .globalconfig or .editorconfig can disagree with it: the generators then
+       stand down while no runner runs (no generated output at all), or run beside the runner (output twice). The
+       build refuses such a file, in every project that gets the package, before the compiler runs. The file the SDK
+       generates from the property is the one legitimate carrier and is not read. A file is refused when it states the
+       key at all, in any case, with or without spaces around the equals sign. The guard reads the files present when it
+       runs: the project's own and discovered ones and those that props and targets add before it. A target that adds
+       one between the guard and the compiler is outside it. -->
+  <Target Name="ApiLitePreCompileConfigGuard" BeforeTargets="CoreCompile"
+          DependsOnTargets="GenerateMSBuildEditorConfigFile">
+    <PropertyGroup>
+      <_ApiLiteGeneratedConfig>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(GeneratedMSBuildEditorConfigFile)'))</_ApiLiteGeneratedConfig>
+    </PropertyGroup>
+    <ItemGroup>
+      <_ApiLiteConfigKey Include="@(EditorConfigFiles)"
+                         Condition="'%(EditorConfigFiles.FullPath)' != '$(_ApiLiteGeneratedConfig)'
+                         And Exists('%(EditorConfigFiles.FullPath)')
+                         And $([System.IO.File]::ReadAllText('%(EditorConfigFiles.FullPath)').ToLowerInvariant().Replace(' ', '').Replace($([System.Char]::ConvertFromUtf32(9)), '').Contains('build_property.apiliteprecompile='))" />
+    </ItemGroup>
+    <Error Condition="'@(_ApiLiteConfigKey)' != ''"
+           Code="PRECOMPILE007"
+           Text="ApiLitePreCompile is set in an analyzer-config file: @(_ApiLiteConfigKey->'%(FullPath)', ', ').
+                 It is an MSBuild property (Directory.Build.props, the project file or -p:); set it there. The package writes its own copy for the compiler, and a second copy here can start the compiler's generators and the runner out of step (no generated output, or output twice)." />
   </Target>
 
   <!-- The generator emits code through Neemle.CSharpComposer, a declared dependency of this package. A generator finds

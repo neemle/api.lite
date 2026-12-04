@@ -1,4 +1,3 @@
-using System.Reflection;
 using Microsoft.CodeAnalysis;
 using Neemle.ApiLite.Generator;
 using Xunit;
@@ -7,8 +6,8 @@ namespace Neemle.ApiLite.Tests;
 
 // The pre-compile runner runs the generators the package ships, and it carries its own list of them: a generator that
 // is not in that list runs in the compiler and not in the runner, so a pre-compile build would lack its output. The set
-// of [Generator] classes of Neemle.ApiLite.Generator must be the set Runner.DefaultGenerators builds. (APIL-44 extends
-// this with the stand-down half.)
+// of [Generator] classes of Neemle.ApiLite.Generator must be the set Runner.DefaultGenerators builds. The stand-down
+// half is in PreCompileStandDownTests (APIL-44).
 [Trait("Layer", "Unit")]
 public sealed class GeneratorRegistryTests
 {
@@ -22,29 +21,16 @@ public sealed class GeneratorRegistryTests
             .Order(StringComparer.Ordinal),
     ];
 
-    // The runner project is not referenced by this project; the solution build puts its assembly beside its sources,
-    // and the stage builds the solution before it runs a test.
-    private static Assembly RunnerAssembly()
-    {
-        var found = new List<string>();
-        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
-        {
-            var runner = Path.Combine(dir.FullName, "src", "Neemle.ApiLite.Runner", "bin");
-            if (!Directory.Exists(runner)) continue;
-            found.AddRange(Directory.GetFiles(runner, "Neemle.ApiLite.Runner.dll", SearchOption.AllDirectories));
-            break;
-        }
-        var release = AppContext.BaseDirectory.Contains("Release", StringComparison.Ordinal);
-        var configuration = release ? "Release" : "Debug";
-        var path = Assert.Single(found, f => f.Contains(configuration, StringComparison.Ordinal));
-        return Assembly.LoadFrom(path);
-    }
-
+    // The runner assembly is a ProjectReference of this project, so the build of this project builds it first and the
+    // list below is the one of the source in this tree: it cannot be a stale dll found by walking the file system. The
+    // reference is checked, so a project that loses it fails here by name and not by an empty or older list.
     private static string[] Registered()
     {
-        var runner = RunnerAssembly().GetType("Neemle.ApiLite.Runner.Runner")!;
-        var build = runner.GetMethod("DefaultGenerators")!;
-        var generators = (IReadOnlyList<ISourceGenerator>)build.Invoke(null, null)!;
+        var runner = typeof(Neemle.ApiLite.Runner.Runner).Assembly;
+        var beside = Path.Combine(AppContext.BaseDirectory, "Neemle.ApiLite.Runner.dll");
+        Assert.True(File.Exists(runner.Location) && File.Exists(beside),
+            "the runner assembly is not beside the test assembly, where the project reference puts it: " + beside);
+        var generators = Neemle.ApiLite.Runner.Runner.DefaultGenerators();
         return [.. generators.Select(g => g.GetGeneratorType().FullName!).Order(StringComparer.Ordinal)];
     }
 

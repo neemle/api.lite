@@ -14,15 +14,19 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
 {
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
+        var standDown = context.Flag();
         var controllers = context.SyntaxProvider
             .ForAttributeWithMetadataName("Neemle.ApiLite.ApiControllerAttribute",
                 static (n, _) => n is ClassDeclarationSyntax,
-                static (ctx, _) => Read((INamedTypeSymbol)ctx.TargetSymbol))
+                static (ctx, _) => (INamedTypeSymbol)ctx.TargetSymbol)
+            .ReadUnlessStoodDown(standDown, static (s, _) => Read(s))
             .Collect();
 
-        var asmToken = context.CompilationProvider.Select(static (c, _) => ApiGenerator.AsmToken(c));
-        var prose = context.CompilationProvider.Select(static (c, _) => MapProse.Read(c, MapProse.OpenApiKey));
-        context.RegisterSourceOutput(controllers.Combine(asmToken).Combine(prose),
+        var asmToken = context.CompilationProvider.ReadUnlessStoodDown(
+            standDown, static (c, _) => ApiGenerator.AsmToken(c), "");
+        var prose = context.CompilationProvider.ReadUnlessStoodDown(
+            standDown, static (c, _) => MapProse.Read(c, MapProse.OpenApiKey), "");
+        context.RegisterApiLiteOutput(controllers.Combine(asmToken).Combine(prose),
             static (spc, pair) => Emit(spc, pair.Left.Left, pair.Left.Right, pair.Right));
     }
 
