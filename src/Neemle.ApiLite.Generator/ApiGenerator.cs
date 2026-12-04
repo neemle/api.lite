@@ -24,7 +24,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
         var controllers = read.Select(static (r, _) => r.Controller).Collect();
         var uncheckedBodies = read.SelectMany(static (r, _) => r.UncheckedBodies).Collect();
 
-        context.RegisterSourceOutput(uncheckedBodies, static (spc, bodies) =>
+        context.RegisterApiLiteOutput(uncheckedBodies, static (spc, bodies) =>
         {
             foreach (var b in bodies)
                 spc.ReportDiagnostic(Diagnostic.Create(
@@ -36,7 +36,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
         var tenantFree = context.CompilationProvider.Select(static (c, _) => ReadTenantFreePermissions(c));
         var bindings = context.AnalyzerConfigOptionsProvider.Select(static (o, _) => ApiLiteBindings.From(o.GlobalOptions));
 
-        context.RegisterSourceOutput(
+        context.RegisterApiLiteOutput(
             controllers.Combine(jsonContext).Combine(asmToken).Combine(tenantFree).Combine(bindings),
             static (spc, pair) => Emit(
                 spc, pair.Left.Left.Left.Left, pair.Left.Left.Left.Right, pair.Left.Left.Right,
@@ -52,7 +52,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
             .Where(static x => x is not null)
             .Collect();
 
-        context.RegisterSourceOutput(declarations, static (spc, problems) =>
+        context.RegisterApiLiteOutput(declarations, static (spc, problems) =>
         {
             foreach (var p in problems)
                 spc.ReportDiagnostic(Diagnostic.Create(

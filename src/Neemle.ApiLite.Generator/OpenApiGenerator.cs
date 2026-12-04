@@ -22,7 +22,7 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
 
         var asmToken = context.CompilationProvider.Select(static (c, _) => ApiGenerator.AsmToken(c));
         var prose = context.CompilationProvider.Select(static (c, _) => MapProse.Read(c, MapProse.OpenApiKey));
-        context.RegisterSourceOutput(controllers.Combine(asmToken).Combine(prose),
+        context.RegisterApiLiteOutput(controllers.Combine(asmToken).Combine(prose),
             static (spc, pair) => Emit(spc, pair.Left.Left, pair.Left.Right, pair.Right));
     }
 

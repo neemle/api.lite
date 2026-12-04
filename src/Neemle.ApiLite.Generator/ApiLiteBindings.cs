@@ -1,3 +1,5 @@
+using System;
+using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace Neemle.ApiLite.Generator;
@@ -6,6 +8,12 @@ internal sealed record ApiLiteBindings
 {
     internal const string OptionPrefix = "build_property.ApiLite";
     internal const string Off = "none";
+
+    // The compiler-visible property that stands every generator of this assembly down: under ApiLitePreCompile=true the
+    // pre-compile runner writes the generated files and the compiler must not write them again. It is read here, once,
+    // into PreCompile, and the generators consult only that flag, through StandDown below. The runner is never given
+    // the key (it never stands itself down), however its options file came by it.
+    internal const string StandDownKey = "ApiLitePreCompile";
 
     internal static readonly ApiLiteBindings Default = new();
 
@@ -30,6 +38,7 @@ internal sealed record ApiLiteBindings
     public string Json { get; init; } = JsonLite;
     internal const string JsonLite = "jsonlite";
     internal const string JsonStj = "stj";
+    public bool PreCompile { get; init; }
     public bool UsesJsonLite => Json != JsonStj;
     public string TenantStampMember => Pascal(TenantRouteToken);
     public string ScopeStampMember => Pascal(ScopeRouteToken);
@@ -55,8 +64,12 @@ internal sealed record ApiLiteBindings
             return value == Off ? "" : value;
         }
 
+        var preCompile = options.TryGetValue("build_property." + StandDownKey, out var flag)
+            && flag.Trim().Equals("true", StringComparison.OrdinalIgnoreCase);
+
         return new ApiLiteBindings
         {
+            PreCompile = preCompile,
             ApiHelpers = Read(nameof(ApiHelpers), Default.ApiHelpers),
             TenantAccess = Read(nameof(TenantAccess), Default.TenantAccess),
             AdmissionStage = Read(nameof(AdmissionStage), Default.AdmissionStage),
@@ -78,4 +91,28 @@ internal sealed record ApiLiteBindings
             Json = Read(nameof(Json), Default.Json),
         };
     }
+}
+
+// The one gate every generator registers its output through. A generator never reads the stand-down property itself:
+// with it set to true the output of every registration below is skipped, sources and diagnostics alike.
+internal static class StandDown
+{
+    private static IncrementalValueProvider<bool> Flag(IncrementalGeneratorInitializationContext context) =>
+        context.AnalyzerConfigOptionsProvider.Select(static (o, _) => ApiLiteBindings.From(o.GlobalOptions).PreCompile);
+
+    internal static void RegisterApiLiteOutput<T>(
+        this IncrementalGeneratorInitializationContext context, IncrementalValueProvider<T> source,
+        Action<SourceProductionContext, T> action) =>
+        context.RegisterSourceOutput(source.Combine(Flag(context)), (spc, pair) =>
+        {
+            if (!pair.Right) action(spc, pair.Left);
+        });
+
+    internal static void RegisterApiLiteOutput<T>(
+        this IncrementalGeneratorInitializationContext context, IncrementalValuesProvider<T> source,
+        Action<SourceProductionContext, T> action) =>
+        context.RegisterSourceOutput(source.Combine(Flag(context)), (spc, pair) =>
+        {
+            if (!pair.Right) action(spc, pair.Left);
+        });
 }

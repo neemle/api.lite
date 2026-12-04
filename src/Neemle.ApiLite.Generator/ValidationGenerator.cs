@@ -18,7 +18,7 @@ public sealed class ValidationGenerator : IIncrementalGenerator
             .Where(static x => x is not null)
             .Collect();
 
-        context.RegisterSourceOutput(types, static (spc, models) => Emit(spc, models));
+        context.RegisterApiLiteOutput(types, static (spc, models) => Emit(spc, models));
     }
 
     private static ValidatedType? Read(INamedTypeSymbol? t)

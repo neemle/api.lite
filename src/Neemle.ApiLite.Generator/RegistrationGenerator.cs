@@ -31,7 +31,7 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
         var identity = context.CompilationProvider.Select(static (c, _) => (Token: ApiGenerator.AsmToken(c), Name: c.AssemblyName ?? "App"));
         var bindings = context.AnalyzerConfigOptionsProvider.Select(static (o, _) => ApiLiteBindings.From(o.GlobalOptions));
 
-        context.RegisterSourceOutput(controllers.Combine(identity).Combine(bindings),
+        context.RegisterApiLiteOutput(controllers.Combine(identity).Combine(bindings),
             static (spc, pair) => EmitModule(spc, pair.Left.Left, pair.Left.Right.Token, pair.Left.Right.Name, pair.Right));
 
         var hosts = context.SyntaxProvider
@@ -40,7 +40,7 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
                 static (ctx, _) => ctx.TargetSymbol.ToDisplayString())
             .Collect();
 
-        context.RegisterSourceOutput(hosts.Combine(context.CompilationProvider).Combine(bindings),
+        context.RegisterApiLiteOutput(hosts.Combine(context.CompilationProvider).Combine(bindings),
             static (spc, pair) => EmitMcpHost(spc, pair.Left.Left, pair.Left.Right, pair.Right));
     }
 

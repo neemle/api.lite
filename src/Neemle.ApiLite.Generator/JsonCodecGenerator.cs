@@ -36,14 +36,14 @@ public sealed class JsonCodecGenerator : IIncrementalGenerator
             var settingProblems = JsonLiteEmitter.Plan(compilation, [], settings.BuildOptions, cancellation).Diagnostics;
             return new Output(plan, JsonLiteEmitter.DefaultNamespace(compilation), settingProblems);
         });
-        context.RegisterSourceOutput(output, static (spc, result) =>
+        context.RegisterApiLiteOutput(output, static (spc, result) =>
         {
             if (result.Plan is null) return;
             foreach (var diagnostic in result.SettingProblems) spc.ReportDiagnostic(diagnostic);
             foreach (var diagnostic in result.Plan.Diagnostics) spc.ReportDiagnostic(diagnostic);
             if (!result.Plan.IsEmpty) spc.AddSource(HintName, JsonLiteEmitter.Render(result.Plan, result.Namespace));
         });
-        context.RegisterSourceOutput(settings, static (spc, s) =>
+        context.RegisterApiLiteOutput(settings, static (spc, s) =>
         {
             if (s.Bindings.Json is not (ApiLiteBindings.JsonLite or ApiLiteBindings.JsonStj))
                 spc.ReportDiagnostic(Diagnostic.Create(UnknownJsonMode, null, s.Bindings.Json));

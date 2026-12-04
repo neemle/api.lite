@@ -65,12 +65,14 @@ one, and `MapApiLite()` refuses to start without it.
 | `ApiLitePreCompileOutputPath` | where the pre-compile runner writes its files (default `obj/<cfg>/<tfm>/generated/Neemle.ApiLite.Generator/`) |
 | `ApiLitePreCompileBefore` | the targets the pre-compile target runs before (default `NeemleRewrite;CoreCompile`) |
 
-**`ApiLitePreCompile`.** The `ApiLitePreCompile` target reads the property. When it is `true` the target runs the
-packaged runner, adds the files the runner wrote to the compilation and removes the package's generator assembly from
-the project's analyzers, so the generators run once, in the runner, and not again inside the compiler
-(`assets/Neemle.ApiLite.targets`). The runner is given every `ApiLite*` and `JsonLite*` build property of the project
-that the compiler's run would read, so `JsonLiteRootAttributes`, `JsonLiteIgnoreAttributes` and the other emitter
-properties reach it. It is never given `ApiLitePreCompile` itself (`GlobalOptionsProvider.Forwards`).
+**`ApiLitePreCompile`.** The property is compiler-visible (`assets/Neemle.ApiLite.props`), so the generators that
+run inside the compiler read it too: when it is `true` every one of them stands down, writing no file and reporting
+no diagnostic (`ApiLiteBindings.PreCompile`). The `ApiLitePreCompile` target reads it as well. When it is `true` the
+target runs the packaged runner, adds the files the runner wrote to the compilation and removes the package's
+generator assembly from the project's analyzers, so the generators run once, in the runner, and not again inside the
+compiler (`assets/Neemle.ApiLite.targets`). The runner is given every `ApiLite*` and `JsonLite*` build property of
+the project that the compiler's run would read, so `JsonLiteRootAttributes`, `JsonLiteIgnoreAttributes` and the other
+emitter properties reach it. It is never given `ApiLitePreCompile` itself (`GlobalOptionsProvider.Forwards`).
 
 **`NeemleRewrite`.** The default of `ApiLitePreCompileBefore` names `NeemleRewrite` ahead of `CoreCompile`. It is a
 target of another package. MSBuild ignores a name in `BeforeTargets` that no target defines, so the default is harmless

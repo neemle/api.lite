@@ -35,7 +35,7 @@ public sealed class SeenMembersGenerator : IIncrementalGenerator
             var graph = BodyGraph.Of(compilation, settings.Bindings, settings.RootAttributes, cancellation);
             return graph.Types.IsEmpty ? null : Render(graph.Types, settings.IgnoreNames, cancellation);
         }).WithTrackingName(ManifestStep);
-        context.RegisterSourceOutput(manifest, static (spc, text) =>
+        context.RegisterApiLiteOutput(manifest, static (spc, text) =>
         {
             if (text is not null) spc.AddSource(HintName, text);
         });

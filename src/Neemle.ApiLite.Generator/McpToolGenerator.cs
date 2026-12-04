@@ -87,7 +87,7 @@ public sealed class McpToolGenerator : IIncrementalGenerator
 
         var bindings = context.AnalyzerConfigOptionsProvider.Select(static (o, _) => ApiLiteBindings.From(o.GlobalOptions));
 
-        context.RegisterSourceOutput(hosts.Combine(context.CompilationProvider).Combine(bindings),
+        context.RegisterApiLiteOutput(hosts.Combine(context.CompilationProvider).Combine(bindings),
             static (spc, pair) => new McpToolGenerator(pair.Right).Emit(spc, pair.Left.Left, pair.Left.Right));
 
         var constants = context.SyntaxProvider
@@ -97,7 +97,7 @@ public sealed class McpToolGenerator : IIncrementalGenerator
                     ctx.SemanticModel, ctx.TargetSymbol, ctx.Attributes, ctx.TargetNode))
             .Where(static x => x is not null);
 
-        context.RegisterSourceOutput(constants,
+        context.RegisterApiLiteOutput(constants,
             static (spc, reason) =>
                 spc.ReportDiagnostic(Diagnostic.Create(ConstantStatedTwice, null, reason)));
     }

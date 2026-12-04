@@ -104,7 +104,8 @@ public class ApiLiteBindingsTests
     [Fact(DisplayName = "the package's build assets declare exactly the binding keys as compiler-visible properties")]
     public void The_compiler_visible_properties_are_exactly_the_binding_keys()
     {
-        var expected = Defaults.Select(d => "ApiLite" + d.Key).Order(StringComparer.Ordinal).ToArray();
+        var expected = Defaults.Select(d => "ApiLite" + d.Key).Append("ApiLitePreCompile")
+            .Order(StringComparer.Ordinal).ToArray();
         var declared = PackageAsset("Neemle.ApiLite.props").Descendants("CompilerVisibleProperty")
             .Select(e => (string)e.Attribute("Include")!).Order(StringComparer.Ordinal).ToArray();
         Assert.Equal(expected, declared);
