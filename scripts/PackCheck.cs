@@ -451,6 +451,23 @@ foreach (var value in new[] { "yes", "on" })
 
             }
 
+            // APIL-53 FULL round 1 reviewer arm, admitted unchanged (wrapped in a block only)
+            {
+var strictBare = Consumer(
+    root, work, feed, "d-nocomposer-strict", version, "");
+AnalyzerProbe(strictBare, withoutComposer: true);
+
+var strictRun = Build(
+    strictBare, cache, "-p:ApiLitePreCompile=true", "-warnaserror");
+
+Clean(
+    failures,
+    "CONSUMER_D_ANALYZER_NEEDS_COMPOSER",
+    "pre-compile without Composer, with warnings promoted",
+    strictRun);
+
+            }
+
             var e = Path.Combine(work, "e");
             Directory.CreateDirectory(e);
             File.WriteAllText(Path.Combine(e, "Downstream.csproj"),
