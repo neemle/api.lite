@@ -45,10 +45,28 @@ internal static class SeenMembers
         var attributes = property.GetAttributes();
         foreach (var name in ignoreNames)
             foreach (var attribute in attributes)
-                if (attribute.AttributeClass is { TypeKind: not TypeKind.Error } type
-                    && BodyGraph.MetadataName(type) == name)
+                if (attribute.AttributeClass is { TypeKind: not TypeKind.Error } type && NameOf(type) == name)
                     return Always(attribute);
         return false;
+    }
+
+    // The name json.lite compares a configured attribute name with: Planner.MetadataName (src/Emit/Planner.cs), which
+    // writes the namespace with ToDisplayString, so a namespace whose name is a keyword is spelt as C# spells it
+    // (@event.HideAttribute), unlike BodyGraph.MetadataName, which keys the manifest by the raw names. The same
+    // comparison as the codec makes the same members skipped; nested types are joined by "+" and arity stays in the
+    // name.
+    private static string NameOf(INamedTypeSymbol type)
+    {
+        var parts = new System.Collections.Generic.Stack<string>();
+        ISymbol? current = type;
+        while (current is INamedTypeSymbol t)
+        {
+            parts.Push(t.MetadataName);
+            current = t.ContainingType is { } outer ? outer : t.ContainingNamespace;
+            if (current is INamedTypeSymbol) parts.Push("+");
+        }
+        var ns = current is INamespaceSymbol { IsGlobalNamespace: false } space ? space.ToDisplayString() + "." : "";
+        return ns + string.Concat(parts);
     }
 
     private static bool Always(AttributeData attribute)
