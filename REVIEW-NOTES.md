@@ -46,7 +46,7 @@ that named application types (they now name `Neemle.ApiLite.*`).
   folder). A runner that cannot load them stops with `error PRECOMPILE006` naming what it looked for. The generator is
   loaded from the package's analyzer folder, so pre-compile runs the very assembly the compiler would run.
 - **No shell scripts.** The old `miniapi-pack.sh`, `pack-consumer.sh` and the demo's `smoke.sh` are gone. Packing is
-  `dotnet pack`; the package checks and the consumer matrix are `scripts/PackCheck.cs`; the demo checks itself with
+  `dotnet pack`; the package checks and the consumer matrix are the `scripts/PackCheck` project; the demo checks itself with
   `--check`; CI is `.github/workflows/ci.yml`.
 - **No lock files and no runtime-identifier switch.** The old `Directory.Build.targets` enforced `packages.lock.json`
   and a `linux-musl-x64` restore graph for the application that consumed the library. Neither belongs to the library.
