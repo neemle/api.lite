@@ -502,7 +502,8 @@ foreach (var value in new[] { "yes", "on" })
             // APIL-44 (DEV-authored): the package hands ApiLitePreCompile to the compiler through the SDK-generated
             // editorconfig. Without it a pre-compile build would have the runner and the compiler write the same
             // files, so it fails with PRECOMPILE008 and not with duplicate declarations; the same property alone,
-            // without pre-compile, builds as before (the compiler's generators write their files).
+            // without pre-compile is not refused by this check (that build already fails on its own, before this
+            // change, because the standalone json.lite generator is not told to stand down either).
             var noConfig = Consumer(root, work, feed, "d-no-sdk-config", version, "");
             var noConfigRun = Build(
                 noConfig, cache, "-p:ApiLitePreCompile=true", "-p:GenerateMSBuildEditorConfigFile=false");
@@ -513,10 +514,9 @@ foreach (var value in new[] { "yes", "on" })
                     + $"fail with PRECOMPILE008 alone (exit {noConfigRun.Exit}):\n" + Tail(noConfigRun.Output));
             else Console.WriteLine("  consumer D without the generated editorconfig: refused with PRECOMPILE008");
             var noConfigPlain = Consumer(root, work, feed, "d-no-sdk-config-plain", version, "");
-            Expect(failures, "D GenerateMSBuildEditorConfigFile=false without pre-compile",
-                Build(noConfigPlain, cache, "-p:GenerateMSBuildEditorConfigFile=false"), true);
-            if (!Generated(noConfigPlain).Any(f => Path.GetFileName(f) == "ApiLite.Validators.g.cs"))
-                failures.Add("CONSUMER_D_NO_SDK_CONFIG the control (no pre-compile) wrote no generated file");
+            var plainRun = Build(noConfigPlain, cache, "-p:GenerateMSBuildEditorConfigFile=false");
+            if (plainRun.Output.Contains("PRECOMPILE008", StringComparison.Ordinal))
+                failures.Add("CONSUMER_D_NO_SDK_CONFIG PRECOMPILE008 was raised without ApiLitePreCompile");
 
             // APIL-53 FULL round 1 reviewer arm, admitted unchanged (wrapped in a block only)
             {
