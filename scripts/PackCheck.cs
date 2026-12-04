@@ -455,6 +455,32 @@ foreach (var value in new[] { "yes", "on" })
 
             }
 
+            // APIL-44 FULL round 2 reviewer arm (F6), admitted unchanged (wrapped in a block only)
+            {
+    var late = Consumer(root, work, feed, "d-late", version, "");
+    File.WriteAllText(Path.Combine(late, "Directory.Build.targets"), """
+        <Project>
+          <Target Name="EnableApiLiteLate" BeforeTargets="PrepareForBuild">
+            <PropertyGroup>
+              <ApiLitePreCompile>true</ApiLitePreCompile>
+            </PropertyGroup>
+          </Target>
+        </Project>
+        """);
+    var run = Build(late, cache);
+    Expect(failures, "D late precompile selection", run, true);
+    var obj = Path.Combine(late, "obj");
+    var runnerFiles = Directory.Exists(obj)
+        ? Directory.GetFiles(obj, "*.g.cs", SearchOption.AllDirectories)
+            .Where(p => p.Replace('\\', '/').Contains(
+                "/generated/Neemle.ApiLite.Generator/", StringComparison.Ordinal))
+            .ToArray()
+        : [];
+    if (runnerFiles.Length == 0)
+        failures.Add("CONSUMER_D_LATE runner output absent");
+    if (Generated(late).Any())
+        failures.Add("CONSUMER_D_LATE compiler failed to stand down");
+            }
             // APIL-53 FULL round 1 reviewer arm, admitted unchanged (wrapped in a block only)
             {
 var strictBare = Consumer(
