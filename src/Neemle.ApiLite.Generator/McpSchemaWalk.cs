@@ -18,12 +18,12 @@ namespace Neemle.ApiLite.Generator;
 // of records; the second writes the schema, a defined record's definition once.
 internal sealed class McpSchemaWalk
 {
-    private readonly Dictionary<INamedTypeSymbol, int> uses = new(SymbolEqualityComparer.Default);
+    private readonly Dictionary<INamedTypeSymbol, int> uses = new(SymbolEqualityComparer.IncludeNullability);
     private readonly Dictionary<INamedTypeSymbol, HashSet<INamedTypeSymbol>> reaches =
-        new(SymbolEqualityComparer.Default);
-    private readonly Dictionary<INamedTypeSymbol, bool> holds = new(SymbolEqualityComparer.Default);
-    private readonly HashSet<INamedTypeSymbol> visited = new(SymbolEqualityComparer.Default);
-    private readonly Dictionary<INamedTypeSymbol, string> keys = new(SymbolEqualityComparer.Default);
+        new(SymbolEqualityComparer.IncludeNullability);
+    private readonly Dictionary<INamedTypeSymbol, bool> holds = new(SymbolEqualityComparer.IncludeNullability);
+    private readonly HashSet<INamedTypeSymbol> visited = new(SymbolEqualityComparer.IncludeNullability);
+    private readonly Dictionary<INamedTypeSymbol, string> keys = new(SymbolEqualityComparer.IncludeNullability);
     private readonly Dictionary<string, string> definitions = new(System.StringComparer.Ordinal);
 
     // The records being walked now, outermost first: a record that reaches itself is refused.
@@ -44,7 +44,7 @@ internal sealed class McpSchemaWalk
         uses[type] = uses.GetValueOrDefault(type) + 1;
         var from = Stack[Stack.Count - 1];
         if (!reaches.TryGetValue(from, out var inner))
-            reaches[from] = inner = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
+            reaches[from] = inner = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.IncludeNullability);
         inner.Add(type);
     }
 
