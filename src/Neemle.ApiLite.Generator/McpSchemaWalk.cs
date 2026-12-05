@@ -18,16 +18,47 @@ namespace Neemle.ApiLite.Generator;
 // of records; the second writes the schema, a defined record's definition once.
 internal sealed class McpSchemaWalk
 {
-    private readonly Dictionary<INamedTypeSymbol, int> uses = new(SymbolEqualityComparer.IncludeNullability);
+    private readonly Dictionary<INamedTypeSymbol, int> uses = new(McpSchemaSymbolComparer.Instance);
     private readonly Dictionary<INamedTypeSymbol, HashSet<INamedTypeSymbol>> reaches =
-        new(SymbolEqualityComparer.IncludeNullability);
-    private readonly Dictionary<INamedTypeSymbol, bool> holds = new(SymbolEqualityComparer.IncludeNullability);
-    private readonly HashSet<INamedTypeSymbol> visited = new(SymbolEqualityComparer.IncludeNullability);
-    private readonly Dictionary<INamedTypeSymbol, string> keys = new(SymbolEqualityComparer.IncludeNullability);
+        new(McpSchemaSymbolComparer.Instance);
+    private readonly Dictionary<INamedTypeSymbol, bool> holds = new(McpSchemaSymbolComparer.Instance);
+    private readonly HashSet<INamedTypeSymbol> visited = new(McpSchemaSymbolComparer.Instance);
+    private readonly Dictionary<INamedTypeSymbol, string> keys = new(McpSchemaSymbolComparer.Instance);
     private readonly Dictionary<string, string> definitions = new(System.StringComparer.Ordinal);
 
     // The records being walked now, outermost first: a record that reaches itself is refused.
     internal List<INamedTypeSymbol> Stack { get; } = [];
+
+    // No schema is read this many records deep; the walk refuses a record nested deeper than that, so no shape of
+    // source can run it out of stack.
+    internal const int MaxDepth = 64;
+
+    // The refusal for a record the walk must not enter, null for any other. A generic whose definition is already being
+    // walked with a SMALLER type is one that holds itself with a growing argument (Box<string> holds Box<List<string>>,
+    // which holds Box<List<List<string>>>, and so on): its schema has no end. A generic nested in itself with a smaller
+    // argument (Wrapper<Wrapper<string>>) ends and is walked.
+    internal string? Unwalkable(INamedTypeSymbol type)
+    {
+        if (Stack.Count >= MaxDepth)
+            return $"{type.ToDisplayString()} is nested more than {MaxDepth} records deep. A JSON Schema generated "
+                + "from it would be unreadable, and a walk that deep is not one a schema describes";
+        var size = Size(type);
+        foreach (var held in Stack)
+            if (SymbolEqualityComparer.Default.Equals(held.OriginalDefinition, type.OriginalDefinition)
+                && Size(held) < size)
+                return $"{type.ToDisplayString()} contains itself with a growing type argument "
+                    + $"({held.ToDisplayString()} reaches it). A JSON Schema generated from it would never "
+                    + "terminate, since each level holds a larger type than the last";
+        return null;
+    }
+
+    // How big a type is: itself and everything its type arguments (and an array's element) are spelt with.
+    private static int Size(ITypeSymbol type) => type switch
+    {
+        INamedTypeSymbol named => 1 + named.TypeArguments.Sum(Size),
+        IArrayTypeSymbol array => 1 + Size(array.ElementType),
+        _ => 1,
+    };
 
     // The second walk, which writes the schema.
     internal bool Emitting { get; private set; }
@@ -44,7 +75,7 @@ internal sealed class McpSchemaWalk
         uses[type] = uses.GetValueOrDefault(type) + 1;
         var from = Stack[Stack.Count - 1];
         if (!reaches.TryGetValue(from, out var inner))
-            reaches[from] = inner = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.IncludeNullability);
+            reaches[from] = inner = new HashSet<INamedTypeSymbol>(McpSchemaSymbolComparer.Instance);
         inner.Add(type);
     }
 

@@ -58,6 +58,11 @@ internal static partial class McpEnvelopeSchema
                 + "value at some arbitrary level";
             return false;
         }
+        if (seen.Unwalkable(type) is { } unwalkable)
+        {
+            error = unwalkable;
+            return false;
+        }
         seen.Stack.Add(type);
         try
         {
