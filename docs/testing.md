@@ -187,6 +187,28 @@ The stages restore from nuget.org. `scripts/PackCheck package` also restores its
 empty package cache on purpose (it checks what a first-time consumer gets), so no cache, `.dev-data/` included, makes a
 stage work offline. Run the stages with network access.
 
+### Known advisories
+
+An advisory the stages print and the project has decided to accept is recorded here with the date it is reviewed by.
+An entry is removed when the cause is gone, and renewed with a new date, by someone who has looked at it again, when it
+is not.
+
+**NU1903, `Microsoft.DotNet.ILCompiler` 10.0.10 (GHSA-p3jp-9v83-76w9).** The restore of `demo/ApiLiteDemo.csproj` in the
+integration stage warns that the package has a known high severity vulnerability (the .NET Brotli decoder writes out of
+bounds; the advisory covers 10.0.0 up to but not including 10.0.14, the first patched version). The package is in no
+project, props or lock file: the demo sets `PublishAot`, so the SDK adds the NativeAOT compiler as an implicit package
+at the version its own table names, and the SDK is the one pinned on the `FROM` line of `docker/test/Dockerfile`
+(10.0.302). A probe project restored in that image asks for `Microsoft.DotNet.ILCompiler.10.0.10` with `PublishAot` on
+and for nothing of the kind with it off.
+
+- **Exposure.** The compiler is a build-time tool of the demo, used by the test stages in the test container only. The
+  demo is not packed into `Neemle.ApiLite`, and nothing of that package reaches a consumer. `Directory.Build.props`
+  lists `NU1903` in `WarningsNotAsErrors`, so the strict build does not fail on it.
+- **Decision.** Accepted for the test stages, with no change to the SDK pin: moving the digest needs a network pull and
+  a full run of both stages (the steps below), which is a separate decision.
+- **Review by 2026-12-19.** By then the SDK pin is moved to an image whose runtime is 10.0.14 or later and this entry
+  is removed, or the exception is renewed here with a new date.
+
 ### Updating the SDK image
 
 The SDK is named in one place, the `FROM` line of `docker/test/Dockerfile`, as
