@@ -153,7 +153,9 @@ sources they build are in `tests/PackConsumer`.
   compiler; a second build with `ApiLitePreCompile=true` runs it before the `ApiLitePreCompile` target. Both builds
   treat warnings as errors. Codes: `CONSUMER_H_BUILD` (the build failed), `CONSUMER_H_FALSE_POSITIVE` (an APILITE031
   for a member the generators saw), `CONSUMER_H_VALIDATOR` (no validator rule for the member), `CONSUMER_H_SCHEMA` (the
-  OpenAPI schema does not list it as required), `CONSUMER_H_CODEC` (the JSON codec does not read and write it),
+  OpenAPI schema does not list it as required), `CONSUMER_H_CODEC` (the JSON codec does not write the member with
+  `WritePropertyName` under its wire key, or the key is not in the name table the reader matches, or the codec spells
+  it another way as well),
   `CONSUMER_H_MCP` (the tool schema does not list the argument or the wrapper does not bind it); the same four text
   checks on the runner's files in the pre-compile build fail as `CONSUMER_H_PRECOMPILE (<kind>)`. The runtime half is
   `MaterializedPeerRuntimeTests`, in the unit stage.
@@ -169,17 +171,57 @@ sources they build are in `tests/PackConsumer`.
 - **Consumer J, the same peer under the other build modes.** With `ApiLitePreCompile=true`: `CONSUMER_J_COUNT` (not
   exactly one APILITE031 per type at its source declaration, or another diagnostic), `CONSUMER_J_EQUAL` (the runner's
   files and the default-mode files differ in name or text, or the compiler wrote a file) and `CONSUMER_J_RUNNER` (the
-  runner prints other diagnostics than it does with no peer). With `ApiLiteRuntimeOnly=true`, and with the package
+  runner prints other diagnostics than it does with no peer; the oracle is a json.lite build property the runner
+  refuses, so an empty list on either side fails too). With `ApiLiteRuntimeOnly=true`, and with the package
   reached through another project, the peer present: `CONSUMER_J_RUNTIMEONLY` (an APILITE031, an analyzer exception, a
   generated ApiLite file, or no peer tree at all, which would make the silence an empty build).
 
-The older consumers report as well: `CONSUMER_B_ANALYZER` (a runtime-only project loaded the analyzer),
-`CONSUMER_D_ANALYZER_ABSENT` (the analyzer is not in the compiler's list under `ApiLitePreCompile=true`),
-`CONSUMER_D_STANDDOWN` (a generator wrote a file in the compiler under it, or the runner wrote none),
-`CONSUMER_D_ANALYZER_NEEDS_COMPOSER` (the analyzer does not load cleanly without the Composer analyzer path), and, for
-the packed generator assembly, `ANALYZER_PRESENT` and `MANIFEST_GENERATOR_PRESENT` (the analyzer type or the manifest
-generator is missing or has lost its attribute) and `GENERATOR_SELF_TEST` (the check does not refuse a planted
-failure).
+The other consumers (A to G) and the guards report as well. A consumer build that was expected to succeed and failed
+is reported in one form, `CONSUMER <row>: build exit <n>` with the last 30 lines of the build output, where `<row>` is
+the consumer's letter and its name (`A default reference`, `B ApiLiteRuntimeOnly=true`, `D ApiLitePreCompile=true`,
+`D stand-down value <value>`, `D late precompile selection`, `E downstream of a consumer`, `F an executable consumer`,
+`G a second library adds the same Composer analyzer path`, `I ...` and `J ...`). The codes that name what a consumer
+found:
+
+- `CONSUMER_A` (the default reference emitted none of the generated files it should, the standalone json.lite
+  generator emitted codecs beside the embedded emitter, or a compiler assembly reached the consumer's output).
+- `CONSUMER_B` (`ApiLiteRuntimeOnly=true` still emitted generated files) and `CONSUMER_B_ANALYZER` (it left the
+  package's analyzer assembly in the compiler's list, or loaded the analyzer anyway); `CONSUMER_B_NO_SDK_CONFIG` (a
+  runtime-only project without the SDK's generated `.editorconfig` was refused, which it must not be).
+- `CONSUMER_C` (a consumer that references only the analyzer compiled although the runtime types are missing, or failed
+  on something other than a missing runtime type).
+- `CONSUMER_D` (the runner wrote no `ApiLite.Validators.g.cs` or `ApiLite.JsonCodecs.g.cs`, or its output differs from
+  the in-compiler output) and `CONSUMER_D_SEENMEMBERS` (the same for `ApiLite.SeenMembers.g.cs`);
+  `CONSUMER_D_ANALYZER_ABSENT` (the analyzer is not in the compiler's list under `ApiLitePreCompile=true`),
+  `CONSUMER_D_STANDDOWN` (a generator wrote a file in the compiler under it, or the runner wrote none),
+  `CONSUMER_D_ALIAS` (a spelling of the value that turns the mode on left both the runner and the compiler writing),
+  `CONSUMER_D_LATE` (a mode selected late, by a target before `PrepareForBuild`, left the runner's output absent or the
+  compiler writing), `CONSUMER_D_ANALYZER_NEEDS_COMPOSER` (the analyzer does not load cleanly without the Composer
+  analyzer path).
+- The build-property guards (`PRECOMPILE007`, `PRECOMPILE008`; [pre-compile mode](precompile.md)):
+  `CONSUMER_D_GLOBALCONFIG`, `CONSUMER_D_GLOBAL_MIXED` and `CONSUMER_D_EXPLICIT_CONFIG` (a `.globalconfig`, or an
+  editorconfig file added through `EditorConfigFiles`, that sets `build_property.ApiLitePreCompile` did not fail the
+  build with `PRECOMPILE007`), `CONSUMER_D_NO_SDK_CONFIG`, `CONSUMER_D_NO_SDK_CONFIG_PLAIN` and
+  `CONSUMER_D_CONFIG_DISABLED` (`GenerateMSBuildEditorConfigFile` other than `true`, with and without pre-compile, did
+  not fail with `PRECOMPILE008` alone) and `CONSUMER_D_FLIP_OUTPUT` (switching pre-compile off, or on twice, with the
+  output folder inside the project did not build green).
+- `CONSUMER_E` (a project that only references a consumer of the package loaded the generator), `CONSUMER_F` (the
+  executable's output lacks the Neemle.ApiLite or json.lite runtime, or a build-time dependency reached it) and
+  `CONSUMER_G` (with the Composer analyzer path added twice the generator emitted nothing).
+- `RUNNER_PROBE`, `RUNNER_DECLARED`, `RUNNER_SDK` and `RUNNER_NEGATIVE` (the packed runner's self-test against the
+  declared compiler and against the SDK's, and its refusal with `PRECOMPILE006` when there is no compiler).
+
+For the packed generator assembly, which is read by metadata and never loaded, `ANALYZER_PRESENT` and
+`MANIFEST_GENERATOR_PRESENT` say that the analyzer type (`PeerAddedMemberAnalyzer`) or the manifest generator
+(`SeenMembersGenerator`) is missing, has lost its attribute, is abstract (the compiler cannot create it), or, for the
+analyzer, is registered for no C# (the `[DiagnosticAnalyzer]` languages are read from the attribute); an entry the
+reader cannot read (empty, truncated, not an assembly) fails both with `holds no readable metadata`, and never
+crashes the run. `GENERATOR_SELF_TEST` says the check did not refuse a planted failure: the self-test plants each one
+in a copy of the real assembly (a renamed type or attribute, an analyzer registered for Visual Basic only, an abstract
+analyzer or generator, an empty, a cut off and a text entry) and requires the check to refuse it with its own code
+and message, and not the other check's.
+
+A peer that cannot be built is reported as `CONSUMER_I_PEER`, as above; no `CONSUMER_NOT_RESTORABLE` code exists.
 
 ### Online restore is required
 
