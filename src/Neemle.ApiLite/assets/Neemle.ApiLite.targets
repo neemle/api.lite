@@ -66,9 +66,10 @@
     <Error Condition="'$(GenerateMSBuildEditorConfigFile)' != '' And '$(GenerateMSBuildEditorConfigFile)' != 'true'"
            Code="PRECOMPILE008"
            Text="Neemle.ApiLite needs GenerateMSBuildEditorConfigFile: the package hands its options to the compiler through the generated .editorconfig.
-                 Without it the standalone Neemle.JsonLite generator is not told to stand down and both generators emit the same codecs
-                 (CS0101, CS0111), and under ApiLitePreCompile the compiler's generators do not stand down while the runner writes the
-                 same files. Remove GenerateMSBuildEditorConfigFile=$(GenerateMSBuildEditorConfigFile) or set it to true." />
+                 Without it the standalone Neemle.JsonLite generator is not told to stand down and both generators emit the same
+                 codecs (duplicate declarations), and under ApiLitePreCompile the compiler's generators do not stand down while the
+                 runner writes the same files. Remove GenerateMSBuildEditorConfigFile=$(GenerateMSBuildEditorConfigFile) or set it
+                 to true." />
   </Target>
 
   <Target Name="ApiLitePreCompile"
