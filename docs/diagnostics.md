@@ -86,10 +86,16 @@ action and an `.editorconfig` entry `dotnet_diagnostic.APILITE030.severity = non
 runner prints APILITE030 for every such body parameter, including one under `#pragma warning disable APILITE030`, and it
 is given no `.editorconfig` severities. The runner prints a located diagnostic in the canonical form
 `path(line,column): warning APILITE030: message`, so MSBuild reports each one as a build warning, at the default
-verbosity and in the warning count, as the compiler's own warnings are (the runner's standard output is at low
-importance, which does not hide a line in that form). The package check (consumer K) pins both facts: in the default
-build a parameter without the pragma gets one warning and its twin under the pragma gets none; under
-`ApiLitePreCompile=true` both get one, since the pragma does not apply there. The runner's build-property filtering does
-not change this: it concerns the properties given to the generators, not what the runner prints. To silence the warning
-in that mode, fix its cause as above. APILITE031 is reported by an analyzer that stays in the compiler in every
+verbosity and in the warning count (the runner's standard output is at low importance, which does not hide a line in
+that form). The package check (consumer K) pins both facts: in the default build a parameter without the pragma gets
+one warning and its twin under the pragma gets none; under `ApiLitePreCompile=true` both get one, since the pragma does
+not apply there. The runner's build-property filtering does not change this: it concerns the properties given to the
+generators, not what the runner prints.
+
+The warning is the runner's and not the compiler's, so only the settings MSBuild applies to a task's warnings reach it.
+In that mode `NoWarn` (`<NoWarn>$(NoWarn);APILITE030</NoWarn>`) silences it, and `WarningsAsErrors`,
+`MSBuildWarningsAsErrors` or `-warnaserror` turn it into an error. A plain `TreatWarningsAsErrors` does not reach it:
+that property is passed to the compiler task alone, which is why it does promote the compiler's own APILITE030 in the
+default build. `#pragma warning disable` and an `.editorconfig` severity do not apply to it, as said above. Fixing its
+cause, as above, removes it in every mode. APILITE031 is reported by an analyzer that stays in the compiler in every
 mode, so its `#pragma` and `.editorconfig` apply in all of them.
