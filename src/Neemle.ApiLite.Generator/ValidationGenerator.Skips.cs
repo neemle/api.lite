@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Text;
 
 namespace Neemle.ApiLite.Generator;
 
@@ -11,20 +12,30 @@ public sealed partial class ValidationGenerator
 {
     internal static readonly DiagnosticDescriptor RuleOnUnreadableProperty = new(
         "APILITE032", "A validation rule is on a property the generated validator cannot read",
-        "Property '{0}' of '{1}' carries Neemle.ApiLite.Validation rules that are not checked: {2}. The generated "
+        "The {0} of '{1}' carries Neemle.ApiLite.Validation rules that are not checked: {2}. The generated "
         + "validator reads a property from outside the type, so it can check an instance property with a public "
         + "getter, or an internal one in this assembly, and a value of this one is accepted unchecked. Give the "
         + "property such a getter, or check the value in the action.",
         "ApiLite", DiagnosticSeverity.Warning, true);
 
     // The own properties with a rule the validator would have written and cannot: the rules AddRules finds on them are
-    // the rules lost, so a property whose attributes make no rule is not reported.
+    // the rules lost, so a property whose attributes make no rule is not reported. The place is carried as the file,
+    // the span and its line positions, values that compare equal run to run, and not as a Location, which holds the
+    // syntax tree of one compilation and would make every edit of the file a change of the model.
     private static List<SkippedRule> SkippedRules(INamedTypeSymbol t) =>
         [.. t.GetMembers().OfType<IPropertySymbol>()
             .Where(p => !Readable(p, t) && Lost(p))
-            .Select(p => new SkippedRule(
-                p.Name, t.ToDisplayString(), Why(p),
-                p.Locations.FirstOrDefault(l => l.IsInSource) ?? Location.None))];
+            .Select(p => Skipped(p, t))];
+
+    private static SkippedRule Skipped(IPropertySymbol p, INamedTypeSymbol t)
+    {
+        var where = p.Locations.FirstOrDefault(l => l.IsInSource);
+        if (where is null) return new SkippedRule(p.Name, t.ToDisplayString(), Why(p), "", 0, 0, 0, 0, 0, 0);
+        var lines = where.GetLineSpan().Span;
+        return new SkippedRule(
+            p.Name, t.ToDisplayString(), Why(p), where.SourceTree!.FilePath, where.SourceSpan.Start,
+            where.SourceSpan.Length, lines.Start.Line, lines.Start.Character, lines.End.Line, lines.End.Character);
+    }
 
     // The names of the properties the type's effective rules are on, for a caller that must know the rules can be read
     // from a value it builds.
@@ -34,7 +45,8 @@ public sealed partial class ValidationGenerator
     private static bool Lost(IPropertySymbol p)
     {
         var rules = new List<Rule>();
-        AddRules(rules, p, false);
+        // Inherited too: an override that declares only a setter hides the base property, and its base rules are lost.
+        AddRules(rules, p, true);
         return rules.Count > 0;
     }
 
@@ -47,8 +59,22 @@ public sealed partial class ValidationGenerator
     private static void ReportSkipped(SourceProductionContext spc, IEnumerable<SkippedRule> skipped)
     {
         foreach (var s in skipped)
-            spc.ReportDiagnostic(Diagnostic.Create(RuleOnUnreadableProperty, s.Where, s.Property, s.Type, s.Why));
+            spc.ReportDiagnostic(Diagnostic.Create(
+                RuleOnUnreadableProperty, s.Where(), s.Property == "this[]" ? "indexer" : $"property '{s.Property}'",
+                s.Type, s.Why));
     }
 
-    private sealed record SkippedRule(string Property, string Type, string Why, Location Where);
+    // Numbers and text only, so the model compares by value: the place is the file, the span (start and length) and the
+    // line positions of its two ends.
+    private sealed record SkippedRule(
+        string Property, string Type, string Why, string Path, int Start, int Length,
+        int StartLine, int StartColumn, int EndLine, int EndColumn)
+    {
+        // A property with no source location has an empty span; a file path may be empty (a tree parsed without one).
+        internal Location Where() => Length == 0
+            ? Location.None
+            : Location.Create(
+                Path, new TextSpan(Start, Length),
+                new LinePositionSpan(new LinePosition(StartLine, StartColumn), new LinePosition(EndLine, EndColumn)));
+    }
 }

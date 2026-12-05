@@ -91,7 +91,8 @@ body parameter:
   for each route of the action. A type with no rule is not reported.
 - A property of the type itself that carries a rule but that the generated validator cannot read (a static property, an
   indexer, a property with no getter or with a private or protected getter) is given no rule, because the code the rule
-  would need does not compile; `APILITE032` reports it at the property, and its value is accepted unchecked.
+  would need does not compile; `APILITE032` reports it at the property, and its value is accepted unchecked. The
+  warning is located by file and span, so `NoWarn` reaches it and `#pragma warning disable` does not.
 - A body declared as an array is not validated, and neither the array nor its element type is reported: the rules of the
   element type are not applied to the elements.
 - An MCP tool that takes a body shape (a positional record or class bound member by member from the tool's arguments) is

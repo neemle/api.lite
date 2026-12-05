@@ -44,8 +44,10 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
 
     private static ValidatedType? Read(INamedTypeSymbol? t, IAssemblySymbol? assembly)
     {
-        if (t is null || assembly is null || !Emittable(t, assembly)) return null;
-        var rules = RuleSet(t);
+        if (t is null || assembly is null || !InSource(t, assembly)) return null;
+        // A type no overload is written for (generic, or nested in a generic type) has no rules in its model, but its
+        // skipped rules are still reported, where they are declared.
+        var rules = Emittable(t, assembly) ? RuleSet(t) : [];
         var skipped = SkippedRules(t);
         return rules.Count == 0 && skipped.Count == 0
             ? null
@@ -80,7 +82,8 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
 
     // The type has at least one effective rule, whether or not an overload can be written for it: the question
     // "is the type's validation attribute doing anything" that Read cannot answer for a type it refuses.
-    internal static bool HasRules(INamedTypeSymbol type) => RuleSet(type).Count > 0;
+    // A rule on a property the validator cannot read counts: it is a rule that is not checked.
+    internal static bool HasRules(INamedTypeSymbol type) => RuleSet(type).Count > 0 || SkippedRules(type).Count > 0;
 
     // The same for a symbol known to be declared in the compilation being generated; generator code passes the
     // compilation's assembly.
