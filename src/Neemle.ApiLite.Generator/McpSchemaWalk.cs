@@ -19,7 +19,8 @@ namespace Neemle.ApiLite.Generator;
 internal sealed class McpSchemaWalk
 {
     private readonly Dictionary<INamedTypeSymbol, int> uses = new(SymbolEqualityComparer.Default);
-    private readonly Dictionary<INamedTypeSymbol, HashSet<INamedTypeSymbol>> reaches = new(SymbolEqualityComparer.Default);
+    private readonly Dictionary<INamedTypeSymbol, HashSet<INamedTypeSymbol>> reaches =
+        new(SymbolEqualityComparer.Default);
     private readonly Dictionary<INamedTypeSymbol, bool> holds = new(SymbolEqualityComparer.Default);
     private readonly HashSet<INamedTypeSymbol> visited = new(SymbolEqualityComparer.Default);
     private readonly Dictionary<INamedTypeSymbol, string> keys = new(SymbolEqualityComparer.Default);
@@ -70,17 +71,23 @@ internal sealed class McpSchemaWalk
     internal string Reference(INamedTypeSymbol type) => McpEnvelopeSchema.Json("#/$defs/" + KeyOf(type));
 
     // The members of the type's name that a JSON pointer carries without escaping, so the reference reads as the
-    // type does; two types whose names agree after that get a number.
+    // type does: ASCII letters and digits, '.' and '_', anything else becoming '_'. The name is the type's own, without
+    // the annotation of a nullable reference (Address? and Address are one record, so one key), and two types whose
+    // names agree after that get a number.
     internal string KeyOf(INamedTypeSymbol type)
     {
         if (keys.TryGetValue(type, out var known)) return known;
-        var spelt = new string(type.ToDisplayString()
-            .Select(ch => char.IsLetterOrDigit(ch) || ch is '.' or '_' ? ch : '_').ToArray());
+        var spelt = new string(type.WithNullableAnnotation(NullableAnnotation.None).ToDisplayString(Plain)
+            .Select(ch => ch is (>= 'a' and <= 'z') or (>= 'A' and <= 'Z') or (>= '0' and <= '9') or '.' or '_'
+                ? ch
+                : '_').ToArray());
         var key = spelt;
         for (var n = 2; keys.ContainsValue(key); n++) key = spelt + "_" + n;
         keys[type] = key;
         return key;
     }
+
+    private static readonly SymbolDisplayFormat Plain = SymbolDisplayFormat.CSharpErrorMessageFormat;
 
     // ,"$defs":{...} in key order, or nothing when no record is shared.
     internal string Definitions() =>
@@ -88,37 +95,4 @@ internal sealed class McpSchemaWalk
             ? ""
             : ",\"$defs\":{" + string.Join(",", definitions.OrderBy(d => d.Key, System.StringComparer.Ordinal)
                 .Select(d => McpEnvelopeSchema.Json(d.Key) + ":{" + d.Value + "}")) + "}";
-}
-
-internal static partial class McpEnvelopeSchema
-{
-    // The schema of a record reached from one place of the walk. Counted by the first walk; by the second, written in
-    // place unless it is a record that doubles (McpSchemaWalk.NeedsDefinition), and then as a reference to its
-    // definition, which is written the first time. The definition states the properties and what is required and no
-    // "type": each place states its own, which is ["object","null"] where the property is nullable, and a reference's
-    // siblings apply beside it.
-    private static bool Body(
-        Compilation c, Dictionary<SyntaxTree, SemanticModel> models, string mapProse,
-        INamedTypeSymbol nested, string token, McpSchemaWalk walk, out string text, out string error)
-    {
-        text = "";
-        error = "";
-        if (walk.Probing > 0) return Whole(c, models, mapProse, nested, token, walk, out text, out error);
-        if (!walk.Emitting)
-        {
-            walk.Count(nested);
-            if (walk.Visited(nested)) return true;
-            if (!Whole(c, models, mapProse, nested, token, walk, out text, out error)) return false;
-            walk.MarkVisited(nested);
-            return true;
-        }
-        if (!walk.NeedsDefinition(nested)) return Whole(c, models, mapProse, nested, token, walk, out text, out error);
-        if (!walk.HasDefinition(nested))
-        {
-            if (!Whole(c, models, mapProse, nested, "", walk, out var definition, out error)) return false;
-            walk.Define(nested, definition);
-        }
-        text = "\"type\":" + token + ",\"$ref\":" + walk.Reference(nested);
-        return true;
-    }
 }

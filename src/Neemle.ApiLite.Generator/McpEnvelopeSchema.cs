@@ -261,8 +261,8 @@ internal static partial class McpEnvelopeSchema
             return false;
         }
 
-        if (!Body(c, models, mapProse, nested, nullable ? NullableObjectType : ObjectType, seen, out var body, out error))
-            return false;
+        var context = new McpSchemaContext(c, models, mapProse, seen);
+        if (!Body(context, nested, nullable ? NullableObjectType : ObjectType, out var body, out error)) return false;
         if ((description ?? declared) is { } prose) sb.Append("\"description\":").Append(Json(prose)).Append(',');
         sb.Append(body);
         return true;
@@ -270,11 +270,10 @@ internal static partial class McpEnvelopeSchema
 
     // The schema of a record as text, for the walk that writes it somewhere other than in place (McpSchemaDefinitions).
     private static bool Whole(
-        Compilation c, Dictionary<SyntaxTree, SemanticModel> models, string mapProse,
-        INamedTypeSymbol type, string typeToken, McpSchemaWalk seen, out string text, out string error)
+        McpSchemaContext x, INamedTypeSymbol type, string typeToken, out string text, out string error)
     {
         var sb = new StringBuilder();
-        var written = Object(c, models, mapProse, type, typeToken, seen, sb, out error);
+        var written = Object(x.Compilation, x.Models, x.MapProse, type, typeToken, x.Walk, sb, out error);
         text = sb.ToString();
         return written;
     }

@@ -26,8 +26,8 @@ public sealed class McpSchemaDefinitionsTests
 
     private static JsonElement Document(string schema) => JsonDocument.Parse("{" + schema + "}").RootElement;
 
-    // Address is reached from four places and holds Place, which two places of it reach: Address doubles; Place does not
-    // hold a shared record, so it stays in place.
+    // Address is reached from four places and holds Place, which two places of it reach: Address doubles; Place does
+    // not hold a shared record, so it stays in place.
     private const string Shared = """
         [McpEnvelope] public sealed record Root(Address Home, Address Work, Address? Spare, List<Address> Past);
         public sealed record Address(string Street, Place Where, Place Before);
@@ -80,8 +80,8 @@ public sealed class McpSchemaDefinitionsTests
         }
     }
 
-    [Fact(DisplayName = "a shape in which no record holds a shared record has no $defs and is written exactly as before, "
-                        + "a record two places reach included")]
+    [Fact(DisplayName = "a shape in which no record holds a shared record has no $defs and is written exactly as "
+                        + "before, a record two places reach included")]
     public void A_shape_with_no_doubling_record_is_byte_identical()
     {
         const string source = """
@@ -92,7 +92,8 @@ public sealed class McpSchemaDefinitionsTests
 
         var schema = Schema(source, "Root", out var error);
 
-        const string leaf = "{\"type\":\"object\",\"required\":[\"ok\"],\"properties\":{\"ok\":{\"type\":\"boolean\"}}}";
+        const string leaf =
+            "{\"type\":\"object\",\"required\":[\"ok\"],\"properties\":{\"ok\":{\"type\":\"boolean\"}}}";
         Assert.Equal("", error);
         Assert.Equal(
             "\"type\":\"object\",\"required\":[\"id\",\"only\",\"first\",\"leaves\"],\"properties\":{"
@@ -157,8 +158,8 @@ public sealed class McpSchemaDefinitionsTests
         Assert.Equal(new[] { "Probe.Outer" }, defs.EnumerateObject().Select(d => d.Name));
     }
 
-    [Fact(DisplayName = "every reference resolves to a definition, and the schema is linear in the records: 21 doubling "
-                        + "records stay under 8 KB")]
+    [Fact(DisplayName = "every reference resolves to a definition, and the schema is linear in the records: 21 "
+                        + "doubling records stay under 8 KB")]
     public void Every_reference_resolves_and_the_size_is_linear()
     {
         var source = "[McpEnvelope] public sealed record N0(N1 A, N1 B);\n";
