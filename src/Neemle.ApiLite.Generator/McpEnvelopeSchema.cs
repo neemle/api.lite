@@ -35,7 +35,8 @@ internal static partial class McpEnvelopeSchema
         error = "";
         var sb = new StringBuilder();
         var seen = new McpSchemaWalk();
-        // The first walk counts the places that reach each record; the second writes the schema (McpSchemaDefinitions).
+        // The first walk counts the places that reach each record; the second writes the schema
+        // (McpEnvelopeSchema.Definitions.cs, McpSchemaWalk).
         if (!Object(c, models, mapProse, envelope, ObjectType, seen, sb, out error)) return null;
         seen.StartEmitting();
         sb.Clear();
@@ -268,7 +269,8 @@ internal static partial class McpEnvelopeSchema
         return true;
     }
 
-    // The schema of a record as text, for the walk that writes it somewhere other than in place (McpSchemaDefinitions).
+    // The schema of a record as text, for the walk that writes it somewhere other than in place
+    // (McpEnvelopeSchema.Definitions.cs, McpSchemaWalk).
     private static bool Whole(
         McpSchemaContext x, INamedTypeSymbol type, string typeToken, out string text, out string error)
     {
