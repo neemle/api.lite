@@ -21,9 +21,48 @@ internal static class ParameterRoles
         if (Carries(parameter, CurrentPatAttribute)) return ParameterRole.Pat;
         if (parameter.Type.ToDisplayString() == HttpContextType) return ParameterRole.Context;
         if (routeTokens.Contains(parameter.Name)) return ParameterRole.Route;
-        return ApiGenerator.QueryTypeOf(parameter.Type) is null ? ParameterRole.Body : ParameterRole.Query;
+        return QueryTypeOf(parameter.Type) is null ? ParameterRole.Body : ParameterRole.Query;
     }
 
     private static bool Carries(ISymbol symbol, string attribute) =>
         symbol.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == attribute);
+
+    internal static string? QueryTypeOf(ITypeSymbol type)
+    {
+        if (type is INamedTypeSymbol { IsGenericType: true } list
+            && list.TypeArguments.Length == 1
+            && list.ConstructedFrom.ToDisplayString() == "System.Collections.Generic.IReadOnlyList<T>"
+            && list.TypeArguments[0].SpecialType == SpecialType.System_String)
+            return "multi";
+
+        var t = UnderlyingQueryType(type);
+        return t.SpecialType switch
+        {
+            SpecialType.System_String => "string",
+            SpecialType.System_Boolean => "bool",
+            SpecialType.System_Int32 => "int",
+            SpecialType.System_Int64 => "long",
+            SpecialType.System_Double => "double",
+            SpecialType.System_Single => "float",
+            SpecialType.System_Decimal => "decimal",
+            SpecialType.System_DateTime => "datetime",
+            _ => t.ToDisplayString() switch
+            {
+                "System.Guid" => "guid",
+                "System.DateOnly" => "dateonly",
+                _ => null,
+            },
+        };
+    }
+
+    private static ITypeSymbol UnderlyingQueryType(ITypeSymbol type) =>
+        type is INamedTypeSymbol { IsGenericType: true } n
+        && n.ConstructedFrom.SpecialType == SpecialType.System_Nullable_T
+            ? n.TypeArguments[0]
+            : type;
+
+    internal static bool IsOptionalQuery(ITypeSymbol type) =>
+        (type is INamedTypeSymbol { IsGenericType: true } n
+            && n.ConstructedFrom.SpecialType == SpecialType.System_Nullable_T)
+        || (type.IsReferenceType && type.NullableAnnotation == NullableAnnotation.Annotated);
 }

@@ -30,10 +30,13 @@ public sealed class ParameterRolesTests
                 [CurrentUser] Guid user, [CurrentPat] string pat, HttpContext context, Guid id, string? filter,
                 IReadOnlyList<string> many, Shape body, Loose loose) => Task.CompletedTask;
 
+            [Post("twice/{id}")]
+            public Task Twice([CurrentUser] Guid id, [CurrentPat] HttpContext context) => Task.CompletedTask;
+
             [McpTool("things.shape")]
             public Task Tool(
                 Guid id, Guid? scope, IReadOnlySet<string> names, Clearable<Guid> clear, Shape shape, Loose loose,
-                int number) => Task.CompletedTask;
+                int number, Clearable<string> refused) => Task.CompletedTask;
         }
         """;
 
@@ -69,6 +72,18 @@ public sealed class ParameterRolesTests
             ApiGenerator.IsBodyParameter(Parameter(things, "Act", parameter), ["id"]));
     }
 
+    [Theory(DisplayName = "the caller and the token outrank a route token of the same name and the request type")]
+    [InlineData("id", "Current")]
+    [InlineData("context", "Pat")]
+    public void The_caller_and_the_token_come_first(string parameter, string expected)
+    {
+        var (_, things) = Compile();
+
+        var role = ParameterRoles.Of(Parameter(things, "Twice", parameter), ["id"]);
+
+        Assert.Equal(expected, role.ToString());
+    }
+
     [Fact(DisplayName = "a token of the route outranks the query and the body, and a missing one does not")]
     public void A_route_token_decides_before_the_type()
     {
@@ -89,6 +104,7 @@ public sealed class ParameterRolesTests
     [InlineData("number", false)]
     [InlineData("names", false)]
     [InlineData("clear", false)]
+    [InlineData("refused", false)]
     public void Body_shapes_are_decided_in_one_place(string parameter, bool isShape)
     {
         var (_, things) = Compile();

@@ -14,14 +14,9 @@ internal static partial class McpEnvelopeSchema
     internal const string FragmentAttribute = "Neemle.ApiLite.McpSchemaFragmentAttribute";
     internal const string ConstAttribute = "Neemle.ApiLite.McpSchemaConstAttribute";
 
-    private const string IgnoreAttribute = "System.Text.Json.Serialization.JsonIgnoreAttribute";
-    private const string WireIgnoreAttribute = "Neemle.ApiLite.WireIgnoreAttribute";
     internal const string FragmentValueType = "Neemle.ApiLite.McpFragmentValue<T>";
     private const string NameAttribute = "System.Text.Json.Serialization.JsonPropertyNameAttribute";
 
-    // The ignore attributes read when the build configures none, in the order the codec reads them.
-    internal static readonly ImmutableArray<string> DefaultIgnoreNames =
-        ["Neemle.JsonLite.JsonLiteIgnoreAttribute", IgnoreAttribute, WireIgnoreAttribute];
     private static readonly string[] NameAttributes = ["Neemle.JsonLite.JsonLiteNameAttribute", NameAttribute];
     internal const string JsonLiteValueType = "Neemle.JsonLite.JsonLiteValue";
 
@@ -35,7 +30,7 @@ internal static partial class McpEnvelopeSchema
     internal static string? Build(
         Compilation c, Dictionary<SyntaxTree, SemanticModel> models, string mapProse, INamedTypeSymbol envelope,
         out string error) =>
-        Build(c, models, new McpSchemaSettings(mapProse, DefaultIgnoreNames), envelope, out error);
+        Build(c, models, new McpSchemaSettings(mapProse, WireMembers.DefaultIgnoreNames), envelope, out error);
 
     internal static string? Build(
         Compilation c, Dictionary<SyntaxTree, SemanticModel> models, McpSchemaSettings settings,

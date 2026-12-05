@@ -11,6 +11,15 @@ namespace Neemle.ApiLite.Generator;
 // count, and the codec's own plan (json.lite's Planner) is the rule they follow.
 internal static class WireMembers
 {
+    // The ignore attributes read when the build configures none, in the order the codec reads them: json.lite's own,
+    // System.Text.Json's, then WireIgnore. The build's configured names go between the second and the third.
+    internal static readonly ImmutableArray<string> DefaultIgnoreNames =
+    [
+        "Neemle.JsonLite.JsonLiteIgnoreAttribute",
+        "System.Text.Json.Serialization.JsonIgnoreAttribute",
+        "Neemle.ApiLite.WireIgnoreAttribute",
+    ];
+
     // A property the codec can consider: an instance property with no index parameter and public. This is the widest
     // set (the body graph reads it whatever the property's accessors or attributes say: it may hold more than the
     // codec writes, never less).
@@ -21,6 +30,20 @@ internal static class WireMembers
     // A candidate the codec can WRITE: it has a public getter.
     internal static bool IsReadable(IPropertySymbol property) =>
         IsCandidate(property) && property.GetMethod is { DeclaredAccessibility: Accessibility.Public };
+
+    // The members of a REST request body, as its OpenAPI schema and the value checks generated for it see them: a
+    // public instance property with a getter of any accessibility and no index parameter. This is the READ side of a
+    // body, a rule of its own beside the codec's write rule (IsReadable): the codec writes only a public getter.
+    internal static bool IsRequestMember(IPropertySymbol property) =>
+        IsCandidate(property) && property.GetMethod is not null;
+
+    // A getter the code generated into this compilation can call: public, or internal in the assembly the property's
+    // type is declared in (a type with no source here is of another assembly, whose internals are out of reach).
+    internal static bool GetterReachable(IPropertySymbol property) =>
+        property.GetMethod is { } getter
+        && (getter.DeclaredAccessibility == Accessibility.Public
+            || (getter.DeclaredAccessibility is Accessibility.Internal or Accessibility.ProtectedOrInternal
+                && !property.ContainingType.DeclaringSyntaxReferences.IsEmpty));
 
     // The first attribute of the first name in list order that any attribute of the property matches, the class matched
     // by the name the codec spells it with (SeenMembersCache.NameOf), never by its display name. An attribute's name is

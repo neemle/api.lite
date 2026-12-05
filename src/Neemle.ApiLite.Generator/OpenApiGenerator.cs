@@ -118,7 +118,7 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
         if (!ConfiguredMapContainer.Reachable(t, out var buried)) refusals.Add(buried);
         foreach (var p in t.GetMembers().OfType<IPropertySymbol>())
         {
-            if (p.IsStatic || p.GetMethod is null || p.DeclaredAccessibility != Accessibility.Public) continue;
+            if (!WireMembers.IsRequestMember(p)) continue;
             var name = Camel(p.Name);
             var required = HasAttr(p, "Neemle.ApiLite.Validation.RequiredAttribute");
             if (ConfiguredMapContainer.Marks(p) is not { } shaped)

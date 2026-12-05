@@ -459,43 +459,10 @@ public sealed class ApiGenerator : IIncrementalGenerator
         return type.Name;
     }
 
-    internal static string? QueryTypeOf(ITypeSymbol type)
-    {
-        if (type is INamedTypeSymbol { IsGenericType: true } list
-            && list.TypeArguments.Length == 1
-            && list.ConstructedFrom.ToDisplayString() == "System.Collections.Generic.IReadOnlyList<T>"
-            && list.TypeArguments[0].SpecialType == SpecialType.System_String)
-            return "multi";
+    // The query type of a parameter and whether it may be absent are decided in ParameterRoles, with its roles.
+    internal static string? QueryTypeOf(ITypeSymbol type) => ParameterRoles.QueryTypeOf(type);
 
-        var t = UnderlyingQueryType(type);
-        return t.SpecialType switch
-        {
-            SpecialType.System_String => "string",
-            SpecialType.System_Boolean => "bool",
-            SpecialType.System_Int32 => "int",
-            SpecialType.System_Int64 => "long",
-            SpecialType.System_Double => "double",
-            SpecialType.System_Single => "float",
-            SpecialType.System_Decimal => "decimal",
-            SpecialType.System_DateTime => "datetime",
-            _ => t.ToDisplayString() switch
-            {
-                "System.Guid" => "guid",
-                "System.DateOnly" => "dateonly",
-                _ => null,
-            },
-        };
-    }
-
-    private static ITypeSymbol UnderlyingQueryType(ITypeSymbol type) =>
-        type is INamedTypeSymbol { IsGenericType: true } n
-        && n.ConstructedFrom.SpecialType == SpecialType.System_Nullable_T
-            ? n.TypeArguments[0]
-            : type;
-
-    internal static bool IsOptionalQuery(ITypeSymbol type) =>
-        (type is INamedTypeSymbol { IsGenericType: true } n && n.ConstructedFrom.SpecialType == SpecialType.System_Nullable_T)
-        || (type.IsReferenceType && type.NullableAnnotation == NullableAnnotation.Annotated);
+    internal static bool IsOptionalQuery(ITypeSymbol type) => ParameterRoles.IsOptionalQuery(type);
 
     // The parameter's symbol is resolved here and used here: only the problem it states leaves this method.
     private static ApiParamProblem? CheckParameter(
@@ -797,7 +764,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
     private static ImmutableArray<EndpointEmit.MapValueCheck> MapValueChecks(ITypeSymbol type) =>
         type is INamedTypeSymbol named
             ? named.GetMembers().OfType<IPropertySymbol>()
-                .Where(x => !x.IsStatic && x.GetMethod is not null && x.DeclaredAccessibility == Accessibility.Public)
+                .Where(x => WireMembers.IsRequestMember(x) && WireMembers.GetterReachable(x))
                 .Select(x => (Property: x, Verdict: ConfiguredMapContainer.Marks(x)))
                 .Where(x => x.Verdict is not null)
                 .Select(x => new EndpointEmit.MapValueCheck(

@@ -76,7 +76,8 @@ manifest's list lacks:
 - also for a type whose base is not the one the manifest recorded: it names the properties of the part of the new base
   chain that the recorded chain (the recorded base and the bases the manifest records for it) did not hold, wherever
   they are declared, as one report with the type's own missing properties. A manifest with no base entry for a type
-  (one written before the entries existed) says nothing about its base;
+  (one written before the entries existed) says nothing about its base. An interface a peer adds, and a base that
+  declares only the names the type already has, add no wire member and are not reported;
 - as a Warning of category `ApiLite`. A `#pragma warning disable APILITE031` before the declaration and an
   `.editorconfig` entry `dotnet_diagnostic.APILITE031.severity = none` suppress it, and `error` makes it fail the
   build. Suppressing it does not make the member visible: the codec, the schemas and the validator still leave it out;

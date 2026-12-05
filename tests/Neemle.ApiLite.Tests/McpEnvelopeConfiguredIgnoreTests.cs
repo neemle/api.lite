@@ -21,7 +21,7 @@ public sealed class McpEnvelopeConfiguredIgnoreTests
             "EnvelopeConfiguredIgnore", Header + source, GeneratorCompileHarness.PlatformReferences());
         Assert.Empty(compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
         var settings = new McpSchemaSettings(
-            MapProse.Default, [.. McpEnvelopeSchema.DefaultIgnoreNames, .. ignoreNames]);
+            MapProse.Default, [.. WireMembers.DefaultIgnoreNames, .. ignoreNames]);
         var schema = McpEnvelopeSchema.Build(
             compilation, new Dictionary<SyntaxTree, SemanticModel>(), settings,
             compilation.GetTypeByMetadataName("Wire.Env")!, out var error);
@@ -115,10 +115,10 @@ public sealed class McpEnvelopeConfiguredIgnoreTests
         });
 
         Assert.Equal(
-            [.. McpEnvelopeSchema.DefaultIgnoreNames.Insert(2, "Wire.HideAttribute")],
+            [.. WireMembers.DefaultIgnoreNames.Insert(2, "Wire.HideAttribute")],
             [.. ApiLiteBindings.From(options.GlobalOptions).IgnoreNames]);
         Assert.Equal(
-            [.. McpEnvelopeSchema.DefaultIgnoreNames],
+            [.. WireMembers.DefaultIgnoreNames],
             [.. ApiLiteBindings.From(BuildProperties.None.GlobalOptions).IgnoreNames]);
     }
 
@@ -179,5 +179,19 @@ public sealed class McpEnvelopeConfiguredIgnoreTests
         var text = string.Concat(run.Output.SyntaxTrees.Select(t => t.ToString()));
         Assert.Contains("\\\"kept\\\"", text, StringComparison.Ordinal);
         Assert.Equal(hiddenPublished, text.Contains("\\\"hidden\\\"", StringComparison.Ordinal));
+    }
+
+    [Fact(DisplayName = "under ApiLiteJson=stj the bindings keep the three default ignore names, whose codec reads no "
+                        + "configured name")]
+    public void The_stj_path_keeps_the_default_names()
+    {
+        var options = new BuildProperties(new Dictionary<string, string>
+        {
+            ["build_property.JsonLiteIgnoreAttributes"] = "Wire.HideAttribute",
+            ["build_property.ApiLiteJson"] = "stj",
+        });
+
+        Assert.Equal(
+            [.. WireMembers.DefaultIgnoreNames], [.. ApiLiteBindings.From(options.GlobalOptions).IgnoreNames]);
     }
 }
