@@ -352,10 +352,12 @@ internal static class PeerConsumers
     // lines of the build output, distinct by text, per action:
     //   default mode: the compiler's pragma applies: Plain 1, Quiet 0 (CONSUMER_K_DEFAULT);
     //   ApiLitePreCompile=true: the runner prints what the generator driver reports and applies no #pragma, so it
-    //   prints Plain 1, Quiet 1 (CONSUMER_K_PRECOMPILE, read at detailed verbosity because the package runs the runner
-    //   with its standard output at low importance). MSBuild does not read those located lines as warnings: the build
-    //   reports none (CONSUMER_K_PRECOMPILE_SURFACE). The Runner option filtering (APIL-58) is about the build
-    //   properties the generators are given; it does not touch what the runner prints (Program.cs, run.Diagnostics).
+    //   prints Plain 1, Quiet 1 (CONSUMER_K_PRECOMPILE). Since APIL-70 the runner prints a located diagnostic in the
+    //   canonical form "path(line,column): warning ID: message", which the Exec task that starts it reads as a build
+    //   warning whatever the importance of the runner's standard output (low): both lines are build warnings at the
+    //   default verbosity, and the build counts them (CONSUMER_K_PRECOMPILE_SURFACE). The Runner option filtering
+    //   (APIL-58) is about the build properties the generators are given; it does not touch what the runner prints
+    //   (Program.cs, run.Diagnostics).
     const string UncheckedBodies = """
         using Neemle.ApiLite;
         using Neemle.ApiLite.Validation;
@@ -385,11 +387,9 @@ internal static class PeerConsumers
             var name = preCompile ? "k-precompile" : "k";
             var dir = Consumer(ctx, name);
             File.WriteAllText(Path.Combine(dir, "UncheckedBodies.cs"), UncheckedBodies);
-            // Detailed verbosity: the package runs the runner with its standard output at low importance, so a line
-            // it prints that MSBuild does not read as a warning is shown only here.
-            var run = Build(dir, ctx.Cache, preCompile
-                ? ["-v", "d", "-p:ApiLitePreCompile=true"]
-                : ["-v", "d"]);
+            // Minimal verbosity, below the runner's own standard output (low importance): a line shown here is a build
+            // warning, and the closing summary counts them. Since APIL-70 the runner's located lines are.
+            var run = Build(dir, ctx.Cache, preCompile ? ["-v", "m", "-p:ApiLitePreCompile=true"] : ["-v", "m"]);
             var mode = preCompile ? "ApiLitePreCompile=true" : "default mode";
             if (run.Exit != 0)
             {
@@ -420,13 +420,14 @@ internal static class PeerConsumers
         else Console.WriteLine($"  consumer K {mode}: APILITE030 Plain {expected.Plain}, Quiet {expected.Quiet}");
     }
 
-    // What the build itself reports: the runner's located lines are not MSBuild warnings, so none.
+    // What the build itself reports: the runner's located lines are MSBuild warnings, one for each action (Plain and
+    // Quiet: the runner applies no #pragma).
     static void UncheckedSurface(List<string> failures, string output)
     {
         var summary = Regex.Match(output, @"^\s*(\d+) Warning\(s\)\s*$", RegexOptions.Multiline);
-        if (!summary.Success || summary.Groups[1].Value != "0")
+        if (!summary.Success || summary.Groups[1].Value != "2")
             failures.Add("CONSUMER_K_PRECOMPILE_SURFACE ApiLitePreCompile=true: the build reports "
-                + (summary.Success ? summary.Groups[1].Value : "no count of") + " warning(s), expected 0 "
-                + "(the runner's APILITE030 lines are not read as MSBuild warnings)");
+                + (summary.Success ? summary.Groups[1].Value : "no count of") + " warning(s), expected 2 "
+                + "(the runner's APILITE030 lines are canonical, so MSBuild reads them as warnings)");
     }
 }

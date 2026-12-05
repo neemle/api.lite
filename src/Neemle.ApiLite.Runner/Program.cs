@@ -157,8 +157,19 @@ public static class Runner
     static string Format(Diagnostic d)
     {
         var severity = d.Severity == DiagnosticSeverity.Error ? "error" : "warning";
-        var origin = d.Location == Location.None ? "ApiLiteRunner " : d.Location.GetLineSpan().ToString();
-        return $"{origin}: {severity} {d.Id}: {d.GetMessage()}";
+        return $"{Origin(d.Location)}: {severity} {d.Id}: {d.GetMessage()}";
+    }
+
+    // The canonical MSBuild origin, path(line,column) with 1-based positions of the start of the span: the Exec task
+    // that runs this program reads a line in that form as a build warning or error, whatever the importance of its
+    // standard output. GetLineSpan().ToString() writes "path: (l,c)-(l,c)", which no reader of canonical lines
+    // recognises.
+    static string Origin(Location location)
+    {
+        if (location == Location.None) return "ApiLiteRunner ";
+        var span = location.GetLineSpan();
+        var start = span.StartLinePosition;
+        return $"{span.Path}({start.Line + 1},{start.Character + 1})";
     }
 
     static bool IsTrue(Dictionary<string, string> o, string key) =>
