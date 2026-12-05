@@ -221,10 +221,12 @@ internal static class PeerConsumers
         var runtimeOnly = variant(Consumer(ctx, "j-runtimeonly"), bodies);
         AnalyzerProbe(runtimeOnly, withoutComposer: false);
         RuntimeOnlyClean(
-            failures, "ApiLiteRuntimeOnly=true", runtimeOnly, Build(runtimeOnly, ctx.Cache, "-p:ApiLiteRuntimeOnly=true"));
+            failures, "ApiLiteRuntimeOnly=true", runtimeOnly,
+            Build(runtimeOnly, ctx.Cache, "-p:ApiLiteRuntimeOnly=true"));
         var downstream = DownstreamOfA(ctx.Work, generator);
         AnalyzerProbe(downstream, withoutComposer: false);
-        RuntimeOnlyClean(failures, "a package reached through another project", downstream, Build(downstream, ctx.Cache));
+        RuntimeOnlyClean(
+            failures, "a package reached through another project", downstream, Build(downstream, ctx.Cache));
     }
 
     // Reached through another project: the downstream project holds a type the peer extends and gets the package
