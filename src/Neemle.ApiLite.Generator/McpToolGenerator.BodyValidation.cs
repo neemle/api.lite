@@ -18,7 +18,7 @@ public sealed partial class McpToolGenerator
     // local of the built shape whose validation is added to checks, which the wrapper writes after its admission and
     // before it calls the action.
     private CsExpression ValidatedBody(
-        SourceProductionContext spc, Compilation compilation, IParameterSymbol parameter, string tool,
+        List<Diagnostic> notes, Compilation compilation, IParameterSymbol parameter, string tool,
         INamedTypeSymbol shape, int index, CsExpression built, List<CsStatement> checks)
     {
         if (!ValidationGenerator.HasRules(shape)) return built;
@@ -26,7 +26,7 @@ public sealed partial class McpToolGenerator
         var route = $"tools/call {tool}";
         if (ValidationGenerator.NoValidatorReason(shape, compilation.Assembly) is { } reason)
         {
-            spc.ReportDiagnostic(Diagnostic.Create(
+            notes.Add(Diagnostic.Create(
                 ApiGenerator.UncheckedBodyValidation, where, parameter.Name, parameter.ContainingSymbol.Name,
                 route, shape.ToDisplayString(), reason));
             return built;
@@ -34,9 +34,9 @@ public sealed partial class McpToolGenerator
         if (!ValidationGenerator.HasValidator(shape, compilation.Assembly)) return built;
         if (UnboundRules(shape) is { } loose)
         {
-            spc.ReportDiagnostic(Diagnostic.Create(
+            notes.Add(Diagnostic.Create(
                 UnboundBodyRule, where, parameter.Name, route, shape.ToDisplayString(),
-                string.Join(", ", loose.Select(n => $"'{n}'"))));
+                Quoted(ValidationGenerator.RuledProperties(shape)), Quoted(loose)));
             return built;
         }
         return CallValidator(index, built, checks);
@@ -71,12 +71,16 @@ public sealed partial class McpToolGenerator
     }
 
     // APILITE033, for a shape that does have a validator: its own diagnostic, since the shared APILITE030 text says no
-    // validator is generated and advises a non-generic type, and the analyzers refuse one id with two descriptors.
+    // validator is generated and advises a non-generic type, and the analyzers refuse one id with two descriptors. The
+    // validator is not called for the shape at all, so every rule on it is unchecked, the bound ones too.
     private static readonly DiagnosticDescriptor UnboundBodyRule = new(
         "APILITE033", "A validation rule is on a member an MCP tool never sets",
-        "Body parameter '{0}' of '{1}' has type '{2}', which has a validator, but the rule on {3} is not checked: the "
-        + "tool binds the positional members of a body shape from its arguments and never sets that member, so a "
-        + "validator that read it would refuse every call. Make it a constructor parameter of the type, or remove the "
-        + "rule and check the value in the action.",
+        "Body parameter '{0}' of '{1}' has type '{2}', which has a validator, but the tool does not call it, so "
+        + "none of the rules on {3} is checked: {4} is a member the tool never sets (it binds the positional members "
+        + "of a body shape from its arguments and no other), and a validator that read it would refuse every call. "
+        + "Make it a constructor parameter of the type, or remove the rule and check the value in the action.",
         "ApiLite", DiagnosticSeverity.Warning, true);
+
+    private static string Quoted(IEnumerable<string> names) =>
+        string.Join(", ", names.Select(n => $"'{n}'"));
 }
