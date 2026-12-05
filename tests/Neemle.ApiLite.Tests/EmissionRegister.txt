@@ -3,6 +3,7 @@ ValidationEmit.cs	composer	the validators are emitted through Neemle.CSharpCompo
 CsEmit.cs	composer	the shared emit helpers
 ApiParamDoc.cs	json-text	builds JSON schema keywords and description text, which are data inside a string constant, not C# code
 McpEnvelopeSchema.cs	json-text	builds the JSON output schemas of MCP tools, which are data inside string constants, not C# code
+McpEnvelopeSchema.Definitions.cs	json-text	writes output-schema text, which is data in string constants, not C# code
 ApiGenerator.cs	composer	the endpoint table is emitted through Neemle.CSharpComposer
 EndpointEmit.cs	composer	builds the endpoint table, its bindings and its checks as Neemle.CSharpComposer nodes
 McpToolGenerator.cs	composer	the MCP dispatcher is emitted through Neemle.CSharpComposer

@@ -277,10 +277,6 @@ internal static partial class McpEnvelopeSchema
         return true;
     }
 
-    // The one place the walk makes a text buffer, so the files that build schema text stay the ones the emission
-    // register lists (EmissionRegister.txt).
-    private static StringBuilder Buffer() => new();
-
     private static bool Declaring(Compilation c, INamedTypeSymbol type)
     {
         if (type.DeclaringSyntaxReferences.Length > 0) return true;
