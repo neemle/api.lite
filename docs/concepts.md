@@ -91,22 +91,28 @@ body parameter:
   for each route of the action. A type with no rule is not reported.
 - A property of the type itself that carries a rule but that the generated validator cannot read (a static property, an
   indexer, a property with no getter or with a private or protected getter) is given no rule, because the code the rule
-  would need does not compile; `APILITE032` reports it at the property, and its value is accepted unchecked.
+  would need does not compile; `APILITE032` reports it at the property, and its value is accepted unchecked. The
+  warning is located by file and span, so `NoWarn` reaches it and `#pragma warning disable` does not.
 - A body declared as an array is not validated, and neither the array nor its element type is reported: the rules of the
   element type are not applied to the elements.
 - An MCP tool that takes a body shape (a positional record or class bound member by member from the tool's arguments) is
   checked by the same validator, with the same predicate that says whether one exists for the type: the generated
   wrapper calls it after the tool's admission and before the action, and a refusal is the tool error carrying the
-  validator's text (`Name is required`, the text REST puts in `{"error": "..."}`). A shape with no validator is not
-  checked, as on REST. An MCP tool's scalar arguments are checked against its declared argument contract by
-  [`McpToolIndex`](#serving-mcp-from-your-own-endpoint).
+  validator's text (`Name is required`, the text REST puts in `{"error": "..."}`). The call is written only when every
+  property a rule is on is a positional member the wrapper binds: a rule on any other property would read a value the
+  tool never sets. A shape whose rules cannot be checked (no validator is generated for its type, or a rule is on a
+  member the tool does not bind) is not checked and `APILITE030` reports it at the parameter, for an action that is
+  an MCP tool as for one that is a REST endpoint. An MCP tool's scalar arguments are checked against its declared
+  argument contract by [`McpToolIndex`](#serving-mcp-from-your-own-endpoint).
 
-Two warnings are about a body that is not checked completely, and they are disjoint. `APILITE030` is a validation rule
-the generators saw but could not emit a validator for. `APILITE031` is a public property of a type the ApiLite
-generators read that they never saw, because another generator added it after they read the type, so the generated JSON
-codec, OpenAPI and MCP schemas and validators leave it out; the analyzer finds it by comparing the final symbols of the
-type with the generated manifest (`ApiLite.SeenMembers.g.cs`). A body can have one, the other or both. How a member
-added by another generator is made visible, and where the warning stops, are on the page
+Three warnings are about a body that is not checked completely. `APILITE030` is a validation rule the generators saw
+but could not emit a validator for, or that the MCP tool's wrapper cannot check. `APILITE031` is a public property of a
+type the ApiLite generators read that they never saw, because another generator added it after they read the type, so
+the generated JSON codec, OpenAPI and MCP schemas and validators leave it out; the analyzer finds it by comparing the
+final symbols of the type with the generated manifest (`ApiLite.SeenMembers.g.cs`). `APILITE030` and `APILITE031` are
+disjoint. `APILITE032` is a rule on a property of the type itself that the validator cannot read; it can come with
+either. A body can have any of them, or none. How a member added by another generator is made visible, and where the
+warning stops, are on the page
 [Generators that work with the ApiLite generators](peer-generators.md); the ids are in [diagnostics](diagnostics.md).
 
 ## The host contract
