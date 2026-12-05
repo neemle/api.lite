@@ -166,6 +166,7 @@ run_stage() {
       shell_test apil13-root-refusal 0:0
       shell_test apil13-boundary-round-two 1000:1000
       shell_test apil13-stage-boundary 1000:1000
+      shell_test apil17-demo-image-policy 1000:1000
       ;;
   esac
   in_container run "$stage"

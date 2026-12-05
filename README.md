@@ -74,7 +74,8 @@ checks before a tool runs) declares a plain `[McpToolHost] partial class` and se
 `McpMarkupLeakGate` is an optional check that refuses free-text arguments carrying captured tool-call markup. See
 [Concepts](docs/concepts.md#serving-mcp-from-your-own-endpoint).
 
-The [demo](demo/README.md) is a complete, runnable service built this way.
+The [demo](demo/README.md) is a complete, runnable service built this way. It also runs as a container:
+`docker compose up --build` ([the demo as a container](docs/demo-image.md)).
 
 ## Documentation
 
