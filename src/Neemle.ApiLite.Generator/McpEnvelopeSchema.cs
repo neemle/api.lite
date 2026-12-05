@@ -51,16 +51,9 @@ internal static partial class McpEnvelopeSchema
         INamedTypeSymbol type, string typeToken, McpSchemaWalk seen, StringBuilder sb, out string error)
     {
         error = "";
-        if (seen.Stack.Any(x => SymbolEqualityComparer.Default.Equals(x, type)))
+        if (seen.Refusal(type) is { } refusal)
         {
-            error = $"{type.ToDisplayString()} contains itself. A JSON Schema generated from a cyclic record would "
-                + "never terminate, and a depth limit would publish a contract that silently stops describing the "
-                + "value at some arbitrary level";
-            return false;
-        }
-        if (seen.Unwalkable(type) is { } unwalkable)
-        {
-            error = unwalkable;
+            error = refusal;
             return false;
         }
         seen.Stack.Add(type);
