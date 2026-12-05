@@ -67,4 +67,30 @@ public sealed class McpSchemaDefinitionKeyTests
             Assert.Contains(reference["#/$defs/".Length..], names);
         }
     }
+
+    [Theory(DisplayName = "closed generics that differ in the nullability of a type argument are two records, each "
+                          + "with its own key and the nullability of its own argument")]
+    [InlineData("Box<Addr?> A1, Box<Addr?> A2, Box<Addr> B1, Box<Addr> B2, Addr C")]
+    [InlineData("Box<Addr> B1, Box<Addr> B2, Box<Addr?> A1, Box<Addr?> A2, Addr C")]
+    public void Generic_arguments_keep_their_nullability_under_their_own_keys(string properties)
+    {
+        var root = Document($"[McpEnvelope] public sealed record Root({properties});\n"
+            + "public sealed record Box<T>(Tip X, Tip Y, T V);\n"
+            + "public sealed record Addr(string S);\n"
+            + "public sealed record Tip(string Text);\n", "Root");
+
+        var defs = root.GetProperty("$defs");
+        Assert.Equal(2, defs.EnumerateObject().Count());
+        var properties_ = root.GetProperty("properties");
+        string ValueType(string property) => defs
+            .GetProperty(properties_.GetProperty(property).GetProperty("$ref").GetString()!["#/$defs/".Length..])
+            .GetProperty("properties").GetProperty("v").GetProperty("type").GetRawText();
+        Assert.Equal("[\"object\",\"null\"]", ValueType("a1"));
+        Assert.Equal("[\"object\",\"null\"]", ValueType("a2"));
+        Assert.Equal("\"object\"", ValueType("b1"));
+        Assert.Equal("\"object\"", ValueType("b2"));
+        Assert.NotEqual(
+            properties_.GetProperty("a1").GetProperty("$ref").GetString(),
+            properties_.GetProperty("b1").GetProperty("$ref").GetString());
+    }
 }
