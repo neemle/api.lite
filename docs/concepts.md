@@ -78,8 +78,8 @@ or on a readable property of a base type: `[Required]` on a `string`, on a value
 as absent (`Guid`, `DateTime`, `DateTimeOffset`, `Int16`, `Int32`, `Int64`, `UInt16`, `UInt32`, `UInt64`, `Byte`,
 `SByte`, `Single`, `Double` and `Decimal`; not an enum, `bool`, `Half` or `Int128`), or on a nullable of such a type;
 `[Email]`, `[MinLength]` and `[MaxLength]` on a `string`. Any other pair makes no rule. Rules are checked on a **REST**
-body and on the body shape of an **MCP** tool, and only where the project generates a validator for the exact type of the
-body parameter:
+body and on the body shape of an **MCP** tool, and only where the project generates a validator for the exact type of
+the body parameter:
 
 - A validator is generated for a type declared in the project's source that has at least one rule (a type whose
   attributes are only other pairs has none) and is neither generic nor nested in a generic type. A derived type is
@@ -100,20 +100,20 @@ body parameter:
   wrapper calls it after the tool's admission and before the action, and a refusal is the tool error carrying the
   validator's text (`Name is required`, the text REST puts in `{"error": "..."}`). The call is written only when every
   property a rule is on is a positional member the wrapper binds: a rule on any other property would read a value the
-  tool never sets. A shape whose rules cannot be checked (no validator is generated for its type, or a rule is on a
-  member the tool does not bind) is not checked and `APILITE030` reports it at the parameter, for an action that is
-  an MCP tool as for one that is a REST endpoint. An MCP tool's scalar arguments are checked against its declared
+  tool never sets. A shape whose rules cannot be checked is not checked and is reported at the parameter: with
+  `APILITE030` when no validator is generated for its type, as for a REST endpoint, and with `APILITE033` when a rule
+  is on a member the tool does not bind. An MCP tool's scalar arguments are checked against its declared
   argument contract by [`McpToolIndex`](#serving-mcp-from-your-own-endpoint).
 
-Three warnings are about a body that is not checked completely. `APILITE030` is a validation rule the generators saw
-but could not emit a validator for, or that the MCP tool's wrapper cannot check. `APILITE031` is a public property of a
-type the ApiLite generators read that they never saw, because another generator added it after they read the type, so
-the generated JSON codec, OpenAPI and MCP schemas and validators leave it out; the analyzer finds it by comparing the
-final symbols of the type with the generated manifest (`ApiLite.SeenMembers.g.cs`). `APILITE030` and `APILITE031` are
-disjoint. `APILITE032` is a rule on a property of the type itself that the validator cannot read; it can come with
-either. A body can have any of them, or none. How a member added by another generator is made visible, and where the
-warning stops, are on the page
-[Generators that work with the ApiLite generators](peer-generators.md); the ids are in [diagnostics](diagnostics.md).
+Four warnings are about a body that is not checked completely. `APILITE030` is a validation rule the generators saw but
+could not emit a validator for. `APILITE033` is a rule on a member an MCP tool never sets. `APILITE031` is a public
+property of a type the ApiLite generators read that they never saw, because another generator added it after they read
+the type, so the generated JSON codec, OpenAPI and MCP schemas and validators leave it out; the analyzer finds it by
+comparing the final symbols of the type with the generated manifest (`ApiLite.SeenMembers.g.cs`). `APILITE030` and
+`APILITE031` are disjoint. `APILITE032` is a rule on a property of the type itself that the validator cannot read; it
+can come with either. A body can have any of them, or none. How a member added by another generator is made visible,
+and where the warning stops, are on the page [Generators that work with the ApiLite generators](peer-generators.md);
+the ids are in [diagnostics](diagnostics.md).
 
 ## The host contract
 

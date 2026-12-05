@@ -4,9 +4,10 @@ using Xunit;
 
 namespace Neemle.ApiLite.Tests;
 
-// APIL-9, TL round 1: a body shape of an MCP tool whose rules cannot be checked is not called and is reported with
-// APILITE030 at the parameter, as a REST body is: a shape whose type gets no validator (generic, or declared in a
-// referenced assembly), and a shape with a rule on a property the tool does not bind. A shape with no rule is silent.
+// APIL-9, TL round 1 and QA round 2: a body shape of an MCP tool whose rules cannot be checked is not called and is
+// reported at the parameter: with APILITE030, as a REST body is, when its type gets no validator (generic, or declared
+// in a referenced assembly), and with APILITE033, its own text, when a rule is on a property the tool does not bind.
+// A shape with no rule is silent.
 [Trait("Layer", "Unit")]
 public sealed class McpBodyValidationReportTests
 {
@@ -72,7 +73,7 @@ public sealed class McpBodyValidationReportTests
         Assert.DoesNotContain(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         var text = string.Concat(output.SyntaxTrees.Select(t => t.ToString())
             .Where(t => !t.Contains("static class GeneratedValidation", StringComparison.Ordinal)));
-        return new Built([.. diagnostics.Where(d => d.Id == "APILITE030")], text, source);
+        return new Built([.. diagnostics.Where(d => d.Id is "APILITE030" or "APILITE033")], text, source);
     }
 
     private static byte[] ContractsImage()
@@ -91,10 +92,17 @@ public sealed class McpBodyValidationReportTests
         var built = Generate("Noted body");
 
         var report = Assert.Single(built.Reports);
+        Assert.Equal("APILITE033", report.Id);
         Assert.Equal("body", report.Location.SourceTree!.ToString()
             .Substring(report.Location.SourceSpan.Start, report.Location.SourceSpan.Length).Split(' ')[^1]);
-        Assert.Contains("a rule is on 'Note'", report.GetMessage(), StringComparison.Ordinal);
-        Assert.Contains("tools/call report.one", report.GetMessage(), StringComparison.Ordinal);
+        var message = report.GetMessage();
+        Assert.Contains("the rule on 'Note' is not checked", message, StringComparison.Ordinal);
+        Assert.Contains("never sets that member", message, StringComparison.Ordinal);
+        Assert.Contains("constructor parameter", message, StringComparison.Ordinal);
+        Assert.Contains("'tools/call report.one'", message, StringComparison.Ordinal);
+        // The type has a validator: the shared text for a type that gets none does not apply.
+        Assert.DoesNotContain("no validator is generated", message, StringComparison.Ordinal);
+        Assert.DoesNotContain("non-generic", message, StringComparison.Ordinal);
         Assert.DoesNotContain("GeneratedValidation", built.Text, StringComparison.Ordinal);
     }
 
@@ -104,6 +112,8 @@ public sealed class McpBodyValidationReportTests
         var built = Generate("Boxed<int> body");
 
         var report = Assert.Single(built.Reports);
+        Assert.Equal("APILITE030", report.Id);
+        Assert.Contains("no validator is generated for it", report.GetMessage(), StringComparison.Ordinal);
         Assert.Contains("it is generic", report.GetMessage(), StringComparison.Ordinal);
         Assert.Contains("has type 'FxReport.Boxed<int>'", report.GetMessage(), StringComparison.Ordinal);
         Assert.DoesNotContain("GeneratedValidation", built.Text, StringComparison.Ordinal);
@@ -115,6 +125,7 @@ public sealed class McpBodyValidationReportTests
         var built = Generate("Contracts.Item body", referenced: true);
 
         var report = Assert.Single(built.Reports);
+        Assert.Equal("APILITE030", report.Id);
         Assert.Contains("it is declared in a referenced assembly", report.GetMessage(), StringComparison.Ordinal);
         Assert.DoesNotContain("GeneratedValidation", built.Text, StringComparison.Ordinal);
     }

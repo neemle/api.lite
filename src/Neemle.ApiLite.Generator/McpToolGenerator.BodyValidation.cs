@@ -22,13 +22,23 @@ public sealed partial class McpToolGenerator
         INamedTypeSymbol shape, int index, CsExpression built, List<CsStatement> checks)
     {
         if (!ValidationGenerator.HasRules(shape)) return built;
-        var reason = ValidationGenerator.NoValidatorReason(shape, compilation.Assembly) ?? UnboundRules(shape);
-        if (reason is not null)
+        var where = parameter.Locations.FirstOrDefault(l => l.IsInSource) ?? Location.None;
+        var route = $"tools/call {tool}";
+        if (ValidationGenerator.NoValidatorReason(shape, compilation.Assembly) is { } reason)
         {
-            ReportUnchecked(spc, parameter, tool, shape, reason);
+            spc.ReportDiagnostic(Diagnostic.Create(
+                ApiGenerator.UncheckedBodyValidation, where, parameter.Name, parameter.ContainingSymbol.Name,
+                route, shape.ToDisplayString(), reason));
             return built;
         }
         if (!ValidationGenerator.HasValidator(shape, compilation.Assembly)) return built;
+        if (UnboundRules(shape) is { } loose)
+        {
+            spc.ReportDiagnostic(Diagnostic.Create(
+                UnboundBodyRule, where, parameter.Name, route, shape.ToDisplayString(),
+                string.Join(", ", loose.Select(n => $"'{n}'"))));
+            return built;
+        }
         return CallValidator(index, built, checks);
     }
 
@@ -52,21 +62,21 @@ public sealed partial class McpToolGenerator
     }
 
     // The wrapper builds the shape from its positional members alone, so a rule on a property the constructor does not
-    // take would read a value nothing sets and refuse every call.
-    private static string? UnboundRules(INamedTypeSymbol shape)
+    // take would read a value nothing sets and refuse every call: those properties, or null when there are none.
+    private static List<string>? UnboundRules(INamedTypeSymbol shape)
     {
         var bound = new HashSet<string>(Positional(shape).Select(m => m.Name), System.StringComparer.Ordinal);
         var loose = ValidationGenerator.RuledProperties(shape).Where(n => !bound.Contains(n)).ToList();
-        return loose.Count == 0
-            ? null
-            : "the tool binds the positional members of a body shape and no other, and a rule is on "
-                + string.Join(", ", loose.Select(n => $"'{n}'"));
+        return loose.Count == 0 ? null : loose;
     }
 
-    private static void ReportUnchecked(
-        SourceProductionContext spc, IParameterSymbol parameter, string tool, INamedTypeSymbol shape, string reason) =>
-        spc.ReportDiagnostic(Diagnostic.Create(
-            ApiGenerator.UncheckedBodyValidation,
-            parameter.Locations.FirstOrDefault(l => l.IsInSource) ?? Location.None,
-            parameter.Name, parameter.ContainingSymbol.Name, $"tools/call {tool}", shape.ToDisplayString(), reason));
+    // APILITE033, for a shape that does have a validator: its own diagnostic, since the shared APILITE030 text says no
+    // validator is generated and advises a non-generic type, and the analyzers refuse one id with two descriptors.
+    private static readonly DiagnosticDescriptor UnboundBodyRule = new(
+        "APILITE033", "A validation rule is on a member an MCP tool never sets",
+        "Body parameter '{0}' of '{1}' has type '{2}', which has a validator, but the rule on {3} is not checked: the "
+        + "tool binds the positional members of a body shape from its arguments and never sets that member, so a "
+        + "validator that read it would refuse every call. Make it a constructor parameter of the type, or remove the "
+        + "rule and check the value in the action.",
+        "ApiLite", DiagnosticSeverity.Warning, true);
 }

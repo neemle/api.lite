@@ -1,8 +1,8 @@
 # Diagnostics
 
 The generators and the analyzer report these diagnostics at build time. `APILITE001`, `APILITE003`, `APILITE030`,
-`APILITE031` and `APILITE032` are warnings (they fail a build that treats warnings as errors); every other one is an
-error. The table is taken from the release-tracking file of the generator assembly,
+`APILITE031`, `APILITE032` and `APILITE033` are warnings (they fail a build that treats warnings as errors);
+every other one is an error. The table is taken from the release-tracking file of the generator assembly,
 `src/Neemle.ApiLite.Generator/AnalyzerReleases.Unshipped.md`: the severity and the text of each row are the ones in
 that file; the numbers follow the history of the package, and `APILITE008` is not used.
 
@@ -39,6 +39,7 @@ that file; the numbers follow the history of the package, and `APILITE008` is no
 | `APILITE030` | Warning | A request body's type has Neemle.ApiLite.Validation rules but gets no generated validator (declared in a referenced assembly, generic, or nested in a generic type), so the endpoint accepts it unchecked |
 | `APILITE031` | Warning | A public property of a type the ApiLite generators read is one they never saw, because another generator added it after they read the type, so the generated JSON codec, OpenAPI and MCP schemas and validators leave it out |
 | `APILITE032` | Warning | A validation rule is on a property the generated validator cannot read (static, an indexer, no getter, or a getter that is not public or internal), so the rule is not checked and the property's value is accepted unchecked |
+| `APILITE033` | Warning | A validation rule is on a member an MCP tool never sets (the tool binds the positional members of a body shape and no other), so the tool does not call the type's validator for that rule and the rule is not checked |
 
 ## APILITE019: permissions that need no tenant
 
@@ -64,6 +65,12 @@ different things and never the same member:
   `[Email]` on a property of the type or of a base type) but cannot write a validator for the type, so the endpoint
   accepts the body unchecked. That is the case for a type declared in a referenced assembly, a generic type, and a type
   nested in a generic type. It is reported at the body parameter of the action, once for each route the action has.
+  On an MCP tool it is reported at the parameter of a body shape that gets no validator too.
+- **APILITE033**: an MCP tool whose body shape has a validator but a rule on a member the tool never sets (the tool
+  binds the positional members of the shape from its arguments and no other). The validator would read a value
+  nothing sets and refuse every call, so the tool does not call it and the rule is not checked. Make the member a
+  constructor parameter of the type, or remove the rule and check the value in the action. It is reported at the
+  parameter.
 - **APILITE031**: a member of a type the generators read for any generated artifact (request bodies, the `T` of
   `Task<Outcome<T>>`, MCP argument and result shapes and the types reachable from them) that the generators never saw,
   because another generator added it to the type after they read it; the artifacts generated for that type (JSON codec,
