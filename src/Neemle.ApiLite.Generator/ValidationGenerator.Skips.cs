@@ -14,8 +14,7 @@ public sealed partial class ValidationGenerator
         "APILITE032", "A validation rule is on a property the generated validator cannot read",
         "The {0} of '{1}' carries Neemle.ApiLite.Validation rules that are not checked: {2}. The generated "
         + "validator reads a property from outside the type, so it can check an instance property with a public "
-        + "getter, or an internal one in this assembly, and a value of this one is accepted unchecked. Give the "
-        + "property such a getter, or check the value in the action.",
+        + "getter, or an internal one in this assembly, and a value of this one is accepted unchecked. {3}.",
         "ApiLite", DiagnosticSeverity.Warning, true);
 
     // The own properties with a rule the validator would have written and cannot: the rules AddRules finds on them are
@@ -56,12 +55,21 @@ public sealed partial class ValidationGenerator
         : p.GetMethod is null ? "it has no getter"
         : "its getter is not public or internal";
 
+    // What to do about it depends on why the property cannot be read: a getter is no help to a static property or an
+    // indexer.
+    private static string Advice(string why) => why switch
+    {
+        "it is static" => "Make it an instance property, or check the value in the action",
+        "it is an indexer" => "Put the rule on a property the validator can read, or check the value in the action",
+        _ => "Give the property a public or internal getter, or check the value in the action",
+    };
+
     private static void ReportSkipped(SourceProductionContext spc, IEnumerable<SkippedRule> skipped)
     {
         foreach (var s in skipped)
             spc.ReportDiagnostic(Diagnostic.Create(
                 RuleOnUnreadableProperty, s.Where(), s.Property == "this[]" ? "indexer" : $"property '{s.Property}'",
-                s.Type, s.Why));
+                s.Type, s.Why, Advice(s.Why)));
     }
 
     // Numbers and text only, so the model compares by value: the place is the file, the span (start and length) and the

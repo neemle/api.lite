@@ -718,6 +718,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
 
         var bindings = new List<CsStatement[]>();
         var bodyChecks = new List<CsStatement>();
+        var notes = new List<Diagnostic>();
         var callArgs = new List<CsExpression>();
         var boundNames = new List<Bound>();
         var helpers = new SortedSet<string>(System.StringComparer.Ordinal);
@@ -985,7 +986,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                     parts.Add(Cs.Id(part));
                 }
                 callArgs.Add(ValidatedBody(
-                    spc, c, p, tool, shape, callArgs.Count,
+                    notes, c, p, tool, shape, callArgs.Count,
                     Gen.New(Gen.TypeOf(shape.ToDisplayString()), parts.ToArray()), bodyChecks));
                 continue;
             }
@@ -1487,6 +1488,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 stamp.Member("Id"), Cs.Literal(auditAction)))));
         body.Add(Cs.Return(Wire.Member("ToolText").Call(new[] { Cs.Id("__id") }.Concat(resultArgs).ToArray())));
 
+        foreach (var note in notes) spc.ReportDiagnostic(note);
         return new Gen.Tool(tool, MethodName(tool), body);
     }
 
@@ -2361,8 +2363,9 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         var members = ImmutableArray.CreateBuilder<IPropertySymbol>();
         foreach (var p in ctor.Parameters)
         {
-            var match = type.GetMembers().OfType<IPropertySymbol>().FirstOrDefault(x =>
-                !x.IsStatic && string.Equals(x.Name, p.Name, System.StringComparison.OrdinalIgnoreCase));
+            var named = type.GetMembers().OfType<IPropertySymbol>().Where(x => !x.IsStatic).ToList();
+            var match = named.FirstOrDefault(x => x.Name == p.Name)
+                ?? named.FirstOrDefault(x => string.Equals(x.Name, p.Name, System.StringComparison.OrdinalIgnoreCase));
             if (match is null) return ImmutableArray<IPropertySymbol>.Empty;
             members.Add(match);
         }

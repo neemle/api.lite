@@ -87,6 +87,23 @@ public sealed class PrivateRequiredPropertyTests
         Assert.Contains(reported, d => d.Location.GetLineSpan().StartLinePosition == new LinePosition(line, column));
     }
 
+    [Theory(DisplayName = "the advice of APILITE032 fits the reason: a getter is no help to a static property or an "
+                          + "indexer")]
+    [InlineData("Hidden", "public or internal getter")]
+    [InlineData("SetOnly", "public or internal getter")]
+    [InlineData("Shared", "Make it an instance property")]
+    [InlineData("this", "Put the rule on a property the validator can read")]
+    public void The_advice_fits_the_reason(string name, string advice)
+    {
+        var property = Unreadable.Select(r => ((string)r[0], (string)r[1])).Single(r => r.Item1 == name).Item2;
+
+        var (_, diagnostics, _) = Generate(property);
+
+        var message = diagnostics.First(d => d.Id == "APILITE032").GetMessage();
+        Assert.Contains(advice, message, StringComparison.Ordinal);
+        Assert.DoesNotContain("Give the property such a getter", message, StringComparison.Ordinal);
+    }
+
     [Theory(DisplayName = "a type whose only rule is on an unreadable property gets no validator")]
     [MemberData(nameof(Unreadable))]
     public void A_type_with_only_the_unreadable_property_has_no_validator(string name, string property)

@@ -18,7 +18,7 @@ public sealed class McpBodyValidationReportTests
         }
         """;
 
-    private static string Source(string parameter) => $$"""
+    private static string Source(string parameter, string second = "") => $$"""
         using System;
         using System.Threading.Tasks;
         using Neemle.ApiLite;
@@ -29,6 +29,11 @@ public sealed class McpBodyValidationReportTests
             public sealed record Noted(string Title) { [Required] public string? Note { get; init; } }
             public sealed record Boxed<T>([property: Required] string Name);
             public sealed record Plain(string? Title);
+            public sealed record Mixed([property: Required] string Title)
+            {
+                [Required] public string? Note { get; init; }
+            }
+            public sealed record Lower(string name) { [Required] public string Name { get; init; } = ""; }
             public sealed class Thing { public string Seen { get; set; } = ""; }
             public static class ThingView { public static string Render(Thing thing) => thing.Seen; }
             [System.Text.Json.Serialization.JsonSerializable(typeof(Thing))] public sealed class ThingJson { }
@@ -39,6 +44,7 @@ public sealed class McpBodyValidationReportTests
                     View = typeof(ThingView), Serialized = typeof(ThingJson))]
                 public Task<Outcome<Thing>> One({{parameter}}) =>
                     Task.FromResult(Outcome<Thing>.Ok(new Thing { Seen = "ran" }));
+                {{second}}
             }
             [McpToolHost]
             public partial class FixtureHost
@@ -62,11 +68,19 @@ public sealed class McpBodyValidationReportTests
 
     private sealed record Built(Diagnostic[] Reports, string Text, string Source);
 
-    private static Built Generate(string parameter, bool referenced = false)
+    private const string SecondTool = """
+        [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
+        [McpTool("report.two", Description = "d", Mask = "Thing not found or access denied",
+            View = typeof(ThingView), Serialized = typeof(ThingJson))]
+        public Task<Outcome<Thing>> Two(Mixed other) =>
+            Task.FromResult(Outcome<Thing>.Ok(new Thing { Seen = "ran" }));
+        """;
+
+    private static Built Generate(string parameter, bool referenced = false, string second = "")
     {
         var references = GeneratorCompileHarness.ShippedReferences().ToList();
         if (referenced) references.Add(MetadataReference.CreateFromImage(ContractsImage()));
-        var source = Source(parameter);
+        var source = Source(parameter, second);
         var compilation = GeneratorCompileHarness.Compile("McpReport", source, references);
         var (output, diagnostics, _) = GeneratorCompileHarness.Run(
             compilation, new McpToolGenerator(), new ValidationGenerator());
@@ -96,8 +110,8 @@ public sealed class McpBodyValidationReportTests
         Assert.Equal("body", report.Location.SourceTree!.ToString()
             .Substring(report.Location.SourceSpan.Start, report.Location.SourceSpan.Length).Split(' ')[^1]);
         var message = report.GetMessage();
-        Assert.Contains("the rule on 'Note' is not checked", message, StringComparison.Ordinal);
-        Assert.Contains("never sets that member", message, StringComparison.Ordinal);
+        Assert.Contains("none of the rules on 'Note' is checked", message, StringComparison.Ordinal);
+        Assert.Contains("'Note' is a member the tool never sets", message, StringComparison.Ordinal);
         Assert.Contains("constructor parameter", message, StringComparison.Ordinal);
         Assert.Contains("'tools/call report.one'", message, StringComparison.Ordinal);
         // The type has a validator: the shared text for a type that gets none does not apply.
@@ -137,5 +151,56 @@ public sealed class McpBodyValidationReportTests
 
         Assert.Empty(built.Reports);
         Assert.DoesNotContain("GeneratedValidation", built.Text, StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "a rule on a bound and one on an unbound member: one report naming every rule left unchecked "
+                        + "and the member never set")]
+    public void A_mixed_shape_names_the_bound_rule_too()
+    {
+        var built = Generate("Mixed body");
+
+        var report = Assert.Single(built.Reports);
+        Assert.Equal("APILITE033", report.Id);
+        var message = report.GetMessage();
+        Assert.Contains("none of the rules on 'Title', 'Note' is checked", message, StringComparison.Ordinal);
+        Assert.Contains("'Note' is a member the tool never sets", message, StringComparison.Ordinal);
+        Assert.DoesNotContain("GeneratedValidation", built.Text, StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "the same shape in two tools is reported once at each parameter")]
+    public void The_same_shape_in_two_tools_is_reported_at_two_parameters()
+    {
+        var built = Generate("Mixed body", second: SecondTool);
+
+        Assert.Equal(2, built.Reports.Length);
+        Assert.Equal(2, built.Reports.Select(r => r.Location.GetLineSpan().StartLinePosition).Distinct().Count());
+        var messages = built.Reports.Select(r => r.GetMessage()).ToList();
+        Assert.Contains(messages, m => m.Contains("'tools/call report.one'", StringComparison.Ordinal));
+        Assert.Contains(messages, m => m.Contains("'tools/call report.two'", StringComparison.Ordinal));
+    }
+
+    [Fact(DisplayName = "a rule on Name does not count as bound by a constructor parameter called name: the property "
+                        + "the parameter makes is name")]
+    public void A_property_that_differs_only_in_case_is_not_bound()
+    {
+        var built = Generate("Lower body");
+
+        var report = Assert.Single(built.Reports);
+        Assert.Equal("APILITE033", report.Id);
+        Assert.Contains("'Name' is a member the tool never sets", report.GetMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "a tool the generator cannot emit reports no 'not checked' warning for its body shape")]
+    public void A_refused_tool_reports_no_unchecked_warning()
+    {
+        var source = Source("Noted body, System.Text.StringBuilder unbindable");
+        var compilation = GeneratorCompileHarness.Compile(
+            "McpReportRefused", source, GeneratorCompileHarness.ShippedReferences());
+
+        var (_, diagnostics, _) = GeneratorCompileHarness.Run(
+            compilation, new McpToolGenerator(), new ValidationGenerator());
+
+        Assert.Contains(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.DoesNotContain(diagnostics, d => d.Id is "APILITE030" or "APILITE033");
     }
 }

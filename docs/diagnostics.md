@@ -39,7 +39,7 @@ that file; the numbers follow the history of the package, and `APILITE008` is no
 | `APILITE030` | Warning | A request body's type has Neemle.ApiLite.Validation rules but gets no generated validator (declared in a referenced assembly, generic, or nested in a generic type), so the endpoint accepts it unchecked |
 | `APILITE031` | Warning | A public property of a type the ApiLite generators read is one they never saw, because another generator added it after they read the type, so the generated JSON codec, OpenAPI and MCP schemas and validators leave it out |
 | `APILITE032` | Warning | A validation rule is on a property the generated validator cannot read (static, an indexer, no getter, or a getter that is not public or internal), so the rule is not checked and the property's value is accepted unchecked |
-| `APILITE033` | Warning | A validation rule is on a member an MCP tool never sets (the tool binds the positional members of a body shape and no other), so the tool does not call the type's validator for that rule and the rule is not checked |
+| `APILITE033` | Warning | A validation rule is on a member an MCP tool never sets (the tool binds the positional members of a body shape and no other), so the tool does not call the type's validator and none of the rules of that shape is checked |
 
 ## APILITE019: permissions that need no tenant
 
@@ -56,9 +56,9 @@ The key is read from the project and from the assemblies it references, and it m
 a list that is stated twice, or that has a blank, padded or repeated name, is ignored as a whole and every permission is
 then tenant-scoped again.
 
-## APILITE030 and APILITE031: a body that is not checked completely
+## APILITE030, APILITE031 and APILITE033: a body that is not checked completely
 
-Both are warnings about a type the generators read whose generated artifacts do not cover it completely. They report
+These are warnings about a type the generators read whose generated artifacts do not cover it completely. They report
 different things and never the same member:
 
 - **APILITE030**: the generators saw a validation rule on the body type (`[Required]`, `[MinLength]`, `[MaxLength]` or
@@ -68,9 +68,9 @@ different things and never the same member:
   On an MCP tool it is reported at the parameter of a body shape that gets no validator too.
 - **APILITE033**: an MCP tool whose body shape has a validator but a rule on a member the tool never sets (the tool
   binds the positional members of the shape from its arguments and no other). The validator would read a value
-  nothing sets and refuse every call, so the tool does not call it and the rule is not checked. Make the member a
-  constructor parameter of the type, or remove the rule and check the value in the action. It is reported at the
-  parameter.
+  nothing sets and refuse every call, so the tool does not call it, and none of the rules of that shape is checked,
+  the ones on bound members too. Make the member a constructor parameter of the type, or remove the rule and check the
+  value in the action. It is reported at the parameter, naming the rules left unchecked and the member never set.
 - **APILITE031**: a member of a type the generators read for any generated artifact (request bodies, the `T` of
   `Task<Outcome<T>>`, MCP argument and result shapes and the types reachable from them) that the generators never saw,
   because another generator added it to the type after they read it; the artifacts generated for that type (JSON codec,
@@ -79,10 +79,11 @@ different things and never the same member:
   `Neemle.ApiLite.SeenMembers.v1:<metadata name>`). The three ways to make such a member visible, and where the warning
   stops, are on the page [Generators that work with the ApiLite generators](peer-generators.md).
 
-A body can have both: a generic body with a `[Required]` rule that a peer generator extends gets one APILITE030, at the
-body parameter, and one APILITE031, at the source declaration of the type (the unit test `UncheckedAndPeerBodyTests`).
-Neither names the other's member: APILITE030 is about a rule that exists and is not enforced, APILITE031 about a member
-that the generated code does not know.
+A body can have APILITE030 and APILITE031 both: a generic body with a `[Required]` rule that a peer generator extends
+gets one APILITE030, at the body parameter, and one APILITE031, at the source declaration of the type (the unit test
+`UncheckedAndPeerBodyTests`). Neither names the other's member: APILITE030 is about a rule that exists and is not
+enforced, APILITE031 about a member that the generated code does not know. APILITE033 is for a type that has a validator
+and is never given with APILITE030 for the same parameter.
 
 **Fixing APILITE030.** Validate the body in the action and suppress the warning, or declare the type in the project as a
 type that is not generic and that no generic type encloses, so that a validator is generated for it.
