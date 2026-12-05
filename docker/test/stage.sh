@@ -139,6 +139,8 @@ case "$stage" in
     build
     step test dotnet test tests/Neemle.ApiLite.Tests/Neemle.ApiLite.Tests.csproj -c Release --no-build \
       --logger "trx;LogFileName=unit.trx" --logger "console;verbosity=normal" --results-directory "$results"
+    # The names of the tests the project holds, one log per run (APIL-24 compares them before and after a move).
+    step list-tests dotnet test tests/Neemle.ApiLite.Tests/Neemle.ApiLite.Tests.csproj -c Release --no-build --list-tests
     ;;
   integration)
     build
