@@ -953,7 +953,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 return null;
             }
 
-            if (p.Type is INamedTypeSymbol shape && Positional(shape) is { Length: > 0 } fields)
+            if (BodyShapeOf(p.Type) is { } shape && Positional(shape) is { Length: > 0 } fields)
             {
                 var parts = new List<CsExpression>();
                 foreach (var field in fields)

@@ -119,8 +119,10 @@ public sealed class ApiGenerator : IIncrementalGenerator
                 var t = p.Type.ToDisplayString();
                 var inert = HasInertParameterValidation(p);
                 var doc = ApiParams.Read(p);
-                // A body is what IsBodyParameter says: the one predicate JsonRoots (so the body graph) reads too.
-                if (IsBodyParameter(p, tokens))
+                // The role is what ParameterRoles says: the one classification the OpenAPI generator, the parameter
+                // documentation check and JsonRoots (so the body graph) read too.
+                var role = ParameterRoles.Of(p, tokens);
+                if (role == ParameterRole.Body)
                 {
                     // A nullable struct body (Payload?) is validated as its underlying type, through .Value after
                     // the null check.
@@ -131,12 +133,13 @@ public sealed class ApiGenerator : IIncrementalGenerator
                     return new AParam(p.Name, t, "body", BodyTypeName(p.Type), validate, InertValidation: inert,
                         Maps: MapValueChecks(p.Type), ValidateUnderlying: validate && underlying is not null);
                 }
-                if (HasAttr(p, "Neemle.ApiLite.CurrentUserAttribute")) return new AParam(p.Name, t, "current", null, InertValidation: inert);
-                if (HasAttr(p, "Neemle.ApiLite.CurrentPatAttribute"))
+                if (role == ParameterRole.Current) return new AParam(p.Name, t, "current", null, InertValidation: inert);
+                if (role == ParameterRole.Pat)
                     return new AParam(p.Name, t, "pat", null, InertValidation: inert,
                         Nullable: p.Type.IsReferenceType && p.Type.NullableAnnotation == NullableAnnotation.Annotated);
-                if (t == HttpContextType) return new AParam(p.Name, t, "ctx", null, InertValidation: inert);
-                if (tokens.Contains(p.Name)) return new AParam(p.Name, t, "route", null, InertValidation: inert, Doc: doc);
+                if (role == ParameterRole.Context) return new AParam(p.Name, t, "ctx", null, InertValidation: inert);
+                if (role == ParameterRole.Route)
+                    return new AParam(p.Name, t, "route", null, InertValidation: inert, Doc: doc);
                 // Not a body, [CurrentUser], [CurrentPat], HttpContext or route token: only a query is left.
                 var queryType = QueryTypeOf(p.Type)!;
                 return new AParam(p.Name, t, "query", null, QueryType: queryType,
@@ -196,8 +199,6 @@ public sealed class ApiGenerator : IIncrementalGenerator
         return new ControllerRead(controller, found.ToImmutable());
     }
 
-    private const string HttpContextType = "Microsoft.AspNetCore.Http.HttpContext";
-
     // Every action of a controller: the method, its verb, the route as written, the combined route and its tokens.
     internal static IEnumerable<(IMethodSymbol Method, string Verb, string RawRoute, string Route, ImmutableHashSet<string> Tokens)> VerbActions(INamedTypeSymbol s)
     {
@@ -223,11 +224,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
 
     // The parameter is bound from the JSON request body: the classification ReadController ends in "body".
     internal static bool IsBodyParameter(IParameterSymbol p, ImmutableHashSet<string> tokens) =>
-        !HasAttr(p, "Neemle.ApiLite.CurrentUserAttribute")
-        && !HasAttr(p, "Neemle.ApiLite.CurrentPatAttribute")
-        && p.Type.ToDisplayString() != HttpContextType
-        && !tokens.Contains(p.Name)
-        && QueryTypeOf(p.Type) is null;
+        ParameterRoles.Of(p, tokens) == ParameterRole.Body;
 
     // The types the JSON codecs of a controller must cover: each request body and the T of each Task<Outcome<T>> whose
     // carrier is the bound Outcome type.
@@ -535,30 +532,31 @@ public sealed class ApiGenerator : IIncrementalGenerator
                 "the method carries no [Get]/[Post]/[Put]/[Delete] route attribute and no [McpTool], so it is "
                 + "not a published action and has no parameters to describe");
 
-        if (HasAttr(p, "Neemle.ApiLite.CurrentUserAttribute"))
-            return Inert(name, method,
-                "a [CurrentUser] parameter is supplied by the authenticator from the caller's token, never "
-                + "sent by the caller, so no surface publishes it and no check would be reachable");
-
-        if (HasAttr(p, "Neemle.ApiLite.CurrentPatAttribute"))
-            return Inert(name, method,
-                "a [CurrentPat] parameter is the token that authenticated the call — the MCP wrapper hands it "
-                + "over and the REST pipeline has none to hand — so it is never an argument a caller sends, and "
-                + "neither surface publishes it");
-
-        if (p.Type.ToDisplayString() == "Microsoft.AspNetCore.Http.HttpContext")
-            return Inert(name, method,
-                "an HttpContext parameter is the request itself, not a value a caller supplies");
-
         var (optIn, globalPrefix, ctrlPrefix) = ReadRoutePrefix(type);
         var rawRoute = published ? verb!.ConstructorArguments[0].Value as string ?? "/" : "";
         var route = optIn && published ? CombineRoute(globalPrefix, ctrlPrefix, rawRoute) : rawRoute;
         var tokens = Regex.Matches(route, "{(\\w+)}").Cast<Match>().Select(x => x.Groups[1].Value).ToImmutableHashSet();
 
+        var role = ParameterRoles.Of(p, tokens);
+        if (role == ParameterRole.Current)
+            return Inert(name, method,
+                "a [CurrentUser] parameter is supplied by the authenticator from the caller's token, never "
+                + "sent by the caller, so no surface publishes it and no check would be reachable");
+
+        if (role == ParameterRole.Pat)
+            return Inert(name, method,
+                "a [CurrentPat] parameter is the token that authenticated the call — the MCP wrapper hands it "
+                + "over and the REST pipeline has none to hand — so it is never an argument a caller sends, and "
+                + "neither surface publishes it");
+
+        if (role == ParameterRole.Context)
+            return Inert(name, method,
+                "an HttpContext parameter is the request itself, not a value a caller supplies");
+
         string kind;
         string? queryType = null;
-        if (tokens.Contains(name)) kind = "route";
-        else if (QueryTypeOf(p.Type) is { } qt) { kind = "query"; queryType = qt; }
+        if (role == ParameterRole.Route) kind = "route";
+        else if (role == ParameterRole.Query) { kind = "query"; queryType = QueryTypeOf(p.Type); }
         else if (!published && new McpToolGenerator(b).BindsOneArgument(p.Type)) kind = "mcp";
         else
             return Inert(name, method,
