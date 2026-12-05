@@ -323,7 +323,7 @@ internal static partial class McpEnvelopeSchema
         foreach (var name in names)
         {
             var found = p.GetAttributes()
-                .FirstOrDefault(x => x.AttributeClass is { } c && BodyGraph.MetadataName(c) == name);
+                .FirstOrDefault(x => x.AttributeClass is { } c && SymbolNames.MetadataName(c) == name);
             if (found is not null) return found;
         }
         return null;

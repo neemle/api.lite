@@ -21,27 +21,8 @@ internal sealed class SeenMembersCache
     // constructed generic (Hide<A>, Hide<B>) has the name of its definition, so the definition is the key.
     internal string? NameOf(AttributeData attribute) =>
         attribute.AttributeClass is { TypeKind: not TypeKind.Error } type
-            ? names.GetOrAdd(type.OriginalDefinition, static t => Spelled(t))
+            ? names.GetOrAdd(type.OriginalDefinition, static t => SymbolNames.CodecName(t))
             : null;
-
-    // The name json.lite compares a configured attribute name with: Planner.MetadataName (src/Emit/Planner.cs), which
-    // writes the namespace with ToDisplayString, so a namespace whose name is a keyword is spelt as C# spells it
-    // (@event.HideAttribute), unlike BodyGraph.MetadataName, which keys the manifest by the raw names. The same
-    // comparison as the codec makes the same members skipped; nested types are joined by "+" and arity stays in the
-    // name.
-    private static string Spelled(INamedTypeSymbol type)
-    {
-        var parts = new Stack<string>();
-        ISymbol? current = type;
-        while (current is INamedTypeSymbol t)
-        {
-            parts.Push(t.MetadataName);
-            current = t.ContainingType is { } outer ? outer : t.ContainingNamespace;
-            if (current is INamedTypeSymbol) parts.Push("+");
-        }
-        var ns = current is INamespaceSymbol { IsGlobalNamespace: false } space ? space.ToDisplayString() + "." : "";
-        return ns + string.Concat(parts);
-    }
 
     // What the condition constant of this enum type makes of a member: the kind of the FIRST field of the type that has
     // that constant value, by the field's name (Always, WhenWritingNull, WhenWritingDefault; Never and a name the codec

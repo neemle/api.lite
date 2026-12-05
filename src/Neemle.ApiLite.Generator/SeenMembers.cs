@@ -22,7 +22,7 @@ internal static class SeenMembers
 
     // The metadata name keeps its arity (Payload`1) and writes a nested type as Outer+Inner, as a compilation
     // resolves it.
-    internal static string Key(INamedTypeSymbol type) => Prefix + BodyGraph.MetadataName(type);
+    internal static string Key(INamedTypeSymbol type) => Prefix + SymbolNames.MetadataName(type);
 
     internal static ImmutableArray<string> Members(INamedTypeSymbol type, ImmutableArray<string> ignoreNames) =>
         Members(type, ignoreNames, new SeenMembersCache());

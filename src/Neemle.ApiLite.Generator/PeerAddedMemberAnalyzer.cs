@@ -88,7 +88,7 @@ public sealed class PeerAddedMemberAnalyzer : DiagnosticAnalyzer
         // The full metadata name is built only for a type whose simple name some manifest key ends with.
         if (context.Symbol is not INamedTypeSymbol type
             || !manifest.SimpleNames.Contains(type.MetadataName)
-            || manifest.Seen(BodyGraph.MetadataName(type)) is not { } seen) return;
+            || manifest.Seen(SymbolNames.MetadataName(type)) is not { } seen) return;
         var added = SeenMembers.Members(type, manifest.IgnoreNames, cache)
             .Where(name => !seen.Contains(name))
             .ToArray();
@@ -175,7 +175,7 @@ public sealed class PeerAddedMemberAnalyzer : DiagnosticAnalyzer
             // The simple name first: the full name is built only for an attribute that could be the metadata one.
             if (attribute.AttributeClass is not { TypeKind: not TypeKind.Error } type
                 || type.MetadataName != "AssemblyMetadataAttribute"
-                || BodyGraph.MetadataName(type) != MetadataAttribute
+                || SymbolNames.MetadataName(type) != MetadataAttribute
                 || attribute.ConstructorArguments is not
                 [
                     { Kind: TypedConstantKind.Primitive, Value: string key },

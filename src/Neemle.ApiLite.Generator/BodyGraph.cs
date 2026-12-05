@@ -35,16 +35,8 @@ internal static class BodyGraph
         return new Result(codec, shapes, Declared(compilation, codec.Concat(shapes).Concat(reached)));
     }
 
-    // The key a type is known by: the name a compilation resolves with GetTypeByMetadataName (Ns.Outer+Inner`1).
-    internal static string MetadataName(INamedTypeSymbol type)
-    {
-        var name = type.MetadataName;
-        for (var outer = type.ContainingType; outer is not null; outer = outer.ContainingType)
-            name = outer.MetadataName + "+" + name;
-        for (var ns = type.ContainingNamespace; ns is { IsGlobalNamespace: false }; ns = ns.ContainingNamespace)
-            name = ns.MetadataName + "." + name;
-        return name;
-    }
+    // The key a type is known by (SymbolNames.MetadataName, where the one rule lives).
+    internal static string MetadataName(INamedTypeSymbol type) => SymbolNames.MetadataName(type);
 
     private static ITypeSymbol Unwrapped(ITypeSymbol type) =>
         type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable
@@ -129,7 +121,7 @@ internal static class BodyGraph
     {
         for (var current = type; current is not null; current = current.ContainingType)
         {
-            if (Dictionaries.Contains(MetadataName(current.OriginalDefinition)))
+            if (Dictionaries.Contains(SymbolNames.MetadataName(current.OriginalDefinition)))
             {
                 yield return current.TypeArguments[1];
                 continue;
