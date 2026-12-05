@@ -18,7 +18,9 @@ internal static partial class McpEnvelopeSchema
     private const string WireIgnoreAttribute = "Neemle.ApiLite.WireIgnoreAttribute";
     internal const string FragmentValueType = "Neemle.ApiLite.McpFragmentValue<T>";
     private const string NameAttribute = "System.Text.Json.Serialization.JsonPropertyNameAttribute";
-    private static readonly ImmutableArray<string> IgnoreAttributes =
+
+    // The ignore attributes read when the build configures none, in the order the codec reads them.
+    internal static readonly ImmutableArray<string> DefaultIgnoreNames =
         ["Neemle.JsonLite.JsonLiteIgnoreAttribute", IgnoreAttribute, WireIgnoreAttribute];
     private static readonly string[] NameAttributes = ["Neemle.JsonLite.JsonLiteNameAttribute", NameAttribute];
     internal const string JsonLiteValueType = "Neemle.JsonLite.JsonLiteValue";
@@ -29,12 +31,20 @@ internal static partial class McpEnvelopeSchema
     internal static bool IsEnvelope(ITypeSymbol type) =>
         type.GetAttributes().Any(x => x.AttributeClass?.ToDisplayString() == EnvelopeAttribute);
 
+    // The schema with the default ignore attributes, as it was published before the build could configure them.
     internal static string? Build(
-        Compilation c, Dictionary<SyntaxTree, SemanticModel> models, string mapProse, INamedTypeSymbol envelope, out string error)
+        Compilation c, Dictionary<SyntaxTree, SemanticModel> models, string mapProse, INamedTypeSymbol envelope,
+        out string error) =>
+        Build(c, models, new McpSchemaSettings(mapProse, DefaultIgnoreNames), envelope, out error);
+
+    internal static string? Build(
+        Compilation c, Dictionary<SyntaxTree, SemanticModel> models, McpSchemaSettings settings,
+        INamedTypeSymbol envelope, out string error)
     {
         error = "";
+        var mapProse = settings.MapProse;
         var sb = new StringBuilder();
-        var seen = new McpSchemaWalk();
+        var seen = new McpSchemaWalk(settings.IgnoreNames);
         // The first walk counts the places that reach each record; the second writes the schema
         // (McpEnvelopeSchema.Definitions.cs, McpSchemaWalk).
         if (!Object(c, models, mapProse, envelope, ObjectType, seen, sb, out error)) return null;
@@ -66,7 +76,7 @@ internal static partial class McpEnvelopeSchema
 
             foreach (var p in Serializable(type))
             {
-                var (skipped, optional) = Ignoring(p);
+                var (skipped, optional) = Ignoring(p, seen.IgnoreNames, seen.Cache);
                 if (skipped) continue;
 
                 var name = Name(p);
@@ -282,39 +292,27 @@ internal static partial class McpEnvelopeSchema
         return assembly.Modules.Any(m => m.ReferencedAssemblies.Any(r => r.Name == carrier.Name));
     }
 
+    // The properties the codec writes (WireMembers.IsReadable), of the type as constructed: a closed generic's members
+    // carry its type arguments.
     private static IEnumerable<IPropertySymbol> Serializable(INamedTypeSymbol type) =>
-        type.GetMembers().OfType<IPropertySymbol>().Where(p =>
-            !p.IsStatic
-            && p.DeclaredAccessibility == Accessibility.Public
-            && p.GetMethod is not null
-            && p.Parameters.Length == 0);
+        type.GetMembers().OfType<IPropertySymbol>().Where(WireMembers.IsReadable);
 
-    // The first ignore attribute in precedence order decides: json.lite's own, then System.Text.Json's, then WireIgnore, the
-    // order the codec reads them in. A condition is a named argument or, on json.lite's, a constructor argument.
-    private static (bool Skipped, bool Optional) Ignoring(IPropertySymbol p) => Ignoring(p, IgnoreAttributes);
+    // The first ignore attribute in precedence order decides: the names are the ones the build configures (json.lite's
+    // own, System.Text.Json's and WireIgnore by default), matched by the name the codec spells them with, and its
+    // condition is read by the NAME of the enum field it stands for (WireMembers.Ignore), so a configured attribute
+    // whose enum numbers Always as 7 drops the member, as it does in the codec. Always leaves the member out of the
+    // schema; WhenWritingNull and WhenWritingDefault leave it out of required.
+    internal static (bool Skipped, bool Optional) Ignoring(IPropertySymbol p, ImmutableArray<string> names) =>
+        Ignoring(p, names, new SeenMembersCache());
 
-    // The same decision over a given list of ignore attribute names, in precedence order. The list is matched by
-    // metadata name, as the codec matches it. The condition values stay the numeric ones of System.Text.Json's
-    // JsonIgnoreCondition, which WireIgnoreCondition and json.lite's own enum share; SeenMembers resolves a configured
-    // attribute's condition by the enum field name instead.
-    internal static (bool Skipped, bool Optional) Ignoring(IPropertySymbol p, ImmutableArray<string> names)
-    {
-        if (First(p, names) is not { } ignore)
-            return (false, false);
-
-        var condition = ignore.NamedArguments.FirstOrDefault(n => n.Key == "Condition").Value.Value
-            ?? (ignore.ConstructorArguments.Length == 1 && ignore.ConstructorArguments[0].Kind == TypedConstantKind.Enum
-                ? ignore.ConstructorArguments[0].Value
-                : null);
-        return condition switch
+    private static (bool Skipped, bool Optional) Ignoring(
+        IPropertySymbol p, ImmutableArray<string> names, SeenMembersCache cache) =>
+        WireMembers.Ignore(p, names, cache) switch
         {
-            null => (true, false),
-            1 => (true, false),
-            2 => (false, true),
-            3 => (false, true),
+            IgnoreKind.Always => (true, false),
+            IgnoreKind.WhenWritingNull or IgnoreKind.WhenWritingDefault => (false, true),
             _ => (false, false),
         };
-    }
 
     private static string Name(IPropertySymbol p) =>
         First(p, NameAttributes)

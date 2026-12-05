@@ -40,6 +40,11 @@ internal sealed record ApiLiteBindings
     internal const string JsonLite = "jsonlite";
     internal const string JsonStj = "stj";
     public bool PreCompile { get; init; }
+
+    // The ignore attributes the codec reads, in the order it reads them (the emitter's defaults,
+    // JsonLiteIgnoreAttributes, then WireIgnore). Compared by its elements, so the bindings stay one value-equal record.
+    public EquatableArray<string> IgnoreNames { get; init; } = McpEnvelopeSchema.DefaultIgnoreNames;
+
     public bool UsesJsonLite => Json != JsonStj;
     public string TenantStampMember => Pascal(TenantRouteToken);
     public string ScopeStampMember => Pascal(ScopeRouteToken);
@@ -90,6 +95,7 @@ internal sealed record ApiLiteBindings
             TenantRouteToken = Optional(nameof(TenantRouteToken), Default.TenantRouteToken),
             ScopeRouteToken = Optional(nameof(ScopeRouteToken), Default.ScopeRouteToken),
             Json = Read(nameof(Json), Default.Json),
+            IgnoreNames = JsonCodecGenerator.EffectiveIgnoreNames(options),
         };
     }
 }

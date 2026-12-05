@@ -1,6 +1,4 @@
 using System;
-using System.Collections.Concurrent;
-using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using Microsoft.CodeAnalysis;
@@ -33,44 +31,5 @@ internal static class SeenMembers
     // by value are worked out once for the whole run and not once per property.
     internal static ImmutableArray<string> Members(
         INamedTypeSymbol type, ImmutableArray<string> ignoreNames, SeenMembersCache cache) =>
-        [.. type.OriginalDefinition.GetMembers().OfType<IPropertySymbol>()
-            .Where(p => !p.IsStatic
-                && p.Parameters.Length == 0
-                && p.DeclaredAccessibility == Accessibility.Public
-                && p.GetMethod is { DeclaredAccessibility: Accessibility.Public }
-                && !Skipped(p, ignoreNames, cache))
-            .Select(p => p.Name)
-            .Order(StringComparer.Ordinal)];
-
-    // json.lite's Planner.Ignore, which treats a configured ignore name like a built-in one: the first attribute of the
-    // first name in list order that any attribute of the property matches decides, the class matched by its metadata
-    // name (Ns.Outer+Nested), never by its display name. The condition is the named argument Condition, else a single
-    // enum constructor argument; none means Always. The enum FIELD whose value it is decides: only Always skips the
-    // member, so Never, WhenWritingNull, WhenWritingDefault and a value json.lite does not know keep it on the wire.
-    private static bool Skipped(IPropertySymbol property, ImmutableArray<string> ignoreNames, SeenMembersCache cache)
-    {
-        if (ignoreNames.IsDefaultOrEmpty) return false;
-        var attributes = property.GetAttributes();
-        if (attributes.IsEmpty) return false;
-        // An attribute's name comes from the cache the first time a name is compared with it (not built at all for an
-        // attribute the search never reaches); the first name in list order that matches decides.
-        var names = new string?[attributes.Length];
-        foreach (var name in ignoreNames)
-            for (var i = 0; i < names.Length; i++)
-                if ((names[i] ??= cache.NameOf(attributes[i])) == name)
-                    return Always(attributes[i], cache);
-        return false;
-    }
-
-    private static bool Always(AttributeData attribute, SeenMembersCache cache)
-    {
-        var condition = attribute.NamedArguments.FirstOrDefault(a => a.Key == "Condition").Value;
-        // A Condition that is an array is no enum value (reading its Value throws): the member stays listed.
-        if (condition.Kind == TypedConstantKind.Array) return false;
-        if ((condition.IsNull || condition.Value is null) && attribute.ConstructorArguments.Length == 1
-            && attribute.ConstructorArguments[0].Kind == TypedConstantKind.Enum)
-            condition = attribute.ConstructorArguments[0];
-        if (condition.IsNull || condition.Value is null) return true;
-        return cache.IsAlways(condition.Type!, condition.Value);
-    }
+        [.. WireMembers.Written(type, ignoreNames, cache).Select(p => p.Name).Order(StringComparer.Ordinal)];
 }

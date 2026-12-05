@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using System.Text;
 using Microsoft.CodeAnalysis;
@@ -25,6 +26,14 @@ internal sealed class McpSchemaWalk
     private readonly HashSet<INamedTypeSymbol> visited = new(SymbolEqualityComparer.IncludeNullability);
     private readonly Dictionary<INamedTypeSymbol, string> keys = new(SymbolEqualityComparer.IncludeNullability);
     private readonly Dictionary<string, string> definitions = new(System.StringComparer.Ordinal);
+
+    public McpSchemaWalk(ImmutableArray<string> ignoreNames) => IgnoreNames = ignoreNames;
+
+    // The ignore attributes the build configures, in the order the codec reads them, and what the walk works out about
+    // them once for all the records it visits.
+    internal ImmutableArray<string> IgnoreNames { get; }
+
+    internal SeenMembersCache Cache { get; } = new();
 
     // The records being walked now, outermost first: a record that reaches itself is refused.
     internal List<INamedTypeSymbol> Stack { get; } = [];

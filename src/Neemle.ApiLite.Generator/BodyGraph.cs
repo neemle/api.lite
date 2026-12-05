@@ -114,7 +114,7 @@ internal static class BodyGraph
             var definition = named.OriginalDefinition;
             if (!IsDeclaredHere(compilation, definition)) continue;
             if (!reached.Add(definition)) continue;
-            foreach (var property in definition.GetMembers().OfType<IPropertySymbol>().Where(IsWireProperty))
+            foreach (var property in definition.GetMembers().OfType<IPropertySymbol>().Where(WireMembers.IsCandidate))
                 pending.Push(property.Type);
             if (definition.BaseType is { } baseType) pending.Push(baseType);
         }
@@ -140,9 +140,6 @@ internal static class BodyGraph
             foreach (var argument in current.TypeArguments) yield return argument;
         }
     }
-
-    private static bool IsWireProperty(IPropertySymbol property) =>
-        property is { IsStatic: false, IsIndexer: false, DeclaredAccessibility: Accessibility.Public };
 
     private static bool IsDeclaredHere(Compilation compilation, INamedTypeSymbol type) =>
         type.TypeKind != TypeKind.Error
