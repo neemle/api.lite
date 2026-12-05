@@ -42,7 +42,8 @@ internal sealed record ApiLiteBindings
     public bool PreCompile { get; init; }
 
     // The ignore attributes the codec reads, in the order it reads them (the emitter's defaults,
-    // JsonLiteIgnoreAttributes, then WireIgnore). Compared by its elements, so the bindings stay one value-equal record.
+    // JsonLiteIgnoreAttributes, then WireIgnore). Compared by its elements, so the bindings stay one value-equal
+    // record.
     public EquatableArray<string> IgnoreNames { get; init; } = McpEnvelopeSchema.DefaultIgnoreNames;
 
     public bool UsesJsonLite => Json != JsonStj;

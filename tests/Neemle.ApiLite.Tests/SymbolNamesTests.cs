@@ -4,8 +4,8 @@ using Xunit;
 
 namespace Neemle.ApiLite.Tests;
 
-// APIL-61: the two names the generators give a type live in SymbolNames, apart from the body graph. MetadataName is what
-// a compilation resolves; CodecName is what the codec compares a configured attribute name with.
+// APIL-61: the two names the generators give a type live in SymbolNames, apart from the body graph. MetadataName is
+// what a compilation resolves; CodecName is what the codec compares a configured attribute name with.
 [Trait("Layer", "Unit")]
 public sealed class SymbolNamesTests
 {

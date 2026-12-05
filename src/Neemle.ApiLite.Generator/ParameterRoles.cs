@@ -4,10 +4,11 @@ using Microsoft.CodeAnalysis;
 
 namespace Neemle.ApiLite.Generator;
 
-// The classification of an action parameter, in ONE place. The endpoint generator (what it binds), the OpenAPI generator
-// (what it documents), the parameter-documentation check (what it can describe) and the body graph (which types the
-// JSON codecs must cover) all ask here, so a parameter one of them calls a body is a body for the others. The order is
-// the precedence: the caller, the token, the request, a route token, a query value, and what is left is the body.
+// The classification of an action parameter, in ONE place. The endpoint generator (what it binds), the OpenAPI
+// generator (what it documents), the parameter-documentation check (what it can describe) and the body graph (which
+// types the JSON codecs must cover) all ask here, so a parameter one of them calls a body is a body for the others.
+// The order is the precedence: the caller, the token, the request, a route token, a query value, and what is left is
+// the body.
 internal static class ParameterRoles
 {
     internal const string CurrentUserAttribute = "Neemle.ApiLite.CurrentUserAttribute";
