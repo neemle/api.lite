@@ -1,5 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <!-- The harness the unit and integration tests share (docs/testing.md): the in-memory generator driver, the endpoint
+       runtime harness, the host stubs, the subprocess helpers and the peer test doubles. It holds no test.
+       The assembly keeps the file name Neemle.ApiLite.Tests.dll: the harness and a registration test add that file to
+       the references of the sources they compile (the host stubs live in it), and the product grants its internals to
+       that name. The unit and integration assemblies are named for what they are. -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
@@ -11,18 +16,15 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
     <PackageReference Include="xunit" Version="2.9.2" />
-    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="$(ApiLiteRoslynVersion)" />
     <PackageReference Include="Neemle.CSharpComposer" Version="$(ApiLiteComposerVersion)" />
-    <PackageReference Include="Neemle.JsonLite" Version="$(ApiLiteJsonLiteVersion)" GeneratePathProperty="true" ExcludeAssets="analyzers;build;buildTransitive" />
+    <PackageReference Include="Neemle.JsonLite" Version="$(ApiLiteJsonLiteVersion)" GeneratePathProperty="true"
+                      ExcludeAssets="analyzers;build;buildTransitive" />
     <Reference Include="$(PkgNeemle_JsonLite)/analyzers/dotnet/cs/Neemle.JsonLite.Emit.dll" Private="true" />
     <ProjectReference Include="../../src/Neemle.ApiLite.Generator/Neemle.ApiLite.Generator.csproj" />
     <ProjectReference Include="../../src/Neemle.ApiLite.Runtime/Neemle.ApiLite.Runtime.csproj" />
     <ProjectReference Include="../../src/Neemle.ApiLite.Runner/Neemle.ApiLite.Runner.csproj" />
-    <EmbeddedResource Include="ApiLiteBindings/*.fixture"
-                      LogicalName="bindings.%(Filename)%(Extension)" WithCulture="false" />
   </ItemGroup>
 
 </Project>

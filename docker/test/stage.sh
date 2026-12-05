@@ -137,13 +137,19 @@ build() {
 case "$stage" in
   unit)
     build
-    step test dotnet test tests/Neemle.ApiLite.Tests/Neemle.ApiLite.Tests.csproj -c Release --no-build \
+    step test dotnet test tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release --no-build \
       --logger "trx;LogFileName=unit.trx" --logger "console;verbosity=normal" --results-directory "$results"
     # The names of the tests the project holds, one log per run (APIL-24 compares them before and after a move).
-    step list-tests dotnet test tests/Neemle.ApiLite.Tests/Neemle.ApiLite.Tests.csproj -c Release --no-build --list-tests
+    step list-tests dotnet test tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release --no-build \
+      --list-tests
     ;;
   integration)
     build
+    step test dotnet test tests/Neemle.ApiLite.IntegrationTests/Neemle.ApiLite.IntegrationTests.csproj -c Release \
+      --no-build --logger "trx;LogFileName=integration.trx" --logger "console;verbosity=normal" \
+      --results-directory "$results"
+    step list-tests dotnet test tests/Neemle.ApiLite.IntegrationTests/Neemle.ApiLite.IntegrationTests.csproj \
+      -c Release --no-build --list-tests
     step runner-self-test dotnet src/Neemle.ApiLite.Runner/bin/Release/net10.0/Neemle.ApiLite.Runner.dll --self-test
     step pack dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1
     step packcheck-package dotnet run --project scripts/PackCheck -- package artifacts

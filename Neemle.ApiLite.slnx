@@ -6,6 +6,8 @@
     <Project Path="src/Neemle.ApiLite/Neemle.ApiLite.csproj" />
   </Folder>
   <Folder Name="/tests/">
-    <Project Path="tests/Neemle.ApiLite.Tests/Neemle.ApiLite.Tests.csproj" />
+    <Project Path="tests/Neemle.ApiLite.IntegrationTests/Neemle.ApiLite.IntegrationTests.csproj" />
+    <Project Path="tests/Neemle.ApiLite.TestSupport/Neemle.ApiLite.TestSupport.csproj" />
+    <Project Path="tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj" />
   </Folder>
 </Solution>
