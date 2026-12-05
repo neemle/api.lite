@@ -115,6 +115,9 @@ A host writes no JSON for its MCP tools. The library types below carry what the 
   change, and a client that reads the schema without resolving `$ref` finds a reference where it found the members.
   That is a BREAKING-class change for such a client, and a client that resolves references (any JSON Schema 2020-12
   reader) sees the same shape as before.
+  An envelope is refused, with an error that names the type, when a record holds itself with a growing type argument
+  (`Box<T>` holding `Box<List<T>>`, which has no end) or when a path of records is more than 64 deep (the envelope
+  itself counts, so 63 nested records are described and the 65th record on the path is refused).
 - **Requests and arguments.** `McpJsonRpc.ServeAsync(ctx, request => ...)` and `McpJsonRpc.Route(request, ..., call => ...)`
   hand the host an `McpRequest` and, for `tools/call`, an `McpToolCall` with its `McpArguments`. A host checks the
   arguments with `McpArguments.Names` and `McpArguments.String(name)`, with the `McpArguments` overloads of

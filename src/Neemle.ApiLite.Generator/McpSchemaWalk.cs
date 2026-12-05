@@ -42,12 +42,18 @@ internal sealed class McpSchemaWalk
     // source can run it out of stack.
     internal const int MaxDepth = 64;
 
-    // The refusal for a record the walk must not enter, null for any other. A generic whose definition is already being
-    // walked with a SMALLER type is one that holds itself with a growing argument (Box<string> holds Box<List<string>>,
-    // which holds Box<List<List<string>>>, and so on): its schema has no end. A generic nested in itself with a smaller
-    // argument (Wrapper<Wrapper<string>>) ends and is walked.
-    internal string? Unwalkable(INamedTypeSymbol type)
+    // The refusal for a record the walk must not enter, null for any other: the error that names the type. A record
+    // that is already being walked contains itself (an exact cycle). A generic whose definition is already being walked
+    // with a SMALLER type holds itself with a growing argument (Box<string> holds Box<List<string>>, which holds
+    // Box<List<List<string>>>, and so on): its schema has no end. A generic nested in itself with a smaller argument
+    // (Wrapper<Wrapper<string>>) ends and is walked. A record nested MaxDepth deep is not walked either, so no shape
+    // of source can run the walk out of stack.
+    internal string? Refusal(INamedTypeSymbol type)
     {
+        if (Stack.Any(x => SymbolEqualityComparer.Default.Equals(x, type)))
+            return $"{type.ToDisplayString()} contains itself. A JSON Schema generated from a cyclic record would "
+                + "never terminate, and a depth limit would publish a contract that silently stops describing the "
+                + "value at some arbitrary level";
         if (Stack.Count >= MaxDepth)
             return $"{type.ToDisplayString()} is nested more than {MaxDepth} records deep. A JSON Schema generated "
                 + "from it would be unreadable, and a walk that deep is not one a schema describes";
