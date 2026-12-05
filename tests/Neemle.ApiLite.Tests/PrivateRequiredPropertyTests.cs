@@ -61,7 +61,8 @@ public sealed class PrivateRequiredPropertyTests
 
         Assert.DoesNotContain(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         var errors = output.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
-        Assert.True(errors.Count == 0, $"{name}: " + string.Join(" | ", errors.Select(d => d.Id + ":" + d.GetMessage())));
+        Assert.True(
+            errors.Count == 0, $"{name}: " + string.Join(" | ", errors.Select(d => d.Id + ":" + d.GetMessage())));
         Assert.Contains("Other is required", validators, StringComparison.Ordinal);
         Assert.DoesNotContain(name == "this" ? "d[" : "d." + name, validators, StringComparison.Ordinal);
     }
