@@ -26,6 +26,11 @@ public sealed partial class ValidationGenerator
                 p.Name, t.ToDisplayString(), Why(p),
                 p.Locations.FirstOrDefault(l => l.IsInSource) ?? Location.None))];
 
+    // The names of the properties the type's effective rules are on, for a caller that must know the rules can be read
+    // from a value it builds.
+    internal static IEnumerable<string> RuledProperties(INamedTypeSymbol type) =>
+        RuleSet(type).Select(r => r.Prop).Distinct(System.StringComparer.Ordinal);
+
     private static bool Lost(IPropertySymbol p)
     {
         var rules = new List<Rule>();

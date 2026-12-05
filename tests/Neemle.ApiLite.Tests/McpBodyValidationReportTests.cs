@@ -1,0 +1,130 @@
+using Microsoft.CodeAnalysis;
+using Neemle.ApiLite.Generator;
+using Xunit;
+
+namespace Neemle.ApiLite.Tests;
+
+// APIL-9, TL round 1: a body shape of an MCP tool whose rules cannot be checked is not called and is reported with
+// APILITE030 at the parameter, as a REST body is: a shape whose type gets no validator (generic, or declared in a
+// referenced assembly), and a shape with a rule on a property the tool does not bind. A shape with no rule is silent.
+[Trait("Layer", "Unit")]
+public sealed class McpBodyValidationReportTests
+{
+    private const string Contracts = """
+        namespace Contracts
+        {
+            public sealed record Item([property: Neemle.ApiLite.Validation.Required] string Name);
+        }
+        """;
+
+    private static string Source(string parameter) => $$"""
+        using System;
+        using System.Threading.Tasks;
+        using Neemle.ApiLite;
+        using Neemle.ApiLite.Validation;
+
+        namespace FxReport
+        {
+            public sealed record Noted(string Title) { [Required] public string? Note { get; init; } }
+            public sealed record Boxed<T>([property: Required] string Name);
+            public sealed record Plain(string? Title);
+            public sealed class Thing { public string Seen { get; set; } = ""; }
+            public static class ThingView { public static string Render(Thing thing) => thing.Seen; }
+            [System.Text.Json.Serialization.JsonSerializable(typeof(Thing))] public sealed class ThingJson { }
+            public sealed class ReportController
+            {
+                [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
+                [McpTool("report.one", Description = "d", Mask = "Thing not found or access denied",
+                    View = typeof(ThingView), Serialized = typeof(ThingJson))]
+                public Task<Outcome<Thing>> One({{parameter}}) =>
+                    Task.FromResult(Outcome<Thing>.Ok(new Thing { Seen = "ran" }));
+            }
+            [McpToolHost]
+            public partial class FixtureHost
+            {
+                public Task<string?> AdmitTenancy(IServiceProvider sp, string rpcId, Guid userId, McpTenancyClass scope,
+                    string? tenantArg, string? scopeArg, string? kind, string? idValue) =>
+                    Task.FromResult<string?>(null);
+                public FixtureHost() { }
+                public Task Audit(
+                    Pat pat, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
+                    Task.CompletedTask;
+                private sealed record Arg(
+                    string Name, string Type, bool Required, string? Hint = null, bool AcceptsBareString = false);
+                private static readonly (string Name, string Desc, Arg[] Args)[] Tools =
+                {
+                    ("other.tool", "a tool this fixture does not generate", [new Arg("id", "string", true)]),
+                };
+            }
+        }
+        """;
+
+    private sealed record Built(Diagnostic[] Reports, string Text, string Source);
+
+    private static Built Generate(string parameter, bool referenced = false)
+    {
+        var references = GeneratorCompileHarness.ShippedReferences().ToList();
+        if (referenced) references.Add(MetadataReference.CreateFromImage(ContractsImage()));
+        var source = Source(parameter);
+        var compilation = GeneratorCompileHarness.Compile("McpReport", source, references);
+        var (output, diagnostics, _) = GeneratorCompileHarness.Run(
+            compilation, new McpToolGenerator(), new ValidationGenerator());
+        Assert.DoesNotContain(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var text = string.Concat(output.SyntaxTrees.Select(t => t.ToString())
+            .Where(t => !t.Contains("static class GeneratedValidation", StringComparison.Ordinal)));
+        return new Built([.. diagnostics.Where(d => d.Id == "APILITE030")], text, source);
+    }
+
+    private static byte[] ContractsImage()
+    {
+        var compilation = GeneratorCompileHarness.Compile(
+            "McpReportContracts", Contracts, GeneratorCompileHarness.ShippedReferences());
+        using var image = new MemoryStream();
+        Assert.True(compilation.Emit(image).Success);
+        return image.ToArray();
+    }
+
+    [Fact(DisplayName = "a rule on a property the tool does not bind is reported at the parameter, naming the "
+                        + "property, and the wrapper makes no validator call")]
+    public void A_rule_on_a_member_the_tool_does_not_bind_is_reported()
+    {
+        var built = Generate("Noted body");
+
+        var report = Assert.Single(built.Reports);
+        Assert.Equal("body", report.Location.SourceTree!.ToString()
+            .Substring(report.Location.SourceSpan.Start, report.Location.SourceSpan.Length).Split(' ')[^1]);
+        Assert.Contains("a rule is on 'Note'", report.GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("tools/call report.one", report.GetMessage(), StringComparison.Ordinal);
+        Assert.DoesNotContain("GeneratedValidation", built.Text, StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "a generic shape with rules is reported at the parameter and gets no validator call")]
+    public void A_generic_shape_with_rules_is_reported()
+    {
+        var built = Generate("Boxed<int> body");
+
+        var report = Assert.Single(built.Reports);
+        Assert.Contains("it is generic", report.GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("has type 'FxReport.Boxed<int>'", report.GetMessage(), StringComparison.Ordinal);
+        Assert.DoesNotContain("GeneratedValidation", built.Text, StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "a shape declared in a referenced assembly is reported at the parameter")]
+    public void A_referenced_shape_with_rules_is_reported()
+    {
+        var built = Generate("Contracts.Item body", referenced: true);
+
+        var report = Assert.Single(built.Reports);
+        Assert.Contains("it is declared in a referenced assembly", report.GetMessage(), StringComparison.Ordinal);
+        Assert.DoesNotContain("GeneratedValidation", built.Text, StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "a shape with no rule is not reported and gets no call")]
+    public void A_shape_with_no_rule_is_silent()
+    {
+        var built = Generate("Plain body");
+
+        Assert.Empty(built.Reports);
+        Assert.DoesNotContain("GeneratedValidation", built.Text, StringComparison.Ordinal);
+    }
+}
