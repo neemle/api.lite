@@ -76,10 +76,12 @@ no generator renders a text template.
 A rule is one of these pairs of a `Neemle.ApiLite.Validation` attribute and a property type, on a property of the type
 or on a readable property of a base type: `[Required]` on a `string`, on a value type whose default the validator treats
 as absent (`Guid`, `DateTime`, `DateTimeOffset`, `Int16`, `Int32`, `Int64`, `UInt16`, `UInt32`, `UInt64`, `Byte`,
-`SByte`, `Single`, `Double` and `Decimal`; not an enum, `bool`, `Half` or `Int128`), or on a nullable of such a type;
-`[Email]`, `[MinLength]` and `[MaxLength]` on a `string`. Any other pair makes no rule. Rules are checked on a **REST**
-body and on the body shape of an **MCP** tool, and only where the project generates a validator for the exact type of the
-body parameter:
+`SByte`, `Single`, `Double` and `Decimal`; not an enum, `bool`, `Half` or `Int128`), or on a nullable of such a type, or
+on a `bool?`, an enum with `?` or a `DateOnly?`, for which only null is absent (`false`, the first member of the enum
+and the default date are present); `[Required]` on an `Optional<T>` is a meaningless combination, adds no rule and is
+not reported; `[Email]`, `[MinLength]` and `[MaxLength]` on a `string`. Any other pair makes no rule. Rules are checked
+on a **REST** body and on the body shape of an **MCP** tool, and only where the project generates a validator for the
+exact type of the body parameter:
 
 - A validator is generated for a type declared in the project's source that has at least one rule (a type whose
   attributes are only other pairs has none) and is neither generic nor nested in a generic type. A derived type is

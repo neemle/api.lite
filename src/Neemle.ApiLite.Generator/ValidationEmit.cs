@@ -24,6 +24,9 @@ internal static class ValidationEmit
             case "required-value":
                 yield return Refuse(Cs.Binary(CsOperator.Equal, p, CsEmit.Default()), prop + " is required");
                 break;
+            case "required-null":
+                yield return Refuse(CsEmit.IsNull(p), prop + " is required");
+                break;
             case "required-nullable":
                 yield return Refuse(
                     Cs.Binary(CsOperator.OrElse, CsEmit.IsNull(p), Cs.Binary(CsOperator.Equal, p.Member("Value"), CsEmit.Default())),

@@ -147,6 +147,7 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
         var inner = p.Type is INamedTypeSymbol { IsGenericType: true } n
             && n.ConstructedFrom.SpecialType == SpecialType.System_Nullable_T ? n.TypeArguments[0] : null;
         var isNullableValue = inner is not null && DefaultIsAbsent(inner);
+        var isNullOnly = inner is not null && DefaultIsPresent(inner);
         var isValue = inner is null && DefaultIsAbsent(p.Type);
 
         var attributes = p.GetAttributes().AsEnumerable();
@@ -162,6 +163,7 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
                 case "Neemle.ApiLite.Validation.RequiredAttribute":
                     if (isString) rules.Add(new Rule(p.Name, "required", 0));
                     else if (isNullableValue) rules.Add(new Rule(p.Name, "required-nullable", 0));
+                    else if (isNullOnly) rules.Add(new Rule(p.Name, "required-null", 0));
                     else if (isValue) rules.Add(new Rule(p.Name, "required-value", 0));
                     break;
                 case "Neemle.ApiLite.Validation.EmailAttribute": if (isString) rules.Add(new Rule(p.Name, "email", 0)); break;
@@ -170,6 +172,14 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
             }
         }
     }
+
+    // A nullable value type whose default is a value a caller can mean (false, the first member of an enum, the default
+    // date): under [Required] only null is absent. [Required] on an Optional<T> adds no rule at all: Optional is not a
+    // Nullable<T>, and what it holds is the application's to ask for.
+    private static bool DefaultIsPresent(ITypeSymbol t) =>
+        t.TypeKind == TypeKind.Enum
+        || t.SpecialType == SpecialType.System_Boolean
+        || t.ToDisplayString() == "System.DateOnly";
 
     private static bool DefaultIsAbsent(ITypeSymbol t)
     {
