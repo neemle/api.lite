@@ -99,6 +99,17 @@ A host writes no JSON for its MCP tools. The library types below carry what the 
   from its `Structured` method; for a write without a key it is null, and the tool carries no structuredContent.
 - **A member the envelope schema states loosely.** `McpFragmentValue<T>` is written as its `T` while its outputSchema node
   is the `[McpSchemaFragment]` on the property, for a value whose published schema is deliberately looser than its type.
+- **A record the envelope reaches from more than one place.** The outputSchema repeated a record in full at each place
+  that used it, so a graph of records reached twice over several levels grew exponentially with its depth (seven such
+  records 9,044 characters, eleven 145,364). A record that two or more places reach and that holds another such record
+  is now written once under `$defs` of the schema, and each place says `"$ref": "#/$defs/<Namespace.Type>"` beside its
+  own `type` (`"object"`, or `["object","null"]` where the member is nullable) and its description if it has one; the
+  definition states `required` and `properties` and no `type`. The schema is then linear in the number of distinct
+  records. A record that holds no record of that kind stays in place at each of its places, and so does a record one
+  place reaches, so a schema without a record that holds a shared record is byte-identical to what it was. **Consumer
+  impact:** for an envelope that has such a record the published bytes change, and a client that reads the schema
+  without resolving `$ref` finds a reference where it found the members. That is a BREAKING-class change for such a
+  client, and a client that resolves references (any JSON Schema 2020-12 reader) sees the same shape as before.
 - **Requests and arguments.** `McpJsonRpc.ServeAsync(ctx, request => ...)` and `McpJsonRpc.Route(request, ..., call => ...)`
   hand the host an `McpRequest` and, for `tools/call`, an `McpToolCall` with its `McpArguments`. A host checks the
   arguments with `McpArguments.Names` and `McpArguments.String(name)`, with the `McpArguments` overloads of

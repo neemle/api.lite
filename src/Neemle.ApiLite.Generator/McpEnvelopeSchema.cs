@@ -7,7 +7,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Neemle.ApiLite.Generator;
 
-internal static class McpEnvelopeSchema
+internal static partial class McpEnvelopeSchema
 {
     internal const string EnvelopeAttribute = "Neemle.ApiLite.McpEnvelopeAttribute";
     internal const string ProseAttribute = "Neemle.ApiLite.McpSchemaProseAttribute";
@@ -34,25 +34,30 @@ internal static class McpEnvelopeSchema
     {
         error = "";
         var sb = new StringBuilder();
-        var seen = new List<INamedTypeSymbol>();
+        var seen = new McpSchemaWalk();
+        // The first walk counts the places that reach each record; the second writes the schema (McpSchemaDefinitions).
         if (!Object(c, models, mapProse, envelope, ObjectType, seen, sb, out error)) return null;
+        seen.StartEmitting();
+        sb.Clear();
+        if (!Object(c, models, mapProse, envelope, ObjectType, seen, sb, out error)) return null;
+        sb.Append(seen.Definitions());
         // The root node carries the type's own [McpSchemaProse] exactly as Leaf does for a nested record's node.
         return Prose(envelope) is { } prose ? "\"description\":" + Json(prose) + "," + sb : sb.ToString();
     }
 
     private static bool Object(
         Compilation c, Dictionary<SyntaxTree, SemanticModel> models, string mapProse,
-        INamedTypeSymbol type, string typeToken, List<INamedTypeSymbol> seen, StringBuilder sb, out string error)
+        INamedTypeSymbol type, string typeToken, McpSchemaWalk seen, StringBuilder sb, out string error)
     {
         error = "";
-        if (seen.Any(x => SymbolEqualityComparer.Default.Equals(x, type)))
+        if (seen.Stack.Any(x => SymbolEqualityComparer.Default.Equals(x, type)))
         {
             error = $"{type.ToDisplayString()} contains itself. A JSON Schema generated from a cyclic record would "
                 + "never terminate, and a depth limit would publish a contract that silently stops describing the "
                 + "value at some arbitrary level";
             return false;
         }
-        seen.Add(type);
+        seen.Stack.Add(type);
         try
         {
             var required = new List<string>();
@@ -78,9 +83,9 @@ internal static class McpEnvelopeSchema
                 return false;
             }
 
-            sb.Append("\"type\":")
-              .Append(typeToken)
-              .Append(",\"required\":[")
+            // A definition under $defs states no type: each place that references it states its own.
+            if (typeToken.Length > 0) sb.Append("\"type\":").Append(typeToken).Append(',');
+            sb.Append("\"required\":[")
               .Append(string.Join(",", required.Select(Json)))
               .Append("],\"properties\":{")
               .Append(string.Join(",", properties))
@@ -89,13 +94,13 @@ internal static class McpEnvelopeSchema
         }
         finally
         {
-            seen.RemoveAt(seen.Count - 1);
+            seen.Stack.RemoveAt(seen.Stack.Count - 1);
         }
     }
 
     private static bool Describe(
         Compilation c, Dictionary<SyntaxTree, SemanticModel> models, string mapProse,
-        IPropertySymbol p, List<INamedTypeSymbol> seen, StringBuilder sb, out string error) =>
+        IPropertySymbol p, McpSchemaWalk seen, StringBuilder sb, out string error) =>
         ConfiguredMapContainer.Marks(p) is { } shaped
             ? DeclaredNotExpanded(shaped, mapProse, sb, out error)
             : Declared(p) is { } fragment
@@ -115,7 +120,7 @@ internal static class McpEnvelopeSchema
 
     private static bool Derive(
         Compilation c, Dictionary<SyntaxTree, SemanticModel> models, string mapProse,
-        IPropertySymbol p, List<INamedTypeSymbol> seen, StringBuilder sb, out string error)
+        IPropertySymbol p, McpSchemaWalk seen, StringBuilder sb, out string error)
     {
         if (IsFragmentValue(p.Type))
         {
@@ -132,7 +137,7 @@ internal static class McpEnvelopeSchema
     private static bool Shape(
         Compilation c, Dictionary<SyntaxTree, SemanticModel> models, string mapProse,
         ITypeSymbol target, bool nullable, string? constant, string? description, string where,
-        List<INamedTypeSymbol> seen, StringBuilder sb, out string error)
+        McpSchemaWalk seen, StringBuilder sb, out string error)
     {
         error = "";
 
@@ -169,12 +174,12 @@ internal static class McpEnvelopeSchema
 
     private static bool Hatch(
         Compilation c, Dictionary<SyntaxTree, SemanticModel> models, string mapProse,
-        IPropertySymbol p, string fragment, List<INamedTypeSymbol> seen, StringBuilder sb, out string error)
+        IPropertySymbol p, string fragment, McpSchemaWalk seen, StringBuilder sb, out string error)
     {
         error = "";
         var name = Name(p);
 
-        if (!IsFragmentValue(p.Type) && !IsAnyJsonValue(p.Type) && Derive(c, models, mapProse, p, seen, new StringBuilder(), out _))
+        if (!IsFragmentValue(p.Type) && !IsAnyJsonValue(p.Type) && Derivable(c, models, mapProse, p, seen))
         {
             error = $"'{name}' carries [McpSchemaFragment], but this generator CAN derive a schema from "
                 + $"{p.Type.ToDisplayString()}. The escape hatch exists for a value whose shape the generator "
@@ -208,7 +213,7 @@ internal static class McpEnvelopeSchema
     private static bool Leaf(
         Compilation c, Dictionary<SyntaxTree, SemanticModel> models, string mapProse,
         ITypeSymbol target, bool nullable, string? constant, string? description, string where,
-        List<INamedTypeSymbol> seen, StringBuilder sb, out string error)
+        McpSchemaWalk seen, StringBuilder sb, out string error)
     {
         error = "";
 
@@ -256,12 +261,39 @@ internal static class McpEnvelopeSchema
             return false;
         }
 
-        var body = new StringBuilder();
-        if (!Object(c, models, mapProse, nested, nullable ? NullableObjectType : ObjectType, seen, body, out error))
+        if (!Body(c, models, mapProse, nested, nullable ? NullableObjectType : ObjectType, seen, out var body, out error))
             return false;
         if ((description ?? declared) is { } prose) sb.Append("\"description\":").Append(Json(prose)).Append(',');
         sb.Append(body);
         return true;
+    }
+
+    // The schema of a record as text, for the walk that writes it somewhere other than in place (McpSchemaDefinitions).
+    private static bool Whole(
+        Compilation c, Dictionary<SyntaxTree, SemanticModel> models, string mapProse,
+        INamedTypeSymbol type, string typeToken, McpSchemaWalk seen, out string text, out string error)
+    {
+        var sb = new StringBuilder();
+        var written = Object(c, models, mapProse, type, typeToken, seen, sb, out error);
+        text = sb.ToString();
+        return written;
+    }
+
+    // Whether a schema can be derived from the property's type, asked without keeping anything of the answer: the walk
+    // neither counts a place nor defines a record while it asks.
+    private static bool Derivable(
+        Compilation c, Dictionary<SyntaxTree, SemanticModel> models, string mapProse,
+        IPropertySymbol p, McpSchemaWalk walk)
+    {
+        walk.Probing++;
+        try
+        {
+            return Derive(c, models, mapProse, p, walk, new StringBuilder(), out _);
+        }
+        finally
+        {
+            walk.Probing--;
+        }
     }
 
     private static bool Declaring(Compilation c, INamedTypeSymbol type)
