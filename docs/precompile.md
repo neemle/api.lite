@@ -42,7 +42,10 @@ add before it; a target of the project that adds one between the check and the c
 The package hands `ApiLitePreCompile` and its other build properties to the compiler through the `.editorconfig` the SDK
 generates for them. With `GenerateMSBuildEditorConfigFile` set to a value other than `true` (`false` or any other
 text) the compiler's generators would not know the mode is on and would write the files the runner writes, so
-`ApiLitePreCompile=true` together with it fails the build with `PRECOMPILE008`.
+`ApiLitePreCompile=true` together with it fails the build with `PRECOMPILE008`. The same value fails the build without
+pre-compile too: the standalone `Neemle.JsonLite` generator is told to stand down through the same file, and without
+it both generators emit the JSON codecs (`CS0101`, `CS0111`). The check runs in every project where the generators run
+(a direct reference to the package and not `ApiLiteRuntimeOnly`); a project that does not run them is not checked.
 
 ## How the runner finds the compiler
 

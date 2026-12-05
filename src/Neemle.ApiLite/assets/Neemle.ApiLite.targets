@@ -51,19 +51,34 @@
     </ItemGroup>
   </Target>
 
+  <!-- The package hands its options to the compiler through the .editorconfig the SDK generates from the project's
+       properties (Neemle.ApiLite.props, CompilerVisibleProperty): among them the stand-down of the standalone
+       Neemle.JsonLite generator (JsonLiteEmbedded) and, under ApiLitePreCompile, the stand-down of this package's own
+       generators. With GenerateMSBuildEditorConfigFile set to a value other than true that file is not written, so
+       the standalone generator and this one both emit (CS0101, CS0111), or, under pre-compile, the compiler's generators
+       write the files the runner writes. The build says so, in every mode, before the compiler runs. It is checked
+       where the generators run (a direct reference, and not ApiLiteRuntimeOnly): a project that does not run them
+       does not need the file. -->
+  <Target Name="ApiLiteEditorConfigGuard"
+          Condition="'$(ApiLiteRuntimeOnly)' != 'true'
+                     And '@(PackageReference->WithMetadataValue('Identity', 'Neemle.ApiLite'))' != ''"
+          BeforeTargets="CoreCompile">
+    <Error Condition="'$(GenerateMSBuildEditorConfigFile)' != '' And '$(GenerateMSBuildEditorConfigFile)' != 'true'"
+           Code="PRECOMPILE008"
+           Text="Neemle.ApiLite needs GenerateMSBuildEditorConfigFile: the package hands its options to the compiler through the generated .editorconfig.
+                 Without it the standalone Neemle.JsonLite generator is not told to stand down and both generators emit the same codecs
+                 (CS0101, CS0111), and under ApiLitePreCompile the compiler's generators do not stand down while the runner writes the
+                 same files. Remove GenerateMSBuildEditorConfigFile=$(GenerateMSBuildEditorConfigFile) or set it to true." />
+  </Target>
+
   <Target Name="ApiLitePreCompile"
           Condition="$([System.String]::Equals('$(ApiLitePreCompile.Trim().ToLowerInvariant())', 'true'))
                      And '$(ApiLiteRuntimeOnly)' != 'true'
                      And '@(PackageReference->WithMetadataValue('Identity', 'Neemle.ApiLite'))' != ''"
           BeforeTargets="$(ApiLitePreCompileBefore)"
-          DependsOnTargets="_ApiLiteGenDirResolve;PrepareForBuild;ResolveReferences">
+          DependsOnTargets="ApiLiteEditorConfigGuard;_ApiLiteGenDirResolve;PrepareForBuild;ResolveReferences">
     <Error Condition="!Exists('$(_ApiLiteRunnerDll)')"
            Text="ApiLitePreCompile is true but the runner is missing from the package: $(_ApiLiteRunnerDll)" />
-    <Error Condition="'$(GenerateMSBuildEditorConfigFile)' != '' And '$(GenerateMSBuildEditorConfigFile)' != 'true'"
-           Code="PRECOMPILE008"
-           Text="ApiLitePreCompile needs GenerateMSBuildEditorConfigFile: the package hands its options to the compiler through the generated .editorconfig.
-                 Without it the compiler's generators do not stand down while the runner writes the same files
-                 (duplicate declarations)." />
     <PropertyGroup>
       <_ApiLiteWorkDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'apilite-precompile'))</_ApiLiteWorkDir>
       <_ApiLiteDotnet>$(DOTNET_HOST_PATH)</_ApiLiteDotnet>

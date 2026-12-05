@@ -61,6 +61,7 @@ one, and `MapApiLite()` refuses to start without it.
 | Property | Effect |
 | --- | --- |
 | `ApiLiteRuntimeOnly` | `true`: the generator does not run in this project; it gets the runtime types only |
+| `GenerateMSBuildEditorConfigFile` | the SDK's own property; leave it as it is or `true`: the package hands its options to the compiler through the `.editorconfig` the SDK generates, and any other value fails the build with `PRECOMPILE008` in a project where the generators run (see [pre-compile mode](precompile.md)) |
 | `ApiLitePreCompile` | `true`: run the generators before the compiler (see [pre-compile mode](precompile.md)) |
 | `ApiLitePreCompileOutputPath` | where the pre-compile runner writes its files (default `obj/<cfg>/<tfm>/generated/Neemle.ApiLite.Generator/`) |
 | `ApiLitePreCompileBefore` | the targets the pre-compile target runs before (default `NeemleRewrite;CoreCompile`) |
@@ -72,7 +73,8 @@ both read it the same way: `true`, in any case and with spaces around it, is the
 (`yes` and `on` do not). It is read from MSBuild only: a copy of the key in a `.globalconfig` or `.editorconfig`, with `=` or `:` as the
 separator, is refused at build time with `PRECOMPILE007` (the files present when the check runs, see
 [pre-compile mode](precompile.md)). It needs the generated `.editorconfig`: with `GenerateMSBuildEditorConfigFile`
-set to a value other than `true` it fails the build with `PRECOMPILE008`. When it is `true` the target runs the
+set to a value other than `true` it fails the build with `PRECOMPILE008` (the package checks that in every mode, see
+[pre-compile mode](precompile.md)). When it is `true` the target runs the
 packaged runner and adds the files the runner wrote to the compilation. The package's generator assembly stays among
 the project's analyzers, so its analyzer still runs; the generators in it run once, in the runner, and not again
 inside the compiler (`assets/Neemle.ApiLite.targets`). The runner is given every `ApiLite*` and `JsonLite*` build

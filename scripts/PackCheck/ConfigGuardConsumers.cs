@@ -40,9 +40,9 @@ internal static class ConfigGuardConsumers
         var failures = ctx.Failures;
         // APIL-44 (DEV-authored): the package hands ApiLitePreCompile to the compiler through the SDK-generated
         // editorconfig. Without it a pre-compile build would have the runner and the compiler write the same
-        // files, so it fails with PRECOMPILE008 and not with duplicate declarations; the same property alone,
-        // without pre-compile is not refused by this check (that build already fails on its own, before this
-        // change, because the standalone json.lite generator is not told to stand down either).
+        // files, so it fails with PRECOMPILE008 and not with duplicate declarations. Since APIL-69 the same property
+        // alone, without pre-compile, fails with PRECOMPILE008 too (the standalone json.lite generator is not told to
+        // stand down either), and a runtime-only project is not refused: EditorConfigGuardConsumers.
         var noConfig = Consumer(ctx, "d-no-sdk-config");
         var noConfigRun = Build(
             noConfig, cache, "-p:ApiLitePreCompile=true", "-p:GenerateMSBuildEditorConfigFile=false");
@@ -52,10 +52,7 @@ internal static class ConfigGuardConsumers
             failures.Add("CONSUMER_D_NO_SDK_CONFIG pre-compile without the generated editorconfig did not "
                 + $"fail with PRECOMPILE008 alone (exit {noConfigRun.Exit}):\n" + Tail(noConfigRun.Output));
         else Console.WriteLine("  consumer D without the generated editorconfig: refused with PRECOMPILE008");
-        var noConfigPlain = Consumer(ctx, "d-no-sdk-config-plain");
-        var plainRun = Build(noConfigPlain, cache, "-p:GenerateMSBuildEditorConfigFile=false");
-        if (plainRun.Output.Contains("PRECOMPILE008", StringComparison.Ordinal))
-            failures.Add("CONSUMER_D_NO_SDK_CONFIG PRECOMPILE008 was raised without ApiLitePreCompile");
+        EditorConfigGuardConsumers.EveryMode(ctx);
     }
 
     // TL h1 reviewer arm, unchanged.
