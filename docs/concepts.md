@@ -94,9 +94,9 @@ exact type of the body parameter:
 - A property of the type itself that carries a rule but that the generated validator cannot read (a static property, an
   indexer, a property with no getter or with a private or protected getter) is given no rule, because the code the rule
   would need does not compile; `APILITE032` reports it at the property, and its value is accepted unchecked. The
-  warning is located by file and span, so `NoWarn` reaches it and `#pragma warning disable` does not. A type that gets
-a validator and whose only rule is on such a property is reported with `APILITE032` alone, as on REST, and gets no
-`APILITE030`.
+  warning is located by file and span, so `NoWarn` reaches it and `#pragma warning disable` does not. A type that
+  could get a validator and whose only rule is on such a property is reported with `APILITE032` alone, as on REST, and
+  gets no `APILITE030`.
 - A body declared as an array is not validated, and neither the array nor its element type is reported: the rules of the
   element type are not applied to the elements.
 - An MCP tool that takes a body shape (a positional record or class bound member by member from the tool's arguments) is
