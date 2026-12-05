@@ -52,7 +52,17 @@ internal static class ConfigGuardConsumers
             failures.Add("CONSUMER_D_NO_SDK_CONFIG pre-compile without the generated editorconfig did not "
                 + $"fail with PRECOMPILE008 alone (exit {noConfigRun.Exit}):\n" + Tail(noConfigRun.Output));
         else Console.WriteLine("  consumer D without the generated editorconfig: refused with PRECOMPILE008");
-        EditorConfigGuardConsumers.EveryMode(ctx);
+        var noConfigPlain = Consumer(ctx, "d-no-sdk-config-plain");
+        var plainRun = Build(noConfigPlain, cache, "-p:GenerateMSBuildEditorConfigFile=false");
+        if (plainRun.Exit == 0 || !plainRun.Output.Contains("error PRECOMPILE008", StringComparison.Ordinal)
+            || plainRun.Output.Contains("CS0111", StringComparison.Ordinal)
+            || plainRun.Output.Contains("CS0101", StringComparison.Ordinal))
+            failures.Add("CONSUMER_D_NO_SDK_CONFIG_PLAIN a build without pre-compile and without the generated "
+                + $"editorconfig did not fail with PRECOMPILE008 alone (exit {plainRun.Exit}):\n"
+                + Tail(plainRun.Output));
+        else Console.WriteLine(
+            "  consumer D without the generated editorconfig, no pre-compile: refused with PRECOMPILE008");
+        EditorConfigGuardConsumers.OtherModes(ctx);
     }
 
     // TL h1 reviewer arm, unchanged.

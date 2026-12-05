@@ -16,6 +16,9 @@ internal static partial class McpEnvelopeSchema
         var walk = x.Walk;
         text = "";
         error = "";
+        // The place's own annotation is in its type token; the walk tells records apart by what their type arguments
+        // say (Box<Addr?> and Box<Addr> are two records), so the record itself carries none.
+        nested = (INamedTypeSymbol)nested.WithNullableAnnotation(NullableAnnotation.None);
         if (walk.Probing > 0) return Whole(x, nested, token, out text, out error);
         if (!walk.Emitting)
         {
@@ -33,5 +36,33 @@ internal static partial class McpEnvelopeSchema
         }
         text = "\"type\":" + token + ",\"$ref\":" + walk.Reference(nested);
         return true;
+    }
+
+    // The schema of a record as text, for the walk that writes it somewhere other than in place
+    // (Body above, McpSchemaWalk).
+    private static bool Whole(
+        McpSchemaContext x, INamedTypeSymbol type, string typeToken, out string text, out string error)
+    {
+        var sb = Buffer();
+        var written = Object(x.Compilation, x.Models, x.MapProse, type, typeToken, x.Walk, sb, out error);
+        text = sb.ToString();
+        return written;
+    }
+
+    // Whether a schema can be derived from the property's type, asked without keeping anything of the answer: the walk
+    // neither counts a place nor defines a record while it asks.
+    private static bool Derivable(
+        Compilation c, Dictionary<SyntaxTree, SemanticModel> models, string mapProse,
+        IPropertySymbol p, McpSchemaWalk walk)
+    {
+        walk.Probing++;
+        try
+        {
+            return Derive(c, models, mapProse, p, walk, Buffer(), out _);
+        }
+        finally
+        {
+            walk.Probing--;
+        }
     }
 }

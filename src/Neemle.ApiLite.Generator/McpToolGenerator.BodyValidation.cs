@@ -35,8 +35,7 @@ public sealed partial class McpToolGenerator
         if (UnboundRules(shape) is { } loose)
         {
             notes.Add(Diagnostic.Create(
-                UnboundBodyRule, where, parameter.Name, route, shape.ToDisplayString(),
-                Quoted(ValidationGenerator.RuledProperties(shape)), Quoted(loose)));
+                UnboundBodyRule, where, UnboundArguments(parameter.Name, route, shape, loose)));
             return built;
         }
         return CallValidator(index, built, checks);
@@ -70,15 +69,31 @@ public sealed partial class McpToolGenerator
         return loose.Count == 0 ? null : loose;
     }
 
+    // The arguments of the APILITE033 text: the parameter, the route, the type, the members a rule is on and the loose
+    // ones, then the words that agree with the number of loose members (one: "is a member", two or more: "are
+    // members"), so the sentence reads right for either.
+    private static object[] UnboundArguments(
+        string parameter, string route, INamedTypeSymbol shape, List<string> loose)
+    {
+        var one = loose.Count == 1;
+        return
+        [
+            parameter, route, shape.ToDisplayString(), Quoted(ValidationGenerator.RuledProperties(shape)),
+            Quoted(loose), one ? "is a member" : "are members", one ? "it" : "them",
+            one ? "it a constructor parameter" : "them constructor parameters", one ? "the rule" : "the rules",
+            one ? "the value" : "the values",
+        ];
+    }
+
     // APILITE033, for a shape that does have a validator: its own diagnostic, since the shared APILITE030 text says no
     // validator is generated and advises a non-generic type, and the analyzers refuse one id with two descriptors. The
     // validator is not called for the shape at all, so every rule on it is unchecked, the bound ones too.
     private static readonly DiagnosticDescriptor UnboundBodyRule = new(
         "APILITE033", "A validation rule is on a member an MCP tool never sets",
         "Body parameter '{0}' of '{1}' has type '{2}', which has a validator, but the tool does not call it, so "
-        + "none of the rules on {3} is checked: {4} is a member the tool never sets (it binds the positional members "
-        + "of a body shape from its arguments and no other), and a validator that read it would refuse every call. "
-        + "Make it a constructor parameter of the type, or remove the rule and check the value in the action.",
+        + "none of the rules on {3} is checked: {4} {5} the tool never sets (it binds the positional members "
+        + "of a body shape from its arguments and no other), and a validator that read {6} would refuse every call. "
+        + "Make {7} of the type, or remove {8} and check {9} in the action.",
         "ApiLite", DiagnosticSeverity.Warning, true);
 
     private static string Quoted(IEnumerable<string> names) =>

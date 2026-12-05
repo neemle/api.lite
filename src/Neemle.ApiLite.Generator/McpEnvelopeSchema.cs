@@ -35,7 +35,8 @@ internal static partial class McpEnvelopeSchema
         error = "";
         var sb = new StringBuilder();
         var seen = new McpSchemaWalk();
-        // The first walk counts the places that reach each record; the second writes the schema (McpSchemaDefinitions).
+        // The first walk counts the places that reach each record; the second writes the schema
+        // (McpEnvelopeSchema.Definitions.cs, McpSchemaWalk).
         if (!Object(c, models, mapProse, envelope, ObjectType, seen, sb, out error)) return null;
         seen.StartEmitting();
         sb.Clear();
@@ -268,32 +269,9 @@ internal static partial class McpEnvelopeSchema
         return true;
     }
 
-    // The schema of a record as text, for the walk that writes it somewhere other than in place (McpSchemaDefinitions).
-    private static bool Whole(
-        McpSchemaContext x, INamedTypeSymbol type, string typeToken, out string text, out string error)
-    {
-        var sb = new StringBuilder();
-        var written = Object(x.Compilation, x.Models, x.MapProse, type, typeToken, x.Walk, sb, out error);
-        text = sb.ToString();
-        return written;
-    }
-
-    // Whether a schema can be derived from the property's type, asked without keeping anything of the answer: the walk
-    // neither counts a place nor defines a record while it asks.
-    private static bool Derivable(
-        Compilation c, Dictionary<SyntaxTree, SemanticModel> models, string mapProse,
-        IPropertySymbol p, McpSchemaWalk walk)
-    {
-        walk.Probing++;
-        try
-        {
-            return Derive(c, models, mapProse, p, walk, new StringBuilder(), out _);
-        }
-        finally
-        {
-            walk.Probing--;
-        }
-    }
+    // The one place the walk makes a text buffer, so the files that build schema text stay the ones the emission
+    // register lists (EmissionRegister.txt).
+    private static StringBuilder Buffer() => new();
 
     private static bool Declaring(Compilation c, INamedTypeSymbol type)
     {
