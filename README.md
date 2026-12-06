@@ -87,6 +87,12 @@ The [demo](demo/README.md) is a complete, runnable service built this way.
 - [Peer generators](docs/peer-generators.md): what a generator that adds members to a body type must do for the ApiLite
   generators to see them, and the APILITE031 warning when it does not.
 - [Testing](docs/testing.md): the test stages, run in Docker with `docker/test/run.sh`.
+- [Development manual](docs/development-manual.md): the host's needs, build and test, the repository layout, the three
+  test projects, proving a change with a mutant, and how the package is put together.
+- [Installation manual](docs/installation-manual.md): the package and its dependencies, the feeds and the `nuget-local`
+  feed, referencing the package, the in-compiler and pre-compile modes, and checking the result.
+- [Configuration manual](docs/configuration-manual.md): every build property, attribute member, runtime option and
+  diagnostic setting with its default, the MCP and OpenAPI surface, the two JSON paths, and the versioning scheme.
 
 ## What is in the repository
 
@@ -160,10 +166,11 @@ dotnet run --project demo -c Release -- --check
 ```
 
 [Testing](docs/testing.md) lists the stages, the exit statuses, where results go (`.dev-temp/test-results/<stage>/`)
-and the stages that do not apply.
+and the stages that do not apply; the [development manual](docs/development-manual.md) covers the whole working loop.
 
-`dotnet pack` first deletes this package's earlier `Neemle.ApiLite.<version>` packages (those whose nuspec names the id
-`Neemle.ApiLite`) from the top of the output folder, so it holds exactly one.
+`dotnet pack` first runs the target `ApiLiteCleanPackageOutput`, which deletes this package's earlier
+`Neemle.ApiLite.<version>` packages (those whose nuspec names the id `Neemle.ApiLite`) from the top of the output
+folder, so it holds exactly one.
 `PackCheck package` checks the package entries and its declared dependencies, then builds throwaway consumers
 against the packed file: a default reference, a runtime-only reference, an analyzer-only reference (must fail), the
 pre-compile mode (its output must equal the in-compiler output), a project downstream of a consumer, and a second
