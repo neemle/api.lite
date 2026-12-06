@@ -259,7 +259,7 @@ write_with() {
   )
 }
 mv_nothing() { mv() { return 0; }; }
-mv_other() { mv() { printf wrong > "$2"; }; }
+mv_other() { mv() { printf wrong > "$3"; }; }
 mv_works() { :; }
 
 t_write_file_r3() {
