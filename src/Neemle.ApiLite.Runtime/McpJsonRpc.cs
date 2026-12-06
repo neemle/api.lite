@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Unicode;
 using Microsoft.AspNetCore.Http;
 
 namespace Neemle.ApiLite;
@@ -12,14 +13,18 @@ public static class McpJsonRpc
     public static async Task<IResult> ServeAsync(
         HttpContext ctx, Func<string?, JsonElement, string, Task<string>> answer, Action<string>? onRequestId = null)
     {
+        var body = await ReadBodyAsync(ctx);
+        if (body is null) return Json(McpWire.RpcError("null", -32700, "Parse error"));
         JsonDocument doc;
-        try { doc = await JsonDocument.ParseAsync(ctx.Request.Body, cancellationToken: ctx.RequestAborted); }
+        try { doc = JsonDocument.Parse(body); }
         catch (JsonException) { return Json(McpWire.RpcError("null", -32700, "Parse error")); }
         using (doc)
         {
             var root = doc.RootElement;
             if (root.ValueKind != JsonValueKind.Object) return Json(McpWire.RpcError("null", -32600, "Invalid Request"));
-            var method = root.TryGetProperty("method", out var m) ? m.GetString() : null;
+            var method = root.TryGetProperty("method", out var m) && m.ValueKind == JsonValueKind.String
+                ? m.GetString()
+                : null;
             var id = McpRpcId.Read(root, scalarOnly: false);
             if (id is null)
             {
@@ -29,6 +34,17 @@ public static class McpJsonRpc
             onRequestId?.Invoke(id);
             return Json(await answer(method, root, id));
         }
+    }
+
+    // The whole body without a byte order mark, or null when it is not valid UTF-8: such a body would parse (the document
+    // reads strings lazily) and then throw InvalidOperationException from the first GetString, which no caller expects.
+    private static async Task<byte[]?> ReadBodyAsync(HttpContext ctx)
+    {
+        using var buffer = new MemoryStream();
+        await ctx.Request.Body.CopyToAsync(buffer, ctx.RequestAborted);
+        var bytes = buffer.ToArray();
+        if (bytes.AsSpan().StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF])) bytes = bytes[3..];
+        return Utf8.IsValid(bytes) ? bytes : null;
     }
 
     // The same framing for a host that dispatches on the typed request: it never holds the request document.
