@@ -119,12 +119,15 @@ One package, `Neemle.ApiLite`:
 - `buildTransitive/`: the build properties the generators read and the targets described below;
 - `tools/runner/`: the pre-compile runner (its own assembly and runtimeconfig, nothing else).
 
-It declares two NuGet dependencies, both with compile assets only, and carries no copy of either. Both are used at
-build time only, and nothing of them is copied into an application's output:
+It declares three NuGet dependencies and carries no copy of any of them. Two are used at build time only, with compile
+assets only, and nothing of them is copied into an application's output:
 
 - `Neemle.CSharpComposer`: the generators write C# through it. A build target of the package hands the restored
   assembly to the compiler next to the generator.
 - `Microsoft.CodeAnalysis.CSharp`: the pre-compile runner loads the compiler from the restored package.
+
+The third, `Neemle.JsonLite`, flows to an application with all its assets: its runtime (`JsonCodec<T>`), its analyzers
+(the emitter the generator binds to) and its build files.
 
 The generators run only in a project that references the package directly. A project that gets the package through
 another project receives the runtime types and no generated code; `ApiLiteRuntimeOnly=true` does the same for a direct
