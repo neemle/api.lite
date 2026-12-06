@@ -5,7 +5,7 @@
 #   stage.sh clean <stage>...      drop those stages' results
 #   stage.sh prepare <stage>       drop the stage's results and create its results folder and the NuGet caches
 #   stage.sh log <stage> <name>    copy standard input to the console and to the stage's <name>.log
-#   stage.sh run <stage>           run the stage's steps (unit or integration)
+#   stage.sh run <stage>           run the stage's steps (unit, integration or curl-dev)
 #
 # Symbolic links: before it changes anything, every command checks that each output folder is a real folder or absent.
 # A link swapped in after that check is resolved inside this container, whose only view of the host is the repository
@@ -57,8 +57,8 @@ check_output_dirs() {
 
 check_stage() {
   case "$1" in
-    unit | integration) ;;
-    *) refuse "no stage '$1' (unit or integration)" ;;
+    unit | integration | curl-dev) ;;
+    *) refuse "no stage '$1' (unit, integration or curl-dev)" ;;
   esac
 }
 
@@ -160,6 +160,15 @@ case "$stage" in
     # The demo reports every check and ends with "demo ok" only when all of them passed.
     grep -qx 'demo ok' "$results/demo-check.log"
     current=""
+    ;;
+  curl-dev)
+    # The stage-3 curl suite (docker/test/curl, docs/testing.md): the self-test of its coverage check first, then the
+    # demo is packed against the local feed and built as the dev/runtime build, then the suite starts it and drives
+    # every route with curl.
+    step coverage-self-test bash docker/test/curl/coverage.sh self-test
+    step pack dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1
+    step demo-build dotnet build demo -c Release
+    step suite bash docker/test/curl/run-suite.sh "$results"
     ;;
 esac
 echo "--- $stage: PASS"

@@ -6,9 +6,11 @@
 #   docker/test/run.sh integration   stage 2: build, every test of tests/Neemle.ApiLite.IntegrationTests, runner
 #                                    self-test, pack, PackCheck (package, demo-guard-self-test,
 #                                    demo-guard) and the demo's --check against the packed package
-#   docker/test/run.sh implemented   stages 1 and 2, in that order
+#   docker/test/run.sh curl-dev      stage 3: pack, build the demo (dev/runtime build), start it and drive every
+#                                    route of docker/test/curl/routes.txt with curl (positive, negative and security
+#                                    cases); fails when a case fails or a route of the demo has no passing case
+#   docker/test/run.sh implemented   stages 1, 2 and 3, in that order
 #   docker/test/run.sh all           every stage in rulebook order; a stage that does not exist yet is NOT RUN
-#   docker/test/run.sh curl-dev      stage 3 (not implemented yet: APIL-25)
 #   docker/test/run.sh curl-prod     stage 6 (not implemented yet: APIL-18)
 #   docker/test/run.sh prod          stage 7 (not implemented yet: APIL-18)
 #
@@ -188,7 +190,6 @@ not_implemented() {
 }
 
 case "$target" in
-  curl-dev) not_implemented curl-dev "stage 3, APIL-25" ;;
   curl-prod) not_implemented curl-prod "stage 6, APIL-18" ;;
   prod) not_implemented prod "stage 7, APIL-18" ;;
 esac
@@ -197,28 +198,29 @@ check_output_dirs
 check_docker
 build_image
 case "$target" in
-  implemented | all) clear_results unit integration ;;
+  implemented | all) clear_results unit integration curl-dev ;;
 esac
 case "$target" in
-  unit | integration)
+  unit | integration | curl-dev)
     run_stage "$target"
     ;;
   implemented)
     run_stage unit
     run_stage integration
-    echo "=== implemented: stages unit and integration PASS"
+    run_stage curl-dev
+    echo "=== implemented: stages unit, integration and curl-dev PASS"
     ;;
   all)
     run_stage unit
     run_stage integration
     echo "=== stage 3a ai-eval: N/A (no §701.7 surface; docs/testing.md)"
-    echo "=== stage curl-dev (3): NOT RUN (not implemented: APIL-25)"
+    run_stage curl-dev
     echo "=== stage 4 base-ui: N/A (no UI; docs/testing.md)"
     echo "=== stage 5 ui: N/A (no UI; docs/testing.md)"
     echo "=== stage curl-prod (6): NOT RUN (not implemented: APIL-18)"
     echo "=== stage prod (7): NOT RUN (not implemented: APIL-18)"
-    echo "=== all: INCOMPLETE: unit and integration PASS;" \
-      "curl-dev, curl-prod and prod NOT RUN (exit $EXIT_INCOMPLETE)" >&2
+    echo "=== all: INCOMPLETE: unit, integration and curl-dev PASS;" \
+      "curl-prod and prod NOT RUN (exit $EXIT_INCOMPLETE)" >&2
     exit "$EXIT_INCOMPLETE"
     ;;
 esac
