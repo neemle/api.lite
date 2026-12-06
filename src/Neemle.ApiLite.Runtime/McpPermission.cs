@@ -21,11 +21,13 @@ public static class McpPermission
     public static async Task<McpPermissionAnswer> AskAsync(
         IAuthorizer authorizer, string user, string permission, Guid?[] candidates)
     {
+        ArgumentNullException.ThrowIfNull(authorizer);
+        ArgumentNullException.ThrowIfNull(candidates);
         if (candidates.Any(x => x == Guid.Empty)) return new McpPermissionAnswer(false, null);
         var tenants = candidates.Where(x => x is not null).Distinct().ToList();
         if (tenants.Count == 0) tenants.Add(null);
         foreach (var tenant in tenants)
-            if (!await authorizer.HasPermissionAsync(user, permission, tenant))
+            if (!await authorizer.HasPermissionAsync(user, permission, tenant).ConfigureAwait(false))
                 return new McpPermissionAnswer(false, tenant);
         return new McpPermissionAnswer(true, null);
     }

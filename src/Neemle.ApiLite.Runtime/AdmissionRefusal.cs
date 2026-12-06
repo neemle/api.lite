@@ -12,6 +12,7 @@ public static class AdmissionRefusal
     // still 200, no Content-Length, nothing in a body that can be inspected. A header the stage set does not count.
     public static bool Unanswered(HttpContext ctx)
     {
+        ArgumentNullException.ThrowIfNull(ctx);
         var response = ctx.Response;
         return !response.HasStarted
             && response.StatusCode == StatusCodes.Status200OK
@@ -22,17 +23,22 @@ public static class AdmissionRefusal
     // The request an MCP call belongs to: the one the HTTP context accessor holds, else a context the library invents
     // (a host that calls the generated dispatcher outside a request), marked so a refusal on it is never mistaken for
     // an answer the stage gave the caller.
-    public static HttpContext ContextOf(IServiceProvider services) =>
-        services.GetService<IHttpContextAccessor>()?.HttpContext
-        ?? Detached(services);
+    public static HttpContext ContextOf(IServiceProvider services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        return services.GetService<IHttpContextAccessor>()?.HttpContext ?? Detached(services);
+    }
 
     // The text an MCP tool call is answered with when the stage refused: the Forbidden tool error, or "" when the stage
     // answered the HTTP response itself (McpJsonRpc.ServeAsync then writes nothing over it).
-    public static string McpAnswer(HttpContext ctx, string rpcId) =>
-        ctx.Items.ContainsKey(DetachedKey) || Unanswered(ctx)
+    public static string McpAnswer(HttpContext ctx, string rpcId)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        return ctx.Items.ContainsKey(DetachedKey) || Unanswered(ctx)
             ? McpWire.ToolError(rpcId, ApiHelpers.ForbiddenText,
                 McpWire.BuildToolErrorEnvelope(OutcomeErrorKind.Forbidden, ApiHelpers.ForbiddenText))
             : "";
+    }
 
     private const string DetachedKey = "Neemle.ApiLite.AdmissionRefusal.Detached";
 

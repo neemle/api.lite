@@ -99,40 +99,65 @@ public sealed partial class McpToolGenerator
     // of each scope is read here too (REST reads it in the same hook), for the permission to be asked about.
     private CsStatement[]? AccessGates(SecurityInputs input)
     {
+        if (!input.Security.Authorize) return [];
+        if (AccessRejection(input) is { } reason) return Reject(input, reason);
+        var steps = new AccessSteps([], [], []);
+        TenantSteps(input, steps);
+        ScopeSteps(input, steps);
+        CsStatement[] service = steps.Asks ? [AccessService()] : [];
+        return [.. steps.Parses, .. service, .. steps.Checks, .. steps.Reads];
+    }
+
+    // The statements of the access gate by kind. Every id is read first, so a call with a bad id later in the list is
+    // refused before the first question is asked; the questions then follow in the order of the declarations.
+    private sealed record AccessSteps(List<CsStatement> Parses, List<CsStatement> Checks, List<CsStatement> Reads)
+    {
+        internal bool Asks => Checks.Count + Reads.Count > 0;
+    }
+
+    // Why a role attribute cannot be asked of the tool, or null: it names an argument the tool does not declare as a
+    // required Guid.
+    private static string? AccessRejection(SecurityInputs input)
+    {
         var s = input.Security;
-        if (!s.Authorize) return [];
-        if (s.TenantRole && GuidArgReason(input.Tenants, "TenantArg") is { } tenantReason)
-            return Reject(input, "a tenant-role gate asks ITenantAccess about a tenant: " + tenantReason);
-        if (s.ScopeMutate && GuidArgReason(input.Scopes, "ScopeArg") is { } scopeReason)
-            return Reject(input, "[RequireScopeMutate] asks ITenantAccess about a scope: " + scopeReason);
-        var tenantGate = s.TenantRole || s.DefaultAccess;
-        var scopeGate = s.ScopeMutate || s.DefaultAccess;
-        var scopeTenant = s.Permission is not null;
-        // Every id is read first, so a call with a bad id later in the list is refused before the first question is
-        // asked; the questions then follow in the order of the declarations.
-        var parses = new List<CsStatement>();
-        var checks = new List<CsStatement>();
-        var reads = new List<CsStatement>();
-        if (tenantGate || s.Permission is not null)
-            for (var i = 0; i < input.Tenants.Count; i++)
-            {
-                parses.Add(Parsed(input.Tenants[i], $"__tenant{i}"));
-                if (tenantGate) checks.Add(TenantCheck(s, i));
-            }
-        if (scopeGate || scopeTenant)
-            for (var i = 0; i < input.Scopes.Count; i++)
-            {
-                parses.Add(Parsed(input.Scopes[i], $"__scopeId{i}"));
-                if (scopeGate) checks.Add(ScopeCheck(s, i));
-                if (scopeTenant) reads.Add(ScopeTenantRead(i));
-            }
-        var statements = new List<CsStatement>(parses);
-        if (checks.Count + reads.Count > 0)
-            statements.Add(Cs.Var("__access", Gen.Generic(Gen.TypeRef(Resolver).Member("GetRequiredService"),
-                Gen.TypeOf(B.TenantAccess)).Call(Cs.Id(Scope))));
-        statements.AddRange(checks);
-        statements.AddRange(reads);
-        return statements.ToArray();
+        if (s.TenantRole && GuidArgReason(input.Tenants, "TenantArg") is { } tenant)
+            return "a tenant-role gate asks ITenantAccess about a tenant: " + tenant;
+        if (s.ScopeMutate && GuidArgReason(input.Scopes, "ScopeArg") is { } scope)
+            return "[RequireScopeMutate] asks ITenantAccess about a scope: " + scope;
+        return null;
+    }
+
+    private CsStatement AccessService() =>
+        Cs.Var("__access", Gen.Generic(Gen.TypeRef(Resolver).Member("GetRequiredService"),
+            Gen.TypeOf(B.TenantAccess)).Call(Cs.Id(Scope)));
+
+    // Every tenant argument is read when a question or the permission will be asked about it, and asked about when the
+    // tool is private (the role attribute's question, else CanAccessTenant).
+    private void TenantSteps(SecurityInputs input, AccessSteps steps)
+    {
+        var s = input.Security;
+        var asked = s.TenantRole || s.DefaultAccess;
+        if (!asked && s.Permission is null) return;
+        for (var i = 0; i < input.Tenants.Count; i++)
+        {
+            steps.Parses.Add(Parsed(input.Tenants[i], $"__tenant{i}"));
+            if (asked) steps.Checks.Add(TenantCheck(s, i));
+        }
+    }
+
+    // The same for the scope arguments; with a permission, the tenant each scope belongs to is read too.
+    private void ScopeSteps(SecurityInputs input, AccessSteps steps)
+    {
+        var s = input.Security;
+        var asked = s.ScopeMutate || s.DefaultAccess;
+        var read = s.Permission is not null;
+        if (!asked && !read) return;
+        for (var i = 0; i < input.Scopes.Count; i++)
+        {
+            steps.Parses.Add(Parsed(input.Scopes[i], $"__scopeId{i}"));
+            if (asked) steps.Checks.Add(ScopeCheck(s, i));
+            if (read) steps.Reads.Add(ScopeTenantRead(i));
+        }
     }
 
     // The text of an id argument as a Guid?: null when none was given; text that is no id, or the empty id, is
@@ -217,22 +242,11 @@ public sealed partial class McpToolGenerator
     private bool TryDenialRow(SecurityInputs input, out DenialRow? row)
     {
         row = null;
-        var audits = input.Security.DenialAudits;
-        var declaration = audits[0];
-        var reason = audits.Length != 1 ? "exactly one [AuditPermissionDenial] declaration is allowed"
-            : input.Security.Permission is null ? "the declaration requires [RequirePermission]"
-            : string.IsNullOrWhiteSpace(declaration.EntityType) || string.IsNullOrWhiteSpace(declaration.Attempted)
-                ? "entityType and attempted must be non-blank compile-time strings"
-            : TenantReason(input.Tenants);
+        var declaration = input.Security.DenialAudits[0];
+        var reason = DenialDeclarationReason(input, declaration);
         CsExpression entityId = Gen.TypeRef("System.Guid").Member("Empty");
         if (reason is null && declaration.EntityIdRouteParameter is { } name)
-        {
-            if (input.Slots.TryGetValue(name, out var slot) && slot.Helper == "GidN" && !slot.Optional)
-                entityId = Cs.Id(slot.Expr);
-            else
-                reason = $"EntityIdRouteParameter '{name}' must name a required Guid parameter the tool binds "
-                    + $"(this tool binds {List(input.Slots.Keys)})";
-        }
+            reason = DenialEntityId(input, name, ref entityId);
         if (reason is not null)
         {
             input.Spc.ReportDiagnostic(Diagnostic.Create(InvalidMcpDenialAudit, null, input.Where, reason));
@@ -240,6 +254,27 @@ public sealed partial class McpToolGenerator
         }
         row = new DenialRow(declaration.EntityType!, declaration.Attempted!, entityId);
         return true;
+    }
+
+    // Why the declaration itself cannot be filed, or null.
+    private static string? DenialDeclarationReason(
+        SecurityInputs input, ApiGenerator.PermissionDenialAuditDeclaration declaration) =>
+        input.Security.DenialAudits.Length != 1 ? "exactly one [AuditPermissionDenial] declaration is allowed"
+            : input.Security.Permission is null ? "the declaration requires [RequirePermission]"
+            : string.IsNullOrWhiteSpace(declaration.EntityType) || string.IsNullOrWhiteSpace(declaration.Attempted)
+                ? "entityType and attempted must be non-blank compile-time strings"
+            : TenantReason(input.Tenants);
+
+    // The entity id the row carries, taken from the named required Guid argument; else the reason it cannot be.
+    private static string? DenialEntityId(SecurityInputs input, string name, ref CsExpression entityId)
+    {
+        if (input.Slots.TryGetValue(name, out var slot) && slot.Helper == "GidN" && !slot.Optional)
+        {
+            entityId = Cs.Id(slot.Expr);
+            return null;
+        }
+        return $"EntityIdRouteParameter '{name}' must name a required Guid parameter the tool binds "
+            + $"(this tool binds {List(input.Slots.Keys)})";
     }
 
     private static string? GuidArgReason(IReadOnlyList<TenantUse> uses, string declaration) =>
