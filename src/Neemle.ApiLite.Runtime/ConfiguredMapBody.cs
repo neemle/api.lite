@@ -40,6 +40,7 @@ public readonly record struct ConfiguredMapBody(
         catch (JsonException) { return new(ConfiguredMapBodyStatus.Unreadable, null, null); }
 
         using var body = parsed;
+        if (!JsonText.IsWellFormed(body.RootElement)) return new(ConfiguredMapBodyStatus.Unreadable, null, null);
         if (body.RootElement.ValueKind != JsonValueKind.Object) return new(ConfiguredMapBodyStatus.NotAnObject, null, null);
         if (!McpArgs.TryConfiguredMap(
                 body.RootElement, container, allowsStringArrayValues, allowsObjectValues, out var supplied, out var refusal))

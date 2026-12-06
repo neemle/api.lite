@@ -20,6 +20,7 @@ public static class McpJsonRpc
         using (doc)
         {
             var root = doc.RootElement;
+            if (!JsonText.IsWellFormed(root)) return Json(McpWire.RpcError("null", -32700, "Parse error"));
             if (root.ValueKind != JsonValueKind.Object) return Json(McpWire.RpcError("null", -32600, "Invalid Request"));
             var method = root.TryGetProperty("method", out var m) && m.ValueKind == JsonValueKind.String
                 ? m.GetString()
