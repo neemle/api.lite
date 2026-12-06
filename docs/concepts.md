@@ -164,8 +164,14 @@ In this order, on both surfaces:
 
 1. Authentication. REST: `IAuthenticator`; no caller answers `401 {"error":"Unauthorized"}`. MCP: a caller whose
    `McpCaller.UserId` is missing or is not a Guid is refused on a private tool with the tool error of kind `Forbidden`
-   and the text `Unauthorized`; nothing runs and nothing is audited.
-2. Tenant and scope. REST: the hooks of the route. MCP: `AdmitTenancy`.
+   and the text `Unauthorized`; nothing runs and nothing is audited. The refusal is the first statement of the MCP
+   wrapper, before any argument is read, so an anonymous caller learns nothing from an argument error.
+2. Tenant and scope. REST: the hooks of the route. MCP: `AdmitTenancy`. Then, for an action that is private and
+   carries `[RequireTenantOwner]`, `[RequireTenantMember]`, `[RequireTenantOwnerOrPermission(key)]` or
+   `[RequireScopeMutate]`, the same `ITenantAccess` question as the REST hook (owner, member, owner or holder of the
+   permission, may mutate the scope), asked about the tool's `TenantArg` or `ScopeArg`, answered `Forbidden` /
+   `Forbidden`. Such a tool must bind that argument as a required Guid (else `APILITE035`) and needs `ITenantAccess`
+   registered. As on REST, a role attribute without `[Authorize]` (or another reason to be private) gates nothing.
 3. The admission stage. REST: `IAdmissionStage.AdmitAsync(ctx)`. MCP: the same stage (the bound
    `ApiLiteAdmissionStage`), for every tool, with the `HttpContext` of the request.
 4. The permission. REST: `IAuthorizer.HasPermissionAsync(user, permission, tenant)`; false answers
@@ -184,7 +190,14 @@ the tool's `Mask`, which is for what an action returns. A host that registers no
 the tenant argument whose permission was refused and the entity id of the parameter named by `EntityIdRouteParameter`
 (`Guid.Empty` when none is named); both must be required Guid arguments of the tool, else `APILITE034` is reported.
 A tool that declares only a scope argument, or a `Resolved` tenancy, has no tenant in the wrapper (the host's
-`AdmitTenancy` finds it), so its permission is asked with no tenant. `[CurrentPat]` does not make a tool private.
+`AdmitTenancy` finds it), so its permission is asked with no tenant; so is the permission of a tool whose optional
+tenant argument is absent. That is what REST does for a route without a tenant token. Host contract: for
+`IAuthorizer.HasPermissionAsync`, a null tenant means that no tenant was declared or supplied; an authorizer that
+treats null as any tenant grants the permission for every tenant. The user is handed to the authorizer as the
+authenticator spelt it (`McpCaller.UserId`), as on REST; a host that does not carry the caller as an `McpCaller` is
+handed the Guid's own spelling. The empty tenant id is refused, like text that is no id. `[CurrentPat]` does not make a
+tool private. Attributes are read on the method and its own class only, on both surfaces: an `[Authorize]` on a base
+class or an interface does not make a derived action private.
 
 A private tool needs an `IAuthenticator` (and an `IAuthorizer` for a permission, an `IPermissionDenialAudit` for a
 declared denial audit) registered, as a REST action does: `MapApiLite()` refuses to start without them and names the
