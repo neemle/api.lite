@@ -31,11 +31,13 @@ public abstract class McpHost
 
     public Task<string> AnswerAsync(
         string? method, JsonElement request, string id, McpCaller caller, IServiceProvider services, ApiLiteOptions options) =>
-        McpJsonRpc.Route(
-            method, id,
-            () => McpJsonRpc.InitializeResult(options.McpServerName, options.Version, options.McpInstructions),
-            () => McpToolsListJson.Render(Catalogue, OutputSchemas),
-            () => Call(request, id, caller, services));
+        JsonText.IsWellFormed(request)
+            ? McpJsonRpc.Route(
+                method, id,
+                () => McpJsonRpc.InitializeResult(options.McpServerName, options.Version, options.McpInstructions),
+                () => McpToolsListJson.Render(Catalogue, OutputSchemas),
+                () => Call(request, id, caller, services))
+            : Task.FromResult(McpWire.RpcError(id, -32700, "Parse error"));
 
     private async Task<string> Call(JsonElement request, string id, McpCaller caller, IServiceProvider services)
     {

@@ -87,17 +87,15 @@ public sealed class SecConfiguredMapBodyTests
         Body(U + "d800" + U + "d800"),
     };
 
-    [Theory(DisplayName = "[SEC][UC-013] a lone surrogate escape in a key never throws: the body is Unreadable, or "
-                          + "every key of the map is valid UTF-16")]
+    [Theory(DisplayName = "[SEC][UC-013] a lone surrogate escape in a key is Unreadable: the action never receives "
+                          + "a map whose keys are not valid UTF-16")]
     [MemberData(nameof(LoneSurrogates))]
-    public async Task A_lone_surrogate_escape_is_not_an_exception(string body)
+    public async Task A_lone_surrogate_escape_is_unreadable(string body)
     {
         var read = await ConfiguredMapBody.ReadAsync(Request(Encoding.UTF8.GetBytes(body)), "fields", false, false);
 
-        if (read.Status == ConfiguredMapBodyStatus.Supplied)
-            foreach (var key in read.Value!.Keys) _ = new UTF8Encoding(false, true).GetBytes(key);
-        else
-            Assert.Equal(ConfiguredMapBodyStatus.Unreadable, read.Status);
+        Assert.Equal(ConfiguredMapBodyStatus.Unreadable, read.Status);
+        Assert.Null(read.Value);
     }
 
     [Theory(DisplayName = "[SEC][UC-013] one byte order mark is skipped; a second one, or invalid UTF-8 after the "
@@ -138,13 +136,19 @@ public sealed class SecConfiguredMapBodyTests
         Assert.Equal(key, Assert.Single(read.Value!.Keys));
     }
 
-    [Theory(DisplayName = "[SEC][UC-013] the server's body-size refusal propagates early or after part of the body "
-                          + "was read: it is not turned into a status")]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task The_servers_body_limit_exception_propagates_early_or_late(bool late)
+    [Theory(DisplayName = "[SEC][UC-013] the server's body-size refusal propagates early, after part of the body, "
+                          + "and after a COMPLETE body: it is not turned into a status")]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task The_servers_body_limit_exception_propagates_early_or_late(int mode)
     {
-        var head = late ? Encoding.UTF8.GetBytes("{\"fields\":{") : null;
+        byte[]? head = mode switch
+        {
+            1 => Encoding.UTF8.GetBytes("{\"fields\":{"),
+            2 => Encoding.UTF8.GetBytes(Body("a")),
+            _ => null,
+        };
 
         await Assert.ThrowsAsync<BadHttpRequestException>(
             () => ConfiguredMapBody.ReadAsync(Request(new SecLimitedStream(head)), "fields", false, false));

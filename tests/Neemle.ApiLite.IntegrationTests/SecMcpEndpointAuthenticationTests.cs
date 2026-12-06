@@ -68,6 +68,9 @@ public sealed class SecMcpEndpointAuthenticationTests
         "application/x-www-form-urlencoded",
         "multipart/form-data; boundary=x",
         "application/jsonp",
+        "text/plain,application/json",
+        "application/json,text/plain",
+        "application/json, text/plain",
         "text/plain; application/json",
         "",
         null,
@@ -102,6 +105,29 @@ public sealed class SecMcpEndpointAuthenticationTests
 
         Assert.Equal(200, reply.Status);
         Assert.Equal(1, Volatile.Read(ref created));
+        using var doc = JsonDocument.Parse(reply.Text);
+        Assert.Equal("2025-06-18", doc.RootElement.GetProperty("result").GetProperty("protocolVersion").GetString());
+    }
+
+    public static TheoryData<string> OtherBodies => new()
+    {
+        "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}",
+        "[{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}]",
+        "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}",
+    };
+
+    [Theory(DisplayName = "[SEC][UC-008] a notification, a batch and tools/list sent as text/plain by an accepted "
+                          + "caller are refused 415 before they are read, like any other body")]
+    [MemberData(nameof(OtherBodies))]
+    public async Task Every_kind_of_body_needs_a_json_content_type(string body)
+    {
+        Interlocked.Exchange(ref created, 0);
+
+        var reply = await Post(Caller, body, "text/plain");
+
+        Assert.Equal(415, reply.Status);
+        Assert.Equal(0, reply.Reads);
+        Assert.Equal(0, Volatile.Read(ref created));
     }
 
     [Fact(DisplayName = "[SEC][UC-008] authentication comes before the content-type check: a rejected caller sending "

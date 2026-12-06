@@ -117,6 +117,35 @@ public sealed class SecGeneratedStartupTests
         Assert.Contains("/api/v1/things/w/{tenantId}/{id}", routes);
     }
 
+    private static readonly Type[] Needed =
+        [typeof(IAuthenticator), typeof(IAuthorizer), typeof(ITenantAccess), typeof(IPermissionDenialAudit)];
+
+    private static object Instance(Type service) =>
+        service == typeof(IAuthenticator) ? new SecThrowingAuthenticator()
+        : service == typeof(IAuthorizer) ? new StubAuthorizer(false)
+        : service == typeof(ITenantAccess) ? new SecAccess()
+        : new SecRecordingAudit();
+
+    public static TheoryData<int> EachService => new() { 0, 1, 2, 3 };
+
+    [Theory(DisplayName = "[SEC][UC-014] with all but one of the four services registered, MapApiLite still refuses "
+                          + "and names exactly the one that is missing: no combination of three is enough")]
+    [MemberData(nameof(EachService))]
+    public void One_missing_service_alone_refuses_the_mapping(int index)
+    {
+        _ = Module();
+        var services = new ServiceCollection().AddLogging().AddRouting().AddApiLite();
+        foreach (var present in Needed.Where((_, i) => i != index)) services.AddSingleton(present, Instance(present));
+        var builder = new CollectingBuilder(services.BuildServiceProvider());
+
+        var thrown = Assert.Throws<InvalidOperationException>(() => builder.MapApiLite());
+
+        Assert.Contains(Needed[index].FullName!, thrown.Message, StringComparison.Ordinal);
+        foreach (var other in Needed.Where((_, i) => i != index))
+            Assert.DoesNotContain(other.FullName!, thrown.Message, StringComparison.Ordinal);
+        Assert.Empty(builder.DataSources);
+    }
+
     private sealed class CollectingBuilder(IServiceProvider services) : IEndpointRouteBuilder
     {
         public ICollection<EndpointDataSource> DataSources { get; } = new List<EndpointDataSource>();

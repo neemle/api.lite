@@ -62,6 +62,7 @@ public sealed class SecPermissionGateTests
         Assert.Equal("{\"error\":\"Forbidden\"}", response.Text);
         Assert.Equal([(Actor.ToString(), "docs.delete", (Guid?)TenantA)], run.Authorizer.Calls);
         Assert.Equal(0, response.Ran);
+        Assert.DoesNotContain("ran:", response.Text, StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "[SEC][UC-006] a caller the authorizer grants runs the action, so the 403 is the permission "
@@ -87,6 +88,7 @@ public sealed class SecPermissionGateTests
 
         Assert.Equal(403, response.Status);
         Assert.Equal(0, response.Ran);
+        Assert.DoesNotContain("ran:", response.Text, StringComparison.Ordinal);
         Assert.Empty(run.Authorizer.Calls);
         Assert.Empty(run.Audit.Rows);
     }
@@ -118,6 +120,7 @@ public sealed class SecPermissionGateTests
 
         Assert.Equal(401, response.Status);
         Assert.Equal(0, response.Ran);
+        Assert.DoesNotContain("ran:", response.Text, StringComparison.Ordinal);
         Assert.Empty(run.Authorizer.Calls);
         Assert.Empty(run.Audit.Rows);
     }
@@ -133,6 +136,7 @@ public sealed class SecPermissionGateTests
         Assert.Equal(1, run.Admission.Asked);
         Assert.Empty(run.Authorizer.Calls);
         Assert.Equal(0, response.Ran);
+        Assert.DoesNotContain("ran:", response.Text, StringComparison.Ordinal);
     }
 
     private sealed class Run

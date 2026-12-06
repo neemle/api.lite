@@ -90,6 +90,7 @@ public sealed class SecRestAuthenticationTests
         Assert.Equal(0, admission.Asked);
         Assert.Empty(authorizer.Calls);
         Assert.Equal(0, response.Ran);
+        Assert.DoesNotContain("ran:", response.Text, StringComparison.Ordinal);
     }
 
     [Theory(DisplayName = "[SEC][UC-004] with a caller the authenticator accepts the same actions run, so the 401 "

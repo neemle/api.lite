@@ -35,6 +35,7 @@ internal sealed class SecFragmentedStream(byte[] body, int chunk) : Stream
     public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
     {
         Reads++;
+        cancellationToken.ThrowIfCancellationRequested();
         var take = Math.Min(Math.Min(chunk, buffer.Length), body.Length - _read);
         body.AsMemory(_read, take).CopyTo(buffer);
         _read += take;

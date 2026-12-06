@@ -49,6 +49,13 @@ asks for it: `[Authorize]` (on the action or its controller), `[RequirePermissio
 route that names `{tenantId}` or `{scopeId}` and asks for none of them would run with no caller and no tenant check, so
 the build refuses it. Add `[Authorize]`, or take the token out of the route.
 
+A token is read in every form ASP.NET Core binds it: `{tenantId}`, `{tenantId:guid}`, `{tenantId?}`, `{*tenantId}`,
+`{**tenantId}` and `{tenantId:guid?}`. The same reader finds the tokens for the tenant and scope hooks, the route
+parameters and the OpenAPI parameters. `[Authorize]` on a base class is not inherited, on a REST endpoint or here: a
+derived controller declares its own, and a route that relies on its base class for authentication is the error. An
+action that opts out of tenant resolution (`SkipTenantResolution`) turns the hooks off on purpose and is outside this
+check.
+
 ## APILITE019: permissions that need no tenant
 
 A permission named in `[RequirePermission]` is tenant-scoped: its check needs a tenant (or scope) the generated hook has

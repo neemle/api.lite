@@ -53,7 +53,9 @@ public sealed class SecRestConfiguredMapTests
             public Task<IResult> CreateRich(Rich body)
             {
                 Marker.Calls++;
-                return Task.FromResult(Results.Text("ran:" + body.Title, "text/plain"));
+                var place = body.Place is null ? "-" : "place";
+                var map = body.Map is null ? "-" : string.Join(",", body.Map.Keys);
+                return Task.FromResult(Results.Text("ran:" + body.Title + ":" + place + ":" + map, "text/plain"));
             }
         }
         """;
@@ -86,6 +88,7 @@ public sealed class SecRestConfiguredMapTests
         Assert.StartsWith("{\"error\":\"", response.Text, StringComparison.Ordinal);
         Assert.Contains(names, response.Text, StringComparison.Ordinal);
         Assert.Equal(0, response.Ran);
+        Assert.DoesNotContain("ran:", response.Text, StringComparison.Ordinal);
     }
 
     [Theory(DisplayName = "[SEC][UC-013] scalar map values (string, number, boolean, null) and an absent map reach "
@@ -124,21 +127,22 @@ public sealed class SecRestConfiguredMapTests
 
         Assert.Equal(400, response.Status);
         Assert.Equal(0, response.Ran);
+        Assert.DoesNotContain("ran:", response.Text, StringComparison.Ordinal);
     }
 
     [Theory(DisplayName = "[SEC][UC-013] well-formed object-valued and configured-map members reach the action, so the "
                           + "refusal above is the UTF-8 check")]
-    [InlineData("""{"title":"t","place":{"k":"v"}}""")]
-    [InlineData("""{"title":"t","map":{"k":"v"}}""")]
-    public async Task Well_formed_adapter_members_reach_the_action(string body)
+    [InlineData("""{"title":"t","place":{"k":"v"}}""", "ran:t:place:-")]
+    [InlineData("""{"title":"t","map":{"k":"v"}}""", "ran:t:-:k")]
+    public async Task Well_formed_adapter_members_reach_the_action(string body, string expected)
     {
         var response = await Post(body, RichRoute);
 
-        Assert.Equal((200, "ran:t", 1), (response.Status, response.Text, response.Ran));
+        Assert.Equal((200, expected, 1), (response.Status, response.Text, response.Ran));
     }
 
-    [Theory(DisplayName = "[SEC][UC-013] a malformed or lone-surrogate escape in a key of those members never throws "
-                          + "out of the endpoint: it is a 400 or the action runs")]
+    [Theory(DisplayName = "[SEC][UC-013] a malformed or lone-surrogate escape in a key of those members is refused "
+                          + "400 and the action does not run")]
     [InlineData(0)]
     [InlineData(1)]
     public async Task A_bad_escape_inside_an_adapter_member_is_not_an_exception(int which)
@@ -147,8 +151,9 @@ public sealed class SecRestConfiguredMapTests
 
         var response = await Post("{\"title\":\"t\",\"place\":{\"" + key + "\":1}}", RichRoute);
 
-        Assert.Contains(response.Status, new[] { 200, 400 });
-        Assert.Equal(response.Status == 200 ? 1 : 0, response.Ran);
+        Assert.Equal(400, response.Status);
+        Assert.Equal(0, response.Ran);
+        Assert.DoesNotContain("ran:", response.Text, StringComparison.Ordinal);
     }
 
     private static Task<SecEndpoints.Response> Post(string body, string route = Route) =>

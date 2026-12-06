@@ -92,6 +92,7 @@ public sealed class SecRestBodyAbuseTests
         Assert.Equal(400, response.Status);
         Assert.Equal("{\"error\":\"request body must be JSON\"}", response.Text);
         Assert.Equal(0, response.Ran);
+        Assert.DoesNotContain("ran:", response.Text, StringComparison.Ordinal);
     }
 
     [Theory(DisplayName = "[SEC][UC-003] JSON content types (with a charset, or an +json suffix) are admitted, so the "
@@ -129,6 +130,7 @@ public sealed class SecRestBodyAbuseTests
         Assert.Equal(400, response.Status);
         Assert.StartsWith("{\"error\":\"", response.Text, StringComparison.Ordinal);
         Assert.Equal(0, response.Ran);
+        Assert.DoesNotContain("ran:", response.Text, StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "[SEC][UC-003] a body nested 50000 deep inside an unknown member is refused 400 and does not "
@@ -143,6 +145,7 @@ public sealed class SecRestBodyAbuseTests
 
         Assert.Equal(400, response.Status);
         Assert.Equal(0, response.Ran);
+        Assert.DoesNotContain("ran:", response.Text, StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "[SEC][UC-003] a JSON null body answers 400 'request body required' and a body that is not "
@@ -245,6 +248,7 @@ public sealed class SecRestBodyAbuseTests
 
         Assert.Equal(400, response.Status);
         Assert.Equal(0, response.Ran);
+        Assert.DoesNotContain("ran:", response.Text, StringComparison.Ordinal);
     }
 
     public static TheoryData<string> LoneSurrogates => new()
@@ -254,36 +258,16 @@ public sealed class SecRestBodyAbuseTests
         "{\"name\":\"" + U + "d800" + U + "d800\",\"code\":\"c\"}",
     };
 
-    [Theory(DisplayName = "[SEC][UC-003] a lone surrogate escape never throws out of the endpoint: it is a 400 or the "
-                          + "action receives a string that is valid UTF-16")]
+    [Theory(DisplayName = "[SEC][UC-003] a lone surrogate escape in a typed DTO member is refused 400 by the "
+                          + "generated reader and never reaches the action: not a 500, not a lone surrogate")]
     [MemberData(nameof(LoneSurrogates))]
-    public async Task A_lone_surrogate_escape_is_not_an_exception(string body)
+    public async Task A_lone_surrogate_escape_is_refused(string body)
     {
         var response = await Post(Json(body), "application/json");
 
-        Assert.Contains(response.Status, new[] { 200, 400 });
-        if (response.Status == 200)
-        {
-            Assert.Equal(1, response.Ran);
-            Assert.True(IsWellFormed(response.Text), "the action received a lone surrogate");
-        }
-        else
-        {
-            Assert.Equal(0, response.Ran);
-        }
-    }
-
-    private static bool IsWellFormed(string text)
-    {
-        try
-        {
-            _ = new UTF8Encoding(false, true).GetBytes(text);
-            return true;
-        }
-        catch (EncoderFallbackException)
-        {
-            return false;
-        }
+        Assert.Equal(400, response.Status);
+        Assert.Equal(0, response.Ran);
+        Assert.DoesNotContain("ran:", response.Text, StringComparison.Ordinal);
     }
 
     private static byte[] WithBom(params byte[][] parts) => [0xEF, 0xBB, 0xBF, .. parts.SelectMany(p => p)];
@@ -327,14 +311,15 @@ public sealed class SecRestBodyAbuseTests
         Assert.Equal(1, response.Ran);
     }
 
-    [Theory(DisplayName = "[SEC][UC-003] the server's body-size refusal propagates, early or after part of the body "
-                          + "was read, and no action runs")]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task The_servers_body_limit_exception_is_not_swallowed_early_or_late(bool late)
+    [Theory(DisplayName = "[SEC][UC-003] the server's body-size refusal propagates early, after part of the body, "
+                          + "and after a COMPLETE request body, and no action runs")]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task The_servers_body_limit_exception_is_not_swallowed_early_or_late(int mode)
     {
         var sp = BaseServices(null).BuildServiceProvider();
-        var head = late ? Json("{\"name\":\"o") : null;
+        var head = mode switch { 1 => Json("{\"name\":\"o"), 2 => Json(Valid), _ => null };
 
         await Assert.ThrowsAsync<BadHttpRequestException>(() => SecEndpoints.SendAsync(
             Loaded.Value, sp, "POST", Route, ctx =>

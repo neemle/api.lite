@@ -107,6 +107,7 @@ public sealed class SecMcpGeneratedHostTests
             {
                 Marker.Admissions.Add(
                     scope + "|" + tenantArg + "|" + scopeArg + "|" + kind + "|" + idValue + "|" + userId);
+                if (rpcId == "\"admit\"") return Task.FromResult<string?>(null);
                 return rpcId == "\"deny\""
                     ? Task.FromResult<string?>(McpWire.ToolError(rpcId, "HOST-REFUSED"))
                     : base.AdmitTenancy(services, rpcId, userId, scope, tenantArg, scopeArg, kind, idValue);
@@ -144,6 +145,7 @@ public sealed class SecMcpGeneratedHostTests
 
         Assert.True(answer.IsError);
         Assert.Equal(0, SecProbe.Calls(Built.Value));
+        Assert.DoesNotContain("row:", answer.Text, StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "[SEC][UC-009] a well-formed call to a tenant-free tool runs, so the refusals above are the "
@@ -168,6 +170,20 @@ public sealed class SecMcpGeneratedHostTests
         Assert.True(answer.IsError);
         Assert.Contains("admits no tenancy", answer.Text, StringComparison.Ordinal);
         Assert.Equal(0, SecProbe.Calls(Built.Value));
+        Assert.DoesNotContain("row:", answer.Text, StringComparison.Ordinal);
+    }
+
+    [Theory(DisplayName = "[SEC][UC-010] a Bound or Resolved tool the host's AdmitTenancy admits runs the action, so "
+                          + "the default-deny above is the host's decision and not a tool that cannot run")]
+    [InlineData("thing.bound", """{"scopeId":"s"}""", "row:s:b")]
+    [InlineData("thing.resolved", """{"id":"22222222-2222-2222-2222-222222222222"}""", "row:r:r")]
+    public async Task An_admitted_tenant_bound_tool_runs(string tool, string arguments, string expected)
+    {
+        var answer = Answer(await Call(tool, arguments, "\"admit\""));
+
+        Assert.False(answer.IsError);
+        Assert.Equal(expected, answer.Text);
+        Assert.Equal(1, SecProbe.Calls(Built.Value));
     }
 
     [Theory(DisplayName = "[SEC][UC-010] a refusal the host's AdmitTenancy returns is answered verbatim and the action "
@@ -181,6 +197,7 @@ public sealed class SecMcpGeneratedHostTests
         Assert.True(answer.IsError);
         Assert.Equal("HOST-REFUSED", answer.Text);
         Assert.Equal(0, SecProbe.Calls(Built.Value));
+        Assert.DoesNotContain("row:", answer.Text, StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "[SEC][UC-009] an absent row and a denied caller are ONE answer, byte for byte, and neither "
@@ -221,6 +238,7 @@ public sealed class SecMcpGeneratedHostTests
         Assert.True(answer.IsError);
         Assert.Contains(expected, answer.Text, StringComparison.Ordinal);
         Assert.Equal(0, SecProbe.Calls(Built.Value));
+        Assert.DoesNotContain("row:", answer.Text, StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "[SEC][UC-013] scalar map values (string, number, boolean, null) reach the action")]
@@ -245,6 +263,7 @@ public sealed class SecMcpGeneratedHostTests
         Assert.True(answer.IsError);
         Assert.Contains(expected, answer.Text, StringComparison.Ordinal);
         Assert.Equal(0, SecProbe.Calls(Built.Value));
+        Assert.DoesNotContain("row:", answer.Text, StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "[SEC][UC-022] a valid body shape reaches the action, so the refusals above are the rules")]

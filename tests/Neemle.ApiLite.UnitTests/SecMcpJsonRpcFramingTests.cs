@@ -153,25 +153,46 @@ public sealed class SecMcpJsonRpcFramingTests
         Rpc(U + "d800" + U + "d800"),
     };
 
-    [Theory(DisplayName = "[SEC][UC-008] a lone surrogate escape in the method never throws out of the framing: it is "
-                          + "answered -32700, or the router gets a method that is valid UTF-16")]
+    [Theory(DisplayName = "[SEC][UC-008] a lone surrogate escape in the method is answered -32700 and never reaches "
+                          + "the router")]
     [MemberData(nameof(LoneSurrogates))]
-    public async Task A_lone_surrogate_escape_is_not_an_exception(string body)
+    public async Task A_lone_surrogate_escape_is_refused(string body)
     {
-        string? seen = null;
+        var routed = 0;
 
         var captured = await ServeAsync(
-            Encoding.UTF8.GetBytes(body), (name, _, _) => { seen = name; return Task.FromResult("x"); });
+            Encoding.UTF8.GetBytes(body), (_, _, _) => { routed++; return Task.FromResult("x"); });
 
-        if (seen is null)
-        {
-            using var doc = JsonDocument.Parse(captured.Body);
-            Assert.Equal(-32700, doc.RootElement.GetProperty("error").GetProperty("code").GetInt32());
-        }
-        else
-        {
-            _ = new UTF8Encoding(false, true).GetBytes(seen);
-        }
+        Assert.Equal(0, routed);
+        using var doc = JsonDocument.Parse(captured.Body);
+        Assert.Equal(-32700, doc.RootElement.GetProperty("error").GetProperty("code").GetInt32());
+    }
+
+    public static TheoryData<string> BadTextAnywhere => new()
+    {
+        "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"t\",\"arguments\":"
+            + "{\"a\":\"x" + U + "d800\"}}}",
+        "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"t\",\"arguments\":"
+            + "{\"k" + U + "dc00\":1}}}",
+        "{\"jsonrpc\":\"2.0\",\"id\":\"a" + U + "d800\",\"method\":\"ping\"}",
+        "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\",\"params\":{\"list\":[1,\"" + U + "d800\"]}}",
+        "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\",\"params\":{\"x\":\"" + U + "dc00\"}}",
+    };
+
+    [Theory(DisplayName = "[SEC][UC-008] a lone surrogate escape ANYWHERE in the document (an argument value, a "
+                          + "nested key, the id, an array element, a notification) is answered -32700 before the "
+                          + "router, not only in the method")]
+    [MemberData(nameof(BadTextAnywhere))]
+    public async Task Bad_text_anywhere_is_refused_before_the_router(string body)
+    {
+        var routed = 0;
+
+        var captured = await ServeAsync(
+            Encoding.UTF8.GetBytes(body), (_, _, _) => { routed++; return Task.FromResult("x"); });
+
+        Assert.Equal(0, routed);
+        using var doc = JsonDocument.Parse(captured.Body);
+        Assert.Equal(-32700, doc.RootElement.GetProperty("error").GetProperty("code").GetInt32());
     }
 
     [Theory(DisplayName = "[SEC][UC-008] a second byte order mark, or invalid UTF-8 after the first one, is answered "
@@ -209,17 +230,40 @@ public sealed class SecMcpJsonRpcFramingTests
         Assert.Equal(method, seen);
     }
 
-    [Theory(DisplayName = "[SEC][UC-008] the server's body-size refusal propagates early or after part of the body "
-                          + "was read, and no handler runs")]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task The_servers_body_limit_exception_propagates_early_or_late(bool late)
+    [Theory(DisplayName = "[SEC][UC-008] the server's body-size refusal propagates early, after part of the body, "
+                          + "and after a COMPLETE request, and no handler runs")]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task The_servers_body_limit_exception_propagates_early_or_late(int mode)
     {
         var routed = 0;
-        var head = late ? Encoding.UTF8.GetBytes("{\"jsonrpc\":\"2.0\",") : null;
+        byte[]? head = mode switch
+        {
+            1 => Encoding.UTF8.GetBytes("{\"jsonrpc\":\"2.0\","),
+            2 => Encoding.UTF8.GetBytes(Rpc("ping")),
+            _ => null,
+        };
 
         await Assert.ThrowsAsync<BadHttpRequestException>(() => ServeAsync(
             new SecLimitedStream(head), (_, _, _) => { routed++; return Task.FromResult("x"); }));
+
+        Assert.Equal(0, routed);
+    }
+
+    [Fact(DisplayName = "[SEC][UC-008] a cancelled request is not read and not routed: the token reaches the "
+                        + "body read")]
+    public async Task A_cancelled_request_is_not_routed()
+    {
+        var routed = 0;
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+        var sp = new ServiceCollection().AddLogging().BuildServiceProvider();
+        var ctx = new DefaultHttpContext { RequestServices = sp, RequestAborted = cancelled.Token };
+        ctx.Request.Body = new SecFragmentedStream(Encoding.UTF8.GetBytes(Rpc("ping")), 4);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => McpJsonRpc.ServeAsync(
+            ctx, (_, _, _) => { routed++; return Task.FromResult("x"); }));
 
         Assert.Equal(0, routed);
     }

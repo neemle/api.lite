@@ -87,6 +87,9 @@ and returns it as `Response.Ran`, and every refusal test has a positive control 
 is reachable. Every guard a test claims is also removed in a product mutant that must turn the test red, and for
 authentication, admission and permission the order of the checks is swapped as well.
 
+The counter is a static of the fixture's assembly, so the tests of one class run one after the other (xunit's default
+inside a class) and a test that serves requests concurrently must not read it.
+
 Each §701.4 class, whether it applies, and where it is tested:
 
 - Injection of hostile text into JSON (error bodies, JSON-RPC errors, OpenAPI, `tools/list`, masks): applies;

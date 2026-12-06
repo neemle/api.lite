@@ -97,6 +97,7 @@ public sealed class SecJsonLiteValueBodyTests
 
         Assert.Equal(400, response.Status);
         Assert.Equal(0, response.Ran);
+        Assert.DoesNotContain("kind", response.Text, StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "[SEC][UC-019] a body that is not JSON is refused 400 and never reaches the action, and a JSON "

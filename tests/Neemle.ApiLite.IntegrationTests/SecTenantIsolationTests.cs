@@ -106,6 +106,7 @@ public sealed class SecTenantIsolationTests
         Assert.Equal(403, response.Status);
         Assert.Equal("{\"error\":\"Forbidden\"}", response.Text);
         Assert.Equal(0, response.Ran);
+        Assert.DoesNotContain("ran:", response.Text, StringComparison.Ordinal);
         Assert.Null(response.Facts.TenantId);
         Assert.Equal(["CanAccessTenant:" + TenantB], access.Calls);
         Assert.NotEmpty(marker);
@@ -173,6 +174,7 @@ public sealed class SecTenantIsolationTests
 
         Assert.Equal(403, response.Status);
         Assert.Equal(0, response.Ran);
+        Assert.DoesNotContain("ran:", response.Text, StringComparison.Ordinal);
         Assert.Equal([call + TenantA], access.Calls);
         Assert.Null(response.Facts.TenantId);
     }
@@ -254,6 +256,7 @@ public sealed class SecTenantIsolationTests
 
         Assert.Equal(401, response.Status);
         Assert.Equal(0, response.Ran);
+        Assert.DoesNotContain("ran:", response.Text, StringComparison.Ordinal);
         Assert.Empty(access.Calls);
     }
 
@@ -282,6 +285,7 @@ public sealed class SecTenantIsolationTests
                 Assert.Equal(status, response.Status);
                 Assert.Equal(status == 200 ? 1 : 0, response.Ran);
                 Assert.Equal(status == 200 ? tenant : null, response.Facts.TenantId);
+                Assert.Equal(status == 200 ? "ran:read:" + tenant : "{\"error\":\"Forbidden\"}", response.Text);
             }
 
             var scope = (Route: "/api/v1/scopes/{scopeId}/items", Token: "scopeId", Id: ScopeA);
@@ -291,6 +295,7 @@ public sealed class SecTenantIsolationTests
             Assert.Equal((200, 403), (reads.Status, refused.Status));
             Assert.Equal((ScopeA, (Guid?)null), (reads.Facts.ScopeId, refused.Facts.ScopeId));
             Assert.Equal((1, 0), (reads.Ran, refused.Ran));
+            Assert.Equal(("ran:scope-read:" + ScopeA, "{\"error\":\"Forbidden\"}"), (reads.Text, refused.Text));
         }
     }
 

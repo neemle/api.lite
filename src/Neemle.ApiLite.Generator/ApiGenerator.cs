@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
-using System.Text.RegularExpressions;
 using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -218,7 +217,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
             if (verb is null || a.ConstructorArguments.Length == 0) continue;
             var rawRoute = a.ConstructorArguments[0].Value as string ?? "/";
             var route = optIn ? CombineRoute(globalPrefix, ctrlPrefix, rawRoute) : rawRoute;
-            var tokens = Regex.Matches(route, "{(\\w+)}").Cast<Match>().Select(x => x.Groups[1].Value).ToImmutableHashSet();
+            var tokens = RouteTokenReader.Names(route).ToImmutableHashSet();
             yield return (m, verb, rawRoute, route, tokens);
         }
     }
@@ -506,7 +505,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
         var (optIn, globalPrefix, ctrlPrefix) = ReadRoutePrefix(type);
         var rawRoute = published ? verb!.ConstructorArguments[0].Value as string ?? "/" : "";
         var route = optIn && published ? CombineRoute(globalPrefix, ctrlPrefix, rawRoute) : rawRoute;
-        var tokens = Regex.Matches(route, "{(\\w+)}").Cast<Match>().Select(x => x.Groups[1].Value).ToImmutableHashSet();
+        var tokens = RouteTokenReader.Names(route).ToImmutableHashSet();
 
         var role = ParameterRoles.Of(p, tokens);
         if (role == ParameterRole.Current)
@@ -605,8 +604,8 @@ public sealed class ApiGenerator : IIncrementalGenerator
                 reason = "EntityIdRouteParameter must be omitted or name one Guid route parameter";
             else
             {
-                var routeTokenCount = Regex.Matches(action.Route, "{(\\w+)}").Cast<Match>()
-                    .Count(m => m.Groups[1].Value == entityIdParameter);
+                var routeTokenCount = RouteTokenReader.Names(action.Route)
+                    .Count(name => name == entityIdParameter);
                 var routeParameters = action.Params
                     .Where(p => p.Name == entityIdParameter && p.Kind == "route" && p.TypeFull == "System.Guid")
                     .ToArray();
