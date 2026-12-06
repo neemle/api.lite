@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The coverage settings of the unit and integration stages (APIL-15, docs/testing.md). coverlet.collector measures
+     the three shipped assemblies with code and nothing else; compiler-generated code is left out by its defaults
+     (Obsolete, GeneratedCode and CompilerGenerated attributes). Cobertura is read by scripts/CoverageGate.cs. -->
+<RunSettings>
+  <DataCollectionRunSettings>
+    <DataCollectors>
+      <DataCollector friendlyName="XPlat Code Coverage">
+        <Configuration>
+          <Format>cobertura</Format>
+          <Include>[Neemle.ApiLite.Generator]*,[Neemle.ApiLite.Runtime]*,[Neemle.ApiLite.Runner]*</Include>
+          <IncludeTestAssembly>false</IncludeTestAssembly>
+          <!-- A Release build maps its source paths to /_/ (Directory.Build.props), so the files are not where
+               the pdb says they are. -->
+          <ExcludeAssembliesWithoutSources>None</ExcludeAssembliesWithoutSources>
+          <SingleHit>false</SingleHit>
+          <SkipAutoProps>false</SkipAutoProps>
+          <UseSourceLink>false</UseSourceLink>
+        </Configuration>
+      </DataCollector>
+    </DataCollectors>
+  </DataCollectionRunSettings>
+</RunSettings>

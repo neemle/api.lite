@@ -16,6 +16,8 @@ services:
     environment:
       # The deadline of a nested process a test starts (docs/testing.md); unset or empty means the default of 180 s.
       APILITE_TEST_SUBPROCESS_TIMEOUT_SECONDS: "${APILITE_TEST_SUBPROCESS_TIMEOUT_SECONDS:-}"
+      # report (the default, also when empty) prints the coverage baseline; enforce fails below 100% (docs/testing.md).
+      APILITE_COVERAGE_MODE: "${APILITE_COVERAGE_MODE:-}"
     working_dir: /src
     volumes:
       - ../..:/src

@@ -134,11 +134,21 @@ build() {
   step build dotnet build Neemle.ApiLite.slnx -c Release -warnaserror
 }
 
+# The coverage of the stage's own test run (APIL-15, docs/testing.md): the gate checks itself against planted gaps, then
+# prints the table per shipped assembly. APILITE_COVERAGE_MODE=enforce makes it exit 1 below 100%; the default report
+# prints the baseline and never fails the stage.
+coverage() {
+  step coverage-gate-self-test dotnet run scripts/CoverageGate.cs -- selftest
+  step coverage dotnet run scripts/CoverageGate.cs -- "${APILITE_COVERAGE_MODE:-report}" "$results"
+}
+
 case "$stage" in
   unit)
     build
     step test dotnet test tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release --no-build \
-      --logger "trx;LogFileName=unit.trx" --logger "console;verbosity=normal" --results-directory "$results"
+      --logger "trx;LogFileName=unit.trx" --logger "console;verbosity=normal" --results-directory "$results" \
+      --collect "XPlat Code Coverage" --settings tests/coverage.runsettings
+    coverage
     # The names of the tests the project holds, one log per run (APIL-24 compares them before and after a move).
     step list-tests dotnet test tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release --no-build \
       --list-tests
@@ -147,7 +157,8 @@ case "$stage" in
     build
     step test dotnet test tests/Neemle.ApiLite.IntegrationTests/Neemle.ApiLite.IntegrationTests.csproj -c Release \
       --no-build --logger "trx;LogFileName=integration.trx" --logger "console;verbosity=normal" \
-      --results-directory "$results"
+      --results-directory "$results" --collect "XPlat Code Coverage" --settings tests/coverage.runsettings
+    coverage
     step list-tests dotnet test tests/Neemle.ApiLite.IntegrationTests/Neemle.ApiLite.IntegrationTests.csproj \
       -c Release --no-build --list-tests
     step runner-self-test dotnet src/Neemle.ApiLite.Runner/bin/Release/net10.0/Neemle.ApiLite.Runner.dll --self-test

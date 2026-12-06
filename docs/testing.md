@@ -95,7 +95,32 @@ partial output and whether any process of the group survived. A descendant that 
 killed group that is a zombie is not reaped, and `BoundedProcess.Dispose` waits for the group to be empty for up to 10 s
 before it gives up.
 
-`.dev-data/` and `.dev-temp/` are gitignored. Coverage is not collected yet (APIL-15); the stages write TRX only.
+`.dev-data/` and `.dev-temp/` are gitignored.
+
+## Coverage
+
+The unit and the integration stage each run their own test project with `coverlet.collector` (`--collect "XPlat Code
+Coverage" --settings tests/coverage.runsettings`) and write Cobertura (`coverage.cobertura.xml`, under a folder per run)
+next to the TRX in `.dev-temp/test-results/<stage>/`. The collector is a test-project-only reference (MIT, no
+dependencies, `PrivateAssets=all`) of `Neemle.ApiLite.UnitTests` and `Neemle.ApiLite.IntegrationTests`; `src` never
+references it. It measures the three shipped assemblies with code (`Neemle.ApiLite.Generator`, `.Runtime` and
+`.Runner`; `Neemle.ApiLite` is the package project and compiles no source) and nothing else; only compiler-generated
+code is left out (coverlet's defaults: the `Obsolete`, `GeneratedCode` and `CompilerGenerated` attributes), and any
+`[ExcludeFromCodeCoverage]` in `src` is a waiver of its own.
+
+`scripts/CoverageGate.cs` reads the Cobertura files of a stage and prints lines, branches and methods per shipped
+assembly (a line, a branch condition and a method counted once however many files hold it). `report` prints the table
+and exits 0: the stage runs it by default, so the baseline is visible in `<stage>/coverage.log` and no stage fails
+on it.
+`enforce` prints the same table and exits 1 below 100% of any of the three, or for an assembly with no data at all;
+set `APILITE_COVERAGE_MODE=enforce` for a run. `selftest` writes Cobertura files of its own, one complete and one for
+each planted gap (an uncovered line, branch or method, a method that is not run, an absent assembly, no report), and
+checks that `enforce` accepts the complete one and refuses each gap naming it; each stage runs it first
+(`coverage-gate-self-test.log`).
+
+The test projects restore from a committed `packages.lock.json` each (`RestorePackagesWithLockFile`), so the content
+hash of every package they use is pinned; on CI (`ApiLiteOnCi`) the restore is locked and any drift fails. The `src`
+projects are not locked. A change of a dependency version changes the lock files in the same commit.
 
 ## How it runs
 

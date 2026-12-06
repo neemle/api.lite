@@ -13,6 +13,9 @@
     <IsAotCompatible>false</IsAotCompatible>
     <RootNamespace>Neemle.ApiLite.Tests</RootNamespace>
     <AssemblyName>Neemle.ApiLite.Tests</AssemblyName>
+    <!-- Restored from the committed packages.lock.json (APIL-15): the content hash of every package is pinned. -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <RestoreLockedMode Condition="'$(ApiLiteOnCi)' == 'true'">true</RestoreLockedMode>
   </PropertyGroup>
 
   <ItemGroup>
