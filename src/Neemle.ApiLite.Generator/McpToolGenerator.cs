@@ -1268,6 +1268,8 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
 
         var scopeEntries = new List<CsStatement>();
         var scopeArguments = new List<string>();
+        var tenantUses = new List<TenantUse>();
+        var scopeUses = new List<TenantUse>();
         foreach (var scope in scopes)
         {
             if (scope.Class == ResolvedClass && !boundNames.Any(x => x.Argument == scope.IdArg && slots.ContainsKey(x.Slot)))
@@ -1290,8 +1292,22 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                     return null;
                 }
                 scopeArguments.Add(declaredName);
-                if (role == "TenantArg") scopeTenantExpr = ScopeText(declaredName);
-                else scopeScopeExpr = ScopeText(declaredName);
+                if (role == "TenantArg")
+                {
+                    scopeTenantExpr = ScopeText(declaredName);
+                    var held = slots[boundNames.First(x => x.Argument == declaredName).Slot];
+                    if (tenantUses.All(x => x.Argument != declaredName))
+                        tenantUses.Add(new TenantUse(
+                            declaredName, scopeTenantExpr, held.Expr, held.Helper, held.Optional));
+                }
+                else
+                {
+                    scopeScopeExpr = ScopeText(declaredName);
+                    var held = slots[boundNames.First(x => x.Argument == declaredName).Slot];
+                    if (scopeUses.All(x => x.Argument != declaredName))
+                        scopeUses.Add(new TenantUse(
+                            declaredName, scopeScopeExpr, held.Expr, held.Helper, held.Optional));
+                }
             }
             if (scope.Class == ResolvedClass)
             {
@@ -1457,7 +1473,10 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 readers[reader.Key] = reader.Value;
 
         var outcome = Cs.Id("__outcome");
-        var body = new List<CsStatement>();
+        var security = new SecurityInputs(
+            spc, c, where, ActionSecurity.Of(action), slots, tenantUses, scopeUses, pat.ToDisplayString());
+        if (SecurityGates(security) is not { } gates) return null;
+        var body = new List<CsStatement>(gates.Authentication);
         if (B.ActorEnter.Length > 0)
             body.Add(new CsStatement(StatementKind.UsingDeclaration)
             {
@@ -1465,6 +1484,9 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
             });
         body.AddRange(bindings.SelectMany(x => x));
         body.AddRange(scopeEntries);
+        body.AddRange(gates.Access);
+        body.AddRange(gates.Admission);
+        body.AddRange(gates.Permission);
         body.AddRange(bodyChecks);
         body.Add(Cs.Var("__outcome", Cs.Await(
             Gen.New(Gen.TypeOf(controller.ToDisplayString()), ctorArgs).Member(action.Name).Call(callArgs.ToArray()))));

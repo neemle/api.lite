@@ -91,7 +91,6 @@ public sealed class ApiGenerator : IIncrementalGenerator
             .OrderByDescending(c => c.Parameters.Length)
             .First();
         var deps = ctor.Parameters.Select(p => p.Type.ToDisplayString()).ToImmutableArray();
-        var classAuthorize = HasAttr(s, "Neemle.ApiLite.AuthorizeAttribute");
 
         var optIn = ReadRoutePrefix(s).OptIn;
         var skipTenantResolution = HasSkipTenantResolution(s);
@@ -100,18 +99,13 @@ public sealed class ApiGenerator : IIncrementalGenerator
         foreach (var (m, verb, rawRoute, route, tokens) in VerbActions(s))
         {
             var hasLeadingSlash = optIn && rawRoute.StartsWith("/");
-            var permission = AttrArg(m, "Neemle.ApiLite.RequirePermissionAttribute");
-            var permissionDenialAudits = m.GetAttributes()
-                .Where(x => x.AttributeClass?.ToDisplayString() == "Neemle.ApiLite.AuditPermissionDenialAttribute")
-                .Select(x => new PermissionDenialAuditDeclaration(
-                    x.ConstructorArguments.Length > 0 ? x.ConstructorArguments[0].Value as string : null,
-                    x.ConstructorArguments.Length > 1 ? x.ConstructorArguments[1].Value as string : null,
-                    x.NamedArguments.FirstOrDefault(n => n.Key == "EntityIdRouteParameter").Value.Value as string))
-                .ToImmutableArray();
-            var requireScopeMutate = HasAttr(m, "Neemle.ApiLite.RequireScopeMutateAttribute");
-            var requireTenantOwner = HasAttr(m, "Neemle.ApiLite.RequireTenantOwnerAttribute");
-            var requireTenantMember = HasAttr(m, "Neemle.ApiLite.RequireTenantMemberAttribute");
-            var tenantOwnerOrPermission = AttrArg(m, "Neemle.ApiLite.RequireTenantOwnerOrPermissionAttribute");
+            var security = ActionSecurity.Of(m);
+            var permission = security.Permission;
+            var permissionDenialAudits = security.DenialAudits;
+            var requireScopeMutate = security.ScopeMutate;
+            var requireTenantOwner = security.TenantOwner;
+            var requireTenantMember = security.TenantMember;
+            var tenantOwnerOrPermission = security.OwnerOrPermission;
 
             var ps = m.Parameters.Select(p =>
             {
@@ -146,10 +140,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
                     QueryRequired: queryType != "multi" && !IsOptionalQuery(p.Type), InertValidation: inert, Doc: doc);
             }).ToImmutableArray();
 
-            var authorize = classAuthorize || HasAttr(m, "Neemle.ApiLite.AuthorizeAttribute")
-                || permission is not null || ps.Any(p => p.Kind == "current");
-
-            actions.Add(new Action(verb, route, rawRoute, hasLeadingSlash, m.Name, authorize, permission,
+            actions.Add(new Action(verb, route, rawRoute, hasLeadingSlash, m.Name, security.Authorize, permission,
                 permissionDenialAudits, ps, false, false, requireScopeMutate,
                 requireTenantOwner, requireTenantMember, OutcomeCarrier(m.ReturnType), OutcomeOkTypeName(m.ReturnType),
                 tenantOwnerOrPermission, tokens.ToImmutableArray(), skipTenantResolution,
@@ -573,10 +564,10 @@ public sealed class ApiGenerator : IIncrementalGenerator
     internal static CsExpression RouteParamExpr(ApiLiteBindings b, string paramName, string typeFull, bool tenantHookRan, bool scopeHookRan) =>
         EndpointEmit.RouteParam(b, paramName, typeFull, tenantHookRan, scopeHookRan);
 
-    private static bool HasAttr(ISymbol s, string name) =>
+    internal static bool HasAttr(ISymbol s, string name) =>
         s.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == name);
 
-    private static string? AttrArg(ISymbol s, string name)
+    internal static string? AttrArg(ISymbol s, string name)
     {
         var a = s.GetAttributes().FirstOrDefault(x => x.AttributeClass?.ToDisplayString() == name);
         return a is { ConstructorArguments.Length: > 0 } ? a.ConstructorArguments[0].Value as string : null;

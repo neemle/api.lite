@@ -22,7 +22,11 @@ public sealed class ApiLiteModule(
     public IReadOnlyList<ApiLiteRequirement> Requires { get; } = requires;
 }
 
-public sealed record ApiLiteMcpHostRegistration(string Assembly, string Host, Func<IServiceProvider, McpHost> Create);
+// Requires: the services the MCP tools of the host need that no default supplies (the authenticator and the authorizer
+// of an [Authorize] or [RequirePermission] tool), checked at start-up like the requirements of a module.
+public sealed record ApiLiteMcpHostRegistration(
+    string Assembly, string Host, Func<IServiceProvider, McpHost> Create,
+    IReadOnlyList<ApiLiteRequirement>? Requires = null);
 
 public static class ApiLiteRegistry
 {

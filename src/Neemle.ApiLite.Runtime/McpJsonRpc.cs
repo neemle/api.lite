@@ -32,7 +32,10 @@ public static class McpJsonRpc
                 return Results.StatusCode(StatusCodes.Status202Accepted);
             }
             onRequestId?.Invoke(id);
-            return Json(await answer(method, root, id));
+            // An empty answer means something else (an admission stage) already answered the HTTP response: write
+            // nothing.
+            var answered = await answer(method, root, id);
+            return answered.Length == 0 ? Results.Empty : Json(answered);
         }
     }
 

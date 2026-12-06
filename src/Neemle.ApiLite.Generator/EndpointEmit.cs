@@ -56,13 +56,23 @@ internal static class EndpointEmit
     {
         var s = new List<CsStatement>();
         if (a.Authorize) s.AddRange(Authenticate(b, a));
-        s.Add(Cs.If(Cs.Unary(CsOperator.Not, Service(b.AdmissionStage).Member("AdmitAsync").Call(Ctx).Await()), Cs.Body(Cs.Return())));
+        s.Add(Admission(b));
         if (a.Authorize && a.Permission is { } permission) s.Add(PermissionCheck(b, a, permission));
         s.Add(Cs.Var("__c", New(Global(a.Controller), a.CtorDeps.Select(Service).ToArray())));
         s.AddRange(a.Bindings);
         s.Add(Invoke(b, a));
         var handler = Cs.AsyncLambda(Cs.Body(s.ToArray()), Cs.LambdaParameter("ctx", Cs.Type("HttpContext")));
         return Cs.Statement(Cs.Id("app").Member("Map" + a.Verb).Call(Cs.Literal(a.Route), handler));
+    }
+
+    // A stage that refuses and has answered nothing leaves the request looking successful: 403, through the bound
+    // helper.
+    private static CsStatement Admission(ApiLiteBindings b)
+    {
+        var unanswered = Global("Neemle.ApiLite.AdmissionRefusal").Member("Unanswered").Call(Ctx);
+        var answer = Cs.If(unanswered, Cs.Body(Cs.Statement(Forbidden(b).Member("ExecuteAsync").Call(Ctx).Await())));
+        var refused = Cs.Unary(CsOperator.Not, Service(b.AdmissionStage).Member("AdmitAsync").Call(Ctx).Await());
+        return Cs.If(refused, Cs.Body(answer, Cs.Return()));
     }
 
     private static IEnumerable<CsStatement> Authenticate(ApiLiteBindings b, EndpointAction a)
