@@ -41,12 +41,12 @@ internal delegate int RunnerEntry(string[] args, IReadOnlyList<ISourceGenerator>
 
 public static class SelfTest
 {
-    public static int Run() => Run(Runner.Execute);
+    public static int Run() => new Session(null).Run();
 
     internal static int Run(RunnerEntry entry) => new Session(entry).Run();
 }
 
-sealed class Session(RunnerEntry entry)
+sealed class Session(RunnerEntry? entry)
 {
     const string PlainSource = "public class P { }\n";
     const string ControllerSource = "[ApiController] public class C { }\n";
@@ -153,7 +153,8 @@ sealed class Session(RunnerEntry entry)
     (int Exit, string Text) RunOne(string outDir, string sources, string refs, string option, params ISourceGenerator[] generators)
     {
         var writer = new StringWriter();
-        var code = entry(new[] { outDir, sources, refs, "OutputType=Library", option }, generators, writer);
+        var args = new[] { outDir, sources, refs, "OutputType=Library", option };
+        var code = entry is null ? Runner.Execute(args, generators, writer) : entry(args, generators, writer);
         return (code, writer.ToString());
     }
 

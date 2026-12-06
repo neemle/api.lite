@@ -218,8 +218,8 @@ public static class Runner
             if (File.Exists(path) && File.ReadAllBytes(path).AsSpan().SequenceEqual(bytes)) continue;
             File.WriteAllBytes(path, bytes);
         }
-        foreach (var stale in Directory.GetFiles(outDir, "*", SearchOption.AllDirectories).Where(f => !keep.Contains(f)))
-            File.Delete(stale);
+        foreach (var file in Directory.GetFiles(outDir, "*", SearchOption.AllDirectories))
+            if (!keep.Contains(file)) File.Delete(file);
         foreach (var d in Directory.GetDirectories(outDir, "*", SearchOption.AllDirectories).OrderByDescending(d => d.Length))
             if (!Directory.EnumerateFileSystemEntries(d).Any()) Directory.Delete(d);
     }
