@@ -15,10 +15,9 @@ internal static class McpConstantStage
                 static (n, _) => n is PropertyDeclarationSyntax,
                 static (ctx, _) => (PropertyDeclarationSyntax)ctx.TargetNode)
             .ReadNodesUnlessStoodDown(context.Flag(), context.CompilationProvider, static (c, node, cancellation) =>
-                c.DeclaredSymbol<IPropertySymbol>(node, cancellation) is { } property
-                    ? McpEnvelopeSchema.Disagreement(
-                        c.GetSemanticModel(node.SyntaxTree), property, property.GetAttributes(), node)
-                    : null)
+                c.ReadDeclared<IPropertySymbol, string?>(node, cancellation, property =>
+                    McpEnvelopeSchema.Disagreement(
+                        c.GetSemanticModel(node.SyntaxTree), property, property.GetAttributes(), node)))
             .WithTrackingName(McpToolGenerator.ConstantStep)
             .Where(static x => x is not null);
 

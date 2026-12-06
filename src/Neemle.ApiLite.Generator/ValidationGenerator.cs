@@ -26,9 +26,8 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
             // that compilation's assembly: the assembly is worked out here, inside the gated read, and no pipeline
             // value carries an IAssemblySymbol.
             .ReadNodesUnlessStoodDown(context.Flag(), context.CompilationProvider, static (c, node, cancellation) =>
-                c.DeclaredSymbol<INamedTypeSymbol>(node, cancellation) is { } t
-                    ? Read(t, t.ContainingAssembly)
-                    : null)
+                c.ReadDeclared<INamedTypeSymbol, ValidatedType?>(
+                    node, cancellation, static t => Read(t, t.ContainingAssembly)))
             .WithTrackingName(ReadStep)
             .Where(static x => x is not null)
             .Collect();
@@ -158,7 +157,7 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
             // Value of an array-kind constant throws, and a body type from a referenced assembly carries such attributes
             // (MemberNotNull and the like), so only a primitive first argument is read.
             var num = a.ConstructorArguments.Length > 0 && a.ConstructorArguments[0] is { Kind: TypedConstantKind.Primitive, Value: int v } ? v : 0;
-            switch (a.AttributeClass?.ToDisplayString())
+            switch (a.ClassName())
             {
                 case "Neemle.ApiLite.Validation.RequiredAttribute":
                     if (isString) rules.Add(new Rule(p.Name, "required", 0));

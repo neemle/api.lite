@@ -88,9 +88,10 @@ public sealed class PeerAddedMemberAnalyzer : DiagnosticAnalyzer
         Manifest manifest,
         SeenMembersCache cache)
     {
+        // Registered for named types only, so the symbol is one.
+        var type = (INamedTypeSymbol)context.Symbol;
         // The full metadata name is built only for a type whose simple name some manifest key ends with.
-        if (context.Symbol is not INamedTypeSymbol type
-            || !manifest.SimpleNames.Contains(type.MetadataName)
+        if (!manifest.SimpleNames.Contains(type.MetadataName)
             || manifest.Seen(SymbolNames.MetadataName(type)) is not { } seen) return;
         var added = SeenMembers.Members(type, manifest.IgnoreNames, cache)
             .Where(name => !seen.Contains(name))
@@ -100,7 +101,7 @@ public sealed class PeerAddedMemberAnalyzer : DiagnosticAnalyzer
         if (added.Length == 0) return;
         context.ReportDiagnostic(Diagnostic.Create(
             PeerAddedMember,
-            Declaration(type, order, context.CancellationToken),
+            Declaration(type.DeclaringSyntaxReferences, order, context.CancellationToken),
             type.ToDisplayString(),
             added.Length == 1 ? "property" : "properties",
             string.Join(", ", added),
@@ -129,10 +130,10 @@ public sealed class PeerAddedMemberAnalyzer : DiagnosticAnalyzer
     // The declaration the author wrote: of the declarations of a partial type, the one whose tree comes first in the
     // compilation (the compiler appends the trees a generator adds after the trees of the source), then the first in
     // its tree. The location is the name of the type, so a #pragma before the declaration covers it.
-    private static Location Declaration(
-        INamedTypeSymbol type, Lazy<Dictionary<SyntaxTree, int>> order, CancellationToken cancellation)
+    internal static Location Declaration(
+        ImmutableArray<SyntaxReference> references, Lazy<Dictionary<SyntaxTree, int>> order,
+        CancellationToken cancellation)
     {
-        var references = type.DeclaringSyntaxReferences;
         if (references.IsEmpty) return Location.None;
         var first = references.Length == 1
             ? references[0]
@@ -217,8 +218,7 @@ public sealed class PeerAddedMemberAnalyzer : DiagnosticAnalyzer
         private static KeyValuePair<string, string>? Entry(AttributeData attribute)
         {
             // The simple name first: the full name is built only for an attribute that could be the metadata one.
-            if (attribute.AttributeClass is not { TypeKind: not TypeKind.Error } type
-                || type.MetadataName != "AssemblyMetadataAttribute"
+            if (attribute.ResolvedClass() is not { MetadataName: "AssemblyMetadataAttribute" } type
                 || SymbolNames.MetadataName(type) != MetadataAttribute
                 || attribute.ConstructorArguments is not
                 [

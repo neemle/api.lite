@@ -25,9 +25,8 @@ internal static class ApiPipeline
                 static (n, _) => n is ClassDeclarationSyntax,
                 static (ctx, _) => (ClassDeclarationSyntax)ctx.TargetNode)
             .ReadNodesUnlessStoodDown(standDown, context.CompilationProvider, static (c, node, cancellation) =>
-                c.DeclaredSymbol<INamedTypeSymbol>(node, cancellation) is { } symbol
-                    ? ApiGenerator.ReadControllerAndUncheckedBodies(symbol)
-                    : null)
+                c.ReadDeclared<INamedTypeSymbol, ApiGenerator.ControllerRead>(
+                    node, cancellation, ApiGenerator.ReadControllerAndUncheckedBodies))
             .WithTrackingName(ApiGenerator.ReadStep)
             .Where(static x => x is not null)
             .Select(static (x, _) => x!);

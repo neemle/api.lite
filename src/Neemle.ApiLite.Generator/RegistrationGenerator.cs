@@ -33,7 +33,7 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
                 static (n, _) => n is ClassDeclarationSyntax,
                 static (ctx, _) => (ClassDeclarationSyntax)ctx.TargetNode)
             .ReadNodesUnlessStoodDown(standDown, context.CompilationProvider, static (c, node, cancellation) =>
-                c.DeclaredSymbol<INamedTypeSymbol>(node, cancellation) is { } symbol ? Read(symbol) : null)
+                c.ReadDeclared<INamedTypeSymbol, Seam>(node, cancellation, Read))
             .WithTrackingName(ReadStep)
             .Where(static x => x is not null)
             .Select(static (x, _) => x!)
@@ -178,7 +178,7 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
 
     private static bool HasTool(INamespaceSymbol ns) =>
         ns.GetTypeMembers().Any(t => t.GetMembers().OfType<IMethodSymbol>()
-            .Any(m => m.GetAttributes().Any(x => x.AttributeClass?.ToDisplayString() == McpToolGenerator.ToolAttribute)))
+            .Any(m => m.GetAttributes().Any(x => x.ClassName() == McpToolGenerator.ToolAttribute)))
         || ns.GetNamespaceMembers().Any(HasTool);
 
     private static CsExpression New(string type, params CsExpression[] arguments) =>

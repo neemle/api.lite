@@ -19,9 +19,11 @@ internal sealed class SeenMembersCache
 
     // The metadata name of an attribute's class, null for a class that does not resolve (it matches no name). A
     // constructed generic (Hide<A>, Hide<B>) has the name of its definition, so the definition is the key.
-    internal string? NameOf(AttributeData attribute) =>
-        attribute.AttributeClass is { TypeKind: not TypeKind.Error } type
-            ? names.GetOrAdd(type.OriginalDefinition, static t => SymbolNames.CodecName(t))
+    internal string? NameOf(AttributeData attribute) => NameOf(attribute.AttributeClass);
+
+    internal string? NameOf(INamedTypeSymbol? type) =>
+        AttributeNames.Resolved(type) is { } resolved
+            ? names.GetOrAdd(resolved.OriginalDefinition, static t => SymbolNames.CodecName(t))
             : null;
 
     // What the condition constant of this enum type makes of a member: the kind of the FIRST field of the type with one

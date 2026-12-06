@@ -24,7 +24,7 @@ internal static partial class McpEnvelopeSchema
     private const string NullableObjectType = "[\"object\",\"null\"]";
 
     internal static bool IsEnvelope(ITypeSymbol type) =>
-        type.GetAttributes().Any(x => x.AttributeClass?.ToDisplayString() == EnvelopeAttribute);
+        type.GetAttributes().Any(x => x.ClassName() == EnvelopeAttribute);
 
     // The schema with the default ignore attributes, as it was published before the build could configure them.
     internal static string? Build(
@@ -314,26 +314,26 @@ internal static partial class McpEnvelopeSchema
         foreach (var name in names)
         {
             var found = p.GetAttributes()
-                .FirstOrDefault(x => x.AttributeClass is { } c && SymbolNames.MetadataName(c) == name);
+                .FirstOrDefault(x => x.MetadataClassName() == name);
             if (found is not null) return found;
         }
         return null;
     }
 
     private static string? Prose(ITypeSymbol type) =>
-        type.GetAttributes().FirstOrDefault(x => x.AttributeClass?.ToDisplayString() == ProseAttribute)
+        type.GetAttributes().FirstOrDefault(x => x.ClassName() == ProseAttribute)
             is { ConstructorArguments.Length: > 0 } prose
             ? prose.ConstructorArguments[0].Value as string
             : null;
 
     private static string? Description(IPropertySymbol p) =>
-        p.GetAttributes().FirstOrDefault(x => x.AttributeClass?.ToDisplayString() == ProseAttribute)
+        p.GetAttributes().FirstOrDefault(x => x.ClassName() == ProseAttribute)
             is { ConstructorArguments.Length: > 0 } prose
             ? prose.ConstructorArguments[0].Value as string
             : null;
 
     private static string? Declared(IPropertySymbol p) =>
-        p.GetAttributes().FirstOrDefault(x => x.AttributeClass?.ToDisplayString() == FragmentAttribute)
+        p.GetAttributes().FirstOrDefault(x => x.ClassName() == FragmentAttribute)
             is { ConstructorArguments.Length: > 0 } fragment
             ? fragment.ConstructorArguments[0].Value as string ?? ""
             : null;
@@ -348,7 +348,7 @@ internal static partial class McpEnvelopeSchema
         Stated(p) ?? Written(c, models, p);
 
     private static string? Stated(IPropertySymbol p) =>
-        p.GetAttributes().FirstOrDefault(x => x.AttributeClass?.ToDisplayString() == ConstAttribute)
+        p.GetAttributes().FirstOrDefault(x => x.ClassName() == ConstAttribute)
             is { ConstructorArguments.Length: > 0 } stated
             ? Literal(stated.ConstructorArguments[0].Value)
             : null;
@@ -379,7 +379,7 @@ internal static partial class McpEnvelopeSchema
         SemanticModel model, ISymbol target, IEnumerable<AttributeData> attributes, SyntaxNode node)
     {
         if (target is not IPropertySymbol p) return null;
-        if (attributes.FirstOrDefault(x => x.AttributeClass?.ToDisplayString() == ConstAttribute)
+        if (attributes.FirstOrDefault(x => x.ClassName() == ConstAttribute)
             is not { ConstructorArguments.Length: > 0 } stated)
             return null;
         if (node is not PropertyDeclarationSyntax { ExpressionBody.Expression: { } body }) return null;

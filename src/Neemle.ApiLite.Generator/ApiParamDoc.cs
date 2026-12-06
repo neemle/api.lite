@@ -75,7 +75,7 @@ internal static class ApiParams
 
     internal static ApiParamDoc? Read(ISymbol p)
     {
-        var a = p.GetAttributes().FirstOrDefault(x => x.AttributeClass?.ToDisplayString() == AttributeName);
+        var a = p.GetAttributes().FirstOrDefault(x => x.ClassName() == AttributeName);
         if (a is null) return null;
 
         var description = a.ConstructorArguments.Length > 0 ? a.ConstructorArguments[0].Value as string ?? "" : "";
@@ -317,7 +317,7 @@ internal static class ApiParams
         return new ApiParamVocabulary(
             type.ToDisplayString(),
             type.TypeKind == TypeKind.Enum,
-            type.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == "System.FlagsAttribute"),
+            type.GetAttributes().Any(a => a.ClassName() == "System.FlagsAttribute"),
             members.Select(f => f.ConstantValue).Distinct().Count() != members.Count,
             members.Select(f => f.Name).ToImmutableArray());
     }

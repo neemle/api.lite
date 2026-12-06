@@ -118,7 +118,7 @@ public sealed class JsonCodecGenerator : IIncrementalGenerator
         HostsTools(compilation.Assembly.GlobalNamespace) ? McpToolGenerator.Scanned(compilation) : new[] { compilation.Assembly };
 
     private static bool HostsTools(INamespaceSymbol ns) =>
-        ns.GetTypeMembers().Any(t => t.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == McpToolGenerator.HostAttribute))
+        ns.GetTypeMembers().Any(t => t.GetAttributes().Any(a => a.ClassName() == McpToolGenerator.HostAttribute))
         || ns.GetNamespaceMembers().Any(HostsTools);
 
     // The value type of every typed Structured method an [McpTool] of this assembly names: the tool writes it as its
@@ -137,7 +137,7 @@ public sealed class JsonCodecGenerator : IIncrementalGenerator
     {
         cancellation.ThrowIfCancellationRequested();
         foreach (var method in type.GetMembers().OfType<IMethodSymbol>())
-        foreach (var tool in method.GetAttributes().Where(a => a.AttributeClass?.ToDisplayString() == McpToolGenerator.ToolAttribute))
+        foreach (var tool in method.GetAttributes().Where(a => a.ClassName() == McpToolGenerator.ToolAttribute))
         {
             var view = tool.NamedArguments.FirstOrDefault(a => a.Key == "View").Value.Value as INamedTypeSymbol;
             var name = (tool.NamedArguments.FirstOrDefault(a => a.Key == "Structured").Value.Value as string ?? "").Trim();
@@ -166,7 +166,7 @@ public sealed class JsonCodecGenerator : IIncrementalGenerator
     {
         foreach (var type in ns.GetTypeMembers())
             if (type.TypeKind == TypeKind.Class
-                && type.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == ControllerAttribute))
+                && type.GetAttributes().Any(a => a.ClassName() == ControllerAttribute))
                 yield return type;
         foreach (var inner in ns.GetNamespaceMembers())
         foreach (var type in Controllers(inner))

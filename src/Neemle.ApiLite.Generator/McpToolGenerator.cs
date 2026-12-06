@@ -200,7 +200,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         List<CsExpression> entries, Dictionary<string, Gen.Reader> readers)
     {
         var built = new Dictionary<string, Gen.Reader>(System.StringComparer.Ordinal);
-        var attr = action.GetAttributes().First(x => x.AttributeClass?.ToDisplayString() == ToolAttribute);
+        var attr = action.GetAttributes().First(x => x.ClassName() == ToolAttribute);
         var tool = attr.ConstructorArguments.Length > 0 ? attr.ConstructorArguments[0].Value as string ?? "" : "";
         var where = $"{action.ContainingType.ToDisplayString()}.{action.Name} ([McpTool(\"{tool}\")])";
         if (tool.Length == 0)
@@ -344,7 +344,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 return null;
             }
             if (json.GetAttributes().FirstOrDefault(x =>
-                    x.AttributeClass?.ToDisplayString() == "System.Text.Json.Serialization.JsonSerializableAttribute"
+                    x.ClassName() == "System.Text.Json.Serialization.JsonSerializableAttribute"
                     && x.ConstructorArguments.Length > 0
                     && x.ConstructorArguments[0].Value is INamedTypeSymbol registered
                     && SymbolEqualityComparer.Default.Equals(registered, ok)) is not { } serializable)
@@ -1836,7 +1836,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
             && m.Parameters.Select((p, i) => c.ClassifyCommonConversion(shape[i], p.Type).IsImplicit).All(x => x));
 
     internal static bool Carries(IParameterSymbol p, string attribute) =>
-        p.GetAttributes().Any(x => x.AttributeClass?.ToDisplayString() == attribute);
+        p.GetAttributes().Any(x => x.ClassName() == attribute);
 
     private ITypeSymbol? ClearableArgument(ITypeSymbol type) =>
         type is INamedTypeSymbol { TypeArguments.Length: 1 } clearable
@@ -2293,7 +2293,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         var published = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
         foreach (var action in Actions(c))
         {
-            var attr = action.GetAttributes().First(x => x.AttributeClass?.ToDisplayString() == ToolAttribute);
+            var attr = action.GetAttributes().First(x => x.ClassName() == ToolAttribute);
             if ((Named(attr, "Description") as string ?? "").Trim().Length == 0) continue;
             foreach (var p in action.Parameters)
                 if (BinderFor(p.Type) is null && p.Type is INamedTypeSymbol shape)
@@ -2304,7 +2304,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         foreach (var declared in Scanned(c)
                      .SelectMany(a => PropertiesIn(a.GlobalNamespace))
                      .Where(x => x.GetAttributes()
-                         .Any(a => a.AttributeClass?.ToDisplayString() == ApiParams.AttributeName))
+                         .Any(a => a.ClassName() == ApiParams.AttributeName))
                      .Where(x => !published.Contains(x))
                      .OrderBy(x => x.ToDisplayString(), System.StringComparer.Ordinal))
             spc.ReportDiagnostic(Diagnostic.Create(
@@ -2333,7 +2333,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
     {
         foreach (var type in ns.GetTypeMembers())
             foreach (var m in type.GetMembers().OfType<IMethodSymbol>())
-                if (m.GetAttributes().Any(x => x.AttributeClass?.ToDisplayString() == ToolAttribute))
+                if (m.GetAttributes().Any(x => x.ClassName() == ToolAttribute))
                     yield return m;
         foreach (var child in ns.GetNamespaceMembers())
             foreach (var m in Walk(child))
@@ -2407,7 +2407,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
     };
 
     private static string Name(IMethodSymbol m) =>
-        m.GetAttributes().First(x => x.AttributeClass?.ToDisplayString() == ToolAttribute) is
+        m.GetAttributes().First(x => x.ClassName() == ToolAttribute) is
             { ConstructorArguments.Length: > 0 } a
             ? a.ConstructorArguments[0].Value as string ?? "" : "";
 
@@ -2424,7 +2424,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         var declared = new HashSet<string>(System.StringComparer.Ordinal);
         foreach (var member in host.GetMembers("AuditDenial"))
             foreach (var attribute in member.GetAttributes())
-                if (attribute.AttributeClass?.Name == DenialRowsAttribute + "Attribute"
+                if (attribute.ClassSimpleName() == DenialRowsAttribute + "Attribute"
                     && attribute.ConstructorArguments.Length > 0)
                     foreach (var entity in attribute.ConstructorArguments[0].Values
                                  .Select(x => (x.Value as string ?? "").Trim())
@@ -2446,7 +2446,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
     private static List<Tenancy>? ReadScopes(
         SourceProductionContext spc, IMethodSymbol action, string where, ImmutableHashSet<string> covered)
     {
-        var declarations = action.GetAttributes().Where(x => x.AttributeClass?.ToDisplayString() == ScopeAttribute).ToList();
+        var declarations = action.GetAttributes().Where(x => x.ClassName() == ScopeAttribute).ToList();
         if (declarations.Count == 0)
         {
             spc.ReportDiagnostic(Diagnostic.Create(ScopeUnclassified, null, where));

@@ -25,7 +25,7 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
                 static (n, _) => n is ClassDeclarationSyntax,
                 static (ctx, _) => (ClassDeclarationSyntax)ctx.TargetNode)
             .ReadNodesUnlessStoodDown(standDown, context.CompilationProvider, static (c, node, cancellation) =>
-                c.DeclaredSymbol<INamedTypeSymbol>(node, cancellation) is { } symbol ? Read(symbol) : null)
+                c.ReadDeclared<INamedTypeSymbol, ControllerDoc>(node, cancellation, Read))
             .WithTrackingName(ReadStep)
             .Where(static x => x is not null)
             .Select(static (x, _) => x!)
@@ -51,7 +51,7 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
         foreach (var m in s.GetMembers().OfType<IMethodSymbol>())
         foreach (var a in m.GetAttributes())
         {
-            var verb = a.AttributeClass?.ToDisplayString() switch
+            var verb = a.ClassName() switch
             {
                 "Neemle.ApiLite.GetAttribute" => "get",
                 "Neemle.ApiLite.PostAttribute" => "post",
@@ -233,7 +233,7 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
     }
 
     private static bool HasAttr(ISymbol s, string name) =>
-        s.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == name);
+        s.GetAttributes().Any(a => a.ClassName() == name);
 
     private static string Camel(string s) => s.Length == 0 ? s : char.ToLowerInvariant(s[0]) + s.Substring(1);
 

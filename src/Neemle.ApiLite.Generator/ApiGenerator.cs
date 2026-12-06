@@ -69,7 +69,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
         foreach (var assembly in assemblies)
         foreach (var attribute in assembly.GetAttributes())
         {
-            if (attribute.AttributeClass?.ToDisplayString() != "System.Reflection.AssemblyMetadataAttribute"
+            if (attribute.ClassName() != "System.Reflection.AssemblyMetadataAttribute"
                 || attribute.ConstructorArguments.Length != 2
                 || attribute.ConstructorArguments[0].Value as string != metadataKey)
                 continue;
@@ -103,7 +103,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
             var hasLeadingSlash = optIn && rawRoute.StartsWith("/");
             var permission = AttrArg(m, "Neemle.ApiLite.RequirePermissionAttribute");
             var permissionDenialAudits = m.GetAttributes()
-                .Where(x => x.AttributeClass?.ToDisplayString() == "Neemle.ApiLite.AuditPermissionDenialAttribute")
+                .Where(x => x.ClassName() == "Neemle.ApiLite.AuditPermissionDenialAttribute")
                 .Select(x => new PermissionDenialAuditDeclaration(
                     x.ConstructorArguments.Length > 0 ? x.ConstructorArguments[0].Value as string : null,
                     x.ConstructorArguments.Length > 1 ? x.ConstructorArguments[1].Value as string : null,
@@ -207,7 +207,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
         foreach (var m in s.GetMembers().OfType<IMethodSymbol>())
         foreach (var a in m.GetAttributes())
         {
-            var verb = a.AttributeClass?.ToDisplayString() switch
+            var verb = a.ClassName() switch
             {
                 "Neemle.ApiLite.GetAttribute" => "Get",
                 "Neemle.ApiLite.PostAttribute" => "Post",
@@ -398,13 +398,13 @@ public sealed class ApiGenerator : IIncrementalGenerator
 
     internal static (bool OptIn, string GlobalPrefix, string CtrlPrefix) ReadRoutePrefix(INamedTypeSymbol s)
     {
-        var acAttr = s.GetAttributes().FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == "Neemle.ApiLite.ApiControllerAttribute");
+        var acAttr = s.GetAttributes().FirstOrDefault(a => a.ClassName() == "Neemle.ApiLite.ApiControllerAttribute");
         var ctrlPrefix = (acAttr is { ConstructorArguments.Length: > 0 } ? acAttr.ConstructorArguments[0].Value as string : null) ?? "";
         var versioned = acAttr is not null && acAttr.NamedArguments.Any(n => n.Key == "Versioned" && n.Value.Value is true);
         var optIn = versioned || ctrlPrefix.Length > 0;
         var globalPrefix = optIn
             ? (s.ContainingAssembly.GetAttributes()
-                   .FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == "Neemle.ApiLite.ApiRoutePrefixAttribute")
+                   .FirstOrDefault(a => a.ClassName() == "Neemle.ApiLite.ApiRoutePrefixAttribute")
                    is { ConstructorArguments.Length: > 0 } gp ? gp.ConstructorArguments[0].Value as string ?? ApiRoutePrefixDefault.Value : ApiRoutePrefixDefault.Value)
             : "";
         return (optIn, globalPrefix, ctrlPrefix);
@@ -412,7 +412,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
 
     internal static bool HasSkipTenantResolution(INamedTypeSymbol s)
     {
-        var acAttr = s.GetAttributes().FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == "Neemle.ApiLite.ApiControllerAttribute");
+        var acAttr = s.GetAttributes().FirstOrDefault(a => a.ClassName() == "Neemle.ApiLite.ApiControllerAttribute");
         return acAttr is not null && acAttr.NamedArguments.Any(n => n.Key == "SkipTenantResolution" && n.Value.Value is true);
     }
 
@@ -468,13 +468,12 @@ public sealed class ApiGenerator : IIncrementalGenerator
     private static ApiParamProblem? CheckParameter(
         Compilation compilation, (ParameterSyntax Left, ApiLiteBindings Right) declaration, CancellationToken cancellation)
     {
-        var pair = (Left: compilation.DeclaredSymbol<IParameterSymbol>(declaration.Left, cancellation), declaration.Right);
-        return CheckUsage(pair.Left, pair.Right);
+        return compilation.ReadDeclared<IParameterSymbol, ApiParamProblem?>(
+            declaration.Left, cancellation, p => CheckUsage(p, declaration.Right));
     }
 
-    private static ApiParamProblem? CheckUsage(IParameterSymbol? p, ApiLiteBindings b)
+    private static ApiParamProblem? CheckUsage(IParameterSymbol p, ApiLiteBindings b)
     {
-        if (p is null) return null;
         var doc = ApiParams.Read(p);
         if (doc is null) return null;
 
@@ -490,11 +489,11 @@ public sealed class ApiGenerator : IIncrementalGenerator
                 "the declaring type carries no [ApiController], so no REST generator ever reads this method "
                 + "and neither the OpenAPI document nor any runtime check would exist");
 
-        var verb = m.GetAttributes().FirstOrDefault(a => a.AttributeClass?.ToDisplayString() is
+        var verb = m.GetAttributes().FirstOrDefault(a => a.ClassName() is
             "Neemle.ApiLite.GetAttribute" or "Neemle.ApiLite.PostAttribute" or "Neemle.ApiLite.PutAttribute" or "Neemle.ApiLite.DeleteAttribute");
         var published = verb is { ConstructorArguments.Length: > 0 };
 
-        var mcp = m.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == McpToolGenerator.ToolAttribute);
+        var mcp = m.GetAttributes().Any(a => a.ClassName() == McpToolGenerator.ToolAttribute);
         if (!published && !mcp)
             return Inert(name, method,
                 "the method carries no [Get]/[Post]/[Put]/[Delete] route attribute and no [McpTool], so it is "
@@ -564,7 +563,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
         new(parameter, method, reason, Inert: true);
 
     private static bool HasInertParameterValidation(IParameterSymbol p) =>
-        p.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() is
+        p.GetAttributes().Any(a => a.ClassName() is
             "Neemle.ApiLite.Validation.RequiredAttribute" or "Neemle.ApiLite.Validation.MinLengthAttribute"
             or "Neemle.ApiLite.Validation.MaxLengthAttribute" or "Neemle.ApiLite.Validation.EmailAttribute");
 
@@ -572,11 +571,11 @@ public sealed class ApiGenerator : IIncrementalGenerator
         EndpointEmit.RouteParam(b, paramName, typeFull, tenantHookRan, scopeHookRan);
 
     private static bool HasAttr(ISymbol s, string name) =>
-        s.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == name);
+        s.GetAttributes().Any(a => a.ClassName() == name);
 
     private static string? AttrArg(ISymbol s, string name)
     {
-        var a = s.GetAttributes().FirstOrDefault(x => x.AttributeClass?.ToDisplayString() == name);
+        var a = s.GetAttributes().FirstOrDefault(x => x.ClassName() == name);
         return a is { ConstructorArguments.Length: > 0 } ? a.ConstructorArguments[0].Value as string : null;
     }
 

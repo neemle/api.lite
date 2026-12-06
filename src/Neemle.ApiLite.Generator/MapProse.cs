@@ -25,7 +25,7 @@ internal static class MapProse
 
     private static string? Stated(IAssemblySymbol assembly, string key) =>
         assembly.GetAttributes()
-            .Where(a => a.AttributeClass?.ToDisplayString() == "System.Reflection.AssemblyMetadataAttribute"
+            .Where(a => a.ClassName() == "System.Reflection.AssemblyMetadataAttribute"
                         && a.ConstructorArguments.Length == 2
                         && a.ConstructorArguments[0].Value as string == key)
             .Select(a => a.ConstructorArguments[1].Value as string)

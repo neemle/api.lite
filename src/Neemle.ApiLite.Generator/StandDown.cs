@@ -14,13 +14,6 @@ internal static class StandDown
     internal static IncrementalValueProvider<bool> Flag(this IncrementalGeneratorInitializationContext context) =>
         context.AnalyzerConfigOptionsProvider.Select(static (o, _) => ApiLiteBindings.From(o.GlobalOptions).PreCompile);
 
-    // A read stage over many inputs: with the flag true no input is read and the stage yields nothing.
-    internal static IncrementalValuesProvider<TOut> ReadUnlessStoodDown<TIn, TOut>(
-        this IncrementalValuesProvider<TIn> source, IncrementalValueProvider<bool> standDown,
-        Func<TIn, CancellationToken, TOut> read) =>
-        source.Combine(standDown).Where(static pair => !pair.Right).Select((pair, cancellation) =>
-            read(pair.Left, cancellation));
-
     // A read stage over declaration nodes, for a read that needs a symbol. The first stage of such a pipeline yields only
     // the declaration's SyntaxNode (reference-equal until its tree changes, and retaining no compilation); the gate is
     // next, so a stood-down build never reaches symbol resolution; the symbol is resolved only inside read, from the
@@ -39,6 +32,14 @@ internal static class StandDown
         compilation.ContainsSyntaxTree(node.SyntaxTree)
             ? compilation.GetSemanticModel(node.SyntaxTree).GetDeclaredSymbol(node, cancellation) as TSymbol
             : null;
+
+    // What read makes of the declared symbol of a node, or nothing when the node has none in this compilation (the
+    // compilation moved on). The one place that decision is made, for every read stage over declaration nodes.
+    internal static TOut? ReadDeclared<TSymbol, TOut>(
+        this Compilation compilation, SyntaxNode node, CancellationToken cancellation, Func<TSymbol, TOut> read)
+        where TSymbol : class, ISymbol
+        where TOut : class? =>
+        compilation.DeclaredSymbol<TSymbol>(node, cancellation) is { } symbol ? read(symbol) : null;
 
     // A read stage over one input: with the flag true the input is not read and the stage yields standingDown.
     internal static IncrementalValueProvider<TOut> ReadUnlessStoodDown<TIn, TOut>(

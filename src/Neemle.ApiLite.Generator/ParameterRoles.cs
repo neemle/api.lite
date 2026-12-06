@@ -25,7 +25,7 @@ internal static class ParameterRoles
     }
 
     private static bool Carries(ISymbol symbol, string attribute) =>
-        symbol.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == attribute);
+        symbol.GetAttributes().Any(a => a.ClassName() == attribute);
 
     internal static string? QueryTypeOf(ITypeSymbol type)
     {

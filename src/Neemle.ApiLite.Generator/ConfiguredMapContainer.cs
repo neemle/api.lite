@@ -64,7 +64,7 @@ internal static class ConfiguredMapContainer
         internal bool ObjectValuesAllowed { get; }
 
         internal static Verdict? Ask(IPropertySymbol p) =>
-            p.GetAttributes().FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == MarkerAttribute) is { } marker
+            p.GetAttributes().FirstOrDefault(a => a.ClassName() == MarkerAttribute) is { } marker
                 ? new Verdict(
                     p,
                     marker.NamedArguments.Any(n => n.Key == ArrayValuesArgument && n.Value.Value is true),
@@ -120,7 +120,7 @@ internal static class ConfiguredMapContainer
         var p = verdict.Property;
         foreach (var rival in new[] { McpEnvelopeSchema.FragmentAttribute, McpEnvelopeSchema.ProseAttribute })
         {
-            if (!p.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == rival)) continue;
+            if (!p.GetAttributes().Any(a => a.ClassName() == rival)) continue;
             refusal = $"'{where}' carries [McpConfiguredMap] AND [{Short(rival)}]. The marker publishes this "
                 + "container's whole schema node, its description included, so the two are two statements "
                 + "about one node and one would silently win. EVERY walk asks this question — the OpenAPI "
