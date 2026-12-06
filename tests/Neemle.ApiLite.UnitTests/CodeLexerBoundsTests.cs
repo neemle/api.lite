@@ -82,8 +82,8 @@ public sealed class CodeLexerBoundsTests
 
     [Theory(DisplayName = "U+0085, U+2028 and U+2029 end a line: a comment, a directive, a string and a char")]
     [InlineData('\u0085')]
-    [InlineData(' ')]
-    [InlineData(' ')]
+    [InlineData('\u2028')]
+    [InlineData('\u2029')]
     public void Unicode_line_ends_are_line_ends(char end)
     {
         var comment = CodeLexer.Lex("// c" + end + "x");
