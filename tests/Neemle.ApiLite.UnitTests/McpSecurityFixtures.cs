@@ -24,6 +24,8 @@ public static class McpSecurityFixtures
     public static bool CanMutate;
     public static bool CanTenant = true;
     public static bool CanScope = true;
+    public static readonly HashSet<Guid> DeniedTenants = [];
+    public static readonly HashSet<Guid> DeniedScopes = [];
 
     public static void Reset()
     {
@@ -43,6 +45,8 @@ public static class McpSecurityFixtures
         CanMutate = false;
         CanTenant = true;
         CanScope = true;
+        DeniedTenants.Clear();
+        DeniedScopes.Clear();
     }
 
     public static void Reached(string gate) => Order.Add(gate);
@@ -76,10 +80,10 @@ public static class McpSecurityFixtures
             Asked($"HasPermission|{userId}|{tenantId}|{permission}", HoldsPermission);
 
         public Task<bool> CanAccessTenant(Guid userId, Guid tenantId) =>
-            Asked($"CanAccessTenant|{userId}|{tenantId}", CanTenant);
+            Asked($"CanAccessTenant|{userId}|{tenantId}", CanTenant && !DeniedTenants.Contains(tenantId));
 
         public Task<bool> CanAccessScope(Guid userId, Guid scopeId) =>
-            Asked($"CanAccessScope|{userId}|{scopeId}", CanScope);
+            Asked($"CanAccessScope|{userId}|{scopeId}", CanScope && !DeniedScopes.Contains(scopeId));
 
         public Task<bool> CanMutateScope(Guid userId, Guid scopeId) =>
             Asked($"CanMutateScope|{userId}|{scopeId}", CanMutate);

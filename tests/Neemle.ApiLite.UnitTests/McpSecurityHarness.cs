@@ -226,6 +226,25 @@ internal static class McpSecurityHarness
                 public Task<Outcome<Thing>> Public(Guid tenantId, Guid scopeId) => Act.Run();
             }
 
+            public class NullPermissionTools
+            {
+                [RequirePermission(null!)]
+                [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
+                [McpTool("perm.null", Description = "null permission", Mask = "Masked answer",
+                    View = typeof(ThingView), Serialized = typeof(SecJson))]
+                public Task<Outcome<Thing>> Null() => Act.Run();
+            }
+
+            [Authorize]
+            public class TextTenantTools
+            {
+                [McpTenancy(McpTenancyClass.Bound, TenantArg = "tenantA")]
+                [McpTenancy(McpTenancyClass.Bound, TenantArg = "tenantB")]
+                [McpTool("access.text", Description = "text tenant", Mask = "Masked answer",
+                    View = typeof(ThingView), Serialized = typeof(SecJson))]
+                public Task<Outcome<Thing>> Text(Guid tenantA, string tenantB) => Act.Run();
+            }
+
             public class TenantTools
             {
                 [RequirePermission("items.write")]

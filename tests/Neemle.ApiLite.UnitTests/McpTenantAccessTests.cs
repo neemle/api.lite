@@ -254,4 +254,150 @@ public sealed class McpTenantAccessTests
         Assert.False(Call("scope.audit", arguments, User.ToString()).IsError);
         Assert.Empty(Denials);
     }
+
+    [Fact(DisplayName = "[SEC][APIL-27][R3-F01][R3-F11] a bad id later in the list (text that is no id, the empty id "
+        + "of a tenant, the empty id of a scope) refuses the call before the first question is asked")]
+    public void A_later_bad_id_is_refused_before_any_question()
+    {
+        var bad = new (string Tool, string Arguments)[]
+        {
+            ("access.text", $$"""{"tenantA":"{{TenantA}}","tenantB":"not-a-guid"}"""),
+            ("access.text", $$"""{"tenantA":"{{TenantA}}","tenantB":"{{Guid.Empty}}"}"""),
+            ("access.two", $$"""{"tenantA":"{{TenantA}}","tenantB":"{{Guid.Empty}}"}"""),
+            ("access.scopes", $$"""{"scopeA":"{{ScopeA}}","scopeB":"{{Guid.Empty}}"}"""),
+        };
+        foreach (var (tool, arguments) in bad)
+        {
+            Reset();
+            ScopeTenants[ScopeA] = TenantA;
+            AssertRefused(Call(tool, arguments, User.ToString()));
+            Assert.Empty(Access);
+            Assert.Empty(Asked);
+        }
+
+        Reset();
+        var valid = Call("access.text", $$"""{"tenantA":"{{TenantA}}","tenantB":"{{TenantB}}"}""", User.ToString());
+        Assert.False(valid.IsError, valid.Wire);
+        Assert.Equal([$"CanAccessTenant|{User}|{TenantA}", $"CanAccessTenant|{User}|{TenantB}"], Access);
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-27][R3-F08] denying only the second tenant refuses the call, after both were "
+        + "asked, and the action does not run")]
+    public void The_second_tenant_denial_refuses()
+    {
+        var arguments = $$"""{"tenantA":"{{TenantA}}","tenantB":"{{TenantB}}"}""";
+        Reset();
+        DeniedTenants.Add(TenantB);
+        AssertRefused(Call("access.two", arguments, User.ToString()));
+        Assert.Equal([$"CanAccessTenant|{User}|{TenantA}", $"CanAccessTenant|{User}|{TenantB}"], Access);
+
+        Reset();
+        DeniedTenants.Add(TenantA);
+        AssertRefused(Call("access.two", arguments, User.ToString()));
+        Assert.Equal([$"CanAccessTenant|{User}|{TenantA}"], Access);
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-27][R3-F09] denying only the second scope refuses the call before the stage and "
+        + "the permission are reached")]
+    public void The_second_scope_denial_refuses()
+    {
+        var arguments = $$"""{"scopeA":"{{ScopeA}}","scopeB":"{{ScopeB}}"}""";
+        Reset();
+        ScopeTenants[ScopeA] = TenantA;
+        ScopeTenants[ScopeB] = TenantB;
+        DeniedScopes.Add(ScopeB);
+        AssertRefused(Call("access.scopes", arguments, User.ToString()));
+
+        Assert.Equal([$"CanAccessScope|{User}|{ScopeA}", $"CanAccessScope|{User}|{ScopeB}"], Access);
+        Assert.Empty(Asked);
+        Assert.DoesNotContain("stage", Order);
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-27][R3-F10] a tool with a tenant and a scope asks both: refusing only the scope, "
+        + "or only the tenant, refuses; both held runs")]
+    public void The_tenant_and_the_scope_are_both_asked()
+    {
+        var arguments = $$"""{"tenantId":"{{TenantB}}","scopeId":"{{ScopeA}}"}""";
+        Reset();
+        DeniedScopes.Add(ScopeA);
+        AssertRefused(Call("scope.both", arguments, User.ToString()));
+        Assert.Equal([$"CanAccessTenant|{User}|{TenantB}", $"CanAccessScope|{User}|{ScopeA}"], Access);
+        Assert.Empty(Asked);
+
+        Reset();
+        DeniedTenants.Add(TenantB);
+        AssertRefused(Call("scope.both", arguments, User.ToString()));
+        Assert.Equal([$"CanAccessTenant|{User}|{TenantB}"], Access);
+
+        Reset();
+        ScopeTenant = TenantA;
+        Assert.False(Call("scope.both", arguments, User.ToString()).IsError);
+        Assert.Equal(
+            [$"CanAccessTenant|{User}|{TenantB}", $"CanAccessScope|{User}|{ScopeA}", $"ScopeTenantId|{ScopeA}"],
+            Access);
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-27][R3-F12] the scope's tenant and a tenant argument that name the same tenant "
+        + "are asked once")]
+    public void A_scope_tenant_equal_to_the_argument_is_asked_once()
+    {
+        Reset();
+        ScopeTenant = TenantB;
+        Call("scope.both", $$"""{"tenantId":"{{TenantB}}","scopeId":"{{ScopeA}}"}""", User.ToString());
+
+        Assert.Equal([$"{User}|items.write|{TenantB}"], Asked);
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-27][R3-F07] a permission whose argument is null is asked as the empty permission "
+        + "and an authorizer that refuses it refuses the call; an anonymous call is refused first")]
+    public void A_null_permission_is_asked_as_empty()
+    {
+        Reset();
+        Decide = (_, permission, _) => permission.Length > 0;
+        AssertRefused(Call("perm.null", "{}", User.ToString()));
+        Assert.Equal([$"{User}||"], Asked);
+
+        Reset();
+        Assert.Equal("Unauthorized", Call("perm.null", "{}", null).Text);
+        Assert.Empty(Asked);
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-27][R3-F13] end to end: a controller that skips tenant resolution has no default "
+        + "question in its wrapper, a sibling that does not has it")]
+    public void SkipTenantResolution_has_no_default_question()
+    {
+        var run = GeneratorCompileHarness.Run(
+            GeneratorCompileHarness.Compile("SecSkip" + Guid.NewGuid().ToString("N"), Variant("""
+                [Authorize]
+                [ApiController("a", SkipTenantResolution = true)]
+                public class Skipping
+                {
+                    [McpTenancy(McpTenancyClass.Bound, TenantArg = "tenantId")]
+                    [McpTool("t.skip", Description = "d", Mask = "m",
+                        View = typeof(ThingView), Serialized = typeof(SecJson))]
+                    public Task<Outcome<Thing>> Skip(Guid tenantId) => Act.Run();
+                }
+
+                [Authorize]
+                [ApiController("b")]
+                public class Resolving
+                {
+                    [McpTenancy(McpTenancyClass.Bound, TenantArg = "tenantId")]
+                    [McpTool("t.res", Description = "d", Mask = "m",
+                        View = typeof(ThingView), Serialized = typeof(SecJson))]
+                    public Task<Outcome<Thing>> Res(Guid tenantId) => Act.Run();
+                }
+                """),
+                GeneratorCompileHarness.PlatformReferencesWith(
+                    new[] { "Neemle.ApiLite.Runtime.dll", "Neemle.ApiLite.UnitTests.dll" }
+                        .Select(f => Path.Combine(AppContext.BaseDirectory, f))),
+                uniqueName: false),
+            new Generator.McpToolGenerator(), new Generator.RegistrationGenerator(), new Generator.ApiGenerator());
+        var tools = run.Text("ApiLite.McpTools.g.cs");
+
+        Assert.DoesNotContain("CanAccessTenant", McpSecurityHarness.Wrapper(tools, "TSkipTool"),
+            StringComparison.Ordinal);
+        Assert.Contains("CanAccessTenant", McpSecurityHarness.Wrapper(tools, "TResTool"),
+            StringComparison.Ordinal);
+    }
 }

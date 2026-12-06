@@ -27,15 +27,21 @@ public sealed class AdmissionPipelineTests
 
         namespace AdmissionPipe;
 
+        public static class Reached { public static int Count; }
+
         [ApiController("pipe")]
         public class PipeController
         {
             [Get("open")]
-            public Task<IResult> Open() => Task.FromResult(Results.Text("ran", "text/plain"));
+            public Task<IResult> Open()
+            {
+                Reached.Count++;
+                return Task.FromResult(Results.Text("ran", "text/plain"));
+            }
         }
         """;
 
-    private static readonly Lazy<Built> Generated = new(() => Build("AdmissionPipe", Source));
+    private static readonly Lazy<System.Reflection.Assembly> Loaded = new(() => Build("AdmissionPipe", Source).Load());
 
     // What the stage saw of the request it was handed, and what it does about it, chosen by the X-Case header.
     private sealed class PipeStage : IAdmissionStage
@@ -72,6 +78,7 @@ public sealed class AdmissionPipelineTests
     private static async Task<T> WithHost<T>(Func<HttpClient, PipeStage, Task<T>> act)
     {
         McpSecurityFixtures.Reset();
+        ResetRest();
         var stage = new PipeStage();
         var builder = WebApplication.CreateBuilder();
         builder.Logging.ClearProviders();
@@ -84,7 +91,7 @@ public sealed class AdmissionPipelineTests
         builder.Services.AddSingleton<ITenantAccess, McpSecurityFixtures.TenantAccessDouble>();
         await using var app = builder.Build();
 
-        var endpoints = Generated.Value.Load().GetTypes()
+        var endpoints = Loaded.Value.GetTypes()
             .Single(t => t.Namespace == "Neemle.ApiLite.Generated"
                 && t.Name.EndsWith("Endpoints", StringComparison.Ordinal));
         endpoints.GetMethod("MapApi", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, [app]);
@@ -109,6 +116,13 @@ public sealed class AdmissionPipelineTests
         await result.ExecuteAsync(ctx);
     }
 
+    // How many times the REST action itself ran, read from the generated assembly's own counter.
+    private static int RestRan() =>
+        (int)Loaded.Value.GetType("AdmissionPipe.Reached")!.GetField("Count")!.GetValue(null)!;
+
+    private static void ResetRest() =>
+        Loaded.Value.GetType("AdmissionPipe.Reached")!.GetField("Count")!.SetValue(null, 0);
+
     private static Task<HttpResponseMessage> Rest(HttpClient client, string scenario)
     {
         var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/pipe/open");
@@ -117,13 +131,13 @@ public sealed class AdmissionPipelineTests
         return client.SendAsync(request);
     }
 
-    private static Task<HttpResponseMessage> Mcp(HttpClient client, string scenario)
+    private static Task<HttpResponseMessage> Mcp(HttpClient client, string scenario, string tool = "open.ping")
     {
+        var json = """{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"TOOL","arguments":{}}}"""
+            .Replace("TOOL", tool, StringComparison.Ordinal);
         var request = new HttpRequestMessage(HttpMethod.Post, "/mcp")
         {
-            Content = new StringContent(
-                """{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"open.ping","arguments":{}}}""",
-                System.Text.Encoding.UTF8, "application/json"),
+            Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json"),
         };
         request.Headers.Add("X-Case", scenario);
         request.Headers.Add("X-Probe", "mcp-probe");
@@ -136,36 +150,47 @@ public sealed class AdmissionPipelineTests
         return ((int)response.StatusCode, await response.Content.ReadAsStringAsync());
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27][R2-F05][R2-F06] REST through Kestrel: a stage that refuses without "
-        + "writing, or only sets a header, is answered 403; the stage was handed this request")]
+    [Fact(DisplayName = "[SEC][APIL-27][R2-F05][R2-F06][R3-F16] REST through Kestrel: a stage that refuses without "
+        + "writing, or only sets a header, is answered 403; the action did not run; the stage was handed this request "
+        + "(MapApiLite itself cannot run in this process: see the class comment)")]
     public async Task REST_refusal_without_an_answer_is_403()
     {
-        var (silent, header, seen) = await WithHost(async (client, stage) =>
-            (await Read(Rest(client, "silent")), await Read(Rest(client, "header")), stage.Seen.ToArray()));
+        var (silent, header, seen, ran) = await WithHost(async (client, stage) =>
+            (await Read(Rest(client, "silent")), await Read(Rest(client, "header")), stage.Seen.ToArray(), RestRan()));
 
         Assert.Equal((403, """{"error":"Forbidden"}"""), silent);
         Assert.Equal((403, """{"error":"Forbidden"}"""), header);
         Assert.Equal(["GET /api/v1/pipe/open|rest-probe", "GET /api/v1/pipe/open|rest-probe"], seen);
+        Assert.Equal(0, ran);
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27][R2-F05] REST through Kestrel: a stage that answered (a status, a body) keeps "
-        + "its answer, and an admitting stage lets the action run")]
+    [Fact(DisplayName = "[SEC][APIL-27][R2-F05][R3-F16] REST through Kestrel: a stage that answered (a status, a body) "
+        + "keeps its answer and the action did not run; an admitting stage lets the action run once")]
     public async Task REST_stage_answers_are_left_alone()
     {
-        var (status, body, admitted) = await WithHost(async (client, _) =>
-            (await Read(Rest(client, "status")), await Read(Rest(client, "body")), await Read(Rest(client, "admit"))));
+        var (status, body, before, admitted, after) = await WithHost(async (client, _) =>
+        {
+            var status = await Read(Rest(client, "status"));
+            var body = await Read(Rest(client, "body"));
+            var before = RestRan();
+            return (status, body, before, await Read(Rest(client, "admit")), RestRan());
+        });
 
         Assert.Equal((429, ""), status);
         Assert.Equal((200, "stage body"), body);
+        Assert.Equal(0, before);
         Assert.Equal((200, "ran"), admitted);
+        Assert.Equal(1, after);
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27][R2-F05][R2-F06] MCP through Kestrel: a stage that refuses without writing "
-        + "is the Forbidden tool error; the stage was handed the /mcp request, through the accessor")]
+    [Fact(DisplayName = "[SEC][APIL-27][R2-F05][R2-F06][R3-F16] MCP through Kestrel: a stage that refuses without "
+        + "writing is the Forbidden tool error and the tool did not run; the stage was handed the /mcp request, "
+        + "through the accessor")]
     public async Task MCP_refusal_without_an_answer_is_a_tool_error()
     {
-        var (silent, header, seen) = await WithHost(async (client, stage) =>
-            (await Read(Mcp(client, "silent")), await Read(Mcp(client, "header")), stage.Seen.ToArray()));
+        var (silent, header, seen, ran) = await WithHost(async (client, stage) =>
+            (await Read(Mcp(client, "silent")), await Read(Mcp(client, "header")), stage.Seen.ToArray(),
+                McpSecurityFixtures.Ran));
 
         foreach (var (status, body) in new[] { silent, header })
         {
@@ -175,18 +200,43 @@ public sealed class AdmissionPipelineTests
         }
 
         Assert.Equal(["POST /mcp|mcp-probe", "POST /mcp|mcp-probe"], seen);
+        Assert.Equal(0, ran);
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27][R2-F05] MCP through Kestrel: a stage that answered keeps its answer and "
-        + "nothing is written over it; an admitting stage lets the tool run")]
+    [Fact(DisplayName = "[SEC][APIL-27][R2-F05][R3-F16] MCP through Kestrel: a stage that answered keeps its answer "
+        + "and the tool did not run; an admitting stage lets the tool run once")]
     public async Task MCP_stage_answers_are_left_alone()
     {
-        var (status, body, admitted) = await WithHost(async (client, _) =>
-            (await Read(Mcp(client, "status")), await Read(Mcp(client, "body")), await Read(Mcp(client, "admit"))));
+        var (status, body, before, admitted, after) = await WithHost(async (client, _) =>
+        {
+            var status = await Read(Mcp(client, "status"));
+            var body = await Read(Mcp(client, "body"));
+            var before = McpSecurityFixtures.Ran;
+            return (status, body, before, await Read(Mcp(client, "admit")), McpSecurityFixtures.Ran);
+        });
 
         Assert.Equal((429, ""), status);
         Assert.Equal((200, "stage body"), body);
-        Assert.Equal(200, admitted.Status);
+        Assert.Equal(0, before);
+        Assert.Equal(200, admitted.Item1);
+        Assert.False(McpSecurityHarness.Read(admitted.Item2).IsError, admitted.Item2);
+        Assert.Equal(1, after);
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-27][R3-F15] MCP through Kestrel: a private tool behind the authenticator passes "
+        + "authentication and is still refused by a silent stage; an admitting stage lets it run once")]
+    public async Task MCP_private_tool_meets_the_stage()
+    {
+        var (refused, ranRefused, admitted, ranAdmitted) = await WithHost(async (client, _) =>
+        {
+            var refused = await Read(Mcp(client, "silent", "mixed.auth"));
+            var ranRefused = McpSecurityFixtures.Ran;
+            return (refused, ranRefused, await Read(Mcp(client, "admit", "mixed.auth")), McpSecurityFixtures.Ran);
+        });
+
+        Assert.Equal("Forbidden", McpSecurityHarness.Read(refused.Body).Text);
+        Assert.Equal(0, ranRefused);
         Assert.False(McpSecurityHarness.Read(admitted.Body).IsError, admitted.Body);
+        Assert.Equal(1, ranAdmitted);
     }
 }
