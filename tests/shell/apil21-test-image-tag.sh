@@ -18,12 +18,12 @@ export APIL21_RECORD="$fixture/record"
 docker() {
   case "$1" in
     info) printf '["name=seccomp,profile=builtin"]\n' ;;
-    compose) printf 'compose %s %s\n' "$APILITE_TEST_IMAGE" "$*" >> "$APIL21_RECORD" ;;
+    compose) printf 'compose\t%s\t%s\n' "$APILITE_TEST_IMAGE" "$*" >> "$APIL21_RECORD" ;;
     run)
       local previous="" arg
       for arg in "$@"; do
         if [ "$arg" = bash ]; then
-          printf 'run %s\n' "$previous" >> "$APIL21_RECORD"
+          printf 'run\t%s\n' "$previous" >> "$APIL21_RECORD"
           break
         fi
         previous="$arg"
@@ -55,18 +55,18 @@ image_of() {
   if [ "$2" = unset ]; then ci_args=(-u CI); fi
   env "${ci_args[@]}" bash "$1/docker/test/run.sh" unit > "$fixture/run.log" 2>&1 \
     || { echo "run.sh failed: $(tail -n 3 "$fixture/run.log")" >&2; return 1; }
-  grep -q '^compose ' "$APIL21_RECORD" || { echo "no compose call recorded" >&2; return 1; }
-  grep -q '^run ' "$APIL21_RECORD" || { echo "no docker run call recorded" >&2; return 1; }
+  grep -q '^compose' "$APIL21_RECORD" || { echo "no compose call recorded" >&2; return 1; }
+  grep -q '^run' "$APIL21_RECORD" || { echo "no docker run call recorded" >&2; return 1; }
   # The SDK report is asked for, and before the first shell test starts.
   local sdk_line first_run
   sdk_line="$(grep -n 'stage.sh sdk unit$' "$APIL21_RECORD" | head -n 1 | cut -d: -f1)"
-  first_run="$(grep -n '^run ' "$APIL21_RECORD" | head -n 1 | cut -d: -f1)"
+  first_run="$(grep -n '^run' "$APIL21_RECORD" | head -n 1 | cut -d: -f1)"
   if [ -z "$sdk_line" ] || [ "$sdk_line" -gt "$first_run" ]; then
     echo "stage.sh sdk unit was not asked for before the first shell test" >&2
     return 1
   fi
   local distinct
-  distinct="$(awk '{print $2}' "$APIL21_RECORD" | sort -u)"
+  distinct="$(awk -F '\t' '{print $2}' "$APIL21_RECORD" | sort -u)"
   if [ "$(printf '%s\n' "$distinct" | wc -l)" -ne 1 ]; then
     echo "one run named several images: $(printf '%s ' $distinct)" >&2
     return 1

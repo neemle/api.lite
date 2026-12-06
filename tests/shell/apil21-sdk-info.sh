@@ -19,7 +19,7 @@ cp "$repo/docker/test/stage.sh" "$repo/docker/test/output-dirs.sh" "$fixture/rep
 stage_sh="$fixture/repo/docker/test/stage.sh"
 
 dotnet() {
-  [ -z "${APIL21_DOTNET_FAILS:-}" ] || return 7
+  [ "${APIL21_DOTNET_FAILS:-}" != "$1" ] || return 7
   case "$1" in
     --version) printf '10.0.999\n' ;;
     --list-runtimes) printf 'Microsoft.NETCore.App 10.0.998 [/usr/share/dotnet/shared/Microsoft.NETCore.App]\n' ;;
@@ -49,9 +49,11 @@ for file in "$fixture/sdk.log" "$log"; do
   grep -q 'Microsoft.NETCore.App 10.0.998' "$file" || fail "$file does not hold the runtime line"
 done
 
-status=0
-APIL21_DOTNET_FAILS=1 bash "$stage_sh" sdk unit > "$fixture/failing.log" 2>&1 || status=$?
-[ "$status" -ne 0 ] || fail "sdk passed although dotnet failed"
+for failing in --version --list-runtimes; do
+  status=0
+  APIL21_DOTNET_FAILS="$failing" bash "$stage_sh" sdk unit > "$fixture/failing.log" 2>&1 || status=$?
+  [ "$status" -ne 0 ] || fail "sdk passed although dotnet $failing failed"
+done
 
 status=0
 bash "$stage_sh" sdk curl-dev > /dev/null 2>&1 || status=$?
