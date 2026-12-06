@@ -176,7 +176,9 @@ authentication, its own checks before a tool runs, its own handling of a tool's 
 | `McpMarkupLeakGate.Validate(tool, declared, arguments, isProse)` | optional: refuses a free-text argument that carries captured tool-call markup (a wrapper element, or a close tag naming a declared argument) outside a code span or fence. The host decides which arguments are free text. |
 
 `McpHost.AnswerAsync` refuses a request document that holds text that is not valid (a lone surrogate escape, bytes that
-are not UTF-8) with `-32700` before any argument is read, so a host that parsed the request itself is covered. The
+are not UTF-8) with `-32700` before any argument is read, so a host that parsed the request itself is covered, and a
+request document that is not a JSON object (an array, a scalar, `null`, a default `JsonElement`) with `-32600`, for
+every method and before routing, so it neither dispatches a tool nor answers a result. The
 public readers that take a `JsonElement` the caller parsed (`McpArgs`, `McpMarkupLeakGate`) read what they are given:
 a host that calls them without `AnswerAsync` or `McpJsonRpc.ServeAsync` refuses such a document itself first.
 

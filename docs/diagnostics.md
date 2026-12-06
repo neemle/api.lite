@@ -53,10 +53,16 @@ The route template is read by brace depth, one reader for every consumer (the te
 route parameters, the entity id of an audit and the OpenAPI path parameters):
 
 - A parameter opens at `{` and closes at the `}` that balances it, so a constraint or a default that holds braces of
-  its own (`{id:regex(^[0-9]{3}$)}`, `{size=a{b}c}`) is one parameter.
-- Its name is the identifier after the brace and any leading `*` (`{tenantId}`, `{tenantId:guid}`, `{tenantId?}`,
-  `{tenantId=value}`, `{*tenantId}`, `{**tenantId}`). A word inside a constraint or a default is not a token, so a
-  method parameter of that name is not bound from the route.
+  its own is one parameter. ASP.NET Core wants such an inner brace doubled (`{id:regex(^[0-9]{{3}}$)}`,
+  `{size=a{{b}}c}`) and refuses the template at start-up when it is not (`{id:regex(^[0-9]{3}$)}`). The reader names
+  the tokens of those templates too, so that a refused template never hides a token; the test rows that do this are
+  labelled scanner-only.
+- Its name is what ASP.NET Core reads as the name: the text after the brace and any leading `*`, up to the first `:`,
+  `=` or `?` or the closing brace, and a first `:` or `=` belongs to the name. A hyphen, dot, space, `$` or any other
+  character is part of it, so `{tenant-id}` names `tenant-id` and `{tenantId-extra}` names `tenantId-extra`, which is
+  not the `tenantId` token. The forms are `{tenantId}`, `{tenantId:guid}`, `{tenantId?}`, `{tenantId=value}`,
+  `{*tenantId}` and `{**tenantId}`, the catch-all last in the template. A word inside a constraint or a default is not
+  a token, so a method parameter of that name is not bound from the route.
 - A doubled brace (`{{` or `}}`) is literal text and names nothing.
 - A `{` that never closes names nothing; the template is then one ASP.NET Core would refuse at start-up.
 - The configured tenant and scope tokens are matched ignoring case, as ASP.NET Core matches route values, so

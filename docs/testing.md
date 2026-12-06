@@ -106,16 +106,27 @@ Each §701.4 class, whether it applies, and where it is tested:
 
 - Injection of hostile text into JSON (error bodies, JSON-RPC errors, OpenAPI, `tools/list`, masks): applies;
   `SecErrorBodyEscapingTests`, `SecProseInjectionTests`, `SecMcpHostInputTests`.
-- Injection of tool-call markup into prose: applies; `SecMcpMarkupLeakGateTests`.
+- Injection of tool-call markup into prose: applies; `SecMcpMarkupLeakGateTests`, `SecMcpProseGateHostTests`.
 - SQL, NoSQL, LDAP and command injection: N/A, the library has no datastore, query language or interpreter at run time.
 - Auth bypass (missing or failing authenticator, fail-closed start-up): applies; `SecRestAuthenticationTests`,
-  `SecMcpEndpointAuthenticationTests`, `SecStartupFailClosedTests`.
+  `SecMcpEndpointAuthenticationTests`, `SecStartupFailClosedTests`, `SecGeneratedStartupTests`.
 - Token tamper, expiry and replay: N/A, the host owns `IAuthenticator` and its tokens; the library never reads one.
 - Authorization escalation and cross-tenant isolation: applies; `SecTenantIsolationTests`, `SecPermissionGateTests`,
-  `SecAuthorizationBuildGuardTests`, `SecOpenApiSecurityDeclarationTests`.
+  `SecAuthorizationBuildGuardTests`, `SecOpenApiSecurityDeclarationTests`. The route template is read by one reader
+  that the tenant and scope hooks, APILITE040 and the OpenAPI parameters share, read against ASP.NET Core's own route
+  parser: `SecRouteTokenReaderTests`, `SecRouteTokenFormsTests`, `SecRouteTokenNameParityTests`,
+  `SecRouteTokenFalsePositiveTests`, `SecRouteFixtureValidityTests` (unit) and `SecRouteTokenOpenApiTests`
+  (integration). A template row that ASP.NET Core refuses (an unescaped inner brace) is scanner-only and labelled so.
 - Input abuse (nested, malformed, non-UTF-8, null bytes, boundaries): applies; `SecRestBodyAbuseTests`,
   `SecJsonLiteValueBodyTests`, `SecMcpJsonRpcFramingTests`, `SecConfiguredMapBodyTests`,
-  `SecRestConfiguredMapTests`.
+  `SecRestConfiguredMapTests`, `SecJsonLiteAdapterGuardTests`, `SecJsonTextBoundaryTests`, `SecMcpHostEntryPointTests`
+  (a request document that is not an object is `-32600`, text that is not valid is `-32700`).
+- Input differences that are recorded, not changed: a repeated key in a configured map is refused by MCP and is
+  last-wins on REST; `[Email]` is a presence check (a non-empty string without `@` is refused, any other string passes),
+  not address validation, so its refusal text "must be a valid email" says more than the check does.
+- Memory and speed budgets of the input readers: `PerfJsonTextWidthTests` (`JsonText.IsWellFormed` holds memory by the
+  depth of a document, not its width) and `PerfRouteTokenReaderTests` (the route reader allocates nothing per
+  character of a template).
 - Oversized body: N/A as a library limit, the body is bounded by the host's server limit (UC-003); the tests pin that
   the server's limit exception, early or after part of the body was read, is not swallowed by any body reader
   (`SecRestBodyAbuseTests`, `SecMcpJsonRpcFramingTests`, `SecConfiguredMapBodyTests`).
