@@ -40,6 +40,14 @@ that file; the numbers follow the history of the package, and `APILITE008` is no
 | `APILITE031` | Warning | A public property of a type the ApiLite generators read is one they never saw, because another generator added it after they read the type, so the generated JSON codec, OpenAPI and MCP schemas and validators leave it out |
 | `APILITE032` | Warning | A validation rule is on a property the generated validator cannot read (static, an indexer, no getter, or a getter that is not public or internal), so the rule is not checked and the property's value is accepted unchecked |
 | `APILITE033` | Warning | A validation rule is on a member an MCP tool never sets (the tool binds the positional members of a body shape and no other), so the tool does not call the type's validator and none of the rules of that shape is checked |
+| `APILITE040` | Error | An action names a tenant or scope route token but does not authenticate (no [Authorize], [RequirePermission] or [CurrentUser]), so the tenant and scope hooks never run |
+
+## APILITE040: a tenant or scope route that authenticates nobody
+
+The generated tenant and scope hooks run after authentication, and authentication is generated only for an action that
+asks for it: `[Authorize]` (on the action or its controller), `[RequirePermission]` or a `[CurrentUser]` parameter. A
+route that names `{tenantId}` or `{scopeId}` and asks for none of them would run with no caller and no tenant check, so
+the build refuses it. Add `[Authorize]`, or take the token out of the route.
 
 ## APILITE019: permissions that need no tenant
 

@@ -258,6 +258,9 @@ public sealed class ApiGenerator : IIncrementalGenerator
                 if (a.HasLeadingSlash)
                     spc.ReportDiagnostic(Diagnostic.Create(LeadingSlashInActionRoute, null, a.RawRoute));
 
+                if (!a.Authorize && (a.HasTenantToken || a.HasScopeToken))
+                    spc.ReportDiagnostic(Diagnostic.Create(TenantRouteNotAuthenticated, null, a.Name, a.Route));
+
                 var tenantHookRan = a.Authorize && a.HasTenantToken;
                 var scopeHookRan = a.Authorize && a.HasScopeToken;
 
@@ -733,6 +736,15 @@ public sealed class ApiGenerator : IIncrementalGenerator
         "Action '{0}' (route '{1}') requires permission '{2}', but neither the authenticated tenant nor " +
         "scope resolution hook runs. The permission is treated as tenant-scoped, so the runtime " +
         "authorizer would always deny it without a validated tenant.",
+        "ApiLite", DiagnosticSeverity.Error, true);
+
+    private static readonly DiagnosticDescriptor TenantRouteNotAuthenticated = new(
+        "APILITE040", "A tenant or scope route authenticates nobody",
+        "Action '{0}' (route '{1}') names a tenant or scope route token but does not authenticate: it has no " +
+        "[Authorize], no [RequirePermission] and no [CurrentUser] parameter, so the tenant and scope resolution " +
+        "hooks never run and any caller, signed in or not, reaches another tenant's data. Add [Authorize] (a class " +
+        "[Authorize] counts) so the endpoint answers 401 first and the tenant check follows, or take the token " +
+        "out of the route.",
         "ApiLite", DiagnosticSeverity.Error, true);
 
     internal sealed record Controller(string Namespace, string Type, EquatableArray<string> CtorDeps, EquatableArray<Action> Actions);

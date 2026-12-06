@@ -32,7 +32,7 @@ public class MaskedDenialHookTests
     private static readonly Guid PatId = Guid.Parse("66666666-6666-6666-6666-666666666666");
 
 
-    [Fact(DisplayName = "[SEC][SI-8] at the ENTRY depth an absent row and a denied caller answer with identical bytes and no structuredContent")]
+    [Fact(DisplayName = "[SEC][UC-009] at the ENTRY depth an absent row and a denied caller answer with identical bytes and no structuredContent")]
     public void The_entry_depth_absence_and_denial_are_one_answer()
     {
         var absent = Answer(EntryAbsent).Wire;
@@ -43,7 +43,7 @@ public class MaskedDenialHookTests
         Assert.Equal(absent, denied);
     }
 
-    [Fact(DisplayName = "[SEC][SI-8] at the WRAPPER depth an absent row and a denied caller answer with identical bytes and no structuredContent")]
+    [Fact(DisplayName = "[SEC][UC-009] at the WRAPPER depth an absent row and a denied caller answer with identical bytes and no structuredContent")]
     public void The_wrapper_depth_absence_and_denial_are_one_answer()
     {
         var absent = Answer(WrapperAbsent).Wire;
@@ -54,7 +54,7 @@ public class MaskedDenialHookTests
         Assert.Equal(absent, denied);
     }
 
-    [Fact(DisplayName = "[SEC][SI-8] two masks are TWO identity relations — the depths answer differently, and the wrapper depth never carries the entry literal")]
+    [Fact(DisplayName = "[SEC][UC-009] two masks are TWO identity relations — the depths answer differently, and the wrapper depth never carries the entry literal")]
     public void The_two_depths_are_told_apart_from_each_other_and_never_leak_across()
     {
         var wrapper = Answer(WrapperDenied).Wire;
@@ -223,7 +223,7 @@ public class MaskedDenialHookTests
     }
 
 
-    [Fact(DisplayName = "[SEC][SI-8] AuditDenial for an entity type the host declares no row shape for is refused AT COMPILE TIME, naming the tool")]
+    [Fact(DisplayName = "[SEC][UC-009] AuditDenial for an entity type the host declares no row shape for is refused AT COMPILE TIME, naming the tool")]
     public void A_denial_for_an_entity_type_the_host_cannot_record_is_refused()
     {
         var reported = Only(Diagnostics(Fixture(denial: """

@@ -66,7 +66,7 @@ public sealed class SecMcpGeneratedHostTests
 
             [McpTenancy(McpTenancyClass.Bound, ScopeArg = "scopeId")]
             [McpTool("thing.bound", Description = "bound", Mask = "Thing unavailable", View = typeof(RowView))]
-            [Get("bound/{scopeId}")]
+            [Get("bound/{scopeId}")] [Authorize]
             public Task<Outcome<Row>> Bound(string scopeId) =>
                 Task.FromResult(Marker.Hit(Outcome<Row>.Ok(new Row(scopeId, "b"))));
 

@@ -45,6 +45,69 @@ public sealed class SecAuthorizationBuildGuardTests
         },
     };
 
+    public static TheoryData<string, string> OpenTenantRoutes => new()
+    {
+        {
+            "a tenant route with no authentication declared",
+            "[ApiController(\"tenants/{tenantId}/things\")] public class C { [Get(\"\")] "
+            + "public Task<IResult> List(Guid tenantId) => " + Ok + "; }"
+        },
+        {
+            "a scope route with no authentication declared",
+            "[ApiController(\"scopes/{scopeId}/items\")] public class C { [Get(\"\")] "
+            + "public Task<IResult> List(Guid scopeId) => " + Ok + "; }"
+        },
+    };
+
+    [Theory(DisplayName = "[SEC][UC-005] a route that names a tenant or scope token but declares no authentication "
+                          + "(no [Authorize], [RequirePermission] or [CurrentUser]) is a build ERROR: no tenant "
+                          + "route is left open to an anonymous caller")]
+    [MemberData(nameof(OpenTenantRoutes))]
+    public void An_unauthenticated_tenant_route_is_a_build_error(string what, string declaration)
+    {
+        var compilation = GeneratorCompileHarness.Compile(
+            "SecOpenTenant", Usings + declaration, GeneratorCompileHarness.PlatformReferences());
+
+        var run = GeneratorCompileHarness.Run(compilation, new ApiGenerator());
+
+        var reported = Assert.Single(run.Diagnostics, d => d.Id == "APILITE040");
+        Assert.True(reported.Severity == DiagnosticSeverity.Error, what);
+    }
+
+    public static TheoryData<string, string> GatedTenantRoutes => new()
+    {
+        {
+            "a method [Authorize]",
+            "[ApiController(\"tenants/{tenantId}/things\")] public class C { [Get(\"\")] [Authorize] "
+            + "public Task<IResult> List(Guid tenantId) => " + Ok + "; }"
+        },
+        {
+            "a [CurrentUser] parameter",
+            "[ApiController(\"tenants/{tenantId}/things\")] public class C { [Get(\"\")] "
+            + "public Task<IResult> List([CurrentUser] Guid userId, Guid tenantId) => " + Ok + "; }"
+        },
+        {
+            "a class [Authorize]",
+            "[ApiController(\"scopes/{scopeId}/items\")] [Authorize] public class C { [Get(\"\")] "
+            + "public Task<IResult> List(Guid scopeId) => " + Ok + "; }"
+        },
+    };
+
+    [Theory(DisplayName = "[SEC][UC-005] the same tenant or scope route with a gate (a method [Authorize], a "
+                          + "[CurrentUser] parameter or a class [Authorize]) compiles, so the error above is the "
+                          + "missing gate and not the token")]
+    [MemberData(nameof(GatedTenantRoutes))]
+    public void A_gated_tenant_route_is_not_refused(string gate, string declaration)
+    {
+        var compilation = GeneratorCompileHarness.Compile(
+            "SecGatedTenant", Usings + declaration, GeneratorCompileHarness.PlatformReferences());
+
+        var run = GeneratorCompileHarness.Run(compilation, new ApiGenerator());
+
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.NotEmpty(gate);
+    }
+
     [Theory(DisplayName = "[SEC][UC-005] a gate attribute that could not take effect fails the build with an ERROR, "
                           + "so no endpoint is left open by a declaration that looks protected")]
     [MemberData(nameof(RestMisuse))]
