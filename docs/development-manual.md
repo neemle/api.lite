@@ -16,7 +16,8 @@ Every build and every test runs in Docker through one script. The host needs:
 - bash, to start `docker/test/run.sh`.
 
 The host needs no .NET SDK, and nothing is built on the host. The SDK lives in the test image, whose `FROM` line in
-`docker/test/Dockerfile` is the only place that names it; this manual states no tag, so it cannot disagree with that
+`docker/test/Dockerfile` names it, and the build stage of the demo image (`docker/demo/Dockerfile`) names the same tag:
+a shell test in stage `unit` fails when the two differ. This manual states no tag, so it cannot disagree with either
 file. Every project targets `net10.0`, and `global.json` asks for the .NET 10 SDK and accepts a later feature band.
 
 ## Build and test
@@ -33,7 +34,7 @@ stage, run the stage that holds the check: the first failure stops the stage, an
 
 What each stage runs (from `docker/test/stage.sh`):
 
-- **`unit`**: the four shell tests of the runner itself (`tests/shell`), then
+- **`unit`**: the five shell tests of `tests/shell` (four of the runner itself, one of the demo image's policy), then
   `dotnet build Neemle.ApiLite.slnx -c Release -warnaserror`, every test of `tests/Neemle.ApiLite.UnitTests`, and the
   list of that project's test names.
 - **`integration`**: the same strict build, every test of `tests/Neemle.ApiLite.IntegrationTests` and the list of its
@@ -85,7 +86,7 @@ working tree, so do not build on the host in between; run the stage again.
 - `tests/Neemle.ApiLite.TestSupport`: the harness both share. It holds no test.
 - `tests/Neemle.ApiLite.Tests`: holds `EmissionRegister.txt` only. A test names that path, so it stays.
 - `tests/PackConsumer`: the sources of the throwaway consumers `scripts/PackCheck` builds.
-- `tests/shell`: shell tests of `run.sh` and `stage.sh`, run first by stage `unit`.
+- `tests/shell`: shell tests of `run.sh` and `stage.sh`, and the demo image's policy test, run first by stage `unit`.
 - `scripts/PackCheck`: the package and demo checks, a project run with `dotnet run --project scripts/PackCheck`.
 - `scripts/NupkgTool.cs`: a file-based tool with `entries`, `show` and `compare` over a `.nupkg`.
 - `demo`: an inventory service that uses only the packed package.
