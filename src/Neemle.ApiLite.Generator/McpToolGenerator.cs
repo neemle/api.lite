@@ -1472,8 +1472,8 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
 
         var outcome = Cs.Id("__outcome");
         var security = new SecurityInputs(
-            spc, c, where, ActionSecurity.Of(action), slots, tenantUses, scopeUses, pat.ToDisplayString(),
-            action.Locations.FirstOrDefault());
+            new Reporter(spc, where, action.Locations.FirstOrDefault()), c, ActionSecurity.Of(action),
+            new ToolArguments(slots, tenantUses, scopeUses), pat.ToDisplayString());
         if (SecurityGates(security) is not { } gates) return null;
         var body = new List<CsStatement>(gates.Authentication);
         if (B.ActorEnter.Length > 0)

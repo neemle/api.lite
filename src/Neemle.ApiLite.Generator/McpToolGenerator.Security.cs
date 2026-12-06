@@ -28,10 +28,21 @@ public sealed partial class McpToolGenerator
     // A tenant argument of the tool: its text (what the tenancy admission is given) and the slot that holds its value.
     private sealed record TenantUse(string Argument, CsExpression Text, string Helper, bool Optional);
 
-    private sealed record SecurityInputs(
-        SourceProductionContext Spc, Compilation Compilation, string Where, ActionSecurity.Security Security,
+    // Where a refusal of the tool is reported: the generation context, the route text and the method's location.
+    private sealed record Reporter(SourceProductionContext Spc, string Where, Location? Site)
+    {
+        public void Report(DiagnosticDescriptor descriptor, string detail) =>
+            Spc.ReportDiagnostic(Diagnostic.Create(descriptor, Site, Where, detail));
+    }
+
+    // The tool's bound arguments the security rule reads: the slots by name, the tenant and the scope arguments.
+    private sealed record ToolArguments(
         IReadOnlyDictionary<string, (string Expr, string Helper, bool Optional)> Slots,
-        IReadOnlyList<TenantUse> Tenants, IReadOnlyList<TenantUse> Scopes, string Caller, Location? Site);
+        IReadOnlyList<TenantUse> Tenants, IReadOnlyList<TenantUse> Scopes);
+
+    private sealed record SecurityInputs(
+        Reporter Reporter, Compilation Compilation, ActionSecurity.Security Security, ToolArguments Arguments,
+        string Caller);
 
     private sealed record DenialRow(string EntityType, string Attempted, CsExpression EntityId);
 
@@ -58,16 +69,15 @@ public sealed partial class McpToolGenerator
     private static bool RolesConflict(SecurityInputs input)
     {
         if (input.Security.TenantPredicates <= 1) return false;
-        input.Spc.ReportDiagnostic(Diagnostic.Create(
-            ApiGenerator.BothTenantPredicateAttributes, input.Site, input.Where, "MCP"));
+        input.Reporter.Report(ApiGenerator.BothTenantPredicateAttributes, "MCP");
         return true;
     }
 
     // A permission on a tool with a scope is asked about the scope's tenant: the scope must be a required Guid.
     private bool ScopePermissionRejected(SecurityInputs input)
     {
-        if (input.Security.Permission is null || input.Scopes.Count == 0) return false;
-        if (GuidArgReason(input.Scopes, "ScopeArg") is not { } reason) return false;
+        if (input.Security.Permission is null || input.Arguments.Scopes.Count == 0) return false;
+        if (GuidArgReason(input.Arguments.Scopes, "ScopeArg") is not { } reason) return false;
         Reject(input, "a permission on a scope-bound tool is asked about the scope's tenant: " + reason);
         return true;
     }
@@ -133,9 +143,9 @@ public sealed partial class McpToolGenerator
     private static string? AccessRejection(SecurityInputs input)
     {
         var s = input.Security;
-        if (s.TenantRole && GuidArgReason(input.Tenants, "TenantArg") is { } tenant)
+        if (s.TenantRole && GuidArgReason(input.Arguments.Tenants, "TenantArg") is { } tenant)
             return "a tenant-role gate asks ITenantAccess about a tenant: " + tenant;
-        if (s.ScopeMutate && GuidArgReason(input.Scopes, "ScopeArg") is { } scope)
+        if (s.ScopeMutate && GuidArgReason(input.Arguments.Scopes, "ScopeArg") is { } scope)
             return "[RequireScopeMutate] asks ITenantAccess about a scope: " + scope;
         return null;
     }
@@ -151,9 +161,9 @@ public sealed partial class McpToolGenerator
         var s = input.Security;
         var asked = s.TenantRole || s.DefaultAccess;
         if (!asked && s.Permission is null) return;
-        for (var i = 0; i < input.Tenants.Count; i++)
+        for (var i = 0; i < input.Arguments.Tenants.Count; i++)
         {
-            steps.Parses.Add(Parsed(input.Tenants[i], $"__tenant{i}"));
+            steps.Parses.Add(Parsed(input.Arguments.Tenants[i], $"__tenant{i}"));
             if (asked) steps.Checks.Add(TenantCheck(s, i));
         }
     }
@@ -165,9 +175,9 @@ public sealed partial class McpToolGenerator
         var asked = s.ScopeMutate || s.DefaultAccess;
         var read = s.Permission is not null;
         if (!asked && !read) return;
-        for (var i = 0; i < input.Scopes.Count; i++)
+        for (var i = 0; i < input.Arguments.Scopes.Count; i++)
         {
-            steps.Parses.Add(Parsed(input.Scopes[i], $"__scopeId{i}"));
+            steps.Parses.Add(Parsed(input.Arguments.Scopes[i], $"__scopeId{i}"));
             if (asked) steps.Checks.Add(ScopeCheck(s, i));
             if (read) steps.Reads.Add(ScopeTenantRead(i));
         }
@@ -206,7 +216,7 @@ public sealed partial class McpToolGenerator
 
     private CsStatement[]? Reject(SecurityInputs input, string reason)
     {
-        input.Spc.ReportDiagnostic(Diagnostic.Create(InvalidMcpRoleGate, input.Site, input.Where, reason));
+        input.Reporter.Report(InvalidMcpRoleGate, reason);
         return null;
     }
 
@@ -233,8 +243,8 @@ public sealed partial class McpToolGenerator
         yield return Cs.Var("__user", input.Caller == McpCallerType
             ? Cs.Binary(CsOperator.Coalesce, Cs.Id("__pat").Member("UserId"), canonical)
             : canonical);
-        var candidates = Enumerable.Range(0, input.Scopes.Count).Select(i => Cs.Id($"__scopeTenant{i}"))
-            .Concat(Enumerable.Range(0, input.Tenants.Count).Select(i => Cs.Id($"__tenant{i}"))).ToArray();
+        var candidates = Enumerable.Range(0, input.Arguments.Scopes.Count).Select(i => Cs.Id($"__scopeTenant{i}"))
+            .Concat(Enumerable.Range(0, input.Arguments.Tenants.Count).Select(i => Cs.Id($"__tenant{i}"))).ToArray();
         var ask = Gen.TypeRef(PermissionType).Member("AskAsync").Call(Cs.Id("__authorizer"), Cs.Id("__user"),
             Cs.Literal(permission), Gen.ArrayOf(Cs.Nullable(Cs.Type("global::System.Guid")), candidates));
         yield return Cs.Var("__asked", Cs.Await(ask));
@@ -268,7 +278,7 @@ public sealed partial class McpToolGenerator
             reason = DenialEntityId(input, name, ref entityId);
         if (reason is not null)
         {
-            input.Spc.ReportDiagnostic(Diagnostic.Create(InvalidMcpDenialAudit, input.Site, input.Where, reason));
+            input.Reporter.Report(InvalidMcpDenialAudit, reason);
             return false;
         }
         row = new DenialRow(declaration.EntityType!, declaration.Attempted!, entityId);
@@ -282,18 +292,18 @@ public sealed partial class McpToolGenerator
             : input.Security.Permission is null ? "the declaration requires [RequirePermission]"
             : string.IsNullOrWhiteSpace(declaration.EntityType) || string.IsNullOrWhiteSpace(declaration.Attempted)
                 ? "entityType and attempted must be non-blank compile-time strings"
-            : TenantReason(input.Tenants);
+            : TenantReason(input.Arguments.Tenants);
 
     // The entity id the row carries, taken from the named required Guid argument; else the reason it cannot be.
     private static string? DenialEntityId(SecurityInputs input, string name, ref CsExpression entityId)
     {
-        if (input.Slots.TryGetValue(name, out var slot) && slot.Helper == "GidN" && !slot.Optional)
+        if (input.Arguments.Slots.TryGetValue(name, out var slot) && slot.Helper == "GidN" && !slot.Optional)
         {
             entityId = Cs.Id(slot.Expr);
             return null;
         }
         return $"EntityIdRouteParameter '{name}' must name a required Guid parameter the tool binds "
-            + $"(this tool binds {List(input.Slots.Keys)})";
+            + $"(this tool binds {List(input.Arguments.Slots.Keys)})";
     }
 
     private static string? GuidArgReason(IReadOnlyList<TenantUse> uses, string declaration) =>
