@@ -8,10 +8,11 @@
 # demo's port, starts the demo the stage built (demo/bin/Release/net10.0/ApiLiteDemo.dll, the dev/runtime build, not
 # AOT; it listens on 127.0.0.1:5088), waits until that process, and no other, holds that exact address and answers
 # /openapi.json with 200, runs every case of the cases-*.sh files against it with curl, writes what the coverage
-# check needs (the served /openapi.json and tools/list, each into a fresh file by a checked write; the case log and
-# the names of the case functions) into <results folder>, stops the demo and runs coverage.sh check, whose report goes
-# into coverage.log. Exit status 0 only when every case passed, every case function ran and logged once, nothing
-# else went wrong (a file that could not be written, coverage.log included) and the coverage check found no problem.
+# check needs (the served /openapi.json and tools/list as they were before any case, each into a fresh file by a
+# checked write; the case log and the names of the case functions) into <results folder>, stops the demo and runs
+# coverage.sh check, whose report goes into coverage.log. Exit status 0 only when every case passed, every case
+# function ran and logged once, nothing else went wrong (a file that could not be written, coverage.log included) and
+# the coverage check found no problem.
 set -uo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -54,18 +55,6 @@ cleanup() {
   [ -z "$WORK" ] || rm -rf "$WORK"
 }
 
-# keep_documents: the two documents the coverage check compares with the inventory, as the demo serves them now; each
-# must be an HTTP 200 answer of the right shape, or the run fails.
-keep_documents() {
-  send GET /openapi.json
-  require_snapshot '{"openapi":"3.0.3"' || return 1
-  write_file "$results/openapi.json" "$BODY" || return 1
-  rpc 1 tools/list '{}'
-  expect_status 200
-  require_snapshot '{"jsonrpc":"2.0","id":1,"result":{"tools":[' || return 1
-  write_file "$results/tools-list.json" "$BODY" || return 1
-}
-
 # run_coverage: coverage.sh over what the run kept, its report into coverage.log (a fresh file: init_suite removed the
 # old one); sets coverage_status, and a log that cannot be written is a run error.
 run_coverage() {
@@ -80,9 +69,8 @@ trap cleanup EXIT
 init_suite "$results" || exit 2
 start_demo
 wait_ready "$DEMO_PID" "$startup_seconds" /proc || { cat "$results/demo-server.log"; exit 1; }
-snapshot_openapi || exit 1
+snapshot_documents || exit 1
 run_cases "${CASES_ITEMS[@]}" "${CASES_FIELDS[@]}" "${CASES_DOCUMENTS[@]}" "${CASES_MCP[@]}"
-keep_documents || exit 1
 stop_demo
 echo "--- $(wc -l < "$results/cases.tsv" | tr -d ' ') cases run, $FAILED_CASES failed, $RUN_ERRORS run error(s)"
 coverage_status=1

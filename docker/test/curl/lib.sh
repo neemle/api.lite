@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The harness of the stage-3 curl suite (docs/testing.md, "The curl suite"). Sourced by run-suite.sh, by the
-# cases-*.sh files and by harness-selftest.sh; it runs nothing by itself.
+# cases-*.sh files and by the self-tests; it runs nothing by itself.
 #
 # One case is begin ... finish:
 #   begin <route> <P|N|S> <UC-###[.S#]> <text>   the route id of routes.txt, the class (positive, negative, security),
@@ -13,12 +13,17 @@
 # status checked by no assertion (expect_status, expect_not_success or an expect_tool_*/expect_rpc_error, which check
 # it); a preparation or readback request (send) was made while the status of a request of the case was still unchecked;
 # no request of the case reached its own route (a positive case must use the route's verb, a negative or security case
-# may use another verb on the route's path, which is how a verb refusal is shown); a refused request (status 4xx or 5xx,
-# an isError tool result, a JSON-RPC error) changed the whole store, which api reads (items and fields) before every
-# request and expect_* reads again after a refusal; a store that cannot be read as strict JSON; an assertion failed;
-# a failure was recorded inside a subshell (a $(...) that calls a function which fails).
+# may use another verb on the route's path, which is how a verb refusal is shown); a refused request changed the whole
+# store; the store cannot be read as strict JSON; an assertion failed; a failure was recorded inside a subshell (a
+# $(...) that calls a function which fails).
+# Every request, whichever helper sends it (api or send), is wrapped by exchange: the whole store (items and fields) is
+# read before it, and when the answer is a refusal (status 4xx or 5xx) it is read again and must be byte for byte the
+# same; a tool error (isError) or JSON-RPC error answer is checked the same way by expect_tool_error/expect_rpc_error.
 # Requests a case sends to get ready or to look (an item to read, the store before and after) go through send, which
 # records nothing, so preparation never counts as coverage.
+#
+# snapshot_documents keeps the documents the coverage check reads before any case runs; whatever fails while it does,
+# including what was recorded outside a case, is printed and fails the run (outside_case_failures).
 #
 # run_cases runs the case functions, each once, and requires each to have appended exactly one line to cases.tsv (its
 # fifth column names the function) and to have returned 0. It records the registered names in cases-expected.txt, which
@@ -26,6 +31,8 @@
 
 SUITE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 readonly SUITE_DIR
+# shellcheck source=docker/test/curl/jsonwalk.sh
+source "$SUITE_DIR/jsonwalk.sh"
 BASE="${SUITE_BASE:-http://127.0.0.1:5088}"
 readonly JSON='content-type: application/json'
 # What the controllers of the demo answer, and what the library's own routes (/openapi.json, /mcp) and the demo's
@@ -43,13 +50,14 @@ BODY=""
 BODY_FILE=""
 HEADERS=""
 SEQ=0
+SNAPN=0
 STORE=""
 STATE=""
 SNAP_BEFORE=""
 SNAP_NOW=""
-LISTING=""
 PEEK_STATUS=""
 PEEK_BODY=""
+PEEK_FILE=""
 RPC_ID=""
 RPC_TOP=""
 CASE_FN=""
@@ -71,7 +79,7 @@ init_suite() {
   WORK="$(mktemp -d)"
   MAIN_PID="$BASHPID"
   rm -f "$RESULTS/openapi.json" "$RESULTS/tools-list.json" "$RESULTS/cases-expected.txt" "$RESULTS/coverage.log"
-  if ! { : > "$RESULTS/cases.tsv" && : > "$RESULTS/tools-hit.tsv"; }; then
+  if ! { : > "$RESULTS/cases.tsv" && : > "$RESULTS/tools-hit.tsv" && : > "$WORK/subshell-fails"; }; then
     echo "init_suite: cannot write in $RESULTS" >&2
     return 1
   fi
@@ -82,16 +90,53 @@ init_suite() {
 }
 
 # write_file <path> <content>: the file is replaced by a fresh one. The old file is removed first, so a write that fails
-# never leaves old content to be read as new; a failed write is a run error.
+# never leaves old content to be read as new; mv -T refuses a directory in the way instead of moving the file into it;
+# the file that is there afterwards is read back and must be the content, byte for byte. A failed write is a run error.
 write_file() {
   rm -f "$1" "$1.new"
-  if printf '%s' "$2" > "$1.new" && mv "$1.new" "$1"; then return 0; fi
+  if printf '%s' "$2" > "$1.new" && mv -T "$1.new" "$1" && [ -f "$1" ] && printf '%s' "$2" | cmp -s - "$1"; then
+    return 0
+  fi
   run_error "cannot write $1"
   return 1
 }
 
+# snapshot_documents: the two documents the coverage check compares with the inventory, as the demo serves them before
+# any case ran (the very bytes the cases see: r8_document_is_static compares the document with the file of the first),
+# kept in RESULTS; each must be an HTTP 200 answer of the right shape. Whatever fails while they are read, a refused
+# document, a store that cannot be read, a file that cannot be written, is printed and gives status 1.
+snapshot_documents() {
+  local status=0
+  collect_documents || status=1
+  outside_case_failures || status=1
+  return "$status"
+}
+
+collect_documents() {
+  send GET /openapi.json
+  require_snapshot '{"openapi":"3.0.3"' || return 1
+  write_file "$RESULTS/openapi.json" "$BODY" || return 1
+  OPENAPI_BEFORE="$RESULTS/openapi.json"
+  rpc 1 tools/list '{}'
+  expect_status 200
+  require_snapshot '{"jsonrpc":"2.0","id":1,"result":{"tools":[' || return 1
+  write_file "$RESULTS/tools-list.json" "$BODY"
+}
+
 # suite_status <coverage status>: 0 only when the coverage check passed, every case passed and nothing went wrong.
 suite_status() { [ "$1" -eq 0 ] && [ "$FAILED_CASES" -eq 0 ] && [ "$RUN_ERRORS" -eq 0 ]; }
+
+# outside_case_failures: failures recorded when no case is running (the documents the run keeps) are printed, cleared
+# and make status 1; nothing recorded is status 0.
+outside_case_failures() {
+  local line
+  collect_subshell_fails
+  [ "${#CASE_FAILS[@]}" -gt 0 ] || return 0
+  for line in "${CASE_FAILS[@]}"; do echo "RUN-ERROR (outside a case) $line"; done
+  CASE_FAILS=()
+  UNCHECKED=""
+  return 1
+}
 
 # route_reaches <route id> <method> <path> <exact: yes|no>: whether the request addresses that row of routes.txt;
 # exact also needs the row's verb.
@@ -108,9 +153,9 @@ route_reaches() {
   return 1
 }
 
-# transport <method> <path> [curl options]: one request, no record (sets STATUS, BODY, BODY_FILE and HEADERS). STATUS is
-# the number curl reports, or "curl failed: ..." when there was no HTTP answer. BODY_FILE holds the answer byte for
-# byte.
+# transport <method> <path> [curl options]: one request, no store check (sets STATUS, BODY, BODY_FILE and HEADERS).
+# STATUS is the number curl reports, or "curl failed: ..." when there was no HTTP answer. BODY_FILE holds the answer
+# byte for byte and BODY is the same bytes (trailing newlines included); an answer with a NUL byte fails the case.
 transport() {
   local method="$1" path="$2"
   shift 2
@@ -119,8 +164,22 @@ transport() {
   rm -f "$WORK/headers"
   STATUS="$(curl -sS --max-time 20 --path-as-is -X "$method" -D "$WORK/headers" -o "$BODY_FILE" \
     -w '%{http_code}' "$@" "$BASE$path" 2> "$WORK/err")" || STATUS="curl failed: $(cat "$WORK/err")"
-  BODY="$({ tr -d '\000' < "$BODY_FILE"; } 2> /dev/null || true)"
+  BODY=""
+  if [ -f "$BODY_FILE" ]; then
+    tr -d '\000' < "$BODY_FILE" | cmp -s - "$BODY_FILE" || fail "the answer to $method $path holds a NUL byte"
+    BODY="$(tr -d '\000' < "$BODY_FILE"; printf x)"
+    BODY="${BODY%x}"
+  fi
   HEADERS="$({ tr -d '\r' < "$WORK/headers"; } 2> /dev/null || true)"
+}
+
+# exchange <method> <path> [curl options]: transport wrapped by the store check. The whole store is read first
+# (SNAP_BEFORE); an answer with a status of 4xx or 5xx is a refusal, and the store must then be the same as before.
+exchange() {
+  read_store
+  SNAP_BEFORE="$SNAP_NOW"
+  transport "$@"
+  if is_refusal "$STATUS"; then refusal_check; fi
 }
 
 # send <method> <path> [curl options]: a preparation or readback request, no record. It is refused while the status of
@@ -130,18 +189,16 @@ send() {
     fail "a request was sent before the status of '$UNCHECKED' was checked"
     UNCHECKED=""
   fi
-  transport "$@"
+  exchange "$@"
 }
 
 # api <method> <path> [curl options]: a request of the case. The previous request of the case must have had its status
-# checked before the next one is sent. The whole store is read first (SNAP_BEFORE) for the check after a refusal.
+# checked before the next one is sent.
 api() {
   unchecked_to_failure
-  read_store
-  SNAP_BEFORE="$SNAP_NOW"
   REQS+=("$1 $2")
   UNCHECKED="$1 $2"
-  transport "$@"
+  exchange "$@"
 }
 
 unchecked_to_failure() {
@@ -158,7 +215,7 @@ begin() {
   ASSERTS=0
   UNCHECKED=""
   SNAP_BEFORE=""
-  rm -f "$WORK/subshell-fails"
+  : > "$WORK/subshell-fails" || run_error "cannot write the journal of failures in a subshell"
   local tags="" uc
   for uc in $(tr ',' ' ' <<< "$3"); do tags+="[$uc]"; done
   [ "$2" != S ] || tags="[SEC]$tags"
@@ -166,10 +223,10 @@ begin() {
 }
 
 # fail <text>: records a failure of the case. In a subshell (a $(...) that calls a function) the failure goes to a file
-# that finish reads, so it is never lost with the subshell.
+# that finish reads; if that file cannot be written the whole run is ended, so a failure is never lost.
 fail() {
   if [ -n "$WORK" ] && [ "$BASHPID" != "$MAIN_PID" ]; then
-    printf '%s\n' "$*" >> "$WORK/subshell-fails"
+    printf '%s\n' "$*" >> "$WORK/subshell-fails" || kill -TERM "$MAIN_PID"
     return 0
   fi
   CASE_FAILS+=("$*")
@@ -177,9 +234,12 @@ fail() {
 
 collect_subshell_fails() {
   local line
-  [ -f "$WORK/subshell-fails" ] || return 0
+  if [ ! -f "$WORK/subshell-fails" ]; then
+    CASE_FAILS+=("the journal of failures in a subshell is missing")
+    return 0
+  fi
   while IFS= read -r line; do CASE_FAILS+=("(in a subshell) $line"); done < "$WORK/subshell-fails"
-  rm -f "$WORK/subshell-fails"
+  : > "$WORK/subshell-fails" || run_error "cannot clear the journal of failures in a subshell"
 }
 
 # asserted: every expect_* counts itself, so that a case that asserts nothing can be told from one that passed.
@@ -238,25 +298,26 @@ run_cases() {
 # is_refusal <status>: a refusal is an HTTP status of 4xx or 5xx.
 is_refusal() { [[ "$1" =~ ^[45][0-9][0-9]$ ]]; }
 
-# refusal_check: the request just refused must not have changed the store (the whole store: items and fields).
+# refusal_check: the request just refused must not have changed the store (the whole store: items and fields), byte for
+# byte.
 refusal_check() {
-  UNCHECKED=""
   read_store
-  [ "$SNAP_NOW" = "$SNAP_BEFORE" ] ||
-    fail "the refused request changed the store: before ${SNAP_BEFORE:0:200}, after ${SNAP_NOW:0:200}"
+  cmp -s "$SNAP_BEFORE" "$SNAP_NOW" ||
+    fail "the refused request changed the store: before $(head -c 200 "$SNAP_BEFORE")" \
+      "after $(head -c 200 "$SNAP_NOW")"
 }
 
 expect_status() {
   asserted
   UNCHECKED=""
   [ "$STATUS" = "$1" ] || fail "status $STATUS, expected $1; body: ${BODY:0:300}"
-  if is_refusal "$1"; then refusal_check; fi
 }
 
 # expect_body <text>: the answer is exactly that text, byte for byte (no trailing newline, no NUL).
 expect_body() {
   asserted
-  printf '%s' "$1" > "$WORK/expected"
+  rm -f "$WORK/expected" 2> /dev/null && printf '%s' "$1" > "$WORK/expected" 2> /dev/null ||
+    { fail "cannot write the expected body"; return; }
   cmp -s "$BODY_FILE" "$WORK/expected" || fail "body ${BODY:0:300}; expected exactly $1"
 }
 
@@ -277,26 +338,28 @@ expect_match() {
   [[ "$BODY" =~ $re ]] || fail "body ${BODY:0:300} does not match $1"
 }
 
-# expect_header <name> <extended regex>: the header is there and each of its values is exactly the regex (so a value
-# with a suffix, such as "GET, POST, PATCH" for "GET, POST", is refused); a case that allows parameters writes them in.
+# expect_header <name> <extended regex>: the header is there and each of its values (an empty one too) is exactly the
+# regex (so a value with a suffix, such as "GET, POST, PATCH" for "GET, POST", is refused); a case that allows
+# parameters writes them in.
 expect_header() {
   asserted
   local values value
-  values="$(awk -F: -v n="$1" 'tolower($1) == tolower(n) { sub(/^[^:]*:[ \t]*/, ""); sub(/[ \t]+$/, ""); print }' \
-    <<< "$HEADERS")"
+  values="$(awk -F: -v n="$1" 'tolower($1) == tolower(n) {
+    sub(/^[^:]*:[ \t]*/, ""); sub(/[ \t]+$/, ""); print "<" $0 ">" }' <<< "$HEADERS")"
   [ -n "$values" ] || { fail "header $1 is absent; headers: ${HEADERS//$'\n'/ | }"; return; }
   while IFS= read -r value; do
+    value="${value#<}"
+    value="${value%>}"
     [[ "$value" =~ ^($2)$ ]] || fail "header $1 is '$value', not exactly '$2'"
   done <<< "$values"
 }
 
-# expect_not_success: the request was refused with an HTTP status of 4xx or 5xx, whichever the application chose, and
-# the store is unchanged. A redirect and a transport failure (no HTTP answer) are no refusal.
+# expect_not_success: the request was refused with an HTTP status of 4xx or 5xx, whichever the application chose. A
+# redirect and a transport failure (no HTTP answer) are no refusal. (The store check is part of exchange.)
 expect_not_success() {
   asserted
   UNCHECKED=""
   is_refusal "$STATUS" || fail "status '$STATUS', expected a refusal status of 4xx or 5xx"
-  refusal_check
 }
 
 # expect_no_trace: a refusal carries no stack trace.
@@ -322,13 +385,14 @@ readback() {
   [ "$STATUS" = 200 ] || fail "the readback of $1 answered $STATUS, not 200: ${BODY:0:200}"
 }
 
-# peek <path>: a GET that is not a request of the case and leaves STATUS, BODY and HEADERS as the case's last request
-# left them; the answer is in PEEK_STATUS and PEEK_BODY.
+# peek <path>: a GET that is not a request of the case, has no store check and leaves STATUS, BODY, BODY_FILE and
+# HEADERS as the case's last request left them; the answer is in PEEK_STATUS, PEEK_BODY and PEEK_FILE.
 peek() {
   local status="$STATUS" body="$BODY" headers="$HEADERS" file="$BODY_FILE"
-  send GET "$1"
+  transport GET "$1"
   PEEK_STATUS="$STATUS"
   PEEK_BODY="$BODY"
+  PEEK_FILE="$BODY_FILE"
   STATUS="$status"
   BODY="$body"
   HEADERS="$headers"
@@ -338,28 +402,30 @@ peek() {
 # member_of <walk output> <member>: the value the strict JSON walk (walk_json top) printed for that member, or nothing.
 member_of() { awk -F'\t' -v m="$2" '$1 == m { print $2; exit }' <<< "$1"; }
 
-# read_listing <path> <member>: reads a listing of the store; it must be a 200 answer that is one strict JSON object
-# whose <member> is an array. Sets LISTING; anything else fails the case, so an unreadable store is never an empty one.
-read_listing() {
+# snap_listing <path> <member> <file>: appends one listing of the store to the file, byte for byte after a header line.
+# It must be a 200 answer that is one strict JSON object whose <member> is an array; anything else fails the case, so
+# an unreadable store is never taken for an empty one.
+snap_listing() {
   local top
   peek "$1"
-  LISTING="$PEEK_BODY"
   top="$(walk_json top "$PEEK_BODY")"
-  if [ "$PEEK_STATUS" = 200 ] && [ "$(member_of "$top" "$2")" = A ]; then return 0; fi
+  if [ "$PEEK_STATUS" = 200 ] && [ "$(member_of "$top" "$2")" = A ]; then
+    { printf '== %s\n' "$1"; cat "$PEEK_FILE"; printf '\n'; } >> "$3" && return 0
+  fi
   fail "$1 could not be read as a JSON object with an array '$2': status $PEEK_STATUS, ${PEEK_BODY:0:200}"
-  LISTING="unreadable"
+  printf '== %s unreadable\n' "$1" >> "$3"
 }
 
-# read_store: the whole store, the items and the fields the demo lists, into SNAP_NOW.
+# read_store: the whole store, the items and the fields the demo lists, into a new file named by SNAP_NOW.
 read_store() {
-  local items
-  read_listing /api/v1/items items
-  items="$LISTING"
-  read_listing /api/v1/fields fields
-  SNAP_NOW="$items"$'\n'"$LISTING"
+  SNAPN=$((SNAPN + 1))
+  SNAP_NOW="$WORK/snap.$SNAPN"
+  : > "$SNAP_NOW" || fail "cannot write the snapshot $SNAP_NOW"
+  snap_listing /api/v1/items items "$SNAP_NOW"
+  snap_listing /api/v1/fields fields "$SNAP_NOW"
 }
 
-# store_state: the whole store into STORE (for expect_store_unchanged).
+# store_state: the whole store into a file named by STORE (for expect_store_unchanged).
 store_state() {
   read_store
   STORE="$SNAP_NOW"
@@ -369,13 +435,22 @@ store_state() {
 expect_store_unchanged() {
   asserted
   store_state
-  [ "$STORE" = "$1" ] || fail "the store changed: before ${1:0:200}, after ${STORE:0:200}"
+  cmp -s "$1" "$STORE" ||
+    fail "the store changed: before $(head -c 200 "$1" 2> /dev/null), after $(head -c 200 "$STORE")"
 }
 
-# item_count: how many items the store holds now (the failure of an unreadable store survives the $(...) it runs in).
+# item_count: how many items the store holds now, counted by the JSON reader (the failure of an unreadable store
+# survives the $(...) this runs in).
 item_count() {
-  read_listing /api/v1/items items
-  grep -o '"id":"' <<< "$LISTING" | wc -l | tr -d ' '
+  local n
+  peek /api/v1/items
+  n="$(walk_json count "$PEEK_BODY")"
+  if [ "$PEEK_STATUS" = 200 ] && [[ "$n" =~ ^[0-9]+$ ]]; then
+    echo "$n"
+    return 0
+  fi
+  fail "/api/v1/items could not be counted: status $PEEK_STATUS, ${PEEK_BODY:0:200}"
+  echo 0
 }
 
 # rpc <id> <method> <params json>: a JSON-RPC call on /mcp as the demo's caller; RPC_ID is what the answer must echo.
@@ -384,17 +459,28 @@ rpc() {
   api POST /mcp -H "$JSON" -H "$TOKEN" -d "{\"jsonrpc\":\"2.0\",\"id\":$1,\"method\":\"$2\",\"params\":$3}"
 }
 
+# rpc_answer_of <walk output>: status 0 when it is the answer to the call RPC_ID: jsonrpc "2.0", that id, and exactly
+# one of result and error, each an object.
+rpc_answer_of() {
+  local top="$1" res err
+  res="$(member_of "$top" result)"
+  err="$(member_of "$top" error)"
+  [[ "$top" != '!MALFORMED'* ]] && [ "$(member_of "$top" jsonrpc)" = 'S:2.0' ] &&
+    [ "$(member_of "$top" id)" = "L:$RPC_ID" ] || return 1
+  if [ "$res" = O ] && [ -z "$err" ]; then return 0; fi
+  [ "$err" = O ] && [ -z "$res" ]
+}
+
 # rpc_kind: how the answer just received counts as a tool call: error (an HTTP 4xx or 5xx, a JSON-RPC error, a result
-# with isError true), ok (a 200 answer with a result object), or invalid (anything else, which is neither).
+# with isError true), ok (a 200 answer to that call with a result), or invalid (anything else, which is neither).
 rpc_kind() {
   local top
   if is_refusal "$STATUS"; then echo error; return; fi
   [ "$STATUS" = 200 ] || { echo invalid; return; }
   top="$(walk_json top "$BODY")"
-  if [[ "$top" == '!MALFORMED'* ]]; then echo invalid
+  if ! rpc_answer_of "$top"; then echo invalid
   elif [ -n "$(member_of "$top" error)" ] || [ "$(member_of "$top" result.isError)" = L:true ]; then echo error
-  elif [ "$(member_of "$top" result)" = O ]; then echo ok
-  else echo invalid; fi
+  else echo ok; fi
 }
 
 # tool_call <id> <tool> <arguments json>: tools/call; the tool, how the answer counts (rpc_kind) and the class of the
@@ -405,8 +491,9 @@ tool_call() {
     run_error "cannot write $RESULTS/tools-hit.tsv"
 }
 
-# expect_rpc_answer: an HTTP 200 answer that is one strict JSON object whose own jsonrpc is "2.0" and whose own id
-# is the id of the call that was just sent (members of nested objects do not count). Sets RPC_TOP.
+# expect_rpc_answer: an HTTP 200 answer that is one strict JSON object whose own jsonrpc is "2.0" and whose own id is
+# the id of the call that was just sent (members of nested objects do not count), with exactly one of result and error.
+# Sets RPC_TOP.
 expect_rpc_answer() {
   expect_status 200
   asserted
@@ -418,6 +505,16 @@ expect_rpc_answer() {
   [ "$(member_of "$RPC_TOP" jsonrpc)" = 'S:2.0' ] ||
     fail "the top-level jsonrpc is not \"2.0\": $(member_of "$RPC_TOP" jsonrpc)"
   [ "$(member_of "$RPC_TOP" id)" = "L:$RPC_ID" ] || fail "the top-level id is not $RPC_ID: $(member_of "$RPC_TOP" id)"
+  if [ -n "$(member_of "$RPC_TOP" result)" ] && [ -n "$(member_of "$RPC_TOP" error)" ]; then
+    fail "the answer holds both a result and an error"
+  elif [ -z "$(member_of "$RPC_TOP" result)" ] && [ -z "$(member_of "$RPC_TOP" error)" ]; then
+    fail "the answer holds neither a result nor an error"
+  fi
+  local res err
+  res="$(member_of "$RPC_TOP" result)"
+  err="$(member_of "$RPC_TOP" error)"
+  [[ "$res" == '' || "$res" == O ]] && [[ "$err" == '' || "$err" == O ]] ||
+    fail "the result or the error of the answer is not an object"
 }
 
 # The three shapes of an answer on /mcp: a tool result, a tool error (an HTTP 200 saying isError), a JSON-RPC error.
@@ -456,13 +553,15 @@ post_body() { api POST "$1" -H "content-type: $2" -d "$3"; }
 # put_body <path> <content type> <body>
 put_body() { api PUT "$1" -H "content-type: $2" -d "$3"; }
 
-# walk_json <operations|secured|tools|top> <json>: what jsonwalk.awk finds in the document ("!MALFORMED ..." when it is
-# not one strict JSON object).
-walk_json() { printf '%s' "$2" | awk -v mode="$1" -f "$SUITE_DIR/jsonwalk.awk"; }
+# walk_json <operations|secured|tools|top|count> <json>: what jsonwalk.awk finds in the document ("!MALFORMED ..."
+# when it is not one strict JSON object, or when the reader could not run).
+walk_json() { printf '%s' "$2" | json_walk "$1"; }
 
 # require_snapshot <prefix>: the response just read is an HTTP 200 whose body starts as given and is one strict object.
 require_snapshot() {
-  if [ "$STATUS" = 200 ] && [[ "$BODY" == "$1"* ]] && [[ "$(walk_json top "$BODY")" != '!MALFORMED'* ]]; then
+  local top
+  top="$(walk_json top "$BODY")"
+  if [ "$STATUS" = 200 ] && [[ "$BODY" == "$1"* ]] && [ -n "$top" ] && [[ "$top" != '!MALFORMED'* ]]; then
     return 0
   fi
   echo "FAIL the snapshot is not a good answer: status $STATUS, ${BODY:0:200}"

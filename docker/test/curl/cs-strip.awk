@@ -1,35 +1,112 @@
-# Blanks the comments of C# source (docker/test/curl/coverage.sh, the scan of the demo's Map calls): reads the files on
-# the command line or standard input and prints their text with every // comment and every /* */ comment removed.
-# String and character literals are kept as they are and are skipped as a whole, so a // or a /* inside one does not
-# start a comment. This is a small lexer for the code of the repo's own demo, not a C# parser: it knows no raw string
-# (""" ... """), no preprocessor directive and no interpolation hole that holds a quote.
+# The lexer of the scan of the demo's Map calls (docker/test/curl/coverage.sh): it reads ONE C# file and prints its code
+# with every // and /* */ comment removed and the text of every string made inert, so that what is left can be searched
+# for calls. In string text the characters ( ) , < > are written _ and the word Map is written M_p, so a string can
+# neither spell a call nor hide one. It knows the forms of C# strings the demo uses: "..." with escapes, verbatim
+# @"...", raw """...""" and interpolated $"..." (whose holes are code, with strings of their own), and character
+# literals.
+# What it does not know, it refuses: a line "@@UNMODELLED@@ <file>: line <n>: <reason>" is printed and the scan stops.
+# Refused: an interpolated raw string, an interpolated verbatim string, a preprocessor directive (#if hides code from
+# the compiler, and from nobody else), a comment, string, character literal or hole that is not closed. The scan is
+# a guard for the repo's own small demo, so refusing a form costs nothing; counting or skipping one would hide a route.
 { doc = doc $0 "\n" }
-END {
-  n = length(doc); i = 1; out = ""
+END { n = length(doc); i = 1; out = ""; code(0); printf "%s\n", out }
+
+# refuse(why): names the refusal and ends the scan of this file.
+function refuse(why,   head) {
+  head = substr(doc, 1, i); gsub(/[^\n]/, "", head)
+  printf "@@UNMODELLED@@ %s: line %d: %s\n", FILENAME, length(head) + 1, why
+  i = n + 1; dead = 1
+}
+
+# lit(s): a piece of a string, made inert, to the output.
+function lit(s) { gsub(/[(),<>]/, "_", s); gsub(/Map/, "M_p", s); out = out s }
+
+# code(hole): code from i on; in a hole it ends at the } that closes it (i is left on it).
+function code(hole,   c, two, depth, pfx) {
+  depth = 0
   while (i <= n) {
-    two = substr(doc, i, 2)
-    c = substr(doc, i, 1)
+    c = substr(doc, i, 1); two = substr(doc, i, 2); pfx = prefix()
     if (two == "//") { while (i <= n && substr(doc, i, 1) != "\n") i++ }
-    else if (two == "/*") { i = block_end(i); out = out " " }
-    else if (c == "\"" || c == "'") i = literal(i)
-    else { out = out c; i++ }
+    else if (two == "/*") block()
+    else if (c == "'") char_lit()
+    else if (pfx != "-") string_lit(pfx)
+    else if (c == "#" && line_start()) refuse("a preprocessor directive")
+    else if (hole && c == "}" && depth == 0) return
+    else { if (hole && c == "{") depth++; if (hole && c == "}") depth--; out = out c; i++ }
   }
-  printf "%s", out
+  if (hole && !dead) refuse("an interpolation hole that is not closed")
 }
 
-# block_end(i): the index after the */ that closes the comment starting at i (the end of the text when it never closes).
-function block_end(i,   j) {
+# prefix(): the $ and @ in front of a string that opens at i ("" for a plain one), "-" when no string opens here.
+function prefix(   p) {
+  for (p = i; p < i + 3 && substr(doc, p, 1) ~ /[$@]/; p++);
+  return substr(doc, p, 1) == "\"" ? substr(doc, i, p - i) : "-"
+}
+
+function line_start(   j) {
+  for (j = i - 1; j >= 1 && substr(doc, j, 1) ~ /[ \t]/; j--);
+  return j < 1 || substr(doc, j, 1) == "\n"
+}
+
+function block(   j) {
   j = index(substr(doc, i + 2), "*/")
-  return j == 0 ? n + 1 : i + j + 3
+  if (j == 0) refuse("a block comment that is not closed")
+  else { i += j + 3; out = out " " }
 }
 
-# literal(i): copies the literal that opens at i to the output, up to its closing quote; returns the index after it.
-function literal(i,   q, e) {
-  q = substr(doc, i, 1); out = out q; i++
+function char_lit(   s, e) {
+  s = "'"; i++
   while (i <= n) {
-    e = substr(doc, i, 1); out = out e; i++
-    if (e == "\\") { out = out substr(doc, i, 1); i++ }
-    else if (e == q) break
+    e = substr(doc, i, 1)
+    if (e == "\\") { s = s substr(doc, i, 2); i += 2; continue }
+    s = s e; i++
+    if (e == "'") { out = out s; return }
+    if (e == "\n") break
   }
-  return i
+  refuse("a character literal that is not closed")
+}
+
+# string_lit(prefix): the string that opens at i, by its prefix and the length of its run of opening quotes.
+function string_lit(pfx,   q, k) {
+  for (q = 0; substr(doc, i + length(pfx) + q, 1) == "\""; q++);
+  if (q >= 3 && pfx == "") raw_str(q)
+  else if (q >= 3) refuse("an interpolated raw string")
+  else if (pfx == "") quoted("")
+  else if (pfx == "@") verbatim()
+  else if (pfx == "$") quoted("$")
+  else refuse("an interpolated verbatim string, or a prefix the scan does not model: " pfx)
+}
+
+# quoted(pfx): "..." or $"..." (pfx "$"): escapes are skipped; in $"..." a { opens a hole of code, {{ and }} are text.
+function quoted(pfx,   s, e, two) {
+  s = pfx "\""; i += length(pfx) + 1
+  while (i <= n) {
+    e = substr(doc, i, 1)
+    if (e == "\\") { s = s substr(doc, i, 2); i += 2; continue }
+    two = substr(doc, i, 2)
+    if (pfx == "$" && (two == "{{" || two == "}}")) { s = s two; i += 2; continue }
+    if (pfx == "$" && e == "{") { lit(s "{"); s = ""; i++; code(1); if (i > n) return; out = out "}"; i++; continue }
+    s = s e; i++
+    if (e == "\"") { lit(s); return }
+    if (e == "\n") break
+  }
+  refuse("a string that is not closed on its line")
+}
+
+function verbatim(   s, e) {
+  s = "@\""; i += 2
+  while (i <= n) {
+    e = substr(doc, i, 1); s = s e; i++
+    if (e != "\"") continue
+    if (substr(doc, i, 1) == "\"") { s = s "\""; i++ } else { lit(s); return }
+  }
+  refuse("a verbatim string that is not closed")
+}
+
+# raw_str(q): """...""" with q quotes (q >= 3) ends at the next run of q quotes.
+function raw_str(q,   d, k, j) {
+  for (k = 0; k < q; k++) d = d "\""
+  j = index(substr(doc, i + q), d)
+  if (j == 0) { refuse("a raw string that is not closed"); return }
+  lit(substr(doc, i, j + 2 * q - 1)); i += j + 2 * q - 1
 }

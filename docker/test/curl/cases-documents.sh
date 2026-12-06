@@ -3,15 +3,8 @@
 # route) (routes.txt). One function per case; each ends in the verdict of finish (lib.sh). Sourced by run-suite.sh
 # after cases-fields.sh: the fields they publish or must not publish are defined by then.
 
+# The served document before any case ran: run-suite.sh sets it to the file it kept (snapshot_documents).
 OPENAPI_BEFORE=""
-
-# snapshot_openapi: the served document before any field is defined (not a case; r8_document_is_static compares to it).
-snapshot_openapi() {
-  send GET /openapi.json
-  OPENAPI_BEFORE="$WORK/openapi.before"
-  cp "$BODY_FILE" "$OPENAPI_BEFORE" || return 1
-  require_snapshot '{"openapi":"3.0.3"'
-}
 
 # --- R8 GET /openapi.json ---------------------------------------------------------------------------------------------
 

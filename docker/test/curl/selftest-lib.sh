@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # The common part of the harness self-tests (harness-selftest.sh and plumbing-selftest.sh): the fake curl, the report of
 # a plant and the clean state it starts from. Sourced; it runs nothing by itself.
-#   - curl is a function: it answers per request ("METHOD /path" -> status and body), can fail like a timeout, and can
-#     change what the store answers after one named request, so that a refusal that changes the store can be planted;
+#   - curl is a function: it answers per request ("METHOD /path" -> status and body), can fail like a timeout or like a
+#     transfer that broke off after the status was read (FAKE_EXIT), can run a command while it serves a request
+#     (FAKE_ON_CURL) and can change what the store answers after one named request, so that a refusal that changes the
+#     store can be planted;
 #   - verdict records one planted weakness that was refused (ok) or not (FAIL); selftest_finish ends a run with status 1
 #     when any plant was not refused or any control was refused.
 set -uo pipefail
@@ -18,6 +20,8 @@ FAKE_STATUS=200
 FAKE_BODY=''
 FAKE_HEADERS=''
 FAKE_FAIL=0
+FAKE_EXIT=0
+FAKE_ON_CURL=""
 FAKE_STATE=""
 FAKE_MUTATE_ON=""
 PICK_STATUS=""
@@ -35,7 +39,8 @@ fake_pick() {
 }
 
 # curl: the fake. It writes the body and the headers where -o and -D point, prints the status for -w, fails like a
-# timeout with FAKE_FAIL=1 and like -f with an HTTP error status.
+# timeout with FAKE_FAIL=1, ends with the status FAKE_EXIT after the answer was written (a transfer that broke off),
+# runs FAKE_ON_CURL while it serves a request and fails like -f with an HTTP error status.
 curl() {
   local out="" hdr="" fflag=no wflag=no method=GET url="" path
   while [ "$#" -gt 0 ]; do
@@ -57,12 +62,13 @@ curl() {
     return 28
   fi
   path="${url#"$BASE"}"
+  [ -z "$FAKE_ON_CURL" ] || eval "$FAKE_ON_CURL"
   fake_pick "$method" "${path%%\?*}"
   [ -z "$out" ] || [ "$out" = /dev/null ] || printf '%s' "$PICK_BODY" > "$out"
   [ -z "$hdr" ] || printf '%s\n' "$FAKE_HEADERS" > "$hdr"
   [ "$wflag" = no ] || printf '%s' "$PICK_STATUS"
   if [ "$fflag" = yes ] && [ "$PICK_STATUS" -ge 400 ]; then return 22; fi
-  return 0
+  return "$FAKE_EXIT"
 }
 
 FAILED_TESTS=0
@@ -89,6 +95,8 @@ fresh() {
   FAKE_BODY='{"items":[]}'
   FAKE_HEADERS=''
   FAKE_FAIL=0
+  FAKE_EXIT=0
+  FAKE_ON_CURL=''
   FAKE_MUTATE_ON=''
   FAKE_S=()
   FAKE_B=()
@@ -104,14 +112,18 @@ t_case() {
   verdict "$name" "$out" "$needle" "$mode"
 }
 
-# t_one <name> <needle> <case function...>: the case must fail, with that message, and with no other failure (F32).
+# t_one <name> <needle> <case function...>: the case must print exactly one FAIL verdict and no PASS verdict (R3-29: a
+# needle alone would be satisfied by text of a case that passed), with that message, and with no other failure (F32).
 t_one() {
-  local name="$1" needle="$2" out lines
+  local name="$1" needle="$2" out lines fails passes
   shift 2
   out="$( (fresh; "$@") 2>&1)"
   lines="$(grep -c '^    - ' <<< "$out")"
+  fails="$(grep -c '^FAIL R' <<< "$out")"
+  passes="$(grep -c '^PASS R' <<< "$out")"
   verdict "$name" "$out" "$needle" present
   verdict "$name: it fails for that reason only" "failures=$lines;" "failures=1;" present
+  verdict "$name: the case printed FAIL and no PASS" "fail=$fails pass=$passes;" "fail=1 pass=0;" present
 }
 
 # selftest_finish <label>: the end of a self-test run.

@@ -5,20 +5,26 @@
 #   awk -v mode=secured -f jsonwalk.awk      the same, for the operations whose "security" array holds a "bearer" member
 #   awk -v mode=tools -f jsonwalk.awk        the "name" string of every entry of result.tools
 #   awk -v mode=top -f jsonwalk.awk          the members of the top-level object and of its "result" and "error"
-#                                            objects, "member<TAB>value": S:text (a string, escapes
-#                                            kept), L:literal (number, true, false, null), O (an object)
-#                                            or A (an array)
-# The document must be one JSON object, followed by nothing but blanks. The reader checks strings (escapes, no raw
-# control character), numbers, literals, commas, colons and brackets. A document that is broken prints one line,
-# "!MALFORMED <reason>", and nothing else; every consumer must refuse that line. It does not compare duplicate keys
-# and does not decode \u escapes (the demo writes its JSON with System.Text.Json, which does neither).
+#                                            objects, "member<TAB>value": S:text (a string, escapes kept), L:literal
+#                                            (number, true, false, null), O (an object) or A (an array); the member
+#                                            of a member of result is called "result.isError"
+#   awk -v mode=count -f jsonwalk.awk        the number of elements of the top-level "items" array
+# The document must be one JSON object, followed by nothing but blanks. The reader checks strings (escapes, no
+# control character below U+0020), numbers, literals, commas, colons and brackets. What it does not read it refuses:
+# one line, "!MALFORMED <reason>", and nothing else; every consumer must refuse that line. It refuses a duplicate key
+# or a key with a dot among the members it reports in mode top (so no key can spell another member's path), a key
+# under "paths" that is not a path (no leading /), a number of 200 characters or more, and nesting deeper than 100.
+# Operations, security requirements and tools are found by the kind of every container on the way (object or array),
+# never by depth alone. It does not decode \u escapes (the demo writes its JSON with System.Text.Json, which writes
+# no key that needs one).
 { doc = doc $0 "\n" }
 END {
-  n = length(doc); p = 1; depth = 0; nout = 0; err = ""
+  n = length(doc); p = 1; depth = 0; nout = 0; err = ""; ncount = ""
   ws()
   if (substr(doc, p, 1) != "{") bad("the document is not a JSON object")
   else { value(); ws(); if (err == "" && p <= n) bad("text after the end of the document") }
   if (err != "") { print "!MALFORMED " err; exit }
+  if (mode == "count") print ncount
   for (i = 1; i <= nout; i++) print out[i]
 }
 
@@ -37,8 +43,9 @@ function value(   c) {
 }
 
 function literal(   t) {
-  t = substr(doc, p, 40)
+  t = substr(doc, p, 200)
   if (match(t, /^(true|false|null)/) || match(t, /^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?/)) {
+    if (RLENGTH >= 200) { bad("a number of 200 characters or more"); return }
     VS = substr(t, 1, RLENGTH); VT = "L"; p += RLENGTH
   } else bad("not a JSON value at offset " p)
 }
@@ -49,7 +56,7 @@ function str(   s, c, e) {
   while (p <= n) {
     c = substr(doc, p, 1)
     if (c == "\"") { p++; return s }
-    if (c == "\n" || c == "\r" || c == "\t") { bad("a raw control character in a string"); return "" }
+    if (c < " ") { bad("a control character in a string"); return "" }
     if (c != "\\") { s = s c; p++; continue }
     e = substr(doc, p + 1, 1)
     if (e == "u" && substr(doc, p + 2, 4) ~ /^[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]$/) {
@@ -62,7 +69,7 @@ function str(   s, c, e) {
 }
 
 function object(   k, c) {
-  depth++; p++; ws()
+  depth++; isarr[depth] = 0; p++; ws()
   if (substr(doc, p, 1) == "}") { p++; depth--; VT = "O"; return }
   while (err == "") {
     ws()
@@ -78,35 +85,61 @@ function object(   k, c) {
   }
 }
 
-function array(   c) {
-  depth++; p++; ws()
-  if (substr(doc, p, 1) == "]") { p++; depth--; VT = "A"; return }
+function array(   c, cnt) {
+  depth++; isarr[depth] = 1; p++; ws(); cnt = 0
+  if (substr(doc, p, 1) == "]") { p++; end_array(0); return }
   while (err == "") {
-    value(); ws()
+    value(); cnt++; ws()
     c = substr(doc, p, 1)
     if (c == ",") { p++; continue }
-    if (c == "]") { p++; depth--; VT = "A"; return }
+    if (c == "]") { p++; end_array(cnt); return }
     bad("expected a comma or ] at offset " p); return
   }
 }
 
-# member(key, depth of the object that holds it, type, text): what each mode reports. key[d] is the key of the member
-# being read at depth d, so key[2] is a path under "paths" and key[3] a method, key[4] "security" of an operation.
-function member(k, d, t, v) {
-  if (mode == "top") top_member(k, d, t, v)
-  if (mode == "tools" && d == 4 && k == "name" && key[1] == "result" && key[2] == "tools") {
-    if (t == "S") emit(v); else bad("a tool name is not a string")
+function end_array(cnt) {
+  if (mode == "count" && depth == 2 && key[1] == "items") {
+    if (ncount != "") bad("the top-level items is given twice")
+    ncount = cnt
   }
-  if (key[1] != "paths") return
-  if (mode == "operations" && d == 3 && k ~ /^(get|put|post|delete|patch|head|options|trace)$/)
-    emit(toupper(k) " " key[2])
-  if (mode == "secured" && d == 6 && k == "bearer" && key[4] == "security") emit(toupper(key[3]) " " key[2])
+  depth--; VT = "A"
 }
 
-function top_member(k, d, t, v) {
+# shape(bits): the containers at depth 1, 2, ... are of the kinds in bits (0 object, 1 array).
+function shape(bits,   i) {
+  for (i = 1; i <= length(bits); i++) if (isarr[i] != substr(bits, i, 1)) return 0
+  return 1
+}
+
+# member(key, depth of the object that holds it, type, text): what each mode reports. key[d] is the key of the member
+# being read at depth d and isarr[d] says whether the container at depth d is an array, so a hit needs the exact
+# containers on the way: an operation is a member of an object at depth 3 under paths/<path> (objects all the way), a
+# bearer requirement is a member of an object inside the array "security" of an operation, a tool name is a member of
+# an object inside the array result.tools.
+function member(k, d, t, v) {
+  if (mode == "top") top_member(k, d, t, v)
+  if (mode == "tools" && d == 4 && k == "name" && key[1] == "result" && key[2] == "tools" && shape("0010")) {
+    if (t != "S") bad("a tool name is not a string")
+    else if (v == "") bad("a tool name is empty")
+    else emit(v)
+  }
+  if (key[1] != "paths") return
+  if (d == 2 && k !~ /^\// && shape("00")) bad("a key under paths that is not a path: " k)
+  if (mode == "operations" && d == 3 && k ~ /^(get|put|post|delete|patch|head|options|trace)$/ && shape("000"))
+    emit(toupper(k) " " key[2])
+  if (mode == "secured" && d == 6 && k == "bearer" && key[4] == "security" && shape("000010"))
+    emit(toupper(key[3]) " " key[2])
+}
+
+function top_member(k, d, t, v,   path) {
   if (t == "S") v = "S:" v
   else if (t == "L") v = "L:" v
   else v = t
-  if (d == 1) emit(k "\t" v)
-  else if (d == 2 && (key[1] == "result" || key[1] == "error")) emit(key[1] "." k "\t" v)
+  if (d == 1) path = k
+  else if (d == 2 && (key[1] == "result" || key[1] == "error") && shape("00")) path = key[1] "." k
+  else return
+  if (k ~ /[.]/) { bad("a key with a dot: " k); return }
+  if (path in seen) { bad("a duplicate key: " path); return }
+  seen[path] = 1
+  emit(path "\t" v)
 }

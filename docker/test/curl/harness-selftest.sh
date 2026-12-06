@@ -15,6 +15,10 @@
 #   F14 a security array that is not bearer  F15 JSON with other whitespace      F21 a refusal that changed the store
 #   F22 a change of the fields only          F23 a store listing that is cut off  F25 a socket of another address
 #   F28 a tool call that is no tool answer   F30 a run-error counter that does not count   F33 a stale file
+# R3 = the third round (comment 1805914f of APIL-25): R3-01 a store that differs in bytes a string compare loses,
+# R3-02 a refusal sent through send, R3-03 the count of items, R3-05 a journal of failures that cannot be written,
+# R3-08 a contradictory JSON-RPC answer, R3-14 the bytes of a created answer, R3-15 an empty last duplicate header,
+# R3-16 an expected body that was not written, R3-29 a case that must show FAIL, R3-30 a counter test that never ran.
 # Every plant has a control that must pass, so a harness that refuses everything is caught as well. Each case plant says
 # in its needle which failure it must produce and, where marked "one", that it produces only that one (F32). Exit status
 # 1 when any plant was not refused or any control was refused.
@@ -255,6 +259,152 @@ case_twice() {
   finish
 }
 
+# R3-01: after a refusal the store differs from the one before only by bytes a string compare loses.
+case_store_newline() {
+  FAKE_S["DELETE /api/v1/items"]=405
+  FAKE_MUTATE_ON="DELETE /api/v1/items"
+  FAKE_B["MUT GET /api/v1/items"]=$'{"items":[]}\n'
+  begin R1 N UC-001.AC1 r3-01
+  api DELETE /api/v1/items
+  expect_status 405
+  finish
+}
+
+case_store_spaces() {
+  FAKE_S["DELETE /api/v1/items"]=405
+  FAKE_MUTATE_ON="DELETE /api/v1/items"
+  FAKE_B["MUT GET /api/v1/items"]='{"items": []}'
+  begin R1 N UC-001.AC1 r3-01b
+  api DELETE /api/v1/items
+  expect_status 405
+  finish
+}
+
+# R3-02: the refusal is a request sent through send, which is no request of the case.
+case_send_refusal_changes_store() {
+  FAKE_S["DELETE /api/v1/items"]=405
+  FAKE_MUTATE_ON="DELETE /api/v1/items"
+  FAKE_B["MUT GET /api/v1/items"]='{"items":[{"id":"x"}]}'
+  begin R1 P UC-002.S1 r3-02
+  api GET /api/v1/items
+  expect_status 200
+  send DELETE /api/v1/items
+  finish
+}
+
+case_send_refusal_keeps_store() {
+  FAKE_S["DELETE /api/v1/items"]=405
+  begin R1 P UC-002.S1 control
+  api GET /api/v1/items
+  expect_status 200
+  send DELETE /api/v1/items
+  finish
+}
+
+# counted <listing>: what item_count says about that answer of GET /api/v1/items, and how many failures it recorded.
+counted() {
+  (
+    fresh
+    FAKE_B["GET /api/v1/items"]="$1"
+    begin R1 P UC-002.S1 count
+    echo "count=$(item_count)"
+    collect_subshell_fails
+    echo "fails=${#CASE_FAILS[@]}"
+  ) 2>&1
+}
+
+# R3-05: the journal of the failures of a subshell cannot be written.
+case_journal_unwritable() {
+  begin R1 P UC-002.S1 r3-05
+  rm -f "$WORK/subshell-fails"
+  mkdir "$WORK/subshell-fails"
+  echo ran
+  (fail "a failure that must not be lost")
+  echo survived
+}
+
+case_journal_blocked_at_begin() {
+  rm -f "$WORK/subshell-fails"
+  mkdir "$WORK/subshell-fails"
+  begin R1 P UC-002.S1 r3-05b
+}
+
+case_journal_missing() {
+  begin R1 P UC-002.S1 r3-05c
+  api GET /api/v1/items
+  expect_status 200
+  rm -f "$WORK/subshell-fails"
+  finish
+}
+
+# R3-08: contradictory JSON-RPC answers.
+rpc_err_case() {
+  FAKE_B["POST /mcp"]="$1"
+  begin R9 N UC-008.S4 r3-08
+  rpc 1 nothing '{}'
+  "${2:-expect_rpc_error}" -32601
+  finish
+}
+
+case_rpc_result_and_error() { rpc_err_case '{"jsonrpc":"2.0","id":1,"result":{},"error":{"code":-32601}}'; }
+case_rpc_error_good() { rpc_err_case '{"jsonrpc":"2.0","id":1,"error":{"code":-32601}}'; }
+case_rpc_code_twice() { rpc_err_case '{"jsonrpc":"2.0","id":1,"error":{"code":-32601,"code":-32600}}'; }
+case_rpc_error_not_object() { rpc_err_case '{"jsonrpc":"2.0","id":1,"error":-32601}'; }
+case_tool_error_and_error() {
+  rpc_err_case '{"jsonrpc":"2.0","id":1,"result":{"isError":true},"error":{"code":-1}}' expect_tool_error
+}
+case_tool_error_twice() {
+  rpc_err_case '{"jsonrpc":"2.0","id":1,"result":{"isError":true,"isError":false}}' expect_tool_error
+}
+
+# R3-14: the answer to the creation ends in a newline, the readback does not.
+created_case() {
+  FAKE_B["POST /api/v1/items"]=$'{"id":"abc"}\n'
+  FAKE_B["GET /api/v1/items/abc"]="$1"
+  begin R3 P UC-002.S1 r3-14
+  post_body /api/v1/items application/json '{}'
+  expect_status 200
+  local created="$BODY"
+  readback /api/v1/items/abc
+  expect_body "$created"
+  finish
+}
+
+case_created_bytes_dropped() { created_case '{"id":"abc"}'; }
+case_created_bytes_kept() { created_case $'{"id":"abc"}\n'; }
+
+# R3-15: the last of two Allow headers is empty.
+case_header_empty_duplicate() {
+  FAKE_HEADERS=$'Allow: GET, POST\nAllow:'
+  begin R1 N UC-001.AC1 r3-15
+  api DELETE /api/v1/items
+  expect_status 200
+  expect_header allow 'GET, POST'
+  finish
+}
+
+case_header_empty_duplicate_crlf() {
+  FAKE_HEADERS=$'Allow: GET, POST\r\nAllow:\r\n\r\n'
+  begin R1 N UC-001.AC1 r3-15b
+  api DELETE /api/v1/items
+  expect_status 200
+  expect_header allow 'GET, POST'
+  finish
+}
+
+# R3-16: the file with the expected body cannot be written, and the one of the call before is still there.
+case_expected_unwritable() {
+  begin R1 P UC-002.S1 r3-16
+  api GET /api/v1/items
+  expect_status 200
+  expect_body '{"items":[]}'
+  chmod 400 "$WORK/expected"
+  chmod 500 "$WORK"
+  expect_body '{"items":[]}'
+  chmod 700 "$WORK"
+  finish
+}
+
 # run_report: the verdict lines of run_cases and the counter.
 run_report() { echo "errors=$RUN_ERRORS lines=$(wc -l < "$RESULTS/cases.tsv" | tr -d ' ')"; }
 
@@ -331,10 +481,70 @@ run_tests() {
   t_run 'B07 a case that logs two lines is a run error' run_twice 'appended 2 line(s)' errors=1
   t_run 'F01 a function listed twice is a run error and runs once' run_listed_twice 'is listed twice' 'errors=1 lines=1'
   t_run 'control: one logged case is no run error' run_good 'errors=0 lines=1' errors=0
-  t_case 'F30 a counter that does not count shows as errors=0, so the tests above would catch it' 'errors=1' absent \
-    run_silent_broken_counter
+  t_run 'F30 a counter that does not count shows as errors=0 (R3-30: and the function did run)' \
+    run_silent_broken_counter 'appended 0 line(s)' 'errors=0 lines=0'
+}
+
+r3_store_tests() {
+  t_one 'R3-01 a store that differs by a trailing newline is not the same store' \
+    'the refused request changed the store' case_store_newline
+  t_one 'R3-01 a store that differs by whitespace is not the same store' 'the refused request changed the store' \
+    case_store_spaces
+  t_one 'R3-02 a refusal sent through send is checked too' 'the refused request changed the store' \
+    case_send_refusal_changes_store
+  t_case 'control: a refusal sent through send that changed nothing passes' 'PASS R1 P' present \
+    case_send_refusal_keeps_store
+  verdict 'R3-03 control: two items are 2' "$(counted '{"items":[{"id":"a"},{"id":"b"}]}')" 'count=2'
+  verdict 'R3-03 no item is 0' "$(counted '{"items":[]}')" 'count=0'
+  verdict 'R3-03 text that looks like an id is no item' \
+    "$(counted '{"items":[{"id":"a","name":"\"id\":\"x\""}]}')" 'count=1'
+  verdict 'R3-03 an items array of another object is not counted' \
+    "$(counted '{"x":{"items":[1,2,3]},"items":[{"id":"a"}]}')" 'count=1'
+  verdict 'R3-03 items that is no array is no count' "$(counted '{"items":{"a":1}}')" 'fails=1'
+  verdict 'R3-03 items given twice is no count' "$(counted '{"items":[1],"items":[2]}')" 'fails=1'
+  verdict 'R3-03 control: a readable listing records no failure' "$(counted '{"items":[1]}')" 'fails=0'
+}
+
+r3_journal_tests() {
+  t_case 'R3-05 a failure that cannot be journaled in a subshell ends the run' 'survived' absent case_journal_unwritable
+  t_case 'R3-05 the same case did run up to that point' 'ran' present case_journal_unwritable
+  t_case 'R3-05 a journal that cannot be written at begin is a run error' 'RUN-ERROR cannot write the journal' present \
+    case_journal_blocked_at_begin
+  t_one 'R3-05 a journal that has gone missing fails the case' 'the journal of failures in a subshell is missing' \
+    case_journal_missing
+}
+
+r3_rpc_tests() {
+  t_one 'R3-08 a result beside an error is no error answer' 'holds both a result and an error' case_rpc_result_and_error
+  t_case 'control: a plain JSON-RPC error answer passes' 'PASS R9 N' present case_rpc_error_good
+  t_case 'R3-08 an error code given twice is refused' 'not one strict JSON object' present case_rpc_code_twice
+  t_case 'R3-08 an error that is no object is refused' 'is not an object' present case_rpc_error_not_object
+  t_one 'R3-08 a tool error beside a JSON-RPC error is refused' 'holds both a result and an error' \
+    case_tool_error_and_error
+  t_case 'R3-08 isError given twice is refused' 'not one strict JSON object' present case_tool_error_twice
+}
+
+r3_bytes_tests() {
+  t_one 'R3-14 a creation answer with a trailing newline is not the readback without it' 'expected exactly' \
+    case_created_bytes_dropped
+  t_case 'control: a readback with the same bytes passes' 'PASS R3 P' present case_created_bytes_kept
+  t_one 'R3-15 an empty last duplicate header is refused' "is '', not exactly" case_header_empty_duplicate
+  t_one 'R3-15 an empty last duplicate header is refused (CRLF)' "is '', not exactly" case_header_empty_duplicate_crlf
+  t_one 'R3-16 an expected body that could not be written fails the case' 'cannot write the expected body' \
+    case_expected_unwritable
+}
+
+# R3-29: t_one itself must call a case that passed a failure.
+r3_self_tests() {
+  verdict 'R3-29 t_one reports a case that passed as a failure' \
+    "$(t_one 'meta' 'PASS R1 P' case_control)" 'FAIL meta: the case printed FAIL and no PASS'
 }
 
 harness_tests
 run_tests
+r3_store_tests
+r3_journal_tests
+r3_rpc_tests
+r3_bytes_tests
+r3_self_tests
 selftest_finish "harness self-test"

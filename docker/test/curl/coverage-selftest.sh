@@ -9,6 +9,10 @@
 # demo's sources and from the served OpenAPI document: another verb, a MapGroup, a call split over lines, a file in a
 # subfolder, an operation whitespace hides from a text search, a tool whose properties come in another order, a document
 # that is not strict JSON, a // inside a string, a call made twice, a generic call, a case function that ran twice.
+# The third round (comment 1805914f of APIL-25, R3-nn) adds the forms of C# that the scan must read or refuse (verbatim,
+# raw and interpolated strings, a generic call, a method group, a directive, a comment that is not closed, a string that
+# spells a call), the last line of cases.tsv without a newline, tool names the shell would trim, tools-hit.tsv records
+# that are none, and use-case ids that only start like the one cited.
 set -uo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -139,7 +143,7 @@ plant_scan() {
     put demo/Program.cs 'var u = "a //b"; app.MapPost("/hidden", () => 1);'
   PLANT_PROBLEMS=1 plant 'F17 the same call twice is one call too many' \
     'the demo code calls MapGet("/own" 2 time(s), routes.txt lists 1' put demo/Program.cs 'app.MapGet("/own", () => 2);'
-  PLANT_PROBLEMS=1 plant 'F19 a generic mapping call is seen' 'the demo code calls MapGrpcService<Svc>(' \
+  PLANT_PROBLEMS=1 plant 'F19 a generic mapping call is refused' 'the generic call MapGrpcService<...>' \
     put demo/Program.cs 'app.MapGrpcService<Svc>();'
   plant 'control: a block comment is no route' CLEAN put demo/Program.cs '/* app.MapPost("/commented2", () => 1); */'
   plant 'control: a block comment over lines is no route' CLEAN \
@@ -199,6 +203,90 @@ plant_tools() {
     overwrite results/tools-hit.tsv $'one.tool\tok\tP\none.tool\terror\tN\none.tool\tinvalid\tS'
 }
 
+# unterminated_failed: the last line of cases.tsv fails and has no newline.
+unterminated_failed() {
+  replace results/cases.tsv $'R4\tS\tPASS' $'R4\tS\tFAIL' && printf '%s' "$(cat results/cases.tsv)" > results/cases.tsv
+}
+
+# mention_only: R3 names UC-007 in the text of its titles, not in a tag.
+mention_only() {
+  replace results/cases.tsv '[UC-007.S1] positive' '[UC-001.S1] positive, see [UC-007.S1]' &&
+    replace results/cases.tsv '[UC-007.S1] negative' '[UC-001.S1] negative, see [UC-007.S1]' &&
+    replace results/cases.tsv '[UC-007.S1] security' '[UC-001.S1] security, see [UC-007.S1]'
+}
+
+# backslash_tool: the one tool is called a\\b, which a shell read or awk -v would change.
+backslash_tool() {
+  overwrite suite/tools.txt 'a\\b'
+  overwrite results/tools-hit.tsv $'a\\\\b\tok\tP\na\\\\b\terror\tN\na\\\\b\terror\tS'
+  overwrite results/tools-list.json '{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"a\\b"}]}}'
+}
+
+plant_forms() {
+  PLANT_PROBLEMS=1 plant 'R3-17 a generic call with a nested type is refused' 'the generic call MapGet<...>' \
+    put demo/Program.cs 'app.MapGet<Dictionary<string, int>>("/g", () => 1);'
+  PLANT_PROBLEMS=1 plant 'R3-17 a generic call with a plain type is refused' 'the generic call MapPost<...>' \
+    put demo/Program.cs 'app.MapPost<int>("/g", () => 1);'
+  PLANT_PROBLEMS=1 plant 'R3-18 a verbatim string that ends in a backslash does not hide the next route' \
+    'the demo code calls MapPost("/hidden"' put demo/Program.cs 'var p = @"C:\dir\"; app.MapPost("/hidden", () => 1);'
+  PLANT_PROBLEMS=1 plant 'R3-18 a raw string does not hide the next route and holds no route' \
+    'the demo code calls MapPost("/hidden"' \
+    put demo/Program.cs 'var r = """ app.MapPost("/in", () => 1) "quoted" """; app.MapPost("/hidden", () => 1);'
+  PLANT_PROBLEMS=1 plant 'R3-18 an interpolated string with quotes in its holes does not hide the next route' \
+    'the demo code calls MapPost("/hidden"' \
+    put demo/Program.cs 'var s = $"a {string.Join(",", x)} {(y ? "p" : "q")}"; app.MapPost("/hidden", () => 1);'
+  PLANT_PROBLEMS=1 plant 'R3-18 an interpolated raw string is refused' 'an interpolated raw string' \
+    put demo/Program.cs 'var s = $"""a {x}"""; app.MapPost("/hidden", () => 1);'
+  PLANT_PROBLEMS=1 plant 'R3-18 an interpolated verbatim string is refused' 'an interpolated verbatim' \
+    put demo/Program.cs 'var s = $@"a {x}"; app.MapPost("/hidden", () => 1);'
+}
+
+plant_unmodelled() {
+  PLANT_PROBLEMS=1 plant 'R3-19 a block comment that is not closed is refused' 'a block comment that is not closed' \
+    put demo/Program.cs '/* app.MapPost("/hidden", () => 1);'
+  PLANT_PROBLEMS=1 plant 'R3-19 a preprocessor directive is refused' 'a preprocessor directive' \
+    put demo/Program.cs $'#if false\napp.MapPost("/off", () => 1);\n#endif'
+  PLANT_PROBLEMS=1 plant 'R3-19 a string that is not closed is refused' 'a string that is not closed' \
+    put demo/Program.cs 'var s = "open; app.MapPost("/hidden", () => 1);'
+  plant 'R3-19 control: a comment after a verbatim string is no route' CLEAN \
+    put demo/Program.cs 'var p = @"C:\dir\"; // app.MapPost("/commented", () => 1);'
+  PLANT_PROBLEMS=1 plant 'R3-20 a method group is refused, not counted' 'the name MapPost without calling it' \
+    put demo/Program.cs 'var f = app.MapPost;'
+  plant 'R3-20 control: a string that spells a call is no route' CLEAN \
+    put demo/Program.cs 'var s = "app.MapPost(\"/fake\", () => 1)"; var t = "MapPost";'
+  plant 'R3-20 control: the strings of the demo, raw and interpolated, are read' CLEAN \
+    put demo/Program.cs 'var j = Json("""{"name":"bolts"}"""); var m = $"{(a ? "none" : string.Join(", ", k))} {{x}}";'
+}
+
+plant_results() {
+  PLANT_PROBLEMS=2 plant 'R3-21 a failed last case without a newline is refused' 'failed: R4 S' unterminated_failed
+  PLANT_PROBLEMS=1 plant 'R3-22 a tool name with a leading space is not the tool' "tools/list serves ' one.tool'" \
+    overwrite results/tools-list.json \
+    '{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"one.tool"},{"name":" one.tool"}]}}'
+  PLANT_PROBLEMS=1 plant 'R3-22 a tool with an empty name is refused' "the tools/list answer is not strict JSON" \
+    overwrite results/tools-list.json \
+    '{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"one.tool"},{"name":""}]}}'
+  plant 'R3-22 control: a tool name with a backslash is read as written' CLEAN backslash_tool
+  PLANT_PROBLEMS=1 plant 'R3-23 a record with one field' 'tools-hit.tsv holds a record' \
+    put results/tools-hit.tsv one.tool
+  PLANT_PROBLEMS=1 plant 'R3-23 a record with another kind' 'tools-hit.tsv holds a record' \
+    put results/tools-hit.tsv $'one.tool\tmaybe\tP'
+  PLANT_PROBLEMS=1 plant 'R3-23 a record with another class' 'tools-hit.tsv holds a record' \
+    put results/tools-hit.tsv $'one.tool\tok\tX'
+  PLANT_PROBLEMS=1 plant 'R3-23 a record with a fourth field' 'tools-hit.tsv holds a record' \
+    put results/tools-hit.tsv $'one.tool\tok\tP\tx'
+  PLANT_PROBLEMS=1 plant 'R3-23 a record of a tool nobody lists' "records a call of 'ghost.tool'" \
+    put results/tools-hit.tsv $'ghost.tool\tok\tP'
+  PLANT_PROBLEMS=1 plant 'R3-23 a bad last record without a newline' 'tools-hit.tsv holds a record' \
+    bash -c "printf 'one.tool\\tbogus\\tP' >> results/tools-hit.tsv"
+  PLANT_PROBLEMS=1 plant 'R3-23 no tools-hit.tsv at all' 'tools-hit.tsv is missing or empty' \
+    truncate -s 0 results/tools-hit.tsv
+  PLANT_PROBLEMS=4 plant 'R3-24 an id that only starts like the one cited cites nothing' \
+    'R3: no passing case cites a use case of the route' replace results/cases.tsv '[UC-007.' '[UC-0071.'
+  PLANT_PROBLEMS=1 plant 'R3-24 a use case named in the text of a title is no citation' \
+    'R3: no passing case cites a use case of the route' mention_only
+}
+
 plant_routes
 plant_documents
 plant_sources
@@ -206,6 +294,9 @@ plant_scan
 plant_cases
 plant_functions
 plant_tools
+plant_forms
+plant_unmodelled
+plant_results
 if [ "$FAILS" -gt 0 ]; then
   echo "coverage self-test: FAILED ($FAILS plant(s) not refused or control(s) refused)" >&2
   exit 1

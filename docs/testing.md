@@ -86,12 +86,14 @@ between. Inside the test container `docker/test/stage.sh` runs four steps and th
 3. `demo-build`: `dotnet build demo -c Release`, the dev/runtime build (the NativeAOT image is stages 6 and 7).
 4. `suite`: `docker/test/curl/run-suite.sh` removes what an earlier run left in the results folder, refuses to start
    when something already answers on the port, starts `ApiLiteDemo.dll` (which listens on `127.0.0.1:5088`), waits
-   (30 s) until `GET /openapi.json` answers exactly 200 and the process it started holds the listening socket bound to
-   exactly `127.0.0.1:5088` (read from `/proc`), runs every case, keeps the served `/openapi.json` and `tools/list`
-   (each must be an HTTP 200 and one well-formed JSON object) in fresh files, stops the demo and runs
-   `coverage.sh check`. Its status is 0 only when the coverage check passed, no case failed and nothing went wrong
-   in the run (`run_error`: a case function that is missing, listed twice, silent or that logged twice, a file that
-   could not be written, `coverage.log` included).
+   (30 s) until one transfer of `GET /openapi.json` succeeds (`curl` exits 0) with exactly 200 and the process it
+   started is the only one that holds a listening socket bound to exactly `127.0.0.1:5088` (read from `/proc`), both
+   before and after that answer. It keeps the served `/openapi.json` and `tools/list` as they were before any case
+   (each must be an HTTP 200 and one well-formed JSON object; each file is written afresh and read back byte for
+   byte; a store that cannot be read, or a file that cannot be written, while they are collected ends the run), runs
+   every case, stops the demo and runs `coverage.sh check`. Its status is 0 only when the coverage check passed, no
+   case failed and nothing went wrong in the run (`run_error`: a case function that is missing, listed twice, silent
+   or that logged twice, a file that could not be written, `coverage.log` included).
 
 The files in `docker/test/curl/`:
 
@@ -105,9 +107,10 @@ The files in `docker/test/curl/`:
   assertions and `finish`.
 - `cases-items.sh`, `cases-fields.sh`, `cases-documents.sh`, `cases-mcp.sh`: the cases, one function per case, for
   R1-R4, for R5-R7 and R10, for R8 and R11, and for R9 and the five tools.
-- `jsonwalk.awk`, `cs-strip.awk`, `coverage.sh`: the strict JSON reader, the comment stripper for the scan of the C#
-  sources, and the coverage check; `self-test.sh`, `selftest-lib.sh`, `harness-selftest.sh`, `plumbing-selftest.sh`,
-  `coverage-selftest.sh`: their self-tests; `run-suite.sh`: starts the demo, runs the cases, stops it, runs the check.
+- `jsonwalk.awk` (run through `jsonwalk.sh`), `cs-strip.awk`, `coverage.sh`: the strict JSON reader, the lexer for the
+  scan of the C# sources, and the coverage check; `self-test.sh`, `selftest-lib.sh`, `harness-selftest.sh`,
+  `plumbing-selftest.sh`, `coverage-selftest.sh`: their self-tests; `run-suite.sh`: starts the demo, runs the cases,
+  stops it, runs the check.
 
 **What a case asserts.** Per route, the status, the body and the business outcome (an item created is read back, a
 deleted one is gone). `expect_body` compares the answer with the expected text byte for byte; `expect_has`,
@@ -121,13 +124,14 @@ oversized body, path-shaped ids, header and verb abuse. Each MCP tool has a secu
 what the spec leaves to the application: a path id that is not a GUID answers 500 today (OQ-003, decided: the
 application's), and no case depends on the answer.
 
-**A refusal changes nothing.** `api` reads the whole store the demo lists (`GET /api/v1/items` and `GET /api/v1/fields`)
-before every request of a case. Whenever a case asserts a refusal (`expect_status` with a 4xx or 5xx status,
-`expect_not_success`, `expect_tool_error`, `expect_rpc_error`), the store is read again and must be byte for byte the
-same as before that request. A refusal is a status of 4xx or 5xx, a tool result with `isError` true, or a JSON-RPC
-error; a redirect and a transport failure are none. A store listing that is not an HTTP 200 answer holding one strict
-JSON object with its array (`items`, `fields`) fails the case: an unreadable store is never taken for an empty one.
-Cases that compare the store themselves (`store_state`, `expect_store_unchanged`) do so in addition.
+**A refusal changes nothing.** Every request, whichever helper sends it (`api`, or `send` for a preparation or
+readback request), reads the whole store the demo lists (`GET /api/v1/items` and `GET /api/v1/fields`) first. When the
+answer is a refusal (4xx or 5xx), the store is read again and must be byte for byte the same as before, compared as
+files, so a trailing newline or a space is a difference; `expect_tool_error` and `expect_rpc_error` do the same for a
+refusal that is an HTTP 200 answer. A refusal is a status of 4xx or 5xx, a tool result with `isError` true, or a
+JSON-RPC error; a redirect and a transport failure are none. A store listing that is not an HTTP 200 answer holding
+one strict JSON object with its array (`items`, `fields`) fails the case: an unreadable store is never taken for an
+empty one. Cases that compare the store themselves (`store_state`, `expect_store_unchanged`) do so in addition.
 
 **What makes a case fail, besides a failed assertion.** A case that made no assertion; a request whose status no
 assertion checked; a preparation or readback request sent while the status of a request of the case was still
@@ -146,34 +150,48 @@ append exactly one line to `cases.tsv`.
 
 - every row of `routes.txt` has a passing positive (P), a passing negative (N) and a passing security (S) case, and a
   passing case of the route cites a use case of its row;
-- no case failed, every case names a route of `routes.txt`, every title cites `[UC-###]` and a security title `[SEC]`,
+- no case failed (the last line of `cases.tsv` too, with or without its newline), every case names a route of
+  `routes.txt` and has the class P, N or S, every title cites `[UC-###]` in a leading tag and a security title `[SEC]`,
   and the case functions registered in `cases-expected.txt` are exactly the functions named in the fifth column of
-  `cases.tsv`, each once;
+  `cases.tsv`, each once. A route is cited by the use case id of a leading tag up to its first dot: `[UC-0071.S1]`
+  does not cite UC-007, and a `[UC-007.S1]` in the text of a title cites nothing;
 - the demo serves no route the list lacks: the served `/openapi.json` is read by the strict JSON reader (a document
   that is not one well-formed object is refused, as is a missing or empty file); its operations are exactly the
   `generated` rows of `routes.txt`, none named twice; and the `Map*` calls of the demo's sources (every `.cs` file
-  under `demo/` but `bin`, `obj` and `gen`; `//` and `/* */` comments blanked, a `//` inside a string kept; lines
-  joined; `MapApiLite` excepted; a generic `MapName<T>` seen) are exactly the `source` column of the `app` rows, the
-  same number of times each. A route added to a controller, or mapped in code, with no row and no cases fails the
-  stage until it has both;
+  under `demo/` but `bin`, `obj` and `gen`, read by `cs-strip.awk`, which removes comments and makes the text of every
+  string inert; lines joined; `MapApiLite` excepted) are exactly the `source` column of the `app` rows, the same number
+  of times each. The scan fails closed: what `cs-strip.awk` does not model (an interpolated raw string, an
+  interpolated verbatim string, a preprocessor directive, a comment, string or hole that is not closed), a generic
+  `MapName<T>` call and a `Map` name that is not called (a method group) make the stage fail with the form named,
+  they are not counted or skipped. A route added to a controller, or mapped in code, with no row and no cases fails
+  the stage until it has both;
 - `tools/list` (read by tool name from `result.tools`, strictly, whatever the order of the properties) serves exactly
   the tools of `tools.txt`, none twice, and each was called with an accepted call (a 200 answer with a result), with a
   refused call (4xx or 5xx, a JSON-RPC error, `isError` true) and in a security case whose call was one of the two. A
-  call that was neither is recorded as `invalid` and fails the check.
+  call that was neither is recorded as `invalid` and fails the check. An answer counts as accepted or as a JSON-RPC
+  refusal only when it is one strict JSON object with `jsonrpc` `"2.0"`, the id of that call and exactly one of
+  `result` and `error`, each an object (a refusal by HTTP status needs no body). A record of `tools-hit.tsv` that is
+  not `<tool of tools.txt> TAB <ok|error|invalid> TAB <P|N|S>` fails the check, as does a tool name that is empty or
+  that only differs by a space.
 
 **Limits, stated.**
 
 - The scan of the sources guards the repository's own demo sources and is not a C# parser. It sees one call per
-  `Map*` expression: a `MapMethods` with a list of verbs registers several routes and counts as one; text that only
-  looks like a call inside a string is counted as one; raw string literals, preprocessor lines and interpolation holes
-  that hold a quote are not understood; a route that reaches the server by reflection, from another assembly or through
-  middleware is not seen.
+  `Map*` expression: a `MapMethods` with a list of verbs registers several routes and counts as one; inside a string
+  the characters `( ) , < >` are read as `_` and the word `Map` as `M_p` (a first argument that is a string with such
+  a character is written that way in `routes.txt`); a route that reaches the server by reflection, from another
+  assembly or through middleware is not seen.
 - The two sources of the demo's routes (the served OpenAPI document and the scan) are not independent of the
   generator. The routes the library maps itself (R8, `/openapi.json`, and R9, `/mcp`; kind `library`) are classified
   by hand in `routes.txt` and their existence is tested; a route the library adds later is not found by any scan of
   `demo/`.
-- The JSON reader checks the structure of a document, not duplicate keys, and does not decode `\u` escapes; the demo
-  writes its JSON with System.Text.Json, which writes neither.
+- The JSON reader (`jsonwalk.awk`, run through `jsonwalk.sh`, which also refuses a document that is not UTF-8 or a
+  reader that failed) refuses a control character in a string, a number of 200 characters or more, nesting deeper than
+  100, a duplicate key or a key with a dot among the members it reports as the members of the answer, and a key under
+  `paths` that is not a path (an OpenAPI extension too). Operations, security requirements and tools are found by the
+  kind of every container on the way. Duplicate keys elsewhere are found only where a count shows them (an operation or
+  a tool named twice), and `\u` escapes are not decoded; the demo writes its JSON with System.Text.Json, which writes
+  no key that needs one.
 - A case counts for a security case by its class letter and its `[SEC]` title; the coverage check does not prove that
   the attack in it was refused, the assertions of the case do. Attribution of a case to its route is per case, not per
   assertion: a case that sends one request to its route and asserts on the answer of a request to another route

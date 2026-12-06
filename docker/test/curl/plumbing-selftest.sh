@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # The second part of the harness self-test (step 1 of stage curl-dev, with harness-selftest.sh): the demo process
 # (proc.sh: the owner of the exact address, readiness, a busy port), the snapshot check, the strict JSON walk
-# (jsonwalk.awk), how a tool call is classified, a file that cannot be written, and the status of the suite. Each is
-# planted with the fake curl and a fake /proc of selftest-lib.sh, and must be refused; every plant has a control that
-# must pass.
+# (jsonwalk.awk), how a tool call is classified, a file that cannot be written, the documents the run keeps and the
+# status of the suite. Each is planted with the fake curl and a fake /proc of selftest-lib.sh, and must be refused;
+# every plant has a control that must pass. The plants of the third round (comment 1805914f of APIL-25) are named R3-nn.
 set -uo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -64,6 +64,15 @@ t_wait_ready() {
   FAKE_STATUS=200
   FAKE_FAIL=1
   verdict 'a process that answers nothing is not ready' "$(ready "$d")" ready=no
+  FAKE_FAIL=0
+  FAKE_EXIT=18
+  verdict 'R3-25 a transfer that broke off after the status 200 is not ready' "$(ready "$d")" ready=no
+  FAKE_EXIT=0
+  FAKE_ON_CURL="proc_fixture $d $$ 111 999 0A"
+  verdict 'R3-26 an owner that lost the address while it answered is not ready' "$(ready "$d")" ready=no
+  FAKE_ON_CURL=""
+  proc_fixture "$d" "$$" 111 111 0A
+  verdict 'R3-25 control: the transfer ends well and the owner stays' "$(ready "$d")" ready=yes
 }
 
 t_port_busy() {
@@ -116,6 +125,66 @@ t_walker() {
     '!MALFORMED'
 }
 
+# r3_reader: what a reader that cannot read a document does (R3-13): awk fails, awk prints nothing, no scratch file.
+reader_gives() {
+  (
+    fresh
+    "$1"
+    STATUS=200
+    BODY='{"openapi":"3.0.3"}'
+    require_snapshot '{"openapi"' > /dev/null && echo snapshot=ok || echo snapshot=refused
+  )
+}
+awk_fails() { awk() { return 3; }; }
+awk_silent() { awk() { :; }; }
+no_scratch() { mktemp() { return 1; }; }
+reader_ok() { :; }
+
+t_walker_r3() {
+  local doc
+  doc='{"jsonrpc":"2.0","id":1,"result":{"content":[]},"result.isError":true}'
+  verdict 'R3-06 a literal dotted key cannot spell a member of result' "$(walk_json top "$doc")" '!MALFORMED'
+  verdict 'R3-06 a dotted key inside result is refused' "$(walk_json top '{"result":{"a.b":1}}')" '!MALFORMED'
+  verdict 'R3-06 a duplicate key is refused' "$(walk_json top '{"id":1,"id":2}')" '!MALFORMED'
+  verdict 'R3-06 control: plain members are reported' "$(walk_json top '{"result":{"a":1}}')" 'result.a'
+  verdict 'R3-09 a raw tab inside a string is refused' "$(walk_json top $'{"a":"x\ty"}')" '!MALFORMED'
+  verdict 'R3-09 a byte that is no UTF-8 is refused' "$(walk_json top $'{"a":"\xff"}')" '!MALFORMED'
+  verdict 'R3-09 control: UTF-8 text is read' "$(walk_json top '{"a":"é"}')" 'S:é'
+  doc="{\"a\":$(printf '1%.0s' {1..50})}"
+  verdict 'R3-10 a valid number of 50 digits is read' "$(walk_json top "$doc")" 'L:11111'
+  doc="{\"a\":$(printf '1%.0s' {1..250})}"
+  verdict 'R3-10 a number of 250 digits is refused by name' "$(walk_json top "$doc")" '!MALFORMED a number of 200'
+  verdict 'R3-12 a key under paths that is no path is refused' \
+    "$(walk_json operations '{"paths":{"x-ext":{"get":{}}}}')" '!MALFORMED a key under paths'
+  verdict 'R3-12 control: a path is read' "$(walk_json operations '{"paths":{"/a":{"get":{}}}}')" 'GET /a'
+}
+
+t_walker_shape() {
+  local doc
+  verdict 'R3-11 control: an operation of an object path item' "$(walk_json operations '{"paths":{"/a":{"get":{}}}}')" \
+    'GET /a'
+  verdict 'R3-11 an array in place of a path item has no operation' \
+    "$(walk_json operations '{"paths":{"/a":[{"get":{}}],"/b":{"put":{}}}}')" 'GET /a' absent
+  verdict 'R3-11 the operation beside it is still read' \
+    "$(walk_json operations '{"paths":{"/a":[{"get":{}}],"/b":{"put":{}}}}')" 'PUT /b'
+  doc='{"result":{"tools":{"a":{"name":"decoy"}}}}'
+  verdict 'R3-11 tools that is an object holds no tool' "$(walk_json tools "$doc")" 'decoy' absent
+  verdict 'R3-11 control: tools that is an array holds tools' \
+    "$(walk_json tools '{"result":{"tools":[{"name":"real"}]}}')" 'real'
+  doc='{"paths":{"/a":{"delete":{"security":{"k":{"bearer":[]}}},"get":{"security":[{"bearer":[]}]}}}}'
+  verdict 'R3-11 a security object is no security array' "$(walk_json secured "$doc")" 'DELETE /a' absent
+  verdict 'R3-11 control: the security array beside it secures' "$(walk_json secured "$doc")" 'GET /a'
+  verdict 'R3-11 an empty tool name is refused' "$(walk_json tools '{"result":{"tools":[{"name":""}]}}')" \
+    '!MALFORMED a tool name is empty'
+}
+
+t_reader_fails() {
+  verdict 'R3-13 control: a reader that works gives a snapshot' "$(reader_gives reader_ok)" snapshot=ok
+  verdict 'R3-13 a reader that fails is no snapshot' "$(reader_gives awk_fails)" snapshot=refused
+  verdict 'R3-13 a reader that prints nothing is no snapshot' "$(reader_gives awk_silent)" snapshot=refused
+  verdict 'R3-13 no scratch file is no snapshot' "$(reader_gives no_scratch)" snapshot=refused
+}
+
 # kind_of <status> <body>: how a tools/call answer with that status and body is counted in tools-hit.tsv.
 kind_of() {
   (
@@ -142,6 +211,26 @@ t_kinds() {
     kind=error
   verdict 'F28 isError text inside the content is no refusal' \
     "$(kind_of 200 '{"jsonrpc":"2.0","id":1,"result":{"content":[{"text":"isError true"}]}}')" kind=ok
+  t_kinds_r3
+}
+
+t_kinds_r3() {
+  verdict 'R3-07 an answer to another call is no tool answer' "$(kind_of 200 '{"jsonrpc":"2.0","id":9,"result":{}}')" \
+    kind=invalid
+  verdict 'R3-07 an error answer to another call is no tool answer' \
+    "$(kind_of 200 '{"jsonrpc":"2.0","id":9,"error":{"code":-1}}')" kind=invalid
+  verdict 'R3-07 a result beside an error is no tool answer' \
+    "$(kind_of 200 '{"jsonrpc":"2.0","id":1,"result":{},"error":{"code":-1}}')" kind=invalid
+  verdict 'R3-07 another JSON-RPC version is no tool answer' "$(kind_of 200 '{"jsonrpc":"1.0","id":1,"result":{}}')" \
+    kind=invalid
+  verdict 'R3-07 a result that is no object is no tool answer' "$(kind_of 200 '{"jsonrpc":"2.0","id":1,"result":5}')" \
+    kind=invalid
+  verdict 'R3-07 an error that is no object is no tool answer' "$(kind_of 200 '{"jsonrpc":"2.0","id":1,"error":5}')" \
+    kind=invalid
+  verdict 'R3-07 a dotted key cannot make a result a refusal' \
+    "$(kind_of 200 '{"jsonrpc":"2.0","id":1,"result":{"content":[]},"result.isError":true}')" kind=invalid
+  verdict 'R3-07 control: an error answer to this call is a refusal' \
+    "$(kind_of 200 '{"jsonrpc":"2.0","id":1,"error":{"code":-1}}')" kind=error
 }
 
 t_write_file() {
@@ -158,6 +247,56 @@ t_write_file() {
   printf '%s' stale > "$d/f"
   out="$(write_file "$d/f" fresh; echo "status=$? content=$(cat "$d/f")")"
   verdict 'control: a write that works replaces the file' "$out" 'status=0 content=fresh'
+}
+
+# R3-27: a mv that reports success and moves nothing, or moves something else.
+write_with() {
+  (
+    fresh
+    "$1"
+    write_file "$2" fresh > /dev/null
+    echo "status=$? content=$(cat "$2" 2> /dev/null || echo none)"
+  )
+}
+mv_nothing() { mv() { return 0; }; }
+mv_other() { mv() { printf wrong > "$2"; }; }
+mv_works() { :; }
+
+t_write_file_r3() {
+  local d
+  d="$(mktemp -d)"
+  verdict 'R3-27 control: a write that works' "$(write_with mv_works "$d/a")" 'status=0 content=fresh'
+  verdict 'R3-27 a mv that moves nothing is a failed write' "$(write_with mv_nothing "$d/b")" 'status=1 content=none'
+  verdict 'R3-27 a mv that leaves other bytes is a failed write' "$(write_with mv_other "$d/c")" 'status=1'
+}
+
+# docs_result <setup function>: snapshot_documents against the fake demo; its status, what it printed and the file kept.
+docs_result() {
+  (
+    fresh
+    FAKE_B["GET /openapi.json"]='{"openapi":"3.0.3","paths":{}}'
+    FAKE_B["POST /mcp"]='{"jsonrpc":"2.0","id":1,"result":{"tools":[]}}'
+    "$1"
+    snapshot_documents
+    echo "status=$? kept=$(cat "$RESULTS/openapi.json" 2> /dev/null || echo none)"
+  ) 2>&1
+}
+docs_good() { :; }
+docs_fields_unreadable() { FAKE_S["GET /api/v1/fields"]=500; }
+docs_openapi_refused() { FAKE_S["GET /openapi.json"]=500; }
+docs_tools_cut_off() { FAKE_B["POST /mcp"]='{"jsonrpc":"2.0","id":1,"result":{"tools":['; }
+docs_unwritable() { mkdir -p "$RESULTS/openapi.json.new/x"; }
+
+t_snapshot_documents() {
+  verdict 'R3-04 control: the documents are kept as served' "$(docs_result docs_good)" \
+    'status=0 kept={"openapi":"3.0.3","paths":{}}'
+  verdict 'R3-04 a store that cannot be read while they are collected fails the run' \
+    "$(docs_result docs_fields_unreadable)" 'status=1'
+  verdict 'R3-04 and the failure is printed' "$(docs_result docs_fields_unreadable)" 'RUN-ERROR (outside a case)'
+  verdict 'R3-04 a document that is refused fails the run' "$(docs_result docs_openapi_refused)" 'status=1'
+  verdict 'R3-04 a tools/list answer that is cut off fails the run' "$(docs_result docs_tools_cut_off)" 'status=1'
+  verdict 'R3-04 a file that cannot be written fails the run' "$(docs_result docs_unwritable)" 'status=1'
+  verdict 'R3-04 and the write error is printed' "$(docs_result docs_unwritable)" 'RUN-ERROR cannot write'
 }
 
 suite_out() { suite_status "$1" && echo green || echo red; }
@@ -180,7 +319,12 @@ t_wait_ready
 t_port_busy
 t_snapshot
 t_walker
+t_walker_r3
+t_walker_shape
+t_reader_fails
 t_kinds
 t_write_file
+t_write_file_r3
+t_snapshot_documents
 t_suite_status
 selftest_finish "plumbing self-test"
