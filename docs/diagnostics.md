@@ -40,6 +40,7 @@ that file; the numbers follow the history of the package, and `APILITE008` is no
 | `APILITE031` | Warning | A public property of a type the ApiLite generators read is one they never saw, because another generator added it after they read the type, so the generated JSON codec, OpenAPI and MCP schemas and validators leave it out |
 | `APILITE032` | Warning | A validation rule is on a property the generated validator cannot read (static, an indexer, no getter, or a getter that is not public or internal), so the rule is not checked and the property's value is accepted unchecked |
 | `APILITE033` | Warning | A validation rule is on a member an MCP tool never sets (the tool binds the positional members of a body shape and no other), so the tool does not call the type's validator and none of the rules of that shape is checked |
+| `APILITE034` | Error | An [AuditPermissionDenial] on an [McpTool] binds no required Guid tenant or entity id |
 
 ## APILITE019: permissions that need no tenant
 
