@@ -43,6 +43,7 @@ public sealed class ApiParamsReadTests
                 public static int Prop => 1;
                 public int Both { get; set; }
                 public static void Run() { }
+                public static void Run(int again) { }
                 public Nums() { }
                 public event Action Changed { add { } remove { } }
                 public class Inner { }
@@ -62,9 +63,17 @@ public sealed class ApiParamsReadTests
                     [ApiParam("d", NumbersFrom = null)] string j,
                     [ApiParam("d", Values = new[] { "x", null! }, MinLength = 1, MaxLength = 2)] string k,
                     [ApiParam("d", Minimum = 1.5, Maximum = 9, Format = "uuid", Single = true)] string l,
+                    [ApiParam("d", Single = false, MinLength = 0)] string q,
+                    [ApiParam(null!)] string r,
                     [ApiParam("d", Values = new string[0], Format = null)] string m,
                     [ApiParam(5, Values = 5, MinLength = "x", MaxLength = "y", Minimum = "z", Maximum = "w", Format = 5,
                         Single = 1)] string p,
+                    [ApiParam("a {{ b")] string s1,
+                    [ApiParam("abc{")] string s2,
+                    [ApiParam("plain", NumbersFrom = typeof(Nums))] string s3,
+                    [ApiParam("{{ {values}", ValuesFrom = typeof(Plain), NumbersFrom = typeof(Nums))] string s4,
+                    [ApiParam("{x} here")] string s5,
+                    [ApiParam("{ }", NumbersFrom = typeof(Nums))] string s6,
                     string n,
                     [ApiParam] string o) { }
             }
@@ -185,6 +194,72 @@ public sealed class ApiParamsReadTests
         Assert.Null(m.Format);
         Assert.Equal("d", k.Description);
         Assert.Equal("", Doc("o")!.Description);
+    }
+
+    [Fact(DisplayName = "a doubled brace is one literal brace, and a description that renders what it must is a "
+                        + "description with no error")]
+    public void A_doubled_brace_is_a_brace()
+    {
+        Assert.Equal(("a { b", null), (Doc("s1")!.Description, Doc("s1")!.DescriptionError));
+        Assert.Equal("{ A|B", Doc("s4")!.Description);
+        Assert.True(Doc("s4")!.RendersVocabulary);
+    }
+
+    [Theory(DisplayName = "a description that cannot be rendered says why: a brace never closed, a number source "
+                          + "nothing renders (with or without a placeholder), an unnamed placeholder")]
+    [InlineData("s2", "is never closed")]
+    [InlineData("s3", "renders no constant from it")]
+    [InlineData("s4", "renders no constant from it")]
+    [InlineData("s5", "names no vocabulary")]
+    [InlineData("s6", "names nothing")]
+    public void An_unrenderable_description_is_refused(string name, string reason) =>
+        Assert.Contains(reason, Doc(name)!.DescriptionError);
+
+    [Fact(DisplayName = "a refusal names the constants a number source declares only when the declaration has one")]
+    public void A_refusal_names_the_number_source()
+    {
+        Assert.Contains("it declares these whole-number constants: A8", Doc("s6")!.DescriptionError);
+        Assert.DoesNotContain("whole-number constants", Doc("s5")!.DescriptionError);
+    }
+
+    [Fact(DisplayName = "an attribute whose named arguments have other types than the real one's is read without "
+                        + "taking them: nothing is a length, a bound, a format or a flag, and an unknown key says nothing")]
+    public void Arguments_of_other_types_are_not_taken()
+    {
+        const string loose = """
+            using System;
+            namespace Neemle.ApiLite
+            {
+                [AttributeUsage(AttributeTargets.All)]
+                public sealed class ApiParamAttribute : Attribute
+                {
+                    public ApiParamAttribute(object description) { }
+                    public object? MinLength { get; set; }
+                    public object? MaxLength { get; set; }
+                    public object? Minimum { get; set; }
+                    public object? Maximum { get; set; }
+                    public object? Format { get; set; }
+                    public object? Single { get; set; }
+                    public object? Unknown { get; set; }
+                }
+            }
+            public class C
+            {
+                public void M([Neemle.ApiLite.ApiParam(7, MinLength = "a", MaxLength = "b", Minimum = "c", Maximum = "d",
+                    Format = 3, Single = "s", Unknown = 1)] string p) { }
+            }
+            """;
+        var compilation = GeneratorCompileHarness.Compile(
+            "Loose", loose, GeneratorCompileHarness.PlatformReferences());
+        var parameter = compilation.GetTypeByMetadataName("C")!.GetMembers("M").OfType<IMethodSymbol>().Single()
+            .Parameters.Single();
+
+        var doc = ApiParams.Read(parameter)!;
+
+        Assert.Equal("", doc.Description);
+        Assert.False(doc.HasConstraint);
+        Assert.Null(doc.Format);
+        Assert.True(doc.Values.IsDefaultOrEmpty);
     }
 
     [Fact(DisplayName = "a key written with a value of the wrong type (a build error elsewhere) is ignored, not read")]

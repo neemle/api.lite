@@ -113,10 +113,15 @@ internal static class ApiParams
                         _ => new ApiParamNumbers("", ImmutableArray<ApiParamConstant>.Empty),
                     };
                     break;
-                case "MinLength": if (n.Value.Value is int mn) minLength = mn; break;
-                case "MaxLength": if (n.Value.Value is int mx) maxLength = mx; break;
-                case "Minimum": if (n.Value.Value is double mi) minimum = mi; break;
-                case "Maximum": if (n.Value.Value is double ma) maximum = ma; break;
+            }
+            // A second switch: a switch over seven or more strings is compiled to a hash of the key, a way into each
+            // case that no key written in a source reaches on its own.
+            switch (n.Key)
+            {
+                case "MinLength": minLength = n.Value.Value as int?; break;
+                case "MaxLength": maxLength = n.Value.Value as int?; break;
+                case "Minimum": minimum = n.Value.Value as double?; break;
+                case "Maximum": maximum = n.Value.Value as double?; break;
                 case "Format": format = n.Value.Value as string; break;
                 case "Single": single = n.Value.Value is true; break;
             }
@@ -310,7 +315,7 @@ internal static class ApiParams
         var members = type.TypeKind != TypeKind.Enum
             ? []
             : type.GetMembers().OfType<IFieldSymbol>()
-                .Where(f => f.IsStatic && f.HasConstantValue)
+                .Where(f => f.HasConstantValue)
                 .OrderBy(f => Ordinal(f.ConstantValue))
                 .ToList();
 

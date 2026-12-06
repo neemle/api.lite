@@ -32,6 +32,11 @@ internal static class ValidationEmit
                     Cs.Binary(CsOperator.OrElse, CsEmit.IsNull(p), Cs.Binary(CsOperator.Equal, p.Member("Value"), CsEmit.Default())),
                     prop + " is required");
                 break;
+        }
+        // A second switch: one over seven strings is compiled to a hash of the key, which no kind written by the model
+        // can fail to match.
+        switch (kind)
+        {
             case "email":
                 yield return Refuse(
                     Cs.Binary(

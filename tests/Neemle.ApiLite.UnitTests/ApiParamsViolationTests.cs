@@ -182,9 +182,23 @@ public sealed class ApiParamsViolationTests
     [InlineData("query", "string", "string", 1)]
     [InlineData("query", "multi", "string", 1)]
     [InlineData("query", "decimal", "decimal", 2)]
+    [InlineData("query", "int", "int", 2)]
+    [InlineData("query", "long", "long", 2)]
+    [InlineData("query", "double", "double", 2)]
+    [InlineData("query", "float", "float", 2)]
+    [InlineData("query", "guid", "System.Guid", 0)]
+    [InlineData("query", null, "string", 0)]
+    [InlineData("header", null, "string", 0)]
     [InlineData("query", "bool", "bool", 0)]
     public void Capacity_follows_kind_and_type(string kind, string? query, string type, int expected) =>
         Assert.Equal(expected, (int)ApiParams.CapacityOf(kind, query, type));
+
+    [Fact(DisplayName = "a description is written as a JSON string: a quote, a backslash and every control character "
+                        + "(and DEL) are escaped, and nothing else is")]
+    public void A_description_is_escaped_as_JSON() =>
+        Assert.Equal(
+            ",\"description\":\"a \\\"b\\\" \\\\ \\u000a\\u007f\\u001f é {x}\"",
+            ApiParams.DescriptionJson(Plain with { Description = "a \"b\" \\ \n\u007f\u001f é {x}" }));
 
     [Fact(DisplayName = "a description is published as JSON only when it says something, and only the keywords "
                         + "that are set")]
