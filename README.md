@@ -74,7 +74,8 @@ checks before a tool runs) declares a plain `[McpToolHost] partial class` and se
 `McpMarkupLeakGate` is an optional check that refuses free-text arguments carrying captured tool-call markup. See
 [Concepts](docs/concepts.md#serving-mcp-from-your-own-endpoint).
 
-The [demo](demo/README.md) is a complete, runnable service built this way.
+The [demo](demo/README.md) is a complete, runnable service built this way. It also runs as a container:
+`docker compose up --build` ([the demo as a container](docs/demo-image.md)).
 
 ## Documentation
 
@@ -87,6 +88,12 @@ The [demo](demo/README.md) is a complete, runnable service built this way.
 - [Peer generators](docs/peer-generators.md): what a generator that adds members to a body type must do for the ApiLite
   generators to see them, and the APILITE031 warning when it does not.
 - [Testing](docs/testing.md): the test stages, run in Docker with `docker/test/run.sh`.
+- [Development manual](docs/development-manual.md): the host's needs, build and test, the repository layout, the three
+  test projects, proving a change with a mutant, and how the package is put together.
+- [Installation manual](docs/installation-manual.md): the package and its dependencies, the feeds and the `nuget-local`
+  feed, referencing the package, the in-compiler and pre-compile modes, and checking the result.
+- [Configuration manual](docs/configuration-manual.md): every build property, attribute member, runtime option and
+  diagnostic setting with its default, the MCP and OpenAPI surface, the two JSON paths, and the versioning scheme.
 
 ## What is in the repository
 
@@ -113,12 +120,15 @@ One package, `Neemle.ApiLite`:
 - `buildTransitive/`: the build properties the generators read and the targets described below;
 - `tools/runner/`: the pre-compile runner (its own assembly and runtimeconfig, nothing else).
 
-It declares two NuGet dependencies, both with compile assets only, and carries no copy of either. Both are used at
-build time only, and nothing of them is copied into an application's output:
+It declares three NuGet dependencies and carries no copy of any of them. Two are used at build time only, with compile
+assets only, and nothing of them is copied into an application's output:
 
 - `Neemle.CSharpComposer`: the generators write C# through it. A build target of the package hands the restored
   assembly to the compiler next to the generator.
 - `Microsoft.CodeAnalysis.CSharp`: the pre-compile runner loads the compiler from the restored package.
+
+The third, `Neemle.JsonLite`, flows to an application with all its assets: its runtime (`JsonCodec<T>`), its analyzers
+(the emitter the generator binds to) and its build files.
 
 The generators run only in a project that references the package directly. A project that gets the package through
 another project receives the runtime types and no generated code; `ApiLiteRuntimeOnly=true` does the same for a direct
@@ -165,10 +175,11 @@ bash docker/test/curl/run-suite.sh <results folder>
 ```
 
 [Testing](docs/testing.md) lists the stages, the exit statuses, where results go (`.dev-temp/test-results/<stage>/`)
-and the stages that do not apply.
+and the stages that do not apply; the [development manual](docs/development-manual.md) covers the whole working loop.
 
-`dotnet pack` first deletes this package's earlier `Neemle.ApiLite.<version>` packages (those whose nuspec names the id
-`Neemle.ApiLite`) from the top of the output folder, so it holds exactly one.
+`dotnet pack` first runs the target `ApiLiteCleanPackageOutput`, which deletes this package's earlier
+`Neemle.ApiLite.<version>` packages (those whose nuspec names the id `Neemle.ApiLite`) from the top of the output
+folder, so it holds exactly one.
 `PackCheck package` checks the package entries and its declared dependencies, then builds throwaway consumers
 against the packed file: a default reference, a runtime-only reference, an analyzer-only reference (must fail), the
 pre-compile mode (its output must equal the in-compiler output), a project downstream of a consumer, and a second
@@ -177,7 +188,9 @@ against the SDK's own compiler, and checks that a runner with no compiler to loa
 `PackCheck demo-guard` checks that the demo consumes the packed package and no project of this repository, and
 `demo-guard-self-test` plants each way around that check and requires the guard to refuse it.
 
-`.github/workflows/ci.yml` runs the same commands, still directly on the runner rather than through Docker.
+`.github/workflows/ci.yml` runs the stages one job each through `docker/test/run.sh` (`unit`, then `integration`), with
+no .NET SDK step and no `dotnet` command on the runner; the commands above are what those two stages run inside the
+container.
 
 ## License
 
