@@ -1,4 +1,5 @@
-# The image every test stage of docker/test/run.sh runs in (see docs/testing.md); run.sh names it apilite-test:local.
+# The image every test stage of docker/test/run.sh runs in (see docs/testing.md); run.sh names it (docs/testing.md,
+# "The test image name").
 # The FROM line below is the one place the SDK is named: the base is pinned by the digest of the multi-arch manifest
 # list behind the tag, which is there for the reader; Docker pulls the digest. docs/testing.md says how to move it.
 FROM mcr.microsoft.com/dotnet/sdk:10.0.302@sha256:72dd743782f2ae7e5476fd64f6a460045e3998dc862218b80e6944cba79a01b0

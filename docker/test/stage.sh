@@ -5,6 +5,8 @@
 #   stage.sh clean <stage>...      drop those stages' results
 #   stage.sh prepare <stage>       drop the stage's results and create its results folder and the NuGet caches
 #   stage.sh log <stage> <name>    copy standard input to the console and to the stage's <name>.log
+#   stage.sh sdk <stage>           print the SDK and the runtimes this container resolved to, and keep them in the
+#                                  stage's sdk-info.log, so every run's log names what it ran on
 #   stage.sh run <stage>           run the stage's steps (unit or integration)
 #
 # Symbolic links: before it changes anything, every command checks that each output folder is a real folder or absent.
@@ -33,7 +35,8 @@ refuse() {
 }
 
 usage() {
-  refuse "usage: stage.sh <clean <stage>...|prepare <stage>|log <stage> <name>|run <stage>> (use docker/test/run.sh)"
+  refuse "usage: stage.sh <clean <stage>...|prepare <stage>|log <stage> <name>|sdk <stage>|run <stage>>" \
+    "(use docker/test/run.sh)"
 }
 
 # The repository root: /src in the container (this file is /src/docker/test/stage.sh).
@@ -99,7 +102,7 @@ case "$command" in
     tee "$repo/.dev-temp/test-results/$1/$2.log"
     exit 0
     ;;
-  run)
+  run | sdk)
     [ "$#" -eq 1 ] || usage
     ;;
   *)
@@ -129,6 +132,18 @@ step() {
   "$@" 2>&1 | tee "$results/$current.log"
   current=""
 }
+
+# The SDK the image resolved to and the runtimes beside it: the owner's decision is a base image that floats on its
+# major version, so a log has to say which one it ran on.
+sdk_info() {
+  dotnet --version
+  dotnet --list-runtimes
+}
+
+if [ "$command" = sdk ]; then
+  step sdk-info sdk_info
+  exit 0
+fi
 
 build() {
   step build dotnet build Neemle.ApiLite.slnx -c Release -warnaserror

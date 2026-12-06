@@ -32,10 +32,6 @@ readonly EXIT_USAGE=2
 readonly EXIT_INCOMPLETE=3
 readonly EXIT_NOT_IMPLEMENTED=4
 
-# The one name of the test image: compose.yml builds and runs it under this name (APILITE_TEST_IMAGE) and the shell
-# tests start it directly. The SDK it is built from is named only on the FROM line of docker/test/Dockerfile.
-readonly image="apilite-test:local"
-
 usage() {
   echo "usage: docker/test/run.sh <unit|integration|implemented|all|curl-dev|curl-prod|prod>"
 }
@@ -78,6 +74,26 @@ readonly gid
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 readonly repo
 readonly compose_file="$repo/docker/test/compose.yml"
+
+# The one name of the test image of this run: compose.yml builds and runs it under this name (APILITE_TEST_IMAGE) and
+# the shell tests start it directly; it is computed once, so every container of the run uses the image the run built.
+# In CI (CI is exactly "true", which GitHub Actions sets) the name is the stable apilite-test:local. Anywhere else it
+# is apilite-test:<checksum and byte length of this repository's path>-<its folder name, cleaned and cut to 40
+# characters>, so two worktrees on one host never re-tag each other's image. Two runs in the SAME worktree still share
+# one tag and one set of outputs: run one at a time per worktree. The SDK the image is built from is named only on the
+# FROM line of docker/test/Dockerfile.
+image_name() {
+  if [ "${CI:-}" = "true" ]; then
+    echo "apilite-test:local"
+    return
+  fi
+  local sum name
+  sum="$(printf '%s' "$repo" | cksum | tr ' ' '-')"
+  name="$(printf '%s' "${repo##*/}" | LC_ALL=C tr 'A-Z' 'a-z' | LC_ALL=C tr -c 'a-z0-9._-' '-' | cut -c 1-40)"
+  echo "apilite-test:$sum-$name"
+}
+image="$(image_name)"
+readonly image
 
 # Every output folder the stages delete or create, outermost first (docker/test/stage.sh checks the same list again,
 # inside the container, right before it changes anything; both read it from docker/test/output-dirs.sh). Each must be
@@ -161,12 +177,16 @@ run_stage() {
   echo "=== stage $stage: start"
   # Drops this stage's earlier results so nothing stale reads as this run's, and creates the folders it writes.
   in_container prepare "$stage"
+  # Before the shell tests, so even a run that fails early says which SDK it ran on.
+  in_container sdk "$stage"
   case "$stage" in
     unit)
       shell_test apil13-result-boundary 1000:1000
       shell_test apil13-root-refusal 0:0
       shell_test apil13-boundary-round-two 1000:1000
       shell_test apil13-stage-boundary 1000:1000
+      shell_test apil21-test-image-tag 1000:1000
+      shell_test apil21-sdk-info 1000:1000
       ;;
   esac
   in_container run "$stage"
