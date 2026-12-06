@@ -32,7 +32,11 @@ public sealed class AdmissionRefusalRestTests
 
             [Get("guarded")]
             [RequirePermission("adm.read")]
-            public Task<IResult> Guarded() { Reached.Count++; return Task.FromResult(Results.Text("ran", "text/plain")); }
+            public Task<IResult> Guarded()
+            {
+                Reached.Count++;
+                return Task.FromResult(Results.Text("ran", "text/plain"));
+            }
         }
         """;
 
@@ -77,7 +81,8 @@ public sealed class AdmissionRefusalRestTests
     private const string Open = "/api/v1/adm/open";
     private const string Guarded = "/api/v1/adm/guarded";
 
-    [Fact(DisplayName = "[SEC][APIL-27][OQ-005] a stage that refuses and wrote nothing is answered 403 {\"error\":\"Forbidden\"}; the action and the permission check do not run")]
+    [Fact(DisplayName = "[SEC][APIL-27][OQ-005] a stage that refuses and wrote nothing is answered 403 "
+        + "{\"error\":\"Forbidden\"}; the action and the permission check do not run")]
     public async Task A_silent_refusal_is_a_403()
     {
         var (result, ran, authorizer, stage) = await Invoke(Guarded, null);
@@ -106,27 +111,33 @@ public sealed class AdmissionRefusalRestTests
     [Fact(DisplayName = "[SEC][APIL-27][OQ-005] a stage that set 429 and no body keeps the 429")]
     public async Task A_stage_status_is_kept()
     {
-        var (result, _, _, _) = await Invoke(Open, ctx => ctx.Response.StatusCode = 429);
+        var (result, ran, _, _) = await Invoke(Open, ctx => ctx.Response.StatusCode = 429);
 
+        Assert.Equal(0, ran);
         Assert.Equal(429, result.StatusCode);
         Assert.Equal("", result.Text);
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27][OQ-005] a refusal after the response has started throws nothing and appends nothing")]
+    [Fact(DisplayName = "[SEC][APIL-27][OQ-005] a refusal after the response has started throws nothing and "
+        + "appends nothing")]
     public async Task A_started_response_is_not_touched()
     {
-        var (result, ran, _, _) = await Invoke(Open, null, prepare: ctx => ctx.Features.Set<IHttpResponseFeature>(new Started()));
+        var (result, ran, _, _) = await Invoke(
+            Open, null, prepare: ctx => ctx.Features.Set<IHttpResponseFeature>(new Started()));
 
         Assert.Equal("", result.Text);
         Assert.Equal(0, ran);
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27][OQ-005] a refusal that set only a header is still answered 403, with the header")]
+    [Fact(DisplayName = "[SEC][APIL-27][OQ-005] a refusal that set only a header is still answered 403, with "
+        + "the header")]
     public async Task A_header_alone_is_answered_403()
     {
         HttpContext? seen = null;
-        var (result, _, _, _) = await Invoke(Open, ctx => { seen = ctx; ctx.Response.Headers["Retry-After"] = "9"; });
+        var (result, ran, _, _) = await Invoke(
+            Open, ctx => { seen = ctx; ctx.Response.Headers["Retry-After"] = "9"; });
 
+        Assert.Equal(0, ran);
         Assert.Equal(403, result.StatusCode);
         Assert.Equal("9", seen!.Response.Headers["Retry-After"].ToString());
     }
@@ -140,7 +151,8 @@ public sealed class AdmissionRefusalRestTests
         Assert.Equal(0, stage.Asked);
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27][OQ-005] an admitting stage changes nothing, and the default stage never refuses")]
+    [Fact(DisplayName = "[SEC][APIL-27][OQ-005] an admitting stage changes nothing, and the default stage "
+        + "never refuses")]
     public async Task An_admitting_stage_runs_the_action()
     {
         var assembly = Generated.Value.Load();
@@ -154,7 +166,8 @@ public sealed class AdmissionRefusalRestTests
         Assert.True(await new OpenAdmissionStage().AdmitAsync(new DefaultHttpContext()));
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27][OQ-013] one stage instance gates both surfaces: the REST endpoint and the MCP tool ask the same object")]
+    [Fact(DisplayName = "[SEC][APIL-27][OQ-013] one stage instance gates both surfaces: the REST endpoint "
+        + "and the MCP tool ask the same object")]
     public async Task One_stage_gates_both_surfaces()
     {
         McpSecurityFixtures.Reset();
@@ -164,8 +177,10 @@ public sealed class AdmissionRefusalRestTests
         services.AddSingleton<IAdmissionStage>(stage);
         var provider = services.BuildServiceProvider();
 
-        await InvokeAsync(EndpointFor(assembly, Open, provider, expectedCount: 2), provider, new Dictionary<string, string>());
-        McpSecurityHarness.Call("open.ping", "{}", null, new DefaultHttpContext(), instance: stage);
+        var endpoint = EndpointFor(assembly, Open, provider, expectedCount: 2);
+        await InvokeAsync(endpoint, provider, new Dictionary<string, string>());
+        McpSecurityHarness.Call(
+            "open.ping", "{}", null, new McpSecurityHarness.Setup(new DefaultHttpContext(), Instance: stage));
 
         Assert.Equal(2, McpSecurityFixtures.Order.Count(x => x == "stage"));
     }

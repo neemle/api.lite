@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static Neemle.ApiLite.Tests.McpSecurityFixtures;
@@ -7,7 +8,8 @@ using static Neemle.ApiLite.Tests.McpSecurityHarness;
 
 namespace Neemle.ApiLite.Tests;
 
-// APIL-27 (OQ-013): an MCP tool call runs the admission stage, and a stage that refuses without answering is answered 403.
+// APIL-27 (OQ-013): an MCP tool call runs the admission stage, and a stage that refuses without answering is answered
+// 403.
 [Collection("McpSecurity")]
 [Trait("Layer", "Unit")]
 public sealed class McpAdmissionStageTests
@@ -23,10 +25,13 @@ public sealed class McpAdmissionStageTests
         var body = new MemoryStream();
         http.Response.Body = body;
         StageAnswer = ctx => { stage?.Invoke(ctx); return false; };
-        return (Call(tool, arguments, caller, http), http, body);
+        var answer = Call(tool, arguments, caller, new Setup(http));
+        Assert.Equal(0, McpSecurityFixtures.Ran);
+        return (answer, http, body);
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27][OQ-013] a stage that refuses and writes nothing is answered with the Forbidden tool error, not the tool's Mask, and the action, the permission and nothing after the stage run")]
+    [Fact(DisplayName = "[SEC][APIL-27][OQ-013] a stage that refuses and writes nothing is answered with the "
+        + "Forbidden tool error, not the tool's Mask, and the action, the permission and nothing after the stage run")]
     public void A_silent_refusal_is_the_forbidden_tool_error()
     {
         var (answer, _, _) = Refused("mixed.perm", null, User.ToString());
@@ -39,7 +44,8 @@ public sealed class McpAdmissionStageTests
         Assert.Equal(["tenancy", "stage"], Order);
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27][OQ-013] a masked tool shows 'Forbidden' for a stage refusal, never its Mask: the stage is a gate, reached before any row")]
+    [Fact(DisplayName = "[SEC][APIL-27][OQ-013] a masked tool shows 'Forbidden' for a stage refusal, never "
+        + "its Mask: the stage is a gate, reached before any row")]
     public void A_stage_refusal_is_not_masked()
     {
         var (answer, _, _) = Refused("open.ping", null);
@@ -48,15 +54,37 @@ public sealed class McpAdmissionStageTests
         Assert.DoesNotContain("Masked answer", answer.Wire, StringComparison.Ordinal);
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27][OQ-013] a stage that answered with its own status leaves that status and writes nothing over it")]
+    [Fact(DisplayName = "[SEC][APIL-27][OQ-013] a stage that answered with its own status leaves that status "
+        + "and writes nothing over it")]
     public void A_stage_status_is_left_as_it_is()
     {
-        var (answer, http, body) = Refused("open.ping", ctx => ctx.Response.StatusCode = StatusCodes.Status429TooManyRequests);
+        var (answer, http, body) = Refused(
+            "open.ping", ctx => ctx.Response.StatusCode = StatusCodes.Status429TooManyRequests);
 
         Assert.Equal("", answer.Wire);
         Assert.Equal(429, http.Response.StatusCode);
         Assert.Equal(0, body.Length);
         Assert.Equal(0, McpSecurityFixtures.Ran);
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-27][OQ-013][F08] a stage that left the response started is left alone: "
+        + "nothing is appended and the action did not run")]
+    public void A_started_response_is_left_alone()
+    {
+        Reset();
+        var http = new DefaultHttpContext();
+        http.Features.Set<IHttpResponseFeature>(new Started());
+        StageAnswer = _ => false;
+
+        var answer = Call("open.ping", "{}", null, new Setup(http));
+
+        Assert.Equal("", answer.Wire);
+        Assert.Equal(0, McpSecurityFixtures.Ran);
+    }
+
+    private sealed class Started : HttpResponseFeature
+    {
+        public override bool HasStarted => true;
     }
 
     [Fact(DisplayName = "[SEC][APIL-27][OQ-013] a stage that wrote its own body leaves it untouched")]
@@ -72,7 +100,8 @@ public sealed class McpAdmissionStageTests
         Assert.Equal("stage said no", System.Text.Encoding.UTF8.GetString(body.ToArray()));
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27][OQ-013] a stage that sets only a header does not count as having answered: the Forbidden tool error, the header kept")]
+    [Fact(DisplayName = "[SEC][APIL-27][OQ-013] a stage that sets only a header does not count as having "
+        + "answered: the Forbidden tool error, the header kept")]
     public void A_header_alone_is_not_an_answer()
     {
         var (answer, http, _) = Refused("open.ping", ctx => ctx.Response.Headers["Retry-After"] = "30");
@@ -81,7 +110,8 @@ public sealed class McpAdmissionStageTests
         Assert.Equal("30", http.Response.Headers["Retry-After"].ToString());
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27][OQ-013] with no HTTP context the library cannot hand a stage answer to the caller: the refusal is always the Forbidden tool error")]
+    [Fact(DisplayName = "[SEC][APIL-27][OQ-013] with no HTTP context the library cannot hand a stage answer "
+        + "to the caller: the refusal is always the Forbidden tool error")]
     public void A_detached_refusal_is_always_the_tool_error()
     {
         Reset();
@@ -93,12 +123,13 @@ public sealed class McpAdmissionStageTests
         Assert.Equal(0, McpSecurityFixtures.Ran);
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27][OQ-013] an admitting stage changes nothing, and a host that registers no stage is open")]
+    [Fact(DisplayName = "[SEC][APIL-27][OQ-013] an admitting stage changes nothing, and a host that "
+        + "registers no stage is open")]
     public void An_admitting_stage_runs_the_tool()
     {
         Reset();
-        var withStage = Call("open.ping", "{}", null, new DefaultHttpContext());
-        var withoutStage = Call("open.ping", "{}", null, stage: false);
+        var withStage = Call("open.ping", "{}", null, new Setup(new DefaultHttpContext()));
+        var withoutStage = Call("open.ping", "{}", null, new Setup(Stage: false));
 
         Assert.False(withStage.IsError, withStage.Wire);
         Assert.False(withoutStage.IsError, withoutStage.Wire);
@@ -106,7 +137,8 @@ public sealed class McpAdmissionStageTests
         Assert.Equal(["tenancy", "stage", "action", "tenancy", "action"], Order);
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27][OQ-013] authentication is answered before the stage: an anonymous caller of a private tool never reaches it")]
+    [Fact(DisplayName = "[SEC][APIL-27][OQ-013] authentication is answered before the stage: an anonymous "
+        + "caller of a private tool never reaches it")]
     public void Authentication_precedes_the_stage()
     {
         var (answer, _, _) = Refused("mixed.auth", null);
@@ -115,7 +147,8 @@ public sealed class McpAdmissionStageTests
         Assert.Empty(Order);
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27][OQ-013] the tenancy admission is answered before the stage, the stage before the permission")]
+    [Fact(DisplayName = "[SEC][APIL-27][OQ-013] the tenancy admission is answered before the stage, the "
+        + "stage before the permission")]
     public void The_stage_sits_between_tenancy_and_permission()
     {
         Reset();
@@ -138,7 +171,8 @@ public sealed class McpAdmissionStageTests
         foreach (var method in new[] { "tools/list", "initialize", "ping" })
         {
             using var request = JsonDocument.Parse($$"""{"jsonrpc":"2.0","id":1,"method":"{{method}}"}""");
-            var wire = await host.AnswerAsync(method, request.RootElement.Clone(), "1", new McpCaller(null), services, new ApiLiteOptions());
+            var wire = await host.AnswerAsync(
+                method, request.RootElement.Clone(), "1", new McpCaller(null), services, new ApiLiteOptions());
             Assert.Contains("\"result\"", wire, StringComparison.Ordinal);
         }
 
@@ -160,7 +194,8 @@ public sealed class McpAdmissionStageTests
         Assert.Equal(0, ((MemoryStream)http.Response.Body).Length);
     }
 
-    [Fact(DisplayName = "[APIL-27] AddApiLite registers the HTTP context accessor an MCP call reaches its request through")]
+    [Fact(DisplayName = "[APIL-27] AddApiLite registers the HTTP context accessor an MCP call reaches its "
+        + "request through")]
     public void AddApiLite_registers_the_accessor()
     {
         var provider = new ServiceCollection().AddApiLite().BuildServiceProvider();

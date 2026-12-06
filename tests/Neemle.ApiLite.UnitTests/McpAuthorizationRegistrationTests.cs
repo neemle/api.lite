@@ -9,7 +9,8 @@ namespace Neemle.ApiLite.Tests;
 [Trait("Layer", "Unit")]
 public sealed class McpAuthorizationRegistrationTests
 {
-    private static ApiLiteMcpHostRegistration Loaded(string tools) => Compile(Variant(tools), loaded: true).Registration;
+    private static ApiLiteMcpHostRegistration Loaded(string tools) =>
+        Compile(Variant(tools), loaded: true).Registration;
 
     private const string Private = """
         public class T
@@ -36,13 +37,19 @@ public sealed class McpAuthorizationRegistrationTests
         }
         """;
 
-    [Fact(DisplayName = "[SEC][APIL-27] a private MCP tool registers the services its gates need, each naming the tool")]
+    [Fact(DisplayName = "[SEC][APIL-27] a private MCP tool registers the services its gates need, each "
+        + "naming the tool")]
     public void A_private_tool_registers_its_needs()
     {
-        var needs = Loaded(Private).Requires!.ToDictionary(r => r.Service.FullName!, r => r.NeededBy, StringComparer.Ordinal);
+        var needs = Loaded(Private).Requires!
+            .ToDictionary(r => r.Service.FullName!, r => r.NeededBy, StringComparer.Ordinal);
 
         Assert.Equal(
-            new[] { "Neemle.ApiLite.IAuthenticator", "Neemle.ApiLite.IAuthorizer", "Neemle.ApiLite.IPermissionDenialAudit" },
+            new[]
+            {
+                "Neemle.ApiLite.IAuthenticator", "Neemle.ApiLite.IAuthorizer",
+                "Neemle.ApiLite.IPermissionDenialAudit",
+            },
             needs.Keys.Order(StringComparer.Ordinal));
         Assert.Contains("T.Auth (MCP tool t.auth)", needs["Neemle.ApiLite.IAuthenticator"], StringComparison.Ordinal);
         Assert.Contains("T.Perm (MCP tool t.perm)", needs["Neemle.ApiLite.IAuthenticator"], StringComparison.Ordinal);
@@ -59,7 +66,8 @@ public sealed class McpAuthorizationRegistrationTests
         Assert.DoesNotContain("ApiLiteRequirement", built.RegistrationText, StringComparison.Ordinal);
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27] the start-up check names each missing service once, with the private tools that need it, and passes when all are registered")]
+    [Fact(DisplayName = "[SEC][APIL-27] the start-up check names each missing service once, with the private "
+        + "tools that need it, and passes when all are registered")]
     public void The_startup_check_names_the_tools()
     {
         var registration = Loaded(Private);
@@ -73,9 +81,32 @@ public sealed class McpAuthorizationRegistrationTests
         var missing = ApiLiteExtensions.Missing(bare, [], [registration]);
 
         Assert.Equal(3, missing.Count);
-        Assert.Contains(missing, m => m.StartsWith("- Neemle.ApiLite.IAuthenticator, needed by ", StringComparison.Ordinal)
+        Assert.Contains(missing, m => m.StartsWith("- Neemle.ApiLite.IAuthenticator, needed by "
+            + "", StringComparison.Ordinal)
             && m.Contains("T.Auth (MCP tool t.auth)", StringComparison.Ordinal));
         Assert.Empty(ApiLiteExtensions.Missing(full, [], [registration]));
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-27][F03] a tool carrying a tenant-role gate needs ITenantAccess, naming "
+        + "the tool; a permission tool alone does not")]
+    public void A_role_gate_needs_the_tenant_access()
+    {
+        var needs = Loaded("""
+            [Authorize]
+            public class T
+            {
+                [RequireTenantOwner]
+                [McpTenancy(McpTenancyClass.Bound, TenantArg = "tenantId")]
+                [McpTool("t.owner", Description = "d", Mask = "m",
+                    View = typeof(ThingView), Serialized = typeof(SecJson))]
+                public Task<Outcome<Thing>> Owner(Guid tenantId) => Act.Run();
+            }
+            """).Requires!.ToDictionary(r => r.Service.FullName!, r => r.NeededBy, StringComparer.Ordinal);
+
+        Assert.Equal("T.Owner (MCP tool t.owner)", needs["Neemle.ApiLite.ITenantAccess"]);
+        Assert.DoesNotContain("Neemle.ApiLite.IAuthorizer", needs.Keys);
+        var privateOnly = Loaded(Private).Requires!.Select(r => r.Service.FullName);
+        Assert.DoesNotContain("Neemle.ApiLite.ITenantAccess", privateOnly);
     }
 
     private sealed class Authenticator : IAuthenticator

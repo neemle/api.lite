@@ -15,10 +15,10 @@ public sealed class McpAuthorizationTests
     private static readonly Guid TenantA = Guid.Parse("22222222-2222-2222-2222-222222222222");
     private static readonly Guid TenantB = Guid.Parse("33333333-3333-3333-3333-333333333333");
 
-    private static Answer Run(string tool, string arguments = "{}", string? caller = null, HttpContext? http = null)
+    private static Answer Run(string tool, string arguments = "{}", string? caller = null)
     {
         Reset();
-        return Call(tool, arguments, caller, http);
+        return Call(tool, arguments, caller);
     }
 
     private static void AssertRefused(Answer answer, string text)
@@ -34,7 +34,8 @@ public sealed class McpAuthorizationTests
         { null }, { "" }, { "not-a-guid" }, { "00000000-0000-0000-0000-000000000000" }, { "11111111-1111-1111" },
     };
 
-    [Theory(DisplayName = "[SEC][APIL-27] an anonymous, empty, Guid.Empty or malformed caller is refused 'Unauthorized' on an [Authorize] tool before anything runs")]
+    [Theory(DisplayName = "[SEC][APIL-27] an anonymous, empty, Guid.Empty or malformed caller is refused "
+        + "'Unauthorized' on an [Authorize] tool before anything runs")]
     [MemberData(nameof(NoUser))]
     public void No_user_is_refused_on_an_authorize_method(string? caller)
     {
@@ -61,7 +62,8 @@ public sealed class McpAuthorizationTests
         Assert.Empty(Order);
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27] [RequirePermission] without [Authorize] still requires authentication, and the authorizer is not asked about nobody")]
+    [Fact(DisplayName = "[SEC][APIL-27] [RequirePermission] without [Authorize] still requires "
+        + "authentication, and the authorizer is not asked about nobody")]
     public void No_user_is_refused_before_the_permission_is_asked()
     {
         AssertRefused(Run("mixed.perm"), "Unauthorized");
@@ -80,7 +82,8 @@ public sealed class McpAuthorizationTests
         Assert.Equal(1, McpSecurityFixtures.Ran);
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27] a tool in a class with mixed attributes: the public tool stays public, anonymous callers included")]
+    [Fact(DisplayName = "[SEC][APIL-27] a tool in a class with mixed attributes: the public tool stays "
+        + "public, anonymous callers included")]
     public void A_public_tool_of_a_mixed_class_stays_public()
     {
         var answer = Run("mixed.public");
@@ -90,7 +93,8 @@ public sealed class McpAuthorizationTests
         Assert.Empty(Asked);
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27] a denied permission answers 'Forbidden' with the REST text, the action does not run, and the authorizer was asked with the user and permission")]
+    [Fact(DisplayName = "[SEC][APIL-27] a denied permission answers 'Forbidden' with the REST text, the "
+        + "action does not run, and the authorizer was asked with the user and permission")]
     public void A_denied_permission_is_refused()
     {
         Decide = (_, _, _) => false;
@@ -122,7 +126,8 @@ public sealed class McpAuthorizationTests
         Assert.Equal([$"{User}|items.write|{TenantA}"], Asked);
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27] a tool with two declared tenant arguments asks the permission for each, and one refusal refuses the call")]
+    [Fact(DisplayName = "[SEC][APIL-27] a tool with two declared tenant arguments asks the permission for "
+        + "each, and one refusal refuses the call")]
     public void Every_declared_tenant_is_asked()
     {
         Reset();
@@ -133,7 +138,8 @@ public sealed class McpAuthorizationTests
         Assert.Equal([$"{User}|items.write|{TenantA}", $"{User}|items.write|{TenantB}"], Asked);
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27] a scope-only tool has no tenant in the wrapper, so its permission is asked with no tenant")]
+    [Fact(DisplayName = "[SEC][APIL-27] a scope-only tool has no tenant in the wrapper, so its permission is "
+        + "asked with no tenant")]
     public void A_scope_only_tool_asks_with_no_tenant()
     {
         var answer = Run("scope.perm", $$"""{"scopeId":"{{TenantA}}"}""", User.ToString());
@@ -142,7 +148,8 @@ public sealed class McpAuthorizationTests
         Assert.Equal([$"{User}|items.write|"], Asked);
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27] order: authentication is answered before the tenancy admission, which is answered before the stage and the permission")]
+    [Fact(DisplayName = "[SEC][APIL-27] order: authentication is answered before the tenancy admission, "
+        + "which is answered before the stage and the permission")]
     public void The_gates_are_reached_in_the_rest_order()
     {
         var granted = Run("tenant.perm", $$"""{"tenantId":"{{TenantA}}"}""", User.ToString());
@@ -154,7 +161,8 @@ public sealed class McpAuthorizationTests
         Assert.Empty(Order);
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27] a refusing tenancy admission answers its own text before the stage and the permission are reached")]
+    [Fact(DisplayName = "[SEC][APIL-27] a refusing tenancy admission answers its own text before the stage "
+        + "and the permission are reached")]
     public void A_refusing_tenancy_admission_answers_first()
     {
         Reset();
@@ -168,14 +176,48 @@ public sealed class McpAuthorizationTests
         Assert.Empty(Asked);
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27] a tool that needs no permission never asks the authorizer, and runs with none registered")]
+    [Fact(DisplayName = "[SEC][APIL-27] a tool that needs no permission never asks the authorizer, and runs "
+        + "with none registered")]
     public void A_public_tool_resolves_no_authorizer()
     {
         Reset();
-        var answer = Call("open.ping", "{}", null, authorizer: false);
+        var answer = Call("open.ping", "{}", null, new Setup(Authorizer: false));
 
         Assert.False(answer.IsError, answer.Wire);
         Assert.Empty(Asked);
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-27][F07] an anonymous caller learns nothing from an argument error: "
+        + "'Unauthorized' before any binding")]
+    public void Authentication_precedes_argument_binding()
+    {
+        var arguments = """{"tenantId":"not-a-guid"}""";
+
+        var anonymous = Run("tenant.perm", arguments);
+        var authenticated = Run("tenant.perm", arguments, User.ToString());
+
+        AssertRefused(anonymous, "Unauthorized");
+        Assert.Equal("Masked answer", authenticated.Text);
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-27][F11] the empty tenant id is refused like a text that is no id: the "
+        + "permission is not asked about it")]
+    public void The_empty_tenant_is_refused()
+    {
+        var answer = Run("tenant.perm", $$"""{"tenantId":"{{Guid.Empty}}"}""", User.ToString());
+
+        AssertRefused(answer, "Forbidden");
+        Assert.Empty(Asked);
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-27][F05] attributes of a base class are read by neither surface: REST "
+        + "and MCP agree that the derived tool is public")]
+    public void A_base_class_attribute_is_read_by_neither_surface()
+    {
+        var answer = Run("derived.ping");
+
+        Assert.False(answer.IsError, answer.Wire);
+        Assert.Equal(1, McpSecurityFixtures.Ran);
     }
 
     [Fact(DisplayName = "[SEC][APIL-27] the refusal texts are the REST texts")]

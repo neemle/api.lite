@@ -38,7 +38,8 @@ internal static class McpSecurityHarness
                 public override System.Text.Json.Serialization.Metadata.JsonTypeInfo? GetTypeInfo(Type type) => null;
 
                 public System.Text.Json.Serialization.Metadata.JsonTypeInfo<Thing> Thing =>
-                    (System.Text.Json.Serialization.Metadata.JsonTypeInfo<Thing>)System.Text.Json.JsonSerializerOptions.Default.GetTypeInfo(typeof(Thing));
+                    (System.Text.Json.Serialization.Metadata.JsonTypeInfo<Thing>)
+                        System.Text.Json.JsonSerializerOptions.Default.GetTypeInfo(typeof(Thing));
             }
 
             public static class Act
@@ -60,7 +61,8 @@ internal static class McpSecurityHarness
                     string? tenantArg, string? scopeArg, string? kind, string? idValue)
                 {
                     McpSecurityFixtures.Reached("tenancy");
-                    return Task.FromResult(McpSecurityFixtures.TenancyRefusal is { } text ? McpWire.ToolError(rpcId, text) : null);
+                    var refusal = McpSecurityFixtures.TenancyRefusal;
+                    return Task.FromResult(refusal is { } text ? McpWire.ToolError(rpcId, text) : null);
                 }
             }
         """;
@@ -70,28 +72,33 @@ internal static class McpSecurityHarness
             public class OpenTools
             {
                 [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
-                [McpTool("open.ping", Description = "ping", Mask = "Masked answer", View = typeof(ThingView), Serialized = typeof(SecJson))]
+                [McpTool("open.ping", Description = "ping", Mask = "Masked answer",
+                    View = typeof(ThingView), Serialized = typeof(SecJson))]
                 public Task<Outcome<Thing>> Ping() => Act.Run();
             }
 
             public class MixedTools
             {
                 [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
-                [McpTool("mixed.public", Description = "public", Mask = "Masked answer", View = typeof(ThingView), Serialized = typeof(SecJson))]
+                [McpTool("mixed.public", Description = "public", Mask = "Masked answer",
+                    View = typeof(ThingView), Serialized = typeof(SecJson))]
                 public Task<Outcome<Thing>> Public() => Act.Run();
 
                 [Authorize]
                 [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
-                [McpTool("mixed.auth", Description = "auth", Mask = "Masked answer", View = typeof(ThingView), Serialized = typeof(SecJson))]
+                [McpTool("mixed.auth", Description = "auth", Mask = "Masked answer",
+                    View = typeof(ThingView), Serialized = typeof(SecJson))]
                 public Task<Outcome<Thing>> Auth() => Act.Run();
 
                 [RequirePermission("items.write")]
                 [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
-                [McpTool("mixed.perm", Description = "perm", Mask = "Masked answer", View = typeof(ThingView), Serialized = typeof(SecJson))]
+                [McpTool("mixed.perm", Description = "perm", Mask = "Masked answer",
+                    View = typeof(ThingView), Serialized = typeof(SecJson))]
                 public Task<Outcome<Thing>> Perm() => Act.Run();
 
                 [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
-                [McpTool("mixed.current", Description = "current", Mask = "Masked answer", View = typeof(ThingView), Serialized = typeof(SecJson))]
+                [McpTool("mixed.current", Description = "current", Mask = "Masked answer",
+                    View = typeof(ThingView), Serialized = typeof(SecJson))]
                 public Task<Outcome<Thing>> Current([CurrentUser] Guid userId) => Act.Run();
             }
 
@@ -99,42 +106,104 @@ internal static class McpSecurityHarness
             public class ClassTools
             {
                 [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
-                [McpTool("class.a", Description = "a", Mask = "Masked answer", View = typeof(ThingView), Serialized = typeof(SecJson))]
+                [McpTool("class.a", Description = "a", Mask = "Masked answer",
+                    View = typeof(ThingView), Serialized = typeof(SecJson))]
                 public Task<Outcome<Thing>> A() => Act.Run();
 
                 [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
-                [McpTool("class.b", Description = "b", Mask = "Masked answer", View = typeof(ThingView), Serialized = typeof(SecJson))]
+                [McpTool("class.b", Description = "b", Mask = "Masked answer",
+                    View = typeof(ThingView), Serialized = typeof(SecJson))]
                 public Task<Outcome<Thing>> B() => Act.Run();
+            }
+
+            [Authorize]
+            public class RoleTools
+            {
+                [RequireTenantOwner]
+                [McpTenancy(McpTenancyClass.Bound, TenantArg = "tenantId")]
+                [McpTool("role.owner", Description = "owner", Mask = "Masked answer",
+                    View = typeof(ThingView), Serialized = typeof(SecJson))]
+                public Task<Outcome<Thing>> Owner(Guid tenantId) => Act.Run();
+
+                [RequireTenantMember]
+                [McpTenancy(McpTenancyClass.Bound, TenantArg = "tenantId")]
+                [McpTool("role.member", Description = "member", Mask = "Masked answer",
+                    View = typeof(ThingView), Serialized = typeof(SecJson))]
+                public Task<Outcome<Thing>> Member(Guid tenantId) => Act.Run();
+
+                [RequireTenantOwnerOrPermission("items.either")]
+                [McpTenancy(McpTenancyClass.Bound, TenantArg = "tenantId")]
+                [McpTool("role.either", Description = "either", Mask = "Masked answer",
+                    View = typeof(ThingView), Serialized = typeof(SecJson))]
+                public Task<Outcome<Thing>> Either(Guid tenantId) => Act.Run();
+
+                [RequireScopeMutate]
+                [McpTenancy(McpTenancyClass.Bound, ScopeArg = "scopeId")]
+                [McpTool("role.mutate", Description = "mutate", Mask = "Masked answer",
+                    View = typeof(ThingView), Serialized = typeof(SecJson))]
+                public Task<Outcome<Thing>> Mutate(Guid scopeId) => Act.Run();
+            }
+
+            public class RoleWithoutAuthorize
+            {
+                [RequireTenantOwner]
+                [McpTenancy(McpTenancyClass.Bound, TenantArg = "tenantId")]
+                [McpTool("role.noauth", Description = "no authenticate", Mask = "Masked answer",
+                    View = typeof(ThingView), Serialized = typeof(SecJson))]
+                public Task<Outcome<Thing>> NoAuth(Guid tenantId) => Act.Run();
+            }
+
+            [Authorize]
+            public class AuthorizedBase { }
+
+            public class DerivedTools : AuthorizedBase
+            {
+                [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
+                [McpTool("derived.ping", Description = "derived", Mask = "Masked answer",
+                    View = typeof(ThingView), Serialized = typeof(SecJson))]
+                public Task<Outcome<Thing>> Ping() => Act.Run();
             }
 
             public class TenantTools
             {
                 [RequirePermission("items.write")]
+                [McpTenancy(McpTenancyClass.Bound, TenantArg = "tenantId",
+                    AbsentReason = "the tool lists across tenants without one")]
+                [McpTool("tenant.optional", Description = "optional tenant", Mask = "Masked answer",
+                    View = typeof(ThingView), Serialized = typeof(SecJson))]
+                public Task<Outcome<Thing>> Optional(Guid? tenantId) => Act.Run();
+
+                [RequirePermission("items.write")]
                 [McpTenancy(McpTenancyClass.Bound, TenantArg = "tenantId")]
-                [McpTool("tenant.perm", Description = "tenant perm", Mask = "Masked answer", View = typeof(ThingView), Serialized = typeof(SecJson))]
+                [McpTool("tenant.perm", Description = "tenant perm", Mask = "Masked answer",
+                    View = typeof(ThingView), Serialized = typeof(SecJson))]
                 public Task<Outcome<Thing>> Perm(Guid tenantId) => Act.Run();
 
                 [RequirePermission("items.write")]
                 [AuditPermissionDenial("item", "write", EntityIdRouteParameter = "itemId")]
                 [McpTenancy(McpTenancyClass.Bound, TenantArg = "tenantId")]
-                [McpTool("tenant.denied", Description = "tenant denied", Mask = "Masked answer", View = typeof(ThingView), Serialized = typeof(SecJson))]
+                [McpTool("tenant.denied", Description = "tenant denied", Mask = "Masked answer",
+                    View = typeof(ThingView), Serialized = typeof(SecJson))]
                 public Task<Outcome<Thing>> Denied(Guid tenantId, Guid itemId) => Act.Run();
 
                 [RequirePermission("items.write")]
                 [AuditPermissionDenial("item", "write")]
                 [McpTenancy(McpTenancyClass.Bound, TenantArg = "tenantId")]
-                [McpTool("tenant.noentity", Description = "no entity", Mask = "Masked answer", View = typeof(ThingView), Serialized = typeof(SecJson))]
+                [McpTool("tenant.noentity", Description = "no entity", Mask = "Masked answer",
+                    View = typeof(ThingView), Serialized = typeof(SecJson))]
                 public Task<Outcome<Thing>> NoEntity(Guid tenantId) => Act.Run();
 
                 [RequirePermission("items.write")]
                 [McpTenancy(McpTenancyClass.Bound, TenantArg = "tenantA")]
                 [McpTenancy(McpTenancyClass.Bound, TenantArg = "tenantB")]
-                [McpTool("tenant.two", Description = "two tenants", Mask = "Masked answer", View = typeof(ThingView), Serialized = typeof(SecJson))]
+                [McpTool("tenant.two", Description = "two tenants", Mask = "Masked answer",
+                    View = typeof(ThingView), Serialized = typeof(SecJson))]
                 public Task<Outcome<Thing>> Two(Guid tenantA, Guid tenantB) => Act.Run();
 
                 [RequirePermission("items.write")]
                 [McpTenancy(McpTenancyClass.Bound, ScopeArg = "scopeId")]
-                [McpTool("scope.perm", Description = "scope perm", Mask = "Masked answer", View = typeof(ThingView), Serialized = typeof(SecJson))]
+                [McpTool("scope.perm", Description = "scope perm", Mask = "Masked answer",
+                    View = typeof(ThingView), Serialized = typeof(SecJson))]
                 public Task<Outcome<Thing>> Scope(Guid scopeId) => Act.Run();
             }
         }
@@ -158,7 +227,8 @@ internal static class McpSecurityHarness
             new[] { "Neemle.ApiLite.Runtime.dll", "Neemle.ApiLite.UnitTests.dll" }
                 .Select(f => Path.Combine(AppContext.BaseDirectory, f)));
         var run = GeneratorCompileHarness.Run(
-            GeneratorCompileHarness.Compile("Sec" + Guid.NewGuid().ToString("N"), source, references, uniqueName: false),
+            GeneratorCompileHarness.Compile(
+                "Sec" + Guid.NewGuid().ToString("N"), source, references, uniqueName: false),
             new McpToolGenerator(), new RegistrationGenerator());
         var tools = run.Text("ApiLite.McpTools.g.cs");
         var registrationText = run.Text(RegistrationGenerator.McpHint);
@@ -173,23 +243,32 @@ internal static class McpSecurityHarness
 
     internal sealed record Answer(bool IsError, string Text, string? Kind, string Wire);
 
-    // A tools/call the way /mcp serves it: the caller, the services of the request and, when given, its HTTP context.
-    internal static Answer Call(
-        string tool, string arguments, string? caller, HttpContext? http = null, bool stage = true, bool authorizer = true,
-        IAdmissionStage? instance = null)
+    // What a call is given besides its caller: the request's HTTP context, whether the host registers a stage and an
+    // authorizer, and a stage instance to register instead of the fixture's.
+    internal sealed record Setup(
+        HttpContext? Http = null, bool Stage = true, bool Authorizer = true, IAdmissionStage? Instance = null);
+
+    // A tools/call the way /mcp serves it: the caller and the services of the request.
+    internal static Answer Call(string tool, string arguments, string? caller, Setup? setup = null)
     {
+        var (http, stage, authorizer, instance) = setup ?? new Setup();
         var services = new ServiceCollection();
         if (authorizer) services.AddSingleton<IAuthorizer, McpSecurityFixtures.Authorizer>();
         services.AddSingleton<IPermissionDenialAudit, McpSecurityFixtures.Audit>();
+        services.AddSingleton<ITenantAccess, McpSecurityFixtures.TenantAccessDouble>();
         if (instance is not null) services.AddSingleton(instance);
         else if (stage) services.AddSingleton<IAdmissionStage, McpSecurityFixtures.Stage>();
-        if (http is not null) services.AddSingleton<IHttpContextAccessor>(new HttpContextAccessor { HttpContext = http });
+        if (http is not null)
+            services.AddSingleton<IHttpContextAccessor>(new HttpContextAccessor { HttpContext = http });
         var provider = services.BuildServiceProvider();
 
         using var request = JsonDocument.Parse(
-            $$$"""{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"{{{tool}}}","arguments":{{{arguments}}}}}""");
+            $$$"""
+            {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"{{{tool}}}","arguments":{{{arguments}}}}}
+            """);
         var wire = Fixture.Registration.Create(provider)
-            .AnswerAsync("tools/call", request.RootElement.Clone(), "2", new McpCaller(caller), provider, new ApiLiteOptions())
+            .AnswerAsync(
+                "tools/call", request.RootElement.Clone(), "2", new McpCaller(caller), provider, new ApiLiteOptions())
             .GetAwaiter().GetResult();
         return Read(wire);
     }

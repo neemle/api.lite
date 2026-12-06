@@ -5,7 +5,8 @@ using static Neemle.ApiLite.Tests.McpSecurityHarness;
 
 namespace Neemle.ApiLite.Tests;
 
-// APIL-27: [AuditPermissionDenial] on an [McpTool] files the row REST files; a declaration that cannot be filed is an error.
+// APIL-27: [AuditPermissionDenial] on an [McpTool] files the row REST files; a declaration that cannot be filed is an
+// error.
 [Collection("McpSecurity")]
 [Trait("Layer", "Unit")]
 public sealed class McpPermissionDenialAuditTests
@@ -22,7 +23,8 @@ public sealed class McpPermissionDenialAuditTests
         Decide = (_, _, _) => false;
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27] a denial on a tool that declares [AuditPermissionDenial] files the REST row: actor, tenant, entity type, entity id from the named argument, attempted operation")]
+    [Fact(DisplayName = "[SEC][APIL-27] a denial on a tool that declares [AuditPermissionDenial] files the "
+        + "REST row: actor, tenant, entity type, entity id from the named argument, attempted operation")]
     public void A_declared_denial_files_the_row()
     {
         Denying();
@@ -43,7 +45,8 @@ public sealed class McpPermissionDenialAuditTests
         Assert.Equal(Guid.Empty, Assert.Single(Denials).EntityId);
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27] a granted permission, an undeclared tool and an unauthenticated call file nothing")]
+    [Fact(DisplayName = "[SEC][APIL-27] a granted permission, an undeclared tool and an unauthenticated call "
+        + "file nothing")]
     public void Nothing_else_files_a_row()
     {
         Reset();
@@ -61,7 +64,8 @@ public sealed class McpPermissionDenialAuditTests
         return Assert.Single(built.Diagnostics, d => d.Id == "APILITE034");
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27] a declaration on a tool with no tenant argument is APILITE034, naming the tool")]
+    [Fact(DisplayName = "[SEC][APIL-27] a declaration on a tool with no tenant argument is APILITE034, "
+        + "naming the tool")]
     public void A_tool_without_a_tenant_cannot_file_a_row()
     {
         var diagnostic = Reported("""
@@ -70,7 +74,8 @@ public sealed class McpPermissionDenialAuditTests
                 [RequirePermission("p")]
                 [AuditPermissionDenial("item", "write")]
                 [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
-                [McpTool("t.free", Description = "d", Mask = "m", View = typeof(ThingView), Serialized = typeof(SecJson))]
+                [McpTool("t.free", Description = "d", Mask = "m",
+                    View = typeof(ThingView), Serialized = typeof(SecJson))]
                 public Task<Outcome<Thing>> Free() => Act.Run();
             }
             """);
@@ -80,7 +85,8 @@ public sealed class McpPermissionDenialAuditTests
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27] an EntityIdRouteParameter that names no bound Guid argument is APILITE034, naming it")]
+    [Fact(DisplayName = "[SEC][APIL-27] an EntityIdRouteParameter that names no bound Guid argument is "
+        + "APILITE034, naming it")]
     public void An_unbindable_entity_id_is_reported()
     {
         var diagnostic = Reported("""
@@ -89,7 +95,8 @@ public sealed class McpPermissionDenialAuditTests
                 [RequirePermission("p")]
                 [AuditPermissionDenial("item", "write", EntityIdRouteParameter = "ghost")]
                 [McpTenancy(McpTenancyClass.Bound, TenantArg = "tenantId")]
-                [McpTool("t.ghost", Description = "d", Mask = "m", View = typeof(ThingView), Serialized = typeof(SecJson))]
+                [McpTool("t.ghost", Description = "d", Mask = "m",
+                    View = typeof(ThingView), Serialized = typeof(SecJson))]
                 public Task<Outcome<Thing>> Ghost(Guid tenantId) => Act.Run();
             }
             """);
@@ -107,7 +114,8 @@ public sealed class McpPermissionDenialAuditTests
                 [RequirePermission("p")]
                 [AuditPermissionDenial("item", "write")]
                 [McpTenancy(McpTenancyClass.Bound, TenantArg = "tenantId")]
-                [McpTool("t.text", Description = "d", Mask = "m", View = typeof(ThingView), Serialized = typeof(SecJson))]
+                [McpTool("t.text", Description = "d", Mask = "m",
+                    View = typeof(ThingView), Serialized = typeof(SecJson))]
                 public Task<Outcome<Thing>> Text(string tenantId) => Act.Run();
             }
             """);
@@ -115,7 +123,8 @@ public sealed class McpPermissionDenialAuditTests
         Assert.Contains("required Guid", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27] a declaration without [RequirePermission], and a second declaration, are APILITE034")]
+    [Fact(DisplayName = "[SEC][APIL-27] a declaration without [RequirePermission], and a second declaration, "
+        + "are APILITE034")]
     public void An_invalid_declaration_is_reported()
     {
         var without = Reported("""
@@ -123,7 +132,8 @@ public sealed class McpPermissionDenialAuditTests
             {
                 [AuditPermissionDenial("item", "write")]
                 [McpTenancy(McpTenancyClass.Bound, TenantArg = "tenantId")]
-                [McpTool("t.none", Description = "d", Mask = "m", View = typeof(ThingView), Serialized = typeof(SecJson))]
+                [McpTool("t.none", Description = "d", Mask = "m",
+                    View = typeof(ThingView), Serialized = typeof(SecJson))]
                 public Task<Outcome<Thing>> None(Guid tenantId) => Act.Run();
             }
             """);
@@ -134,7 +144,8 @@ public sealed class McpPermissionDenialAuditTests
                 [AuditPermissionDenial("item", "write")]
                 [AuditPermissionDenial("item", "read")]
                 [McpTenancy(McpTenancyClass.Bound, TenantArg = "tenantId")]
-                [McpTool("t.twice", Description = "d", Mask = "m", View = typeof(ThingView), Serialized = typeof(SecJson))]
+                [McpTool("t.twice", Description = "d", Mask = "m",
+                    View = typeof(ThingView), Serialized = typeof(SecJson))]
                 public Task<Outcome<Thing>> Twice(Guid tenantId) => Act.Run();
             }
             """);

@@ -34,7 +34,10 @@ public sealed class ActionSecurityTests
         [assembly: System.Reflection.AssemblyMetadata("Neemle.ApiLite.TenantFreePermissions.v1", "p")]
         namespace Agree;
         public sealed record Thing(Guid Id);
-        public static class Act { public static Task<Outcome<Thing>> Run() => Task.FromResult(Outcome<Thing>.Ok(new Thing(Guid.Empty))); }
+        public static class Act
+        {
+            public static Task<Outcome<Thing>> Run() => Task.FromResult(Outcome<Thing>.Ok(new Thing(Guid.Empty)));
+        }
         """ + string.Concat(Shapes.Select(s => $$"""
 
         [ApiController("c{{s.Index}}")]
@@ -45,21 +48,28 @@ public sealed class ActionSecurityTests
         }
         """));
 
+    private static string ToolAttributes(int index) =>
+        "[McpTenancy(McpTenancyClass.TenantFree, Reason = \"f\")]"
+        + $"[McpTool(\"c{index}.a\", Description = \"d\", Mask = \"m\", "
+        + "View = typeof(ThingView), Serialized = typeof(SecJson))]";
+
     private static string McpSource() => McpSecurityHarness.Variant(string.Concat(Shapes.Select(s => $$"""
 
         {{(s.ClassAuthorize ? "[Authorize]" : "")}}
         public class C{{s.Index}}
         {
-        {{Member(s, $"[McpTenancy(McpTenancyClass.TenantFree, Reason = \"f\")][McpTool(\"c{s.Index}.a\", Description = \"d\", Mask = \"m\", View = typeof(ThingView), Serialized = typeof(SecJson))]", "")}}
+        {{Member(s, ToolAttributes(s.Index), "")}}
         }
         """)));
 
-    [Fact(DisplayName = "[SEC][APIL-27] for every combination of class and method [Authorize], [RequirePermission] and [CurrentUser] the shared rule, the REST endpoint and the MCP wrapper agree")]
+    [Fact(DisplayName = "[SEC][APIL-27] for every combination of class and method [Authorize], "
+        + "[RequirePermission] and [CurrentUser] the shared rule, the REST endpoint and the MCP wrapper agree")]
     public void The_rule_and_both_surfaces_agree()
     {
         var rest = GeneratorCompileHarness.Run(
             GeneratorCompileHarness.Compile("Agree" + Guid.NewGuid().ToString("N"),
-                [GeneratorCompileHarness.Parse(RestSource())], GeneratorCompileHarness.PlatformReferences(), nullable: false),
+                [GeneratorCompileHarness.Parse(RestSource())], GeneratorCompileHarness.PlatformReferences(),
+                nullable: false),
             new ApiGenerator());
         Assert.DoesNotContain(rest.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         var endpoints = rest.Text("ApiLite.Endpoints.g.cs");
@@ -68,7 +78,8 @@ public sealed class ActionSecurityTests
 
         foreach (var shape in Shapes)
         {
-            var symbol = rest.Output.GetTypeByMetadataName($"Agree.C{shape.Index}")!.GetMembers("A").OfType<IMethodSymbol>().Single();
+            var symbol = rest.Output.GetTypeByMetadataName($"Agree.C{shape.Index}")!
+                .GetMembers("A").OfType<IMethodSymbol>().Single();
             Assert.Equal(shape.Expected, ActionSecurity.Of(symbol).Authorize);
             Assert.Equal(shape.Permission, ActionSecurity.Of(symbol).Permission is not null);
 
@@ -84,7 +95,8 @@ public sealed class ActionSecurityTests
         }
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27] [CurrentPat] does not require authentication: the predicate is the one REST has always applied")]
+    [Fact(DisplayName = "[SEC][APIL-27] [CurrentPat] does not require authentication: the predicate is the "
+        + "one REST has always applied")]
     public void A_pat_parameter_does_not_make_an_action_private()
     {
         var compilation = GeneratorCompileHarness.Compile(

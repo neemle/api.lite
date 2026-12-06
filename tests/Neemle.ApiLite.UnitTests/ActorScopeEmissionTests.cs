@@ -192,7 +192,11 @@ public class ActorScopeEmissionTests
         var calls = HelperCalls(method.Body!).ToList();
         Assert.Single(calls);
         Assert.Equal("__uid", calls[0].ArgumentList.Arguments.Single().ToString());
-        Assert.True(IsActorScope(method.Body!.Statements[0]));
+        // A private tool refuses an anonymous caller (APIL-27) before the actor is scoped to it: the scope is the first
+        // statement, or the one right after that refusal.
+        var refused = method.Body!.Statements[0].ToString().Contains("\"Unauthorized\"", StringComparison.Ordinal);
+        var first = refused ? 1 : 0;
+        Assert.True(IsActorScope(method.Body.Statements[first]));
 
         var action = IndexOfStatement(method.Body, s => s.ToString().Contains("new global::ActorScope.ThingController", StringComparison.Ordinal));
         Assert.True(action > 1, "the tool method no longer carries a binding before the action call");

@@ -76,7 +76,8 @@ public sealed class AdmissionRefusalTests
         Assert.True(AdmissionRefusal.Unanswered(ctx));
     }
 
-    [Fact(DisplayName = "[APIL-27] the MCP answer for an unanswered refusal is the Forbidden tool error, and empty for an answered one")]
+    [Fact(DisplayName = "[APIL-27] the MCP answer for an unanswered refusal is the Forbidden tool error, and "
+        + "empty for an answered one")]
     public void The_mcp_answer_follows_the_same_rule()
     {
         var wire = AdmissionRefusal.McpAnswer(Fresh(), "7");
@@ -99,7 +100,11 @@ public sealed class AdmissionRefusalTests
         public override bool CanSeek => false;
         public override bool CanWrite => true;
         public override long Length => throw new NotSupportedException();
-        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
         public override void Flush() { }
         public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
         public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();

@@ -9,17 +9,21 @@ namespace Neemle.ApiLite.Tests;
 public sealed class McpAuthorizationEmissionTests
 {
     private static readonly Regex AuthStatement = new(
-        @"if \(__uid == [^{)]*Guid\.Empty\) \{ return [^;]*""Unauthorized""[^;]*; \}\s?", RegexOptions.CultureInvariant);
+        @"if \(__uid == [^{)]*Guid\.Empty\) \{ return [^;]*""Unauthorized""[^;]*; \}\s?",
+        RegexOptions.CultureInvariant);
 
     private static string Wrapper(string method) => McpSecurityHarness.Wrapper(Fixture.Tools, method);
 
-    [Fact(DisplayName = "[SEC][APIL-27] a public tool's wrapper has no authentication refusal, no authorizer lookup and no permission question")]
+    [Fact(DisplayName = "[SEC][APIL-27] a public tool's wrapper has no authentication refusal, no authorizer "
+        + "lookup and no permission question")]
     public void A_public_wrapper_carries_no_security_statement()
     {
         var wrapper = Wrapper("OpenPingTool");
 
-        foreach (var absent in new[] { "Unauthorized", "\"Forbidden\"", "IAuthorizer", "HasPermissionAsync", "McpPermission", "__authorizer" })
-            Assert.DoesNotContain(absent, wrapper, StringComparison.Ordinal);
+        string[] absent =
+            ["Unauthorized", "\"Forbidden\"", "IAuthorizer", "HasPermissionAsync", "McpPermission", "__authorizer"];
+        foreach (var text in absent)
+            Assert.DoesNotContain(text, wrapper, StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "[SEC][APIL-27] every wrapper, public or private, asks the admission stage exactly once")]
@@ -29,7 +33,8 @@ public sealed class McpAuthorizationEmissionTests
             Assert.Equal(1, Regex.Count(Wrapper(method), @"\.AdmitAsync\("));
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27] a private wrapper is the public wrapper of the same shape plus the one authentication refusal")]
+    [Fact(DisplayName = "[SEC][APIL-27] a private wrapper is the public wrapper of the same shape plus the "
+        + "one authentication refusal")]
     public void A_private_wrapper_adds_only_the_authentication_refusal()
     {
         var publicWrapper = Wrapper("MixedPublicTool")
@@ -41,7 +46,8 @@ public sealed class McpAuthorizationEmissionTests
         Assert.Equal(publicWrapper, AuthStatement.Replace(privateWrapper, ""));
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27] the statements of a tenant-bound permission tool are in the order authentication, tenancy admission, stage, permission, action")]
+    [Fact(DisplayName = "[SEC][APIL-27] the statements of a tenant-bound permission tool are in the order "
+        + "authentication, tenancy admission, stage, permission, action")]
     public void The_statements_are_in_the_stated_order()
     {
         var wrapper = Wrapper("TenantPermTool");
@@ -58,22 +64,60 @@ public sealed class McpAuthorizationEmissionTests
         Assert.Equal(positions.Order(), positions);
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27] the permission question carries the user as text, the permission literal and the parsed tenant argument")]
+    [Fact(DisplayName = "[SEC][APIL-27][F07] the authentication refusal is the first statement of the "
+        + "wrapper, before any argument binding")]
+    public void Authentication_is_the_first_statement()
+    {
+        var wrapper = Wrapper("TenantPermTool");
+        var body = wrapper[(wrapper.IndexOf('{', StringComparison.Ordinal) + 1)..].TrimStart();
+
+        Assert.StartsWith("if (__uid ==", body, StringComparison.Ordinal);
+        Assert.True(wrapper.IndexOf("Guid.Empty", StringComparison.Ordinal)
+            < wrapper.IndexOf("Args.", StringComparison.Ordinal), wrapper);
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-27][F17] the stage is resolved first and the HTTP context only inside "
+        + "the branch that has a stage")]
+    public void The_context_is_looked_up_only_when_a_stage_exists()
+    {
+        var wrapper = Wrapper("OpenPingTool");
+        var stage = wrapper.IndexOf("GetService<", StringComparison.Ordinal);
+        var guard = wrapper.IndexOf("__stage is not null", StringComparison.Ordinal);
+        var context = wrapper.IndexOf("ContextOf(", StringComparison.Ordinal);
+
+        Assert.True(stage >= 0 && stage < guard && guard < context, wrapper);
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-27][F18] the user text is built once, however many tenants are asked")]
+    public void The_user_text_is_one_local()
+    {
+        var wrapper = Wrapper("TenantTwoTool");
+
+        Assert.Equal(1, Regex.Count(wrapper, @"var __user ="));
+        Assert.Equal(2, Regex.Count(wrapper, @"HasPermissionAsync\(__user,"));
+        Assert.Contains("__pat.UserId ??", wrapper, StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-27] the permission question carries the user as text, the permission "
+        + "literal and the parsed tenant argument")]
     public void The_permission_question_is_stated()
     {
         var wrapper = Wrapper("TenantPermTool");
 
-        Assert.Contains(".HasPermissionAsync(__uid.ToString(), \"items.write\", __tenant0)", wrapper, StringComparison.Ordinal);
+        Assert.Contains(".HasPermissionAsync(__user, \"items.write\", "
+            + "__tenant0)", wrapper, StringComparison.Ordinal);
         Assert.Contains("McpPermission.TryTenantOf(", wrapper, StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "[SEC][APIL-27] a tool with no tenant argument asks the permission with the null literal")]
     public void A_tenant_free_permission_tool_asks_with_null()
     {
-        Assert.Contains(".HasPermissionAsync(__uid.ToString(), \"items.write\", null)", Wrapper("MixedPermTool"), StringComparison.Ordinal);
+        Assert.Contains(".HasPermissionAsync(__user, \"items.write\", "
+            + "null)", Wrapper("MixedPermTool"), StringComparison.Ordinal);
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27] the denial row is filed only where it is declared, on the denial arm, before the refusal")]
+    [Fact(DisplayName = "[SEC][APIL-27] the denial row is filed only where it is declared, on the denial "
+        + "arm, before the refusal")]
     public void The_denial_row_is_emitted_only_when_declared()
     {
         var declared = Wrapper("TenantDeniedTool");
