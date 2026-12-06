@@ -11,10 +11,9 @@ permissions:
 
 # One job per stage of docker/test/run.sh, in the order of docs/testing.md; each job runs that stage in Docker and
 # nothing else, so no .NET SDK step or dotnet command runs on the runner. A job starts only when the one before it
-# passed (needs), so the first failing stage stops the run. The base image is meant to float on its major version (the
-# owner's decision; APIL-17 changes the FROM line of docker/test/Dockerfile, which stays digest-pinned until it
-# merges), so every stage's log starts with the SDK and runtimes it resolved to (the sdk-info step of
-# docker/test/stage.sh). CI is set to "true" by Actions, which gives the test image its stable name
+# passed (needs), so the first failing stage stops the run. The base image floats on its major
+# version (the owner's decision, the FROM line of docker/test/Dockerfile), so a run can resolve to a newer patch and
+# every stage's log starts with the SDK and runtimes it resolved to (the sdk-info step of docker/test/stage.sh). CI is set to "true" by Actions, which gives the test image its stable name
 # apilite-test:local.
 # Not here yet: the coverage gate (APIL-15) and the stages curl-dev, curl-prod and prod (APIL-25, APIL-18), whose
 # stages docker/test/run.sh does not implement; each joins as a job when its stage exists.

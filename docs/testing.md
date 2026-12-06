@@ -111,7 +111,7 @@ before it gives up.
 
 ## How it runs
 
-`docker/test/run.sh` builds `docker/test/Dockerfile` (the .NET SDK image, pinned by digest) under the name described in
+`docker/test/run.sh` builds `docker/test/Dockerfile` (the .NET SDK image, by its major version) under the name described in
 "The test image name" below, then starts the stages' containers with `docker/test/compose.yml`. The repository is
 mounted read-write at `/src`. The container runs as the calling user's UID:GID, so every file it writes into the
 repository belongs to that user. `run.sh` takes the UID from bash's own read-only `EUID` and refuses root; it refuses a
@@ -153,8 +153,8 @@ or does not print 64 lowercase hex digits. The images of removed worktrees stay 
 
 ### The SDK each run used
 
-A result has to say which SDK it came from. Once the base image floats on its major version (the owner's decision,
-delivered by APIL-17), a later run can resolve to a newer patch. Right after it prepares a stage, `run.sh` runs
+A result has to say which SDK it came from. The base image floats on its major version (the owner's decision), so a
+later run can resolve to a newer patch. Right after it prepares a stage, `run.sh` runs
 `stage.sh sdk <stage>`, which prints `dotnet --version` and `dotnet --list-runtimes` as resolved inside the container
 and keeps them in `.dev-temp/test-results/<stage>/sdk-info.log`. It runs before the shell tests, so a run that fails
 early still names its SDK. Every command that writes a log (a step of `stage.sh run`, `sdk`, and `log`) refuses a log
@@ -182,6 +182,9 @@ container of the same image with no network and the repository mounted read-only
 - `apil13-boundary-round-two.sh`, as container user 1000:1000: a stand-in `docker` swaps `.dev-temp`, or the unit
   results folder, for a link to an outside folder after `run.sh` has checked it; `run.sh` must neither delete there
   nor write a log there. It covers the host side only: its stand-in `docker` runs no container.
+- `apil17-demo-image-policy.sh`, as container user 1000:1000: the policy of the production demo image
+  (`docker/demo/Dockerfile`, `.dockerignore`, `docker-compose.yml`, `.env`), read from the files; see
+  [demo-image.md](demo-image.md).
 - `apil13-stage-boundary.sh`, as container user 1000:1000: the container side. With `.dev-temp`,
   `.dev-temp/test-results` or the unit results folder a link to an outside folder, `stage.sh` `clean`, `prepare`,
   `log` and `run` must each refuse with exit 2 and touch nothing outside; with real folders, `prepare`, `log` and
@@ -313,30 +316,35 @@ is not.
 integration stage warns that the package has a known high severity vulnerability (the .NET Brotli decoder writes out of
 bounds; the advisory covers 10.0.0 up to but not including 10.0.14, the first patched version). The package is in no
 project, props or lock file: the demo sets `PublishAot`, so the SDK adds the NativeAOT compiler as an implicit package
-at the version its own table names, and the SDK is the one pinned on the `FROM` line of `docker/test/Dockerfile`
-(10.0.302). A probe project restored in that image asks for `Microsoft.DotNet.ILCompiler.10.0.10` with `PublishAot` on
-and for nothing of the kind with it off.
+at the version its own table names, and the SDK is the one named on the `FROM` line of `docker/test/Dockerfile`
+(10.0.302 when this entry was written; the tag now floats within 10.0, and the SDK 10.0.404 it resolves to today
+brings 10.0.15, outside the advisory). A probe project restored in that image asks for
+`Microsoft.DotNet.ILCompiler.10.0.10` with `PublishAot` on and for nothing of the kind with it off.
 
 - **Exposure.** The compiler is a build-time tool of the demo, used by the test stages in the test container only. The
   demo is not packed into `Neemle.ApiLite`, and nothing of that package reaches a consumer. `Directory.Build.props`
   lists `NU1903` in `WarningsNotAsErrors`, so the strict build does not fail on it.
-- **Decision.** Accepted for the test stages, with no change to the SDK pin: moving the digest needs a network pull and
-  a full run of both stages (the steps below), which is a separate decision.
-- **Review by 2026-12-19.** By then the SDK pin is moved to an image whose runtime is 10.0.14 or later and this entry
-  is removed, or the exception is renewed here with a new date.
+- **Decision.** Nothing is pinned any more: the exception is for the NuGet package `Microsoft.DotNet.ILCompiler`, which
+  the floating SDK adds for the demo's `PublishAot`, and it covers the test stages only. The SDK tag floats within 10.0,
+  so a build that has pulled the current SDK restores a patched compiler with no change to any file.
+- **Review by 2026-12-19.** By then a build with the floating SDK restores `Microsoft.DotNet.ILCompiler` 10.0.14 or
+  later and this entry is removed, or the exception is renewed here with a new date.
 
 ### Updating the SDK image
 
-The SDK is named in one place, the `FROM` line of `docker/test/Dockerfile`, as
-`mcr.microsoft.com/dotnet/sdk:<tag>@sha256:<digest>`. Docker uses the digest, which is the digest of the multi-arch
-manifest list, so the same image is used on amd64 and arm64 hosts. The test image built from it is named by `run.sh`
-("The test image name"), which hands the name to `compose.yml`, so the name does not change with the SDK. To
-move to a newer SDK:
+The project never pins an exact version of an image. The SDK is named on the `FROM` line of `docker/test/Dockerfile`
+(and, with the same tag, on the build stage of `docker/demo/Dockerfile`) by its major version only,
+`mcr.microsoft.com/dotnet/sdk:10.0`: no patch number and no digest. The tag floats within 10.0, so Docker takes the
+latest SDK of the series when it builds. The test image built from it is named by `run.sh` ("The test image name"), which hands the name to `compose.yml`. To take a newer patch:
 
-1. `docker pull mcr.microsoft.com/dotnet/sdk:<new tag>`
-2. `docker image inspect mcr.microsoft.com/dotnet/sdk:<new tag> --format '{{json .RepoDigests}}'` and take the
-   `sha256:` value (`docker buildx imagetools inspect mcr.microsoft.com/dotnet/sdk:<new tag>` shows the same digest
-   with `MediaType` a manifest list, which confirms it is the multi-arch one).
-3. Put the tag and the digest on the `FROM` line of `docker/test/Dockerfile`. Nothing else names the SDK.
-4. Check that the new SDK still satisfies `global.json`, then run `docker/test/run.sh implemented` and commit the change
+1. `docker pull mcr.microsoft.com/dotnet/sdk:10.0` (and `docker pull
+   mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled` for the demo image), then
+   `docker image inspect mcr.microsoft.com/dotnet/sdk:10.0 --format '{{json .Config.Env}}'` shows the
+   `DOTNET_SDK_VERSION` and `DOTNET_VERSION` it now is.
+2. Rebuild: `run.sh` builds `docker/test/Dockerfile` on every run; Docker reuses the cached layers of the earlier SDK
+   until the base image changed, which the pull above has done.
+3. To move to the next major (11.0), change the tag on the `FROM` line of `docker/test/Dockerfile` and on both `FROM`
+   lines of `docker/demo/Dockerfile`; the shell test `apil17-demo-image-policy.sh` fails when the two SDK tags differ,
+   or when a `FROM` carries a patch number or a digest.
+4. Check that the SDK still satisfies `global.json`, then run `docker/test/run.sh implemented` and commit the change
    together with its result.
