@@ -90,11 +90,11 @@ internal static class CodeLexer
 
         private int RunLength(int i, char c) => While(i, x => x == c) - i;
 
-        // The text of a line is only blank before the token that starts a directive.
+        // The text of a line is only white space (any, form feed included) before the token that starts a directive.
         private bool LineStart(int i)
         {
             var j = i - 1;
-            while (j >= 0 && t[j] is ' ' or '\t') j--;
+            while (j >= 0 && char.IsWhiteSpace(t[j]) && !IsNewline(t[j])) j--;
             return j < 0 || IsNewline(t[j]);
         }
 
@@ -111,18 +111,23 @@ internal static class CodeLexer
 
         private int WordEnd(int i) => While(i + 1, c => char.IsLetterOrDigit(c) || c == '_');
 
-        // A number takes its letters and digits, a point only when a digit follows it (1.5, .5, never 1.ToString) and a
-        // sign only after the exponent letter of a decimal number (1e+5, never the E of 0x1E+5).
+        // A number takes its letters and digits, one point and only when a digit follows it (1.5, .5, never 1.ToString
+        // and never 1.2.3, which is 1.2 and .3), and a sign only after the exponent letter of a decimal number (1e+5,
+        // never the E of 0x1E+5).
         private int NumberEnd(int i)
         {
             var start = i;
             var hex = At(i) == '0' && At(i + 1) is 'x' or 'X';
-            while (i < t.Length && (IsNumberChar(i) || ExponentSign(i, start, hex))) i++;
+            var point = false;
+            while (i < t.Length)
+            {
+                if (t[i] == '.' && !hex && !point && char.IsDigit(At(i + 1))) point = true;
+                else if (!char.IsLetterOrDigit(t[i]) && t[i] != '_' && !ExponentSign(i, start, hex)) break;
+                i++;
+            }
+
             return i;
         }
-
-        private bool IsNumberChar(int i) =>
-            char.IsLetterOrDigit(t[i]) || t[i] == '_' || (t[i] == '.' && char.IsDigit(At(i + 1)));
 
         private bool ExponentSign(int i, int start, bool hex) =>
             !hex && i > start && t[i] is '+' or '-' && t[i - 1] is 'e' or 'E' && char.IsDigit(At(i + 1));
@@ -142,11 +147,15 @@ internal static class CodeLexer
             return plain ? i + 3 : -1;
         }
 
+        // The end of the char literal whose escape starts at k (the character after the backslash): a simple escape,
+        // \u with four hex digits, \U with eight, \x with one to four; -1 for any other.
         private int CharEscapeEnd(int k)
         {
             var digits = At(k) switch { 'u' => 4, 'U' => 8, 'x' => 4, _ => 0 };
             var end = digits == 0 ? k + 1 : While(k + 1, Uri.IsHexDigit);
-            var counted = digits == 0 || (end - k - 1 >= 1 && end - k - 1 <= digits);
+            var count = end - k - 1;
+            var simple = digits == 0 && "'\"\\0abfnrtv".Contains(At(k));
+            var counted = simple || (digits > 0 && (At(k) == 'x' ? count >= 1 && count <= 4 : count == digits));
             return counted && At(end) == '\'' ? end + 1 : -1;
         }
 
@@ -262,7 +271,8 @@ internal static class CodeLexer
         // The index after the hole whose body starts at i, -1 when it never closes. Strings, char literals and
         // comments inside it are skipped whole, so a quote or a brace in one of them ends nothing; a brace of the code
         // itself (an initializer, a lambda) opens and closes inside the hole; the first colon outside parentheses and
-        // braces starts the format, which is text to the end of the hole.
+        // braces starts the format, which is text to the end of the hole. A run of closing braces is read once, as a
+        // run: the braces of the code take as many as are open and the rest ends the hole when it is wide enough.
         private int HoleBody(int i, int braces, int depth)
         {
             var open = 0;
@@ -270,9 +280,17 @@ internal static class CodeLexer
             while (i < t.Length)
             {
                 var c = t[i];
+                if (c == '}')
+                {
+                    var run = RunLength(i, '}');
+                    var rest = run - Math.Min(run, open);
+                    if (rest >= braces) return i + run - rest + braces;
+                    open -= run - rest;
+                    i += run;
+                    continue;
+                }
+
                 if (c == '{') open++;
-                else if (c == '}' && open > 0) open--;
-                else if (c == '}' && RunLength(i, '}') >= braces) return i + braces;
                 else if (c is '(' or '[') parens++;
                 else if (c is ')' or ']') parens = Math.Max(0, parens - 1);
                 else if (c == ':' && parens == 0 && open == 0 && At(i - 1) != ':' && At(i + 1) != ':')
@@ -285,20 +303,28 @@ internal static class CodeLexer
             return -1;
         }
 
-        // The end of the format specifier that starts at i: the first run of closing braces of the hole's width.
+        // The end of the format specifier that starts at i: the first run of closing braces of the hole's width. Each
+        // run is read once.
         private int FormatEnd(int i, int braces)
         {
             while (i < t.Length)
             {
-                if (t[i] == '}' && RunLength(i, '}') >= braces) return i + braces;
-                i++;
+                if (t[i] != '}')
+                {
+                    i++;
+                    continue;
+                }
+
+                var run = RunLength(i, '}');
+                if (run >= braces) return i + braces;
+                i += run;
             }
 
             return -1;
         }
 
         // The end of the string, char literal or comment that starts at i inside a hole, 0 when none does, -1 when it
-        // never ends.
+        // never ends (a quote that starts no char literal is one that never ends).
         private int SkipLiteral(int i, int depth)
         {
             var c = t[i];
@@ -309,7 +335,7 @@ internal static class CodeLexer
             }
 
             if (c == '/' && At(i + 1) == '/') return LineEnd(i);
-            if (c == '\'') return Math.Max(CharEnd(i), 0);
+            if (c == '\'') return CharEnd(i);
             var literal = StringEnd(i, depth + 1);
             return literal == NotAString ? 0 : literal;
         }

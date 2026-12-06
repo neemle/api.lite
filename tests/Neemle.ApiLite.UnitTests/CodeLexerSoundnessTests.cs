@@ -70,6 +70,11 @@ public sealed class CodeLexerSoundnessTests
     [InlineData("'\\''")]
     [InlineData("'\\\\'")]
     [InlineData("'\\u0041'")]
+    [InlineData("'\\U00000041'")]
+    [InlineData("'\\x41'")]
+    [InlineData("'\\x4'")]
+    [InlineData("'\\n'")]
+    [InlineData("'\\0'")]
     public void A_char_is_one_token(string literal)
     {
         var tokens = CodeLexer.Lex("x = " + literal + "; y");
@@ -172,5 +177,54 @@ public sealed class CodeLexerSoundnessTests
             suffixed.Select(t => (t.Text, t.Kind)));
         Assert.Equal(["caf\u00e9", "\u00f1"], CodeTexts("caf\u00e9 \u00f1"));
         Assert.Equal(3, word.Count);
+    }
+
+    [Theory(DisplayName = "an escape that is not a C# escape, or a unicode escape of the wrong length, ends no char")]
+    [InlineData("'\\u00'")]
+    [InlineData("'\\u00411'")]
+    [InlineData("'\\U0041'")]
+    [InlineData("'\\q'")]
+    [InlineData("'\\x'")]
+    [InlineData("'\\x12345'")]
+    public void A_bad_escape_is_malformed(string literal)
+    {
+        var token = Assert.Single(CodeLexer.Lex(literal));
+
+        Assert.Equal(CodeToken.Kinds.Malformed, token.Kind);
+    }
+
+    [Theory(DisplayName = "a quote in an interpolation hole that starts no char literal leaves the string "
+                          + "unterminated")]
+    [InlineData("$\"{ 'ab' }\"")]
+    [InlineData("$\"{ '' }\"")]
+    [InlineData("$@\"{ '\\q' }\"")]
+    [InlineData("$$\"\"\"{{ 'ab' }}\"\"\"")]
+    public void A_bad_char_in_a_hole_is_malformed(string literal)
+    {
+        var token = Assert.Single(CodeLexer.Lex(literal));
+
+        Assert.Equal(CodeToken.Kinds.Malformed, token.Kind);
+    }
+
+    [Theory(DisplayName = "a directive starts a line after any white space, a form feed and a vertical tab included")]
+    [InlineData("\f")]
+    [InlineData("\v")]
+    [InlineData(" \f\t ")]
+    [InlineData("\u00a0")]
+    public void A_directive_follows_any_white_space(string blank)
+    {
+        var text = "a\n" + blank + "#if X\nb\n";
+
+        Assert.True(GeneratedText.HasConditionalCompilation(text));
+        Assert.Equal(CodeToken.Kinds.Directive, CodeLexer.Lex(text)[2].Kind);
+        Assert.Equal("a\n#if X\nb", GeneratedText.Compact(text));
+    }
+
+    [Fact(DisplayName = "a number has at most one point: 1.2.3 is 1.2 and .3, and a member call on a number stays one")]
+    public void A_number_has_one_point()
+    {
+        Assert.Equal(["1.2", ".3"], CodeTexts("1.2.3"));
+        Assert.Equal(["1.5", ".", "ToString", "(", ")"], CodeTexts("1.5.ToString()"));
+        Assert.Equal(["0x1F", ".", "ToString"], CodeTexts("0x1F.ToString"));
     }
 }

@@ -57,6 +57,23 @@ public sealed class CodeLexerBoundsTests
         Assert.Equal(CodeToken.Kinds.String, lexed[^1].Kind);
     }
 
+    [Theory(DisplayName = "a run of closing braces narrower than a raw hole's width is read once, in the body and in "
+                          + "the format: linear time")]
+    [InlineData("")]
+    [InlineData(":")]
+    public void A_narrow_closing_run_is_read_once(string format)
+    {
+        var text = new string('$', 100_001) + "\"\"\"" + new string('{', 100_001) + "x" + format
+            + new string('}', 100_000);
+        var watch = Stopwatch.StartNew();
+
+        var tokens = CodeLexer.Lex(text);
+
+        Assert.True(watch.Elapsed < Bound, $"{text.Length} characters took {watch.Elapsed}");
+        Assert.Equal(text, Joined(tokens));
+        Assert.Equal(CodeToken.Kinds.Malformed, tokens[^1].Kind);
+    }
+
     private static string Nested(int depth) =>
         "x = " + string.Concat(Enumerable.Repeat("$\"{", depth)) + "1" + string.Concat(Enumerable.Repeat("}\"", depth));
 

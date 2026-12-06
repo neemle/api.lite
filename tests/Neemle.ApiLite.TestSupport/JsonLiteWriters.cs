@@ -2,31 +2,61 @@ namespace Neemle.ApiLite.Tests;
 
 // What the generated json.lite codec writes for a type. The codec file names the writer of a type where it registers
 // it, `JsonCodec<global::Wire.D>.Register(W_Wire_D_<hash>, R_Wire_D_<hash>)`, so the writer of the type itself is found
-// through that link and by its exact name, never by a prefix that another type's writer could share.
+// through that link: the registration must be exactly one call whose two arguments are plain names, the writer is the
+// method of that exact name, and it is the writer of the type when its second parameter is the type.
 internal static class JsonLiteWriters
 {
-    // The code tokens of the body of the writer the codec registers for the type (written as in the generated text,
-    // for example global::Wire.D); empty when the codec registers none or the registered name has no declaration.
-    internal static List<CodeToken> Of(string codec, string type)
+    internal sealed record Writer(string Parameter, List<CodeToken> Body)
     {
+        internal bool Empty => Body.Count == 0;
+
+        // Whether the writer writes the member by a call of its own writer parameter, as a statement.
+        internal bool Writes(string member) =>
+            GeneratedText.Holds(Body, $"{Parameter}.WritePropertyName(\"{member}\");");
+
+        // The names the writer writes: the one string argument of every WritePropertyName call, on any receiver.
+        // A call whose argument is anything but one plain string literal cannot be read, so it throws.
+        internal string[] Names() => JsonLiteWriters.Names(Body);
+    }
+
+    // The writer the codec registers for the type (written as in the generated text, for example global::Wire.D); an
+    // empty writer when the codec registers none or twice, or the registered name is not declared as a writer of it.
+    internal static Writer Of(string codec, string type)
+    {
+        var none = new Writer("", []);
         var code = GeneratedText.Code(codec);
         var link = $"global::Neemle.JsonLite.JsonCodec<{type}>.Register(";
         var at = GeneratedText.IndexOf(code, link);
-        if (at < 0 || GeneratedText.IndexOf(code, link, at + 1) >= 0) return [];
-        var name = code[at + GeneratedText.Code(link).Count];
-        return name.Kind == CodeToken.Kinds.Word ? GeneratedText.Method(codec, name.Text, exact: true) : [];
+        if (at < 0 || GeneratedText.IndexOf(code, link, at + 1) >= 0) return none;
+        var i = at + GeneratedText.Code(link).Count;
+        var shaped = i + 4 < code.Count && code[i].Kind == CodeToken.Kinds.Word && code[i + 1].Text == ","
+            && code[i + 2].Kind == CodeToken.Kinds.Word && code[i + 3].Text == ")";
+        if (!shaped) return none;
+        var (parameters, body) = GeneratedText.Declared(codec, code[i].Text, exact: true);
+        var comma = parameters.FindIndex(t => t.Text == ",");
+        var typeAt = comma + 1;
+        var typed = comma > 0 && GeneratedText.IndexOf(parameters, type, typeAt) == typeAt
+            && parameters.Count == typeAt + GeneratedText.Code(type).Count + 1;
+        return typed ? new Writer(parameters[comma - 1].Text, body) : none;
     }
 
-    // The member names the body writes: the string argument of every WritePropertyName call, whatever it is called on.
     internal static string[] Names(IReadOnlyList<CodeToken> body)
     {
         var names = new List<string>();
-        for (var i = 0; i + 3 < body.Count; i++)
+        for (var i = 0; i + 1 < body.Count; i++)
         {
-            var call = body[i].Text == "WritePropertyName" && body[i + 1].Text == "(" && body[i + 3].Text == ")";
-            if (call && body[i + 2].Kind == CodeToken.Kinds.String) names.Add(body[i + 2].Text.Trim('"'));
+            if (body[i].Text != "WritePropertyName" || body[i + 1].Text != "(") continue;
+            var plain = i + 3 < body.Count && body[i + 2].Kind == CodeToken.Kinds.String && body[i + 3].Text == ")"
+                && Plain(body[i + 2].Text);
+            if (!plain) throw new InvalidOperationException("WritePropertyName without one plain string argument");
+            names.Add(body[i + 2].Text[1..^1]);
         }
 
         return [.. names.Order(StringComparer.Ordinal)];
     }
+
+    // A regular string literal with no escape in it: its value is the text between the quotes.
+    private static bool Plain(string literal) =>
+        literal.Length >= 2 && literal[0] == '"' && literal[^1] == '"' && !literal[1..^1].Contains('"')
+        && !literal.Contains('\\');
 }

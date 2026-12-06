@@ -66,14 +66,18 @@ public sealed class JsonLiteSlotPolicyTests
         return (codec, Listed, [.. run.Diagnostics.Where(d => d.Id == Unreadable)]);
     }
 
-    // Whether the writer the codec registers for the type itself writes the member under its name, in any
-    // WritePropertyName call whatever it is called on. A type with no registered writer fails here, so a member that is
-    // absent can never be absent only because nothing was emitted.
+    // Whether the writer the codec registers for the type itself writes the member: as the statement
+    // `<its writer parameter>.WritePropertyName("<member>");` (the strength of the old assertion) and, when that is
+    // false, in no WritePropertyName call on any receiver, so a member that is absent cannot be absent only because the
+    // call was spelled another way. A type with no registered writer fails here, so a member can never be absent only
+    // because nothing was emitted.
     private static bool Writes(string codec, string type, string member)
     {
-        var body = JsonLiteWriters.Of(codec, $"global::Wire.{type}");
-        Assert.NotEmpty(body);
-        return JsonLiteWriters.Names(body).Contains(member);
+        var writer = JsonLiteWriters.Of(codec, $"global::Wire.{type}");
+        Assert.False(writer.Empty);
+        var statement = writer.Writes(member);
+        Assert.Equal(statement, writer.Names().Contains(member));
+        return statement;
     }
 
     private static void ReportsMember(Diagnostic[] reports, string member)
@@ -219,11 +223,12 @@ public sealed class JsonLiteSlotPolicyTests
                 public int Own { get; set; }
             }
             """);
-        var body = JsonLiteWriters.Of(codec, "global::Wire.D");
+        var body = JsonLiteWriters.Of(codec, "global::Wire.D").Body;
 
         Assert.Empty(reports);
         Assert.True(GeneratedText.Holds(body, "if (v.Name != null) { w.WritePropertyName(\"Name\");"));
-        Assert.True(GeneratedText.Holds(body, "Equals(v.Def, default(int))) { w.WritePropertyName(\"Def\");"));
+        Assert.True(GeneratedText.Holds(body, "if (!global::System.Collections.Generic.EqualityComparer<int>.Default"
+            + ".Equals(v.Def, default(int))) { w.WritePropertyName(\"Def\");"));
         Assert.True(GeneratedText.Holds(body, "w.WriteStartObject(); if (v.Name"));
         Assert.True(GeneratedText.Holds(body, "} w.WritePropertyName(\"Own\");"));
         Assert.Equal(["Def", "Name", "Own"], listed("D"));
