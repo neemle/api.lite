@@ -44,7 +44,7 @@ public sealed class JsonLiteEnvelopeSlotTests
         return (JsonDocument.Parse("{" + schema + "}").RootElement, CodecNames(compilation));
     }
 
-    // Every name the codec's writer for Wire.Env writes: WritePropertyName("x") in the body of W_Wire_Env_*.
+    // Every name the writer the codec registers for Wire.Env writes: the argument of each WritePropertyName call in it.
     private static string[] CodecNames(Microsoft.CodeAnalysis.CSharp.CSharpCompilation compilation)
     {
         var properties = new BuildProperties(new Dictionary<string, string>
@@ -53,11 +53,9 @@ public sealed class JsonLiteEnvelopeSlotTests
         });
         var run = GeneratorCompileHarness.Run(
             compilation, properties, new JsonCodecGenerator(), new SeenMembersGenerator());
-        var body = GeneratedText.Method(run.Text("ApiLite.JsonCodecs.g.cs"), "W_Wire_Env_");
+        var body = JsonLiteWriters.Of(run.Text("ApiLite.JsonCodecs.g.cs"), "global::Wire.Env");
         Assert.NotEmpty(body);
-        return [.. body.Select((t, i) => (t, i))
-            .Where(x => x.t.Text == "WritePropertyName" && body[x.i + 2].Kind == CodeToken.Kinds.String)
-            .Select(x => body[x.i + 2].Text.Trim('"')).Order(StringComparer.Ordinal)];
+        return JsonLiteWriters.Names(body);
     }
 
     private static string[] Names(JsonElement schema) =>

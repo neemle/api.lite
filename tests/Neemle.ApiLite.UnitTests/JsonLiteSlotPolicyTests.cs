@@ -66,20 +66,21 @@ public sealed class JsonLiteSlotPolicyTests
         return (codec, Listed, [.. run.Diagnostics.Where(d => d.Id == Unreadable)]);
     }
 
-    // Whether the writer method of the type (and no other codec in the file) writes the member under its name. A type
-    // with no codec fails here, so a member that is absent can never be absent only because nothing was emitted.
+    // Whether the writer the codec registers for the type itself writes the member under its name, in any
+    // WritePropertyName call whatever it is called on. A type with no registered writer fails here, so a member that is
+    // absent can never be absent only because nothing was emitted.
     private static bool Writes(string codec, string type, string member)
     {
-        var body = GeneratedText.Method(codec, $"W_Wire_{type}_");
+        var body = JsonLiteWriters.Of(codec, $"global::Wire.{type}");
         Assert.NotEmpty(body);
-        return GeneratedText.Holds(body, $"w.WritePropertyName(\"{member}\");");
+        return JsonLiteWriters.Names(body).Contains(member);
     }
 
     private static void ReportsMember(Diagnostic[] reports, string member)
     {
         var report = Assert.Single(reports);
         Assert.Equal(DiagnosticSeverity.Error, report.Severity);
-        Assert.Contains(member, report.GetMessage());
+        Assert.EndsWith($" on 'global::Wire.D.{member}'", report.GetMessage(), StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "an Always on the base declaration is inherited by an override that carries none: the codec "
@@ -202,7 +203,30 @@ public sealed class JsonLiteSlotPolicyTests
         Assert.Empty(reports);
         Assert.Equal(written, Writes(codec, "D", "X"));
         Assert.True(Writes(codec, "D", "Own"));
-        Assert.Equal(written, listed("D").Contains("X"));
+        Assert.Equal(written ? ["Own", "X"] : ["Own"], listed("D"));
+    }
+
+    [Fact(DisplayName = "WhenWritingNull and WhenWritingDefault keep the member in the codec and in the manifest, and "
+                        + "the write of the member is conditional while an unconditioned member's is not")]
+    public void A_when_writing_condition_makes_the_write_conditional()
+    {
+        var (codec, listed, reports) = Run("""
+            [Neemle.ApiLite.McpEnvelope]
+            public sealed class D
+            {
+                [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Name { get; set; }
+                [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Def { get; set; }
+                public int Own { get; set; }
+            }
+            """);
+        var body = JsonLiteWriters.Of(codec, "global::Wire.D");
+
+        Assert.Empty(reports);
+        Assert.True(GeneratedText.Holds(body, "if (v.Name != null) { w.WritePropertyName(\"Name\");"));
+        Assert.True(GeneratedText.Holds(body, "Equals(v.Def, default(int))) { w.WritePropertyName(\"Def\");"));
+        Assert.True(GeneratedText.Holds(body, "w.WriteStartObject(); if (v.Name"));
+        Assert.True(GeneratedText.Holds(body, "} w.WritePropertyName(\"Own\");"));
+        Assert.Equal(["Def", "Name", "Own"], listed("D"));
     }
 
     [Fact(DisplayName = "a property a more derived type hides with a method of the same name is left out of the "
@@ -237,6 +261,7 @@ public sealed class JsonLiteSlotPolicyTests
 
         ReportsMember(reports, "X");
         Assert.False(Writes(codec, "D", "X"));
+        Assert.True(Writes(codec, "D", "Own"));
         Assert.Equal(["Own"], listed("D"));
     }
 

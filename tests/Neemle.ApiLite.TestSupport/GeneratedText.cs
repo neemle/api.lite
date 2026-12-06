@@ -23,15 +23,17 @@ internal static class GeneratedText
 
     // The code tokens of the body of the first method DECLARED with a name that starts with the prefix: the name, a
     // parameter list and a brace (a call, whose list ends in ; , or ), is not a declaration). The body runs to the
-    // brace that closes it; a brace in a string or a comment is no brace. Empty when there is none.
-    internal static List<CodeToken> Method(string text, string namePrefix)
+    // brace that closes it; a brace in a string or a comment is no brace. With `exact` the name is the whole name,
+    // not a prefix. Empty when there is none.
+    internal static List<CodeToken> Method(string text, string namePrefix, bool exact = false)
     {
         var code = Code(text);
         for (var i = 0; i + 1 < code.Count; i++)
         {
             var word = code[i].Kind == CodeToken.Kinds.Word;
-            if (!word || !code[i].Text.StartsWith(namePrefix, StringComparison.Ordinal) || code[i + 1].Text != "(")
-                continue;
+            var name = code[i].Text;
+            var named = exact ? name == namePrefix : name.StartsWith(namePrefix, StringComparison.Ordinal);
+            if (!word || !named || code[i + 1].Text != "(") continue;
             var end = ListEnd(code, i + 1);
             if (end > 0 && code[end].Text == "{") return BodyAfter(code, i);
         }
@@ -52,6 +54,14 @@ internal static class GeneratedText
 
         return -1;
     }
+
+    // Whether the text holds a conditional-compilation directive (#if, #elif, #else, #endif) on a line of its own: the
+    // code that is on and the code that is off cannot be told apart by reading tokens, so a reader that needs the
+    // difference refuses such a text.
+    internal static bool HasConditionalCompilation(string text) => CodeLexer.Lex(text).Any(t =>
+        t.Kind == CodeToken.Kinds.Directive
+        && new string(t.Text.TrimStart('#', ' ', '\t').TakeWhile(char.IsLetter).ToArray()) is "if" or "elif" or "else"
+            or "endif");
 
     // The tokens between the first opening brace after the index and the brace that closes it.
     internal static List<CodeToken> BodyAfter(IReadOnlyList<CodeToken> code, int index)

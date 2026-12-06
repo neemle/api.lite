@@ -3,33 +3,52 @@ using Neemle.ApiLite.Tests;
 namespace PackCheck;
 
 // The parts of a bracketed list in code tokens: the tokens between the bracket at `open` and its partner, split at the
-// commas of its own level. A bracket, comma or quote in a string or a comment is not a token of code.
+// commas of its own level. A bracket, comma or quote in a string or a comment is not a token of code. A bracket is
+// closed by its own kind: ( by ), [ and ?[ by ], { by }, so a list whose brackets cross has no partner. A comma that
+// separates the type arguments of a generic type splits like any other comma; the lists this check reads (literals,
+// new expressions, initializers) hold none at their own level, and one that did would give a part count that is
+// refused, never one that is accepted.
 internal static class CodeParts
 {
-    private static readonly string[] Opens = ["(", "[", "{"];
+    private static readonly string[] Opens = ["(", "[", "{", "?["];
 
     private static readonly string[] Closes = [")", "]", "}"];
 
+    // The index of the bracket that closes the one at `open`; -1 when it never closes or another kind closes it.
+    internal static int Close(IReadOnlyList<CodeToken> tokens, int open)
+    {
+        var expected = new Stack<string>();
+        for (var i = open; i < tokens.Count; i++)
+        {
+            if (tokens[i].Kind != CodeToken.Kinds.Punct) continue;
+            var text = tokens[i].Text;
+            if (Opens.Contains(text)) expected.Push(Partner(text));
+            else if (Closes.Contains(text) && (expected.Count == 0 || expected.Pop() != text)) return -1;
+            if (expected.Count == 0) return i;
+        }
+
+        return -1;
+    }
+
+    private static string Partner(string open) => open switch { "(" => ")", "{" => "}", _ => "]" };
+
     internal static List<List<CodeToken>> Parts(IReadOnlyList<CodeToken> tokens, int open)
     {
+        var close = Close(tokens, open);
+        if (close < 0) return [];
         var parts = new List<List<CodeToken>> { new() };
         var depth = 0;
-        for (var i = open; i < tokens.Count; i++)
+        for (var i = open + 1; i < close; i++)
         {
             var token = tokens[i];
             var punct = token.Kind == CodeToken.Kinds.Punct;
-            if (punct && Opens.Contains(token.Text) && depth++ == 0) continue;
-            if (punct && Closes.Contains(token.Text) && --depth == 0) return Trimmed(parts);
-            if (punct && token.Text == "," && depth == 1) parts.Add([]);
+            if (punct && Opens.Contains(token.Text)) depth++;
+            else if (punct && Closes.Contains(token.Text)) depth--;
+            if (punct && token.Text == "," && depth == 0) parts.Add([]);
             else parts[^1].Add(token);
         }
 
-        return [];
-    }
-
-    private static List<List<CodeToken>> Trimmed(List<List<CodeToken>> parts)
-    {
-        if (parts.Count > 0 && parts[^1].Count == 0) parts.RemoveAt(parts.Count - 1);
+        if (parts[^1].Count == 0) parts.RemoveAt(parts.Count - 1);
         return parts;
     }
 }

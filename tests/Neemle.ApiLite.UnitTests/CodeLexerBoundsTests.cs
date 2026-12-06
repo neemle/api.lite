@@ -18,7 +18,7 @@ public sealed class CodeLexerBoundsTests
     [InlineData("$@")]
     public void A_long_run_of_prefix_characters_is_linear(string unit)
     {
-        var text = string.Concat(Enumerable.Repeat(unit, 25_000));
+        var text = string.Concat(Enumerable.Repeat(unit, 100_000));
         var watch = Stopwatch.StartNew();
 
         var tokens = CodeLexer.Lex(text);
@@ -28,14 +28,33 @@ public sealed class CodeLexerBoundsTests
         Assert.DoesNotContain(tokens, t => t.Kind is CodeToken.Kinds.String or CodeToken.Kinds.Malformed);
     }
 
-    [Fact(DisplayName = "a prefix of five characters starts no literal, and one of four starts one")]
-    public void A_prefix_of_five_characters_starts_no_literal()
+    [Fact(DisplayName = "a run of prefix characters starts a literal only through its last one or two characters")]
+    public void A_literal_prefix_is_at_most_two_characters()
     {
         var four = CodeLexer.Lex("$@$@\"a\"");
         var five = CodeLexer.Lex("$@$@$\"a\"");
 
-        Assert.Equal(CodeToken.Kinds.String, Assert.Single(four).Kind);
-        Assert.Equal([("$", CodeToken.Kinds.Punct), ("@$@$\"a\"", CodeToken.Kinds.String)], Pairs(five));
+        Assert.Equal([("$", CodeToken.Kinds.Punct), ("@", CodeToken.Kinds.Punct), ("$@\"a\"", CodeToken.Kinds.String)],
+            Pairs(four));
+        Assert.Equal(
+            [("$", CodeToken.Kinds.Punct), ("@", CodeToken.Kinds.Punct), ("$", CodeToken.Kinds.Punct),
+             ("@$\"a\"", CodeToken.Kinds.String)], Pairs(five));
+    }
+
+    [Theory(DisplayName = "a long run of $ before a quote or three quotes is lexed in linear time")]
+    [InlineData("\"a\"", 100_000)]
+    [InlineData("\"\"\"a\"\"\"", 1)]
+    public void A_long_run_before_a_literal_is_linear(string literal, int tokens)
+    {
+        var text = new string('$', 100_000) + literal;
+        var watch = Stopwatch.StartNew();
+
+        var lexed = CodeLexer.Lex(text);
+
+        Assert.True(watch.Elapsed < Bound, $"{text.Length} characters took {watch.Elapsed}");
+        Assert.Equal(tokens, lexed.Count);
+        Assert.Equal(text, Joined(lexed));
+        Assert.Equal(CodeToken.Kinds.String, lexed[^1].Kind);
     }
 
     private static string Nested(int depth) =>

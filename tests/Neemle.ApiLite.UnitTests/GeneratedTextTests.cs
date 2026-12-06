@@ -84,6 +84,15 @@ public sealed class GeneratedTextTests
     [InlineData("F($\"{x(\"a, b")]
     [InlineData("a ? ? b + + c")]
     [InlineData("a\n#if X\n  b ( c )\n#endif")]
+    [InlineData("x . 5 + .5 + 1e+5 + 0x1E+5")]
+    [InlineData("a;\n  #if X\n  b ( c )\n  #else\n  d\n#endif\n")]
+    [InlineData("a // c\r\nb ( c )")]
+    [InlineData("F( /* c */ a )")]
+    [InlineData("var s = $\"{a /* } */ , b}\"; F( s )")]
+    [InlineData("'a' ( b ) 'c'")]
+    [InlineData("a ;\n#region r\nb")]
+    [InlineData("F('a")]
+    [InlineData("x = $$$$$\"\"\"{{{{{ y , z }}}}}\"\"\" ; F( s )")]
     public void Compact_is_idempotent(string text) =>
         Assert.Equal(GeneratedText.Compact(text), GeneratedText.Compact(GeneratedText.Compact(text)));
 
