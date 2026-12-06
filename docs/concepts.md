@@ -172,10 +172,15 @@ In this order, on both surfaces:
    member, owner or holder of the permission; `[RequireScopeMutate]`: may mutate the scope), and, with none of them,
    `CanAccessTenant(user, tenant)` and `CanAccessScope(user, scope)`. A refusal is the tool error of kind `Forbidden`
    with the text `Forbidden`. A tenant or scope id that is not a Guid, or is the empty id, is refused the same way
-   before anything is asked; an optional argument that is absent asks nothing. A controller declared
-   `SkipTenantResolution = true` has no default question on MCP, as on REST. A private tool that declares a tenant or a
-   scope needs `ITenantAccess` registered, and a role attribute needs its argument as a required Guid (else
-   `APILITE035`). A role attribute without `[Authorize]` (or another reason to be private) gates nothing, as on REST.
+   before anything is asked, whenever a question would be asked about it; an optional argument that is absent asks
+   nothing. A controller declared `SkipTenantResolution = true` has no default question on MCP, as on REST (REST runs
+   no tenant or scope hook for it at all): its tool is not asked `CanAccessTenant` or `CanAccessScope`, and with no
+   role attribute and no permission nothing is asked and no id is checked. A role attribute on such a tool is still
+   asked on MCP (on REST it is an error, `APILITE020` or `APILITE004`), and its permission is still asked, for the
+   tenants its arguments name and for the tenant of each scope (`ITenantAccess.ScopeTenantId`). A private tool that
+   declares a tenant or a scope needs `ITenantAccess` registered, and a role attribute needs its argument as a
+   required Guid (else `APILITE035`). A role attribute without `[Authorize]` (or another reason to be private) gates
+   nothing, as on REST.
 3. The admission stage. REST: `IAdmissionStage.AdmitAsync(ctx)`. MCP: the same stage (the bound
    `ApiLiteAdmissionStage`), for every tool, with the `HttpContext` of the request.
 4. The permission. REST: `IAuthorizer.HasPermissionAsync(user, permission, tenant)`; false answers
@@ -197,14 +202,14 @@ whose permission was refused and the entity id of the parameter named by `Entity
 A tool that declares a scope argument asks the permission about the tenant the scope belongs to, as REST does
 (`ITenantAccess.ScopeTenantId`), beside the tenants its tenant arguments name (the conjunction: REST has one of each),
 so it must bind the scope as a required Guid. This is stricter than REST on purpose (fail closed): REST has one
-tenant or scope per route, and an MCP tool that names several is refused unless every one of them passes. A scope
-whose tenant is the empty id is refused without asking. Only a
-tool that names no tenant (a `TenantFree` or `Resolved` tool, a scope that belongs to no tenant, an absent optional
-tenant argument) asks with no tenant, as REST does for a route without a tenant. Host contract: for
-`IAuthorizer.HasPermissionAsync`, a null tenant means that no tenant was declared or supplied; an authorizer that
-treats null as any tenant grants the permission for every tenant. The user is
-handed to the authorizer as the authenticator spelt it (`McpCaller.UserId`), as on REST; a host that does not carry
-the caller as an `McpCaller` is handed the Guid's own spelling. The empty tenant id is refused, like text that is no
+tenant and one scope per route, an MCP tool may name several, and each one gets the questions of step 2 and a
+permission question; the call is refused unless every one passes. A scope whose tenant is the empty id is refused
+without asking. Only a tool that names no tenant (a `TenantFree` or `Resolved` tool, a scope that belongs to no
+tenant, an absent optional tenant argument) asks with no tenant, as REST does for a route without a tenant. Host
+contract: for `IAuthorizer.HasPermissionAsync`, a null tenant means that no tenant was declared or supplied; an
+authorizer that treats null as any tenant grants the permission for every tenant. The user is handed to the
+authorizer as the authenticator spelt it (`McpCaller.UserId`), as on REST; a host that does not carry the caller as
+an `McpCaller` is handed the Guid's own spelling. The empty tenant id is refused, like text that is no
 id. A `[RequirePermission]` whose argument is not a string is asked as the empty permission, so an authorizer must
 deny the empty permission. Every id is read before the first question is asked, so a bad id anywhere in the list
 refuses the call unasked. `[CurrentPat]` does not make a tool private. Attributes are read on the method and its
