@@ -203,12 +203,12 @@ internal static class CodeLexer
     // quote or a brace in one of them ends nothing. -1 when the hole never closes.
     private static int HoleBody(string t, int i, int braces, int depth)
     {
-        var depth = 1;
+        var open = 1;
         while (i < t.Length)
         {
             var c = t[i];
-            if (braces == 1 && c == '{') depth++;
-            if (braces == 1 && c == '}' && --depth == 0) return i + 1;
+            if (braces == 1 && c == '{') open++;
+            if (braces == 1 && c == '}' && --open == 0) return i + 1;
             if (braces > 1 && c == '}' && RunLength(t, i, '}') >= braces) return i + braces;
             var nested = c == '\'' ? CharEnd(t, i) : StringEnd(t, i, depth + 1);
             if (c != '\'' && nested == Unterminated) return -1;
