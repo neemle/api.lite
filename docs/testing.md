@@ -208,10 +208,11 @@ brings 10.0.15, outside the advisory). A probe project restored in that image as
 - **Exposure.** The compiler is a build-time tool of the demo, used by the test stages in the test container only. The
   demo is not packed into `Neemle.ApiLite`, and nothing of that package reaches a consumer. `Directory.Build.props`
   lists `NU1903` in `WarningsNotAsErrors`, so the strict build does not fail on it.
-- **Decision.** Accepted for the test stages, with no change to the SDK pin: moving the digest needs a network pull and
-  a full run of both stages (the steps below), which is a separate decision.
-- **Review by 2026-12-19.** By then the SDK pin is moved to an image whose runtime is 10.0.14 or later and this entry
-  is removed, or the exception is renewed here with a new date.
+- **Decision.** Nothing is pinned any more: the exception is for the NuGet package `Microsoft.DotNet.ILCompiler`, which
+  the floating SDK adds for the demo's `PublishAot`, and it covers the test stages only. The SDK tag floats within 10.0,
+  so a build that has pulled the current SDK restores a patched compiler with no change to any file.
+- **Review by 2026-12-19.** By then a build with the floating SDK restores `Microsoft.DotNet.ILCompiler` 10.0.14 or
+  later and this entry is removed, or the exception is renewed here with a new date.
 
 ### Updating the SDK image
 

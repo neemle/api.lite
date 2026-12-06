@@ -64,6 +64,11 @@ The project never pins an exact version of an image: both base images are named 
 (`mcr.microsoft.com/dotnet/sdk:10.0`, `mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled`), with no patch number and
 no digest. The tags float within 10.0, so a rebuild takes the latest patch of the SDK and of the runtime.
 
+**Deviation from the rulebook.** Floating major tags without a digest are the owner's decision ("Моє правило
+головніше, так і лишити"), a deviation from §601.4 (images pinned to a specific minor/patch) and
+from §804.1 (committed integrity evidence for an image). It is recorded on APIL-17 and APIL-21
+and is not asked again.
+
 - The SDK on the build stage's `FROM` line is the same tag `docker/test/Dockerfile` names.
   `tests/shell/apil17-demo-image-policy.sh` (run by stage `unit`) fails when the two differ, and when any `FROM` carries
   a patch number, a digest, `latest` or no tag.

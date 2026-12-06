@@ -7,6 +7,8 @@
 # Both images are named by the major version only (the project never pins an exact version): the tags float within
 # 10.0, so a rebuild takes the latest patch of the SDK and of the runtime. The SDK is the one docker/test/Dockerfile
 # names too (tests/shell/apil17-demo-image-policy.sh checks that the two tags are the same).
+# Floating major tags without a digest are the owner's decision, a deviation from §601.4 and §804.1 (see APIL-17 and
+# APIL-21, and docs/demo-image.md).
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 
 ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 \
