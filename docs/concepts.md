@@ -29,7 +29,9 @@ The generators read attributes from the runtime assembly (`Neemle.ApiLite.Runtim
 
 Request-body DTOs may use the validation attributes of `Neemle.ApiLite.Validation` (`Required`, `Email`, `MaxLength`,
 `MinLength`) on their properties. Which bodies those rules are checked on is stated in
-[Which body types are validated](#which-body-types-are-validated).
+[Which body types are validated](#which-body-types-are-validated). `[Email]` is a presence check, not address
+validation: the generated validator refuses a string that does not contain `@` and accepts every other string, so a
+host that needs a real address checks it itself.
 
 ## Routes, tenants and scopes
 
@@ -148,8 +150,9 @@ name and instructions) and `OpenAdmissionStage` as the default `IAdmissionStage`
 3. serves `GET /openapi.json`, assembled from every module's fragments;
 4. serves `POST /mcp` when an MCP host is registered: JSON-RPC `initialize`, `ping`, `tools/list` and `tools/call`,
    with the argument checks of `McpToolIndex` before dispatch (see [below](#serving-mcp-from-your-own-endpoint)). When an `IAuthenticator` is registered every MCP call is
-   authenticated with it (`401` without a caller); `McpHost.AdmitTenancy` admits `TenantFree` tools only, until the host
-   class overrides it.
+   authenticated with it (`401` without a caller), then a body that is not declared JSON (`application/json`, a charset
+   parameter or a `+json` suffix) is refused `415` before it is read; `McpHost.AdmitTenancy` admits `TenantFree` tools
+   only, until the host class overrides it.
 
 Module initializers run when their assembly is loaded. NativeAOT runs all of them at start-up; on the JIT runtime an
 assembly that declares controllers is registered once the application has touched one of its types, so a host that
