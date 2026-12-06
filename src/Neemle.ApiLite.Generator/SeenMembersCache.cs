@@ -24,10 +24,12 @@ internal sealed class SeenMembersCache
             ? names.GetOrAdd(type.OriginalDefinition, static t => SymbolNames.CodecName(t))
             : null;
 
-    // What the condition constant of this enum type makes of a member: the kind of the FIRST field of the type that has
-    // that constant value, by the field's name (Always, WhenWritingNull, WhenWritingDefault; Never and a name the codec
-    // does not know leave the member in), as json.lite's Planner reads it. Compared, never hashed.
-    internal IgnoreKind KindOf(ITypeSymbol type, object value) =>
+    // What the condition constant of this enum type makes of a member: the kind of the FIRST field of the type with one
+    // of the four names json.lite knows (Always, Never, WhenWritingNull, WhenWritingDefault) that has that constant
+    // value, as json.lite's Planner reads it: another name for the same value (an alias declared first) does not hide
+    // one of them. Never leaves the member in, as a decision (None); a value no such field has is null, a condition the
+    // codec does not know (it reports JSONLITE004 and keeps the member). Compared, never hashed.
+    internal IgnoreKind? KindOf(ITypeSymbol type, object value) =>
         kinds.GetOrAdd(type, static t => Fields(t)).KindOf(value);
 
     private static Conditions Fields(ITypeSymbol type)
@@ -36,22 +38,23 @@ internal sealed class SeenMembersCache
         foreach (var member in type.GetMembers())
         {
             if (member is not IFieldSymbol { HasConstantValue: true, ConstantValue: { } value } field) continue;
-            if (!fields.Exists(f => Equals(f.Value, value))) fields.Add((value, Named(field.Name)));
+            if (Named(field.Name) is { } kind && !fields.Exists(f => Equals(f.Value, value))) fields.Add((value, kind));
         }
         return new Conditions(fields);
     }
 
-    private static IgnoreKind Named(string field) => field switch
+    private static IgnoreKind? Named(string field) => field switch
     {
         "Always" => IgnoreKind.Always,
+        "Never" => IgnoreKind.None,
         "WhenWritingNull" => IgnoreKind.WhenWritingNull,
         "WhenWritingDefault" => IgnoreKind.WhenWritingDefault,
-        _ => IgnoreKind.None,
+        _ => null,
     };
 
     private sealed record Conditions(List<(object Value, IgnoreKind Kind)> Fields)
     {
-        public IgnoreKind KindOf(object value) =>
-            Fields.Find(f => Equals(f.Value, value)) is { Value: not null } found ? found.Kind : IgnoreKind.None;
+        public IgnoreKind? KindOf(object value) =>
+            Fields.Find(f => Equals(f.Value, value)) is { Value: not null } found ? found.Kind : null;
     }
 }

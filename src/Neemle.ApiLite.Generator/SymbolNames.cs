@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using Microsoft.CodeAnalysis;
 
 namespace Neemle.ApiLite.Generator;
@@ -19,21 +18,10 @@ internal static class SymbolNames
         return name;
     }
 
-    // The name json.lite compares a configured attribute name with: Planner.MetadataName (src/Emit/Planner.cs), which
-    // writes the namespace with ToDisplayString, so a namespace whose name is a keyword is spelt as C# spells it
-    // (@event.HideAttribute), unlike MetadataName, which keys the manifest by the raw names. The same comparison as the
-    // codec makes the same members skipped; nested types are joined by "+" and arity stays in the name.
-    internal static string CodecName(INamedTypeSymbol type)
-    {
-        var parts = new Stack<string>();
-        ISymbol? current = type;
-        while (current is INamedTypeSymbol t)
-        {
-            parts.Push(t.MetadataName);
-            current = t.ContainingType is { } outer ? outer : t.ContainingNamespace;
-            if (current is INamedTypeSymbol) parts.Push("+");
-        }
-        var ns = current is INamespaceSymbol { IsGlobalNamespace: false } space ? space.ToDisplayString() + "." : "";
-        return ns + string.Concat(parts);
-    }
+    // The name json.lite compares a configured attribute name with. Since Neemle.JsonLite 0.1.1 that is its own
+    // Planner.MetadataName (src/Emit/Planner.cs): the raw metadata names, a namespace whose name is a keyword written
+    // without the @ (event.HideAttribute), nested types joined by "+" and the arity in the name: exactly MetadataName.
+    // (0.1.0-pre.6 compared the ToDisplayString spelling, @event.HideAttribute.) One rule, so the codec and every
+    // reader of its configuration skip the same members.
+    internal static string CodecName(INamedTypeSymbol type) => MetadataName(type);
 }

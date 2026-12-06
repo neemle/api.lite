@@ -61,19 +61,35 @@ internal static class WireMembers
         return null;
     }
 
-    // What the first matching ignore attribute makes of the property. The condition is the named argument Condition,
-    // else a single enum constructor argument; none means Always. A condition that is an array is no enum value, and
-    // one the codec does not know keeps the member, as the codec does.
+    // What the ignore attributes of the property make of it, as json.lite 0.1.1 decides (Slots.cs): a property is ONE
+    // SLOT across its override chain, and the ignore attribute of the most derived declaration that carries one decides,
+    // so an Always on an override leaves the member out, a Never on an override keeps it, and a declaration with none
+    // defers to the declaration it overrides.
     internal static IgnoreKind Ignore(
         IPropertySymbol property, ImmutableArray<string> names, SeenMembersCache cache)
     {
-        if (First(property, names, cache) is not { } attribute) return IgnoreKind.None;
-        var condition = attribute.NamedArguments.FirstOrDefault(a => a.Key == "Condition").Value;
-        if (condition.Kind == TypedConstantKind.Array) return IgnoreKind.None;
-        if ((condition.IsNull || condition.Value is null) && attribute.ConstructorArguments.Length == 1
-            && attribute.ConstructorArguments[0].Kind == TypedConstantKind.Enum)
-            condition = attribute.ConstructorArguments[0];
-        if (condition.IsNull || condition.Value is null) return IgnoreKind.Always;
+        for (var declaration = property; declaration is not null; declaration = declaration.OverriddenProperty)
+            if (Declared(declaration, names, cache) is { } kind) return kind;
+        return IgnoreKind.None;
+    }
+
+    // What the first matching ignore attribute of ONE declaration makes of the member, or null when the declaration
+    // carries none: no matching attribute, or one whose condition cannot be read or is not one the codec knows (an
+    // array, a type, a written null, a value no known field has), which the codec reports as JSONLITE004 and keeps the
+    // member for. The condition is the named argument Condition when it is written (whatever it is), else a single enum
+    // constructor argument; with neither, the attribute means Always. Never is a decision (None), not an absence.
+    private static IgnoreKind? Declared(
+        IPropertySymbol declaration, ImmutableArray<string> names, SeenMembersCache cache)
+    {
+        if (First(declaration, names, cache) is not { } attribute) return null;
+        var named = attribute.NamedArguments.FirstOrDefault(a => a.Key == "Condition");
+        TypedConstant condition;
+        if (named.Key is not null) condition = named.Value;
+        else if (attribute.ConstructorArguments is [{ Kind: TypedConstantKind.Enum } only]) condition = only;
+        else return IgnoreKind.Always;
+        if (condition.Kind is TypedConstantKind.Array or TypedConstantKind.Error || condition.IsNull
+            || condition.Value is null)
+            return null;
         return cache.KindOf(condition.Type!, condition.Value);
     }
 
