@@ -18,6 +18,9 @@ services:
       APILITE_TEST_SUBPROCESS_TIMEOUT_SECONDS: "${APILITE_TEST_SUBPROCESS_TIMEOUT_SECONDS:-}"
       # report (the default, also when empty) prints the coverage baseline; enforce fails below 100% (docs/testing.md).
       APILITE_COVERAGE_MODE: "${APILITE_COVERAGE_MODE:-}"
+      # A dotnet test --filter expression for the unit stage's test step; empty runs every test. It narrows an
+      # iteration, so the coverage of such a run is that of the selected tests only (docs/testing.md).
+      APILITE_TEST_FILTER: "${APILITE_TEST_FILTER:-}"
     working_dir: /src
     volumes:
       - ../..:/src

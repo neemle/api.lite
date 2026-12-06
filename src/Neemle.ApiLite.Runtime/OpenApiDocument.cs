@@ -60,7 +60,7 @@ public static class OpenApiDocument
         using var doc = JsonDocument.Parse("[" + merged + "]");
         foreach (var point in doc.RootElement.EnumerateArray())
             points.Add(new ConfiguredMapPoint(
-                point.GetProperty("schema").GetString() ?? "", point.GetProperty("container").GetString() ?? ""));
+                point.GetProperty("schema").GetString()!, point.GetProperty("container").GetString()!));
         return points;
     }
 

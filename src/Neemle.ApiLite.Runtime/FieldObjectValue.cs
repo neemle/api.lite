@@ -81,7 +81,7 @@ public sealed class FieldObjectValue : IEquatable<FieldObjectValue>
             {
                 case string text: writer.WriteStringValue(text); break;
                 case bool flag: writer.WriteBooleanValue(flag); break;
-                case double number: writer.WriteNumberValue(number); break;
+                default: writer.WriteNumberValue((double)member); break;
             }
         }
         writer.WriteEndObject();

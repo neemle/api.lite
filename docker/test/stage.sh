@@ -140,14 +140,19 @@ build() {
 coverage() {
   step coverage-gate-self-test dotnet run scripts/CoverageGate.cs -- selftest
   step coverage dotnet run scripts/CoverageGate.cs -- "${APILITE_COVERAGE_MODE:-report}" "$results"
+  step coverage-gaps dotnet run scripts/CoverageGate.cs -- gaps "$results"
 }
+
+# Empty means every test; the selection is an iteration aid and never the stage's verdict.
+filter=()
+if [ -n "${APILITE_TEST_FILTER:-}" ]; then filter=(--filter "$APILITE_TEST_FILTER"); fi
 
 case "$stage" in
   unit)
     build
     step test dotnet test tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release --no-build \
-      --logger "trx;LogFileName=unit.trx" --logger "console;verbosity=normal" --results-directory "$results" \
-      --collect "XPlat Code Coverage" --settings tests/coverage.runsettings
+      "${filter[@]}" --logger "trx;LogFileName=unit.trx" --logger "console;verbosity=normal" \
+      --results-directory "$results" --collect "XPlat Code Coverage" --settings tests/coverage.runsettings
     coverage
     # The names of the tests the project holds, one log per run (APIL-24 compares them before and after a move).
     step list-tests dotnet test tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release --no-build \

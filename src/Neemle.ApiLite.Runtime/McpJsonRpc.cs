@@ -19,7 +19,8 @@ public static class McpJsonRpc
         {
             var root = doc.RootElement;
             if (root.ValueKind != JsonValueKind.Object) return Json(McpWire.RpcError("null", -32600, "Invalid Request"));
-            var method = root.TryGetProperty("method", out var m) ? m.GetString() : null;
+            var method = root.TryGetProperty("method", out var m) && m.ValueKind == JsonValueKind.String
+                ? m.GetString() : null;
             var id = McpRpcId.Read(root, scalarOnly: false);
             if (id is null)
             {

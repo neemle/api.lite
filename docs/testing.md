@@ -117,6 +117,9 @@ set `APILITE_COVERAGE_MODE=enforce` for a run. `selftest` writes Cobertura files
 each planted gap (an uncovered line, branch or method, a method that is not run, an absent assembly, no report), and
 checks that `enforce` accepts the complete one and refuses each gap naming it; each stage runs it first
 (`coverage-gate-self-test.log`).
+`APILITE_TEST_FILTER` takes a `dotnet test --filter` expression for the unit stage's test step while a leaf of
+APIL-20 is iterated (for example `FullyQualifiedName~Runtime`); the coverage of such a run is that of the selected
+tests only, and a stage verdict is only ever a run without it.
 
 The test projects restore from a committed `packages.lock.json` each (`RestorePackagesWithLockFile`), so the content
 hash of every package they use is pinned; on CI (`ApiLiteOnCi`) the restore is locked and any drift fails. The `src`

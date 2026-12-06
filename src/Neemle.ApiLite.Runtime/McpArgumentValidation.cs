@@ -251,11 +251,9 @@ public static class McpArgumentValidation
         TypeNumber => "a number (a JSON number, or a string holding one)",
         TypeBoolean => "a boolean (unquoted true or false)",
         TypeArray => contract.AcceptsBareString ? "an array (or one bare string)" : "an array",
-        TypeObject => "an object whose values are scalars (a string, a number, a boolean, or null for unset)"
+        _ => "an object whose values are scalars (a string, a number, a boolean, or null for unset)"
             + (contract.AllowsStringArrayValues ? ", or flat arrays of strings" : "")
             + (contract.AllowsObjectValues ? ", or objects of scalars" : ""),
-        TypeAny => "any JSON value",
-        _ => $"a {contract.DeclaredType}",
     };
 
     public const int MapRefusalNameCap = 10;
@@ -322,7 +320,7 @@ public static class McpArgumentValidation
     }
 
     public static bool Representable(JsonElement number) =>
-        number.TryGetDouble(out var value) && double.IsFinite(value);
+        number.TryGetDouble(out var value) & double.IsFinite(value);
 
     public static readonly IReadOnlyList<string> ScalarKinds = [KindString, KindNumber, KindBoolean];
 
@@ -371,7 +369,7 @@ public static class McpArgumentValidation
                 {
                     if (element.ValueKind == JsonValueKind.String)
                     {
-                        elements.Add(element.GetString() ?? "");
+                        elements.Add(element.GetString()!);
                         continue;
                     }
                     var elementKind = McpArgs.WireKind(element.ValueKind);
@@ -567,9 +565,6 @@ public static class McpArgumentValidation
 
     private static int Distance(string a, string b)
     {
-        if (a.Length == 0) return b.Length;
-        if (b.Length == 0) return a.Length;
-
         var previous = new int[b.Length + 1];
         var current = new int[b.Length + 1];
         for (var j = 0; j <= b.Length; j++) previous[j] = j;

@@ -27,7 +27,8 @@ public sealed class McpRequest
         if (!Root.TryGetProperty("params", out var p) || p.ValueKind != JsonValueKind.Object
             || !p.TryGetProperty("name", out var name) || name.ValueKind != JsonValueKind.String)
             return false;
-        call = new McpToolCall(name.GetString() ?? "", new McpArguments(p.TryGetProperty("arguments", out var a) ? a : default));
+        call = new McpToolCall(
+            name.GetString()!, new McpArguments(p.TryGetProperty("arguments", out var a) ? a : default));
         return true;
     }
 }

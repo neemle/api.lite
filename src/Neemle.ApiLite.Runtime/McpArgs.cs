@@ -35,7 +35,7 @@ public static class McpArgs
 
     // Any JSON value, read as a JsonLiteValue; absent and JSON null are both null, as every other argument reads them.
     public static Neemle.JsonLite.JsonLiteValue? ValueN(JsonElement a, string name) =>
-        a.ValueKind == JsonValueKind.Object && a.TryGetProperty(name, out var v) && v.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined)
+        a.ValueKind == JsonValueKind.Object && a.TryGetProperty(name, out var v) && v.ValueKind != JsonValueKind.Null
             ? Neemle.JsonLite.JsonLiteValue.Parse(v.GetRawText())
             : null;
 
@@ -60,7 +60,7 @@ public static class McpArgs
         if (a.ValueKind != JsonValueKind.Object || !a.TryGetProperty(name, out var v)) return true;
         if (v.ValueKind == JsonValueKind.Null) return true;
         if (v.ValueKind != JsonValueKind.String) { error = $"{name} must be a GUID or an empty string to clear"; return false; }
-        var s = v.GetString() ?? "";
+        var s = v.GetString()!;
         if (s.Length == 0 || Guid.TryParse(s, out _)) { value = s; return true; }
         error = $"{name} must be a GUID or an empty string to clear";
         return false;
@@ -84,7 +84,7 @@ public static class McpArgs
             error = GuidRefusal(name, null);
             return false;
         }
-        var s = v.GetString() ?? "";
+        var s = v.GetString()!;
         if (s.Length == 0) return true;
         if (Guid.TryParse(s, out var parsed))
         {
@@ -116,7 +116,7 @@ public static class McpArgs
         error = "";
         if (a.ValueKind != JsonValueKind.Object || !a.TryGetProperty(name, out var v)) return true;
         if (v.ValueKind == JsonValueKind.Null) return true;
-        if (v.ValueKind == JsonValueKind.String && v.GetString()?.Length == 0) { target = null; return true; }
+        if (v.ValueKind == JsonValueKind.String && v.GetString()!.Length == 0) { target = null; return true; }
         target = IntN(a, name) ?? target;
         return true;
     }
@@ -132,7 +132,7 @@ public static class McpArgs
             error = ClearableRefusal(name, "a UUID", null);
             return false;
         }
-        var s = v.GetString() ?? "";
+        var s = v.GetString()!;
         if (s.Length == 0)
         {
             value = Clearable<Guid>.Cleared;
@@ -168,7 +168,7 @@ public static class McpArgs
             error = ClearableRefusal(name, "a whole number", null);
             return false;
         }
-        var s = v.GetString() ?? "";
+        var s = v.GetString()!;
         if (s.Length == 0)
         {
             value = Clearable<int>.Cleared;
@@ -190,7 +190,7 @@ public static class McpArgs
         error = "";
         if (a.ValueKind != JsonValueKind.Object || !a.TryGetProperty(name, out var v)) return true;
         if (v.ValueKind == JsonValueKind.Null) return true;
-        if (v.ValueKind == JsonValueKind.String && v.GetString()?.Length == 0)
+        if (v.ValueKind == JsonValueKind.String && v.GetString()!.Length == 0)
         {
             value = StrictNumeric<int>.Cleared;
             return true;
@@ -214,7 +214,7 @@ public static class McpArgs
         error = "";
         if (a.ValueKind != JsonValueKind.Object || !a.TryGetProperty(name, out var v)) return true;
         if (v.ValueKind == JsonValueKind.Null) return true;
-        if (v.ValueKind == JsonValueKind.String && v.GetString()?.Length == 0)
+        if (v.ValueKind == JsonValueKind.String && v.GetString()!.Length == 0)
         {
             value = StrictNumeric<double>.Cleared;
             return true;
@@ -243,7 +243,6 @@ public static class McpArgs
         if (a.ValueKind != JsonValueKind.Object || !a.TryGetProperty(name, out var el)) return true;
         switch (el.ValueKind)
         {
-            case JsonValueKind.Undefined:
             case JsonValueKind.Null:
                 return true;
             case JsonValueKind.String:
@@ -317,7 +316,7 @@ public static class McpArgs
     {
         value = null;
         error = "";
-        if (el.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null) return true;
+        if (el.ValueKind == JsonValueKind.Null) return true;
         if (el.ValueKind != JsonValueKind.Object)
         {
             var got = WireKind(el.ValueKind);
@@ -399,7 +398,7 @@ public static class McpArgs
         value = null;
         error = "";
         if (a.ValueKind != JsonValueKind.Object || !a.TryGetProperty(name, out var el)) return true;
-        if (el.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null) return true;
+        if (el.ValueKind == JsonValueKind.Null) return true;
         if (el.ValueKind != JsonValueKind.Array)
         {
             error = $"{name} must be an array of UUIDs; got a {WireKind(el.ValueKind)}. "
@@ -427,7 +426,7 @@ public static class McpArgs
         value = null;
         error = "";
         if (a.ValueKind != JsonValueKind.Object || !a.TryGetProperty(name, out var el)) return true;
-        if (el.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null) return true;
+        if (el.ValueKind == JsonValueKind.Null) return true;
         if (el.ValueKind != JsonValueKind.Array)
         {
             error = $"{path} must be an array of objects; got a {WireKind(el.ValueKind)}. "
@@ -477,7 +476,7 @@ public static class McpArgs
             error = $"{name} must be a date string like 2026-08-01 (omit it to leave the date unset)";
             return false;
         }
-        var s = (v.GetString() ?? "").Trim();
+        var s = v.GetString()!.Trim();
         if (s.Length == 0) return true;
         if (DateTime.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed))
         {

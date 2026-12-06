@@ -87,7 +87,6 @@ public static class McpMarkupLeakGate
 
     private static int FirstUnquoted(string value, bool[] quoted, string token, int from = 0)
     {
-        if (from >= value.Length) return -1;
         var at = value.IndexOf(token, from, StringComparison.Ordinal);
         while (at >= 0)
         {
@@ -104,7 +103,7 @@ public static class McpMarkupLeakGate
         {
             if (!quoted[at])
             {
-                var next = at + open.Length < value.Length ? value[at + open.Length] : '\0';
+                var next = value[at + open.Length];
                 if (next is '>' or ' ' or '\t' or '\n' or '\r' or '/') return true;
             }
             at = value.IndexOf(open, at + 1, StringComparison.Ordinal);
