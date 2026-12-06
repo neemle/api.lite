@@ -17,7 +17,8 @@ The demo answers on `http://127.0.0.1:5088`. Stop it with `docker compose down`.
 [the demo README](../demo/README.md) work against it, for example:
 
 ```
-curl -s -X POST http://127.0.0.1:5088/api/v1/items -H 'content-type: application/json' -d '{"name":"bolts","quantity":3}'
+curl -s -X POST http://127.0.0.1:5088/api/v1/items -H 'content-type: application/json' \
+  -d '{"name":"bolts","quantity":3}'
 curl -s http://127.0.0.1:5088/openapi.json
 ```
 
@@ -71,11 +72,12 @@ Both base images are pinned by tag and by the digest of the multi-arch manifest 
 
 ## What is checked
 
-- `tests/shell/apil17-demo-image-policy.sh`, in stage `unit`, reads the files and requires: a multi-stage Dockerfile, every
-  `FROM` pinned by a `major.minor.patch` tag and a digest, the chiseled ASP.NET final stage, the same SDK digest as the
-  test image, a non-root `USER`, a `HEALTHCHECK` in exec form that runs `--health`, no `curl` or `wget`, an exec-form
-  `ENTRYPOINT`, a `.dockerignore` that excludes by default and lets nothing secret in, the compose defaults above
-  (loopback, port, read-only, capabilities) and an `.env` without a secret.
+- `tests/shell/apil17-demo-image-policy.sh`, in stage `unit`, reads the files and requires: a multi-stage
+  Dockerfile, every `FROM` pinned by a `major.minor.patch` tag and a digest, the chiseled ASP.NET final stage, the same
+  SDK digest as the test image, a non-root `USER`, a `HEALTHCHECK` in exec form whose last argument is exactly
+  `"--health"`, no `curl` or `wget`, an exec-form `ENTRYPOINT`, a `.dockerignore` that excludes by default and lets
+  nothing secret in, the compose defaults above (loopback, port, read-only, capabilities) and an `.env` without a
+  secret.
 - The behaviour of the image (it builds, runs as UID 1654, reports `healthy`, answers REST and MCP calls on the
   published port) is the evidence on APIL-17: the commands are in its `automatedTests` field. The later stages
   (`curl-prod`, `prod`, APIL-18) automate it.

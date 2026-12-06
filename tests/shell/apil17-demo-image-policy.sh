@@ -60,7 +60,7 @@ esac
 
 health="$(grep -E '^HEALTHCHECK ' <<<"$final")"
 [[ "$health" == *'CMD ["'* ]] || fail "the final stage has no HEALTHCHECK in exec form (no shell in the chiseled image)"
-[[ "$health" == *'--health'* ]] || fail "the HEALTHCHECK is not the demo's --health self-probe"
+[[ "$health" == *'"--health"]' ]] || fail "the HEALTHCHECK does not end with the exact argument \"--health\""
 grep -qE '\b(curl|wget)\b' <<<"$final" && fail "the final stage uses curl or wget, which chiseled does not have"
 grep -qE '^ENTRYPOINT \["' <<<"$final" || fail "the final stage has no exec-form ENTRYPOINT"
 grep -qE ':latest|^FROM [^:@ ]+( |$)' <<<"$froms" && fail "a FROM line names latest or no tag"
