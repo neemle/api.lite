@@ -65,6 +65,18 @@ rootless Docker or user-namespace remapping; an output folder (`.dev-temp`, `.de
 the stages make in them) that is a symbolic link or not a folder. When the container finds such a folder after the run
 has started, that stage fails (status 1) with the same message.
 
+## CI
+
+`.github/workflows/ci.yml` has one job per implemented stage, `unit` and then `integration`, in that order. Each job
+runs `docker/test/run.sh <stage>` on an `ubuntu-latest` runner and nothing else: the workflow installs no .NET SDK and
+runs no `dotnet` command on the runner. A job `needs` the one before it, so the first failing stage stops the run and
+the later jobs are skipped (§701.5). Each job's log starts with the SDK and runtimes of its stage (see "The SDK each
+run used"). There is no separate demo job: the demo's `--check` is the last step of `integration`, after the pack, in
+the same container, as it is locally. `all` is not run in CI, because it exits 3 while a stage is NOT RUN. The coverage
+gate (APIL-15) and the stages `curl-dev`, `curl-prod` and `prod` (APIL-25, APIL-18) join as jobs when they exist. The
+job names (`1 unit`, `2 integration`) replace `1 build and test`, `2 package` and `3 demo`: a branch-protection rule
+that requires the old names has to be changed with this workflow.
+
 ## N/A record
 
 - **Stages 4 and 5 (UI):** not applicable. The repository ships a library and a console demo with no user interface:
@@ -99,22 +111,22 @@ before it gives up.
 
 ## How it runs
 
-`docker/test/run.sh` builds `docker/test/Dockerfile` (the .NET SDK image, pinned by digest) under the name
-`apilite-test:local`, then starts the stages' containers with `docker/test/compose.yml`. The repository is mounted
-read-write at `/src`. The container runs as the calling user's UID:GID, so every file it writes into the repository
-belongs to that user. `run.sh` takes the UID from bash's own read-only `EUID` and refuses root; it refuses a group id
-from `id -g` that is not a plain number, and `stage.sh` refuses root inside the container the same way. `HOME` and
-`DOTNET_CLI_HOME` are a folder inside the container that any UID can write, so nothing the SDK keeps for itself lands
-in the repository.
+`docker/test/run.sh` builds `docker/test/Dockerfile` (the .NET SDK image, by its major version) under the name described
+in "The test image name" below, then starts the stages' containers with `docker/test/compose.yml`. The repository is
+mounted read-write at `/src`. The container runs as the calling user's UID:GID, so every file it writes into the
+repository belongs to that user. `run.sh` takes the UID from bash's own read-only `EUID` and refuses root; it refuses a
+group id from `id -g` that is not a plain number, and `stage.sh` refuses root inside the container the same way. `HOME`
+and `DOTNET_CLI_HOME` are a folder inside the container that any UID can write, so nothing the SDK keeps for itself
+lands in the repository.
 
 `run.sh` changes nothing in the repository on the host: it validates, then only starts containers and reads their exit
-statuses. Deleting earlier results, creating the output folders (`.dev-temp/test-results/<stage>`, the two NuGet
-caches, `artifacts/.demo-packages`) and writing every log happen inside a test container, through
-`docker/test/stage.sh` (`clean`, `prepare`, `log` and `run`). This matters for symbolic links. `run.sh` refuses an
-output folder that is a link before any container starts, and `stage.sh` checks the same folders again right before it
-changes anything. A link swapped in after a check is resolved inside the container, whose only view of the host is the
-repository mounted at `/src`, so no deletion or write can reach a host path outside the repository. A check on the host
-followed by a deletion on the host could not promise that: the path could change between the two.
+statuses. Deleting earlier results, creating the output folders (`.dev-temp/test-results/<stage>`, the two NuGet caches,
+`artifacts/.demo-packages`) and writing every log happen inside a test container, through `docker/test/stage.sh`
+(`clean`, `prepare`, `log`, `sdk` and `run`). This matters for symbolic links. `run.sh` refuses an output folder that is
+a link before any container starts, and `stage.sh` checks the same folders again right before it changes anything. A
+link swapped in after a check is resolved inside the container, whose only view of the host is the repository mounted at
+`/src`, so no deletion or write can reach a host path outside the repository. A check on the host followed by a deletion
+on the host could not promise that: the path could change between the two.
 
 Inside the container `stage.sh run` runs the stage's steps under `set -euo pipefail`; each step's output goes through
 `tee` into its log, and the step's own status decides. The shell tests' output is written by a second container
@@ -123,6 +135,31 @@ Inside the container `stage.sh run` runs the stage's steps under `set -euo pipef
 Builds happen only in the container (§601.2): every stage rebuilds `bin/`, `obj/` and `artifacts/` in the working tree
 from inside its container, restoring into `.dev-data/`. Do not build on the host between runs; run the stage again
 instead.
+
+### The test image name
+
+`run.sh` computes the image name once and every container of the run uses it. In CI (`CI` is exactly `true`, which
+GitHub Actions sets) it is `apilite-test:local`. Anywhere else it is `apilite-test:<digest>-<folder>`: the first 32 hex
+digits of the SHA-256 of the repository's physical path (symbolic links resolved, so a link and the real path name one
+worktree), then the repository's folder name in lower case, every byte outside `a-z 0-9 . _ -` turned into `-` (the
+cleaning is byte-wise, so a two-byte letter becomes two dashes), cut to 40 bytes. Git worktrees of this repository on
+one host therefore each have an image of their own, and a run in one cannot re-tag the image another is running in. Two
+runs in the same worktree still share one tag, the same outputs (`bin/`, `obj/`, `artifacts/`, `.dev-temp/`) and the
+same logs: run one at a time per worktree. `run.sh` refuses (exit 2, before any docker call) a repository path that
+contains a newline, because a command substitution would drop a newline that ends a folder name and `worktree<newline>`
+would be taken for its sibling `worktree`; it also refuses outside CI when `sha256sum` (or `shasum`) is missing, fails,
+or does not print 64 lowercase hex digits. The images of removed worktrees stay until `docker image rm`; list them with
+`docker images apilite-test`.
+
+### The SDK each run used
+
+A result has to say which SDK it came from. The base image floats on its major version (the owner's decision), so a
+later run can resolve to a newer patch. Right after it prepares a stage, `run.sh` runs
+`stage.sh sdk <stage>`, which prints `dotnet --version` and `dotnet --list-runtimes` as resolved inside the container
+and keeps them in `.dev-temp/test-results/<stage>/sdk-info.log`. It runs before the shell tests, so a run that fails
+early still names its SDK. Every command that writes a log (a step of `stage.sh run`, `sdk`, and `log`) refuses a log
+that is a symbolic link, with exit 2. The check and the open are two steps, so a link planted between them is not
+caught here; it can reach only what the container sees, which is the mounted repository (§601.2).
 
 ### Rootless Docker and user-namespace remapping are not supported
 
@@ -145,10 +182,33 @@ container of the same image with no network and the repository mounted read-only
 - `apil13-boundary-round-two.sh`, as container user 1000:1000: a stand-in `docker` swaps `.dev-temp`, or the unit
   results folder, for a link to an outside folder after `run.sh` has checked it; `run.sh` must neither delete there
   nor write a log there. It covers the host side only: its stand-in `docker` runs no container.
+- `apil17-demo-image-policy.sh`, as container user 1000:1000: the policy of the production demo image
+  (`docker/demo/Dockerfile`, `.dockerignore`, `docker-compose.yml`, `.env`), read from the files; see
+  [demo-image.md](demo-image.md).
 - `apil13-stage-boundary.sh`, as container user 1000:1000: the container side. With `.dev-temp`,
   `.dev-temp/test-results` or the unit results folder a link to an outside folder, `stage.sh` `clean`, `prepare`,
   `log` and `run` must each refuse with exit 2 and touch nothing outside; with real folders, `prepare`, `log` and
   `clean` must do their job.
+- `apil21-test-image-tag.sh`, as container user 1000:1000: with a stand-in `docker` that records the image each call
+  names, `run.sh unit` gives every container of one run the tag the test computes itself another way (the whole tag:
+  32 hex digits of the SHA-256 of the physical path, the cleaned name); two worktrees get different tags and one
+  worktree the same tag twice when `CI` is unset, empty, `false`, `1` or `True`; a link and its target get one tag;
+  `CI=true` gives `apilite-test:local` for every path; hostile folder names (long, non-ASCII inside the first 40
+  bytes, dots and dashes) and two paths whose SHA-256 starts with the same 48 bits still give valid, distinct tags.
+- `apil21-path-refusals.sh`, as container user 1000:1000: a repository path with a newline (at the end of the folder
+  name, inside the path, in a link's name, in a link target's name) is refused with exit 2 before any docker call,
+  while its sibling without the newline runs; a hash command that fails, prints nothing, prints garbage, too few
+  digits or capitals is refused; in CI the hash command is never asked.
+- `apil21-run-sequence.sh`, as container user 1000:1000: the docker calls of `run.sh unit`, `integration` and
+  `implemented` are exactly image build, (clean,) prepare, sdk, the shell tests (unit only: every file of
+  `tests/shell`, started and logged once, between sdk and run) and run, in that order.
+- `apil21-sdk-info.sh`, as container user 1000:1000: with a stand-in `dotnet`, `stage.sh sdk` writes the version and the
+  runtimes to the console and to `sdk-info.log`, fails when either `dotnet` call fails and refuses an unprepared or
+  unknown stage.
+- `apil21-sdk-log-link.sh`, as container user 1000:1000: a log that is a symbolic link is refused (exit 2, the
+  refusal text) by `stage.sh sdk` and by `stage.sh log`, nothing is written through it and `dotnet` is not started.
+- `apil21-tag-collision.sh`, as container user 1000:1000: two paths with the same CRC-32, the same length and the same
+  folder name get different tags; each run must exit 0 and record a tag of the right form.
 
 Each script ends with a `PASS <name>: ...` line when every check held, and the stage writes it into
 `.dev-temp/test-results/unit/shell-<name>.log`, so the log carries positive evidence and not only the absence of a
@@ -256,30 +316,36 @@ is not.
 integration stage warns that the package has a known high severity vulnerability (the .NET Brotli decoder writes out of
 bounds; the advisory covers 10.0.0 up to but not including 10.0.14, the first patched version). The package is in no
 project, props or lock file: the demo sets `PublishAot`, so the SDK adds the NativeAOT compiler as an implicit package
-at the version its own table names, and the SDK is the one pinned on the `FROM` line of `docker/test/Dockerfile`
-(10.0.302). A probe project restored in that image asks for `Microsoft.DotNet.ILCompiler.10.0.10` with `PublishAot` on
-and for nothing of the kind with it off.
+at the version its own table names, and the SDK is the one named on the `FROM` line of `docker/test/Dockerfile`
+(10.0.302 when this entry was written; the tag now floats within 10.0, and the SDK 10.0.404 it resolves to today
+brings 10.0.15, outside the advisory). A probe project restored in that image asks for
+`Microsoft.DotNet.ILCompiler.10.0.10` with `PublishAot` on and for nothing of the kind with it off.
 
 - **Exposure.** The compiler is a build-time tool of the demo, used by the test stages in the test container only. The
   demo is not packed into `Neemle.ApiLite`, and nothing of that package reaches a consumer. `Directory.Build.props`
   lists `NU1903` in `WarningsNotAsErrors`, so the strict build does not fail on it.
-- **Decision.** Accepted for the test stages, with no change to the SDK pin: moving the digest needs a network pull and
-  a full run of both stages (the steps below), which is a separate decision.
-- **Review by 2026-12-19.** By then the SDK pin is moved to an image whose runtime is 10.0.14 or later and this entry
-  is removed, or the exception is renewed here with a new date.
+- **Decision.** Nothing is pinned any more: the exception is for the NuGet package `Microsoft.DotNet.ILCompiler`, which
+  the floating SDK adds for the demo's `PublishAot`, and it covers the test stages only. The SDK tag floats within 10.0,
+  so a build that has pulled the current SDK restores a patched compiler with no change to any file.
+- **Review by 2026-12-19.** By then a build with the floating SDK restores `Microsoft.DotNet.ILCompiler` 10.0.14 or
+  later and this entry is removed, or the exception is renewed here with a new date.
 
 ### Updating the SDK image
 
-The SDK is named in one place, the `FROM` line of `docker/test/Dockerfile`, as
-`mcr.microsoft.com/dotnet/sdk:<tag>@sha256:<digest>`. Docker uses the digest, which is the digest of the multi-arch
-manifest list, so the same image is used on amd64 and arm64 hosts. The test image built from it is always called
-`apilite-test:local`: `run.sh` holds that name and hands it to `compose.yml`, so it does not change with the SDK. To
-move to a newer SDK:
+The project never pins an exact version of an image. The SDK is named on the `FROM` line of `docker/test/Dockerfile`
+(and, with the same tag, on the build stage of `docker/demo/Dockerfile`) by its major version only,
+`mcr.microsoft.com/dotnet/sdk:10.0`: no patch number and no digest. The tag floats within 10.0, so Docker takes the
+latest SDK of the series when it builds. The test image built from it is named by `run.sh` ("The test image name"),
+which hands the name to `compose.yml`. To take a newer patch:
 
-1. `docker pull mcr.microsoft.com/dotnet/sdk:<new tag>`
-2. `docker image inspect mcr.microsoft.com/dotnet/sdk:<new tag> --format '{{json .RepoDigests}}'` and take the
-   `sha256:` value (`docker buildx imagetools inspect mcr.microsoft.com/dotnet/sdk:<new tag>` shows the same digest
-   with `MediaType` a manifest list, which confirms it is the multi-arch one).
-3. Put the tag and the digest on the `FROM` line of `docker/test/Dockerfile`. Nothing else names the SDK.
-4. Check that the new SDK still satisfies `global.json`, then run `docker/test/run.sh implemented` and commit the change
+1. `docker pull mcr.microsoft.com/dotnet/sdk:10.0` (and `docker pull
+   mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled` for the demo image), then
+   `docker image inspect mcr.microsoft.com/dotnet/sdk:10.0 --format '{{json .Config.Env}}'` shows the
+   `DOTNET_SDK_VERSION` and `DOTNET_VERSION` it now is.
+2. Rebuild: `run.sh` builds `docker/test/Dockerfile` on every run; Docker reuses the cached layers of the earlier SDK
+   until the base image changed, which the pull above has done.
+3. To move to the next major (11.0), change the tag on the `FROM` line of `docker/test/Dockerfile` and on both `FROM`
+   lines of `docker/demo/Dockerfile`; the shell test `apil17-demo-image-policy.sh` fails when the two SDK tags differ,
+   or when a `FROM` carries a patch number or a digest.
+4. Check that the SDK still satisfies `global.json`, then run `docker/test/run.sh implemented` and commit the change
    together with its result.

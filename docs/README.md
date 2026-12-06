@@ -9,6 +9,9 @@
 | [Dynamic fields](dynamic-fields.md) | fields defined at run time: the `[McpConfiguredMap]` container, what is generated for it, the application's seam and the limits |
 | [JSON](json.md) | how request bodies, `Outcome<T>` values and MCP envelopes are read and written, the codec roots and the `ApiLiteJson` switch |
 | [Peer generators](peer-generators.md) | what a generator that adds members to a body type must do for the ApiLite generators to see them, and the APILITE031 warning when it does not |
+| [Development manual](development-manual.md) | build, test and mutate with `docker/test/run.sh`; layout; the package |
+| [Installation manual](installation-manual.md) | package, feeds, `nuget-local`, the two generator modes, checking |
+| [Configuration manual](configuration-manual.md) | every setting and default; MCP, OpenAPI, JSON paths; versioning |
 | [Testing](testing.md) | the test stages, `docker/test/run.sh`, where results go and the stages that do not apply |
 
 The [demo](../demo/README.md) is a runnable service that uses the package the way these pages describe.
