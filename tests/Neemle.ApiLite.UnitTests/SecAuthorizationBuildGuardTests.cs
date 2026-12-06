@@ -74,22 +74,25 @@ public sealed class SecAuthorizationBuildGuardTests
         Assert.True(reported.Severity == DiagnosticSeverity.Error, what);
     }
 
-    public static TheoryData<string, string> GatedTenantRoutes => new()
+    public static TheoryData<string, string, string> GatedTenantRoutes => new()
     {
         {
             "a method [Authorize]",
             "[ApiController(\"tenants/{tenantId}/things\")] public class C { [Get(\"\")] [Authorize] "
-            + "public Task<IResult> List(Guid tenantId) => " + Ok + "; }"
+            + "public Task<IResult> List(Guid tenantId) => " + Ok + "; }",
+            "CanAccessTenant"
         },
         {
             "a [CurrentUser] parameter",
             "[ApiController(\"tenants/{tenantId}/things\")] public class C { [Get(\"\")] "
-            + "public Task<IResult> List([CurrentUser] Guid userId, Guid tenantId) => " + Ok + "; }"
+            + "public Task<IResult> List([CurrentUser] Guid userId, Guid tenantId) => " + Ok + "; }",
+            "CanAccessTenant"
         },
         {
             "a class [Authorize]",
             "[ApiController(\"scopes/{scopeId}/items\")] [Authorize] public class C { [Get(\"\")] "
-            + "public Task<IResult> List(Guid scopeId) => " + Ok + "; }"
+            + "public Task<IResult> List(Guid scopeId) => " + Ok + "; }",
+            "CanAccessScope"
         },
     };
 
@@ -97,7 +100,7 @@ public sealed class SecAuthorizationBuildGuardTests
                           + "[CurrentUser] parameter or a class [Authorize]) compiles, so the error above is the "
                           + "missing gate and not the token")]
     [MemberData(nameof(GatedTenantRoutes))]
-    public void A_gated_tenant_route_is_not_refused(string gate, string declaration)
+    public void A_gated_tenant_route_is_not_refused(string gate, string declaration, string hook)
     {
         var compilation = GeneratorCompileHarness.Compile(
             "SecGatedTenant", Usings + declaration, GeneratorCompileHarness.PlatformReferences());
@@ -105,7 +108,9 @@ public sealed class SecAuthorizationBuildGuardTests
         var run = GeneratorCompileHarness.Run(compilation, new ApiGenerator());
 
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
-        Assert.NotEmpty(gate);
+        Assert.True(
+            run.Text("ApiLite.Endpoints.g.cs").Contains(hook, StringComparison.Ordinal),
+            "the endpoint with " + gate + " calls " + hook);
     }
 
     [Theory(DisplayName = "[SEC][UC-005] a gate attribute that could not take effect fails the build with an ERROR, "

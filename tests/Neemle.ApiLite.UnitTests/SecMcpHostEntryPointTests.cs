@@ -102,12 +102,15 @@ public sealed class SecMcpHostEntryPointTests
         var host = new CountingHost();
 
         var answer = await OnSmallStack(() => host.AnswerAsync(
-            "tools/list", doc.RootElement, "1", new McpCaller(null), null!, new ApiLiteOptions()));
+            "tools/list", doc.RootElement, "1", new McpCaller(null), null!, new ApiLiteOptions()))
+            .WaitAsync(TimeSpan.FromSeconds(60));
 
         Assert.Contains("thing.get", answer, StringComparison.Ordinal);
     }
 
     // A recursive walk of that depth needs far more than the stack given here, so it ends the process: the test is red.
+    // The thread is a background one and the caller waits a bounded time, so a walk that never ends fails the test
+    // (a timeout) and cannot keep the test host alive.
     private static Task<string> OnSmallStack(Func<Task<string>> work)
     {
         var done = new TaskCompletionSource<string>();
@@ -115,9 +118,58 @@ public sealed class SecMcpHostEntryPointTests
         {
             try { done.SetResult(work().GetAwaiter().GetResult()); }
             catch (Exception e) { done.SetException(e); }
-        }, 512 * 1024);
+        }, 512 * 1024) { IsBackground = true };
         thread.Start();
         return done.Task;
+    }
+
+    // APIL-19 FULL round 1 (reviewer artifact SEC-02): section 803 provenance, placed unchanged.
+    [Theory]
+    [InlineData("[]", "tools/call")]
+    [InlineData("[1,2,3]", "tools/call")]
+    [InlineData("42", "tools/call")]
+    [InlineData("true", "tools/call")]
+    [InlineData("false", "tools/call")]
+    [InlineData("\"hello\"", "tools/call")]
+    [InlineData("null", "tools/call")]
+    [InlineData("[]", "tools/list")]
+    [InlineData("42", "tools/list")]
+    [InlineData("null", "tools/list")]
+    [InlineData("[]", "initialize")]
+    [InlineData("null", "initialize")]
+    public async Task Non_object_request_is_an_invalid_request(string json, string method)
+    {
+        using var doc = JsonDocument.Parse(json);
+        var host = new CountingHost();
+
+        var answer = await host.AnswerAsync(
+            method, doc.RootElement, "1", new McpCaller(null), null!, new ApiLiteOptions());
+
+        Assert.Equal(0, host.Dispatched);
+
+        using var response = JsonDocument.Parse(answer);
+
+        Assert.Equal(-32600, response.RootElement.GetProperty("error").GetProperty("code").GetInt32());
+
+        Assert.False(response.RootElement.TryGetProperty("result", out _));
+    }
+
+    [Theory]
+    [InlineData("tools/call")]
+    [InlineData("tools/list")]
+    [InlineData("initialize")]
+    public async Task Undefined_request_is_an_invalid_request(string method)
+    {
+        var host = new CountingHost();
+
+        var answer = await host.AnswerAsync(
+            method, default(JsonElement), "1", new McpCaller(null), null!, new ApiLiteOptions());
+
+        Assert.Equal(0, host.Dispatched);
+
+        using var response = JsonDocument.Parse(answer);
+
+        Assert.Equal(-32600, response.RootElement.GetProperty("error").GetProperty("code").GetInt32());
     }
 
     private sealed class CountingHost : McpHost

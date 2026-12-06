@@ -10,14 +10,20 @@ namespace Neemle.ApiLite.Tests;
 [Trait("Layer", "Integration")]
 public sealed class SecRouteTokenOpenApiTests
 {
+    // The rows with an unescaped inner brace ({3}, {b}, {1}) are scanner-only: ASP.NET Core refuses such a template, and
+    // the reader still names what it sees so that a refusal cannot hide a token. The doubled-brace rows are the forms
+    // ASP.NET Core accepts.
     public static TheoryData<string, string> Routes => new()
     {
         { "things/{id:regex(^[0-9]{3}$)}", "id" },
         { "things/{id:regex(^[0-9]{{3}}$)}", "id" },
         { "things/{page=1}/{size=a{b}c}", "page,size" },
+        { "things/{page=1}/{size=a{{b}}c}", "page,size" },
         { "things/{a:regex(^{1}{tenantId}$)}", "a" },
+        { "things/{a:regex(^{{1}}{{tenantId}}$)}", "a" },
         { "things/{{tenantId}}/{ok}", "ok" },
         { "things/{*rest}", "rest" },
+        { "things/{**rest}", "rest" },
     };
 
     [Theory(DisplayName = "[SEC][UC-007] the OpenAPI operation declares exactly the path parameters the route "
@@ -44,6 +50,17 @@ public sealed class SecRouteTokenOpenApiTests
         var declared = operation.GetProperty("parameters").EnumerateArray()
             .Select(p => p.GetProperty("in").GetString() + ":" + p.GetProperty("name").GetString());
         Assert.Equal("path:ID", Assert.Single(declared));
+    }
+
+    [Fact(DisplayName = "[SEC][UC-007] the description of a method parameter that names a route token in another case "
+                        + "is the description of that path parameter, so the contract does not lose what it says")]
+    public void A_path_parameter_in_another_case_keeps_its_description()
+    {
+        var operation = Operation("things/{ID}", "[ApiParam(\"the thing to read\")] Guid id");
+
+        var declared = Assert.Single(operation.GetProperty("parameters").EnumerateArray());
+        Assert.Equal("path", declared.GetProperty("in").GetString());
+        Assert.Equal("the thing to read", declared.GetProperty("description").GetString());
     }
 
     private static JsonElement Operation(string route, string parameters = "")

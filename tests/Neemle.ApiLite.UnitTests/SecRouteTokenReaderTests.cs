@@ -17,13 +17,20 @@ public sealed class SecRouteTokenReaderTests
 
     private const string Ok = "Task.FromResult(Results.Ok())";
 
+    // Rows with an unescaped inner brace ({3}, {b}, {1}) or a catch-all that is not last are scanner-only: ASP.NET Core
+    // refuses such a template (SecRouteFixtureValidityTests proves it), and the reader still names what it sees so that
+    // a refusal cannot hide a token. The doubled-brace rows and {**all} alone are the forms ASP.NET Core accepts.
     public static TheoryData<string, string> Templates => new()
     {
         { "{id}", "id" },
         { "{id:regex(^[0-9]{3}$)}", "id" },
         { "{id:regex(^[0-9]{{3}}$)}", "id" },
         { "a/{page=1}/{size=a{b}c}", "page,size" },
+        { "a/{page=1}/{size=a{{b}}c}", "page,size" },
         { "{a:regex(^{1}{tenantId}$)}", "a" },
+        { "{a:regex(^{{1}}{{tenantId}}$)}", "a" },
+        { "{**all}", "all" },
+        { "a/{id?}", "id" },
         { "{{tenantId}}", "" },
         { "a/{{b}}/{c}", "c" },
         { "a/{tenantId", "" },
@@ -48,16 +55,26 @@ public sealed class SecRouteTokenReaderTests
         { "scopes/{SCOPEID:guid}/items", "scopeId", "CanAccessScope" },
     };
 
+    public static TheoryData<string, string> CaseVariantRoutes
+    {
+        get
+        {
+            var routes = new TheoryData<string, string>();
+            foreach (var row in CaseVariants) routes.Add((string)row[0], (string)row[1]);
+            return routes;
+        }
+    }
+
     [Theory(DisplayName = "[SEC][UC-005] a tenant or scope token spelled in another case is the same route value, so "
                           + "an open route is the APILITE040 error")]
-    [MemberData(nameof(CaseVariants))]
-    public void A_case_variant_token_on_an_open_route_is_a_build_error(string route, string parameter, string hook)
+    [MemberData(nameof(CaseVariantRoutes))]
+    public void A_case_variant_token_on_an_open_route_is_a_build_error(string route, string parameter)
     {
         var run = Run("SecCaseOpen", Controller(route, "", parameter));
 
         var reported = Assert.Single(run.Diagnostics, d => d.Id == "APILITE040");
         Assert.Equal(DiagnosticSeverity.Error, reported.Severity);
-        Assert.NotEmpty(hook);
+        Assert.Contains(route, reported.GetMessage(), StringComparison.Ordinal);
     }
 
     [Theory(DisplayName = "[SEC][UC-005] the same case variants with [Authorize] run the tenant or scope hook, so "
@@ -71,12 +88,15 @@ public sealed class SecRouteTokenReaderTests
         Assert.Contains(hook, run.Text("ApiLite.Endpoints.g.cs"), StringComparison.Ordinal);
     }
 
+    // The rows with an unescaped inner brace are scanner-only, as above; the rows with doubled braces are valid routes.
     public static TheoryData<string, string, string> BraceRoutes => new()
     {
         { "tenants/{tenantId:regex(^[0-9]{3}$)}/things", "tenantId", "CanAccessTenant" },
         { "tenants/{tenantId:regex(^[0-9]{{3}}$)}/things", "tenantId", "CanAccessTenant" },
         { "tenants/{tenantId=x{y}z}/things", "tenantId", "CanAccessTenant" },
+        { "tenants/{tenantId=x{{y}}z}/things", "tenantId", "CanAccessTenant" },
         { "scopes/{scopeId:regex(^[0-9]{3}$)}/items", "scopeId", "CanAccessScope" },
+        { "scopes/{scopeId:regex(^[0-9]{{3}}$)}/items", "scopeId", "CanAccessScope" },
     };
 
     [Theory(DisplayName = "[SEC][UC-005] a token whose constraint or default holds braces is still a token: open is "
@@ -95,6 +115,7 @@ public sealed class SecRouteTokenReaderTests
     public static TheoryData<string> NoTokenRoutes => new()
     {
         "things/{a:regex(^{1}{tenantId}$)}",
+        "things/{a:regex(^{{1}}{{tenantId}}$)}",
         "things/{{tenantId}}",
         "things/{tenantId",
     };

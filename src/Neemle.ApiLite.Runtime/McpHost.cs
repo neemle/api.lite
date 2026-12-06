@@ -29,15 +29,22 @@ public abstract class McpHost
 
     private McpToolIndex Index => index ??= new McpToolIndex(Catalogue);
 
+    // The request is the one JSON-RPC object the host framing parsed: text that is not valid is -32700, and a document
+    // that is not an object (an array, a scalar, null, the default element) is -32600, for every method and before
+    // routing, so none of them reaches a tool or answers a result.
     public Task<string> AnswerAsync(
-        string? method, JsonElement request, string id, McpCaller caller, IServiceProvider services, ApiLiteOptions options) =>
-        JsonText.IsWellFormed(request)
-            ? McpJsonRpc.Route(
-                method, id,
-                () => McpJsonRpc.InitializeResult(options.McpServerName, options.Version, options.McpInstructions),
-                () => McpToolsListJson.Render(Catalogue, OutputSchemas),
-                () => Call(request, id, caller, services))
-            : Task.FromResult(McpWire.RpcError(id, -32700, "Parse error"));
+        string? method, JsonElement request, string id, McpCaller caller, IServiceProvider services,
+        ApiLiteOptions options)
+    {
+        if (!JsonText.IsWellFormed(request)) return Task.FromResult(McpWire.RpcError(id, -32700, "Parse error"));
+        if (request.ValueKind != JsonValueKind.Object)
+            return Task.FromResult(McpWire.RpcError(id, -32600, "Invalid Request"));
+        return McpJsonRpc.Route(
+            method, id,
+            () => McpJsonRpc.InitializeResult(options.McpServerName, options.Version, options.McpInstructions),
+            () => McpToolsListJson.Render(Catalogue, OutputSchemas),
+            () => Call(request, id, caller, services));
+    }
 
     private async Task<string> Call(JsonElement request, string id, McpCaller caller, IServiceProvider services)
     {

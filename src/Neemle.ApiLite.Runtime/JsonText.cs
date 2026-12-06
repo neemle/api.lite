@@ -8,15 +8,27 @@ namespace Neemle.ApiLite;
 // document up front, as it refuses text that does not parse.
 internal static class JsonText
 {
-    // The walk keeps its own stack of the elements still to read, so how deep a document is nested (a caller may have
-    // parsed one with a larger MaxDepth than the default 64) never costs call-stack depth.
+    // The walk keeps one frame per open array or object, each holding its enumerator and nothing of its siblings, so
+    // neither how deep a document is nested (a caller may have parsed one with a larger MaxDepth than the default 64)
+    // costs call-stack depth nor how wide it is costs memory: the frames are as many as the depth, and a document is
+    // read in order, so the first bad string ends the walk.
     internal static bool IsWellFormed(JsonElement element)
     {
-        var pending = new Stack<JsonElement>();
-        pending.Push(element);
+        var frames = new List<Frame>();
         try
         {
-            while (pending.Count > 0) Read(pending.Pop(), pending);
+            Enter(element, frames);
+            while (frames.Count > 0)
+            {
+                var top = frames[^1];
+                if (top.Next(out var child))
+                {
+                    frames[^1] = top;
+                    Enter(child, frames);
+                }
+                else frames.RemoveAt(frames.Count - 1);
+            }
+
             return true;
         }
         catch (InvalidOperationException)
@@ -25,7 +37,7 @@ internal static class JsonText
         }
     }
 
-    private static void Read(JsonElement element, Stack<JsonElement> pending)
+    private static void Enter(JsonElement element, List<Frame> frames)
     {
         switch (element.ValueKind)
         {
@@ -33,16 +45,41 @@ internal static class JsonText
                 _ = element.GetString();
                 break;
             case JsonValueKind.Array:
-                foreach (var item in element.EnumerateArray()) pending.Push(item);
-                break;
             case JsonValueKind.Object:
-                foreach (var member in element.EnumerateObject())
-                {
-                    _ = member.Name;
-                    pending.Push(member.Value);
-                }
-
+                frames.Add(new Frame(element));
                 break;
+        }
+    }
+
+    // The place the walk has reached in one array or object. Next reads a member's name as it steps to the member.
+    private struct Frame
+    {
+        private readonly bool isObject;
+        private JsonElement.ArrayEnumerator items;
+        private JsonElement.ObjectEnumerator members;
+
+        internal Frame(JsonElement container)
+        {
+            isObject = container.ValueKind == JsonValueKind.Object;
+            items = isObject ? default : container.EnumerateArray();
+            members = isObject ? container.EnumerateObject() : default;
+        }
+
+        internal bool Next(out JsonElement child)
+        {
+            child = default;
+            if (!isObject)
+            {
+                if (!items.MoveNext()) return false;
+                child = items.Current;
+                return true;
+            }
+
+            if (!members.MoveNext()) return false;
+            var member = members.Current;
+            _ = member.Name;
+            child = member.Value;
+            return true;
         }
     }
 }
