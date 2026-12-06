@@ -186,7 +186,7 @@ internal static class EndpointEmit
         var held = "__q_" + name;
         yield return Cs.Var(held, QueryValue(name, queryType));
         yield return Refuse(CsEmit.IsNull(Cs.Id(held)), Text(Error(QueryRequiredError(name, queryType)), 400));
-        yield return Cs.Var(name, queryType is "string" or "multi" ? Cs.Id(held) : Cs.Id(held).Member("Value"));
+        yield return Cs.Var(name, queryType == "string" ? Cs.Id(held) : Cs.Id(held).Member("Value"));
     }
 
     internal static CsStatement Unbound(string typeFull, string name) =>
