@@ -69,7 +69,7 @@ public sealed class ControllerWithoutPublicConstructorTests
             report.Location.SourceSpan.Start, report.Location.SourceSpan.Length));
     }
 
-    [Fact(DisplayName = "a static class carrying [ApiController] has no instance constructor and is reported the same way")]
+    [Fact(DisplayName = "a static class carrying [ApiController] has no instance constructor and is reported alike")]
     public void A_static_class_is_reported()
     {
         var run = Run("""
@@ -84,8 +84,8 @@ public sealed class ControllerWithoutPublicConstructorTests
         Assert.Single(run.Diagnostics, d => d.Id == "APILITE050");
     }
 
-    [Fact(DisplayName = "the other controllers are still emitted and registered, and nothing is emitted for the one that "
-                        + "cannot be built")]
+    [Fact(DisplayName = "the other controllers are still emitted and registered, and nothing is emitted for the "
+                        + "one that cannot be built")]
     public void Siblings_are_unaffected()
     {
         var run = Run("""
