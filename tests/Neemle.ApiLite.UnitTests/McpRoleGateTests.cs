@@ -191,4 +191,48 @@ public sealed class McpRoleGateTests
         Assert.Contains(reported, m => m.Contains("t.mutate", StringComparison.Ordinal)
             && m.Contains("ScopeArg", StringComparison.Ordinal));
     }
+
+    [Fact(DisplayName = "[SEC][APIL-27][QA-R1] a role gate on a tenant or scope argument that is a text, or an "
+        + "optional Guid, is APILITE035: the gate asks about a required Guid")]
+    public void A_role_gate_on_a_loose_id_argument_is_reported()
+    {
+        var built = Compile(Variant("""
+            [Authorize]
+            public class T
+            {
+                [RequireTenantMember]
+                [McpTenancy(McpTenancyClass.Bound, TenantArg = "tenantId")]
+                [McpTool("t.text", Description = "d", Mask = "m",
+                    View = typeof(ThingView), Serialized = typeof(SecJson))]
+                public Task<Outcome<Thing>> Text(string tenantId) => Act.Run();
+
+                [RequireTenantOwner]
+                [McpTenancy(McpTenancyClass.Bound, TenantArg = "tenantId", AbsentReason = "fixture")]
+                [McpTool("t.optional", Description = "d", Mask = "m",
+                    View = typeof(ThingView), Serialized = typeof(SecJson))]
+                public Task<Outcome<Thing>> Optional(Guid? tenantId = null) => Act.Run();
+
+                [RequireScopeMutate]
+                [McpTenancy(McpTenancyClass.Bound, ScopeArg = "scopeId")]
+                [McpTool("t.scopetext", Description = "d", Mask = "m",
+                    View = typeof(ThingView), Serialized = typeof(SecJson))]
+                public Task<Outcome<Thing>> ScopeText(string scopeId) => Act.Run();
+
+                [RequireScopeMutate]
+                [McpTenancy(McpTenancyClass.Bound, ScopeArg = "scopeId", AbsentReason = "fixture")]
+                [McpTool("t.scopeoptional", Description = "d", Mask = "m",
+                    View = typeof(ThingView), Serialized = typeof(SecJson))]
+                public Task<Outcome<Thing>> ScopeOptional(Guid? scopeId = null) => Act.Run();
+            }
+            """));
+
+        var reported = built.Diagnostics.Where(d => d.Id == "APILITE035").Select(d => d.GetMessage()).ToList();
+        var errors = built.Diagnostics.Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error);
+        Assert.True(reported.Count == 4, string.Join(" | ", errors.Select(d => d.ToString())));
+        foreach (var (tool, argument) in new[]
+                 { ("t.text", "TenantArg 'tenantId'"), ("t.optional", "TenantArg 'tenantId'"),
+                   ("t.scopetext", "ScopeArg 'scopeId'"), ("t.scopeoptional", "ScopeArg 'scopeId'") })
+            Assert.Contains(reported, m => m.Contains("\"" + tool + "\"", StringComparison.Ordinal)
+                && m.Contains(argument + " must be a required Guid", StringComparison.Ordinal));
+    }
 }

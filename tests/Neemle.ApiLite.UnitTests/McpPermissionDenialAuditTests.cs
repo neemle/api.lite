@@ -113,6 +113,37 @@ public sealed class McpPermissionDenialAuditTests
         Assert.Contains("t.ghost", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
+    [Fact(DisplayName = "[SEC][APIL-27][QA-R1] an EntityIdRouteParameter that names a text argument, or an optional "
+        + "Guid argument, is APILITE034: the row's entity id is a required Guid")]
+    public void An_entity_id_that_is_not_a_required_guid_is_reported()
+    {
+        var text = Reported("""
+            public class T
+            {
+                [RequirePermission("p")]
+                [AuditPermissionDenial("item", "write", EntityIdRouteParameter = "label")]
+                [McpTenancy(McpTenancyClass.Bound, TenantArg = "tenantId")]
+                [McpTool("t.label", Description = "d", Mask = "m",
+                    View = typeof(ThingView), Serialized = typeof(SecJson))]
+                public Task<Outcome<Thing>> Label(Guid tenantId, string label) => Act.Run();
+            }
+            """);
+        var optional = Reported("""
+            public class T
+            {
+                [RequirePermission("p")]
+                [AuditPermissionDenial("item", "write", EntityIdRouteParameter = "thingId")]
+                [McpTenancy(McpTenancyClass.Bound, TenantArg = "tenantId")]
+                [McpTool("t.opt", Description = "d", Mask = "m",
+                    View = typeof(ThingView), Serialized = typeof(SecJson))]
+                public Task<Outcome<Thing>> Opt(Guid tenantId, Guid? thingId = null) => Act.Run();
+            }
+            """);
+
+        Assert.Contains("'label' must name a required Guid", text.GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("'thingId' must name a required Guid", optional.GetMessage(), StringComparison.Ordinal);
+    }
+
     [Fact(DisplayName = "[SEC][APIL-27] a tenant argument that is not a Guid cannot carry a denial row: APILITE034")]
     public void A_text_tenant_is_reported()
     {

@@ -443,6 +443,36 @@ public sealed class McpTenantAccessTests
         Assert.Contains("AskAsync", scoped, StringComparison.Ordinal);
     }
 
+    [Fact(DisplayName = "[SEC][APIL-27][QA-R1] generated text: a controller that skips tenant resolution and a tool "
+        + "with a permission and a tenant argument reads the tenant and asks the permission about it, with no "
+        + "default question")]
+    public void SkipTenantResolution_with_a_permission_still_reads_and_asks_the_tenant_argument()
+    {
+        var run = GeneratorCompileHarness.Run(
+            GeneratorCompileHarness.Compile("SecSkipPerm" + Guid.NewGuid().ToString("N"), Variant("""
+                [Authorize]
+                [ApiController("a", SkipTenantResolution = true)]
+                public class SkippingPermitted
+                {
+                    [RequirePermission("items.write")]
+                    [McpTenancy(McpTenancyClass.Bound, TenantArg = "tenantId")]
+                    [McpTool("t.skipperm", Description = "d", Mask = "m",
+                        View = typeof(ThingView), Serialized = typeof(SecJson))]
+                    public Task<Outcome<Thing>> SkipPerm(Guid tenantId) => Act.Run();
+                }
+                """),
+                GeneratorCompileHarness.PlatformReferencesWith(
+                    new[] { "Neemle.ApiLite.Runtime.dll", "Neemle.ApiLite.UnitTests.dll" }
+                        .Select(f => Path.Combine(AppContext.BaseDirectory, f))),
+                uniqueName: false),
+            new Generator.McpToolGenerator(), new Generator.RegistrationGenerator(), new Generator.ApiGenerator());
+        var wrapper = McpSecurityHarness.Wrapper(run.Text("ApiLite.McpTools.g.cs"), "TSkippermTool");
+
+        Assert.DoesNotContain("CanAccessTenant", wrapper, StringComparison.Ordinal);
+        Assert.Contains("TryTenantOf", wrapper, StringComparison.Ordinal);
+        Assert.Contains("AskAsync", wrapper, StringComparison.Ordinal);
+    }
+
     [Fact(DisplayName = "[SEC][APIL-27][R4-F06] a scope whose tenant is the empty id, among several scopes, refuses "
         + "the call and the authorizer is not asked even about the scopes with a real tenant")]
     public void A_derived_empty_tenant_among_several_scopes_refuses_unasked()
