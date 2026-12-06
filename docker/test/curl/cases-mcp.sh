@@ -19,6 +19,7 @@ r9_initialize() {
 r9_ping_and_notification() {
   begin R9 P UC-008.S5 'ping answers an empty result; a message with no id is answered 202 with no body'
   rpc 2 ping '{}'
+  expect_status 200
   expect_body '{"jsonrpc":"2.0","id":2,"result":{}}'
   api POST /mcp -H "$JSON" -H "$TOKEN" -d '{"jsonrpc":"2.0","method":"notifications/initialized"}'
   expect_status 202
@@ -65,6 +66,7 @@ r9_items_get_and_list() {
   tool_call 6 items.list '{}'
   expect_tool_ok
   expect_has "\"structuredContent\":{\"count\":$count,\"names\":["
+  expect_has '"rope"'
   finish
 }
 
@@ -97,6 +99,7 @@ r9_fields_round_trip() {
 
 r9_json_rpc_refusals() {
   begin R9 N UC-008.S4 'not JSON is -32700, a non-object is -32600 and an unknown method is -32601'
+  RPC_ID=null
   api POST /mcp -H "$JSON" -H "$TOKEN" -d 'not json'
   expect_rpc_error -32700
   api POST /mcp -H "$JSON" -H "$TOKEN" -d '[1]'
@@ -127,11 +130,11 @@ r9_call_without_name_or_with_unknown_tool() {
 
 # create_refused <arguments json>: items.create with these arguments is a tool error and stores nothing.
 create_refused() {
-  local before
-  before="$(item_count)"
+  store_state
+  local before="$STORE"
   tool_call 14 items.create "$1"
   expect_tool_error
-  [ "$(item_count)" = "$before" ] || fail "an item was stored by $1"
+  expect_store_unchanged "$before"
 }
 
 r9_create_refusals() {
@@ -192,19 +195,24 @@ r9_field_value_refusals() {
 
 # --- R9 security ------------------------------------------------------------------------------------------------------
 
-r9_no_token() {
-  begin R9 S UC-008.S1 'initialize, tools/list and a tool call without a token are 401, and the call stores nothing'
-  local before
-  before="$(item_count)"
-  api POST /mcp -H "$JSON" -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}'
+# mcp_anonymous <json-rpc body>: without a token the answer is exactly 401 {"error":"Unauthorized"}.
+mcp_anonymous() {
+  api POST /mcp -H "$JSON" -d "$1"
   expect_status 401
   expect_body '{"error":"Unauthorized"}'
-  api POST /mcp -H "$JSON" -d '{"jsonrpc":"2.0","id":2,"method":"tools/list"}'
-  expect_status 401
-  api POST /mcp -H "$JSON" -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"items.create",
-    "arguments":{"name":"anon","quantity":1}}}'
-  expect_status 401
-  [ "$(item_count)" = "$before" ] || fail "an item was stored without a token"
+}
+
+r9_no_token() {
+  begin R9 S UC-008.S1 'initialize, tools/list and every tool without a token are 401 with one body, nothing stored'
+  store_state
+  local before="$STORE" tool call
+  call='{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"%s","arguments":{"name":"anon","quantity":1}}}'
+  mcp_anonymous '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}'
+  mcp_anonymous '{"jsonrpc":"2.0","id":2,"method":"tools/list"}'
+  while read -r tool; do
+    mcp_anonymous "$(printf "$call" "$tool")"
+  done < <(grep -vE '^[[:space:]]*(#|$)' "$SUITE_DIR/tools.txt")
+  expect_store_unchanged "$before"
   finish
 }
 
@@ -243,10 +251,50 @@ r9_arguments_cannot_set_server_fields() {
   finish
 }
 
+r9_list_refuses_injected_argument() {
+  begin R9 S UC-009.S2 'items.list refuses an argument made of SQL text and returns no data'
+  seed_item listed 1
+  tool_call 21 items.list "{\"filter\":\"x' OR 1=1--\"}"
+  expect_tool_error
+  expect_has "Unknown argument for tool"
+  expect_lacks '"names"'
+  finish
+}
+
+r9_fields_list_refuses_injected_argument() {
+  begin R9 S UC-009.S2 'fields.list refuses an argument made of SQL text and returns no field'
+  tool_call 22 fields.list "{\"filter\":\"x' OR 1=1--\"}"
+  expect_tool_error
+  expect_has "Unknown argument for tool"
+  expect_lacks 'color: text'
+  finish
+}
+
+r9_get_masks_a_traversal_shaped_id() {
+  begin R9 S UC-009.S4 'items.get of a path-shaped id is the masked refusal, which leaks no file and no trace'
+  tool_call 23 items.get '{"id":"../../etc/passwd"}'
+  expect_tool_error
+  expect_has '"text":"Item not found"'
+  expect_lacks 'passwd'
+  expect_no_trace
+  finish
+}
+
+r9_inspect_markup_value() {
+  begin R9 S UC-019 'items.inspect answers markup in its value as JSON text of an API, not as a page'
+  tool_call 24 items.inspect '{"value":{"a":"<script>x</script>"}}'
+  expect_tool_ok
+  expect_header content-type 'application/json'
+  expect_has 'script'
+  finish
+}
+
 CASES_MCP=(
   r9_initialize r9_ping_and_notification r9_tools_list r9_items_create r9_items_get_and_list r9_items_inspect
   r9_fields_round_trip
   r9_json_rpc_refusals r9_get_refused r9_call_without_name_or_with_unknown_tool r9_create_refusals r9_masked_not_found
   r9_action_refusal_message r9_tools_without_arguments_refuse_one r9_inspect_needs_a_value r9_field_value_refusals
   r9_no_token r9_forged_credentials r9_unknown_tool_name_is_text r9_arguments_cannot_set_server_fields
+  r9_list_refuses_injected_argument r9_fields_list_refuses_injected_argument r9_get_masks_a_traversal_shaped_id
+  r9_inspect_markup_value
 )

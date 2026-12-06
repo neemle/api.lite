@@ -162,10 +162,10 @@ case "$stage" in
     current=""
     ;;
   curl-dev)
-    # The stage-3 curl suite (docker/test/curl, docs/testing.md): the self-test of its coverage check first, then the
-    # demo is packed against the local feed and built as the dev/runtime build, then the suite starts it and drives
-    # every route with curl.
-    step coverage-self-test bash docker/test/curl/coverage.sh self-test
+    # The stage-3 curl suite (docker/test/curl, docs/testing.md): the self-tests of its harness and of its
+    # coverage check first, then the demo is packed against the local feed and built as the dev/runtime build,
+    # then the suite starts it and drives every route with curl.
+    step self-test bash docker/test/curl/self-test.sh
     step pack dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1
     step demo-build dotnet build demo -c Release
     step suite bash docker/test/curl/run-suite.sh "$results"

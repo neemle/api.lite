@@ -3,40 +3,47 @@
 # of the route list were hit by curl cases that passed, and fails when a route of the demo has no test.
 #
 #   coverage.sh check <suite folder> <results folder> <served openapi.json> <demo source folder>
-#   coverage.sh self-test
 #
-# check reads what the run wrote (<results>/cases.tsv, tools-hit.tsv, tools-list.json) and the document the demo served
-# against the inventory (<suite>/routes.txt and tools.txt, SPEC-010 of the requirements-of-record spec), and reports
-# every problem it finds:
+# check reads what the run wrote (<results>/cases.tsv, cases-expected.txt, tools-hit.tsv, tools-list.json) and the
+# document the demo served against the inventory (<suite>/routes.txt and tools.txt, SPEC-010 of the
+# requirements-of-record spec), and reports every problem it finds:
 #   - a route of the inventory has no passing positive (P), negative (N) or security (S) case, or none of its passing
 #     cases cites a use case of that route;
 #   - a case failed, names a route the inventory does not list, or carries a title without [UC-###] (a security case
-#     also needs [SEC]);
-#   - the demo serves a route the inventory does not list: an operation of the served /openapi.json, or a Map* call in
-#     demo/*.cs, with no row in routes.txt (this is what a new route does until it gets a row and its cases), or a row
-#     of kind generated the document no longer serves;
-#   - a tool of tools/list is not in tools.txt, or a tool of tools.txt was never called with an accepted call and with
-#     a refused one.
-# self-test runs check on a small fixture that is clean, then plants each of those failures and requires the check to
-# refuse it with its own message.
+#     also needs [SEC]); the number of lines of cases.tsv is not the number of case functions the suite ran;
+#   - the demo serves a route the inventory does not list: an operation of the served /openapi.json (read with the JSON
+#     walk of jsonwalk.awk, whatever its whitespace), or a Map* call in the demo's sources, with no row in routes.txt
+#     (this is what a new route does until it gets a row and its cases); or a row the demo no longer serves;
+#   - a tool of tools/list (read by name from result.tools, whatever the order of its properties) is not in
+#     tools.txt, or a tool of tools.txt lacks an accepted call, a refused call or a security case call.
+# The self-test of this check is coverage-selftest.sh.
+#
+# The scan of the sources is static and says what it cannot see: it reads the .cs files of the demo folder (not bin,
+# obj or gen), joins their lines, drops comment lines and trailing // comments, and lists every call of Map, Map<Name>
+# other than MapApiLite with its first argument. That list must be exactly the `source` column of the app rows of
+# routes.txt, so an extra verb, a MapGroup, a call split over lines, a helper that maps routes or a route in another
+# file shows up as a difference. Routes that reach the server by other means (reflection, another assembly, middleware,
+# a block comment) are not seen; the routes the library maps itself (R8, R9: kind library) are classified by hand.
 set -euo pipefail
 
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROBLEMS=()
 SUITE=""
 CASES=""
-readonly MAP_CALL='Map(Get|Post|Put|Delete|Patch|Methods|Group|Fallback)[[:space:]]*\('
 
 problem() { PROBLEMS+=("$*"); }
 
 # rows <file>: the lines of routes.txt or tools.txt that are not comments.
 rows() { grep -vE '^[[:space:]]*(#|$)' "$1" || true; }
 
-# check_inventory <routes.txt>: every row has a known kind and a use case; no id and no method+path is listed twice.
+# check_inventory <routes.txt>: every row has a known kind and a use case, an app row names its source call, and no id
+# and no method+path is listed twice.
 check_inventory() {
-  local id method path kind ucs dup
-  while read -r id method path kind ucs; do
+  local id method path kind ucs source dup
+  while read -r id method path kind ucs source; do
     case "$kind" in generated | library | app) ;; *) problem "routes.txt: $id has the unknown kind '$kind'" ;; esac
     [ -n "$ucs" ] || problem "routes.txt: $id lists no use case"
+    [ "$kind" != app ] || [ -n "$source" ] || problem "routes.txt: the app route $id names no source call"
   done < <(rows "$1")
   while read -r dup; do
     [ -z "$dup" ] || problem "routes.txt lists '$dup' twice"
@@ -66,10 +73,22 @@ check_case() {
   [ "$2" != S ] || [[ "$4" == "[SEC]"* ]] || problem "a security case without [SEC]: $4"
 }
 
-# check_cases <routes.txt> <cases.tsv>: coverage per route, then every case.
+# check_count <results folder>: the lines of cases.tsv are the case functions the suite ran, one line each.
+check_count() {
+  local expected lines
+  if [ ! -f "$1/cases-expected.txt" ]; then
+    problem "cases-expected.txt is missing: the number of case functions the suite ran is not known"
+    return
+  fi
+  expected="$(tr -d '[:space:]' < "$1/cases-expected.txt")"
+  lines="$(wc -l < "$1/cases.tsv" | tr -d ' ')"
+  [ "$lines" = "$expected" ] || problem "cases.tsv holds $lines case line(s), the suite ran $expected case function(s)"
+}
+
+# check_cases <routes.txt> <results folder>: coverage per route, then every case, then the count.
 check_cases() {
   local line known id class result title
-  CASES="$2"
+  CASES="$2/cases.tsv"
   while read -r line; do
     # shellcheck disable=SC2086 # a row is a list of words on purpose
     check_route $line
@@ -77,37 +96,17 @@ check_cases() {
   known="$(rows "$1" | awk '{ print $1 }')"
   while IFS=$'\t' read -r id class result title; do
     check_case "$id" "$class" "$result" "$title" "$known"
-  done < "$2"
+  done < "$CASES"
+  check_count "$2"
 }
 
-# walk_openapi: reads a JSON document on standard input and prints "METHOD /path" of each operation under paths. A
-# small walk over the library's own compact output: strings, a key is a string followed by a colon, depth by braces.
-walk_openapi() {
-  awk '{ doc = doc $0 }
-  END {
-    n = length(doc); depth = 0; instr = 0; buf = ""
-    for (i = 1; i <= n; i++) {
-      c = substr(doc, i, 1)
-      if (instr && c == "\\") { buf = buf substr(doc, i, 2); i++ }
-      else if (instr && c != "\"") buf = buf c
-      else if (instr) {
-        instr = 0
-        if (substr(doc, i + 1, 1) != ":") continue
-        key[depth] = buf
-        if (depth == 3 && key[1] == "paths" && buf ~ /^(get|put|post|delete|patch|head|options)$/)
-          print toupper(buf), key[2]
-      }
-      else if (c == "\"") { instr = 1; buf = "" }
-      else if (c == "{" || c == "[") depth++
-      else if (c == "}" || c == "]") depth--
-    }
-  }'
-}
+# walk <mode> <file>: jsonwalk.awk over a document.
+walk() { awk -v mode="$1" -f "$here/jsonwalk.awk" < "$2"; }
 
 # check_openapi <routes.txt> <openapi.json>: the served operations and the rows of kind generated are the same set.
 check_openapi() {
   local served listed op
-  served="$(walk_openapi < "$2" | sort -u)"
+  served="$(walk operations "$2" | sort -u)"
   listed="$(rows "$1" | awk '$4 == "generated" { print $2, $3 }' | sort -u)"
   [ -n "$served" ] || problem "no operation could be read from the served /openapi.json"
   while read -r op; do
@@ -120,28 +119,51 @@ check_openapi() {
   done <<< "$listed"
 }
 
-# check_sources <routes.txt> <demo folder>: the Map* calls of the demo's own code are the rows of kind app.
+# map_calls <demo folder>: every Map / Map<Name> call of the demo's own sources but MapApiLite, with its first
+# argument, one per line, sorted. Lines are joined first, so a call split over lines is one call.
+map_calls() {
+  find "$1" -name '*.cs' -not -path '*/bin/*' -not -path '*/obj/*' -not -path '*/gen/*' -print0 |
+    xargs -0 -r cat |
+    { grep -v '^[[:space:]]*//' || true; } | sed 's#[[:space:]]//.*$##' | tr '\n' ' ' | tr -s '[:space:]' ' ' |
+    { grep -oE '\bMap([A-Z][A-Za-z]*)?[[:space:]]*\([^,)]*' || true; } |
+    sed 's/[[:space:]]*([[:space:]]*/(/; s/[[:space:]]*$//' | { grep -v '^MapApiLite(' || true; } | sort
+}
+
+# check_sources <routes.txt> <demo folder>: the calls the demo's code makes are the source column of the app rows.
 check_sources() {
-  local calls expected
-  calls="$(grep -hv '^[[:space:]]*//' "$2"/*.cs | grep -oE "$MAP_CALL" | wc -l | tr -d ' ')"
-  expected="$(rows "$1" | awk '$4 == "app"' | wc -l | tr -d ' ')"
-  [ "$calls" = "$expected" ] ||
-    problem "demo/*.cs holds $calls Map* call(s) of its own, routes.txt lists $expected app route(s)"
+  local found listed call
+  found="$(map_calls "$2")"
+  listed="$(rows "$1" | awk '$4 == "app" { print $6 }' | sort)"
+  while read -r call; do
+    [ -z "$call" ] || grep -qxF -- "$call" <<< "$listed" ||
+      problem "the demo code calls $call but routes.txt lists no app route for it"
+  done <<< "$found"
+  while read -r call; do
+    [ -z "$call" ] || grep -qxF -- "$call" <<< "$found" ||
+      problem "routes.txt lists the app route $call but the demo code does not call it"
+  done <<< "$listed"
+}
+
+# check_tool <tool> <tools-hit.tsv>: an accepted call, a refused call and a call of a security case.
+check_tool() {
+  local seen
+  seen="$(awk -F'\t' -v t="$1" '$1 == t { print $2 "\t" $3 }' "$2")"
+  grep -q '^ok' <<< "$seen" || problem "the tool $1 was never called with an accepted call"
+  grep -q '^error' <<< "$seen" || problem "the tool $1 was never called with a refused call"
+  grep -qF "$(printf '\tS')" <<< "$seen" || problem "the tool $1 has no security ([SEC]) call"
 }
 
 # check_tools <tools.txt> <tools-hit.tsv> <tools-list.json>
 check_tools() {
   local tool listed
-  listed="$(grep -oE '\{"name":"[^"]*","description"' "$3" | sed 's/^{"name":"//; s/","description"$//' |
-    sort -u || true)"
+  listed="$(walk tools "$3" | sort -u)"
   [ -n "$listed" ] || problem "no tool could be read from tools/list"
   while read -r tool; do
     [ -z "$tool" ] || grep -qxF "$tool" "$1" || problem "tools/list serves '$tool', which tools.txt does not list"
   done <<< "$listed"
   while read -r tool; do
     grep -qxF "$tool" <<< "$listed" || problem "tools.txt lists '$tool' but tools/list does not serve it"
-    grep -qxF "$(printf '%s\tok' "$tool")" "$2" || problem "the tool $tool was never called with an accepted call"
-    grep -qxF "$(printf '%s\terror' "$tool")" "$2" || problem "the tool $tool was never called with a refused call"
+    check_tool "$tool" "$2"
   done < <(rows "$1")
 }
 
@@ -162,105 +184,11 @@ report() {
 check() {
   SUITE="$1"
   check_inventory "$1/routes.txt"
-  check_cases "$1/routes.txt" "$2/cases.tsv"
+  check_cases "$1/routes.txt" "$2"
   check_openapi "$1/routes.txt" "$3"
   check_sources "$1/routes.txt" "$4"
   check_tools "$1/tools.txt" "$2/tools-hit.tsv" "$2/tools-list.json"
   report "$2"
-}
-
-# --- self-test --------------------------------------------------------------------------------------------------------
-
-# fixture <folder>: a clean demo of two generated routes, one library route and one app route, fully covered.
-fixture() {
-  local d="$1" r uc
-  mkdir -p "$d/suite" "$d/results" "$d/demo"
-  printf '%s\n' 'R1 GET /a generated UC-001' 'R2 POST /a generated UC-002' 'R3 GET /doc library UC-007' \
-    'R4 GET /own app UC-020' > "$d/suite/routes.txt"
-  printf '%s\n' 'one.tool' > "$d/suite/tools.txt"
-  while read -r r uc; do
-    printf '%s\tP\tPASS\t[%s.S1] positive\n%s\tN\tPASS\t[%s.S1] negative\n' "$r" "$uc" "$r" "$uc"
-    printf '%s\tS\tPASS\t[SEC][%s.S1] security\n' "$r" "$uc"
-  done > "$d/results/cases.tsv" <<< $'R1 UC-001\nR2 UC-002\nR3 UC-007\nR4 UC-020'
-  printf 'one.tool\tok\none.tool\terror\n' > "$d/results/tools-hit.tsv"
-  printf '%s' '{"tools":[{"name":"one.tool","description":"d"}]}' > "$d/results/tools-list.json"
-  printf '%s' '{"paths":{"/a":{"get":{"x":{}},"post":{"x":{}}}},"components":{"schemas":{}}}' > "$d/openapi.json"
-  printf '%s\n' 'app.MapGet("/own", () => 1);' '// app.MapPost("/commented", () => 1);' > "$d/demo/Program.cs"
-}
-
-# run_check <fixture folder>: the check, in a process of its own, on that fixture.
-run_check() {
-  bash "${BASH_SOURCE[0]}" check "$1/suite" "$1/results" "$1/openapi.json" "$1/demo"
-}
-
-# plant <name> <expected message> <command...>: a fresh fixture, the command run in it; check must refuse it (exit 1)
-# with that message.
-plant() {
-  local name="$1" expect="$2" dir out status=0
-  shift 2
-  dir="$(mktemp -d)"
-  fixture "$dir"
-  (cd "$dir" && "$@")
-  out="$(run_check "$dir" 2>&1)" || status=$?
-  rm -rf "$dir"
-  if [ "$status" -ne 1 ] || ! grep -qF -- "$expect" <<< "$out"; then
-    echo "coverage self-test: '$name' was NOT refused as '$expect' (exit $status): $out" >&2
-    return 1
-  fi
-  echo "coverage self-test: '$name' refused: $expect"
-}
-
-# put <file> <line>: appends a line. drop <file> <text>: deletes the lines that hold the text.
-put() { printf '%s\n' "$2" >> "$1"; }
-drop() {
-  grep -vF -- "$2" "$1" > "$1.new" || true
-  mv "$1.new" "$1"
-}
-
-plant_routes() {
-  plant 'a route planted in /openapi.json' "the demo serves 'GET /planted'" \
-    sed -i.bak 's#"/a":{#"/planted":{"get":{}},"/a":{#' openapi.json
-  plant 'a Map call planted in the demo code' "demo/*.cs holds 2 Map* call(s)" \
-    put demo/Program.cs 'app.MapGet("/planted", () => 1);'
-  plant 'a route the demo no longer serves' "routes.txt lists 'POST /a' but /openapi.json does not serve it" \
-    sed -i.bak 's#"post":{"x":{}}#"head":{"x":{}}#' openapi.json
-  plant 'a route with no case at all' "R5 has no passing positive (P) case" \
-    put suite/routes.txt 'R5 GET /new generated UC-001'
-}
-
-plant_cases() {
-  plant 'a route without a security case' "R2 has no passing security (S) case" \
-    drop results/cases.tsv $'R2\tS\tPASS'
-  plant 'a failed case' "failed: R1 N" sed -i.bak $'s/^R1\\tN\\tPASS/R1\\tN\\tFAIL/' results/cases.tsv
-  plant 'a title without a use case' "the title does not cite a use case" \
-    put results/cases.tsv $'R1\tP\tPASS\tuntitled'
-  plant 'a security case without [SEC]' "a security case without [SEC]" \
-    put results/cases.tsv $'R1\tS\tPASS\t[UC-001.S1] x'
-  plant 'cases that cite no use case of the route' "R3: no passing case cites a use case of the route" \
-    sed -i.bak 's/\[UC-007/[UC-001/; s/\[SEC\]\[UC-007/[SEC][UC-001/' results/cases.tsv
-}
-
-plant_tools() {
-  plant 'a tool never refused' "the tool one.tool was never called with a refused call" drop results/tools-hit.tsv error
-  plant 'a tool served and not listed' "tools/list serves 'extra.tool'" \
-    sed -i.bak 's#"tools":\[#"tools":[{"name":"extra.tool","description":"d"},#' results/tools-list.json
-}
-
-self_test() {
-  local dir
-  dir="$(mktemp -d)"
-  fixture "$dir"
-  if ! run_check "$dir" > "$dir/clean.log" 2>&1; then
-    echo "coverage self-test: the clean fixture was refused:" >&2
-    cat "$dir/clean.log" >&2
-    exit 1
-  fi
-  rm -rf "$dir"
-  echo "coverage self-test: the clean fixture passes"
-  plant_routes
-  plant_cases
-  plant_tools
-  echo "coverage self-test: PASS every planted failure was refused"
 }
 
 case "${1:-}" in
@@ -268,9 +196,8 @@ case "${1:-}" in
     [ "$#" -eq 5 ] || { echo "usage: coverage.sh check <suite> <results> <openapi.json> <demo folder>" >&2; exit 2; }
     check "$2" "$3" "$4" "$5"
     ;;
-  self-test) self_test ;;
   *)
-    echo "usage: coverage.sh <check ...|self-test>" >&2
+    echo "usage: coverage.sh check <suite> <results> <openapi.json> <demo folder>" >&2
     exit 2
     ;;
 esac

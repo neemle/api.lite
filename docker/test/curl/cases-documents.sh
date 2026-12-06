@@ -9,7 +9,7 @@ OPENAPI_BEFORE=""
 snapshot_openapi() {
   send GET /openapi.json
   OPENAPI_BEFORE="$BODY"
-  [ "$STATUS" = 200 ] || { echo "FAIL the demo did not serve /openapi.json before the cases: $STATUS"; return 1; }
+  require_snapshot '{"openapi":"3.0.3"'
 }
 
 # --- R8 GET /openapi.json ---------------------------------------------------------------------------------------------
@@ -69,9 +69,11 @@ r8_bearer_only_where_needed() {
   begin R8 S UC-007.S1 'only the [Authorize] DELETE declares the bearer requirement, and it declares it once'
   api GET /openapi.json
   expect_status 200
-  [ "$(grep -o '"security":' <<< "$BODY" | wc -l | tr -d ' ')" = 1 ] || fail "not exactly one security requirement"
-  local tail="${BODY#*ItemsController_Remove}"
-  [[ "${tail%%ItemsController_Inspect*}" == *'"security":[{"bearer":[]}]'* ]] || fail "it is not on the DELETE"
+  asserted
+  local secured
+  secured="$(walk_json secured "$BODY")"
+  [ "$secured" = 'DELETE /api/v1/items/{id}' ] || fail "the operations that declare security are: $secured"
+  expect_has '"security":[{"bearer":[]}]'
   finish
 }
 

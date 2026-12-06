@@ -29,19 +29,23 @@ r5_no_token() {
   begin R5 S UC-004.S1 'DELETE without a token answers 401 {"error":"Unauthorized"} and the action does not run'
   seed_item kept 1
   local id="$SEED_ID"
+  state_of "/api/v1/items/$id"
+  local before="$STATE"
   api DELETE "/api/v1/items/$id"
   expect_status 401
   expect_body '{"error":"Unauthorized"}'
-  send GET "/api/v1/items/$id"
-  [ "$STATUS" = 200 ] || fail "the item was removed without a token: $STATUS"
+  expect_state_unchanged "/api/v1/items/$id" "$before"
   finish
 }
 
 r5_unauthenticated_is_blind_to_the_id() {
   begin R5 S UC-004.S1 'without a token an unknown id is 401 as well, not 404: authentication comes first'
+  store_state
+  local before="$STORE"
   api DELETE "/api/v1/items/$NOT_AN_ITEM"
   expect_status 401
   expect_body '{"error":"Unauthorized"}'
+  expect_store_unchanged "$before"
   finish
 }
 
@@ -56,6 +60,8 @@ r5_forged_credentials() {
   begin R5 S UC-004.S1 'a wrong, differently cased, other-scheme, empty or doubled credential is 401 every time'
   seed_item guarded 1
   ITEM="$SEED_ID"
+  state_of "/api/v1/items/$ITEM"
+  local before="$STATE"
   r5_forged_credential 'authorization: Bearer wrong-token'
   r5_forged_credential 'authorization: Bearer DEMO-TOKEN'
   r5_forged_credential 'authorization: bearer demo-token'
@@ -63,8 +69,7 @@ r5_forged_credentials() {
   r5_forged_credential 'authorization: Bearer'
   api DELETE "/api/v1/items/$ITEM" -H "$TOKEN" -H "$TOKEN"
   expect_status 401
-  send GET "/api/v1/items/$ITEM"
-  [ "$STATUS" = 200 ] || fail "the item was removed by a forged credential: $STATUS"
+  expect_state_unchanged "/api/v1/items/$ITEM" "$before"
   finish
 }
 
@@ -76,8 +81,10 @@ r6_define_fields() {
   expect_status 200
   expect_body '{"key":"color","kind":"text"}'
   post_body /api/v1/fields application/json '{"key":"weight","kind":"number"}'
+  expect_status 200
   expect_body '{"key":"weight","kind":"number"}'
   post_body /api/v1/fields application/json '{"key":"active","kind":"flag"}'
+  expect_status 200
   expect_body '{"key":"active","kind":"flag"}'
   finish
 }
@@ -107,6 +114,7 @@ r6_refused_bodies() {
   expect_status 400
   expect_body '{"error":"request body must be JSON"}'
   post_body /api/v1/fields application/json '{bad'
+  expect_status 400
   expect_body '{"error":"invalid JSON body"}'
   post_body /api/v1/fields application/json 'null'
   expect_status 400
@@ -123,12 +131,15 @@ r6_hostile_key() {
 
 r6_hostile_keys() {
   begin R6 S UC-013.S3 'path, markup, SQL, quote, non-ASCII and 3000-character keys are refused, none is defined'
+  state_of /api/v1/fields
+  local before="$STATE"
   r6_hostile_key '"../etc/passwd"'
   r6_hostile_key '"<b>"'
   r6_hostile_key "\"x'--\""
   r6_hostile_key '"a\"b"'
   r6_hostile_key '"é"'
   r6_hostile_key "\"$(head -c 3000 /dev/zero | tr '\0' a)!\""
+  expect_state_unchanged /api/v1/fields "$before"
   finish
 }
 
@@ -175,10 +186,19 @@ r10_inspect_object() {
 r10_inspect_array_and_number() {
   begin R10 P UC-019.S1 'an array and a number are named too, and written back as read'
   post_body /api/v1/items/inspect application/json '[1,2.50]'
+  expect_status 200
   expect_body '{"kind":"Array","value":[1,2.50]}'
   post_body /api/v1/items/inspect application/json '5'
   expect_status 200
   expect_body '{"kind":"Number","value":5}'
+  finish
+}
+
+r10_null_is_a_value() {
+  begin R10 P UC-019 'a JSON null body is a value of kind Null, 200 (null body correction pending in UC-019)'
+  post_body /api/v1/items/inspect application/json 'null'
+  expect_status 200
+  expect_body '{"kind":"Null","value":null}'
   finish
 }
 
@@ -194,11 +214,14 @@ r10_not_json_and_malformed() {
 }
 
 r10_deep_nesting() {
-  begin R10 S UC-003.S2 'an array nested 5000 levels deep is refused as invalid JSON, not with a crash'
+  begin R10 S UC-003.S2 'an array nested 5000 levels deep is refused as invalid JSON, and the demo still answers'
+  store_state
+  local before="$STORE"
   { printf '{"a":'; nest 5000 '[' '' ']'; printf '}'; } > "$WORK/deep-array.json"
   api POST /api/v1/items/inspect -H "$JSON" --data-binary "@$WORK/deep-array.json"
   expect_status 400
   expect_body '{"error":"invalid JSON body"}'
+  expect_store_unchanged "$before"
   finish
 }
 
@@ -216,5 +239,6 @@ CASES_FIELDS=(
   r5_delete_with_token r5_unknown_id_with_token r5_no_token r5_unauthenticated_is_blind_to_the_id r5_forged_credentials
   r6_define_fields r6_duplicate_key r6_bad_key_and_kind r6_refused_bodies r6_hostile_keys
   r7_list_fields r7_verb_refused r7_refused_keys_are_not_listed
-  r10_inspect_object r10_inspect_array_and_number r10_not_json_and_malformed r10_deep_nesting r10_markup_is_inert
+  r10_inspect_object r10_inspect_array_and_number r10_null_is_a_value r10_not_json_and_malformed r10_deep_nesting
+  r10_markup_is_inert
 )

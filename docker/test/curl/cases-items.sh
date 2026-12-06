@@ -21,18 +21,20 @@ r1_list_orders_by_name() {
   api GET /api/v1/items
   expect_status 200
   expect_has "{\"id\":\"$alpha\",\"name\":\"alpha\",\"quantity\":1,\"fields\":{}}"
+  expect_has '"name":"bravo"'
   [[ "${BODY%%\"bravo\"*}" == *'"alpha"'* ]] || fail "alpha does not come before bravo: ${BODY:0:300}"
   finish
 }
 
 r1_verb_refused() {
   begin R1 N UC-001.AC1 'DELETE /api/v1/items is refused with 405 (Allow: GET, POST) and removes nothing'
-  local before
-  before="$(item_count)"
+  seed_item kept 1
+  store_state
+  local before="$STORE"
   api DELETE /api/v1/items -H "$TOKEN"
   expect_status 405
   expect_header allow 'GET, POST'
-  [ "$(item_count)" = "$before" ] || fail "the item count changed after the refused DELETE"
+  expect_store_unchanged "$before"
   finish
 }
 
@@ -51,6 +53,7 @@ r1_markup_is_inert() {
 r1_query_string_is_no_input() {
   begin R1 S UC-001.S1 'SQL text in the query string is no input of the list: the answer is the same without it'
   api GET /api/v1/items
+  expect_status 200
   local plain="$BODY"
   api GET '/api/v1/items?name=%27%20OR%201%3D1--&limit=-1'
   expect_status 200
@@ -83,7 +86,9 @@ r2_deleted_looks_like_never_existed() {
   seed_item gone 1
   local gone="$SEED_ID"
   send DELETE "/api/v1/items/$gone" -H "$TOKEN"
+  [ "$STATUS" = 200 ] || fail "the item could not be deleted to begin with: $STATUS"
   api GET "/api/v1/items/$gone"
+  expect_status 404
   local deleted="$STATUS $BODY"
   api GET "/api/v1/items/$NOT_AN_ITEM"
   expect_status 404
@@ -92,7 +97,9 @@ r2_deleted_looks_like_never_existed() {
 }
 
 r2_traversal_shaped_id() {
-  begin R2 S UC-002.S2 'an id shaped like a path traversal is refused and leaks no file and no stack trace'
+  begin R2 S UC-002.S2 'an id shaped like a path traversal is refused, leaks nothing, and the store is intact'
+  store_state
+  local before="$STORE"
   api GET '/api/v1/items/..%2f..%2f..%2fetc%2fpasswd'
   expect_not_success
   expect_no_trace
@@ -100,6 +107,7 @@ r2_traversal_shaped_id() {
   api GET '/api/v1/items/..%2fitems'
   expect_not_success
   expect_lacks '"items"'
+  expect_store_unchanged "$before"
   finish
 }
 
@@ -120,6 +128,10 @@ r3_non_ascii_name_and_charset() {
   begin R3 P UC-003 'a non-ASCII name with a content type that carries a charset is accepted and reads back equal'
   post_body /api/v1/items 'application/json; charset=utf-8' '{"name":"héllo ✓ 日本","quantity":2}'
   expect_status 200
+  local bs='\' escaped
+  escaped="h${bs}u00E9llo ${bs}u2713 ${bs}u65E5${bs}u672C"
+  [[ "$BODY" == *'héllo ✓ 日本'* || "$BODY" == *"$escaped"* ]] || fail "the name was changed: $BODY"
+  asserted
   local created="$BODY"
   send GET "/api/v1/items/$(id_of "$created")"
   [ "$BODY" = "$created" ] || fail "the item read back differs: $BODY"
@@ -128,28 +140,34 @@ r3_non_ascii_name_and_charset() {
 
 r3_blank_name() {
   begin R3 N UC-002.S2 'a blank name is refused with 400 {"error":"name is required"} and nothing is stored'
-  local before
-  before="$(item_count)"
+  store_state
+  local before="$STORE"
   post_body /api/v1/items application/json '{"name":"","quantity":1}'
   expect_status 400
   expect_body '{"error":"name is required"}'
-  [ "$(item_count)" = "$before" ] || fail "an item was stored"
+  expect_store_unchanged "$before"
   finish
 }
 
 r3_negative_quantity() {
   begin R3 N UC-002.S2 'a negative quantity is refused with 400 {"error":"quantity must not be negative"}'
+  store_state
+  local before="$STORE"
   post_body /api/v1/items application/json '{"name":"x","quantity":-1}'
   expect_status 400
   expect_body '{"error":"quantity must not be negative"}'
+  expect_store_unchanged "$before"
   finish
 }
 
 r3_not_json() {
   begin R3 N UC-003.S1 'a body that is not declared as JSON is refused with 400 {"error":"request body must be JSON"}'
+  store_state
+  local before="$STORE"
   post_body /api/v1/items text/plain '{"name":"x","quantity":1}'
   expect_status 400
   expect_body '{"error":"request body must be JSON"}'
+  expect_store_unchanged "$before"
   finish
 }
 
@@ -174,20 +192,23 @@ r3_null_body() {
 
 r3_non_scalar_field_value() {
   begin R3 N UC-013.S2 'a field value that is an array is refused with 400 before the action runs'
+  store_state
+  local before="$STORE"
   post_body /api/v1/items application/json '{"name":"tape","quantity":1,"fields":{"color":["red"]}}'
   expect_status 400
   expect_has "Non-scalar map value: 'fields.color'"
+  expect_store_unchanged "$before"
   finish
 }
 
 r3_undeclared_field() {
   begin R3 N UC-013.S3 'a field nobody defined is refused with 400 and the item is not stored'
-  local before
-  before="$(item_count)"
+  store_state
+  local before="$STORE"
   post_body /api/v1/items application/json '{"name":"tape","quantity":1,"fields":{"nope":1}}'
   expect_status 400
   expect_has 'fields.nope is not a defined field'
-  [ "$(item_count)" = "$before" ] || fail "an item was stored"
+  expect_store_unchanged "$before"
   finish
 }
 
@@ -198,8 +219,12 @@ r3_mass_assignment() {
   expect_status 200
   expect_lacks "$wanted"
   expect_lacks isAdmin
+  expect_match '\{"id":"[0-9a-f-]{36}","name":"m","quantity":1,"fields":\{\}\}'
+  local created="$BODY"
   send GET "/api/v1/items/$wanted"
   [ "$STATUS" = 404 ] || fail "an item with the client's id exists: $STATUS"
+  send GET "/api/v1/items/$(id_of "$created")"
+  expect_body "$created"
   finish
 }
 
@@ -208,6 +233,9 @@ r3_sql_text_is_data() {
   post_body /api/v1/items application/json "{\"name\":\"a'; DROP TABLE items;--\",\"quantity\":1}"
   expect_status 200
   expect_has '; DROP TABLE items;--'
+  local created="$BODY"
+  send GET "/api/v1/items/$(id_of "$created")"
+  expect_body "$created"
   [ "$(item_count)" -gt 0 ] || fail "the store is empty after the insert"
   finish
 }
@@ -216,43 +244,49 @@ r3_quantity_boundary() {
   begin R3 S UC-003.S2 'the largest int is accepted and one more is refused as invalid JSON, nothing stored'
   post_body /api/v1/items application/json '{"name":"max","quantity":2147483647}'
   expect_status 200
-  local before
-  before="$(item_count)"
+  store_state
+  local before="$STORE"
   post_body /api/v1/items application/json '{"name":"over","quantity":2147483648}'
   expect_status 400
   expect_body '{"error":"invalid JSON body"}'
-  [ "$(item_count)" = "$before" ] || fail "an item was stored"
+  expect_store_unchanged "$before"
   finish
 }
 
 r3_deep_nesting() {
-  begin R3 S UC-003.S2 'a body nested 200 levels deep is refused as invalid JSON, not with a crash'
+  begin R3 S UC-003.S2 'a body nested 200 levels deep is refused as invalid JSON, and the store is intact'
+  store_state
+  local before="$STORE"
   { printf '{"name":"deep","quantity":1,"fields":'; nest 200 '{"a":' 1 '}'; printf '}'; } > "$WORK/deep.json"
   api POST /api/v1/items -H "$JSON" --data-binary "@$WORK/deep.json"
   expect_status 400
   expect_body '{"error":"invalid JSON body"}'
+  expect_store_unchanged "$before"
   finish
 }
 
 r3_oversized_body() {
   begin R3 S UC-003 'a body of 31 MB is refused by the server limit (413) and nothing is stored'
-  local before
-  before="$(item_count)"
+  store_state
+  local before="$STORE"
   { printf '{"name":"'; head -c 31000000 /dev/zero | tr '\0' a; printf '","quantity":1}'; } > "$WORK/big.json"
   api POST /api/v1/items -H "$JSON" --data-binary "@$WORK/big.json"
   expect_status 413
-  [ "$(item_count)" = "$before" ] || fail "an item was stored"
+  expect_store_unchanged "$before"
   finish
 }
 
 r3_content_type_lookalikes() {
   begin R3 S UC-003.S1 'a content type that only looks like JSON, or none, is refused as not JSON'
+  store_state
+  local before="$STORE"
   post_body /api/v1/items application/jsonx '{"name":"x","quantity":1}'
   expect_status 400
   expect_body '{"error":"request body must be JSON"}'
   api POST /api/v1/items -H 'content-type:' -d '{"name":"x","quantity":1}'
   expect_status 400
   expect_body '{"error":"request body must be JSON"}'
+  expect_store_unchanged "$before"
   finish
 }
 
@@ -273,12 +307,12 @@ r4_replace_item() {
 
 r4_unknown_id() {
   begin R4 N UC-002.S2 'PUT of an id nobody created answers 404 {"error":"Item not found"} and creates nothing'
-  local before
-  before="$(item_count)"
+  store_state
+  local before="$STORE"
   put_body "/api/v1/items/$NOT_AN_ITEM" application/json '{"name":"a","quantity":1}'
   expect_status 404
   expect_body '{"error":"Item not found"}'
-  [ "$(item_count)" = "$before" ] || fail "an item was created by the PUT"
+  expect_store_unchanged "$before"
   finish
 }
 
@@ -299,13 +333,15 @@ r4_refused_bodies() {
 
 r4_id_comes_from_the_path() {
   begin R4 S UC-003 'an id in the body does not move the item: the id of the path is kept'
+  seed_item other 7
+  local other="$SEED_ID"
   seed_item mine 1
-  local id="$SEED_ID" other=22222222-2222-2222-2222-222222222222
+  local id="$SEED_ID"
   put_body "/api/v1/items/$id" application/json "{\"id\":\"$other\",\"name\":\"mine\",\"quantity\":2}"
   expect_status 200
-  expect_has "\"id\":\"$id\""
+  expect_body "{\"id\":\"$id\",\"name\":\"mine\",\"quantity\":2,\"fields\":{}}"
   send GET "/api/v1/items/$other"
-  [ "$STATUS" = 404 ] || fail "an item with the id of the body exists: $STATUS"
+  expect_body "{\"id\":\"$other\",\"name\":\"other\",\"quantity\":7,\"fields\":{}}"
   finish
 }
 

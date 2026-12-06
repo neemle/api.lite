@@ -158,7 +158,7 @@ dotnet run --project scripts/PackCheck -- package artifacts
 dotnet run --project scripts/PackCheck -- demo-guard-self-test
 dotnet run --project scripts/PackCheck -- demo-guard
 dotnet run --project demo -c Release -- --check
-bash docker/test/curl/coverage.sh self-test
+bash docker/test/curl/self-test.sh
 dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1
 dotnet build demo -c Release
 bash docker/test/curl/run-suite.sh <results folder>
