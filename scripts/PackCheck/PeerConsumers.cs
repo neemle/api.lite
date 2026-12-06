@@ -260,7 +260,7 @@ internal static class PeerConsumers
     // MCP tool (in pre-compile mode: the text the runner wrote). The runtime half is MaterializedPeerRuntimeTests.
     internal static void Materialized(ConsumerContext ctx)
     {
-        MaterializedToolCheck.SelfTest(ctx.Failures);
+        MaterializedToolPlants.SelfTest(ctx.Failures);
         foreach (var preCompile in new[] { false, true }) MaterializedRow(ctx, preCompile);
     }
 

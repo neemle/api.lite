@@ -29,7 +29,8 @@ public sealed class JsonLiteEnvelopeSlotTests
             }
         """;
 
-    private static JsonElement Schema(string envelope)
+    // The schema of the envelope and the names the generated codec of the same type writes for it.
+    private static (JsonElement Schema, string[] Written) Build(string envelope)
     {
         var compilation = GeneratorCompileHarness.Compile(
             "EnvelopeSlots", Header + envelope + "}", GeneratorCompileHarness.PlatformReferences());
@@ -40,15 +41,37 @@ public sealed class JsonLiteEnvelopeSlotTests
             compilation, new Dictionary<SyntaxTree, SemanticModel>(), settings,
             compilation.GetTypeByMetadataName("Wire.Env")!, out var error);
         Assert.Equal("", error);
-        return JsonDocument.Parse("{" + schema + "}").RootElement;
+        return (JsonDocument.Parse("{" + schema + "}").RootElement, CodecNames(compilation));
     }
+
+    // Every name the codec's writer for Wire.Env writes: WritePropertyName("x") in the body of W_Wire_Env_*.
+    private static string[] CodecNames(Microsoft.CodeAnalysis.CSharp.CSharpCompilation compilation)
+    {
+        var properties = new BuildProperties(new Dictionary<string, string>
+        {
+            ["build_property.JsonLiteIgnoreAttributes"] = "Wire.HideAttribute",
+        });
+        var run = GeneratorCompileHarness.Run(
+            compilation, properties, new JsonCodecGenerator(), new SeenMembersGenerator());
+        var body = GeneratedText.Method(run.Text("ApiLite.JsonCodecs.g.cs"), "W_Wire_Env_");
+        Assert.NotEmpty(body);
+        return [.. body.Select((t, i) => (t, i))
+            .Where(x => x.t.Text == "WritePropertyName" && body[x.i + 2].Kind == CodeToken.Kinds.String)
+            .Select(x => body[x.i + 2].Text.Trim('"')).Order(StringComparer.Ordinal)];
+    }
+
+    private static string[] Names(JsonElement schema) =>
+        [.. schema.GetProperty("properties").EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal)];
+
+    private static string[] Required(JsonElement schema) =>
+        [.. schema.GetProperty("required").EnumerateArray().Select(e => e.GetString()!).Order(StringComparer.Ordinal)];
 
     [Fact(DisplayName = "an override chain is one slot in the schema: the base's Always reaches an override with no "
                         + "attribute or an unreadable Condition, a Never on the override keeps the member, an "
                         + "Always on the override drops one the base keeps")]
     public void The_schema_reads_the_slot_as_the_codec_does()
     {
-        var schema = Schema("""
+        var (schema, written) = Build("""
             [McpEnvelope]
             public sealed class Env : Base
             {
@@ -60,24 +83,22 @@ public sealed class JsonLiteEnvelopeSlotTests
             }
             """);
 
-        var properties = schema.GetProperty("properties");
-        Assert.False(properties.TryGetProperty("dropped", out _));
-        Assert.False(properties.TryGetProperty("shown", out _));
-        Assert.True(properties.TryGetProperty("revived", out _));
-        Assert.False(properties.TryGetProperty("deferred", out _));
-        Assert.Equal(["own", "revived"], schema.GetProperty("required").EnumerateArray()
-            .Select(e => e.GetString()!).OrderBy(n => n, StringComparer.Ordinal));
+        Assert.Equal(["own", "revived"], Names(schema));
+        Assert.Equal(["own", "revived"], Required(schema));
+        Assert.Equal(written, Names(schema));
     }
 
     [Fact(DisplayName = "an unreadable Condition with no other declaration keeps the member in the schema, as the "
                         + "codec does")]
     public void An_unreadable_condition_keeps_the_member_in_the_schema()
     {
-        var schema = Schema("""
+        var (schema, written) = Build("""
             [McpEnvelope]
             public sealed class Env { [Hide(Condition = null)] public int Kept { get; init; } }
             """);
 
-        Assert.Equal(["kept"], schema.GetProperty("required").EnumerateArray().Select(e => e.GetString()!));
+        Assert.Equal(["kept"], Names(schema));
+        Assert.Equal(["kept"], Required(schema));
+        Assert.Equal(written, Names(schema));
     }
 }

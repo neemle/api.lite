@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
+using Microsoft.CodeAnalysis;
 using Neemle.ApiLite.Generator;
 using Xunit;
 
@@ -35,7 +36,7 @@ public sealed class JsonLiteSlotPolicyTests
             }
         """;
 
-    private static (string Codec, Func<string, string[]> Listed, bool Reported) Run(
+    private static (string Codec, Func<string, string[]> Listed, Diagnostic[] Reports) Run(
         string types, string configured = "")
     {
         var compilation = GeneratorCompileHarness.Compile(
@@ -52,7 +53,7 @@ public sealed class JsonLiteSlotPolicyTests
             run.Diagnostics, d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error && d.Id != Unreadable);
         Assert.All(run.Diagnostics.Where(d => d.Id == Unreadable),
             d => Assert.Equal(Microsoft.CodeAnalysis.DiagnosticSeverity.Error, d.Severity));
-        var codec = GeneratorCompileHarness.Flat(run.Text("ApiLite.JsonCodecs.g.cs"));
+        var codec = run.Text("ApiLite.JsonCodecs.g.cs");
 
         string[] Listed(string type)
         {
@@ -62,17 +63,30 @@ public sealed class JsonLiteSlotPolicyTests
             return ((string)entry.ConstructorArguments[1].Value!).Split(',', StringSplitOptions.RemoveEmptyEntries);
         }
 
-        return (codec, Listed, run.Diagnostics.Any(d => d.Id == Unreadable));
+        return (codec, Listed, [.. run.Diagnostics.Where(d => d.Id == Unreadable)]);
     }
 
-    private static bool Writes(string codec, string member) =>
-        codec.Contains($"WritePropertyName(\"{member}\")", StringComparison.Ordinal);
+    // Whether the writer method of the type (and no other codec in the file) writes the member under its name. A type
+    // with no codec fails here, so a member that is absent can never be absent only because nothing was emitted.
+    private static bool Writes(string codec, string type, string member)
+    {
+        var body = GeneratedText.Method(codec, $"W_Wire_{type}_");
+        Assert.NotEmpty(body);
+        return GeneratedText.Holds(body, $"w.WritePropertyName(\"{member}\");");
+    }
+
+    private static void ReportsMember(Diagnostic[] reports, string member)
+    {
+        var report = Assert.Single(reports);
+        Assert.Equal(DiagnosticSeverity.Error, report.Severity);
+        Assert.Contains(member, report.GetMessage());
+    }
 
     [Fact(DisplayName = "an Always on the base declaration is inherited by an override that carries none: the codec "
                         + "leaves the member out and so do the manifest and the schema's reading")]
     public void An_override_without_an_attribute_defers_to_the_base_declaration()
     {
-        var (codec, listed, _) = Run("""
+        var (codec, listed, reports) = Run("""
             public class B { [JsonIgnore] public virtual int X { get; set; } public int Keep { get; set; } }
             [Neemle.ApiLite.McpEnvelope]
             public sealed class D : B
@@ -82,8 +96,9 @@ public sealed class JsonLiteSlotPolicyTests
             }
             """);
 
-        Assert.False(Writes(codec, "X"));
-        Assert.True(Writes(codec, "Own"));
+        Assert.Empty(reports);
+        Assert.False(Writes(codec, "D", "X"));
+        Assert.True(Writes(codec, "D", "Own"));
         Assert.Equal(["Own"], listed("D"));
         Assert.Equal(["Keep"], listed("B"));
     }
@@ -92,7 +107,7 @@ public sealed class JsonLiteSlotPolicyTests
                         + "and in the manifest")]
     public void A_never_on_an_override_keeps_the_member()
     {
-        var (codec, listed, _) = Run("""
+        var (codec, listed, reports) = Run("""
             public class B { [JsonIgnore] public virtual int X { get; set; } }
             [Neemle.ApiLite.McpEnvelope]
             public sealed class D : B
@@ -101,7 +116,8 @@ public sealed class JsonLiteSlotPolicyTests
             }
             """);
 
-        Assert.True(Writes(codec, "X"));
+        Assert.Empty(reports);
+        Assert.True(Writes(codec, "D", "X"));
         Assert.Equal(["X"], listed("D"));
         Assert.Empty(listed("B"));
     }
@@ -110,7 +126,7 @@ public sealed class JsonLiteSlotPolicyTests
                         + "and in the manifest")]
     public void An_always_on_an_override_leaves_the_member_out()
     {
-        var (codec, listed, _) = Run("""
+        var (codec, listed, reports) = Run("""
             public class B { public virtual int X { get; set; } }
             [Neemle.ApiLite.McpEnvelope]
             public sealed class D : B
@@ -120,8 +136,9 @@ public sealed class JsonLiteSlotPolicyTests
             }
             """);
 
-        Assert.False(Writes(codec, "X"));
-        Assert.True(Writes(codec, "Own"));
+        Assert.Empty(reports);
+        Assert.False(Writes(codec, "D", "X"));
+        Assert.True(Writes(codec, "D", "Own"));
         Assert.Equal(["Own"], listed("D"));
         Assert.Equal(["X"], listed("B"));
     }
@@ -130,7 +147,7 @@ public sealed class JsonLiteSlotPolicyTests
                         + "derived one")]
     public void The_middle_declaration_decides_when_the_most_derived_has_none()
     {
-        var (codec, listed, _) = Run("""
+        var (codec, listed, reports) = Run("""
             public class A { public virtual int X { get; set; } }
             public class B : A { [JsonIgnore] public override int X { get; set; } }
             [Neemle.ApiLite.McpEnvelope]
@@ -141,8 +158,9 @@ public sealed class JsonLiteSlotPolicyTests
             }
             """);
 
-        Assert.False(Writes(codec, "X"));
-        Assert.True(Writes(codec, "Own"));
+        Assert.Empty(reports);
+        Assert.False(Writes(codec, "D", "X"));
+        Assert.True(Writes(codec, "D", "Own"));
         Assert.Equal(["Own"], listed("D"));
     }
 
@@ -154,14 +172,14 @@ public sealed class JsonLiteSlotPolicyTests
     [InlineData("[Hide(Condition = 77)]")]
     public void An_unreadable_condition_keeps_the_member(string attribute)
     {
-        var (codec, listed, reported) = Run($$"""
+        var (codec, listed, reports) = Run($$"""
             [Neemle.ApiLite.McpEnvelope]
             public sealed class D { {{attribute}} public int X { get; set; } public int Own { get; set; } }
             """, "Wire.HideAttribute");
 
-        Assert.True(reported);
-        Assert.True(Writes(codec, "X"));
-        Assert.True(Writes(codec, "Own"));
+        ReportsMember(reports, "X");
+        Assert.True(Writes(codec, "D", "X"));
+        Assert.True(Writes(codec, "D", "Own"));
         Assert.Equal(["Own", "X"], listed("D"));
     }
 
@@ -174,13 +192,14 @@ public sealed class JsonLiteSlotPolicyTests
     [InlineData("[Hide(Cond.WhenWritingNull)]", true)]
     public void A_written_condition_decides(string attribute, bool written)
     {
-        var (codec, listed, _) = Run($$"""
+        var (codec, listed, reports) = Run($$"""
             [Neemle.ApiLite.McpEnvelope]
             public sealed class D { {{attribute}} public int X { get; set; } public int Own { get; set; } }
             """, "Wire.HideAttribute");
 
-        Assert.Equal(written, Writes(codec, "X"));
-        Assert.True(Writes(codec, "Own"));
+        Assert.Empty(reports);
+        Assert.Equal(written, Writes(codec, "D", "X"));
+        Assert.True(Writes(codec, "D", "Own"));
         Assert.Equal(written, listed("D").Contains("X"));
     }
 
@@ -188,14 +207,15 @@ public sealed class JsonLiteSlotPolicyTests
                         + "derived type's codec, and the manifest of the derived type does not list it")]
     public void A_member_hidden_by_a_method_is_left_out_of_the_derived_type()
     {
-        var (codec, listed, _) = Run("""
+        var (codec, listed, reports) = Run("""
             public class B { public int X { get; set; } }
             [Neemle.ApiLite.McpEnvelope]
             public sealed class D : B { public new string X() => ""; public int Own { get; set; } }
             """);
 
-        Assert.False(Writes(codec, "X"));
-        Assert.True(Writes(codec, "Own"));
+        Assert.Empty(reports);
+        Assert.False(Writes(codec, "D", "X"));
+        Assert.True(Writes(codec, "D", "Own"));
         Assert.Equal(["Own"], listed("D"));
     }
 
@@ -203,7 +223,7 @@ public sealed class JsonLiteSlotPolicyTests
                         + "is left out, and JSONLITE004 is still reported")]
     public void An_unreadable_condition_on_an_override_defers_to_the_base()
     {
-        var (codec, listed, reported) = Run("""
+        var (codec, listed, reports) = Run("""
             public class B { [JsonIgnore] public virtual int X { get; set; } }
             [Neemle.ApiLite.McpEnvelope]
             public sealed class D : B
@@ -213,8 +233,8 @@ public sealed class JsonLiteSlotPolicyTests
             }
             """, "Wire.HideAttribute");
 
-        Assert.True(reported);
-        Assert.False(Writes(codec, "X"));
+        ReportsMember(reports, "X");
+        Assert.False(Writes(codec, "D", "X"));
         Assert.Equal(["Own"], listed("D"));
     }
 
@@ -222,26 +242,28 @@ public sealed class JsonLiteSlotPolicyTests
                         + "does not reach it")]
     public void A_hiding_property_starts_a_slot_of_its_own()
     {
-        var (codec, listed, _) = Run("""
+        var (codec, listed, reports) = Run("""
             public class B { [JsonIgnore] public int X { get; set; } }
             [Neemle.ApiLite.McpEnvelope]
             public sealed class D : B { public new int X { get; set; } }
             """);
 
-        Assert.True(Writes(codec, "X"));
+        Assert.Empty(reports);
+        Assert.True(Writes(codec, "D", "X"));
         Assert.Equal(["X"], listed("D"));
     }
 
     [Fact(DisplayName = "an ignore attribute on an interface property does not reach the class that implements it")]
     public void An_interface_declaration_is_no_declaration_of_the_slot()
     {
-        var (codec, listed, _) = Run("""
+        var (codec, listed, reports) = Run("""
             public interface I { [JsonIgnore] int X { get; set; } }
             [Neemle.ApiLite.McpEnvelope]
             public sealed class D : I { public int X { get; set; } public int Own { get; set; } }
             """);
 
-        Assert.True(Writes(codec, "X"));
+        Assert.Empty(reports);
+        Assert.True(Writes(codec, "D", "X"));
         Assert.Equal(["Own", "X"], listed("D"));
     }
 
