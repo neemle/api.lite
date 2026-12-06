@@ -58,10 +58,104 @@ public sealed class SecConfiguredMapBodyTests
         Assert.Equal(ConfiguredMapBodyStatus.Unreadable, key.Status);
     }
 
-    private static HttpRequest Request(byte[] body)
+    private static readonly string U = "\\" + "u";
+
+    private static string Body(string key) => "{\"fields\":{\"" + key + "\":1}}";
+
+    public static TheoryData<string> BadEscapes => new()
+    {
+        Body("a" + U + "00zz"),
+        Body("a" + U + "12"),
+        Body("a\\q"),
+        "{\"fields\":{\"a\\",
+    };
+
+    [Theory(DisplayName = "[SEC][UC-013] a key with a malformed escape (bad hex, a short unicode escape, an unknown "
+                          + "escape, a dangling backslash) is Unreadable, not an exception")]
+    [MemberData(nameof(BadEscapes))]
+    public async Task A_malformed_escape_is_unreadable(string body)
+    {
+        var read = await ConfiguredMapBody.ReadAsync(Request(Encoding.UTF8.GetBytes(body)), "fields", false, false);
+
+        Assert.Equal(ConfiguredMapBodyStatus.Unreadable, read.Status);
+    }
+
+    public static TheoryData<string> LoneSurrogates => new()
+    {
+        Body("a" + U + "d800"),
+        Body("a" + U + "dc00"),
+        Body(U + "d800" + U + "d800"),
+    };
+
+    [Theory(DisplayName = "[SEC][UC-013] a lone surrogate escape in a key never throws: the body is Unreadable, or "
+                          + "every key of the map is valid UTF-16")]
+    [MemberData(nameof(LoneSurrogates))]
+    public async Task A_lone_surrogate_escape_is_not_an_exception(string body)
+    {
+        var read = await ConfiguredMapBody.ReadAsync(Request(Encoding.UTF8.GetBytes(body)), "fields", false, false);
+
+        if (read.Status == ConfiguredMapBodyStatus.Supplied)
+            foreach (var key in read.Value!.Keys) _ = new UTF8Encoding(false, true).GetBytes(key);
+        else
+            Assert.Equal(ConfiguredMapBodyStatus.Unreadable, read.Status);
+    }
+
+    [Theory(DisplayName = "[SEC][UC-013] one byte order mark is skipped; a second one, or invalid UTF-8 after the "
+                          + "first, is Unreadable")]
+    [InlineData(0, ConfiguredMapBodyStatus.Supplied)]
+    [InlineData(1, ConfiguredMapBodyStatus.Unreadable)]
+    [InlineData(2, ConfiguredMapBodyStatus.Unreadable)]
+    public async Task A_byte_order_mark_is_skipped_once(int variant, ConfiguredMapBodyStatus expected)
+    {
+        byte[] bom = [0xEF, 0xBB, 0xBF];
+        byte[] valid = Encoding.UTF8.GetBytes(Body("a"));
+        byte[] bad = [.. Encoding.ASCII.GetBytes("{\"fields\":{\"a"), 0xC3, 0x28, .. Encoding.ASCII.GetBytes("\":1}}")];
+        byte[] body = variant switch
+        {
+            0 => [.. bom, .. valid],
+            1 => [.. bom, .. bom, .. valid],
+            _ => [.. bom, .. bad],
+        };
+
+        var read = await ConfiguredMapBody.ReadAsync(Request(body), "fields", false, false);
+
+        Assert.Equal(expected, read.Status);
+    }
+
+    [Theory(DisplayName = "[SEC][UC-013] a body that arrives in pieces on a stream that cannot seek, a multibyte "
+                          + "character split across reads included, is read whole")]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public async Task A_fragmented_body_is_read_whole(int chunk)
+    {
+        var key = "é日本" + char.ConvertFromUtf32(0x1F600);
+        var stream = new SecFragmentedStream(Encoding.UTF8.GetBytes(Body(key)), chunk);
+
+        var read = await ConfiguredMapBody.ReadAsync(Request(stream), "fields", false, false);
+
+        Assert.Equal(ConfiguredMapBodyStatus.Supplied, read.Status);
+        Assert.Equal(key, Assert.Single(read.Value!.Keys));
+    }
+
+    [Theory(DisplayName = "[SEC][UC-013] the server's body-size refusal propagates early or after part of the body "
+                          + "was read: it is not turned into a status")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_servers_body_limit_exception_propagates_early_or_late(bool late)
+    {
+        var head = late ? Encoding.UTF8.GetBytes("{\"fields\":{") : null;
+
+        await Assert.ThrowsAsync<BadHttpRequestException>(
+            () => ConfiguredMapBody.ReadAsync(Request(new SecLimitedStream(head)), "fields", false, false));
+    }
+
+    private static HttpRequest Request(byte[] body) => Request(new MemoryStream(body));
+
+    private static HttpRequest Request(Stream body)
     {
         var ctx = new DefaultHttpContext();
-        ctx.Request.Body = new MemoryStream(body);
+        ctx.Request.Body = body;
         return ctx.Request;
     }
 }

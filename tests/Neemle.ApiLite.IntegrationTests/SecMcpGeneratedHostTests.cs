@@ -32,6 +32,19 @@ public sealed class SecMcpGeneratedHostTests
         public sealed record NewThing(
             string Name, [property: McpConfiguredMap] IReadOnlyDictionary<string, object?>? Fields = null);
 
+        public static class Marker
+        {
+            public static int Calls;
+
+            public static readonly List<string> Admissions = new();
+
+            public static T Hit<T>(T value)
+            {
+                Calls++;
+                return value;
+            }
+        }
+
         public static class RowView
         {
             public static string Render(Row row) => "row:" + row.Id + ":" + row.Note;
@@ -43,35 +56,37 @@ public sealed class SecMcpGeneratedHostTests
             [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
             [McpTool("thing.get", Description = "read", Mask = "Thing unavailable", View = typeof(RowView))]
             [Get("{id}")]
-            public Task<Outcome<Row>> Get(string id) => Task.FromResult(id switch
+            public Task<Outcome<Row>> Get(string id) => Task.FromResult(Marker.Hit(id switch
             {
                 "absent" => Outcome<Row>.NotFound("row absent: secret-a"),
                 "denied" => Outcome<Row>.Forbidden("not yours: secret-b"),
                 "invalid" => Outcome<Row>.Invalid("bad id format"),
                 _ => Outcome<Row>.Ok(new Row(id, "n")),
-            });
+            }));
 
             [McpTenancy(McpTenancyClass.Bound, ScopeArg = "scopeId")]
             [McpTool("thing.bound", Description = "bound", Mask = "Thing unavailable", View = typeof(RowView))]
             [Get("bound/{scopeId}")]
-            public Task<Outcome<Row>> Bound(string scopeId) => Task.FromResult(Outcome<Row>.Ok(new Row(scopeId, "b")));
+            public Task<Outcome<Row>> Bound(string scopeId) =>
+                Task.FromResult(Marker.Hit(Outcome<Row>.Ok(new Row(scopeId, "b"))));
 
             [McpTenancy(McpTenancyClass.Resolved, Kind = ResolvableKinds.Parcel, IdArg = "id")]
             [McpTool("thing.resolved", Description = "resolved", Mask = "Thing unavailable", View = typeof(RowView))]
             [Get("resolved/{id}")]
-            public Task<Outcome<Row>> Resolved(Guid id) => Task.FromResult(Outcome<Row>.Ok(new Row("r", "r")));
+            public Task<Outcome<Row>> Resolved(Guid id) =>
+                Task.FromResult(Marker.Hit(Outcome<Row>.Ok(new Row("r", "r"))));
 
             [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
             [McpTool("thing.create", Description = "create", Mask = "Thing unavailable", View = typeof(RowView))]
             [Post("")]
             public Task<Outcome<Row>> Create(Payload body) =>
-                Task.FromResult(Outcome<Row>.Ok(new Row(body.Name, body.Mail ?? "-")));
+                Task.FromResult(Marker.Hit(Outcome<Row>.Ok(new Row(body.Name, body.Mail ?? "-"))));
 
             [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
             [McpTool("thing.fields", Description = "fields", Mask = "Thing unavailable", View = typeof(RowView))]
             [Post("fields")]
             public Task<Outcome<Row>> Fields(NewThing body) =>
-                Task.FromResult(Outcome<Row>.Ok(new Row(body.Name, (body.Fields?.Count ?? 0).ToString())));
+                Task.FromResult(Marker.Hit(Outcome<Row>.Ok(new Row(body.Name, (body.Fields?.Count ?? 0).ToString()))));
         }
 
         [McpToolHost]
@@ -88,10 +103,14 @@ public sealed class SecMcpGeneratedHostTests
 
             protected override Task<string?> AdmitTenancy(
                 IServiceProvider services, string rpcId, Guid userId, McpTenancyClass scope,
-                string? tenantArg, string? scopeArg, string? kind, string? idValue) =>
-                rpcId == "\"deny\""
+                string? tenantArg, string? scopeArg, string? kind, string? idValue)
+            {
+                Marker.Admissions.Add(
+                    scope + "|" + tenantArg + "|" + scopeArg + "|" + kind + "|" + idValue + "|" + userId);
+                return rpcId == "\"deny\""
                     ? Task.FromResult<string?>(McpWire.ToolError(rpcId, "HOST-REFUSED"))
                     : base.AdmitTenancy(services, rpcId, userId, scope, tenantArg, scopeArg, kind, idValue);
+            }
         }
         """;
 
@@ -124,7 +143,7 @@ public sealed class SecMcpGeneratedHostTests
         var answer = Answer(await Call("thing.get", arguments));
 
         Assert.True(answer.IsError);
-        Assert.DoesNotContain("row:", answer.Text, StringComparison.Ordinal);
+        Assert.Equal(0, SecProbe.Calls(Built.Value));
     }
 
     [Fact(DisplayName = "[SEC][UC-009] a well-formed call to a tenant-free tool runs, so the refusals above are the "
@@ -135,6 +154,7 @@ public sealed class SecMcpGeneratedHostTests
 
         Assert.False(answer.IsError);
         Assert.Equal("row:ok:n", answer.Text);
+        Assert.Equal(1, SecProbe.Calls(Built.Value));
     }
 
     [Theory(DisplayName = "[SEC][UC-010] a Bound or Resolved tool is refused by a host that does not override "
@@ -147,7 +167,7 @@ public sealed class SecMcpGeneratedHostTests
 
         Assert.True(answer.IsError);
         Assert.Contains("admits no tenancy", answer.Text, StringComparison.Ordinal);
-        Assert.DoesNotContain("row:", answer.Text, StringComparison.Ordinal);
+        Assert.Equal(0, SecProbe.Calls(Built.Value));
     }
 
     [Theory(DisplayName = "[SEC][UC-010] a refusal the host's AdmitTenancy returns is answered verbatim and the action "
@@ -160,6 +180,7 @@ public sealed class SecMcpGeneratedHostTests
 
         Assert.True(answer.IsError);
         Assert.Equal("HOST-REFUSED", answer.Text);
+        Assert.Equal(0, SecProbe.Calls(Built.Value));
     }
 
     [Fact(DisplayName = "[SEC][UC-009] an absent row and a denied caller are ONE answer, byte for byte, and neither "
@@ -169,6 +190,7 @@ public sealed class SecMcpGeneratedHostTests
         var absent = await Call("thing.get", """{"id":"absent"}""");
         var denied = await Call("thing.get", """{"id":"denied"}""");
 
+        Assert.Equal(1, SecProbe.Calls(Built.Value));
         Assert.Equal(absent, denied);
         var answer = Answer(absent);
         Assert.True(answer.IsError);
@@ -198,7 +220,7 @@ public sealed class SecMcpGeneratedHostTests
 
         Assert.True(answer.IsError);
         Assert.Contains(expected, answer.Text, StringComparison.Ordinal);
-        Assert.DoesNotContain("row:", answer.Text, StringComparison.Ordinal);
+        Assert.Equal(0, SecProbe.Calls(Built.Value));
     }
 
     [Fact(DisplayName = "[SEC][UC-013] scalar map values (string, number, boolean, null) reach the action")]
@@ -208,6 +230,7 @@ public sealed class SecMcpGeneratedHostTests
             "thing.fields", """{"name":"n","fields":{"color":"red","w":1.5,"b":true,"z":null}}"""));
 
         Assert.Equal("row:n:4", answer.Text);
+        Assert.Equal(1, SecProbe.Calls(Built.Value));
     }
 
     [Theory(DisplayName = "[SEC][UC-022] a body shape that breaks a validation rule is refused with the validator's "
@@ -221,7 +244,7 @@ public sealed class SecMcpGeneratedHostTests
 
         Assert.True(answer.IsError);
         Assert.Contains(expected, answer.Text, StringComparison.Ordinal);
-        Assert.DoesNotContain("row:", answer.Text, StringComparison.Ordinal);
+        Assert.Equal(0, SecProbe.Calls(Built.Value));
     }
 
     [Fact(DisplayName = "[SEC][UC-022] a valid body shape reaches the action, so the refusals above are the rules")]
@@ -230,10 +253,31 @@ public sealed class SecMcpGeneratedHostTests
         var answer = Answer(await Call("thing.create", """{"name":"n","mail":"a@b.c"}"""));
 
         Assert.Equal("row:n:a@b.c", answer.Text);
+        Assert.Equal(1, SecProbe.Calls(Built.Value));
+    }
+
+    private static List<string> Admissions() =>
+        (List<string>)Built.Value.GetType("SecMcp.Marker")!.GetField("Admissions")!.GetValue(null)!;
+
+    [Theory(DisplayName = "[SEC][UC-010] the generated wrapper hands the host exactly the tenancy class, the scope "
+                          + "argument, the kind and the id value the caller sent and the caller's own id, so the "
+                          + "host decides on what was asked")]
+    [InlineData("thing.get", """{"id":"ok"}""", "TenantFree|||||")]
+    [InlineData("thing.bound", """{"scopeId":"s-1"}""", "Bound||s-1|||")]
+    [InlineData("thing.resolved", """{"id":"22222222-2222-2222-2222-222222222222"}""",
+        "Resolved|||" + ResolvableKinds.Parcel + "|22222222-2222-2222-2222-222222222222|")]
+    public async Task The_host_is_asked_with_what_the_caller_sent(string tool, string arguments, string expected)
+    {
+        await Call(tool, arguments);
+
+        var asked = Assert.Single(Admissions());
+        Assert.Equal(expected + Caller, asked);
     }
 
     private static async Task<string> Call(string tool, string arguments, string rpcId = "1")
     {
+        SecProbe.Reset(Built.Value);
+        Admissions().Clear();
         var host = (McpHost)Activator.CreateInstance(Built.Value.GetType("SecMcp.SecMcpHost")!)!;
         var services = BaseServices(null).BuildServiceProvider();
         var request = "{\"jsonrpc\":\"2.0\",\"id\":" + rpcId + ",\"method\":\"tools/call\",\"params\":{\"name\":\""

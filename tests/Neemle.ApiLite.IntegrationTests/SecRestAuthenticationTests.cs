@@ -26,7 +26,13 @@ public sealed class SecRestAuthenticationTests
 
         public static class Marker
         {
-            public static Task<IResult> Ran(string what) => Task.FromResult(Results.Text("ran:" + what, "text/plain"));
+            public static int Calls;
+
+            public static Task<IResult> Ran(string what)
+            {
+                Calls++;
+                return Task.FromResult(Results.Text("ran:" + what, "text/plain"));
+            }
         }
 
         [ApiController("things")]
@@ -83,7 +89,7 @@ public sealed class SecRestAuthenticationTests
         Assert.Equal("{\"error\":\"Unauthorized\"}", response.Text);
         Assert.Equal(0, admission.Asked);
         Assert.Empty(authorizer.Calls);
-        Assert.DoesNotContain("ran:", response.Text, StringComparison.Ordinal);
+        Assert.Equal(0, response.Ran);
     }
 
     [Theory(DisplayName = "[SEC][UC-004] with a caller the authenticator accepts the same actions run, so the 401 "
@@ -97,6 +103,7 @@ public sealed class SecRestAuthenticationTests
 
         Assert.Equal(200, response.Status);
         Assert.StartsWith("ran:" + label, response.Text, StringComparison.Ordinal);
+        Assert.Equal(1, response.Ran);
     }
 
     [Fact(DisplayName = "[SEC][UC-004] [CurrentUser] binds the id the authenticator returned and nothing the caller "
@@ -105,14 +112,16 @@ public sealed class SecRestAuthenticationTests
     {
         var response = await SecEndpoints.SendAsync(
             Loaded.Value, Services(Caller.ToString(), new SecCountingAdmission(true), new RecordingAuthorizer(true)),
-            "GET", "/api/v1/things/user", new Dictionary<string, string> { ["userId"] = Other.ToString() },
-            ctx =>
-            {
-                ctx.Request.QueryString = new QueryString("?userId=" + Other + "&UserId=" + Other);
-                ctx.Request.Headers["X-User-Id"] = Other.ToString();
-            });
+            "GET", "/api/v1/things/user", new SecEndpoints.Input(
+                new Dictionary<string, string> { ["userId"] = Other.ToString() },
+                ctx =>
+                {
+                    ctx.Request.QueryString = new QueryString("?userId=" + Other + "&UserId=" + Other);
+                    ctx.Request.Headers["X-User-Id"] = Other.ToString();
+                }));
 
         Assert.Equal("ran:user:" + Caller, response.Text);
+        Assert.Equal(1, response.Ran);
     }
 
     [Fact(DisplayName = "[SEC][UC-004] an action with no gate attribute never asks the authenticator, so the 401 is "
@@ -128,6 +137,7 @@ public sealed class SecRestAuthenticationTests
             Loaded.Value, services.BuildServiceProvider(), "GET", "/api/v1/things/open");
 
         Assert.Equal("ran:open", response.Text);
+        Assert.Equal(1, response.Ran);
         Assert.Equal(0, authenticator.Asked);
     }
 
@@ -145,6 +155,7 @@ public sealed class SecRestAuthenticationTests
             Loaded.Value, services.BuildServiceProvider(), "GET", route));
 
         Assert.Equal(1, authenticator.Asked);
+        Assert.Equal(0, SecProbe.Calls(Loaded.Value));
     }
 
     private static IServiceProvider Services(

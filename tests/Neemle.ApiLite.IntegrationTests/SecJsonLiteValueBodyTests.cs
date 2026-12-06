@@ -30,12 +30,20 @@ public sealed class SecJsonLiteValueBodyTests
 
         public sealed record Inspected(string Kind, JsonLiteValue Value);
 
+        public static class Marker
+        {
+            public static int Calls;
+        }
+
         [ApiController("values")]
         public sealed class ValuesController
         {
             [Post("inspect")]
-            public Task<Outcome<Inspected>> Inspect(JsonLiteValue value) =>
-                Task.FromResult(Outcome<Inspected>.Ok(new Inspected(value.Kind.ToString(), value)));
+            public Task<Outcome<Inspected>> Inspect(JsonLiteValue value)
+            {
+                Marker.Calls++;
+                return Task.FromResult(Outcome<Inspected>.Ok(new Inspected(value.Kind.ToString(), value)));
+            }
         }
         """;
 
@@ -66,7 +74,7 @@ public sealed class SecJsonLiteValueBodyTests
     {
         var response = await Post(Encoding.UTF8.GetBytes(body));
 
-        Assert.Equal(200, response.Status);
+        Assert.Equal((200, 1), (response.Status, response.Ran));
         using var doc = JsonDocument.Parse(response.Text);
         Assert.Equal(["kind", "value"], doc.RootElement.EnumerateObject().Select(p => p.Name).ToArray());
         var written = doc.RootElement.GetProperty("value").GetRawText();
@@ -88,6 +96,7 @@ public sealed class SecJsonLiteValueBodyTests
         var response = await Post(Encoding.UTF8.GetBytes(new string('[', 50_000) + new string(']', 50_000)));
 
         Assert.Equal(400, response.Status);
+        Assert.Equal(0, response.Ran);
     }
 
     [Fact(DisplayName = "[SEC][UC-019] a body that is not JSON is refused 400 and never reaches the action, and a JSON "
@@ -97,16 +106,17 @@ public sealed class SecJsonLiteValueBodyTests
         var nothing = await Post(Encoding.UTF8.GetBytes("null"));
         var garbage = await Post(Encoding.UTF8.GetBytes("{not json"));
 
-        Assert.Equal(200, nothing.Status);
+        Assert.Equal((200, 1), (nothing.Status, nothing.Ran));
         Assert.Contains("\"kind\":\"Null\"", nothing.Text, StringComparison.Ordinal);
         Assert.Equal(400, garbage.Status);
+        Assert.Equal(0, garbage.Ran);
         Assert.DoesNotContain("kind", garbage.Text, StringComparison.Ordinal);
     }
 
     private static Task<SecEndpoints.Response> Post(byte[] body)
     {
         var sp = BaseServices(null).BuildServiceProvider();
-        return SecEndpoints.SendAsync(Loaded.Value, sp, "POST", Route, null, ctx =>
+        return SecEndpoints.SendAsync(Loaded.Value, sp, "POST", Route, ctx =>
         {
             ctx.Request.ContentType = "application/json";
             ctx.Request.Body = new MemoryStream(body);

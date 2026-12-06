@@ -81,6 +81,12 @@ requirements-of-record spec whose statement it checks. They are the files named 
 `tests/Neemle.ApiLite.IntegrationTests` (generated code compiled, loaded and run through the endpoint or MCP host); the
 doubles they share are the `Sec*.cs` files of `tests/Neemle.ApiLite.TestSupport`.
 
+A test that says "the action did not run" reads the action's own counter, not the response: the fixture declares a
+public static class `Marker` with `Calls`, its actions increment it, `SecEndpoints.SendAsync` resets it before a request
+and returns it as `Response.Ran`, and every refusal test has a positive control in the same fixture that shows the path
+is reachable. Every guard a test claims is also removed in a product mutant that must turn the test red, and for
+authentication, admission and permission the order of the checks is swapped as well.
+
 Each §701.4 class, whether it applies, and where it is tested:
 
 - Injection of hostile text into JSON (error bodies, JSON-RPC errors, OpenAPI, `tools/list`, masks): applies;
@@ -96,12 +102,14 @@ Each §701.4 class, whether it applies, and where it is tested:
   `SecJsonLiteValueBodyTests`, `SecMcpJsonRpcFramingTests`, `SecConfiguredMapBodyTests`,
   `SecRestConfiguredMapTests`.
 - Oversized body: N/A as a library limit, the body is bounded by the host's server limit (UC-003); the tests pin that
-  the server's limit exception is not swallowed (`SecRestBodyAbuseTests`, `SecMcpJsonRpcFramingTests`).
+  the server's limit exception, early or after part of the body was read, is not swallowed by any body reader
+  (`SecRestBodyAbuseTests`, `SecMcpJsonRpcFramingTests`, `SecConfiguredMapBodyTests`).
 - Mass assignment and parameter pollution: applies; `SecRestBodyAbuseTests`, `SecMcpHostInputTests`,
   `SecMcpGeneratedHostTests`, `SecRestAuthenticationTests`, `SecTenantIsolationTests`.
 - Rate limiting, brute force: N/A, the library keeps no per-caller state; the admission stage is the host's.
-- Header abuse: only `Content-Type` is read and is tested in `SecRestBodyAbuseTests`; the library neither reads nor
-  writes host, CORS or security headers, so those are N/A.
+- Header abuse: only `Content-Type` is read, on REST bodies (`SecRestBodyAbuseTests`) and on `POST /mcp` (`415`,
+  `SecMcpEndpointAuthenticationTests`); the library neither reads nor writes host, CORS or security headers, so those
+  are N/A.
 - Path traversal: N/A, the library opens no file at run time.
 - Peer-added members the validators cannot see (UC-021): applies; `SecPeerAddedRuleSignalTests`.
 - Memory (registry accumulation, per-request retention): applies; `SecStartupFailClosedTests`,

@@ -119,11 +119,119 @@ public sealed class SecMcpJsonRpcFramingTests
         Assert.Equal("{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{}}", captured.Text);
     }
 
-    private static async Task<Captured> ServeAsync(byte[] body, Func<string?, JsonElement, string, Task<string>> answer)
+    private static readonly string U = "\\" + "u";
+
+    private static string Rpc(string method) => "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"" + method + "\"}";
+
+    public static TheoryData<string> BadEscapes => new()
+    {
+        Rpc("p" + U + "00zz"),
+        Rpc("p" + U + "12"),
+        Rpc("p\\q"),
+        "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"p\\",
+    };
+
+    [Theory(DisplayName = "[SEC][UC-008] a string with a malformed escape (bad hex, a short unicode escape, an unknown "
+                          + "escape, a dangling backslash) is answered -32700 and never reaches the router")]
+    [MemberData(nameof(BadEscapes))]
+    public async Task A_malformed_escape_never_reaches_the_router(string body)
+    {
+        var routed = 0;
+
+        var captured = await ServeAsync(
+            Encoding.UTF8.GetBytes(body), (_, _, _) => { routed++; return Task.FromResult("x"); });
+
+        Assert.Equal(0, routed);
+        using var doc = JsonDocument.Parse(captured.Body);
+        Assert.Equal(-32700, doc.RootElement.GetProperty("error").GetProperty("code").GetInt32());
+    }
+
+    public static TheoryData<string> LoneSurrogates => new()
+    {
+        Rpc("p" + U + "d800"),
+        Rpc("p" + U + "dc00"),
+        Rpc(U + "d800" + U + "d800"),
+    };
+
+    [Theory(DisplayName = "[SEC][UC-008] a lone surrogate escape in the method never throws out of the framing: it is "
+                          + "answered -32700, or the router gets a method that is valid UTF-16")]
+    [MemberData(nameof(LoneSurrogates))]
+    public async Task A_lone_surrogate_escape_is_not_an_exception(string body)
+    {
+        string? seen = null;
+
+        var captured = await ServeAsync(
+            Encoding.UTF8.GetBytes(body), (name, _, _) => { seen = name; return Task.FromResult("x"); });
+
+        if (seen is null)
+        {
+            using var doc = JsonDocument.Parse(captured.Body);
+            Assert.Equal(-32700, doc.RootElement.GetProperty("error").GetProperty("code").GetInt32());
+        }
+        else
+        {
+            _ = new UTF8Encoding(false, true).GetBytes(seen);
+        }
+    }
+
+    [Theory(DisplayName = "[SEC][UC-008] a second byte order mark, or invalid UTF-8 after the first one, is answered "
+                          + "-32700 and never reaches the router")]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task A_repeated_byte_order_mark_or_bad_bytes_after_one_is_refused(int variant)
+    {
+        var routed = 0;
+        byte[] bom = [0xEF, 0xBB, 0xBF];
+        byte[] ping = Encoding.UTF8.GetBytes(Rpc("ping"));
+        byte[] head = Encoding.ASCII.GetBytes("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"p");
+        byte[] body = variant == 1 ? [.. bom, .. bom, .. ping] : [.. bom, .. head, 0xC3, 0x28, (byte)'"', (byte)'}'];
+
+        var captured = await ServeAsync(body, (_, _, _) => { routed++; return Task.FromResult("x"); });
+
+        Assert.Equal(0, routed);
+        using var doc = JsonDocument.Parse(captured.Body);
+        Assert.Equal(-32700, doc.RootElement.GetProperty("error").GetProperty("code").GetInt32());
+    }
+
+    [Theory(DisplayName = "[SEC][UC-008] a body that arrives in pieces on a stream that cannot seek, a multibyte "
+                          + "character split across reads included, reaches the router whole")]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public async Task A_fragmented_body_reaches_the_router_whole(int chunk)
+    {
+        var method = "é日本" + char.ConvertFromUtf32(0x1F600);
+        string? seen = null;
+        var body = new SecFragmentedStream(Encoding.UTF8.GetBytes(Rpc(method)), chunk);
+
+        await ServeAsync(body, (name, _, _) => { seen = name; return Task.FromResult("{}"); });
+
+        Assert.Equal(method, seen);
+    }
+
+    [Theory(DisplayName = "[SEC][UC-008] the server's body-size refusal propagates early or after part of the body "
+                          + "was read, and no handler runs")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_servers_body_limit_exception_propagates_early_or_late(bool late)
+    {
+        var routed = 0;
+        var head = late ? Encoding.UTF8.GetBytes("{\"jsonrpc\":\"2.0\",") : null;
+
+        await Assert.ThrowsAsync<BadHttpRequestException>(() => ServeAsync(
+            new SecLimitedStream(head), (_, _, _) => { routed++; return Task.FromResult("x"); }));
+
+        Assert.Equal(0, routed);
+    }
+
+    private static Task<Captured> ServeAsync(byte[] body, Func<string?, JsonElement, string, Task<string>> answer) =>
+        ServeAsync(new MemoryStream(body), answer);
+
+    private static async Task<Captured> ServeAsync(Stream body, Func<string?, JsonElement, string, Task<string>> answer)
     {
         var sp = new ServiceCollection().AddLogging().BuildServiceProvider();
         var ctx = new DefaultHttpContext { RequestServices = sp };
-        ctx.Request.Body = new MemoryStream(body);
+        ctx.Request.Body = body;
         var result = await McpJsonRpc.ServeAsync(ctx, answer);
         return await CaptureAsync(result, sp);
     }

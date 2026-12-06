@@ -27,7 +27,13 @@ public sealed class SecPermissionGateTests
 
         public static class Marker
         {
-            public static Task<IResult> Ran(string what) => Task.FromResult(Results.Text("ran:" + what, "text/plain"));
+            public static int Calls;
+
+            public static Task<IResult> Ran(string what)
+            {
+                Calls++;
+                return Task.FromResult(Results.Text("ran:" + what, "text/plain"));
+            }
         }
 
         [ApiController("tenants/{tenantId}/docs")]
@@ -55,6 +61,7 @@ public sealed class SecPermissionGateTests
         Assert.Equal(403, response.Status);
         Assert.Equal("{\"error\":\"Forbidden\"}", response.Text);
         Assert.Equal([(Actor.ToString(), "docs.delete", (Guid?)TenantA)], run.Authorizer.Calls);
+        Assert.Equal(0, response.Ran);
     }
 
     [Fact(DisplayName = "[SEC][UC-006] a caller the authorizer grants runs the action, so the 403 is the permission "
@@ -66,6 +73,7 @@ public sealed class SecPermissionGateTests
         var response = await run.Send("DELETE", Delete, TenantA);
 
         Assert.Equal("ran:delete", response.Text);
+        Assert.Equal(1, response.Ran);
         Assert.Empty(run.Audit.Rows);
     }
 
@@ -78,6 +86,7 @@ public sealed class SecPermissionGateTests
         var response = await run.Send("DELETE", Delete, TenantB);
 
         Assert.Equal(403, response.Status);
+        Assert.Equal(0, response.Ran);
         Assert.Empty(run.Authorizer.Calls);
         Assert.Empty(run.Audit.Rows);
     }
@@ -94,6 +103,7 @@ public sealed class SecPermissionGateTests
 
         Assert.Equal(403, audited.Status);
         Assert.Equal(403, silent.Status);
+        Assert.Equal((0, 0), (audited.Ran, silent.Ran));
         var row = Assert.Single(run.Audit.Rows);
         Assert.Equal(new PermissionDenialAudit(Actor, TenantA, null, "document", DocId, "delete"), row);
     }
@@ -107,6 +117,7 @@ public sealed class SecPermissionGateTests
         var response = await run.Send("DELETE", Delete, TenantA);
 
         Assert.Equal(401, response.Status);
+        Assert.Equal(0, response.Ran);
         Assert.Empty(run.Authorizer.Calls);
         Assert.Empty(run.Audit.Rows);
     }
@@ -121,7 +132,7 @@ public sealed class SecPermissionGateTests
 
         Assert.Equal(1, run.Admission.Asked);
         Assert.Empty(run.Authorizer.Calls);
-        Assert.DoesNotContain("ran:", response.Text, StringComparison.Ordinal);
+        Assert.Equal(0, response.Ran);
     }
 
     private sealed class Run

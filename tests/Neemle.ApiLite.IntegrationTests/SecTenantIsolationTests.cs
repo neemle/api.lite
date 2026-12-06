@@ -31,7 +31,13 @@ public sealed class SecTenantIsolationTests
 
         public static class Marker
         {
-            public static Task<IResult> Ran(string what) => Task.FromResult(Results.Text("ran:" + what, "text/plain"));
+            public static int Calls;
+
+            public static Task<IResult> Ran(string what)
+            {
+                Calls++;
+                return Task.FromResult(Results.Text("ran:" + what, "text/plain"));
+            }
         }
 
         [ApiController("tenants/{tenantId}/things")]
@@ -99,7 +105,7 @@ public sealed class SecTenantIsolationTests
 
         Assert.Equal(403, response.Status);
         Assert.Equal("{\"error\":\"Forbidden\"}", response.Text);
-        Assert.DoesNotContain("ran:", response.Text, StringComparison.Ordinal);
+        Assert.Equal(0, response.Ran);
         Assert.Null(response.Facts.TenantId);
         Assert.Equal(["CanAccessTenant:" + TenantB], access.Calls);
         Assert.NotEmpty(marker);
@@ -114,6 +120,7 @@ public sealed class SecTenantIsolationTests
 
         Assert.Equal(200, response.Status);
         Assert.Equal("ran:" + marker + ":" + TenantA, response.Text);
+        Assert.Equal(1, response.Ran);
         Assert.Equal(TenantA, response.Facts.TenantId);
     }
 
@@ -130,6 +137,7 @@ public sealed class SecTenantIsolationTests
         });
 
         Assert.Equal("ran:read:" + TenantA, response.Text);
+        Assert.Equal(1, response.Ran);
         Assert.Equal(["CanAccessTenant:" + TenantA], access.Calls);
         Assert.Equal(TenantA, response.Facts.TenantId);
     }
@@ -149,6 +157,7 @@ public sealed class SecTenantIsolationTests
             new Dictionary<string, string> { ["tenantId"] = token }));
 
         Assert.Empty(access.Calls);
+        Assert.Equal(0, SecProbe.Calls(Loaded.Value));
     }
 
     [Theory(DisplayName = "[SEC][UC-005] [RequireTenantOwner] and [RequireTenantMember] REPLACE the default check: a "
@@ -163,6 +172,7 @@ public sealed class SecTenantIsolationTests
         var response = await Send(access, "POST", Things + tail, TenantA);
 
         Assert.Equal(403, response.Status);
+        Assert.Equal(0, response.Ran);
         Assert.Equal([call + TenantA], access.Calls);
         Assert.Null(response.Facts.TenantId);
     }
@@ -180,6 +190,7 @@ public sealed class SecTenantIsolationTests
         var response = await Send(access, "POST", Things + tail, TenantA);
 
         Assert.Equal("ran:" + marker + ":" + TenantA, response.Text);
+        Assert.Equal(1, response.Ran);
     }
 
     [Fact(DisplayName = "[SEC][UC-005] a scope the actor cannot read is denied (403, no scope fact), and a reader who "
@@ -193,6 +204,7 @@ public sealed class SecTenantIsolationTests
         var unreadable = await SendScope(stranger, "GET", "/api/v1/scopes/{scopeId}/items");
         var unwritable = await SendScope(reader, "PUT", "/api/v1/scopes/{scopeId}/items/{id}");
 
+        Assert.Equal((0, 0), (unreadable.Ran, unwritable.Ran));
         Assert.Equal(403, unreadable.Status);
         Assert.Null(unreadable.Facts.ScopeId);
         Assert.Equal(403, unwritable.Status);
@@ -212,6 +224,7 @@ public sealed class SecTenantIsolationTests
         var response = await SendScope(access, "PUT", "/api/v1/scopes/{scopeId}/items/{id}");
 
         Assert.Equal("ran:scope-write:" + ScopeA, response.Text);
+        Assert.Equal(1, response.Ran);
         Assert.Equal((ScopeA, TenantA), (response.Facts.ScopeId, response.Facts.TenantId));
     }
 
@@ -225,6 +238,7 @@ public sealed class SecTenantIsolationTests
             Loaded.Value, Services(access, Actor.ToString()), "GET", "/api/v1/catalog");
 
         Assert.Equal("ran:catalog", response.Text);
+        Assert.Equal(1, response.Ran);
         Assert.Empty(access.Calls);
     }
 
@@ -239,8 +253,53 @@ public sealed class SecTenantIsolationTests
             new Dictionary<string, string> { ["tenantId"] = TenantB.ToString() });
 
         Assert.Equal(401, response.Status);
+        Assert.Equal(0, response.Ran);
         Assert.Empty(access.Calls);
     }
+
+    [Fact(DisplayName = "[SEC][UC-005] one application serves two callers in turn: each reaches only its own tenant "
+                        + "and scope, and nothing of one request (facts, tenant, answer) carries into the next")]
+    public async Task One_application_serves_two_callers_without_leaking()
+    {
+        var access = Tenants();
+        access.Access.Add((Stranger, TenantB));
+        access.ScopeReaders.Add((Actor, ScopeA));
+        var services = BaseServices(null);
+        services.AddSingleton<IAuthenticator>(new SecHeaderAuthenticator());
+        services.AddSingleton<IAuthorizer>(new RecordingAuthorizer(true));
+        services.AddSingleton<ITenantAccess>(access);
+        var provider = services.BuildServiceProvider();
+        var endpoints = SecEndpoints.Map(Loaded.Value, provider);
+        (Guid User, Guid Tenant, int Status)[] round =
+            [(Actor, TenantA, 200), (Stranger, TenantA, 403), (Stranger, TenantB, 200), (Actor, TenantB, 403)];
+
+        for (var turn = 0; turn < 5; turn++)
+        {
+            foreach (var (user, tenant, status) in round)
+            {
+                var response = await AsCaller(provider, endpoints, user, (Things, "tenantId", tenant));
+
+                Assert.Equal(status, response.Status);
+                Assert.Equal(status == 200 ? 1 : 0, response.Ran);
+                Assert.Equal(status == 200 ? tenant : null, response.Facts.TenantId);
+            }
+
+            var scope = (Route: "/api/v1/scopes/{scopeId}/items", Token: "scopeId", Id: ScopeA);
+            var reads = await AsCaller(provider, endpoints, Actor, scope);
+            var refused = await AsCaller(provider, endpoints, Stranger, scope);
+
+            Assert.Equal((200, 403), (reads.Status, refused.Status));
+            Assert.Equal((ScopeA, (Guid?)null), (reads.Facts.ScopeId, refused.Facts.ScopeId));
+            Assert.Equal((1, 0), (reads.Ran, refused.Ran));
+        }
+    }
+
+    private static Task<SecEndpoints.Response> AsCaller(
+        IServiceProvider provider, IReadOnlyList<Microsoft.AspNetCore.Routing.RouteEndpoint> endpoints, Guid user,
+        (string Route, string Token, Guid Id) target) =>
+        SecEndpoints.SendAsync(Loaded.Value, provider, "GET", target.Route, new SecEndpoints.Input(
+            new Dictionary<string, string> { [target.Token] = target.Id.ToString() },
+            ctx => ctx.Request.Headers[SecHeaderAuthenticator.Header] = user.ToString(), endpoints));
 
     private static SecAccess Tenants()
     {
@@ -260,8 +319,9 @@ public sealed class SecTenantIsolationTests
     private static Task<SecEndpoints.Response> Send(
         SecAccess access, string verb, string route, Guid tenant, Action<HttpContext>? prepare = null) =>
         SecEndpoints.SendAsync(
-            Loaded.Value, Services(access, Actor.ToString()), verb, route,
-            new Dictionary<string, string> { ["tenantId"] = tenant.ToString(), ["id"] = RowId.ToString() }, prepare);
+            Loaded.Value, Services(access, Actor.ToString()), verb, route, new SecEndpoints.Input(
+                new Dictionary<string, string> { ["tenantId"] = tenant.ToString(), ["id"] = RowId.ToString() },
+                prepare));
 
     private static Task<SecEndpoints.Response> SendScope(SecAccess access, string verb, string route) =>
         SecEndpoints.SendAsync(

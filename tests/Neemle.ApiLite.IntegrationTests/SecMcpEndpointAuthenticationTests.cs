@@ -39,11 +39,12 @@ public sealed class SecMcpEndpointAuthenticationTests
     {
         Interlocked.Exchange(ref created, 0);
 
-        var (status, text) = await Post(user: null, body);
+        var reply = await Post(user: null, body);
 
-        Assert.Equal(401, status);
-        Assert.Equal("{\"error\":\"Unauthorized\"}", text);
+        Assert.Equal(401, reply.Status);
+        Assert.Equal("{\"error\":\"Unauthorized\"}", reply.Text);
         Assert.Equal(0, Volatile.Read(ref created));
+        Assert.Equal(0, reply.Reads);
     }
 
     [Fact(DisplayName = "[SEC][UC-008] an accepted caller is served: initialize answers the protocol version, so the "
@@ -52,15 +53,92 @@ public sealed class SecMcpEndpointAuthenticationTests
     {
         Interlocked.Exchange(ref created, 0);
 
-        var (status, text) = await Post(user: "44444444-4444-4444-4444-444444444444", Initialize);
+        var reply = await Post(user: "44444444-4444-4444-4444-444444444444", Initialize);
 
-        Assert.Equal(200, status);
-        using var doc = JsonDocument.Parse(text);
+        Assert.Equal(200, reply.Status);
+        Assert.True(reply.Reads > 0);
+        using var doc = JsonDocument.Parse(reply.Text);
         Assert.Equal("2025-06-18", doc.RootElement.GetProperty("result").GetProperty("protocolVersion").GetString());
         Assert.Equal(1, Volatile.Read(ref created));
     }
 
-    private static async Task<(int Status, string Text)> Post(string? user, string body)
+    public static TheoryData<string?> NotJson => new()
+    {
+        "text/plain",
+        "application/x-www-form-urlencoded",
+        "multipart/form-data; boundary=x",
+        "application/jsonp",
+        "text/plain; application/json",
+        "",
+        null,
+    };
+
+    [Theory(DisplayName = "[SEC][UC-008] a body that is not declared JSON (a form, text/plain, a conflicting value, "
+                          + "none) from an accepted caller is refused 415 before it is read, and the MCP host is "
+                          + "never created")]
+    [MemberData(nameof(NotJson))]
+    public async Task A_non_json_content_type_is_refused_before_the_body_is_read(string? contentType)
+    {
+        Interlocked.Exchange(ref created, 0);
+
+        var reply = await Post(Caller, Initialize, contentType);
+
+        Assert.Equal(415, reply.Status);
+        Assert.Equal("{\"error\":\"request body must be JSON\"}", reply.Text);
+        Assert.Equal(0, Volatile.Read(ref created));
+        Assert.Equal(0, reply.Reads);
+    }
+
+    [Theory(DisplayName = "[SEC][UC-008] JSON content types (a charset parameter, an +json suffix) are served, so the "
+                          + "415 above is the content-type check")]
+    [InlineData("application/json")]
+    [InlineData("application/json; charset=utf-8")]
+    [InlineData("application/vnd.api+json")]
+    public async Task A_json_content_type_is_served(string contentType)
+    {
+        Interlocked.Exchange(ref created, 0);
+
+        var reply = await Post(Caller, Initialize, contentType);
+
+        Assert.Equal(200, reply.Status);
+        Assert.Equal(1, Volatile.Read(ref created));
+    }
+
+    [Fact(DisplayName = "[SEC][UC-008] authentication comes before the content-type check: a rejected caller sending "
+                        + "text/plain is answered 401, never 415, so the answer is no oracle for the media type")]
+    public async Task Authentication_precedes_the_content_type_check()
+    {
+        var reply = await Post(user: null, Initialize, "text/plain");
+
+        Assert.Equal(401, reply.Status);
+        Assert.Equal(0, reply.Reads);
+    }
+
+    [Fact(DisplayName = "[SEC][UC-008] an authenticator that fails does not admit the caller to /mcp: the failure "
+                        + "propagates, the body is not read and the MCP host is not created")]
+    public async Task A_failing_authenticator_never_admits_to_mcp()
+    {
+        Interlocked.Exchange(ref created, 0);
+        var body = new SecFragmentedStream(Encoding.UTF8.GetBytes(Initialize), 1024);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => Post(user: null, Initialize, "application/json", new SecThrowingAuthenticator(), body));
+
+        Assert.Equal(0, body.Reads);
+        Assert.Equal(0, Volatile.Read(ref created));
+    }
+
+    private const string Caller = "44444444-4444-4444-4444-444444444444";
+
+    private sealed record Reply(int Status, string Text, int Reads);
+
+    private static Task<Reply> Post(
+        string? user, string body, string? contentType = "application/json", IAuthenticator? authenticator = null,
+        SecFragmentedStream? stream = null) =>
+        Send(authenticator ?? new FixedAuthenticator(user), contentType,
+            stream ?? new SecFragmentedStream(Encoding.UTF8.GetBytes(body), 1024));
+
+    private static async Task<Reply> Send(IAuthenticator authenticator, string? contentType, SecFragmentedStream body)
     {
         ApiLiteRegistry.RegisterMcpHost(new ApiLiteMcpHostRegistration(
             "SecProbe.McpEndpoint", "ProbeHost", _ =>
@@ -69,7 +147,7 @@ public sealed class SecMcpEndpointAuthenticationTests
                 return new ProbeHost();
             }));
         var services = new ServiceCollection().AddLogging().AddRouting().AddApiLite();
-        services.AddSingleton<IAuthenticator>(new FixedAuthenticator(user));
+        services.AddSingleton(authenticator);
         services.AddSingleton<ITenantAccess>(new SecAccess());
         services.AddSingleton<IAuthorizer>(new EndpointRuntimeHarness.StubAuthorizer(false));
         services.AddSingleton<IPermissionDenialAudit>(new SecRecordingAudit());
@@ -81,12 +159,12 @@ public sealed class SecMcpEndpointAuthenticationTests
 
         var ctx = new DefaultHttpContext { RequestServices = provider };
         ctx.Request.Method = "POST";
-        ctx.Request.ContentType = "application/json";
-        ctx.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes(body));
+        if (contentType is not null) ctx.Request.ContentType = contentType;
+        ctx.Request.Body = body;
         var response = new MemoryStream();
         ctx.Response.Body = response;
         await endpoint.RequestDelegate!(ctx);
-        return (ctx.Response.StatusCode, Encoding.UTF8.GetString(response.ToArray()));
+        return new Reply(ctx.Response.StatusCode, Encoding.UTF8.GetString(response.ToArray()), body.Reads);
     }
 
     private sealed class ProbeHost : McpHost;

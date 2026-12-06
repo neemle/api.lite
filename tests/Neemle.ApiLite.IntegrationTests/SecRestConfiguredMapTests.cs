@@ -24,6 +24,11 @@ public sealed class SecRestConfiguredMapTests
 
         namespace SecMap;
 
+        public static class Marker
+        {
+            public static int Calls;
+        }
+
         public sealed class Thing
         {
             public string? Title { get; set; }
@@ -32,12 +37,24 @@ public sealed class SecRestConfiguredMapTests
             public IReadOnlyDictionary<string, object?>? Fields { get; set; }
         }
 
+        public sealed record Rich(string? Title, FieldObjectValue? Place, ConfiguredFieldMap? Map);
+
         [ApiController("things")]
         public class ThingsController
         {
             [Post("")]
-            public Task<IResult> Create(Thing body) => Task.FromResult(Results.Text(
-                "ran:" + (body.Fields?.Count ?? -1), "text/plain"));
+            public Task<IResult> Create(Thing body)
+            {
+                Marker.Calls++;
+                return Task.FromResult(Results.Text("ran:" + (body.Fields?.Count ?? -1), "text/plain"));
+            }
+
+            [Post("rich")]
+            public Task<IResult> CreateRich(Rich body)
+            {
+                Marker.Calls++;
+                return Task.FromResult(Results.Text("ran:" + body.Title, "text/plain"));
+            }
         }
         """;
 
@@ -68,7 +85,7 @@ public sealed class SecRestConfiguredMapTests
         Assert.Equal(400, response.Status);
         Assert.StartsWith("{\"error\":\"", response.Text, StringComparison.Ordinal);
         Assert.Contains(names, response.Text, StringComparison.Ordinal);
-        Assert.DoesNotContain("ran:", response.Text, StringComparison.Ordinal);
+        Assert.Equal(0, response.Ran);
     }
 
     [Theory(DisplayName = "[SEC][UC-013] scalar map values (string, number, boolean, null) and an absent map reach "
@@ -79,16 +96,71 @@ public sealed class SecRestConfiguredMapTests
     {
         var response = await Post(body);
 
-        Assert.Equal((200, expected), (response.Status, response.Text));
+        Assert.Equal((200, expected, 1), (response.Status, response.Text, response.Ran));
     }
 
-    private static Task<SecEndpoints.Response> Post(string body)
+    private const string RichRoute = "/api/v1/things/rich";
+
+    private static readonly string U = "\\" + "u";
+
+    public static TheoryData<string, bool> BadBytes => new()
+    {
+        { "place", true }, { "place", false }, { "map", true }, { "map", false },
+    };
+
+    [Theory(DisplayName = "[SEC][UC-013] invalid UTF-8 in a key or a value of an object-valued or configured-map "
+                          + "member is refused 400, not an unhandled exception, and the action does not run")]
+    [MemberData(nameof(BadBytes))]
+    public async Task Invalid_utf8_inside_an_adapter_member_is_refused(string member, bool inKey)
+    {
+        byte[] bad = [0xC3, 0x28];
+        byte[] head = Encoding.ASCII.GetBytes("{\"" + member + "\":{\"k");
+        byte[] close = Encoding.ASCII.GetBytes("\"}}");
+        byte[] tail = inKey
+            ? [.. bad, .. Encoding.ASCII.GetBytes("\":\"v"), .. close]
+            : [.. Encoding.ASCII.GetBytes("\":\"v"), .. bad, .. close];
+
+        var response = await PostBytes(RichRoute, [.. head, .. tail]);
+
+        Assert.Equal(400, response.Status);
+        Assert.Equal(0, response.Ran);
+    }
+
+    [Theory(DisplayName = "[SEC][UC-013] well-formed object-valued and configured-map members reach the action, so the "
+                          + "refusal above is the UTF-8 check")]
+    [InlineData("""{"title":"t","place":{"k":"v"}}""")]
+    [InlineData("""{"title":"t","map":{"k":"v"}}""")]
+    public async Task Well_formed_adapter_members_reach_the_action(string body)
+    {
+        var response = await Post(body, RichRoute);
+
+        Assert.Equal((200, "ran:t", 1), (response.Status, response.Text, response.Ran));
+    }
+
+    [Theory(DisplayName = "[SEC][UC-013] a malformed or lone-surrogate escape in a key of those members never throws "
+                          + "out of the endpoint: it is a 400 or the action runs")]
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task A_bad_escape_inside_an_adapter_member_is_not_an_exception(int which)
+    {
+        var key = which == 0 ? "a" + U + "00zz" : "a" + U + "d800";
+
+        var response = await Post("{\"title\":\"t\",\"place\":{\"" + key + "\":1}}", RichRoute);
+
+        Assert.Contains(response.Status, new[] { 200, 400 });
+        Assert.Equal(response.Status == 200 ? 1 : 0, response.Ran);
+    }
+
+    private static Task<SecEndpoints.Response> Post(string body, string route = Route) =>
+        PostBytes(route, Encoding.UTF8.GetBytes(body));
+
+    private static Task<SecEndpoints.Response> PostBytes(string route, byte[] body)
     {
         var sp = BaseServices(null).BuildServiceProvider();
-        return SecEndpoints.SendAsync(Loaded.Value, sp, "POST", Route, null, ctx =>
+        return SecEndpoints.SendAsync(Loaded.Value, sp, "POST", route, ctx =>
         {
             ctx.Request.ContentType = "application/json";
-            ctx.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes(body));
+            ctx.Request.Body = new MemoryStream(body);
         });
     }
 }
