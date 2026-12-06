@@ -119,7 +119,7 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
         foreach (var p in t.GetMembers().OfType<IPropertySymbol>())
         {
             if (!WireMembers.IsRequestMember(p)) continue;
-            var name = Camel(p.Name);
+            var name = Casing.Camel(p.Name);
             var required = HasAttr(p, "Neemle.ApiLite.Validation.RequiredAttribute");
             if (ConfiguredMapContainer.Marks(p) is not { } shaped)
             {
@@ -235,7 +235,6 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
     private static bool HasAttr(ISymbol s, string name) =>
         s.GetAttributes().Any(a => a.ClassName() == name);
 
-    private static string Camel(string s) => s.Length == 0 ? s : char.ToLowerInvariant(s[0]) + s.Substring(1);
 
     private static string Q(string s) => "\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
 

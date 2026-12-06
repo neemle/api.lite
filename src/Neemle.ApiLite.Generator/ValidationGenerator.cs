@@ -27,7 +27,7 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
             // value carries an IAssemblySymbol.
             .ReadNodesUnlessStoodDown(context.Flag(), context.CompilationProvider, static (c, node, cancellation) =>
                 c.ReadDeclared<INamedTypeSymbol, ValidatedType?>(
-                    node, cancellation, static t => Read(t, t.ContainingAssembly)))
+                    node, cancellation, static t => Read(t, t.ContainingAssembly!)))
             .WithTrackingName(ReadStep)
             .Where(static x => x is not null)
             .Collect();
@@ -41,9 +41,9 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
         || t.Members.OfType<PropertyDeclarationSyntax>().Any(p => p.AttributeLists.Count > 0)
         || t.Members.OfType<IndexerDeclarationSyntax>().Any(p => p.AttributeLists.Count > 0);
 
-    private static ValidatedType? Read(INamedTypeSymbol? t, IAssemblySymbol? assembly)
+    private static ValidatedType? Read(INamedTypeSymbol t, IAssemblySymbol assembly)
     {
-        if (t is null || assembly is null || !InSource(t, assembly)) return null;
+        if (!InSource(t, assembly)) return null;
         // A type no overload is written for (generic, or nested in a generic type) has no rules in its model, but its
         // skipped rules are still reported, where they are declared.
         var rules = Emittable(t, assembly) ? RuleSet(t) : [];
@@ -116,7 +116,7 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
             var own = SymbolEqualityComparer.Default.Equals(x, t);
             foreach (var p in x.GetMembers().OfType<IPropertySymbol>())
                 if (Readable(p, t) && (own || !hidden.Contains(p.Name)))
-                    AddRules(rules, p, true);
+                    AddRules(rules, p);
             // GetMembers, not MemberNames: the names of nested types hide a base property too, and MemberNames
             // leaves them out. Only a member the validator can name hides: a private or protected one is no
             // candidate for d.Name, which still binds to the base property.
@@ -140,7 +140,7 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
                 && SymbolEqualityComparer.Default.Equals(p.ContainingAssembly, t.ContainingAssembly));
     }
 
-    private static void AddRules(List<Rule> rules, IPropertySymbol p, bool inherits)
+    private static void AddRules(List<Rule> rules, IPropertySymbol p)
     {
         var isString = p.Type.SpecialType == SpecialType.System_String;
         var inner = p.Type is INamedTypeSymbol { IsGenericType: true } n
@@ -150,7 +150,7 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
         var isValue = inner is null && DefaultIsAbsent(p.Type);
 
         var attributes = p.GetAttributes().AsEnumerable();
-        for (var o = inherits ? p.OverriddenProperty : null; o is not null; o = o.OverriddenProperty)
+        for (var o = p.OverriddenProperty; o is not null; o = o.OverriddenProperty)
             attributes = attributes.Concat(o.GetAttributes());
         foreach (var a in attributes)
         {

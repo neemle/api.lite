@@ -961,7 +961,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                     if (ConfiguredMapContainer.Marks(field) is { } shaped)
                     {
                         if (MapArgument(spc, where, p.Name, shape, shaped, MapProse.Read(c, MapProse.McpKey)) is not { } container) return null;
-                        if (Bindable($"{p.Name}.{field.Name}", field.Type, Camel(field.Name), null, container)
+                        if (Bindable($"{p.Name}.{field.Name}", field.Type, Casing.Camel(field.Name), null, container)
                             is not { } mapped) return null;
                         parts.Add(McpEnvelopeSchema.Unwrap(field.Type).Target.OriginalDefinition.ToDisplayString() == McpEnvelopeSchema.ConfiguredFieldMapType
                             ? new CsExpression(ExpressionKind.Cast, "", new Values<CsExpression>(new[] { (CsExpression)Cs.Id(mapped) }))
@@ -982,7 +982,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                         return null;
                     }
                     if (MemberProse(spc, where, p.Name, shape, field) is not { } read) return null;
-                    if (Bindable($"{p.Name}.{field.Name}", field.Type, Camel(field.Name), read.Hint)
+                    if (Bindable($"{p.Name}.{field.Name}", field.Type, Casing.Camel(field.Name), read.Hint)
                         is not { } part) return null;
                     parts.Add(Cs.Id(part));
                 }
@@ -1949,7 +1949,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         var index = 0;
         foreach (var member in Positional(shape))
         {
-            var argument = Camel(member.Name);
+            var argument = Casing.Camel(member.Name);
             var local = $"__m{index}";
             var bound = $"__b{index}";
             var at = $"{slot}.{member.Name}";
@@ -2086,8 +2086,6 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         };
     }
 
-    private static string Camel(string name) =>
-        name.Length == 0 ? name : char.ToLowerInvariant(name[0]) + name.Substring(1);
 
     private static Dictionary<string, Dictionary<string, Declared>>? ReadCatalogue(
         Compilation c, Dictionary<SyntaxTree, SemanticModel> models, INamedTypeSymbol host, out string? error)

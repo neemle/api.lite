@@ -150,7 +150,7 @@ internal static class ConfiguredMapContainer
         foreach (var p in type.GetMembers().OfType<IPropertySymbol>())
         {
             if (!WireMembers.IsRequestMember(p) || !WireMembers.GetterReachable(p)) continue;
-            var where = path + "." + Camel(p.Name);
+            var where = path + "." + Casing.Camel(p.Name);
 
             if (depth > 0 && Marks(p) is not null)
             {
@@ -221,6 +221,4 @@ internal static class ConfiguredMapContainer
     private static string Short(string metadataName) =>
         metadataName.Substring(metadataName.LastIndexOf('.') + 1).Replace("Attribute", "");
 
-    private static string Camel(string name) =>
-        name.Length == 0 ? name : char.ToLowerInvariant(name[0]) + name.Substring(1);
 }

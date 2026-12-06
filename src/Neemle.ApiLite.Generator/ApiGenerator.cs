@@ -757,8 +757,6 @@ public sealed class ApiGenerator : IIncrementalGenerator
         string? QueryType = null, bool QueryRequired = false, bool InertValidation = false, ApiParamDoc? Doc = null,
         bool Nullable = false, EquatableArray<EndpointEmit.MapValueCheck> Maps = default, bool ValidateUnderlying = false);
 
-    private static string Camel(string name) =>
-        name.Length == 0 ? name : char.ToLowerInvariant(name[0]) + name.Substring(1);
 
     private static ImmutableArray<EndpointEmit.MapValueCheck> MapValueChecks(ITypeSymbol type) =>
         type is INamedTypeSymbol named
@@ -767,7 +765,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
                 .Select(x => (Property: x, Verdict: ConfiguredMapContainer.Marks(x)))
                 .Where(x => x.Verdict is not null)
                 .Select(x => new EndpointEmit.MapValueCheck(
-                    x.Property.Name, Camel(x.Property.Name), x.Verdict!.ArrayValuesAllowed, x.Verdict.ObjectValuesAllowed))
+                    x.Property.Name, Casing.Camel(x.Property.Name), x.Verdict!.ArrayValuesAllowed, x.Verdict.ObjectValuesAllowed))
                 .ToImmutableArray()
             : ImmutableArray<EndpointEmit.MapValueCheck>.Empty;
 

@@ -307,7 +307,7 @@ internal static partial class McpEnvelopeSchema
         First(p, NameAttributes)
             is { ConstructorArguments.Length: > 0 } named && named.ConstructorArguments[0].Value is string spelt
             ? spelt
-            : Camel(p.Name);
+            : Casing.Camel(p.Name);
 
     private static AttributeData? First(IPropertySymbol p, IEnumerable<string> names)
     {
@@ -701,8 +701,6 @@ internal static partial class McpEnvelopeSchema
         while (i < raw.Length && (raw[i] == ' ' || raw[i] == '\t' || raw[i] == '\n' || raw[i] == '\r')) i++;
     }
 
-    private static string Camel(string name) =>
-        name.Length == 0 ? name : char.ToLowerInvariant(name[0]) + name.Substring(1);
 
     internal static string Json(string value)
     {

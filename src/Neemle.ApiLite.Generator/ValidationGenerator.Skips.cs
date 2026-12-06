@@ -26,7 +26,7 @@ public sealed partial class ValidationGenerator
             .Where(p => !Readable(p, t) && Lost(p))
             .Select(p => Skipped(p, t))];
 
-    private static SkippedRule Skipped(IPropertySymbol p, INamedTypeSymbol t)
+    internal static SkippedRule Skipped(IPropertySymbol p, INamedTypeSymbol t)
     {
         var where = p.Locations.FirstOrDefault(l => l.IsInSource);
         if (where is null) return new SkippedRule(p.Name, t.ToDisplayString(), Why(p), "", 0, 0, 0, 0, 0, 0);
@@ -45,7 +45,7 @@ public sealed partial class ValidationGenerator
     {
         var rules = new List<Rule>();
         // Inherited too: an override that declares only a setter hides the base property, and its base rules are lost.
-        AddRules(rules, p, true);
+        AddRules(rules, p);
         return rules.Count > 0;
     }
 
@@ -74,7 +74,7 @@ public sealed partial class ValidationGenerator
 
     // Numbers and text only, so the model compares by value: the place is the file, the span (start and length) and the
     // line positions of its two ends.
-    private sealed record SkippedRule(
+    internal sealed record SkippedRule(
         string Property, string Type, string Why, string Path, int Start, int Length,
         int StartLine, int StartColumn, int EndLine, int EndColumn)
     {

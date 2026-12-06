@@ -91,11 +91,13 @@ public sealed class PeerAddedMemberCoverageTests
         }
         """;
 
-    [Theory(DisplayName = "an entry whose key or value is a number and not a string is not read, and the entries "
+    [Theory(DisplayName = "an entry whose key or value is a number or a type and not a string is not read, and the entries "
                           + "around it still are")]
     [InlineData("[assembly: AssemblyMetadata(5, \"Id\")]")]
     [InlineData("[assembly: AssemblyMetadata(\"Neemle.ApiLite.SeenMembers.v1:Wire.Body\", 5)]")]
-    public void A_number_is_not_a_manifest_string(string stray)
+    [InlineData("[assembly: AssemblyMetadata(typeof(int), \"Id\")]")]
+    [InlineData("[assembly: AssemblyMetadata(\"Neemle.ApiLite.SeenMembers.v1:Wire.Body\", typeof(int))]")]
+    public void A_non_string_is_not_a_manifest_string(string stray)
     {
         var valid = Entry("Wire.Body", "Id") + Entry("#ignore", "");
 
