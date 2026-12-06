@@ -10,9 +10,9 @@ namespace Neemle.ApiLite.Tests;
 [Trait("Layer", "Integration")]
 public sealed class SecRouteTokenOpenApiTests
 {
-    // The rows with an unescaped inner brace ({3}, {b}, {1}) are scanner-only: ASP.NET Core refuses such a template, and
-    // the reader still names what it sees so that a refusal cannot hide a token. The doubled-brace rows are the forms
-    // ASP.NET Core accepts.
+    // The rows with an unescaped inner brace ({3}, {b}, {1}) are scanner-only: ASP.NET Core refuses such a template,
+    // and the reader still names what it sees so that a refusal cannot hide a token. The doubled-brace rows are the
+    // forms ASP.NET Core accepts.
     public static TheoryData<string, string> Routes => new()
     {
         { "things/{id:regex(^[0-9]{3}$)}", "id" },
