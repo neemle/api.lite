@@ -35,27 +35,19 @@ internal static class BodyGraph
         return new Result(codec, shapes, Declared(compilation, codec.Concat(shapes).Concat(reached)));
     }
 
-    // The key a type is known by: the name a compilation resolves with GetTypeByMetadataName (Ns.Outer+Inner`1).
-    internal static string MetadataName(INamedTypeSymbol type)
-    {
-        var name = type.MetadataName;
-        for (var outer = type.ContainingType; outer is not null; outer = outer.ContainingType)
-            name = outer.MetadataName + "+" + name;
-        for (var ns = type.ContainingNamespace; ns is { IsGlobalNamespace: false }; ns = ns.ContainingNamespace)
-            name = ns.MetadataName + "." + name;
-        return name;
-    }
+    // The key a type is known by (SymbolNames.MetadataName, where the one rule lives).
+    internal static string MetadataName(INamedTypeSymbol type) => SymbolNames.MetadataName(type);
 
     private static ITypeSymbol Unwrapped(ITypeSymbol type) =>
         type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable
             ? nullable.TypeArguments[0]
             : type;
 
-    // The MCP body shapes, mirroring the order the tool wrapper decides in: a parameter that carries the caller or the
-    // token is no shape, a set of shapes contributes its element, a type one argument binds or the wrapper refuses is
-    // no shape, and any other type with a positional constructor is one. A shape reaches the element of each set among
-    // its members. Each shape is kept as met (Wrapper<Item> keeps its argument for the walk of what a shape reaches)
-    // and is walked as its definition, so a generic that nests itself with a growing argument still ends.
+    // The MCP body shapes, decided as the tool wrapper decides them (McpToolGenerator.BodyShapeOf, the one predicate it
+    // asks too): a parameter that carries the caller or the token is no shape, a set of shapes contributes its element,
+    // and any other type that is a body shape is one. A shape reaches the element of each set among its members. Each
+    // shape is kept as met (Wrapper<Item> keeps its argument for the walk of what a shape reaches) and is walked as its
+    // definition, so a generic that nests itself with a growing argument still ends.
     private static IEnumerable<ITypeSymbol> McpShapesOf(
         Compilation compilation, ApiLiteBindings bindings, CancellationToken cancellation)
     {
@@ -77,10 +69,7 @@ internal static class BodyGraph
                 if (McpToolGenerator.Carries(p, McpToolGenerator.CurrentUserAttribute)
                     || McpToolGenerator.Carries(p, McpToolGenerator.CurrentPatAttribute)) continue;
                 if (McpToolGenerator.ShapeSetElement(p.Type) is { } element) Add(element);
-                else if (!binder.BindsOneArgument(p.Type)
-                         && binder.ClearableRefusal(p.Type) is null && McpToolGenerator.SetRefusal(p.Type) is null
-                         && p.Type is INamedTypeSymbol shape
-                         && McpToolGenerator.Positional(shape).Length > 0) Add(shape);
+                else if (binder.BodyShapeOf(p.Type) is { } shape) Add(shape);
             }
         }
         return shapes;
@@ -114,7 +103,7 @@ internal static class BodyGraph
             var definition = named.OriginalDefinition;
             if (!IsDeclaredHere(compilation, definition)) continue;
             if (!reached.Add(definition)) continue;
-            foreach (var property in definition.GetMembers().OfType<IPropertySymbol>().Where(IsWireProperty))
+            foreach (var property in definition.GetMembers().OfType<IPropertySymbol>().Where(WireMembers.IsCandidate))
                 pending.Push(property.Type);
             if (definition.BaseType is { } baseType) pending.Push(baseType);
         }
@@ -132,7 +121,7 @@ internal static class BodyGraph
     {
         for (var current = type; current is not null; current = current.ContainingType)
         {
-            if (Dictionaries.Contains(MetadataName(current.OriginalDefinition)))
+            if (Dictionaries.Contains(SymbolNames.MetadataName(current.OriginalDefinition)))
             {
                 yield return current.TypeArguments[1];
                 continue;
@@ -140,9 +129,6 @@ internal static class BodyGraph
             foreach (var argument in current.TypeArguments) yield return argument;
         }
     }
-
-    private static bool IsWireProperty(IPropertySymbol property) =>
-        property is { IsStatic: false, IsIndexer: false, DeclaredAccessibility: Accessibility.Public };
 
     private static bool IsDeclaredHere(Compilation compilation, INamedTypeSymbol type) =>
         type.TypeKind != TypeKind.Error

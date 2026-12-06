@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Text;
 using Microsoft.CodeAnalysis;
 
 namespace Neemle.ApiLite.Generator;
@@ -43,7 +44,7 @@ internal static partial class McpEnvelopeSchema
     private static bool Whole(
         McpSchemaContext x, INamedTypeSymbol type, string typeToken, out string text, out string error)
     {
-        var sb = Buffer();
+        var sb = new StringBuilder();
         var written = Object(x.Compilation, x.Models, x.MapProse, type, typeToken, x.Walk, sb, out error);
         text = sb.ToString();
         return written;
@@ -58,7 +59,7 @@ internal static partial class McpEnvelopeSchema
         walk.Probing++;
         try
         {
-            return Derive(c, models, mapProse, p, walk, Buffer(), out _);
+            return Derive(c, models, mapProse, p, walk, new StringBuilder(), out _);
         }
         finally
         {

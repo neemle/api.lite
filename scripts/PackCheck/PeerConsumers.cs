@@ -221,10 +221,12 @@ internal static class PeerConsumers
         var runtimeOnly = variant(Consumer(ctx, "j-runtimeonly"), bodies);
         AnalyzerProbe(runtimeOnly, withoutComposer: false);
         RuntimeOnlyClean(
-            failures, "ApiLiteRuntimeOnly=true", runtimeOnly, Build(runtimeOnly, ctx.Cache, "-p:ApiLiteRuntimeOnly=true"));
+            failures, "ApiLiteRuntimeOnly=true", runtimeOnly,
+            Build(runtimeOnly, ctx.Cache, "-p:ApiLiteRuntimeOnly=true"));
         var downstream = DownstreamOfA(ctx.Work, generator);
         AnalyzerProbe(downstream, withoutComposer: false);
-        RuntimeOnlyClean(failures, "a package reached through another project", downstream, Build(downstream, ctx.Cache));
+        RuntimeOnlyClean(
+            failures, "a package reached through another project", downstream, Build(downstream, ctx.Cache));
     }
 
     // Reached through another project: the downstream project holds a type the peer extends and gets the package
@@ -323,12 +325,26 @@ internal static class PeerConsumers
         if (!SchemaRequiresOnly(schemas.Groups["s"].Value, "MaterializedRestBody", "added"))
             failures.Add($"{code("SCHEMA")} the Schemas of ApiLite.OpenApi.g.cs do not give MaterializedRestBody "
                 + "a property added and the required list [added], exactly");
-        var codecs = text("ApiLite.JsonCodecs.g.cs");
-        if (!codecs.Contains("MaterializedRestBody", StringComparison.Ordinal)
-            || Regex.Matches(codecs, @"\bAdded\b").Count < 2)
-            failures.Add($"{code("CODEC")} ApiLite.JsonCodecs.g.cs does not read and write "
-                + "MaterializedRestBody.Added");
+        if (CodecWireKeyFault(text("ApiLite.JsonCodecs.g.cs")) is { } fault)
+            failures.Add($"{code("CODEC")} ApiLite.JsonCodecs.g.cs {fault}");
         MaterializedTool(failures, code, text("ApiLite.McpTools.g.cs"));
+    }
+
+    // The wire key of the member, as the codec states it: the JSON name "added" (the member's name in the
+    // consumer's naming) is written with WritePropertyName and is in the table of names the reader matches, and no
+    // codec string spells it any other way. Null when the codec does.
+    static string? CodecWireKeyFault(string codecs)
+    {
+        if (!codecs.Contains("MaterializedRestBody", StringComparison.Ordinal))
+            return "has no codec for MaterializedRestBody";
+        if (!Regex.IsMatch(codecs, @"WritePropertyName\(\s*""added""\s*\)"))
+            return "does not write MaterializedRestBody.Added under the wire key \"added\"";
+        if (!Regex.IsMatch(codecs, @"JsonLiteNames\([^;]*""added"""))
+            return "does not read MaterializedRestBody.Added under the wire key \"added\" "
+                + "(it is not in the name table)";
+        return codecs.Contains("\"Added\"", StringComparison.Ordinal)
+            ? "spells the wire key of MaterializedRestBody.Added as \"Added\" as well"
+            : null;
     }
 
     // The MCP tool: the catalogue entry lists the argument, and the wrapper hands it to the longer constructor.

@@ -1,6 +1,4 @@
 using System;
-using System.Collections.Concurrent;
-using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using Microsoft.CodeAnalysis;
@@ -24,7 +22,21 @@ internal static class SeenMembers
 
     // The metadata name keeps its arity (Payload`1) and writes a nested type as Outer+Inner, as a compilation
     // resolves it.
-    internal static string Key(INamedTypeSymbol type) => Prefix + BodyGraph.MetadataName(type);
+    internal static string Key(INamedTypeSymbol type) => Prefix + SymbolNames.MetadataName(type);
+
+    // The prefix of the entries that carry the base type a manifest type had when the generators read it, one per type
+    // beside the member list under Key: a peer can give a type a base (a partial declaration with a base list), which
+    // adds the base's properties to its wire shape without adding an own property name. The entries have a prefix of
+    // their own, so a reader of the member lists (Prefix) sees exactly the entries it always saw.
+    internal const string BasePrefix = "Neemle.ApiLite.SeenBases.v1:";
+
+    internal static string BaseKey(INamedTypeSymbol type) => BasePrefix + SymbolNames.MetadataName(type);
+
+    // The metadata name of the type's base definition, empty for none (System.Object, System.ValueType, an interface).
+    internal static string BaseOf(INamedTypeSymbol type) =>
+        type.BaseType is { SpecialType: not (SpecialType.System_Object or SpecialType.System_ValueType) } baseType
+            ? SymbolNames.MetadataName(baseType.OriginalDefinition)
+            : "";
 
     internal static ImmutableArray<string> Members(INamedTypeSymbol type, ImmutableArray<string> ignoreNames) =>
         Members(type, ignoreNames, new SeenMembersCache());
@@ -33,44 +45,5 @@ internal static class SeenMembers
     // by value are worked out once for the whole run and not once per property.
     internal static ImmutableArray<string> Members(
         INamedTypeSymbol type, ImmutableArray<string> ignoreNames, SeenMembersCache cache) =>
-        [.. type.OriginalDefinition.GetMembers().OfType<IPropertySymbol>()
-            .Where(p => !p.IsStatic
-                && p.Parameters.Length == 0
-                && p.DeclaredAccessibility == Accessibility.Public
-                && p.GetMethod is { DeclaredAccessibility: Accessibility.Public }
-                && !Skipped(p, ignoreNames, cache))
-            .Select(p => p.Name)
-            .Order(StringComparer.Ordinal)];
-
-    // json.lite's Planner.Ignore, which treats a configured ignore name like a built-in one: the first attribute of the
-    // first name in list order that any attribute of the property matches decides, the class matched by its metadata
-    // name (Ns.Outer+Nested), never by its display name. The condition is the named argument Condition, else a single
-    // enum constructor argument; none means Always. The enum FIELD whose value it is decides: only Always skips the
-    // member, so Never, WhenWritingNull, WhenWritingDefault and a value json.lite does not know keep it on the wire.
-    private static bool Skipped(IPropertySymbol property, ImmutableArray<string> ignoreNames, SeenMembersCache cache)
-    {
-        if (ignoreNames.IsDefaultOrEmpty) return false;
-        var attributes = property.GetAttributes();
-        if (attributes.IsEmpty) return false;
-        // An attribute's name comes from the cache the first time a name is compared with it (not built at all for an
-        // attribute the search never reaches); the first name in list order that matches decides.
-        var names = new string?[attributes.Length];
-        foreach (var name in ignoreNames)
-            for (var i = 0; i < names.Length; i++)
-                if ((names[i] ??= cache.NameOf(attributes[i])) == name)
-                    return Always(attributes[i], cache);
-        return false;
-    }
-
-    private static bool Always(AttributeData attribute, SeenMembersCache cache)
-    {
-        var condition = attribute.NamedArguments.FirstOrDefault(a => a.Key == "Condition").Value;
-        // A Condition that is an array is no enum value (reading its Value throws): the member stays listed.
-        if (condition.Kind == TypedConstantKind.Array) return false;
-        if ((condition.IsNull || condition.Value is null) && attribute.ConstructorArguments.Length == 1
-            && attribute.ConstructorArguments[0].Kind == TypedConstantKind.Enum)
-            condition = attribute.ConstructorArguments[0];
-        if (condition.IsNull || condition.Value is null) return true;
-        return cache.IsAlways(condition.Type!, condition.Value);
-    }
+        [.. WireMembers.Written(type, ignoreNames, cache).Select(p => p.Name).Order(StringComparer.Ordinal)];
 }

@@ -136,7 +136,14 @@ take (for example `{"type":["object","string","null"]}`); the fragment is publis
 shape the generator cannot know.
 
 Where a member carries more than one ignore or name attribute, json.lite's own (`JsonLiteIgnore`, `JsonLiteName`) wins,
-then System.Text.Json's, then `WireIgnore`; the codecs and the `[McpEnvelope]` outputSchema read them in that order.
+then System.Text.Json's, then `WireIgnore`; the codecs and the `[McpEnvelope]` outputSchema read them in that order. The
+ignore attributes are the ones the build configures (the `JsonLiteIgnoreAttributes` property, after json.lite's own and
+System.Text.Json's, before `WireIgnore`), for the outputSchema as for the codecs on the `jsonlite` path (under
+`ApiLiteJson=stj` the outputSchema keeps the three default names), and an ignore attribute's condition is
+read by the name of the enum field it stands for (`Always`, `WhenWritingNull`, `WhenWritingDefault`, `Never`), so an
+attribute of your own whose enum numbers them differently is read as the codec reads it. The member names of an
+outputSchema are still the camel-cased property name or the name an attribute gives (`JsonPropertyName`,
+`JsonLiteName`); the `JsonLiteNaming` and `JsonLiteNameAttributes` build properties do not reach it.
 
 ## JSON the application exchanges itself
 

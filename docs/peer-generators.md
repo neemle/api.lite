@@ -60,7 +60,11 @@ ignored `Always` (a property skipped only under a condition, such as `WhenWritin
 include the types named by the configured `JsonLiteRootAttributes`. A second entry,
 `Neemle.ApiLite.SeenMembers.v1:#ignore`, holds the effective ignore attribute names in the order the codec reads them:
 Neemle.JsonLite's own `JsonLiteIgnore`, `JsonIgnore`, the names in `JsonLiteIgnoreAttributes`, then `WireIgnore`. A
-compilation with an empty graph gets no file. The file does not depend on `ApiLiteJson`.
+compilation with an empty graph gets no file. The file does not depend on `ApiLiteJson`. For every such type there is
+also one entry `Neemle.ApiLite.SeenBases.v1:<metadata name>` (a prefix of its own, so a reader of the member lists
+sees the entries it always saw) whose value is the metadata name of the type's base type, empty when it has none or its
+base is `System.Object`: a peer can give a type a base (a partial declaration with a base list), which adds the base's
+properties to the type's wire shape without adding an own property name.
 
 **The analyzer.** It runs on the final compilation, with the members the peers have added. For each type the manifest
 names, it lists the properties the compiled type has by the same rule that wrote the list, and reports the names the
@@ -69,6 +73,11 @@ manifest's list lacks:
 - once per type, naming every missing property, at the author's declaration: of a partial type, the declaration whose
   tree comes first in the compilation (the compiler appends the files a generator adds after the source files, so
   that is the author's);
+- also for a type whose base is not the one the manifest recorded: it names the properties of the part of the new base
+  chain that the recorded chain (the recorded base and the bases the manifest records for it) did not hold, wherever
+  they are declared, as one report with the type's own missing properties. A manifest with no base entry for a type
+  (one written before the entries existed) says nothing about its base. An interface a peer adds, and a base that
+  declares only the names the type already has, add no wire member and are not reported;
 - as a Warning of category `ApiLite`. A `#pragma warning disable APILITE031` before the declaration and an
   `.editorconfig` entry `dotnet_diagnostic.APILITE031.severity = none` suppress it, and `error` makes it fail the
   build. Suppressing it does not make the member visible: the codec, the schemas and the validator still leave it out;

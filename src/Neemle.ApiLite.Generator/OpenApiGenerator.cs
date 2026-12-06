@@ -72,17 +72,16 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
             var routeDocs = new Dictionary<string, ApiParamDoc>();
             foreach (var p in m.Parameters)
             {
-                var t = p.Type.ToDisplayString();
-                if (HasAttr(p, "Neemle.ApiLite.CurrentUserAttribute") || HasAttr(p, "Neemle.ApiLite.CurrentPatAttribute")
-                    || t == "Microsoft.AspNetCore.Http.HttpContext")
-                    continue;
-                if (tokens.Contains(p.Name))
+                var role = ParameterRoles.Of(p, tokens);
+                if (role is ParameterRole.Current or ParameterRole.Pat or ParameterRole.Context) continue;
+                if (role == ParameterRole.Route)
                 {
                     if (ApiParams.Read(p) is { } routeDoc) routeDocs[p.Name] = routeDoc;
                     continue;
                 }
-                if (ApiGenerator.QueryTypeOf(p.Type) is { } queryType)
+                if (role == ParameterRole.Query)
                 {
+                    var queryType = ApiGenerator.QueryTypeOf(p.Type)!;
                     var doc = ApiParams.Read(p);
                     queryParams.Add(new QueryParam(
                         p.Name,
@@ -119,7 +118,7 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
         if (!ConfiguredMapContainer.Reachable(t, out var buried)) refusals.Add(buried);
         foreach (var p in t.GetMembers().OfType<IPropertySymbol>())
         {
-            if (p.IsStatic || p.GetMethod is null || p.DeclaredAccessibility != Accessibility.Public) continue;
+            if (!WireMembers.IsRequestMember(p)) continue;
             var name = Camel(p.Name);
             var required = HasAttr(p, "Neemle.ApiLite.Validation.RequiredAttribute");
             if (ConfiguredMapContainer.Marks(p) is not { } shaped)

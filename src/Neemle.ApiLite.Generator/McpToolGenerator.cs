@@ -399,7 +399,8 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                     + "or drop [McpEnvelope]");
                 return null;
             }
-            if (McpEnvelopeSchema.Build(c, models, MapProse.Read(c, MapProse.McpKey), ok, out var schemaError) is not { } schema)
+            var settings = new McpSchemaSettings(MapProse.Read(c, MapProse.McpKey), B.IgnoreNames);
+            if (McpEnvelopeSchema.Build(c, models, settings, ok, out var schemaError) is not { } schema)
             {
                 Refuse(spc, where,
                     $"{ok.ToDisplayString()} is declared [McpEnvelope], so this tool publishes an outputSchema "
@@ -952,7 +953,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 return null;
             }
 
-            if (p.Type is INamedTypeSymbol shape && Positional(shape) is { Length: > 0 } fields)
+            if (BodyShapeOf(p.Type) is { } shape && Positional(shape) is { Length: > 0 } fields)
             {
                 var parts = new List<CsExpression>();
                 foreach (var field in fields)

@@ -2,8 +2,9 @@
 # Runs the test stages of this repository in Docker (docs/testing.md). The host runs nothing but docker.
 #
 #   docker/test/run.sh unit          stage 1: the runner's shell tests (tests/shell), the strict build and every test
-#                                    of tests/Neemle.ApiLite.Tests
-#   docker/test/run.sh integration   stage 2: build, runner self-test, pack, PackCheck (package, demo-guard-self-test,
+#                                    of tests/Neemle.ApiLite.UnitTests
+#   docker/test/run.sh integration   stage 2: build, every test of tests/Neemle.ApiLite.IntegrationTests, runner
+#                                    self-test, pack, PackCheck (package, demo-guard-self-test,
 #                                    demo-guard) and the demo's --check against the packed package
 #   docker/test/run.sh implemented   stages 1 and 2, in that order
 #   docker/test/run.sh all           every stage in rulebook order; a stage that does not exist yet is NOT RUN

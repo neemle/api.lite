@@ -20,7 +20,10 @@ namespace Neemle.ApiLite.Generator;
 // materialized before the compiler ran, is in the manifest; a member a generator added in the same run is not. The
 // members of a type are SeenMembers.Members, the one predicate the manifest writer uses, with the ignore names the
 // manifest carries (in its order, which is their precedence), so this analyzer reads no build property and loads
-// neither the JSON emitter nor the composer.
+// neither the JSON emitter nor the composer. A base type a peer gives a manifest type adds the base's properties
+// without an own property name, so the manifest also records each type's base (SeenMembers.BasePrefix) and a type
+// whose final base is not the recorded one is reported with the members of the part of the base chain the recorded
+// chain lacked.
 //
 // Silent, by design: no manifest; a manifest without the ignore entry, or one that states an entry twice with two
 // values (malformed, never written by the generator); a compilation without the ApiLite runtime; a type the manifest
@@ -88,9 +91,11 @@ public sealed class PeerAddedMemberAnalyzer : DiagnosticAnalyzer
         // The full metadata name is built only for a type whose simple name some manifest key ends with.
         if (context.Symbol is not INamedTypeSymbol type
             || !manifest.SimpleNames.Contains(type.MetadataName)
-            || manifest.Seen(BodyGraph.MetadataName(type)) is not { } seen) return;
+            || manifest.Seen(SymbolNames.MetadataName(type)) is not { } seen) return;
         var added = SeenMembers.Members(type, manifest.IgnoreNames, cache)
             .Where(name => !seen.Contains(name))
+            .Concat(BaseAdded(type, manifest, cache, seen))
+            .Distinct(StringComparer.Ordinal)
             .ToArray();
         if (added.Length == 0) return;
         context.ReportDiagnostic(Diagnostic.Create(
@@ -100,6 +105,25 @@ public sealed class PeerAddedMemberAnalyzer : DiagnosticAnalyzer
             added.Length == 1 ? "property" : "properties",
             string.Join(", ", added),
             added.Length == 1 ? "it" : "them"));
+    }
+
+    // The properties a peer added by giving the type a base: when the final base differs from the one the manifest
+    // recorded, the members (SeenMembers.Members, the one predicate) of each type of the new base chain that the
+    // recorded chain did not hold. The recorded chain is the recorded base and the bases the manifest records for
+    // it in turn; a manifest with no base entry for the type says nothing about its base (an older one).
+    private static IEnumerable<string> BaseAdded(
+        INamedTypeSymbol type, Manifest manifest, SeenMembersCache cache, HashSet<string> seen)
+    {
+        if (!manifest.Bases.TryGetValue(SymbolNames.MetadataName(type), out var recorded)
+            || recorded == SeenMembers.BaseOf(type)) yield break;
+        var known = manifest.Chain(recorded);
+        for (var next = type.BaseType; next is { SpecialType: not (SpecialType.System_Object
+                 or SpecialType.System_ValueType) }; next = next.BaseType)
+        {
+            if (known.Contains(SymbolNames.MetadataName(next.OriginalDefinition))) continue;
+            foreach (var name in SeenMembers.Members(next.OriginalDefinition, manifest.IgnoreNames, cache))
+                if (!seen.Contains(name)) yield return name;
+        }
     }
 
     // The declaration the author wrote: of the declarations of a partial type, the one whose tree comes first in the
@@ -125,9 +149,24 @@ public sealed class PeerAddedMemberAnalyzer : DiagnosticAnalyzer
     // The manifest as the ApiLite generator wrote it: the member names it saw per type metadata name, and the ignore
     // names the lists were made with. Reading never throws: an attribute that is not a pair of strings is not an
     // entry. A key stated twice with the same value is one entry; with two values the manifest is malformed.
-    private sealed class Manifest(ImmutableArray<string> ignoreNames, Dictionary<string, string> types)
+    private sealed class Manifest(
+        ImmutableArray<string> ignoreNames, Dictionary<string, string> types, Dictionary<string, string> bases)
     {
         public ImmutableArray<string> IgnoreNames { get; } = ignoreNames;
+
+        // The base type each manifest type had when the generators read it, by type metadata name ("" for none).
+        public Dictionary<string, string> Bases { get; } = bases;
+
+        // The base and the bases the manifest records for it in turn (a base that is itself a manifest type has its
+        // own entry), as a set of metadata names; a cycle or an unrecorded base ends the walk.
+        public HashSet<string> Chain(string recorded)
+        {
+            var chain = new HashSet<string>(StringComparer.Ordinal);
+            for (var next = recorded; next.Length > 0 && chain.Add(next); next = Bases.GetValueOrDefault(next) ?? "")
+            {
+            }
+            return chain;
+        }
 
         // The member lists as written, by type metadata name: a list is split only for a type that is diffed (a
         // manifest may name any number of types the compilation does not hold, each with a long list).
@@ -150,14 +189,19 @@ public sealed class PeerAddedMemberAnalyzer : DiagnosticAnalyzer
             if (Entries(compilation) is not { } entries || !entries.TryGetValue(SeenMembers.IgnoreKey, out var ignore))
                 return null;
             var types = new Dictionary<string, string>(StringComparer.Ordinal);
+            var bases = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var (key, value) in entries)
-                if (key.Length > SeenMembers.Prefix.Length && key != SeenMembers.IgnoreKey)
+            {
+                if (key.StartsWith(SeenMembers.BasePrefix, StringComparison.Ordinal))
+                    bases[key.Substring(SeenMembers.BasePrefix.Length)] = value;
+                else if (key.Length > SeenMembers.Prefix.Length && key != SeenMembers.IgnoreKey)
                     types[key.Substring(SeenMembers.Prefix.Length)] = value;
+            }
             // A name listed twice decides nothing the first did not (the first match wins): each stays once, in order.
-            return new Manifest([.. Names(ignore)], types);
+            return new Manifest([.. Names(ignore)], types, bases);
         }
 
-        // The prefixed entries by key, null when a key is stated with two values.
+        // The prefixed entries (member lists, ignore names, bases) by key, null when a key has two values.
         private static Dictionary<string, string>? Entries(Compilation compilation)
         {
             var entries = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -175,13 +219,14 @@ public sealed class PeerAddedMemberAnalyzer : DiagnosticAnalyzer
             // The simple name first: the full name is built only for an attribute that could be the metadata one.
             if (attribute.AttributeClass is not { TypeKind: not TypeKind.Error } type
                 || type.MetadataName != "AssemblyMetadataAttribute"
-                || BodyGraph.MetadataName(type) != MetadataAttribute
+                || SymbolNames.MetadataName(type) != MetadataAttribute
                 || attribute.ConstructorArguments is not
                 [
                     { Kind: TypedConstantKind.Primitive, Value: string key },
                     { Kind: TypedConstantKind.Primitive, Value: string value },
                 ]
-                || !key.StartsWith(SeenMembers.Prefix, StringComparison.Ordinal)) return null;
+                || !(key.StartsWith(SeenMembers.Prefix, StringComparison.Ordinal)
+                    || key.StartsWith(SeenMembers.BasePrefix, StringComparison.Ordinal))) return null;
             return new KeyValuePair<string, string>(key, value);
         }
 

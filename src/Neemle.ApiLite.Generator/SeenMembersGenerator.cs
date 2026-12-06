@@ -52,6 +52,8 @@ public sealed class SeenMembersGenerator : IIncrementalGenerator
         {
             cancellation.ThrowIfCancellationRequested();
             document = document.Attribute(Entry(SeenMembers.Key(type), SeenMembers.Members(type, ignoreNames, cache)));
+            var baseName = SeenMembers.BaseOf(type);
+            document = document.Attribute(Entry(SeenMembers.BaseKey(type), baseName.Length == 0 ? [] : [baseName]));
         }
         return document.Render();
     }

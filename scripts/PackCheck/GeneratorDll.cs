@@ -1,7 +1,7 @@
 using System.IO.Compression;
+using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
-using System.Text;
 
 namespace PackCheck;
 
@@ -14,12 +14,17 @@ namespace PackCheck;
 // the real dll is proved against a background of failures.
 internal static class GeneratorDll
 {
-    const string Entry = "analyzers/dotnet/cs/Neemle.ApiLite.Generator.dll";
-    const string Namespace = "Neemle.ApiLite.Generator";
-    const string Analyzer = "PeerAddedMemberAnalyzer";
-    const string AnalyzerAttribute = "DiagnosticAnalyzerAttribute";
-    const string Manifest = "SeenMembersGenerator";
-    const string ManifestAttribute = "GeneratorAttribute";
+    internal const string Entry = "analyzers/dotnet/cs/Neemle.ApiLite.Generator.dll";
+    internal const string Namespace = "Neemle.ApiLite.Generator";
+    internal const string Analyzer = "PeerAddedMemberAnalyzer";
+    internal const string AnalyzerAttribute = "DiagnosticAnalyzerAttribute";
+    internal const string Manifest = "SeenMembersGenerator";
+    internal const string ManifestAttribute = "GeneratorAttribute";
+
+    static readonly GeneratorContract AnalyzerContract = new(
+        Analyzer, "Microsoft.CodeAnalysis.Diagnostics", AnalyzerAttribute, "[DiagnosticAnalyzer]", "ANALYZER_PRESENT");
+    static readonly GeneratorContract ManifestContract = new(
+        Manifest, "Microsoft.CodeAnalysis", ManifestAttribute, "[Generator]", "MANIFEST_GENERATOR_PRESENT");
 
     public static void CheckPacked(string nupkg, List<string> failures)
     {
@@ -33,45 +38,72 @@ internal static class GeneratorDll
         failures.AddRange(real);
         // The planted samples are made from the real assembly's own names: a real assembly that already fails has no
         // such names to rename, and its failure is the report.
-        if (real.Count == 0) SelfTest(dll, failures);
+        if (real.Count == 0) GeneratorDllPlants.SelfTest(dll, failures);
     }
 
+    // The failures of the assembly's bytes. An entry the reader cannot read (empty, truncated, not a managed
+    // assembly) is a failure of both checks, never an exception: a crash would name neither.
     public static List<string> Check(byte[] dll)
     {
         var failures = new List<string>();
-        using var pe = new PEReader(new MemoryStream(dll));
-        if (!pe.HasMetadata)
+        try
         {
-            failures.Add($"ANALYZER_PRESENT {Entry} holds no metadata");
-            failures.Add($"MANIFEST_GENERATOR_PRESENT {Entry} holds no metadata");
-            return failures;
+            using var pe = new PEReader(new MemoryStream(dll));
+            if (!pe.HasMetadata) return Unreadable("holds no metadata");
+            var md = pe.GetMetadataReader();
+            Require(md, AnalyzerContract, failures);
+            Require(md, ManifestContract, failures);
         }
-        var md = pe.GetMetadataReader();
-        Require(md, Analyzer, "Microsoft.CodeAnalysis.Diagnostics", AnalyzerAttribute, "[DiagnosticAnalyzer]",
-            "ANALYZER_PRESENT", failures);
-        Require(md, Manifest, "Microsoft.CodeAnalysis", ManifestAttribute, "[Generator]",
-            "MANIFEST_GENERATOR_PRESENT", failures);
+        catch (Exception e) when (e is BadImageFormatException or InvalidOperationException or ArgumentException)
+        {
+            return Unreadable("holds no readable metadata (" + e.GetType().Name + ")");
+        }
         return failures;
     }
 
-    static void Require(
-        MetadataReader md, string type, string attributeNamespace, string attribute, string shown, string code,
-        List<string> failures)
+    static List<string> Unreadable(string why) =>
+    [
+        $"{AnalyzerContract.Code} {Entry} {why}",
+        $"{ManifestContract.Code} {Entry} {why}",
+    ];
+
+    static void Require(MetadataReader md, GeneratorContract want, List<string> failures)
     {
         var found = false;
         foreach (var handle in md.TypeDefinitions)
         {
             var definition = md.GetTypeDefinition(handle);
-            if (md.GetString(definition.Namespace) != Namespace || md.GetString(definition.Name) != type) continue;
+            if (md.GetString(definition.Namespace) != Namespace || md.GetString(definition.Name) != want.Type) continue;
             found = true;
-            var carries = definition.GetCustomAttributes().Select(md.GetCustomAttribute)
-                .Any(a => AttributeIs(md, a.Constructor, attributeNamespace, attribute));
-            if (!carries) failures.Add($"{code} {Namespace}.{type} is in the packed assembly but carries no {shown}");
+            var name = $"{want.Code} {Namespace}.{want.Type}";
+            var attributes = definition.GetCustomAttributes().Select(md.GetCustomAttribute)
+                .Where(a => AttributeIs(md, a.Constructor, want.AttributeNamespace, want.Attribute)).ToList();
+            if (attributes.Count == 0) failures.Add($"{name} is in the packed assembly but carries no {want.Shown}");
+            if ((definition.Attributes & TypeAttributes.Abstract) != 0)
+                failures.Add($"{name} is abstract: the compiler cannot create it, so it never runs");
+            if (want == AnalyzerContract && attributes.Count > 0 && !Languages(md, attributes[0]).Contains("C#"))
+                failures.Add($"{name} carries {want.Shown} for no C# (languages: "
+                    + $"[{string.Join(", ", Languages(md, attributes[0]))}]): the compiler runs it for C# only");
         }
-        if (!found) failures.Add($"{code} the packed assembly holds no type {Namespace}.{type}");
+        if (!found) failures.Add($"{want.Code} the packed assembly holds no type {Namespace}.{want.Type}");
     }
 
-    static bool AttributeIs(MetadataReader md, EntityHandle constructor, string attributeNamespace, string name)
+    // The languages of [DiagnosticAnalyzer(first, params additional)], read from the attribute's blob: the prolog,
+    // the first language as a string, then the length and the strings of the params array.
+    static List<string> Languages(MetadataReader md, CustomAttribute attribute)
+    {
+        var languages = new List<string>();
+        var blob = md.GetBlobReader(attribute.Value);
+        if (blob.ReadUInt16() != 1) return languages;
+        if (blob.ReadSerializedString() is { } first) languages.Add(first);
+        var count = blob.RemainingBytes >= 4 ? blob.ReadInt32() : 0;
+        for (var i = 0; i < count && blob.RemainingBytes > 0; i++)
+            if (blob.ReadSerializedString() is { } more) languages.Add(more);
+        return languages;
+    }
+
+    internal static bool AttributeIs(
+        MetadataReader md, EntityHandle constructor, string attributeNamespace, string name)
     {
         EntityHandle owner = constructor.Kind switch
         {
@@ -92,65 +124,5 @@ internal static class GeneratorDll
             default:
                 return false;
         }
-    }
-
-    // A copy of the dll in which every occurrence of the ASCII text is replaced by the same-length text ending in x.
-    static byte[] Rename(byte[] dll, string text)
-    {
-        var bytes = (byte[])dll.Clone();
-        var needle = Encoding.ASCII.GetBytes(text);
-        var renamed = Encoding.ASCII.GetBytes(text[..^1] + "x");
-        var count = 0;
-        for (var i = 0; i + needle.Length <= bytes.Length; i++)
-        {
-            if (!bytes.AsSpan(i, needle.Length).SequenceEqual(needle)) continue;
-            renamed.CopyTo(bytes, i);
-            count++;
-            i += needle.Length - 1;
-        }
-        if (count == 0)
-            throw new InvalidOperationException($"the packed assembly holds no '{text}' to plant a sample from");
-        return bytes;
-    }
-
-    static void SelfTest(byte[] dll, List<string> failures)
-    {
-        var bad = new List<string>();
-        var cases = PlantedCases(dll);
-        foreach (var (name, sample, code, other, message) in cases)
-            bad.AddRange(Refused(name, sample, code, other, message));
-        foreach (var b in bad) failures.Add("GENERATOR_SELF_TEST " + b);
-        if (bad.Count == 0)
-            Console.WriteLine($"  generator assembly contract self-test: {cases.Length} planted failures refused, "
-                + "the real assembly accepted");
-    }
-
-    static (string Name, byte[] Sample, string Code, string Other, string Message)[] PlantedCases(byte[] dll) =>
-    [
-        ("the analyzer without its attribute", Rename(dll, AnalyzerAttribute), "ANALYZER_PRESENT",
-            "MANIFEST_GENERATOR_PRESENT", "carries no [DiagnosticAnalyzer]"),
-        ("the attribute on another type name", Rename(dll, Analyzer), "ANALYZER_PRESENT",
-            "MANIFEST_GENERATOR_PRESENT", "holds no type"),
-        ("neither the type nor the attribute", Rename(Rename(dll, Analyzer), AnalyzerAttribute), "ANALYZER_PRESENT",
-            "MANIFEST_GENERATOR_PRESENT", "holds no type"),
-        ("the generator without its attribute", Rename(dll, ManifestAttribute), "MANIFEST_GENERATOR_PRESENT",
-            "ANALYZER_PRESENT", "carries no [Generator]"),
-        ("the attribute on another generator name", Rename(dll, Manifest), "MANIFEST_GENERATOR_PRESENT",
-            "ANALYZER_PRESENT", "holds no type"),
-        ("neither the generator nor the attribute", Rename(Rename(dll, Manifest), ManifestAttribute),
-            "MANIFEST_GENERATOR_PRESENT", "ANALYZER_PRESENT", "holds no type"),
-    ];
-
-    // What a planted sample must show: its own code with its message, and not the other check's code.
-    static List<string> Refused(string name, byte[] sample, string code, string other, string message)
-    {
-        var bad = new List<string>();
-        var found = Check(sample);
-        if (!found.Any(f => f.StartsWith(code + " ", StringComparison.Ordinal)
-                && f.Contains(message, StringComparison.Ordinal)))
-            bad.Add($"{name}: expected {code} ({message}), got [{string.Join("; ", found)}]");
-        if (found.Any(f => f.StartsWith(other + " ", StringComparison.Ordinal)))
-            bad.Add($"{name}: {other} fired as well, the two checks are not separate");
-        return bad;
     }
 }

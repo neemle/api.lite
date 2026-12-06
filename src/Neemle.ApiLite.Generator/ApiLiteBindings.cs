@@ -40,6 +40,13 @@ internal sealed record ApiLiteBindings
     internal const string JsonLite = "jsonlite";
     internal const string JsonStj = "stj";
     public bool PreCompile { get; init; }
+
+    // The ignore attributes the codec reads, in the order it reads them (the emitter's defaults,
+    // JsonLiteIgnoreAttributes, then WireIgnore); under the temporary stj path, whose codec is System.Text.Json's and
+    // reads no configured name, the three defaults. Compared by its elements, so the bindings stay one value-equal
+    // record.
+    public EquatableArray<string> IgnoreNames { get; init; } = WireMembers.DefaultIgnoreNames;
+
     public bool UsesJsonLite => Json != JsonStj;
     public string TenantStampMember => Pascal(TenantRouteToken);
     public string ScopeStampMember => Pascal(ScopeRouteToken);
@@ -68,6 +75,8 @@ internal sealed record ApiLiteBindings
         var preCompile = options.TryGetValue("build_property." + StandDownKey, out var flag)
             && flag.Trim().Equals("true", StringComparison.OrdinalIgnoreCase);
 
+        var json = Read(nameof(Json), Default.Json);
+
         return new ApiLiteBindings
         {
             PreCompile = preCompile,
@@ -89,7 +98,10 @@ internal sealed record ApiLiteBindings
             UniqueViolationCatch = Optional(nameof(UniqueViolationCatch), Default.UniqueViolationCatch),
             TenantRouteToken = Optional(nameof(TenantRouteToken), Default.TenantRouteToken),
             ScopeRouteToken = Optional(nameof(ScopeRouteToken), Default.ScopeRouteToken),
-            Json = Read(nameof(Json), Default.Json),
+            Json = json,
+            IgnoreNames = json == JsonStj
+                ? WireMembers.DefaultIgnoreNames
+                : JsonCodecGenerator.EffectiveIgnoreNames(options),
         };
     }
 }

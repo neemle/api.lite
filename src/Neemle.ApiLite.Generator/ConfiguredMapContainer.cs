@@ -149,7 +149,7 @@ internal static class ConfiguredMapContainer
 
         foreach (var p in type.GetMembers().OfType<IPropertySymbol>())
         {
-            if (p.IsStatic || p.GetMethod is null || p.DeclaredAccessibility != Accessibility.Public) continue;
+            if (!WireMembers.IsRequestMember(p) || !WireMembers.GetterReachable(p)) continue;
             var where = path + "." + Camel(p.Name);
 
             if (depth > 0 && Marks(p) is not null)
