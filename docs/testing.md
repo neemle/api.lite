@@ -93,7 +93,8 @@ Each §701.4 class, whether it applies, and where it is tested:
 - Authorization escalation and cross-tenant isolation: applies; `SecTenantIsolationTests`, `SecPermissionGateTests`,
   `SecAuthorizationBuildGuardTests`, `SecOpenApiSecurityDeclarationTests`.
 - Input abuse (nested, malformed, non-UTF-8, null bytes, boundaries): applies; `SecRestBodyAbuseTests`,
-  `SecJsonLiteValueBodyTests`, `SecMcpJsonRpcFramingTests`, `SecConfiguredMapBodyTests`.
+  `SecJsonLiteValueBodyTests`, `SecMcpJsonRpcFramingTests`, `SecConfiguredMapBodyTests`,
+  `SecRestConfiguredMapTests`.
 - Oversized body: N/A as a library limit, the body is bounded by the host's server limit (UC-003); the tests pin that
   the server's limit exception is not swallowed (`SecRestBodyAbuseTests`, `SecMcpJsonRpcFramingTests`).
 - Mass assignment and parameter pollution: applies; `SecRestBodyAbuseTests`, `SecMcpHostInputTests`,
