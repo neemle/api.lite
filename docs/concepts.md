@@ -196,15 +196,20 @@ whose permission was refused and the entity id of the parameter named by `Entity
 (`Guid.Empty` when none is named); both must be required Guid arguments of the tool, else `APILITE034` is reported.
 A tool that declares a scope argument asks the permission about the tenant the scope belongs to, as REST does
 (`ITenantAccess.ScopeTenantId`), beside the tenants its tenant arguments name (the conjunction: REST has one of each),
-so it must bind the scope as a required Guid. A scope whose tenant is the empty id is refused without asking. Only a
+so it must bind the scope as a required Guid. This is stricter than REST on purpose (fail closed): REST has one
+tenant or scope per route, and an MCP tool that names several is refused unless every one of them passes. A scope
+whose tenant is the empty id is refused without asking. Only a
 tool that names no tenant (a `TenantFree` or `Resolved` tool, a scope that belongs to no tenant, an absent optional
 tenant argument) asks with no tenant, as REST does for a route without a tenant. Host contract: for
 `IAuthorizer.HasPermissionAsync`, a null tenant means that no tenant was declared or supplied; an authorizer that
 treats null as any tenant grants the permission for every tenant. The user is
 handed to the authorizer as the authenticator spelt it (`McpCaller.UserId`), as on REST; a host that does not carry
 the caller as an `McpCaller` is handed the Guid's own spelling. The empty tenant id is refused, like text that is no
-id. `[CurrentPat]` does not make a tool private. Attributes are read on the method and its own class only, on both
-surfaces: an `[Authorize]` on a base class or an interface does not make a derived action private.
+id. A `[RequirePermission]` whose argument is not a string is asked as the empty permission, so an authorizer must
+deny the empty permission. Every id is read before the first question is asked, so a bad id anywhere in the list
+refuses the call unasked. `[CurrentPat]` does not make a tool private. Attributes are read on the method and its
+own class only, on both surfaces: an `[Authorize]` on a base class or an interface does not make a derived action
+private.
 
 A private tool needs an `IAuthenticator` (and an `IAuthorizer` for a permission, an `IPermissionDenialAudit` for a
 declared denial audit) registered, as a REST action does: `MapApiLite()` refuses to start without them and names the
