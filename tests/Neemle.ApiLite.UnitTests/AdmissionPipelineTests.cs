@@ -72,7 +72,8 @@ public sealed class AdmissionPipelineTests
 
     private sealed class FixedAuthenticator : IAuthenticator
     {
-        public string? Authenticate(HttpContext ctx) => User;
+        // The X-User header 'none' is a caller the authenticator does not know.
+        public string? Authenticate(HttpContext ctx) => ctx.Request.Headers["X-User"] == "none" ? null : User;
     }
 
     private static async Task<T> WithHost<T>(Func<HttpClient, PipeStage, Task<T>> act)
@@ -131,7 +132,8 @@ public sealed class AdmissionPipelineTests
         return client.SendAsync(request);
     }
 
-    private static Task<HttpResponseMessage> Mcp(HttpClient client, string scenario, string tool = "open.ping")
+    private static Task<HttpResponseMessage> Mcp(
+        HttpClient client, string scenario, string tool = "open.ping", bool anonymous = false)
     {
         var json = """{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"TOOL","arguments":{}}}"""
             .Replace("TOOL", tool, StringComparison.Ordinal);
@@ -141,6 +143,7 @@ public sealed class AdmissionPipelineTests
         };
         request.Headers.Add("X-Case", scenario);
         request.Headers.Add("X-Probe", "mcp-probe");
+        if (anonymous) request.Headers.Add("X-User", "none");
         return client.SendAsync(request);
     }
 
@@ -223,18 +226,29 @@ public sealed class AdmissionPipelineTests
         Assert.Equal(1, after);
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27][R3-F15] MCP through Kestrel: a private tool behind the authenticator passes "
-        + "authentication and is still refused by a silent stage; an admitting stage lets it run once")]
-    public async Task MCP_private_tool_meets_the_stage()
+    [Fact(DisplayName = "[SEC][APIL-27][R3-F15][R4-F11] MCP through Kestrel: a private tool refuses an unknown "
+        + "caller 'Unauthorized' before the stage is asked; a known caller is then refused by a silent stage; an "
+        + "admitting stage lets the tool run once")]
+    public async Task MCP_private_tool_meets_authentication_then_the_stage()
     {
-        var (refused, ranRefused, admitted, ranAdmitted) = await WithHost(async (client, _) =>
-        {
-            var refused = await Read(Mcp(client, "silent", "mixed.auth"));
-            var ranRefused = McpSecurityFixtures.Ran;
-            return (refused, ranRefused, await Read(Mcp(client, "admit", "mixed.auth")), McpSecurityFixtures.Ran);
-        });
+        var (anonymous, seenAnonymous, ranAnonymous, refused, seenRefused, ranRefused, admitted, ranAdmitted) =
+            await WithHost(async (client, stage) =>
+            {
+                var anonymous = await Read(Mcp(client, "admit", "mixed.auth", anonymous: true));
+                var seenAnonymous = stage.Seen.Count;
+                var ranAnonymous = McpSecurityFixtures.Ran;
+                var refused = await Read(Mcp(client, "silent", "mixed.auth"));
+                var seenRefused = stage.Seen.Count;
+                var ranRefused = McpSecurityFixtures.Ran;
+                return (anonymous, seenAnonymous, ranAnonymous, refused, seenRefused, ranRefused,
+                    await Read(Mcp(client, "admit", "mixed.auth")), McpSecurityFixtures.Ran);
+            });
 
+        Assert.Equal("Unauthorized", McpSecurityHarness.Read(anonymous.Body).Text);
+        Assert.Equal(0, seenAnonymous);
+        Assert.Equal(0, ranAnonymous);
         Assert.Equal("Forbidden", McpSecurityHarness.Read(refused.Body).Text);
+        Assert.Equal(1, seenRefused);
         Assert.Equal(0, ranRefused);
         Assert.False(McpSecurityHarness.Read(admitted.Body).IsError, admitted.Body);
         Assert.Equal(1, ranAdmitted);

@@ -67,13 +67,20 @@ public sealed class McpTenantAccessTests
     {
         Reset();
         Member = true;
-        Call("role.member", Tenant(TenantA), User.ToString());
+        CanTenant = false;
+        Assert.False(Call("role.member", Tenant(TenantA), User.ToString()).IsError);
         Assert.Equal([$"IsTenantMember|{User}|{TenantA}"], Access);
 
         Reset();
         CanMutate = true;
-        Call("role.mutate", Scope(ScopeA), User.ToString());
+        CanScope = false;
+        Assert.False(Call("role.mutate", Scope(ScopeA), User.ToString()).IsError);
         Assert.Equal([$"CanMutateScope|{User}|{ScopeA}"], Access);
+
+        Reset();
+        AssertRefused(Call("role.member", Tenant(TenantA), User.ToString()));
+        Reset();
+        AssertRefused(Call("role.mutate", Scope(ScopeA), User.ToString()));
     }
 
     [Fact(DisplayName = "[SEC][APIL-27][R2-F04] the default question sits after the tenancy admission and before "
@@ -88,6 +95,11 @@ public sealed class McpTenantAccessTests
         TenancyRefusal = "tenant not admitted";
         Call("access.tenant", Tenant(TenantA), User.ToString());
         Assert.Equal(["tenancy"], Order);
+
+        Reset();
+        CanTenant = false;
+        AssertRefused(Call("access.tenant", Tenant(TenantA), User.ToString()));
+        Assert.Equal(["tenancy", "access"], Order);
     }
 
     [Fact(DisplayName = "[SEC][APIL-27][R2-F04] a public tool, an anonymous call and an absent optional tenant ask "
@@ -170,8 +182,10 @@ public sealed class McpTenantAccessTests
     {
         var arguments = $$"""{"tenantA":"{{TenantA}}","tenantB":"{{TenantA}}"}""";
         Reset();
-        Assert.False(Call("access.same", arguments, User.ToString()).IsError);
+        var answer = Call("access.same", arguments, User.ToString());
 
+        Assert.False(answer.IsError, answer.Wire);
+        Assert.Equal(1, McpSecurityFixtures.Ran);
         Assert.Equal([$"{User}|items.write|{TenantA}"], Asked);
     }
 
@@ -255,8 +269,9 @@ public sealed class McpTenantAccessTests
         Assert.Empty(Denials);
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27][R3-F01][R3-F11] a bad id later in the list (text that is no id, the empty id "
-        + "of a tenant, the empty id of a scope) refuses the call before the first question is asked")]
+    [Fact(DisplayName = "[SEC][APIL-27][R3-F01][R3-F11][R4-F04][R4-F05] a bad id anywhere in the list (text that "
+        + "is no id, the empty id of a tenant, of a scope, in either order, with and without a denial audit) refuses "
+        + "the call before the first question is asked, and files no audit row")]
     public void A_later_bad_id_is_refused_before_any_question()
     {
         var bad = new (string Tool, string Arguments)[]
@@ -265,14 +280,21 @@ public sealed class McpTenantAccessTests
             ("access.text", $$"""{"tenantA":"{{TenantA}}","tenantB":"{{Guid.Empty}}"}"""),
             ("access.two", $$"""{"tenantA":"{{TenantA}}","tenantB":"{{Guid.Empty}}"}"""),
             ("access.scopes", $$"""{"scopeA":"{{ScopeA}}","scopeB":"{{Guid.Empty}}"}"""),
+            ("scope.both", $$"""{"tenantId":"{{TenantA}}","scopeId":"{{Guid.Empty}}"}"""),
+            ("scope.both", $$"""{"tenantId":"{{Guid.Empty}}","scopeId":"{{ScopeA}}"}"""),
+            ("scope.audit", $$"""{"tenantId":"{{TenantA}}","scopeId":"{{Guid.Empty}}","itemId":"{{Item}}"}"""),
+            ("scope.audit", $$"""{"tenantId":"{{Guid.Empty}}","scopeId":"{{ScopeA}}","itemId":"{{Item}}"}"""),
         };
         foreach (var (tool, arguments) in bad)
         {
             Reset();
             ScopeTenants[ScopeA] = TenantA;
+            Decide = (_, _, _) => false;
             AssertRefused(Call(tool, arguments, User.ToString()));
             Assert.Empty(Access);
             Assert.Empty(Asked);
+            Assert.Empty(Denials);
+            Assert.All(Order, x => Assert.Equal("tenancy", x));
         }
 
         Reset();
@@ -343,8 +365,10 @@ public sealed class McpTenantAccessTests
     {
         Reset();
         ScopeTenant = TenantB;
-        Call("scope.both", $$"""{"tenantId":"{{TenantB}}","scopeId":"{{ScopeA}}"}""", User.ToString());
+        var answer = Call("scope.both", $$"""{"tenantId":"{{TenantB}}","scopeId":"{{ScopeA}}"}""", User.ToString());
 
+        Assert.False(answer.IsError, answer.Wire);
+        Assert.Equal(1, McpSecurityFixtures.Ran);
         Assert.Equal([$"{User}|items.write|{TenantB}"], Asked);
     }
 
@@ -362,9 +386,10 @@ public sealed class McpTenantAccessTests
         Assert.Empty(Asked);
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27][R3-F13] end to end: a controller that skips tenant resolution has no default "
-        + "question in its wrapper, a sibling that does not has it")]
-    public void SkipTenantResolution_has_no_default_question()
+    [Fact(DisplayName = "[SEC][APIL-27][R3-F13][R4-F01][R4-F09] generated text: a controller that skips tenant "
+        + "resolution has no default question in its wrapper (a permission on it is still asked, for the scope's "
+        + "tenant), a sibling that does not has it")]
+    public void SkipTenantResolution_has_no_default_question_in_the_generated_text()
     {
         var run = GeneratorCompileHarness.Run(
             GeneratorCompileHarness.Compile("SecSkip" + Guid.NewGuid().ToString("N"), Variant("""
@@ -376,6 +401,17 @@ public sealed class McpTenantAccessTests
                     [McpTool("t.skip", Description = "d", Mask = "m",
                         View = typeof(ThingView), Serialized = typeof(SecJson))]
                     public Task<Outcome<Thing>> Skip(Guid tenantId) => Act.Run();
+                }
+
+                [Authorize]
+                [ApiController("c", SkipTenantResolution = true)]
+                public class SkippingScoped
+                {
+                    [RequirePermission("items.write")]
+                    [McpTenancy(McpTenancyClass.Bound, ScopeArg = "scopeId")]
+                    [McpTool("t.skipscope", Description = "d", Mask = "m",
+                        View = typeof(ThingView), Serialized = typeof(SecJson))]
+                    public Task<Outcome<Thing>> SkipScope(Guid scopeId) => Act.Run();
                 }
 
                 [Authorize]
@@ -399,5 +435,32 @@ public sealed class McpTenantAccessTests
             StringComparison.Ordinal);
         Assert.Contains("CanAccessTenant", McpSecurityHarness.Wrapper(tools, "TResTool"),
             StringComparison.Ordinal);
+
+        // R4-F01: skipping removes the access question, not the permission: the scope's tenant is still read and asked.
+        var scoped = McpSecurityHarness.Wrapper(tools, "TSkipscopeTool");
+        Assert.DoesNotContain("CanAccessScope", scoped, StringComparison.Ordinal);
+        Assert.Contains("ScopeTenantId", scoped, StringComparison.Ordinal);
+        Assert.Contains("AskAsync", scoped, StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-27][R4-F06] a scope whose tenant is the empty id, among several scopes, refuses "
+        + "the call and the authorizer is not asked even about the scopes with a real tenant")]
+    public void A_derived_empty_tenant_among_several_scopes_refuses_unasked()
+    {
+        var arguments = $$"""{"scopeA":"{{ScopeA}}","scopeB":"{{ScopeB}}"}""";
+        foreach (var (first, second) in new (Guid, Guid)[] { (TenantA, Guid.Empty), (Guid.Empty, TenantA) })
+        {
+            Reset();
+            ScopeTenants[ScopeA] = first;
+            ScopeTenants[ScopeB] = second;
+            AssertRefused(Call("access.scopes", arguments, User.ToString()));
+            Assert.Empty(Asked);
+            Assert.DoesNotContain("permission", Order);
+        }
+
+        Reset();
+        ScopeTenants[ScopeA] = TenantA;
+        ScopeTenants[ScopeB] = TenantB;
+        Assert.False(Call("access.scopes", arguments, User.ToString()).IsError);
     }
 }
