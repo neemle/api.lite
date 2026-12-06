@@ -7,9 +7,10 @@ using Gen = Neemle.ApiLite.Generator.McpToolEmit;
 
 namespace Neemle.ApiLite.Generator;
 
-// The security of an MCP tool: what the wrapper refuses, in the order REST refuses it. Authentication first (a call
-// whose caller is no user), then the tenancy admission the wrapper already runs, then the admission stage every tool
-// passes, then the permission. The rule that says which tool needs which is ActionSecurity, shared with REST.
+// The security of an MCP tool: what the wrapper refuses, in the order REST refuses it. Authentication first of all (a
+// call whose caller is no user learns nothing from argument errors), then the tenancy admission the wrapper already
+// runs, the tenant-role gates, the admission stage every tool passes, and the permission. The rule that says which
+// tool needs which is ActionSecurity, shared with REST.
 public sealed partial class McpToolGenerator
 {
     // The REST wording (ApiHelpers.UnauthorizedText and ForbiddenText); a test holds the two sides equal.
@@ -21,6 +22,8 @@ public sealed partial class McpToolGenerator
     private const string DenialRecordType = "Neemle.ApiLite.PermissionDenialAudit";
     private const string RefusalType = "Neemle.ApiLite.AdmissionRefusal";
     private const string PermissionType = "Neemle.ApiLite.McpPermission";
+    private const string McpCallerType = "Neemle.ApiLite.McpCaller";
+    private const string HttpContextType = "Microsoft.AspNetCore.Http.HttpContext";
 
     // A tenant argument of the tool: its text (what the tenancy admission is given) and the slot that holds its value.
     private sealed record TenantUse(string Argument, CsExpression Text, string Local, string Helper, bool Optional);
@@ -28,23 +31,30 @@ public sealed partial class McpToolGenerator
     private sealed record SecurityInputs(
         SourceProductionContext Spc, Compilation Compilation, string Where, ActionSecurity.Security Security,
         IReadOnlyDictionary<string, (string Expr, string Helper, bool Optional)> Slots,
-        IReadOnlyList<TenantUse> Tenants);
+        IReadOnlyList<TenantUse> Tenants, IReadOnlyList<TenantUse> Scopes, string Caller);
 
     private sealed record DenialRow(string EntityType, string Attempted, CsExpression EntityId);
 
-    private sealed record Gates(CsStatement[] Authentication, CsStatement[] Admission, CsStatement[] Permission);
+    private sealed record Gates(
+        CsStatement[] Authentication, CsStatement[] Roles, CsStatement[] Admission, CsStatement[] Permission);
 
     private Gates? SecurityGates(SecurityInputs input)
     {
         DenialRow? row = null;
         if (!input.Security.DenialAudits.IsDefaultOrEmpty && !TryDenialRow(input, out row)) return null;
+        if (RoleGates(input) is not { } roles) return null;
         var permission = input.Security.Permission is { } required
-            ? PermissionChecks(required, row, input.Tenants).ToArray()
+            ? PermissionChecks(required, row, input).ToArray()
             : [];
-        // A compilation that does not reference the runtime has no admission stage to call: nothing to emit there.
-        var admission = input.Compilation.GetTypeByMetadataName(RefusalType) is null ? [] : Admission();
-        return new Gates(Authentication(input.Security), admission, permission);
+        // The stage is an ASP.NET service run with the request's HttpContext. A compilation that references neither the
+        // runtime nor ASP.NET and dependency injection (not a web host: nothing can serve it through MapApiLite) has
+        // no stage to call, and nothing is emitted there.
+        var admission = AdmitsRequests(input.Compilation) ? Admission() : [];
+        return new Gates(Authentication(input.Security), roles, admission, permission);
     }
+
+    private static bool AdmitsRequests(Compilation compilation) =>
+        new[] { RefusalType, HttpContextType, Resolver }.All(t => compilation.GetTypeByMetadataName(t) is not null);
 
     private CsExpression Refusal(string text) =>
         ToolError(Cs.Literal(text), Envelope(ErrorKind("Forbidden"), Cs.Literal(text)));
@@ -56,31 +66,82 @@ public sealed partial class McpToolGenerator
                 Cs.Return(Refusal(UnauthorizedText)))]
             : [];
 
-    // Every tool passes the admission stage, as every REST endpoint does. A host that registers no stage is open.
+    // Every tool passes the admission stage, as every REST endpoint does. A host that registers no stage is open, and
+    // then no HTTP context is looked up at all.
     private CsStatement[] Admission()
     {
         var stage = Cs.Id("__stage");
+        var http = Cs.Id("__http");
         var resolve = Gen.Generic(Gen.TypeRef(Resolver).Member("GetService"), Gen.TypeOf(B.AdmissionStage))
             .Call(Cs.Id(Scope));
-        var refused = Cs.Binary(
-            CsOperator.AndAlso,
-            Gen.IsNot(stage, Cs.ConstantPattern(Cs.Literal(null))),
-            Gen.Not(Cs.Await(stage.Member("AdmitAsync").Call(Cs.Id("__http")))));
+        var refused = Guard(
+            Gen.Not(Cs.Await(stage.Member("AdmitAsync").Call(http))),
+            Cs.Return(Gen.TypeRef(RefusalType).Member("McpAnswer").Call(http, Cs.Id("__id"))));
         return
         [
-            Cs.Var("__http", Gen.TypeRef(RefusalType).Member("ContextOf").Call(Cs.Id(Scope))),
             Cs.Var("__stage", resolve),
-            Guard(refused, Cs.Return(
-                Gen.TypeRef(RefusalType).Member("McpAnswer").Call(Cs.Id("__http"), Cs.Id("__id")))),
+            Guard(
+                Gen.IsNot(stage, Cs.ConstantPattern(Cs.Literal(null))),
+                Cs.Var("__http", Gen.TypeRef(RefusalType).Member("ContextOf").Call(Cs.Id(Scope))),
+                refused),
         ];
     }
 
-    // One question per declared tenant argument (all must pass); none declared asks about no tenant.
-    private IEnumerable<CsStatement> PermissionChecks(
-        string permission, DenialRow? row, IReadOnlyList<TenantUse> tenants)
+    // The tenant-role gates REST asks of ITenantAccess, in the same position (after the tenancy admission): refused
+    // unless the caller is the tenant's owner, a member, the owner or holder of a permission, or may mutate the scope.
+    private CsStatement[]? RoleGates(SecurityInputs input)
     {
+        var s = input.Security;
+        if (!s.Authorize || !(s.TenantRole || s.ScopeMutate)) return [];
+        if (s.TenantRole && GuidArgReason(input.Tenants, "TenantArg") is { } tenantReason)
+            return Reject(input, "a tenant-role gate asks ITenantAccess about a tenant: " + tenantReason);
+        if (s.ScopeMutate && GuidArgReason(input.Scopes, "ScopeArg") is { } scopeReason)
+            return Reject(input, "[RequireScopeMutate] asks ITenantAccess about a scope: " + scopeReason);
+        var access = Cs.Id("__access");
+        var statements = new List<CsStatement>
+        {
+            Cs.Var("__access", Gen.Generic(Gen.TypeRef(Resolver).Member("GetRequiredService"),
+                Gen.TypeOf(B.TenantAccess)).Call(Cs.Id(Scope))),
+        };
+        if (s.TenantRole)
+            statements.AddRange(input.Tenants.Select(t => Guard(TenantDenied(s, access, Cs.Id(t.Local)),
+                Cs.Return(Refusal(ForbiddenText)))));
+        if (s.ScopeMutate)
+            statements.AddRange(input.Scopes.Select(x => Guard(
+                Gen.Not(Cs.Await(access.Member("CanMutateScope").Call(Cs.Id("__uid"), Cs.Id(x.Local)))),
+                Cs.Return(Refusal(ForbiddenText)))));
+        return statements.ToArray();
+    }
+
+    private CsStatement[]? Reject(SecurityInputs input, string reason)
+    {
+        input.Spc.ReportDiagnostic(Diagnostic.Create(InvalidMcpRoleGate, null, input.Where, reason));
+        return null;
+    }
+
+    // The condition under which the tenant gate refuses: owner, else member, else owner-or-permission.
+    private CsExpression TenantDenied(ActionSecurity.Security s, CsExpression access, CsExpression tenant)
+    {
+        var uid = Cs.Id("__uid");
+        var owner = Cs.Binary(CsOperator.NotEqual, Cs.Await(access.Member("TenantOwner").Call(tenant)), uid);
+        if (s.TenantOwner) return owner;
+        if (s.TenantMember) return Gen.Not(Cs.Await(access.Member("IsTenantMember").Call(uid, tenant)));
+        var holds = Cs.Await(access.Member("HasPermission").Call(uid, tenant, Cs.Literal(s.OwnerOrPermission!)));
+        return Cs.Binary(CsOperator.AndAlso, owner, Gen.Not(holds));
+    }
+
+    // One question per declared tenant argument (all must pass); none declared asks about no tenant.
+    private IEnumerable<CsStatement> PermissionChecks(string permission, DenialRow? row, SecurityInputs input)
+    {
+        var tenants = input.Tenants;
         yield return Cs.Var("__authorizer", Gen.Generic(Gen.TypeRef(Resolver).Member("GetRequiredService"),
             Gen.TypeOf(AuthorizerType)).Call(Cs.Id(Scope)));
+        // The user as the authenticator spelt it, as REST hands it over; the Guid's own spelling when the host does not
+        // carry the caller as an McpCaller.
+        var canonical = Cs.Id("__uid").Member("ToString").Call();
+        yield return Cs.Var("__user", input.Caller == McpCallerType
+            ? Cs.Binary(CsOperator.Coalesce, Cs.Id("__pat").Member("UserId"), canonical)
+            : canonical);
         if (tenants.Count == 0)
         {
             yield return PermissionCheck(permission, Cs.Literal(null), null, null);
@@ -105,7 +166,7 @@ public sealed partial class McpToolGenerator
                     Cs.Literal(row.EntityType), row.EntityId, Cs.Literal(row.Attempted))))));
         denied.Add(Cs.Return(Refusal(ForbiddenText)));
         var allowed = Cs.Await(Cs.Id("__authorizer").Member("HasPermissionAsync")
-            .Call(Cs.Id("__uid").Member("ToString").Call(), Cs.Literal(permission), tenant));
+            .Call(Cs.Id("__user"), Cs.Literal(permission), tenant));
         return Guard(Gen.Not(allowed), denied.ToArray());
     }
 
@@ -139,12 +200,24 @@ public sealed partial class McpToolGenerator
         return true;
     }
 
+    private static string? GuidArgReason(IReadOnlyList<TenantUse> uses, string declaration) =>
+        uses.Count == 0
+            ? $"the tool declares no {declaration}, so the gate has no id to ask about"
+            : uses.FirstOrDefault(x => x.Helper != "GidN" || x.Optional) is { } loose
+                ? $"{declaration} '{loose.Argument}' must be a required Guid argument"
+                : null;
+
     private static string? TenantReason(IReadOnlyList<TenantUse> tenants) =>
         tenants.Count == 0
             ? "the declaration needs a tenant to file the row against, and the tool declares no TenantArg"
             : tenants.FirstOrDefault(x => x.Helper != "GidN" || x.Optional) is { } loose
                 ? $"TenantArg '{loose.Argument}' must be a required Guid argument: a denial row names a tenant id"
                 : null;
+
+    private static readonly DiagnosticDescriptor InvalidMcpRoleGate = new(
+        "APILITE035", "A tenant-role gate on an [McpTool] cannot be asked as the REST endpoint asks it",
+        "{0}: {1}",
+        "ApiLite", DiagnosticSeverity.Error, true);
 
     private static readonly DiagnosticDescriptor InvalidMcpDenialAudit = new(
         "APILITE034", "An [AuditPermissionDenial] on an [McpTool] cannot be filed as the REST endpoint files it",

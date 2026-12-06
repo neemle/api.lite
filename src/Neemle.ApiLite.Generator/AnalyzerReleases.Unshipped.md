@@ -38,3 +38,4 @@ APILITE032 | ApiLite | Warning | A validation rule is on a property the generate
 APILITE030 | ApiLite | Warning | A request body's type has Neemle.ApiLite.Validation rules but gets no generated validator (declared in a referenced assembly, generic, or nested in a generic type), so the endpoint accepts it unchecked
 APILITE033 | ApiLite | Warning | A validation rule is on a member an MCP tool never sets (the tool binds the positional members of a body shape and no other), so the tool does not call the type's validator and none of the rules of that shape is checked
 APILITE034 | ApiLite | Error | An [AuditPermissionDenial] on an [McpTool] binds no required Guid tenant or entity id
+APILITE035 | ApiLite | Error | A tenant-role gate on an [McpTool] binds no required Guid tenant or scope argument

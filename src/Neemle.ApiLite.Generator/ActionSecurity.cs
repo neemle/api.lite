@@ -13,10 +13,20 @@ internal static class ActionSecurity
     internal const string PermissionAttribute = "Neemle.ApiLite.RequirePermissionAttribute";
     internal const string DenialAuditAttribute = "Neemle.ApiLite.AuditPermissionDenialAttribute";
     internal const string CurrentUserAttribute = "Neemle.ApiLite.CurrentUserAttribute";
+    internal const string TenantOwnerAttribute = "Neemle.ApiLite.RequireTenantOwnerAttribute";
+    internal const string TenantMemberAttribute = "Neemle.ApiLite.RequireTenantMemberAttribute";
+    internal const string OwnerOrPermissionAttribute = "Neemle.ApiLite.RequireTenantOwnerOrPermissionAttribute";
+    internal const string ScopeMutateAttribute = "Neemle.ApiLite.RequireScopeMutateAttribute";
 
-    // Authorize: the caller must be authenticated. Permission: the [RequirePermission] argument, null when none.
+    // Authorize: the caller must be authenticated. Permission: the [RequirePermission] argument, null when none. The
+    // tenant-role gates ([RequireTenantOwner], [RequireTenantMember], [RequireTenantOwnerOrPermission(key)],
+    // [RequireScopeMutate]) are asked of ITenantAccess after authentication, on both surfaces.
     internal sealed record Security(
-        bool Authorize, string? Permission, ImmutableArray<ApiGenerator.PermissionDenialAuditDeclaration> DenialAudits);
+        bool Authorize, string? Permission, ImmutableArray<ApiGenerator.PermissionDenialAuditDeclaration> DenialAudits,
+        bool TenantOwner = false, bool TenantMember = false, string? OwnerOrPermission = null, bool ScopeMutate = false)
+    {
+        internal bool TenantRole => TenantOwner || TenantMember || OwnerOrPermission is not null;
+    }
 
     // Authentication is required by a class [Authorize], a method [Authorize], a [RequirePermission] or a [CurrentUser]
     // parameter. [CurrentPat] does not require it: the predicate is the one REST has always applied.
@@ -27,7 +37,10 @@ internal static class ActionSecurity
             || ApiGenerator.HasAttr(method, AuthorizeAttribute)
             || permission is not null
             || method.Parameters.Any(p => ApiGenerator.HasAttr(p, CurrentUserAttribute));
-        return new Security(authorize, permission, DenialAudits(method));
+        return new Security(authorize, permission, DenialAudits(method),
+            ApiGenerator.HasAttr(method, TenantOwnerAttribute), ApiGenerator.HasAttr(method, TenantMemberAttribute),
+            ApiGenerator.AttrArg(method, OwnerOrPermissionAttribute),
+            ApiGenerator.HasAttr(method, ScopeMutateAttribute));
     }
 
     private static ImmutableArray<ApiGenerator.PermissionDenialAuditDeclaration> DenialAudits(IMethodSymbol method) =>

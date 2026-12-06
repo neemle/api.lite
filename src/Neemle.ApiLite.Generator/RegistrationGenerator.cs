@@ -130,7 +130,7 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
         var create = Cs.Lambda(New(hostType), Cs.LambdaParameter("services")) with { IsStatic = true };
         var registered = new List<CsExpression>
             { Cs.Literal(c.AssemblyName ?? "App"), Cs.Literal(host.ToDisplayString()), create };
-        if (McpRequirements(c) is { Count: > 0 } requirements) registered.Add(McpToolEmit.ArrayOf(
+        if (McpRequirements(c, b) is { Count: > 0 } requirements) registered.Add(McpToolEmit.ArrayOf(
             Cs.Type(Runtime + "ApiLiteRequirement"), requirements.ToArray()));
         var registration = New(Runtime + "ApiLiteMcpHostRegistration", registered.ToArray());
 
@@ -163,7 +163,7 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
 
     // The services a private MCP tool needs that no default supplies, named by the tool, grouped by service: the same
     // services (IAuthenticator, IAuthorizer, IPermissionDenialAudit) the REST endpoints with the same attributes need.
-    private static List<CsExpression> McpRequirements(Compilation c)
+    private static List<CsExpression> McpRequirements(Compilation c, ApiLiteBindings b)
     {
         var needs = new List<(string Service, string Site)>();
         foreach (var tool in McpToolGenerator.Actions(c))
@@ -174,6 +174,7 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
             var name = attribute.ConstructorArguments.FirstOrDefault().Value as string;
             var site = $"{tool.ContainingType.Name}.{tool.Name} (MCP tool {name})";
             if (security.Authorize) needs.Add(("Neemle.ApiLite.IAuthenticator", site));
+            if (security.Authorize && (security.TenantRole || security.ScopeMutate)) needs.Add((b.TenantAccess, site));
             if (security.Permission is not null) needs.Add(("Neemle.ApiLite.IAuthorizer", site));
             if (security.Permission is not null && !security.DenialAudits.IsDefaultOrEmpty)
                 needs.Add(("Neemle.ApiLite.IPermissionDenialAudit", site));

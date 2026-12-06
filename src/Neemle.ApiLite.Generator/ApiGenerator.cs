@@ -103,10 +103,10 @@ public sealed class ApiGenerator : IIncrementalGenerator
             var security = ActionSecurity.Of(m);
             var permission = security.Permission;
             var permissionDenialAudits = security.DenialAudits;
-            var requireScopeMutate = HasAttr(m, "Neemle.ApiLite.RequireScopeMutateAttribute");
-            var requireTenantOwner = HasAttr(m, "Neemle.ApiLite.RequireTenantOwnerAttribute");
-            var requireTenantMember = HasAttr(m, "Neemle.ApiLite.RequireTenantMemberAttribute");
-            var tenantOwnerOrPermission = AttrArg(m, "Neemle.ApiLite.RequireTenantOwnerOrPermissionAttribute");
+            var requireScopeMutate = security.ScopeMutate;
+            var requireTenantOwner = security.TenantOwner;
+            var requireTenantMember = security.TenantMember;
+            var tenantOwnerOrPermission = security.OwnerOrPermission;
 
             var ps = m.Parameters.Select(p =>
             {
