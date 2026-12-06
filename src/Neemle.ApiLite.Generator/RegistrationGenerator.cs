@@ -119,7 +119,8 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
     private static void EmitMcpHost(SourceProductionContext spc, ImmutableArray<string> hostNames, Compilation c, ApiLiteBindings b)
     {
         if (hostNames.Length != 1 || c.GetTypeByMetadataName(hostNames[0]) is not { } host) return;
-        if (host.ContainingType is not null || host.IsGenericType || !DerivesFrom(host, McpHostBase)) return;
+        // A nested or a generic host is refused above: its display name is no metadata name, so it does not resolve.
+        if (!DerivesFrom(host, McpHostBase)) return;
         if (b.McpToolSpec != ApiLiteBindings.Default.McpToolSpec) return;
         if (host.ThroughBases("Audit").OfType<IMethodSymbol>().FirstOrDefault(m => m.Parameters.Length > 0) is not { } audit
             || audit.Parameters[0].Type.ToDisplayString() != McpCaller) return;
@@ -200,10 +201,8 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
         var ctor = controller.InstanceConstructors
             .Where(c => c.DeclaredAccessibility == Accessibility.Public)
             .OrderByDescending(c => c.Parameters.Length)
-            .FirstOrDefault();
-        var dependencies = ctor is null
-            ? ImmutableArray<(string, TypeShape)>.Empty
-            : ctor.Parameters.Select(p => (Key(p.Type), Shape(p.Type))).ToImmutableArray();
+            .First();
+        var dependencies = ctor.Parameters.Select(p => (Key(p.Type), Shape(p.Type))).ToImmutableArray();
         return new Seam(ApiGenerator.ReadController(controller), dependencies);
     }
 
@@ -216,7 +215,7 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
         {
             case IArrayTypeSymbol array:
                 return new TypeShape("array", "", array.Rank, [Shape(array.ElementType)]);
-            case INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable:
+            case INamedTypeSymbol nullable when nullable.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T:
                 return new TypeShape("nullable", "", 0, [Shape(nullable.TypeArguments[0])]);
             case INamedTypeSymbol { IsTupleType: true } tuple:
                 return new TypeShape(

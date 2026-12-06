@@ -161,7 +161,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
 
     // The T of a Nullable<T> body (a struct body written Payload?), else null.
     private static ITypeSymbol? NullableUnderlying(ITypeSymbol type) =>
-        type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } wrapped
+        type is INamedTypeSymbol wrapped && wrapped.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T
             ? wrapped.TypeArguments[0]
             : null;
 

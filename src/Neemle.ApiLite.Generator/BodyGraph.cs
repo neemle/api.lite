@@ -39,7 +39,7 @@ internal static class BodyGraph
     internal static string MetadataName(INamedTypeSymbol type) => SymbolNames.MetadataName(type);
 
     private static ITypeSymbol Unwrapped(ITypeSymbol type) =>
-        type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable
+        type is INamedTypeSymbol nullable && nullable.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T
             ? nullable.TypeArguments[0]
             : type;
 
