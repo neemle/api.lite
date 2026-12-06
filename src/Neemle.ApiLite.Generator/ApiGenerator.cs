@@ -265,8 +265,8 @@ public sealed class ApiGenerator : IIncrementalGenerator
 
                 var requireScopeMutate = a.RequireScopeMutate;
 
-                var tenantPredicateCount = (a.RequireTenantOwner ? 1 : 0) + (a.RequireTenantMember ? 1 : 0)
-                    + (a.TenantOwnerOrPermission is not null ? 1 : 0);
+                var tenantPredicateCount = ActionSecurity.TenantPredicates(
+                    a.RequireTenantOwner, a.RequireTenantMember, a.TenantOwnerOrPermission is not null);
 
                 if (tenantPredicateCount > 1)
                     spc.ReportDiagnostic(Diagnostic.Create(BothTenantPredicateAttributes, null, a.Name, a.Route));
@@ -647,7 +647,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
         "— so NO gate is emitted at all, while the attribute still reads as a gate. This is the same class of failure as APILITE004 for [RequireScopeMutate].",
         "ApiLite", DiagnosticSeverity.Error, true);
 
-    private static readonly DiagnosticDescriptor BothTenantPredicateAttributes = new(
+    internal static readonly DiagnosticDescriptor BothTenantPredicateAttributes = new(
         "APILITE021", "An action cannot carry more than one tenant-predicate attribute",
         "Action '{0}' (route '{1}') carries more than one of [RequireTenantOwner], [RequireTenantMember] " +
         "and [RequireTenantOwnerOrPermission]. Exactly one predicate substitutes for the generated " +

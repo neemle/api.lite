@@ -26,12 +26,12 @@ public sealed partial class McpToolGenerator
     private const string HttpContextType = "Microsoft.AspNetCore.Http.HttpContext";
 
     // A tenant argument of the tool: its text (what the tenancy admission is given) and the slot that holds its value.
-    private sealed record TenantUse(string Argument, CsExpression Text, string Local, string Helper, bool Optional);
+    private sealed record TenantUse(string Argument, CsExpression Text, string Helper, bool Optional);
 
     private sealed record SecurityInputs(
         SourceProductionContext Spc, Compilation Compilation, string Where, ActionSecurity.Security Security,
         IReadOnlyDictionary<string, (string Expr, string Helper, bool Optional)> Slots,
-        IReadOnlyList<TenantUse> Tenants, IReadOnlyList<TenantUse> Scopes, string Caller);
+        IReadOnlyList<TenantUse> Tenants, IReadOnlyList<TenantUse> Scopes, string Caller, Location? Site);
 
     private sealed record DenialRow(string EntityType, string Attempted, CsExpression EntityId);
 
@@ -41,14 +41,9 @@ public sealed partial class McpToolGenerator
     private Gates? SecurityGates(SecurityInputs input)
     {
         DenialRow? row = null;
+        if (RolesConflict(input)) return null;
         if (!input.Security.DenialAudits.IsDefaultOrEmpty && !TryDenialRow(input, out row)) return null;
-        if (AccessGates(input) is not { } access) return null;
-        if (input.Security.Permission is not null && input.Scopes.Count > 0
-            && GuidArgReason(input.Scopes, "ScopeArg") is { } scopeReason)
-        {
-            Reject(input, "a permission on a scope-bound tool is asked about the scope's tenant: " + scopeReason);
-            return null;
-        }
+        if (AccessGates(input) is not { } access || ScopePermissionRejected(input)) return null;
         var permission = input.Security.Permission is { } required
             ? PermissionChecks(required, row, input).ToArray()
             : [];
@@ -57,6 +52,24 @@ public sealed partial class McpToolGenerator
         // no stage to call, and nothing is emitted there.
         var admission = AdmitsRequests(input.Compilation) ? Admission() : [];
         return new Gates(Authentication(input.Security), access, admission, permission);
+    }
+
+    // More than one tenant-predicate attribute is APILITE021, as it is on a REST action.
+    private static bool RolesConflict(SecurityInputs input)
+    {
+        if (input.Security.TenantPredicates <= 1) return false;
+        input.Spc.ReportDiagnostic(Diagnostic.Create(
+            ApiGenerator.BothTenantPredicateAttributes, input.Site, input.Where, "MCP"));
+        return true;
+    }
+
+    // A permission on a tool with a scope is asked about the scope's tenant: the scope must be a required Guid.
+    private bool ScopePermissionRejected(SecurityInputs input)
+    {
+        if (input.Security.Permission is null || input.Scopes.Count == 0) return false;
+        if (GuidArgReason(input.Scopes, "ScopeArg") is not { } reason) return false;
+        Reject(input, "a permission on a scope-bound tool is asked about the scope's tenant: " + reason);
+        return true;
     }
 
     private static bool AdmitsRequests(Compilation compilation) =>
@@ -193,7 +206,7 @@ public sealed partial class McpToolGenerator
 
     private CsStatement[]? Reject(SecurityInputs input, string reason)
     {
-        input.Spc.ReportDiagnostic(Diagnostic.Create(InvalidMcpRoleGate, null, input.Where, reason));
+        input.Spc.ReportDiagnostic(Diagnostic.Create(InvalidMcpRoleGate, input.Site, input.Where, reason));
         return null;
     }
 
@@ -226,15 +239,21 @@ public sealed partial class McpToolGenerator
             Cs.Literal(permission), Gen.ArrayOf(Cs.Nullable(Cs.Type("global::System.Guid")), candidates));
         yield return Cs.Var("__asked", Cs.Await(ask));
         var denied = new List<CsStatement>();
-        if (row is not null)
-            denied.Add(Cs.Statement(Cs.Await(Gen.Generic(Gen.TypeRef(Resolver).Member("GetRequiredService"),
-                Gen.TypeOf(DenialAuditType)).Call(Cs.Id(Scope)).Member("RecordAsync").Call(
-                Gen.New(Gen.TypeOf(DenialRecordType), Cs.Id("__uid"),
-                    Cs.Binary(CsOperator.Coalesce, Cs.Id("__asked").Member("Tenant"),
-                        Cs.Id("__tenant0").Member("Value")),
-                    Cs.Literal(null), Cs.Literal(row.EntityType), row.EntityId, Cs.Literal(row.Attempted))))));
+        if (row is not null) denied.Add(DenialRecord(row));
         denied.Add(Cs.Return(Refusal(ForbiddenText)));
         yield return Guard(Gen.Not(Cs.Id("__asked").Member("Allowed")), denied.ToArray());
+    }
+
+    // The row of a permission that was asked and refused, for the tenant it was refused for. A call refused unasked (a
+    // scope whose tenant is the empty id) has no such tenant and files no row: nobody was denied a permission.
+    private CsStatement DenialRecord(DenialRow row)
+    {
+        var asked = Cs.Id("__asked").Member("Tenant");
+        var record = Cs.Statement(Cs.Await(Gen.Generic(Gen.TypeRef(Resolver).Member("GetRequiredService"),
+            Gen.TypeOf(DenialAuditType)).Call(Cs.Id(Scope)).Member("RecordAsync").Call(
+            Gen.New(Gen.TypeOf(DenialRecordType), Cs.Id("__uid"), asked.Member("Value"),
+                Cs.Literal(null), Cs.Literal(row.EntityType), row.EntityId, Cs.Literal(row.Attempted)))));
+        return Guard(Gen.IsNot(asked, Cs.ConstantPattern(Cs.Literal(null))), record);
     }
 
     // The denial row REST files, for an MCP tool: the tenant and the entity id come from tool arguments, and a
@@ -249,7 +268,7 @@ public sealed partial class McpToolGenerator
             reason = DenialEntityId(input, name, ref entityId);
         if (reason is not null)
         {
-            input.Spc.ReportDiagnostic(Diagnostic.Create(InvalidMcpDenialAudit, null, input.Where, reason));
+            input.Spc.ReportDiagnostic(Diagnostic.Create(InvalidMcpDenialAudit, input.Site, input.Where, reason));
             return false;
         }
         row = new DenialRow(declaration.EntityType!, declaration.Attempted!, entityId);

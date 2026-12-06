@@ -165,7 +165,10 @@ In this order, on both surfaces:
 1. Authentication. REST: `IAuthenticator`; no caller answers `401 {"error":"Unauthorized"}`. MCP: a caller whose
    `McpCaller.UserId` is missing or is not a Guid is refused on a private tool with the tool error of kind `Forbidden`
    and the text `Unauthorized`; nothing runs and nothing is audited. The refusal is the first statement of the MCP
-   wrapper, before any argument is read, so an anonymous caller learns nothing from an argument error.
+   wrapper, before any argument is read, and the generated host asks it of a private tool before it checks the call's
+   arguments (`McpHost.RequiresAuthentication`), so an anonymous caller learns nothing from an argument error. A host
+   that serves MCP through its own endpoint (see below) checks arguments in its own order: it puts the same refusal
+   before `ValidateShape`.
 2. Tenant and scope. REST: the hooks of the route. MCP: `AdmitTenancy`, then, for a private tool, the same
    `ITenantAccess` question as the REST hook for every `TenantArg` and `ScopeArg` the tool declares: the question a role
    attribute names (`[RequireTenantOwner]`, `[RequireTenantMember]`, `[RequireTenantOwnerOrPermission(key)]`: owner,
@@ -192,32 +195,37 @@ In this order, on both surfaces:
    `Forbidden` and the text `Forbidden`.
 
 When a stage returns false and has answered nothing (the response has not started, the status is still 200, no
-`Content-Length`, nothing in a body that can be inspected), the library answers `403 {"error":"Forbidden"}` on REST and
-the `Forbidden` tool error on MCP. When the stage answered (a status such as 401, 429 or 204, or a body), its answer is
-left as it is; on MCP the JSON-RPC answer is then empty and nothing is written over the stage's response. A header the
-stage set does not count as an answer. `tools/list`, `initialize` and the other methods do not run the stage: only a
-tool call does. A refusal by the stage, by authentication or by permission is a gate refusal: it is never replaced by
-the tool's `Mask`, which is for what an action returns. A host that registers no `IAdmissionStage` is open on MCP.
+`Content-Length`, nothing in a body that can be inspected), the library answers `403 {"error":"Forbidden"}` on REST
+and the `Forbidden` tool error on MCP. When the stage answered (a status such as 401, 429 or 204, or a body), its
+answer is left as it is; on MCP the JSON-RPC answer is then empty and nothing is written over the stage's response. A
+header the stage set does not count as an answer. `tools/list`, `initialize` and the other methods do not run the
+stage: only a tool call does. A refusal by the stage, by authentication or by permission is a gate refusal: it is
+never replaced by the tool's `Mask`, which is for what an action returns. The default stage is registered by
+`AddApiLite()`; a stage bound with the `ApiLiteAdmissionStage` build property is a start-up need of every MCP tool, as
+it is of every REST action, and `MapApiLite()` names the tool when it is not registered. A host that calls the
+generated dispatcher without `MapApiLite()` and registers no stage is open on MCP. More than one of
+`[RequireTenantOwner]`, `[RequireTenantMember]` and `[RequireTenantOwnerOrPermission]` on a tool is `APILITE021`, as
+on a REST action.
 
 `[AuditPermissionDenial]` on an `[McpTool]` files the same `IPermissionDenialAudit` row as on REST, with the tenant
-whose permission was refused and the entity id of the parameter named by `EntityIdRouteParameter`
-(`Guid.Empty` when none is named); both must be required Guid arguments of the tool, else `APILITE034` is reported.
-A tool that declares a scope argument asks the permission about the tenant the scope belongs to, as REST does
+whose permission was refused and the entity id of the parameter named by `EntityIdRouteParameter` (`Guid.Empty` when
+none is named); both must be required Guid arguments of the tool, else `APILITE034` is reported. A tool that declares
+a scope argument asks the permission about the tenant the scope belongs to, as REST does
 (`ITenantAccess.ScopeTenantId`), beside the tenants its tenant arguments name (the conjunction: REST has one of each),
-so it must bind the scope as a required Guid. This is stricter than REST on purpose (fail closed): REST has one
-tenant and one scope per route, an MCP tool may name several, and each one gets the questions of step 2 and a
-permission question; the call is refused unless every one passes. A scope whose tenant is the empty id is refused
-without asking. Only a tool that names no tenant (a `TenantFree` or `Resolved` tool, a scope that belongs to no
-tenant, an absent optional tenant argument) asks with no tenant, as REST does for a route without a tenant. Host
-contract: for `IAuthorizer.HasPermissionAsync`, a null tenant means that no tenant was declared or supplied; an
-authorizer that treats null as any tenant grants the permission for every tenant. The user is handed to the
-authorizer as the authenticator spelt it (`McpCaller.UserId`), as on REST; a host that does not carry the caller as
-an `McpCaller` is handed the Guid's own spelling. The empty tenant id is refused, like text that is no
-id. A `[RequirePermission]` whose argument is not a string is asked as the empty permission, so an authorizer must
-deny the empty permission. Every id is read before the first question is asked, so a bad id anywhere in the list
-refuses the call unasked. `[CurrentPat]` does not make a tool private. Attributes are read on the method and its
-own class only, on both surfaces: an `[Authorize]` on a base class or an interface does not make a derived action
-private.
+so it must bind the scope as a required Guid. This is stricter than REST on purpose (fail closed): REST has one tenant
+and one scope per route, an MCP tool may name several, and each one gets the questions of step 2 and a permission
+question; the call is refused unless every one passes. A scope whose tenant is the empty id is refused without asking,
+and files no denial row (nobody was denied the permission). Only a tool that names no tenant (a `TenantFree` or
+`Resolved` tool, a scope that belongs to no tenant, an absent optional tenant argument) asks with no tenant, as REST
+does for a route without a tenant. Host contract: for `IAuthorizer.HasPermissionAsync`, a null tenant means that no
+tenant was declared or supplied; an authorizer that treats null as any tenant grants the permission for every tenant.
+The user is handed to the authorizer as the authenticator spelt it (`McpCaller.UserId`), as on REST; a host that does
+not carry the caller as an `McpCaller` is handed the Guid's own spelling. The empty tenant id is refused, like text
+that is no id. A `[RequirePermission]` whose argument is not a string is asked as the empty permission, so an
+authorizer must deny the empty permission. Every id is read before the first question is asked, so a bad id anywhere
+in the list refuses the call unasked. `[CurrentPat]` does not make a tool private. Attributes are read on the method
+and its own class only, on both surfaces: an `[Authorize]` on a base class or an interface does not make a derived
+action private.
 
 A private tool needs an `IAuthenticator` (and an `IAuthorizer` for a permission, an `IPermissionDenialAudit` for a
 declared denial audit) registered, as a REST action does: `MapApiLite()` refuses to start without them and names the
@@ -248,7 +256,7 @@ authentication, its own checks before a tool runs, its own handling of a tool's 
 
 | Piece | What it does |
 | --- | --- |
-| `McpJsonRpc.ServeAsync(ctx, answer, onRequestId)` | reads the body; answers `-32700` to a body that is not JSON and `-32600` to one that is not an object; reads the id with `McpRpcId.Read`; routes a notification (no id), ignores its failure and answers `202`; otherwise answers the routed text as `application/json`. `onRequestId` receives the raw id first. |
+| `McpJsonRpc.ServeAsync(ctx, answer, onRequestId)` | reads the body; answers `-32700` to a body that is not JSON and `-32600` to one that is not an object; reads the id with `McpRpcId.Read`; routes a notification (no id), ignores its failure and answers `202` unless the HTTP response has already been answered (an admission stage's `401`, `429` and the like), which it leaves as it is; otherwise answers the routed text as `application/json`. `onRequestId` receives the raw id first. |
 | `McpJsonRpc.Route(method, id, initialize, toolsList, toolsCall)` | answers `initialize`, `ping`, `notifications/initialized`, `tools/list` and `tools/call`, and `-32601` for any other method. |
 | `McpJsonRpc.InitializeResult(name, version, instructions)` | the `initialize` result: protocol version, the tools capability, server name and version, and the optional instructions. |
 | `McpToolsListJson.Render(tools, outputSchemas)` | the `tools/list` result: each tool's input schema from its argument specs (a schema node verbatim, otherwise type and hint), and its output schema when one is declared. An output schema that is not valid JSON throws. |

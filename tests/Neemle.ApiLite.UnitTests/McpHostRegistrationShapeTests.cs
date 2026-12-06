@@ -18,7 +18,8 @@ public sealed class McpHostRegistrationShapeTests
             [typeof(string), typeof(string), typeof(Func<IServiceProvider, McpHost>)]);
 
         Assert.NotNull(constructor);
-        var registration = new ApiLiteMcpHostRegistration("a", "h", _ => null!);
+        Func<IServiceProvider, McpHost> create = _ => null!;
+        var registration = (ApiLiteMcpHostRegistration)constructor.Invoke(["a", "h", create]);
         Assert.Null(registration.Requires);
     }
 

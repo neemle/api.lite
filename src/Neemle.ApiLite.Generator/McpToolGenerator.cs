@@ -1297,16 +1297,14 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                     scopeTenantExpr = ScopeText(declaredName);
                     var held = slots[boundNames.First(x => x.Argument == declaredName).Slot];
                     if (tenantUses.All(x => x.Argument != declaredName))
-                        tenantUses.Add(new TenantUse(
-                            declaredName, scopeTenantExpr, held.Expr, held.Helper, held.Optional));
+                        tenantUses.Add(new TenantUse(declaredName, scopeTenantExpr, held.Helper, held.Optional));
                 }
                 else
                 {
                     scopeScopeExpr = ScopeText(declaredName);
                     var held = slots[boundNames.First(x => x.Argument == declaredName).Slot];
                     if (scopeUses.All(x => x.Argument != declaredName))
-                        scopeUses.Add(new TenantUse(
-                            declaredName, scopeScopeExpr, held.Expr, held.Helper, held.Optional));
+                        scopeUses.Add(new TenantUse(declaredName, scopeScopeExpr, held.Helper, held.Optional));
                 }
             }
             if (scope.Class == ResolvedClass)
@@ -1474,7 +1472,8 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
 
         var outcome = Cs.Id("__outcome");
         var security = new SecurityInputs(
-            spc, c, where, ActionSecurity.Of(action), slots, tenantUses, scopeUses, pat.ToDisplayString());
+            spc, c, where, ActionSecurity.Of(action), slots, tenantUses, scopeUses, pat.ToDisplayString(),
+            action.Locations.FirstOrDefault());
         if (SecurityGates(security) is not { } gates) return null;
         var body = new List<CsStatement>(gates.Authentication);
         if (B.ActorEnter.Length > 0)

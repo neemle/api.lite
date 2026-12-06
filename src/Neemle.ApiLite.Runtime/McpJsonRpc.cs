@@ -24,7 +24,11 @@ public static class McpJsonRpc
             if (id is null)
             {
                 try { await answer(method, root, "null"); } catch { }
-                return Results.StatusCode(StatusCodes.Status202Accepted);
+                // A notification has no answer of its own. It is accepted (202) unless the HTTP response has already
+                // been answered, by an admission stage (401, 403, 429 and the like): that answer is left as it is.
+                return AdmissionRefusal.Unanswered(ctx)
+                    ? Results.StatusCode(StatusCodes.Status202Accepted)
+                    : Results.Empty;
             }
             onRequestId?.Invoke(id);
             // An empty answer means something else (an admission stage) already answered the HTTP response: write
