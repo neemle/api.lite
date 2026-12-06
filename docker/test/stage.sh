@@ -129,6 +129,8 @@ step() {
   current="$1"
   shift
   echo "--- $stage/$current: $*"
+  # A link planted where the log goes would make tee write through it.
+  [ ! -L "$results/$current.log" ] || refuse "$stage/$current.log is a symbolic link"
   "$@" 2>&1 | tee "$results/$current.log"
   current=""
 }

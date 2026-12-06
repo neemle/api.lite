@@ -68,11 +68,11 @@ has started, that stage fails (status 1) with the same message.
 ## CI
 
 `.github/workflows/ci.yml` has one job per implemented stage, `unit` and then `integration`, in that order. Each job
-runs `docker/test/run.sh <stage>` on an `ubuntu-latest` runner and nothing else: no .NET SDK is installed on the runner.
-A job `needs` the one before it, so the first failing stage stops the run and the later jobs are skipped (§701.5). Each
-job's log starts with the SDK and runtimes of its stage (see "The SDK each run used"). `all` is not run in CI, because
-it exits 3 while a stage is NOT RUN. The coverage gate (APIL-15) and the stages `curl-dev`, `curl-prod` and `prod`
-(APIL-25, APIL-18) join as jobs when they exist.
+runs `docker/test/run.sh <stage>` on an `ubuntu-latest` runner and nothing else: the workflow installs no .NET SDK and
+runs no `dotnet` command on the runner. A job `needs` the one before it, so the first failing stage stops the run and
+the later jobs are skipped (§701.5). Each job's log starts with the SDK and runtimes of its stage (see "The SDK each run
+used"). `all` is not run in CI, because it exits 3 while a stage is NOT RUN. The coverage gate (APIL-15) and the stages
+`curl-dev`, `curl-prod` and `prod` (APIL-25, APIL-18) join as jobs when they exist.
 
 ## N/A record
 
@@ -136,21 +136,22 @@ instead.
 ### The test image name
 
 `run.sh` computes the image name once and every container of the run uses it. In CI (`CI` is exactly `true`, which
-GitHub Actions sets) it is `apilite-test:local`. Anywhere else it is `apilite-test:<checksum>-<length>-<folder>`: the
-`cksum` checksum and byte length of the repository's absolute path, then the repository's folder name in lower case,
-every character outside `a-z 0-9 . _ -` turned into `-`, cut to 40 characters. Git worktrees of this repository on one
-host therefore each have an image of their own, and a run in one cannot re-tag the image another is running in. Two runs
-in the same worktree still share one tag, the same outputs (`bin/`, `obj/`, `artifacts/`, `.dev-temp/`) and the same
-logs: run one at a time per worktree. The images of removed worktrees stay until `docker image rm`; list them with
-`docker images apilite-test`.
+GitHub Actions sets) it is `apilite-test:local`. Anywhere else it is `apilite-test:<digest>-<folder>`: the first 12 hex
+digits of the SHA-256 of the repository's physical path (symbolic links resolved, so a link and the real path name one
+worktree), then the repository's folder name in lower case, every character outside `a-z 0-9 . _ -` turned into `-`, cut
+to 40 characters. Git worktrees of this repository on one host therefore each have an image of their own, and a run in
+one cannot re-tag the image another is running in. Two runs in the same worktree still share one tag, the same outputs
+(`bin/`, `obj/`, `artifacts/`, `.dev-temp/`) and the same logs: run one at a time per worktree. `run.sh` needs
+`sha256sum` or `shasum` outside CI and refuses without both. The images of removed worktrees stay until `docker image
+rm`; list them with `docker images apilite-test`.
 
 ### The SDK each run used
 
-A result has to say which SDK it came from. The owner's decision is that the base image floats on its major version, so
-a later run can resolve to a newer patch. Right after it prepares a stage, `run.sh` runs `stage.sh sdk <stage>`, which
-prints `dotnet --version` and `dotnet --list-runtimes` as resolved inside the container and keeps them in
-`.dev-temp/test-results/<stage>/sdk-info.log`. It runs before the shell tests, so a run that fails early still names its
-SDK.
+A result has to say which SDK it came from. Once the base image floats on its major version (the owner's decision,
+delivered by APIL-17), a later run can resolve to a newer patch. Right after it prepares a stage, `run.sh` runs
+`stage.sh sdk <stage>`, which prints `dotnet --version` and `dotnet --list-runtimes` as resolved inside the container
+and keeps them in `.dev-temp/test-results/<stage>/sdk-info.log`. It runs before the shell tests, so a run that fails
+early still names its SDK.
 
 ### Rootless Docker and user-namespace remapping are not supported
 
@@ -183,6 +184,10 @@ container of the same image with no network and the repository mounted read-only
   150-character folder name with capitals, spaces and a non-ASCII letter still gives a valid tag.
 - `apil21-sdk-info.sh`, as container user 1000:1000: with a stand-in `dotnet`, `stage.sh sdk` writes the version and the
   runtimes to the console and to `sdk-info.log`, fails when `dotnet` fails and refuses an unprepared or unknown stage.
+- `apil21-sdk-log-link.sh`, as container user 1000:1000: a step log that is a symbolic link is refused, so `stage.sh sdk`
+  writes nothing through it.
+- `apil21-tag-collision.sh`, as container user 1000:1000: two paths that have the same CRC-32 checksum, the same length
+  and the same folder name still get different tags.
 
 Each script ends with a `PASS <name>: ...` line when every check held, and the stage writes it into
 `.dev-temp/test-results/unit/shell-<name>.log`, so the log carries positive evidence and not only the absence of a

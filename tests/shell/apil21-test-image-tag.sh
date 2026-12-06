@@ -91,6 +91,12 @@ for ci in unset "" false; do
   esac
 done
 
+# A symbolic link to a worktree and the worktree's real path are one worktree: one tag.
+ln -s "$one" "$fixture/link-to-one"
+via_link="$(image_of "$fixture/link-to-one" unset)" || { fail "run through a link to worktree-one"; via_link=""; }
+via_real="$(image_of "$one" unset)" || via_real=""
+[ -n "$via_link" ] && [ "$via_link" = "$via_real" ] || fail "link gave '$via_link', real path gave '$via_real'"
+
 # In CI: the stable name, whatever the path.
 for repo_dir in "$one" "$two"; do
   got="$(image_of "$repo_dir" true)" || { fail "CI=true run in $repo_dir"; continue; }
