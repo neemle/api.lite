@@ -159,7 +159,7 @@ public sealed class McpAdmissionStageTests
 
         var (second, _, _) = Refused("tenant.perm", null, User.ToString(), $$"""{"tenantId":"{{TenantA}}"}""");
         Assert.Equal("Forbidden", second.Text);
-        Assert.Equal(["tenancy", "stage"], Order);
+        Assert.Equal(["tenancy", "access", "stage"], Order);
     }
 
     [Fact(DisplayName = "[SEC][APIL-27][OQ-013] tools/list and initialize do not run the stage; only a tool call does")]

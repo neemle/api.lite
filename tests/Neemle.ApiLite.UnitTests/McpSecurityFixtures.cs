@@ -18,9 +18,12 @@ public static class McpSecurityFixtures
     public static readonly List<string> Access = [];
     public static Guid? Owner;
     public static Guid? ScopeTenant;
+    public static readonly Dictionary<Guid, Guid?> ScopeTenants = [];
     public static bool Member;
     public static bool HoldsPermission;
     public static bool CanMutate;
+    public static bool CanTenant = true;
+    public static bool CanScope = true;
 
     public static void Reset()
     {
@@ -34,9 +37,12 @@ public static class McpSecurityFixtures
         Access.Clear();
         Owner = null;
         ScopeTenant = null;
+        ScopeTenants.Clear();
         Member = false;
         HoldsPermission = false;
         CanMutate = false;
+        CanTenant = true;
+        CanScope = true;
     }
 
     public static void Reached(string gate) => Order.Add(gate);
@@ -69,14 +75,17 @@ public static class McpSecurityFixtures
         public Task<bool> HasPermission(Guid userId, Guid tenantId, string permission) =>
             Asked($"HasPermission|{userId}|{tenantId}|{permission}", HoldsPermission);
 
-        public Task<bool> CanAccessTenant(Guid userId, Guid tenantId) => Asked("CanAccessTenant", true);
+        public Task<bool> CanAccessTenant(Guid userId, Guid tenantId) =>
+            Asked($"CanAccessTenant|{userId}|{tenantId}", CanTenant);
 
-        public Task<bool> CanAccessScope(Guid userId, Guid scopeId) => Asked("CanAccessScope", true);
+        public Task<bool> CanAccessScope(Guid userId, Guid scopeId) =>
+            Asked($"CanAccessScope|{userId}|{scopeId}", CanScope);
 
         public Task<bool> CanMutateScope(Guid userId, Guid scopeId) =>
             Asked($"CanMutateScope|{userId}|{scopeId}", CanMutate);
 
-        public Task<Guid?> ScopeTenantId(Guid scopeId) => Asked($"ScopeTenantId|{scopeId}", ScopeTenant);
+        public Task<Guid?> ScopeTenantId(Guid scopeId) =>
+            Asked($"ScopeTenantId|{scopeId}", ScopeTenants.TryGetValue(scopeId, out var own) ? own : ScopeTenant);
     }
 
     public sealed class Audit : IPermissionDenialAudit

@@ -158,9 +158,9 @@ public sealed class McpAuthorizationTests
         Assert.Equal([$"{User}|items.write|{TenantA}"], Asked);
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27][F01] a scope that belongs to no tenant asks with no tenant, and the scope's "
-        + "tenant wins over a tenant argument, as on REST")]
-    public void The_scope_tenant_wins_over_the_tenant_argument()
+    [Fact(DisplayName = "[SEC][APIL-27][F01] a scope that belongs to no tenant asks with no tenant; when the tool "
+        + "also names a tenant, both the scope's tenant and the argument are asked (round 2, was: the scope won)")]
+    public void The_scope_tenant_and_the_tenant_argument_are_asked()
     {
         Reset();
         Call("scope.perm", $$"""{"scopeId":"{{Scope}}"}""", User.ToString());
@@ -169,7 +169,7 @@ public sealed class McpAuthorizationTests
         Reset();
         ScopeTenant = TenantA;
         Call("scope.both", $$"""{"tenantId":"{{TenantB}}","scopeId":"{{Scope}}"}""", User.ToString());
-        Assert.Equal([$"{User}|items.write|{TenantA}"], Asked);
+        Assert.Equal([$"{User}|items.write|{TenantA}", $"{User}|items.write|{TenantB}"], Asked);
 
         Reset();
         Call("scope.both", $$"""{"tenantId":"{{TenantB}}","scopeId":"{{Scope}}"}""", User.ToString());
@@ -183,7 +183,7 @@ public sealed class McpAuthorizationTests
         var granted = Run("tenant.perm", $$"""{"tenantId":"{{TenantA}}"}""", User.ToString());
 
         Assert.False(granted.IsError, granted.Wire);
-        Assert.Equal(["tenancy", "stage", "permission", "action"], Order);
+        Assert.Equal(["tenancy", "access", "stage", "permission", "action"], Order);
 
         AssertRefused(Run("tenant.perm", $$"""{"tenantId":"{{TenantA}}"}"""), "Unauthorized");
         Assert.Empty(Order);

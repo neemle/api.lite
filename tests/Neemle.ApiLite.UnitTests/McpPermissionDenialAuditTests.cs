@@ -50,10 +50,18 @@ public sealed class McpPermissionDenialAuditTests
     public void Nothing_else_files_a_row()
     {
         Reset();
-        Call("tenant.denied", Args, User.ToString());
-        Denying();
-        Call("tenant.perm", $$"""{"tenantId":"{{Tenant}}"}""", User.ToString());
-        Call("tenant.denied", Args, null);
+        var granted = Call("tenant.denied", Args, User.ToString());
+        Assert.False(granted.IsError, granted.Wire);
+        Assert.Equal([$"{User}|items.write|{Tenant}"], Asked);
+
+        Decide = (_, _, _) => false;
+        var undeclared = Call("tenant.perm", $$"""{"tenantId":"{{Tenant}}"}""", User.ToString());
+        Assert.Equal("Forbidden", undeclared.Text);
+        Assert.Equal(2, Asked.Count);
+
+        var anonymous = Call("tenant.denied", Args, null);
+        Assert.Equal("Unauthorized", anonymous.Text);
+        Assert.Equal(2, Asked.Count);
 
         Assert.Empty(Denials);
     }

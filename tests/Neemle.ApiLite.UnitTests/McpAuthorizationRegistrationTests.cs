@@ -48,7 +48,7 @@ public sealed class McpAuthorizationRegistrationTests
             new[]
             {
                 "Neemle.ApiLite.IAuthenticator", "Neemle.ApiLite.IAuthorizer",
-                "Neemle.ApiLite.IPermissionDenialAudit",
+                "Neemle.ApiLite.IPermissionDenialAudit", "Neemle.ApiLite.ITenantAccess",
             },
             needs.Keys.Order(StringComparer.Ordinal));
         Assert.Contains("T.Auth (MCP tool t.auth)", needs["Neemle.ApiLite.IAuthenticator"], StringComparison.Ordinal);
@@ -76,11 +76,12 @@ public sealed class McpAuthorizationRegistrationTests
             .AddSingleton<IAuthenticator, Authenticator>()
             .AddSingleton<IAuthorizer, McpSecurityFixtures.Authorizer>()
             .AddSingleton<IPermissionDenialAudit, McpSecurityFixtures.Audit>()
+            .AddSingleton<ITenantAccess, McpSecurityFixtures.TenantAccessDouble>()
             .BuildServiceProvider().GetRequiredService<IServiceProviderIsService>();
 
         var missing = ApiLiteExtensions.Missing(bare, [], [registration]);
 
-        Assert.Equal(3, missing.Count);
+        Assert.Equal(4, missing.Count);
         Assert.Contains(missing, m => m.StartsWith("- Neemle.ApiLite.IAuthenticator, needed by "
             + "", StringComparison.Ordinal)
             && m.Contains("T.Auth (MCP tool t.auth)", StringComparison.Ordinal));
@@ -105,7 +106,16 @@ public sealed class McpAuthorizationRegistrationTests
 
         Assert.Equal("T.Owner (MCP tool t.owner)", needs["Neemle.ApiLite.ITenantAccess"]);
         Assert.DoesNotContain("Neemle.ApiLite.IAuthorizer", needs.Keys);
-        var privateOnly = Loaded(Private).Requires!.Select(r => r.Service.FullName);
+        var privateOnly = Loaded("""
+            public class T
+            {
+                [RequirePermission("p")]
+                [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
+                [McpTool("t.free", Description = "d", Mask = "m",
+                    View = typeof(ThingView), Serialized = typeof(SecJson))]
+                public Task<Outcome<Thing>> Free() => Act.Run();
+            }
+            """).Requires!.Select(r => r.Service.FullName);
         Assert.DoesNotContain("Neemle.ApiLite.ITenantAccess", privateOnly);
     }
 
@@ -125,6 +135,38 @@ public sealed class McpAuthorizationRegistrationTests
             """).Requires!.ToDictionary(r => r.Service.FullName!, r => r.NeededBy, StringComparer.Ordinal);
 
         Assert.Equal("T.Scoped (MCP tool t.scope)", needs["Neemle.ApiLite.ITenantAccess"]);
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-27][R2-F04][R2-F15] an authenticated tool with a tenant or a scope argument "
+        + "needs ITenantAccess for the default question, naming the tool; a public one does not")]
+    public void The_default_question_needs_the_tenant_access()
+    {
+        var needs = Loaded("""
+            public class T
+            {
+                [Authorize]
+                [McpTenancy(McpTenancyClass.Bound, TenantArg = "tenantId")]
+                [McpTool("t.tenant", Description = "d", Mask = "m",
+                    View = typeof(ThingView), Serialized = typeof(SecJson))]
+                public Task<Outcome<Thing>> Tenant(Guid tenantId) => Act.Run();
+
+                [Authorize]
+                [McpTenancy(McpTenancyClass.Bound, ScopeArg = "scopeId")]
+                [McpTool("t.scope", Description = "d", Mask = "m",
+                    View = typeof(ThingView), Serialized = typeof(SecJson))]
+                public Task<Outcome<Thing>> Scope(Guid scopeId) => Act.Run();
+
+                [McpTenancy(McpTenancyClass.Bound, TenantArg = "tenantId")]
+                [McpTool("t.open", Description = "d", Mask = "m",
+                    View = typeof(ThingView), Serialized = typeof(SecJson))]
+                public Task<Outcome<Thing>> Open(Guid tenantId) => Act.Run();
+            }
+            """).Requires!.ToDictionary(r => r.Service.FullName!, r => r.NeededBy, StringComparer.Ordinal);
+
+        var access = needs["Neemle.ApiLite.ITenantAccess"];
+        Assert.Contains("T.Tenant (MCP tool t.tenant)", access, StringComparison.Ordinal);
+        Assert.Contains("T.Scope (MCP tool t.scope)", access, StringComparison.Ordinal);
+        Assert.DoesNotContain("t.open", access, StringComparison.Ordinal);
     }
 
     private sealed class Authenticator : IAuthenticator

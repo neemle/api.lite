@@ -164,6 +164,68 @@ internal static class McpSecurityHarness
                 public Task<Outcome<Thing>> Ping() => Act.Run();
             }
 
+            [Authorize]
+            public class AccessTools
+            {
+                [McpTenancy(McpTenancyClass.Bound, TenantArg = "tenantId")]
+                [McpTool("access.tenant", Description = "tenant", Mask = "Masked answer",
+                    View = typeof(ThingView), Serialized = typeof(SecJson))]
+                public Task<Outcome<Thing>> Tenant(Guid tenantId) => Act.Run();
+
+                [McpTenancy(McpTenancyClass.Bound, ScopeArg = "scopeId")]
+                [McpTool("access.scope", Description = "scope", Mask = "Masked answer",
+                    View = typeof(ThingView), Serialized = typeof(SecJson))]
+                public Task<Outcome<Thing>> Scope(Guid scopeId) => Act.Run();
+
+                [McpTenancy(McpTenancyClass.Bound, TenantArg = "tenantId",
+                    AbsentReason = "the tool lists across tenants without one")]
+                [McpTool("access.optional", Description = "optional", Mask = "Masked answer",
+                    View = typeof(ThingView), Serialized = typeof(SecJson))]
+                public Task<Outcome<Thing>> Optional(Guid? tenantId) => Act.Run();
+
+                [McpTenancy(McpTenancyClass.Bound, TenantArg = "tenantA")]
+                [McpTenancy(McpTenancyClass.Bound, TenantArg = "tenantB")]
+                [McpTool("access.two", Description = "two", Mask = "Masked answer",
+                    View = typeof(ThingView), Serialized = typeof(SecJson))]
+                public Task<Outcome<Thing>> Two(Guid tenantA, Guid tenantB) => Act.Run();
+
+                [RequirePermission("items.write")]
+                [McpTenancy(McpTenancyClass.Bound, ScopeArg = "scopeA")]
+                [McpTenancy(McpTenancyClass.Bound, ScopeArg = "scopeB")]
+                [McpTool("access.scopes", Description = "two scopes", Mask = "Masked answer",
+                    View = typeof(ThingView), Serialized = typeof(SecJson))]
+                public Task<Outcome<Thing>> Scopes(Guid scopeA, Guid scopeB) => Act.Run();
+
+                [RequirePermission("items.write")]
+                [McpTenancy(McpTenancyClass.Bound, TenantArg = "tenantA")]
+                [McpTenancy(McpTenancyClass.Bound, TenantArg = "tenantB")]
+                [McpTool("access.same", Description = "two tenants", Mask = "Masked answer",
+                    View = typeof(ThingView), Serialized = typeof(SecJson))]
+                public Task<Outcome<Thing>> Same(Guid tenantA, Guid tenantB) => Act.Run();
+
+                [RequireTenantMember]
+                [RequirePermission("items.write")]
+                [McpTenancy(McpTenancyClass.Bound, TenantArg = "tenantId")]
+                [McpTool("order.all", Description = "role, stage and permission", Mask = "Masked answer",
+                    View = typeof(ThingView), Serialized = typeof(SecJson))]
+                public Task<Outcome<Thing>> All(Guid tenantId) => Act.Run();
+
+                [RequirePermission("items.write")]
+                [AuditPermissionDenial("item", "write", EntityIdRouteParameter = "itemId")]
+                [McpTenancy(McpTenancyClass.Bound, TenantArg = "tenantId", ScopeArg = "scopeId")]
+                [McpTool("scope.audit", Description = "audited scope and tenant", Mask = "Masked answer",
+                    View = typeof(ThingView), Serialized = typeof(SecJson))]
+                public Task<Outcome<Thing>> Audited(Guid tenantId, Guid scopeId, Guid itemId) => Act.Run();
+            }
+
+            public class AccessPublic
+            {
+                [McpTenancy(McpTenancyClass.Bound, TenantArg = "tenantId", ScopeArg = "scopeId")]
+                [McpTool("access.public", Description = "public", Mask = "Masked answer",
+                    View = typeof(ThingView), Serialized = typeof(SecJson))]
+                public Task<Outcome<Thing>> Public(Guid tenantId, Guid scopeId) => Act.Run();
+            }
+
             public class TenantTools
             {
                 [RequirePermission("items.write")]

@@ -91,7 +91,7 @@ public sealed class ActionSecurityTests
 
             var wrapper = McpSecurityHarness.Wrapper(mcp.Tools, $"C{shape.Index}ATool");
             Assert.Equal(shape.Expected, wrapper.Contains("\"Unauthorized\"", StringComparison.Ordinal));
-            Assert.Equal(shape.Permission, wrapper.Contains("HasPermissionAsync", StringComparison.Ordinal));
+            Assert.Equal(shape.Permission, wrapper.Contains("AskAsync", StringComparison.Ordinal));
         }
     }
 
@@ -110,5 +110,35 @@ public sealed class ActionSecurityTests
         var method = compilation.GetTypeByMetadataName("P")!.GetMembers("A").OfType<IMethodSymbol>().Single();
 
         Assert.False(ActionSecurity.Of(method).Authorize);
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-27][R2-F04] the default tenant and scope question is asked of an authenticated "
+        + "action unless its controller skips tenant resolution, as REST does; a null permission is still a gate")]
+    public void The_default_question_follows_the_controller_and_the_authentication()
+    {
+        var compilation = GeneratorCompileHarness.Compile(
+            "Skip" + Guid.NewGuid().ToString("N"),
+            """
+            using System;
+            using Neemle.ApiLite;
+            [ApiController("a", SkipTenantResolution = true)]
+            public class Skipping { [Authorize] public void A() { } }
+            [ApiController("b")]
+            public class Resolving
+            {
+                [Authorize] public void A() { }
+                public void Open() { }
+                [RequirePermission(null!)] public void NoKey() { }
+            }
+            """,
+            GeneratorCompileHarness.PlatformReferences(), nullable: false);
+        ActionSecurity.Security Of(string type, string method) => ActionSecurity.Of(
+            compilation.GetTypeByMetadataName(type)!.GetMembers(method).OfType<IMethodSymbol>().Single());
+
+        Assert.False(Of("Skipping", "A").DefaultAccess);
+        Assert.True(Of("Resolving", "A").DefaultAccess);
+        Assert.False(Of("Resolving", "Open").DefaultAccess);
+        Assert.True(Of("Resolving", "NoKey").Authorize);
+        Assert.Equal("", Of("Resolving", "NoKey").Permission);
     }
 }

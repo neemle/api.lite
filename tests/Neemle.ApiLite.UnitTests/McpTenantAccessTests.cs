@@ -1,0 +1,257 @@
+using Xunit;
+using static Neemle.ApiLite.Tests.McpSecurityFixtures;
+using static Neemle.ApiLite.Tests.McpSecurityHarness;
+
+namespace Neemle.ApiLite.Tests;
+
+// APIL-27 (§803 round 2): an authenticated MCP tool is asked what the REST endpoint is asked. A tenant argument asks
+// ITenantAccess.CanAccessTenant (unless a tenant-role attribute replaces it), a scope argument asks CanAccessScope
+// (unless [RequireScopeMutate] replaces it), every declared tenant and scope is asked, an empty id is refused, and the
+// same question is not asked twice.
+[Collection("McpSecurity")]
+[Trait("Layer", "Unit")]
+public sealed class McpTenantAccessTests
+{
+    private static readonly Guid User = Guid.Parse("11111111-1111-1111-1111-111111111111");
+    private static readonly Guid TenantA = Guid.Parse("22222222-2222-2222-2222-222222222222");
+    private static readonly Guid TenantB = Guid.Parse("33333333-3333-3333-3333-333333333333");
+    private static readonly Guid ScopeA = Guid.Parse("66666666-6666-6666-6666-666666666666");
+    private static readonly Guid ScopeB = Guid.Parse("77777777-7777-7777-7777-777777777777");
+    private static readonly Guid Item = Guid.Parse("44444444-4444-4444-4444-444444444444");
+
+    private static string Tenant(Guid id) => $$"""{"tenantId":"{{id}}"}""";
+
+    private static string Scope(Guid id) => $$"""{"scopeId":"{{id}}"}""";
+
+    private static void AssertRefused(Answer answer)
+    {
+        Assert.True(answer.IsError, answer.Wire);
+        Assert.Equal("Forbidden", answer.Text);
+        Assert.Equal("forbidden", answer.Kind);
+        Assert.Equal(0, McpSecurityFixtures.Ran);
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-27][R2-F04] a tool with a tenant argument and no role attribute asks "
+        + "CanAccessTenant, and the answer decides: refused when false, runs when true")]
+    public void The_tenant_is_asked_and_its_answer_decides()
+    {
+        Reset();
+        CanTenant = false;
+        AssertRefused(Call("access.tenant", Tenant(TenantA), User.ToString()));
+        Assert.Equal([$"CanAccessTenant|{User}|{TenantA}"], Access);
+
+        Reset();
+        var granted = Call("access.tenant", Tenant(TenantA), User.ToString());
+        Assert.False(granted.IsError, granted.Wire);
+        Assert.Equal([$"CanAccessTenant|{User}|{TenantA}"], Access);
+        Assert.Equal(1, McpSecurityFixtures.Ran);
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-27][R2-F04] a tool with a scope argument and no [RequireScopeMutate] asks "
+        + "CanAccessScope, and the answer decides")]
+    public void The_scope_is_asked_and_its_answer_decides()
+    {
+        Reset();
+        CanScope = false;
+        AssertRefused(Call("access.scope", Scope(ScopeA), User.ToString()));
+        Assert.Equal([$"CanAccessScope|{User}|{ScopeA}"], Access);
+
+        Reset();
+        Assert.False(Call("access.scope", Scope(ScopeA), User.ToString()).IsError);
+        Assert.Equal(1, McpSecurityFixtures.Ran);
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-27][R2-F04] a role attribute replaces the default question, as on REST: the "
+        + "default one is not asked beside it")]
+    public void A_role_attribute_replaces_the_default()
+    {
+        Reset();
+        Member = true;
+        Call("role.member", Tenant(TenantA), User.ToString());
+        Assert.Equal([$"IsTenantMember|{User}|{TenantA}"], Access);
+
+        Reset();
+        CanMutate = true;
+        Call("role.mutate", Scope(ScopeA), User.ToString());
+        Assert.Equal([$"CanMutateScope|{User}|{ScopeA}"], Access);
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-27][R2-F04] the default question sits after the tenancy admission and before "
+        + "the stage; a refusing admission answers first")]
+    public void The_default_question_has_the_rest_position()
+    {
+        Reset();
+        Call("access.tenant", Tenant(TenantA), User.ToString());
+        Assert.Equal(["tenancy", "access", "stage", "action"], Order);
+
+        Reset();
+        TenancyRefusal = "tenant not admitted";
+        Call("access.tenant", Tenant(TenantA), User.ToString());
+        Assert.Equal(["tenancy"], Order);
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-27][R2-F04] a public tool, an anonymous call and an absent optional tenant ask "
+        + "nothing of ITenantAccess")]
+    public void Nothing_is_asked_when_nothing_is_private_or_given()
+    {
+        Reset();
+        CanTenant = false;
+        CanScope = false;
+        var open = Call("access.public", $$"""{"tenantId":"{{TenantA}}","scopeId":"{{ScopeA}}"}""", null);
+        Assert.False(open.IsError, open.Wire);
+
+        var anonymous = Call("access.tenant", Tenant(TenantA), null);
+        Assert.Equal("Unauthorized", anonymous.Text);
+
+        CanTenant = true;
+        var absent = Call("access.optional", "{}", User.ToString());
+        Assert.False(absent.IsError, absent.Wire);
+        Assert.Empty(Access);
+
+        Reset();
+        CanTenant = false;
+        AssertRefused(Call("access.optional", Tenant(TenantA), User.ToString()));
+        Assert.Equal([$"CanAccessTenant|{User}|{TenantA}"], Access);
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-27][R2-F01] every declared tenant argument is asked and all must pass")]
+    public void Every_tenant_is_asked()
+    {
+        var arguments = $$"""{"tenantA":"{{TenantA}}","tenantB":"{{TenantB}}"}""";
+        Reset();
+        Assert.False(Call("access.two", arguments, User.ToString()).IsError);
+        Assert.Equal([$"CanAccessTenant|{User}|{TenantA}", $"CanAccessTenant|{User}|{TenantB}"], Access);
+
+        Reset();
+        CanTenant = false;
+        AssertRefused(Call("access.two", arguments, User.ToString()));
+        Assert.Equal([$"CanAccessTenant|{User}|{TenantA}"], Access);
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-27][R2-F01][R2-F02] a permission on a tool with two scopes is asked about each "
+        + "scope's tenant, and a refusal on the second refuses the call")]
+    public void Every_scope_tenant_is_asked()
+    {
+        var arguments = $$"""{"scopeA":"{{ScopeA}}","scopeB":"{{ScopeB}}"}""";
+        Reset();
+        ScopeTenants[ScopeA] = TenantA;
+        ScopeTenants[ScopeB] = TenantB;
+        Assert.False(Call("access.scopes", arguments, User.ToString()).IsError);
+        Assert.Equal([$"{User}|items.write|{TenantA}", $"{User}|items.write|{TenantB}"], Asked);
+
+        Reset();
+        ScopeTenants[ScopeA] = TenantA;
+        ScopeTenants[ScopeB] = TenantB;
+        Decide = (_, _, tenant) => tenant == TenantA;
+        AssertRefused(Call("access.scopes", arguments, User.ToString()));
+        Assert.Equal([$"{User}|items.write|{TenantA}", $"{User}|items.write|{TenantB}"], Asked);
+        Assert.Equal(["tenancy", "tenancy", "access", "access", "access", "access", "stage", "permission",
+            "permission"], Order);
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-27][R2-F01] a scope's tenant and a tenant argument are both asked: the "
+        + "scope's tenant does not stand in for the argument")]
+    public void The_scope_tenant_and_the_tenant_argument_are_both_asked()
+    {
+        var arguments = $$"""{"tenantId":"{{TenantB}}","scopeId":"{{ScopeA}}"}""";
+        Reset();
+        ScopeTenant = TenantA;
+        Assert.False(Call("scope.both", arguments, User.ToString()).IsError);
+        Assert.Equal([$"{User}|items.write|{TenantA}", $"{User}|items.write|{TenantB}"], Asked);
+
+        Reset();
+        ScopeTenant = TenantA;
+        Decide = (_, _, tenant) => tenant == TenantA;
+        AssertRefused(Call("scope.both", arguments, User.ToString()));
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-27][R2-F21] the same tenant is asked once, however many arguments name it")]
+    public void An_equal_tenant_is_asked_once()
+    {
+        var arguments = $$"""{"tenantA":"{{TenantA}}","tenantB":"{{TenantA}}"}""";
+        Reset();
+        Assert.False(Call("access.same", arguments, User.ToString()).IsError);
+
+        Assert.Equal([$"{User}|items.write|{TenantA}"], Asked);
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-27][R2-F03][R2-F09] an empty tenant or scope id is refused before any role or "
+        + "permission question is asked")]
+    public void An_empty_id_is_refused_unasked()
+    {
+        foreach (var (tool, arguments) in new[]
+        {
+            ("access.tenant", Tenant(Guid.Empty)), ("access.scope", Scope(Guid.Empty)),
+            ("role.owner", Tenant(Guid.Empty)), ("role.member", Tenant(Guid.Empty)),
+            ("role.either", Tenant(Guid.Empty)), ("role.mutate", Scope(Guid.Empty)),
+            ("tenant.perm", Tenant(Guid.Empty)),
+        })
+        {
+            Reset();
+            AssertRefused(Call(tool, arguments, User.ToString()));
+            Assert.Empty(Access);
+            Assert.Empty(Asked);
+        }
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-27][R2-F03] a scope whose tenant is the empty id is refused and the authorizer "
+        + "is not asked")]
+    public void An_empty_scope_tenant_is_refused()
+    {
+        Reset();
+        ScopeTenant = Guid.Empty;
+        AssertRefused(Call("scope.perm", Scope(ScopeA), User.ToString()));
+
+        Assert.Empty(Asked);
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-27][R2-F12] role gate, stage and permission in one call: each refuses in its "
+        + "own position and the later ones are not reached")]
+    public void The_gates_refuse_in_order()
+    {
+        var arguments = Tenant(TenantA);
+        Reset();
+        Member = true;
+        Assert.False(Call("order.all", arguments, User.ToString()).IsError);
+        Assert.Equal(["tenancy", "access", "stage", "permission", "action"], Order);
+
+        Reset();
+        AssertRefused(Call("order.all", arguments, User.ToString()));
+        Assert.Equal(["tenancy", "access"], Order);
+
+        Reset();
+        Member = true;
+        StageAnswer = _ => false;
+        Call("order.all", arguments, User.ToString());
+        Assert.Equal(["tenancy", "access", "stage"], Order);
+
+        Reset();
+        Member = true;
+        Decide = (_, _, _) => false;
+        AssertRefused(Call("order.all", arguments, User.ToString()));
+        Assert.Equal(["tenancy", "access", "stage", "permission"], Order);
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-27][R2-F20] the denial row names the tenant that was refused: a scope's tenant "
+        + "and a tenant argument, either one")]
+    public void The_denial_row_names_the_refused_tenant()
+    {
+        var arguments = $$"""{"tenantId":"{{TenantB}}","scopeId":"{{ScopeA}}","itemId":"{{Item}}"}""";
+        Reset();
+        ScopeTenant = TenantA;
+        Decide = (_, _, tenant) => tenant != TenantA;
+        AssertRefused(Call("scope.audit", arguments, User.ToString()));
+        Assert.Equal(new PermissionDenialAudit(User, TenantA, null, "item", Item, "write"), Assert.Single(Denials));
+
+        Reset();
+        ScopeTenant = TenantA;
+        Decide = (_, _, tenant) => tenant != TenantB;
+        AssertRefused(Call("scope.audit", arguments, User.ToString()));
+        Assert.Equal(new PermissionDenialAudit(User, TenantB, null, "item", Item, "write"), Assert.Single(Denials));
+
+        Reset();
+        ScopeTenant = TenantA;
+        Assert.False(Call("scope.audit", arguments, User.ToString()).IsError);
+        Assert.Empty(Denials);
+    }
+}
