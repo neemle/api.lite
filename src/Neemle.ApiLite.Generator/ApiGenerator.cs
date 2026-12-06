@@ -217,7 +217,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
             if (verb is null || a.ConstructorArguments.Length == 0) continue;
             var rawRoute = a.ConstructorArguments[0].Value as string ?? "/";
             var route = optIn ? CombineRoute(globalPrefix, ctrlPrefix, rawRoute) : rawRoute;
-            var tokens = RouteTokenReader.Names(route).ToImmutableHashSet();
+            var tokens = RouteTokenReader.Names(route).ToImmutableHashSet(System.StringComparer.OrdinalIgnoreCase);
             yield return (m, verb, rawRoute, route, tokens);
         }
     }
@@ -505,7 +505,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
         var (optIn, globalPrefix, ctrlPrefix) = ReadRoutePrefix(type);
         var rawRoute = published ? verb!.ConstructorArguments[0].Value as string ?? "/" : "";
         var route = optIn && published ? CombineRoute(globalPrefix, ctrlPrefix, rawRoute) : rawRoute;
-        var tokens = RouteTokenReader.Names(route).ToImmutableHashSet();
+        var tokens = RouteTokenReader.Names(route).ToImmutableHashSet(System.StringComparer.OrdinalIgnoreCase);
 
         var role = ParameterRoles.Of(p, tokens);
         if (role == ParameterRole.Current)
@@ -605,7 +605,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
             else
             {
                 var routeTokenCount = RouteTokenReader.Names(action.Route)
-                    .Count(name => name == entityIdParameter);
+                    .Count(name => string.Equals(name, entityIdParameter, System.StringComparison.OrdinalIgnoreCase));
                 var routeParameters = action.Params
                     .Where(p => p.Name == entityIdParameter && p.Kind == "route" && p.TypeFull == "System.Guid")
                     .ToArray();
@@ -759,9 +759,13 @@ public sealed class ApiGenerator : IIncrementalGenerator
             ? this
             : this with
             {
-                HasTenantToken = !SkipTenantResolution && b.TenantRouteToken.Length > 0 && RouteTokens.Contains(b.TenantRouteToken),
-                HasScopeToken = !SkipTenantResolution && b.ScopeRouteToken.Length > 0 && RouteTokens.Contains(b.ScopeRouteToken),
+                HasTenantToken = CarriesToken(b.TenantRouteToken),
+                HasScopeToken = CarriesToken(b.ScopeRouteToken),
             };
+
+        // A route value is matched ignoring case, so the configured token is too.
+        private bool CarriesToken(string token) => !SkipTenantResolution && token.Length > 0
+            && RouteTokens.Contains(token, System.StringComparer.OrdinalIgnoreCase);
     }
     internal sealed record PermissionDenialAuditDeclaration(
         string? EntityType, string? Attempted, string? EntityIdRouteParameter);

@@ -295,9 +295,9 @@ internal static class EndpointEmit
 
     internal static CsExpression RouteParam(ApiLiteBindings b, string paramName, string typeFull, bool tenantHookRan, bool scopeHookRan)
     {
-        if (typeFull == "System.Guid" && paramName == b.TenantRouteToken && tenantHookRan)
+        if (typeFull == "System.Guid" && Same(paramName, b.TenantRouteToken) && tenantHookRan)
             return NotNull(Facts(b).Member("TenantId")).Member("Value");
-        if (typeFull == "System.Guid" && paramName == b.ScopeRouteToken && scopeHookRan)
+        if (typeFull == "System.Guid" && Same(paramName, b.ScopeRouteToken) && scopeHookRan)
             return NotNull(Facts(b).Member("ScopeId")).Member("Value");
         var raw = RouteValue(paramName);
         if (typeFull == "System.Guid") return GuidParse(raw);
@@ -348,6 +348,10 @@ internal static class EndpointEmit
             Global(type).Member("TryParse").Call(new[] { raw }.Concat(options).Append(OutVar(variable)).ToArray()),
             Cs.Id(variable),
             Cast(Cs.Nullable(GlobalType(type)), Cs.Literal(null)));
+
+    // A route value is matched ignoring case, so a parameter that names the tenant or scope token in other case is it.
+    private static bool Same(string name, string token) =>
+        string.Equals(name, token, System.StringComparison.OrdinalIgnoreCase);
 
     private static CsExpression RouteValue(string name) =>
         Cs.Binary(CsOperator.Coalesce,

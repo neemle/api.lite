@@ -40,7 +40,7 @@ that file; the numbers follow the history of the package, and `APILITE008` is no
 | `APILITE031` | Warning | A public property of a type the ApiLite generators read is one they never saw, because another generator added it after they read the type, so the generated JSON codec, OpenAPI and MCP schemas and validators leave it out |
 | `APILITE032` | Warning | A validation rule is on a property the generated validator cannot read (static, an indexer, no getter, or a getter that is not public or internal), so the rule is not checked and the property's value is accepted unchecked |
 | `APILITE033` | Warning | A validation rule is on a member an MCP tool never sets (the tool binds the positional members of a body shape and no other), so the tool does not call the type's validator and none of the rules of that shape is checked |
-| `APILITE040` | Error | An action names a tenant or scope route token but does not authenticate (no [Authorize], [RequirePermission] or [CurrentUser]), so the tenant and scope hooks never run |
+| `APILITE040` | Error | A tenant or scope route on an action that authenticates nobody |
 
 ## APILITE040: a tenant or scope route that authenticates nobody
 
@@ -49,12 +49,22 @@ asks for it: `[Authorize]` (on the action or its controller), `[RequirePermissio
 route that names `{tenantId}` or `{scopeId}` and asks for none of them would run with no caller and no tenant check, so
 the build refuses it. Add `[Authorize]`, or take the token out of the route.
 
-A token is read in every form ASP.NET Core binds it: `{tenantId}`, `{tenantId:guid}`, `{tenantId?}`, `{*tenantId}`,
-`{**tenantId}` and `{tenantId:guid?}`. The same reader finds the tokens for the tenant and scope hooks, the route
-parameters and the OpenAPI parameters. `[Authorize]` on a base class is not inherited, on a REST endpoint or here: a
-derived controller declares its own, and a route that relies on its base class for authentication is the error. An
-action that opts out of tenant resolution (`SkipTenantResolution`) turns the hooks off on purpose and is outside this
-check.
+The route template is read by brace depth, one reader for every consumer (the tenant and scope hooks, this check, the
+route parameters, the entity id of an audit and the OpenAPI path parameters):
+
+- A parameter opens at `{` and closes at the `}` that balances it, so a constraint or a default that holds braces of
+  its own (`{id:regex(^[0-9]{3}$)}`, `{size=a{b}c}`) is one parameter.
+- Its name is the identifier after the brace and any leading `*` (`{tenantId}`, `{tenantId:guid}`, `{tenantId?}`,
+  `{tenantId=value}`, `{*tenantId}`, `{**tenantId}`). A word inside a constraint or a default is not a token, so a
+  method parameter of that name is not bound from the route.
+- A doubled brace (`{{` or `}}`) is literal text and names nothing.
+- A `{` that never closes names nothing; the template is then one ASP.NET Core would refuse at start-up.
+- The configured tenant and scope tokens are matched ignoring case, as ASP.NET Core matches route values, so
+  `{TenantID}` is the `tenantId` token.
+
+`[Authorize]` on a base class is not inherited, on a REST endpoint or here: a derived controller declares its own, and
+a route that relies on its base class for authentication is the error. An action that opts out of tenant resolution
+(`SkipTenantResolution`) turns the hooks off on purpose and is outside this check.
 
 ## APILITE019: permissions that need no tenant
 

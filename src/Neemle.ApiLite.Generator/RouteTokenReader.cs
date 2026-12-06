@@ -1,17 +1,62 @@
 using System.Collections.Generic;
-using System.Linq;
-using System.Text.RegularExpressions;
 
 namespace Neemle.ApiLite.Generator;
 
-// The names of the route parameters in a route template, as ASP.NET Core spells them: {name}, a constrained {name:guid},
-// an optional {name?}, a default {name=value} and a catch-all {*name} or {**name}. One reader for every generator, so
-// the tenant and scope hooks, APILITE040 and the OpenAPI parameters all see the same tokens: a token written in any of
-// those forms is still a route value the endpoint binds, and a reader that missed it would leave the route unguarded.
+// The names of the route parameters in a route template, as ASP.NET Core reads them: {name}, a constrained {name:guid},
+// an optional {name?}, a default {name=value} and a catch-all {*name} or {**name}. A doubled brace ({{ or }}) is
+// literal text, a parameter ends at the brace that closes it (a constraint such as regex(^[0-9]{3}$) holds braces of
+// its own, so the scan counts depth), an unclosed brace names nothing, and only the identifier that follows the opening
+// brace and its asterisks is the name, so a word inside a constraint or a default is not a token. One reader for every
+// generator, so the tenant and scope hooks, APILITE040, the route roles and the OpenAPI parameters see the same tokens.
+// A route value is matched ignoring case (ASP.NET does), so every consumer compares names that way.
 internal static class RouteTokenReader
 {
-    private static readonly Regex Token = new(@"\{\*{0,2}(\w+)[^}]*\}", RegexOptions.CultureInvariant);
+    internal static IEnumerable<string> Names(string route)
+    {
+        var names = new List<string>();
+        var i = 0;
+        while (i < route.Length)
+        {
+            if (route[i] == '{' && i + 1 < route.Length && route[i + 1] == '{') i += 2;
+            else if (route[i] == '{') i = Parameter(route, i, names);
+            else i++;
+        }
 
-    internal static IEnumerable<string> Names(string route) =>
-        Token.Matches(route).Cast<Match>().Select(m => m.Groups[1].Value);
+        return names;
+    }
+
+    // Reads the parameter that opens at start and returns the index after it. A brace that never closes swallows the
+    // rest of the template and names nothing: ASP.NET Core refuses such a template at start-up, so nothing is served.
+    private static int Parameter(string route, int start, List<string> names)
+    {
+        var depth = 1;
+        var i = start + 1;
+        while (i < route.Length && depth > 0)
+        {
+            if (Doubled(route, i)) i += 2;
+            else
+            {
+                if (route[i] == '{') depth++;
+                else if (route[i] == '}') depth--;
+                i++;
+            }
+        }
+
+        if (depth > 0) return route.Length;
+        var name = NameAt(route, start + 1);
+        if (name.Length > 0) names.Add(name);
+        return i;
+    }
+
+    private static bool Doubled(string route, int i) =>
+        i + 1 < route.Length && (route[i] == '{' || route[i] == '}') && route[i + 1] == route[i];
+
+    private static string NameAt(string route, int from)
+    {
+        var i = from;
+        while (i < route.Length && route[i] == '*') i++;
+        var begin = i;
+        while (i < route.Length && (char.IsLetterOrDigit(route[i]) || route[i] == '_')) i++;
+        return route.Substring(begin, i - begin);
+    }
 }

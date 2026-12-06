@@ -68,7 +68,7 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
 
             string? bodySchema = null;
             var queryParams = new List<QueryParam>();
-            var routeDocs = new Dictionary<string, ApiParamDoc>();
+            var routeDocs = new Dictionary<string, ApiParamDoc>(System.StringComparer.OrdinalIgnoreCase);
             foreach (var p in m.Parameters)
             {
                 var role = ParameterRoles.Of(p, tokens);

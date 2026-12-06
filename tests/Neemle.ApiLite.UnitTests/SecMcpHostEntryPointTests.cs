@@ -49,6 +49,45 @@ public sealed class SecMcpHostEntryPointTests
         Assert.Contains("ran", answer, StringComparison.Ordinal);
     }
 
+    [Fact(DisplayName = "[SEC][UC-008] a notification (no id) with a bad document through the host entry "
+                        + "point is answered -32700 for the framing to drop (it replies 202, no body): no dispatch")]
+    public async Task A_bad_notification_dispatches_nothing()
+    {
+        var host = new CountingHost();
+
+        var answer = await host.Answer(Call + "thing.get\",\"arguments\":{\"id\":\"a" + U + "d800\"}}}", "null");
+
+        Assert.Equal(0, host.Dispatched);
+        Assert.Contains("-32700", answer, StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "[SEC][UC-008] the initialized notification through the host entry point is answered with "
+                        + "nothing at all, so a notification never carries a reply body")]
+    public async Task The_initialized_notification_has_no_reply()
+    {
+        var host = new CountingHost();
+
+        var request = "{\"method\":\"notifications/initialized\"}";
+
+        var answer = await host.Answer(request, "null", "notifications/initialized");
+
+        Assert.Equal("", answer);
+        Assert.Equal(0, host.Dispatched);
+    }
+
+    [Fact(DisplayName = "[SEC][UC-008] a document nested forty thousand levels deep (a raised MaxDepth) "
+                        + "is checked without recursion: the host answers it and the process stays up")]
+    public async Task A_very_deeply_nested_document_is_walked_without_recursion()
+    {
+        const int depth = 40_000;
+        var deep = new string('[', depth) + new string(']', depth);
+        var host = new CountingHost();
+
+        var answer = await host.Answer("{\"id\":1,\"deep\":" + deep + "}", "1", "tools/list", depth + 10);
+
+        Assert.Contains("thing.get", answer, StringComparison.Ordinal);
+    }
+
     private sealed class CountingHost : McpHost
     {
         public int Dispatched { get; private set; }
@@ -62,11 +101,12 @@ public sealed class SecMcpHostEntryPointTests
             return Task.FromResult(McpWire.ToolText(id, "ran"));
         }
 
-        public Task<string> Answer(string request)
+        public Task<string> Answer(
+            string request, string id = "1", string method = "tools/call", int maxDepth = 64)
         {
-            using var doc = JsonDocument.Parse(request);
+            using var doc = JsonDocument.Parse(request, new JsonDocumentOptions { MaxDepth = maxDepth });
             return AnswerAsync(
-                "tools/call", doc.RootElement.Clone(), "1", new McpCaller(null), null!, new ApiLiteOptions());
+                method, doc.RootElement.Clone(), id, new McpCaller(null), null!, new ApiLiteOptions());
         }
     }
 }
