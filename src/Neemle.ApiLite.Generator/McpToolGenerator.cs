@@ -1268,6 +1268,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
 
         var scopeEntries = new List<CsStatement>();
         var scopeArguments = new List<string>();
+        var tenantUses = new List<TenantUse>();
         foreach (var scope in scopes)
         {
             if (scope.Class == ResolvedClass && !boundNames.Any(x => x.Argument == scope.IdArg && slots.ContainsKey(x.Slot)))
@@ -1290,7 +1291,14 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                     return null;
                 }
                 scopeArguments.Add(declaredName);
-                if (role == "TenantArg") scopeTenantExpr = ScopeText(declaredName);
+                if (role == "TenantArg")
+                {
+                    scopeTenantExpr = ScopeText(declaredName);
+                    var held = slots[boundNames.First(x => x.Argument == declaredName).Slot];
+                    if (tenantUses.All(x => x.Argument != declaredName))
+                        tenantUses.Add(new TenantUse(
+                            declaredName, scopeTenantExpr, held.Expr, held.Helper, held.Optional));
+                }
                 else scopeScopeExpr = ScopeText(declaredName);
             }
             if (scope.Class == ResolvedClass)
@@ -1463,8 +1471,13 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
             {
                 Resource = Cs.Var("__actor", Cs.RawExpression(B.ActorEnter).Call(Cs.Id("__uid"))),
             });
+        var security = new SecurityInputs(spc, c, where, ActionSecurity.Of(action), slots, tenantUses);
+        if (SecurityGates(security) is not { } gates) return null;
         body.AddRange(bindings.SelectMany(x => x));
+        body.AddRange(gates.Authentication);
         body.AddRange(scopeEntries);
+        body.AddRange(gates.Admission);
+        body.AddRange(gates.Permission);
         body.AddRange(bodyChecks);
         body.Add(Cs.Var("__outcome", Cs.Await(
             Gen.New(Gen.TypeOf(controller.ToDisplayString()), ctorArgs).Member(action.Name).Call(callArgs.ToArray()))));

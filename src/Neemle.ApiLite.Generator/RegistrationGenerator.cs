@@ -128,8 +128,11 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
 
         var hostType = "global::" + host.ToDisplayString();
         var create = Cs.Lambda(New(hostType), Cs.LambdaParameter("services")) with { IsStatic = true };
-        var registration = New(Runtime + "ApiLiteMcpHostRegistration",
-            Cs.Literal(c.AssemblyName ?? "App"), Cs.Literal(host.ToDisplayString()), create);
+        var registered = new List<CsExpression>
+            { Cs.Literal(c.AssemblyName ?? "App"), Cs.Literal(host.ToDisplayString()), create };
+        if (McpRequirements(c) is { Count: > 0 } requirements) registered.Add(McpToolEmit.ArrayOf(
+            Cs.Type(Runtime + "ApiLiteRequirement"), requirements.ToArray()));
+        var registration = New(Runtime + "ApiLiteMcpHostRegistration", registered.ToArray());
 
         var catalogue = Cs.Generic("global::System.Collections.Generic.IReadOnlyList", Cs.Type(Runtime + "McpToolSpec"));
         var schemas = Cs.Generic("global::System.Collections.Generic.IReadOnlyDictionary", Cs.Type<string>(), Cs.Type<string>());
@@ -156,6 +159,30 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
             .End()
             .End().Render();
         spc.AddSource(McpHint, code);
+    }
+
+    // The services a private MCP tool needs that no default supplies, named by the tool, grouped by service: the same
+    // services (IAuthenticator, IAuthorizer, IPermissionDenialAudit) the REST endpoints with the same attributes need.
+    private static List<CsExpression> McpRequirements(Compilation c)
+    {
+        var needs = new List<(string Service, string Site)>();
+        foreach (var tool in McpToolGenerator.Actions(c))
+        {
+            var security = ActionSecurity.Of(tool);
+            var attribute = tool.GetAttributes()
+                .First(x => x.AttributeClass?.ToDisplayString() == McpToolGenerator.ToolAttribute);
+            var name = attribute.ConstructorArguments.FirstOrDefault().Value as string;
+            var site = $"{tool.ContainingType.Name}.{tool.Name} (MCP tool {name})";
+            if (security.Authorize) needs.Add(("Neemle.ApiLite.IAuthenticator", site));
+            if (security.Permission is not null) needs.Add(("Neemle.ApiLite.IAuthorizer", site));
+            if (security.Permission is not null && !security.DenialAudits.IsDefaultOrEmpty)
+                needs.Add(("Neemle.ApiLite.IPermissionDenialAudit", site));
+        }
+        return needs.GroupBy(n => n.Service, System.StringComparer.Ordinal)
+            .OrderBy(g => g.Key, System.StringComparer.Ordinal)
+            .Select(g => New(Runtime + "ApiLiteRequirement", TypeOf(TypeOfName(g.Key)),
+                Cs.Literal(Sites(g.Select(x => x.Site)))))
+            .ToList();
     }
 
     private static bool DerivesFrom(INamedTypeSymbol type, string baseName)
