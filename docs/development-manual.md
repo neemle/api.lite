@@ -181,6 +181,6 @@ each way around that and requires the guard to refuse it. The chapters are in th
 
 The generators write C# through `Neemle.CSharpComposer` and read the C# compiler through
 `Microsoft.CodeAnalysis.CSharp`; the JSON codecs come from the embedded json.lite emitter. The versions of all three
-are properties in `Directory.Build.props`. `Neemle.JsonLite` is restored from the `nuget-local` feed of the repository
-until it is published, and `PackCheck` requires it to pin the same Composer as this repository. Adding or changing a
-dependency changes what the package declares, which `PackCheck package` compares with the properties.
+are properties in `Directory.Build.props`. The repository restores `Neemle.JsonLite` from its `nuget-local` folder
+(`nuget.config` maps the id to it), and `PackCheck` requires it to pin the same Composer as this repository. Adding
+or changing a dependency changes what the package declares, which `PackCheck package` compares with the properties.

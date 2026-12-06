@@ -13,8 +13,9 @@ itself is in the [development manual](development-manual.md).
   class library that references it gets it too;
 - the package itself, `Neemle.ApiLite`, and the three packages it declares (below), from feeds the project can reach.
 
-The package is pre-release (0.x) and is not published yet: it is built from source into a local feed. Names, generated
-shapes and build properties may change between versions.
+The package is pre-release (0.x): names, generated shapes and build properties may change between versions. The
+repository builds it from source into `artifacts/`, and its `nuget.config` maps the id `Neemle.ApiLite` to that folder;
+this manual does not rely on the package being available from any other feed.
 
 ## The package and what it declares
 
@@ -48,10 +49,9 @@ there, or put it on any folder feed. `<version>` is the property `ApiLiteVersion
 
 ## Feeds
 
-A project needs three sources: the folder that holds `Neemle.ApiLite.<version>.nupkg`, a folder that holds
-`Neemle.JsonLite` (until it is published), and nuget.org for `Neemle.CSharpComposer` and
-`Microsoft.CodeAnalysis.CSharp`.
-The repository's own `nuget.config` is the model:
+A project needs the folder that holds `Neemle.ApiLite.<version>.nupkg`, a feed that holds `Neemle.JsonLite` at the
+version `ApiLiteJsonLiteVersion` names, and nuget.org for `Neemle.CSharpComposer` and `Microsoft.CodeAnalysis.CSharp`.
+The repository takes `Neemle.JsonLite` from its `nuget-local` folder, and its own `nuget.config` is the model:
 
 ```xml
 <configuration>
@@ -75,9 +75,9 @@ each of the three sources must map the packages above, or the restore finds the 
 
 ## The nuget-local feed
 
-`nuget-local/` is the repository's feed for packages that are not on nuget.org. It holds `Neemle.JsonLite` as a `.nupkg`
-and a `Neemle.JsonLite.source` file that records where that package came from: the library, the commit, the version,
-the SHA-256 of the `.nupkg`, and the command that produced it. Check a copy against the record:
+`nuget-local/` is the folder the repository's `nuget.config` maps `Neemle.JsonLite` to. It holds that package as a
+`.nupkg` and a `Neemle.JsonLite.source` file that records where the package came from: the library, the commit, the
+version, the SHA-256 of the `.nupkg`, and the command that produced it. Check a copy against the record:
 
 ```
 sha256sum nuget-local/Neemle.JsonLite.<version>.nupkg    # shasum -a 256 on macOS

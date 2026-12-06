@@ -162,8 +162,9 @@ attributes above: `[ApiParam]`, the route prefix, the route tokens, the JSON pat
 ## MCP
 
 `MapApiLite()` serves `POST McpPath` for the one registered `[McpToolHost]` class that derives from `McpHost` and has a
-public parameterless constructor (more than one host refuses to start). The protocol version it answers is
-`2025-06-18`. The host class decides:
+public parameterless constructor (more than one host refuses to start). The protocol version it answers is the
+constant `McpJsonRpc.ProtocolVersion` of the runtime; it is the wire version of the current source and may change.
+The host class decides:
 
 - `AdmitTenancy`: admits `TenantFree` tools only until the class overrides it; it decides which tenants and scopes a
   caller may reach for `Bound` and `Resolved` tools.
@@ -232,8 +233,8 @@ build-property guards are `PRECOMPILE007` and `PRECOMPILE008`.
 The package version has one source, the property `ApiLiteVersion` in the repository's `Directory.Build.props`; the
 property `Version` takes its value, so the assemblies, the nuspec and the file name `Neemle.ApiLite.<version>.nupkg`
 agree. While the package is pre-release the version has the form `0.1.0-pre.N`, a SemVer pre-release label followed by
-an integer (the changelog headings at this commit run from `pre.9` to `pre.12`, one step apart); the package release
-notes call it pre-release with an unstable API. The three dependencies have their own properties, which
+an integer (`CHANGELOG.md` has the versions); the package release notes call it pre-release with an unstable API. The
+three dependencies have their own properties, which
 `scripts/PackCheck` compares with the packed nuspec. `-p:ApiLiteVersion=<version>` on the pack command overrides the
 property, which is what a consumer feed would use.
 
