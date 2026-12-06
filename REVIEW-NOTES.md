@@ -59,7 +59,7 @@ that named application types (they now name `Neemle.ApiLite.*`).
   about its origin; they are not emitted any more. Comments are trivia, so the generated code is unchanged token for
   token.
 - **The application test assembly no longer sees the generator's internals.** `InternalsVisibleTo` names only
-  `Neemle.ApiLite.Tests`.
+  `Neemle.ApiLite.Tests` (since APIL-24 also the unit and integration test assemblies).
 - **The demo** keeps its controller, gains a `--check` mode (it calls itself over HTTP: REST, OpenAPI, MCP; last line
   `demo ok`) and explanatory comments, and restores the package from `artifacts/` into its own folder.
 

@@ -96,7 +96,9 @@ The [demo](demo/README.md) is a complete, runnable service built this way.
 | `src/Neemle.ApiLite.Runtime` | the attributes and the small runtime the generated code calls (`Outcome<T>`, MCP wire helpers, argument binders) |
 | `src/Neemle.ApiLite.Runner` | an optional runner that executes the generators before the compiler (pre-compile mode) |
 | `src/Neemle.ApiLite` | the package project: it packs the three assemblies above into one `Neemle.ApiLite` package |
-| `tests/Neemle.ApiLite.Tests` | the library's tests; they compile small sources in memory against the generators |
+| `tests/Neemle.ApiLite.UnitTests` | the library's unit tests: small sources compiled in memory against the generators |
+| `tests/Neemle.ApiLite.IntegrationTests` | tests that run the generated code through ASP.NET and MCP |
+| `tests/Neemle.ApiLite.TestSupport` | the harness the two share (it holds no test) |
 | `tests/PackConsumer` | the throwaway consumer `scripts/PackCheck` builds against the packed package |
 | `demo` | an inventory service that uses only the packed package |
 | `scripts` | `PackCheck` (a project: package and consumer checks) and `NupkgTool.cs`, run with `dotnet run` |
@@ -147,7 +149,8 @@ This runs stage `unit` (the runner's own shell tests in `tests/shell`, the stric
 
 ```
 dotnet build Neemle.ApiLite.slnx -c Release -warnaserror
-dotnet test tests/Neemle.ApiLite.Tests/Neemle.ApiLite.Tests.csproj -c Release --no-build
+dotnet test tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release --no-build
+dotnet test tests/Neemle.ApiLite.IntegrationTests/Neemle.ApiLite.IntegrationTests.csproj -c Release --no-build
 dotnet src/Neemle.ApiLite.Runner/bin/Release/net10.0/Neemle.ApiLite.Runner.dll --self-test
 dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1
 dotnet run --project scripts/PackCheck -- package artifacts

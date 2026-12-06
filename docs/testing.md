@@ -14,9 +14,10 @@ docker/test/run.sh unit          # one stage
 The stages run in the order below and the first failure stops the run: a later stage never starts after one failed.
 
 - **1, `unit`**: the runner's own shell tests (`tests/shell`, see below), then
-   `dotnet build Neemle.ApiLite.slnx -c Release -warnaserror` and every test of `tests/Neemle.ApiLite.Tests`.
+   `dotnet build Neemle.ApiLite.slnx -c Release -warnaserror` and every test of `tests/Neemle.ApiLite.UnitTests`.
    Implemented.
-- **2, `integration`**: the same strict build, the pre-compile runner's `--self-test`,
+- **2, `integration`**: the same strict build, every test of `tests/Neemle.ApiLite.IntegrationTests`, the pre-compile
+   runner's `--self-test`,
    `dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1`, `scripts/PackCheck` with
    `package artifacts`, `demo-guard-self-test` and `demo-guard`, then `dotnet run --project demo -c Release -- --check`,
    whose output must hold the line `demo ok`. Implemented.
@@ -26,8 +27,24 @@ The stages run in the order below and the first failure stops the run: a later s
 - **6, `curl-prod`**: the stage-3 curl suite against the production image. Not implemented (APIL-18).
 - **7, `prod`**: the full stack with every curl test. Not implemented (APIL-18).
 
-Until the test project is split (APIL-24), `unit` runs the whole of `tests/Neemle.ApiLite.Tests`, which holds both unit
-and in-memory compilation tests, and `integration` runs the package and demo checks that build real consumers.
+The tests are three projects under `tests/` (APIL-24):
+
+- `Neemle.ApiLite.UnitTests`: the generators' output read as source and diagnostics, and the runtime and runner classes
+  called directly.
+- `Neemle.ApiLite.IntegrationTests`: tests that compile the generated code, load it and run it through the ASP.NET and
+  MCP pipeline (the endpoint runtime harness, the generated binders, the MCP serving), and the ones that start real
+  `dotnet` subprocesses (the package-cleanup tests).
+- `Neemle.ApiLite.TestSupport`: the harness both share (the in-memory generator driver, the endpoint runtime
+  harness, the host stubs, the subprocess helpers, the peer test doubles) and the fixtures of the bindings tests. It
+  holds no test. Its
+  assembly keeps the file name `Neemle.ApiLite.Tests.dll`, because the harness and one registration test add that file
+  to the references of the sources they compile and the product grants its internals to that name; the product also
+  grants them to the two test assemblies, and TestSupport grants its own internals to them
+  (`tests/Neemle.ApiLite.TestSupport/AssemblyInfo.cs`). `tests/Neemle.ApiLite.Tests/EmissionRegister.txt` stays where it
+  was, because `EmissionContractTests` names that path.
+
+Every stage writes `list-tests.log`, the names of the tests the stage's project holds; the union of the two logs is the
+list of every test, which a move of tests must leave unchanged.
 
 `implemented` runs `unit` then `integration`. `all` runs them too, then lists 3a, 4 and 5 as N/A and `curl-dev`,
 `curl-prod` and `prod` as NOT RUN. A stage that does not exist yet is never reported as passed: `all` exits 3 while any
