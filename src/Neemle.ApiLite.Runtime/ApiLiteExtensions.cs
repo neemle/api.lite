@@ -14,6 +14,8 @@ public static class ApiLiteExtensions
         configure?.Invoke(options);
         services.AddSingleton(options);
         services.TryAddSingleton<IAdmissionStage, OpenAdmissionStage>();
+        // An MCP tool call reaches the admission stage with the request it belongs to, through the accessor.
+        services.TryAddSingleton<IHttpContextAccessor, HttpContextAccessor>();
         return services;
     }
 
@@ -34,7 +36,7 @@ public static class ApiLiteExtensions
                 "Neemle.ApiLite: more than one MCP host is registered (" + string.Join(", ", hosts.Select(h => h.Host))
                 + "); MapApiLite serves exactly one");
 
-        var missing = Missing(services.GetRequiredService<IServiceProviderIsService>(), modules);
+        var missing = Missing(services.GetRequiredService<IServiceProviderIsService>(), modules, hosts);
         if (missing.Count > 0)
             throw new InvalidOperationException(
                 "Neemle.ApiLite: the generated API needs services that are not registered, and none has a default:\n"
@@ -53,10 +55,13 @@ public static class ApiLiteExtensions
         return app;
     }
 
-    internal static IReadOnlyList<string> Missing(IServiceProviderIsService registered, IReadOnlyList<ApiLiteModule> modules) =>
+    internal static IReadOnlyList<string> Missing(
+        IServiceProviderIsService registered, IReadOnlyList<ApiLiteModule> modules,
+        IReadOnlyList<ApiLiteMcpHostRegistration>? hosts = null) =>
     [
         .. modules
             .SelectMany(m => m.Requires.Select(r => (m.Assembly, r)))
+            .Concat((hosts ?? []).SelectMany(h => (h.Requires ?? []).Select(r => (h.Assembly, r))))
             .Where(x => !registered.IsService(x.r.Service))
             .GroupBy(x => x.r.Service.FullName, StringComparer.Ordinal)
             .OrderBy(g => g.Key, StringComparer.Ordinal)

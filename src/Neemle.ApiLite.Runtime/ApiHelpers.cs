@@ -4,9 +4,13 @@ namespace Neemle.ApiLite;
 
 public static class ApiHelpers
 {
-    public static IResult Unauthorized() => Error(StatusCodes.Status401Unauthorized, "Unauthorized");
+    public const string UnauthorizedText = "Unauthorized";
 
-    public static IResult Forbidden() => Error(StatusCodes.Status403Forbidden, "Forbidden");
+    public const string ForbiddenText = "Forbidden";
+
+    public static IResult Unauthorized() => Error(StatusCodes.Status401Unauthorized, UnauthorizedText);
+
+    public static IResult Forbidden() => Error(StatusCodes.Status403Forbidden, ForbiddenText);
 
     public static IResult ToResult<T>(Outcome<T> outcome, Func<T?, IResult> ok) =>
         outcome.Error is { } e ? Error(StatusOf(e.Kind), e.Message) : ok(outcome.Value);

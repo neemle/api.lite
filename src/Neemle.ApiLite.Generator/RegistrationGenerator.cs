@@ -128,8 +128,11 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
 
         var hostType = "global::" + host.ToDisplayString();
         var create = Cs.Lambda(New(hostType), Cs.LambdaParameter("services")) with { IsStatic = true };
-        var registration = New(Runtime + "ApiLiteMcpHostRegistration",
-            Cs.Literal(c.AssemblyName ?? "App"), Cs.Literal(host.ToDisplayString()), create);
+        var registered = new List<CsExpression>
+            { Cs.Literal(c.AssemblyName ?? "App"), Cs.Literal(host.ToDisplayString()), create };
+        if (McpRequirements(c, b) is { Count: > 0 } requirements) registered.Add(McpToolEmit.ArrayOf(
+            Cs.Type(Runtime + "ApiLiteRequirement"), requirements.ToArray()));
+        var registration = New(Runtime + "ApiLiteMcpHostRegistration", registered.ToArray());
 
         var catalogue = Cs.Generic("global::System.Collections.Generic.IReadOnlyList", Cs.Type(Runtime + "McpToolSpec"));
         var schemas = Cs.Generic("global::System.Collections.Generic.IReadOnlyDictionary", Cs.Type<string>(), Cs.Type<string>());
@@ -157,6 +160,46 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
             .End().Render();
         spc.AddSource(McpHint, code);
     }
+
+    // The services a private MCP tool needs that no default supplies, named by the tool, grouped by service: the same
+    // services (IAuthenticator, IAuthorizer, IPermissionDenialAudit) the REST endpoints with the same attributes need.
+    private static List<CsExpression> McpRequirements(Compilation c, ApiLiteBindings b)
+    {
+        var needs = new List<(string Service, string Site)>();
+        foreach (var tool in McpToolGenerator.Actions(c))
+        {
+            var security = ActionSecurity.Of(tool);
+            var attribute = tool.GetAttributes()
+                .First(x => x.AttributeClass?.ToDisplayString() == McpToolGenerator.ToolAttribute);
+            var name = attribute.ConstructorArguments.FirstOrDefault().Value as string;
+            var site = $"{tool.ContainingType.Name}.{tool.Name} (MCP tool {name})";
+            if (security.Authorize) needs.Add(("Neemle.ApiLite.IAuthenticator", site));
+            if (NeedsTenantAccess(tool, security)) needs.Add((b.TenantAccess, site));
+            if (security.Permission is not null) needs.Add(("Neemle.ApiLite.IAuthorizer", site));
+            if (security.Permission is not null && !security.DenialAudits.IsDefaultOrEmpty)
+                needs.Add(("Neemle.ApiLite.IPermissionDenialAudit", site));
+        }
+        return needs.GroupBy(n => n.Service, System.StringComparer.Ordinal)
+            .OrderBy(g => g.Key, System.StringComparer.Ordinal)
+            .Select(g => New(Runtime + "ApiLiteRequirement", TypeOf(TypeOfName(g.Key)),
+                Cs.Literal(Sites(g.Select(x => x.Site)))))
+            .ToList();
+    }
+
+    // The tool asks ITenantAccess when it is authenticated and declares a tenant or a scope (the default question, or
+    // the role attribute that replaces it), or asks a permission about the tenant of a scope it declares.
+    private static bool NeedsTenantAccess(IMethodSymbol tool, ActionSecurity.Security security)
+    {
+        if (!security.Authorize) return false;
+        var tenant = Declares(tool, "TenantArg");
+        var scope = Declares(tool, "ScopeArg");
+        return (security.TenantRole && tenant) || (security.ScopeMutate && scope)
+            || (security.DefaultAccess && (tenant || scope)) || (security.Permission is not null && scope);
+    }
+
+    private static bool Declares(IMethodSymbol tool, string argument) =>
+        tool.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == McpToolGenerator.ScopeAttribute
+            && a.NamedArguments.Any(n => n.Key == argument && n.Value.Value is string { Length: > 0 }));
 
     private static bool DerivesFrom(INamedTypeSymbol type, string baseName)
     {
