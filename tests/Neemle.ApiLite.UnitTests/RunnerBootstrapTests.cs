@@ -14,10 +14,14 @@ public sealed class RunnerBootstrapTests
 {
     private sealed class Folder : IDisposable
     {
-        public string Path { get; } = System.IO.Path.Combine(
-            System.IO.Path.GetTempPath(), "apilite-bootstrap-" + Guid.NewGuid().ToString("N"));
+        public string Path { get; }
 
-        public Folder() => Directory.CreateDirectory(Path);
+        public Folder(string? under = null)
+        {
+            Path = System.IO.Path.Combine(
+                under ?? System.IO.Path.GetTempPath(), "apilite-bootstrap-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(Path);
+        }
 
         public string File(string name, string text)
         {
@@ -62,7 +66,9 @@ public sealed class RunnerBootstrapTests
     [Fact(DisplayName = "an assembly nothing else resolves is loaded from the first probe directory that holds it")]
     public void An_unresolved_assembly_is_loaded_from_a_probe_directory()
     {
-        using var folder = new Folder();
+        // The probed assembly stays loaded for the life of the process, and other tests list the loaded assemblies'
+        // files as references, so its folder is kept below the test output and never deleted here.
+        var folder = new Folder(AppContext.BaseDirectory);
         using var other = new Folder();
         var name = "ProbedFake" + Guid.NewGuid().ToString("N");
         var compilation = CSharpCompilation.Create(
