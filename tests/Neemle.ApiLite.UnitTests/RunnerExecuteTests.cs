@@ -270,7 +270,7 @@ public sealed class RunnerExecuteTests
         Assert.DoesNotContain("generated file(s)", failed.Text);
     }
 
-    [Fact(DisplayName = "a changed generated file is rewritten and a text without an encoding is written with a BOM")]
+    [Fact(DisplayName = "a changed file is rewritten, written with a BOM, and a text without an encoding is refused")]
     public void A_changed_file_is_rewritten()
     {
         using var work = new Work();
@@ -282,13 +282,36 @@ public sealed class RunnerExecuteTests
         var first = File.ReadAllBytes(path);
         Execute(args, new FixedGenerator("F.g.cs", () => SourceText.From("two", Encoding.UTF8)));
         var second = File.ReadAllBytes(path);
-        Execute(args, new FixedGenerator("F.g.cs", () => SourceText.From("two")));
-        var bare = File.ReadAllBytes(path);
+        var bare = Execute(args, new FixedGenerator("F.g.cs", () => SourceText.From("three")));
 
+        Assert.Equal(new byte[] { 0xEF, 0xBB, 0xBF }, first.Take(3).ToArray());
         Assert.Equal("one", Encoding.UTF8.GetString(first, 3, first.Length - 3));
         Assert.Equal("two", Encoding.UTF8.GetString(second, 3, second.Length - 3));
-        Assert.Equal(new byte[] { 0xEF, 0xBB, 0xBF }, bare.Take(3).ToArray());
-        Assert.Equal("two", Encoding.UTF8.GetString(bare, 3, bare.Length - 3));
+        Assert.Equal(1, bare.Exit);
+        Assert.Contains("PRECOMPILE001", bare.Text);
+        Assert.Equal(second, File.ReadAllBytes(path));
+    }
+
+    [Fact(DisplayName = "a stale file and the folders it leaves empty are removed, and an empty folder too")]
+    public void Stale_files_and_empty_folders_are_removed()
+    {
+        using var work = new Work();
+        var (sources, refs) = work.Inputs("public class A { }\n");
+        var stale = Path.Combine(work.Out, "Stale", "Deep", "Old.g.cs");
+        Directory.CreateDirectory(Path.GetDirectoryName(stale)!);
+        File.WriteAllText(stale, "old");
+        Directory.CreateDirectory(Path.Combine(work.Out, "Empty"));
+
+        var (exit, _) = Execute(
+            [work.Out, sources, refs], new FixedGenerator("F.g.cs", () => SourceText.From("one", Encoding.UTF8)));
+
+        Assert.Equal(0, exit);
+        Assert.Equal(
+            [Path.Combine(work.Out, typeof(FixedGenerator).FullName!, "F.g.cs")],
+            Directory.GetFiles(work.Out, "*", SearchOption.AllDirectories));
+        Assert.Equal(
+            [Path.Combine(work.Out, typeof(FixedGenerator).FullName!)],
+            Directory.GetDirectories(work.Out, "*", SearchOption.AllDirectories));
     }
 
     [Fact(DisplayName = "the default generators are the seven the package ships, in their order")]

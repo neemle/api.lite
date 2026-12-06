@@ -10,6 +10,8 @@ namespace Neemle.ApiLite.Tests;
 // APIL-20 P2 (Runner, unit stage): the runner's bootstrap, its entry point and its options provider, called in this
 // process through the Runner assembly this project references.
 [Trait("Layer", "Unit")]
+// Both swap the process-wide Console.Out, so the two classes run one after the other.
+[Collection("ProcessConsole")]
 public sealed class RunnerBootstrapTests
 {
     private sealed class Folder : IDisposable

@@ -35,7 +35,18 @@ public sealed class PlantedOptionReadingGenerator : IIncrementalGenerator
         });
 }
 
+// The runner's entry point as the self-test calls it: Runner.Execute, or a stand-in a unit test hands in to make the
+// self-test see a runner that misbehaves.
+internal delegate int RunnerEntry(string[] args, IReadOnlyList<ISourceGenerator> generators, TextWriter output);
+
 public static class SelfTest
+{
+    public static int Run() => Run(Runner.Execute);
+
+    internal static int Run(RunnerEntry entry) => new Session(entry).Run();
+}
+
+sealed class Session(RunnerEntry entry)
 {
     const string PlainSource = "public class P { }\n";
     const string ControllerSource = "[ApiController] public class C { }\n";
@@ -45,7 +56,7 @@ public static class SelfTest
         "namespace Neemle.ApiLite.Validation { public sealed class RequiredAttribute : System.Attribute { } }\n"
         + "public class Dto { [Neemle.ApiLite.Validation.Required] public string? Name { get; set; } }\n";
 
-    public static int Run()
+    public int Run()
     {
         var failures = new List<string>();
         var work = Path.Combine(Path.GetTempPath(), "apiliterunner-selftest-" + Guid.NewGuid().ToString("N"));
@@ -136,13 +147,13 @@ public static class SelfTest
         return failures.Count == 0 ? 0 : 1;
     }
 
-    static (int Exit, string Text) RunOne(string outDir, string sources, string refs, params ISourceGenerator[] generators) =>
+    (int Exit, string Text) RunOne(string outDir, string sources, string refs, params ISourceGenerator[] generators) =>
         RunOne(outDir, sources, refs, "OutputType=Library", generators);
 
-    static (int Exit, string Text) RunOne(string outDir, string sources, string refs, string option, params ISourceGenerator[] generators)
+    (int Exit, string Text) RunOne(string outDir, string sources, string refs, string option, params ISourceGenerator[] generators)
     {
         var writer = new StringWriter();
-        var code = Runner.Execute(new[] { outDir, sources, refs, "OutputType=Library", option }, generators, writer);
+        var code = entry(new[] { outDir, sources, refs, "OutputType=Library", option }, generators, writer);
         return (code, writer.ToString());
     }
 

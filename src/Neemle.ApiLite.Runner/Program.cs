@@ -122,7 +122,7 @@ public static class Runner
         var emitted = new List<(string Dir, string Hint, SourceText Text)>();
         foreach (var run in result.Results)
         {
-            var type = run.Generator.GetGeneratorType().FullName ?? "generator";
+            var type = run.Generator.GetGeneratorType().FullName!;
             if (run.Exception is not null)
             {
                 failed = true;
@@ -227,7 +227,7 @@ public static class Runner
     static byte[] Serialize(SourceText text)
     {
         using var stream = new MemoryStream();
-        using (var writer = new StreamWriter(stream, text.Encoding ?? new UTF8Encoding(true), 1024, leaveOpen: true))
+        using (var writer = new StreamWriter(stream, text.Encoding!, 1024, leaveOpen: true))
             text.Write(writer);
         return stream.ToArray();
     }
