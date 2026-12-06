@@ -2,66 +2,103 @@ using F = PackCheck.MaterializedToolCheck;
 
 namespace PackCheck;
 
-// The self-test of MaterializedToolCheck (APIL-60): the generated text of the tool, and each way a check that reads
-// text could be satisfied by something else. A sample is a text with the catalogue entries, the wrapper body, a helper
-// and the text around them made by the case. An accepted sample has no fault; a planted one has exactly one, the one it
-// is planted for, so a sample that is refused for a second reason, or for another one, is a defect of the check. Every
-// planted sample is really broken: it holds the defect its name says and nothing else is wrong with it.
+// The self-test of MaterializedToolCheck (APIL-60): the text the generators write for the tool of the materialized peer
+// consumer (the real text, as the consumer build prints it, laid out by Composer), and each kind of mutation of it. An
+// accepted sample has no fault; a planted one has exactly one, the one it is planted for, and for a template mismatch
+// the first differing token is named, so a sample that is refused for a second reason, or for another one, or at
+// another token, is a defect of the check. Every planted sample is really broken: it holds the defect its name says
+// and nothing else is wrong with it.
 internal static class MaterializedToolPlants
 {
-    private const string Argument = "new(\"added\", \"string\", false, null, false, null)";
+    private const string ReadName =
+        "var __k0 = global::Neemle.ApiLite.McpArgs.Str(__a, \"name\");\nif (__k0 is not { } __b0)\n{\n"
+        + "    return global::Neemle.ApiLite.McpWire.ToolError(__id, \"Nothing to pick\");\n}\n";
 
-    private const string Statements =
-        "var __k1 = global::Neemle.ApiLite.McpArgs.Str(__a, \"added\");\n"
-        + "var __o = await c.Pick(new global::PackConsumer.Materialized.MaterializedToolShape(__b0, __k1));";
+    private const string ReadAdded = "var __k1 = global::Neemle.ApiLite.McpArgs.Str(__a, \"added\");\n";
 
-    private const string Shape = "new global::PackConsumer.Materialized.MaterializedToolShape(__b0, __k1)";
+    private const string Admit =
+        "if (await AdmitTenancy(\n    __sp, __id, __uid, global::Neemle.ApiLite.McpTenancyClass.TenantFree,"
+        + " null, null, null, null) is { } __admission0)\n{\n    return __admission0;\n}\n";
 
-    private const string Read = "var __k1 = global::Neemle.ApiLite.McpArgs.Str(__a, \"added\");\n";
+    private const string Call =
+        "new global::PackConsumer.Materialized.MaterializedTools().Pick(\n"
+        + "    new global::PackConsumer.Materialized.MaterializedToolShape(__b0, __k1))";
 
-    private static readonly string PickEntry = Entry("materialized.pick", Argument);
+    private const string Results =
+        "if (__outcome.Error is { } __e)\n{\n    return __e.Kind is "
+        + "global::Neemle.ApiLite.OutcomeErrorKind.NotFound or global::Neemle.ApiLite.OutcomeErrorKind.Forbidden ? "
+        + "global::Neemle.ApiLite.McpWire.ToolError(\n        __id,\n        \"Nothing to pick\") : "
+        + "global::Neemle.ApiLite.McpWire.ToolError(\n        __id,\n        __e.Message,\n"
+        + "        global::Neemle.ApiLite.McpWire.BuildToolErrorEnvelope(__e.Kind, __e.Message));\n}\n"
+        + "if (__outcome.Value is not { } __v)\n{\n"
+        + "    return global::Neemle.ApiLite.McpWire.ToolError(__id, \"Nothing to pick\");\n}\n"
+        + "return global::Neemle.ApiLite.McpWire.ToolText(\n"
+        + "    __id, global::PackConsumer.Materialized.DoneView.Render(__v));\n";
 
-    private static readonly string CatalogueHead =
-        "private static IReadOnlyList<global::Neemle.ApiLite.McpToolSpec> GeneratedCatalogue() => "
-        + "new global::Neemle.ApiLite.McpToolSpec[]\n{\n";
+    private const string Open =
+        "private async global::System.Threading.Tasks.Task<string> MaterializedPickTool(\n"
+        + "    global::System.IServiceProvider __sp,\n    global::Neemle.ApiLite.McpCaller __pat,\n    string __id,\n"
+        + "    global::System.Guid __uid,\n    global::System.Text.Json.JsonElement __a)\n{\n";
 
-    private sealed record Case(string Name, string Text, string? Fault);
+    private const string AddedSpec = "new(\"added\", \"string\", false, null, false, null)";
 
-    // The parts of a sample a case changes: the catalogue entries (or the whole catalogue), the body of the wrapper (or
-    // the whole wrapper), another tool's wrapper, the header of the type, text before the type, text after the
-    // wrappers inside it and text after the type.
+    private const string NameSpec = "new(\"name\", \"string\", true, null, false, null)";
+
+    private const string ArrayHead = "new global::Neemle.ApiLite.McpToolArgumentSpec[]";
+
+    private const string CatalogueHead =
+        "private static global::System.Collections.Generic.IReadOnlyList<global::Neemle.ApiLite.McpToolSpec> "
+        + "GeneratedCatalogue() => new global::Neemle.ApiLite.McpToolSpec[]\n{\n";
+
+    private const string Dispatch =
+        "private static global::System.Collections.Generic.IReadOnlyDictionary<string, string>\n"
+        + "    GeneratedOutputSchemas() => new global::System.Collections.Generic.Dictionary<string, string>(\n"
+        + "    global::System.StringComparer.Ordinal)"
+        + " { };\n\nprivate global::System.Threading.Tasks.Task<string>? GeneratedTool(\n    string __name,\n"
+        + "    global::System.IServiceProvider __sp,\n    global::Neemle.ApiLite.McpCaller __pat,\n    string __id,\n"
+        + "    global::System.Guid __uid,\n    global::System.Text.Json.JsonElement __a) => __name switch\n{\n"
+        + "    \"materialized.pick\" => MaterializedPickTool(__sp, __pat, __id, __uid, __a),\n    _ => null\n};\n";
+
+    private static readonly string Pick = "var __outcome = await " + Call + ";\n";
+
+    private static readonly string OtherEntry = Entry("other.tool", "x", AddedSpec);
+
+    private static readonly string PickEntry = Entry("materialized.pick", "pick one", NameSpec + ",\n" + AddedSpec);
+
+    private sealed record Case(string Name, string Text, string? Fault, string Detail = "");
+
+    // The parts of a sample a case changes: the wrapper (its whole text), the catalogue entries (or the whole
+    // catalogue), the header of the type, text after the members inside the type and text after the type.
     private sealed record Parts
     {
-        internal string? Entries { get; init; }
-
-        internal string? Catalogue { get; init; }
-
-        internal string Pick { get; init; } = Statements;
-
-        internal string Other { get; init; } = "";
+        internal string[]? Statements { get; init; }
 
         internal string? Wrapper { get; init; }
 
-        internal string Before { get; init; } = "";
+        internal string? Entries { get; init; }
+
+        internal string? Catalogue { get; init; }
 
         internal string After { get; init; } = "";
 
         internal string Outside { get; init; } = "";
 
-        internal string Type { get; init; } = "internal static class Tools";
+        internal string Type { get; init; } = "public partial class MaterializedMcp";
     }
 
     internal static void SelfTest(List<string> failures)
     {
         var bad = new List<string>();
         var cases = Cases();
-        foreach (var (name, text, fault) in cases)
+        foreach (var (name, text, fault, detail) in cases)
         {
             var found = F.Faults(text);
-            var expected = fault is null ? new List<string>() : [fault];
-            if (!found.SequenceEqual(expected))
-                bad.Add($"MCP_SELF_TEST {name}: expected [{string.Join(" | ", expected)}], found "
-                    + $"[{string.Join(" | ", found)}]");
+            var right = fault is null
+                ? found.Count == 0
+                : found.Count == 1 && found[0].StartsWith(fault, StringComparison.Ordinal)
+                    && found[0].Contains(detail, StringComparison.Ordinal);
+            if (!right)
+                bad.Add($"MCP_SELF_TEST {name}: expected [{fault} {detail}], found [{string.Join(" | ", found)}]");
         }
 
         failures.AddRange(bad);
@@ -75,279 +112,232 @@ internal static class MaterializedToolPlants
 
     static Case[] Cases() =>
     [
-        .. Accepted(), .. Unreadable(), .. WrapperShape(), .. WrapperHome(), .. Reassignments(), .. PickCall(),
-        .. PickPlace(), .. Catalogue(), .. CatalogueHome(), .. CatalogueEntry(), .. ArgumentName(), .. EntryForm(),
+        .. Accepted(), .. Unreadable(), .. Statements(), .. PickCall(), .. Reads(), .. WrapperHome(), .. Catalogue(),
+        .. CatalogueHome(), .. Entries(),
     ];
 
     static Case[] Accepted() =>
     [
-        new("the generated text", Sample(), null),
-        new("the same text with every call broken over lines",
-            Sample().Replace(", ", ",\n    ").Replace("(", "(\n "), null),
-        new("braces and quotes in strings inside the wrapper",
-            Sample(new() { Pick = "var s = \"}{ \\\" \";\n" + Statements }), null),
-        new("a comment inside the wrapper", Sample(new() { Pick = "// }\n" + Statements + "\n/* { */" }), null),
-        new("the type nested in a namespace", "namespace N\n{\n" + Sample() + "\n}\n", null),
-        new("a type with a primary constructor", Sample(new() { Type = "internal sealed class Tools(int x)" }), null),
-        new("the return type spelled in full", Sample().Replace("async Task<string> MaterializedPickTool",
-            "async global::System.Threading.Tasks.Task<string> MaterializedPickTool"), null),
-        new("#nullable and #pragma directives", Sample(new()
-            {
-                Before = "#nullable enable\n#pragma warning disable X\n",
-                Pick = "#pragma warning disable Y\n" + Statements,
-            }), null),
-        new("a call of the wrapper by name elsewhere",
-            Sample(new() { Other = "var r = await MaterializedPickTool(__sp);" }), null),
+        new("the real generated text", Sample(), null),
+        new("the same text with every call broken over lines", Sample().Replace(", ", ",\n    "), null),
+        new("comments in the wrapper", W(ReadName, "// }\n", ReadAdded, "/* { */\n", Admit, Pick, Results), null),
+        new("#nullable and #pragma directives in the wrapper",
+            W(ReadName, ReadAdded, "#pragma warning disable X\n", Admit, Pick, Results), null),
+        new("the type nested in a block namespace",
+            Sample().Replace("namespace PackConsumer.Materialized;", "namespace PackConsumer.Materialized\n{") + "}\n",
+            null),
+        new("another numbering of the locals, other plain strings and another type name",
+            Sample().Replace("__k1", "__k8").Replace("__b0", "__b9").Replace("__k0", "__k7")
+                .Replace("Nothing to pick", "nope").Replace("MaterializedMcp", "Other"), null),
     ];
 
-    // Text the check does not read: it refuses it whole or in the catalogue and the wrapper.
+    // Text the check does not read: it refuses it whole.
     static Case[] Unreadable() =>
     [
-        new("an #if in the wrapper",
-            Sample(new() { Pick = "#if NEVER\n" + Statements + "\n#else\nvar __k0 = 1;\n#endif" }), F.DirectiveFault),
-        new("an #if after a form feed", Sample(new() { Pick = "\f#if NEVER\n" + Statements + "\n#endif" }),
+        new("an #if in the wrapper", W(ReadName, "#if NEVER\n", ReadAdded, "#endif\n", Admit, Pick, Results),
             F.DirectiveFault),
-        new("a #line directive", Sample(new() { Pick = "#line 7\n" + Statements }), F.DirectiveFault),
-        new("a #define directive", Sample(new() { Before = "#define NEVER\n" }), F.DirectiveFault),
-        new("a #region directive", Sample(new() { Pick = "#region r\n" + Statements + "\n#endregion" }),
+        new("an #if after a form feed", W(ReadName, "\f#if NEVER\n", ReadAdded, "#endif\n", Admit, Pick, Results),
             F.DirectiveFault),
-        new("a string that never ends", Sample(new() { Pick = Statements + "\nvar s = \"never ends;" }),
+        new("a #line directive", W(ReadName, "#line 7\n", ReadAdded, Admit, Pick, Results), F.DirectiveFault),
+        new("a #define directive", "#define NEVER\n" + Sample(), F.DirectiveFault),
+        new("a #region directive", W(ReadName, "#region r\n", ReadAdded, "#endregion\n", Admit, Pick, Results),
+            F.DirectiveFault),
+        new("a string that never ends", W(ReadName, ReadAdded, Admit, Pick, Results, "var s = \"never ends;"),
             F.MalformedFault),
-        new("a block comment that never ends", Sample(new() { Pick = Statements + "\n/* never ends" }),
-            F.MalformedFault),
-        new("a char literal that never ends", Sample(new() { After = "var c = 'x;" }), F.MalformedFault),
-        new("a verbatim identifier in the catalogue", Sample(new()
-            { Entries = Entry("materialized.pick", Argument) + ",\n@other" }), F.UnmodelledFault),
-        new("an interpolated string in the catalogue", Sample(new()
-            { Entries = Entry("materialized.pick", Argument) + ",\n$\"{x}\"" }), F.UnmodelledFault),
-        Between("the read local is overwritten by a verbatim identifier", "@__k1 = null;",
+        new("a block comment that never ends", Sample() + "/* never ends", F.MalformedFault),
+        new("a char literal that never ends", Sample() + "var c = 'x;", F.MalformedFault),
+        new("a verbatim identifier in the catalogue", Sample(new() { Entries = PickEntry + ",\n@other" }),
             F.UnmodelledFault),
-        Between("the read local is overwritten inside an interpolated string", "var s = $\"{__k1 = null}\";",
+        new("an interpolated string in the catalogue", Sample(new() { Entries = PickEntry + ",\n$\"{x}\"" }),
             F.UnmodelledFault),
+        new("the read local overwritten by a verbatim identifier",
+            W(ReadName, ReadAdded, "@__k1 = null;\n", Admit, Pick, Results), F.UnmodelledFault),
+        new("the read local overwritten inside an interpolated string",
+            W(ReadName, ReadAdded, "var s = $\"{__k1 = null}\";\n", Admit, Pick, Results), F.UnmodelledFault),
     ];
 
-    static Case[] WrapperShape() =>
+    // The statements of the wrapper: one more, one fewer, in another order, and the read local written to.
+    static Case[] Statements() =>
     [
-        new("the statements in another tool's wrapper", Sample(new() { Pick = "", Other = Statements }),
-            F.NoRead),
-        new("the statements in a helper after a broken wrapper",
-            Sample(new() { Pick = "", After = Helper(Statements) }), F.NoRead),
-        new("the statements inside a raw string",
-            Sample(new() { Pick = "var s = \"\"\"\n" + Statements + "\n\"\"\";" }), F.NoRead),
-        new("the statements inside a comment", Sample(new() { Pick = "// " + Statements.Replace("\n", "\n// ") }),
-            F.NoRead),
-        new("the read in an inner block",
-            Sample(new() { Pick = "{\n" + Read + "}\nvar __o = await c.Pick(" + Shape + ");" }), F.NoRead),
-        new("a wrapper that exists only in a comment", Sample(new()
-            { Wrapper = "// " + Wrapper(Statements).TrimEnd().Replace("\n", "\n// ") + "\n" }),
-            F.NoWrapper),
-        new("no wrapper at all", Sample().Replace("MaterializedPickTool", "NothingTool"), F.NoWrapper),
-        new("a wrapper that returns another type", Sample().Replace("Task<string> MaterializedPickTool",
-            "Task<int> MaterializedPickTool"), F.NoWrapper),
+        new("a statement added after the read", W(ReadName, ReadAdded, "Log(__k1);\n", Admit, Pick, Results),
+            F.WrapperMismatch, "found `Log`"),
+        new("a statement removed (the tenancy admission)", W(ReadName, ReadAdded, Pick, Results), F.WrapperMismatch,
+            "expected `if`, found `var`"),
+        new("the statements reordered", W(ReadAdded, ReadName, Admit, Pick, Results), F.WrapperMismatch,
+            "expected `if`, found `var`"),
+        new("the results block missing", W(ReadName, ReadAdded, Admit, Pick), F.WrapperMismatch,
+            "expected `if`, found `}`"),
+        Written("the read local overwritten", "__k1 = null;"),
+        Written("the read local appended to", "__k1 += \"x\";"),
+        Written("the read local filled by ??=", "__k1 ??= \"x\";"),
+        Written("the read local handed on as out", "Fill(out __k1);"),
+        Written("the read local handed on as ref", "Fill(ref __k1);"),
+        Written("the read local stepped", "__k1++;"),
+        Written("the read local a target of a deconstruction", "(__x, __k1) = (1, 2);"),
+        Written("a second local of the same name in a block", "{ var __k1 = \"x\"; }"),
     ];
 
-    // Where the wrapper is declared, how often, and what it looks like.
-    static Case[] WrapperHome() =>
-    [
-        new("the wrapper declared twice", Sample(new() { After = Wrapper(Statements) }), F.TwoWrappers),
-        new("the wrapper declared again with another return type", Sample(new()
-            { After = "static async Task<int> MaterializedPickTool(IServiceProvider __sp)\n{\n}\n" }),
-            F.TwoWrappers),
-        new("the wrapper a local function of another method",
-            Sample(new() { Wrapper = "", Other = Wrapper(Statements) }), F.NotAMember),
-        new("the wrapper outside every type", Sample(new() { Wrapper = "", Outside = Wrapper(Statements) }),
-            F.NotAMember),
-        new("an expression-bodied wrapper followed by a method with the statements", Sample(new()
-            {
-                Wrapper = "static async Task<string> MaterializedPickTool(IServiceProvider __sp) => Run();\n",
-                Other = Statements,
-            }), F.NoBlockBody),
-    ];
+    static Case Written(string name, string line) =>
+        new(name, W(ReadName, ReadAdded, line + "\n", Admit, Pick, Results), F.WrapperMismatch, "expected `if`");
 
-    // Each sample is the statements with one more line between the read and the call: the only fault is that line.
-    static Case[] Reassignments() =>
-    [
-        Between("the read local is overwritten before the call", "__k1 = null;", F.Reassigned),
-        Between("the read local is appended to before the call", "__k1 += \"x\";", F.Reassigned),
-        Between("the read local is filled by ??= before the call", "__k1 ??= \"x\";", F.Reassigned),
-        Between("the read local is handed on as an out argument", "Fill(out __k1);", F.Reassigned),
-        Between("the read local is handed on as a ref argument", "Fill(ref __k1);", F.Reassigned),
-        Between("the read local is stepped before the call", "__k1++;", F.Reassigned),
-        Between("the read local is stepped down before the call", "--__k1;", F.Reassigned),
-        Between("a second local of the same name in an inner block", "{ var __k1 = \"x\"; }",
-            F.Reassigned),
-        Between("the read local is a target of a deconstruction", "(__x, __k1) = (1, 2);",
-            F.LocalReused),
-        Between("the read local is used again before the call", "Log(__k1);", F.LocalReused),
-        Between("the read local is used in a lambda before the call", "var f = () => __k1;",
-            F.LocalReused),
-    ];
-
-    static Case Between(string name, string line, string fault) =>
-        new(name, Sample(new() { Pick = Statements.Replace("var __o", line + "\nvar __o") }), fault);
-
+    // The one call of Pick: wrapped in an if, in a lambda, in a local function, called twice, by conditional access, on
+    // another receiver, with the arguments in another order.
     static Case[] PickCall() =>
     [
-        new("the read local is not the constructor argument",
-            Sample(new() { Pick = Statements.Replace("__b0, __k1", "__b0, __k9") }), F.NotHanded),
-        new("the local is the first constructor argument",
-            Sample(new() { Pick = Statements.Replace("__b0, __k1", "__k1, __b0") }), F.NotHanded),
-        new("no call of Pick", Sample(new() { Pick = Read }), F.NotHanded),
-        new("Pick called before the read",
-            Sample(new() { Pick = "var __o = await c.Pick(" + Shape + ");\n" + Read }), F.NotHanded),
-        new("the constructor is wrapped in another call", Sample(new()
-            { Pick = Statements.Replace("c.Pick(" + Shape + ")", "c.Pick(Wrap(" + Shape + "))") }),
-            F.NotConstructor),
-        new("Pick takes a second argument", Sample(new()
-            { Pick = Statements.Replace("c.Pick(" + Shape + ")", "c.Pick(" + Shape + ", 1)") }),
-            F.NotConstructor),
-        new("the constructor has a member called on it", Sample(new()
-            { Pick = Statements.Replace("c.Pick(" + Shape + ")", "c.Pick(" + Shape + ".Other())") }),
-            F.NotConstructor),
-        new("Pick is called twice",
-            Sample(new() { Pick = Statements + "\nvar __p = await c.Pick(" + Shape + ");" }),
-            F.NotConstructor),
+        new("Pick wrapped in an if",
+            PickAs("var __outcome = default(object);\nif (false) __outcome = await " + Call + ";\n"),
+            F.WrapperMismatch, "expected `await`, found `default`"),
+        new("Pick in a lambda", PickAs("var __f = async () => await " + Call + ";\nvar __outcome = await __f();\n"),
+            F.WrapperMismatch, "expected `__outcome`, found `__f`"),
+        new("Pick in a local function",
+            PickAs("async global::System.Threading.Tasks.Task<object> F() { return await " + Call
+                + "; }\nvar __outcome = await F();\n"), F.WrapperMismatch, "expected `var`, found `async`"),
+        new("Pick in a lambda assigned from an initializer",
+            PickAs("var __f = new[] { 1 }.Select(_ => " + Call + ");\nvar __outcome = await __f.First();\n"),
+            F.WrapperMismatch, "expected `__outcome`, found `__f`"),
+        new("Pick called twice", PickAs(Pick + "var __p = await " + Call + ";\n"), F.WrapperMismatch, "expected `if`"),
+        new("Pick by conditional access", PickAs(Pick.Replace("MaterializedTools().Pick", "MaterializedTools()?.Pick")),
+            F.WrapperMismatch, "expected `.`, found `?.`"),
+        new("Pick by chained conditional access",
+            PickAs(Pick.Replace("MaterializedTools().Pick", "MaterializedTools()?.Self()?.Pick")), F.WrapperMismatch,
+            "expected `.`, found `?.`"),
+        new("Pick on another receiver", PickAs(Pick.Replace("MaterializedTools()", "Other()")), F.WrapperMismatch,
+            "expected `MaterializedTools`, found `Other`"),
+        new("the shape's arguments in another order", PickAs(Pick.Replace("(__b0, __k1)", "(__k1, __b0)")),
+            F.WrapperMismatch, "expected a placeholder `b0`, found `__k1`"),
+        new("the shape takes another local", PickAs(Pick.Replace("(__b0, __k1)", "(__b0, __k9)")), F.WrapperMismatch,
+            "expected a placeholder `k1`, found `__k9`"),
     ];
 
-    // Where the only call of Pick stands: it must be a top-level statement.
-    static Case[] PickPlace() =>
+    static string PickAs(string pick) => W(ReadName, ReadAdded, Admit, pick, Results);
+
+    // What is read, and under which key.
+    static Case[] Reads() =>
     [
-        new("Pick is called by conditional access",
-            Sample(new() { Pick = Statements.Replace("c.Pick(", "c?.Pick(") }), F.PickNested),
-        new("Pick is called in a lambda",
-            Sample(new() { Pick = Read + "var f = () => c.Pick(" + Shape + ");" }), F.PickNested),
-        new("Pick is called in a local function with an expression body", Sample(new()
-            { Pick = Read + "async Task<string> F() => c.Pick(" + Shape + ");" }), F.PickNested),
-        new("Pick is called in a local function with a block body", Sample(new()
-            { Pick = Read + "async Task<string> F() { return await c.Pick(" + Shape + "); }" }),
-            F.PickNested),
-        new("Pick is called in an inner block",
-            Sample(new() { Pick = Read + "{ var __o = await c.Pick(" + Shape + "); }" }), F.PickNested),
+        new("the argument read under another key", W(ReadName, ReadAdded.Replace("\"added\"", "\"other\""), Admit,
+            Pick, Results), F.WrapperMismatch, "expected `\"added\"`, found `\"other\"`"),
+        new("the key of the first read not a plain string",
+            W(ReadName.Replace("\"name\"", "\"\\u006eame\""), ReadAdded, Admit, Pick, Results), F.WrapperMismatch,
+            "expected a placeholder `s_key`"),
+        new("the first read local a verbatim spelling",
+            W(ReadName.Replace("__k0", "@__k0"), ReadAdded, Admit, Pick, Results), F.UnmodelledFault),
     ];
 
+    // Where the wrapper is declared, how often and whether it is a member of the type.
+    static Case[] WrapperHome() =>
+    [
+        new("no wrapper at all", Sample().Replace("MaterializedPickTool", "NothingTool"), F.NoWrapper),
+        new("a wrapper that returns another type",
+            Sample(new() { Wrapper = Wrapper().Replace("Task<string>", "Task<int>") }), F.WrapperMismatch,
+            "expected `string`, found `int`"),
+        new("the wrapper declared twice", Sample(new() { After = Wrapper() }), F.TwoWrappers),
+        new("the wrapper declared again with another return type",
+            Sample(new() { After = "private async Task<int> MaterializedPickTool() { return 0; }\n" }), F.TwoWrappers),
+        new("the wrapper declared again with a verbatim name",
+            Sample(new() { After = "private Task<int> @MaterializedPickTool() => null;\n" }), F.UnmodelledFault),
+        new("the wrapper called by name elsewhere",
+            Sample(new() { After = "private void Use() { MaterializedPickTool(null, null, null, default, null); }\n" }),
+            F.TwoWrappers),
+        new("the wrapper a local function of a method",
+            Sample(new() { Wrapper = "", After = "private void M()\n{\n" + Wrapper() + "}\n" }), F.NotAMember),
+        new("the wrapper a local function of a generic method with a constraint",
+            Sample(new() { Wrapper = "", After = "private void M<T>() where T : class\n{\n" + Wrapper() + "}\n" }),
+            F.NotAMember),
+        new("the wrapper outside every type", Sample(new() { Wrapper = "", Outside = Wrapper() }), F.NotAMember),
+        new("an expression-bodied wrapper", Sample(new()
+            {
+                Wrapper = "private async global::System.Threading.Tasks.Task<string> MaterializedPickTool(\n"
+                    + "    global::System.IServiceProvider __sp) => Run();\n",
+            }), F.WrapperMismatch, "expected `,`, found `)`"),
+    ];
+
+    // Where the catalogue is declared and how many entries of the tool it holds.
     static Case[] Catalogue() =>
     [
         new("a catalogue array that is not the catalogue method", Sample(new()
             {
-                Catalogue = "static readonly object Entries = new global::Neemle.ApiLite.McpToolSpec[]\n{\n"
-                    + Entry("materialized.pick", Argument) + "\n};\n",
-            }), F.NoCatalogue),
-        new("a detached array with the argument beside a catalogue without it", Sample(new()
+                Catalogue = "static readonly object E = new global::Neemle.ApiLite.McpToolSpec[]\n{\n" + PickEntry
+                    + "\n};\n",
+            }),
+            F.NoCatalogue),
+        new("a catalogue member with the argument beside one without it", Sample(new()
             {
-                Entries = Entry("materialized.pick", ""),
-                Before = "static readonly object Detached = new global::Neemle.ApiLite.McpToolSpec[] { "
-                    + Entry("materialized.pick", Argument) + " };\n",
-            }), F.ArgumentMissing),
-        new("two catalogue methods", Sample(new() { After = CatalogueHead + PickEntry + "\n};\n" }), F.NoCatalogue),
+                Entries = Entry("materialized.pick", "pick one", NameSpec),
+                After = "static readonly object D = new global::Neemle.ApiLite.McpToolSpec[] { " + PickEntry + " };\n",
+            }), F.EntryMismatch),
+        new("two catalogue methods", Sample(new() { After = CatalogueText(PickEntry) }), F.NoCatalogue),
         new("a call on the catalogue array", Sample(new()
-            { Catalogue = CatalogueHead + Entry("materialized.pick", Argument) + "\n}.Take(0).ToArray();\n" }),
+            { Catalogue = CatalogueHead + PickEntry + "\n}.Take(0).ToArray();\n" }), F.NoCatalogue),
+        new("the catalogue in the body of a method", Sample(new()
+            { Catalogue = "private void Local()\n{\n" + CatalogueText(PickEntry) + "}\n" }), F.NoCatalogue),
+        new("the catalogue outside every type", Sample(new() { Catalogue = "", Outside = CatalogueText(PickEntry) }),
             F.NoCatalogue),
     ];
 
-    // Where the catalogue is declared and how many entries of the tool it holds.
     static Case[] CatalogueHome() =>
     [
-        new("the catalogue in the body of a method", Sample(new()
-            {
-                Catalogue = "static void Local()\n{\n" + CatalogueHead + PickEntry + "\n};\n}\n",
-            }), F.NoCatalogue),
-        new("the catalogue outside every type", Sample(new()
-            { Catalogue = "", Outside = CatalogueHead + Entry("materialized.pick", Argument) + "\n};\n" }),
-            F.NoCatalogue),
         new("duplicate entries of the tool, one with the argument", Sample(new()
-            { Entries = Entry("materialized.pick", "") + ",\n" + Entry("materialized.pick", Argument) }),
-            F.EntryCount),
-        new("duplicate entries of the tool, both with the argument", Sample(new()
-            { Entries = Entry("materialized.pick", Argument) + ",\n" + Entry("materialized.pick", Argument) }),
-            F.EntryCount),
-        new("no entry of the tool", Sample(new() { Entries = Entry("other.tool", Argument) }),
-            F.EntryCount),
-    ];
-
-    static Case[] CatalogueEntry() =>
-    [
-        new("the argument listed under another tool", Sample(new()
-            { Entries = Entry("materialized.pick", "") + ",\n" + Entry("other.tool", Argument) }),
-            F.ArgumentMissing),
-        new("a commented-out argument", Sample(new() { Entries = Entry("materialized.pick", "// " + Argument + "\n") }),
-            F.ArgumentMissing),
-        new("the argument inside the text of another argument", Sample(new()
-            {
-                Entries = Entry("materialized.pick",
-                    "new(\"x\", \"string\", false, \"" + Argument.Replace("\"", "\\\"") + "\", false, null)"),
-            }), F.ArgumentMissing),
-        new("the argument nested in another argument's initializer", Sample(new()
-            {
-                Entries = Entry("materialized.pick",
-                    "new(\"x\", \"string\", false, null, false, new global::X[] { " + Argument + " })"),
-            }), F.ArgumentMissing),
-        new("the argument listed twice",
-            Sample(new() { Entries = Entry("materialized.pick", Argument + ", " + Argument) }), F.ArgumentMissing),
-    ];
-
-    // The argument named added: once, with the expected specification, spelled plainly.
-    static Case[] ArgumentName() =>
-    [
-        new("two arguments of one name with different specifications", Sample(new()
-            {
-                Entries = Entry("materialized.pick",
-                    Argument + ", new(\"added\", \"number\", true, null, false, null)"),
-            }), F.ArgumentMissing),
-        new("the argument name spelled with an escape", Sample(new()
-            { Entries = Entry("materialized.pick", "new(\"\\u0061dded\", \"string\", false, null, false, null)") }),
-            F.ArgumentMissing),
-        new("the argument spelled with an explicit constructor", Sample(new()
-            {
-                Entries = Entry("materialized.pick",
-                    "new global::Neemle.ApiLite.McpToolArgumentSpec(\"added\", \"string\", false, null, false, null)"),
-            }), F.ArgumentMissing),
-        new("an initializer with the argument that is called on", Sample(new()
-            {
-                Entries = EntryWith("new global::Neemle.ApiLite.McpToolArgumentSpec[] { " + Argument
-                    + " }.Where(_ => false).ToArray()"),
-            }), F.ArgumentMissing),
-        new("an entry of the tool in a comment", Sample(new()
-            {
-                Entries = Entry("materialized.pick", ""),
-                Before = "// " + Entry("materialized.pick", Argument) + "\n",
-            }), F.ArgumentMissing),
-    ];
-
-    // Entries and arguments that are not exactly new("plain name", ...) are refused, not read.
-    static Case[] EntryForm() =>
-    [
+            { Entries = Entry("materialized.pick", "pick one", NameSpec) + ",\n" + PickEntry }), F.EntryCount),
+        new("duplicate entries of the tool, both with the argument",
+            Sample(new() { Entries = PickEntry + ",\n" + PickEntry }), F.EntryCount),
+        new("no entry of the tool", Sample(new() { Entries = Entry("other.tool", "x", AddedSpec) }), F.EntryCount),
         new("a duplicate entry spelled with an explicit constructor", Sample(new()
             {
-                Entries = Entry("materialized.pick", Argument) + ",\nnew global::Neemle.ApiLite.McpToolSpec("
-                    + "\"materialized.pick\", \"x\", null, null)",
+                Entries = PickEntry + ",\nnew global::Neemle.ApiLite.McpToolSpec(\"materialized.pick\", \"x\", null)",
             }), F.EntryForm),
         new("a duplicate entry whose name is spelled with an escape", Sample(new()
-            {
-                Entries = Entry("materialized.pick", Argument) + ",\n"
-                    + Entry("materialized\\u002epick", Argument),
-            }), F.EntryForm),
+            { Entries = PickEntry + ",\n" + Entry("materialized\\u002epick", "pick one", AddedSpec) }), F.EntryForm),
     ];
 
-    static string Entry(string tool, string arguments) =>
-        $"new(\"{tool}\", \"pick one\", new global::Neemle.ApiLite.McpToolArgumentSpec[] {{ {arguments} }}, null)";
+    // The argument named added, once, in the form the generators write, and a description that is a plain string.
+    static Case[] Entries() =>
+    [
+        new("the argument listed under another tool", Sample(new()
+            { Entries = Entry("materialized.pick", "pick one", NameSpec) + ",\n" + OtherEntry }),
+            F.EntryMismatch),
+        new("a commented-out argument", EntryWith(NameSpec + ",\n// " + AddedSpec + "\n"), F.EntryMismatch),
+        new("the argument listed twice", EntryWith(NameSpec + ",\n" + AddedSpec + ",\n" + AddedSpec), F.EntryMismatch),
+        new("the argument with another specification", EntryWith(NameSpec + ",\n"
+            + AddedSpec.Replace("false", "true")), F.EntryMismatch),
+        new("the argument name spelled with an escape", EntryWith(NameSpec + ",\n"
+            + AddedSpec.Replace("\"added\"", "\"\\u0061dded\"")), F.EntryMismatch),
+        new("the argument spelled with an explicit constructor", EntryWith(NameSpec + ",\n"
+            + "new global::Neemle.ApiLite.McpToolArgumentSpec(\"added\", \"string\", false, null, false, null)"),
+            F.EntryMismatch),
+        new("the argument nested in another argument's initializer", EntryWith(NameSpec + ",\n"
+            + "new(\"x\", \"string\", false, null, false, new global::X[] { " + AddedSpec + " })"), F.EntryMismatch),
+        new("an initializer that is called on", Sample(new()
+            {
+                Entries = "new(\"materialized.pick\", \"pick one\", " + ArrayHead + " { " + NameSpec + ", " + AddedSpec
+                    + " }.Where(_ => false).ToArray())",
+            }), F.EntryMismatch),
+        new("a description that is a verbatim string",
+            Sample(new() { Entries = PickEntry.Replace("\"pick one\"", "@\"pick one\"") }), F.EntryMismatch),
+        new("a description spelled with an escape", Sample(new()
+            { Entries = PickEntry.Replace("\"pick one\"", "\"pick\\u0020one\"") }), F.EntryMismatch),
+    ];
 
-    static string EntryWith(string argumentList) => $"new(\"materialized.pick\", \"pick one\", {argumentList}, null)";
+    static string EntryWith(string arguments) =>
+        Sample(new() { Entries = Entry("materialized.pick", "pick one", arguments) });
 
-    static string Wrapper(string body) =>
-        "static async Task<string> MaterializedPickTool(IServiceProvider __sp)\n{\n" + body + "\n}\n";
+    static string Entry(string tool, string description, string arguments) =>
+        $"new(\n    \"{tool}\",\n    \"{description}\",\n    {ArrayHead}\n    {{\n        {arguments}\n    }})";
 
-    static string Helper(string body) => "static void Helper()\n{\n" + body + "\n}\n";
+    static string CatalogueText(string entries) => CatalogueHead + entries + "\n};\n";
 
-    // The generated text: a type with the catalogue, the wrapper of the tool and another tool's wrapper, as the parts
-    // of the case say.
+    static string Wrapper() => Wrapped(ReadName, ReadAdded, Admit, Pick, Results);
+
+    static string Wrapped(params string[] statements) => Open + string.Concat(statements) + "}\n";
+
+    // A sample whose wrapper has these statements.
+    static string W(params string[] statements) => Sample(new() { Wrapper = Wrapped(statements) });
+
+    // The generated text: the type with the wrapper, the catalogue and the dispatch, as the parts of the case say.
     static string Sample(Parts? parts = null)
     {
         var p = parts ?? new Parts();
-        var entries = p.Entries ?? Entry("materialized.pick", Argument) + ",\n" + Entry("other.tool", "");
-        return "// <auto-generated/>\n" + p.Before + p.Type + "\n{\n"
-            + (p.Catalogue ?? CatalogueHead + entries + "\n};\n")
-            + (p.Wrapper ?? Wrapper(p.Pick))
-            + "static async Task<string> OtherTool(IServiceProvider __sp)\n{\n" + p.Other + "\n}\n" + p.After
-            + "}\n" + p.Outside;
+        return "// <auto-generated/>\n\n#nullable enable\n\nnamespace PackConsumer.Materialized;\n\n" + p.Type + "\n{\n"
+            + (p.Wrapper ?? Wrapper()) + "\n" + (p.Catalogue ?? CatalogueText(p.Entries ?? PickEntry)) + "\n"
+            + Dispatch + p.After + "}\n" + p.Outside;
     }
 }
