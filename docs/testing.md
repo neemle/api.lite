@@ -111,8 +111,8 @@ before it gives up.
 
 ## How it runs
 
-`docker/test/run.sh` builds `docker/test/Dockerfile` (the .NET SDK image, by its major version) under the name described in
-"The test image name" below, then starts the stages' containers with `docker/test/compose.yml`. The repository is
+`docker/test/run.sh` builds `docker/test/Dockerfile` (the .NET SDK image, by its major version) under the name described
+in "The test image name" below, then starts the stages' containers with `docker/test/compose.yml`. The repository is
 mounted read-write at `/src`. The container runs as the calling user's UID:GID, so every file it writes into the
 repository belongs to that user. `run.sh` takes the UID from bash's own read-only `EUID` and refuses root; it refuses a
 group id from `id -g` that is not a plain number, and `stage.sh` refuses root inside the container the same way. `HOME`
@@ -335,7 +335,8 @@ brings 10.0.15, outside the advisory). A probe project restored in that image as
 The project never pins an exact version of an image. The SDK is named on the `FROM` line of `docker/test/Dockerfile`
 (and, with the same tag, on the build stage of `docker/demo/Dockerfile`) by its major version only,
 `mcr.microsoft.com/dotnet/sdk:10.0`: no patch number and no digest. The tag floats within 10.0, so Docker takes the
-latest SDK of the series when it builds. The test image built from it is named by `run.sh` ("The test image name"), which hands the name to `compose.yml`. To take a newer patch:
+latest SDK of the series when it builds. The test image built from it is named by `run.sh` ("The test image name"),
+which hands the name to `compose.yml`. To take a newer patch:
 
 1. `docker pull mcr.microsoft.com/dotnet/sdk:10.0` (and `docker pull
    mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled` for the demo image), then
