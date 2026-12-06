@@ -75,8 +75,8 @@ internal static class MaterializedToolPlants
 
     static Case[] Cases() =>
     [
-        .. Accepted(), .. Unreadable(), .. WrapperShape(), .. Reassignments(), .. PickCall(), .. Catalogue(),
-        .. CatalogueEntry(),
+        .. Accepted(), .. Unreadable(), .. WrapperShape(), .. WrapperHome(), .. Reassignments(), .. PickCall(),
+        .. PickPlace(), .. Catalogue(), .. CatalogueHome(), .. CatalogueEntry(), .. ArgumentName(), .. EntryForm(),
     ];
 
     static Case[] Accepted() =>
@@ -144,6 +144,11 @@ internal static class MaterializedToolPlants
         new("no wrapper at all", Sample().Replace("MaterializedPickTool", "NothingTool"), F.NoWrapper),
         new("a wrapper that returns another type", Sample().Replace("Task<string> MaterializedPickTool",
             "Task<int> MaterializedPickTool"), F.NoWrapper),
+    ];
+
+    // Where the wrapper is declared, how often, and what it looks like.
+    static Case[] WrapperHome() =>
+    [
         new("the wrapper declared twice", Sample(new() { After = Wrapper(Statements) }), F.TwoWrappers),
         new("the wrapper declared again with another return type", Sample(new()
             { After = "static async Task<int> MaterializedPickTool(IServiceProvider __sp)\n{\n}\n" }),
@@ -202,6 +207,11 @@ internal static class MaterializedToolPlants
         new("Pick is called twice",
             Sample(new() { Pick = Statements + "\nvar __p = await c.Pick(" + Shape + ");" }),
             F.NotConstructor),
+    ];
+
+    // Where the only call of Pick stands: it must be a top-level statement.
+    static Case[] PickPlace() =>
+    [
         new("Pick is called by conditional access",
             Sample(new() { Pick = Statements.Replace("c.Pick(", "c?.Pick(") }), F.PickNested),
         new("Pick is called in a lambda",
@@ -232,6 +242,11 @@ internal static class MaterializedToolPlants
         new("a call on the catalogue array", Sample(new()
             { Catalogue = CatalogueHead + Entry("materialized.pick", Argument) + "\n}.Take(0).ToArray();\n" }),
             F.NoCatalogue),
+    ];
+
+    // Where the catalogue is declared and how many entries of the tool it holds.
+    static Case[] CatalogueHome() =>
+    [
         new("the catalogue in the body of a method", Sample(new()
             {
                 Catalogue = "static void Local()\n{\n" + CatalogueHead + PickEntry + "\n};\n}\n",
@@ -268,6 +283,11 @@ internal static class MaterializedToolPlants
             }), F.ArgumentMissing),
         new("the argument listed twice",
             Sample(new() { Entries = Entry("materialized.pick", Argument + ", " + Argument) }), F.ArgumentMissing),
+    ];
+
+    // The argument named added: once, with the expected specification, spelled plainly.
+    static Case[] ArgumentName() =>
+    [
         new("two arguments of one name with different specifications", Sample(new()
             {
                 Entries = Entry("materialized.pick",
@@ -291,6 +311,11 @@ internal static class MaterializedToolPlants
                 Entries = Entry("materialized.pick", ""),
                 Before = "// " + Entry("materialized.pick", Argument) + "\n",
             }), F.ArgumentMissing),
+    ];
+
+    // Entries and arguments that are not exactly new("plain name", ...) are refused, not read.
+    static Case[] EntryForm() =>
+    [
         new("a duplicate entry spelled with an explicit constructor", Sample(new()
             {
                 Entries = Entry("materialized.pick", Argument) + ",\nnew global::Neemle.ApiLite.McpToolSpec("

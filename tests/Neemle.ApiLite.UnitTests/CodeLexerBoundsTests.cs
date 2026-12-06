@@ -63,8 +63,8 @@ public sealed class CodeLexerBoundsTests
     [InlineData(":")]
     public void A_narrow_closing_run_is_read_once(string format)
     {
-        var text = new string('$', 100_001) + "\"\"\"" + new string('{', 100_001) + "x" + format
-            + new string('}', 100_000);
+        var text = new string('$', 200_001) + "\"\"\"" + new string('{', 200_001) + "x" + format
+            + new string('}', 200_000);
         var watch = Stopwatch.StartNew();
 
         var tokens = CodeLexer.Lex(text);

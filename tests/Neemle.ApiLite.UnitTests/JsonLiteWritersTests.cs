@@ -64,6 +64,8 @@ public sealed class JsonLiteWritersTests
     [InlineData("global::Wire.E", "undeclared")]
     [InlineData("global::Wire.E", "wrongType")]
     [InlineData("global::Wire.E", "call")]
+    [InlineData("global::Wire.E", "plus")]
+    [InlineData("global::Wire.E", "extra")]
     [InlineData("global::Wire.E", "truncated")]
     public void An_unregistered_or_ambiguous_type_has_no_writer(string type, string defect)
     {
@@ -74,6 +76,8 @@ public sealed class JsonLiteWritersTests
             "undeclared" => Codec.Replace("static void W_Wire_E_2", "static void Other"),
             "wrongType" => Codec.Replace("global::Wire.E v", "global::Wire.D v"),
             "call" => Codec.Replace("Register(W_Wire_E_2, R_Wire_E_2)", "Register(Pick(W_Wire_E_2), R_Wire_E_2)"),
+            "plus" => Codec.Replace("Register(W_Wire_E_2, R_Wire_E_2)", "Register(W_Wire_E_2 + x, R_Wire_E_2)"),
+            "extra" => Codec.Replace("global::Wire.E v)", "global::Wire.E v, int extra)"),
             "truncated" => Codec[..(Codec.IndexOf("Register(W_Wire_E_2", StringComparison.Ordinal) + 12)],
             _ => Codec,
         };
