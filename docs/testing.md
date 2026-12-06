@@ -74,16 +74,24 @@ has started, that stage fails (status 1) with the same message.
 Stage 3 (`docker/test/run.sh curl-dev`, §702.2, §701.4) tests the demo over real HTTP with `curl`, nothing else in
 between. Inside the test container `docker/test/stage.sh` runs four steps and the stage stops at the first failure:
 
-1. `self-test`: `docker/test/curl/self-test.sh` runs two self-tests to the end and fails if either failed. The harness
-   self-test (`harness-selftest.sh`, with a fake `curl` and a fake `/proc`) plants every way the harness could be fooled
-   into a green run, and the coverage self-test (`coverage-selftest.sh`) plants every failure the coverage check exists
-   to find; each plant must be refused with its own message, and each has a control that must pass.
+1. `self-test`: `docker/test/curl/self-test.sh` runs three self-tests to the end and fails if any failed. The harness
+   self-tests (`harness-selftest.sh` for cases, `run_cases` and the store check; `plumbing-selftest.sh` for the demo
+   process, the JSON walk, the tool classification and the files; both with the fake `curl` and the fake `/proc` of
+   `selftest-lib.sh`) plant every way the harness could be fooled into a green run, and the coverage self-test
+   (`coverage-selftest.sh`) plants every failure the coverage check exists to find. A plant must be refused with its
+   own message, the case plants marked "one" must fail for that reason only, a coverage plant must make exactly
+   the number of problems it states, a plant whose own command failed counts as a failure, and every plant has a
+   control that must pass.
 2. `pack`: the package into `artifacts/`, which the demo consumes.
 3. `demo-build`: `dotnet build demo -c Release`, the dev/runtime build (the NativeAOT image is stages 6 and 7).
-4. `suite`: `docker/test/curl/run-suite.sh` refuses to start when something already answers on the port, starts
-   `ApiLiteDemo.dll` on `127.0.0.1:5088`, waits (30 s) until that process, and not another one, owns the port and
-   answers `/openapi.json` with a success status, runs every case, keeps the served `/openapi.json` and `tools/list`
-   (each must be an HTTP 200 of the right shape), stops the demo and runs `coverage.sh check`.
+4. `suite`: `docker/test/curl/run-suite.sh` removes what an earlier run left in the results folder, refuses to start
+   when something already answers on the port, starts `ApiLiteDemo.dll` (which listens on `127.0.0.1:5088`), waits
+   (30 s) until `GET /openapi.json` answers exactly 200 and the process it started holds the listening socket bound to
+   exactly `127.0.0.1:5088` (read from `/proc`), runs every case, keeps the served `/openapi.json` and `tools/list`
+   (each must be an HTTP 200 and one well-formed JSON object) in fresh files, stops the demo and runs
+   `coverage.sh check`. Its status is 0 only when the coverage check passed, no case failed and nothing went wrong
+   in the run (`run_error`: a case function that is missing, listed twice, silent or that logged twice, a file that
+   could not be written, `coverage.log` included).
 
 The files in `docker/test/curl/`:
 
@@ -92,54 +100,90 @@ The files in `docker/test/curl/`:
   `/openapi.json`), `library` (mapped by `MapApiLite()`) or `app` (mapped by `demo/Program.cs`; its last column is the
   call as the sources spell it, which the check matches against every `Map` call).
 - `tools.txt`: the five MCP tools of SPEC-010 10.2, served on R9.
-- `lib.sh`, `proc.sh`: the harness (cases, assertions, `run_cases`) and the demo process (port ownership, readiness).
-  A case is `begin <route> <P|N|S> <UC-###.S#> <text>`, `api <verb> <path> ...` (one `curl`), `expect_*` assertions
-  and `finish`.
+- `lib.sh`, `proc.sh`: the harness (cases, assertions, `run_cases`) and the demo process (address ownership,
+  readiness). A case is `begin <route> <P|N|S> <UC-###.S#> <text>`, `api <verb> <path> ...` (one `curl`), `expect_*`
+  assertions and `finish`.
 - `cases-items.sh`, `cases-fields.sh`, `cases-documents.sh`, `cases-mcp.sh`: the cases, one function per case, for
   R1-R4, for R5-R7 and R10, for R8 and R11, and for R9 and the five tools.
-- `jsonwalk.awk`, `coverage.sh`: the JSON walk and the coverage check; `self-test.sh`, `harness-selftest.sh`,
+- `jsonwalk.awk`, `cs-strip.awk`, `coverage.sh`: the strict JSON reader, the comment stripper for the scan of the C#
+  sources, and the coverage check; `self-test.sh`, `selftest-lib.sh`, `harness-selftest.sh`, `plumbing-selftest.sh`,
   `coverage-selftest.sh`: their self-tests; `run-suite.sh`: starts the demo, runs the cases, stops it, runs the check.
 
-**What a case asserts.** Per route, the status, the body (exactly where the body is deterministic) and the business
-outcome (an item created is read back, a refused one changes nothing: the whole store is read before and after and
-must be byte for byte the same, a deleted one is gone). Every title carries the use case statement it verifies,
+**What a case asserts.** Per route, the status, the body and the business outcome (an item created is read back, a
+deleted one is gone). `expect_body` compares the answer with the expected text byte for byte; `expect_has`,
+`expect_lacks` and `expect_match` read the body as text (NUL bytes removed, trailing newlines dropped), and the cases
+that use them rely on the demo writing compact JSON, which System.Text.Json does. A header assertion needs the header
+to be there and each of its values to be exactly the expected value (a `Content-Type` with a charset, or an `Allow`
+list with one more verb, is not the same value). Every title carries the use case statement it verifies,
 `[UC-002.S1] ...`, and a security case also carries `[SEC]`, `[SEC][UC-004.S1] ...` (§701.4): forged, missing and
 malformed credentials, injection text and markup stored as data, mass assignment, boundary values, deep nesting and an
 oversized body, path-shaped ids, header and verb abuse. Each MCP tool has a security case. The suite does not assert
 what the spec leaves to the application: a path id that is not a GUID answers 500 today (OQ-003, decided: the
-application's), and no case depends on the answer; a refusal is asserted as a status of 3xx, 4xx or 5xx there.
+application's), and no case depends on the answer.
+
+**A refusal changes nothing.** `api` reads the whole store the demo lists (`GET /api/v1/items` and `GET /api/v1/fields`)
+before every request of a case. Whenever a case asserts a refusal (`expect_status` with a 4xx or 5xx status,
+`expect_not_success`, `expect_tool_error`, `expect_rpc_error`), the store is read again and must be byte for byte the
+same as before that request. A refusal is a status of 4xx or 5xx, a tool result with `isError` true, or a JSON-RPC
+error; a redirect and a transport failure are none. A store listing that is not an HTTP 200 answer holding one strict
+JSON object with its array (`items`, `fields`) fails the case: an unreadable store is never taken for an empty one.
+Cases that compare the store themselves (`store_state`, `expect_store_unchanged`) do so in addition.
 
 **What makes a case fail, besides a failed assertion.** A case that made no assertion; a request whose status no
-assertion checked; no request of the case reached its own route (a positive case must use the route's verb, a negative
-or security case may use another verb on its path, a 405; attribution is by the request's own verb and path, not by
-what the case says); a store or resource that cannot be read when the case looks at it (an unreadable store is never
-taken for an empty one). The requests a case sends only to get ready or to look count for nothing. A JSON-RPC answer
-must carry `"jsonrpc":"2.0"`, the id of the call and a `result` (or the expected error). A header assertion matches the
-whole value, not a prefix. `run_cases` fails a case function that does not exist, returns non-zero or does not append
-exactly one line to `cases.tsv`, and `cases-expected.txt` records how many functions ran.
+assertion checked; a preparation or readback request sent while the status of a request of the case was still
+unchecked (it would hide that status); a readback (`readback`) that is not a 200 answer; no request of the case
+reached its own route (a positive case must use the route's verb, a negative or security case may use another verb on
+its path, a 405; attribution is by the request's own verb and path, not by what the case says); a refused request
+that changed the store; a failure recorded inside a `$(...)` (it is kept in a file and read back by `finish`). The
+requests a case sends only to get ready or to look count for nothing. A JSON-RPC answer must be an HTTP 200 answer and
+one strict JSON object whose own `jsonrpc` is `"2.0"` and whose own `id` is the id of the call (members of nested
+objects do not count), and then a top-level `result` object without `isError` true, or `result.isError` true, or
+`error.code` as the case expects. `run_cases` registers every function name in `cases-expected.txt` before it runs
+anything, runs each once, and fails a function that does not exist, returns non-zero, is listed twice or does not
+append exactly one line to `cases.tsv`.
 
 **What the coverage check proves** (`docker/test/curl/coverage.sh check`, which writes `coverage.log`):
 
 - every row of `routes.txt` has a passing positive (P), a passing negative (N) and a passing security (S) case, and a
   passing case of the route cites a use case of its row;
 - no case failed, every case names a route of `routes.txt`, every title cites `[UC-###]` and a security title `[SEC]`,
-  and the lines of `cases.tsv` are the case functions the suite ran;
-- the demo serves no route the list lacks: every operation of the served `/openapi.json` (read by a JSON walk, whatever
-  the whitespace) is a `generated` row of `routes.txt` and the other way round, and the `Map*` calls of the demo's
-  sources (every `.cs` file under `demo/` but `bin`, `obj` and `gen`, lines joined, comments dropped, `MapApiLite`
-  excepted) are exactly the `source` column of the `app` rows. A route added to a controller, or mapped in code, with
-  no row and no cases fails the stage until it has both;
-- `tools/list` (read by tool name, whatever the order of the properties) serves exactly the tools of `tools.txt`, and
-  each was called with an accepted call, with a refused one and in a security case.
+  and the case functions registered in `cases-expected.txt` are exactly the functions named in the fifth column of
+  `cases.tsv`, each once;
+- the demo serves no route the list lacks: the served `/openapi.json` is read by the strict JSON reader (a document
+  that is not one well-formed object is refused, as is a missing or empty file); its operations are exactly the
+  `generated` rows of `routes.txt`, none named twice; and the `Map*` calls of the demo's sources (every `.cs` file
+  under `demo/` but `bin`, `obj` and `gen`; `//` and `/* */` comments blanked, a `//` inside a string kept; lines
+  joined; `MapApiLite` excepted; a generic `MapName<T>` seen) are exactly the `source` column of the `app` rows, the
+  same number of times each. A route added to a controller, or mapped in code, with no row and no cases fails the
+  stage until it has both;
+- `tools/list` (read by tool name from `result.tools`, strictly, whatever the order of the properties) serves exactly
+  the tools of `tools.txt`, none twice, and each was called with an accepted call (a 200 answer with a result), with a
+  refused call (4xx or 5xx, a JSON-RPC error, `isError` true) and in a security case whose call was one of the two. A
+  call that was neither is recorded as `invalid` and fails the check.
 
-**Limits, stated.** The two sources of the demo's routes (the served OpenAPI document and the scan of the sources) are
-not independent of the generator and of the compiler's view of the code: a route that reaches the server by reflection,
-from another assembly, through middleware or from a block comment is not seen. The routes the library maps itself (R8,
-`/openapi.json`, and R9, `/mcp`; kind `library`) are classified by hand in `routes.txt` and their existence is tested;
-a route the library adds later is not found by any scan of `demo/`. The cases run in a fixed order against a fresh demo
-and depend on that order (the fields defined by R6 are published by R8 and R11). The suite owns port 5088 and
-starts the demo with `ASPNETCORE_URLS` set to the address it probes (the demo of this commit ignores it, a later
-one honours it).
+**Limits, stated.**
+
+- The scan of the sources guards the repository's own demo sources and is not a C# parser. It sees one call per
+  `Map*` expression: a `MapMethods` with a list of verbs registers several routes and counts as one; text that only
+  looks like a call inside a string is counted as one; raw string literals, preprocessor lines and interpolation holes
+  that hold a quote are not understood; a route that reaches the server by reflection, from another assembly or through
+  middleware is not seen.
+- The two sources of the demo's routes (the served OpenAPI document and the scan) are not independent of the
+  generator. The routes the library maps itself (R8, `/openapi.json`, and R9, `/mcp`; kind `library`) are classified
+  by hand in `routes.txt` and their existence is tested; a route the library adds later is not found by any scan of
+  `demo/`.
+- The JSON reader checks the structure of a document, not duplicate keys, and does not decode `\u` escapes; the demo
+  writes its JSON with System.Text.Json, which writes neither.
+- A case counts for a security case by its class letter and its `[SEC]` title; the coverage check does not prove that
+  the attack in it was refused, the assertions of the case do. Attribution of a case to its route is per case, not per
+  assertion: a case that sends one request to its route and asserts on the answer of a request to another route
+  would still count (no case does).
+- The suite owns port 5088. The ownership check reads `/proc` once per probe and does not rule out a process id that
+  is reused inside the container. It starts the demo with `ASPNETCORE_URLS` set to the address it probes (the demo of
+  this commit ignores it, a later one honours it), and the demo listens on the address it hard-codes.
+- The cases run in a fixed order against a fresh demo and depend on that order (the fields defined by R6 are published
+  by R8 and R11). The store is compared per refused request, so a case that makes several requests is compared after
+  each refusal it asserts, not after each request.
 
 **Adding a route:** declare it in the demo, add its row to `routes.txt` (the use cases come from the spec; an `app` row
 also names its `Map` call), and add its positive, negative and security cases to the `cases-*.sh` file of its group and

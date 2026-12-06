@@ -10,24 +10,33 @@
 #   - a route of the inventory has no passing positive (P), negative (N) or security (S) case, or none of its passing
 #     cases cites a use case of that route;
 #   - a case failed, names a route the inventory does not list, or carries a title without [UC-###] (a security case
-#     also needs [SEC]); the number of lines of cases.tsv is not the number of case functions the suite ran;
-#   - the demo serves a route the inventory does not list: an operation of the served /openapi.json (read with the JSON
-#     walk of jsonwalk.awk, whatever its whitespace), or a Map* call in the demo's sources, with no row in routes.txt
-#     (this is what a new route does until it gets a row and its cases); or a row the demo no longer serves;
-#   - a tool of tools/list (read by name from result.tools, whatever the order of its properties) is not in
-#     tools.txt, or a tool of tools.txt lacks an accepted call, a refused call or a security case call.
+#     also needs [SEC]); the case functions registered in cases-expected.txt and the functions named in the fifth
+#     column of cases.tsv are not the same list, or a name is in one of them twice (each function ran once);
+#   - the demo serves a route the inventory does not list: an operation of the served /openapi.json (read with the
+#     strict JSON walk of jsonwalk.awk, which refuses a document that is not one well-formed object), or a Map* call in
+#     the demo's sources, with no row in routes.txt (this is what a new route does until it gets a row and its cases);
+#     or a row the demo no longer serves; or the same operation or call more often than the inventory lists it;
+#   - a tool of tools/list (read by name from result.tools, strictly, whatever the order of its properties) is not in
+#     tools.txt or is listed twice, or a tool of tools.txt lacks an accepted call, a refused call or a security case
+#     call, or has a call that was neither accepted nor refused;
+#   - a file the run should have written is missing or empty.
 # The self-test of this check is coverage-selftest.sh.
 #
-# The scan of the sources is static and says what it cannot see: it reads the .cs files of the demo folder (not bin,
-# obj or gen), joins their lines, drops comment lines and trailing // comments, and lists every call of Map, Map<Name>
-# other than MapApiLite with its first argument. That list must be exactly the `source` column of the app rows of
-# routes.txt, so an extra verb, a MapGroup, a call split over lines, a helper that maps routes or a route in another
-# file shows up as a difference. Routes that reach the server by other means (reflection, another assembly, middleware,
-# a block comment) are not seen; the routes the library maps itself (R8, R9: kind library) are classified by hand.
+# The scan of the sources is static and says what it cannot see. It reads the .cs files of the demo folder (not bin,
+# obj or gen), blanks their // and /* */ comments (cs-strip.awk, which keeps string and character literals whole, so a
+# // inside a string is no comment), joins their lines, and lists every call of Map, of MapName and of a
+# generic MapName<T> other than MapApiLite with its first argument. That list must be exactly the `source` column of
+# the app rows of routes.txt, with the same number of calls per entry, so an extra verb, a MapGroup, a call split over
+# lines, a helper that maps routes, a second call of the same entry or a route in another file shows up as a
+# difference. It is a guard for the repository's own demo sources, not a C# parser: one call that registers several
+# routes (MapMethods with a list of verbs) is one call, text that only looks like a call inside a string is counted
+# as one, and routes that reach the server by other means (reflection, another assembly, middleware) are not seen.
+# The routes the library maps itself (R8, R9: kind library) are classified by hand.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROBLEMS=()
+WALKED=""
 SUITE=""
 CASES=""
 
@@ -73,46 +82,79 @@ check_case() {
   [ "$2" != S ] || [[ "$4" == "[SEC]"* ]] || problem "a security case without [SEC]: $4"
 }
 
-# check_count <results folder>: the lines of cases.tsv are the case functions the suite ran, one line each.
+# check_count <results folder>: the case functions the suite registered (cases-expected.txt) and the functions that
+# logged a case (the fifth column of cases.tsv) are the same list, and each name is in it once: every case function ran
+# exactly once and logged exactly one case.
 check_count() {
-  local expected lines
-  if [ ! -f "$1/cases-expected.txt" ]; then
-    problem "cases-expected.txt is missing: the number of case functions the suite ran is not known"
+  local f="$1/cases-expected.txt" ran name
+  if [ ! -s "$f" ]; then
+    problem "cases-expected.txt is missing or empty: the case functions the suite ran are not known"
     return
   fi
-  expected="$(tr -d '[:space:]' < "$1/cases-expected.txt")"
-  lines="$(wc -l < "$1/cases.tsv" | tr -d ' ')"
-  [ "$lines" = "$expected" ] || problem "cases.tsv holds $lines case line(s), the suite ran $expected case function(s)"
+  ran="$(awk -F'\t' '{ print $5 }' "$CASES")"
+  [ "$(awk -F'\t' '$5 == "" { n++ } END { print n + 0 }' "$CASES")" -eq 0 ] ||
+    problem "a line of cases.tsv names no case function"
+  while read -r name; do
+    [ -z "$name" ] || problem "the case function $name is registered twice in cases-expected.txt"
+  done < <(sort "$f" | uniq -d)
+  while read -r name; do
+    [ -z "$name" ] || problem "the case function $name logged more than one case"
+  done < <(sort <<< "$ran" | uniq -d)
+  while read -r name; do
+    [ -z "$name" ] || problem "the case function $name was registered and logged no case"
+  done < <(comm -23 <(sort -u "$f") <(sort -u <<< "$ran"))
+  while read -r name; do
+    [ -z "$name" ] || problem "a case was logged by $name, which is not in cases-expected.txt"
+  done < <(comm -13 <(sort -u "$f") <(sort -u <<< "$ran"))
 }
 
 # check_cases <routes.txt> <results folder>: coverage per route, then every case, then the count.
 check_cases() {
-  local line known id class result title
+  local line known id class result title fn
   CASES="$2/cases.tsv"
   while read -r line; do
     # shellcheck disable=SC2086 # a row is a list of words on purpose
     check_route $line
   done < <(rows "$1")
   known="$(rows "$1" | awk '{ print $1 }')"
-  while IFS=$'\t' read -r id class result title; do
+  while IFS=$'\t' read -r id class result title fn; do
     check_case "$id" "$class" "$result" "$title" "$known"
   done < "$CASES"
   check_count "$2"
 }
 
-# walk <mode> <file>: jsonwalk.awk over a document.
+# walk <mode> <file>: jsonwalk.awk over a document; a document that is not strict JSON gives "!MALFORMED ...".
 walk() { awk -v mode="$1" -f "$here/jsonwalk.awk" < "$2"; }
 
-# check_openapi <routes.txt> <openapi.json>: the served operations and the rows of kind generated are the same set.
+# read_walk <label> <mode> <file>: the walk of a document of the run into WALKED, or a problem (a file that is
+# missing or empty, a document that is not one strict JSON object) and status 1.
+read_walk() {
+  if [ ! -s "$3" ]; then
+    problem "$1 is missing or empty ($3)"
+    return 1
+  fi
+  WALKED="$(walk "$2" "$3")"
+  if [[ "$WALKED" == '!MALFORMED'* ]]; then
+    problem "$1 is not strict JSON: ${WALKED#'!MALFORMED '}"
+    return 1
+  fi
+}
+
+# check_openapi <routes.txt> <openapi.json>: the served operations and the rows of kind generated are the same set, and
+# the document names no operation twice.
 check_openapi() {
   local served listed op
-  served="$(walk operations "$2" | sort -u)"
+  read_walk "the served /openapi.json" operations "$2" || return 0
+  served="$WALKED"
   listed="$(rows "$1" | awk '$4 == "generated" { print $2, $3 }' | sort -u)"
   [ -n "$served" ] || problem "no operation could be read from the served /openapi.json"
   while read -r op; do
+    [ -z "$op" ] || problem "the served /openapi.json names '$op' more than once"
+  done < <(sort <<< "$served" | uniq -d)
+  while read -r op; do
     [ -z "$op" ] || grep -qxF "$op" <<< "$listed" ||
       problem "the demo serves '$op' (in /openapi.json), routes.txt has no such route"
-  done <<< "$served"
+  done < <(sort -u <<< "$served")
   while read -r op; do
     [ -z "$op" ] || grep -qxF "$op" <<< "$served" ||
       problem "routes.txt lists '$op' but /openapi.json does not serve it"
@@ -120,47 +162,66 @@ check_openapi() {
 }
 
 # map_calls <demo folder>: every Map / Map<Name> call of the demo's own sources but MapApiLite, with its first
-# argument, one per line, sorted. Lines are joined first, so a call split over lines is one call.
+# argument, one per line, sorted. Comments are blanked by cs-strip.awk (a // inside a string stays), lines are
+# joined, so a call split over lines is one call, and a generic call (MapName<T>) is seen too.
 map_calls() {
   find "$1" -name '*.cs' -not -path '*/bin/*' -not -path '*/obj/*' -not -path '*/gen/*' -print0 |
-    xargs -0 -r cat |
-    { grep -v '^[[:space:]]*//' || true; } | sed 's#[[:space:]]//.*$##' | tr '\n' ' ' | tr -s '[:space:]' ' ' |
-    { grep -oE '\bMap([A-Z][A-Za-z]*)?[[:space:]]*\([^,)]*' || true; } |
-    sed 's/[[:space:]]*([[:space:]]*/(/; s/[[:space:]]*$//' | { grep -v '^MapApiLite(' || true; } | sort
+    xargs -0 -r awk -f "$here/cs-strip.awk" | tr '\n' ' ' | tr -s '[:space:]' ' ' |
+    { grep -oE '\bMap([A-Z][A-Za-z]*)?(<[^<>()]*>)?[[:space:]]*\([^,)]*' || true; } |
+    sed 's/[[:space:]]*([[:space:]]*/(/; s/[[:space:]]*$//' | { grep -vE '^MapApiLite[(<]' || true; } | sort
 }
 
-# check_sources <routes.txt> <demo folder>: the calls the demo's code makes are the source column of the app rows.
+# count_of <call>: reads "uniq -c" lines and prints the count of that call, nothing when it is not there.
+count_of() { C="$1" awk '{ n = $1; $1 = ""; sub(/^ /, ""); if ($0 == ENVIRON["C"]) print n }'; }
+
+# check_sources <routes.txt> <demo folder>: the calls the demo's code makes are the source column of the app rows, each
+# the same number of times (a second MapGet of the same path is a second route).
 check_sources() {
-  local found listed call
-  found="$(map_calls "$2")"
-  listed="$(rows "$1" | awk '$4 == "app" { print $6 }' | sort)"
+  local found listed call n_found n_listed
+  found="$(map_calls "$2" | uniq -c)"
+  listed="$(rows "$1" | awk '$4 == "app" { print $6 }' | sort | uniq -c)"
   while read -r call; do
-    [ -z "$call" ] || grep -qxF -- "$call" <<< "$listed" ||
-      problem "the demo code calls $call but routes.txt lists no app route for it"
-  done <<< "$found"
+    [ -z "$call" ] && continue
+    n_found="$(count_of "$call" <<< "$found")"
+    n_listed="$(count_of "$call" <<< "$listed")"
+    if [ -z "$n_listed" ]; then problem "the demo code calls $call but routes.txt lists no app route for it"
+    elif [ "$n_found" != "$n_listed" ]; then
+      problem "the demo code calls $call $n_found time(s), routes.txt lists $n_listed app route(s) for it"
+    fi
+  done < <(sed 's/^ *[0-9]* //' <<< "$found")
   while read -r call; do
-    [ -z "$call" ] || grep -qxF -- "$call" <<< "$found" ||
+    [ -z "$call" ] && continue
+    [ -n "$(count_of "$call" <<< "$found")" ] ||
       problem "routes.txt lists the app route $call but the demo code does not call it"
-  done <<< "$listed"
+  done < <(sed 's/^ *[0-9]* //' <<< "$listed")
 }
 
-# check_tool <tool> <tools-hit.tsv>: an accepted call, a refused call and a call of a security case.
+# check_tool <tool> <tools-hit.tsv>: an accepted call, a refused call and a call of a security case. A call that
+# was neither accepted nor refused (kind invalid: no 200 result, no 4xx/5xx, no isError) counts for nothing and is a
+# problem; the security call must be a valid one.
 check_tool() {
   local seen
   seen="$(awk -F'\t' -v t="$1" '$1 == t { print $2 "\t" $3 }' "$2")"
+  grep -q '^invalid' <<< "$seen" && problem "the tool $1 has a call that was neither accepted nor refused"
   grep -q '^ok' <<< "$seen" || problem "the tool $1 was never called with an accepted call"
   grep -q '^error' <<< "$seen" || problem "the tool $1 was never called with a refused call"
-  grep -qF "$(printf '\tS')" <<< "$seen" || problem "the tool $1 has no security ([SEC]) call"
+  grep -qE "^(ok|error)$(printf '\t')S\$" <<< "$seen" || problem "the tool $1 has no security ([SEC]) call"
+  return 0
 }
 
-# check_tools <tools.txt> <tools-hit.tsv> <tools-list.json>
+# check_tools <tools.txt> <tools-hit.tsv> <tools-list.json>: tools/list and the inventory name the same tools, and
+# tools/list names none twice.
 check_tools() {
   local tool listed
-  listed="$(walk tools "$3" | sort -u)"
+  read_walk "the tools/list answer" tools "$3" || return 0
+  listed="$WALKED"
   [ -n "$listed" ] || problem "no tool could be read from tools/list"
   while read -r tool; do
+    [ -z "$tool" ] || problem "tools/list serves '$tool' more than once"
+  done < <(sort <<< "$listed" | uniq -d)
+  while read -r tool; do
     [ -z "$tool" ] || grep -qxF "$tool" "$1" || problem "tools/list serves '$tool', which tools.txt does not list"
-  done <<< "$listed"
+  done < <(sort -u <<< "$listed")
   while read -r tool; do
     grep -qxF "$tool" <<< "$listed" || problem "tools.txt lists '$tool' but tools/list does not serve it"
     check_tool "$tool" "$2"

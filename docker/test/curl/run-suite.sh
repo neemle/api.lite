@@ -4,12 +4,14 @@
 #
 #   run-suite.sh <results folder>
 #
-# It refuses to start when something already answers on the demo's port, starts the demo the stage built
-# (demo/bin/Release/net10.0/ApiLiteDemo.dll, the dev/runtime build, not AOT) on 127.0.0.1:5088, waits until that
-# process, and no other, answers, runs every case of the cases-*.sh files against it with curl, writes what the
-# coverage check needs (the served /openapi.json, tools/list, the case log and the number of cases) into <results
-# folder>, stops the demo and runs coverage.sh check. Exit status 0 only when every case passed, every case function
-# ran and logged once, and the coverage check found no problem.
+# It removes what an earlier run left in <results folder>, refuses to start when something already answers on the
+# demo's port, starts the demo the stage built (demo/bin/Release/net10.0/ApiLiteDemo.dll, the dev/runtime build, not
+# AOT; it listens on 127.0.0.1:5088), waits until that process, and no other, holds that exact address and answers
+# /openapi.json with 200, runs every case of the cases-*.sh files against it with curl, writes what the coverage
+# check needs (the served /openapi.json and tools/list, each into a fresh file by a checked write; the case log and
+# the names of the case functions) into <results folder>, stops the demo and runs coverage.sh check, whose report goes
+# into coverage.log. Exit status 0 only when every case passed, every case function ran and logged once, nothing
+# else went wrong (a file that could not be written, coverage.log included) and the coverage check found no problem.
 set -uo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -57,22 +59,32 @@ cleanup() {
 keep_documents() {
   send GET /openapi.json
   require_snapshot '{"openapi":"3.0.3"' || return 1
-  printf '%s' "$BODY" > "$results/openapi.json"
+  write_file "$results/openapi.json" "$BODY" || return 1
   rpc 1 tools/list '{}'
+  expect_status 200
   require_snapshot '{"jsonrpc":"2.0","id":1,"result":{"tools":[' || return 1
-  printf '%s' "$BODY" > "$results/tools-list.json"
+  write_file "$results/tools-list.json" "$BODY" || return 1
+}
+
+# run_coverage: coverage.sh over what the run kept, its report into coverage.log (a fresh file: init_suite removed the
+# old one); sets coverage_status, and a log that cannot be written is a run error.
+run_coverage() {
+  local statuses
+  bash "$here/coverage.sh" check "$here" "$results" "$results/openapi.json" "$repo/demo" | tee "$results/coverage.log"
+  statuses=("${PIPESTATUS[@]}")
+  coverage_status="${statuses[0]}"
+  [ "${statuses[1]}" -eq 0 ] || run_error "cannot write $results/coverage.log"
 }
 
 trap cleanup EXIT
-init_suite "$results"
+init_suite "$results" || exit 2
 start_demo
 wait_ready "$DEMO_PID" "$startup_seconds" /proc || { cat "$results/demo-server.log"; exit 1; }
 snapshot_openapi || exit 1
 run_cases "${CASES_ITEMS[@]}" "${CASES_FIELDS[@]}" "${CASES_DOCUMENTS[@]}" "${CASES_MCP[@]}"
 keep_documents || exit 1
-printf '%s\n' "$EXPECTED_CASES" > "$results/cases-expected.txt"
 stop_demo
 echo "--- $(wc -l < "$results/cases.tsv" | tr -d ' ') cases run, $FAILED_CASES failed, $RUN_ERRORS run error(s)"
-bash "$here/coverage.sh" check "$here" "$results" "$results/openapi.json" "$repo/demo" | tee "$results/coverage.log"
-coverage_status="${PIPESTATUS[0]}"
-[ "$coverage_status" -eq 0 ] && [ "$FAILED_CASES" -eq 0 ] && [ "$RUN_ERRORS" -eq 0 ]
+coverage_status=1
+run_coverage
+suite_status "$coverage_status"

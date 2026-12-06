@@ -9,7 +9,7 @@ r1_empty_list() {
   api GET /api/v1/items
   expect_status 200
   expect_body '{"items":[]}'
-  expect_header content-type 'application/json'
+  expect_header content-type "$JSON_TYPE"
   finish
 }
 
@@ -44,7 +44,7 @@ r1_markup_is_inert() {
   seed_item "x'; DROP TABLE items;--" 1
   api GET /api/v1/items
   expect_status 200
-  expect_header content-type 'application/json'
+  expect_header content-type "$JSON_TYPE"
   expect_has 'alert(1)'
   expect_has '; DROP TABLE items;--'
   finish
@@ -69,7 +69,7 @@ r2_read_item() {
   api GET "/api/v1/items/$SEED_ID"
   expect_status 200
   expect_body "{\"id\":\"$SEED_ID\",\"name\":\"bolts\",\"quantity\":3,\"fields\":{}}"
-  expect_header content-type 'application/json'
+  expect_header content-type "$JSON_TYPE"
   finish
 }
 
@@ -119,8 +119,8 @@ r3_create_item() {
   expect_status 200
   expect_match '\{"id":"[0-9a-f-]{36}","name":"bolts","quantity":3,"fields":\{\}\}'
   local created="$BODY"
-  send GET "/api/v1/items/$(id_of "$created")"
-  [ "$BODY" = "$created" ] || fail "the item read back differs: $BODY"
+  readback "/api/v1/items/$(id_of "$created")"
+  expect_body "$created"
   finish
 }
 
@@ -133,8 +133,8 @@ r3_non_ascii_name_and_charset() {
   [[ "$BODY" == *'héllo ✓ 日本'* || "$BODY" == *"$escaped"* ]] || fail "the name was changed: $BODY"
   asserted
   local created="$BODY"
-  send GET "/api/v1/items/$(id_of "$created")"
-  [ "$BODY" = "$created" ] || fail "the item read back differs: $BODY"
+  readback "/api/v1/items/$(id_of "$created")"
+  expect_body "$created"
   finish
 }
 
@@ -223,7 +223,7 @@ r3_mass_assignment() {
   local created="$BODY"
   send GET "/api/v1/items/$wanted"
   [ "$STATUS" = 404 ] || fail "an item with the client's id exists: $STATUS"
-  send GET "/api/v1/items/$(id_of "$created")"
+  readback "/api/v1/items/$(id_of "$created")"
   expect_body "$created"
   finish
 }
@@ -234,7 +234,7 @@ r3_sql_text_is_data() {
   expect_status 200
   expect_has '; DROP TABLE items;--'
   local created="$BODY"
-  send GET "/api/v1/items/$(id_of "$created")"
+  readback "/api/v1/items/$(id_of "$created")"
   expect_body "$created"
   [ "$(item_count)" -gt 0 ] || fail "the store is empty after the insert"
   finish
@@ -300,8 +300,8 @@ r4_replace_item() {
   expect_status 200
   expect_body "{\"id\":\"$id\",\"name\":\"after\",\"quantity\":9,\"fields\":{}}"
   local replaced="$BODY"
-  send GET "/api/v1/items/$id"
-  [ "$BODY" = "$replaced" ] || fail "the item read back differs: $BODY"
+  readback "/api/v1/items/$id"
+  expect_body "$replaced"
   finish
 }
 
@@ -326,7 +326,7 @@ r4_refused_bodies() {
   put_body "/api/v1/items/$id" application/json '{"name":"","quantity":1}'
   expect_status 400
   expect_body '{"error":"name is required"}'
-  send GET "/api/v1/items/$id"
+  readback "/api/v1/items/$id"
   expect_body "{\"id\":\"$id\",\"name\":\"keep\",\"quantity\":4,\"fields\":{}}"
   finish
 }
@@ -340,7 +340,7 @@ r4_id_comes_from_the_path() {
   put_body "/api/v1/items/$id" application/json "{\"id\":\"$other\",\"name\":\"mine\",\"quantity\":2}"
   expect_status 200
   expect_body "{\"id\":\"$id\",\"name\":\"mine\",\"quantity\":2,\"fields\":{}}"
-  send GET "/api/v1/items/$other"
+  readback "/api/v1/items/$other"
   expect_body "{\"id\":\"$other\",\"name\":\"other\",\"quantity\":7,\"fields\":{}}"
   finish
 }
@@ -352,7 +352,7 @@ r4_undeclared_field_changes_nothing() {
   put_body "/api/v1/items/$id" application/json '{"name":"changed","quantity":6,"fields":{"nope":"x"}}'
   expect_status 400
   expect_has 'fields.nope is not a defined field'
-  send GET "/api/v1/items/$id"
+  readback "/api/v1/items/$id"
   expect_body "{\"id\":\"$id\",\"name\":\"stable\",\"quantity\":5,\"fields\":{}}"
   finish
 }

@@ -10,7 +10,7 @@ r9_initialize() {
   begin R9 P UC-008.S2 'initialize answers the protocol version, the tools capability and the server name and version'
   rpc 1 initialize '{}'
   expect_status 200
-  expect_header content-type 'application/json'
+  expect_header content-type "$JSON_PLAIN"
   expect_has '"id":1,"result":{"protocolVersion":"2025-06-18","capabilities":{"tools":{}}'
   expect_has '"serverInfo":{"name":"apilite-demo","version":"0.1.0"}'
   finish
@@ -50,7 +50,7 @@ r9_items_create() {
   expect_match '.*"text":"bolts x3 \([0-9a-f-]{36}\)".*'
   local id
   id="$(sed -n 's/.*bolts x3 (\([0-9a-f-]*\)).*/\1/p' <<< "$BODY")"
-  send GET "/api/v1/items/$id"
+  readback "/api/v1/items/$id"
   expect_has '"name":"bolts","quantity":3'
   finish
 }
@@ -90,7 +90,7 @@ r9_fields_round_trip() {
   tool_call 10 items.create '{"name":"paint","quantity":1,"fields":{"color":"blue","weight":2.5}}'
   expect_tool_ok
   expect_has 'color=blue weight=2.5'
-  send GET /api/v1/items
+  readback /api/v1/items
   expect_has '"name":"paint","quantity":1,"fields":{"color":"blue","weight":2.5}'
   finish
 }
@@ -239,7 +239,7 @@ r9_unknown_tool_name_is_text() {
   begin R9 S UC-009.S1 'a tool name made of markup is answered as JSON-RPC error text of an API, not as a page'
   rpc 20 tools/call '{"name":"<script>alert(1)</script>","arguments":{}}'
   expect_rpc_error -32601
-  expect_header content-type 'application/json'
+  expect_header content-type "$JSON_PLAIN"
   expect_has 'alert(1)'
   finish
 }
@@ -284,7 +284,7 @@ r9_inspect_markup_value() {
   begin R9 S UC-019 'items.inspect answers markup in its value as JSON text of an API, not as a page'
   tool_call 24 items.inspect '{"value":{"a":"<script>x</script>"}}'
   expect_tool_ok
-  expect_header content-type 'application/json'
+  expect_header content-type "$JSON_PLAIN"
   expect_has 'script'
   finish
 }

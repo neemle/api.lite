@@ -1,42 +1,112 @@
-# A small JSON walk for the coverage check and the cases (docker/test/curl): reads a JSON document on standard input
-# and prints what a text search cannot find reliably, whatever the whitespace, key order or escaping of the document.
+# A strict JSON reader for the coverage check and the cases (docker/test/curl). It reads one JSON document on standard
+# input, refuses anything that is not a well-formed object, and prints what a text search cannot find reliably, whatever
+# the whitespace, key order or escaping of the document.
 #   awk -v mode=operations -f jsonwalk.awk   "METHOD /path" of every operation under paths.<path>.<method>
-#   awk -v mode=secured -f jsonwalk.awk      the same, for the operations that carry a "security" member
-#   awk -v mode=tools -f jsonwalk.awk        the "name" of every entry of result.tools
-# It tokenises strings (with escapes), tracks the depth of braces and brackets, and treats a string followed by a colon
-# (blanks allowed) as a key. A key at depth d is remembered as key[d]. It does not validate the document.
+#   awk -v mode=secured -f jsonwalk.awk      the same, for the operations whose "security" array holds a "bearer" member
+#   awk -v mode=tools -f jsonwalk.awk        the "name" string of every entry of result.tools
+#   awk -v mode=top -f jsonwalk.awk          the members of the top-level object and of its "result" and "error"
+#                                            objects, "member<TAB>value": S:text (a string, escapes
+#                                            kept), L:literal (number, true, false, null), O (an object)
+#                                            or A (an array)
+# The document must be one JSON object, followed by nothing but blanks. The reader checks strings (escapes, no raw
+# control character), numbers, literals, commas, colons and brackets. A document that is broken prints one line,
+# "!MALFORMED <reason>", and nothing else; every consumer must refuse that line. It does not compare duplicate keys
+# and does not decode \u escapes (the demo writes its JSON with System.Text.Json, which does neither).
 { doc = doc $0 "\n" }
 END {
-  n = length(doc); depth = 0; instr = 0; buf = ""; want = 0
-  for (i = 1; i <= n; i++) {
-    c = substr(doc, i, 1)
-    if (instr) {
-      if (c == "\\") {
-        e = substr(doc, i + 1, 1)
-        buf = buf (e == "/" ? "/" : "\\" e)
-        i++
-      } else if (c != "\"") {
-        buf = buf c
-      } else {
-        instr = 0
-        j = i + 1
-        while (substr(doc, j, 1) ~ /[ \t\r\n]/) j++
-        if (substr(doc, j, 1) == ":") key_seen(buf)
-        else if (want) { print buf; want = 0 }
-      }
-      continue
-    }
-    if (c == "\"") { instr = 1; buf = "" }
-    else if (c == "{" || c == "[") depth++
-    else if (c == "}" || c == "]") depth--
+  n = length(doc); p = 1; depth = 0; nout = 0; err = ""
+  ws()
+  if (substr(doc, p, 1) != "{") bad("the document is not a JSON object")
+  else { value(); ws(); if (err == "" && p <= n) bad("text after the end of the document") }
+  if (err != "") { print "!MALFORMED " err; exit }
+  for (i = 1; i <= nout; i++) print out[i]
+}
+
+function bad(why) { if (err == "") err = why; p = n + 2 }
+function emit(s) { out[++nout] = s }
+function ws() { while (p <= n && substr(doc, p, 1) ~ /[ \t\r\n]/) p++ }
+
+# value(): reads the value at p; VT is its type (O, A, S, L) and VS its text (S and L).
+function value(   c) {
+  ws(); c = substr(doc, p, 1)
+  if (depth > 100) bad("nested more than 100 levels")
+  else if (c == "{") object()
+  else if (c == "[") array()
+  else if (c == "\"") { VS = str(); VT = "S" }
+  else literal()
+}
+
+function literal(   t) {
+  t = substr(doc, p, 40)
+  if (match(t, /^(true|false|null)/) || match(t, /^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?/)) {
+    VS = substr(t, 1, RLENGTH); VT = "L"; p += RLENGTH
+  } else bad("not a JSON value at offset " p)
+}
+
+# str(): the string at p (on its opening quote); escapes are checked, \/ is read as /.
+function str(   s, c, e) {
+  p++; s = ""
+  while (p <= n) {
+    c = substr(doc, p, 1)
+    if (c == "\"") { p++; return s }
+    if (c == "\n" || c == "\r" || c == "\t") { bad("a raw control character in a string"); return "" }
+    if (c != "\\") { s = s c; p++; continue }
+    e = substr(doc, p + 1, 1)
+    if (e == "u" && substr(doc, p + 2, 4) ~ /^[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]$/) {
+      s = s substr(doc, p, 6); p += 6
+    } else if (e != "" && e != "u" && index("\"\\/bfnrt", e) > 0) {
+      s = s (e == "/" ? "/" : c e); p += 2
+    } else { bad("a bad escape in a string"); return "" }
+  }
+  bad("a string is not closed"); return ""
+}
+
+function object(   k, c) {
+  depth++; p++; ws()
+  if (substr(doc, p, 1) == "}") { p++; depth--; VT = "O"; return }
+  while (err == "") {
+    ws()
+    if (substr(doc, p, 1) != "\"") { bad("an object member does not start with a string key"); return }
+    k = str(); ws()
+    if (substr(doc, p, 1) != ":") { bad("no colon after the key " k); return }
+    p++; key[depth] = k
+    value(); member(k, depth, VT, VS); ws()
+    c = substr(doc, p, 1)
+    if (c == ",") { p++; continue }
+    if (c == "}") { p++; depth--; VT = "O"; return }
+    bad("expected a comma or } at offset " p); return
   }
 }
 
-function key_seen(k) {
-  key[depth] = k
-  if (mode == "tools" && depth == 4 && k == "name" && key[1] == "result" && key[2] == "tools") want = 1
+function array(   c) {
+  depth++; p++; ws()
+  if (substr(doc, p, 1) == "]") { p++; depth--; VT = "A"; return }
+  while (err == "") {
+    value(); ws()
+    c = substr(doc, p, 1)
+    if (c == ",") { p++; continue }
+    if (c == "]") { p++; depth--; VT = "A"; return }
+    bad("expected a comma or ] at offset " p); return
+  }
+}
+
+# member(key, depth of the object that holds it, type, text): what each mode reports. key[d] is the key of the member
+# being read at depth d, so key[2] is a path under "paths" and key[3] a method, key[4] "security" of an operation.
+function member(k, d, t, v) {
+  if (mode == "top") top_member(k, d, t, v)
+  if (mode == "tools" && d == 4 && k == "name" && key[1] == "result" && key[2] == "tools") {
+    if (t == "S") emit(v); else bad("a tool name is not a string")
+  }
   if (key[1] != "paths") return
-  if (depth == 3 && mode == "operations" && k ~ /^(get|put|post|delete|patch|head|options|trace)$/)
-    print toupper(k), key[2]
-  if (depth == 4 && k == "security" && mode == "secured") print toupper(key[3]), key[2]
+  if (mode == "operations" && d == 3 && k ~ /^(get|put|post|delete|patch|head|options|trace)$/)
+    emit(toupper(k) " " key[2])
+  if (mode == "secured" && d == 6 && k == "bearer" && key[4] == "security") emit(toupper(key[3]) " " key[2])
+}
+
+function top_member(k, d, t, v) {
+  if (t == "S") v = "S:" v
+  else if (t == "L") v = "L:" v
+  else v = t
+  if (d == 1) emit(k "\t" v)
+  else if (d == 2 && (key[1] == "result" || key[1] == "error")) emit(key[1] "." k "\t" v)
 }

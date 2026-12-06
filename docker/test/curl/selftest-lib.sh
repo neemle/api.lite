@@ -1,0 +1,124 @@
+#!/usr/bin/env bash
+# The common part of the harness self-tests (harness-selftest.sh and plumbing-selftest.sh): the fake curl, the report of
+# a plant and the clean state it starts from. Sourced; it runs nothing by itself.
+#   - curl is a function: it answers per request ("METHOD /path" -> status and body), can fail like a timeout, and can
+#     change what the store answers after one named request, so that a refusal that changes the store can be planted;
+#   - verdict records one planted weakness that was refused (ok) or not (FAIL); selftest_finish ends a run with status 1
+#     when any plant was not refused or any control was refused.
+set -uo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=docker/test/curl/lib.sh
+source "$here/lib.sh"
+# shellcheck source=docker/test/curl/proc.sh
+source "$here/proc.sh"
+
+declare -A FAKE_S FAKE_B
+FAKE_STATUS=200
+FAKE_BODY=''
+FAKE_HEADERS=''
+FAKE_FAIL=0
+FAKE_STATE=""
+FAKE_MUTATE_ON=""
+PICK_STATUS=""
+PICK_BODY=""
+
+# fake_pick <method> <path>: the answer for that request. FAKE_S and FAKE_B hold "METHOD /path" -> status and body,
+# FAKE_STATUS and FAKE_BODY the rest. After the request named by FAKE_MUTATE_ON, the bodies "MUT METHOD /path" apply.
+fake_pick() {
+  local key="$1 $2" bkey
+  bkey="$key"
+  [ ! -f "$FAKE_STATE/mutated" ] || bkey="MUT $key"
+  PICK_STATUS="${FAKE_S[$key]:-$FAKE_STATUS}"
+  PICK_BODY="${FAKE_B[$bkey]-${FAKE_B[$key]-$FAKE_BODY}}"
+  [ "$key" != "$FAKE_MUTATE_ON" ] || touch "$FAKE_STATE/mutated"
+}
+
+# curl: the fake. It writes the body and the headers where -o and -D point, prints the status for -w, fails like a
+# timeout with FAKE_FAIL=1 and like -f with an HTTP error status.
+curl() {
+  local out="" hdr="" fflag=no wflag=no method=GET url="" path
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      -o) out="$2"; shift ;;
+      -D) hdr="$2"; shift ;;
+      -X) method="$2"; shift ;;
+      -w) wflag=yes; shift ;;
+      -sf) fflag=yes ;;
+      --max-time | -H | -d | --data-binary) shift ;;
+      -*) ;;
+      *) url="$1" ;;
+    esac
+    shift
+  done
+  if [ "$FAKE_FAIL" = 1 ]; then
+    echo 'Operation timed out' >&2
+    [ "$wflag" = no ] || echo 000
+    return 28
+  fi
+  path="${url#"$BASE"}"
+  fake_pick "$method" "${path%%\?*}"
+  [ -z "$out" ] || [ "$out" = /dev/null ] || printf '%s' "$PICK_BODY" > "$out"
+  [ -z "$hdr" ] || printf '%s\n' "$FAKE_HEADERS" > "$hdr"
+  [ "$wflag" = no ] || printf '%s' "$PICK_STATUS"
+  if [ "$fflag" = yes ] && [ "$PICK_STATUS" -ge 400 ]; then return 22; fi
+  return 0
+}
+
+FAILED_TESTS=0
+
+# verdict <test name> <output> <needle that must be in it> [absent: the needle must NOT be in it]
+verdict() {
+  local holds=no wanted=present
+  [[ "$2" != *"$3"* ]] || holds=yes
+  [ "${4:-}" != absent ] || wanted=absent
+  if { [ "$holds" = yes ] && [ "$wanted" = present ]; } || { [ "$holds" = no ] && [ "$wanted" = absent ]; }; then
+    echo "ok   $1"
+  else
+    echo "FAIL $1: needle '$3' must be $wanted; output: ${2:0:400}"
+    FAILED_TESTS=$((FAILED_TESTS + 1))
+  fi
+}
+
+# fresh: a clean harness state; the fake store answers 200 with no item and no field.
+fresh() {
+  RESULTS="$(mktemp -d)"
+  init_suite "$RESULTS"
+  FAKE_STATE="$(mktemp -d)"
+  FAKE_STATUS=200
+  FAKE_BODY='{"items":[]}'
+  FAKE_HEADERS=''
+  FAKE_FAIL=0
+  FAKE_MUTATE_ON=''
+  FAKE_S=()
+  FAKE_B=()
+  FAKE_B["GET /api/v1/items"]='{"items":[]}'
+  FAKE_B["GET /api/v1/fields"]='{"fields":[]}'
+}
+
+# t_case <name> <verdict needle> <absent?> <case function...>: runs the function in a subshell and checks its output.
+t_case() {
+  local name="$1" needle="$2" mode="$3" out
+  shift 3
+  out="$( (fresh; "$@") 2>&1)"
+  verdict "$name" "$out" "$needle" "$mode"
+}
+
+# t_one <name> <needle> <case function...>: the case must fail, with that message, and with no other failure (F32).
+t_one() {
+  local name="$1" needle="$2" out lines
+  shift 2
+  out="$( (fresh; "$@") 2>&1)"
+  lines="$(grep -c '^    - ' <<< "$out")"
+  verdict "$name" "$out" "$needle" present
+  verdict "$name: it fails for that reason only" "failures=$lines;" "failures=1;" present
+}
+
+# selftest_finish <label>: the end of a self-test run.
+selftest_finish() {
+  if [ "$FAILED_TESTS" -gt 0 ]; then
+    echo "$1: FAILED ($FAILED_TESTS plant(s) not refused or control(s) refused)"
+    exit 1
+  fi
+  echo "$1: PASS every planted weakness was refused and every control passed"
+}

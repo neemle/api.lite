@@ -151,7 +151,7 @@ r7_list_fields() {
   expect_status 200
   expect_body '{"fields":[{"key":"active","kind":"flag"},{"key":"color","kind":"text"},'\
 '{"key":"weight","kind":"number"}]}'
-  expect_header content-type 'application/json'
+  expect_header content-type "$JSON_TYPE"
   finish
 }
 
@@ -229,7 +229,7 @@ r10_markup_is_inert() {
   begin R10 S UC-019 'markup in the value comes back as JSON text of an API, not as a page'
   post_body /api/v1/items/inspect application/json '{"a":"<script>x</script>"}'
   expect_status 200
-  expect_header content-type 'application/json'
+  expect_header content-type "$JSON_TYPE"
   expect_has '"kind":"Object"'
   expect_has 'script'
   finish

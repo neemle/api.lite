@@ -8,7 +8,8 @@ OPENAPI_BEFORE=""
 # snapshot_openapi: the served document before any field is defined (not a case; r8_document_is_static compares to it).
 snapshot_openapi() {
   send GET /openapi.json
-  OPENAPI_BEFORE="$BODY"
+  OPENAPI_BEFORE="$WORK/openapi.before"
+  cp "$BODY_FILE" "$OPENAPI_BEFORE" || return 1
   require_snapshot '{"openapi":"3.0.3"'
 }
 
@@ -18,7 +19,7 @@ r8_document_lists_every_route() {
   begin R8 P UC-007.S1 'GET /openapi.json serves the 3.0.3 document with every generated route and schema'
   api GET /openapi.json
   expect_status 200
-  expect_header content-type 'application/json'
+  expect_header content-type "$JSON_PLAIN"
   expect_has '{"openapi":"3.0.3","info":{"title":"api.lite demo","version":"0.1.0"},"paths":{'
   local path
   for path in /api/v1/items '/api/v1/items/{id}' /api/v1/items/inspect /api/v1/fields; do
@@ -41,7 +42,8 @@ r8_document_is_static() {
   begin R8 P UC-020.S4 'the served document has the same bytes after fields were defined as before'
   api GET /openapi.json
   expect_status 200
-  [ "$BODY" = "$OPENAPI_BEFORE" ] || fail "the document changed after fields were defined"
+  asserted
+  cmp -s "$BODY_FILE" "$OPENAPI_BEFORE" || fail "the document changed after fields were defined"
   finish
 }
 
@@ -83,7 +85,7 @@ r11_expanded_document() {
   begin R11 P UC-020.S1 'GET /openapi-fields.json lists the defined fields as the variant of NewItem.fields'
   api GET /openapi-fields.json
   expect_status 200
-  expect_header content-type 'application/json'
+  expect_header content-type "$JSON_PLAIN"
   expect_has '"anyOf":[{"title":"Item","type":"object","properties":{"active":{"type":"boolean"'
   expect_has '"color":{"type":"string"'
   expect_has '"weight":{"type":"number"'
@@ -100,8 +102,8 @@ r11_verb_refused() {
 
 r11_hostile_key_never_reaches_the_document() {
   begin R11 S UC-020.S1 'a key that tries to break out of the document is refused and is not in it'
-  send POST /api/v1/fields -H "$JSON" -d '{"key":"x\",\"evil\":\"y","kind":"text"}'
-  [ "$STATUS" = 400 ] || fail "the hostile key was not refused: $STATUS"
+  api POST /api/v1/fields -H "$JSON" -d '{"key":"x\",\"evil\":\"y","kind":"text"}'
+  expect_status 400
   api GET /openapi-fields.json
   expect_status 200
   expect_lacks evil
