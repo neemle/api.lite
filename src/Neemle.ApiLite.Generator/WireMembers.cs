@@ -62,9 +62,9 @@ internal static class WireMembers
     }
 
     // What the ignore attributes of the property make of it, as json.lite 0.1.1 decides (Slots.cs): a property is ONE
-    // SLOT across its override chain, and the ignore attribute of the most derived declaration that carries one decides,
-    // so an Always on an override leaves the member out, a Never on an override keeps it, and a declaration with none
-    // defers to the declaration it overrides.
+    // SLOT across its override chain, and the ignore attribute of the most derived declaration that carries one
+    // decides, so an Always on an override leaves the member out, a Never on an override keeps it, and a declaration
+    // with none defers to the declaration it overrides.
     internal static IgnoreKind Ignore(
         IPropertySymbol property, ImmutableArray<string> names, SeenMembersCache cache)
     {
