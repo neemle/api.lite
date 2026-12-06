@@ -94,10 +94,13 @@ The output must equal the `sha256=` line of `Neemle.JsonLite.source`. The versio
     <TargetFramework>net10.0</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Neemle.ApiLite" Version="<version>" />
+    <PackageReference Include="Neemle.ApiLite" Version="VERSION" />
   </ItemGroup>
 </Project>
 ```
+
+Replace `VERSION` with the version of the package you took from the feed (the `<version>` of its file name). The
+example is well-formed XML; a `<` is not allowed inside an attribute value.
 
 The generators run only in a project that references the package directly. Two ways to reach the package give the
 runtime types and no generated code:
