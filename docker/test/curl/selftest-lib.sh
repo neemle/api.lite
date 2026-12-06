@@ -38,36 +38,43 @@ fake_pick() {
   [ "$key" != "$FAKE_MUTATE_ON" ] || touch "$FAKE_STATE/mutated"
 }
 
+# fake_args <the arguments of one curl call>: what the call asked for, into FK_OUT (-o), FK_HDR (-D), FK_METHOD (-X),
+# FK_URL, and FK_WFLAG and FK_FFLAG (-w, -sf).
+fake_args() {
+  FK_OUT="" FK_HDR="" FK_FFLAG=no FK_WFLAG=no FK_METHOD=GET FK_URL=""
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      -o) FK_OUT="$2"; shift ;;
+      -D) FK_HDR="$2"; shift ;;
+      -X) FK_METHOD="$2"; shift ;;
+      -w) FK_WFLAG=yes; shift ;;
+      -sf) FK_FFLAG=yes ;;
+      --max-time | -H | -d | --data-binary) shift ;;
+      -*) ;;
+      *) FK_URL="$1" ;;
+    esac
+    shift
+  done
+}
+
 # curl: the fake. It writes the body and the headers where -o and -D point, prints the status for -w, fails like a
 # timeout with FAKE_FAIL=1, ends with the status FAKE_EXIT after the answer was written (a transfer that broke off),
 # runs FAKE_ON_CURL while it serves a request and fails like -f with an HTTP error status.
 curl() {
-  local out="" hdr="" fflag=no wflag=no method=GET url="" path
-  while [ "$#" -gt 0 ]; do
-    case "$1" in
-      -o) out="$2"; shift ;;
-      -D) hdr="$2"; shift ;;
-      -X) method="$2"; shift ;;
-      -w) wflag=yes; shift ;;
-      -sf) fflag=yes ;;
-      --max-time | -H | -d | --data-binary) shift ;;
-      -*) ;;
-      *) url="$1" ;;
-    esac
-    shift
-  done
+  local path
+  fake_args "$@"
   if [ "$FAKE_FAIL" = 1 ]; then
     echo 'Operation timed out' >&2
-    [ "$wflag" = no ] || echo 000
+    [ "$FK_WFLAG" = no ] || echo 000
     return 28
   fi
-  path="${url#"$BASE"}"
+  path="${FK_URL#"$BASE"}"
   [ -z "$FAKE_ON_CURL" ] || eval "$FAKE_ON_CURL"
-  fake_pick "$method" "${path%%\?*}"
-  [ -z "$out" ] || [ "$out" = /dev/null ] || printf '%s' "$PICK_BODY" > "$out"
-  [ -z "$hdr" ] || printf '%s\n' "$FAKE_HEADERS" > "$hdr"
-  [ "$wflag" = no ] || printf '%s' "$PICK_STATUS"
-  if [ "$fflag" = yes ] && [ "$PICK_STATUS" -ge 400 ]; then return 22; fi
+  fake_pick "$FK_METHOD" "${path%%\?*}"
+  [ -z "$FK_OUT" ] || [ "$FK_OUT" = /dev/null ] || printf '%s' "$PICK_BODY" > "$FK_OUT"
+  [ -z "$FK_HDR" ] || printf '%s\n' "$FAKE_HEADERS" > "$FK_HDR"
+  [ "$FK_WFLAG" = no ] || printf '%s' "$PICK_STATUS"
+  if [ "$FK_FFLAG" = yes ] && [ "$PICK_STATUS" -ge 400 ]; then return 22; fi
   return "$FAKE_EXIT"
 }
 

@@ -270,6 +270,30 @@ case_store_newline() {
   finish
 }
 
+# QA3-F2: only the LAST listing of the snapshot (the fields) differs, by a trailing newline that a compare of
+# $(cat a) with $(cat b) drops.
+case_store_newline_last() {
+  FAKE_S["DELETE /api/v1/items"]=405
+  FAKE_MUTATE_ON="DELETE /api/v1/items"
+  FAKE_B["MUT GET /api/v1/fields"]=$'{"fields":[]}\n'
+  begin R1 N UC-001.AC1 qa3-f2
+  api DELETE /api/v1/items
+  expect_status 405
+  finish
+}
+
+# The same difference at the end of the snapshot, found by expect_store_unchanged.
+case_store_newline_last_expect() {
+  begin R1 N UC-001.AC1 qa3-f2b
+  store_state
+  local before="$STORE"
+  FAKE_B["GET /api/v1/fields"]=$'{"fields":[]}\n'
+  api DELETE /api/v1/items
+  expect_status 200
+  expect_store_unchanged "$before"
+  finish
+}
+
 case_store_spaces() {
   FAKE_S["DELETE /api/v1/items"]=405
   FAKE_MUTATE_ON="DELETE /api/v1/items"
@@ -488,6 +512,9 @@ run_tests() {
 r3_store_tests() {
   t_one 'R3-01 a store that differs by a trailing newline is not the same store' \
     'the refused request changed the store' case_store_newline
+  t_one 'QA3-F2 the last listing gaining a trailing newline is not the same store' \
+    'the refused request changed the store' case_store_newline_last
+  t_one 'QA3-F2 the same after expect_store_unchanged' 'the store changed' case_store_newline_last_expect
   t_one 'R3-01 a store that differs by whitespace is not the same store' 'the refused request changed the store' \
     case_store_spaces
   t_one 'R3-02 a refusal sent through send is checked too' 'the refused request changed the store' \

@@ -246,7 +246,8 @@ check_sources() {
   done < <(sed 's/^ *[0-9]* //' <<< "$listed")
 }
 
-# check_tool <tool> <tools-hit.tsv>: an accepted call, a refused call and a call of a security case. A call that
+# check_tool <tool> <tools-hit.tsv>: an accepted call, a refused call of a negative case (the refusal of a security
+# case does not count, it would hide a tool that lost its own refusal case) and a call of a security case. A call that
 # was neither accepted nor refused (kind invalid: no 200 result, no 4xx/5xx, no isError) counts for nothing and is a
 # problem; the security call must be a valid one.
 check_tool() {
@@ -254,7 +255,7 @@ check_tool() {
   seen="$(T="$1" awk -F'\t' '$1 == ENVIRON["T"] { print $2 "\t" $3 }' "$2")"
   grep -q '^invalid' <<< "$seen" && problem "the tool $1 has a call that was neither accepted nor refused"
   grep -q '^ok' <<< "$seen" || problem "the tool $1 was never called with an accepted call"
-  grep -q '^error' <<< "$seen" || problem "the tool $1 was never called with a refused call"
+  grep -qE "^error$(printf '\t')N\$" <<< "$seen" || problem "the tool $1 was never called with a refused call (class N)"
   grep -qE "^(ok|error)$(printf '\t')S\$" <<< "$seen" || problem "the tool $1 has no security ([SEC]) call"
   return 0
 }

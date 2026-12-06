@@ -184,6 +184,8 @@ plant_functions() {
 plant_tools() {
   PLANT_PROBLEMS=2 plant 'a tool never refused' "the tool one.tool was never called with a refused call" \
     drop results/tools-hit.tsv error
+  PLANT_PROBLEMS=1 plant 'QA3 a tool whose only refusal is the security call' \
+    "the tool one.tool was never called with a refused call" drop results/tools-hit.tsv $'one.tool\terror\tN'
   PLANT_PROBLEMS=1 plant 'a tool served and not listed' "tools/list serves 'extra.tool'" \
     overwrite results/tools-list.json \
     '{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"one.tool","description":"d"},{"name":"extra.tool"}]}}'
@@ -235,6 +237,9 @@ plant_forms() {
   PLANT_PROBLEMS=1 plant 'R3-18 an interpolated string with quotes in its holes does not hide the next route' \
     'the demo code calls MapPost("/hidden"' \
     put demo/Program.cs 'var s = $"a {string.Join(",", x)} {(y ? "p" : "q")}"; app.MapPost("/hidden", () => 1);'
+  PLANT_PROBLEMS=1 plant 'QA3 a hole with braces of its own ends at its own closing brace' \
+    'the demo code calls MapGet("/hidden"' \
+    put demo/Program.cs 'var s = $"{new[] {1}.Foo(app.MapGet("/hidden", () => 1))}";'
   PLANT_PROBLEMS=1 plant 'R3-18 an interpolated raw string is refused' 'an interpolated raw string' \
     put demo/Program.cs 'var s = $"""a {x}"""; app.MapPost("/hidden", () => 1);'
   PLANT_PROBLEMS=1 plant 'R3-18 an interpolated verbatim string is refused' 'an interpolated verbatim' \

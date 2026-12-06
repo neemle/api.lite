@@ -74,11 +74,13 @@ has started, that stage fails (status 1) with the same message.
 Stage 3 (`docker/test/run.sh curl-dev`, §702.2, §701.4) tests the demo over real HTTP with `curl`, nothing else in
 between. Inside the test container `docker/test/stage.sh` runs four steps and the stage stops at the first failure:
 
-1. `self-test`: `docker/test/curl/self-test.sh` runs three self-tests to the end and fails if any failed. The harness
+1. `self-test`: `docker/test/curl/self-test.sh` runs four self-tests to the end and fails if any failed. The harness
    self-tests (`harness-selftest.sh` for cases, `run_cases` and the store check; `plumbing-selftest.sh` for the demo
    process, the JSON walk, the tool classification and the files; both with the fake `curl` and the fake `/proc` of
    `selftest-lib.sh`) plant every way the harness could be fooled into a green run, and the coverage self-test
-   (`coverage-selftest.sh`) plants every failure the coverage check exists to find. A plant must be refused with its
+   (`coverage-selftest.sh`) plants every failure the coverage check exists to find, and the cyclomatic self-test
+   (`cyclomatic-selftest.sh`, with the counter `cyclomatic.awk`) fails when a function of an awk walker has a
+   cyclomatic figure over 10 (1 + if, else if, while, for, ?:). A plant must be refused with its
    own message, the case plants marked "one" must fail for that reason only, a coverage plant must make exactly
    the number of problems it states, a plant whose own command failed counts as a failure, and every plant has a
    control that must pass.
@@ -109,8 +111,8 @@ The files in `docker/test/curl/`:
   R1-R4, for R5-R7 and R10, for R8 and R11, and for R9 and the five tools.
 - `jsonwalk.awk` (run through `jsonwalk.sh`), `cs-strip.awk`, `coverage.sh`: the strict JSON reader, the lexer for the
   scan of the C# sources, and the coverage check; `self-test.sh`, `selftest-lib.sh`, `harness-selftest.sh`,
-  `plumbing-selftest.sh`, `coverage-selftest.sh`: their self-tests; `run-suite.sh`: starts the demo, runs the cases,
-  stops it, runs the check.
+  `plumbing-selftest.sh`, `coverage-selftest.sh`, `cyclomatic-selftest.sh`, `cyclomatic.awk`: their self-tests;
+  `run-suite.sh`: starts the demo, runs the cases, stops it, runs the check.
 
 **What a case asserts.** Per route, the status, the body and the business outcome (an item created is read back, a
 deleted one is gone). `expect_body` compares the answer with the expected text byte for byte; `expect_has`,

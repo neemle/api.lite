@@ -21,21 +21,37 @@ function refuse(why,   head) {
 # lit(s): a piece of a string, made inert, to the output.
 function lit(s) { gsub(/[(),<>]/, "_", s); gsub(/Map/, "M_p", s); out = out s }
 
-# code(hole): code from i on; in a hole it ends at the } that closes it (i is left on it).
-function code(hole,   c, two, depth, pfx) {
-  depth = 0
-  while (i <= n) {
-    c = substr(doc, i, 1); two = substr(doc, i, 2); pfx = prefix()
-    if (two == "//") { while (i <= n && substr(doc, i, 1) != "\n") i++ }
-    else if (two == "/*") block()
-    else if (c == "'") char_lit()
-    else if (pfx != "-") string_lit(pfx)
-    else if (c == "#" && line_start()) refuse("a preprocessor directive")
-    else if (hole && c == "}" && depth == 0) return
-    else { if (hole && c == "{") depth++; if (hole && c == "}") depth--; out = out c; i++ }
-  }
-  if (hole && !dead) refuse("an interpolation hole that is not closed")
+# code(hole): code from i on, one construct at a time; in a hole it ends at the } that closes it (i is left on it).
+# level counts the holes that are open, depth[level] the { that were opened inside the hole of that level.
+function code(hole,   lv, done) {
+  lv = ++level; depth[lv] = 0
+  while (i <= n && !done) done = step(hole, lv)
+  level--
+  if (hole && !done && !dead) refuse("an interpolation hole that is not closed")
 }
+
+# step(hole, lv): the construct at i (a comment, a literal, a directive or one character of code); 1 when it is the }
+# that closes the hole.
+function step(hole, lv,   c, two, pfx) {
+  c = substr(doc, i, 1); two = substr(doc, i, 2); pfx = prefix()
+  if (two == "//") line_comment()
+  else if (two == "/*") block()
+  else if (c == "'") char_lit()
+  else if (pfx != "-") string_lit(pfx)
+  else if (c == "#" && line_start()) refuse("a preprocessor directive")
+  else if (hole && c == "}" && depth[lv] == 0) return 1
+  else plain(c, hole, lv)
+  return 0
+}
+
+# plain(c, hole, lv): one character of code, to the output; in a hole the { and } are counted.
+function plain(c, hole, lv) {
+  if (hole && c == "{") depth[lv]++
+  if (hole && c == "}") depth[lv]--
+  out = out c; i++
+}
+
+function line_comment() { while (i <= n && substr(doc, i, 1) != "\n") i++ }
 
 # prefix(): the $ and @ in front of a string that opens at i ("" for a plain one), "-" when no string opens here.
 function prefix(   p) {
