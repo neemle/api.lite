@@ -168,6 +168,54 @@ public sealed class EndpointEmitCoverageTests
     public void A_display_string_that_is_no_type_is_kept_whole(string display, string name) =>
         Assert.Equal(name, EndpointEmit.GlobalType(display).Name);
 
+    private static readonly ApiParamDoc NoConstraint =
+        new("d", [], null, null, null, null, null, null, null, false);
+
+    [Fact(DisplayName = "a parameter's documentation writes one refusal per bound it declares, in the order format, "
+                        + "values, shortest, longest, least, most, and none when it declares none")]
+    public void Each_declared_bound_is_a_refusal()
+    {
+        var doc = NoConstraint with
+        {
+            Format = "uuid", Values = ["a", "b"], MinLength = 2, MaxLength = 5, Minimum = 1, Maximum = 9,
+        };
+
+        var text = Body(EndpointEmit.Checks("p", "route", null, true, doc).ToArray());
+
+        Assert.Contains("p must be a UUID", text);
+        Assert.Contains("p must be one of: a, b", text);
+        Assert.Contains("p must be at least 2 characters", text);
+        Assert.Contains("p must be at most 5 characters", text);
+        Assert.Contains("p must be at least 1", text);
+        Assert.Contains("p must be at most 9", text);
+        Assert.Empty(EndpointEmit.Checks("p", "route", null, true, NoConstraint));
+        Assert.Empty(EndpointEmit.Checks("p", "route", null, true, null));
+    }
+
+    [Theory(DisplayName = "a bound only on the longest, or only on the most, writes that refusal alone")]
+    [InlineData(5, null, "p must be at most 5 characters")]
+    [InlineData(null, 9, "p must be at most 9")]
+    public void A_single_bound_is_a_single_refusal(int? length, int? most, string expected)
+    {
+        var doc = NoConstraint with { MaxLength = length, Maximum = most };
+
+        var text = Body(EndpointEmit.Checks("p", "route", null, true, doc).ToArray());
+
+        Assert.Contains(expected, text);
+        Assert.Equal(1, text.Split("must be").Length - 1);
+    }
+
+    [Fact(DisplayName = "a body is read through a codec without any map to check when none is given")]
+    public void A_body_without_maps_checks_no_map()
+    {
+        var plain = Body(EndpointEmit.JsonBody("A.B", "body", null, "B", false).ToArray());
+        var checkedMap = Body(EndpointEmit.JsonBody(
+            "A.B", "body", null, "B", false, maps: [new EndpointEmit.MapValueCheck("Bag", "bag", false, true)]).ToArray());
+
+        Assert.DoesNotContain("ConfiguredMapBody", plain);
+        Assert.Contains("ConfiguredMapBody", checkedMap);
+    }
+
     private static string Field(CsType type) =>
         GeneratorCompileHarness.Flat(Cs.Document().Class("T").Field(type, "F").Public().End().End().Render())
             .Split('{')[1].Replace("}", "").Trim();
