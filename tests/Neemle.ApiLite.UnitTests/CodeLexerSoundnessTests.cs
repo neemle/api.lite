@@ -31,6 +31,8 @@ public sealed class CodeLexerSoundnessTests
     [InlineData("$$\"\"\"{{ new { A = 1 }}}\"\"\"")]
     [InlineData("$$\"\"\"{{ F(new { A = new { B = 2 } }) }} } \"\"\"")]
     [InlineData("$$\"\"\"{{ x }} {{{ y }}} \"\"\"")]
+    [InlineData("$$\"\"\"{{ F(new { A = new { B = 1 }}, \"\"\"x\"\"\") }}\"\"\"")]
+    [InlineData("$$$\"\"\"{{{ G(new { A = new { B = 1 }}}, \"\"\"x\"\"\") }}}\"\"\"")]
     public void A_brace_of_the_code_is_not_the_end_of_a_raw_hole(string literal) => IsOneLiteral(literal);
 
     [Theory(DisplayName = "a raw interpolated string with five or more dollars is one token")]
