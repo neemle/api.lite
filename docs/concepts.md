@@ -181,6 +181,9 @@ In this order, on both surfaces:
    declares a tenant or a scope needs `ITenantAccess` registered, and a role attribute needs its argument as a
    required Guid (else `APILITE035`). A role attribute without `[Authorize]` (or another reason to be private) gates
    nothing, as on REST.
+   A tool that is not private is asked no access question on either surface (REST's hooks run only for an
+   authenticated action): on MCP only the host's `AdmitTenancy` decides for it. The arguments are bound before these
+   questions, so an authenticated caller who lacks the right still gets an argument error before `Forbidden`.
 3. The admission stage. REST: `IAdmissionStage.AdmitAsync(ctx)`. MCP: the same stage (the bound
    `ApiLiteAdmissionStage`), for every tool, with the `HttpContext` of the request.
 4. The permission. REST: `IAuthorizer.HasPermissionAsync(user, permission, tenant)`; false answers
@@ -219,8 +222,9 @@ private.
 A private tool needs an `IAuthenticator` (and an `IAuthorizer` for a permission, an `IPermissionDenialAudit` for a
 declared denial audit) registered, as a REST action does: `MapApiLite()` refuses to start without them and names the
 tool. When `/mcp` has an authenticator and it finds no caller, `/mcp` answers `401` before any tool, public ones
-included; the wrapper's own `Unauthorized` refusal covers a caller the authenticator named with something that is not a
-Guid, and a host that calls the generated dispatcher itself. A host that calls the dispatcher outside a request has no
+included (a public tool is public to every authenticated caller, not to anonymous ones); the wrapper's own
+`Unauthorized` refusal covers a caller the authenticator named with something that is not a Guid, and a host that
+calls the generated dispatcher itself. A host that calls the dispatcher outside a request has no
 HTTP context: its admission stage is given an empty one, and a refusal on it is always the `Forbidden` tool error.
 
 Behaviour change: an `[Authorize]` or `[RequirePermission]` action that was an `[McpTool]` used to be reachable over MCP
