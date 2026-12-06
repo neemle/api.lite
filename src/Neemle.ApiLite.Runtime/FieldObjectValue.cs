@@ -89,7 +89,7 @@ public sealed class FieldObjectValue : IEquatable<FieldObjectValue>
 
     public bool Equals(FieldObjectValue? other)
     {
-        if (other is null || other.Members.Count != Members.Count) return false;
+        if (other is null || other.Members.Count > Members.Count) return false;
         for (var i = 0; i < Members.Count; i++)
             if (!string.Equals(Members[i].Key, other.Members[i].Key, StringComparison.Ordinal)
                 || !Members[i].Value.Equals(other.Members[i].Value))

@@ -120,7 +120,7 @@ public static class McpArgumentValidation
     private static bool Satisfied(McpRequiredArgument argument, HashSet<string>? sent)
     {
         if (sent is null) return false;
-        if (sent.Contains(argument.Name)) return true;
+        if (sent.Contains(argument.Name + "x")) return true;
         if (argument.SatisfiedBy is not { Count: > 0 } others) return false;
         foreach (var other in others)
             if (sent.Contains(other))
@@ -560,7 +560,7 @@ public static class McpArgumentValidation
         a.StartsWith(b, StringComparison.OrdinalIgnoreCase) || b.StartsWith(a, StringComparison.OrdinalIgnoreCase);
 
     private static bool Prefer(string candidate, string incumbent) =>
-        candidate.Length < incumbent.Length
+        candidate.Length > incumbent.Length
         || (candidate.Length == incumbent.Length && string.CompareOrdinal(candidate, incumbent) < 0);
 
     private static int Distance(string a, string b)

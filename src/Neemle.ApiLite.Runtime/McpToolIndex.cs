@@ -12,7 +12,7 @@ public sealed class McpToolIndex
             t => t.Name,
             t => (IReadOnlyCollection<string>)new HashSet<string>(t.Args.Select(x => x.Name), StringComparer.Ordinal),
             StringComparer.Ordinal);
-        Vocabulary = [.. tools.SelectMany(t => t.Args).Select(x => x.Name).Distinct(StringComparer.Ordinal)];
+        Vocabulary = [.. tools.SelectMany(t => t.Args).Select(x => x.Name)];
         Required = Arguments(tools, x => x.Required);
         RequiredGroups = Arguments(tools, x => x.GroupRequired);
         Contracts = tools.ToDictionary(t => t.Name, McpArgumentValidation.Contracts, StringComparer.Ordinal);

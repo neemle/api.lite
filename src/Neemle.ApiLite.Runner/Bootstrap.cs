@@ -24,8 +24,10 @@ public static class Bootstrap
 
     static void Add(List<string> dirs, string dir)
     {
-        var full = Path.GetFullPath(dir.Trim());
-        if (full.Length > 0 && !dirs.Contains(full, StringComparer.Ordinal)) dirs.Add(full);
+        dir = dir.Trim();
+        if (dir.Length == 0) return;
+        var full = Path.GetFullPath(dir);
+        if (!dirs.Contains(full, StringComparer.Ordinal)) dirs.Add(full);
     }
 
     public static void Install(IReadOnlyList<string> probes) =>
