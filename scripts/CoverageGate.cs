@@ -1,3 +1,4 @@
+#:property PublishAot=false
 #:property EnableAotAnalyzer=false
 #:property EnableTrimAnalyzer=false
 using System.Globalization;
