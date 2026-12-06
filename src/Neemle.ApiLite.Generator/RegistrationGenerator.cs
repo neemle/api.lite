@@ -174,7 +174,9 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
             var name = attribute.ConstructorArguments.FirstOrDefault().Value as string;
             var site = $"{tool.ContainingType.Name}.{tool.Name} (MCP tool {name})";
             if (security.Authorize) needs.Add(("Neemle.ApiLite.IAuthenticator", site));
-            if (security.Authorize && (security.TenantRole || security.ScopeMutate)) needs.Add((b.TenantAccess, site));
+            var scoped = security.Permission is not null && DeclaresScope(tool);
+            if (security.Authorize && (security.TenantRole || security.ScopeMutate || scoped))
+                needs.Add((b.TenantAccess, site));
             if (security.Permission is not null) needs.Add(("Neemle.ApiLite.IAuthorizer", site));
             if (security.Permission is not null && !security.DenialAudits.IsDefaultOrEmpty)
                 needs.Add(("Neemle.ApiLite.IPermissionDenialAudit", site));
@@ -185,6 +187,12 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
                 Cs.Literal(Sites(g.Select(x => x.Site)))))
             .ToList();
     }
+
+    // A tool that declares a ScopeArg: its permission is asked about the scope's tenant, which only ITenantAccess
+    // knows.
+    private static bool DeclaresScope(IMethodSymbol tool) =>
+        tool.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == McpToolGenerator.ScopeAttribute
+            && a.NamedArguments.Any(n => n.Key == "ScopeArg" && n.Value.Value is string { Length: > 0 }));
 
     private static bool DerivesFrom(INamedTypeSymbol type, string baseName)
     {

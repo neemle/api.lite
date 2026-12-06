@@ -43,6 +43,12 @@ public sealed partial class McpToolGenerator
         DenialRow? row = null;
         if (!input.Security.DenialAudits.IsDefaultOrEmpty && !TryDenialRow(input, out row)) return null;
         if (RoleGates(input) is not { } roles) return null;
+        if (input.Security.Permission is not null && input.Scopes.Count > 0
+            && GuidArgReason(input.Scopes, "ScopeArg") is { } scopeReason)
+        {
+            Reject(input, "a permission on a scope-bound tool is asked about the scope's tenant: " + scopeReason);
+            return null;
+        }
         var permission = input.Security.Permission is { } required
             ? PermissionChecks(required, row, input).ToArray()
             : [];
@@ -142,9 +148,19 @@ public sealed partial class McpToolGenerator
         yield return Cs.Var("__user", input.Caller == McpCallerType
             ? Cs.Binary(CsOperator.Coalesce, Cs.Id("__pat").Member("UserId"), canonical)
             : canonical);
+        // As REST: a scope that belongs to a tenant makes that tenant the one the permission is asked about, over a
+        // tenant argument.
+        var scope = input.Scopes.Count > 0 ? Cs.Id("__scopeTenant") : null;
+        if (scope is not null)
+        {
+            yield return Cs.Var("__tenantAccess", Gen.Generic(Gen.TypeRef(Resolver).Member("GetRequiredService"),
+                Gen.TypeOf(B.TenantAccess)).Call(Cs.Id(Scope)));
+            yield return Cs.Var("__scopeTenant", Cs.Await(
+                Cs.Id("__tenantAccess").Member("ScopeTenantId").Call(Cs.Id(input.Scopes[0].Local))));
+        }
         if (tenants.Count == 0)
         {
-            yield return PermissionCheck(permission, Cs.Literal(null), null, null);
+            yield return PermissionCheck(permission, scope ?? Cs.Literal(null), null, null);
             yield break;
         }
         for (var i = 0; i < tenants.Count; i++)
@@ -152,17 +168,21 @@ public sealed partial class McpToolGenerator
             var local = $"__tenant{i}";
             var parsed = Gen.TypeRef(PermissionType).Member("TryTenantOf").Call(tenants[i].Text, Gen.OutVar(local));
             yield return Guard(Gen.Not(parsed), Cs.Return(Refusal(ForbiddenText)));
-            yield return PermissionCheck(permission, Cs.Id(local), row, tenants[i]);
+            var asked = scope is null ? Cs.Id(local) : Cs.Binary(CsOperator.Coalesce, scope, Cs.Id(local));
+            yield return PermissionCheck(permission, asked, row, tenants[i], scope);
         }
     }
 
-    private CsStatement PermissionCheck(string permission, CsExpression tenant, DenialRow? row, TenantUse? use)
+    private CsStatement PermissionCheck(
+        string permission, CsExpression tenant, DenialRow? row, TenantUse? use, CsExpression? scope = null)
     {
         var denied = new List<CsStatement>();
         if (row is not null && use is not null)
             denied.Add(Cs.Statement(Cs.Await(Gen.Generic(Gen.TypeRef(Resolver).Member("GetRequiredService"),
                 Gen.TypeOf(DenialAuditType)).Call(Cs.Id(Scope)).Member("RecordAsync").Call(
-                Gen.New(Gen.TypeOf(DenialRecordType), Cs.Id("__uid"), Cs.Id(use.Local), Cs.Literal(null),
+                Gen.New(Gen.TypeOf(DenialRecordType), Cs.Id("__uid"),
+                    scope is null ? Cs.Id(use.Local) : Cs.Binary(CsOperator.Coalesce, scope, Cs.Id(use.Local)),
+                    Cs.Literal(null),
                     Cs.Literal(row.EntityType), row.EntityId, Cs.Literal(row.Attempted))))));
         denied.Add(Cs.Return(Refusal(ForbiddenText)));
         var allowed = Cs.Await(Cs.Id("__authorizer").Member("HasPermissionAsync")
