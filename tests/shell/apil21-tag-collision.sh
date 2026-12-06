@@ -1,38 +1,36 @@
 #!/usr/bin/env bash
-# Provenance: APIL-21 FULL round 1, F2 (reviewer-proposed, placed unchanged).
+# Provenance: APIL-21 FULL round 1, F2 (reviewer-proposed, first placed unchanged), strengthened in round 2 (F13): two
+# paths with the same CRC-32, the same length and the same folder name get two different tags. Each run must exit 0 and
+# record a tag of the form apilite-test:<32 hex>-worktree, so a run that fails and records nothing cannot pass.
 set -euo pipefail
 [ "$EUID" -ne 0 ] || exit 2
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 fixture="$(mktemp -d)"
 trap 'rm -rf "$fixture"' EXIT
-export RECORD="$fixture/record"
+# shellcheck source=tests/shell/lib/apil21-fake-docker.bash
+source "$repo/tests/shell/lib/apil21-fake-docker.bash"
 
-docker() {
-  case "$1" in
-    info) printf '["name=seccomp,profile=builtin"]\n' ;;
-    compose) printf '%s\n' "$APILITE_TEST_IMAGE" >> "$RECORD" ;;
-  esac
-  return 0
-}
-export -f docker
-
+tags=()
 for parent in 3baaf99a090c5f87 ba6d4b35dee52934; do
-  dir="$fixture/$parent/worktree/docker/test"
-  mkdir -p "$dir"
-  cp "$repo/docker/test/run.sh" "$repo/docker/test/output-dirs.sh" "$dir/"
+  make_repo "$fixture/$parent" worktree
+  status=0
+  run_sh "$made_repo" unset unit || status=$?
+  if [ "$status" -ne 0 ]; then
+    echo "FAIL: the run in $parent exited $status: $(tail -n 3 "$fixture/run.log")" >&2
+    exit 1
+  fi
+  [ -s "$APIL21_RECORD" ] || { echo "FAIL: the run in $parent recorded no docker call" >&2; exit 1; }
+  tag="$(awk -F '\t' '$1 == "compose" {print $2; exit}' "$APIL21_RECORD")"
+  case "$tag" in
+    apilite-test:????????????????????????????????-worktree) ;;
+    *) echo "FAIL: '$tag' is not apilite-test:<32 characters>-worktree" >&2; exit 1 ;;
+  esac
+  tags+=("$tag")
 done
 
-image_of() {
-  : > "$RECORD"
-  env -u CI bash "$1/docker/test/run.sh" unit >/dev/null 2>&1
-  head -n 1 "$RECORD"
-}
-
-a="$(image_of "$fixture/3baaf99a090c5f87/worktree")"
-b="$(image_of "$fixture/ba6d4b35dee52934/worktree")"
-if [ "$a" = "$b" ]; then
-  echo "FAIL: distinct worktrees share $a" >&2
+if [ "${tags[0]}" = "${tags[1]}" ]; then
+  echo "FAIL: distinct worktrees share ${tags[0]}" >&2
   exit 1
 fi
-echo 'PASS: distinct worktrees have distinct tags'
+echo 'PASS apil21-tag-collision: distinct worktrees have distinct tags'

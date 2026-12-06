@@ -71,31 +71,62 @@ case "$gid" in
 esac
 readonly gid
 
-repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+# The sentinel x keeps a newline that ends the folder's name, which a command substitution would drop. A path with a
+# newline in it is refused: "worktree<newline>" would be taken for its sibling "worktree".
+repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd; printf x)"
+repo="${repo%x}"
+repo="${repo%$'\n'}"
+case "$repo" in
+  *$'\n'*) refuse "the repository path contains a newline" ;;
+esac
 readonly repo
 readonly compose_file="$repo/docker/test/compose.yml"
+
+# The path of this repository with symbolic links resolved, left in $physical (not printed: a command substitution
+# would drop a newline that ends the folder's name, so the sentinel x is used again and such a path is refused).
+resolve_physical() {
+  physical="$(cd "$repo" && pwd -P; printf x)"
+  physical="${physical%x}"
+  physical="${physical%$'\n'}"
+  case "$physical" in
+    *$'\n'*) refuse "the repository path contains a newline" ;;
+  esac
+}
+
+# path_digest <path>: the first 32 hex digits of the SHA-256 of the path. Refuses when the hash command is missing,
+# fails, or does not print a digest of 64 lowercase hex digits.
+path_digest() {
+  local out
+  if command -v sha256sum >/dev/null 2>&1; then
+    out="$(printf '%s' "$1" | sha256sum)" || refuse "cannot make the digest of the repository path: sha256sum failed"
+  elif command -v shasum >/dev/null 2>&1; then
+    out="$(printf '%s' "$1" | shasum -a 256)" || refuse "cannot make the digest of the repository path: shasum failed"
+  else
+    refuse "cannot make the digest of the repository path: neither sha256sum nor shasum is on PATH"
+  fi
+  out="${out%% *}"
+  case "$out" in
+    *[!0-9a-f]*) refuse "the digest of the repository path is not 64 lowercase hex digits" ;;
+  esac
+  [ "${#out}" -eq 64 ] || refuse "the digest of the repository path is not 64 lowercase hex digits"
+  printf '%s' "${out:0:32}"
+}
 
 # The one name of the test image of this run: compose.yml builds and runs it under this name (APILITE_TEST_IMAGE) and
 # the shell tests start it directly; it is computed once, so every container of the run uses the image the run built.
 # In CI (CI is exactly "true", which GitHub Actions sets) the name is the stable apilite-test:local. Anywhere else it
-# is apilite-test:<first 12 hex digits of the SHA-256 of this repository's physical path, symbolic links resolved>-<its
-# folder name, cleaned and cut to 40 characters>, so two worktrees on one host never re-tag each other's image. Two
-# runs in the SAME worktree still share one tag and one set of outputs: run one at a time per worktree. The SDK the
-# image is built from is named only on the FROM line of docker/test/Dockerfile.
+# is apilite-test:<first 32 hex digits of the SHA-256 of this repository's physical path, symbolic links resolved>-<its
+# folder name, every byte outside a-z 0-9 . _ - turned into a dash and cut to 40 bytes>, so two worktrees on one host
+# never re-tag each other's image. Two runs in the SAME worktree still share one tag and one set of outputs: run one at
+# a time per worktree. The SDK the image is built from is named only on the FROM line of docker/test/Dockerfile.
 image_name() {
   if [ "${CI:-}" = "true" ]; then
     echo "apilite-test:local"
     return
   fi
   local physical sum name
-  physical="$(cd "$repo" && pwd -P)"
-  if command -v sha256sum >/dev/null 2>&1; then
-    sum="$(printf '%s' "$physical" | sha256sum | cut -c 1-12)"
-  elif command -v shasum >/dev/null 2>&1; then
-    sum="$(printf '%s' "$physical" | shasum -a 256 | cut -c 1-12)"
-  else
-    refuse "neither sha256sum nor shasum is on PATH, so the test image of this worktree cannot be named"
-  fi
+  resolve_physical
+  sum="$(path_digest "$physical")" || exit "$EXIT_USAGE"
   name="$(printf '%s' "${physical##*/}" | LC_ALL=C tr 'A-Z' 'a-z' | LC_ALL=C tr -c 'a-z0-9._-' '-' | cut -c 1-40)"
   echo "apilite-test:$sum-$name"
 }
@@ -196,6 +227,8 @@ run_stage() {
       shell_test apil21-sdk-info 1000:1000
       shell_test apil21-sdk-log-link 1000:1000
       shell_test apil21-tag-collision 1000:1000
+      shell_test apil21-path-refusals 1000:1000
+      shell_test apil21-run-sequence 1000:1000
       ;;
   esac
   in_container run "$stage"

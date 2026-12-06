@@ -58,6 +58,12 @@ check_output_dirs() {
   done
 }
 
+# refuse_if_link <file> <name shown>: a log that is a symbolic link would make tee write through it, so it is refused.
+# Every command that writes a log (step, log) calls this right before it opens the file.
+refuse_if_link() {
+  [ ! -L "$1" ] || refuse "$2 is a symbolic link; the logs are real files of the stage's results folder"
+}
+
 check_stage() {
   case "$1" in
     unit | integration) ;;
@@ -99,6 +105,7 @@ case "$command" in
       '' | *[!a-z0-9-]*) refuse "log name '$2' is not lower-case letters, digits and dashes" ;;
     esac
     [ -d "$repo/.dev-temp/test-results/$1" ] || refuse ".dev-temp/test-results/$1 does not exist (run prepare first)"
+    refuse_if_link "$repo/.dev-temp/test-results/$1/$2.log" "$1/$2.log"
     tee "$repo/.dev-temp/test-results/$1/$2.log"
     exit 0
     ;;
@@ -129,8 +136,7 @@ step() {
   current="$1"
   shift
   echo "--- $stage/$current: $*"
-  # A link planted where the log goes would make tee write through it.
-  [ ! -L "$results/$current.log" ] || refuse "$stage/$current.log is a symbolic link"
+  refuse_if_link "$results/$current.log" "$stage/$current.log"
   "$@" 2>&1 | tee "$results/$current.log"
   current=""
 }
