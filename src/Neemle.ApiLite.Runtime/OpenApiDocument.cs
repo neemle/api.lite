@@ -116,7 +116,7 @@ public static class OpenApiDocument
         var sb = new StringBuilder("{");
         foreach (var member in unexpanded.EnumerateObject())
         {
-            if (member.Name is "description" or "properties") continue;
+            if (member.Name is "description" or "properties" or "anyOf") continue;
             if (sb.Length > 1) sb.Append(',');
             sb.Append(Q(member.Name)).Append(':').Append(member.Value.GetRawText());
         }

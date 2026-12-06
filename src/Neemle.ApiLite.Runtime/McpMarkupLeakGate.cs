@@ -104,7 +104,7 @@ public static class McpMarkupLeakGate
             if (!quoted[at])
             {
                 var next = value[at + open.Length];
-                if (next is '>' or ' ' or '\t' or '\n' or '\r') return true;
+                if (next is '>' or ' ' or '\t' or '\n' or '\r' or '/') return true;
             }
             at = value.IndexOf(open, at + 1, StringComparison.Ordinal);
         }
@@ -130,7 +130,7 @@ public static class McpMarkupLeakGate
             if (end < 0) end = text.Length;
 
             var run = FenceRun(text, line, end, out var runChar);
-            if (run >= 2 && (!open || runChar == fenceChar))
+            if (run >= 3 && (!open || runChar == fenceChar))
             {
                 if (!open) { open = true; fenceChar = runChar; }
                 else open = false;
