@@ -73,6 +73,43 @@ has started, that stage fails (status 1) with the same message.
   the library generates MCP tool wrappers and schemas for a host, but contains no model call, prompt or model output it
   depends on. A change that adds such a surface makes stage 3a mandatory, after `integration` and before `curl-dev`.
 
+## Security tests (§701.4)
+
+Every security test carries `[SEC][UC-###]` at the start of its display name, `###` being the use case of the
+requirements-of-record spec whose statement it checks. They are the files named `Sec*Tests.cs` in
+`tests/Neemle.ApiLite.UnitTests` (runtime classes called directly, generator output and diagnostics) and in
+`tests/Neemle.ApiLite.IntegrationTests` (generated code compiled, loaded and run through the endpoint or MCP host); the
+doubles they share are the `Sec*.cs` files of `tests/Neemle.ApiLite.TestSupport`.
+
+Each §701.4 class, whether it applies, and where it is tested:
+
+- Injection of hostile text into JSON (error bodies, JSON-RPC errors, OpenAPI, `tools/list`, masks): applies;
+  `SecErrorBodyEscapingTests`, `SecProseInjectionTests`, `SecMcpHostInputTests`.
+- Injection of tool-call markup into prose: applies; `SecMcpMarkupLeakGateTests`.
+- SQL, NoSQL, LDAP and command injection: N/A, the library has no datastore, query language or interpreter at run time.
+- Auth bypass (missing or failing authenticator, fail-closed start-up): applies; `SecRestAuthenticationTests`,
+  `SecMcpEndpointAuthenticationTests`, `SecStartupFailClosedTests`.
+- Token tamper, expiry and replay: N/A, the host owns `IAuthenticator` and its tokens; the library never reads one.
+- Authorization escalation and cross-tenant isolation: applies; `SecTenantIsolationTests`, `SecPermissionGateTests`,
+  `SecAuthorizationBuildGuardTests`, `SecOpenApiSecurityDeclarationTests`.
+- Input abuse (nested, malformed, non-UTF-8, null bytes, boundaries): applies; `SecRestBodyAbuseTests`,
+  `SecJsonLiteValueBodyTests`, `SecMcpJsonRpcFramingTests`, `SecConfiguredMapBodyTests`.
+- Oversized body: N/A as a library limit, the body is bounded by the host's server limit (UC-003); the tests pin that
+  the server's limit exception is not swallowed (`SecRestBodyAbuseTests`, `SecMcpJsonRpcFramingTests`).
+- Mass assignment and parameter pollution: applies; `SecRestBodyAbuseTests`, `SecMcpHostInputTests`,
+  `SecMcpGeneratedHostTests`, `SecRestAuthenticationTests`, `SecTenantIsolationTests`.
+- Rate limiting, brute force: N/A, the library keeps no per-caller state; the admission stage is the host's.
+- Header abuse: only `Content-Type` is read and is tested in `SecRestBodyAbuseTests`; the library neither reads nor
+  writes host, CORS or security headers, so those are N/A.
+- Path traversal: N/A, the library opens no file at run time.
+- Peer-added members the validators cannot see (UC-021): applies; `SecPeerAddedRuleSignalTests`.
+- Memory (registry accumulation, per-request retention): applies; `SecStartupFailClosedTests`,
+  `SecRequestRetentionTests`.
+- UC-015 and UC-016 (build and package): N/A for xunit, `Runner --self-test` and `scripts/PackCheck` cover them.
+
+Not tested here, because the behaviour is being added elsewhere (APIL-27): authorization and the admission stage on
+MCP tool calls, and the answer when the admission stage denies a REST request (UC-004 S3, UC-006, UC-009, UC-010).
+
 ## Where things go
 
 - `.dev-temp/test-results/<stage>/`: the stage's results, `unit.trx` (TRX) for `unit` and one `<step>.log` per step
