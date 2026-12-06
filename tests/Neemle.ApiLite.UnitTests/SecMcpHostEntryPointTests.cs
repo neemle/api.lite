@@ -75,17 +75,32 @@ public sealed class SecMcpHostEntryPointTests
         Assert.Equal(0, host.Dispatched);
     }
 
-    [Fact(DisplayName = "[SEC][UC-008] a document nested forty thousand levels deep (a raised MaxDepth) "
-                        + "is checked without recursion: the host answers it and the process stays up")]
+    [Fact(DisplayName = "[SEC][UC-008] a document nested twenty thousand levels deep (a raised MaxDepth), answered "
+                        + "on a thread with a 512 KB stack, is checked without recursion and the host answers it")]
     public async Task A_very_deeply_nested_document_is_walked_without_recursion()
     {
-        const int depth = 40_000;
-        var deep = new string('[', depth) + new string(']', depth);
+        const int depth = 20_000;
+        var deep = "{\"id\":1,\"deep\":" + new string('[', depth) + new string(']', depth) + "}";
+        using var doc = JsonDocument.Parse(deep, new JsonDocumentOptions { MaxDepth = depth + 10 });
         var host = new CountingHost();
 
-        var answer = await host.Answer("{\"id\":1,\"deep\":" + deep + "}", "1", "tools/list", depth + 10);
+        var answer = await OnSmallStack(() => host.AnswerAsync(
+            "tools/list", doc.RootElement, "1", new McpCaller(null), null!, new ApiLiteOptions()));
 
         Assert.Contains("thing.get", answer, StringComparison.Ordinal);
+    }
+
+    // A recursive walk of that depth needs far more than the stack given here, so it ends the process: the test is red.
+    private static Task<string> OnSmallStack(Func<Task<string>> work)
+    {
+        var done = new TaskCompletionSource<string>();
+        var thread = new Thread(() =>
+        {
+            try { done.SetResult(work().GetAwaiter().GetResult()); }
+            catch (Exception e) { done.SetException(e); }
+        }, 512 * 1024);
+        thread.Start();
+        return done.Task;
     }
 
     private sealed class CountingHost : McpHost
