@@ -108,16 +108,30 @@ public sealed partial class McpToolGenerator
         var tenantGate = s.TenantRole || s.DefaultAccess;
         var scopeGate = s.ScopeMutate || s.DefaultAccess;
         var scopeTenant = s.Permission is not null;
-        var statements = new List<CsStatement>();
-        if ((tenantGate && input.Tenants.Count > 0) || ((scopeGate || scopeTenant) && input.Scopes.Count > 0))
-            statements.Add(Cs.Var("__access", Gen.Generic(Gen.TypeRef(Resolver).Member("GetRequiredService"),
-                Gen.TypeOf(B.TenantAccess)).Call(Cs.Id(Scope))));
+        // Every id is read first, so a call with a bad id later in the list is refused before the first question is
+        // asked; the questions then follow in the order of the declarations.
+        var parses = new List<CsStatement>();
+        var checks = new List<CsStatement>();
+        var reads = new List<CsStatement>();
         if (tenantGate || s.Permission is not null)
             for (var i = 0; i < input.Tenants.Count; i++)
-                statements.AddRange(TenantGate(s, input.Tenants[i], i, tenantGate));
+            {
+                parses.Add(Parsed(input.Tenants[i], $"__tenant{i}"));
+                if (tenantGate) checks.Add(TenantCheck(s, i));
+            }
         if (scopeGate || scopeTenant)
             for (var i = 0; i < input.Scopes.Count; i++)
-                statements.AddRange(ScopeGate(s, input.Scopes[i], i, scopeGate));
+            {
+                parses.Add(Parsed(input.Scopes[i], $"__scopeId{i}"));
+                if (scopeGate) checks.Add(ScopeCheck(s, i));
+                if (scopeTenant) reads.Add(ScopeTenantRead(i));
+            }
+        var statements = new List<CsStatement>(parses);
+        if (checks.Count + reads.Count > 0)
+            statements.Add(Cs.Var("__access", Gen.Generic(Gen.TypeRef(Resolver).Member("GetRequiredService"),
+                Gen.TypeOf(B.TenantAccess)).Call(Cs.Id(Scope))));
+        statements.AddRange(checks);
+        statements.AddRange(reads);
         return statements.ToArray();
     }
 
@@ -127,34 +141,30 @@ public sealed partial class McpToolGenerator
         Guard(Gen.Not(Gen.TypeRef(PermissionType).Member("TryTenantOf").Call(use.Text, Gen.OutVar(local))),
             Cs.Return(Refusal(ForbiddenText)));
 
-    private IEnumerable<CsStatement> TenantGate(ActionSecurity.Security s, TenantUse use, int index, bool asked)
+    private CsStatement TenantCheck(ActionSecurity.Security s, int index)
     {
         var tenant = Cs.Id($"__tenant{index}");
-        yield return Parsed(use, $"__tenant{index}");
-        if (!asked) yield break;
         var access = Cs.Id("__access");
         var denied = s.TenantRole
             ? TenantDenied(s, access, tenant.Member("Value"))
             : Gen.Not(Cs.Await(access.Member("CanAccessTenant").Call(Cs.Id("__uid"), tenant.Member("Value"))));
-        yield return Guard(Cs.Binary(CsOperator.AndAlso, tenant.Member("HasValue"), denied),
+        return Guard(Cs.Binary(CsOperator.AndAlso, tenant.Member("HasValue"), denied),
             Cs.Return(Refusal(ForbiddenText)));
     }
 
-    private IEnumerable<CsStatement> ScopeGate(ActionSecurity.Security s, TenantUse use, int index, bool asked)
+    private CsStatement ScopeCheck(ActionSecurity.Security s, int index)
     {
         var scope = Cs.Id($"__scopeId{index}");
-        yield return Parsed(use, $"__scopeId{index}");
-        if (asked)
-        {
-            var check = s.ScopeMutate ? "CanMutateScope" : "CanAccessScope";
-            var denied = Gen.Not(Cs.Await(Cs.Id("__access").Member(check).Call(Cs.Id("__uid"), scope.Member("Value"))));
-            yield return Guard(Cs.Binary(CsOperator.AndAlso, scope.Member("HasValue"), denied),
-                Cs.Return(Refusal(ForbiddenText)));
-        }
-        if (s.Permission is not null)
-            yield return Cs.Var($"__scopeTenant{index}", Cs.Await(
-                Cs.Id("__access").Member("ScopeTenantId").Call(scope.Member("Value"))));
+        var check = s.ScopeMutate ? "CanMutateScope" : "CanAccessScope";
+        var denied = Gen.Not(Cs.Await(Cs.Id("__access").Member(check).Call(Cs.Id("__uid"), scope.Member("Value"))));
+        return Guard(Cs.Binary(CsOperator.AndAlso, scope.Member("HasValue"), denied),
+            Cs.Return(Refusal(ForbiddenText)));
     }
+
+    // The tenant a scope belongs to, read where REST reads it (once the scope is accessible).
+    private static CsStatement ScopeTenantRead(int index) =>
+        Cs.Var($"__scopeTenant{index}", Cs.Await(
+            Cs.Id("__access").Member("ScopeTenantId").Call(Cs.Id($"__scopeId{index}").Member("Value"))));
 
     private CsStatement[]? Reject(SecurityInputs input, string reason)
     {
