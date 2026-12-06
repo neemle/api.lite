@@ -9,71 +9,32 @@ on:
 permissions:
   contents: read
 
-env:
-  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
-  DOTNET_NOLOGO: "1"
-
+# One job per stage of docker/test/run.sh, in the order of docs/testing.md; each job runs that stage in Docker and
+# nothing else, so the runner needs no .NET SDK. A job starts only when the one before it passed (needs), so the first
+# failing stage stops the run. The owner's decision is a base image that floats on its major version, so every stage's
+# log starts with the SDK and runtimes it resolved to (the sdk-info step of docker/test/stage.sh). CI is set to "true"
+# by Actions, which gives the test image its stable name apilite-test:local.
+# Not here yet: the coverage gate (APIL-15) and the stages curl-dev, curl-prod and prod (APIL-25, APIL-18), whose
+# stages docker/test/run.sh does not implement; each joins as a job when its stage exists.
 jobs:
-  # Stage 1: a strict build of the whole solution and the library's own tests. The tests compile small consumer sources
-  # in memory against the generators and the runtime, so they need no server and no package.
-  test:
-    name: 1 build and test
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: 10.0.x
-      - name: Print the SDK and the runtimes
-        run: dotnet --info
-      - name: Build the solution in Release with every warning an error
-        run: dotnet build Neemle.ApiLite.slnx -c Release -warnaserror
-      - name: Run the pre-compile runner's self-test from its build output
-        run: dotnet src/Neemle.ApiLite.Runner/bin/Release/net10.0/Neemle.ApiLite.Runner.dll --self-test
-      - name: Run every test of the library
-        run: |
-          dotnet test tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj \
-            -c Release --no-build --logger "console;verbosity=normal"
-          dotnet test tests/Neemle.ApiLite.IntegrationTests/Neemle.ApiLite.IntegrationTests.csproj \
-            -c Release --no-build --logger "console;verbosity=normal"
-
-  # Stage 2: pack the one package into the local feed (artifacts/), check what it carries and what it declares, run the
-  # throwaway-consumer matrix against it and check that the demo consumes the package. Nothing is published.
-  package:
-    name: 2 package
-    needs: test
+  # Stage 1: the shell tests of the runner, the strict build and every test of tests/Neemle.ApiLite.UnitTests.
+  unit:
+    name: 1 unit
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: 10.0.x
-      - name: Pack the package into the local feed (nothing is published)
-        run: dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1
-      - name: Check the package entries and declared dependencies, then run the throwaway-consumer matrix
-        run: dotnet run --project scripts/PackCheck -- package artifacts
-      - name: Check that the demo guard refuses the bypasses it is meant to refuse
-        run: dotnet run --project scripts/PackCheck -- demo-guard-self-test
-      - name: Check that the demo consumes the package, not a project
-        run: dotnet run --project scripts/PackCheck -- demo-guard
+      - name: Run stage unit
+        run: docker/test/run.sh unit
 
-  # Stage 3: the demo, built from the package the stage packs, started on a loopback port and driven over HTTP.
-  demo:
-    name: 3 demo
-    needs: package
+  # Stage 2: the strict build, every test of tests/Neemle.ApiLite.IntegrationTests, the pre-compile runner's self-test,
+  # pack, PackCheck and the demo's --check against the packed package. Nothing is published.
+  integration:
+    name: 2 integration
+    needs: unit
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: 10.0.x
-      - name: Pack the package into the local feed (nothing is published)
-        run: dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1
-      - name: Run the demo against itself on loopback and require its last line to be "demo ok"
-        shell: bash
-        run: |
-          dotnet run --project demo -c Release -- --check | tee demo.log
-          grep -qx 'demo ok' demo.log
+      - name: Run stage integration
+        run: docker/test/run.sh integration
