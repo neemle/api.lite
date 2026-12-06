@@ -18,6 +18,21 @@ public sealed class AdmissionRefusalTests
     [Fact(DisplayName = "[APIL-27] a response nobody touched is unanswered")]
     public void A_fresh_response_is_unanswered() => Assert.True(AdmissionRefusal.Unanswered(Fresh()));
 
+    [Fact(DisplayName = "[APIL-27][QA-F5] the public helpers refuse a null argument with ArgumentNullException")]
+    public async Task The_public_helpers_guard_their_arguments()
+    {
+        Assert.Throws<ArgumentNullException>(() => AdmissionRefusal.Unanswered(null!));
+        Assert.Throws<ArgumentNullException>(() => AdmissionRefusal.McpAnswer(null!, "1"));
+        Assert.Throws<ArgumentNullException>(() => AdmissionRefusal.ContextOf(null!));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => McpPermission.AskAsync(null!, "u", "p", []));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => McpPermission.AskAsync(new Grants(), "u", "p", null!));
+    }
+
+    private sealed class Grants : IAuthorizer
+    {
+        public Task<bool> HasPermissionAsync(string userId, string permission, Guid? tenantId) => Task.FromResult(true);
+    }
+
     [Fact(DisplayName = "[APIL-27] a header alone does not answer")]
     public void A_header_is_not_an_answer()
     {
