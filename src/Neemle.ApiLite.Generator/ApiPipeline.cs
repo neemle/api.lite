@@ -45,6 +45,32 @@ internal static class ApiPipeline
         });
     }
 
+    // APILITE050: the controllers the generated endpoints cannot construct, each reported on its class.
+    internal static readonly DiagnosticDescriptor UnconstructibleController = new(
+        "APILITE050", "A controller has no public constructor",
+        "Controller '{0}' declares no public instance constructor, so the generated endpoints cannot construct it and "
+        + "none of its actions is mapped; declare a public constructor",
+        "ApiLite", DiagnosticSeverity.Error, true);
+
+    internal static void ReportUnconstructible(
+        IncrementalGeneratorInitializationContext context, IncrementalValuesProvider<ApiGenerator.ControllerRead> read)
+    {
+        var unconstructible = read
+            .Where(static r => r.Unconstructible is not null)
+            .Select(static (r, _) => r.Unconstructible!)
+            .Collect();
+        context.RegisterApiLiteOutput(unconstructible, static (spc, controllers) =>
+        {
+            foreach (var c in controllers)
+                spc.ReportDiagnostic(Diagnostic.Create(UnconstructibleController, c.Where, c.Type));
+        });
+    }
+
+    // The endpoint models of the controllers that can be constructed.
+    internal static IncrementalValueProvider<ImmutableArray<ApiGenerator.Controller>> Buildable(
+        IncrementalValuesProvider<ApiGenerator.ControllerRead> read) =>
+        read.Where(static r => r.Controller is not null).Select(static (r, _) => r.Controller!).Collect();
+
     internal static void EmitControllers(
         IncrementalGeneratorInitializationContext context, IncrementalValueProvider<bool> standDown,
         IncrementalValueProvider<ApiLiteBindings> bindings,

@@ -33,7 +33,7 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
                 static (n, _) => n is ClassDeclarationSyntax,
                 static (ctx, _) => (ClassDeclarationSyntax)ctx.TargetNode)
             .ReadNodesUnlessStoodDown(standDown, context.CompilationProvider, static (c, node, cancellation) =>
-                c.ReadDeclared<INamedTypeSymbol, Seam>(node, cancellation, Read))
+                c.ReadDeclared<INamedTypeSymbol, Seam?>(node, cancellation, Read))
             .WithTrackingName(ReadStep)
             .Where(static x => x is not null)
             .Select(static (x, _) => x!)
@@ -196,12 +196,10 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
     internal sealed record Seam(
         ApiGenerator.Controller Controller, EquatableArray<(string Key, TypeShape Type)> Dependencies);
 
-    private static Seam Read(INamedTypeSymbol controller)
+    // No seam for a controller without a public constructor: ApiGenerator reports it (APILITE050).
+    private static Seam? Read(INamedTypeSymbol controller)
     {
-        var ctor = controller.InstanceConstructors
-            .Where(c => c.DeclaredAccessibility == Accessibility.Public)
-            .OrderByDescending(c => c.Parameters.Length)
-            .First();
+        if (ApiGenerator.PublicConstructor(controller) is not { } ctor) return null;
         var dependencies = ctor.Parameters.Select(p => (Key(p.Type), Shape(p.Type))).ToImmutableArray();
         return new Seam(ApiGenerator.ReadController(controller), dependencies);
     }

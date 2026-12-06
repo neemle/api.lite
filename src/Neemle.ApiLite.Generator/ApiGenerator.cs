@@ -24,7 +24,8 @@ public sealed class ApiGenerator : IIncrementalGenerator
         var bindings = context.AnalyzerConfigOptionsProvider.Select(static (o, _) => ApiLiteBindings.From(o.GlobalOptions));
         var read = ApiPipeline.ReadControllers(context, standDown);
         ApiPipeline.ReportUncheckedBodies(context, read);
-        ApiPipeline.EmitControllers(context, standDown, bindings, read.Select(static (r, _) => r.Controller).Collect());
+        ApiPipeline.ReportUnconstructible(context, read);
+        ApiPipeline.EmitControllers(context, standDown, bindings, ApiPipeline.Buildable(read));
         ReportParameterProblems(context, standDown, bindings);
     }
 
@@ -85,12 +86,18 @@ public sealed class ApiGenerator : IIncrementalGenerator
         return permissions.ToImmutableArray();
     }
 
-    internal static Controller ReadController(INamedTypeSymbol s)
-    {
-        var ctor = s.InstanceConstructors
+    // The constructor the generated endpoints call: the public one with the most parameters, none for a controller
+    // that cannot be built (APILITE050).
+    internal static IMethodSymbol? PublicConstructor(INamedTypeSymbol s) =>
+        s.InstanceConstructors
             .Where(c => c.DeclaredAccessibility == Accessibility.Public)
             .OrderByDescending(c => c.Parameters.Length)
-            .First();
+            .FirstOrDefault();
+
+    // Callers read only a controller PublicConstructor finds one for.
+    internal static Controller ReadController(INamedTypeSymbol s)
+    {
+        var ctor = PublicConstructor(s)!;
         var deps = ctor.Parameters.Select(p => p.Type.ToDisplayString()).ToImmutableArray();
         var classAuthorize = HasAttr(s, "Neemle.ApiLite.AuthorizeAttribute");
 
@@ -169,10 +176,20 @@ public sealed class ApiGenerator : IIncrementalGenerator
     internal sealed record UncheckedBody(
         Location Where, string Parameter, string Action, string Route, string Type, string Reason);
 
-    internal sealed record ControllerRead(Controller Controller, EquatableArray<UncheckedBody> UncheckedBodies);
+    // A controller no public constructor of which exists: it is read into no endpoint model, and the class is reported.
+    internal sealed record UnconstructibleController(Location Where, string Type);
+
+    internal sealed record ControllerRead(
+        Controller? Controller, EquatableArray<UncheckedBody> UncheckedBodies,
+        UnconstructibleController? Unconstructible = null);
 
     internal static ControllerRead ReadControllerAndUncheckedBodies(INamedTypeSymbol s)
     {
+        if (PublicConstructor(s) is null)
+            return new ControllerRead(
+                null, ImmutableArray<UncheckedBody>.Empty,
+                // A controller is read from its declaration, so it has a source location.
+                new UnconstructibleController(s.Locations[0], s.ToDisplayString()));
         var controller = ReadController(s);
         var found = ImmutableArray.CreateBuilder<UncheckedBody>();
         // ReadController adds one action per VerbActions entry and one AParam per parameter, in order: the body
