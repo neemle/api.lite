@@ -1,10 +1,11 @@
 # Configuration manual
 
-Every setting of Neemle.ApiLite with its default: the MSBuild properties, the assembly metadata, the attributes that
-carry options, the runtime options, the MCP and OpenAPI surface, the two JSON paths, the diagnostics and the version of
-the package. Installing the package is the [installation manual](installation-manual.md); working on it is the
-[development manual](development-manual.md). The per-property reasoning is in [build properties](build-properties.md),
-and the model the generators implement is in [concepts](concepts.md).
+The settings of Neemle.ApiLite with their defaults: the MSBuild properties, the environment variables, the assembly
+metadata, the members of the attributes that take any, the runtime options, the MCP and OpenAPI surface, the two JSON
+paths, the diagnostics and the version of the package. An attribute with no member to set is not listed here; the list
+of attributes is in [concepts](concepts.md). Installing the package is the
+[installation manual](installation-manual.md); working on it is the [development manual](development-manual.md). The
+per-property reasoning is in [build properties](build-properties.md).
 
 ## Where a setting lives
 
@@ -89,8 +90,13 @@ after the two tokens with the first letter upper-cased (`TenantId` and `ScopeId`
 
 ### Environment
 
-- `APILITE_RUNNER_PROBE`: directories the pre-compile runner probes for the compiler, Composer and the generator, for a
-  run by hand ([pre-compile mode](precompile.md)).
+- `APILITE_RUNNER_PROBE`: directories the pre-compile runner probes for the compiler, Composer and the generator,
+  separated by the platform path separator, for a run by hand ([pre-compile mode](precompile.md)).
+- `APILITE_TEST_SUBPROCESS_TIMEOUT_SECONDS`: the deadline of a process a test starts, a whole number from 1 to 900;
+  unset or empty means 180. `compose.yml` forwards it from the caller's environment into the test container.
+- `APILITE_TEST_IMAGE`, `HOST_UID` and `HOST_GID`: set by `docker/test/run.sh` for `compose.yml` (the image name
+  `apilite-test:local`, and the calling user's ids); `compose.yml` refuses to start without them, so they are not for
+  the caller to set.
 
 ### Repository-only properties
 
@@ -122,7 +128,9 @@ The repository's own `Directory.Build.props` sets properties that are not for a 
 `false`, which makes the generator ignore both route tokens on that controller). The verb attributes `[Get]`, `[Post]`,
 `[Put]` and `[Delete]` take the route.
 
-`[ApiParam(description)]` on an action parameter or a body property takes these members; every one is optional:
+`[ApiParam(description)]` on an action parameter or a body property takes these members. None is set by default, and a
+member left out states no constraint (`Single` is `false`, the type members are null, the text and number members are
+unset):
 
 - `Single`: at most one occurrence of an `IReadOnlyList<string>` query parameter.
 - `Values`, `ValuesFrom` (an enum type), `MinLength`, `MaxLength` and `Format`: constraints on a text parameter.
@@ -146,10 +154,26 @@ A constraint the parameter's type cannot honour is `APILITE012`. `[AuditPermissi
 - `McpServerName` (`api`): the MCP `serverInfo.name`.
 - `McpInstructions` (none): the MCP `instructions`; left out of `initialize` while it is null.
 
-The application registers what it needs, and `MapApiLite()` refuses to start naming any that is missing:
-`IAuthenticator` (also needed for MCP calls to be authenticated: with one registered every MCP call must carry a
-caller), `IAuthorizer`, `ITenantAccess`, `IPermissionDenialAudit` when an action audits denials, and every controller
-constructor dependency. The library ships none of the four.
+The application registers what it needs, and `MapApiLite()` refuses to start naming any service an action or controller
+needs that is missing: `IAuthenticator` for an `[Authorize]` action, `ITenantAccess` on a route that carries the tenant
+or scope token, `IAuthorizer` for a permission check, `IPermissionDenialAudit` when an action audits denials, and every
+controller constructor dependency. The library ships none of the four interfaces.
+
+Four defaults decide who is let in, and none of them adds a check of its own:
+
+- **No `IAuthenticator` registered.** `MapApiLite()` refuses to start only when an action needs one. When none is
+  registered and no action needs one, `POST McpPath` authenticates nobody: it answers every call, and the caller has no
+  user id (the dispatcher receives an empty `Guid`). With one registered, every MCP call is authenticated with it and
+  a call without a caller is answered `401`.
+- **`OpenAdmissionStage`.** The default `IAdmissionStage` returns `true` for every request. It runs after the scope
+  check and before the permission check, so with the default no request is refused at that point. Register your own
+  `IAdmissionStage` to add a check there.
+- **`SkipTenantResolution = true`.** The generator recognises neither route token on that controller, so its routes run
+  neither the tenant check nor the scope check, whatever they carry; the action must authorize for itself.
+  `[RequireTenantOwner]`, `[RequireTenantMember]`, `[RequireTenantOwnerOrPermission]` and a tenant-scoped
+  `[RequirePermission]` are refused there (`APILITE020`, `APILITE019`).
+- **`McpHost.AdmitTenancy`.** It admits `TenantFree` tools only; a `Bound` or `Resolved` tool is refused until the host
+  class overrides it.
 
 ## OpenAPI
 
@@ -230,14 +254,26 @@ build-property guards are `PRECOMPILE007` and `PRECOMPILE008`.
 
 ## Versioning
 
-The package version has one source, the property `ApiLiteVersion` in the repository's `Directory.Build.props`; the
-property `Version` takes its value, so the assemblies, the nuspec and the file name `Neemle.ApiLite.<version>.nupkg`
-agree. While the package is pre-release the version has the form `0.1.0-pre.N`, a SemVer pre-release label followed by
-an integer (`CHANGELOG.md` has the versions); the package release notes call it pre-release with an unstable API. The
-three dependencies have their own properties, which
-`scripts/PackCheck` compares with the packed nuspec. `-p:ApiLiteVersion=<version>` on the pack command overrides the
-property, which is what a consumer feed would use.
+One property gives the build its package version: `ApiLiteVersion` in the repository's `Directory.Build.props`. The
+property `Version` takes its value, so the package, the file name `Neemle.ApiLite.<version>.nupkg`, the nuspec and the
+informational version of the assemblies carry the whole version. The numeric assembly version and file version are the
+numeric part of it, because a pre-release label cannot be part of a four-part assembly version.
 
-The demo names the version in its own `PackageReference` and restores it from `artifacts/` only, because `nuget.config`
-maps the package id to that folder; changing `ApiLiteVersion` therefore has to change that literal as well. This
-manual describes the scheme and changes no version. `CHANGELOG.md` has one heading per version.
+While the package is pre-release the version has the form `0.1.0-pre.N`, a SemVer pre-release label followed by an
+integer (`CHANGELOG.md` has the versions); the package release notes call it pre-release with an unstable API. The three
+dependencies have their own properties, which `scripts/PackCheck` compares with the packed nuspec.
+
+The version is also written by hand in two other places, so a change of version edits all three: the `PackageReference`
+of `demo/ApiLiteDemo.csproj`, which restores it from `artifacts/` only because `nuget.config` maps the package id to
+that folder, and the heading of the version in `CHANGELOG.md`.
+
+To pack another version, give the property on the command line of a pack run by hand:
+
+```
+dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1 -p:ApiLiteVersion=<version>
+```
+
+A global property wins over the assignment in `Directory.Build.props` (MSBuild's rule; this manual did not run it).
+`docker/test/run.sh` takes no option, so its stages always pack the value in the file, and the demo restores the
+version its own `PackageReference` names, which a pack of another version no longer provides. This manual describes
+the scheme and changes no version.

@@ -25,7 +25,7 @@ file. Every project targets `net10.0`, and `global.json` asks for the .NET 10 SD
 docker/test/run.sh implemented   # stages unit and integration, in that order: run this before a change goes up
 docker/test/run.sh unit          # one stage
 docker/test/run.sh integration   # one stage
-docker/test/run.sh all           # every stage in rulebook order; exits 3 while a stage is NOT RUN
+docker/test/run.sh all           # every stage in rulebook order; exits 3 if both implemented stages pass
 ```
 
 The script takes exactly one argument and has no test filter, no project argument and no option. To run less than a
@@ -41,10 +41,14 @@ What each stage runs (from `docker/test/stage.sh`):
   `demo-guard-self-test`, `demo-guard`) and `dotnet run --project demo -c Release -- --check`, whose log must hold the
   line `demo ok`.
 
-Stages 3 (`curl-dev`), 6 (`curl-prod`) and 7 (`prod`) are not implemented: `run.sh curl-dev` exits 4 with
-`NOT IMPLEMENTED`, and `all` reports them NOT RUN and exits 3. Stages 3a, 4 and 5 are recorded as not applicable (no
-AI-backed surface, no user interface). [Testing](testing.md) holds the exit statuses, the refusals, the N/A record, the
-throwaway consumers and the failure codes `PackCheck` prints.
+Exit statuses of `run.sh`: 0 when every requested stage ran and passed; 1 when a stage failed (it names the stage, and
+no later stage starts, in `all` too); 2 for a usage error or a refusal before any container starts (root, rootless
+Docker, an output folder that is a symbolic link); 3 for `all` only, when `unit` and `integration` passed but
+stages 3, 6 and 7 did not run; 4 when a stage that is not implemented is named, which is checked before Docker is.
+Stages 3 (`curl-dev`), 6 (`curl-prod`) and 7 (`prod`) are not implemented, so `all` cannot exit 0 while they are
+missing. Stages 3a, 4 and 5 are recorded as not applicable (no AI-backed surface, no user interface).
+[Testing](testing.md) holds the refusals, the N/A record, the throwaway consumers and the failure codes `PackCheck`
+prints.
 
 Where things go (all gitignored except `artifacts/.gitkeep`):
 
@@ -53,8 +57,9 @@ Where things go (all gitignored except `artifacts/.gitkeep`):
 - `artifacts/`: the packed `Neemle.ApiLite.<version>.nupkg` and `artifacts/.demo-packages`, the demo's restore folder.
 - `bin/` and `obj/`: build output, in the working tree, written by the container as the calling user.
 
-`list-tests.log` is the names of the tests the stage's project holds. The union of the two logs is the list of every
-test, so a change that moves tests between projects must leave the union unchanged.
+`list-tests.log` is the names of the tests the stage's xunit project holds. The union of the two logs is the list of
+every xunit test; it does not hold the shell tests of `tests/shell` or the checks of `scripts/PackCheck`, which are not
+xunit tests. A change that moves tests between the two projects must leave the union unchanged.
 
 The container runs as the calling user, `run.sh` changes nothing on the host except by starting containers, and the
 stages empty their own results folder when they start. The stages rebuild `bin/`, `obj/` and `artifacts/` in the
@@ -91,9 +96,10 @@ working tree, so do not build on the host in between; run the stage again.
   dependencies.
 - `docs`: these pages. `CHANGELOG.md` and `REVIEW-NOTES.md` sit at the root.
 
-## The three test projects
+## The test projects
 
-A new test goes where its dependency is:
+There are two test projects, `Neemle.ApiLite.UnitTests` and `Neemle.ApiLite.IntegrationTests`, and a support project,
+`Neemle.ApiLite.TestSupport`, that both use and that holds no test. A new test goes where its dependency is:
 
 - a test that reads generator output as source text or diagnostics, or calls a runtime or runner class directly, goes in
   `Neemle.ApiLite.UnitTests`;
@@ -101,11 +107,11 @@ A new test goes where its dependency is:
   process, goes in `Neemle.ApiLite.IntegrationTests`;
 - a helper two test projects need goes in `Neemle.ApiLite.TestSupport`.
 
-All three use the namespace `Neemle.ApiLite.Tests`. `TestSupport` keeps the assembly file name
+All three projects use the namespace `Neemle.ApiLite.Tests`. `TestSupport` keeps the assembly file name
 `Neemle.ApiLite.Tests.dll` because the harness adds that file to the references of the sources it compiles and the
 product grants its internals to that name. `Neemle.ApiLite.Runtime` and `Neemle.ApiLite.Generator` grant their
-internals to the three test assemblies, and `TestSupport` grants its own to the two test projects (each
-`AssemblyInfo.cs`).
+internals to the two test assemblies and to the harness assembly, and `TestSupport` grants its own to the two test
+projects (each `AssemblyInfo.cs`).
 
 A test that starts a nested process (the package-cleanup tests run `dotnet msbuild`) gives it
 `APILITE_TEST_SUBPROCESS_TIMEOUT_SECONDS` seconds, a whole number from 1 to 900 with a default of 180. `compose.yml`
@@ -159,21 +165,31 @@ writes one package, `Neemle.ApiLite.<ApiLiteVersion>.nupkg`, with these entries:
 
 It declares `Neemle.CSharpComposer` and `Microsoft.CodeAnalysis.CSharp` (both compile assets only), `Neemle.JsonLite`
 (all assets) and a framework reference to `Microsoft.AspNetCore.App`. It carries no copy of any dependency:
-`PackCheck package` fails on any other assembly, any other dependency, and a version that differs from
-`ApiLiteComposerVersion`, `ApiLiteRoslynVersion` or `ApiLiteJsonLiteVersion` in `Directory.Build.props`.
+`PackCheck package` fails on any other assembly, any other dependency, and a declared version that differs from
+`ApiLiteComposerVersion`, `ApiLiteRoslynVersion` or `ApiLiteJsonLiteVersion` in `Directory.Build.props`. Each of the
+three properties is the minimum version of a plain `PackageReference` (no brackets, no floating range), and the nuspec
+states it as a minimum, a lower bound NuGet resolves from; `PackCheck` compares that lower bound with the property.
 
 `ApiLiteCleanPackageOutput`, a target of `src/Neemle.ApiLite/Neemle.ApiLite.csproj` that runs before `GenerateNuspec`,
-deletes this package's earlier packages from the top of the pack output folder, so that folder holds exactly one
-`Neemle.ApiLite` package after every pack. A file goes only when its name is `Neemle.ApiLite.<version>.nupkg` or
-`.snupkg` with a version starting with a digit and its nuspec names the id `Neemle.ApiLite`. Nothing is deleted when the
-output folder is empty, missing, a filesystem root, a symbolic link or the project's own folder. `.gitkeep`,
+deletes this package's earlier packages from the top of the pack output folder, so that, in the normal case, the
+folder holds one `Neemle.ApiLite` package after a pack. A file goes only when its name is
+`Neemle.ApiLite.<version>.nupkg` or `.snupkg` with a version starting with a digit and its nuspec names the id
+`Neemle.ApiLite`. Nothing is deleted when the output folder is empty, missing, a filesystem root, a symbolic link or
+the project's own folder, and in those cases the guarantee of one package does not hold. `.gitkeep`,
 `.demo-packages` and other packages stay.
+
+The deletion runs before the new package is written, so a pack that fails after that point leaves the folder without
+the earlier packages and without a new one. Run the pack again; `PackCheck package` stops with `ONE_PACKAGE` unless the
+folder holds exactly one `.nupkg` file and it is a `Neemle.ApiLite` package.
 
 ## The demo
 
-`demo` is a small service that references the packed package from `artifacts/` and nothing else of the repository; it
-sets `PublishAot=true`, the NativeAOT claim of the package. Stage `integration` runs it with `--check`, which starts it
-on a free loopback port, calls it, prints one line per chapter and ends with `demo ok`. `PackCheck demo-guard` fails
+`demo` is a small service that references the packed package from `artifacts/` and nothing else of the repository. Its
+project sets `PublishAot=true`, which states the NativeAOT claim of the package, but no stage publishes the demo or
+runs a NativeAOT binary. Stage `integration` runs it with `dotnet run --project demo -c Release -- --check`, that is on
+the ordinary runtime: it starts the server on a free loopback port, calls it over HTTP, prints one line per chapter and
+ends with `demo ok`. So `--check` proves that the packed package works end to end in a consuming project, and does not
+prove NativeAOT compatibility. `PackCheck demo-guard` fails
 when the demo references a project of the repository or does not consume the package, and `demo-guard-self-test` plants
 each way around that and requires the guard to refuse it. The chapters are in the [demo README](../demo/README.md).
 

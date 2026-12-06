@@ -152,8 +152,8 @@ runner reports and the by-hand run are in [pre-compile mode](precompile.md). Wha
 
 - the runner has no compiler of its own: it is given the restored `Microsoft.CodeAnalysis.CSharp` and
   `Microsoft.CodeAnalysis.Common`, `Neemle.CSharpComposer`, the `Neemle.JsonLite` analyzers and the package's generator
-  folder. A project that excludes the compile assets of `Microsoft.CodeAnalysis.CSharp`, or a feed that cannot restore
-  it, stops the build with `PRECOMPILE006`;
+  folder. A project that excludes the compile assets of `Microsoft.CodeAnalysis.CSharp` stops the build with
+  `PRECOMPILE006`; a feed that cannot restore the package fails the restore before the runner starts;
 - set `ApiLitePreCompile` in the project file, `Directory.Build.props` or with `-p:` only. The same key in a
   `.globalconfig` or `.editorconfig` fails the build with `PRECOMPILE007`. The value is `true` in any case, and nothing
   else turns the mode on (`yes` and `on` do not);
@@ -175,6 +175,9 @@ installation:
 | `ApiLitePreCompileBefore` | `NeemleRewrite;CoreCompile` | the targets the runner target runs before |
 | `ApiLiteJson` | `jsonlite` | the JSON path: `jsonlite`, or the temporary `stj` |
 | `GenerateMSBuildEditorConfigFile` | the SDK's | leave it unset or `true` |
+
+With the mode on the runner deletes the files in its output folder that it did not write, so
+`ApiLitePreCompileOutputPath` must name a folder that nothing else uses.
 
 Every other property (the binding types, the route tokens, the data-access hooks and the emitter's settings) has a
 default that lets a project with no `ApiLite*` property compile. They are in the
