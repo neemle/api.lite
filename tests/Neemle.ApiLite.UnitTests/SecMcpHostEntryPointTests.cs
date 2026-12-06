@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using Xunit;
 
@@ -47,6 +48,22 @@ public sealed class SecMcpHostEntryPointTests
 
         Assert.Equal(1, host.Dispatched);
         Assert.Contains("ran", answer, StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "[SEC][UC-008] a request document parsed from bytes that are not valid UTF-8, handed to "
+                        + "McpHost.AnswerAsync, is answered -32700 and no tool is dispatched")]
+    public async Task A_document_parsed_from_invalid_utf8_is_refused_at_the_host_entry_point()
+    {
+        byte[] head = Encoding.ASCII.GetBytes(Call + "thing.get\",\"arguments\":{\"id\":\"a");
+        byte[] bytes = [.. head, 0xC3, 0x28, .. Encoding.ASCII.GetBytes("\"}}}")];
+        using var doc = JsonDocument.Parse(bytes);
+        var host = new CountingHost();
+
+        var answer = await host.AnswerAsync(
+            "tools/call", doc.RootElement, "1", new McpCaller(null), null!, new ApiLiteOptions());
+
+        Assert.Equal(0, host.Dispatched);
+        Assert.Contains("-32700", answer, StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "[SEC][UC-008] a notification (no id) with a bad document through the host entry "
