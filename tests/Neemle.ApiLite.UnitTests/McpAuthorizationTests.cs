@@ -1,0 +1,200 @@
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+using static Neemle.ApiLite.Tests.McpSecurityFixtures;
+using static Neemle.ApiLite.Tests.McpSecurityHarness;
+
+namespace Neemle.ApiLite.Tests;
+
+// APIL-27: an [McpTool] action that is [Authorize] or [RequirePermission] is refused over MCP exactly as over REST.
+[Collection("McpSecurity")]
+[Trait("Layer", "Unit")]
+public sealed class McpAuthorizationTests
+{
+    private static readonly Guid User = Guid.Parse("11111111-1111-1111-1111-111111111111");
+    private static readonly Guid TenantA = Guid.Parse("22222222-2222-2222-2222-222222222222");
+    private static readonly Guid TenantB = Guid.Parse("33333333-3333-3333-3333-333333333333");
+
+    private static Answer Run(string tool, string arguments = "{}", string? caller = null, HttpContext? http = null)
+    {
+        Reset();
+        return Call(tool, arguments, caller, http);
+    }
+
+    private static void AssertRefused(Answer answer, string text)
+    {
+        Assert.True(answer.IsError, answer.Wire);
+        Assert.Equal(text, answer.Text);
+        Assert.Equal("forbidden", answer.Kind);
+        Assert.Equal(0, McpSecurityFixtures.Ran);
+    }
+
+    public static TheoryData<string?> NoUser() => new()
+    {
+        { null }, { "" }, { "not-a-guid" }, { "00000000-0000-0000-0000-000000000000" }, { "11111111-1111-1111" },
+    };
+
+    [Theory(DisplayName = "[SEC][APIL-27] an anonymous, empty, Guid.Empty or malformed caller is refused 'Unauthorized' on an [Authorize] tool before anything runs")]
+    [MemberData(nameof(NoUser))]
+    public void No_user_is_refused_on_an_authorize_method(string? caller)
+    {
+        var answer = Run("mixed.auth", caller: caller);
+
+        AssertRefused(answer, "Unauthorized");
+        Assert.Empty(Order);
+        Assert.Empty(Asked);
+    }
+
+    [Theory(DisplayName = "[SEC][APIL-27] a class-level [Authorize] refuses every [McpTool] action of the class")]
+    [InlineData("class.a")]
+    [InlineData("class.b")]
+    public void No_user_is_refused_on_a_class_level_authorize(string tool)
+    {
+        AssertRefused(Run(tool), "Unauthorized");
+        Assert.Empty(Order);
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-27] a [CurrentUser] parameter makes the tool private")]
+    public void No_user_is_refused_on_a_current_user_parameter()
+    {
+        AssertRefused(Run("mixed.current"), "Unauthorized");
+        Assert.Empty(Order);
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-27] [RequirePermission] without [Authorize] still requires authentication, and the authorizer is not asked about nobody")]
+    public void No_user_is_refused_before_the_permission_is_asked()
+    {
+        AssertRefused(Run("mixed.perm"), "Unauthorized");
+        Assert.Empty(Asked);
+    }
+
+    [Theory(DisplayName = "[SEC][APIL-27] an authenticated caller runs a private tool that asks nothing more")]
+    [InlineData("mixed.auth")]
+    [InlineData("class.a")]
+    [InlineData("mixed.current")]
+    public void A_user_runs_a_private_tool(string tool)
+    {
+        var answer = Run(tool, caller: User.ToString());
+
+        Assert.False(answer.IsError, answer.Wire);
+        Assert.Equal(1, McpSecurityFixtures.Ran);
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-27] a tool in a class with mixed attributes: the public tool stays public, anonymous callers included")]
+    public void A_public_tool_of_a_mixed_class_stays_public()
+    {
+        var answer = Run("mixed.public");
+
+        Assert.False(answer.IsError, answer.Wire);
+        Assert.Equal(["tenancy", "stage", "action"], Order);
+        Assert.Empty(Asked);
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-27] a denied permission answers 'Forbidden' with the REST text, the action does not run, and the authorizer was asked with the user and permission")]
+    public void A_denied_permission_is_refused()
+    {
+        Decide = (_, _, _) => false;
+
+        Reset();
+        Decide = (_, _, _) => false;
+        var answer = Call("mixed.perm", "{}", User.ToString());
+
+        AssertRefused(answer, "Forbidden");
+        Assert.Equal([$"{User}|items.write|"], Asked);
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-27] a granted permission runs the action")]
+    public void A_granted_permission_runs()
+    {
+        var answer = Run("mixed.perm", caller: User.ToString());
+
+        Assert.False(answer.IsError, answer.Wire);
+        Assert.Equal(1, McpSecurityFixtures.Ran);
+        Assert.Equal([$"{User}|items.write|"], Asked);
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-27] the permission is asked with the tenant the tool's tenancy argument names")]
+    public void The_tenant_argument_is_the_tenant_of_the_question()
+    {
+        var answer = Run("tenant.perm", $$"""{"tenantId":"{{TenantA}}"}""", User.ToString());
+
+        Assert.False(answer.IsError, answer.Wire);
+        Assert.Equal([$"{User}|items.write|{TenantA}"], Asked);
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-27] a tool with two declared tenant arguments asks the permission for each, and one refusal refuses the call")]
+    public void Every_declared_tenant_is_asked()
+    {
+        Reset();
+        Decide = (_, _, tenant) => tenant == TenantA;
+        var answer = Call("tenant.two", $$"""{"tenantA":"{{TenantA}}","tenantB":"{{TenantB}}"}""", User.ToString());
+
+        AssertRefused(answer, "Forbidden");
+        Assert.Equal([$"{User}|items.write|{TenantA}", $"{User}|items.write|{TenantB}"], Asked);
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-27] a scope-only tool has no tenant in the wrapper, so its permission is asked with no tenant")]
+    public void A_scope_only_tool_asks_with_no_tenant()
+    {
+        var answer = Run("scope.perm", $$"""{"scopeId":"{{TenantA}}"}""", User.ToString());
+
+        Assert.False(answer.IsError, answer.Wire);
+        Assert.Equal([$"{User}|items.write|"], Asked);
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-27] order: authentication is answered before the tenancy admission, which is answered before the stage and the permission")]
+    public void The_gates_are_reached_in_the_rest_order()
+    {
+        var granted = Run("tenant.perm", $$"""{"tenantId":"{{TenantA}}"}""", User.ToString());
+
+        Assert.False(granted.IsError, granted.Wire);
+        Assert.Equal(["tenancy", "stage", "permission", "action"], Order);
+
+        AssertRefused(Run("tenant.perm", $$"""{"tenantId":"{{TenantA}}"}"""), "Unauthorized");
+        Assert.Empty(Order);
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-27] a refusing tenancy admission answers its own text before the stage and the permission are reached")]
+    public void A_refusing_tenancy_admission_answers_first()
+    {
+        Reset();
+        TenancyRefusal = "tenant not admitted";
+        var answer = Call("tenant.perm", $$"""{"tenantId":"{{TenantA}}"}""", User.ToString());
+
+        Assert.True(answer.IsError, answer.Wire);
+        Assert.Equal("tenant not admitted", answer.Text);
+        Assert.Equal(0, McpSecurityFixtures.Ran);
+        Assert.Equal(["tenancy"], Order);
+        Assert.Empty(Asked);
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-27] a tool that needs no permission never asks the authorizer, and runs with none registered")]
+    public void A_public_tool_resolves_no_authorizer()
+    {
+        Reset();
+        var answer = Call("open.ping", "{}", null, authorizer: false);
+
+        Assert.False(answer.IsError, answer.Wire);
+        Assert.Empty(Asked);
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-27] the refusal texts are the REST texts")]
+    public void The_texts_are_the_rest_texts()
+    {
+        Assert.Equal(ApiHelpers.UnauthorizedText, Generator.McpToolGenerator.UnauthorizedText);
+        Assert.Equal(ApiHelpers.ForbiddenText, Generator.McpToolGenerator.ForbiddenText);
+        Assert.Equal("{\"error\":\"Unauthorized\"}", Body(ApiHelpers.Unauthorized()));
+        Assert.Equal("{\"error\":\"Forbidden\"}", Body(ApiHelpers.Forbidden()));
+    }
+
+    private static string Body(IResult result)
+    {
+        var ctx = new DefaultHttpContext
+        {
+            RequestServices = new ServiceCollection().AddLogging().BuildServiceProvider(),
+        };
+        ctx.Response.Body = new MemoryStream();
+        result.ExecuteAsync(ctx).GetAwaiter().GetResult();
+        return System.Text.Encoding.UTF8.GetString(((MemoryStream)ctx.Response.Body).ToArray());
+    }
+}

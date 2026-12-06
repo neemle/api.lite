@@ -11,7 +11,10 @@ namespace Neemle.ApiLite.Tests;
 public class AdmissionStagePositionTests
 {
     internal const string StageStatement =
-        "if (!(await ctx.RequestServices.GetRequiredService<global::Neemle.ApiLite.IAdmissionStage>().AdmitAsync(ctx))) { return; }";
+        "if (!(await ctx.RequestServices.GetRequiredService<global::Neemle.ApiLite.IAdmissionStage>()"
+        + ".AdmitAsync(ctx))) "
+        + "{ if (global::Neemle.ApiLite.AdmissionRefusal.Unanswered(ctx)) "
+        + "{ await global::Neemle.ApiLite.ApiHelpers.Forbidden().ExecuteAsync(ctx); } return; }";
 
     private sealed record Shape(string Name, string Route, int HookBlocks, bool Permission, bool Authorized);
 
