@@ -10,7 +10,9 @@ namespace Neemle.ApiLite.Tests;
 
 // Rulebook 701.4 on a generated MCP host driven through McpHost.AnswerAsync (the path POST /mcp takes): input abuse and
 // parameter pollution are refused before the action, tenant-bound tools are default-deny, denial is masked, and the
-// fixture asserts nothing about authorization or admission on MCP (that is APIL-27's, and changes there).
+// fixture asserts nothing about authorization or admission on MCP (that is APIL-27's, and changes there). The bound
+// tool is a public one with its scope as a plain argument: a private tool with a scope argument is also asked
+// ITenantAccess (APIL-27), which this fixture does not model.
 [Trait("Layer", "Integration")]
 public sealed class SecMcpGeneratedHostTests
 {
@@ -66,7 +68,7 @@ public sealed class SecMcpGeneratedHostTests
 
             [McpTenancy(McpTenancyClass.Bound, ScopeArg = "scopeId")]
             [McpTool("thing.bound", Description = "bound", Mask = "Thing unavailable", View = typeof(RowView))]
-            [Get("bound/{scopeId}")] [Authorize]
+            [Get("bound")]
             public Task<Outcome<Row>> Bound(string scopeId) =>
                 Task.FromResult(Marker.Hit(Outcome<Row>.Ok(new Row(scopeId, "b"))));
 
