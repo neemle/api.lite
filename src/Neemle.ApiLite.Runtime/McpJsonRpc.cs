@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Text.Unicode;
 using Microsoft.AspNetCore.Http;
 
 namespace Neemle.ApiLite;
@@ -13,7 +12,7 @@ public static class McpJsonRpc
     public static async Task<IResult> ServeAsync(
         HttpContext ctx, Func<string?, JsonElement, string, Task<string>> answer, Action<string>? onRequestId = null)
     {
-        var body = await ReadBodyAsync(ctx);
+        var body = await RequestBody.ReadUtf8Async(ctx.Request.Body, ctx.RequestAborted);
         if (body is null) return Json(McpWire.RpcError("null", -32700, "Parse error"));
         JsonDocument doc;
         try { doc = JsonDocument.Parse(body); }
@@ -34,17 +33,6 @@ public static class McpJsonRpc
             onRequestId?.Invoke(id);
             return Json(await answer(method, root, id));
         }
-    }
-
-    // The whole body without a byte order mark, or null when it is not valid UTF-8: such a body would parse (the document
-    // reads strings lazily) and then throw InvalidOperationException from the first GetString, which no caller expects.
-    private static async Task<byte[]?> ReadBodyAsync(HttpContext ctx)
-    {
-        using var buffer = new MemoryStream();
-        await ctx.Request.Body.CopyToAsync(buffer, ctx.RequestAborted);
-        var bytes = buffer.ToArray();
-        if (bytes.AsSpan().StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF])) bytes = bytes[3..];
-        return Utf8.IsValid(bytes) ? bytes : null;
     }
 
     // The same framing for a host that dispatches on the typed request: it never holds the request document.

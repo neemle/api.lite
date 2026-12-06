@@ -33,8 +33,10 @@ public readonly record struct ConfiguredMapBody(
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(container);
 
+        var bytes = await RequestBody.ReadUtf8Async(request.Body, default);
+        if (bytes is null) return new(ConfiguredMapBodyStatus.Unreadable, null, null);
         JsonDocument parsed;
-        try { parsed = await JsonDocument.ParseAsync(request.Body); }
+        try { parsed = JsonDocument.Parse(bytes); }
         catch (JsonException) { return new(ConfiguredMapBodyStatus.Unreadable, null, null); }
 
         using var body = parsed;
