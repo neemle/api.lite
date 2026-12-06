@@ -1,0 +1,109 @@
+using Microsoft.CodeAnalysis;
+using Neemle.ApiLite.Generator;
+using Xunit;
+
+namespace Neemle.ApiLite.Tests;
+
+// Rulebook 701.4, authorization escalation by construction: a declaration whose protection could not take effect (a
+// permission or tenant predicate with no gate to run it, an MCP tool nobody classified) is a build ERROR, never a
+// silently open endpoint. Each source below is the smallest declaration that would otherwise be left unprotected.
+[Trait("Layer", "Unit")]
+public sealed class SecAuthorizationBuildGuardTests
+{
+    private const string Usings = "using System; using System.Threading.Tasks; using Microsoft.AspNetCore.Http; "
+        + "using Neemle.ApiLite;\n";
+
+    private const string Ok = "Task.FromResult(Results.Ok())";
+
+    public static TheoryData<string, string, string> RestMisuse => new()
+    {
+        {
+            "APILITE019", "a permission on a route that carries no tenant or scope token",
+            "[ApiController(\"tenant\")] public class C { [Get(\"things\")] [RequirePermission(\"harness.unknown\")] "
+            + "public Task<IResult> List([CurrentUser] Guid userId) => " + Ok + "; }"
+        },
+        {
+            "APILITE020", "[RequireTenantOwner] on a route with no tenant token",
+            "[ApiController(\"things\")] public class C { [Post(\"\")] [RequireTenantOwner] "
+            + "public Task<IResult> Create([CurrentUser] Guid userId) => " + Ok + "; }"
+        },
+        {
+            "APILITE021", "two tenant predicates on one action",
+            "[ApiController(\"tenants/{tenantId}/things\")] public class C { [Post(\"\")] [RequireTenantOwner] "
+            + "[RequireTenantMember] public Task<IResult> Create([CurrentUser] Guid userId, Guid tenantId) => "
+            + Ok + "; }"
+        },
+        {
+            "APILITE004", "[RequireScopeMutate] on a route with no scope token",
+            "[ApiController(\"things\")] public class C { [Put(\"{id}\")] [RequireScopeMutate] "
+            + "public Task<IResult> Write([CurrentUser] Guid userId, Guid id) => " + Ok + "; }"
+        },
+        {
+            "APILITE002", "both a tenant and a scope token on one route",
+            "[ApiController(\"tenants/{tenantId}/scopes/{scopeId}\")] public class C { [Get(\"\")] "
+            + "public Task<IResult> List([CurrentUser] Guid userId, Guid tenantId, Guid scopeId) => " + Ok + "; }"
+        },
+    };
+
+    [Theory(DisplayName = "[SEC][UC-005] a gate attribute that could not take effect fails the build with an ERROR, "
+                          + "so no endpoint is left open by a declaration that looks protected")]
+    [MemberData(nameof(RestMisuse))]
+    public void A_misdeclared_gate_is_a_build_error(string id, string what, string declaration)
+    {
+        var compilation = GeneratorCompileHarness.Compile(
+            "SecGuard", Usings + declaration, GeneratorCompileHarness.PlatformReferences());
+
+        var run = GeneratorCompileHarness.Run(compilation, new ApiGenerator());
+
+        var reported = Assert.Single(run.Diagnostics, d => d.Id == id);
+        Assert.True(reported.Severity == DiagnosticSeverity.Error, what);
+    }
+
+    private const string Host = "public sealed record Row(string Id); "
+        + "public static class V { public static string Render(Row row) => row.Id; } "
+        + "[McpToolHost] public partial class H : McpHost;";
+
+    private const string Tool = "[McpTool(\"thing.get\", Description = \"read\", Mask = \"unavailable\", "
+        + "View = typeof(V))] [Get(\"{id}\")] public Task<Outcome<Row>> Get(string id) => "
+        + "Task.FromResult(Outcome<Row>.Ok(new Row(id)));";
+
+    public static TheoryData<string, string> McpMisuse => new()
+    {
+        { "APILITE022", "" },
+        { "APILITE023", "[McpTenancy(McpTenancyClass.Resolved, Kind = \"not-a-kind\", IdArg = \"id\")]" },
+        { "APILITE025", "[McpTenancy(McpTenancyClass.TenantFree)]" },
+        { "APILITE024", "[McpTenancy(McpTenancyClass.Resolved, Kind = ResolvableKinds.Parcel, IdArg = \"missing\")]" },
+    };
+
+    [Theory(DisplayName = "[SEC][UC-010] an MCP tool with no tenancy class, an unknown resolved kind, a tenant-free "
+                          + "tool with no reason or a resolved tool naming no argument is a build ERROR and no tool "
+                          + "is emitted")]
+    [MemberData(nameof(McpMisuse))]
+    public void An_unclassified_mcp_tool_is_a_build_error_and_emits_nothing(string id, string tenancy)
+    {
+        var source = Usings + "namespace Sg; [ApiController(\"c\")] public class C { " + tenancy + Tool + " } " + Host;
+        var run = GeneratorCompileHarness.Run(
+            GeneratorCompileHarness.Compile("SecGuardMcp", source, GeneratorCompileHarness.PlatformReferences()),
+            new McpToolGenerator());
+
+        var reported = Assert.Single(run.Diagnostics, d => d.Id == id);
+        Assert.Equal(DiagnosticSeverity.Error, reported.Severity);
+        Assert.DoesNotContain("thing.get", run.Text("ApiLite.McpTools.g.cs"), StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "[SEC][UC-010] a tool that declares its tenancy and a reason is emitted, so the refusals above "
+                        + "are the classification and not a fixture that emits nothing")]
+    public void A_classified_mcp_tool_is_emitted()
+    {
+        var tenancy = "[McpTenancy(McpTenancyClass.TenantFree, Reason = \"fixture\")]";
+        var source = Usings + "namespace Sg; [ApiController(\"c\")] public class C { " + tenancy + Tool + " } " + Host;
+
+        var run = GeneratorCompileHarness.Run(
+            GeneratorCompileHarness.Compile("SecGuardOk", source, GeneratorCompileHarness.PlatformReferences()),
+            new McpToolGenerator());
+
+        var said = string.Join(" | ", run.Diagnostics.Select(d => d.Id + ": " + d.GetMessage()));
+        Assert.True(!run.Diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error), said);
+        Assert.True(run.Text("ApiLite.McpTools.g.cs").Contains("thing.get", StringComparison.Ordinal), said);
+    }
+}
