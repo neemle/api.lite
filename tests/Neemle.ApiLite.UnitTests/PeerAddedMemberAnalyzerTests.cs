@@ -501,7 +501,8 @@ public sealed class PeerAddedMemberAnalyzerTests
         Assert.Empty(Reports(output));
     }
 
-    [Fact(DisplayName = "limit: a member whose ignore condition only a peer constant resolves is reported once kept")]
+    [Fact(DisplayName = "a member whose ignore condition only a peer constant resolves is listed (kept) and not "
+                        + "reported")]
     public void An_unresolved_condition_in_the_input_counts_as_ignored()
     {
         var body = Rest.Replace(
@@ -514,8 +515,10 @@ public sealed class PeerAddedMemberAnalyzerTests
             Build(Attributes, body), Props(("JsonLiteIgnoreAttributes", "Wire.HideAttribute")),
             new SeenMembersGenerator(), constants);
 
-        Assert.DoesNotContain("Late", Seen(output, "Wire.Body")!.Split(','));
-        Assert.Contains("property Late", Assert.Single(Reports(output)).GetMessage());
+        // An unresolved Condition is JSONLITE004 and keeps the member (json.lite 0.1.1), so it is listed and the
+        // constant the peer adds (Never) agrees: nothing is missing from the manifest.
+        Assert.Contains("Late", Seen(output, "Wire.Body")!.Split(','));
+        Assert.Empty(Reports(output));
     }
 
     [Fact(DisplayName = "the analyzer source and the inputs of the peer rows name nothing outside Neemle.ApiLite")]

@@ -9,6 +9,7 @@ using Neemle.ApiLite.Generator;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Xunit;
+using static Neemle.ApiLite.Tests.GeneratedText;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -134,12 +135,12 @@ public class MaskedDenialHookTests
         var body = Wrapper(Emit(Fixture()), "EntryReadTool");
 
         Assert.Contains(
-            $"? {Wire}.ToolError(__id, __e.Message is \"{EntryMask}\" ? __e.Message : \"{ScopeMask}\")",
-            body,
+            Compact($"? {Wire}.ToolError(__id, __e.Message is \"{EntryMask}\" ? __e.Message : \"{ScopeMask}\")"),
+            Compact(body),
             StringComparison.Ordinal);
         Assert.Contains(
-            $"if (__outcome.Value is not {{ }} __v) {{ return {Wire}.ToolError(__id, \"{ScopeMask}\"); }}",
-            body,
+            Compact($"if (__outcome.Value is not {{ }} __v) {{ return {Wire}.ToolError(__id, \"{ScopeMask}\"); }}"),
+            Compact(body),
             StringComparison.Ordinal);
 
         var survivor = body[body.IndexOf("__e.Message is", StringComparison.Ordinal)..];
@@ -155,11 +156,11 @@ public class MaskedDenialHookTests
         var body = Wrapper(Emit(Fixture(entryMask: "", denial: "", tenant: "", facts: "")), "EntryReadTool");
 
         Assert.Contains(
-            "if (__outcome.Error is { } __e) { "
+            Compact("if (__outcome.Error is { } __e) { "
             + "return __e.Kind is global::Neemle.ApiLite.OutcomeErrorKind.NotFound or global::Neemle.ApiLite.OutcomeErrorKind.Forbidden "
             + $"? {Wire}.ToolError(__id, \"{ScopeMask}\") "
-            + $": {Wire}.ToolError(__id, __e.Message, {Wire}.BuildToolErrorEnvelope(__e.Kind, __e.Message)); }}",
-            body,
+            + $": {Wire}.ToolError(__id, __e.Message, {Wire}.BuildToolErrorEnvelope(__e.Kind, __e.Message)); }}"),
+            Compact(body),
             StringComparison.Ordinal);
         Assert.DoesNotContain("AuditDenial", body, StringComparison.Ordinal);
     }

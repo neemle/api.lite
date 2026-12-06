@@ -9,6 +9,7 @@ using Neemle.ApiLite.Generator;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Xunit;
+using static Neemle.ApiLite.Tests.GeneratedText;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -35,9 +36,9 @@ public class ArrayOfBodyShapeBinderTests
         var generated = Emit(Fixture());
 
         Assert.Contains(
-            "global::Neemle.ApiLite.McpArgs.TryShapeSet<global::FxExec.TreeNode>(__a, \"nodes\", "
-            + "__McpShape_FxExec_TreeNode, out var",
-            Wrapper(generated, "ThingImportTool"), StringComparison.Ordinal);
+            Compact("global::Neemle.ApiLite.McpArgs.TryShapeSet<global::FxExec.TreeNode>(__a, \"nodes\", "
+            + "__McpShape_FxExec_TreeNode, out var"),
+            Compact(Wrapper(generated, "ThingImportTool")), StringComparison.Ordinal);
 
         Assert.Contains("global::Neemle.ApiLite.McpArgs.Str(__el, \"title\")", generated, StringComparison.Ordinal);
         Assert.Contains("global::Neemle.ApiLite.McpArgs.IntN(__el, \"size\")", generated, StringComparison.Ordinal);
@@ -51,9 +52,9 @@ public class ArrayOfBodyShapeBinderTests
 
         Assert.Equal(1, Occurrences(generated, "private static bool __McpShape_FxExec_TreeNode("));
         Assert.Contains(
-            "global::Neemle.ApiLite.McpArgs.TryShapeSetAt<global::FxExec.TreeNode>(__el, \"children\", "
-            + "__path + \".children\", __McpShape_FxExec_TreeNode, out var",
-            generated, StringComparison.Ordinal);
+            Compact("global::Neemle.ApiLite.McpArgs.TryShapeSetAt<global::FxExec.TreeNode>(__el, \"children\", "
+            + "__path + \".children\", __McpShape_FxExec_TreeNode, out var"),
+            Compact(generated), StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "AC1 declaring the array Required publishes it REQUIRED — the half a set binder could never "

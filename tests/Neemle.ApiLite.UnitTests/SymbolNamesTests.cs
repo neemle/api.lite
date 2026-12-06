@@ -25,12 +25,12 @@ public sealed class SymbolNamesTests
         GeneratorCompileHarness.Compile("SymbolNames", Source, GeneratorCompileHarness.PlatformReferences())
             .GetTypeByMetadataName(metadataName)!;
 
-    [Theory(DisplayName = "the metadata name is the name a compilation resolves, and the codec's name spells a "
-                          + "keyword namespace as C# does")]
+    [Theory(DisplayName = "the metadata name is the name a compilation resolves, and the codec's name is the same "
+                          + "raw name, a keyword namespace written without the @")]
     [InlineData("Plain", "Plain", "Plain")]
     [InlineData("Outer.Inner.Box`1", "Outer.Inner.Box`1", "Outer.Inner.Box`1")]
     [InlineData("Outer.Inner.Box`1+Nested`2", "Outer.Inner.Box`1+Nested`2", "Outer.Inner.Box`1+Nested`2")]
-    [InlineData("event.Holder+HideAttribute", "event.Holder+HideAttribute", "@event.Holder+HideAttribute")]
+    [InlineData("event.Holder+HideAttribute", "event.Holder+HideAttribute", "event.Holder+HideAttribute")]
     public void The_two_names_of_a_type(string resolved, string metadataName, string codecName)
     {
         var type = Type(resolved);

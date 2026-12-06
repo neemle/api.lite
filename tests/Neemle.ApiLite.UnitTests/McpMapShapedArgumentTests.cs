@@ -7,6 +7,7 @@ using Neemle.ApiLite.Generator;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Xunit;
+using static Neemle.ApiLite.Tests.GeneratedText;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -235,7 +236,7 @@ public class McpMapShapedArgumentTests
     {
         var entry = Catalogue(Emit(Fixture()));
 
-        Assert.Contains("new(\"fields\", \"object\", false", entry, StringComparison.Ordinal);
+        Assert.Contains(Compact("new(\"fields\", \"object\", false"), Compact(entry), StringComparison.Ordinal);
         Assert.Contains("Schema: \"", entry, StringComparison.Ordinal);
         Assert.Contains(
             "\\\"additionalProperties\\\":{\\\"type\\\":[\\\"string\\\",\\\"number\\\",\\\"boolean\\\",\\\"null\\\"]}",

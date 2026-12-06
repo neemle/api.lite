@@ -49,17 +49,22 @@ public sealed class PeerAddedMemberCacheTests
         Shapes,
         "namespace Wire { public partial class Body { public int Id { get; set; } " + members + " } }")));
 
-    [Fact(DisplayName = "the first field of a value shared by two fields names it, whichever is declared last")]
+    [Fact(DisplayName = "a value shared by two fields is named by the first field with one of the four known names, "
+                        + "whichever is declared last")]
     public void The_first_field_of_a_shared_value_wins()
     {
-        // Value 7 is Always first in CondFirst (skipped) and Alias first in CondLast (kept, so reported).
-        var report = Single(
-            "[HideFirst(CondFirst.Always)] public int A { get; set; } "
+        // Value 7 is Always in both enums: an alias is no condition (json.lite 0.1.1), so Alias declared first in
+        // CondLast does not hide Always, and every member below is skipped, nothing is reported.
+        var output = Manual(
+            Entry("Wire.Body", "Id") + Entry("#ignore", Ignore),
+            Shapes,
+            "namespace Wire { public partial class Body { public int Id { get; set; } "
+            + "[HideFirst(CondFirst.Always)] public int A { get; set; } "
             + "[HideFirst(CondFirst.Alias)] public int B { get; set; } "
             + "[HideLast(CondLast.Always)] public int C { get; set; } "
-            + "[HideLast(CondLast.Alias)] public int D { get; set; }");
+            + "[HideLast(CondLast.Alias)] public int D { get; set; } } }");
 
-        Assert.Contains("Wire.Body has public properties C, D that", Names(report));
+        Assert.Empty(Reports(output));
     }
 
     [Fact(DisplayName = "a custom-numbered enum is read by field, the cache serving each property of a type in turn")]
@@ -78,7 +83,7 @@ public sealed class PeerAddedMemberCacheTests
     public void A_keyword_namespace_attribute_is_an_ignore_marker()
     {
         var output = Manual(
-            Entry("Wire.Body", "Id") + Entry("#ignore", "@event.HideAttribute"),
+            Entry("Wire.Body", "Id") + Entry("#ignore", "event.HideAttribute"),
             Shapes,
             "namespace Wire { public partial class Body { public int Id { get; set; } "
             + "[@event.Hide] public int Extra { get; set; } } }");

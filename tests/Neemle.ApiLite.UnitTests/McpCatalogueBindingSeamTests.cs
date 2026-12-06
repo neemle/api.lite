@@ -8,6 +8,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Neemle.ApiLite;
 using Xunit;
+using static Neemle.ApiLite.Tests.GeneratedText;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -145,10 +146,12 @@ public class McpCatalogueBindingSeamTests
         var (diagnostics, generated) = Run(Source("thing.read", null, RequiredCatalogue, OwnLiteralEntry));
 
         Assert.DoesNotContain(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
-        Assert.Contains($"{Wire}.ToolError(__id, \"{OwnLiteral}\", ", generated, StringComparison.Ordinal);
         Assert.Contains(
-            $"{Wire}.BuildToolErrorEnvelope(global::Neemle.ApiLite.OutcomeErrorKind.Validation, \"{OwnLiteral}\")",
-            generated, StringComparison.Ordinal);
+            Compact($"{Wire}.ToolError(__id, \"{OwnLiteral}\", "), Compact(generated), StringComparison.Ordinal);
+        Assert.Contains(
+            Compact($"{Wire}.BuildToolErrorEnvelope(global::Neemle.ApiLite.OutcomeErrorKind.Validation, "
+                + $"\"{OwnLiteral}\")"),
+            Compact(generated), StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "the wrapper reaches the envelope and the argument readers by their FULLY-QUALIFIED runtime names, so no host member can shadow them")]
@@ -187,17 +190,18 @@ public class McpCatalogueBindingSeamTests
         var withoutOwn = Run(Source("thing.read", null, RequiredCatalogue)).Generated;
         var withOwn = Run(Source("thing.read", null, RequiredCatalogue, OwnLiteralEntry)).Generated;
 
-        Assert.Equal(3, Occurrences(withoutOwn, masked));
-        Assert.Equal(2, Occurrences(withOwn, masked));
+        Assert.Equal(3, Occurrences(Compact(withoutOwn), Compact(masked)));
+        Assert.Equal(2, Occurrences(Compact(withOwn), Compact(masked)));
 
         Assert.Contains(
-            "return __e.Kind is global::Neemle.ApiLite.OutcomeErrorKind.NotFound or global::Neemle.ApiLite.OutcomeErrorKind.Forbidden"
-            + $" ? {masked}",
-            withOwn, StringComparison.Ordinal);
+            Compact("return __e.Kind is global::Neemle.ApiLite.OutcomeErrorKind.NotFound "
+            + "or global::Neemle.ApiLite.OutcomeErrorKind.Forbidden"
+            + $" ? {masked}"),
+            Compact(withOwn), StringComparison.Ordinal);
         Assert.Matches(
             @"if \(__outcome\.Value is not \{\s*\} __v\)\s*\{\s*return " + System.Text.RegularExpressions.Regex.Escape(masked) + @";\s*\}",
             withOwn);
-        Assert.DoesNotContain($"{masked},", withOwn, StringComparison.Ordinal);
+        Assert.DoesNotContain(Compact($"{masked},"), Compact(withOwn), StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "a malformed literal on an argument the catalogue calls OPTIONAL is refused — absence would be reported as a typo")]

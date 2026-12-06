@@ -5,6 +5,7 @@ using Neemle.ApiLite.Generator;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Xunit;
+using static Neemle.ApiLite.Tests.GeneratedText;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -40,15 +41,15 @@ public class PublishedRefusalTests
         var body = Wrapper(Emit(Fixture(published: ", PublishedRefusals = [Denials.ReadOnly]")));
 
         var branch = body[body.IndexOf("__e.Message is", StringComparison.Ordinal)..];
-        var refusal = branch[..branch.IndexOf('\n')];
+        var refusal = Compact(branch[..branch.IndexOf(';', StringComparison.Ordinal)]);
 
         Assert.Contains(
-            $"__e.Message is \"{ReadOnly}\" ? __e.Message : \"{Mask}\"",
+            Compact($"__e.Message is \"{ReadOnly}\" ? __e.Message : \"{Mask}\""),
             refusal, StringComparison.Ordinal);
 
         Assert.Contains(
-            $"__e.Message is \"{ReadOnly}\" ? global::Neemle.ApiLite.McpWire.BuildToolErrorEnvelope("
-                + "__e.Kind, __e.Message) : null",
+            Compact($"__e.Message is \"{ReadOnly}\" ? global::Neemle.ApiLite.McpWire.BuildToolErrorEnvelope("
+                + "__e.Kind, __e.Message) : null"),
             refusal, StringComparison.Ordinal);
 
         var masked = Wrapper(Emit(Fixture()));

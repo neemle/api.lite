@@ -6,6 +6,7 @@ using Neemle.ApiLite.Generator;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Xunit;
+using static Neemle.ApiLite.Tests.GeneratedText;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -66,7 +67,8 @@ public class McpUnreachableMalformedLiteralTests
         var body = Wrapper(Emit(Fixture(malformed: """, Malformed = ["id = id must be a UUID"]""")), "ThingReadTool");
 
         Assert.Contains(
-            "return global::Neemle.ApiLite.McpWire.ToolError(__id, \"id must be a UUID\"", body, StringComparison.Ordinal);
+            Compact("return global::Neemle.ApiLite.McpWire.ToolError(__id, \"id must be a UUID\""), Compact(body),
+            StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "a required string with NO literal still compiles, so the refusal fires on the "

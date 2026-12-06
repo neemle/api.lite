@@ -8,6 +8,7 @@ using Neemle.ApiLite.Generator;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Xunit;
+using static Neemle.ApiLite.Tests.GeneratedText;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -215,9 +216,9 @@ public sealed class ConfiguredMapSurfaceAgreementTests
         var end = generated.IndexOf("GeneratedOutputSchemas()", start, StringComparison.Ordinal);
         var catalogue = end < 0 ? generated[start..] : generated[start..end];
 
-        return (catalogue.Contains($"new(\"{Container}\", \"object\"", StringComparison.Ordinal)
-                && catalogue.Contains(
-                    ConfiguredMapContainer.ScalarValues.Replace("\"", "\\\"", StringComparison.Ordinal),
+        return (Compact(catalogue).Contains(Compact($"new(\"{Container}\", \"object\""), StringComparison.Ordinal)
+                && Compact(catalogue).Contains(
+                    Compact(ConfiguredMapContainer.ScalarValues.Replace("\"", "\\\"", StringComparison.Ordinal)),
                     StringComparison.Ordinal),
             false);
     }

@@ -70,7 +70,8 @@ public sealed class QueryBindingKindTests
         var code = Endpoints("""[Get("things")]""", "Read([CurrentUser] System.Guid userId, System.Collections.Generic.IReadOnlyList<string> tag)");
 
         Assert.Contains(
-            """var tag = global::System.Linq.Enumerable.ToList(global::System.Linq.Enumerable.Select(ctx.Request.Query["tag"], static (__qs) => __qs ?? ""));""",
+            """var tag = global::System.Linq.Enumerable.ToList(global::System.Linq.Enumerable.Select("""
+            + """ctx.Request.Query["tag"], static __qs => __qs ?? ""));""",
             code, StringComparison.Ordinal);
         Assert.DoesNotContain("__qv_tag", code, StringComparison.Ordinal);
     }

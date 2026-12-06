@@ -1,6 +1,8 @@
 // Provenance: APIL-60, DEV round 1 (companion row of KeywordIgnoreContainmentAttackTests, FULL round 1, F2): an ignore
 // attribute in a keyword namespace is matched the way the codec matches it, so the name that selects it for the codec
-// (the escaped spelling) selects it for the manifest too, and the name that does not select it selects neither.
+// selects it for the manifest too, and the name that does not select it selects neither. Since Neemle.JsonLite 0.1.1
+// the codec compares the raw metadata name (event.HideAttribute); 0.1.0-pre.6 compared the escaped spelling.
+
 using System;
 using System.Collections.Generic;
 using Neemle.ApiLite.Generator;
@@ -12,8 +14,8 @@ namespace Neemle.ApiLite.Tests;
 public sealed class KeywordIgnoreEscapedNameTests
 {
     [Theory]
-    [InlineData("@event.HideAttribute", false)]
-    [InlineData("event.HideAttribute", true)]
+    [InlineData("@event.HideAttribute", true)]
+    [InlineData("event.HideAttribute", false)]
     public void Codec_and_manifest_agree_on_a_member_ignored_by_an_attribute_in_a_keyword_namespace(
         string configured, bool written)
     {

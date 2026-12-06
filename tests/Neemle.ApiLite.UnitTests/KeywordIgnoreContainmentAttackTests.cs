@@ -30,7 +30,7 @@ public sealed class KeywordIgnoreContainmentAttackTests
             """, GeneratorCompileHarness.PlatformReferences());
         var properties = new BuildProperties(new Dictionary<string, string>
         {
-            ["build_property.JsonLiteIgnoreAttributes"] = "event.HideAttribute",
+            ["build_property.JsonLiteIgnoreAttributes"] = "@event.HideAttribute",
             ["build_property.JsonLiteNaming"] = "AsDeclared",
         });
         var run = GeneratorCompileHarness.Run(compilation, properties,

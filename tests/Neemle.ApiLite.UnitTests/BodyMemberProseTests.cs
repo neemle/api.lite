@@ -5,6 +5,7 @@ using Neemle.ApiLite.Generator;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Xunit;
+using static Neemle.ApiLite.Tests.GeneratedText;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -30,7 +31,9 @@ public class BodyMemberProseTests
 
         var entry = Catalogue(Emit(Fixture(member: $"""[property: ApiParam("{prose}")] string? Status""")));
 
-        Assert.Contains($"new(\"status\", \"string\", false, \"{prose}\", false, null)", entry, StringComparison.Ordinal);
+        Assert.Contains(
+            Compact($"new(\"status\", \"string\", false, \"{prose}\", false, null)"), Compact(entry),
+            StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "AC1 a body member with no [ApiParam] still publishes no hint, so silence stays expressible")]

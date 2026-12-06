@@ -7,6 +7,7 @@ using Neemle.ApiLite.Generator;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Xunit;
+using static Neemle.ApiLite.Tests.GeneratedText;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -19,13 +20,16 @@ public class McpGeneratedWritePathTests
     [Fact(DisplayName = "the generated write path records the activity row the hand-written arm recorded, and only on the OK path")]
     public void The_write_path_audits_after_the_stamp_and_before_the_render()
     {
-        var body = Wrapper(Emit(Fixture()), "ThingUpdateTool");
+        var body = Compact(Wrapper(Emit(Fixture()), "ThingUpdateTool"));
 
-        var collapse = body.IndexOf("global::Neemle.ApiLite.OutcomeErrorKind.NotFound", StringComparison.Ordinal);
-        var unwrap = body.IndexOf("__outcome.Value is not {  } __v", StringComparison.Ordinal);
-        var stamp = body.IndexOf("Stamp(__v.TenantId, __v.ScopeId)", StringComparison.Ordinal);
-        var audit = body.IndexOf("Audit(__pat, __v.TenantId, __v.ScopeId, \"thing\", __v.Id, \"updated\")", StringComparison.Ordinal);
-        var render = body.IndexOf($"return {Wire}.ToolText(", StringComparison.Ordinal);
+        var collapse = body.IndexOf(
+            Compact("global::Neemle.ApiLite.OutcomeErrorKind.NotFound"), StringComparison.Ordinal);
+        var unwrap = body.IndexOf(Compact("__outcome.Value is not {  } __v"), StringComparison.Ordinal);
+        var stamp = body.IndexOf(Compact("Stamp(__v.TenantId, __v.ScopeId)"), StringComparison.Ordinal);
+        var audit = body.IndexOf(
+            Compact("Audit(__pat, __v.TenantId, __v.ScopeId, \"thing\", __v.Id, \"updated\")"),
+            StringComparison.Ordinal);
+        var render = body.IndexOf(Compact($"return {Wire}.ToolText("), StringComparison.Ordinal);
 
         Assert.True(collapse >= 0, $"no denial collapse was emitted at all:\n{body}");
         Assert.True(audit >= 0, $"no Audit call was emitted at all:\n{body}");
@@ -70,14 +74,16 @@ public class McpGeneratedWritePathTests
         var body = Wrapper(generated, "ThingUpdateTool");
 
         Assert.Contains(
-            "new global::WritePathFixture.ThingController(global::Microsoft.Extensions.DependencyInjection"
-            + ".ServiceProviderServiceExtensions.GetRequiredService<global::WritePathFixture.ThingStore>(__sp))",
-            body,
+            Compact("new global::WritePathFixture.ThingController(global::Microsoft.Extensions.DependencyInjection"
+                + ".ServiceProviderServiceExtensions.GetRequiredService<global::WritePathFixture.ThingStore>(__sp))"),
+            Compact(body),
             StringComparison.Ordinal);
         Assert.Contains("global::System.IServiceProvider __sp", body, StringComparison.Ordinal);
         Assert.Contains(
-            "GeneratedTool(string __name, global::System.IServiceProvider __sp,", generated, StringComparison.Ordinal);
-        Assert.Contains("ThingUpdateTool(__sp, __pat, __id, __uid, __a)", generated, StringComparison.Ordinal);
+            Compact("GeneratedTool(string __name, global::System.IServiceProvider __sp,"), Compact(generated),
+            StringComparison.Ordinal);
+        Assert.Contains(
+            Compact("ThingUpdateTool(__sp, __pat, __id, __uid, __a)"), Compact(generated), StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "a body shape is bound member by member from the same argument vocabulary a scalar is")]

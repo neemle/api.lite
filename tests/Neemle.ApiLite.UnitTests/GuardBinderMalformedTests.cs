@@ -5,6 +5,7 @@ using Neemle.ApiLite.Generator;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Xunit;
+using static Neemle.ApiLite.Tests.GeneratedText;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -17,7 +18,9 @@ public class GuardBinderMalformedTests
     {
         var body = Wrapper(Emit(Fixture(malformed: $""", Malformed = ["batchId = {Own}"]""")), "ThingUpdateTool");
 
-        Assert.Contains($"return global::Neemle.ApiLite.McpWire.ToolError(__id, \"{Own}\"", body, StringComparison.Ordinal);
+        Assert.Contains(
+            Compact($"return global::Neemle.ApiLite.McpWire.ToolError(__id, \"{Own}\""), Compact(body),
+            StringComparison.Ordinal);
         Assert.Contains("OutcomeErrorKind.Validation", body, StringComparison.Ordinal);
         Assert.Contains("out _))", body, StringComparison.Ordinal);
     }

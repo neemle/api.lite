@@ -4,6 +4,7 @@ using Neemle.ApiLite.Generator;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Xunit;
+using static Neemle.ApiLite.Tests.GeneratedText;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -24,11 +25,11 @@ public class EchoedMaskTests
         var body = Wrapper(Emit(Fixture()), "NodeReadTool");
 
         Assert.Contains(
-            $"? {Wire}.ToolError(__id, __e.Message is \"no such entry here\" ? __e.Message : {Rendered})",
-            body, StringComparison.Ordinal);
+            Compact($"? {Wire}.ToolError(__id, __e.Message is \"no such entry here\" ? __e.Message : {Rendered})"),
+            Compact(body), StringComparison.Ordinal);
         Assert.Contains(
-            $"if (__outcome.Value is not {{ }} __v) {{ return {Wire}.ToolError(__id, {Rendered}); }}",
-            body, StringComparison.Ordinal);
+            Compact($"if (__outcome.Value is not {{ }} __v) {{ return {Wire}.ToolError(__id, {Rendered}); }}"),
+            Compact(body), StringComparison.Ordinal);
 
         Assert.DoesNotContain("$\"", body, StringComparison.Ordinal);
         Assert.DoesNotContain("WriteRawValue", body, StringComparison.Ordinal);
@@ -105,9 +106,9 @@ public class EchoedMaskTests
         var body = Wrapper(Emit(Fixture(mask: "Node not found or access denied")), "NodeReadTool");
 
         Assert.Contains(
-            $"? {Wire}.ToolError(__id, __e.Message is \"no such entry here\" ? __e.Message : "
-            + "\"Node not found or access denied\")",
-            body, StringComparison.Ordinal);
+            Compact($"? {Wire}.ToolError(__id, __e.Message is \"no such entry here\" ? __e.Message : "
+            + "\"Node not found or access denied\")"),
+            Compact(body), StringComparison.Ordinal);
         Assert.DoesNotContain(Echo, body, StringComparison.Ordinal);
     }
 

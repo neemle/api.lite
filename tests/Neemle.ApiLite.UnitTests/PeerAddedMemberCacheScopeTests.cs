@@ -149,7 +149,7 @@ public sealed class PeerAddedMemberCacheScopeTests
         Assert.Contains("Wire.Body has public property Kept that", report.GetMessage());
     }
 
-    [Fact(DisplayName = "an Always constant shared with any earlier field is not Always, not only the one before")]
+    [Fact(DisplayName = "an Always constant shared with any earlier field is still Always, not only the one before")]
     public void Every_earlier_field_is_checked_for_a_shared_value()
     {
         const string source = """
@@ -167,9 +167,9 @@ public sealed class PeerAddedMemberCacheScopeTests
             }
             """;
 
-        var report = Assert.Single(Reports(Manual(
+        // Always shares its value with the earlier Alias: json.lite 0.1.1 still reads it as Always, so Kept is skipped.
+        Assert.Empty(Reports(Manual(
             Entry("Wire.Body", "Id") + Entry("#ignore", "Wire.HideAttribute"), source)));
-        Assert.Contains("Wire.Body has public property Kept that", report.GetMessage());
     }
 
     [Fact(DisplayName = "two enums with one simple name keep their own Always constant")]

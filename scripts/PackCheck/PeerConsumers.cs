@@ -347,20 +347,25 @@ internal static class PeerConsumers
             : null;
     }
 
-    // The MCP tool: the catalogue entry lists the argument, and the wrapper hands it to the longer constructor.
-    static void MaterializedTool(List<string> failures, Func<string, string> code, string tools)
+    // The MCP tool: the catalogue entry lists the argument, and the wrapper hands it to the longer constructor. The
+    // generated text is laid out by Neemle.CSharpComposer, which breaks a long call over lines, so it is read with
+    // the layout around punctuation taken out (Tight) and the patterns below carry no space around punctuation.
+    static void MaterializedTool(List<string> failures, Func<string, string> code, string generated)
     {
-        if (!Regex.IsMatch(tools, @"new\(""materialized\.pick"", ""[^""]*"", new global::Neemle\.ApiLite"
-                + @"\.McpToolArgumentSpec\[\] \{[^}]*new\(""added"", ""string"", false, null, false, null\)"))
+        var tools = Tight(generated);
+        if (!Regex.IsMatch(tools, @"new\(""materialized\.pick"",""[^""]*"",new global::Neemle\.ApiLite"
+                + @"\.McpToolArgumentSpec\[\]\{[^}]*new\(""added"",""string"",false,null,false,null\)"))
             failures.Add($"{code("MCP")} the catalogue entry of materialized.pick does not list the argument "
                 + "added");
         var read = Regex.Match(
-            tools, @"var (?<v>__k\d+) = global::Neemle\.ApiLite\.McpArgs\.Str\(__a, ""added""\);");
+            tools, @"var (?<v>__k\d+) = global::Neemle\.ApiLite\.McpArgs\.Str\(__a,""added""\);");
         if (!read.Success || !Regex.IsMatch(tools, @"\.Pick\(new global::PackConsumer\.Materialized"
-                + @"\.MaterializedToolShape\(__b\d+, " + read.Groups["v"].Value + @"\)\)"))
+                + @"\.MaterializedToolShape\(__b\d+," + read.Groups["v"].Value + @"\)\)"))
             failures.Add($"{code("MCP")} the wrapper does not read the argument added and hand it to the "
                 + "shape's two-argument constructor");
     }
+
+    static string Tight(string text) => Regex.Replace(text, @"\s*([(),.;{}\[\]])\s*", "$1");
 
     // CONSUMER K (APIL-50), APILITE030 and #pragma warning disable in both build modes. Two actions take a generic body
     // with a [Required] rule (no validator is generated for it, so each body parameter gets APILITE030); the second is

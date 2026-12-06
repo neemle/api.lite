@@ -101,8 +101,8 @@ public sealed class McpEnvelopeConfiguredIgnoreTests
             }
             """;
 
-        Assert.Equal(["kept"], Names(Build(source, "@event.HideAttribute"), "required"));
-        Assert.Equal(["kept", "hidden"], Names(Build(source, "event.HideAttribute"), "required"));
+        Assert.Equal(["kept"], Names(Build(source, "event.HideAttribute"), "required"));
+        Assert.Equal(["kept", "hidden"], Names(Build(source, "@event.HideAttribute"), "required"));
     }
 
     [Fact(DisplayName = "the bindings carry the effective ignore names the build configures, in the order the "

@@ -5,6 +5,7 @@ using Neemle.ApiLite.Generator;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Xunit;
+using static Neemle.ApiLite.Tests.GeneratedText;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -91,10 +92,13 @@ public class McpDeclaredRequiredArgumentTests
             arguments: """"Arguments = ["slug = slug | chapter"]"""",
             aliasHints: """"AliasHints = ["chapter = legacy alias of slug; slug wins when both are given"]"""")));
 
-        Assert.Contains("new(\"slug\", \"string\", false, \"the slug to read\", false,", entry, StringComparison.Ordinal);
         Assert.Contains(
-            "new(\"chapter\", \"string\", false, \"legacy alias of slug; slug wins when both are given\", false,",
-            entry, StringComparison.Ordinal);
+            Compact("new(\"slug\", \"string\", false, \"the slug to read\", false,"), Compact(entry),
+            StringComparison.Ordinal);
+        Assert.Contains(
+            Compact("new(\"chapter\", \"string\", false, \"legacy alias of slug; slug wins when both are given\", "
+                + "false,"),
+            Compact(entry), StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "each alias spelling of one parameter publishes its OWN required flag")]

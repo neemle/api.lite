@@ -8,6 +8,7 @@ using Neemle.ApiLite.Generator;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Xunit;
+using static Neemle.ApiLite.Tests.GeneratedText;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -143,10 +144,10 @@ public sealed class ConfiguredArraySchemaTests
             "[property: McpConfiguredMap(AllowsStringArrayValues = true)] "
             + "System.Collections.Generic.IReadOnlyDictionary<string, System.Collections.Generic.IReadOnlyList<string>>? Fields")));
 
-        Assert.Contains("new(\"fields\", \"object\", false", entry, StringComparison.Ordinal);
+        Assert.Contains(Compact("new(\"fields\", \"object\", false"), Compact(entry), StringComparison.Ordinal);
         Assert.Contains(
-            ConfiguredMapContainer.ScalarOrArrayValues.Replace("\"", "\\\"", StringComparison.Ordinal),
-            entry, StringComparison.Ordinal);
+            Compact(ConfiguredMapContainer.ScalarOrArrayValues.Replace("\"", "\\\"", StringComparison.Ordinal)),
+            Compact(entry), StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "the argument walk still refuses an unopted array-valued map as APILITE007, naming it a scalar mismatch")]

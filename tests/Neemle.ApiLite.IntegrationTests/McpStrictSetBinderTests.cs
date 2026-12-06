@@ -9,6 +9,7 @@ using Neemle.ApiLite.Generator;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Xunit;
+using static Neemle.ApiLite.Tests.GeneratedText;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -95,12 +96,12 @@ public class McpStrictSetBinderTests
         var generated = Emit(Fixture(mentions: "IReadOnlyList<Tree>? nodes"));
 
         Assert.Contains(
-            "global::Neemle.ApiLite.McpArgs.TryShapeSet<global::StrictSetFixture.Tree>(__a, \"nodes\", "
-            + "__McpShape_StrictSetFixture_Tree, out var",
-            Wrapper(generated, "ThingUpdateTool"), StringComparison.Ordinal);
+            Compact("global::Neemle.ApiLite.McpArgs.TryShapeSet<global::StrictSetFixture.Tree>(__a, \"nodes\", "
+            + "__McpShape_StrictSetFixture_Tree, out var"),
+            Compact(Wrapper(generated, "ThingUpdateTool")), StringComparison.Ordinal);
         Assert.Contains(
-            "__path + \".children\", __McpShape_StrictSetFixture_Tree, out var",
-            generated, StringComparison.Ordinal);
+            Compact("__path + \".children\", __McpShape_StrictSetFixture_Tree, out var"),
+            Compact(generated), StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "an array of UUIDs reaches the action as every UUID it named, in order")]

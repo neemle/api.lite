@@ -19,7 +19,12 @@ public class McpAdmissionStageEmissionTests
         "[McpTenancy(McpTenancyClass.Resolved, Kind = ResolvableKinds.Parcel, IdArg = \"id\")]";
 
     private static readonly Regex StageLine = new(
-        @"if \(await AdmitTenancy\((?<args>[^\n]*)\) is \{\s*\} __admission\d+\)\s*\{\s*return __admission\d+;\s*\}", RegexOptions.CultureInvariant);
+        @"if \(await AdmitTenancy\((?<args>[^;]*?)\) is \{\s*\} __admission\d+\)"
+        + @"\s*\{\s*return __admission\d+;\s*\}", RegexOptions.CultureInvariant);
+
+    // The arguments of the call, on one line: the composer puts each on a line of its own once the call is long.
+    private static string OneLine(string arguments) =>
+        Regex.Replace(arguments.Trim(), @"\s*\n\s*", " ").Replace("( ", "(");
 
     private static string Generated(string scope, string parameters = "Guid id") =>
         McpTenancyClassificationTests.Run(McpTenancyClassificationTests.Fixture(scope, parameters)).Generated;
@@ -28,11 +33,11 @@ public class McpAdmissionStageEmissionTests
     {
         var lines = StageLine.Matches(generated);
         Assert.True(lines.Count == 1, $"expected exactly one stage line, found {lines.Count} in:\n{generated}");
-        return lines[0].Groups["args"].Value;
+        return OneLine(lines[0].Groups["args"].Value);
     }
 
     private static List<string> Stages(string generated) =>
-        [.. StageLine.Matches(generated).Select(x => x.Groups["args"].Value)];
+        [.. StageLine.Matches(generated).Select(x => OneLine(x.Groups["args"].Value))];
 
     private static string ConvertOf(string local) =>
         $"global::System.Convert.ToString({local}, global::System.Globalization.CultureInfo.InvariantCulture)";
