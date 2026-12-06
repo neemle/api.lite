@@ -54,7 +54,7 @@ public sealed class PeerAddedMemberCacheTests
     public void The_first_field_of_a_shared_value_wins()
     {
         // Value 7 is Always in both enums: an alias is no condition (json.lite 0.1.1), so Alias declared first in
-        // CondLast does not hide Always, and every member below is skipped, nothing is reported.
+        // CondLast does not hide Always, and A to D are skipped; only the plain member E is reported.
         var output = Manual(
             Entry("Wire.Body", "Id") + Entry("#ignore", Ignore),
             Shapes,
@@ -62,9 +62,10 @@ public sealed class PeerAddedMemberCacheTests
             + "[HideFirst(CondFirst.Always)] public int A { get; set; } "
             + "[HideFirst(CondFirst.Alias)] public int B { get; set; } "
             + "[HideLast(CondLast.Always)] public int C { get; set; } "
-            + "[HideLast(CondLast.Alias)] public int D { get; set; } } }");
+            + "[HideLast(CondLast.Alias)] public int D { get; set; } public int E { get; set; } } }");
 
-        Assert.Empty(Reports(output));
+        var report = Assert.Single(Reports(output));
+        Assert.Contains("Wire.Body has public property E that", Names(report));
     }
 
     [Fact(DisplayName = "a custom-numbered enum is read by field, the cache serving each property of a type in turn")]

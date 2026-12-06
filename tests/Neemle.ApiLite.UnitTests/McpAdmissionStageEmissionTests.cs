@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 using Xunit;
+using static Neemle.ApiLite.Tests.GeneratedText;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -23,8 +24,7 @@ public class McpAdmissionStageEmissionTests
         + @"\s*\{\s*return __admission\d+;\s*\}", RegexOptions.CultureInvariant);
 
     // The arguments of the call, on one line: the composer puts each on a line of its own once the call is long.
-    private static string OneLine(string arguments) =>
-        Regex.Replace(arguments.Trim(), @"\s*\n\s*", " ").Replace("( ", "(");
+    private static string OneLine(string arguments) => Compact(arguments);
 
     private static string Generated(string scope, string parameters = "Guid id") =>
         McpTenancyClassificationTests.Run(McpTenancyClassificationTests.Fixture(scope, parameters)).Generated;
@@ -58,7 +58,8 @@ public class McpAdmissionStageEmissionTests
 
         var local = LocalOf(generated, "scopeId");
         Assert.Equal(
-            $"__sp, __id, __uid, global::Neemle.ApiLite.McpTenancyClass.Bound, null, {ConvertOf(local)}, null, null",
+            Compact($"__sp, __id, __uid, global::Neemle.ApiLite.McpTenancyClass.Bound, null, {ConvertOf(local)}, "
+                + "null, null"),
             Stage(generated));
     }
 
@@ -69,7 +70,8 @@ public class McpAdmissionStageEmissionTests
 
         var local = LocalOf(generated, "ws");
         Assert.Equal(
-            $"__sp, __id, __uid, global::Neemle.ApiLite.McpTenancyClass.Bound, {ConvertOf(local)}, null, null, null",
+            Compact($"__sp, __id, __uid, global::Neemle.ApiLite.McpTenancyClass.Bound, {ConvertOf(local)}, "
+                + "null, null, null"),
             Stage(generated));
     }
 
@@ -80,7 +82,8 @@ public class McpAdmissionStageEmissionTests
 
         var local = LocalOf(generated, "scopeId");
         Assert.Equal(
-            $"__sp, __id, __uid, global::Neemle.ApiLite.McpTenancyClass.Bound, null, {ConvertOf(local)}, null, null",
+            Compact($"__sp, __id, __uid, global::Neemle.ApiLite.McpTenancyClass.Bound, null, {ConvertOf(local)}, "
+                + "null, null"),
             Stage(generated));
         Assert.Contains($"new global::ScopeFixture.ThingBody(", generated, StringComparison.Ordinal);
     }
@@ -92,7 +95,8 @@ public class McpAdmissionStageEmissionTests
 
         var local = LocalOf(generated, "id");
         Assert.Equal(
-            $"__sp, __id, __uid, global::Neemle.ApiLite.McpTenancyClass.Resolved, null, null, \"parcel\", {ConvertOf(local)}",
+            Compact($"__sp, __id, __uid, global::Neemle.ApiLite.McpTenancyClass.Resolved, null, null, \"parcel\", "
+                + ConvertOf(local)),
             Stage(generated));
     }
 
@@ -100,7 +104,7 @@ public class McpAdmissionStageEmissionTests
     public void An_tenant_free_tool_emits_only_null_literals()
     {
         Assert.Equal(
-            "__sp, __id, __uid, global::Neemle.ApiLite.McpTenancyClass.TenantFree, null, null, null, null",
+            Compact("__sp, __id, __uid, global::Neemle.ApiLite.McpTenancyClass.TenantFree, null, null, null, null"),
             Stage(Generated(TenantFree)));
     }
 
@@ -110,7 +114,7 @@ public class McpAdmissionStageEmissionTests
         var generated = Generated(TenantFree, "Guid id, string scopeId, string tenantId");
 
         Assert.Equal(
-            "__sp, __id, __uid, global::Neemle.ApiLite.McpTenancyClass.TenantFree, null, null, null, null",
+            Compact("__sp, __id, __uid, global::Neemle.ApiLite.McpTenancyClass.TenantFree, null, null, null, null"),
             Stage(generated));
         Assert.Contains("\"scopeId\"", generated, StringComparison.Ordinal);
     }
@@ -230,8 +234,9 @@ public class McpAdmissionStageEmissionTests
 
         var stages = Stages(generated);
         Assert.Equal(2, stages.Count);
-        Assert.Contains("McpTenancyClass.Bound, null, ", stages[0], StringComparison.Ordinal);
-        Assert.Contains("McpTenancyClass.Resolved, null, null, \"page\", ", stages[1], StringComparison.Ordinal);
+        Assert.Contains(Compact("McpTenancyClass.Bound, null, "), stages[0], StringComparison.Ordinal);
+        Assert.Contains(
+            Compact("McpTenancyClass.Resolved, null, null, \"page\", "), stages[1], StringComparison.Ordinal);
         Assert.True(generated.LastIndexOf("await AdmitTenancy(", StringComparison.Ordinal)
             < generated.IndexOf("var __outcome = await new", StringComparison.Ordinal));
     }

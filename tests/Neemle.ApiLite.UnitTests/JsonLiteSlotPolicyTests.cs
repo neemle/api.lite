@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using Neemle.ApiLite.Generator;
 using Xunit;
@@ -17,22 +18,28 @@ public sealed class JsonLiteSlotPolicyTests
 {
     private const string Unreadable = "JSONLITE004";
 
+    // The source every row starts from, left open inside namespace Wire: the condition enum (Alias first, so the
+    // first field with the value is not the one json.lite reads) and an attribute of the consumer's own.
+    private const string Prelude = """
+        using System;
+        using System.Text.Json.Serialization;
+        namespace Wire
+        {
+            public enum Cond { Alias = 1, Always = 1, Never = 2, WhenWritingNull = 3, WhenWritingDefault = 4 }
+            public enum Twin { Never = 5, Always = 5 }
+            public sealed class HideAttribute : Attribute
+            {
+                public HideAttribute() { }
+                public HideAttribute(Cond condition) { Condition = condition; }
+                public object? Condition { get; set; }
+            }
+        """;
+
     private static (string Codec, Func<string, string[]> Listed, bool Reported) Run(
         string types, string configured = "")
     {
-        var compilation = GeneratorCompileHarness.Compile("SlotPolicy", """
-            using System;
-            using System.Text.Json.Serialization;
-            namespace Wire
-            {
-                public enum Cond { Alias = 1, Always = 1, Never = 2, WhenWritingNull = 3, WhenWritingDefault = 4 }
-                public sealed class HideAttribute : Attribute
-                {
-                    public HideAttribute() { }
-                    public HideAttribute(Cond condition) { Condition = condition; }
-                    public object? Condition { get; set; }
-                }
-            """ + types + "}", GeneratorCompileHarness.PlatformReferences());
+        var compilation = GeneratorCompileHarness.Compile(
+            "SlotPolicy", Prelude + types + "}", GeneratorCompileHarness.PlatformReferences());
         var properties = new BuildProperties(new Dictionary<string, string>
         {
             ["build_property.JsonLiteIgnoreAttributes"] = configured,
@@ -43,6 +50,8 @@ public sealed class JsonLiteSlotPolicyTests
         Assert.All(run.Result.Results, r => Assert.Null(r.Exception));
         Assert.DoesNotContain(
             run.Diagnostics, d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error && d.Id != Unreadable);
+        Assert.All(run.Diagnostics.Where(d => d.Id == Unreadable),
+            d => Assert.Equal(Microsoft.CodeAnalysis.DiagnosticSeverity.Error, d.Severity));
         var codec = GeneratorCompileHarness.Flat(run.Text("ApiLite.JsonCodecs.g.cs"));
 
         string[] Listed(string type)
@@ -112,6 +121,7 @@ public sealed class JsonLiteSlotPolicyTests
             """);
 
         Assert.False(Writes(codec, "X"));
+        Assert.True(Writes(codec, "Own"));
         Assert.Equal(["Own"], listed("D"));
         Assert.Equal(["X"], listed("B"));
     }
@@ -132,6 +142,7 @@ public sealed class JsonLiteSlotPolicyTests
             """);
 
         Assert.False(Writes(codec, "X"));
+        Assert.True(Writes(codec, "Own"));
         Assert.Equal(["Own"], listed("D"));
     }
 
@@ -149,6 +160,8 @@ public sealed class JsonLiteSlotPolicyTests
             """, "Wire.HideAttribute");
 
         Assert.True(reported);
+        Assert.True(Writes(codec, "X"));
+        Assert.True(Writes(codec, "Own"));
         Assert.Equal(["Own", "X"], listed("D"));
     }
 
@@ -167,6 +180,7 @@ public sealed class JsonLiteSlotPolicyTests
             """, "Wire.HideAttribute");
 
         Assert.Equal(written, Writes(codec, "X"));
+        Assert.True(Writes(codec, "Own"));
         Assert.Equal(written, listed("D").Contains("X"));
     }
 
@@ -181,6 +195,93 @@ public sealed class JsonLiteSlotPolicyTests
             """);
 
         Assert.False(Writes(codec, "X"));
+        Assert.True(Writes(codec, "Own"));
         Assert.Equal(["Own"], listed("D"));
+    }
+
+    [Fact(DisplayName = "an unreadable Condition on an override defers to the base declaration's Always: the member "
+                        + "is left out, and JSONLITE004 is still reported")]
+    public void An_unreadable_condition_on_an_override_defers_to_the_base()
+    {
+        var (codec, listed, reported) = Run("""
+            public class B { [JsonIgnore] public virtual int X { get; set; } }
+            [Neemle.ApiLite.McpEnvelope]
+            public sealed class D : B
+            {
+                [Hide(Condition = null)] public override int X { get; set; }
+                public int Own { get; set; }
+            }
+            """, "Wire.HideAttribute");
+
+        Assert.True(reported);
+        Assert.False(Writes(codec, "X"));
+        Assert.Equal(["Own"], listed("D"));
+    }
+
+    [Fact(DisplayName = "a property a derived type hides with a new property is a slot of its own: the base's Always "
+                        + "does not reach it")]
+    public void A_hiding_property_starts_a_slot_of_its_own()
+    {
+        var (codec, listed, _) = Run("""
+            public class B { [JsonIgnore] public int X { get; set; } }
+            [Neemle.ApiLite.McpEnvelope]
+            public sealed class D : B { public new int X { get; set; } }
+            """);
+
+        Assert.True(Writes(codec, "X"));
+        Assert.Equal(["X"], listed("D"));
+    }
+
+    [Fact(DisplayName = "an ignore attribute on an interface property does not reach the class that implements it")]
+    public void An_interface_declaration_is_no_declaration_of_the_slot()
+    {
+        var (codec, listed, _) = Run("""
+            public interface I { [JsonIgnore] int X { get; set; } }
+            [Neemle.ApiLite.McpEnvelope]
+            public sealed class D : I { public int X { get; set; } public int Own { get; set; } }
+            """);
+
+        Assert.True(Writes(codec, "X"));
+        Assert.Equal(["Own", "X"], listed("D"));
+    }
+
+    private static Microsoft.CodeAnalysis.IPropertySymbol Property(string types, string type, string member)
+    {
+        var compilation = GeneratorCompileHarness.Compile(
+            "SlotPolicyDirect", Prelude + types + "}", GeneratorCompileHarness.PlatformReferences());
+        return compilation.GetTypeByMetadataName("Wire." + type)!.GetMembers(member)
+            .OfType<Microsoft.CodeAnalysis.IPropertySymbol>().Single();
+    }
+
+    [Theory(DisplayName = "WireMembers.Ignore, the one reading the manifest, the analyzer and the schema share, "
+                          + "says what the slot policy says")]
+    [InlineData("public class B { [JsonIgnore] public virtual int X { get; set; } } "
+        + "public sealed class D : B { public override int X { get; set; } }", "Always")]
+    [InlineData("public class B { [JsonIgnore] public virtual int X { get; set; } } "
+        + "public sealed class D : B { [JsonIgnore(Condition = JsonIgnoreCondition.Never)] "
+        + "public override int X { get; set; } }", "None")]
+    [InlineData("public class B { public virtual int X { get; set; } } "
+        + "public sealed class D : B { [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] "
+        + "public override int X { get; set; } }", "WhenWritingNull")]
+    [InlineData("public class B { [JsonIgnore] public virtual int X { get; set; } } "
+        + "public sealed class D : B { [Hide(Condition = null)] public override int X { get; set; } }",
+        "Always")]
+    [InlineData("public class B { public virtual int X { get; set; } } "
+        + "public sealed class D : B { [Hide(Condition = null)] public override int X { get; set; } }",
+        "None")]
+    [InlineData("public class B { [JsonIgnore] public int X { get; set; } } "
+        + "public sealed class D : B { public new int X { get; set; } }", "None")]
+    [InlineData("public sealed class D { [Hide(Cond.Alias)] public int X { get; set; } }", "Always")]
+    [InlineData("public sealed class D { [Hide(Condition = 77)] public int X { get; set; } }", "None")]
+    [InlineData("public sealed class D { [Hide(Condition = Twin.Always)] public int X { get; set; } }", "None")]
+    [InlineData("public sealed class D { [Hide(Condition = 1)] public int X { get; set; } }", "None")]
+    public void The_shared_reading_follows_the_policy(string types, string expected)
+    {
+        var names = ImmutableArray.CreateRange(
+            WireMembers.DefaultIgnoreNames.Concat(new[] { "Wire.HideAttribute" }));
+
+        var actual = WireMembers.Ignore(Property(types, "D", "X"), names, new SeenMembersCache());
+
+        Assert.Equal(Enum.Parse<IgnoreKind>(expected), actual);
     }
 }

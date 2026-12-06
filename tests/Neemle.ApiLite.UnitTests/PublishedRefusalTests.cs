@@ -41,7 +41,7 @@ public class PublishedRefusalTests
         var body = Wrapper(Emit(Fixture(published: ", PublishedRefusals = [Denials.ReadOnly]")));
 
         var branch = body[body.IndexOf("__e.Message is", StringComparison.Ordinal)..];
-        var refusal = Compact(branch[..branch.IndexOf(';', StringComparison.Ordinal)]);
+        var refusal = Compact(branch[..(branch.IndexOf(';', StringComparison.Ordinal) + 1)]);
 
         Assert.Contains(
             Compact($"__e.Message is \"{ReadOnly}\" ? __e.Message : \"{Mask}\""),

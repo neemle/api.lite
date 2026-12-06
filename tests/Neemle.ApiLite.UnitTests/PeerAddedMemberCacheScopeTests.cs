@@ -163,13 +163,16 @@ public sealed class PeerAddedMemberCacheScopeTests
                 {
                     public int Id { get; set; }
                     [Hide(Shadow.Always)] public int Kept { get; set; }
+                    public int Plain { get; set; }
                 }
             }
             """;
 
-        // Always shares its value with the earlier Alias: json.lite 0.1.1 still reads it as Always, so Kept is skipped.
-        Assert.Empty(Reports(Manual(
+        // Always shares its value with the earlier Alias: json.lite 0.1.1 still reads it as Always, so Kept is
+        // skipped and only the plain member is reported.
+        var report = Assert.Single(Reports(Manual(
             Entry("Wire.Body", "Id") + Entry("#ignore", "Wire.HideAttribute"), source)));
+        Assert.Contains("Wire.Body has public property Plain that", report.GetMessage());
     }
 
     [Fact(DisplayName = "two enums with one simple name keep their own Always constant")]
