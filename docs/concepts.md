@@ -189,15 +189,16 @@ the tool's `Mask`, which is for what an action returns. A host that registers no
 `[AuditPermissionDenial]` on an `[McpTool]` files the same `IPermissionDenialAudit` row as on REST, with the tenant of
 the tenant argument whose permission was refused and the entity id of the parameter named by `EntityIdRouteParameter`
 (`Guid.Empty` when none is named); both must be required Guid arguments of the tool, else `APILITE034` is reported.
-A tool that declares only a scope argument, or a `Resolved` tenancy, has no tenant in the wrapper (the host's
-`AdmitTenancy` finds it), so its permission is asked with no tenant; so is the permission of a tool whose optional
-tenant argument is absent. That is what REST does for a route without a tenant token. Host contract: for
-`IAuthorizer.HasPermissionAsync`, a null tenant means that no tenant was declared or supplied; an authorizer that
-treats null as any tenant grants the permission for every tenant. The user is handed to the authorizer as the
-authenticator spelt it (`McpCaller.UserId`), as on REST; a host that does not carry the caller as an `McpCaller` is
-handed the Guid's own spelling. The empty tenant id is refused, like text that is no id. `[CurrentPat]` does not make a
-tool private. Attributes are read on the method and its own class only, on both surfaces: an `[Authorize]` on a base
-class or an interface does not make a derived action private.
+A tool that declares a scope argument asks the permission about the tenant the scope belongs to, as REST does
+(`ITenantAccess.ScopeTenantId`; that tenant wins over a tenant argument), so it needs `ITenantAccess` registered and
+must bind the scope as a required Guid. Only a tool with no tenant and no scope argument (a `TenantFree` or `Resolved`
+tool), a scope that belongs to no tenant, or an absent optional tenant argument asks with no tenant, as REST does for
+a route without a tenant. Host contract: for `IAuthorizer.HasPermissionAsync`, a null tenant means that no tenant was
+declared or supplied; an authorizer that treats null as any tenant grants the permission for every tenant. The user is
+handed to the authorizer as the authenticator spelt it (`McpCaller.UserId`), as on REST; a host that does not carry
+the caller as an `McpCaller` is handed the Guid's own spelling. The empty tenant id is refused, like text that is no
+id. `[CurrentPat]` does not make a tool private. Attributes are read on the method and its own class only, on both
+surfaces: an `[Authorize]` on a base class or an interface does not make a derived action private.
 
 A private tool needs an `IAuthenticator` (and an `IAuthorizer` for a permission, an `IPermissionDenialAudit` for a
 declared denial audit) registered, as a REST action does: `MapApiLite()` refuses to start without them and names the

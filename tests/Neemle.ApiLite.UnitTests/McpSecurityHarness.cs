@@ -201,6 +201,12 @@ internal static class McpSecurityHarness
                 public Task<Outcome<Thing>> Two(Guid tenantA, Guid tenantB) => Act.Run();
 
                 [RequirePermission("items.write")]
+                [McpTenancy(McpTenancyClass.Bound, TenantArg = "tenantId", ScopeArg = "scopeId")]
+                [McpTool("scope.both", Description = "scope and tenant", Mask = "Masked answer",
+                    View = typeof(ThingView), Serialized = typeof(SecJson))]
+                public Task<Outcome<Thing>> Both(Guid tenantId, Guid scopeId) => Act.Run();
+
+                [RequirePermission("items.write")]
                 [McpTenancy(McpTenancyClass.Bound, ScopeArg = "scopeId")]
                 [McpTool("scope.perm", Description = "scope perm", Mask = "Masked answer",
                     View = typeof(ThingView), Serialized = typeof(SecJson))]

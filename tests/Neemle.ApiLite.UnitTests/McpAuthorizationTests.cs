@@ -13,6 +13,7 @@ public sealed class McpAuthorizationTests
 {
     private static readonly Guid User = Guid.Parse("11111111-1111-1111-1111-111111111111");
     private static readonly Guid TenantA = Guid.Parse("22222222-2222-2222-2222-222222222222");
+    private static readonly Guid Scope = Guid.Parse("66666666-6666-6666-6666-666666666666");
     private static readonly Guid TenantB = Guid.Parse("33333333-3333-3333-3333-333333333333");
 
     private static Answer Run(string tool, string arguments = "{}", string? caller = null)
@@ -138,14 +139,41 @@ public sealed class McpAuthorizationTests
         Assert.Equal([$"{User}|items.write|{TenantA}", $"{User}|items.write|{TenantB}"], Asked);
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27] a scope-only tool has no tenant in the wrapper, so its permission is "
-        + "asked with no tenant")]
-    public void A_scope_only_tool_asks_with_no_tenant()
+    [Fact(DisplayName = "[SEC][APIL-27][F01] a scope-bound tool asks the permission about the scope's tenant, as REST "
+        + "does: held in that tenant passes, held in another tenant only is refused")]
+    public void A_scope_bound_tool_asks_about_the_scope_tenant()
     {
-        var answer = Run("scope.perm", $$"""{"scopeId":"{{TenantA}}"}""", User.ToString());
+        var arguments = $$"""{"scopeId":"{{Scope}}"}""";
+        Reset();
+        ScopeTenant = TenantA;
+        Decide = (_, _, tenant) => tenant == TenantA;
+        var held = Call("scope.perm", arguments, User.ToString());
+        Assert.False(held.IsError, held.Wire);
+        Assert.Equal([$"{User}|items.write|{TenantA}"], Asked);
 
-        Assert.False(answer.IsError, answer.Wire);
+        Reset();
+        ScopeTenant = TenantA;
+        Decide = (_, _, tenant) => tenant == TenantB;
+        AssertRefused(Call("scope.perm", arguments, User.ToString()), "Forbidden");
+        Assert.Equal([$"{User}|items.write|{TenantA}"], Asked);
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-27][F01] a scope that belongs to no tenant asks with no tenant, and the scope's "
+        + "tenant wins over a tenant argument, as on REST")]
+    public void The_scope_tenant_wins_over_the_tenant_argument()
+    {
+        Reset();
+        Call("scope.perm", $$"""{"scopeId":"{{Scope}}"}""", User.ToString());
         Assert.Equal([$"{User}|items.write|"], Asked);
+
+        Reset();
+        ScopeTenant = TenantA;
+        Call("scope.both", $$"""{"tenantId":"{{TenantB}}","scopeId":"{{Scope}}"}""", User.ToString());
+        Assert.Equal([$"{User}|items.write|{TenantA}"], Asked);
+
+        Reset();
+        Call("scope.both", $$"""{"tenantId":"{{TenantB}}","scopeId":"{{Scope}}"}""", User.ToString());
+        Assert.Equal([$"{User}|items.write|{TenantB}"], Asked);
     }
 
     [Fact(DisplayName = "[SEC][APIL-27] order: authentication is answered before the tenancy admission, "

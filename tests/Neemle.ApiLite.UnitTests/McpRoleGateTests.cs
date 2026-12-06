@@ -132,6 +132,36 @@ public sealed class McpRoleGateTests
         Assert.Empty(Access);
     }
 
+    [Fact(DisplayName = "[SEC][APIL-27][F03] REST pin: a tenant-role attribute without [Authorize] has no gate on "
+        + "REST either (a latent REST gap, not widened here)")]
+    public void REST_ignores_a_role_attribute_without_authorize()
+    {
+        var run = GeneratorCompileHarness.Run(
+            GeneratorCompileHarness.Compile(
+                "RolePin" + Guid.NewGuid().ToString("N"),
+                [GeneratorCompileHarness.Parse("""
+                    using System;
+                    using System.Threading.Tasks;
+                    using Microsoft.AspNetCore.Http;
+                    using Neemle.ApiLite;
+                    namespace RolePin;
+                    [ApiController("tenants/{tenantId}")]
+                    public class C
+                    {
+                        [Get("x")]
+                        [RequireTenantOwner]
+                        public Task<IResult> X(Guid tenantId) => Task.FromResult(Results.Ok());
+                    }
+                    """)],
+                GeneratorCompileHarness.PlatformReferences(), nullable: false),
+            new Generator.ApiGenerator());
+
+        var endpoints = run.Text("ApiLite.Endpoints.g.cs");
+        Assert.Contains("MapGet", endpoints, StringComparison.Ordinal);
+        Assert.DoesNotContain("TenantOwner", endpoints, StringComparison.Ordinal);
+        Assert.DoesNotContain("IAuthenticator", endpoints, StringComparison.Ordinal);
+    }
+
     [Fact(DisplayName = "[SEC][APIL-27][F03] a role gate on a tool with no required Guid tenant argument is "
         + "APILITE035, naming the tool")]
     public void A_role_gate_without_a_tenant_is_reported()

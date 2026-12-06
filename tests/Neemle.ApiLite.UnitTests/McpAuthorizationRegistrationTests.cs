@@ -109,6 +109,24 @@ public sealed class McpAuthorizationRegistrationTests
         Assert.DoesNotContain("Neemle.ApiLite.ITenantAccess", privateOnly);
     }
 
+    [Fact(DisplayName = "[SEC][APIL-27][F01] a permission tool that declares a ScopeArg needs ITenantAccess, "
+        + "naming the tool")]
+    public void A_scope_bound_permission_needs_the_tenant_access()
+    {
+        var needs = Loaded("""
+            public class T
+            {
+                [RequirePermission("p")]
+                [McpTenancy(McpTenancyClass.Bound, ScopeArg = "scopeId")]
+                [McpTool("t.scope", Description = "d", Mask = "m",
+                    View = typeof(ThingView), Serialized = typeof(SecJson))]
+                public Task<Outcome<Thing>> Scoped(Guid scopeId) => Act.Run();
+            }
+            """).Requires!.ToDictionary(r => r.Service.FullName!, r => r.NeededBy, StringComparer.Ordinal);
+
+        Assert.Equal("T.Scoped (MCP tool t.scope)", needs["Neemle.ApiLite.ITenantAccess"]);
+    }
+
     private sealed class Authenticator : IAuthenticator
     {
         public string? Authenticate(Microsoft.AspNetCore.Http.HttpContext ctx) => null;

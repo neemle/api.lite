@@ -17,6 +17,7 @@ public static class McpSecurityFixtures
     public static string? TenancyRefusal;
     public static readonly List<string> Access = [];
     public static Guid? Owner;
+    public static Guid? ScopeTenant;
     public static bool Member;
     public static bool HoldsPermission;
     public static bool CanMutate;
@@ -32,6 +33,7 @@ public static class McpSecurityFixtures
         TenancyRefusal = null;
         Access.Clear();
         Owner = null;
+        ScopeTenant = null;
         Member = false;
         HoldsPermission = false;
         CanMutate = false;
@@ -74,7 +76,7 @@ public static class McpSecurityFixtures
         public Task<bool> CanMutateScope(Guid userId, Guid scopeId) =>
             Asked($"CanMutateScope|{userId}|{scopeId}", CanMutate);
 
-        public Task<Guid?> ScopeTenantId(Guid scopeId) => Asked<Guid?>("ScopeTenantId", null);
+        public Task<Guid?> ScopeTenantId(Guid scopeId) => Asked($"ScopeTenantId|{scopeId}", ScopeTenant);
     }
 
     public sealed class Audit : IPermissionDenialAudit
