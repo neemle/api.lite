@@ -4,16 +4,10 @@
 # ASP.NET runtime image (Ubuntu, no shell, no package manager, no curl) holds only the published demo. §601.4 prefers a
 # distroless final stage; the chiseled image is Microsoft's distroless one for .NET.
 #
-# The SDK on the first FROM line is the one docker/test/Dockerfile names (tests/shell/apil17-demo-image-policy.sh checks
-# that the two digests are the same). The runtime of the final stage (the three ARG lines, split to keep the line short)
-# is the version that SDK ships (10.0.10), by tag and by the digest of the multi-arch manifest list behind the tag;
-# docs/demo-image.md says how to move both.
-ARG ASPNET_IMAGE=mcr.microsoft.com/dotnet/aspnet
-ARG ASPNET_TAG=10.0.10-noble-chiseled
-ARG ASPNET_DIGEST=sha256:70d6f993bf715a031f027832a19cfb7f894df66c8b5eb40be0aaee820ad5d119
-
-FROM mcr.microsoft.com/dotnet/sdk:10.0.302@sha256:72dd743782f2ae7e5476fd64f6a460045e3998dc862218b80e6944cba79a01b0 \
-    AS build
+# Both images are named by the major version only (the project never pins an exact version): the tags float within
+# 10.0, so a rebuild takes the latest patch of the SDK and of the runtime. The SDK is the one docker/test/Dockerfile
+# names too (tests/shell/apil17-demo-image-policy.sh checks that the two tags are the same).
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 
 ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 \
     DOTNET_NOLOGO=1 \
@@ -30,7 +24,7 @@ COPY . .
 RUN dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1 \
  && dotnet publish demo/ApiLiteDemo.csproj -c Release -p:PublishAot=false -o /out
 
-FROM ${ASPNET_IMAGE}:${ASPNET_TAG}@${ASPNET_DIGEST} AS final
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled AS final
 
 WORKDIR /app
 COPY --from=build /out/ .

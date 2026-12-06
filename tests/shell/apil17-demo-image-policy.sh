@@ -26,30 +26,29 @@ instructions() {
   sed -e 's/^[[:space:]]*#.*$//' "$1" | sed -e ':a' -e '/\\$/N; s/\\\n[[:space:]]*/ /; ta' | grep -v '^[[:space:]]*$'
 }
 all="$(instructions "$dockerfile")"
-# The ARG defaults before the first FROM are substituted into the lines that follow, as the builder does.
-while read -r _ assignment; do
-  name="${assignment%%=*}"
-  all="$(sed -e "s|\${$name}|${assignment#*=}|g" <<<"$all")"
-done < <(grep -E '^ARG [A-Z_]+=' <<<"$all")
 froms="$(grep -E '^FROM ' <<<"$all")"
 final="$(awk '/^FROM /{n=0} {a[n++]=$0} END{for(i=0;i<n;i++)print a[i]}' <<<"$all")"
 
 [ "$(grep -c . <<<"$froms")" -ge 2 ] || fail "the Dockerfile is not multi-stage (two FROM lines at least)"
 
+# The project never pins an exact version: an image is named by its major version only (10.0, 10.0-noble-chiseled),
+# with no patch number and no digest.
+test_froms="$(instructions "$testfile" | grep -E '^FROM ')"
 while read -r _ image _; do
-  if ! [[ "$image" =~ ^[a-z0-9./_-]+:[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9.-]+)?@sha256:[0-9a-f]{64}$ ]]; then
-    fail "FROM $image: not pinned to a major.minor.patch tag and a sha256 digest"
+  if ! [[ "$image" =~ ^[a-z0-9./_-]+:[0-9]+(\.[0-9]+)?(-[a-z]+)*$ ]]; then
+    fail "FROM $image: not a major-version tag (no patch number, no digest, no latest)"
   fi
-done <<<"$froms"
+done <<<"$froms
+$test_froms"
 
 final_from="$(head -n1 <<<"$final")"
-[[ "$final_from" == FROM\ mcr.microsoft.com/dotnet/aspnet:*-noble-chiseled@sha256:* ]] \
+[[ "$final_from" == FROM\ mcr.microsoft.com/dotnet/aspnet:*-noble-chiseled\ * ]] \
   || fail "the final stage is not the chiseled ASP.NET image: $final_from"
 
-sdk_digest() { grep -E '^FROM mcr.microsoft.com/dotnet/sdk:' <<<"$1" | head -n1 | grep -oE 'sdk:[^ ]+'; }
-[ -n "$(sdk_digest "$all")" ] || fail "the build stage does not name the SDK image"
-[ "$(sdk_digest "$all")" = "$(sdk_digest "$(instructions "$testfile")")" ] \
-  || fail "the SDK of the demo image differs from docker/test/Dockerfile: $(sdk_digest "$all")"
+sdk_tag() { grep -E '^FROM mcr.microsoft.com/dotnet/sdk:' <<<"$1" | head -n1 | grep -oE 'sdk:[^ ]+'; }
+[ -n "$(sdk_tag "$all")" ] || fail "the build stage does not name the SDK image"
+[ "$(sdk_tag "$all")" = "$(sdk_tag "$(instructions "$testfile")")" ] \
+  || fail "the SDK of the demo image differs from docker/test/Dockerfile: $(sdk_tag "$all")"
 
 user_line="$(grep -E '^USER ' <<<"$final" | tail -n1)"
 case "$user_line" in
@@ -88,4 +87,4 @@ bind="$(sed -n 's/^APILITE_DEMO_BIND=\(.*\)$/\1/p' "$env_file")"
 grep -qiE '^[A-Z_]*(PASSWORD|SECRET|TOKEN|KEY)[A-Z_]*=' "$env_file" && fail ".env holds a secret-looking variable"
 
 [ "$failures" -eq 0 ] || exit 1
-echo "PASS apil17-demo-image-policy: multi-stage, pinned, chiseled, non-root, exec HEALTHCHECK, ignore, compose"
+echo "PASS apil17-demo-image-policy: major-only images, chiseled, non-root, exec HEALTHCHECK, ignore, compose"

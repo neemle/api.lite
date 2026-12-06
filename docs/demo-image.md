@@ -40,7 +40,7 @@ network is one you trust.
 ## What the image is
 
 - **Two stages.** The SDK image packs `Neemle.ApiLite` into `artifacts/`, as stage 2 of `docker/test/run.sh` does, and
-  publishes the demo against that package. The final stage is `mcr.microsoft.com/dotnet/aspnet:10.0.10-noble-chiseled`:
+  publishes the demo against that package. The final stage is `mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled`:
   Ubuntu with no shell, no package manager and no `curl`. §601.4 prefers a distroless final stage; the chiseled image
   is Microsoft's distroless .NET image, and it is the one the demo's runtime needs (ASP.NET).
 - **Not NativeAOT.** The demo project sets `PublishAot` for its own `dotnet publish`, which needs a native toolchain
@@ -60,24 +60,25 @@ network is one you trust.
 
 ## Pins and how to move them
 
-Both base images are pinned by tag and by the digest of the multi-arch manifest list behind the tag.
+The project never pins an exact version of an image: both base images are named by the major version only
+(`mcr.microsoft.com/dotnet/sdk:10.0`, `mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled`), with no patch number and
+no digest. The tags float within 10.0, so a rebuild takes the latest patch of the SDK and of the runtime.
 
-- The SDK on the build stage's `FROM` line is the same image `docker/test/Dockerfile` names.
-  `tests/shell/apil17-demo-image-policy.sh` (run by stage `unit`) fails when the two digests differ. To move the SDK,
-  change both lines to the same value (see "Updating the SDK image" in [testing.md](testing.md)).
-- The runtime is the one that SDK ships (`docker run --rm --entrypoint dotnet <sdk image> --list-runtimes`, 10.0.10 for
-  SDK 10.0.302). The three `ARG` lines at the top of `docker/demo/Dockerfile` (`ASPNET_IMAGE`, `ASPNET_TAG`,
-  `ASPNET_DIGEST`) hold it; after `docker pull mcr.microsoft.com/dotnet/aspnet:<tag>`,
-  `docker image inspect <that image> --format '{{json .RepoDigests}}'` gives the digest.
+- The SDK on the build stage's `FROM` line is the same tag `docker/test/Dockerfile` names.
+  `tests/shell/apil17-demo-image-policy.sh` (run by stage `unit`) fails when the two differ, and when any `FROM` carries
+  a patch number, a digest, `latest` or no tag.
+- `docker pull` takes the newest image of a tag; a build that must see a newer patch than the cached one runs
+  `docker build --pull` (or `docker compose build --pull`). The runtime a built image carries is in its config:
+  `docker image inspect apilite-demo:local --format '{{json .Config.Env}}'` shows `DOTNET_VERSION`.
 
 ## What is checked
 
 - `tests/shell/apil17-demo-image-policy.sh`, in stage `unit`, reads the files and requires: a multi-stage
-  Dockerfile, every `FROM` pinned by a `major.minor.patch` tag and a digest, the chiseled ASP.NET final stage, the same
-  SDK digest as the test image, a non-root `USER`, a `HEALTHCHECK` in exec form whose last argument is exactly
-  `"--health"`, no `curl` or `wget`, an exec-form `ENTRYPOINT`, a `.dockerignore` that excludes by default and lets
-  nothing secret in, the compose defaults above (loopback, port, read-only, capabilities) and an `.env` without a
-  secret.
+  Dockerfile, every `FROM` (this one and the test image's) a major-version tag with no patch number and no digest, the
+  chiseled ASP.NET final stage, the same SDK tag as the test image, a non-root `USER`, a `HEALTHCHECK` in exec form
+  whose last argument is exactly `"--health"`, no `curl` or `wget`, an exec-form `ENTRYPOINT`, a `.dockerignore` that
+  excludes by default and lets nothing secret in, the compose defaults above (loopback, port, read-only, capabilities)
+  and an `.env` without a secret.
 - The behaviour of the image (it builds, runs as UID 1654, reports `healthy`, answers REST and MCP calls on the
   published port) is the evidence on APIL-17: the commands are in its `automatedTests` field. The later stages
   (`curl-prod`, `prod`, APIL-18) automate it.
