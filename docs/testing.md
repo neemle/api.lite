@@ -70,9 +70,9 @@ has started, that stage fails (status 1) with the same message.
 `.github/workflows/ci.yml` has one job per implemented stage, `unit` and then `integration`, in that order. Each job
 runs `docker/test/run.sh <stage>` on an `ubuntu-latest` runner and nothing else: the workflow installs no .NET SDK and
 runs no `dotnet` command on the runner. A job `needs` the one before it, so the first failing stage stops the run and
-the later jobs are skipped (§701.5). Each job's log starts with the SDK and runtimes of its stage (see "The SDK each run
-used"). `all` is not run in CI, because it exits 3 while a stage is NOT RUN. The coverage gate (APIL-15) and the stages
-`curl-dev`, `curl-prod` and `prod` (APIL-25, APIL-18) join as jobs when they exist.
+the later jobs are skipped (§701.5). Each job's log starts with the SDK and runtimes of its stage (see "The SDK each
+run used"). `all` is not run in CI, because it exits 3 while a stage is NOT RUN. The coverage gate (APIL-15) and the
+stages `curl-dev`, `curl-prod` and `prod` (APIL-25, APIL-18) join as jobs when they exist.
 
 ## N/A record
 
@@ -184,8 +184,8 @@ container of the same image with no network and the repository mounted read-only
   150-character folder name with capitals, spaces and a non-ASCII letter still gives a valid tag.
 - `apil21-sdk-info.sh`, as container user 1000:1000: with a stand-in `dotnet`, `stage.sh sdk` writes the version and the
   runtimes to the console and to `sdk-info.log`, fails when `dotnet` fails and refuses an unprepared or unknown stage.
-- `apil21-sdk-log-link.sh`, as container user 1000:1000: a step log that is a symbolic link is refused, so `stage.sh sdk`
-  writes nothing through it.
+- `apil21-sdk-log-link.sh`, as container user 1000:1000: a step log that is a symbolic link is refused, so
+  `stage.sh sdk` writes nothing through it.
 - `apil21-tag-collision.sh`, as container user 1000:1000: two paths that have the same CRC-32 checksum, the same length
   and the same folder name still get different tags.
 
