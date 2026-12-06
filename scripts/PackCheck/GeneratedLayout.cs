@@ -15,7 +15,7 @@ internal static class GeneratedLayout
 
     private static readonly Regex Literal = new(
         "(?<q>\"{3,})[\\s\\S]*?\\k<q>|(?:@\\$?|\\$@)\"(?:[^\"]|\"\")*\"|\\$?\"(?:\\\\.|[^\"\\\\\\n])*\""
-        + "|'(?:\\\\u[0-9a-fA-F]{4}|\\\\.|[^'\\\\\\n])'|//[^\\n]*|/\\*[\\s\\S]*?\\*/",
+        + "|'(?:\\\\u[0-9a-fA-F]{4}|\\\\.|[^'\\\\\\n])'|//[^\\n]*\\n?|/\\*[\\s\\S]*?\\*/",
         RegexOptions.CultureInvariant);
 
     private static readonly Regex Punctuation = new(@"\s*([(),.;{}\[\]])\s*", RegexOptions.CultureInvariant);

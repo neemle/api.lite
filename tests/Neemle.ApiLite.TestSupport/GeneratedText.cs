@@ -21,7 +21,7 @@ internal static class GeneratedText
     // and a block comment. A literal that is never closed is not matched and stays code.
     private static readonly Regex Literal = new(
         "(?<q>\"{3,})[\\s\\S]*?\\k<q>|(?:@\\$?|\\$@)\"(?:[^\"]|\"\")*\"|\\$?\"(?:\\\\.|[^\"\\\\\\n])*\""
-        + "|'(?:\\\\u[0-9a-fA-F]{4}|\\\\.|[^'\\\\\\n])'|//[^\\n]*|/\\*[\\s\\S]*?\\*/",
+        + "|'(?:\\\\u[0-9a-fA-F]{4}|\\\\.|[^'\\\\\\n])'|//[^\\n]*\\n?|/\\*[\\s\\S]*?\\*/",
         RegexOptions.CultureInvariant);
 
     private static readonly Regex Punctuation = new(@"\s*([(),;{}:?<>\[\]])\s*", RegexOptions.CultureInvariant);
