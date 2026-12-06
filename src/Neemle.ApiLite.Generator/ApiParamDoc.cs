@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Globalization;
@@ -321,19 +322,10 @@ internal static class ApiParams
             members.Select(f => f.Name).ToImmutableArray());
     }
 
-    private static ulong Ordinal(object? constant) => constant switch
-    {
-        sbyte v => unchecked((ulong)v),
-        short v => unchecked((ulong)v),
-        int v => unchecked((ulong)v),
-        long v => unchecked((ulong)v),
-        byte v => v,
-        ushort v => v,
-        uint v => v,
-        ulong v => v,
-        char v => v,
-        _ => 0UL,
-    };
+    // The value of an enum member as an unsigned number: a negative one wraps, so members sort as the underlying type
+    // stores them.
+    private static ulong Ordinal(object? constant) =>
+        constant is ulong whole ? whole : unchecked((ulong)Convert.ToInt64(constant, CultureInfo.InvariantCulture));
 
     internal static ApiParamCapacity CapacityOf(string kind, string? queryType, string typeFull)
     {

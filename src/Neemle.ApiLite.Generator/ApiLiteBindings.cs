@@ -55,7 +55,6 @@ internal sealed record ApiLiteBindings
         token.Length == 0 ? token : char.ToUpperInvariant(token[0]) + token.Substring(1);
 
     public string WireRef => "global::" + McpWire;
-    public string ArgsRef => "global::" + McpArgs;
 
     internal static ApiLiteBindings From(AnalyzerConfigOptions options)
     {
