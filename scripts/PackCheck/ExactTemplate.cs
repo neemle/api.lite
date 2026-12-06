@@ -4,10 +4,13 @@ namespace PackCheck;
 
 // A token template of generated code: the code tokens of the template text (comments, white space and line breaks do
 // not count, the shared lexer reads both texts) must equal the tokens of the generated text one for one. The only free
-// parts are placeholders, written `§name` in the template: a name that starts with `s_` stands for one plain string
-// literal (a regular string with no escape in it), any other name for one identifier (never a verbatim @name) and every
-// use of a name must be the same identifier. Anything else, a token added, removed, moved or spelled another way, is a
-// mismatch, and the first token that differs is reported.
+// parts are placeholders, written `§name` in the template, and the prefix of the name says what may stand there:
+//   s_  one plain string literal (a regular string with no escape in it);
+//   l_  one local of the generated shape: `__`, lowercase letters, digits (never `_`, a keyword or a number);
+//   t_  one plain type name: an ASCII identifier that is no keyword.
+// Every use of a name must be the same token, and two different local names never stand for the same identifier.
+// Anything else, a token added, removed, moved or spelled another way, is a mismatch, and the first token that differs
+// is reported.
 internal sealed class ExactTemplate
 {
     private readonly record struct Slot(string Text, bool Free);
@@ -22,6 +25,9 @@ internal sealed class ExactTemplate
             var placeholder = tokens[i].Text == "§" && i + 1 < tokens.Count;
             slots.Add(placeholder ? new Slot(tokens[++i].Text, true) : new Slot(tokens[i].Text, false));
         }
+
+        if (slots.Any(s => s.Free && !Kinds.Any(k => s.Text.StartsWith(k, StringComparison.Ordinal))))
+            throw new ArgumentException("a placeholder of a template starts with s_, l_ or t_");
     }
 
     internal int Length => slots.Count;
@@ -33,10 +39,11 @@ internal sealed class ExactTemplate
     internal string? Mismatch(IReadOnlyList<CodeToken> actual, int at)
     {
         var bound = new Dictionary<string, string>();
+        var owner = new Dictionary<string, string>();
         for (var k = 0; k < slots.Count; k++)
         {
             var found = at + k >= 0 && at + k < actual.Count ? actual[at + k] : default;
-            if (Fits(slots[k], found, bound)) continue;
+            if (Fits(slots[k], found, bound, owner)) continue;
             var wanted = slots[k].Free ? $"a placeholder `{slots[k].Text}`" : $"`{slots[k].Text}`";
             var shown = found.Text is null ? "the end of the text" : $"`{found.Text}`";
             return $"at token {k + 1} of {slots.Count}: expected {wanted}, found {shown}";
@@ -45,13 +52,35 @@ internal sealed class ExactTemplate
         return null;
     }
 
-    private static bool Fits(Slot want, CodeToken have, Dictionary<string, string> bound)
+    private static readonly string[] Kinds = ["s_", "l_", "t_"];
+
+    private static readonly System.Text.RegularExpressions.Regex Local = new("^__[a-z]+[0-9]*$");
+
+    private static readonly System.Text.RegularExpressions.Regex Plain = new("^[A-Za-z_][A-Za-z0-9_]*$");
+
+    private static readonly HashSet<string> Keywords = new(
+        ("abstract as base bool break byte case catch char checked class const continue decimal default delegate do "
+        + "double else enum event explicit extern false finally fixed float for foreach goto if implicit in int "
+        + "interface internal is lock long namespace new null object operator out override params private protected "
+        + "public readonly ref return sbyte sealed short sizeof stackalloc static string struct switch this throw true "
+        + "try typeof uint ulong unchecked unsafe ushort using virtual void volatile while").Split(' '));
+
+    private static bool Fits(
+        Slot want, CodeToken have, Dictionary<string, string> bound, Dictionary<string, string> owner)
     {
         if (have.Text is null) return false;
         if (!want.Free) return have.Text == want.Text;
         if (want.Text.StartsWith("s_", StringComparison.Ordinal)) return IsPlainString(have);
-        var identifier = have.Kind == CodeToken.Kinds.Word && !have.Text.StartsWith('@');
-        return identifier && bound.TryAdd(want.Text, have.Text) || (identifier && bound[want.Text] == have.Text);
+        var shaped = have.Kind == CodeToken.Kinds.Word
+            && (want.Text.StartsWith("l_", StringComparison.Ordinal)
+                ? Local.IsMatch(have.Text)
+                : Plain.IsMatch(have.Text) && !Keywords.Contains(have.Text));
+        if (!shaped) return false;
+        if (bound.TryGetValue(want.Text, out var same)) return same == have.Text;
+        if (owner.ContainsKey(have.Text)) return false;
+        bound[want.Text] = have.Text;
+        owner[have.Text] = want.Text;
+        return true;
     }
 
     // A regular string literal with no escape in it.

@@ -6,15 +6,18 @@ namespace PackCheck;
 // of materialized.pick. It is an EXACT-TEMPLATE check on the text our own generators write
 // (MaterializedToolTemplates), and it fails closed. The text is read token by token (GeneratedText.Code: no
 // string, comment or directive is code, and Composer's line breaks are no tokens). First gate: a text that holds a
-// Malformed token, a directive besides #nullable and #pragma, or, in the catalogue or the wrapper, a verbatim
-// identifier (@name) or an interpolated string, is refused whole. Then:
-//   - the wrapper: the name MaterializedPickTool stands in exactly one place that is not the dispatch arm
-//     `=> MaterializedPickTool(`; the tokens from the start of that declaration equal the wrapper template, so the
-//     statements, their order, the one call of Pick, its receiver and its argument order cannot differ by a token; and
-//     the declaration is a member of a type whose header equals the type template;
-//   - the catalogue: the one member expression body `GeneratedCatalogue() => new McpToolSpec[] { ... };` of such a type
-//     whose every entry is exactly `new("plain name", ...)`, holds exactly one entry named "materialized.pick", and
-//     that entry equals the entry template.
+// Malformed token, a directive that is not exactly `#nullable enable|disable` or `#pragma warning disable|restore ...`,
+// a backslash in code (an escaped identifier), or, in the catalogue or the wrapper, a verbatim identifier (@name) or
+// an interpolated string, is refused whole. Then each part must start after `;`, `}` or `{` (a dispatch arm after
+// `{` or `,`) and equal its template, whole:
+//   - the catalogue member (its head up to the brace of the array), once, then its entries: each exactly
+//     `new("plain name", ...)`, exactly one named "materialized.pick", and that one equal to the entry template;
+//   - the wrapper: the name MaterializedPickTool is declared in exactly one place, and the tokens from the start of
+//     that declaration equal the wrapper template (statements, their order, both read keys, the one call of Pick, its
+//     receiver and its argument order cannot differ by a token);
+//   - the dispatch: exactly one arm calls the wrapper, and it equals the arm template;
+//   - the type: the catalogue member and the wrapper are direct members, and the arm is in a switch that is a direct
+//     member, of ONE type, whose header (at a boundary too) equals the type template.
 // That is the shape of the generated code. That the value then reaches the host is MaterializedPeerRuntimeTests.
 // SelfTest plants each kind of mutation of the real text and expects exactly one fault, its own.
 internal static class MaterializedToolCheck
@@ -43,19 +46,31 @@ internal static class MaterializedToolCheck
     internal const string TwoWrappers = "the generated code names the wrapper of materialized.pick in more than one "
         + "place besides the dispatch arm `=> MaterializedPickTool(`";
 
-    internal const string NotAMember = "the wrapper of materialized.pick is not a member of the expected type (it is "
-        + "declared in a method's body or outside every type)";
+    internal const string NotAMember = "the catalogue, the wrapper or the dispatch is not a member of the expected "
+        + "type (it is in a method's body, outside every type, or the header of its type is not the expected one)";
+
+    internal const string DifferentTypes = "the catalogue, the wrapper and the dispatch are not members of one type";
+
+    internal const string NoDispatch = "the dispatch does not hold exactly one arm that calls the wrapper";
+
+    internal const string DispatchMismatch = "the dispatch arm of materialized.pick is not the expected one, token for "
+        + "token";
 
     internal const string WrapperMismatch = "the wrapper of materialized.pick is not the expected one, token for token";
 
-    private static readonly string[] Harmless = ["nullable", "pragma"];
+    private static readonly System.Text.RegularExpressions.Regex Allowed = new(
+        @"^(#nullable (enable|disable)|#pragma warning (disable|restore)( [A-Za-z0-9_]+(, ?[A-Za-z0-9_]+)*)?)$");
 
     internal static List<string> Faults(string generated)
     {
         if (CodeLexer.Lex(generated).Any(t => t.Kind == CodeToken.Kinds.Malformed)) return [MalformedFault];
-        if (GeneratedText.DirectiveNames(generated).Any(name => !Harmless.Contains(name))) return [DirectiveFault];
+        if (GeneratedText.Directives(generated).Any(d => !Allowed.IsMatch(d))) return [DirectiveFault];
         var code = GeneratedText.Code(generated);
-        return [.. CatalogueFault(code), .. WrapperFault(code)];
+        if (code.Any(t => t.Kind == CodeToken.Kinds.Punct && t.Text == "\\")) return [UnmodelledFault];
+        int catalogue = -1, wrapper = -1, arm = -1;
+        var fault = CatalogueFault(code, out catalogue) ?? WrapperFault(code, out wrapper)
+            ?? ArmFault(code, out arm) ?? TypeFault(code, catalogue, wrapper, arm);
+        return fault is null ? [] : [fault];
     }
 
     // A verbatim identifier or an interpolated string: forms the check does not model.
@@ -63,20 +78,33 @@ internal static class MaterializedToolCheck
         (t.Kind == CodeToken.Kinds.Word && t.Text.StartsWith('@'))
         || (t.Kind == CodeToken.Kinds.String && (t.Text.StartsWith('$') || t.Text.StartsWith("@$"))));
 
-    private static List<string> CatalogueFault(List<CodeToken> code)
+    // Whether the token before `start` ends or opens a member.
+    private static bool AtBoundary(List<CodeToken> code, int start) =>
+        start > 0 && code[start - 1].Text is ";" or "}" or "{";
+
+    // Every place the word stands in the code (a verbatim spelling counts), in one linear pass.
+    private static List<int> Places(List<CodeToken> code, string word) =>
+        [.. Enumerable.Range(0, code.Count).Where(i => code[i].Text.TrimStart('@') == word)];
+
+    private static string? CatalogueFault(List<CodeToken> code, out int brace)
     {
-        const string head = "GeneratedCatalogue() => new global::Neemle.ApiLite.McpToolSpec[] {";
-        var at = GeneratedText.IndexOf(code, head);
-        if (at < 0 || GeneratedText.IndexOf(code, head, at + 1) >= 0 || !InExpectedType(code, at)) return [NoCatalogue];
-        var open = at + GeneratedText.Code(head).Count - 1;
+        brace = -1;
+        var template = MaterializedToolTemplates.CatalogueHead;
+        var places = Places(code, MaterializedToolTemplates.CatalogueName);
+        if (places.Count != 1) return NoCatalogue;
+        var start = places[0] - template.IndexOf(MaterializedToolTemplates.CatalogueName);
+        if (!AtBoundary(code, start) || template.Mismatch(code, start) is not null) return NoCatalogue;
+        brace = Enclosing(code, start);
+        var open = start + template.Length - 1;
         var close = CodeParts.Close(code, open);
-        if (close < 0 || close + 1 >= code.Count || code[close + 1].Text != ";") return [NoCatalogue];
-        if (Unmodelled(code.Skip(open + 1).Take(close - open - 1))) return [UnmodelledFault];
+        if (close < 0 || close + 1 >= code.Count || code[close + 1].Text != ";") return NoCatalogue;
+        if (Unmodelled(code.Skip(open + 1).Take(close - open - 1))) return UnmodelledFault;
         var entries = CodeParts.Parts(code, open);
-        if (!entries.All(IsNewCall)) return [EntryForm];
+        if (!entries.All(IsNewCall)) return EntryForm;
         var named = entries.Where(e => FirstLiteral(e) == "\"materialized.pick\"").ToList();
-        if (named.Count != 1) return [EntryCount];
-        return MaterializedToolTemplates.Entry.Mismatch(named[0], 0) is { } where ? [$"{EntryMismatch} ({where})"] : [];
+        if (named.Count != 1) return EntryCount;
+        var entry = MaterializedToolTemplates.Entry.Mismatch(named[0], 0);
+        return entry is null ? null : $"{EntryMismatch} ({entry})";
     }
 
     // Exactly one `new(` call and nothing around it, whose first argument is a plain string literal.
@@ -91,39 +119,66 @@ internal static class MaterializedToolCheck
         return ExactTemplate.IsPlainString(first) ? first.Text : null;
     }
 
-    // The wrapper is named in one place, the declaration, and in the dispatch arm of the generated switch.
-    private static List<string> WrapperFault(List<CodeToken> code)
+    // The wrapper is named in one place besides the dispatch arm: its declaration.
+    private static string? WrapperFault(List<CodeToken> code, out int brace)
     {
-        var named = Enumerable.Range(0, code.Count)
-            .Where(i => code[i].Text.TrimStart('@') == MaterializedToolTemplates.WrapperName).ToList();
-        if (named.Any(i => code[i].Text.StartsWith('@'))) return [UnmodelledFault];
+        brace = -1;
+        var named = Places(code, MaterializedToolTemplates.WrapperName);
+        if (named.Any(i => code[i].Text.StartsWith('@'))) return UnmodelledFault;
         var declared = named.Where(i => i == 0 || code[i - 1].Text != "=>").ToList();
-        if (declared.Count == 0) return [NoWrapper];
-        if (declared.Count > 1) return [TwoWrappers];
+        if (declared.Count == 0) return NoWrapper;
+        if (declared.Count > 1) return TwoWrappers;
         var template = MaterializedToolTemplates.Wrapper;
         var start = declared[0] - template.IndexOf(MaterializedToolTemplates.WrapperName);
-        if (Unmodelled(code.Skip(Math.Max(start, 0)).Take(template.Length))) return [UnmodelledFault];
-        if (template.Mismatch(code, start) is { } where) return [$"{WrapperMismatch} ({where})"];
-        return InExpectedType(code, start) ? [] : [NotAMember];
+        if (Unmodelled(code.Skip(Math.Max(start, 0)).Take(template.Length))) return UnmodelledFault;
+        if (!AtBoundary(code, start))
+            return $"{WrapperMismatch} (the declaration stands after `{code[Math.Max(start - 1, 0)].Text}`, not after "
+                + "`;`, `}` or `{`)";
+        brace = Enclosing(code, start);
+        return template.Mismatch(code, start) is { } where ? $"{WrapperMismatch} ({where})" : null;
     }
 
-    // Whether the declaration at `index` is a member of the expected type: the nearest brace still open before it is
-    // the opening brace of a type whose header equals the type template (a method or a local function has another
-    // header, whatever it carries).
-    private static bool InExpectedType(List<CodeToken> code, int index)
+    // Exactly one arm of the dispatch calls the wrapper, and it is the expected arm; its switch is in the type.
+    private static string? ArmFault(List<CodeToken> code, out int brace)
+    {
+        brace = -1;
+        var arms = Places(code, MaterializedToolTemplates.WrapperName)
+            .Where(i => i > 0 && code[i - 1].Text == "=>").ToList();
+        if (arms.Count != 1) return NoDispatch;
+        var template = MaterializedToolTemplates.Arm;
+        var start = arms[0] - template.IndexOf(MaterializedToolTemplates.WrapperName);
+        var before = start > 0 ? code[start - 1].Text : "";
+        if (before is not ("{" or ",")) return $"{DispatchMismatch} (the arm stands after `{before}`)";
+        brace = Enclosing(code, Enclosing(code, start));
+        return template.Mismatch(code, start) is { } where ? $"{DispatchMismatch} ({where})" : null;
+    }
+
+    // The three parts are direct members of a type with the expected header, and of the same one.
+    private static string? TypeFault(List<CodeToken> code, int catalogue, int wrapper, int arm)
+    {
+        var braces = new[] { catalogue, wrapper, arm };
+        if (!braces.All(b => Header(code, b))) return NotAMember;
+        return braces.Distinct().Count() == 1 ? null : DifferentTypes;
+    }
+
+    // The nearest brace still open before `index`, -1 when there is none.
+    private static int Enclosing(List<CodeToken> code, int index)
     {
         var depth = 0;
         for (var i = index - 1; i >= 0; i--)
         {
             if (code[i].Kind != CodeToken.Kinds.Punct) continue;
             depth += code[i].Text == "}" ? 1 : code[i].Text == "{" ? -1 : 0;
-            if (depth < 0) return Header(code, i);
+            if (depth < 0) return i;
         }
 
-        return false;
+        return -1;
     }
 
-    // Whether the tokens right before the brace at `brace` are the header of the expected type.
-    private static bool Header(List<CodeToken> code, int brace) =>
-        MaterializedToolTemplates.Type.Mismatch(code, brace - MaterializedToolTemplates.Type.Length) is null;
+    // Whether the tokens right before the brace at `brace` are the header of the expected type, after a boundary.
+    private static bool Header(List<CodeToken> code, int brace)
+    {
+        var start = brace - MaterializedToolTemplates.Type.Length;
+        return brace >= 0 && AtBoundary(code, start) && MaterializedToolTemplates.Type.Mismatch(code, start) is null;
+    }
 }

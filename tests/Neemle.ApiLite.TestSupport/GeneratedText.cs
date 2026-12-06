@@ -59,10 +59,13 @@ internal static class GeneratedText
         return -1;
     }
 
+    // Every preprocessor directive of the text as written, without its line end and the blank around it, in order.
+    internal static List<string> Directives(string text) =>
+        [.. CodeLexer.Lex(text).Where(t => t.Kind == CodeToken.Kinds.Directive).Select(t => t.Text.Trim())];
+
     // The name of every preprocessor directive of the text (if, elif, else, endif, nullable, pragma, ...), in order.
     internal static List<string> DirectiveNames(string text) =>
-        [.. CodeLexer.Lex(text).Where(t => t.Kind == CodeToken.Kinds.Directive)
-            .Select(t => new string(t.Text.TrimStart('#').TrimStart().TakeWhile(char.IsLetter).ToArray()))];
+        [.. Directives(text).Select(d => new string(d.TrimStart('#').TrimStart().TakeWhile(char.IsLetter).ToArray()))];
 
     // Whether the text holds a conditional-compilation directive (#if, #elif, #else, #endif) on a line of its own: the
     // code that is on and the code that is off cannot be told apart by reading tokens, so a reader that needs the

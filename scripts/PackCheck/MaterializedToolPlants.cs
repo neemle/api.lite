@@ -56,8 +56,11 @@ internal static class MaterializedToolPlants
         + "    global::System.StringComparer.Ordinal)"
         + " { };\n\nprivate global::System.Threading.Tasks.Task<string>? GeneratedTool(\n    string __name,\n"
         + "    global::System.IServiceProvider __sp,\n    global::Neemle.ApiLite.McpCaller __pat,\n    string __id,\n"
-        + "    global::System.Guid __uid,\n    global::System.Text.Json.JsonElement __a) => __name switch\n{\n"
-        + "    \"materialized.pick\" => MaterializedPickTool(__sp, __pat, __id, __uid, __a),\n    _ => null\n};\n";
+        + "    global::System.Guid __uid,\n    global::System.Text.Json.JsonElement __a) => __name switch\n{\n";
+
+    private const string Arm = "    \"materialized.pick\" => MaterializedPickTool(__sp, __pat, __id, __uid, __a),\n";
+
+    private const string DispatchEnd = "    _ => null\n};\n";
 
     private static readonly string Pick = "var __outcome = await " + Call + ";\n";
 
@@ -78,6 +81,8 @@ internal static class MaterializedToolPlants
         internal string? Entries { get; init; }
 
         internal string? Catalogue { get; init; }
+
+        internal string? Arms { get; init; }
 
         internal string After { get; init; } = "";
 
@@ -113,7 +118,7 @@ internal static class MaterializedToolPlants
     static Case[] Cases() =>
     [
         .. Accepted(), .. Unreadable(), .. Statements(), .. PickCall(), .. Reads(), .. WrapperHome(), .. Catalogue(),
-        .. CatalogueHome(), .. Entries(),
+        .. CatalogueHome(), .. Entries(), .. Locals(), .. Dispatching(), .. OneType(), .. Spelling(),
     ];
 
     static Case[] Accepted() =>
@@ -126,9 +131,11 @@ internal static class MaterializedToolPlants
         new("the type nested in a block namespace",
             Sample().Replace("namespace PackConsumer.Materialized;", "namespace PackConsumer.Materialized\n{") + "}\n",
             null),
-        new("another numbering of the locals, other plain strings and another type name",
+        new("another numbering of the locals and another type name",
             Sample().Replace("__k1", "__k8").Replace("__b0", "__b9").Replace("__k0", "__k7")
-                .Replace("Nothing to pick", "nope").Replace("MaterializedMcp", "Other"), null),
+                .Replace("__admission0", "__admission3").Replace("MaterializedMcp", "Other"), null),
+        new("#nullable disable and #pragma warning restore",
+            "#nullable disable\n#pragma warning restore X, Y\n" + Sample(), null),
     ];
 
     // Text the check does not read: it refuses it whole.
@@ -164,7 +171,7 @@ internal static class MaterializedToolPlants
         new("a statement removed (the tenancy admission)", W(ReadName, ReadAdded, Pick, Results), F.WrapperMismatch,
             "expected `if`, found `var`"),
         new("the statements reordered", W(ReadAdded, ReadName, Admit, Pick, Results), F.WrapperMismatch,
-            "expected `if`, found `var`"),
+            "expected `\"name\"`, found `\"added\"`"),
         new("the results block missing", W(ReadName, ReadAdded, Admit, Pick), F.WrapperMismatch,
             "expected `if`, found `}`"),
         Written("the read local overwritten", "__k1 = null;"),
@@ -204,9 +211,9 @@ internal static class MaterializedToolPlants
         new("Pick on another receiver", PickAs(Pick.Replace("MaterializedTools()", "Other()")), F.WrapperMismatch,
             "expected `MaterializedTools`, found `Other`"),
         new("the shape's arguments in another order", PickAs(Pick.Replace("(__b0, __k1)", "(__k1, __b0)")),
-            F.WrapperMismatch, "expected a placeholder `b0`, found `__k1`"),
+            F.WrapperMismatch, "expected a placeholder `l_b0`, found `__k1`"),
         new("the shape takes another local", PickAs(Pick.Replace("(__b0, __k1)", "(__b0, __k9)")), F.WrapperMismatch,
-            "expected a placeholder `k1`, found `__k9`"),
+            "expected a placeholder `l_k1`, found `__k9`"),
     ];
 
     static string PickAs(string pick) => W(ReadName, ReadAdded, Admit, pick, Results);
@@ -216,9 +223,15 @@ internal static class MaterializedToolPlants
     [
         new("the argument read under another key", W(ReadName, ReadAdded.Replace("\"added\"", "\"other\""), Admit,
             Pick, Results), F.WrapperMismatch, "expected `\"added\"`, found `\"other\"`"),
-        new("the key of the first read not a plain string",
+        new("the first read reads the key added (name never read)",
+            W(ReadName.Replace("\"name\"", "\"added\""), ReadAdded, Admit, Pick, Results), F.WrapperMismatch,
+            "expected `\"name\"`, found `\"added\"`"),
+        new("the key of the first read spelled with an escape",
             W(ReadName.Replace("\"name\"", "\"\\u006eame\""), ReadAdded, Admit, Pick, Results), F.WrapperMismatch,
-            "expected a placeholder `s_key`"),
+            "expected `\"name\"`"),
+        new("a refusal message changed",
+            W(ReadName.Replace("Nothing to pick", "other"), ReadAdded, Admit, Pick, Results), F.WrapperMismatch,
+            "expected `\"Nothing to pick\"`, found `\"other\"`"),
         new("the first read local a verbatim spelling",
             W(ReadName.Replace("__k0", "@__k0"), ReadAdded, Admit, Pick, Results), F.UnmodelledFault),
     ];
@@ -269,9 +282,11 @@ internal static class MaterializedToolPlants
         new("a call on the catalogue array", Sample(new()
             { Catalogue = CatalogueHead + PickEntry + "\n}.Take(0).ToArray();\n" }), F.NoCatalogue),
         new("the catalogue in the body of a method", Sample(new()
-            { Catalogue = "private void Local()\n{\n" + CatalogueText(PickEntry) + "}\n" }), F.NoCatalogue),
+            { Catalogue = "private void Local()\n{\n" + CatalogueText(PickEntry) + "}\n" }), F.NotAMember),
         new("the catalogue outside every type", Sample(new() { Catalogue = "", Outside = CatalogueText(PickEntry) }),
-            F.NoCatalogue),
+            F.NotAMember),
+        new("the catalogue member after another token",
+            Sample(new() { Catalogue = "unsafe " + CatalogueText(PickEntry) }), F.NoCatalogue),
     ];
 
     static Case[] CatalogueHome() =>
@@ -317,6 +332,70 @@ internal static class MaterializedToolPlants
             { Entries = PickEntry.Replace("\"pick one\"", "\"pick\\u0020one\"") }), F.EntryMismatch),
     ];
 
+    // The locals: of the generated shape, all different.
+    static Case[] Locals() =>
+    [
+        new("both reads named alike", W(ReadName.Replace("__k0", "__k1"), ReadAdded, Admit, Pick, Results),
+            F.WrapperMismatch, "expected a placeholder `l_k1`, found `__k1`"),
+        new("a discard as the second local",
+            W(ReadName, ReadAdded.Replace("__k1", "_"), Admit, Pick.Replace("__k1", "_"), Results), F.WrapperMismatch,
+            "expected a placeholder `l_k1`, found `_`"),
+        new("a keyword as the first local", W(ReadName.Replace("__k0", "await"), ReadAdded, Admit, Pick, Results),
+            F.WrapperMismatch, "expected a placeholder `l_k0`, found `await`"),
+        new("a number as the first local", W(ReadName.Replace("__k0", "5"), ReadAdded, Admit, Pick, Results),
+            F.WrapperMismatch, "expected a placeholder `l_k0`, found `5`"),
+        new("a local that is not of the generated shape",
+            W(ReadName.Replace("__k0", "__K0"), ReadAdded, Admit, Pick, Results), F.WrapperMismatch,
+            "expected a placeholder `l_k0`, found `__K0`"),
+        new("the admission local named like the first guard's local",
+            W(ReadName, ReadAdded, Admit.Replace("__admission0", "__b0"), Pick, Results), F.WrapperMismatch,
+            "expected a placeholder `l_admission`, found `__b0`"),
+        new("a keyword as the name of the type", Sample(new() { Type = "public partial class this" }), F.NotAMember),
+    ];
+
+    // The dispatch: exactly one arm, token for token, in the same switch of the same type.
+    static Case[] Dispatching() =>
+    [
+        new("no dispatch arm", Sample(new() { Arms = "" }), F.NoDispatch),
+        new("the arm calls another method",
+            Sample(new() { Arms = Arm.Replace("MaterializedPickTool", "Other") }), F.NoDispatch),
+        new("two arms call the wrapper",
+            Sample(new() { Arms = Arm + Arm.Replace("materialized.pick", "again") }), F.NoDispatch),
+        new("the arm names another tool", Sample(new() { Arms = Arm.Replace("materialized.pick", "other.tool") }),
+            F.DispatchMismatch, "expected `\"materialized.pick\"`, found `\"other.tool\"`"),
+        new("the arm passes other arguments", Sample(new() { Arms = Arm.Replace("__uid, __a", "__uid, null") }),
+            F.DispatchMismatch, "expected `__a`, found `null`"),
+        new("an arm that does not follow a comma",
+            Sample(new() { Arms = "    \"z\" => 1\n" + Arm }), F.DispatchMismatch, "the arm stands after `1`"),
+    ];
+
+    // The catalogue, the wrapper and the dispatch are direct members of ONE type with the expected header.
+    static Case[] OneType() =>
+    [
+        new("the arm in another type", Sample(new() { Arms = "", Outside = OtherType(Dispatch + Arm + DispatchEnd) }),
+            F.DifferentTypes),
+        new("the catalogue in another type",
+            Sample(new() { Catalogue = "", Outside = OtherType(CatalogueText(PickEntry)) }), F.DifferentTypes),
+        new("the wrapper in another type", Sample(new() { Wrapper = "", Outside = OtherType(Wrapper()) }),
+            F.DifferentTypes),
+        new("a modifier in front of the header of the type",
+            Sample(new() { Type = "abstract public partial class MaterializedMcp" }), F.NotAMember),
+        new("the wrapper after another token", Sample(new() { Wrapper = "unsafe " + Wrapper() }), F.WrapperMismatch,
+            "stands after `unsafe`"),
+    ];
+
+    // How the text is spelled: directives, identifiers.
+    static Case[] Spelling() =>
+    [
+        new("#nullable restore", "#nullable restore\n" + Sample(), F.DirectiveFault),
+        new("#nullable with another argument", "#nullable enable annotations\n" + Sample(), F.DirectiveFault),
+        new("a #pragma checksum", "#pragma checksum \"f.cs\" \"{0000}\" \"00\"\n" + Sample(), F.DirectiveFault),
+        new("an identifier spelled with a unicode escape",
+            Sample(new() { After = "private Task<int> Materialized\\u0050ickTool() => null;\n" }), F.UnmodelledFault),
+    ];
+
+    static string OtherType(string members) => "public partial class Other\n{\n" + members + "}\n";
+
     static string EntryWith(string arguments) =>
         Sample(new() { Entries = Entry("materialized.pick", "pick one", arguments) });
 
@@ -338,6 +417,6 @@ internal static class MaterializedToolPlants
         var p = parts ?? new Parts();
         return "// <auto-generated/>\n\n#nullable enable\n\nnamespace PackConsumer.Materialized;\n\n" + p.Type + "\n{\n"
             + (p.Wrapper ?? Wrapper()) + "\n" + (p.Catalogue ?? CatalogueText(p.Entries ?? PickEntry)) + "\n"
-            + Dispatch + p.After + "}\n" + p.Outside;
+            + Dispatch + (p.Arms ?? Arm) + DispatchEnd + p.After + "}\n" + p.Outside;
     }
 }
