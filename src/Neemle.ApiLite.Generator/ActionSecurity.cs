@@ -23,25 +23,36 @@ internal static class ActionSecurity
     // [RequireScopeMutate]) are asked of ITenantAccess after authentication, on both surfaces.
     internal sealed record Security(
         bool Authorize, string? Permission, ImmutableArray<ApiGenerator.PermissionDenialAuditDeclaration> DenialAudits,
-        bool TenantOwner = false, bool TenantMember = false, string? OwnerOrPermission = null, bool ScopeMutate = false)
+        bool TenantOwner = false, bool TenantMember = false, string? OwnerOrPermission = null, bool ScopeMutate = false,
+        bool SkipTenantResolution = false)
     {
         internal bool TenantRole => TenantOwner || TenantMember || OwnerOrPermission is not null;
+
+        // REST asks ITenantAccess.CanAccessTenant / CanAccessScope of every authenticated action whose route carries
+        // the tenant or scope, unless the controller skips tenant resolution; a role attribute replaces the question.
+        internal bool DefaultAccess => Authorize && !SkipTenantResolution;
     }
 
     // Authentication is required by a class [Authorize], a method [Authorize], a [RequirePermission] or a [CurrentUser]
     // parameter. [CurrentPat] does not require it: the predicate is the one REST has always applied.
     internal static Security Of(IMethodSymbol method)
     {
-        var permission = ApiGenerator.AttrArg(method, PermissionAttribute);
+        // An attribute whose argument is not a string (null) still marks the action: an empty permission is asked, and
+        // an authorizer refuses it, rather than the declaration silently becoming no gate.
+        var permission = Required(method, PermissionAttribute);
         var authorize = ApiGenerator.HasAttr(method.ContainingType, AuthorizeAttribute)
             || ApiGenerator.HasAttr(method, AuthorizeAttribute)
             || permission is not null
             || method.Parameters.Any(p => ApiGenerator.HasAttr(p, CurrentUserAttribute));
         return new Security(authorize, permission, DenialAudits(method),
             ApiGenerator.HasAttr(method, TenantOwnerAttribute), ApiGenerator.HasAttr(method, TenantMemberAttribute),
-            ApiGenerator.AttrArg(method, OwnerOrPermissionAttribute),
-            ApiGenerator.HasAttr(method, ScopeMutateAttribute));
+            Required(method, OwnerOrPermissionAttribute),
+            ApiGenerator.HasAttr(method, ScopeMutateAttribute),
+            ApiGenerator.HasSkipTenantResolution(method.ContainingType));
     }
+
+    private static string? Required(IMethodSymbol method, string attribute) =>
+        ApiGenerator.HasAttr(method, attribute) ? ApiGenerator.AttrArg(method, attribute) ?? "" : null;
 
     private static ImmutableArray<ApiGenerator.PermissionDenialAuditDeclaration> DenialAudits(IMethodSymbol method) =>
         method.GetAttributes()

@@ -14,4 +14,19 @@ public static class McpPermission
         tenant = id;
         return true;
     }
+
+    // The permission asked for every tenant the tool names: each scope's tenant and each tenant argument, all of which
+    // must hold. An equal tenant is asked once; when none is a tenant the permission is asked once with no tenant, as
+    // REST asks it of a route without one. An empty tenant id refuses the call before anything is asked.
+    public static async Task<McpPermissionAnswer> AskAsync(
+        IAuthorizer authorizer, string user, string permission, Guid?[] candidates)
+    {
+        if (candidates.Any(x => x == Guid.Empty)) return new McpPermissionAnswer(false, null);
+        var tenants = candidates.Where(x => x is not null).Distinct().ToList();
+        if (tenants.Count == 0) tenants.Add(null);
+        foreach (var tenant in tenants)
+            if (!await authorizer.HasPermissionAsync(user, permission, tenant))
+                return new McpPermissionAnswer(false, tenant);
+        return new McpPermissionAnswer(true, null);
+    }
 }

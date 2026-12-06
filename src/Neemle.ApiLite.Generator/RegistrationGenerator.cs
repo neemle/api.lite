@@ -174,9 +174,7 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
             var name = attribute.ConstructorArguments.FirstOrDefault().Value as string;
             var site = $"{tool.ContainingType.Name}.{tool.Name} (MCP tool {name})";
             if (security.Authorize) needs.Add(("Neemle.ApiLite.IAuthenticator", site));
-            var scoped = security.Permission is not null && DeclaresScope(tool);
-            if (security.Authorize && (security.TenantRole || security.ScopeMutate || scoped))
-                needs.Add((b.TenantAccess, site));
+            if (NeedsTenantAccess(tool, security)) needs.Add((b.TenantAccess, site));
             if (security.Permission is not null) needs.Add(("Neemle.ApiLite.IAuthorizer", site));
             if (security.Permission is not null && !security.DenialAudits.IsDefaultOrEmpty)
                 needs.Add(("Neemle.ApiLite.IPermissionDenialAudit", site));
@@ -188,11 +186,20 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
             .ToList();
     }
 
-    // A tool that declares a ScopeArg: its permission is asked about the scope's tenant, which only ITenantAccess
-    // knows.
-    private static bool DeclaresScope(IMethodSymbol tool) =>
+    // The tool asks ITenantAccess when it is authenticated and declares a tenant or a scope (the default question, or
+    // the role attribute that replaces it), or asks a permission about the tenant of a scope it declares.
+    private static bool NeedsTenantAccess(IMethodSymbol tool, ActionSecurity.Security security)
+    {
+        if (!security.Authorize) return false;
+        var tenant = Declares(tool, "TenantArg");
+        var scope = Declares(tool, "ScopeArg");
+        return (security.TenantRole && tenant) || (security.ScopeMutate && scope)
+            || (security.DefaultAccess && (tenant || scope)) || (security.Permission is not null && scope);
+    }
+
+    private static bool Declares(IMethodSymbol tool, string argument) =>
         tool.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == McpToolGenerator.ScopeAttribute
-            && a.NamedArguments.Any(n => n.Key == "ScopeArg" && n.Value.Value is string { Length: > 0 }));
+            && a.NamedArguments.Any(n => n.Key == argument && n.Value.Value is string { Length: > 0 }));
 
     private static bool DerivesFrom(INamedTypeSymbol type, string baseName)
     {

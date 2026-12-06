@@ -1484,7 +1484,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
             });
         body.AddRange(bindings.SelectMany(x => x));
         body.AddRange(scopeEntries);
-        body.AddRange(gates.Roles);
+        body.AddRange(gates.Access);
         body.AddRange(gates.Admission);
         body.AddRange(gates.Permission);
         body.AddRange(bodyChecks);

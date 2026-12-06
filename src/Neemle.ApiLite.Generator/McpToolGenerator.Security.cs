@@ -9,8 +9,8 @@ namespace Neemle.ApiLite.Generator;
 
 // The security of an MCP tool: what the wrapper refuses, in the order REST refuses it. Authentication first of all (a
 // call whose caller is no user learns nothing from argument errors), then the tenancy admission the wrapper already
-// runs, the tenant-role gates, the admission stage every tool passes, and the permission. The rule that says which
-// tool needs which is ActionSecurity, shared with REST.
+// runs, the tenant and scope access gates, the admission stage every tool passes, and the permission. The rule that
+// says which tool needs which is ActionSecurity, shared with REST.
 public sealed partial class McpToolGenerator
 {
     // The REST wording (ApiHelpers.UnauthorizedText and ForbiddenText); a test holds the two sides equal.
@@ -36,13 +36,13 @@ public sealed partial class McpToolGenerator
     private sealed record DenialRow(string EntityType, string Attempted, CsExpression EntityId);
 
     private sealed record Gates(
-        CsStatement[] Authentication, CsStatement[] Roles, CsStatement[] Admission, CsStatement[] Permission);
+        CsStatement[] Authentication, CsStatement[] Access, CsStatement[] Admission, CsStatement[] Permission);
 
     private Gates? SecurityGates(SecurityInputs input)
     {
         DenialRow? row = null;
         if (!input.Security.DenialAudits.IsDefaultOrEmpty && !TryDenialRow(input, out row)) return null;
-        if (RoleGates(input) is not { } roles) return null;
+        if (AccessGates(input) is not { } access) return null;
         if (input.Security.Permission is not null && input.Scopes.Count > 0
             && GuidArgReason(input.Scopes, "ScopeArg") is { } scopeReason)
         {
@@ -56,7 +56,7 @@ public sealed partial class McpToolGenerator
         // runtime nor ASP.NET and dependency injection (not a web host: nothing can serve it through MapApiLite) has
         // no stage to call, and nothing is emitted there.
         var admission = AdmitsRequests(input.Compilation) ? Admission() : [];
-        return new Gates(Authentication(input.Security), roles, admission, permission);
+        return new Gates(Authentication(input.Security), access, admission, permission);
     }
 
     private static bool AdmitsRequests(Compilation compilation) =>
@@ -93,30 +93,67 @@ public sealed partial class McpToolGenerator
         ];
     }
 
-    // The tenant-role gates REST asks of ITenantAccess, in the same position (after the tenancy admission): refused
-    // unless the caller is the tenant's owner, a member, the owner or holder of a permission, or may mutate the scope.
-    private CsStatement[]? RoleGates(SecurityInputs input)
+    // What REST asks of ITenantAccess in its tenant and scope hook, in the same position (after the tenancy admission):
+    // for every tenant and scope argument the tool declares, the question a role attribute names, else CanAccessTenant
+    // and CanAccessScope. An id that is not a Guid, or is empty, is refused here, before anything is asked. The tenant
+    // of each scope is read here too (REST reads it in the same hook), for the permission to be asked about.
+    private CsStatement[]? AccessGates(SecurityInputs input)
     {
         var s = input.Security;
-        if (!s.Authorize || !(s.TenantRole || s.ScopeMutate)) return [];
+        if (!s.Authorize) return [];
         if (s.TenantRole && GuidArgReason(input.Tenants, "TenantArg") is { } tenantReason)
             return Reject(input, "a tenant-role gate asks ITenantAccess about a tenant: " + tenantReason);
         if (s.ScopeMutate && GuidArgReason(input.Scopes, "ScopeArg") is { } scopeReason)
             return Reject(input, "[RequireScopeMutate] asks ITenantAccess about a scope: " + scopeReason);
-        var access = Cs.Id("__access");
-        var statements = new List<CsStatement>
-        {
-            Cs.Var("__access", Gen.Generic(Gen.TypeRef(Resolver).Member("GetRequiredService"),
-                Gen.TypeOf(B.TenantAccess)).Call(Cs.Id(Scope))),
-        };
-        if (s.TenantRole)
-            statements.AddRange(input.Tenants.Select(t => Guard(TenantDenied(s, access, Cs.Id(t.Local)),
-                Cs.Return(Refusal(ForbiddenText)))));
-        if (s.ScopeMutate)
-            statements.AddRange(input.Scopes.Select(x => Guard(
-                Gen.Not(Cs.Await(access.Member("CanMutateScope").Call(Cs.Id("__uid"), Cs.Id(x.Local)))),
-                Cs.Return(Refusal(ForbiddenText)))));
+        var tenantGate = s.TenantRole || s.DefaultAccess;
+        var scopeGate = s.ScopeMutate || s.DefaultAccess;
+        var scopeTenant = s.Permission is not null;
+        var statements = new List<CsStatement>();
+        if ((tenantGate && input.Tenants.Count > 0) || ((scopeGate || scopeTenant) && input.Scopes.Count > 0))
+            statements.Add(Cs.Var("__access", Gen.Generic(Gen.TypeRef(Resolver).Member("GetRequiredService"),
+                Gen.TypeOf(B.TenantAccess)).Call(Cs.Id(Scope))));
+        if (tenantGate || s.Permission is not null)
+            for (var i = 0; i < input.Tenants.Count; i++)
+                statements.AddRange(TenantGate(s, input.Tenants[i], i, tenantGate));
+        if (scopeGate || scopeTenant)
+            for (var i = 0; i < input.Scopes.Count; i++)
+                statements.AddRange(ScopeGate(s, input.Scopes[i], i, scopeGate));
         return statements.ToArray();
+    }
+
+    // The text of an id argument as a Guid?: null when none was given; text that is no id, or the empty id, is
+    // refused.
+    private CsStatement Parsed(TenantUse use, string local) =>
+        Guard(Gen.Not(Gen.TypeRef(PermissionType).Member("TryTenantOf").Call(use.Text, Gen.OutVar(local))),
+            Cs.Return(Refusal(ForbiddenText)));
+
+    private IEnumerable<CsStatement> TenantGate(ActionSecurity.Security s, TenantUse use, int index, bool asked)
+    {
+        var tenant = Cs.Id($"__tenant{index}");
+        yield return Parsed(use, $"__tenant{index}");
+        if (!asked) yield break;
+        var access = Cs.Id("__access");
+        var denied = s.TenantRole
+            ? TenantDenied(s, access, tenant.Member("Value"))
+            : Gen.Not(Cs.Await(access.Member("CanAccessTenant").Call(Cs.Id("__uid"), tenant.Member("Value"))));
+        yield return Guard(Cs.Binary(CsOperator.AndAlso, tenant.Member("HasValue"), denied),
+            Cs.Return(Refusal(ForbiddenText)));
+    }
+
+    private IEnumerable<CsStatement> ScopeGate(ActionSecurity.Security s, TenantUse use, int index, bool asked)
+    {
+        var scope = Cs.Id($"__scopeId{index}");
+        yield return Parsed(use, $"__scopeId{index}");
+        if (asked)
+        {
+            var check = s.ScopeMutate ? "CanMutateScope" : "CanAccessScope";
+            var denied = Gen.Not(Cs.Await(Cs.Id("__access").Member(check).Call(Cs.Id("__uid"), scope.Member("Value"))));
+            yield return Guard(Cs.Binary(CsOperator.AndAlso, scope.Member("HasValue"), denied),
+                Cs.Return(Refusal(ForbiddenText)));
+        }
+        if (s.Permission is not null)
+            yield return Cs.Var($"__scopeTenant{index}", Cs.Await(
+                Cs.Id("__access").Member("ScopeTenantId").Call(scope.Member("Value"))));
     }
 
     private CsStatement[]? Reject(SecurityInputs input, string reason)
@@ -136,10 +173,10 @@ public sealed partial class McpToolGenerator
         return Cs.Binary(CsOperator.AndAlso, owner, Gen.Not(holds));
     }
 
-    // One question per declared tenant argument (all must pass); none declared asks about no tenant.
+    // One question about every tenant the tool names (each scope's tenant, each tenant argument), all of which must
+    // pass; the runtime asks an equal tenant once, and none at all asks about no tenant.
     private IEnumerable<CsStatement> PermissionChecks(string permission, DenialRow? row, SecurityInputs input)
     {
-        var tenants = input.Tenants;
         yield return Cs.Var("__authorizer", Gen.Generic(Gen.TypeRef(Resolver).Member("GetRequiredService"),
             Gen.TypeOf(AuthorizerType)).Call(Cs.Id(Scope)));
         // The user as the authenticator spelt it, as REST hands it over; the Guid's own spelling when the host does not
@@ -148,46 +185,21 @@ public sealed partial class McpToolGenerator
         yield return Cs.Var("__user", input.Caller == McpCallerType
             ? Cs.Binary(CsOperator.Coalesce, Cs.Id("__pat").Member("UserId"), canonical)
             : canonical);
-        // As REST: a scope that belongs to a tenant makes that tenant the one the permission is asked about, over a
-        // tenant argument.
-        var scope = input.Scopes.Count > 0 ? Cs.Id("__scopeTenant") : null;
-        if (scope is not null)
-        {
-            yield return Cs.Var("__tenantAccess", Gen.Generic(Gen.TypeRef(Resolver).Member("GetRequiredService"),
-                Gen.TypeOf(B.TenantAccess)).Call(Cs.Id(Scope)));
-            yield return Cs.Var("__scopeTenant", Cs.Await(
-                Cs.Id("__tenantAccess").Member("ScopeTenantId").Call(Cs.Id(input.Scopes[0].Local))));
-        }
-        if (tenants.Count == 0)
-        {
-            yield return PermissionCheck(permission, scope ?? Cs.Literal(null), null, null);
-            yield break;
-        }
-        for (var i = 0; i < tenants.Count; i++)
-        {
-            var local = $"__tenant{i}";
-            var parsed = Gen.TypeRef(PermissionType).Member("TryTenantOf").Call(tenants[i].Text, Gen.OutVar(local));
-            yield return Guard(Gen.Not(parsed), Cs.Return(Refusal(ForbiddenText)));
-            var asked = scope is null ? Cs.Id(local) : Cs.Binary(CsOperator.Coalesce, scope, Cs.Id(local));
-            yield return PermissionCheck(permission, asked, row, tenants[i], scope);
-        }
-    }
-
-    private CsStatement PermissionCheck(
-        string permission, CsExpression tenant, DenialRow? row, TenantUse? use, CsExpression? scope = null)
-    {
+        var candidates = Enumerable.Range(0, input.Scopes.Count).Select(i => Cs.Id($"__scopeTenant{i}"))
+            .Concat(Enumerable.Range(0, input.Tenants.Count).Select(i => Cs.Id($"__tenant{i}"))).ToArray();
+        var ask = Gen.TypeRef(PermissionType).Member("AskAsync").Call(Cs.Id("__authorizer"), Cs.Id("__user"),
+            Cs.Literal(permission), Gen.ArrayOf(Cs.Nullable(Cs.Type("global::System.Guid")), candidates));
+        yield return Cs.Var("__asked", Cs.Await(ask));
         var denied = new List<CsStatement>();
-        if (row is not null && use is not null)
+        if (row is not null)
             denied.Add(Cs.Statement(Cs.Await(Gen.Generic(Gen.TypeRef(Resolver).Member("GetRequiredService"),
                 Gen.TypeOf(DenialAuditType)).Call(Cs.Id(Scope)).Member("RecordAsync").Call(
                 Gen.New(Gen.TypeOf(DenialRecordType), Cs.Id("__uid"),
-                    scope is null ? Cs.Id(use.Local) : Cs.Binary(CsOperator.Coalesce, scope, Cs.Id(use.Local)),
-                    Cs.Literal(null),
-                    Cs.Literal(row.EntityType), row.EntityId, Cs.Literal(row.Attempted))))));
+                    Cs.Binary(CsOperator.Coalesce, Cs.Id("__asked").Member("Tenant"),
+                        Cs.Id("__tenant0").Member("Value")),
+                    Cs.Literal(null), Cs.Literal(row.EntityType), row.EntityId, Cs.Literal(row.Attempted))))));
         denied.Add(Cs.Return(Refusal(ForbiddenText)));
-        var allowed = Cs.Await(Cs.Id("__authorizer").Member("HasPermissionAsync")
-            .Call(Cs.Id("__user"), Cs.Literal(permission), tenant));
-        return Guard(Gen.Not(allowed), denied.ToArray());
+        yield return Guard(Gen.Not(Cs.Id("__asked").Member("Allowed")), denied.ToArray());
     }
 
     // The denial row REST files, for an MCP tool: the tenant and the entity id come from tool arguments, and a
