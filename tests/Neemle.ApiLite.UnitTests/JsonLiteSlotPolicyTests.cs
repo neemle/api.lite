@@ -190,6 +190,8 @@ public sealed class JsonLiteSlotPolicyTests
     [InlineData("[Hide(Condition = Cond.Always)]", false)]
     [InlineData("[Hide(Cond.Never)]", true)]
     [InlineData("[Hide(Cond.WhenWritingNull)]", true)]
+    [InlineData("[Hide(Cond.Always, Condition = Cond.Never)]", true)]
+    [InlineData("[Hide(Cond.Never, Condition = Cond.Always)]", false)]
     public void A_written_condition_decides(string attribute, bool written)
     {
         var (codec, listed, reports) = Run($$"""
@@ -294,6 +296,10 @@ public sealed class JsonLiteSlotPolicyTests
     [InlineData("public class B { [JsonIgnore] public int X { get; set; } } "
         + "public sealed class D : B { public new int X { get; set; } }", "None")]
     [InlineData("public sealed class D { [Hide(Cond.Alias)] public int X { get; set; } }", "Always")]
+    [InlineData("public sealed class D { [Hide(Cond.Always, Condition = Cond.Never)] public int X { get; set; } }",
+        "None")]
+    [InlineData("public sealed class D { [Hide(Cond.Never, Condition = Cond.Always)] public int X { get; set; } }",
+        "Always")]
     [InlineData("public sealed class D { [Hide(Condition = 77)] public int X { get; set; } }", "None")]
     [InlineData("public sealed class D { [Hide(Condition = Twin.Always)] public int X { get; set; } }", "None")]
     [InlineData("public sealed class D { [Hide(Condition = 1)] public int X { get; set; } }", "None")]

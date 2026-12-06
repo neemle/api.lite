@@ -68,7 +68,27 @@ internal static class MaterializedToolCheck
         var hand = GeneratedText.IndexOf(body, head, read);
         if (hand < 0) return false;
         var arguments = CodeParts.Parts(body, hand + GeneratedText.Code(head).Count - 1);
-        var reassigned = GeneratedText.IndexOf(body.Skip(read + 1).Take(hand - read - 1).ToList(), local + " =") >= 0;
-        return arguments.Count == 2 && arguments[1].Count == 1 && arguments[1][0].Text == local && !reassigned;
+        var between = body.Skip(read + 1).Take(hand - read - 1).ToList();
+        return arguments.Count == 2 && arguments[1].Count == 1 && arguments[1][0].Text == local
+            && !Reassigns(between, local);
+    }
+
+    private static readonly HashSet<string> Assignments =
+        ["=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<=", ">>=", ">>>=", "??="];
+
+    // Whether the tokens write to the local: it is the target of any assignment operator (compound and ??= included),
+    // is stepped by ++ or --, or is handed on as an out or ref argument.
+    private static bool Reassigns(List<CodeToken> tokens, string local)
+    {
+        for (var i = 0; i < tokens.Count; i++)
+        {
+            if (tokens[i].Text != local) continue;
+            var before = i > 0 ? tokens[i - 1].Text : "";
+            var after = i + 1 < tokens.Count ? tokens[i + 1].Text : "";
+            if (before is "out" or "ref" or "++" or "--" || after is "++" or "--" || Assignments.Contains(after))
+                return true;
+        }
+
+        return false;
     }
 }

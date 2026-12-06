@@ -9,6 +9,10 @@ internal static class CodeLexer
 
     private const int Unterminated = -1;
 
+    // How deep strings may nest in the holes of interpolated strings. Deeper text is a literal that never ends: the
+    // lexer is recursive over holes, and a refusal costs less than a stack that runs out on hostile text.
+    private const int MaxDepth = 32;
+
     // Longest first, so that the first match is the longest.
     private static readonly string[] Operators =
     [
@@ -36,7 +40,7 @@ internal static class CodeLexer
         if (c == '#' && LineStart(t, i)) return (CodeToken.Kinds.Directive, LineEnd(t, i));
         if (c == '/' && At(t, i + 1) == '/') return (CodeToken.Kinds.Comment, LineEnd(t, i));
         if (c == '/' && At(t, i + 1) == '*') return BlockComment(t, i);
-        var literal = StringEnd(t, i);
+        var literal = StringEnd(t, i, 0);
         if (literal != NotAString)
             return literal == Unterminated ? (CodeToken.Kinds.Malformed, t.Length) : (CodeToken.Kinds.String, literal);
         var character = c == '\'' ? CharEnd(t, i) : -1;
@@ -120,18 +124,22 @@ internal static class CodeLexer
     }
 
     // The end of the string literal that starts at i, NotAString when none does, Unterminated when it never ends.
-    private static int StringEnd(string t, int i)
+    // The prefix is read for at most five characters: a longer run starts no literal, and reading all of a long run at
+    // every one of its positions would be quadratic.
+    private static int StringEnd(string t, int i, int depth)
     {
-        var j = While(t, i, c => c is '$' or '@');
+        var j = i;
+        while (j < t.Length && j - i < 5 && t[j] is '$' or '@') j++;
         if (j - i > 4 || At(t, j) != '"') return NotAString;
+        if (depth > MaxDepth) return Unterminated;
         var dollars = t.AsSpan(i, j - i).Count('$');
         var verbatim = t.AsSpan(i, j - i).Contains('@');
         var quotes = RunLength(t, j, '"');
-        if (!verbatim && quotes >= 3) return RawEnd(t, j, quotes, dollars);
-        return verbatim ? VerbatimEnd(t, j + 1, dollars > 0) : RegularEnd(t, j + 1, dollars > 0);
+        if (!verbatim && quotes >= 3) return RawEnd(t, j, quotes, dollars, depth);
+        return verbatim ? VerbatimEnd(t, j + 1, dollars > 0, depth) : RegularEnd(t, j + 1, dollars > 0, depth);
     }
 
-    private static int RegularEnd(string t, int i, bool interpolated)
+    private static int RegularEnd(string t, int i, bool interpolated, int depth)
     {
         while (i < t.Length)
         {
@@ -139,7 +147,7 @@ internal static class CodeLexer
             if (c == '"') return i + 1;
             if (IsNewline(c)) return Unterminated;
             if (c == '\\') i += 2;
-            else if (interpolated && c == '{') i = Hole(t, i, 1);
+            else if (interpolated && c == '{') i = Hole(t, i, 1, depth);
             else i++;
             if (i < 0) return Unterminated;
         }
@@ -147,14 +155,14 @@ internal static class CodeLexer
         return Unterminated;
     }
 
-    private static int VerbatimEnd(string t, int i, bool interpolated)
+    private static int VerbatimEnd(string t, int i, bool interpolated, int depth)
     {
         while (i < t.Length)
         {
             var c = t[i];
             if (c == '"' && At(t, i + 1) != '"') return i + 1;
             if (c == '"') i += 2;
-            else if (interpolated && c == '{') i = Hole(t, i, 1);
+            else if (interpolated && c == '{') i = Hole(t, i, 1, depth);
             else i++;
             if (i < 0) return Unterminated;
         }
@@ -164,7 +172,7 @@ internal static class CodeLexer
 
     // A raw string of `quotes` quotes and `dollars` dollars: it ends at a run of that many quotes, and a run of
     // `dollars` or more braces opens a hole.
-    private static int RawEnd(string t, int open, int quotes, int dollars)
+    private static int RawEnd(string t, int open, int quotes, int dollars, int depth)
     {
         var i = open + quotes;
         while (i < t.Length)
@@ -178,7 +186,7 @@ internal static class CodeLexer
             else if (dollars > 0 && t[i] == '{')
             {
                 var run = RunLength(t, i, '{');
-                i = run >= dollars ? HoleBody(t, i + run, dollars) : i + run;
+                i = run >= dollars ? HoleBody(t, i + run, dollars, depth) : i + run;
             }
             else i++;
             if (i < 0) return Unterminated;
@@ -188,12 +196,12 @@ internal static class CodeLexer
     }
 
     // A hole of an interpolated string whose opening brace is at i: a doubled brace is text, anything else is a hole.
-    private static int Hole(string t, int i, int braces) =>
-        At(t, i + 1) == '{' ? i + 2 : HoleBody(t, i + 1, braces);
+    private static int Hole(string t, int i, int braces, int depth) =>
+        At(t, i + 1) == '{' ? i + 2 : HoleBody(t, i + 1, braces, depth);
 
     // The index after the hole whose body starts at i. Strings and char literals inside it are skipped whole, so a
     // quote or a brace in one of them ends nothing. -1 when the hole never closes.
-    private static int HoleBody(string t, int i, int braces)
+    private static int HoleBody(string t, int i, int braces, int depth)
     {
         var depth = 1;
         while (i < t.Length)
@@ -202,7 +210,7 @@ internal static class CodeLexer
             if (braces == 1 && c == '{') depth++;
             if (braces == 1 && c == '}' && --depth == 0) return i + 1;
             if (braces > 1 && c == '}' && RunLength(t, i, '}') >= braces) return i + braces;
-            var nested = c == '\'' ? CharEnd(t, i) : StringEnd(t, i);
+            var nested = c == '\'' ? CharEnd(t, i) : StringEnd(t, i, depth + 1);
             if (c != '\'' && nested == Unterminated) return -1;
             i = nested > 0 ? nested : i + 1;
         }

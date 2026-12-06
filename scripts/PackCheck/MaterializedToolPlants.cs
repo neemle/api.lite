@@ -33,12 +33,19 @@ internal static class MaterializedToolPlants
     }
 
     static (string Name, string Text, string? Fault)[] Cases() =>
+        [.. Accepted(), .. WrapperCases(), .. CatalogueCases()];
+
+    static (string Name, string Text, string? Fault)[] Accepted() =>
     [
         ("the generated text", Sample(), null),
         ("the same text with every call broken over lines",
             Sample().Replace(", ", ",\n    ").Replace("(", "(\n "), null),
         ("braces and quotes in strings inside the wrapper", Sample(pick: "var s = \"}{ \\\" \";\n" + Statements), null),
         ("a comment inside the wrapper", Sample(pick: "// }\n" + Statements + "\n/* { */"), null),
+    ];
+
+    static (string Name, string Text, string? Fault)[] WrapperCases() =>
+    [
         ("the statements in another tool's wrapper", Sample(pick: "", other: Statements),
             MaterializedToolCheck.WrapperFault),
         ("the statements in a helper after a broken wrapper", Sample(pick: "", after: Helper(Statements)),
@@ -52,8 +59,21 @@ internal static class MaterializedToolPlants
         ("no wrapper at all", Sample().Replace("MaterializedPickTool", "NothingTool"), MaterializedToolCheck.NoWrapper),
         ("the read local is not the constructor argument",
             Sample(pick: Statements.Replace("__b0, __k1", "__b0, __k9")), MaterializedToolCheck.WrapperFault),
-        ("the read local is overwritten before the constructor", Sample(pick: Statements.Replace(
-            "var __o", "__k1 = null;\nvar __o")), MaterializedToolCheck.WrapperFault),
+        .. Reassigned("the read local is overwritten before the constructor", "__k1 = null;"),
+        .. Reassigned("the read local is appended to before the constructor", "__k1 += \"x\";"),
+        .. Reassigned("the read local is filled by ??= before the constructor", "__k1 ??= \"x\";"),
+        .. Reassigned("the read local is handed on as an out argument", "Fill(out __k1);"),
+        .. Reassigned("the read local is handed on as a ref argument", "Fill(ref __k1);"),
+        .. Reassigned("the read local is stepped before the constructor", "__k1++;"),
+    ];
+
+    // One sample whose only fault is the statement written between the read and the constructor.
+    static (string Name, string Text, string? Fault)[] Reassigned(string name, string statement) =>
+        [(name, Sample(pick: Statements.Replace("var __o", statement + "\nvar __o")),
+            MaterializedToolCheck.WrapperFault)];
+
+    static (string Name, string Text, string? Fault)[] CatalogueCases() =>
+    [
         ("the argument listed under another tool", Sample(entries: Entry("materialized.pick", "") + ",\n"
             + Entry("other.tool", Argument)), MaterializedToolCheck.CatalogueFault),
         ("a commented-out argument", Sample(entries: Entry("materialized.pick", "// " + Argument + "\n")),
