@@ -202,3 +202,31 @@ The generators write C# through `Neemle.CSharpComposer` and read the C# compiler
 are properties in `Directory.Build.props`. The repository restores `Neemle.JsonLite` from its `nuget-local` folder
 (`nuget.config` maps the id to it), and `PackCheck` requires it to pin the same Composer as this repository. Adding
 or changing a dependency changes what the package declares, which `PackCheck package` compares with the properties.
+
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on every push to `main` and on every pull request. It has two jobs, in the order of the
+stages in [Testing](testing.md#ci):
+
+- **`1 unit`** runs `docker/test/run.sh unit` on an `ubuntu-latest` runner (30 minutes at most);
+- **`2 integration`** runs `docker/test/run.sh integration` the same way (45 minutes at most), and `needs` the first
+  job, so a failing `1 unit` skips it.
+
+Each job checks out the repository and runs that one command, and nothing else: the workflow installs no .NET SDK and
+runs no `dotnet` command on the runner. Everything runs in the test image, as it does on a developer's machine.
+
+The image tag depends on `CI`. When `CI` is exactly `true`, which GitHub Actions sets, `run.sh` names the test image
+`apilite-test:local`. Anywhere else the tag is made per worktree, so that worktrees do not share an image; see
+[The test image name](testing.md#the-test-image-name). The base image floats on its major version, so a run can resolve
+to a newer SDK patch than the one before. The SDK report is the first output of each stage: `run.sh` runs
+`stage.sh sdk <stage>`, which prints the resolved `dotnet --version` and `dotnet --list-runtimes` and keeps them in
+`.dev-temp/test-results/<stage>/sdk-info.log` ([The SDK each run used](testing.md#the-sdk-each-run-used)). A
+workflow has no separate step for it.
+
+What the workflow does not have yet: the coverage job and the jobs `curl-dev`, `curl-prod` and `prod`. They wait on
+APIL-15, APIL-25, APIL-18 and APIL-20, and `docker/test/run.sh` implements none of those stages. Each is added as a job
+when its stage exists. The job names are `1 unit` and `2 integration`, so the owner has to rename the required status
+checks of the `main` branch protection to match.
+
+Status on 2026-12-06: there is no GitHub CI evidence for this workflow, because the Actions billing of the account is
+blocked and the jobs do not start. The results that stand for the repository are the local stage runs described above.
