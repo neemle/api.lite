@@ -354,6 +354,8 @@ public sealed class RuntimeMcpArgumentValidationTests
         Assert.Equal("abd", Suggest("abcd", ["abxd", "abd"]));
         Assert.Equal("abd", Suggest("abcd", ["abd", "abxd"]));
         Assert.Null(Suggest("zzzzzz", ["limit", "offset"]));
+        Assert.Null(Suggest("abcd", ["abxyz"]));
+        Assert.Equal("abxy", Suggest("abcd", ["abxy"]));
         Assert.Null(Suggest("x", []));
         Assert.Equal("ab", Suggest("", ["ab"]));
         Assert.Equal("a", Suggest("ab", ["a"]));

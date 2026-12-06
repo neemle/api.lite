@@ -51,6 +51,7 @@ public sealed class RuntimeFieldObjectValueTests
         Assert.False(one.Equals(otherValue));
         Assert.False(one.Equals(otherName));
         Assert.False(one.Equals(shorter));
+        Assert.False(shorter.Equals(one));
         Assert.False(one.Equals((FieldObjectValue?)null));
         Assert.False(one.Equals((object)"text"));
     }
