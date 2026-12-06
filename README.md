@@ -145,7 +145,8 @@ docker/test/run.sh implemented
 ```
 
 This runs stage `unit` (the runner's own shell tests in `tests/shell`, the strict build and every test) and then stage
-`integration`, stopping at the first failure. Inside the containers the two stages run these commands, in this order:
+`integration` and stage `curl-dev` (the demo built and started in the container and driven route by route with curl),
+stopping at the first failure. Inside the containers the stages run these commands, in this order:
 
 ```
 dotnet build Neemle.ApiLite.slnx -c Release -warnaserror
@@ -157,6 +158,10 @@ dotnet run --project scripts/PackCheck -- package artifacts
 dotnet run --project scripts/PackCheck -- demo-guard-self-test
 dotnet run --project scripts/PackCheck -- demo-guard
 dotnet run --project demo -c Release -- --check
+bash docker/test/curl/coverage.sh self-test
+dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1
+dotnet build demo -c Release
+bash docker/test/curl/run-suite.sh <results folder>
 ```
 
 [Testing](docs/testing.md) lists the stages, the exit statuses, where results go (`.dev-temp/test-results/<stage>/`)

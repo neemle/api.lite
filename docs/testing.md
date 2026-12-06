@@ -4,7 +4,7 @@ Every test stage runs in Docker through one script; the host needs Docker (with 
 .NET SDK.
 
 ```
-docker/test/run.sh implemented   # stages 1 and 2: what a contributor runs before a change goes up
+docker/test/run.sh implemented   # stages 1, 2 and 3: what a contributor runs before a change goes up
 docker/test/run.sh all           # every stage in rulebook order; exits 3 while a stage is NOT RUN
 docker/test/run.sh unit          # one stage
 ```
@@ -22,7 +22,10 @@ The stages run in the order below and the first failure stops the run: a later s
    `package artifacts`, `demo-guard-self-test` and `demo-guard`, then `dotnet run --project demo -c Release -- --check`,
    whose output must hold the line `demo ok`. Implemented.
 - **3a, AI eval**: N/A, see below.
-- **3, `curl-dev`**: the curl suite against the dev/runtime demo image. Not implemented (APIL-25).
+- **3, `curl-dev`**: the curl suite against the dev/runtime build of the demo, in the test container: the coverage
+   check's own self-test, `dotnet pack`, `dotnet build demo -c Release`, then the suite starts the demo on
+   `127.0.0.1:5088`, drives every route with `curl` and checks that every route of the demo has passing cases (see
+   [The curl suite](#the-curl-suite)). Implemented.
 - **4, Base UI** and **5, UI**: N/A, see below.
 - **6, `curl-prod`**: the stage-3 curl suite against the production image. Not implemented (APIL-18).
 - **7, `prod`**: the full stack with every curl test. Not implemented (APIL-18).
@@ -46,9 +49,10 @@ The tests are three projects under `tests/` (APIL-24):
 Every stage writes `list-tests.log`, the names of the tests the stage's project holds; the union of the two logs is the
 list of every test, which a move of tests must leave unchanged.
 
-`implemented` runs `unit` then `integration`. `all` runs them too, then lists 3a, 4 and 5 as N/A and `curl-dev`,
-`curl-prod` and `prod` as NOT RUN. A stage that does not exist yet is never reported as passed: `all` exits 3 while any
-stage is NOT RUN, and naming such a stage (`run.sh curl-dev`) exits 4 with `NOT IMPLEMENTED`.
+`implemented` runs `unit`, `integration` then `curl-dev`. `all` runs them too, with 3a listed as N/A between
+`integration` and `curl-dev`, then lists 4 and 5 as N/A and `curl-prod` and `prod` as NOT RUN. A stage that does not
+exist yet is never reported as passed: `all` exits 3 while any stage is NOT RUN, and naming such a stage
+(`run.sh curl-prod`) exits 4 with `NOT IMPLEMENTED`.
 
 ### Exit status
 
@@ -65,6 +69,63 @@ rootless Docker or user-namespace remapping; an output folder (`.dev-temp`, `.de
 the stages make in them) that is a symbolic link or not a folder. When the container finds such a folder after the run
 has started, that stage fails (status 1) with the same message.
 
+## The curl suite
+
+Stage 3 (`docker/test/run.sh curl-dev`, §702.2, §701.4) tests the demo over real HTTP with `curl`, nothing else in
+between. Inside the test container `docker/test/stage.sh` runs four steps and the stage stops at the first failure:
+
+1. `coverage-self-test`: `docker/test/curl/coverage.sh self-test` plants each failure the coverage check exists to find
+   in a small fixture and requires the check to refuse it with its own message (see below).
+2. `pack`: the package into `artifacts/`, which the demo consumes.
+3. `demo-build`: `dotnet build demo -c Release`, the dev/runtime build (the NativeAOT image is stages 6 and 7).
+4. `suite`: `docker/test/curl/run-suite.sh` starts `ApiLiteDemo.dll` on `127.0.0.1:5088`, waits for `/openapi.json`,
+   runs every case, writes the served `/openapi.json` and `tools/list`, stops the demo and runs
+   `coverage.sh check`.
+
+The files in `docker/test/curl/`:
+
+- `routes.txt`: the route list, R1 to R11 of SPEC-010 of the requirements-of-record spec, one row each (verb, path
+  template, kind, the use cases of the route). Kind is `generated` (an action of a controller, so also in
+  `/openapi.json`), `library` (mapped by `MapApiLite()`) or `app` (mapped by `demo/Program.cs`).
+- `tools.txt`: the five MCP tools of SPEC-010 10.2, served on R9.
+- `lib.sh`: the harness. A case is `begin <route> <P|N|S> <UC-###.S#> <text>`, `api <verb> <path> ...` (one `curl`),
+  `expect_*` assertions on the status, the body and the headers, and `finish`.
+- `cases-items.sh`, `cases-fields.sh`, `cases-documents.sh`, `cases-mcp.sh`: the cases, one function per case, for
+  R1-R4, for R5-R7 and R10, for R8 and R11, and for R9 and the five tools.
+- `coverage.sh`: the coverage check and its self-test.
+- `run-suite.sh`: starts the demo, runs the cases, stops it, runs the check.
+
+**What a case asserts.** Per route, the status, the body (exactly where the body is deterministic) and the business
+outcome (an item created is read back, a refused one is not stored, a deleted one is gone). Every title carries the
+use case statement it verifies, `[UC-002.S1] ...`, and a security case also carries `[SEC]`, `[SEC][UC-004.S1] ...`
+(§701.4): forged, missing and malformed credentials, injection text and markup stored as data, mass assignment,
+boundary values, deep nesting and an oversized body, path-shaped ids, header and verb abuse. The suite does not
+assert what the spec leaves to the application: a path id that is not a GUID answers 500 today (OQ-003, decided: the
+application's), and no case depends on the answer. A request is attributed to a route by its own verb and
+path, not by what the case says: a positive case must use the route's verb, a negative or security case may use
+another verb on its path (a 405), and a case that sent no request to its route fails. The requests a case sends only
+to get ready (an item to read) count for nothing.
+
+**What the coverage check proves** (`docker/test/curl/coverage.sh check`, which writes `coverage.log`):
+
+- every row of `routes.txt` has a passing positive (P), a passing negative (N) and a passing security (S) case, and a
+  passing case of the route cites a use case of its row;
+- no case failed, every case names a route of `routes.txt`, every title cites `[UC-###]` and a security title `[SEC]`;
+- the demo serves no route the list lacks: every operation of the served `/openapi.json` is a `generated` row of
+  `routes.txt` and the other way round, and the number of `Map*` calls in `demo/*.cs` is the number of `app` rows. A
+  route added to a controller, or mapped in `Program.cs`, with no row and no cases fails the stage until it has both;
+- `tools/list` serves exactly the tools of `tools.txt`, and each was called with an accepted call and with a refused
+  one.
+
+The check is the only judge of coverage; the self-test (`coverage.sh self-test`, step 1) plants a route in the document,
+a `Map` call in the demo code, a route the demo no longer serves, a route with no case, a route with no security case,
+a failed case, a title with no use case, a security case without `[SEC]`, cases that cite no use case of the route, a
+tool never refused and a tool that is served and not listed, and each must be refused with its message.
+
+**Adding a route:** declare it in the demo, add its row to `routes.txt` (the use cases come from the spec), and add
+its positive, negative and security cases to the `cases-*.sh` file of its group and to the `CASES_*` list at the end
+of that file. A new MCP tool goes into `tools.txt` and gets an accepted and a refused call.
+
 ## N/A record
 
 - **Stages 4 and 5 (UI):** not applicable. The repository ships a library and a console demo with no user interface:
@@ -75,9 +136,10 @@ has started, that stage fails (status 1) with the same message.
 
 ## Where things go
 
-- `.dev-temp/test-results/<stage>/`: the stage's results, `unit.trx` (TRX) for `unit` and one `<step>.log` per step
-  for every stage. A stage's folder is emptied when the stage starts, and `implemented` and `all` empty every stage's
-  folder before the first stage, so a stage that did not run has none.
+- `.dev-temp/test-results/<stage>/`: the stage's results, `unit.trx` (TRX) for `unit`, one `<step>.log` per step for
+  every stage, and for `curl-dev` the suite's own files (`cases.tsv`, `coverage.log`, `demo-server.log`, the served
+  `openapi.json` and `tools-list.json`). A stage's folder is emptied when the stage starts, and `implemented` and
+  `all` empty every stage's folder before the first stage, so a stage that did not run has none.
 - `.dev-data/nuget/`, `.dev-data/nuget-http/`: the NuGet package and HTTP caches the container restores into, kept
   between runs.
 - `bin/`, `obj/`, `artifacts/`: the build output and the packed package, in the working tree where the `dotnet`
