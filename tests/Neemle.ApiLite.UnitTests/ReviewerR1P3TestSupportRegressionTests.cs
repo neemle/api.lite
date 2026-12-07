@@ -65,4 +65,22 @@ return;
 
 Assert.False(matched);
 }
+
+// M07: A member access ending in ".w" is not
+// equivalent to the local parameter named "w".
+[Theory]
+[InlineData("other.w")]
+[InlineData("this.w")]
+public void M07_QualifiedReceiverIsNotTheWriterParameter(
+string receiver)
+{
+var body = GeneratedText.Code(
+$"{receiver}.WritePropertyName(\"Ghost\");");
+
+var writer = new JsonLiteWriters.Writer(
+"w",
+body);
+
+Assert.False(writer.Writes("Ghost"));
+}
 }
