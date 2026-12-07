@@ -77,4 +77,26 @@ public sealed class McpEnvelopeSchemaProbeTests
         Assert.Contains("contains itself", error, StringComparison.Ordinal);
         Assert.False(walk.HasDefinition(type("Inner")));
     }
+    [Fact(DisplayName = "asking whether a fragment's property could be derived leaves no trace in the walk: a record "
+                        + "the probe passed through is still written in place")]
+    public void A_probe_leaves_no_trace_in_the_walk()
+    {
+        // Frag cannot be derived (its Bad member has no schema), so its fragment stands. Its probe passes through X,
+        // which the real walk reaches once: had the probe counted X, X would double and be written as a definition.
+        var (schema, error) = Build("""
+            [McpEnvelope] public sealed class Root
+            {
+                [McpSchemaFragment("{\"type\":\"object\"}")] public Wrapper Frag { get; init; } = null!;
+                public X Real { get; init; } = null!;
+            }
+            public sealed record Wrapper(X Inside, System.Text.Json.JsonElement Bad);
+            public sealed record X(Y First, Y Second);
+            public sealed record Y(string Name);
+            """);
+
+        Assert.True(schema is not null, error);
+        Assert.DoesNotContain("$ref", schema, StringComparison.Ordinal);
+        Assert.DoesNotContain("$defs", schema, StringComparison.Ordinal);
+        Assert.Contains("\"first\"", schema, StringComparison.Ordinal);
+    }
 }

@@ -21,14 +21,15 @@ public sealed class McpToolReferencedActionTests
     private const string Namespace = "namespace MatrixFixture";
     private const string HostMarker = "[McpToolHost]";
 
-    private static string Whole(string parameters = "Guid id, string? title") => Source(
-        Named(("PublishedRefusals", "new[] { \"unreachable\" }")), parameters,
-        body: "{ return Neemle.ApiLite.Outcome<Thing>.NotFound(\"gone\"); }", asynchronous: "async ");
+    private const string Answers = "{ return Neemle.ApiLite.Outcome<Thing>.NotFound(\"gone\"); }";
+
+    private static string Whole(string parameters = "Guid id, string? title", string body = Answers) => Source(
+        Named(("PublishedRefusals", "new[] { \"unreachable\" }")), parameters, body: body, asynchronous: "async ");
 
     // The one template cut in three: the stubs, the controller with the types it uses, the host.
-    private static (string Stubs, string Library, string Consumer) Cut(string parameters)
+    private static (string Stubs, string Library, string Consumer) Cut(string parameters, string body)
     {
-        var whole = Whole(parameters);
+        var whole = Whole(parameters, body);
         var fixture = whole.IndexOf(Namespace, StringComparison.Ordinal);
         var host = whole.IndexOf(HostMarker, StringComparison.Ordinal);
         return (whole[..fixture], Usings + whole[fixture..host] + "}\n", Usings + Namespace + "\n{\n" + whole[host..]);
@@ -50,9 +51,9 @@ public sealed class McpToolReferencedActionTests
         Assert.Empty(compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
 
     private static GeneratorCompileHarness.Outcome RunThree(
-        bool compilationReference, string parameters = "Guid id, string? title")
+        bool compilationReference, string parameters = "Guid id, string? title", string body = Answers)
     {
-        var (stubsSource, librarySource, consumerSource) = Cut(parameters);
+        var (stubsSource, librarySource, consumerSource) = Cut(parameters, body);
         var stubsReference = AsMetadata(Compile("McpRefStubs", stubsSource));
         var library = Compile("McpRefLibrary", librarySource, stubsReference);
         NoErrors(library);
@@ -74,6 +75,17 @@ public sealed class McpToolReferencedActionTests
         Assert.Contains("thing.read", run.Result.GeneratedTrees.Select(t => t.ToString()).Aggregate(
             "", (all, text) => all + text), StringComparison.Ordinal);
         Assert.NotEmpty(label);
+    }
+
+    [Theory(DisplayName = "an action of a referenced assembly whose body returns nothing is no body the refusal check "
+                          + "may call unable to answer")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_referenced_action_that_returns_nothing_is_not_judged(bool compilationReference)
+    {
+        var run = RunThree(compilationReference, body: "{ throw new NotImplementedException(); }");
+
+        Assert.Empty(run.Diagnostics.Where(d => d.Id.StartsWith("APILITE", StringComparison.Ordinal)));
     }
 
     [Fact(DisplayName = "the same declaration in one compilation is the build error the referenced one stands down")]
