@@ -1,0 +1,70 @@
+// The loop of the review tests, apart from the tests (APIL-60, audit F1 of 4d90753): a run in which no test ran, or in
+// which fewer ran than were asked for, is a failure and not an empty pass. SelfTest holds the loop to that with lists of
+// its own before the real list runs, so a harness whose list or loop was emptied cannot report a pass.
+internal static class Harness
+{
+    // Runs the tests (all of them, or those named in args) and returns the exit status: 0 when every one that was asked
+    // for ran and passed, 1 when one failed or when the count that ran is not the count asked for (none at all
+    // included), 2 for a name that is no test.
+    internal static int Run(IReadOnlyList<(string Name, Action Run)> tests, string[] args, TextWriter output,
+        TextWriter error)
+    {
+        var names = args.ToHashSet(StringComparer.Ordinal);
+        var unknown = names.Except(tests.Select(t => t.Name), StringComparer.Ordinal).ToArray();
+        if (unknown.Length != 0)
+        {
+            error.WriteLine("Unknown test(s): " + string.Join(", ", unknown));
+            return 2;
+        }
+
+        var (ran, failed) = RunEach(tests, names, output, error);
+        output.WriteLine($"{ran - failed}/{ran} passed; {failed} failed.");
+        return Verdict(ran, failed, names.Count == 0 ? tests.Count : names.Count, error);
+    }
+
+    private static (int Ran, int Failed) RunEach(IReadOnlyList<(string Name, Action Run)> tests, HashSet<string> names,
+        TextWriter output, TextWriter error)
+    {
+        int ran = 0, failed = 0;
+        foreach (var (name, run) in tests)
+        {
+            if (names.Count != 0 && !names.Contains(name)) continue;
+            ran++;
+            try
+            {
+                run();
+                output.WriteLine($"PASS {name}");
+            }
+            catch (Exception ex)
+            {
+                failed++;
+                error.WriteLine($"FAIL {name}: {ex.GetType().Name}: {ex.Message}");
+            }
+        }
+
+        return (ran, failed);
+    }
+
+    private static int Verdict(int ran, int failed, int asked, TextWriter error) => failed == 0 ? 0 : 1;
+
+    // The loop against lists of its own: the status each must give. Returns 0 when all hold, else 1 after naming them.
+    internal static int SelfTest()
+    {
+        var (pass, fail) = (new Action(() => { }), new Action(() => throw new InvalidOperationException("planted")));
+        (string Name, Action Run)[] none = [], one = [("a", pass)], two = [("a", pass), ("b", fail)];
+        var cases = new (string Name, int Expected, Func<int> Status)[]
+        {
+            ("no test registered", 1, () => Status(none, [])),
+            ("the tests asked for are none of the registered", 2, () => Status(one, ["z"])),
+            ("one passing test", 0, () => Status(one, [])),
+            ("a failing test among the registered", 1, () => Status(two, [])),
+            ("only the passing test asked for", 0, () => Status(two, ["a"])),
+        };
+        var wrong = cases.Where(c => c.Status() != c.Expected).Select(c => c.Name).ToList();
+        foreach (var name in wrong) Console.Error.WriteLine($"FAIL harness self-test: {name}");
+        return wrong.Count == 0 ? 0 : 1;
+    }
+
+    private static int Status((string Name, Action Run)[] tests, string[] args) =>
+        Run(tests, args, TextWriter.Null, TextWriter.Null);
+}

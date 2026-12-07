@@ -53,27 +53,9 @@ if (args.Length == 1 && args[0] == "--list")
 foreach (var test in Tests) Console.WriteLine(test.Name);
 return 0;
 }
-var names = args.ToHashSet(StringComparer.Ordinal);
-var unknown = names.Except(Tests.Select(t => t.Name), StringComparer.Ordinal).ToArray();
-if (unknown.Length != 0)
-{
-Console.Error.WriteLine("Unknown test(s): " + string.Join(", ", unknown));
-return 2;
-}
-int ran = 0, failed = 0;
-foreach (var (name, run) in Tests)
-{
-if (names.Count != 0 && !names.Contains(name)) continue;
-ran++;
-try { run(); Console.WriteLine($"PASS {name}"); }
-catch (Exception ex)
-{
-failed++;
-Console.Error.WriteLine($"FAIL {name}: {ex.GetType().Name}: {ex.Message}");
-}
-}
-Console.WriteLine($"{ran - failed}/{ran} passed; {failed} failed.");
-return failed == 0 ? 0 : 1;
+var selfTest = Harness.SelfTest();
+if (selfTest != 0) return selfTest;
+return Harness.Run(Tests, args, Console.Out, Console.Error);
 }
 
 static void Assert(bool condition, string message)
