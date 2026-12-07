@@ -10,7 +10,8 @@ namespace PackCheck;
 // a backslash in code (an escaped identifier), or, in the catalogue or the wrapper, a verbatim identifier (@name) or
 // an interpolated string, is refused whole. Then each part must start after `;`, `}` or `{` (a dispatch arm after
 // `{` or `,`) and equal its template, whole:
-//   - the catalogue member (its head up to the brace of the array), once, then its entries: each exactly
+//   - the catalogue member (its head up to the brace of the array), declared once (a reference to the name, `nameof`
+//     or a call, declares nothing), then its entries: each exactly
 //     `new("plain name", ...)`, exactly one named "materialized.pick", and that one equal to the entry template;
 //   - the wrapper: the name MaterializedPickTool is declared in exactly one place, and the tokens from the start of
 //     that declaration equal the wrapper template (statements, their order, both read keys, the one call of Pick, its
@@ -93,7 +94,8 @@ internal static class MaterializedToolCheck
     {
         brace = -1;
         var template = MaterializedToolTemplates.CatalogueHead;
-        var places = Places(code, MaterializedToolTemplates.CatalogueName);
+        var places = Places(code, MaterializedToolTemplates.CatalogueName)
+            .Where(i => GeneratedText.IsDeclaration(code, i)).ToList();
         if (places.Count != 1) return NoCatalogue;
         var start = places[0] - template.IndexOf(MaterializedToolTemplates.CatalogueName);
         if (!AtBoundary(code, start) || template.Mismatch(code, start) is not null) return NoCatalogue;

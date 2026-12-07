@@ -27,6 +27,7 @@ static readonly (string Name, Action Run)[] Tests =
 ("dispatch-method-name", DispatchMethodName),
 ("dispatch-suffix", DispatchSuffix),
 ("dispatch-shadowed-arm", DispatchShadowed),
+("catalogue-reference", CatalogueReference),
 ];
 
 public static int Main(string[] args)
@@ -99,6 +100,16 @@ static void DispatchSuffix() => Reject(ReplaceOnce(Sample(), Arm, Arm + ".Contin
 static void DispatchShadowed() => Reject(ReplaceOnce(Sample(), Arm,
 "var _ when __name == \"materialized.pick\" => global::System.Threading.Tasks.Task.FromResult(\"wrong\"),\n" + Arm),
 "preceding guarded arm intercepts the expected tool");
+
+static void CatalogueReference()
+{
+var sample = Sample();
+var at = sample.LastIndexOf('}');
+var changed = sample.Insert(at, "private const string CatalogueMemberName = nameof(GeneratedCatalogue);\n");
+var faults = MaterializedToolCheck.Faults(changed);
+Assert(faults.Count == 0,
+"Unchanged catalogue was refused because of an additional nameof reference: " + string.Join(" | ", faults));
+}
 
 static object[] Cases() =>
 ((Array)typeof(MaterializedToolPlants).GetMethod("Cases", PrivateStatic)!.Invoke(null, null)!)

@@ -151,6 +151,10 @@ internal static class MaterializedToolPlants
                 .Replace("__admission0", "__admission3").Replace("MaterializedMcp", "Other"), null),
         new("#nullable disable and #pragma warning restore",
             "#nullable disable\n#pragma warning restore X, Y\n" + Sample(), null),
+        new("the name of the catalogue method read by nameof",
+            Sample(new() { After = "private const string N = nameof(GeneratedCatalogue);\n" }), null),
+        new("the catalogue method called", Sample(new() { After = "private int N() => GeneratedCatalogue().Count;\n" }),
+            null),
         new("a comment between the tenancy admission and the stage block",
             W(ReadName, ReadAdded, AdmitTenancy, "// the stage\n", Stage, Pick, Results), null),
     ];
