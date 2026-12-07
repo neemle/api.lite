@@ -74,16 +74,23 @@ has started, that stage fails (status 1) with the same message.
 Stage 3 (`docker/test/run.sh curl-dev`, §702.2, §701.4) tests the demo over real HTTP with `curl`, nothing else in
 between. Inside the test container `docker/test/stage.sh` runs four steps and the stage stops at the first failure:
 
-1. `self-test`: `docker/test/curl/self-test.sh` runs four self-tests to the end and fails if any failed. The harness
-   self-tests (`harness-selftest.sh` for cases, `run_cases` and the store check; `plumbing-selftest.sh` for the demo
-   process, the JSON walk, the tool classification and the files; both with the fake `curl` and the fake `/proc` of
+1. `self-test`: `docker/test/curl/self-test.sh` runs the self-tests and the guards to the end and fails if any failed,
+   or if one left a file behind in its own `TMPDIR`. The harness self-tests (`harness-selftest.sh` for cases,
+   `run_cases` and the store check; `plumbing-selftest.sh` for the demo process, the JSON walk, the tool
+   classification and the files; `round4-selftest.sh` for the headers of the final response, a case that is closed,
+   an answer with a NUL byte and the temp folders; all with the fake `curl` and the fake `/proc` of
    `selftest-lib.sh`) plant every way the harness could be fooled into a green run, and the coverage self-test
    (`coverage-selftest.sh`) plants every failure the coverage check exists to find, and the cyclomatic self-test
    (`cyclomatic-selftest.sh`, with the counter `cyclomatic.awk`) fails when a function of an awk walker has a
    cyclomatic figure over 10 (1 + if, else if, while, for, ?:). A plant must be refused with its
    own message, the case plants marked "one" must fail for that reason only, a coverage plant must make exactly
    the number of problems it states, a plant whose own command failed counts as a failure, and every plant has a
-   control that must pass.
+   control that must pass. `guards/` holds the regression guards of section 803 round 4 (the reviewer's eleven
+   artifacts of APIL-25, `a01` to `a11`, run by `guards/run-guards.sh`): each plants one weakness in the real
+   harness files and requires it to be refused; they are never weakened or deleted, the harness is fixed instead.
+   The step prints the `awk` of the image: `/usr/bin/awk` is mawk 1.3.4 20240123 (the .NET SDK 10.0 image); the
+   walkers and the lexers use no extension of gawk, and the probes of the JSON key spelling (`a01`) and of the C#
+   `MapGet` (`a04`) depend on that awk, so a different `awk` is a change that must pass the self-test.
 2. `pack`: the package into `artifacts/`, which the demo consumes.
 3. `demo-build`: `dotnet build demo -c Release`, the dev/runtime build (the NativeAOT image is stages 6 and 7).
 4. `suite`: `docker/test/curl/run-suite.sh` removes what an earlier run left in the results folder, refuses to start
@@ -106,20 +113,24 @@ The files in `docker/test/curl/`:
 - `tools.txt`: the five MCP tools of SPEC-010 10.2, served on R9.
 - `lib.sh`, `proc.sh`: the harness (cases, assertions, `run_cases`) and the demo process (address ownership,
   readiness). A case is `begin <route> <P|N|S> <UC-###.S#> <text>`, `api <verb> <path> ...` (one `curl`), `expect_*`
-  assertions and `finish`.
+  assertions and `finish`. A case is closed by `finish`: an assertion, a request or a failure after it would be lost,
+  so `run_cases` counts each as a run error.
 - `cases-items.sh`, `cases-fields.sh`, `cases-documents.sh`, `cases-mcp.sh`: the cases, one function per case, for
   R1-R4, for R5-R7 and R10, for R8 and R11, and for R9 and the five tools.
 - `jsonwalk.awk` (run through `jsonwalk.sh`), `cs-strip.awk`, `coverage.sh`: the strict JSON reader, the lexer for the
   scan of the C# sources, and the coverage check; `self-test.sh`, `selftest-lib.sh`, `harness-selftest.sh`,
-  `plumbing-selftest.sh`, `coverage-selftest.sh`, `cyclomatic-selftest.sh`, `cyclomatic.awk`: their self-tests;
-  `run-suite.sh`: starts the demo, runs the cases, stops it, runs the check.
+  `plumbing-selftest.sh`, `round4-selftest.sh`, `coverage-selftest.sh`, `cyclomatic-selftest.sh`, `cyclomatic.awk`
+  (an approximate line-by-line lexer, not an awk parser: a decision keyword may be followed by spaces or tabs before
+  its parenthesis), `guards/`: their self-tests and guards; `run-suite.sh`: starts the demo, runs the cases, stops it
+  (TERM, then KILL after 1.5 s, so a demo that ignores TERM cannot hang the stage), runs the check.
 
 **What a case asserts.** Per route, the status, the body and the business outcome (an item created is read back, a
 deleted one is gone). `expect_body` compares the answer with the expected text byte for byte; `expect_has`,
 `expect_lacks` and `expect_match` read the body as text (NUL bytes removed, trailing newlines dropped), and the cases
 that use them rely on the demo writing compact JSON, which System.Text.Json does. A header assertion needs the header
 to be there and each of its values to be exactly the expected value (a `Content-Type` with a charset, or an `Allow`
-list with one more verb, is not the same value). Every title carries the use case statement it verifies,
+list with one more verb, is not the same value). Only the headers of the final response count: an interim answer
+(a `103`) or an earlier block of the header file is ignored. Every title carries the use case statement it verifies,
 `[UC-002.S1] ...`, and a security case also carries `[SEC]`, `[SEC][UC-004.S1] ...` (§701.4): forged, missing and
 malformed credentials, injection text and markup stored as data, mass assignment, boundary values, deep nesting and an
 oversized body, path-shaped ids, header and verb abuse. Each MCP tool has a security case. The suite does not assert
@@ -144,7 +155,11 @@ that changed the store; a failure recorded inside a `$(...)` (it is kept in a fi
 requests a case sends only to get ready or to look count for nothing. A JSON-RPC answer must be an HTTP 200 answer and
 one strict JSON object whose own `jsonrpc` is `"2.0"` and whose own `id` is the id of the call (members of nested
 objects do not count), and then a top-level `result` object without `isError` true, or `result.isError` true, or
-`error.code` as the case expects. `run_cases` registers every function name in `cases-expected.txt` before it runs
+`error.code` as the case expects; `isError` is true, false or absent, any other value (a string, a number, null) makes
+the answer no tool result (one function, `is_error_of`, reads it). A key written with an escape is read as the
+character it spells (`"\u0069d"` is the key `id`, so it is `id` given twice), and the scan of the C# sources refuses a
+unicode escape in code (`app.\u004dapGet` is `MapGet` to the compiler) while strings, characters and comments keep
+theirs. `run_cases` registers every function name in `cases-expected.txt` before it runs
 anything, runs each once, and fails a function that does not exist, returns non-zero, is listed twice or does not
 append exactly one line to `cases.tsv`.
 
