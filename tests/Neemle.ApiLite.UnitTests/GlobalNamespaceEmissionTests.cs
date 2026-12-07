@@ -196,4 +196,27 @@ public sealed class GlobalNamespaceEmissionTests
         Assert.DoesNotContain(built.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         Assert.NotNull(built.Registration);
     }
+
+    // A host the generators leave alone, as before the keyword-segment fix: the generated part would name a type that is
+    // neither the nested nor the generic host (it declares a top-level non-generic partial class of the same name).
+    public static TheoryData<string, string> HostsTheGeneratorsSkip => new()
+    {
+        { "generic", HostIn("N").Replace("class GlobalMcp : McpHost", "class GlobalMcp<T> : McpHost") },
+        {
+            "nested",
+            HostIn("N").Replace("[McpToolHost]", "public partial class Holder\n{\n[McpToolHost]")[..^2] + "}\n}\n"
+        },
+    };
+
+    [Theory(DisplayName = "an [McpToolHost] that is generic or nested in another type generates neither tools nor a "
+                          + "registration, and no diagnostic")]
+    [MemberData(nameof(HostsTheGeneratorsSkip))]
+    public void A_generic_or_nested_host_generates_nothing(string shape, string source)
+    {
+        var built = McpSecurityHarness.Compile(source);
+
+        Assert.Empty(built.Diagnostics);
+        Assert.True(built.Tools.Length == 0, shape + " host: " + built.Tools);
+        Assert.True(built.RegistrationText.Length == 0, shape + " host: " + built.RegistrationText);
+    }
 }
