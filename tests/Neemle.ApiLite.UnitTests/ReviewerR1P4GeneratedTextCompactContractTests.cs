@@ -1,5 +1,6 @@
 // APIL-60 FULL round 1, exchange P4: reviewer test source placed (803.6 step 1), disposition PASSES; the row that
-// is the same text twice is not placed.
+// is the same text twice is not placed. The theory of the different texts is cut in two (section 301, method
+// length) over one assertion method: every row and the assertion are as placed.
 #pragma warning disable xUnit2013, xUnit2000, xUnit1026 // mechanical: the analyzers refuse the assertion forms
 using Xunit;
 using static Neemle.ApiLite.Tests.GeneratedText;
@@ -75,6 +76,15 @@ Compact(second));
 "Call(\"parcel\");",
 "Call(\"page\");")]
 
+public void Semantically_different_text_has_different_normal_forms(
+string first,
+string second)
+{
+AssertDifferent(first, second);
+}
+
+[Theory]
+
 // Numeric values.
 [InlineData(
 "Call(10);",
@@ -105,7 +115,14 @@ Compact(second));
 "var result = a + +b;",
 "var result = a++b;")]
 
-public void Semantically_different_text_has_different_normal_forms(
+public void Semantically_different_operators_and_values_have_different_normal_forms(
+string first,
+string second)
+{
+AssertDifferent(first, second);
+}
+
+private static void AssertDifferent(
 string first,
 string second)
 {

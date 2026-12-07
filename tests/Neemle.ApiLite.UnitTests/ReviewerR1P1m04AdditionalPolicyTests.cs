@@ -1,4 +1,5 @@
-// APIL-60 FULL round 1, exchange P1, finding m-04: reviewer test source placed unchanged (803.6 step 1).
+// APIL-60 FULL round 1, exchange P1, finding m-04: reviewer test source placed unchanged (803.6 step 1). Split into
+// helpers and a constant afterwards (section 301, method length): every input and every assertion is as placed.
 using System;
 using System.Collections.Generic;
 using Neemle.ApiLite.Generator;
@@ -8,15 +9,7 @@ namespace Neemle.ApiLite.Tests;
 
 public sealed class JsonLiteAdditionalPolicyTests
 {
-    [Theory]
-    [InlineData("event.Holder+NestedHideAttribute", false)]
-    [InlineData("@event.Holder+NestedHideAttribute", true)]
-    [InlineData("event.Holder.NestedHideAttribute", true)]
-    public void Applied_nested_attribute_matches_metadata_name(
-        string configured,
-        bool written)
-    {
-        const string source = """
+    private const string NestedSource = """
         #nullable enable
         namespace @event
         {
@@ -42,7 +35,15 @@ public sealed class JsonLiteAdditionalPolicyTests
         }
         """;
 
-        AssertPolicy(source, configured, written);
+    [Theory]
+    [InlineData("event.Holder+NestedHideAttribute", false)]
+    [InlineData("@event.Holder+NestedHideAttribute", true)]
+    [InlineData("event.Holder.NestedHideAttribute", true)]
+    public void Applied_nested_attribute_matches_metadata_name(
+        string configured,
+        bool written)
+    {
+        AssertPolicy(NestedSource, configured, written);
     }
 
     [Theory]
@@ -85,6 +86,16 @@ public sealed class JsonLiteAdditionalPolicyTests
         string configured,
         bool written)
     {
+        var run = Generate(source, configured);
+        AssertClean(run);
+        AssertWriter(run, written);
+        AssertManifest(run, written);
+    }
+
+    private static GeneratorCompileHarness.Outcome Generate(
+        string source,
+        string configured)
+    {
         var compilation = GeneratorCompileHarness.Compile(
             "AdditionalPolicy",
             source,
@@ -106,6 +117,11 @@ public sealed class JsonLiteAdditionalPolicyTests
             new JsonCodecGenerator(),
             new SeenMembersGenerator());
 
+        return run;
+    }
+
+    private static void AssertClean(GeneratorCompileHarness.Outcome run)
+    {
         Assert.All(
             run.Result.Results,
             result => Assert.Null(result.Exception));
@@ -115,7 +131,12 @@ public sealed class JsonLiteAdditionalPolicyTests
             diagnostic =>
                 diagnostic.Severity ==
                 Microsoft.CodeAnalysis.DiagnosticSeverity.Error);
+    }
 
+    private static void AssertWriter(
+        GeneratorCompileHarness.Outcome run,
+        bool written)
+    {
         var writer = JsonLiteWriters.Of(
             run.Text("ApiLite.JsonCodecs.g.cs"),
             "global::Wire.Body");
@@ -124,7 +145,12 @@ public sealed class JsonLiteAdditionalPolicyTests
         Assert.True(writer.Writes("Sentinel"));
         Assert.Equal(written, writer.Writes("Secret"));
         Assert.Equal(written, writer.Names().Contains("Secret"));
+    }
 
+    private static void AssertManifest(
+        GeneratorCompileHarness.Outcome run,
+        bool written)
+    {
         var manifest = Assert.Single(
             run.Output.Assembly.GetAttributes(),
             attribute =>

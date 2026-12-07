@@ -36,6 +36,15 @@ public sealed class CompactMutationTests
 "__path + \".children\", __McpShape_StrictSetFixture_Tree, out var",
 "__path + \".chil dren\", __McpShape_StrictSetFixture_Tree, out var")]
 
+public void Compact_keeps_the_mutation_visible(
+string expected,
+string mutated)
+{
+AssertVisible(expected, mutated);
+}
+
+[Theory]
+
 // EchoedMaskTests
 [InlineData(
 "__e.Message is \"no such entry here\" ? __e.Message",
@@ -71,7 +80,14 @@ public sealed class CompactMutationTests
 "return global::Neemle.ApiLite.McpWire.ToolError(__id, \"id must be a UUID\"",
 "return global::Neemle.ApiLite.McpWire.ToolError(__id, \"idmustbeaUUID\"")]
 
-public void Compact_keeps_the_mutation_visible(
+public void Compact_keeps_the_mutation_visible_in_the_literal_rows(
+string expected,
+string mutated)
+{
+AssertVisible(expected, mutated);
+}
+
+private static void AssertVisible(
 string expected,
 string mutated)
 {
