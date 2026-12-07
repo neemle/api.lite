@@ -19,6 +19,20 @@ public sealed class McpToolCatalogueArmTests
 
     private const string Req = "private static Arg Req(string n) => new Arg(n, \"string\", true);\n";
 
+    private const string Kind = "private static string Kind() => \"string\";\n";
+
+    private const string Flag = "private static bool Flag() => true;\n";
+
+    private const string Initialized = """
+        private sealed class Arg
+        {
+            public string Name { get; set; } = "";
+            public string Type { get; set; } = "";
+            public bool Required { get; set; }
+        }
+
+        """;
+
     private static string Entry(string args, string members = "", string record = Record, string typed = Typed) =>
         record + typed + "{ (\"thing.read\", \"hand-written\", [" + args + "]) };\n" + members;
 
@@ -47,7 +61,7 @@ public sealed class McpToolCatalogueArmTests
         { "a call that is no method, such as nameof",
             "private static readonly (string Name, string Desc, object[] Args)[] Tools =\n"
             + "{ (\"thing.read\", \"d\", [nameof(Tools)]) };" },
-        { "a call of a method that has no source", Entry("System.Activator.CreateInstance<Arg>()!") },
+        { "a call of a method that has no source", Entry("System.Activator.CreateInstance<Arg>()") },
         { "a factory whose Required is a parameter",
             Entry("Opt(\"id\", true)", "private static Arg Opt(string n, bool f) => new Arg(n, \"string\", f);") },
         { "a factory whose Type is a parameter",
@@ -68,6 +82,12 @@ public sealed class McpToolCatalogueArmTests
             Entry("new Arg(\"id\", \"string\", true)", record:
                 "private sealed record Arg(string Label, string Type, bool Required);\n") },
         { "a constructor call the compiler cannot resolve", Entry("new Arg(\"only\")") },
+        { "a factory whose constructor call the compiler cannot resolve",
+            Entry("Bad()", "private static Arg Bad() => new Arg(\"only\");") },
+        { "a Type that is no constant", Entry("new Arg(\"id\", Kind(), true)", Kind) },
+        { "a Required that is no constant", Entry("new Arg(\"id\", \"string\", Flag())", Flag) },
+        { "a constructor call written with an initializer and no arguments",
+            Entry("new Arg { Name = \"id\", Type = \"string\", Required = true }", record: Initialized) },
     };
 
     [Theory(DisplayName = "an argument the generator cannot read as a name, a type and a requiredness is refused")]

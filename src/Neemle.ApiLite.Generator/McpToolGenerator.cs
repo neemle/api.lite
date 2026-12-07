@@ -1161,7 +1161,8 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                     + "rather than deciding for itself");
                 return null;
             }
-            if (DeclaredDenialRows(host) is not { Count: > 0 } denialRows)
+            var denialRows = DeclaredDenialRows(host);
+            if (denialRows.Count == 0)
             {
                 NoDenialRow(spc, where, tool, denialEntity, host.ToDisplayString(),
                     $"its 'AuditDenial' member carries no [{DenialRowsAttribute}], so the host declares NO entity "
@@ -2027,8 +2028,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
     private static readonly string[] KindFaithfulBinders = ["Str", "BoolN", "ValueN"];
 
     private static bool Unfailable(Binder binder) =>
-        binder is { Guard: false, Optional: false }
-        && System.Array.IndexOf(KindFaithfulBinders, binder.Helper) >= 0;
+        System.Array.IndexOf(KindFaithfulBinders, binder.Helper) >= 0;
 
     private Binder? BinderFor(ITypeSymbol type)
     {
