@@ -77,7 +77,8 @@ each of the three sources must map the packages above, or the restore finds the 
 
 `nuget-local/` is the folder the repository's `nuget.config` maps `Neemle.JsonLite` to. It holds that package as a
 `.nupkg` and a `Neemle.JsonLite.source` file that records where the package came from: the library, the commit, the
-version, the SHA-256 of the `.nupkg`, and the command that produced it. Check a copy against the record:
+version, the SHA-256 and the SHA-512 (base64, as nuget.org shows it) of the `.nupkg`, and the command that
+produced it. Check a copy against the record:
 
 ```
 sha256sum nuget-local/Neemle.JsonLite.<version>.nupkg    # shasum -a 256 on macOS
