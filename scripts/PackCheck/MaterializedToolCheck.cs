@@ -95,7 +95,13 @@ internal static class MaterializedToolCheck
         var start = places[0] - template.IndexOf(MaterializedToolTemplates.CatalogueName);
         if (!AtBoundary(code, start) || template.Mismatch(code, start) is not null) return NoCatalogue;
         brace = Enclosing(code, start);
-        var open = start + template.Length - 1;
+        return EntriesFault(code, start + template.Length - 1);
+    }
+
+    // The fault of the entries of the catalogue whose list opens at `open`; null when the one entry is the expected
+    // one.
+    private static string? EntriesFault(List<CodeToken> code, int open)
+    {
         var close = CodeParts.Close(code, open);
         if (close < 0 || close + 1 >= code.Count || code[close + 1].Text != ";") return NoCatalogue;
         if (Unmodelled(code.Skip(open + 1).Take(close - open - 1))) return UnmodelledFault;

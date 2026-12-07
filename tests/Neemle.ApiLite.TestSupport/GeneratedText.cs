@@ -76,18 +76,31 @@ internal static class GeneratedText
     // The tokens between the first opening brace after the index and the brace that closes it.
     internal static List<CodeToken> BodyAfter(IReadOnlyList<CodeToken> code, int index)
     {
-        var open = -1;
-        for (var i = index; i < code.Count && open < 0; i++)
-            if (code[i].Kind == CodeToken.Kinds.Punct && code[i].Text == "{") open = i;
+        var open = OpeningBrace(code, index);
+        var close = open < 0 ? -1 : ClosingBrace(code, open);
+        return close < 0 ? [] : [.. code.Skip(open + 1).Take(close - open - 1)];
+    }
+
+    // The index of the first opening brace at or after `index`; -1 when there is none.
+    private static int OpeningBrace(IReadOnlyList<CodeToken> code, int index)
+    {
+        for (var i = index; i < code.Count; i++)
+            if (code[i].Kind == CodeToken.Kinds.Punct && code[i].Text == "{") return i;
+        return -1;
+    }
+
+    // The index of the brace that closes the one at `open`; -1 when it never closes.
+    private static int ClosingBrace(IReadOnlyList<CodeToken> code, int open)
+    {
         var depth = 0;
-        for (var i = Math.Max(open, 0); open >= 0 && i < code.Count; i++)
+        for (var i = open; i < code.Count; i++)
         {
             if (code[i].Kind != CodeToken.Kinds.Punct) continue;
             depth += code[i].Text == "{" ? 1 : code[i].Text == "}" ? -1 : 0;
-            if (depth == 0) return [.. code.Skip(open + 1).Take(i - open - 1)];
+            if (depth == 0) return i;
         }
 
-        return [];
+        return -1;
     }
 
     // The index of the first place the tokens hold the code of the snippet in a row, token for token; -1 when none.

@@ -32,6 +32,10 @@ internal static class CodeParts
 
     private static string Partner(string open) => open switch { "(" => ")", "{" => "}", _ => "]" };
 
+    // How far the token moves the depth: +1 for an opening bracket, -1 for a closing one, 0 for anything else.
+    private static int Nesting(CodeToken token) =>
+        token.Kind != CodeToken.Kinds.Punct ? 0 : Opens.Contains(token.Text) ? 1 : Closes.Contains(token.Text) ? -1 : 0;
+
     internal static List<List<CodeToken>> Parts(IReadOnlyList<CodeToken> tokens, int open)
     {
         var close = Close(tokens, open);
@@ -41,10 +45,8 @@ internal static class CodeParts
         for (var i = open + 1; i < close; i++)
         {
             var token = tokens[i];
-            var punct = token.Kind == CodeToken.Kinds.Punct;
-            if (punct && Opens.Contains(token.Text)) depth++;
-            else if (punct && Closes.Contains(token.Text)) depth--;
-            if (punct && token.Text == "," && depth == 0) parts.Add([]);
+            depth += Nesting(token);
+            if (token.Kind == CodeToken.Kinds.Punct && token.Text == "," && depth == 0) parts.Add([]);
             else parts[^1].Add(token);
         }
 

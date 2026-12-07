@@ -29,15 +29,24 @@ internal static class JsonLiteWriters
         var at = GeneratedText.IndexOf(code, link);
         if (at < 0 || GeneratedText.IndexOf(code, link, at + 1) >= 0) return none;
         var i = at + GeneratedText.Code(link).Count;
-        var shaped = i + 4 < code.Count && code[i].Kind == CodeToken.Kinds.Word && code[i + 1].Text == ","
-            && code[i + 2].Kind == CodeToken.Kinds.Word && code[i + 3].Text == ")";
-        if (!shaped) return none;
+        if (!TwoPlainNames(code, i)) return none;
         var (parameters, body) = GeneratedText.Declared(codec, code[i].Text, exact: true);
+        return WriterOf(parameters, body, type) ?? none;
+    }
+
+    // Whether the registration's arguments from i are two plain names and the closing parenthesis.
+    private static bool TwoPlainNames(List<CodeToken> code, int i) =>
+        i + 4 < code.Count && code[i].Kind == CodeToken.Kinds.Word && code[i + 1].Text == ","
+        && code[i + 2].Kind == CodeToken.Kinds.Word && code[i + 3].Text == ")";
+
+    // The writer when the parameters are (a name, then the type, and nothing more); null otherwise.
+    private static Writer? WriterOf(List<CodeToken> parameters, List<CodeToken> body, string type)
+    {
         var comma = parameters.FindIndex(t => t.Text == ",");
         var typeAt = comma + 1;
         var typed = comma > 0 && GeneratedText.IndexOf(parameters, type, typeAt) == typeAt
             && parameters.Count == typeAt + GeneratedText.Code(type).Count + 1;
-        return typed ? new Writer(parameters[comma - 1].Text, body) : none;
+        return typed ? new Writer(parameters[comma - 1].Text, body) : null;
     }
 
     internal static string[] Names(IReadOnlyList<CodeToken> body)
