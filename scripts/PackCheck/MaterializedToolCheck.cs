@@ -189,9 +189,9 @@ internal static class MaterializedToolCheck
     private static string? ShadowFault(List<CodeToken> code, int open, int start)
     {
         var shadow = CodeParts.Split(code, open + 1, start).FirstOrDefault(arm => !IsOtherToolArm(arm));
-        return shadow is null
-            ? null
-            : $"{DispatchMismatch} (an arm before it starts `{shadow[0].Text}`, not `\"name\" =>` of another tool)";
+        if (shadow is null) return null;
+        var first = shadow.Count == 0 ? "nothing" : $"`{shadow[0].Text}`";
+        return $"{DispatchMismatch} (an arm before it starts {first}, not `\"name\" =>` of another tool)";
     }
 
     private static bool IsOtherToolArm(List<CodeToken> arm) =>
