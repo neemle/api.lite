@@ -16,9 +16,21 @@ internal static class MaterializedToolPlants
 
     private const string ReadAdded = "var __k1 = global::Neemle.ApiLite.McpArgs.Str(__a, \"added\");\n";
 
-    private const string Admit =
+    private const string AdmitTenancy =
         "if (await AdmitTenancy(\n    __sp, __id, __uid, global::Neemle.ApiLite.McpTenancyClass.TenantFree,"
         + " null, null, null, null) is { } __admission0)\n{\n    return __admission0;\n}\n";
+
+    private const string Refusal = "global::Neemle.ApiLite.AdmissionRefusal.McpAnswer(__http, __id)";
+
+    // The admission stage block of APIL-27, as the generator writes it for a tool that asks no tenant or scope.
+    private const string Stage =
+        "var __stage = global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions\n"
+        + "    .GetService<global::Neemle.ApiLite.IAdmissionStage>(__sp);\nif (__stage is not null)\n{\n"
+        + "    var __http = global::Neemle.ApiLite.AdmissionRefusal.ContextOf(__sp);\n"
+        + "    if (!await __stage.AdmitAsync(__http))\n    {\n"
+        + "        return " + Refusal + ";\n    }\n}\n";
+
+    private const string Admit = AdmitTenancy + Stage;
 
     private const string Call =
         "new global::PackConsumer.Materialized.MaterializedTools().Pick(\n"
@@ -117,8 +129,9 @@ internal static class MaterializedToolPlants
 
     static Case[] Cases() =>
     [
-        .. Accepted(), .. Unreadable(), .. Statements(), .. PickCall(), .. Reads(), .. WrapperHome(), .. Catalogue(),
-        .. CatalogueHome(), .. Entries(), .. Locals(), .. Dispatching(), .. OneType(), .. Spelling(),
+        .. Accepted(), .. Unreadable(), .. Statements(), .. StageBlock(), .. StageText(), .. PickCall(), .. Reads(),
+        .. WrapperHome(), .. Catalogue(), .. CatalogueHome(), .. Entries(), .. Locals(), .. Dispatching(), .. OneType(),
+        .. Spelling(),
     ];
 
     static Case[] Accepted() =>
@@ -136,6 +149,8 @@ internal static class MaterializedToolPlants
                 .Replace("__admission0", "__admission3").Replace("MaterializedMcp", "Other"), null),
         new("#nullable disable and #pragma warning restore",
             "#nullable disable\n#pragma warning restore X, Y\n" + Sample(), null),
+        new("a comment between the tenancy admission and the stage block",
+            W(ReadName, ReadAdded, AdmitTenancy, "// the stage\n", Stage, Pick, Results), null),
     ];
 
     // Text the check does not read: it refuses it whole.
@@ -183,6 +198,48 @@ internal static class MaterializedToolPlants
         Written("the read local a target of a deconstruction", "(__x, __k1) = (1, 2);"),
         Written("a second local of the same name in a block", "{ var __k1 = \"x\"; }"),
     ];
+
+    // The admission stage block (APIL-27) is fixed text: it stands after the tenancy admission and before the call.
+    static Case[] StageBlock() =>
+    [
+        new("the stage block dropped", W(ReadName, ReadAdded, AdmitTenancy, Pick, Results), F.WrapperMismatch,
+            "expected `__stage`, found `__outcome`"),
+        new("the stage block moved after the call", W(ReadName, ReadAdded, AdmitTenancy, Pick, Stage, Results),
+            F.WrapperMismatch, "expected `__stage`, found `__outcome`"),
+        new("the stage block before the tenancy admission", W(ReadName, ReadAdded, Stage, AdmitTenancy, Pick, Results),
+            F.WrapperMismatch, "expected `if`, found `var`"),
+        new("a second use of the stage before it is resolved",
+            W(ReadName, ReadAdded, AdmitTenancy, "Log(__stage);\n", Stage, Pick, Results), F.WrapperMismatch,
+            "expected `var`, found `Log`"),
+        new("the first read local named like the stage",
+            W(ReadName.Replace("__k0", "__stage"), ReadAdded, Admit, Pick, Results), F.WrapperMismatch,
+            "expected a placeholder `l_k0`, found `__stage`"),
+    ];
+
+    // What the stage block says: resolved, guarded, awaited, negated, and refused with McpAnswer(__http, __id).
+    static Case[] StageText() =>
+    [
+        Staged("AdmitAsync not awaited", Stage.Replace("!await __stage", "!__stage"),
+            "expected `await`, found `__stage`"),
+        Staged("the answer of AdmitAsync not negated", Stage.Replace("(!await", "(await"),
+            "expected `!`, found `await`"),
+        Staged("the refusal returns null", Stage.Replace(Refusal, "null"), "expected `global`, found `null`"),
+        Staged("the refusal returns another call", Stage.Replace(".McpAnswer(", ".Other("),
+            "expected `McpAnswer`, found `Other`"),
+        Staged("the refusal returns with the arguments swapped", Stage.Replace("(__http, __id)", "(__id, __http)"),
+            "expected `__http`, found `__id`"),
+        Staged("the refusal built and not returned", Stage.Replace("return " + Refusal, Refusal),
+            "expected `return`, found `global`"),
+        Staged("the stage resolved as another type", Stage.Replace("IAdmissionStage", "IOther"),
+            "expected `IAdmissionStage`, found `IOther`"),
+        Staged("the guard that runs for a missing stage", Stage.Replace("is not null", "is null"),
+            "expected `not`, found `null`"),
+        Staged("the stage asked without its guard", Stage.Replace("if (__stage is not null)\n{", "{"),
+            "expected `if`, found `{`"),
+    ];
+
+    static Case Staged(string name, string stage, string detail) =>
+        new(name, W(ReadName, ReadAdded, AdmitTenancy, stage, Pick, Results), F.WrapperMismatch, detail);
 
     static Case Written(string name, string line) =>
         new(name, W(ReadName, ReadAdded, line + "\n", Admit, Pick, Results), F.WrapperMismatch, "expected `if`");
