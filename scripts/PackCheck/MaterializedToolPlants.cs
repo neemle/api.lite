@@ -124,8 +124,8 @@ internal static class MaterializedToolPlants
     static Case[] Cases() =>
     [
         .. Accepted(), .. Unreadable(), .. Statements(), .. StageBlock(), .. StageText(), .. WrittenWords(),
-        .. PickCall(), .. Reads(), .. WrapperHome(), .. Catalogue(), .. CatalogueHome(), .. Entries(), .. Locals(),
-        .. Planted(), .. OneType(), .. Spelling(),
+        .. PickCall(), .. Reads(), .. WrapperHome(), .. Catalogue(), .. CatalogueHome(), .. Entries(),
+        .. EntryForms(), .. Locals(), .. Planted(), .. OneType(), .. Spelling(),
     ];
 
     static Case[] Accepted() =>
@@ -387,6 +387,12 @@ internal static class MaterializedToolPlants
         new("the argument name spelled with an escape", EntryWith(NameSpec + ",\n"
             + AddedSpec.Replace("\"added\"", "\"\\u0061dded\"")), F.EntryMismatch,
             "expected `\"added\"`, found `\"\\u0061dded\"`"),
+    ];
+
+    // The argument in another form than the generators write: a constructor call, a nested or called initializer, a
+    // description that is no plain string.
+    static Case[] EntryForms() =>
+    [
         new("the argument spelled with an explicit constructor", EntryWith(NameSpec + ",\n"
             + "new global::Neemle.ApiLite.McpToolArgumentSpec(\"added\", \"string\", false, null, false, null)"),
             F.EntryMismatch, "expected `(`, found `global`"),

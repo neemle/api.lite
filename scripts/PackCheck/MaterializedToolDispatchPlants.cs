@@ -21,7 +21,9 @@ internal static class MaterializedToolDispatchPlants
     internal const string DispatchEnd = "    _ => null\n};\n";
 
     // The dispatch: exactly one arm, token for token, in the same switch of the same type.
-    internal static Case[] Planted() =>
+    internal static Case[] Planted() => [.. TheArm(), .. TheSwitch()];
+
+    private static Case[] TheArm() =>
     [
         new("no dispatch arm", Sample(new() { Arms = "" }), F.NoDispatch),
         new("the arm calls another method",
@@ -32,6 +34,11 @@ internal static class MaterializedToolDispatchPlants
             F.DispatchMismatch, "expected `\"materialized.pick\"`, found `\"other.tool\"`"),
         new("the arm passes other arguments", Sample(new() { Arms = Arm.Replace("__uid, __a", "__uid, null") }),
             F.DispatchMismatch, "expected `__a`, found `null`"),
+    ];
+
+    // The switch: its selector, the method it is in, the member before it, and the arms before and after the arm.
+    private static Case[] TheSwitch() =>
+    [
         new("a switch on another parameter than the tool's name",
             Sample(new() { Switch = Dispatch.Replace("=> __name switch", "=> __id switch") }), F.DispatchMismatch,
             "the switch: at token"),
