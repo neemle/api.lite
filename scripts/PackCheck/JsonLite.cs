@@ -3,9 +3,9 @@ using System.Xml.Linq;
 
 namespace PackCheck;
 
-// Neemle.JsonLite is a declared dependency restored from nuget-local/ until it is published. Its emitter returns
-// Neemle.CSharpComposer nodes the api.lite generator renders, so both must pin the same Composer: the package in
-// nuget-local/ is the one checked, together with the provenance record beside it.
+// Neemle.JsonLite is a declared dependency restored from the committed feed nuget-local/ (the nuget.org package, byte
+// for byte). Its emitter returns Neemle.CSharpComposer nodes the api.lite generator renders, so both must pin the same
+// Composer: the package in nuget-local/ is the one checked, together with the provenance record beside it.
 internal static class JsonLite
 {
     const string Code = "JSONLITE_SOURCE";
@@ -29,12 +29,13 @@ internal static class JsonLite
         CheckEmitter(bytes, version, composer, failures);
     }
 
-    // What the record says about the package: the version and the SHA-256 of the nupkg.
+    // What the record says about the package: its version, the SHA-256 and SHA-512 of the nupkg and the commit the
+    // package's nuspec names. The library= and command= lines are notes for a reader and are compared with nothing.
     static void CheckRecord(SourceRecord record, string version, byte[] nupkg, List<string> failures)
     {
         record.Expect("version", version, "expected", failures);
-        var sha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(nupkg));
-        record.Expect("sha256", sha, "the package is", failures);
+        record.ExpectDigests(nupkg, failures);
+        record.ExpectCommit(Nuspec.RepositoryCommit(nupkg), failures);
     }
 
     static void CheckEmitter(byte[] nupkg, string version, string composer, List<string> failures)
