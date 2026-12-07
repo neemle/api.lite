@@ -101,7 +101,7 @@ The [demo](demo/README.md) is a complete, runnable service built this way.
 | `tests/Neemle.ApiLite.TestSupport` | the harness the two share (it holds no test) |
 | `tests/PackConsumer` | the throwaway consumer `scripts/PackCheck` builds against the packed package |
 | `demo` | an inventory service that uses only the packed package |
-| `scripts` | `PackCheck` (a project), `NupkgTool.cs` and `CoverageGate.cs` (coverage gate), run with `dotnet run` |
+| `scripts` | `PackCheck` (a project), `NupkgTool.cs`, `CoverageGate.cs` (coverage gate) and `CoverageGaps.cs` (what it still lacks), run with `dotnet run` |
 | `docker/test` | `run.sh`, which runs every check in Docker, and its image ([Testing](docs/testing.md)) |
 
 ## The package

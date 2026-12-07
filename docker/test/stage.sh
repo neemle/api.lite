@@ -140,7 +140,8 @@ build() {
 # prints the same table and never fails the stage: an iteration aid for a filtered run, never a stage's verdict.
 coverage() {
   step coverage-gate-self-test dotnet run scripts/CoverageGate.cs -- selftest
-  step coverage-gaps dotnet run scripts/CoverageGate.cs -- gaps "$results"
+  step coverage-gaps-self-test dotnet run scripts/CoverageGaps.cs -- selftest
+  step coverage-gaps dotnet run scripts/CoverageGaps.cs -- "$results"
   step coverage dotnet run scripts/CoverageGate.cs -- "${APILITE_COVERAGE_MODE:-enforce}" "$results"
 }
 

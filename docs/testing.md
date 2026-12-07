@@ -131,8 +131,8 @@ assembly (a line, a branch condition and a method counted once however many file
 ```
 
 Read the three figures of one row separately: a line with two branches counts once as a line and twice as branches, so
-an assembly at 100% of lines can still miss a branch (the `gaps` step names the class, line and branch). The gate has
-three modes:
+an assembly at 100% of lines can still miss a branch (the `gaps` step names the class, file, line and branch). The gate
+has two modes and a self-test:
 
 - `enforce` prints the table and exits 1 below 100% of any of the three measures of any of the three assemblies, or for
   an assembly with no data at all (each failing figure is printed as a
@@ -143,9 +143,12 @@ three modes:
 - `report` prints the same table and exits 0. Set `APILITE_COVERAGE_MODE=report` (it reaches the container through
   `compose.yml`) while iterating, for example together with `APILITE_TEST_FILTER`; a run like that is never a stage
   verdict.
-- `gaps` prints, per class, the uncovered methods, the uncovered lines and the lines with a branch that is not taken,
-  which is what the next test has to reach. A stage runs it before `enforce`, so the work list is in
-  `coverage-gaps.log` and on the console when the gate fails.
+
+`scripts/CoverageGaps.cs` is the work list, never a verdict: it prints, per class, the uncovered methods, the uncovered
+lines (each named by its file, so a covered line 5 of one part of a partial class does not hide an uncovered line 5 of
+another) and the lines with a branch that is not taken, which is what the next test has to reach. A stage runs it
+before `enforce`, so the list is in `coverage-gaps.log` and on the console when the gate fails; its own `selftest`
+(a partial class whose two files share a line number) runs first, as `coverage-gaps-self-test`.
 
 `selftest` writes Cobertura files of its own, one complete and, for each of the three assemblies in turn, one for each
 planted gap (an uncovered line, branch or method, the assembly absent), plus a method that is not run and no report at

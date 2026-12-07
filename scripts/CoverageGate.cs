@@ -12,9 +12,6 @@ using System.Xml.Linq;
 //                                                           branches or methods of any assembly, or for an absent one
 //                                                           (a stage runs this by default, APIL-20 P5)
 //   dotnet scripts/CoverageGate.cs report   <results-dir>   the same table, exit 0: an iteration aid, never a verdict
-//   dotnet scripts/CoverageGate.cs gaps     <results-dir>   per class of every shipped assembly: the uncovered methods,
-//                                                           the uncovered lines (ranges) and the lines with a branch
-//                                                           that is not taken, what the next test has to reach
 //   dotnet scripts/CoverageGate.cs selftest                 plants gaps in Cobertura files it writes (a line, a branch,
 //                                                           a method or the whole report of each assembly in turn) and
 //                                                           checks that enforce refuses each one and accepts a complete
@@ -27,7 +24,6 @@ return args[0] switch
 {
     "selftest" => GateSelfTest.Run(),
     "report" or "enforce" when args.Length == 2 => Gate.Run(args[0] == "enforce", args[1], Console.Out),
-    "gaps" when args.Length == 2 => GateGaps.Run(args[1], Console.Out),
     _ => Gate.Usage(),
 };
 
@@ -42,7 +38,7 @@ internal static class Gate
 
     internal static int Usage()
     {
-        Console.Error.WriteLine("usage: CoverageGate.cs enforce|report|gaps <results-dir> | selftest");
+        Console.Error.WriteLine("usage: CoverageGate.cs enforce|report <results-dir> | selftest");
         return 2;
     }
 
@@ -216,93 +212,4 @@ internal static class GateSelfTest
         + (extraMethod ? "<method name=\"N\" signature=\"()\"><lines><line number=\"9\" hits=\"0\" />"
             + "</lines></method>" : "")
         + "</methods></class></classes></package>";
-}
-
-// What is not covered, per class: the work list of a coverage package. Merged over the files like Gate.Measure.
-internal static class GateGaps
-{
-    internal static int Run(string dir, TextWriter output)
-    {
-        var files = Directory.GetFiles(dir, "coverage.cobertura.xml", SearchOption.AllDirectories)
-            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}In{Path.DirectorySeparatorChar}")).ToArray();
-        var classes = new SortedDictionary<string, ClassGaps>(StringComparer.Ordinal);
-        foreach (var file in files)
-            foreach (var cls in XDocument.Load(file).Descendants("class"))
-            {
-                var package = (string)cls.Ancestors("package").First().Attribute("name")!;
-                var key = $"{package} {(string)cls.Attribute("name")!}";
-                (classes.TryGetValue(key, out var gaps) ? gaps : classes[key] = new ClassGaps(cls)).Add(cls);
-            }
-
-        foreach (var (name, gaps) in classes.Where(c => c.Value.HasGap)) gaps.Print(name, output);
-        output.WriteLine($"{classes.Count(c => c.Value.HasGap)} of {classes.Count} classes have a gap");
-        return 0;
-    }
-}
-
-internal sealed class ClassGaps(XElement first)
-{
-    private readonly string file = (string?)first.Attribute("filename") ?? "";
-    private readonly Dictionary<int, int> lines = [];
-    private readonly Dictionary<int, (int Hit, int Valid)> branches = [];
-    private readonly Dictionary<string, bool> methods = [];
-
-    internal bool HasGap => methods.Values.Any(c => !c) || lines.Values.Any(h => h == 0)
-        || branches.Values.Any(b => b.Hit < b.Valid);
-
-    internal void Add(XElement cls)
-    {
-        foreach (var method in cls.Descendants("method"))
-        {
-            var key = $"{(string)method.Attribute("name")!}{(string?)method.Attribute("signature")}";
-            var covered = false;
-            foreach (var line in method.Descendants("line"))
-            {
-                var number = (int)line.Attribute("number")!;
-                var hits = (int)line.Attribute("hits")!;
-                lines[number] = Math.Max(lines.GetValueOrDefault(number), hits);
-                covered |= hits > 0;
-                AddBranch(number, (string?)line.Attribute("condition-coverage"));
-            }
-
-            methods[key] = methods.GetValueOrDefault(key) | covered;
-        }
-    }
-
-    private void AddBranch(int number, string? text)
-    {
-        var match = Regex.Match(text ?? "", @"\((\d+)/(\d+)\)");
-        if (!match.Success) return;
-        var now = (int.Parse(match.Groups[1].Value), int.Parse(match.Groups[2].Value));
-        var before = branches.GetValueOrDefault(number);
-        branches[number] = (Math.Max(before.Hit, now.Item1), Math.Max(before.Valid, now.Item2));
-    }
-
-    internal void Print(string name, TextWriter output)
-    {
-        output.WriteLine($"{name} ({file}): lines {lines.Values.Count(h => h > 0)}/{lines.Count}, "
-            + $"branches {branches.Values.Sum(b => b.Hit)}/{branches.Values.Sum(b => b.Valid)}, "
-            + $"methods {methods.Values.Count(c => c)}/{methods.Count}");
-        var uncovered = methods.Where(m => !m.Value).Select(m => m.Key).ToList();
-        if (uncovered.Count > 0) output.WriteLine("    methods: " + string.Join(" ; ", uncovered));
-        var missing = lines.Where(l => l.Value == 0).Select(l => l.Key).Order().ToList();
-        if (missing.Count > 0) output.WriteLine("    lines: " + Ranges(missing));
-        var partial = branches.Where(b => b.Value.Hit < b.Value.Valid).OrderBy(b => b.Key)
-            .Select(b => $"{b.Key}({b.Value.Hit}/{b.Value.Valid})").ToList();
-        if (partial.Count > 0) output.WriteLine("    branches: " + string.Join(" ", partial));
-    }
-
-    private static string Ranges(List<int> numbers)
-    {
-        var parts = new List<string>();
-        for (var i = 0; i < numbers.Count;)
-        {
-            var j = i;
-            while (j + 1 < numbers.Count && numbers[j + 1] == numbers[j] + 1) j++;
-            parts.Add(j == i ? $"{numbers[i]}" : $"{numbers[i]}-{numbers[j]}");
-            i = j + 1;
-        }
-
-        return string.Join(",", parts);
-    }
 }
