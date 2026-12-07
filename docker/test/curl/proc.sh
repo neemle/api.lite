@@ -22,17 +22,26 @@ hex_of_ipv4() {
   printf '%02X%02X%02X%02X' "$d" "$c" "$b" "$a"
 }
 
+# holds_socket <proc folder> <pid> <inode>: one of the descriptors of the process IS the socket with that inode, that is
+# the target of the link is exactly socket:[<inode>] (a file whose name only contains that text is not a socket).
+holds_socket() {
+  local link
+  for link in "$1/$2/fd"/*; do
+    [ "$(readlink "$link" 2> /dev/null)" != "socket:[$3]" ] || return 0
+  done
+  return 1
+}
+
 # owns_address <pid> <ipv4 host> <port> <proc folder>: every listening TCP socket bound to exactly that address and
 # port belongs to the process <pid>, and there is at least one. It reads <proc>/net/tcp for the inodes of the listening
 # sockets on that address (so a socket on 0.0.0.0 or on another loopback address does not count, and a second listener
 # of another process on the same address refuses) and <proc>/<pid>/fd for the sockets the process holds.
 owns_address() {
-  local pid="$1" hex inode fds found=0
+  local pid="$1" hex inode found=0
   hex="$(hex_of_ipv4 "$2")" || return 1
   hex="$hex:$(printf '%04X' "$3")"
-  fds="$(ls -l "$4/$pid/fd" 2> /dev/null || true)"
   for inode in $(awk -v a="$hex" '$4 == "0A" && $2 == a { print $10 }' "$4/net/tcp" 2> /dev/null); do
-    [[ "$fds" == *"socket:[$inode]"* ]] || return 1
+    holds_socket "$4" "$pid" "$inode" || return 1
     found=1
   done
   [ "$found" -eq 1 ]

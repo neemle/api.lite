@@ -44,8 +44,16 @@ start_demo() {
   DEMO_PID=$!
 }
 
+# stop_demo: TERM, then at most 15 checks 0.1 s apart (1.5 s) for the process to exit, then KILL, then wait: a demo that
+# ignores TERM cannot hang the stage. (The bound is in the function: the guard guards/a08 takes this text on its own.)
 stop_demo() {
+  local tenths=0
   [ -z "$DEMO_PID" ] || kill "$DEMO_PID" 2> /dev/null || true
+  while [ -n "$DEMO_PID" ] && kill -0 "$DEMO_PID" 2> /dev/null && [ "$tenths" -lt 15 ]; do
+    sleep 0.1
+    tenths=$((tenths + 1))
+  done
+  [ -z "$DEMO_PID" ] || ! kill -0 "$DEMO_PID" 2> /dev/null || kill -KILL "$DEMO_PID" 2> /dev/null || true
   [ -z "$DEMO_PID" ] || wait "$DEMO_PID" 2> /dev/null || true
   DEMO_PID=""
 }

@@ -9,6 +9,7 @@ set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=docker/test/curl/selftest-lib.sh
 source "$here/selftest-lib.sh"
+own_tmp
 
 # proc_fixture <folder> <pid> <listener inode> <fd inode> <state> [local address hex]: a fake /proc with one socket
 # on the demo's port that <pid> holds under the inode <fd inode>; the address is 127.0.0.1 unless given.
@@ -128,7 +129,7 @@ t_walker() {
 # r3_reader: what a reader that cannot read a document does (R3-13): awk fails, awk prints nothing, no scratch file.
 reader_gives() {
   (
-    fresh
+    fresh_owned
     "$1"
     STATUS=200
     BODY='{"openapi":"3.0.3"}'
@@ -188,7 +189,7 @@ t_reader_fails() {
 # kind_of <status> <body>: how a tools/call answer with that status and body is counted in tools-hit.tsv.
 kind_of() {
   (
-    fresh
+    fresh_owned
     FAKE_S["POST /mcp"]="$1"
     FAKE_B["POST /mcp"]="$2"
     begin R9 N UC-009.S2 kind
@@ -252,7 +253,7 @@ t_write_file() {
 # R3-27: a mv that reports success and moves nothing, or moves something else.
 write_with() {
   (
-    fresh
+    fresh_owned
     "$1"
     write_file "$2" fresh > /dev/null
     echo "status=$? content=$(cat "$2" 2> /dev/null || echo none)"
@@ -273,7 +274,7 @@ t_write_file_r3() {
 # docs_result <setup function>: snapshot_documents against the fake demo; its status, what it printed and the file kept.
 docs_result() {
   (
-    fresh
+    fresh_owned
     FAKE_B["GET /openapi.json"]='{"openapi":"3.0.3","paths":{}}'
     FAKE_B["POST /mcp"]='{"jsonrpc":"2.0","id":1,"result":{"tools":[]}}'
     "$1"

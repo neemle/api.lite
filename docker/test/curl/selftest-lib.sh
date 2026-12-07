@@ -101,9 +101,9 @@ verdict() {
 
 # fresh: a clean harness state; the fake store answers 200 with no item and no field.
 fresh() {
-  RESULTS="$(mktemp -d)"
-  init_suite "$RESULTS"
-  FAKE_STATE="$(mktemp -d)"
+  RESULTS="$(mktemp -d)" || exit 2
+  init_suite "$RESULTS" || exit 2
+  FAKE_STATE="$(mktemp -d)" || exit 2
   FAKE_STATUS=200
   FAKE_BODY='{"items":[]}'
   FAKE_HEADERS=''
@@ -136,7 +136,7 @@ fresh_owned() {
 t_case() {
   local name="$1" needle="$2" mode="$3" out
   shift 3
-  out="$( (fresh; "$@") 2>&1)"
+  out="$( (fresh_owned; "$@") 2>&1)"
   verdict "$name" "$out" "$needle" "$mode"
 }
 
@@ -145,7 +145,7 @@ t_case() {
 t_one() {
   local name="$1" needle="$2" out lines fails passes
   shift 2
-  out="$( (fresh; "$@") 2>&1)"
+  out="$( (fresh_owned; "$@") 2>&1)"
   lines="$(grep -c '^    - ' <<< "$out")"
   fails="$(grep -c '^FAIL R' <<< "$out")"
   passes="$(grep -c '^PASS R' <<< "$out")"
@@ -157,7 +157,7 @@ t_one() {
 # counted <listing>: what item_count says about that answer of GET /api/v1/items, and how many failures it recorded.
 counted() {
   (
-    fresh
+    fresh_owned
     FAKE_B["GET /api/v1/items"]="$1"
     begin R1 P UC-002.S1 count
     echo "count=$(item_count)"
@@ -172,7 +172,7 @@ run_report() { echo "errors=$RUN_ERRORS lines=$(wc -l < "$RESULTS/cases.tsv" | t
 # t_run <name> <function> <message> <errors>: run_cases through that function: the message, and the counter.
 t_run() {
   local out
-  out="$( (fresh; "$2") 2>&1)"
+  out="$( (fresh_owned; "$2") 2>&1)"
   verdict "$1" "$out" "$3"
   verdict "$1 (it counts as a run error)" "$out" "$4"
 }

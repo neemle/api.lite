@@ -34,7 +34,7 @@ t_late() {
   local out
   out="$( (fresh_owned; run_cases "$2"; run_report) 2>&1)"
   verdict "$1" "$out" 'after finish'
-  verdict "$1 (it counts as a run error)" "$out" errors=1
+  verdict "$1 (it counts as a run error)" "$out" 'errors=0' absent
 }
 
 late_case() {

@@ -15,8 +15,11 @@
 # or a key with a dot among the members it reports in mode top (so no key can spell another member's path), a key
 # under "paths" that is not a path (no leading /), a number of 200 characters or more, and nesting deeper than 100.
 # Operations, security requirements and tools are found by the kind of every container on the way (object or array),
-# never by depth alone. It does not decode \u escapes (the demo writes its JSON with System.Text.Json, which writes
-# no key that needs one).
+# never by depth alone. A key is compared as a JSON reader that decodes it reads it: an escape that spells one printable
+# ASCII character (\u0069 for i, \" and \\) is decoded in a key, so "\u0069d" is the key id; any other escape in a key
+# is kept as written (a key beyond ASCII is never one of the members this reader looks for). The text of a VALUE keeps
+# its escapes. In mode tools every entry of result.tools must be an object with a name; in mode count the top-level
+# items member may be given once only, whatever its value.
 { doc = doc $0 "\n" }
 END {
   n = length(doc); p = 1; depth = 0; nout = 0; err = ""; ncount = ""
@@ -70,26 +73,38 @@ function str(   s, c, e) {
 
 function object(   k, c) {
   depth++; isarr[depth] = 0; p++; ws()
-  if (substr(doc, p, 1) == "}") { p++; depth--; VT = "O"; return }
+  if (substr(doc, p, 1) == "}") { p++; close_object(); return }
   while (err == "") {
     ws()
     if (substr(doc, p, 1) != "\"") { bad("an object member does not start with a string key"); return }
-    k = str(); ws()
+    k = decoded(str()); ws()
     if (substr(doc, p, 1) != ":") { bad("no colon after the key " k); return }
     p++; key[depth] = k
     value(); member(k, depth, VT, VS); ws()
     c = substr(doc, p, 1)
     if (c == ",") { p++; continue }
-    if (c == "}") { p++; depth--; VT = "O"; return }
+    if (c == "}") { p++; close_object(); return }
     bad("expected a comma or } at offset " p); return
   }
 }
+
+# close_object(): the object at depth ends. In mode tools an entry of result.tools has had a name by now.
+function close_object() {
+  if (mode == "tools" && in_tools(depth)) {
+    if (!named) bad("an entry of result.tools has no name")
+    named = 0
+  }
+  depth--; VT = "O"
+}
+
+# in_tools(d): the object at depth d is an entry of the array result.tools.
+function in_tools(d) { return d == 4 && key[1] == "result" && key[2] == "tools" && shape("0010") }
 
 function array(   c, cnt) {
   depth++; isarr[depth] = 1; p++; ws(); cnt = 0
   if (substr(doc, p, 1) == "]") { p++; end_array(0); return }
   while (err == "") {
-    value(); cnt++; ws()
+    value(); cnt++; element(); ws()
     c = substr(doc, p, 1)
     if (c == ",") { p++; continue }
     if (c == "]") { p++; end_array(cnt); return }
@@ -97,12 +112,33 @@ function array(   c, cnt) {
   }
 }
 
+# element(): the value just read is an element of the array at depth. In mode tools an entry of result.tools is an
+# object.
+function element() {
+  if (mode == "tools" && depth == 3 && key[1] == "result" && key[2] == "tools" && shape("001") && VT != "O")
+    bad("an entry of result.tools is no object")
+}
+
 function end_array(cnt) {
-  if (mode == "count" && depth == 2 && key[1] == "items") {
-    if (ncount != "") bad("the top-level items is given twice")
-    ncount = cnt
-  }
+  if (mode == "count" && depth == 2 && key[1] == "items") ncount = cnt
   depth--; VT = "A"
+}
+
+# decoded(k): the key as a reader that decodes it reads it (see the head of this file); every other escape stays text.
+function decoded(k,   r, e) {
+  r = ""
+  while (match(k, /\\(u00[2-7][0-9a-fA-F]|["\\])/)) {
+    e = substr(k, RSTART + 1, RLENGTH - 1)
+    r = r substr(k, 1, RSTART - 1) (length(e) == 1 ? e : sprintf("%c", hex(substr(e, 4))))
+    k = substr(k, RSTART + RLENGTH)
+  }
+  return r k
+}
+
+# hex(h): the value of two hexadecimal digits.
+function hex(h,   digits) {
+  digits = "0123456789abcdef"
+  return (index(digits, tolower(substr(h, 1, 1))) - 1) * 16 + index(digits, tolower(substr(h, 2, 1))) - 1
 }
 
 # shape(bits): the containers at depth 1, 2, ... are of the kinds in bits (0 object, 1 array).
@@ -118,7 +154,9 @@ function shape(bits,   i) {
 # an object inside the array result.tools.
 function member(k, d, t, v) {
   if (mode == "top") top_member(k, d, t, v)
+  if (mode == "count") return count_member(k, d)
   if (mode == "tools" && d == 4 && k == "name" && key[1] == "result" && key[2] == "tools" && shape("0010")) {
+    named = 1
     if (t != "S") bad("a tool name is not a string")
     else if (v == "") bad("a tool name is empty")
     else emit(v)
@@ -129,6 +167,11 @@ function member(k, d, t, v) {
     emit(toupper(k) " " key[2])
   if (mode == "secured" && d == 6 && k == "bearer" && key[4] == "security" && shape("000010"))
     emit(toupper(key[3]) " " key[2])
+}
+
+# count_member(k, d): mode count reads nothing but the top-level items member, which may be given once.
+function count_member(k, d) {
+  if (d == 1 && k == "items" && ++items_seen > 1) bad("the top-level items is given twice")
 }
 
 function top_member(k, d, t, v,   path) {

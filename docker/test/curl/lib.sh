@@ -25,6 +25,9 @@
 # snapshot_documents keeps the documents the coverage check reads before any case runs; whatever fails while it does,
 # including what was recorded outside a case, is printed and fails the run (outside_case_failures).
 #
+# A case is open from begin to finish (CASE_STATE); what a case does after finish (an assertion, a request, a failure)
+# is lost, because its verdict is already written, so it is a run error: run_cases refuses it.
+#
 # run_cases runs the case functions, each once, and requires each to have appended exactly one line to cases.tsv (its
 # fifth column names the function) and to have returned 0. It records the registered names in cases-expected.txt, which
 # coverage.sh compares with the function names of cases.tsv.
@@ -64,6 +67,7 @@ CASE_FN=""
 CASE_ROUTE=""
 CASE_CLASS=""
 CASE_TITLE=""
+CASE_STATE=""
 CASE_FAILS=()
 REQS=()
 ASSERTS=0
@@ -76,7 +80,7 @@ RAN_CASES=" "
 # makes the scratch folder of the requests. Fails when the logs cannot be written.
 init_suite() {
   RESULTS="$1"
-  WORK="$(mktemp -d)"
+  WORK="$(mktemp -d)" || { echo "init_suite: cannot make the scratch folder" >&2; WORK=""; return 1; }
   MAIN_PID="$BASHPID"
   rm -f "$RESULTS/openapi.json" "$RESULTS/tools-list.json" "$RESULTS/cases-expected.txt" "$RESULTS/coverage.log"
   if ! { : > "$RESULTS/cases.tsv" && : > "$RESULTS/tools-hit.tsv" && : > "$WORK/subshell-fails"; }; then
@@ -87,6 +91,7 @@ init_suite() {
   RUN_ERRORS=0
   RAN_CASES=" "
   CASE_FN=""
+  CASE_STATE=""
 }
 
 # write_file <path> <content>: the file is replaced by a fresh one. The old file is removed first, so a write that fails
@@ -170,7 +175,15 @@ transport() {
     BODY="$(tr -d '\000' < "$BODY_FILE"; printf x)"
     BODY="${BODY%x}"
   fi
-  HEADERS="$({ tr -d '\r' < "$WORK/headers"; } 2> /dev/null || true)"
+  HEADERS="$(final_headers "$WORK/headers")"
+}
+
+# final_headers <file of curl -D>: the header lines of the last response in it. An interim response (1xx) or a response
+# that was followed has a block of its own, each starting with a status line; only the last block belongs to the answer
+# whose status was read (a file with no status line is one block).
+final_headers() {
+  local last='/^HTTP\// { block = "" } { block = block $0 "\n" } END { printf "%s", block }'
+  { tr -d '\r' < "$1" | awk "$last"; } 2> /dev/null || true
 }
 
 # exchange <method> <path> [curl options]: transport wrapped by the store check. The whole store is read first
@@ -185,6 +198,7 @@ exchange() {
 # send <method> <path> [curl options]: a preparation or readback request, no record. It is refused while the status of
 # a request of the case is unchecked, because it would overwrite the answer that still has to be checked.
 send() {
+  after_finish "a request"
   if [ -n "$UNCHECKED" ]; then
     fail "a request was sent before the status of '$UNCHECKED' was checked"
     UNCHECKED=""
@@ -195,6 +209,7 @@ send() {
 # api <method> <path> [curl options]: a request of the case. The previous request of the case must have had its status
 # checked before the next one is sent.
 api() {
+  after_finish "a request"
   unchecked_to_failure
   REQS+=("$1 $2")
   UNCHECKED="$1 $2"
@@ -210,6 +225,7 @@ unchecked_to_failure() {
 begin() {
   CASE_ROUTE="$1"
   CASE_CLASS="$2"
+  CASE_STATE=open
   CASE_FAILS=()
   REQS=()
   ASSERTS=0
@@ -229,7 +245,13 @@ fail() {
     printf '%s\n' "$*" >> "$WORK/subshell-fails" || kill -TERM "$MAIN_PID"
     return 0
   fi
+  after_finish "a failure ($*)"
   CASE_FAILS+=("$*")
+}
+
+# after_finish <what>: the case is closed, so what it does now is lost: a run error naming it.
+after_finish() {
+  [ "$CASE_STATE" != closed ] || run_error "$1 after finish() of ${CASE_FN:-a case}: lost, the verdict is written"
 }
 
 collect_subshell_fails() {
@@ -243,7 +265,10 @@ collect_subshell_fails() {
 }
 
 # asserted: every expect_* counts itself, so that a case that asserts nothing can be told from one that passed.
-asserted() { ASSERTS=$((ASSERTS + 1)); }
+asserted() {
+  after_finish "an assertion"
+  ASSERTS=$((ASSERTS + 1))
+}
 
 # finish: the case's verdict (see the head of this file).
 finish() {
@@ -264,6 +289,7 @@ finish() {
     >> "$RESULTS/cases.tsv" || run_error "cannot write $RESULTS/cases.tsv"
   echo "$result $CASE_ROUTE $CASE_CLASS $CASE_TITLE"
   for req in "${CASE_FAILS[@]}"; do echo "    - $req"; done
+  CASE_STATE=closed
 }
 
 run_error() {
@@ -291,6 +317,7 @@ run_cases() {
     "$fn" || run_error "$fn returned status $?"
     after="$(wc -l < "$RESULTS/cases.tsv" | tr -d ' ')"
     [ $((after - before)) -eq 1 ] || run_error "$fn appended $((after - before)) line(s) to cases.tsv, expected 1"
+    [ ! -s "$WORK/subshell-fails" ] || run_error "$fn recorded a failure in a subshell after finish(): lost"
   done
   CASE_FN=""
 }
@@ -471,16 +498,29 @@ rpc_answer_of() {
   [ "$err" = O ] && [ -z "$res" ]
 }
 
+# is_error_of <walk output>: what the result of that answer says in isError, the one place that reads it: true, false
+# (or absent), or bad (any other value: a string, a number, null, an array, an object).
+is_error_of() {
+  case "$(member_of "$1" result.isError)" in
+    '' | L:false) echo false ;;
+    L:true) echo true ;;
+    *) echo bad ;;
+  esac
+}
+
 # rpc_kind: how the answer just received counts as a tool call: error (an HTTP 4xx or 5xx, a JSON-RPC error, a result
-# with isError true), ok (a 200 answer to that call with a result), or invalid (anything else, which is neither).
+# with isError true), ok (a 200 answer to that call with a result and isError false or absent), or invalid (anything
+# else, which is neither).
 rpc_kind() {
   local top
   if is_refusal "$STATUS"; then echo error; return; fi
   [ "$STATUS" = 200 ] || { echo invalid; return; }
   top="$(walk_json top "$BODY")"
   if ! rpc_answer_of "$top"; then echo invalid
-  elif [ -n "$(member_of "$top" error)" ] || [ "$(member_of "$top" result.isError)" = L:true ]; then echo error
-  else echo ok; fi
+  elif [ -n "$(member_of "$top" error)" ]; then echo error
+  else
+    case "$(is_error_of "$top")" in true) echo error ;; false) echo ok ;; *) echo invalid ;; esac
+  fi
 }
 
 # tool_call <id> <tool> <arguments json>: tools/call; the tool, how the answer counts (rpc_kind) and the class of the
@@ -522,12 +562,12 @@ expect_tool_ok() {
   expect_rpc_answer
   [ "$(member_of "$RPC_TOP" result)" = O ] || fail "no top-level result object"
   [ -z "$(member_of "$RPC_TOP" error)" ] || fail "a top-level error member"
-  case "$(member_of "$RPC_TOP" result.isError)" in '' | L:false) ;; *) fail "result.isError is set" ;; esac
+  [ "$(is_error_of "$RPC_TOP")" = false ] || fail "result.isError is set"
 }
 
 expect_tool_error() {
   expect_rpc_answer
-  [ "$(member_of "$RPC_TOP" result.isError)" = L:true ] || fail "no result.isError true in the answer"
+  [ "$(is_error_of "$RPC_TOP")" = true ] || fail "no result.isError true in the answer"
   refusal_check
 }
 

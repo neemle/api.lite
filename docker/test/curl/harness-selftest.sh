@@ -27,6 +27,7 @@ set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=docker/test/curl/selftest-lib.sh
 source "$here/selftest-lib.sh"
+own_tmp
 
 case_control() {
   begin R1 P UC-002.S1 control

@@ -6,7 +6,8 @@
 # literals.
 # What it does not know, it refuses: a line "@@UNMODELLED@@ <file>: line <n>: <reason>" is printed and the scan stops.
 # Refused: an interpolated raw string, an interpolated verbatim string, a preprocessor directive (#if hides code from
-# the compiler, and from nobody else), a comment, string, character literal or hole that is not closed. The scan is
+# the compiler, and from nobody else), a unicode escape in code (C# reads \u004dapGet as MapGet; strings, character
+# literals and comments keep theirs), a comment, string, character literal or hole that is not closed. The scan is
 # a guard for the repo's own small demo, so refusing a form costs nothing; counting or skipping one would hide a route.
 { doc = doc $0 "\n" }
 END { n = length(doc); i = 1; out = ""; code(0); printf "%s\n", out }
@@ -39,6 +40,7 @@ function step(hole, lv,   c, two, pfx) {
   else if (c == "'") char_lit()
   else if (pfx != "-") string_lit(pfx)
   else if (c == "#" && line_start()) refuse("a preprocessor directive")
+  else if (c == "\\") refuse("a unicode escape in code, which can spell a name")
   else if (hole && c == "}" && depth[lv] == 0) return 1
   else plain(c, hole, lv)
   return 0
@@ -83,7 +85,7 @@ function char_lit(   s, e) {
 }
 
 # string_lit(prefix): the string that opens at i, by its prefix and the length of its run of opening quotes.
-function string_lit(pfx,   q, k) {
+function string_lit(pfx,   q) {
   for (q = 0; substr(doc, i + length(pfx) + q, 1) == "\""; q++);
   if (q >= 3 && pfx == "") raw_str(q)
   else if (q >= 3) refuse("an interpolated raw string")

@@ -306,7 +306,8 @@ report() {
   fi
   echo "coverage: OK $(rows "$SUITE/routes.txt" | wc -l | tr -d ' ') routes, each with a passing positive, negative" \
     "and security case;" "$(wc -l < "$1/cases.tsv" | tr -d ' ') cases passed;" \
-    "every route and tool of the demo is in the inventory"
+    "every operation of the served /openapi.json, every Map call the scan of the demo's .cs files models and every" \
+    "tool of tools/list is in the inventory"
 }
 
 # check <suite> <results> <openapi.json> <demo folder>
