@@ -157,4 +157,24 @@ WireD);
 
 Assert.True(writer.Empty);
 }
+
+// M10: Exact method names are insufficient when
+// multiple overloads have the same name.
+[Fact]
+public void M10_WriterOverloadMustBeSelectedByType()
+{
+var source = Codec(
+Registration(WireD),
+WriterMethod("global::Wire.E", "OfE") +
+"\n" +
+WriterMethod(WireD, "OfD"));
+
+var writer = JsonLiteWriters.Of(
+source,
+WireD);
+
+Assert.False(writer.Empty);
+Assert.Equal("w", writer.Parameter);
+Assert.Equal(new[] { "OfD" }, writer.Names());
+}
 }

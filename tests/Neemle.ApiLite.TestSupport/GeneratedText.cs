@@ -30,6 +30,11 @@ internal static class GeneratedText
 
     // The parameter list and the body of that method, both empty when there is none.
     internal static (List<CodeToken> Parameters, List<CodeToken> Body) Declared(
+        string text, string namePrefix, bool exact = false) =>
+        Declarations(text, namePrefix, exact).DefaultIfEmpty(([], [])).First();
+
+    // The parameter list and the body of every method declared with that name (overloads), in the order of the text.
+    internal static IEnumerable<(List<CodeToken> Parameters, List<CodeToken> Body)> Declarations(
         string text, string namePrefix, bool exact = false)
     {
         var code = Code(text);
@@ -39,10 +44,9 @@ internal static class GeneratedText
             var named = exact ? name == namePrefix : name.StartsWith(namePrefix, StringComparison.Ordinal);
             if (code[i].Kind != CodeToken.Kinds.Word || !named || code[i + 1].Text != "(") continue;
             var end = ListEnd(code, i + 1);
-            if (end > 0 && code[end].Text == "{") return ([.. code.Skip(i + 2).Take(end - i - 3)], BodyFrom(code, end));
+            if (end > 0 && code[end].Text == "{")
+                yield return ([.. code.Skip(i + 2).Take(end - i - 3)], BodyFrom(code, end));
         }
-
-        return ([], []);
     }
 
     // The index of the token after the parenthesis that closes the one at `open`; -1 when it never closes.

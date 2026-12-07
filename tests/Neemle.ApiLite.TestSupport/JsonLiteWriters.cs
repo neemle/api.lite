@@ -3,7 +3,8 @@ namespace Neemle.ApiLite.Tests;
 // What the generated json.lite codec writes for a type. The codec file names the writer of a type where it registers
 // it, `JsonCodec<global::Wire.D>.Register(W_Wire_D_<hash>, R_Wire_D_<hash>)`, so the writer of the type itself is found
 // through that link: the registration must be exactly one call whose two arguments are plain names, the writer is the
-// method of that exact name, and it is the writer of the type when its second parameter is the type.
+// method of that exact name that takes the type as its second parameter (of several overloads of the name, the one
+// that does), and nothing else is its writer.
 internal static class JsonLiteWriters
 {
     internal sealed record Writer(string Parameter, List<CodeToken> Body)
@@ -43,8 +44,9 @@ internal static class JsonLiteWriters
         if (at < 0 || GeneratedText.IndexOf(code, link, at + 1) >= 0) return none;
         var i = at + GeneratedText.Code(link).Count;
         if (!TwoPlainNames(code, i)) return none;
-        var (parameters, body) = GeneratedText.Declared(codec, code[i].Text, exact: true);
-        return WriterOf(parameters, body, type) ?? none;
+        foreach (var (parameters, body) in GeneratedText.Declarations(codec, code[i].Text, exact: true))
+            if (WriterOf(parameters, body, type) is { } writer) return writer;
+        return none;
     }
 
     // Whether the registration's arguments from i are two plain names and the closing parenthesis.
