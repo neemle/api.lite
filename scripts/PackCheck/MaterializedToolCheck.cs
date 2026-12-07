@@ -15,7 +15,8 @@ namespace PackCheck;
 //   - the wrapper: the name MaterializedPickTool is declared in exactly one place, and the tokens from the start of
 //     that declaration equal the wrapper template (statements, their order, both read keys, the one call of Pick, its
 //     receiver and its argument order cannot differ by a token);
-//   - the dispatch: exactly one arm calls the wrapper, and it equals the arm template;
+//   - the dispatch: exactly one arm calls the wrapper, it equals the arm template, and the token after it is a comma
+//     or the brace that closes the switch (nothing is chained on the arm's result);
 //   - the type: the catalogue member and the wrapper are direct members, and the arm is in a switch that is a direct
 //     member, of ONE type, whose header (at a boundary too) equals the type template.
 // That is the shape of the generated code. That the value then reaches the host is MaterializedPeerRuntimeTests.
@@ -156,7 +157,18 @@ internal static class MaterializedToolCheck
         var before = start > 0 ? code[start - 1].Text : "";
         if (before is not ("{" or ",")) return $"{DispatchMismatch} (the arm stands after `{before}`)";
         brace = Enclosing(code, Enclosing(code, start));
-        return template.Mismatch(code, start) is { } where ? $"{DispatchMismatch} ({where})" : null;
+        if (template.Mismatch(code, start) is { } where) return $"{DispatchMismatch} ({where})";
+        return ArmEnd(code, start + template.Length);
+    }
+
+    // The arm ends where it should: before a comma, or before the brace that closes the switch. A token after it that
+    // goes on with the arm (a call chained on its result) is a different arm.
+    private static string? ArmEnd(List<CodeToken> code, int end)
+    {
+        var after = end < code.Count ? code[end].Text : "the end of the text";
+        return after is "," or "}"
+            ? null
+            : $"{DispatchMismatch} (the arm is followed by `{after}`, not by `,` or `}}`)";
     }
 
     // The three parts are direct members of a type with the expected header, and of the same one.

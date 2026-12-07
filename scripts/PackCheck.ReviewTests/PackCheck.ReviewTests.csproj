@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The tests the section 803 review of APIL-60 (FULL, round 1, exchange P2) proposed for the package checks, run
+       against the checks' own source files (docker/test/stage.sh, step packcheck-review). A project of its own, not in
+       Neemle.ApiLite.slnx, and with no package reference, like scripts/PackCheck. It compiles the files of the checks
+       it calls, so a new file of a check that one of them needs is added here. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <EnableAotAnalyzer>false</EnableAotAnalyzer>
+    <EnableTrimAnalyzer>false</EnableTrimAnalyzer>
+    <PublishAot>false</PublishAot>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../PackCheck/CodeParts.cs" Link="Production/CodeParts.cs" />
+    <Compile Include="../PackCheck/ExactTemplate.cs" Link="Production/ExactTemplate.cs" />
+    <Compile Include="../PackCheck/MaterializedToolCheck.cs" Link="Production/MaterializedToolCheck.cs" />
+    <Compile Include="../PackCheck/MaterializedToolTemplates.cs" Link="Production/MaterializedToolTemplates.cs" />
+    <Compile Include="../PackCheck/MaterializedToolPlants.cs" Link="Production/MaterializedToolPlants.cs" />
+    <Compile Include="../PackCheck/ComposerRecord.cs" Link="Production/ComposerRecord.cs" />
+    <Compile Include="../PackCheck/JsonLite.cs" Link="Production/JsonLite.cs" />
+    <Compile Include="../PackCheck/Nuspec.cs" Link="Production/Nuspec.cs" />
+    <Compile Include="../PackCheck/SourceRecord.cs" Link="Production/SourceRecord.cs" />
+    <Compile Include="../PackCheck/SourceRecordPlants.cs" Link="Production/SourceRecordPlants.cs" />
+    <Compile Include="../PackCheck/PlantTarget.cs" Link="Production/PlantTarget.cs" />
+    <Compile Include="../PackCheck/RestoreCache.cs" Link="Production/RestoreCache.cs" />
+    <Compile Include="../../tests/Neemle.ApiLite.TestSupport/CodeToken.cs" Link="Production/CodeToken.cs" />
+    <Compile Include="../../tests/Neemle.ApiLite.TestSupport/CodeLexer.cs" Link="Production/CodeLexer.cs" />
+    <Compile Include="../../tests/Neemle.ApiLite.TestSupport/GeneratedText.cs" Link="Production/GeneratedText.cs" />
+  </ItemGroup>
+
+</Project>

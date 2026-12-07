@@ -178,6 +178,7 @@ case "$stage" in
     step packcheck-package dotnet run --project scripts/PackCheck -- package artifacts
     step packcheck-demo-guard-self-test dotnet run --project scripts/PackCheck -- demo-guard-self-test
     step packcheck-demo-guard dotnet run --project scripts/PackCheck -- demo-guard
+    step packcheck-review dotnet run --project scripts/PackCheck.ReviewTests
     step demo-check dotnet run --project demo -c Release -- --check
     current="demo-check"
     # The demo reports every check and ends with "demo ok" only when all of them passed.

@@ -434,6 +434,9 @@ internal static class MaterializedToolPlants
             F.DispatchMismatch, "expected `\"materialized.pick\"`, found `\"other.tool\"`"),
         new("the arm passes other arguments", Sample(new() { Arms = Arm.Replace("__uid, __a", "__uid, null") }),
             F.DispatchMismatch, "expected `__a`, found `null`"),
+        new("a call chained on the arm",
+            Sample(new() { Arms = Arm.Replace("__a),", "__a).ContinueWith(_ => \"x\"),") }), F.DispatchMismatch,
+            "the arm is followed by `.`, not by `,` or `}`"),
         new("an arm that does not follow a comma",
             Sample(new() { Arms = "    \"z\" => 1\n" + Arm }), F.DispatchMismatch, "the arm stands after `1`"),
     ];
