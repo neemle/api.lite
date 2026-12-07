@@ -113,7 +113,8 @@ public sealed class RegistrationCoverageTests
 
         Assert.Contains("protected override", text);
         Assert.Contains("RegisterMcpHost", text);
-        Assert.Equal(declaration.Contains("namespace", StringComparison.Ordinal), text.Contains("namespace Deep.Hosts"));
+        Assert.Equal(
+            declaration.Contains("namespace", StringComparison.Ordinal), text.Contains("namespace Deep.Hosts"));
     }
 
     [Theory(DisplayName = "a host is not registered when it is nested, generic, not a McpHost, hides its audit with "
@@ -125,7 +126,8 @@ public sealed class RegistrationCoverageTests
     [InlineData("[McpToolHost] public partial class Host : McpHost { public new void Audit() { } }")]
     [InlineData("[McpToolHost] public partial class Host : McpHost { private Host() { } }")]
     [InlineData("[McpToolHost] public partial class Host : McpHost { public Host(int x) { } }")]
-    [InlineData("[McpToolHost] public partial class Host : McpHost; [McpToolHost] public partial class Other : McpHost;")]
+    [InlineData(
+        "[McpToolHost] public partial class Host : McpHost; [McpToolHost] public partial class Other : McpHost;")]
     public void A_host_is_not_registered(string declaration) => Assert.Equal("", Host(declaration));
 
     [Fact(DisplayName = "a host with no tool anywhere in the assembly or its references is not registered")]
@@ -141,7 +143,8 @@ public sealed class RegistrationCoverageTests
             GeneratorCompileHarness.ShippedReferences(),
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
-        var text = GeneratorCompileHarness.Run(compilation, new RegistrationGenerator()).Text(RegistrationGenerator.McpHint);
+        var text = GeneratorCompileHarness.Run(compilation, new RegistrationGenerator())
+            .Text(RegistrationGenerator.McpHint);
 
         Assert.Contains("\"App\"", text);
     }

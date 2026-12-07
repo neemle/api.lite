@@ -34,7 +34,8 @@ public sealed class BodyGraphShapesTests
                         + "and an interface is reached with no base to follow")]
     public void Roots_of_other_shapes_are_followed()
     {
-        var compilation = GeneratorCompileHarness.Compile("Shapes", Source, GeneratorCompileHarness.PlatformReferences());
+        var compilation = GeneratorCompileHarness.Compile(
+            "Shapes", Source, GeneratorCompileHarness.PlatformReferences());
 
         var graph = BodyGraph.Of(compilation, ApiLiteBindings.Default, [], default);
 

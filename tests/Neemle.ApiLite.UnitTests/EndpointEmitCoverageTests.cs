@@ -14,8 +14,8 @@ namespace Neemle.ApiLite.Tests;
 public sealed class EndpointEmitCoverageTests
 {
     private static string Body(params CsStatement[] statements) =>
-        GeneratorCompileHarness.Flat(Cs.Document().Class("T").Method(Cs.Void, "M").Static().Async().Body(statements).End().End()
-            .Render());
+        GeneratorCompileHarness.Flat(Cs.Document().Class("T").Method(Cs.Void, "M").Static().Async()
+            .Body(statements).End().End().Render());
 
     private static string Value(CsExpression expression) => Body(Cs.Var("x", expression));
 
@@ -89,8 +89,10 @@ public sealed class EndpointEmitCoverageTests
     [Fact(DisplayName = "a pragma is one directive, disabled or restored, and a warning that makes more is refused")]
     public void A_pragma_is_one_directive()
     {
-        Assert.Contains("#pragma warning disable CS8601", Body(EndpointEmit.PragmaWarning(DirectiveAction.Disable, "CS8601")));
-        Assert.Contains("#pragma warning restore CS8601", Body(EndpointEmit.PragmaWarning(DirectiveAction.Restore, "CS8601")));
+        Assert.Contains(
+            "#pragma warning disable CS8601", Body(EndpointEmit.PragmaWarning(DirectiveAction.Disable, "CS8601")));
+        Assert.Contains(
+            "#pragma warning restore CS8601", Body(EndpointEmit.PragmaWarning(DirectiveAction.Restore, "CS8601")));
         Assert.Contains("not one pragma directive", Assert.Throws<InvalidOperationException>(
             () => EndpointEmit.PragmaWarning(DirectiveAction.Disable, "CS1\nint x;")).Message);
     }
@@ -210,7 +212,8 @@ public sealed class EndpointEmitCoverageTests
     {
         var plain = Body(EndpointEmit.JsonBody("A.B", "body", null, "B", false).ToArray());
         var checkedMap = Body(EndpointEmit.JsonBody(
-            "A.B", "body", null, "B", false, maps: [new EndpointEmit.MapValueCheck("Bag", "bag", false, true)]).ToArray());
+            "A.B", "body", null, "B", false,
+            maps: [new EndpointEmit.MapValueCheck("Bag", "bag", false, true)]).ToArray());
 
         Assert.DoesNotContain("ConfiguredMapBody", plain);
         Assert.Contains("ConfiguredMapBody", checkedMap);

@@ -40,18 +40,20 @@ public sealed class OpenApiCoverageTests
         var compilation = GeneratorCompileHarness.Compile(
             "OpenApiCoverage", Source, GeneratorCompileHarness.ShippedReferences());
         var run = GeneratorCompileHarness.Run(compilation, new OpenApiGenerator());
-        var type = GeneratorCompileHarness.EmitAndLoad(run).GetTypes().Single(t => t.Name.EndsWith("OpenApi", StringComparison.Ordinal));
+        var type = GeneratorCompileHarness.EmitAndLoad(run).GetTypes()
+            .Single(t => t.Name.EndsWith("OpenApi", StringComparison.Ordinal));
         return (string)type.GetField(name)!.GetRawConstantValue()!;
     }
 
-    [Fact(DisplayName = "a route written as null is the controller's own route, and a body that is any JSON is declared with an open "
-                        + "schema and no component")]
+    [Fact(DisplayName = "a route written as null is the controller's own route, and a body that is any JSON is "
+                        + "declared with an open schema and no component")]
     public void A_null_route_and_an_open_body()
     {
         var paths = Constant("Paths");
 
         Assert.Contains("\"/api/v1/things\":{\"get\":{\"operationId\":\"Things_Root\"", paths);
-        Assert.Contains("\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{}}}}", paths);
+        Assert.Contains(
+            "\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{}}}}", paths);
         Assert.Contains("\"$ref\":\"#/components/schemas/Doc\"", paths);
     }
 
@@ -78,7 +80,9 @@ public sealed class OpenApiCoverageTests
     {
         var schemas = Constant("Schemas");
 
-        Assert.Contains("\"Doc\":{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"},\"any\":{},\"numbers\":{\"type\":\"string\"},\"bag\":{\"type\":\"string\"}}}", schemas);
+        Assert.Contains(
+            "\"Doc\":{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"},\"any\":{},"
+            + "\"numbers\":{\"type\":\"string\"},\"bag\":{\"type\":\"string\"}}}", schemas);
         Assert.Contains("\"Skipped\":{\"type\":\"object\",\"properties\":{\"count\":{\"type\":\"integer\"}}}", schemas);
     }
 

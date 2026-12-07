@@ -21,7 +21,10 @@ public sealed class SymbolRulesCoverageTests
             public class Derived : Plain { }
             public class Box<T> { }
             public class Closed : Box<int> { }
-            public enum Cond { Always = 0, WhenWritingNull = 0, Never = 1, Alias = 1, WhenWritingDefault = 2, Other = 9 }
+            public enum Cond
+            {
+                Always = 0, WhenWritingNull = 0, Never = 1, Alias = 1, WhenWritingDefault = 2, Other = 9
+            }
             public class Fields
             {
                 public const string Always = null;
@@ -153,6 +156,7 @@ public sealed class SymbolRulesCoverageTests
             [.. GeneratorCompileHarness.PlatformReferences(), MetadataReference.CreateFromImage(stream.ToArray())]);
         var type = consumer.GetTypeByMetadataName("S.Getters")!;
 
-        Assert.Equal(reachable, WireMembers.GetterReachable(type.GetMembers(property).OfType<IPropertySymbol>().Single()));
+        Assert.Equal(
+            reachable, WireMembers.GetterReachable(type.GetMembers(property).OfType<IPropertySymbol>().Single()));
     }
 }

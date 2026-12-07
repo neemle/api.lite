@@ -25,7 +25,8 @@ public sealed class McpSchemaWalkSizeTests
     {
         var compilation = GeneratorCompileHarness.Compile("Size", Source, GeneratorCompileHarness.PlatformReferences());
         var holder = compilation.GetTypeByMetadataName("Holder`1")!;
-        INamedTypeSymbol Of(string name) => (INamedTypeSymbol)holder.GetMembers(name).OfType<IFieldSymbol>().Single().Type;
+        INamedTypeSymbol Of(string name) =>
+            (INamedTypeSymbol)holder.GetMembers(name).OfType<IFieldSymbol>().Single().Type;
         var walk = new McpSchemaWalk([]);
         walk.Stack.Add(Of(held));
 

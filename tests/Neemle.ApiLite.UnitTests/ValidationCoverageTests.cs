@@ -54,7 +54,8 @@ public sealed class ValidationCoverageTests
         var text = GeneratorCompileHarness.Flat(Run().Text("ApiLite.Validators.g.cs"));
 
         foreach (var name in new[] { "G", "D", "O", "N", "F" })
-            Assert.Contains($"if (d.{name} is null || d.{name}.Value == default) {{ return \"{name} is required\"; }}", text);
+            Assert.Contains(
+                $"if (d.{name} is null || d.{name}.Value == default) {{ return \"{name} is required\"; }}", text);
         foreach (var name in new[] { "B", "E", "Day" })
             Assert.Contains($"if (d.{name} is null) {{ return \"{name} is required\"; }}", text);
         Assert.Contains("if (d.Stamp == default) { return \"Stamp is required\"; }", text);
@@ -98,7 +99,8 @@ public sealed class ValidationCoverageTests
         var consumer = GeneratorCompileHarness.Compile(
             "Consumer", "public class C { }",
             [.. GeneratorCompileHarness.ShippedReferences(), MetadataReference.CreateFromImage(stream.ToArray())]);
-        var property = consumer.GetTypeByMetadataName("V.Lost")!.GetMembers("Writer").OfType<IPropertySymbol>().Single();
+        var property = consumer.GetTypeByMetadataName("V.Lost")!.GetMembers("Writer")
+            .OfType<IPropertySymbol>().Single();
 
         var skipped = ValidationGenerator.Skipped(property, consumer.GetTypeByMetadataName("V.Lost")!);
 

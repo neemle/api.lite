@@ -213,7 +213,8 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
         {
             case IArrayTypeSymbol array:
                 return new TypeShape("array", "", array.Rank, [Shape(array.ElementType)]);
-            case INamedTypeSymbol nullable when nullable.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T:
+            case INamedTypeSymbol nullable
+                when nullable.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T:
                 return new TypeShape("nullable", "", 0, [Shape(nullable.TypeArguments[0])]);
             case INamedTypeSymbol { IsTupleType: true } tuple:
                 return new TypeShape(

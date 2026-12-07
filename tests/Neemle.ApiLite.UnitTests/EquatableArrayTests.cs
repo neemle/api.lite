@@ -70,7 +70,8 @@ public sealed class EquatableArrayTests
         Assert.True(none == default);
     }
 
-    [Fact(DisplayName = "an object is equal only when it is an equal array: a string, a null and another array are not")]
+    [Fact(DisplayName = "an object is equal only when it is an equal array: "
+                        + "a string, a null and another array are not")]
     public void Equality_with_an_object()
     {
         object same = Of("a");

@@ -39,7 +39,8 @@ public sealed class ControllerConstructorChoiceTests
     [Theory(DisplayName = "a controller with several public constructors is built through the one with the most "
                           + "parameters, in the endpoints and in the registration seam")]
     [MemberData(nameof(Declarations))]
-    public void The_constructor_with_the_most_parameters_is_called(string label, string constructors, string onlyTheLongest)
+    public void The_constructor_with_the_most_parameters_is_called(
+        string label, string constructors, string onlyTheLongest)
     {
         var run = GeneratorCompileHarness.Run(
             GeneratorCompileHarness.Compile(

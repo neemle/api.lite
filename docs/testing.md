@@ -135,7 +135,8 @@ an assembly at 100% of lines can still miss a branch (the `gaps` step names the 
 three modes:
 
 - `enforce` prints the table and exits 1 below 100% of any of the three measures of any of the three assemblies, or for
-  an assembly with no data at all (each failing figure is printed as a `GATE <assembly>: <measure> <hit>/<valid> (<percent>)` line,
+  an assembly with no data at all (each failing figure is printed as a
+  `GATE <assembly>: <measure> <hit>/<valid> (<percent>)` line,
   then `FAIL coverage gate: <count>`; a pass ends with `PASS coverage gate: 100% everywhere`). **This is what a stage
   runs by default**: `docker/test/run.sh unit`, `integration` and `implemented` fail at the `coverage` step (exit 1,
   `coverage.log`) when any assembly is below 100% in either stage, and a later stage then does not run.

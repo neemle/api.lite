@@ -30,7 +30,8 @@ public sealed class SchemaComparerAndProseTests
         var compilation = GeneratorCompileHarness.Compile(
             "Comparer", Types, GeneratorCompileHarness.PlatformReferences());
         var holder = compilation.GetTypeByMetadataName("Holder")!;
-        INamedTypeSymbol Of(string name) => (INamedTypeSymbol)holder.GetMembers(name).OfType<IFieldSymbol>().Single().Type;
+        INamedTypeSymbol Of(string name) =>
+            (INamedTypeSymbol)holder.GetMembers(name).OfType<IFieldSymbol>().Single().Type;
 
         Assert.True(comparer.Equals(Of("Annotated"), Of("AnnotatedToo")));
         Assert.Equal(comparer.GetHashCode(Of("Annotated")), comparer.GetHashCode(Of("AnnotatedToo")));

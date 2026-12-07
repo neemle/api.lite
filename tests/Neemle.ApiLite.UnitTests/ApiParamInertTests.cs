@@ -17,7 +17,11 @@ public sealed class ApiParamInertTests
         using Neemle.ApiLite;
         namespace P
         {
-            public sealed class Plain { public string this[[ApiParam("which")] int i] => ""; public void M([ApiParam("d")] string a) { } }
+            public sealed class Plain
+            {
+                public string this[[ApiParam("which")] int i] => "";
+                public void M([ApiParam("d")] string a) { }
+            }
             public delegate void Callback([ApiParam("d")] string a);
             [ApiController("things")]
             public sealed class C
@@ -43,7 +47,8 @@ public sealed class ApiParamInertTests
         var reasons = Reasons("");
 
         Assert.Contains(reasons, r => r.Contains("it is not a parameter of a method", StringComparison.Ordinal));
-        Assert.Contains(reasons, r => r.Contains("the declaring type carries no [ApiController]", StringComparison.Ordinal));
+        Assert.Contains(reasons, r =>
+            r.Contains("the declaring type carries no [ApiController]", StringComparison.Ordinal));
         Assert.Equal(3, reasons.Length);
     }
 

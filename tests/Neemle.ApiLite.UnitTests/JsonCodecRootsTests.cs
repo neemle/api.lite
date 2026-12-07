@@ -31,7 +31,8 @@ public sealed class JsonCodecRootsTests
             public sealed class Host
             {
                 [McpTool("a", View = typeof(Views), Structured = "Structured")] public Task A() => Task.CompletedTask;
-                [McpTool("e", View = typeof(Views), Structured = "  Structured  ")] public Task E() => Task.CompletedTask;
+                [McpTool("e", View = typeof(Views), Structured = "  Structured  ")]
+                public Task E() => Task.CompletedTask;
                 [McpTool("b", Structured = "Structured")] public Task B() => Task.CompletedTask;
                 [McpTool("c", View = typeof(Views))] public Task C() => Task.CompletedTask;
                 [McpTool("d1", View = typeof(Views), Structured = "Text")] public Task D1() => Task.CompletedTask;
@@ -40,14 +41,16 @@ public sealed class JsonCodecRootsTests
                 [McpTool("d4", View = typeof(Views), Structured = "Nothing")] public Task D4() => Task.CompletedTask;
                 public sealed class Nested
                 {
-                    [McpTool("n", View = typeof(Views), Structured = "Structured")] public Task N() => Task.CompletedTask;
+                    [McpTool("n", View = typeof(Views), Structured = "Structured")]
+                    public Task N() => Task.CompletedTask;
                 }
             }
             namespace Deeper
             {
                 public sealed class Tool
                 {
-                    [McpTool("i", View = typeof(Views), Structured = "Structured")] public Task I() => Task.CompletedTask;
+                    [McpTool("i", View = typeof(Views), Structured = "Structured")]
+                    public Task I() => Task.CompletedTask;
                 }
             }
         }

@@ -788,7 +788,8 @@ public sealed class ApiGenerator : IIncrementalGenerator
                 .Select(x => (Property: x, Verdict: ConfiguredMapContainer.Marks(x)))
                 .Where(x => x.Verdict is not null)
                 .Select(x => new EndpointEmit.MapValueCheck(
-                    x.Property.Name, Casing.Camel(x.Property.Name), x.Verdict!.ArrayValuesAllowed, x.Verdict.ObjectValuesAllowed))
+                    x.Property.Name, Casing.Camel(x.Property.Name),
+                    x.Verdict!.ArrayValuesAllowed, x.Verdict.ObjectValuesAllowed))
                 .ToImmutableArray()
             : ImmutableArray<EndpointEmit.MapValueCheck>.Empty;
 

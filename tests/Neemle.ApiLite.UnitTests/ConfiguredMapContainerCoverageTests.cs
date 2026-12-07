@@ -34,12 +34,14 @@ public sealed class ConfiguredMapContainerCoverageTests
             public sealed class Marked
             {
                 [McpConfiguredMap] public Dictionary<string, string>? Plain { get; set; }
-                [McpConfiguredMap(AllowsStringArrayValues = true)] public Dictionary<string, string>? Arrays { get; set; }
+                [McpConfiguredMap(AllowsStringArrayValues = true)]
+                public Dictionary<string, string>? Arrays { get; set; }
                 [McpConfiguredMap(AllowsObjectValues = true)] public Dictionary<string, string>? Objects { get; set; }
                 [McpConfiguredMap(AllowsStringArrayValues = true, AllowsObjectValues = true)]
                 public Dictionary<string, string>? Both { get; set; }
                 [McpConfiguredMap(AllowsStringArrayValues = false)] public Dictionary<string, string>? Off { get; set; }
-                [McpConfiguredMap(AllowsObjectValues = false)] public Dictionary<string, string>? OffObjects { get; set; }
+                [McpConfiguredMap(AllowsObjectValues = false)]
+                public Dictionary<string, string>? OffObjects { get; set; }
                 [McpConfiguredMap(AllowsStringArrayValues = "x", AllowsObjectValues = 5)]
                 public Dictionary<string, string>? Broken { get; set; }
                 [McpConfiguredMap] public Dictionary<string, string> Strict { get; set; } = new();

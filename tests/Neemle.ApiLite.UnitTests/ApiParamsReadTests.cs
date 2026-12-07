@@ -223,7 +223,8 @@ public sealed class ApiParamsReadTests
     }
 
     [Fact(DisplayName = "an attribute whose named arguments have other types than the real one's is read without "
-                        + "taking them: nothing is a length, a bound, a format or a flag, and an unknown key says nothing")]
+                        + "taking them: nothing is a length, a bound, a format or a flag, and an unknown key "
+                        + "says nothing")]
     public void Arguments_of_other_types_are_not_taken()
     {
         const string loose = """
@@ -245,8 +246,8 @@ public sealed class ApiParamsReadTests
             }
             public class C
             {
-                public void M([Neemle.ApiLite.ApiParam(7, MinLength = "a", MaxLength = "b", Minimum = "c", Maximum = "d",
-                    Format = 3, Single = "s", Unknown = 1)] string p) { }
+                public void M([Neemle.ApiLite.ApiParam(7, MinLength = "a", MaxLength = "b", Minimum = "c",
+                    Maximum = "d", Format = 3, Single = "s", Unknown = 1)] string p) { }
             }
             """;
         var compilation = GeneratorCompileHarness.Compile(

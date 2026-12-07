@@ -18,8 +18,9 @@ public sealed class ParameterRolesQueryTests
             {
                 public void M(
                     string s, bool b, int i, long l, double d, float f, decimal m, DateTime t, Guid g, DateOnly o,
-                    object x, int? ni, Guid? ng, string? ns, List<int>? li, List<int> nli, Dictionary<string, string> dic,
-                    IReadOnlyList<string> many, IReadOnlyList<int> ints, List<string> strings, int[] array, int[]? narray,
+                    object x, int? ni, Guid? ng, string? ns, List<int>? li, List<int> nli,
+                    Dictionary<string, string> dic, IReadOnlyList<string> many, IReadOnlyList<int> ints,
+                    List<string> strings, int[] array, int[]? narray,
                     IReadOnlySet<string> set, [Missing] string broken, [Obsolete] string other) { }
             }
         }
