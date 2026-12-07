@@ -23,7 +23,7 @@ public sealed class ApiGeneratorShapeTests
             {
                 public ApiControllerAttribute() { }
                 public ApiControllerAttribute(object prefix) { }
-                public bool Versioned { get; set; }
+                public object? Versioned { get; set; }
                 public object? SkipTenantResolution { get; set; }
             }
             public sealed class ApiRoutePrefixAttribute : Attribute
@@ -118,6 +118,7 @@ public sealed class ApiGeneratorShapeTests
                 [L.ApiController("v")] public sealed class Prefixed { }
                 [L.ApiController(Versioned = true)] public sealed class Versioned { }
                 [L.ApiController(Versioned = false)] public sealed class Unversioned { }
+                [L.ApiController(Versioned = "yes")] public sealed class Worded { }
                 public sealed class Plain { }
             }
             """);
@@ -125,8 +126,10 @@ public sealed class ApiGeneratorShapeTests
         Assert.Equal((false, "", ""), ApiGenerator.ReadRoutePrefix(Type(compilation, "S.Bare")));
         Assert.Equal((false, "", ""), ApiGenerator.ReadRoutePrefix(Type(compilation, "S.Number")));
         Assert.Equal((false, "", ""), ApiGenerator.ReadRoutePrefix(Type(compilation, "S.Unversioned")));
+        Assert.Equal((false, "", ""), ApiGenerator.ReadRoutePrefix(Type(compilation, "S.Worded")));
         Assert.Equal((false, "", ""), ApiGenerator.ReadRoutePrefix(Type(compilation, "S.Plain")));
         Assert.True(ApiGenerator.ReadRoutePrefix(Type(compilation, "S.Versioned")).OptIn);
+        Assert.False(ApiGenerator.HasSkipTenantResolution(Type(compilation, "S.Versioned")));
         Assert.Equal("v", ApiGenerator.ReadRoutePrefix(Type(compilation, "S.Prefixed")).CtrlPrefix);
     }
 
@@ -157,6 +160,7 @@ public sealed class ApiGeneratorShapeTests
         Assert.False(ApiGenerator.HasSkipTenantResolution(Type(compilation, "Text")));
         Assert.False(ApiGenerator.HasSkipTenantResolution(Type(compilation, "No")));
         Assert.True(ApiGenerator.HasSkipTenantResolution(Type(compilation, "Yes")));
+        Assert.False(ApiGenerator.ReadRoutePrefix(Type(compilation, "Yes")).OptIn);
     }
 
     [Fact(DisplayName = "a permission-denial audit keeps the arguments it was given and nothing it was not")]
@@ -237,6 +241,8 @@ public sealed class ApiGeneratorShapeTests
                 public System.Collections.Generic.List<int> NotATask() => null!;
                 public Task<int> NotGeneric() => null!;
                 public Task<System.Collections.Generic.Dictionary<int, int>> InnerTwoArguments() => null!;
+                public Task<Pair<int, int>> InnerPair() => null!;
+                public Task<int[]> InnerArray() => null!;
                 public Task<Ok<int>> WithStatus() => null!;
                 public Task<Static<int>> Static() => null!;
                 public Task<Hidden<int>> Hidden() => null!;
@@ -258,6 +264,8 @@ public sealed class ApiGeneratorShapeTests
     [InlineData("NotATask")]
     [InlineData("NotGeneric")]
     [InlineData("InnerTwoArguments")]
+    [InlineData("InnerPair")]
+    [InlineData("InnerArray")]
     public void A_return_type_that_is_no_outcome_has_no_shape(string method)
     {
         var returned = Returned(method);

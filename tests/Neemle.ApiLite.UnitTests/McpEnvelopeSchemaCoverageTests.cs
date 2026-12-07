@@ -23,7 +23,8 @@ public sealed class McpEnvelopeSchemaCoverageTests
         {
             Compilation = GeneratorCompileHarness.Compile(
                 "Envelope_" + Guid.NewGuid().ToString("N"),
-                "#nullable enable\nusing System; using System.Collections.Generic; using Neemle.ApiLite; namespace Probe;\n" + source,
+                "#nullable enable\nusing System; using System.Collections.Generic; using Neemle.ApiLite;\n"
+                + "namespace Probe;\n" + source,
                 GeneratorCompileHarness.PlatformReferences());
             Assert.Empty(Compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
         }
@@ -99,6 +100,13 @@ public sealed class McpEnvelopeSchemaCoverageTests
     [InlineData("{\"a\":-}", "'-' begins no JSON value this generator recognises")]
     [InlineData("{\"a\":1e}", "a number's exponent has no digits")]
     [InlineData("{\"a\":1e+}", "a number's exponent has no digits")]
+    [InlineData("{", "a member name is not a quoted string")]
+    [InlineData("{\"a\"", "member \"a\" has no ':' after its name")]
+    [InlineData("{\"a", "a string literal is never closed")]
+    [InlineData("{\"a\":[?]}", "'?' begins no JSON value this generator recognises")]
+    [InlineData("{\"a\":1.5", "an object is never closed")]
+    [InlineData("{\"a\":1e", "a number's exponent has no digits")]
+    [InlineData("{\"a\":1e5", "an object is never closed")]
     public void A_malformed_fragment_is_refused(string text, string reason)
     {
         var (schema, error) = Build(Fragment(text));
@@ -383,5 +391,156 @@ public sealed class McpEnvelopeSchemaCoverageTests
         Assert.Contains("\"spelt\":{", schema);
         Assert.Contains("\"lite\":{", schema);
         Assert.Contains("\"thirdOne\":{", schema);
+    }
+
+    [Fact(DisplayName = "a nullable list is an array or null, and a list is an array")]
+    public void A_nullable_list_is_nullable()
+    {
+        var (schema, error) = Build("""
+            [McpEnvelope] public sealed class Root
+            {
+                public List<int>? Maybe { get; init; }
+                public List<int> Always { get; init; } = new();
+            }
+            """);
+
+        Assert.Equal("", error);
+        Assert.Contains("\"maybe\":{\"type\":[\"array\",\"null\"]", schema);
+        Assert.Contains("\"always\":{\"type\":\"array\"", schema);
+    }
+
+    [Theory(DisplayName = "a property no schema can be derived from is refused with its place: an interface, an enum, "
+                          + "a class of a library that knows nothing of the envelope, a dynamic and a type parameter")]
+    [InlineData("public IDisposable P { get; init; } = null!;")]
+    [InlineData("public DayOfWeek P { get; init; }")]
+    [InlineData("public Uri P { get; init; } = null!;")]
+    [InlineData("public dynamic P { get; init; } = null!;")]
+    [InlineData("public T P { get; init; } = default!;")]
+    public void An_inexpressible_type_is_refused(string property)
+    {
+        var holder = Holder($"[McpEnvelope] public sealed class Root<T> {{ {property} }}");
+
+        var schema = McpEnvelopeSchema.Build(
+            holder.Compilation, new Dictionary<SyntaxTree, SemanticModel>(), MapProse.Default,
+            holder.Compilation.GetTypeByMetadataName("Probe.Root`1")!, out var error);
+
+        Assert.Null(schema);
+        Assert.Contains("is not a type this generator can express as JSON Schema", error);
+        Assert.Contains("'p' is", error);
+    }
+
+    private static string Chain(int length)
+    {
+        var records = Enumerable.Range(0, length).Select(i =>
+            $"public sealed record C{i}(" + (i + 1 < length ? $"C{i + 1} Next" : "Leaf Leaf") + ");");
+        return string.Join("\n", records) + "\npublic sealed record Leaf(string Name);\n"
+            + "[McpEnvelope] public sealed record Root(Leaf Shallow, C0 Deep);";
+    }
+
+    [Fact(DisplayName = "a record reached shallow first and again past the depth limit is refused on the walk that "
+                        + "writes it, which is the one that reaches it again")]
+    public void A_deep_second_place_is_refused_on_the_second_walk()
+    {
+        var (schema, error) = Build(Chain(McpSchemaWalk.MaxDepth - 1));
+
+        Assert.Null(schema);
+        Assert.Contains($"is nested more than {McpSchemaWalk.MaxDepth} records deep", error);
+    }
+
+    [Fact(DisplayName = "the same chain one record shorter is written, since the leaf is within the limit")]
+    public void A_chain_within_the_limit_is_written()
+    {
+        var (schema, error) = Build(Chain(McpSchemaWalk.MaxDepth - 2));
+
+        Assert.Equal("", error);
+        Assert.NotNull(schema);
+    }
+
+    [Fact(DisplayName = "a root record's own prose leads its schema, and a nested record without any adds none")]
+    public void The_root_prose_leads_the_schema()
+    {
+        var (schema, error) = Build("""
+            public sealed record Inner(string Name);
+            [McpEnvelope, McpSchemaProse("the root")] public sealed record Root(Inner Nested);
+            """);
+
+        Assert.Equal("", error);
+        Assert.StartsWith("\"description\":\"the root\",", schema);
+        Assert.Equal(1, schema!.Split("\"description\"").Length - 1);
+    }
+
+    private static Microsoft.CodeAnalysis.MetadataReference Library(string name, string source, bool withRuntime)
+    {
+        var compilation = GeneratorCompileHarness.Compile(
+            name, "#nullable enable\n" + source,
+            GeneratorCompileHarness.PlatformReferences(
+                p => !withRuntime && Path.GetFileName(p).StartsWith("Neemle.", StringComparison.Ordinal)),
+            uniqueName: false);
+        using var stream = new MemoryStream();
+        Assert.True(compilation.Emit(stream).Success);
+        return Microsoft.CodeAnalysis.MetadataReference.CreateFromImage(stream.ToArray());
+    }
+
+    private static (string? Schema, string Error) Referencing(Microsoft.CodeAnalysis.MetadataReference library)
+    {
+        var compilation = GeneratorCompileHarness.Compile(
+            "Consumer_" + Guid.NewGuid().ToString("N"),
+            "#nullable enable\nnamespace Probe; [Neemle.ApiLite.McpEnvelope] public sealed record Root(Lib.Shape S);",
+            [.. GeneratorCompileHarness.PlatformReferences(), library]);
+        Assert.Empty(compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
+        var schema = McpEnvelopeSchema.Build(
+            compilation, new Dictionary<SyntaxTree, SemanticModel>(), MapProse.Default,
+            compilation.GetTypeByMetadataName("Probe.Root")!, out var error);
+        return (schema, error);
+    }
+
+    [Fact(DisplayName = "a record of a library built against the runtime is walked as one of the project is; one of "
+                        + "a library that knows nothing of it is refused")]
+    public void A_library_record_is_walked_only_when_it_knows_the_runtime()
+    {
+        var known = Referencing(Library(
+            "LibKnown",
+            "namespace Lib; [Neemle.ApiLite.McpSchemaProse(\"shape\")] public sealed record Shape(string Name);", true));
+        var unknown = Referencing(
+            Library("LibUnknown", "namespace Lib; public sealed record Shape(string Name);", false));
+
+        Assert.Equal("", known.Error);
+        Assert.Contains("\"description\":\"shape\"", known.Schema);
+        Assert.Contains("\"name\":{\"type\":\"string\"}", known.Schema);
+        Assert.Null(unknown.Schema);
+        Assert.Contains("is not a type this generator can express as JSON Schema", unknown.Error);
+    }
+
+    [Fact(DisplayName = "a record of the runtime's own assembly is walked as a record of the project is")]
+    public void A_runtime_record_is_walked()
+    {
+        var (schema, error) = Build("[McpEnvelope] public sealed record Root(ConfiguredMapKey Key);");
+
+        Assert.Equal("", error);
+        Assert.Contains("\"key\":{\"type\":\"object\"", schema);
+    }
+
+    [Fact(DisplayName = "a default literal that is no constant states no constant")]
+    public void A_default_struct_is_no_constant()
+    {
+        var (schema, error) = Build("""
+            public readonly record struct Point(int X);
+            [McpEnvelope] public sealed class Root { public Point Origin => default; }
+            """);
+
+        Assert.Equal("", error);
+        Assert.DoesNotContain("const", schema);
+    }
+
+    [Fact(DisplayName = "a constant check is made for a property's declaration only: another node is never compared")]
+    public void A_constant_is_compared_on_its_property_declaration()
+    {
+        var holder = Holder("public sealed class Root { [McpSchemaConst(\"a\")] public string P => \"b\"; }");
+        var type = holder.Type("Root");
+        var property = type.GetMembers().OfType<IPropertySymbol>().Single();
+        var declaration = type.DeclaringSyntaxReferences.Single().GetSyntax();
+        var model = holder.Compilation.GetSemanticModel(declaration.SyntaxTree);
+
+        Assert.Null(McpEnvelopeSchema.Disagreement(model, property, property.GetAttributes(), declaration));
     }
 }

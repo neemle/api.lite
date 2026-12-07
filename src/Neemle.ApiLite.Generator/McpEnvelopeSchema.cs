@@ -48,7 +48,7 @@ internal static partial class McpEnvelopeSchema
         if (!Object(c, models, mapProse, envelope, ObjectType, seen, sb, out error)) return null;
         sb.Append(seen.Definitions());
         // The root node carries the type's own [McpSchemaProse] exactly as Leaf does for a nested record's node.
-        return Prose(envelope) is { } prose ? "\"description\":" + Json(prose) + "," + sb : sb.ToString();
+        return Prose(envelope) is { } prose ? "\"description\":" + Json(prose) + "," + sb.ToString() : sb.ToString();
     }
 
     private static bool Object(
@@ -275,7 +275,8 @@ internal static partial class McpEnvelopeSchema
     private static bool Declaring(Compilation c, INamedTypeSymbol type)
     {
         if (type.DeclaringSyntaxReferences.Length > 0) return true;
-        if (type.ContainingAssembly is not { } assembly) return false;
+        // A class or a struct is in an assembly: an error type is no class and is refused before this is asked.
+        var assembly = type.ContainingAssembly!;
         if (c.GetTypeByMetadataName(EnvelopeAttribute)?.ContainingAssembly is not { } carrier) return false;
         if (SymbolEqualityComparer.Default.Equals(assembly, carrier)) return true;
         return assembly.Modules.Any(m => m.ReferencedAssemblies.Any(r => r.Name == carrier.Name));
@@ -388,7 +389,7 @@ internal static partial class McpEnvelopeSchema
         if (!written.HasValue) return null;
         if (Equals(written.Value, stated.ConstructorArguments[0].Value)) return null;
 
-        return $"{p.ContainingType?.ToDisplayString()}.{p.Name} carries [McpSchemaConst("
+        return $"{p.ContainingType.ToDisplayString()}.{p.Name} carries [McpSchemaConst("
             + $"{Show(stated.ConstructorArguments[0].Value)}) and returns {Show(written.Value)}. Those are two "
             + "statements of one discriminator and only the attribute survives into metadata, so a host compiling "
             + "against this assembly would PUBLISH the attribute's value while the serializer writes the "
@@ -402,7 +403,7 @@ internal static partial class McpEnvelopeSchema
         null => "null",
         string text => Json(text),
         bool flag => flag ? "true" : "false",
-        _ => System.Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture) ?? "",
+        _ => System.Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture)!,
     };
 
     private static bool IsFragmentValue(ITypeSymbol type) =>
@@ -445,7 +446,7 @@ internal static partial class McpEnvelopeSchema
             return plain.AllInterfaces.FirstOrDefault(i => i.OriginalDefinition.MetadataName == "IReadOnlyDictionary`2")?.TypeArguments[1];
         if (type is not INamedTypeSymbol { TypeArguments.Length: 2 } generic) return null;
         if (generic.TypeArguments[0].SpecialType != SpecialType.System_String) return null;
-        if (generic.OriginalDefinition.ContainingNamespace?.ToDisplayString() != "System.Collections.Generic")
+        if (generic.OriginalDefinition.ContainingNamespace.ToDisplayString() != "System.Collections.Generic")
             return null;
         return generic.OriginalDefinition.MetadataName switch
         {
