@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.ExceptionServices;
 using Xunit;
 using Xunit.Abstractions;
@@ -13,10 +14,11 @@ namespace Neemle.ApiLite.Tests;
 // takes four times as long for the second, quadratic work sixteen times. The time is the CPU time of the thread that
 // runs the work (ThreadClock), which a busy host and another thread's collection do not stretch; each size is run three
 // times, each run after a collection, and the fastest run counts. The limit sits between the two, at 8 (and 20 ms
-// over, for a size so small that the clock is all there is). Each run is on a thread of its own, not the pool's. The
-// one absolute number is a wall-clock backstop of 60 s for one run: linear work on these texts takes seconds at the
-// very most even on a loaded host, quadratic work takes minutes, so a run that does not end in 60 s is quadratic and
-// fails the row instead of hanging the stage.
+// over, for a size so small that the clock is all there is). Each run is on a thread of its own, not the pool's.
+// The absolute backstops that keep a quadratic run from hanging the stage are in CPU time as well: a run that has
+// used 30 s of CPU is quadratic (linear work on these texts needs seconds at the very most, quadratic work minutes)
+// and fails the row, and the thread is left to finish on its own. Only where the CPU clock is not there (not
+// Linux) is the backstop wall time, and then it is far above what a loaded host makes of the linear work.
 internal static class LinearityProof
 {
     private const int Growth = 4;
@@ -29,7 +31,11 @@ internal static class LinearityProof
 
     private static readonly TimeSpan Slack = TimeSpan.FromMilliseconds(20);
 
-    private static readonly TimeSpan Backstop = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan CpuBackstop = TimeSpan.FromSeconds(30);
+
+    private static readonly TimeSpan WallBackstop = TimeSpan.FromMinutes(15);
+
+    private static readonly TimeSpan Poll = TimeSpan.FromMilliseconds(200);
 
     // Runs `work` on the text of `repeats` repetitions and on the text of four times as many, and fails unless the
     // second takes at most Limit times the CPU time of the first (plus the Slack) in one of three attempts: a pause
@@ -63,15 +69,30 @@ internal static class LinearityProof
     {
         GC.Collect();
         Exception? failure = null;
-        var used = TimeSpan.Zero;
-        var thread = new Thread(() => used = Measure(() => work(text, repeats), e => failure = e))
+        var (used, clock) = (TimeSpan.Zero, ThreadClock.None);
+        var thread = new Thread(() =>
+        {
+            clock = ThreadClock.Own();
+            used = Measure(() => work(text, repeats), e => failure = e);
+        })
         {
             IsBackground = true,
         };
         thread.Start();
-        Assert.True(thread.Join(Backstop), $"no answer within {Backstop.TotalSeconds} s: the work is not linear");
+        Await(thread, () => clock);
         if (failure is not null) ExceptionDispatchInfo.Capture(failure).Throw();
         return used;
+    }
+
+    // Waits for the thread; fails the row when it has used the CPU backstop (or the wall backstop) and is not done.
+    private static void Await(Thread thread, Func<int> clock)
+    {
+        var wall = Stopwatch.StartNew();
+        while (!thread.Join(Poll))
+        {
+            if (ThreadClock.Of(clock()) > CpuBackstop || wall.Elapsed > WallBackstop)
+                Assert.Fail($"no answer within {CpuBackstop.TotalSeconds} s of CPU: the work is not linear");
+        }
     }
 
     private static TimeSpan Measure(Action run, Action<Exception> failed)

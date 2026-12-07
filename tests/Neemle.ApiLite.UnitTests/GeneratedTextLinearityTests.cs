@@ -19,6 +19,12 @@ public sealed class GeneratedTextLinearityTests(ITestOutputHelper output)
     // lexed per match, about a millisecond of CPU), so the same count of repetitions costs far more than the others.
     private const int DirectiveRepeats = 1_000;
 
+    // The same for a match in the text of an unterminated comment (the comment runs to the end of the window read), and
+    // for a declaration (a body, a parameter list and a name are tokens of their own).
+    private const int CommentRepeats = 20_000;
+
+    private const int DeclarationRepeats = 25_000;
+
     private static Func<int, string> Repeated(string unit, string tail = "") =>
         n => string.Concat(Enumerable.Repeat(unit, n)) + tail;
 
@@ -34,7 +40,7 @@ public sealed class GeneratedTextLinearityTests(ITestOutputHelper output)
 
     [Fact(DisplayName = "CountBefore reads many matches in the text of an unterminated comment in linear time")]
     public void CountBefore_is_linear_in_an_unterminated_comment() =>
-        LinearityProof.IsLinear(output, Repeats, Repeated("x /* "),
+        LinearityProof.IsLinear(output, CommentRepeats, Repeated("x /* "),
             (text, _) => Assert.Equal(0, GeneratedText.CountBefore(text, "x", ")")));
 
     [Fact(DisplayName = "CountBefore reads many matches that are each followed by directives in linear time")]
@@ -54,7 +60,7 @@ public sealed class GeneratedTextLinearityTests(ITestOutputHelper output)
 
     [Fact(DisplayName = "Declarations reads many declarations whose bodies never close in linear time")]
     public void Declarations_is_linear_for_bodies_that_never_close() =>
-        LinearityProof.IsLinear(output, Repeats, Repeated("x(){"),
+        LinearityProof.IsLinear(output, DeclarationRepeats, Repeated("x(){"),
             (text, n) => Assert.Equal(n, GeneratedText.Declarations(text, "x").Count()));
 
     // The bound that keeps CountBefore linear: layout (white space, a comment) between the needle and its follower is
