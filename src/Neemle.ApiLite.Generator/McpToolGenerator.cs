@@ -1728,8 +1728,8 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
     private HashSet<string>? MaskedRefusals(
         Compilation c, Dictionary<SyntaxTree, SemanticModel> models, IMethodSymbol action)
     {
-        if (action.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is not MethodDeclarationSyntax declared
-            || !c.ContainsSyntaxTree(declared.SyntaxTree))
+        if ((action.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() as MethodDeclarationSyntax)
+            is not { } declared || !c.ContainsSyntaxTree(declared.SyntaxTree))
             return null;
 
         var returned = new List<ExpressionSyntax>();
@@ -1814,9 +1814,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 return Strings(c, models, forwarded, depth + 1);
             }
             default:
-                return c.ContainsSyntaxTree(e.SyntaxTree) && Constant(c, models, e) is string value
-                    ? [value]
-                    : null;
+                return Constant(c, models, e) is string value ? [value] : null;
         }
     }
 
@@ -1862,8 +1860,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 + $"those three apart. {element.ToDisplayString()} has none, so every call would bind to UNCHANGED "
                 + "and a caller asking to clear the field would be told it was done";
 
-        if (type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable
-            && ClearableArgument(nullable.TypeArguments[0]) is not null)
+        if (NullableValue(type) is { } nullable && ClearableArgument(nullable.TypeArguments[0]) is not null)
             return $"{nullable.TypeArguments[0].ToDisplayString()} already carries absence as its own UNCHANGED "
                 + "state, so the '?' adds a FOURTH state no caller can send and no binder can produce. Drop the '?'";
 
@@ -1900,10 +1897,12 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
             + "skipped or refused, are the tool's own decisions and this declaration states none of them";
     }
 
+    private static INamedTypeSymbol? NullableValue(ITypeSymbol type) =>
+        type is INamedTypeSymbol named && named.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T
+            ? named : null;
+
     private static ITypeSymbol Unwrapped(ITypeSymbol type) =>
-        type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable
-            ? nullable.TypeArguments[0]
-            : type;
+        NullableValue(type) is { } nullable ? nullable.TypeArguments[0] : type;
 
     internal static INamedTypeSymbol? ShapeSetElement(ITypeSymbol type)
     {
@@ -1914,8 +1913,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
     }
 
     private static bool OptionalSlot(ITypeSymbol type) =>
-        type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T }
-        || (type.IsReferenceType && type.NullableAnnotation == NullableAnnotation.Annotated);
+        type.NullableAnnotation == NullableAnnotation.Annotated;
 
     private static readonly Dictionary<string, string> ScalarShape = new(System.StringComparer.Ordinal)
     {
@@ -2021,8 +2019,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
     }
 
     private static bool IsOptionalGuid(ITypeSymbol type) =>
-        type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable
-        && nullable.TypeArguments[0].ToDisplayString() == "System.Guid";
+        NullableValue(type) is { } nullable && nullable.TypeArguments[0].ToDisplayString() == "System.Guid";
 
     internal bool BindsOneArgument(ITypeSymbol type) =>
         BinderFor(type) is not null || ShapeSetElement(type) is not null;
@@ -2055,7 +2052,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
 
         var optional = false;
         var target = type;
-        if (target is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable)
+        if (NullableValue(target) is { } nullable)
         {
             target = nullable.TypeArguments[0];
             optional = true;
@@ -2096,7 +2093,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         if (host.GetMembers(CatalogueField).OfType<IFieldSymbol>().FirstOrDefault() is not { } field)
             return new Dictionary<string, Dictionary<string, Declared>>(System.StringComparer.Ordinal);
         if (field.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax()
-            is not VariableDeclaratorSyntax { Initializer.Value: { } listed })
+            is not VariableDeclaratorSyntax { Initializer.Value: var listed })
         {
             error = $"the '{CatalogueField}' field has no initializer readable in source, so the argument catalogue "
                 + "cannot be read here";
@@ -2165,8 +2162,8 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
             case InvocationExpressionSyntax call:
             {
                 if (Model(c, models, call.SyntaxTree).GetSymbolInfo(call).Symbol is not IMethodSymbol factory) return null;
-                if (factory.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax()
-                    is not MethodDeclarationSyntax { ExpressionBody.Expression: BaseObjectCreationExpressionSyntax made })
+                if ((factory.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() as MethodDeclarationSyntax)
+                    ?.ExpressionBody?.Expression is not BaseObjectCreationExpressionSyntax made)
                     return null;
                 if (Bind(c, models, made) is not { } body) return null;
                 if (Constant(c, models, Slot(body, "Required")) is not bool required) return null;
@@ -2206,7 +2203,6 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         {
             if (a.NameColon is { } named)
             {
-                if (!bound.ContainsKey(named.Name.Identifier.Text)) return null;
                 bound[named.Name.Identifier.Text] = a.Expression;
                 continue;
             }
@@ -2245,9 +2241,9 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         return model;
     }
 
-    private static string Snip(SyntaxNode? n)
+    private static string Snip(SyntaxNode n)
     {
-        var text = (n?.ToString() ?? "<absent>").Replace('\n', ' ').Replace('\r', ' ');
+        var text = n.ToString().Replace('\n', ' ').Replace('\r', ' ');
         return text.Length <= 90 ? text : text.Substring(0, 90) + "...";
     }
 
@@ -2280,7 +2276,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
 
     private void ProseNobodyPublishes(SourceProductionContext spc, Compilation c)
     {
-        var published = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
+        var published = new HashSet<IPropertySymbol>(SymbolEqualityComparer.Default);
         foreach (var action in Actions(c))
         {
             var attr = action.GetAttributes().First(x => x.ClassName() == ToolAttribute);
@@ -2295,7 +2291,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                      .SelectMany(a => PropertiesIn(a.GlobalNamespace))
                      .Where(x => x.GetAttributes()
                          .Any(a => a.ClassName() == ApiParams.AttributeName))
-                     .Where(x => !published.Contains(x))
+                     .Except<IPropertySymbol>(published, SymbolEqualityComparer.Default)
                      .OrderBy(x => x.ToDisplayString(), System.StringComparer.Ordinal))
             spc.ReportDiagnostic(Diagnostic.Create(
                 ProseNeverPublished, null, declared.ContainingType.ToDisplayString(), declared.Name));

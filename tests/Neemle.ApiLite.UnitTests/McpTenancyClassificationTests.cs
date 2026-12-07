@@ -96,6 +96,11 @@ public class McpTenancyClassificationTests
     [InlineData("McpTenancyClass.TenantFree, Reason = \"user-level\", IdArg = \"id\"", "TenantFree carries no Kind or IdArg")]
     [InlineData("McpTenancyClass.Bound, Reason = \"because\"", "Bound carries no Reason")]
     [InlineData("McpTenancyClass.Resolved, Kind = ResolvableKinds.Parcel, IdArg = \"id\", Reason = \"because\"", "Resolved carries no Reason")]
+    [InlineData(
+        "McpTenancyClass.TenantFree, Reason = \"user-level\", AbsentReason = \"x\"",
+        "TenantFree carries no AbsentReason")]
+    [InlineData("", "is not Bound, Resolved or TenantFree")]
+    [InlineData("null", "is not Bound, Resolved or TenantFree")]
     public void A_declaration_with_the_wrong_members_is_a_build_error(string arguments, string expected)
     {
         var run = Run(Fixture($"[McpTenancy({arguments})]"));
