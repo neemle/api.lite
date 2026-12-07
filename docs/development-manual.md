@@ -90,7 +90,8 @@ working tree, so do not build on the host in between; run the stage again.
 - `tests/shell`: shell tests of `run.sh` and `stage.sh`, and the demo image's policy test, run first by stage `unit`.
 - `scripts/PackCheck`: the package and demo checks, a project run with `dotnet run --project scripts/PackCheck`.
 - `scripts/PackCheck.ReviewTests`: the tests of the checks of `scripts/PackCheck` (a project of its own, compiled from
-  the check's source files): what the section 803 review of the checks proposed, and rows of ours.
+  the check's source files): what the section 803 review of the checks proposed, and rows of ours. `Harness.cs` runs
+  them and refuses a run of none, or of fewer than those registered (its self-test plants an empty list).
 - `scripts/NupkgTool.cs`: a file-based tool with `entries`, `show` and `compare` over a `.nupkg`.
 - `demo`: an inventory service that uses only the packed package.
 - `docker/test`: `run.sh`, `stage.sh`, `output-dirs.sh`, the `Dockerfile` and `compose.yml`.

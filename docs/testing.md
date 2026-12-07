@@ -20,8 +20,9 @@ The stages run in the order below and the first failure stops the run: a later s
    runner's `--self-test`,
    `dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1`, `scripts/PackCheck` with
    `package artifacts`, `demo-guard-self-test` and `demo-guard`, the tests of those checks
-   (`scripts/PackCheck.ReviewTests`), then `dotnet run --project demo -c Release -- --check`, whose output must hold the
-   line `demo ok`. Implemented.
+   (`scripts/PackCheck.ReviewTests`: a run in which no test ran, or fewer than the registered ones, fails, and the stage
+   reads the line `N/N passed; 0 failed.` of the log), then `dotnet run --project demo -c Release -- --check`, whose
+   output must hold the line `demo ok`. Implemented.
 - **3a, AI eval**: N/A, see below.
 - **3, `curl-dev`**: the curl suite against the dev/runtime build of the demo, in the test container: the
    self-tests of the harness and of its coverage check, `dotnet pack`, `dotnet build demo -c Release`, then the suite

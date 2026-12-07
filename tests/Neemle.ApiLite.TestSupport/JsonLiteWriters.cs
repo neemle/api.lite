@@ -72,10 +72,11 @@ internal static class JsonLiteWriters
     internal static string[] Names(IReadOnlyList<CodeToken> body)
     {
         var names = new List<string>();
+        var declared = GeneratedText.DeclaredNames(body);
         for (var i = 0; i + 1 < body.Count; i++)
         {
             var named = body[i].Text == "WritePropertyName" && body[i + 1].Text == "(";
-            if (!named || GeneratedText.IsDeclaration(body, i)) continue;
+            if (!named || declared.Contains(i)) continue;
             var plain = i + 3 < body.Count && body[i + 2].Kind == CodeToken.Kinds.String && body[i + 3].Text == ")"
                 && Plain(body[i + 2].Text);
             if (!plain) throw new InvalidOperationException("WritePropertyName without one plain string argument");

@@ -112,8 +112,8 @@ internal static class MaterializedToolCheck
     {
         brace = -1;
         var template = MaterializedToolTemplates.CatalogueHead;
-        var places = Places(code, MaterializedToolTemplates.CatalogueName)
-            .Where(i => GeneratedText.IsDeclaration(code, i)).ToList();
+        var declared = GeneratedText.DeclaredNames(code);
+        var places = Places(code, MaterializedToolTemplates.CatalogueName).Where(declared.Contains).ToList();
         if (places.Count != 1) return NoCatalogue;
         var start = places[0] - template.IndexOf(MaterializedToolTemplates.CatalogueName);
         if (!AtBoundary(code, start) || template.Mismatch(code, start) is not null) return NoCatalogue;

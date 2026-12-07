@@ -66,4 +66,19 @@ public sealed class GeneratedTextLinearityTests
         var text = string.Concat(Enumerable.Repeat("x(){", Repeats / 2));
         Assert.Equal(Repeats / 2, Within(() => GeneratedText.Declarations(text, "x").Count()));
     }
+
+    // The bound that keeps CountBefore linear: layout (white space, a comment) between the needle and its follower is
+    // read up to 1000 characters; a follower beyond that is not counted. Generated code has a few characters of it.
+    [Theory(DisplayName = "CountBefore reads across layout up to its reach and not beyond")]
+    [InlineData(0, 1)]
+    [InlineData(1, 1)]
+    [InlineData(100, 1)]
+    [InlineData(1000, 1)]
+    [InlineData(1100, 0)]
+    [InlineData(5000, 0)]
+    public void CountBefore_looks_across_layout_up_to_its_reach(int gap, int expected)
+    {
+        Assert.Equal(expected, GeneratedText.CountBefore("x" + new string(' ', gap) + ")", "x", ")"));
+        Assert.Equal(expected, GeneratedText.CountBefore("x/*" + new string('c', gap) + "*/)", "x", ")"));
+    }
 }
