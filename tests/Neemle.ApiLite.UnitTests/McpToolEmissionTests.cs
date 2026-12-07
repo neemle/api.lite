@@ -53,7 +53,7 @@ public sealed class McpToolEmissionTests
         Assert.Contains("BuildToolErrorEnvelope(__e.Kind, __e.Message)", text);
     }
 
-    [Fact(DisplayName = "a denied caller is recorded with the entity, the operation, the tenant and the declared facts")]
+    [Fact(DisplayName = "a denied caller is recorded with the entity, operation, tenant and declared facts")]
     public void A_denial_is_recorded()
     {
         var text = Generated(Source(
@@ -174,5 +174,31 @@ public sealed class McpToolEmissionTests
 
         Assert.Equal("APILITE007", reported.Id);
         Assert.Contains("which this action cannot answer with", reported.GetMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "a body shape with a rule is checked by its generated validator before the action is called")]
+    public void A_body_with_rules_is_validated()
+    {
+        var text = Generated(Source(Named(), "Guid id, Checked body"));
+
+        Assert.Contains("global::Neemle.ApiLite.Validation.GeneratedValidation.Validate(__body", text);
+        Assert.Contains("__verr", text);
+        Assert.Contains("#pragma warning disable CS0436", text);
+        Assert.Contains("#pragma warning restore CS0436", text);
+    }
+
+    [Fact(DisplayName = "a catalogue written with array expressions of either spelling is read as a collection")]
+    public void An_array_catalogue_is_read()
+    {
+        const string Tools = """
+            private sealed record Arg(string Name, string Type, bool Required, string? Hint = null);
+            private static readonly (string Name, string Desc, Arg[] Args)[] Tools =
+            {
+                ("one.tool", "d", new[] { new Arg("id", "string", true) }),
+                ("two.tool", "d", new Arg[] { new Arg("id", "string", true) }),
+            };
+            """;
+
+        Generated(Source(Named(), "Guid id", tools: Tools));
     }
 }

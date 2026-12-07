@@ -29,8 +29,9 @@ internal static class McpToolFixture
         string tool = "thing.read", string host = "", string? wire = null, string? args = null, string? core = null,
         string? tools = null, string second = "", string ctor = "",
         string body = "=> throw new NotImplementedException();", string asynchronous = "",
-        string hostAccess = "public") =>
+        string hostAccess = "public", string? returnType = null) =>
         Template
+            .Replace("{RETTYPE}", returnType ?? $"Task<{ret}>", StringComparison.Ordinal)
             .Replace("{HOSTACCESS}", hostAccess, StringComparison.Ordinal)
             .Replace("{BODY}", body, StringComparison.Ordinal)
             .Replace("{ASYNC}", asynchronous, StringComparison.Ordinal)
@@ -245,6 +246,12 @@ internal static class McpToolFixture
             {ARGS}
         }
 
+        namespace Neemle.ApiLite.Validation
+        {
+            [AttributeUsage(AttributeTargets.Property | AttributeTargets.Parameter)]
+            public sealed class RequiredAttribute : Attribute { }
+        }
+
         namespace Neemle.JsonLite
         {
             public readonly struct JsonLiteValue { }
@@ -256,12 +263,15 @@ internal static class McpToolFixture
             public sealed record Thing(Guid Id, Guid TenantId, Guid ScopeId, Owner Owner);
             public sealed record Patch(string? Title, Thing Nested);
             public sealed record Payload(string Name);
+            public sealed record NoId(Guid TenantId, Guid ScopeId);
+            public sealed record Checked([property: Neemle.ApiLite.Validation.Required] string? Name);
             [McpEnvelope] public sealed record EmptyEnv();
 
             public static class ThingView
             {
                 public static string Render(Thing thing) => "";
                 public static string Render(EmptyEnv value) => "";
+                public static string Render(NoId value) => "";
                 public static string Raw(Thing thing) => "";
                 public static int Count(Thing thing) => 0;
                 public static Payload Typed(Thing thing) => new("");
@@ -277,7 +287,7 @@ internal static class McpToolFixture
                 {CTOR}
                 [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
                 [McpTool("{TOOL}"{NAMED})]
-                public {ASYNC}Task<{RET}> Read([CurrentUser] Guid userId, {PARAMS}) {BODY}
+                public {ASYNC}{RETTYPE} Read([CurrentUser] Guid userId, {PARAMS}) {BODY}
             }
 
             {SECOND}

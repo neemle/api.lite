@@ -51,6 +51,9 @@ public sealed class McpToolRefusalMatrixTests
         { "a StampFrom landing where no tenant is", "StampFrom = \"Owner\"", "which has no 'TenantId'" },
         { "an Audit with no action", "StampFrom = \".\", Audit = \"thing\"", "is not '<entityType> <action>'" },
         { "an Audit with no StampFrom", "Audit = \"thing read\"", "Audit is declared but StampFrom is not" },
+        { "a Mask with a placeholder naming nothing", "Mask = \"Thing {} gone\"", "names no argument" },
+        { "a Mask with a placeholder naming one spelling twice", "Mask = \"Thing {id|id} gone\"",
+            "names 'id' twice" },
         { "an Arguments entry with no '='", "Arguments = new[] { \"id\" }",
             "is not '<parameter> = <alias> | <alias>'" },
         { "an Arguments entry naming no parameter", "Arguments = new[] { \"nope = x\" }",
@@ -268,6 +271,10 @@ public sealed class McpToolRefusalMatrixTests
             + "private static string Name() => \"a\";",
             "declares an argument this generator cannot read" },
         { "no entry at all", ArgRecord + Typed + "{ };", "is EMPTY" },
+        { "an argument that is a name and no declaration",
+            ArgRecord + Typed + "{ (\"x\", \"d\", [One]) };\n"
+            + "private static readonly Arg One = new(\"a\", \"string\", true);",
+            "declares an argument this generator cannot read" },
     };
 
     [Theory(DisplayName = "a hand-written catalogue the generator cannot read is APILITE009 with the reason it cannot")]
@@ -388,5 +395,31 @@ public sealed class McpToolRefusalMatrixTests
             Source(Named(("Mask", "\"No {title}\"")), "Guid? id, string? title",
                 args: ArgsBlock.Replace("Echo", "Other", StringComparison.Ordinal)),
             "APILITE007", "declares no member named 'Echo'");
+    }
+
+    [Fact(DisplayName = "a write that audits from a value with no Id is refused, naming the type")]
+    public void An_audit_from_a_value_with_no_id_is_refused()
+    {
+        Expect(
+            Source(
+                Named(("StampFrom", "\".\""), ("Audit", "\"thing read\"")), "Guid id", "Neemle.ApiLite.Outcome<NoId>"),
+            "APILITE007", "which has no 'Id'");
+    }
+
+    [Fact(DisplayName = "an action that is no Task at all is refused as one that returns no outcome")]
+    public void An_action_that_is_no_task_is_refused()
+    {
+        Expect(Source(Named(), "Guid id", returnType: "string"), "APILITE007", "does not return Task<Outcome<T>>");
+        Expect(Source(Named(), "Guid id", returnType: "Task"), "APILITE007", "does not return Task<Outcome<T>>");
+    }
+
+    [Fact(DisplayName = "a refusal that quotes a mask spells its control characters as C# does")]
+    public void A_quoted_mask_is_escaped()
+    {
+        const string Weird = "\"a\\\"b\\\\c\\nd\\re\\tf\\u0001g\"";
+        var reported = Assert.Single(Run(Source(
+            Named(("Mask", Weird), ("PublishedRefusals", "new[] { " + Weird + " }")), "Guid id")));
+
+        Assert.Contains(Weird, reported.GetMessage(), StringComparison.Ordinal);
     }
 }

@@ -2092,18 +2092,11 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
     {
         error = null;
 
-        var fields = host.GetMembers(CatalogueField).OfType<IFieldSymbol>().ToList();
-        if (fields.Count == 0) return new Dictionary<string, Dictionary<string, Declared>>(System.StringComparer.Ordinal);
-        if (fields.Count != 1)
-        {
-            error = $"the host declares {fields.Count} field(s) named '{CatalogueField}' where exactly one is "
-                + "required. That field IS the hand-written half of the MCP argument catalogue, and a wrapper's "
-                + "bindings are checked against it, so it cannot be read while it is duplicated. Declaring NO such "
-                + "field is a different and legal state — it says every tool's entry is generated from its own "
-                + "[McpTool] Description, and a tool that carries none is then refused by name as declared NOWHERE";
-            return null;
-        }
-        if (fields[0].DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax()
+        // A type declares at most one member of a name, so the host has no field or one: declaring none is a legal
+        // state, which says every tool's entry is generated from its own [McpTool] Description.
+        if (host.GetMembers(CatalogueField).OfType<IFieldSymbol>().FirstOrDefault() is not { } field)
+            return new Dictionary<string, Dictionary<string, Declared>>(System.StringComparer.Ordinal);
+        if (field.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax()
             is not VariableDeclaratorSyntax { Initializer.Value: { } listed })
         {
             error = $"the '{CatalogueField}' field has no initializer readable in source, so the argument catalogue "
@@ -2397,12 +2390,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         _ => ch.ToString(),
     };
 
-    private static string Keyword(Accessibility a) => a switch
-    {
-        Accessibility.Public => "public",
-        Accessibility.Internal => "internal",
-        _ => "internal",
-    };
+    private static string Keyword(Accessibility a) => a == Accessibility.Public ? "public" : "internal";
 
     private static string Name(IMethodSymbol m) =>
         m.GetAttributes().First(x => x.ClassName() == ToolAttribute) is
