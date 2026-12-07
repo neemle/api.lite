@@ -11,7 +11,9 @@ internal static class JsonLite
     const string Code = "JSONLITE_SOURCE";
 
     // The number of planted records the self-test refused (0 when the package is missing or the record was refused).
-    public static int Check(string root, string version, string composer, List<string> failures)
+    // The package the restore of this run left in `cache` (null: the cache RestoreCache names) must be the committed
+    // one, byte for byte: the build used the cache copy, so the record and the emitter checked here are about it.
+    public static int Check(string root, string version, string composer, List<string> failures, string? cache = null)
     {
         var nupkg = Path.Combine(root, "nuget-local", $"Neemle.JsonLite.{version}.nupkg");
         if (!File.Exists(nupkg))
@@ -28,7 +30,20 @@ internal static class JsonLite
             (record, found) => CheckRecord(record, version, bytes, found));
         var planted = failures.Count != before ? 0 : SourceRecordPlants.SelfTest(target, failures);
         CheckEmitter(bytes, version, composer, failures);
+        CheckRestored(nupkg, bytes, cache ?? RestoreCache.Folder(), version, failures);
         return planted;
+    }
+
+    // The restored package of this run is there and equal to the committed one (fails closed when it is missing).
+    static void CheckRestored(string nupkg, byte[] committed, string cache, string version, List<string> failures)
+    {
+        var restored = Path.Combine(cache, "neemle.jsonlite", version, $"neemle.jsonlite.{version}.nupkg");
+        if (!File.Exists(restored))
+            failures.Add($"JSONLITE_RESTORED {restored} is missing: the restore of Neemle.JsonLite {version} left no "
+                + "package to compare the committed one with");
+        else if (!File.ReadAllBytes(restored).AsSpan().SequenceEqual(committed))
+            failures.Add($"JSONLITE_CACHE {restored} is not the committed {nupkg}: the build used another package "
+                + "than the one this record and this emitter check describe");
     }
 
     // What the record says about the package: its version, the SHA-256 and SHA-512 of the nupkg and the commit the

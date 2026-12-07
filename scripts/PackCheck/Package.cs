@@ -54,7 +54,7 @@ internal static class Package
         CheckEntries(nupkg, failures);
         GeneratorDll.CheckPacked(nupkg, failures);
         CheckNuspec(nupkg, pins.Version, pins.Composer, pins.Roslyn, pins.JsonLite, failures);
-        var jsonLite = JsonLite.Check(root, pins.JsonLite, pins.Composer, failures);
+        var jsonLite = JsonLite.Check(root, pins.JsonLite, pins.Composer, failures, cache);
         var composer = ComposerRecord.Check(root, pins.Composer, cache, failures);
         return (jsonLite, composer);
     }

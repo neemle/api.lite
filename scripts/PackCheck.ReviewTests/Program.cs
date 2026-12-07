@@ -27,6 +27,7 @@ static readonly (string Name, Action Run)[] Tests =
 ("dispatch-method-name", DispatchMethodName),
 ("dispatch-suffix", DispatchSuffix),
 ("dispatch-shadowed-arm", DispatchShadowed),
+("json-cache-mismatch", JsonCacheMismatch),
 ("catalogue-reference", CatalogueReference),
 ];
 
@@ -115,6 +116,21 @@ static object[] Cases() =>
 ((Array)typeof(MaterializedToolPlants).GetMethod("Cases", PrivateStatic)!.Invoke(null, null)!)
 .Cast<object>().ToArray();
 static string? Field(object item, string name) => (string?)item.GetType().GetProperty(name)!.GetValue(item);
+
+static void JsonCacheMismatch()
+{
+using var f = new Fixture();
+byte[] original = Package(JsonId, Version);
+f.WriteJson(original);
+f.WriteCache(JsonId, Version, original);
+f.WithCache(() =>
+{
+Clean(f.CheckJson(), "BASELINE JSON");
+// Both are valid ZIPs with a nuspec; differ in the emitter bytes.
+f.WriteCache(JsonId, Version, Package(JsonId, Version, payload: "different emitter bytes"));
+Assert(f.CheckJson().Any(), "Vendored JsonLite passed while the cache contains a different nupkg");
+});
+}
 
 static void Clean(List<string> failures, string label) => Assert(failures.Count == 0,
 label + " rejected: " + string.Join(" | ", failures));
