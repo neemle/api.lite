@@ -8,7 +8,11 @@ internal static class GuardSelfTest
 {
     private const string Settings = "tests/coverage.runsettings";
 
-    internal static GuardPlant[] Cases() => [.. SourceCases(), .. SettingsCases()];
+    internal static GuardPlant[] Cases() =>
+        [.. SourceCases(), .. SettingsCases(), .. GuardTreeCases.All(), .. GuardAttributeCases.All()];
+
+    // The plants judged: one file each, and the symlink plants.
+    internal static int Planted => Cases().Length + GuardLinkCases.All().Length;
 
     private static GuardPlant[] SourceCases() =>
     [
@@ -21,15 +25,18 @@ internal static class GuardSelfTest
         ("ExcludeFromCoverage", "src/A.cs", "[ExcludeFromCoverage] class A { }", [], "src/A.cs: ExcludeFromCoverage"),
         ("GeneratedCode", "src/A.cs", "[GeneratedCode(\"t\", \"1\")] class A { }", [], "src/A.cs: GeneratedCode"),
         ("CompilerGenerated", "src/A.cs", "[CompilerGenerated] class A { }", [], "src/A.cs: CompilerGenerated"),
-        ("Obsolete, as a verbatim identifier", "src/A.cs", "[@Obsolete] class A { }", [], "src/A.cs: Obsolete"),
+        ("CompilerGenerated, as a verbatim identifier", "src/A.cs", "[@CompilerGenerated] class A { }", [],
+            "src/A.cs: CompilerGenerated"),
+        ("Obsolete is no exclusion: coverlet keeps it in the report", "src/A.cs", "[Obsolete] class A { }", [], null),
         ("the names in a comment, a string and a longer identifier", "src/A.cs",
-            "// [ExcludeFromCodeCoverage]\nclass A { string s = \"[Obsolete]\"; GeneratedCodeAnalysisFlags f; }", [],
-            null),
+            "// [ExcludeFromCodeCoverage]\nclass A { string s = \"[GeneratedCode]\"; GeneratedCodeAnalysisFlags f; }",
+            [], null),
         ("an attribute under obj is build output, not source", "src/P/obj/G.cs",
             "[GeneratedCode(\"t\", \"1\")] class G { }", [], null),
-        ("a waiver on the allow-list", "src/A.cs", "[Obsolete] class A { }", ["src/A.cs: Obsolete"], null),
-        ("a waiver for another file", "src/B.cs", "[Obsolete] class B { }", ["src/A.cs: Obsolete"],
-            "src/B.cs: Obsolete"),
+        ("a waiver on the allow-list", "src/A.cs", "[GeneratedCode] class A { }", ["src/A.cs: GeneratedCode"],
+            null),
+        ("a waiver for another file", "src/B.cs", "[GeneratedCode] class B { }", ["src/A.cs: GeneratedCode"],
+            "src/B.cs: GeneratedCode"),
     ];
 
     private static GuardPlant[] SettingsCases() =>
@@ -56,6 +63,7 @@ internal static class GuardSelfTest
             try { bad.AddRange(One(root, plant)); }
             finally { Directory.Delete(root, true); }
         }
+        bad.AddRange(GuardLinkCases.Run());
         return bad;
     }
 
@@ -64,9 +72,14 @@ internal static class GuardSelfTest
         var file = Path.Combine(root, plant.Path);
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         File.WriteAllText(file, plant.Text);
-        var found = ExclusionGuard.Check(root, plant.Allowed);
-        string[] expected = plant.Expect is null ? [] : [plant.Expect];
+        return Verdict(plant.Name, ExclusionGuard.Check(root, plant.Allowed), plant.Expect);
+    }
+
+    // No failure when the guard found exactly the expected finding (or nothing, when Expect is null).
+    internal static List<string> Verdict(string name, List<string> found, string? expect)
+    {
+        string[] expected = expect is null ? [] : [expect];
         return found.SequenceEqual(expected) ? []
-            : [$"{plant.Name}: the guard found [{string.Join("; ", found)}], expected [{string.Join("; ", expected)}]"];
+            : [$"{name}: the guard found [{string.Join("; ", found)}], expected [{string.Join("; ", expected)}]"];
     }
 }

@@ -25,7 +25,7 @@ internal static class GateSelfTest
         foreach (var b in bad) Console.WriteLine("FAIL coverage gate self-test: " + b);
         if (bad.Count == 0)
             Console.WriteLine($"PASS coverage gate self-test: a complete report accepted, {planted - 1} planted gaps "
-                + $"refused, {GuardSelfTest.Cases().Length} exclusion plants judged");
+                + $"refused, {GuardSelfTest.Planted} exclusion plants judged");
         return bad.Count == 0 ? 0 : 1;
     }
 
