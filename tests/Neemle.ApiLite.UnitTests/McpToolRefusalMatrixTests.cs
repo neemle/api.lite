@@ -28,8 +28,15 @@ public sealed class McpToolRefusalMatrixTests
 
     private static string Source(
         string named, string parameters = "Guid id, string? title", string ret = "Neemle.ApiLite.Outcome<Thing>",
-        string tool = "thing.read", string host = "") =>
+        string tool = "thing.read", string host = "", string? wire = null, string? args = null, string? core = null,
+        string? tools = null, string second = "", string ctor = "") =>
         Template
+            .Replace("{CTOR}", ctor, StringComparison.Ordinal)
+            .Replace("{WIRE}", wire ?? WireBlock, StringComparison.Ordinal)
+            .Replace("{ARGS}", args ?? ArgsBlock, StringComparison.Ordinal)
+            .Replace("{CORE}", core ?? CoreBlock, StringComparison.Ordinal)
+            .Replace("{TOOLS}", tools ?? ToolsBlock, StringComparison.Ordinal)
+            .Replace("{SECOND}", second, StringComparison.Ordinal)
             .Replace("{NAMED}", named, StringComparison.Ordinal)
             .Replace("{PARAMS}", parameters, StringComparison.Ordinal)
             .Replace("{RET}", ret, StringComparison.Ordinal)
@@ -293,6 +300,207 @@ public sealed class McpToolRefusalMatrixTests
         Assert.Empty(Run(Source(Named(("Structured", "\"Raw\"")))));
     }
 
+
+    private static void Expect(
+        string source, string id, string sentence, params (string Key, string Value)[] properties)
+    {
+        var reported = Assert.Single(Run(source, properties));
+        Assert.Equal(id, reported.Id);
+        Assert.Contains(sentence, reported.GetMessage(), StringComparison.Ordinal);
+    }
+
+    private const string ArgRecord =
+        "private sealed record Arg(string Name, string Type, bool Required, string? Hint = null);\n";
+
+    private const string Typed = "private static readonly (string Name, string Desc, Arg[] Args)[] Tools =\n";
+
+    public static TheoryData<string, string, string> Catalogue_rows => new()
+    {
+        { "no initializer", ArgRecord + "private static readonly (string Name, string Desc, Arg[] Args)[] Tools;",
+            "has no initializer readable in source" },
+        { "an initializer that is no collection",
+            ArgRecord + Typed + "Make();\nprivate static (string Name, string Desc, Arg[] Args)[] Make() => [];",
+            "is not a readable collection" },
+        { "an entry that is no triple", "private static readonly object[] Tools = { (\"a\", \"b\") };",
+            "is not a 3-tuple" },
+        { "a tool name that is no constant",
+            ArgRecord + Typed + "{ (Name(), \"d\", []) };\nprivate static string Name() => \"x\";",
+            "a tool name that is not a compile-time string" },
+        { "a tool twice", ArgRecord + Typed + "{ (\"x\", \"d\", []), (\"x\", \"d\", []) };",
+            "declares tool 'x' twice" },
+        { "an argument list nothing reads",
+            ArgRecord + Typed + "{ (\"x\", \"d\", Args()) };\nprivate static Arg[] Args() => [];",
+            "has an argument list this generator cannot read" },
+        { "an argument a block-bodied factory makes",
+            ArgRecord + Typed + "{ (\"x\", \"d\", [Odd()]) };\n"
+            + "private static Arg Odd() { return new Arg(\"a\", \"string\", true); }",
+            "declares an argument this generator cannot read" },
+        { "an argument with a name that is no constant",
+            ArgRecord + Typed + "{ (\"x\", \"d\", [new Arg(Name(), \"string\", true)]) };\n"
+            + "private static string Name() => \"a\";",
+            "declares an argument this generator cannot read" },
+        { "no entry at all", ArgRecord + Typed + "{ };", "is EMPTY" },
+    };
+
+    [Theory(DisplayName = "a hand-written catalogue the generator cannot read is APILITE009 with the reason it cannot")]
+    [MemberData(nameof(Catalogue_rows))]
+    public void An_unreadable_catalogue_is_refused(string label, string tools, string sentence)
+    {
+        Expect(Source(Named(), tools: tools), "APILITE009", sentence);
+        Assert.NotEmpty(label);
+    }
+
+    private const string ReadEntry = ArgRecord + Typed
+        + "{ (\"thing.read\", \"hand-written\", [new Arg(\"id\", \"string\", true)]) };";
+
+    [Fact(DisplayName = "a tool carrying a Description and still entered by hand is declared twice")]
+    public void A_tool_declared_twice_is_refused()
+    {
+        Expect(Source(Named(), tools: ReadEntry), "APILITE009", "is declared TWICE");
+    }
+
+    [Fact(DisplayName = "a tool with no Description and no hand-written entry is declared nowhere")]
+    public void A_tool_declared_nowhere_is_refused()
+    {
+        Expect(Source(Named(("Description", null))), "APILITE009", "is declared NOWHERE");
+    }
+
+    [Fact(DisplayName = "a Required on a tool that is entered by hand states a fact the register already states")]
+    public void A_required_beside_a_hand_written_entry_is_refused()
+    {
+        Expect(
+            Source(Named(("Description", null), ("Required", "new[] { \"title\" }")), tools: ReadEntry),
+            "APILITE009", "carries no Description");
+    }
+
+    [Fact(DisplayName = "two parameters that bind one argument are refused, since the entry would name it twice")]
+    public void Two_parameters_on_one_argument_are_refused()
+    {
+        Expect(
+            Source(Named(("Arguments", "new[] { \"other = id\" }")), "Guid id, string? other"),
+            "APILITE009", "two parameters both bind the MCP argument 'id'");
+    }
+
+    [Fact(DisplayName = "two actions claiming one tool name are refused and none of them is emitted")]
+    public void A_tool_name_claimed_twice_is_refused()
+    {
+        const string Twin = """
+            public sealed class Twin
+            {
+                [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
+                [McpTool("thing.read", Description = "d", Mask = "m", View = typeof(ThingView))]
+                public Task<Neemle.ApiLite.Outcome<Thing>> Read([CurrentUser] Guid userId, Guid id) =>
+                    throw new NotImplementedException();
+            }
+            """;
+
+        Expect(Source(Named(), second: Twin), "APILITE010", "thing.read");
+    }
+
+    [Fact(DisplayName = "a controller with no public constructor cannot be called by the wrapper")]
+    public void A_controller_without_a_public_constructor_is_refused()
+    {
+        Expect(Source(Named(), ctor: "private ThingController() { }"), "APILITE007", "has no public constructor");
+    }
+
+    private const string Admit =
+        "public Task<string?> AdmitTenancy(IServiceProvider sp, string rpcId, Guid userId, McpTenancyClass scope, "
+        + "string? tenantArg, string? scopeArg, string? kind, string? idValue) => Task.FromResult<string?>(null);\n"
+        + "public FixtureHost() { }\n";
+
+    private const string AuditOf = "public Task Audit(object token, Guid tenantId, Guid scopeId, string entityType, "
+        + "Guid entityId, string action) => Task.CompletedTask;\n";
+
+    private const string StampOf = "public void Stamp(Guid tenantId, Guid scopeId) { }\n";
+
+    [Fact(DisplayName = "more than one host is refused: the wrappers are parts of exactly one")]
+    public void Two_hosts_are_refused()
+    {
+        Expect(
+            Source(Named(), second: "[McpToolHost] public partial class SecondHost { }"), "APILITE007",
+            "more than one type carries [McpToolHost]");
+    }
+
+    [Fact(DisplayName = "a host with no Audit, no AdmitTenancy, or an Audit that takes nothing, is refused")]
+    public void A_host_without_what_the_wrapper_calls_is_refused()
+    {
+        Expect(Source(Named(), core: Admit + StampOf), "APILITE007", "declares no member named 'Audit'");
+        Expect(Source(Named(), core: AuditOf + StampOf + "public FixtureHost() { }"), "APILITE007",
+            "declares no member named 'AdmitTenancy'");
+        Expect(Source(Named(), core: Admit + StampOf + "public Task Audit() => Task.CompletedTask;"), "APILITE007",
+            "takes no parameters");
+    }
+
+    [Fact(DisplayName = "a StampFrom on a host with no Stamp is refused")]
+    public void A_host_without_a_stamp_is_refused()
+    {
+        Expect(Source(Named(("StampFrom", "\".\"")), core: Admit + AuditOf), "APILITE007",
+            "declares no 'Stamp' member");
+    }
+
+    [Fact(DisplayName = "a compilation without the wire, or with a wire missing a member, is refused naming it")]
+    public void A_wire_that_is_not_there_is_refused()
+    {
+        Expect(Source(Named(), wire: ""), "APILITE007", "the compilation does not reference Neemle.ApiLite.McpWire");
+        Expect(
+            Source(Named(), wire: WireBlock.Replace("ToolText", "ToolTxt", StringComparison.Ordinal)), "APILITE007",
+            "declares no member named 'ToolText'");
+    }
+
+    [Fact(DisplayName = "a compilation without the argument reader is refused naming it")]
+    public void An_argument_reader_that_is_not_there_is_refused()
+    {
+        Expect(Source(Named(), args: ""), "APILITE007", "the compilation does not reference Neemle.ApiLite.McpArgs");
+    }
+
+    [Fact(DisplayName = "an argument helper the reader lacks is refused naming it")]
+    public void A_missing_helper_is_refused()
+    {
+        Expect(
+            Source(Named(("Mask", "\"No {title}\"")), "Guid? id, string? title",
+                args: ArgsBlock.Replace("Echo", "Other", StringComparison.Ordinal)),
+            "APILITE007", "declares no member named 'Echo'");
+    }
+
+    private const string WireBlock = """
+            public static class McpWire
+            {
+                public static string ToolError(string id, string message, string? structured = null) => "";
+                public static string ToolText(string id, string message, string? structured = null) => "";
+                public static string BuildToolErrorEnvelope(OutcomeErrorKind kind, string message) => "";
+            }
+        """;
+
+    private const string ArgsBlock = """
+            public static class McpArgs
+            {
+                public static Guid? GidN(object a, string name) => null;
+                public static string? Str(object a, string name) => null;
+                public static string Echo(string? text) => text ?? "";
+            }
+        """;
+
+    private const string CoreBlock = """
+                public Task<string?> AdmitTenancy(
+                    IServiceProvider sp, string rpcId, Guid userId, McpTenancyClass scope, string? tenantArg,
+                    string? scopeArg, string? kind, string? idValue) => Task.FromResult<string?>(null);
+
+                public FixtureHost() { }
+
+                public Task Audit(
+                    object token, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
+                    Task.CompletedTask;
+                public void Stamp(Guid tenantId, Guid scopeId) { }
+        """;
+
+    private const string ToolsBlock = """
+                private sealed record Arg(string Name, string Type, bool Required, string? Hint = null);
+                private static readonly (string Name, string Desc, Arg[] Args)[] Tools =
+                {
+                    ("other.tool", "a tool this fixture does not generate", [new Arg("id", "string", true)]),
+                };
+        """;
+
     private const string Template = """"
         using System;
         using System.Threading.Tasks;
@@ -356,12 +564,7 @@ public sealed class McpToolRefusalMatrixTests
 
             public enum OutcomeErrorKind { Validation, Forbidden, NotFound, Conflict }
 
-            public static class McpWire
-            {
-                public static string ToolError(string id, string message, string? structured = null) => "";
-                public static string ToolText(string id, string message, string? structured = null) => "";
-                public static string BuildToolErrorEnvelope(OutcomeErrorKind kind, string message) => "";
-            }
+            {WIRE}
 
             public readonly record struct McpToolArgumentSpec(
                 string Name, string Type, bool Required, string? Hint, bool AcceptsBareString = false,
@@ -370,12 +573,7 @@ public sealed class McpToolRefusalMatrixTests
             public readonly record struct McpToolSpec(
                 string Name, string Description, System.Collections.Generic.IReadOnlyList<McpToolArgumentSpec> Args);
 
-            public static class McpArgs
-            {
-                public static Guid? GidN(object a, string name) => null;
-                public static string? Str(object a, string name) => null;
-                public static string Echo(string? text) => text ?? "";
-            }
+            {ARGS}
         }
 
         namespace MatrixFixture
@@ -402,31 +600,21 @@ public sealed class McpToolRefusalMatrixTests
 
             public sealed class ThingController
             {
+                {CTOR}
                 [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
                 [McpTool("{TOOL}"{NAMED})]
                 public Task<{RET}> Read([CurrentUser] Guid userId, {PARAMS}) => throw new NotImplementedException();
             }
 
+            {SECOND}
+
             [McpToolHost]
             public partial class FixtureHost
             {
-                public Task<string?> AdmitTenancy(
-                    IServiceProvider sp, string rpcId, Guid userId, McpTenancyClass scope, string? tenantArg,
-                    string? scopeArg, string? kind, string? idValue) => Task.FromResult<string?>(null);
-
-                public FixtureHost() { }
-
-                public Task Audit(
-                    object token, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
-                    Task.CompletedTask;
-                public void Stamp(Guid tenantId, Guid scopeId) { }
+                {CORE}
                 {HOST}
 
-                private sealed record Arg(string Name, string Type, bool Required, string? Hint = null);
-                private static readonly (string Name, string Desc, Arg[] Args)[] Tools =
-                {
-                    ("other.tool", "a tool this fixture does not generate", [new Arg("id", "string", true)]),
-                };
+                {TOOLS}
             }
         }
         """";
