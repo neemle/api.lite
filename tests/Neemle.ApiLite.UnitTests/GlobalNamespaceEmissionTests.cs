@@ -158,7 +158,7 @@ public sealed class GlobalNamespaceEmissionTests
     // resolves a type with (event.Api): the host is found by the metadata name.
     public static TheoryData<string> Namespaces => new() { "A.B", "@event.Api" };
 
-    [Theory(DisplayName = "an [McpToolHost] in a dotted namespace generates its tools and its "
+    [Theory(DisplayName = "an [McpToolHost] in a dotted or keyword-segment namespace generates its tools and its "
                           + "registration inside that very namespace, with no diagnostic of any severity")]
     [MemberData(nameof(Namespaces))]
     public void A_namespaced_host_is_declared_in_its_namespace(string ns)
@@ -186,8 +186,8 @@ public sealed class GlobalNamespaceEmissionTests
         Assert.Contains("new global::" + ns + ".GlobalMcp(", text, StringComparison.Ordinal);
     }
 
-    [Theory(DisplayName = "the generated sources of an [McpToolHost] in a dotted namespace compile "
-                          + "and the host registers itself")]
+    [Theory(DisplayName = "the generated sources of an [McpToolHost] in a dotted or keyword-segment namespace "
+                          + "compile and the host registers itself")]
     [MemberData(nameof(Namespaces))]
     public void A_namespaced_host_compiles_and_registers(string ns)
     {
