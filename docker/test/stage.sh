@@ -134,14 +134,15 @@ build() {
   step build dotnet build Neemle.ApiLite.slnx -c Release -warnaserror
 }
 
-# The coverage of the stage's own test run (APIL-15, docs/testing.md): the gate checks itself against planted gaps, the
-# exclusion guard fails the stage when src or the coverage settings leave code out of the measurement (in every mode),
-# then the table per shipped assembly is printed. APILITE_COVERAGE_MODE=enforce makes the table exit 1 below 100%; the
-# default report prints the baseline and never fails the stage.
+# The coverage of the stage's own test run (APIL-15, docs/testing.md): the gate checks itself against planted gaps, then
+# the table per shipped assembly is printed, then the exclusion guard fails the stage when src or the coverage settings
+# leave code out of the measurement (in every mode). The guard runs last so that a red guard still shows the table.
+# APILITE_COVERAGE_MODE=enforce makes the table exit 1 below 100%; the default report prints the baseline and never
+# fails the stage.
 coverage() {
   step coverage-gate-self-test dotnet run --project scripts/CoverageGate -- selftest
-  step coverage-exclusion-guard dotnet run --project scripts/CoverageGate -- guard "$repo"
   step coverage dotnet run --project scripts/CoverageGate -- "${APILITE_COVERAGE_MODE:-report}" "$results"
+  step coverage-exclusion-guard dotnet run --project scripts/CoverageGate -- guard "$repo"
 }
 
 case "$stage" in
