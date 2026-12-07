@@ -197,4 +197,30 @@ exact: true);
 Assert.True(
 GeneratedText.Holds(body, "Actual();"));
 }
+
+// m02: Whitespace between closing generic brackets
+// does not change the registered generic type.
+[Fact]
+public void Minor02_GenericRegistrationMustIgnoreClosingBracketLayout()
+{
+const string type = "global::Wire.D<int>";
+
+const string registration = """
+global::Neemle.JsonLite.JsonCodec<
+global::Wire.D<int> >.Register(W, R);
+""";
+
+var source = Codec(
+registration,
+WriterMethod(type, "Actual"));
+
+var writer = JsonLiteWriters.Of(
+source,
+type);
+
+Assert.False(writer.Empty);
+Assert.Equal(
+new[] { "Actual" },
+writer.Names());
+}
 }

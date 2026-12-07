@@ -18,8 +18,16 @@ internal static class GeneratedText
 
     internal static string Compact(string text) => Render(CodeLexer.Lex(text));
 
-    // The tokens of the code in the text, with no white space, comment or directive between them.
-    internal static List<CodeToken> Code(string text) => [.. CodeLexer.Lex(text).Where(t => t.IsCode)];
+    // The tokens of the code in the text, with no white space, comment or directive between them. `>>` and `>>>` are
+    // read as single `>` tokens: they close two or three generic lists as readily as they shift, and a generic type is
+    // laid out either way (`A<B<C>>`, `A<B<C> >`), so both layouts must read the same. Nothing here reads a shift.
+    internal static List<CodeToken> Code(string text) =>
+        [.. CodeLexer.Lex(text).Where(t => t.IsCode).SelectMany(Brackets)];
+
+    private static IEnumerable<CodeToken> Brackets(CodeToken token) =>
+        token is { Kind: CodeToken.Kinds.Punct, Text: ">>" or ">>>" }
+            ? token.Text.Select(_ => token with { Text = ">" })
+            : [token];
 
     // The code tokens of the body of the first method DECLARED with a name that starts with the prefix: the name, a
     // parameter list and a brace (a call, whose list ends in ; , or ), is not a declaration). The body runs to the
@@ -60,8 +68,8 @@ internal static class GeneratedText
 
     private static readonly HashSet<string> NotGeneric = [";", "{", "}", "(", ")"];
 
-    // The index of the token after the `>` that closes the generic list opened at `open` (`>>` closes two lists); -1
-    // when the text goes on to a token that no generic list holds, or never closes.
+    // The index of the token after the `>` that closes the generic list opened at `open`; -1 when the text goes on to a
+    // token that no generic list holds, or never closes.
     private static int GenericEnd(IReadOnlyList<CodeToken> code, int open)
     {
         var depth = 0;
@@ -69,7 +77,7 @@ internal static class GeneratedText
         {
             var text = code[i].Text;
             if (text == "<") depth++;
-            else if (text.All(c => c == '>')) depth -= text.Length;
+            else if (text == ">") depth--;
             else if (NotGeneric.Contains(text)) return -1;
             if (depth <= 0) return i + 1;
         }
@@ -156,7 +164,7 @@ internal static class GeneratedText
     private static string[] Wanted(string snippet)
     {
         var lexed = CodeLexer.Lex(snippet);
-        var wanted = lexed.Where(t => t.IsCode).Select(t => t.Text).ToArray();
+        var wanted = lexed.Where(t => t.IsCode).SelectMany(Brackets).Select(t => t.Text).ToArray();
         if (wanted.Length > 0 && lexed.All(t => t.Kind != CodeToken.Kinds.Malformed)) return wanted;
         throw new ArgumentException($"the snippet is not code that can be looked for: {snippet}", nameof(snippet));
     }
