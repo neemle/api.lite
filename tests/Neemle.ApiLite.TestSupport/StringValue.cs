@@ -50,7 +50,7 @@ internal static class StringValue
         var end = HexEnd(literal, at + 1, most);
         var count = end - at - 1;
         var complete = most > 0 && count > 0 && (letter == 'x' || count == most);
-        return complete ? (Char(Convert.ToInt32(literal[(at + 1)..end], 16)), end) : (null, at);
+        return complete ? (Char(Convert.ToUInt32(literal[(at + 1)..end], 16)), end) : (null, at);
     }
 
     private static int MostDigits(char letter) => letter switch { 'u' => 4, 'U' => 8, 'x' => 4, _ => 0 };
@@ -63,8 +63,9 @@ internal static class StringValue
         return end;
     }
 
-    // The character or surrogate pair of a code point; null for a value no string holds.
-    private static string? Char(int codePoint) =>
+    // The character or surrogate pair of a code point; null for a value no string holds (C# refuses \U above 10FFFF,
+    // and a value of 0x80000000 and up is above it, not negative). A \U escape of a surrogate is a lone surrogate.
+    private static string? Char(uint codePoint) =>
         codePoint <= 0xFFFF ? ((char)codePoint).ToString()
-        : codePoint <= 0x10FFFF ? char.ConvertFromUtf32(codePoint) : null;
+        : codePoint <= 0x10FFFF ? char.ConvertFromUtf32((int)codePoint) : null;
 }

@@ -34,16 +34,18 @@ public sealed class StringValueRoslynTests
         Assert.Null(StringValue.Of(literal));
     }
 
+    // The value is given as its UTF-16 code units in hex: an attribute argument cannot carry a lone surrogate.
     [Theory(DisplayName = "a \\U escape of a surrogate or of the last code point has the value C# gives it")]
-    [InlineData("\"\\U0000D800\"", "\ud800")]
-    [InlineData("\"\\U0000DBFF\"", "\udbff")]
-    [InlineData("\"\\U0000DC00\"", "\udc00")]
-    [InlineData("\"\\U0000DFFF\"", "\udfff")]
-    [InlineData("\"\\U0010FFFF\"", "\U0010FFFF")]
-    [InlineData("\"\\U00010000\"", "\U00010000")]
-    [InlineData("\"\\U0000FFFF\"", "\uffff")]
-    public void A_surrogate_escape_keeps_its_code_unit(string literal, string value)
+    [InlineData("\"\\U0000D800\"", "D800")]
+    [InlineData("\"\\U0000DBFF\"", "DBFF")]
+    [InlineData("\"\\U0000DC00\"", "DC00")]
+    [InlineData("\"\\U0000DFFF\"", "DFFF")]
+    [InlineData("\"\\U0010FFFF\"", "DBFF DFFF")]
+    [InlineData("\"\\U00010000\"", "D800 DC00")]
+    [InlineData("\"\\U0000FFFF\"", "FFFF")]
+    public void A_surrogate_escape_keeps_its_code_unit(string literal, string codeUnits)
     {
+        var value = string.Concat(codeUnits.Split(' ').Select(unit => (char)Convert.ToUInt16(unit, 16)));
         Assert.Equal(value, RoslynValue(literal));
         Assert.Equal(value, StringValue.Of(literal));
     }
