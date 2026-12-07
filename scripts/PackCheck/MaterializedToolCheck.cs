@@ -67,14 +67,32 @@ internal static class MaterializedToolCheck
 
     internal static List<string> Faults(string generated)
     {
-        if (CodeLexer.Lex(generated).Any(t => t.Kind == CodeToken.Kinds.Malformed)) return [MalformedFault];
-        if (GeneratedText.Directives(generated).Any(d => !Allowed.IsMatch(d))) return [DirectiveFault];
+        if (Gate(generated) is { } gated) return [gated];
         var code = GeneratedText.Code(generated);
-        if (code.Any(t => t.Kind == CodeToken.Kinds.Punct && t.Text == "\\")) return [UnmodelledFault];
         int catalogue = -1, wrapper = -1, arm = -1;
         var fault = CatalogueFault(code, out catalogue) ?? WrapperFault(code, out wrapper)
             ?? ArmFault(code, out arm) ?? TypeFault(code, catalogue, wrapper, arm);
         return fault is null ? [] : [fault];
+    }
+
+    // The faults of the three checks that read the text each on its own, in no order: the catalogue, the wrapper and
+    // the dispatch (the check of the type reads what they found). A planted text is refused for ITS fault when exactly
+    // one of them reports; the self-test asks for it. Null when a gate refuses the text before they read it.
+    internal static List<string>? Independent(string generated)
+    {
+        if (Gate(generated) is not null) return null;
+        var code = GeneratedText.Code(generated);
+        var faults = new[] { CatalogueFault(code, out _), WrapperFault(code, out _), ArmFault(code, out _) };
+        return [.. faults.OfType<string>()];
+    }
+
+    // The fault of the whole text before any part is read: a malformed token, a directive, a backslash in code.
+    private static string? Gate(string generated)
+    {
+        if (CodeLexer.Lex(generated).Any(t => t.Kind == CodeToken.Kinds.Malformed)) return MalformedFault;
+        if (GeneratedText.Directives(generated).Any(d => !Allowed.IsMatch(d))) return DirectiveFault;
+        var backslash = GeneratedText.Code(generated).Any(t => t.Kind == CodeToken.Kinds.Punct && t.Text == "\\");
+        return backslash ? UnmodelledFault : null;
     }
 
     // A verbatim identifier or an interpolated string: forms the check does not model.

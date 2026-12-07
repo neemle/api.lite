@@ -34,6 +34,8 @@ static readonly (string Name, Action Run)[] Tests =
 ("corrupt-nupkg-diagnostic", CorruptNupkg),
 ("missing-nuspec-diagnostic", MissingNuspec),
 ("empty-license-diagnostic", EmptyLicense),
+("plants-isolated", PlantsIsolated),
+("plants-entry-detail", PlantsEntryDetail),
 ("catalogue-reference", CatalogueReference),
 .. OwnRows(),
 ];
@@ -123,6 +125,32 @@ static object[] Cases() =>
 ((Array)typeof(MaterializedToolPlants).GetMethod("Cases", PrivateStatic)!.Invoke(null, null)!)
 .Cast<object>().ToArray();
 static string? Field(object item, string name) => (string?)item.GetType().GetProperty(name)!.GetValue(item);
+
+static void PlantsIsolated()
+{
+var item = Cases().Single(c => Field(c, "Name") == "no wrapper at all");
+var text = Field(item, "Text")!;
+var code = GeneratedText.Code(text);
+var faults = MaterializedToolCheck.Faults(text);
+Assert(faults.Count == 1 && faults[0] == MaterializedToolCheck.NoWrapper,
+"BASELINE: planted case did not yield its advertised first fault");
+var independent = new List<string>();
+foreach (var name in new[] { "CatalogueFault", "WrapperFault", "ArmFault" })
+{
+var method = typeof(MaterializedToolCheck).GetMethod(name, PrivateStatic)!;
+var args = new object?[] { code, -1 };
+if (method.Invoke(null, args) is string fault) independent.Add(fault);
+}
+Assert(independent.Count == 1, "Plant has multiple independent checker faults: " + string.Join(" | ", independent));
+}
+
+static void PlantsEntryDetail()
+{
+var missing = Cases().Where(c => Field(c, "Fault") == MaterializedToolCheck.EntryMismatch &&
+string.IsNullOrEmpty(Field(c, "Detail"))).Select(c => Field(c, "Name")).ToArray();
+Assert(missing.Length == 0,
+"EntryMismatch plants do not assert first-token diagnostics: " + string.Join("; ", missing));
+}
 
 static void JsonCacheMismatch()
 {

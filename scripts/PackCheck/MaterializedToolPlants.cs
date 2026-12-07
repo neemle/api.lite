@@ -118,6 +118,9 @@ internal static class MaterializedToolPlants
                     && found[0].Contains(detail, StringComparison.Ordinal);
             if (!right)
                 bad.Add($"MCP_SELF_TEST {name}: expected [{fault} {detail}], found [{string.Join(" | ", found)}]");
+            if (F.Independent(text) is { Count: > 1 } alone)
+                bad.Add($"MCP_SELF_TEST {name}: more than one independent check refuses it: "
+                    + string.Join(" | ", alone));
         }
 
         failures.AddRange(bad);
@@ -314,7 +317,8 @@ internal static class MaterializedToolPlants
     // Where the wrapper is declared, how often and whether it is a member of the type.
     static Case[] WrapperHome() =>
     [
-        new("no wrapper at all", Sample().Replace("MaterializedPickTool", "NothingTool"), F.NoWrapper),
+        new("no wrapper at all",
+            Sample().Replace("Task<string> MaterializedPickTool(", "Task<string> NothingTool("), F.NoWrapper),
         new("a wrapper that returns another type",
             Sample(new() { Wrapper = Wrapper().Replace("Task<string>", "Task<int>") }), F.WrapperMismatch,
             "expected `string`, found `int`"),
@@ -352,7 +356,7 @@ internal static class MaterializedToolPlants
             {
                 Entries = Entry("materialized.pick", "pick one", NameSpec),
                 After = "static readonly object D = new global::Neemle.ApiLite.McpToolSpec[] { " + PickEntry + " };\n",
-            }), F.EntryMismatch),
+            }), F.EntryMismatch, "expected `,`, found `}`"),
         new("two catalogue methods", Sample(new() { After = CatalogueText(PickEntry) }), F.NoCatalogue),
         new("a call on the catalogue array", Sample(new()
             { Catalogue = CatalogueHead + PickEntry + "\n}.Take(0).ToArray();\n" }), F.NoCatalogue),
@@ -384,27 +388,33 @@ internal static class MaterializedToolPlants
     [
         new("the argument listed under another tool", Sample(new()
             { Entries = Entry("materialized.pick", "pick one", NameSpec) + ",\n" + OtherEntry }),
-            F.EntryMismatch),
-        new("a commented-out argument", EntryWith(NameSpec + ",\n// " + AddedSpec + "\n"), F.EntryMismatch),
-        new("the argument listed twice", EntryWith(NameSpec + ",\n" + AddedSpec + ",\n" + AddedSpec), F.EntryMismatch),
+            F.EntryMismatch, "expected `,`, found `}`"),
+        new("a commented-out argument", EntryWith(NameSpec + ",\n// " + AddedSpec + "\n"), F.EntryMismatch,
+            "expected `new`, found `}`"),
+        new("the argument listed twice", EntryWith(NameSpec + ",\n" + AddedSpec + ",\n" + AddedSpec), F.EntryMismatch,
+            "expected `}`, found `,`"),
         new("the argument with another specification", EntryWith(NameSpec + ",\n"
-            + AddedSpec.Replace("false", "true")), F.EntryMismatch),
+            + AddedSpec.Replace("false", "true")), F.EntryMismatch, "expected `false`, found `true`"),
         new("the argument name spelled with an escape", EntryWith(NameSpec + ",\n"
-            + AddedSpec.Replace("\"added\"", "\"\\u0061dded\"")), F.EntryMismatch),
+            + AddedSpec.Replace("\"added\"", "\"\\u0061dded\"")), F.EntryMismatch,
+            "expected `\"added\"`, found `\"\\u0061dded\"`"),
         new("the argument spelled with an explicit constructor", EntryWith(NameSpec + ",\n"
             + "new global::Neemle.ApiLite.McpToolArgumentSpec(\"added\", \"string\", false, null, false, null)"),
-            F.EntryMismatch),
+            F.EntryMismatch, "expected `(`, found `global`"),
         new("the argument nested in another argument's initializer", EntryWith(NameSpec + ",\n"
-            + "new(\"x\", \"string\", false, null, false, new global::X[] { " + AddedSpec + " })"), F.EntryMismatch),
+            + "new(\"x\", \"string\", false, null, false, new global::X[] { " + AddedSpec + " })"), F.EntryMismatch,
+            "expected `\"added\"`, found `\"x\"`"),
         new("an initializer that is called on", Sample(new()
             {
                 Entries = "new(\"materialized.pick\", \"pick one\", " + ArrayHead + " { " + NameSpec + ", " + AddedSpec
                     + " }.Where(_ => false).ToArray())",
-            }), F.EntryMismatch),
+            }), F.EntryMismatch, "expected `)`, found `.`"),
         new("a description that is a verbatim string",
-            Sample(new() { Entries = PickEntry.Replace("\"pick one\"", "@\"pick one\"") }), F.EntryMismatch),
+            Sample(new() { Entries = PickEntry.Replace("\"pick one\"", "@\"pick one\"") }), F.EntryMismatch,
+            "expected a placeholder `s_description`, found `@\"pick one\"`"),
         new("a description spelled with an escape", Sample(new()
-            { Entries = PickEntry.Replace("\"pick one\"", "\"pick\\u0020one\"") }), F.EntryMismatch),
+            { Entries = PickEntry.Replace("\"pick one\"", "\"pick\\u0020one\"") }), F.EntryMismatch,
+            "expected a placeholder `s_description`, found `\"pick\\u0020one\"`"),
     ];
 
     // The locals: of the generated shape, all different.
