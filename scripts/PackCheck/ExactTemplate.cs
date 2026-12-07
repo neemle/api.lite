@@ -17,6 +17,9 @@ internal sealed class ExactTemplate
 
     private readonly List<Slot> slots = [];
 
+    // The words the template writes itself: a free local may never be spelled as one of them.
+    private readonly HashSet<string> written = [];
+
     internal ExactTemplate(string template)
     {
         var tokens = GeneratedText.Code(template);
@@ -26,6 +29,7 @@ internal sealed class ExactTemplate
             slots.Add(placeholder ? new Slot(tokens[++i].Text, true) : new Slot(tokens[i].Text, false));
         }
 
+        written.UnionWith(slots.Where(s => !s.Free).Select(s => s.Text));
         if (slots.Any(s => s.Free && !Kinds.Any(k => s.Text.StartsWith(k, StringComparison.Ordinal))))
             throw new ArgumentException("a placeholder of a template starts with s_, l_ or t_");
     }
@@ -43,7 +47,7 @@ internal sealed class ExactTemplate
         for (var k = 0; k < slots.Count; k++)
         {
             var found = at + k >= 0 && at + k < actual.Count ? actual[at + k] : default;
-            if (Fits(slots[k], found, bound, owner)) continue;
+            if (Accepts(slots[k], found, bound, owner)) continue;
             var wanted = slots[k].Free ? $"a placeholder `{slots[k].Text}`" : $"`{slots[k].Text}`";
             var shown = found.Text is null ? "the end of the text" : $"`{found.Text}`";
             return $"at token {k + 1} of {slots.Count}: expected {wanted}, found {shown}";
@@ -64,6 +68,13 @@ internal sealed class ExactTemplate
         + "interface internal is lock long namespace new null object operator out override params private protected "
         + "public readonly ref return sbyte sealed short sizeof stackalloc static string struct switch this throw true "
         + "try typeof uint ulong unchecked unsafe ushort using virtual void volatile while").Split(' '));
+
+    // A free local that is spelled as a word the template writes (`__stage`, `__http`, `__outcome`) is another
+    // statement's name: the one binding the stage block would then read is not the one it resolved.
+    private bool Accepts(
+        Slot want, CodeToken have, Dictionary<string, string> bound, Dictionary<string, string> owner) =>
+        Fits(want, have, bound, owner)
+        && !(want.Free && want.Text.StartsWith("l_", StringComparison.Ordinal) && written.Contains(have.Text));
 
     private static bool Fits(
         Slot want, CodeToken have, Dictionary<string, string> bound, Dictionary<string, string> owner)

@@ -4,8 +4,10 @@ namespace PackCheck;
 // wrapper of materialized.pick, its catalogue entry and the type that holds them. `§name` is a placeholder (see
 // ExactTemplate): the numbered locals (of the generated shape, all different), the description of the tool and the
 // name of the type are free; everything else, the keys of the two reads, the messages, the order of the statements,
-// the one call of Pick on a new instance of the controller, the argument order of the shape's constructor and the read
-// of the argument "added" into the local that the constructor takes, is fixed.
+// the admission stage block (APIL-27: resolved from the provider, asked once with the request's context, its refusal
+// returned as McpAnswer(__http, __id), after the tenancy admission and before the call), the one call of Pick on a new
+// instance of the controller, the argument order of the shape's constructor and the read of the argument "added" into
+// the local that the constructor takes, is fixed.
 // A change of the generated shape that is meant is a change of this template, made on purpose.
 internal static class MaterializedToolTemplates
 {
@@ -30,6 +32,16 @@ internal static class MaterializedToolTemplates
                 is { } §l_admission)
             {
                 return §l_admission;
+            }
+            var __stage = global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions
+                .GetService<global::Neemle.ApiLite.IAdmissionStage>(__sp);
+            if (__stage is not null)
+            {
+                var __http = global::Neemle.ApiLite.AdmissionRefusal.ContextOf(__sp);
+                if (!await __stage.AdmitAsync(__http))
+                {
+                    return global::Neemle.ApiLite.AdmissionRefusal.McpAnswer(__http, __id);
+                }
             }
             var __outcome = await new global::PackConsumer.Materialized.MaterializedTools().Pick(
                 new global::PackConsumer.Materialized.MaterializedToolShape(§l_b0, §l_k1));
