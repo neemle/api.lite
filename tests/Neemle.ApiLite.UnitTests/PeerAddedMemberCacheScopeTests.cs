@@ -150,7 +150,7 @@ public sealed class PeerAddedMemberCacheScopeTests
     }
 
     [Fact(DisplayName = "an Always constant shared with any earlier field is still Always, not only the one before")]
-    public void Every_earlier_field_is_checked_for_a_shared_value()
+    public void An_earlier_alias_does_not_override_the_always_condition()
     {
         const string source = """
             namespace Wire

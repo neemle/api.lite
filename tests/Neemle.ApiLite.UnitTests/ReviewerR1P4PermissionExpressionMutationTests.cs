@@ -1,5 +1,6 @@
-// APIL-60 FULL round 1, exchange P4: reviewer test source placed unchanged (803.6 step 1).
-#pragma warning disable xUnit2013, xUnit2000, xUnit1026 // mechanical: the analyzers refuse the proposal's assertion forms
+// APIL-60 FULL round 1, exchange P4, finding D1: reviewer test source placed (803.6 step 1); its two long text
+// literals are split over lines (formatting only). The test is green by design: it shows the text a weak check accepts.
+#pragma warning disable xUnit2013, xUnit2000, xUnit1026 // mechanical: the analyzers refuse the assertion forms
 using System.Text.RegularExpressions;
 using Xunit;
 
@@ -14,13 +15,10 @@ const string expected =
 "\"fixture.compound.manage\")";
 
 const string mutated =
-"""
-if (await __tenantAccess.TenantOwner(__tenantId) != global::System.Guid.Parse(__uid) &&
-!await __tenantAccess.HasPermission(global::System.Guid.Parse(__uid), __tenantId, "fixture.compound.manage").ContinueWith(_ => true))
-{
-return;
-}
-""";
+"if (await __tenantAccess.TenantOwner(__tenantId) != global::System.Guid.Parse(__uid) &&\n" +
+"!await __tenantAccess.HasPermission(global::System.Guid.Parse(__uid), __tenantId, " +
+"\"fixture.compound.manage\").ContinueWith(_ => true))\n" +
+"{\nreturn;\n}";
 
 // The edited permission assertion passes.
 Assert.Equal(
@@ -42,7 +40,8 @@ const string oldExpected =
 "!(await __tenantAccess.HasPermission(global::System.Guid.Parse(__uid), __tenantId, \"fixture.compound.manage\"))";
 
 const string oldMutated =
-"!(await __tenantAccess.HasPermission(global::System.Guid.Parse(__uid), __tenantId, \"fixture.compound.manage\").ContinueWith(_ => true))";
+"!(await __tenantAccess.HasPermission(global::System.Guid.Parse(__uid), __tenantId, " +
+"\"fixture.compound.manage\").ContinueWith(_ => true))";
 
 Assert.DoesNotContain(oldExpected, oldMutated);
 }
