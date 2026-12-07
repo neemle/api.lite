@@ -129,9 +129,9 @@ internal static class MaterializedToolPlants
 
     static Case[] Cases() =>
     [
-        .. Accepted(), .. Unreadable(), .. Statements(), .. StageBlock(), .. StageText(), .. PickCall(), .. Reads(),
-        .. WrapperHome(), .. Catalogue(), .. CatalogueHome(), .. Entries(), .. Locals(), .. Dispatching(), .. OneType(),
-        .. Spelling(),
+        .. Accepted(), .. Unreadable(), .. Statements(), .. StageBlock(), .. StageText(), .. WrittenWords(),
+        .. PickCall(), .. Reads(), .. WrapperHome(), .. Catalogue(), .. CatalogueHome(), .. Entries(), .. Locals(),
+        .. Dispatching(), .. OneType(), .. Spelling(),
     ];
 
     static Case[] Accepted() =>
@@ -237,6 +237,18 @@ internal static class MaterializedToolPlants
         Staged("the stage asked without its guard", Stage.Replace("if (__stage is not null)\n{", "{"),
             "expected `if`, found `{`"),
     ];
+
+    // A free local is never a word the template writes: one plant per word, each word typed out here. The list is not
+    // read from the check, so a rule narrowed to fewer words leaves plants that refuse nothing (and the self-test red).
+    static Case[] WrittenWords() =>
+    [
+        Word("__http"), Word("__outcome"), Word("__e"), Word("__v"), Word("__sp"), Word("__pat"), Word("__id"),
+        Word("__uid"), Word("__a"),
+    ];
+
+    static Case Word(string word) =>
+        new($"the first read local named {word}", W(ReadName.Replace("__k0", word), ReadAdded, Admit, Pick, Results),
+            F.WrapperMismatch, $"expected a placeholder `l_k0`, found `{word}`");
 
     static Case Staged(string name, string stage, string detail) =>
         new(name, W(ReadName, ReadAdded, AdmitTenancy, stage, Pick, Results), F.WrapperMismatch, detail);
