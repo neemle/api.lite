@@ -43,7 +43,7 @@ internal static class SourceWiring
     }
 
     // The sha256 line of a record written wrong in a copy of the folder: the one failure must be that record's.
-    static List<string> Wrong(string root, string folder, (string File, string Code) record, string nupkg, Pins pins)
+    static IEnumerable<string> Wrong(string root, string folder, (string File, string Code) record, string nupkg, Pins pins)
     {
         Copy(root, folder);
         var path = Path.Combine(folder, "nuget-local", record.File);
