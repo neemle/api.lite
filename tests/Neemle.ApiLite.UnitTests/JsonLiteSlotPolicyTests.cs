@@ -325,6 +325,10 @@ public sealed class JsonLiteSlotPolicyTests
         "None")]
     [InlineData("public class B { [JsonIgnore] public int X { get; set; } } "
         + "public sealed class D : B { public new int X { get; set; } }", "None")]
+    public void The_shared_reading_follows_the_policy(string types, string expected) =>
+        AssertReading(types, expected);
+
+    [Theory(DisplayName = "WireMembers.Ignore says what the slot policy says of the arguments of an ignore attribute")]
     [InlineData("public sealed class D { [Hide(Cond.Alias)] public int X { get; set; } }", "Always")]
     [InlineData("public sealed class D { [Hide(Cond.Always, Condition = Cond.Never)] public int X { get; set; } }",
         "None")]
@@ -333,7 +337,10 @@ public sealed class JsonLiteSlotPolicyTests
     [InlineData("public sealed class D { [Hide(Condition = 77)] public int X { get; set; } }", "None")]
     [InlineData("public sealed class D { [Hide(Condition = Twin.Always)] public int X { get; set; } }", "None")]
     [InlineData("public sealed class D { [Hide(Condition = 1)] public int X { get; set; } }", "None")]
-    public void The_shared_reading_follows_the_policy(string types, string expected)
+    public void The_shared_reading_follows_the_policy_of_attribute_arguments(string types, string expected) =>
+        AssertReading(types, expected);
+
+    private static void AssertReading(string types, string expected)
     {
         var names = ImmutableArray.CreateRange(
             WireMembers.DefaultIgnoreNames.Concat(new[] { "Wire.HideAttribute" }));
