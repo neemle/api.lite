@@ -203,7 +203,10 @@ are properties in `Directory.Build.props`. The repository restores `Neemle.JsonL
 (`nuget.config` maps the id to it), and `PackCheck` requires it to pin the same Composer as this repository and
 compares the version, the SHA-256, the SHA-512 and the commit of its record `nuget-local/Neemle.JsonLite.source` with
 the package. The record `nuget-local/Neemle.CSharpComposer.source` holds the same evidence for the Composer package
-(version, licence, SHA-256, SHA-512), which `PackCheck` compares with the restored package. Adding or changing a
+(version, licence, SHA-256, SHA-512), which `PackCheck` compares with the restored package. A wiring self-test
+(`SOURCE_WIRING_SELF_TEST`) runs those checks over copies of `nuget-local/` and requires that both records are checked
+with their own self-tests, that a restore cache without the Composer package fails with `COMPOSER_RESTORED`, and that a
+wrong `sha256` line of either record is refused. Adding or changing a
 dependency changes what the package declares, which `PackCheck package` compares with the properties.
 
 ## Continuous integration
