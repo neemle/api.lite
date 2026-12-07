@@ -12,4 +12,11 @@
     <PublishAot>false</PublishAot>
   </PropertyGroup>
 
+  <!-- The one lexer of C# text the package checks share: the exclusion guard reads the code of a source file, never a
+       comment or a string (tests/Neemle.ApiLite.TestSupport/CodeLexer.cs). -->
+  <ItemGroup>
+    <Compile Include="../../tests/Neemle.ApiLite.TestSupport/CodeToken.cs" Link="Shared/CodeToken.cs" />
+    <Compile Include="../../tests/Neemle.ApiLite.TestSupport/CodeLexer.cs" Link="Shared/CodeLexer.cs" />
+  </ItemGroup>
+
 </Project>

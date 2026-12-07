@@ -3,7 +3,8 @@ using Plant = (string Name, string Xml, int Exit, string Text);
 namespace CoverageGate;
 
 // The self-test: Cobertura files written here, one per planted gap and one complete, through the same Run the stage
-// uses (GateCases). A complete report passes enforce; each planted gap fails it naming the gap and its share.
+// uses (GateCases), and the exclusion guard over trees written here (GuardSelfTest). A complete report passes enforce;
+// each planted gap fails it naming the gap and its share.
 internal static class GateSelfTest
 {
     internal static int Run()
@@ -20,10 +21,11 @@ internal static class GateSelfTest
             }
         }
         finally { Directory.Delete(dir, true); }
+        bad.AddRange(GuardSelfTest.Run());
         foreach (var b in bad) Console.WriteLine("FAIL coverage gate self-test: " + b);
         if (bad.Count == 0)
             Console.WriteLine($"PASS coverage gate self-test: a complete report accepted, {planted - 1} planted gaps "
-                + "refused");
+                + $"refused, {GuardSelfTest.Cases().Length} exclusion plants judged");
         return bad.Count == 0 ? 0 : 1;
     }
 

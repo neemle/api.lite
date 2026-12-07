@@ -104,19 +104,35 @@ Coverage" --settings tests/coverage.runsettings`) and write Cobertura (`coverage
 next to the TRX in `.dev-temp/test-results/<stage>/`. The collector is a test-project-only reference (MIT, no
 dependencies, `PrivateAssets=all`) of `Neemle.ApiLite.UnitTests` and `Neemle.ApiLite.IntegrationTests`; `src` never
 references it. It measures the three shipped assemblies with code (`Neemle.ApiLite.Generator`, `.Runtime` and
-`.Runner`; `Neemle.ApiLite` is the package project and compiles no source) and nothing else; only compiler-generated
-code is left out (coverlet's defaults: the `Obsolete`, `GeneratedCode` and `CompilerGenerated` attributes), and any
-`[ExcludeFromCodeCoverage]` in `src` is a waiver of its own.
+`.Runner`; `Neemle.ApiLite` is the package project and compiles no source).
 
-`scripts/CoverageGate` (a project, like `PackCheck`) reads the Cobertura files of a stage and prints lines, branches and methods per shipped
-assembly (a line, a branch condition and a method counted once however many files hold it). `report` prints the table
-and exits 0: the stage runs it by default, so the baseline is visible in `<stage>/coverage.log` and no stage fails
-on it.
-`enforce` prints the same table and exits 1 below 100% of any of the three, or for an assembly with no data at all;
-set `APILITE_COVERAGE_MODE=enforce` for a run. `selftest` writes Cobertura files of its own, one complete and one for
-each planted gap (an uncovered line, branch or method, a method that is not run, an absent assembly, no report), and
-checks that `enforce` accepts the complete one and refuses each gap naming it; each stage runs it first
-(`coverage-gate-self-test.log`).
+Nothing is left out of that measurement by design, but coverlet leaves code out by itself: a class or a method that
+carries `[ExcludeFromCodeCoverage]`, `[ExcludeFromCoverage]`, `[GeneratedCode]`, `[CompilerGenerated]` or `[Obsolete]`
+(hand-written code included) is dropped from the report, and the settings can exclude by assembly, file or attribute.
+A report read alone cannot tell, so the gate would pass a smaller measured set. `scripts/CoverageGate -- guard` fails
+the stage, in every mode, when a `.cs` file of `src` holds one of the five names as code (a comment, a string or a
+longer identifier such as `GeneratedCodeAnalysisFlags` is not code), or a `.runsettings`, `.csproj`, `.props` or
+`.targets` file of the repository holds an `Exclude`, `ExcludeByFile` or `ExcludeByAttribute` element (step
+`coverage-exclusion-guard`). The allow-list `ExclusionGuard.Allowed` holds the waivers, each a `<path>: <name>` entry
+and a rulebook section 5.3.3 waiver; it is empty. The guard knows those forms only: an `Include` that narrows a
+namespace of an assembly is not seen (one that drops an assembly shows as an absent assembly in the gate).
+
+`scripts/CoverageGate` (a project, like `PackCheck`) reads the Cobertura files of a stage and prints lines, branches and
+methods per shipped assembly. A line is one source line of a file, covered when any method on it ran; a branch is one
+condition of one jump of one method on one line, so the branches of two methods that share a source line are counted for
+each (a half-covered branch cannot hide behind a covered one of the other method); a method is one class, name and
+signature, covered when any of its lines ran; the same item in two files counts once, with the larger hit count. Shares
+print with the digits it takes not to read 100% (29999 of 30000 is 99.997%). `report` prints the table and exits 0: the
+stage runs it by default, so the baseline is visible in `<stage>/coverage.log` and no stage fails on it. `enforce`
+prints the same table and exits 1 below 100% of any of the three, for an assembly with no data at all, and for one that
+holds no line or no method (0 of 0 is not 100%); set `APILITE_COVERAGE_MODE=enforce` for a run.
+
+`selftest` writes Cobertura files of its own and checks that `enforce` accepts a complete one and, for each of the three
+assemblies, written out in the self-test and not read from the gate's own list, refuses each planted gap naming it and
+its share: an uncovered line, branch or method, a second method that is not run, a branch shared by two methods on one
+line, a package with no class, and 29999 of 30000 lines, branches and methods; it also refuses each assembly absent and
+a report with nothing. It then plants every exclusion form above, the forms that are not exclusions and the allow-list
+into trees of its own and checks the guard judges each. Each stage runs it first (`coverage-gate-self-test.log`).
 
 The test projects restore from a committed `packages.lock.json` each (`RestorePackagesWithLockFile`), so the content
 hash of every package they use is pinned; on CI (`ApiLiteOnCi`) the restore is locked and any drift fails. The `src`

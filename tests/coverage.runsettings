@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The coverage settings of the unit and integration stages (APIL-15, docs/testing.md). coverlet.collector measures
-     the three shipped assemblies with code and nothing else; compiler-generated code is left out by its defaults
-     (Obsolete, GeneratedCode and CompilerGenerated attributes). Cobertura is read by scripts/CoverageGate. -->
+     the three shipped assemblies with code. It drops by itself any class or method that carries
+     ExcludeFromCodeCoverage, ExcludeFromCoverage, GeneratedCode, CompilerGenerated or Obsolete, so scripts/CoverageGate
+     (guard) fails the stage when src carries one of them or this file excludes anything. Cobertura is read by
+     scripts/CoverageGate. -->
 <RunSettings>
   <DataCollectionRunSettings>
     <DataCollectors>

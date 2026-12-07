@@ -11,7 +11,7 @@ internal static class Gate
 
     internal static int Usage()
     {
-        Console.Error.WriteLine("usage: CoverageGate report|enforce <results-dir> | selftest");
+        Console.Error.WriteLine("usage: CoverageGate report|enforce <results-dir> | guard <repository> | selftest");
         return 2;
     }
 
