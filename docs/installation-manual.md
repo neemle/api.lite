@@ -78,14 +78,28 @@ each of the three sources must map the packages above, or the restore finds the 
 `nuget-local/` is the folder the repository's `nuget.config` maps `Neemle.JsonLite` to. It holds that package as a
 `.nupkg` and a `Neemle.JsonLite.source` file that records where the package came from: the library, the commit, the
 version, the SHA-256 and the SHA-512 (base64, as nuget.org shows it) of the `.nupkg`, and the command that
-produced it. Check a copy against the record:
+produced it. `scripts/PackCheck` compares four of those lines with the package: `version` with
+`ApiLiteJsonLiteVersion`, `sha256` and `sha512` with the digests of the `.nupkg`, and `commit` (40 lowercase
+hexadecimal digits) with the commit the package's own `.nuspec` names in its `<repository>` element. A line that is
+missing, written twice or different fails the check, and the check's self-test plants each of those faults. The
+`library` and `command` lines are notes for a reader. Check a copy against the record yourself:
 
 ```
 sha256sum nuget-local/Neemle.JsonLite.<version>.nupkg    # shasum -a 256 on macOS
+openssl dgst -sha512 -binary nuget-local/Neemle.JsonLite.<version>.nupkg | base64
 ```
 
-The output must equal the `sha256=` line of `Neemle.JsonLite.source`. The version in the file name is the value of
+The first output must equal the `sha256=` line of `Neemle.JsonLite.source`, the second the `sha512=` line (a base64
+text, which may wrap on some systems: join it into one line). The version in the file name is the value of
 `ApiLiteJsonLiteVersion` in `Directory.Build.props`.
+
+`Neemle.CSharpComposer` is restored from nuget.org, so the folder holds no copy of it, but it holds the record
+`Neemle.CSharpComposer.source`: the library, the version, the licence and the SHA-256 and SHA-512 of the `.nupkg`
+(the nuspec of 0.7.1 names no source commit). `scripts/PackCheck` compares `version` with `ApiLiteComposerVersion`, and
+`license`, `sha256` and `sha512` with the `.nupkg` the restore left in the package cache of the run
+(`NUGET_PACKAGES`, else `~/.nuget/packages`), the package the build used. It does not read nuget.org, so it proves that
+the restored package is the one recorded, not that the record equals the registry. Changing `ApiLiteComposerVersion`
+means changing this record in the same commit.
 
 ## Reference the package
 

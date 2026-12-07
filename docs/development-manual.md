@@ -200,8 +200,11 @@ each way around that and requires the guard to refuse it. The chapters are in th
 The generators write C# through `Neemle.CSharpComposer` and read the C# compiler through
 `Microsoft.CodeAnalysis.CSharp`; the JSON codecs come from the embedded json.lite emitter. The versions of all three
 are properties in `Directory.Build.props`. The repository restores `Neemle.JsonLite` from its `nuget-local` folder
-(`nuget.config` maps the id to it), and `PackCheck` requires it to pin the same Composer as this repository. Adding
-or changing a dependency changes what the package declares, which `PackCheck package` compares with the properties.
+(`nuget.config` maps the id to it), and `PackCheck` requires it to pin the same Composer as this repository and
+compares the version, the SHA-256, the SHA-512 and the commit of its record `nuget-local/Neemle.JsonLite.source` with
+the package. The record `nuget-local/Neemle.CSharpComposer.source` holds the same evidence for the Composer package
+(version, licence, SHA-256, SHA-512), which `PackCheck` compares with the restored package. Adding or changing a
+dependency changes what the package declares, which `PackCheck package` compares with the properties.
 
 ## Continuous integration
 
