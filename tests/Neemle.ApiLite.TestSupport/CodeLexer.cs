@@ -49,17 +49,32 @@ internal static class CodeLexer
             return tokens;
         }
 
-        private (CodeToken.Kinds Kind, int End) Next(int i)
+        // The token at i: trivia (white space, a directive, a comment), else a literal (string, char), else an atom
+        // (number, word, operator). Each step answers null when the text at i is not what it reads.
+        private (CodeToken.Kinds Kind, int End) Next(int i) => Trivia(i) ?? Literal(i) ?? Atom(i);
+
+        private (CodeToken.Kinds Kind, int End)? Trivia(int i)
         {
             var c = t[i];
             if (char.IsWhiteSpace(c)) return (CodeToken.Kinds.Space, While(i, char.IsWhiteSpace));
             if (c == '#' && LineStart(i)) return (CodeToken.Kinds.Directive, LineEnd(i));
             if (c == '/' && At(i + 1) == '/') return (CodeToken.Kinds.Comment, LineEnd(i));
             if (c == '/' && At(i + 1) == '*') return BlockComment(i);
+            return null;
+        }
+
+        private (CodeToken.Kinds Kind, int End)? Literal(int i)
+        {
             var literal = StringEnd(i, 0);
             if (literal == Unterminated) return (CodeToken.Kinds.Malformed, t.Length);
             if (literal != NotAString) return (CodeToken.Kinds.String, literal);
-            if (c == '\'') return CharToken(i);
+            if (t[i] == '\'') return CharToken(i);
+            return null;
+        }
+
+        private (CodeToken.Kinds Kind, int End) Atom(int i)
+        {
+            var c = t[i];
             if (char.IsDigit(c) || (c == '.' && char.IsDigit(At(i + 1)))) return (CodeToken.Kinds.Word, NumberEnd(i));
             if (IsWordStart(i)) return (CodeToken.Kinds.Word, WordEnd(i));
             return (CodeToken.Kinds.Punct, i + OperatorLength(i));
@@ -121,13 +136,19 @@ internal static class CodeLexer
             var point = false;
             while (i < t.Length)
             {
-                if (t[i] == '.' && !hex && !point && char.IsDigit(At(i + 1))) point = true;
-                else if (!char.IsLetterOrDigit(t[i]) && t[i] != '_' && !ExponentSign(i, start, hex)) break;
+                if (FractionPoint(i, hex, point)) point = true;
+                else if (!NumberChar(i, start, hex)) break;
                 i++;
             }
 
             return i;
         }
+
+        private bool FractionPoint(int i, bool hex, bool point) =>
+            t[i] == '.' && !hex && !point && char.IsDigit(At(i + 1));
+
+        private bool NumberChar(int i, int start, bool hex) =>
+            char.IsLetterOrDigit(t[i]) || t[i] == '_' || ExponentSign(i, start, hex);
 
         private bool ExponentSign(int i, int start, bool hex) =>
             !hex && i > start && t[i] is '+' or '-' && t[i - 1] is 'e' or 'E' && char.IsDigit(At(i + 1));
@@ -153,10 +174,16 @@ internal static class CodeLexer
         {
             var digits = At(k) switch { 'u' => 4, 'U' => 8, 'x' => 4, _ => 0 };
             var end = digits == 0 ? k + 1 : While(k + 1, Uri.IsHexDigit);
+            return EscapeCounted(k, end, digits) && At(end) == '\'' ? end + 1 : -1;
+        }
+
+        // Whether what stands from k to `end` is one escape: a simple one when no digits are expected, else the digits
+        // expected (one to four after \x, the exact number after \u and \U).
+        private bool EscapeCounted(int k, int end, int digits)
+        {
             var count = end - k - 1;
             var simple = digits == 0 && "'\"\\0abfnrtv".Contains(At(k));
-            var counted = simple || (digits > 0 && (At(k) == 'x' ? count >= 1 && count <= 4 : count == digits));
-            return counted && At(end) == '\'' ? end + 1 : -1;
+            return simple || (digits > 0 && (At(k) == 'x' ? count >= 1 && count <= 4 : count == digits));
         }
 
         // The end of the string literal that starts at i (at its $ or @ prefix, or at its quote), NotAString when none
@@ -167,14 +194,21 @@ internal static class CodeLexer
             var prefix = Prefix(i);
             var quotesAt = i + prefix.Length;
             if (At(quotesAt) != '"' || prefix.Kind == PrefixKind.None) return NotAString;
-            if (depth > MaxDepth) return Unterminated;
+            return depth > MaxDepth ? Unterminated : StringBody(prefix, quotesAt, depth);
+        }
+
+        // The end of the string whose opening quotes start at quotesAt, read as its prefix says.
+        private int StringBody(PrefixInfo prefix, int quotesAt, int depth)
+        {
             var quotes = RunLength(quotesAt, '"');
-            if (prefix.Kind == PrefixKind.Raw || (prefix.Dollars == 0 && !prefix.Verbatim && quotes >= 3))
-                return RawEnd(quotesAt, quotes, prefix.Dollars, depth);
+            if (IsRaw(prefix, quotes)) return RawEnd(quotesAt, quotes, prefix.Dollars, depth);
             return prefix.Verbatim
                 ? VerbatimEnd(quotesAt + 1, prefix.Dollars > 0, depth)
                 : RegularEnd(quotesAt + 1, prefix.Dollars > 0, depth);
         }
+
+        private static bool IsRaw(PrefixInfo prefix, int quotes) =>
+            prefix.Kind == PrefixKind.Raw || (prefix.Dollars == 0 && !prefix.Verbatim && quotes >= 3);
 
         private enum PrefixKind { None, Plain, Raw }
 
@@ -275,26 +309,20 @@ internal static class CodeLexer
         // run: the braces of the code take as many as are open and the rest ends the hole when it is wide enough.
         private int HoleBody(int i, int braces, int depth)
         {
-            var open = 0;
-            var parens = 0;
+            var nest = new Nest();
             while (i < t.Length)
             {
-                var c = t[i];
-                if (c == '}')
+                if (t[i] == '}')
                 {
                     var run = RunLength(i, '}');
-                    var rest = run - Math.Min(run, open);
+                    var rest = nest.Close(run);
                     if (rest >= braces) return i + run - rest + braces;
-                    open -= run - rest;
                     i += run;
                     continue;
                 }
 
-                if (c == '{') open++;
-                else if (c is '(' or '[') parens++;
-                else if (c is ')' or ']') parens = Math.Max(0, parens - 1);
-                else if (c == ':' && parens == 0 && open == 0 && At(i - 1) != ':' && At(i + 1) != ':')
-                    return FormatEnd(i + 1, braces);
+                nest.Count(t[i]);
+                if (IsFormatColon(i, nest)) return FormatEnd(i + 1, braces);
                 var skipped = SkipLiteral(i, depth);
                 if (skipped < 0) return -1;
                 i = skipped > 0 ? skipped : i + 1;
@@ -302,6 +330,36 @@ internal static class CodeLexer
 
             return -1;
         }
+
+        // The brackets of the code of a hole that are open: braces of its own (an initializer, a lambda) and the depth
+        // of ( and [.
+        private struct Nest
+        {
+            internal int Open;
+
+            internal int Parens;
+
+            // A run of closing braces closes as many open braces as there are; the number of braces left over.
+            internal int Close(int run)
+            {
+                var closed = Math.Min(run, Open);
+                Open -= closed;
+                return run - closed;
+            }
+
+            internal void Count(char c)
+            {
+                if (c == '{') Open++;
+                else if (c is '(' or '[') Parens++;
+                else if (c is ')' or ']') Parens = Math.Max(0, Parens - 1);
+            }
+
+            internal readonly bool Bare => Parens == 0 && Open == 0;
+        }
+
+        // The colon that starts the format: outside every bracket of the hole's code and no part of `::`.
+        private bool IsFormatColon(int i, Nest nest) =>
+            t[i] == ':' && nest.Bare && At(i - 1) != ':' && At(i + 1) != ':';
 
         // The end of the format specifier that starts at i: the first run of closing braces of the hole's width. Each
         // run is read once.
