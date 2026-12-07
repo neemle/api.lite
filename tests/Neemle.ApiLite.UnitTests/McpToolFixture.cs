@@ -28,8 +28,10 @@ internal static class McpToolFixture
         string named, string parameters = "Guid id, string? title", string ret = "Neemle.ApiLite.Outcome<Thing>",
         string tool = "thing.read", string host = "", string? wire = null, string? args = null, string? core = null,
         string? tools = null, string second = "", string ctor = "",
-        string body = "=> throw new NotImplementedException();", string asynchronous = "") =>
+        string body = "=> throw new NotImplementedException();", string asynchronous = "",
+        string hostAccess = "public") =>
         Template
+            .Replace("{HOSTACCESS}", hostAccess, StringComparison.Ordinal)
             .Replace("{BODY}", body, StringComparison.Ordinal)
             .Replace("{ASYNC}", asynchronous, StringComparison.Ordinal)
             .Replace("{CTOR}", ctor, StringComparison.Ordinal)
@@ -111,6 +113,20 @@ internal static class McpToolFixture
                     error = "";
                     return true;
                 }
+                public static bool TryShapeSet<T>(object a, string name, out T[]? value, out string error)
+                {
+                    value = null;
+                    error = "";
+                    return true;
+                }
+                public static bool TryShapeSetAt<T>(
+                    object a, string name, string path, object reader, out T[]? value, out string error)
+                {
+                    value = null;
+                    error = "";
+                    return true;
+                }
+                public static string ShapeMemberUnreadable(string path, string argument, string expected) => "";
                 public static bool TryStrSet(object a, string name, out string[]? value, out string error)
                 {
                     value = null;
@@ -229,6 +245,11 @@ internal static class McpToolFixture
             {ARGS}
         }
 
+        namespace Neemle.JsonLite
+        {
+            public readonly struct JsonLiteValue { }
+        }
+
         namespace MatrixFixture
         {
             public sealed record Owner(Guid Id);
@@ -262,7 +283,7 @@ internal static class McpToolFixture
             {SECOND}
 
             [McpToolHost]
-            public partial class FixtureHost
+            {HOSTACCESS} partial class FixtureHost
             {
                 {CORE}
                 {HOST}
