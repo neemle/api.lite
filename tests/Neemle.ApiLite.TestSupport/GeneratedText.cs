@@ -39,7 +39,7 @@ internal static class GeneratedText
             var named = exact ? name == namePrefix : name.StartsWith(namePrefix, StringComparison.Ordinal);
             if (code[i].Kind != CodeToken.Kinds.Word || !named || code[i + 1].Text != "(") continue;
             var end = ListEnd(code, i + 1);
-            if (end > 0 && code[end].Text == "{") return ([.. code.Skip(i + 2).Take(end - i - 3)], BodyAfter(code, i));
+            if (end > 0 && code[end].Text == "{") return ([.. code.Skip(i + 2).Take(end - i - 3)], BodyFrom(code, end));
         }
 
         return ([], []);
@@ -89,20 +89,11 @@ internal static class GeneratedText
     internal static bool HasConditionalCompilation(string text) =>
         DirectiveNames(text).Any(name => name is "if" or "elif" or "else" or "endif");
 
-    // The tokens between the first opening brace after the index and the brace that closes it.
-    internal static List<CodeToken> BodyAfter(IReadOnlyList<CodeToken> code, int index)
+    // The tokens between the opening brace at `open` and the brace that closes it; none when it never closes.
+    private static List<CodeToken> BodyFrom(IReadOnlyList<CodeToken> code, int open)
     {
-        var open = OpeningBrace(code, index);
-        var close = open < 0 ? -1 : ClosingBrace(code, open);
+        var close = ClosingBrace(code, open);
         return close < 0 ? [] : [.. code.Skip(open + 1).Take(close - open - 1)];
-    }
-
-    // The index of the first opening brace at or after `index`; -1 when there is none.
-    private static int OpeningBrace(IReadOnlyList<CodeToken> code, int index)
-    {
-        for (var i = index; i < code.Count; i++)
-            if (code[i].Kind == CodeToken.Kinds.Punct && code[i].Text == "{") return i;
-        return -1;
     }
 
     // The index of the brace that closes the one at `open`; -1 when it never closes.

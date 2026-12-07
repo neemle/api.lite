@@ -1,0 +1,33 @@
+// APIL-60 FULL round 1, exchange P3: reviewer test source placed (803.6 step 1), admitted rows; layout only.
+#pragma warning disable xUnit2013, xUnit2000, xUnit1026 // mechanical: the analyzers refuse the assertion forms
+using System;
+using System.Linq;
+using Xunit;
+
+namespace Neemle.ApiLite.Tests;
+
+[Trait("Layer", "Unit")]
+public sealed class P3TestSupportRegressionTests
+{
+// M04: The method body starts after the parameter list,
+// not at the first brace after the method name.
+[Fact]
+public void M04_ParameterAttributeIsNotTheMethodBody()
+{
+const string source = """
+void M([A(new int[] { 1 })] int x)
+{
+Actual();
+}
+""";
+
+var body = GeneratedText.Method(
+source,
+"M",
+exact: true);
+
+Assert.Equal(
+new[] { "Actual", "(", ")", ";" },
+body.Select(t => t.Text).ToArray());
+}
+}
