@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The coverage settings of the unit and integration stages (APIL-15, docs/testing.md). coverlet.collector measures
      the three shipped assemblies with code and nothing else; compiler-generated code is left out by its defaults
-     (Obsolete, GeneratedCode and CompilerGenerated attributes). Cobertura is read by scripts/CoverageGate.cs. -->
+     (Obsolete, GeneratedCode and CompilerGenerated attributes). Cobertura is read by scripts/CoverageGate. -->
 <RunSettings>
   <DataCollectionRunSettings>
     <DataCollectors>

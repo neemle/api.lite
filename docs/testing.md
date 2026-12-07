@@ -108,7 +108,7 @@ references it. It measures the three shipped assemblies with code (`Neemle.ApiLi
 code is left out (coverlet's defaults: the `Obsolete`, `GeneratedCode` and `CompilerGenerated` attributes), and any
 `[ExcludeFromCodeCoverage]` in `src` is a waiver of its own.
 
-`scripts/CoverageGate.cs` reads the Cobertura files of a stage and prints lines, branches and methods per shipped
+`scripts/CoverageGate` (a project, like `PackCheck`) reads the Cobertura files of a stage and prints lines, branches and methods per shipped
 assembly (a line, a branch condition and a method counted once however many files hold it). `report` prints the table
 and exits 0: the stage runs it by default, so the baseline is visible in `<stage>/coverage.log` and no stage fails
 on it.

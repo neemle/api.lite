@@ -138,8 +138,8 @@ build() {
 # prints the table per shipped assembly. APILITE_COVERAGE_MODE=enforce makes it exit 1 below 100%; the default report
 # prints the baseline and never fails the stage.
 coverage() {
-  step coverage-gate-self-test dotnet run scripts/CoverageGate.cs -- selftest
-  step coverage dotnet run scripts/CoverageGate.cs -- "${APILITE_COVERAGE_MODE:-report}" "$results"
+  step coverage-gate-self-test dotnet run --project scripts/CoverageGate -- selftest
+  step coverage dotnet run --project scripts/CoverageGate -- "${APILITE_COVERAGE_MODE:-report}" "$results"
 }
 
 case "$stage" in
