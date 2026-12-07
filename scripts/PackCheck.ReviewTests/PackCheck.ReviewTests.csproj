@@ -21,6 +21,8 @@
     <Compile Include="../PackCheck/MaterializedToolCheck.cs" Link="Production/MaterializedToolCheck.cs" />
     <Compile Include="../PackCheck/MaterializedToolTemplates.cs" Link="Production/MaterializedToolTemplates.cs" />
     <Compile Include="../PackCheck/MaterializedToolPlants.cs" Link="Production/MaterializedToolPlants.cs" />
+    <Compile Include="../PackCheck/MaterializedToolDispatchPlants.cs"
+             Link="Production/MaterializedToolDispatchPlants.cs" />
     <Compile Include="../PackCheck/ComposerRecord.cs" Link="Production/ComposerRecord.cs" />
     <Compile Include="../PackCheck/JsonLite.cs" Link="Production/JsonLite.cs" />
     <Compile Include="../PackCheck/Nuspec.cs" Link="Production/Nuspec.cs" />

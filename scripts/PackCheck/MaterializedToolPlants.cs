@@ -1,4 +1,5 @@
 using F = PackCheck.MaterializedToolCheck;
+using static PackCheck.MaterializedToolDispatchPlants;
 
 namespace PackCheck;
 
@@ -62,29 +63,17 @@ internal static class MaterializedToolPlants
         "private static global::System.Collections.Generic.IReadOnlyList<global::Neemle.ApiLite.McpToolSpec> "
         + "GeneratedCatalogue() => new global::Neemle.ApiLite.McpToolSpec[]\n{\n";
 
-    private const string Dispatch =
-        "private static global::System.Collections.Generic.IReadOnlyDictionary<string, string>\n"
-        + "    GeneratedOutputSchemas() => new global::System.Collections.Generic.Dictionary<string, string>(\n"
-        + "    global::System.StringComparer.Ordinal)"
-        + " { };\n\nprivate global::System.Threading.Tasks.Task<string>? GeneratedTool(\n    string __name,\n"
-        + "    global::System.IServiceProvider __sp,\n    global::Neemle.ApiLite.McpCaller __pat,\n    string __id,\n"
-        + "    global::System.Guid __uid,\n    global::System.Text.Json.JsonElement __a) => __name switch\n{\n";
-
-    private const string Arm = "    \"materialized.pick\" => MaterializedPickTool(__sp, __pat, __id, __uid, __a),\n";
-
-    private const string DispatchEnd = "    _ => null\n};\n";
-
     private static readonly string Pick = "var __outcome = await " + Call + ";\n";
 
     private static readonly string OtherEntry = Entry("other.tool", "x", AddedSpec);
 
     private static readonly string PickEntry = Entry("materialized.pick", "pick one", NameSpec + ",\n" + AddedSpec);
 
-    private sealed record Case(string Name, string Text, string? Fault, string Detail = "");
+    internal sealed record Case(string Name, string Text, string? Fault, string Detail = "");
 
     // The parts of a sample a case changes: the wrapper (its whole text), the catalogue entries (or the whole
     // catalogue), the header of the type, text after the members inside the type and text after the type.
-    private sealed record Parts
+    internal sealed record Parts
     {
         internal string[]? Statements { get; init; }
 
@@ -136,7 +125,7 @@ internal static class MaterializedToolPlants
     [
         .. Accepted(), .. Unreadable(), .. Statements(), .. StageBlock(), .. StageText(), .. WrittenWords(),
         .. PickCall(), .. Reads(), .. WrapperHome(), .. Catalogue(), .. CatalogueHome(), .. Entries(), .. Locals(),
-        .. Dispatching(), .. OneType(), .. Spelling(),
+        .. Planted(), .. OneType(), .. Spelling(),
     ];
 
     static Case[] Accepted() =>
@@ -438,40 +427,6 @@ internal static class MaterializedToolPlants
         new("a keyword as the name of the type", Sample(new() { Type = "public partial class this" }), F.NotAMember),
     ];
 
-    // The dispatch: exactly one arm, token for token, in the same switch of the same type.
-    static Case[] Dispatching() =>
-    [
-        new("no dispatch arm", Sample(new() { Arms = "" }), F.NoDispatch),
-        new("the arm calls another method",
-            Sample(new() { Arms = Arm.Replace("MaterializedPickTool", "Other") }), F.NoDispatch),
-        new("two arms call the wrapper",
-            Sample(new() { Arms = Arm + Arm.Replace("materialized.pick", "again") }), F.NoDispatch),
-        new("the arm names another tool", Sample(new() { Arms = Arm.Replace("materialized.pick", "other.tool") }),
-            F.DispatchMismatch, "expected `\"materialized.pick\"`, found `\"other.tool\"`"),
-        new("the arm passes other arguments", Sample(new() { Arms = Arm.Replace("__uid, __a", "__uid, null") }),
-            F.DispatchMismatch, "expected `__a`, found `null`"),
-        new("a switch on another parameter than the tool's name",
-            Sample(new() { Switch = Dispatch.Replace("=> __name switch", "=> __id switch") }), F.DispatchMismatch,
-            "the switch: at token"),
-        new("the switch in a method of another name",
-            Sample(new() { Switch = Dispatch.Replace("GeneratedTool(", "UnusedTool(") }), F.DispatchMismatch,
-            "expected `GeneratedTool`, found `UnusedTool`"),
-        new("the switch in a member after a token that is no boundary",
-            Sample(new() { Switch = Dispatch.Replace("{ };\n\nprivate", "{ } int x private") }), F.DispatchMismatch,
-            "does not stand after"),
-        new("a guarded arm before the arm",
-            Sample(new() { Arms = "    var _ when __name == \"materialized.pick\" => null,\n" + Arm }),
-            F.DispatchMismatch, "an arm before it starts `var`"),
-        new("an arm of the same tool before the arm",
-            Sample(new() { Arms = Arm.Replace("MaterializedPickTool", "Other") + Arm }), F.DispatchMismatch,
-            "an arm before it starts `\"materialized.pick\"`"),
-        new("a call chained on the arm",
-            Sample(new() { Arms = Arm.Replace("__a),", "__a).ContinueWith(_ => \"x\"),") }), F.DispatchMismatch,
-            "the arm is followed by `.`, not by `,` or `}`"),
-        new("an arm that does not follow a comma",
-            Sample(new() { Arms = "    \"z\" => 1\n" + Arm }), F.DispatchMismatch, "the arm stands after `1`"),
-    ];
-
     // The catalogue, the wrapper and the dispatch are direct members of ONE type with the expected header.
     static Case[] OneType() =>
     [
@@ -515,7 +470,7 @@ internal static class MaterializedToolPlants
     static string W(params string[] statements) => Sample(new() { Wrapper = Wrapped(statements) });
 
     // The generated text: the type with the wrapper, the catalogue and the dispatch, as the parts of the case say.
-    static string Sample(Parts? parts = null)
+    internal static string Sample(Parts? parts = null)
     {
         var p = parts ?? new Parts();
         return "// <auto-generated/>\n\n#nullable enable\n\nnamespace PackConsumer.Materialized;\n\n" + p.Type + "\n{\n"

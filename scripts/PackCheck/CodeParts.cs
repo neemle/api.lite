@@ -16,16 +16,21 @@ internal static class CodeParts
 
     // The index of the bracket that closes the one at `open`; -1 when it never closes, another kind closes it, or the
     // token at `open` is no opening bracket.
-    internal static int Close(IReadOnlyList<CodeToken> tokens, int open)
+    internal static int Close(IReadOnlyList<CodeToken> tokens, int open) =>
+        IsOpener(tokens, open) ? Partner(tokens, open) : -1;
+
+    private static bool IsOpener(IReadOnlyList<CodeToken> tokens, int at) =>
+        at >= 0 && at < tokens.Count && tokens[at].Kind == CodeToken.Kinds.Punct && Opens.Contains(tokens[at].Text);
+
+    // The index of the bracket that closes the opener at `open`, by the kinds it pairs with; -1 when it does not.
+    private static int Partner(IReadOnlyList<CodeToken> tokens, int open)
     {
-        if (open < 0 || open >= tokens.Count || tokens[open].Kind != CodeToken.Kinds.Punct) return -1;
-        if (!Opens.Contains(tokens[open].Text)) return -1;
         var expected = new Stack<string>();
         for (var i = open; i < tokens.Count; i++)
         {
             if (tokens[i].Kind != CodeToken.Kinds.Punct) continue;
             var text = tokens[i].Text;
-            if (Opens.Contains(text)) expected.Push(Partner(text));
+            if (Opens.Contains(text)) expected.Push(Closer(text));
             else if (Closes.Contains(text) && (expected.Count == 0 || expected.Pop() != text)) return -1;
             if (expected.Count == 0) return i;
         }
@@ -33,7 +38,7 @@ internal static class CodeParts
         return -1;
     }
 
-    private static string Partner(string open) => open switch { "(" => ")", "{" => "}", _ => "]" };
+    private static string Closer(string open) => open switch { "(" => ")", "{" => "}", _ => "]" };
 
     // How far the token moves the depth: +1 for an opening bracket, -1 for a closing one, 0 for anything else.
     private static int Nesting(CodeToken token) =>
