@@ -45,13 +45,20 @@ internal static class Harness
         return (ran, failed);
     }
 
-    private static int Verdict(int ran, int failed, int asked, TextWriter error) => failed == 0 ? 0 : 1;
+    private static int Verdict(int ran, int failed, int asked, TextWriter error)
+    {
+        if (ran != 0 && ran == asked) return failed == 0 ? 0 : 1;
+        error.WriteLine($"FAIL harness: {ran} test(s) ran and {asked} were asked for; a run of none, or of fewer than "
+            + "the registered tests, is no pass");
+        return 1;
+    }
 
     // The loop against lists of its own: the status each must give. Returns 0 when all hold, else 1 after naming them.
     internal static int SelfTest()
     {
         var (pass, fail) = (new Action(() => { }), new Action(() => throw new InvalidOperationException("planted")));
         (string Name, Action Run)[] none = [], one = [("a", pass)], two = [("a", pass), ("b", fail)];
+        (string Name, Action Run)[] twice = [("a", pass), ("a", pass)];
         var cases = new (string Name, int Expected, Func<int> Status)[]
         {
             ("no test registered", 1, () => Status(none, [])),
@@ -59,6 +66,7 @@ internal static class Harness
             ("one passing test", 0, () => Status(one, [])),
             ("a failing test among the registered", 1, () => Status(two, [])),
             ("only the passing test asked for", 0, () => Status(two, ["a"])),
+            ("one name asked for that runs two tests", 1, () => Status(twice, ["a"])),
         };
         var wrong = cases.Where(c => c.Status() != c.Expected).Select(c => c.Name).ToList();
         foreach (var name in wrong) Console.Error.WriteLine($"FAIL harness self-test: {name}");
