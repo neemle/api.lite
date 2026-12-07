@@ -210,7 +210,8 @@ public sealed class ApiGenerator : IIncrementalGenerator
                 if (reported.Add((parameter, action.Route))
                     && ValidationGenerator.HasRules(bodyType)
                     && ValidationGenerator.NoValidatorReason(bodyType, s.ContainingAssembly) is { } reason)
-                    found.Add(new UncheckedBody(parameter.Locations.FirstOrDefault() ?? Location.None,
+                    // A parameter of a method declared in source has a location.
+                    found.Add(new UncheckedBody(parameter.Locations[0],
                         read.Name, action.Name, action.Route, read.TypeFull, reason));
             }
         }
@@ -350,7 +351,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
                             }
                             else
                             {
-                                bindings.AddRange(EndpointEmit.JsonBody(p.TypeFull, p.Name, json, p.BodyTypeName ?? "", p.Validate, b.McpArgumentValidation, p.Maps.IsDefault ? null : p.Maps, p.ValidateUnderlying));
+                                bindings.AddRange(EndpointEmit.JsonBody(p.TypeFull, p.Name, json, p.BodyTypeName!, p.Validate, b.McpArgumentValidation, p.Maps, p.ValidateUnderlying));
                             }
                             break;
                     }
@@ -372,8 +373,8 @@ public sealed class ApiGenerator : IIncrementalGenerator
                     permissionDenialAudit is null
                         ? null
                         : new EndpointDenialAudit(
-                            permissionDenialAudit.EntityType ?? "",
-                            permissionDenialAudit.Attempted ?? "",
+                            permissionDenialAudit.EntityType!,
+                            permissionDenialAudit.Attempted!,
                             permissionDenialAudit.EntityIdRouteParameter is { } entityIdParameter
                                 ? RouteParamExpr(b, entityIdParameter, "System.Guid", tenantHookRan, scopeHookRan)
                                 : EndpointEmit.GlobalTypeReference("System.Guid").Member("Empty")),
@@ -435,7 +436,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
 
     internal static string CombineRoute(params string[] parts)
     {
-        var segs = parts.SelectMany(p => (p ?? "").Split('/')).Where(x => x.Length > 0);
+        var segs = parts.SelectMany(p => p.Split('/')).Where(x => x.Length > 0);
         var joined = string.Join("/", segs);
         return joined.Length == 0 ? "/" : "/" + joined;
     }
@@ -491,8 +492,8 @@ public sealed class ApiGenerator : IIncrementalGenerator
 
     private static ApiParamProblem? CheckUsage(IParameterSymbol p, ApiLiteBindings b)
     {
-        var doc = ApiParams.Read(p);
-        if (doc is null) return null;
+        // The declaration was found by the attribute's name, so the attribute is there to read.
+        var doc = ApiParams.Read(p)!;
 
         if (p.ContainingSymbol is not IMethodSymbol m)
             return Inert(p.Name, "?", "it is not a parameter of a method");
@@ -501,7 +502,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
         var method = m.Name;
         var type = m.ContainingType;
 
-        if (type is null || !HasAttr(type, "Neemle.ApiLite.ApiControllerAttribute"))
+        if (!HasAttr(type, "Neemle.ApiLite.ApiControllerAttribute"))
             return Inert(name, method,
                 "the declaring type carries no [ApiController], so no REST generator ever reads this method "
                 + "and neither the OpenAPI document nor any runtime check would exist");
