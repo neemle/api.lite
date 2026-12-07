@@ -177,4 +177,24 @@ Assert.False(writer.Empty);
 Assert.Equal("w", writer.Parameter);
 Assert.Equal(new[] { "OfD" }, writer.Names());
 }
+
+// m01: Generic method declarations also have bodies.
+[Fact]
+public void Minor01_GenericMethodBodyMustBeFound()
+{
+const string source = """
+void M<T>()
+{
+Actual();
+}
+""";
+
+var body = GeneratedText.Method(
+source,
+"M",
+exact: true);
+
+Assert.True(
+GeneratedText.Holds(body, "Actual();"));
+}
 }

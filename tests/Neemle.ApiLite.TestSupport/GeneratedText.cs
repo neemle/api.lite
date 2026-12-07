@@ -42,11 +42,39 @@ internal static class GeneratedText
         {
             var name = code[i].Text;
             var named = exact ? name == namePrefix : name.StartsWith(namePrefix, StringComparison.Ordinal);
-            if (code[i].Kind != CodeToken.Kinds.Word || !named || code[i + 1].Text != "(") continue;
-            var end = ListEnd(code, i + 1);
+            if (code[i].Kind != CodeToken.Kinds.Word || !named) continue;
+            var open = ParameterOpen(code, i + 1);
+            var end = open < 0 ? -1 : ListEnd(code, open);
             if (end > 0 && code[end].Text == "{")
-                yield return ([.. code.Skip(i + 2).Take(end - i - 3)], BodyFrom(code, end));
+                yield return ([.. code.Skip(open + 1).Take(end - open - 2)], BodyFrom(code, end));
         }
+    }
+
+    // The index of the parenthesis that opens the parameter list of a method whose name stands just before `at`: the
+    // token at `at` itself, or the one after the generic parameter list that starts there; -1 when there is none.
+    private static int ParameterOpen(IReadOnlyList<CodeToken> code, int at)
+    {
+        var open = code[at].Text == "<" ? GenericEnd(code, at) : at;
+        return open >= 0 && open < code.Count && code[open].Text == "(" ? open : -1;
+    }
+
+    private static readonly HashSet<string> NotGeneric = [";", "{", "}", "(", ")"];
+
+    // The index of the token after the `>` that closes the generic list opened at `open` (`>>` closes two lists); -1
+    // when the text goes on to a token that no generic list holds, or never closes.
+    private static int GenericEnd(IReadOnlyList<CodeToken> code, int open)
+    {
+        var depth = 0;
+        for (var i = open; i < code.Count; i++)
+        {
+            var text = code[i].Text;
+            if (text == "<") depth++;
+            else if (text.All(c => c == '>')) depth -= text.Length;
+            else if (NotGeneric.Contains(text)) return -1;
+            if (depth <= 0) return i + 1;
+        }
+
+        return -1;
     }
 
     // The index of the token after the parenthesis that closes the one at `open`; -1 when it never closes.
