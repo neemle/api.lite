@@ -34,4 +34,16 @@
     <Compile Include="../Neemle.ApiLite.TestSupport/GlobalUsings.cs" Link="GlobalUsings.cs" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- APIL-20 P4 (decision d2ef0794): each stage reaches the coverage gate on its own, so this stage also runs the
+         unit stage's test sources, compiled here and not copied, under its own collector: the hostile declarations,
+         the Runtime and Runner classes called in-process (the Runner is covered without a subprocess tool), and the
+         fixtures they share. -->
+    <Compile Include="../Neemle.ApiLite.UnitTests/**/*.cs"
+             Exclude="../Neemle.ApiLite.UnitTests/bin/**;../Neemle.ApiLite.UnitTests/obj/**" LinkBase="UnitTests" />
+    <!-- ApiLiteBindingsTests reads these from its own assembly; the files live with the harness. -->
+    <EmbeddedResource Include="../Neemle.ApiLite.TestSupport/ApiLiteBindings/*.fixture"
+                      LogicalName="bindings.%(Filename)%(Extension)" WithCulture="false" />
+  </ItemGroup>
+
 </Project>
