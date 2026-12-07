@@ -271,12 +271,19 @@ authentication, its own checks before a tool runs, its own handling of a tool's 
 
 | Piece | What it does |
 | --- | --- |
-| `McpJsonRpc.ServeAsync(ctx, answer, onRequestId)` | reads the body; answers `-32700` to a body that is not JSON or holds text that is not valid, `-32600` to one that is not an object and `-32600` (id `null`) to one whose `method` is present and neither a string nor `null`, for a notification and a request with an id alike; reads the id with `McpRpcId.Read`; routes a notification (no id), ignores its failure and answers `202` unless the HTTP response has already been answered (an admission stage's `401`, `429` and the like), which it leaves as it is; otherwise answers the routed text as `application/json`. `onRequestId` receives the raw id first. |
+| `McpJsonRpc.ServeAsync(ctx, answer, onRequestId)` | reads the body; answers `-32700` to a body that is not JSON and `-32600` to one that is not an object; reads the id with `McpRpcId.Read`; routes a notification (no id), ignores its failure and answers `202` unless the HTTP response has already been answered (an admission stage's `401`, `429` and the like), which it leaves as it is; otherwise answers the routed text as `application/json`. `onRequestId` receives the raw id first. |
 | `McpJsonRpc.Route(method, id, initialize, toolsList, toolsCall)` | answers `initialize`, `ping`, `notifications/initialized`, `tools/list` and `tools/call`, and `-32601` for any other method. |
 | `McpJsonRpc.InitializeResult(name, version, instructions)` | the `initialize` result: protocol version, the tools capability, server name and version, and the optional instructions. |
 | `McpToolsListJson.Render(tools, outputSchemas)` | the `tools/list` result: each tool's input schema from its argument specs (a schema node verbatim, otherwise type and hint), and its output schema when one is declared. An output schema that is not valid JSON throws. |
 | `McpToolIndex(tools)` | lookup tables over the catalogue (declared names, required arguments, required groups, argument contracts, the argument vocabulary) and the checks before dispatch: `ValidateShape` (duplicates, unknown names, kinds, required, required groups, in that order) and `ValidateValues` (numbers, maps). Each returns the refusal text or null; `McpArgumentValidation.RefusedBeforeDispatch` renders it. |
 | `McpMarkupLeakGate.Validate(tool, declared, arguments, isProse)` | optional: refuses a free-text argument that carries captured tool-call markup (a wrapper element, or a close tag naming a declared argument) outside a code span or fence. The host decides which arguments are free text. |
+
+`McpJsonRpc.ServeAsync` refuses in this order, and a request that is wrong in more than one way gets the earlier
+answer: a body that is not JSON, or that holds text that is not valid anywhere in the document (a lone surrogate
+escape, bytes that are not UTF-8), is `-32700`; a document that is not an object is `-32600`; a `method` that is
+present and neither a string nor `null` is `-32600` with id `null`, for a notification and for a request with an id
+alike (never `202`); an absent or `null` `method` is routed and a request with an id is answered `-32601`. A request
+refused by one of the first three is never routed.
 
 `McpHost.AnswerAsync` refuses a request document that holds text that is not valid (a lone surrogate escape, bytes that
 are not UTF-8) with `-32700` before any argument is read, so a host that parsed the request itself is covered, and a
