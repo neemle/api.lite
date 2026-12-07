@@ -20,7 +20,8 @@ The stages run in the order below and the first failure stops the run: a later s
    runner's `--self-test`,
    `dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1`, `scripts/PackCheck` with
    `package artifacts`, `demo-guard-self-test` and `demo-guard`, the tests of those checks
-   (`scripts/PackCheck.ReviewTests`: a run in which no test ran, or fewer than the registered ones, fails, and the stage
+   (`scripts/PackCheck.ReviewTests`: a run in which no test ran, or fewer than the registered ones, or a number of
+   registered ones other than the pinned total, fails, and the stage
    reads the line `N/N passed; 0 failed.` of the log), then `dotnet run --project demo -c Release -- --check`, whose
    output must hold the line `demo ok`. Implemented.
 - **3a, AI eval**: N/A, see below.

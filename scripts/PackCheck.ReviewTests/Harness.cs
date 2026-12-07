@@ -1,14 +1,23 @@
 // The loop of the review tests, apart from the tests (APIL-60, audit F1 of 4d90753): a run in which no test ran, or in
 // which fewer ran than were asked for, is a failure and not an empty pass. SelfTest holds the loop to that with lists
-// of its own before the real list runs, so a harness whose list or loop was emptied cannot report a pass.
+// of its own before the real list runs, so a harness whose list or loop was emptied cannot report a pass. The list
+// itself is pinned (QA O1 of ebe6ba9): a run whose registered count is not the pinned total fails, so a row deleted
+// from the list, or a range of rows left out of it, cannot pass as a smaller green run.
 internal static class Harness
 {
     // Runs the tests (all of them, or those named in args) and returns the exit status: 0 when every one that was asked
-    // for ran and passed, 1 when one failed or when the count that ran is not the count asked for (none at all
-    // included), 2 for a name that is no test.
+    // for ran and passed, 1 when one failed, when the count registered is not the pinned total `registered`, or when
+    // the count that ran is not the count asked for (none at all included), 2 for a name that is no test.
     internal static int Run(IReadOnlyList<(string Name, Action Run)> tests, string[] args, TextWriter output,
-        TextWriter error)
+        TextWriter error, int registered)
     {
+        if (tests.Count != registered)
+        {
+            error.WriteLine($"FAIL harness: {tests.Count} test(s) are registered and the pinned total is {registered}; "
+                + "a row added to or removed from the list changes the pin in the same commit");
+            return 1;
+        }
+
         var names = args.ToHashSet(StringComparer.Ordinal);
         var unknown = names.Except(tests.Select(t => t.Name), StringComparer.Ordinal).ToArray();
         if (unknown.Length != 0)
@@ -67,6 +76,9 @@ internal static class Harness
             ("a failing test among the registered", 1, () => Status(two, [])),
             ("only the passing test asked for", 0, () => Status(two, ["a"])),
             ("one name asked for that runs two tests", 1, () => Status(twice, ["a"])),
+            ("fewer registered than the pinned total", 1, () => Run(two, [], Null, Null, 3)),
+            ("more registered than the pinned total", 1, () => Run(two, [], Null, Null, 1)),
+            ("the pinned total registered, one asked for", 0, () => Run(one, ["a"], Null, Null, 1)),
         };
         var wrong = cases.Where(c => c.Status() != c.Expected).Select(c => c.Name).ToList();
         foreach (var name in wrong) Console.Error.WriteLine($"FAIL harness self-test: {name}");
@@ -74,5 +86,7 @@ internal static class Harness
     }
 
     private static int Status((string Name, Action Run)[] tests, string[] args) =>
-        Run(tests, args, TextWriter.Null, TextWriter.Null);
+        Run(tests, args, Null, Null, tests.Length);
+
+    private static readonly TextWriter Null = TextWriter.Null;
 }

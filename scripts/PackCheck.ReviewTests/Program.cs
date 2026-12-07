@@ -21,6 +21,11 @@ const string Emitter = "analyzers/dotnet/cs/Neemle.JsonLite.Emit.dll";
 const string ComposerDll = "lib/netstandard2.0/Neemle.CSharpComposer.dll";
 const string Arm = "\"materialized.pick\" => MaterializedPickTool(__sp, __pat, __id, __uid, __a)";
 
+// The pinned count of the registered tests (QA O1 of ebe6ba9): Harness.Run fails a run whose list holds another number,
+// so a deleted row, or a range of rows left out, is a red run and not a smaller green one. A row added to or removed
+// from the list changes this number in the same commit. 20 reviewer rows and 13 of ours (OwnRows).
+const int Registered = 33;
+
 static readonly (string Name, Action Run)[] Tests =
 [
 ("dispatch-selector", DispatchSelector),
@@ -55,7 +60,7 @@ return 0;
 }
 var selfTest = Harness.SelfTest();
 if (selfTest != 0) return selfTest;
-return Harness.Run(Tests, args, Console.Out, Console.Error);
+return Harness.Run(Tests, args, Console.Out, Console.Error, Registered);
 }
 
 static void Assert(bool condition, string message)

@@ -91,7 +91,9 @@ working tree, so do not build on the host in between; run the stage again.
 - `scripts/PackCheck`: the package and demo checks, a project run with `dotnet run --project scripts/PackCheck`.
 - `scripts/PackCheck.ReviewTests`: the tests of the checks of `scripts/PackCheck` (a project of its own, compiled from
   the check's source files): what the section 803 review of the checks proposed, and rows of ours. `Harness.cs` runs
-  them and refuses a run of none, or of fewer than those registered (its self-test plants an empty list).
+  them and refuses a run of none, or of fewer than those registered (its self-test plants an empty list), and a run
+  whose registered count is not the pinned total (`Registered` in `Program.cs`, 33): a row deleted from the list, or a
+  range of rows left out of it, is a red run, and a row added changes the pin in the same commit.
 - `scripts/NupkgTool.cs`: a file-based tool with `entries`, `show` and `compare` over a `.nupkg`.
 - `demo`: an inventory service that uses only the packed package.
 - `docker/test`: `run.sh`, `stage.sh`, `output-dirs.sh`, the `Dockerfile` and `compose.yml`.
