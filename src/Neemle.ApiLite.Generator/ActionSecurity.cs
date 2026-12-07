@@ -35,6 +35,12 @@ internal static class ActionSecurity
         // REST asks ITenantAccess.CanAccessTenant / CanAccessScope of every authenticated action whose route carries
         // the tenant or scope, unless the controller skips tenant resolution; a role attribute replaces the question.
         internal bool DefaultAccess => Authorize && !SkipTenantResolution;
+
+        // The tenant and the scope questions the action is asked of ITenantAccess (the role attribute's, else the
+        // default one). Where REST asks them its hook stamps the ids on the request's facts; MCP does the same.
+        internal bool AsksTenant => TenantRole || DefaultAccess;
+
+        internal bool AsksScope => ScopeMutate || DefaultAccess;
     }
 
     // How many of the three tenant-predicate attributes an action carries.

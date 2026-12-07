@@ -25,9 +25,12 @@ public sealed class ApiLiteModule(
 // Requires: the services the MCP tools of the host need that no default supplies (the authenticator and the authorizer
 // of an [Authorize] or [RequirePermission] tool), checked at start-up like the requirements of a module.
 public sealed record ApiLiteMcpHostRegistration(
-    string Assembly, string Host, Func<IServiceProvider, McpHost> Create, IReadOnlyList<ApiLiteRequirement>? Requires)
+    string Assembly, string Host, Func<IServiceProvider, McpHost> Create,
+    IReadOnlyList<ApiLiteRequirement>? Requires = null)
 {
-    // The registration of the previous release: a host compiled against it declares no requirement.
+    // The registration of the previous release: a host compiled against it declares no requirement. The default of
+    // Requires keeps a caller that names the three arguments (Assembly:, Host:, Create:) compiling; this constructor
+    // keeps the three-argument signature a host compiled against that release calls.
     public ApiLiteMcpHostRegistration(string assembly, string host, Func<IServiceProvider, McpHost> create)
         : this(assembly, host, create, null)
     {

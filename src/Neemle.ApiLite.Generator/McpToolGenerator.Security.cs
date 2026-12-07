@@ -61,7 +61,7 @@ public sealed partial class McpToolGenerator
         // The stage is an ASP.NET service run with the request's HttpContext. A compilation that references neither the
         // runtime nor ASP.NET and dependency injection (not a web host: nothing can serve it through MapApiLite) has
         // no stage to call, and nothing is emitted there.
-        var admission = AdmitsRequests(input.Compilation) ? Admission() : [];
+        var admission = AdmitsRequests(input.Compilation) ? Admission(input) : [];
         return new Gates(Authentication(input.Security), access, admission, permission);
     }
 
@@ -94,27 +94,6 @@ public sealed partial class McpToolGenerator
             ? [Guard(Cs.Binary(CsOperator.Equal, Cs.Id("__uid"), Gen.TypeRef("System.Guid").Member("Empty")),
                 Cs.Return(Refusal(UnauthorizedText)))]
             : [];
-
-    // Every tool passes the admission stage, as every REST endpoint does. A host that registers no stage is open, and
-    // then no HTTP context is looked up at all.
-    private CsStatement[] Admission()
-    {
-        var stage = Cs.Id("__stage");
-        var http = Cs.Id("__http");
-        var resolve = Gen.Generic(Gen.TypeRef(Resolver).Member("GetService"), Gen.TypeOf(B.AdmissionStage))
-            .Call(Cs.Id(Scope));
-        var refused = Guard(
-            Gen.Not(Cs.Await(stage.Member("AdmitAsync").Call(http))),
-            Cs.Return(Gen.TypeRef(RefusalType).Member("McpAnswer").Call(http, Cs.Id("__id"))));
-        return
-        [
-            Cs.Var("__stage", resolve),
-            Guard(
-                Gen.IsNot(stage, Cs.ConstantPattern(Cs.Literal(null))),
-                Cs.Var("__http", Gen.TypeRef(RefusalType).Member("ContextOf").Call(Cs.Id(Scope))),
-                refused),
-        ];
-    }
 
     // What REST asks of ITenantAccess in its tenant and scope hook, in the same position (after the tenancy admission):
     // for every tenant and scope argument the tool declares, the question a role attribute names, else CanAccessTenant
@@ -159,7 +138,7 @@ public sealed partial class McpToolGenerator
     private void TenantSteps(SecurityInputs input, AccessSteps steps)
     {
         var s = input.Security;
-        var asked = s.TenantRole || s.DefaultAccess;
+        var asked = s.AsksTenant;
         if (!asked && s.Permission is null) return;
         for (var i = 0; i < input.Arguments.Tenants.Count; i++)
         {
@@ -168,12 +147,13 @@ public sealed partial class McpToolGenerator
         }
     }
 
-    // The same for the scope arguments; with a permission, the tenant each scope belongs to is read too.
+    // The same for the scope arguments; the tenant each scope belongs to is read too when the scope is asked about
+    // (REST reads it in the same hook, for the request's facts) or a permission is asked about it.
     private void ScopeSteps(SecurityInputs input, AccessSteps steps)
     {
         var s = input.Security;
-        var asked = s.ScopeMutate || s.DefaultAccess;
-        var read = s.Permission is not null;
+        var asked = s.AsksScope;
+        var read = asked || s.Permission is not null;
         if (!asked && !read) return;
         for (var i = 0; i < input.Arguments.Scopes.Count; i++)
         {
@@ -209,10 +189,14 @@ public sealed partial class McpToolGenerator
             Cs.Return(Refusal(ForbiddenText)));
     }
 
-    // The tenant a scope belongs to, read where REST reads it (once the scope is accessible).
-    private static CsStatement ScopeTenantRead(int index) =>
-        Cs.Var($"__scopeTenant{index}", Cs.Await(
-            Cs.Id("__access").Member("ScopeTenantId").Call(Cs.Id($"__scopeId{index}").Member("Value"))));
+    // The tenant a scope belongs to, read where REST reads it (once the scope is accessible); none for a scope argument
+    // that was not given.
+    private static CsStatement ScopeTenantRead(int index)
+    {
+        var scope = Cs.Id($"__scopeId{index}");
+        var read = Cs.Await(Cs.Id("__access").Member("ScopeTenantId").Call(scope.Member("Value")));
+        return Cs.Var($"__scopeTenant{index}", Gen.Conditional(scope.Member("HasValue"), read, Cs.Literal(null)));
+    }
 
     private CsStatement[]? Reject(SecurityInputs input, string reason)
     {

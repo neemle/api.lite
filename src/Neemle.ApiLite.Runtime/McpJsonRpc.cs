@@ -19,7 +19,7 @@ public static class McpJsonRpc
         {
             var root = doc.RootElement;
             if (root.ValueKind != JsonValueKind.Object) return Json(McpWire.RpcError("null", -32600, "Invalid Request"));
-            var method = root.TryGetProperty("method", out var m) ? m.GetString() : null;
+            if (!TryMethod(root, out var method)) return Json(McpWire.RpcError("null", -32600, "Invalid Request"));
             var id = McpRpcId.Read(root, scalarOnly: false);
             if (id is null)
             {
@@ -67,6 +67,17 @@ public static class McpJsonRpc
         + "\"serverInfo\":{\"name\":\"" + McpWire.J(name) + "\",\"version\":\"" + McpWire.J(version) + "\"}"
         + (instructions is null ? "" : ",\"instructions\":\"" + McpWire.J(instructions) + "\"")
         + "}";
+
+    // The method is a string; an absent or null method is no method (Route answers it -32601). Any other kind is an
+    // invalid request, not something GetString can be asked of.
+    private static bool TryMethod(JsonElement root, out string? method)
+    {
+        method = null;
+        if (!root.TryGetProperty("method", out var m) || m.ValueKind == JsonValueKind.Null) return true;
+        if (m.ValueKind != JsonValueKind.String) return false;
+        method = m.GetString();
+        return true;
+    }
 
     private static IResult Json(string body) => Results.Text(body, "application/json");
 }

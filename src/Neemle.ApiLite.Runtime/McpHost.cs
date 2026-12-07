@@ -44,15 +44,14 @@ public abstract class McpHost
 
     private async Task<string> Call(JsonElement request, string id, McpCaller caller, IServiceProvider services)
     {
-        if (!request.TryGetProperty("params", out var p) || p.ValueKind != JsonValueKind.Object
-            || !p.TryGetProperty("name", out var nameElement) || nameElement.ValueKind != JsonValueKind.String
-            || nameElement.GetString() is not { } name)
+        // The one reader of a tool call's params (the typed surface reads it too): an object with a string name.
+        if (!new McpRequest(null, id, request).TryReadToolCall(out var call))
             return McpWire.RpcError(id, -32602, McpJsonRpc.ToolNameRequired);
+        var (name, arguments) = call;
         if (!Index.Declared.ContainsKey(name)) return McpWire.RpcError(id, -32601, $"Unknown MCP tool: {name}");
-        var a = p.TryGetProperty("arguments", out var argumentsElement) ? argumentsElement : default;
         var userId = Guid.TryParse(caller.UserId, out var parsed) ? parsed : Guid.Empty;
-        if (Refusal(name, a, userId, id) is { } refusal) return refusal;
-        return await (Dispatch(name, services, caller, id, userId, a)
+        if (Refusal(name, arguments.Json, userId, id) is { } refusal) return refusal;
+        return await (Dispatch(name, services, caller, id, userId, arguments.Json)
             ?? Task.FromResult(McpWire.RpcError(id, -32601, $"Unknown MCP tool: {name}")));
     }
 

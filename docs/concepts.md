@@ -181,14 +181,24 @@ In this order, on both surfaces:
    role attribute and no permission nothing is asked and no id is checked. A role attribute on such a tool is still
    asked on MCP (on REST it is an error, `APILITE020` or `APILITE004`), and its permission is still asked, for the
    tenants its arguments name and for the tenant of each scope (`ITenantAccess.ScopeTenantId`). A private tool that
-   declares a tenant or a scope needs `ITenantAccess` registered, and a role attribute needs its argument as a
-   required Guid (else `APILITE035`). A role attribute without `[Authorize]` (or another reason to be private) gates
-   nothing, as on REST.
+   declares a tenant or a scope needs `ITenantAccess` registered, except a tool of a `SkipTenantResolution` controller:
+   there it is needed only for a role attribute on a tenant, for `[RequireScopeMutate]` on a scope, or for a
+   permission on a scope (its tenant is read), and a skip tool with none of them needs none. A role attribute needs
+   its argument as a required Guid (else `APILITE035`). A role attribute without `[Authorize]` (or another reason to
+   be private) gates nothing, as on REST.
    A tool that is not private is asked no access question on either surface (REST's hooks run only for an
    authenticated action): on MCP only the host's `AdmitTenancy` decides for it. The arguments are bound before these
    questions, so an authenticated caller who lacks the right still gets an argument error before `Forbidden`.
 3. The admission stage. REST: `IAdmissionStage.AdmitAsync(ctx)`. MCP: the same stage (the bound
-   `ApiLiteAdmissionStage`), for every tool, with the `HttpContext` of the request.
+   `ApiLiteAdmissionStage`), for every tool, with the `HttpContext` of the request. The stage reads the request's facts
+   (`RequestFacts`: `TenantId`, `ScopeId`): REST's hooks stamp the tenant of the route, or the scope and the tenant
+   the scope belongs to (when `ScopeTenantId` answers one), before the stage runs, and the MCP wrapper stamps the same
+   facts from the tenant and the scope arguments at the same position, after step 2 and before the stage, for a
+   private tool that is asked the access questions of step 2. A public tool, a tool that names no tenant or scope,
+   an absent optional argument and a tool of a `SkipTenantResolution` controller (with no role attribute) leave the
+   facts empty, as the REST routes do. REST has one tenant or one scope per route; an MCP tool may name several, and
+   the stage is then asked once for each one that was given, with the facts of that one (a tenant argument alone, a
+   scope with its tenant), and one refusal refuses the call, so no tenant the tool names is hidden from the stage.
 4. The permission. REST: `IAuthorizer.HasPermissionAsync(user, permission, tenant)`; false answers
    `403 {"error":"Forbidden"}`. MCP: the same question, asked for every tenant the tool names (each scope's tenant and
    each tenant argument; an equal tenant once; none named: no tenant); one false refuses, with the tool error of kind
@@ -211,14 +221,15 @@ on a REST action.
 whose permission was refused and the entity id of the parameter named by `EntityIdRouteParameter` (`Guid.Empty` when
 none is named); both must be required Guid arguments of the tool, else `APILITE034` is reported. A tool that declares
 a scope argument asks the permission about the tenant the scope belongs to, as REST does
-(`ITenantAccess.ScopeTenantId`), beside the tenants its tenant arguments name (the conjunction: REST has one of each),
-so it must bind the scope as a required Guid. This is stricter than REST on purpose (fail closed): REST has one tenant
-and one scope per route, an MCP tool may name several, and each one gets the questions of step 2 and a permission
-question; the call is refused unless every one passes. A scope whose tenant is the empty id is refused without asking,
-and files no denial row (nobody was denied the permission). Only a tool that names no tenant (a `TenantFree` or
-`Resolved` tool, a scope that belongs to no tenant, an absent optional tenant argument) asks with no tenant, as REST
-does for a route without a tenant. Host contract: for `IAuthorizer.HasPermissionAsync`, a null tenant means that no
-tenant was declared or supplied; an authorizer that treats null as any tenant grants the permission for every tenant.
+(`ITenantAccess.ScopeTenantId`), beside the tenants its tenant arguments name (the conjunction: a REST route names one
+tenant or one scope, never both), so it must bind the scope as a required Guid. This is stricter than REST on purpose
+(fail closed): a REST route has one tenant or one scope, an MCP tool may name several, and each one gets the questions
+of step 2, the stage and a permission question; the call is refused unless every one passes. A scope whose tenant is
+the empty id is refused without asking, and files no denial row (nobody was denied the permission). Only a tool that
+names no tenant (a `TenantFree` or `Resolved` tool, a scope that belongs to no tenant, an absent optional tenant
+argument) asks with no tenant, as REST does for a route without a tenant. Host contract: for
+`IAuthorizer.HasPermissionAsync`, a null tenant means that no tenant was declared or supplied; an authorizer
+that treats null as any tenant grants the permission for every tenant.
 The user is handed to the authorizer as the authenticator spelt it (`McpCaller.UserId`), as on REST; a host that does
 not carry the caller as an `McpCaller` is handed the Guid's own spelling. The empty tenant id is refused, like text
 that is no id. A `[RequirePermission]` whose argument is not a string is asked as the empty permission, so an
@@ -239,8 +250,9 @@ Behaviour change: an `[Authorize]` or `[RequirePermission]` action that was an `
 without authentication or the permission and is now refused; a stage that refused without answering used to leave a REST
 request answered `200` with an empty body and is now `403`, and an MCP tool call used to skip the stage altogether. A
 private tool with a tenant or scope argument is now asked `ITenantAccess` as its REST route is, so a host must register
-`ITenantAccess` for it (`MapApiLite()` names the tool when it is missing) and a caller that may not access the tenant or
-scope is refused.
+`ITenantAccess` for it (`MapApiLite()` names the tool when it is missing; a tool of a `SkipTenantResolution` controller
+needs it only as step 2 says) and a caller that may not access the tenant or scope is refused. The stage of such a tool
+now sees the tenant and the scope it names, so a stage that refuses a tenant refuses the call on MCP too.
 
 Module initializers run when their assembly is loaded. NativeAOT runs all of them at start-up; on the JIT runtime an
 assembly that declares controllers is registered once the application has touched one of its types, so a host that
