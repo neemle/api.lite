@@ -49,8 +49,12 @@ internal static class JsonLiteWriters
 
     // Whether the registration's arguments from i are two plain names and the closing parenthesis.
     private static bool TwoPlainNames(List<CodeToken> code, int i) =>
-        i + 4 < code.Count && code[i].Kind == CodeToken.Kinds.Word && code[i + 1].Text == ","
-        && code[i + 2].Kind == CodeToken.Kinds.Word && code[i + 3].Text == ")";
+        i + 4 < code.Count && Name(code[i]) && code[i + 1].Text == "," && Name(code[i + 2]) && code[i + 3].Text == ")";
+
+    // A name is a word that starts as an identifier does (a letter, _ or @), not a number: the lexer reads both as
+    // words.
+    private static bool Name(CodeToken token) =>
+        token.Kind == CodeToken.Kinds.Word && (char.IsLetter(token.Text[0]) || token.Text[0] is '_' or '@');
 
     // The writer when the parameters are (a name, then the type, and nothing more); null otherwise.
     private static Writer? WriterOf(List<CodeToken> parameters, List<CodeToken> body, string type)

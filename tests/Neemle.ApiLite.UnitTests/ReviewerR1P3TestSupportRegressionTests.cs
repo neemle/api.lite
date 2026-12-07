@@ -9,6 +9,34 @@ namespace Neemle.ApiLite.Tests;
 [Trait("Layer", "Unit")]
 public sealed class P3TestSupportRegressionTests
 {
+private const string WireD = "global::Wire.D";
+
+private const string WriterType =
+"global::System.Text.Json.Utf8JsonWriter";
+
+private static string Registration(
+string type,
+string writer = "W",
+string reader = "R") =>
+$"global::Neemle.JsonLite.JsonCodec<{type}>" +
+$".Register({writer}, {reader});";
+
+private static string WriterMethod(
+string type,
+string member,
+string name = "W") =>
+$"static void {name}({WriterType} w, {type} v)" +
+$"{{ w.WritePropertyName(\"{member}\"); }}";
+
+private static string Codec(
+string registration,
+string methods) =>
+"class C\n{\n" +
+" static void Register()\n {\n" +
+registration +
+"\n }\n" +
+methods +
+"\n}";
 // M04: The method body starts after the parameter list,
 // not at the first brace after the method name.
 [Fact]
@@ -113,5 +141,20 @@ var writer = new JsonLiteWriters.Writer(
 GeneratedText.Code(source));
 
 Assert.True(writer.Writes("A\"B"));
+}
+
+// M09: A numeric Word token is not a method name.
+[Fact]
+public void M09_NumericReaderIsNotAPlainName()
+{
+var source = Codec(
+Registration(WireD, reader: "123"),
+WriterMethod(WireD, "Ghost"));
+
+var writer = JsonLiteWriters.Of(
+source,
+WireD);
+
+Assert.True(writer.Empty);
 }
 }
