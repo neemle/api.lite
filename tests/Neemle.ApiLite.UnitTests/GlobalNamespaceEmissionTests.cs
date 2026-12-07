@@ -153,11 +153,10 @@ public sealed class GlobalNamespaceEmissionTests
         Assert.NotNull(built.Registration);
     }
 
-    // The namespace a host is declared in besides the global one: a dotted one, whose display string is the whole
-    // A.B. (A host in a keyword-segment namespace is not a row: the host is found by the display string of its
-    // type, @event.Api.GlobalMcp, which GetTypeByMetadataName does not resolve, so no tool text is generated for it,
-    // on main as well; recorded on APIL-60, outside this change.)
-    public static TheoryData<string> Namespaces => new() { "A.B" };
+    // The namespaces a host is declared in besides the global one: a dotted one, whose display string is the whole
+    // A.B, and one with a keyword segment, whose display string (@event.Api) is not the metadata name a compilation
+    // resolves a type with (event.Api): the host is found by the metadata name.
+    public static TheoryData<string> Namespaces => new() { "A.B", "@event.Api" };
 
     [Theory(DisplayName = "an [McpToolHost] in a dotted namespace generates its tools and its "
                           + "registration inside that very namespace, with no diagnostic of any severity")]
@@ -173,6 +172,18 @@ public sealed class GlobalNamespaceEmissionTests
             Assert.Contains("partial class GlobalMcp", text, StringComparison.Ordinal);
             Assert.Matches(declaration, text);
         }
+    }
+
+    [Theory(DisplayName = "the registration of an [McpToolHost] in a dotted or keyword-segment namespace is generated "
+                          + "on its own, in that namespace, and creates the host by its qualified name")]
+    [MemberData(nameof(Namespaces))]
+    public void A_namespaced_host_has_its_own_registration(string ns)
+    {
+        var text = McpSecurityHarness.Compile(HostIn(ns)).RegistrationText;
+        var declaration = new Regex(@"^\s*namespace\s+" + Regex.Escape(ns) + @"\s*(;|\{|$)", RegexOptions.Multiline);
+
+        Assert.Matches(declaration, text);
+        Assert.Contains("new global::" + ns + ".GlobalMcp(", text, StringComparison.Ordinal);
     }
 
     [Theory(DisplayName = "the generated sources of an [McpToolHost] in a dotted namespace compile "
