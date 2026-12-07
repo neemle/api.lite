@@ -197,8 +197,8 @@ public sealed class GlobalNamespaceEmissionTests
         Assert.NotNull(built.Registration);
     }
 
-    // A host the generators leave alone, as before the keyword-segment fix: the generated part would name a type that is
-    // neither the nested nor the generic host (it declares a top-level non-generic partial class of the same name).
+    // A host the generators leave alone, as before the keyword-segment fix: the generated part would name a type that
+    // is neither the nested nor the generic host (it declares a top-level non-generic partial class of the same name).
     public static TheoryData<string, string> HostsTheGeneratorsSkip => new()
     {
         { "generic", HostIn("N").Replace("class GlobalMcp : McpHost", "class GlobalMcp<T> : McpHost") },
