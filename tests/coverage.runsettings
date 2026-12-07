@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The coverage settings of the unit and integration stages (APIL-15, docs/testing.md). coverlet.collector measures
-     the three shipped assemblies with code. It drops by itself any class or method that carries
-     ExcludeFromCodeCoverage, ExcludeFromCoverage, GeneratedCode, CompilerGenerated or Obsolete, so scripts/CoverageGate
-     (guard) fails the stage when src carries one of them or this file excludes anything. Cobertura is read by
-     scripts/CoverageGate. -->
+     the three shipped assemblies with code. coverlet 10.1.1 leaves out by itself a class or a method that carries
+     ExcludeFromCodeCoverage or ExcludeFromCoverage (by name) and an assembly that carries the first as an assembly
+     attribute; hand-written GeneratedCode, CompilerGenerated and Obsolete were observed to stay in the report. So
+     scripts/CoverageGate (guard) fails the stage when src carries one of the two that drop code (and, as tripwires,
+     GeneratedCode or CompilerGenerated), when a settings or project file excludes anything or names one of them in an
+     Include or Update attribute, or when a project of src that compiles source is not one of the three Include names
+     below. Cobertura is read by scripts/CoverageGate. -->
 <RunSettings>
   <DataCollectionRunSettings>
     <DataCollectors>

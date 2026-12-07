@@ -106,16 +106,44 @@ dependencies, `PrivateAssets=all`) of `Neemle.ApiLite.UnitTests` and `Neemle.Api
 references it. It measures the three shipped assemblies with code (`Neemle.ApiLite.Generator`, `.Runtime` and
 `.Runner`; `Neemle.ApiLite` is the package project and compiles no source).
 
-Nothing is left out of that measurement by design, but coverlet leaves code out by itself: a class or a method that
-carries `[ExcludeFromCodeCoverage]`, `[ExcludeFromCoverage]`, `[GeneratedCode]`, `[CompilerGenerated]` or `[Obsolete]`
-(hand-written code included) is dropped from the report, and the settings can exclude by assembly, file or attribute.
-A report read alone cannot tell, so the gate would pass a smaller measured set. `scripts/CoverageGate -- guard` fails
-the stage, in every mode, when a `.cs` file of `src` holds one of the five names as code (a comment, a string or a
-longer identifier such as `GeneratedCodeAnalysisFlags` is not code), or a `.runsettings`, `.csproj`, `.props` or
-`.targets` file of the repository holds an `Exclude`, `ExcludeByFile` or `ExcludeByAttribute` element (step
-`coverage-exclusion-guard`). The allow-list `ExclusionGuard.Allowed` holds the waivers, each a `<path>: <name>` entry
-and a rulebook section 5.3.3 waiver; it is empty. The guard knows those forms only: an `Include` that narrows a
-namespace of an assembly is not seen (one that drops an assembly shows as an absent assembly in the gate).
+Nothing is left out of that measurement by design. What coverlet 10.1.1 leaves out, as observed in a real stage with
+the settings of this repository: a class or a method that carries `[ExcludeFromCodeCoverage]` or `[ExcludeFromCoverage]`
+(the second matched by name, in any namespace), a whole assembly that carries `[assembly: ExcludeFromCodeCoverage]`, and
+what the settings exclude (by assembly, file or attribute, or by an `Include` that narrows the set). Hand-written
+`[GeneratedCode]`, `[CompilerGenerated]` and `[Obsolete]` stayed in the report, class and method alike: they leave
+nothing out. A report read alone cannot tell what was left out, so the gate would pass a smaller measured set.
+`scripts/CoverageGate -- guard` fails the stage, in every mode (step `coverage-exclusion-guard`), when
+
+- a `.cs` file of `src` holds `ExcludeFromCodeCoverage`, `ExcludeFromCoverage`, `GeneratedCode` or `CompilerGenerated`
+  as code (a comment, a string or a longer identifier such as `GeneratedCodeAnalysisFlags` is not code). The first two
+  drop code. The last two are tripwires and nothing more: coverlet 10.1.1 was not observed to drop anything for them,
+  but hand-written use of either is an anomaly in this library and a collector upgrade could start honouring them (the
+  lock file pins the version, so the flag is a cheap alarm). `[Obsolete]` is not flagged: it changes nothing in the
+  report, and a deprecation in the public API must not turn every stage red;
+- a `.runsettings`, `.csproj`, `.props` or `.targets` file of the repository holds an `Exclude`, `ExcludeByFile` or
+  `ExcludeByAttribute` element, or an `Include` or `Update` attribute that names one of those four words
+  (`<AssemblyAttribute Include="...ExcludeFromCodeCoverage" />`, `<Using Include="...ExcludeFromCodeCoverageAttribute"
+  Alias="X" />`);
+- a folder below `src` (each is a project) holds a `.cs` file and is not one of the three shipped assemblies
+  (`src/<P>: compiles source, not gated`): a fourth assembly with code, or a first source file in `Neemle.ApiLite`,
+  would otherwise ship ungated, outside the `Include` of `tests/coverage.runsettings` and unseen by the guard. The
+  list is `Gate.Shipped`, read by the gate and by the guard; the runsettings `Include` names the same three, and
+  nothing checks that yet (see the limits below);
+- a symbolic link to a folder lies under the walked tree (`symlink not followed`): the guard does not follow it, so it
+  cannot read what it holds.
+
+The walk skips `bin` and `obj` at any depth (the default globs exclude them) and `.git`, `.dev-data`, `.dev-temp` and
+`artifacts` only as direct children of the repository root; a folder of such a name anywhere else is read. The
+allow-list `ExclusionGuard.Allowed` holds the waivers, each a `<path>: <finding>` entry and a rulebook section 5.3.3
+waiver; it is empty.
+
+The guard is a tripwire, not a boundary. Limits, stated and not closed: an `Include` filter that narrows a namespace of
+an assembly is not seen (one that drops an assembly shows as an absent assembly in the gate); `SkipAutoProps` set to
+`true` and any other filter element of `tests/coverage.runsettings` are not seen; a name reached through an MSBuild
+property or item metadata (`Include="$(X)"`) is not seen; a `.cs` file outside `src` is not read; an attribute name
+spelled with a unicode escape in C# (`\u0045xclude...`) is not a word to the lexer. A follow-up (the coverage settings
+read as data: `Include` equal to `Gate.Shipped`, `SkipAutoProps` not `true`, no filter element besides them; and the
+escape spelling in the lexer) is named and pending: none of it is done.
 
 `scripts/CoverageGate` (a project, like `PackCheck`) reads the Cobertura files of a stage and prints lines, branches and
 methods per shipped assembly. A line is one source line of a file, covered when any method on it ran; a branch is one
@@ -127,12 +155,24 @@ stage runs it by default, so the baseline is visible in `<stage>/coverage.log` a
 prints the same table and exits 1 below 100% of any of the three, for an assembly with no data at all, and for one that
 holds no line or no method (0 of 0 is not 100%); set `APILITE_COVERAGE_MODE=enforce` for a run.
 
+What "100%" means here: 100% of the branch conditions that carry a line element in the Cobertura file (5207 in each
+stage today, summed over the three assemblies). coverlet's own header and the branch rate of two Generator classes count
+6 more conditions that no line element carries: 4 in `JsonCodecGenerator.<StructuredRoots>d__14` and 2 in
+`McpSchemaWalk` (header 5213 against 5207 in the unit stage; 2 of the 6 are not hit in the integration stage). The gate
+does not read them, so a stage can read 100% in the gate and below 100% in coverlet's header. The cause inside coverlet
+is not identified. Until a follow-up decides how those conditions are gated (on class branch rate too, or a recorded
+waiver), the gate's 100% is not a reason to flip `APILITE_COVERAGE_MODE` to `enforce` by default.
+
 `selftest` writes Cobertura files of its own and checks that `enforce` accepts a complete one and, for each of the three
 assemblies, written out in the self-test and not read from the gate's own list, refuses each planted gap naming it and
 its share: an uncovered line, branch or method, a second method that is not run, a branch shared by two methods on one
 line, a package with no class, and 29999 of 30000 lines, branches and methods; it also refuses each assembly absent and
-a report with nothing. It then plants every exclusion form above, the forms that are not exclusions and the allow-list
-into trees of its own and checks the guard judges each. Each stage runs it first (`coverage-gate-self-test.log`).
+a report with nothing. It then plants every guard rule above (each exclusion form, a project that compiles source and is
+not shipped, the folders the walk skips and reads, the `Include` and `Update` attributes, a symlinked folder), the forms
+that are not exclusions and the allow-list into trees of its own and checks the guard judges each. Each stage runs it
+first (`coverage-gate-self-test.log`), then prints the table (`coverage.log`), then runs the guard last
+(`coverage-exclusion-guard.log`), so a red guard still leaves the table in the log and on the console; the stage ends
+red.
 
 The test projects restore from a committed `packages.lock.json` each (`RestorePackagesWithLockFile`), so the content
 hash of every package they use is pinned; on CI (`ApiLiteOnCi`) the restore is locked and any drift fails. The `src`
