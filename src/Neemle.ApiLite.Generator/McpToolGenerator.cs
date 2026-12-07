@@ -316,7 +316,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         }
 
         if (published.Count > 0 && MaskedRefusals(c, models, action) is { } reachable)
-            foreach (var declared in published.Where(x => !reachable.Contains(x)))
+            foreach (var declared in published.Except(reachable))
             {
                 Refuse(spc, where,
                     $"PublishedRefusals declares {Literal(declared)}, which this action cannot answer with. Every "
@@ -1001,7 +1001,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
             return null;
         }
 
-        foreach (var slot in malformed.Keys.Where(x => !malformedUsed.Contains(x))
+        foreach (var slot in malformed.Keys.Except(malformedUsed)
                      .OrderBy(x => x, System.StringComparer.Ordinal))
         {
             Refuse(spc, where,
@@ -1015,7 +1015,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
             return null;
         }
 
-        foreach (var spelling in aliasHints.Keys.Where(x => !aliasHintsUsed.Contains(x))
+        foreach (var spelling in aliasHints.Keys.Except(aliasHintsUsed)
                      .OrderBy(x => x, System.StringComparer.Ordinal))
         {
             Refuse(spc, where,
@@ -1025,7 +1025,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
             return null;
         }
 
-        foreach (var argument in requiredArguments.Where(x => !requiredUsed.Contains(x)))
+        foreach (var argument in requiredArguments.Except(requiredUsed))
         {
             Refuse(spc, where,
                 $"Required names '{argument}', which this wrapper binds no argument from. A required argument is "
@@ -1737,8 +1737,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         foreach (var statement in declared.DescendantNodes().OfType<ReturnStatementSyntax>())
         {
             if (Nested(statement, declared)) continue;
-            if (statement.Expression is not { } answer) return null;
-            returned.Add(answer);
+            returned.Add(statement.Expression!);
         }
 
         var reachable = new HashSet<string>(System.StringComparer.Ordinal);
@@ -1750,7 +1749,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
 
     private static bool Nested(SyntaxNode node, SyntaxNode root)
     {
-        for (var walk = node.Parent; walk is not null && walk != root; walk = walk.Parent)
+        for (var walk = node.Parent; walk != root; walk = walk!.Parent)
             if (walk is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax)
                 return true;
         return false;
@@ -1789,9 +1788,9 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
     }
 
     private static List<string>? Strings(
-        Compilation c, Dictionary<SyntaxTree, SemanticModel> models, ExpressionSyntax? e, int depth)
+        Compilation c, Dictionary<SyntaxTree, SemanticModel> models, ExpressionSyntax e, int depth)
     {
-        if (e is null || depth > 4) return null;
+        if (depth > 4) return null;
         switch (e)
         {
             case ParenthesizedExpressionSyntax parens:
@@ -1809,7 +1808,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
             {
                 if (Model(c, models, call.SyntaxTree).GetSymbolInfo(call).Symbol is not IMethodSymbol target
                     || target.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax()
-                        is not MethodDeclarationSyntax { ExpressionBody.Expression: { } forwarded }
+                        is not MethodDeclarationSyntax { ExpressionBody.Expression: var forwarded }
                     || !c.ContainsSyntaxTree(forwarded.SyntaxTree))
                     return null;
                 return Strings(c, models, forwarded, depth + 1);
@@ -2393,9 +2392,8 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
     private static string Keyword(Accessibility a) => a == Accessibility.Public ? "public" : "internal";
 
     private static string Name(IMethodSymbol m) =>
-        m.GetAttributes().First(x => x.ClassName() == ToolAttribute) is
-            { ConstructorArguments.Length: > 0 } a
-            ? a.ConstructorArguments[0].Value as string ?? "" : "";
+        m.GetAttributes().First(x => x.ClassName() == ToolAttribute).ConstructorArguments is { Length: > 0 } a
+            ? a[0].Value as string ?? "" : "";
 
     private static object? Named(AttributeData a, string key)
     {
