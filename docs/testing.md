@@ -261,6 +261,71 @@ that requires the old names has to be changed with this workflow.
   the library generates MCP tool wrappers and schemas for a host, but contains no model call, prompt or model output it
   depends on. A change that adds such a surface makes stage 3a mandatory, after `integration` and before `curl-dev`.
 
+## Security tests (§701.4)
+
+Every security test carries `[SEC][UC-###]` at the start of its display name, `###` being the use case of the
+requirements-of-record spec whose statement it checks. They are the files named `Sec*Tests.cs` in
+`tests/Neemle.ApiLite.UnitTests` (runtime classes called directly, generator output and diagnostics) and in
+`tests/Neemle.ApiLite.IntegrationTests` (generated code compiled, loaded and run through the endpoint or MCP host); the
+doubles they share are the `Sec*.cs` files of `tests/Neemle.ApiLite.TestSupport`.
+
+A test that says "the action did not run" reads the action's own counter, not the response: the fixture declares a
+public static class `Marker` with `Calls`, its actions increment it, `SecEndpoints.SendAsync` resets it before a request
+and returns it as `Response.Ran`, and every refusal test has a positive control in the same fixture that shows the path
+is reachable. Every guard a test claims is also removed in a product mutant that must turn the test red, and for
+authentication, admission and permission the order of the checks is swapped as well.
+
+The counter is a static of the fixture's assembly, so the tests of one class run one after the other (xunit's default
+inside a class) and a test that serves requests concurrently must not read it.
+
+Each §701.4 class, whether it applies, and where it is tested:
+
+- Injection of hostile text into JSON (error bodies, JSON-RPC errors, OpenAPI, `tools/list`, masks): applies;
+  `SecErrorBodyEscapingTests`, `SecProseInjectionTests`, `SecMcpHostInputTests`.
+- Injection of tool-call markup into prose: applies; `SecMcpMarkupLeakGateTests`, `SecMcpProseGateHostTests`.
+- SQL, NoSQL, LDAP and command injection: N/A, the library has no datastore, query language or interpreter at run time.
+- Auth bypass (missing or failing authenticator, fail-closed start-up): applies; `SecRestAuthenticationTests`,
+  `SecMcpEndpointAuthenticationTests`, `SecStartupFailClosedTests`, `SecGeneratedStartupTests`.
+- Token tamper, expiry and replay: N/A, the host owns `IAuthenticator` and its tokens; the library never reads one.
+- Authorization escalation and cross-tenant isolation: applies; `SecTenantIsolationTests`, `SecPermissionGateTests`,
+  `SecAuthorizationBuildGuardTests`, `SecOpenApiSecurityDeclarationTests`. The route template is read by one reader
+  that the tenant and scope hooks, APILITE040 and the OpenAPI parameters share, read against ASP.NET Core's own route
+  parser: `SecRouteTokenReaderTests`, `SecRouteTokenFormsTests`, `SecRouteTokenNameParityTests`,
+  `SecRouteTokenFalsePositiveTests`, `SecRouteFixtureValidityTests` (unit) and `SecRouteTokenOpenApiTests`
+  (integration). A template row that ASP.NET Core refuses (an unescaped inner brace) is scanner-only and labelled so.
+- Input abuse (nested, malformed, non-UTF-8, null bytes, boundaries): applies; `SecRestBodyAbuseTests`,
+  `SecJsonLiteValueBodyTests`, `SecMcpJsonRpcFramingTests`, `SecMcpFramingOrderTests`,
+  `SecConfiguredMapBodyTests`, `SecRestConfiguredMapTests`, `SecJsonLiteAdapterGuardTests`,
+  `SecJsonTextBoundaryTests`, `SecMcpHostEntryPointTests`
+  (a request document that is not an object is `-32600`, text that is not valid is `-32700`; on the framing a method
+  that is neither a string nor null is `-32600` with id `null`, after the `-32700` check).
+- Input differences that are recorded, not changed: a repeated key in a configured map is refused by MCP and is
+  last-wins on REST; `[Email]` is a presence check (a non-empty string without `@` is refused, any other string passes),
+  not address validation, so its refusal text "must be a valid email" says more than the check does.
+- Memory and speed budgets of the input readers: `PerfJsonTextWidthTests` (`JsonText.IsWellFormed` keeps one traversal
+  frame per open container, so that state follows the depth of a document, not its width; each string and member name
+  is decoded once into a transient string, so allocation follows the decoded text and the peak the largest token) and
+  `PerfRouteTokenReaderTests` (the route reader allocates nothing per character of a template).
+  `R2RouteTokenCompositeControls` is a reviewer control that the route reader agrees with ASP.NET Core's parser on
+  composite templates.
+- Oversized body: N/A as a library limit, the body is bounded by the host's server limit (UC-003); the tests pin that
+  the server's limit exception, early or after part of the body was read, is not swallowed by any body reader
+  (`SecRestBodyAbuseTests`, `SecMcpJsonRpcFramingTests`, `SecConfiguredMapBodyTests`).
+- Mass assignment and parameter pollution: applies; `SecRestBodyAbuseTests`, `SecMcpHostInputTests`,
+  `SecMcpGeneratedHostTests`, `SecRestAuthenticationTests`, `SecTenantIsolationTests`.
+- Rate limiting, brute force: N/A, the library keeps no per-caller state; the admission stage is the host's.
+- Header abuse: only `Content-Type` is read, on REST bodies (`SecRestBodyAbuseTests`) and on `POST /mcp` (`415`,
+  `SecMcpEndpointAuthenticationTests`); the library neither reads nor writes host, CORS or security headers, so those
+  are N/A.
+- Path traversal: N/A, the library opens no file at run time.
+- Peer-added members the validators cannot see (UC-021): applies; `SecPeerAddedRuleSignalTests`.
+- Memory (registry accumulation, per-request retention): applies; `SecStartupFailClosedTests`,
+  `SecRequestRetentionTests`.
+- UC-015 and UC-016 (build and package): N/A for xunit, `Runner --self-test` and `scripts/PackCheck` cover them.
+
+Not tested here, because the behaviour is being added elsewhere (APIL-27): authorization and the admission stage on
+MCP tool calls, and the answer when the admission stage denies a REST request (UC-004 S3, UC-006, UC-009, UC-010).
+
 ## Where things go
 
 - `.dev-temp/test-results/<stage>/`: the stage's results, `unit.trx` (TRX) for `unit`, one `<step>.log` per step for

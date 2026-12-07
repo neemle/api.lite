@@ -87,6 +87,9 @@ public static class ApiLiteExtensions
             if (userId is null) return ApiHelpers.Unauthorized();
         }
 
+        if (!ctx.Request.HasJsonContentType())
+            return ApiHelpers.Error(StatusCodes.Status415UnsupportedMediaType, "request body must be JSON");
+
         var caller = new McpCaller(userId);
         return await McpJsonRpc.ServeAsync(ctx, (method, root, id) =>
             host.Create(services).AnswerAsync(method, root, id, caller, services, options));

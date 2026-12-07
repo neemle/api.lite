@@ -26,7 +26,7 @@ public class AdmissionStagePositionTests
         new("scope", "/api/v1/scopes/{scopeId}/scope-gated", 1, true, true),
         new("user", "/api/v1/fixture-user/user-level", 0, false, true),
         new("skip", "/api/v1/tenants/{tenantId}/skip-gated", 0, true, true),
-        new("anonymous", "/api/v1/public/{tenantId}/anonymous", 0, false, false),
+        new("anonymous", "/api/v1/public/anonymous", 0, false, false),
         new("tenant-owner", "/api/v1/owned/{tenantId}/owner-gated", 1, false, true),
         new("tenant-member", "/api/v1/members/{tenantId}/member-gated", 1, false, true),
         new("tenant-owner-or-permission", "/api/v1/either/{tenantId}/owner-or-permission-gated", 1, false, true),
@@ -80,11 +80,11 @@ public class AdmissionStagePositionTests
             public Task<IResult> Gated(Guid tenantId) { Reached.Count++; return Task.FromResult(Results.Text("ran")); }
         }
 
-        [ApiController("public/{tenantId}")]
+        [ApiController("public")]
         public sealed class PublicController
         {
             [Get("anonymous")]
-            public Task<IResult> Open(Guid tenantId) { Reached.Count++; return Task.FromResult(Results.Text("ran")); }
+            public Task<IResult> Open() { Reached.Count++; return Task.FromResult(Results.Text("ran")); }
         }
 
         [ApiController("owned/{tenantId}")]

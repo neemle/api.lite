@@ -75,7 +75,7 @@ public sealed class McpTenantAccessTests
         CanMutate = true;
         CanScope = false;
         Assert.False(Call("role.mutate", Scope(ScopeA), User.ToString()).IsError);
-        Assert.Equal([$"CanMutateScope|{User}|{ScopeA}"], Access);
+        Assert.Equal([$"CanMutateScope|{User}|{ScopeA}", $"ScopeTenantId|{ScopeA}"], Access);
 
         Reset();
         AssertRefused(Call("role.member", Tenant(TenantA), User.ToString()));
@@ -157,7 +157,7 @@ public sealed class McpTenantAccessTests
         Decide = (_, _, tenant) => tenant == TenantA;
         AssertRefused(Call("access.scopes", arguments, User.ToString()));
         Assert.Equal([$"{User}|items.write|{TenantA}", $"{User}|items.write|{TenantB}"], Asked);
-        Assert.Equal(["tenancy", "tenancy", "access", "access", "access", "access", "stage", "permission",
+        Assert.Equal(["tenancy", "tenancy", "access", "access", "access", "access", "stage", "stage", "permission",
             "permission"], Order);
     }
 

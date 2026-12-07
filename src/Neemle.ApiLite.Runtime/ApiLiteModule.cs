@@ -26,7 +26,16 @@ public sealed class ApiLiteModule(
 // of an [Authorize] or [RequirePermission] tool), checked at start-up like the requirements of a module.
 public sealed record ApiLiteMcpHostRegistration(
     string Assembly, string Host, Func<IServiceProvider, McpHost> Create,
-    IReadOnlyList<ApiLiteRequirement>? Requires = null);
+    IReadOnlyList<ApiLiteRequirement>? Requires = null)
+{
+    // The registration of the previous release: a host compiled against it declares no requirement. The default of
+    // Requires keeps a caller that names the three arguments (Assembly:, Host:, Create:) compiling; this constructor
+    // keeps the three-argument signature a host compiled against that release calls.
+    public ApiLiteMcpHostRegistration(string assembly, string host, Func<IServiceProvider, McpHost> create)
+        : this(assembly, host, create, null)
+    {
+    }
+}
 
 public static class ApiLiteRegistry
 {

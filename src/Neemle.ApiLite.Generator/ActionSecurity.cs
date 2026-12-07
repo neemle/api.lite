@@ -28,10 +28,24 @@ internal static class ActionSecurity
     {
         internal bool TenantRole => TenantOwner || TenantMember || OwnerOrPermission is not null;
 
+        // More than one is APILITE021 on both surfaces: the one predicate the hook substitutes is never a composition.
+        internal int TenantPredicates =>
+            ActionSecurity.TenantPredicates(TenantOwner, TenantMember, OwnerOrPermission is not null);
+
         // REST asks ITenantAccess.CanAccessTenant / CanAccessScope of every authenticated action whose route carries
         // the tenant or scope, unless the controller skips tenant resolution; a role attribute replaces the question.
         internal bool DefaultAccess => Authorize && !SkipTenantResolution;
+
+        // The tenant and the scope questions the action is asked of ITenantAccess (the role attribute's, else the
+        // default one). Where REST asks them its hook stamps the ids on the request's facts; MCP does the same.
+        internal bool AsksTenant => TenantRole || DefaultAccess;
+
+        internal bool AsksScope => ScopeMutate || DefaultAccess;
     }
+
+    // How many of the three tenant-predicate attributes an action carries.
+    internal static int TenantPredicates(bool owner, bool member, bool ownerOrPermission) =>
+        (owner ? 1 : 0) + (member ? 1 : 0) + (ownerOrPermission ? 1 : 0);
 
     // Authentication is required by a class [Authorize], a method [Authorize], a [RequirePermission] or a [CurrentUser]
     // parameter. [CurrentPat] does not require it: the predicate is the one REST has always applied.

@@ -20,7 +20,7 @@ internal static class ParameterRoles
         if (Carries(parameter, CurrentUserAttribute)) return ParameterRole.Current;
         if (Carries(parameter, CurrentPatAttribute)) return ParameterRole.Pat;
         if (parameter.Type.ToDisplayString() == HttpContextType) return ParameterRole.Context;
-        if (routeTokens.Contains(parameter.Name)) return ParameterRole.Route;
+        if (routeTokens.Contains(parameter.Name, System.StringComparer.OrdinalIgnoreCase)) return ParameterRole.Route;
         return QueryTypeOf(parameter.Type) is null ? ParameterRole.Body : ParameterRole.Query;
     }
 

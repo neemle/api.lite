@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
-using System.Text.RegularExpressions;
 using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -209,7 +208,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
             if (verb is null || a.ConstructorArguments.Length == 0) continue;
             var rawRoute = a.ConstructorArguments[0].Value as string ?? "/";
             var route = optIn ? CombineRoute(globalPrefix, ctrlPrefix, rawRoute) : rawRoute;
-            var tokens = Regex.Matches(route, "{(\\w+)}").Cast<Match>().Select(x => x.Groups[1].Value).ToImmutableHashSet();
+            var tokens = RouteTokenReader.Names(route).ToImmutableHashSet(System.StringComparer.OrdinalIgnoreCase);
             yield return (m, verb, rawRoute, route, tokens);
         }
     }
@@ -249,6 +248,9 @@ public sealed class ApiGenerator : IIncrementalGenerator
                 if (a.HasLeadingSlash)
                     spc.ReportDiagnostic(Diagnostic.Create(LeadingSlashInActionRoute, null, a.RawRoute));
 
+                if (!a.Authorize && (a.HasTenantToken || a.HasScopeToken))
+                    spc.ReportDiagnostic(Diagnostic.Create(TenantRouteNotAuthenticated, null, a.Name, a.Route));
+
                 var tenantHookRan = a.Authorize && a.HasTenantToken;
                 var scopeHookRan = a.Authorize && a.HasScopeToken;
 
@@ -265,8 +267,8 @@ public sealed class ApiGenerator : IIncrementalGenerator
 
                 var requireScopeMutate = a.RequireScopeMutate;
 
-                var tenantPredicateCount = (a.RequireTenantOwner ? 1 : 0) + (a.RequireTenantMember ? 1 : 0)
-                    + (a.TenantOwnerOrPermission is not null ? 1 : 0);
+                var tenantPredicateCount = ActionSecurity.TenantPredicates(
+                    a.RequireTenantOwner, a.RequireTenantMember, a.TenantOwnerOrPermission is not null);
 
                 if (tenantPredicateCount > 1)
                     spc.ReportDiagnostic(Diagnostic.Create(BothTenantPredicateAttributes, null, a.Name, a.Route));
@@ -494,7 +496,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
         var (optIn, globalPrefix, ctrlPrefix) = ReadRoutePrefix(type);
         var rawRoute = published ? verb!.ConstructorArguments[0].Value as string ?? "/" : "";
         var route = optIn && published ? CombineRoute(globalPrefix, ctrlPrefix, rawRoute) : rawRoute;
-        var tokens = Regex.Matches(route, "{(\\w+)}").Cast<Match>().Select(x => x.Groups[1].Value).ToImmutableHashSet();
+        var tokens = RouteTokenReader.Names(route).ToImmutableHashSet(System.StringComparer.OrdinalIgnoreCase);
 
         var role = ParameterRoles.Of(p, tokens);
         if (role == ParameterRole.Current)
@@ -593,8 +595,8 @@ public sealed class ApiGenerator : IIncrementalGenerator
                 reason = "EntityIdRouteParameter must be omitted or name one Guid route parameter";
             else
             {
-                var routeTokenCount = Regex.Matches(action.Route, "{(\\w+)}").Cast<Match>()
-                    .Count(m => m.Groups[1].Value == entityIdParameter);
+                var routeTokenCount = RouteTokenReader.Names(action.Route)
+                    .Count(name => string.Equals(name, entityIdParameter, System.StringComparison.OrdinalIgnoreCase));
                 var routeParameters = action.Params
                     .Where(p => p.Name == entityIdParameter && p.Kind == "route" && p.TypeFull == "System.Guid")
                     .ToArray();
@@ -647,7 +649,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
         "— so NO gate is emitted at all, while the attribute still reads as a gate. This is the same class of failure as APILITE004 for [RequireScopeMutate].",
         "ApiLite", DiagnosticSeverity.Error, true);
 
-    private static readonly DiagnosticDescriptor BothTenantPredicateAttributes = new(
+    internal static readonly DiagnosticDescriptor BothTenantPredicateAttributes = new(
         "APILITE021", "An action cannot carry more than one tenant-predicate attribute",
         "Action '{0}' (route '{1}') carries more than one of [RequireTenantOwner], [RequireTenantMember] " +
         "and [RequireTenantOwnerOrPermission]. Exactly one predicate substitutes for the generated " +
@@ -726,6 +728,15 @@ public sealed class ApiGenerator : IIncrementalGenerator
         "authorizer would always deny it without a validated tenant.",
         "ApiLite", DiagnosticSeverity.Error, true);
 
+    private static readonly DiagnosticDescriptor TenantRouteNotAuthenticated = new(
+        "APILITE040", "A tenant or scope route authenticates nobody",
+        "Action '{0}' (route '{1}') names a tenant or scope route token but does not authenticate: it has no " +
+        "[Authorize], no [RequirePermission] and no [CurrentUser] parameter, so the tenant and scope resolution " +
+        "hooks never run and any caller, signed in or not, reaches another tenant's data. Add [Authorize] (a class " +
+        "[Authorize] counts) so the endpoint answers 401 first and the tenant check follows, or take the token " +
+        "out of the route.",
+        "ApiLite", DiagnosticSeverity.Error, true);
+
     internal sealed record Controller(string Namespace, string Type, EquatableArray<string> CtorDeps, EquatableArray<Action> Actions);
     internal sealed record Action(string Verb, string Route, string RawRoute, bool HasLeadingSlash, string Name,
         bool Authorize, string? Permission, EquatableArray<PermissionDenialAuditDeclaration> PermissionDenialAudits,
@@ -739,9 +750,13 @@ public sealed class ApiGenerator : IIncrementalGenerator
             ? this
             : this with
             {
-                HasTenantToken = !SkipTenantResolution && b.TenantRouteToken.Length > 0 && RouteTokens.Contains(b.TenantRouteToken),
-                HasScopeToken = !SkipTenantResolution && b.ScopeRouteToken.Length > 0 && RouteTokens.Contains(b.ScopeRouteToken),
+                HasTenantToken = CarriesToken(b.TenantRouteToken),
+                HasScopeToken = CarriesToken(b.ScopeRouteToken),
             };
+
+        // A route value is matched ignoring case, so the configured token is too.
+        private bool CarriesToken(string token) => !SkipTenantResolution && token.Length > 0
+            && RouteTokens.Contains(token, System.StringComparer.OrdinalIgnoreCase);
     }
     internal sealed record PermissionDenialAuditDeclaration(
         string? EntityType, string? Attempted, string? EntityIdRouteParameter);
