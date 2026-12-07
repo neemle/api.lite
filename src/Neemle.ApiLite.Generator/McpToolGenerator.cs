@@ -2088,13 +2088,22 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
     {
         error = null;
 
-        // A type declares at most one member of a name, so the host has no field or one: declaring none is a legal
-        // state, which says every tool's entry is generated from its own [McpTool] Description.
-        if (host.GetMembers(CatalogueField).OfType<IFieldSymbol>().FirstOrDefault() is not { } field)
-            return new Dictionary<string, Dictionary<string, Declared>>(System.StringComparer.Ordinal);
-        // The host is a class declared in source, so every field it holds has a declaration (a field-like event's
+        var fields = host.GetMembers(CatalogueField).OfType<IFieldSymbol>().ToList();
+        if (fields.Count == 0) return new Dictionary<string, Dictionary<string, Declared>>(System.StringComparer.Ordinal);
+        // A program that declares the field twice does not compile (CS0102), but the generator is run on it all the
+        // same and says what is wrong rather than reading the first of the two.
+        if (fields.Count != 1)
+        {
+            error = $"the host declares {fields.Count} field(s) named '{CatalogueField}' where exactly one is "
+                + "required. That field IS the hand-written half of the MCP argument catalogue, and a wrapper's "
+                + "bindings are checked against it, so it cannot be read while it is duplicated. Declaring NO such "
+                + "field is a different and legal state — it says every tool's entry is generated from its own "
+                + "[McpTool] Description, and a tool that carries none is then refused by name as declared NOWHERE";
+            return null;
+        }
+        // The host is a class declared in source, so the field it holds has a declaration (a field-like event's
         // backing field is no member of the host at all: GetMembers answers the event alone).
-        if (field.DeclaringSyntaxReferences[0].GetSyntax()
+        if (fields[0].DeclaringSyntaxReferences[0].GetSyntax()
             is not VariableDeclaratorSyntax { Initializer.Value: var listed })
         {
             error = $"the '{CatalogueField}' field has no initializer readable in source, so the argument catalogue "
