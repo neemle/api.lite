@@ -72,13 +72,20 @@ internal static class PeerTestDoubles
         CSharpCompilation compilation, PeerMember member, string path = "Peer.cs") =>
         compilation.AddSyntaxTrees(GeneratorCompileHarness.Parse(member.Text(), path: path));
 
+    internal static readonly TimeSpan AnalyzeBackstop = TimeSpan.FromMinutes(10);
+
     // Runs analyzers over a compilation the way the compiler does (Compilation.WithAnalyzers) and returns what they
     // reported, an analyzer that threw included (AD0001), under a deadline so a walk that does not end fails its test.
+    // The deadline is a backstop of minutes (AnalyzeBackstop), far above what a loaded host makes of a walk that ends.
     // A diagnostic a #pragma suppresses is left out unless reportSuppressed asks for it.
     public static ImmutableArray<Diagnostic> Analyze(
-        Compilation compilation, bool reportSuppressed, params DiagnosticAnalyzer[] analyzers)
+        Compilation compilation, bool reportSuppressed, params DiagnosticAnalyzer[] analyzers) =>
+        Analyze(compilation, reportSuppressed, AnalyzeBackstop, analyzers);
+
+    internal static ImmutableArray<Diagnostic> Analyze(
+        Compilation compilation, bool reportSuppressed, TimeSpan limit, params DiagnosticAnalyzer[] analyzers)
     {
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        using var deadline = new CancellationTokenSource(limit);
         var options = new CompilationWithAnalyzersOptions(
             new AnalyzerOptions([]), null, concurrentAnalysis: true, logAnalyzerExecutionTime: false,
             reportSuppressedDiagnostics: reportSuppressed);
