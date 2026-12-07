@@ -11,7 +11,7 @@ internal static partial class McpEnvelopeSchema
     // definition, which is written the first time. The definition states the properties and what is required and no
     // "type": each place states its own, which is ["object","null"] where the property is nullable, and a reference's
     // siblings apply beside it.
-    private static bool Body(
+    internal static bool Body(
         McpSchemaContext x, INamedTypeSymbol nested, string token, out string text, out string error)
     {
         var walk = x.Walk;

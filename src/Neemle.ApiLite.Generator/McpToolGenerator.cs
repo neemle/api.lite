@@ -1403,7 +1403,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                         OtherSpellings(spellings[x.Slot], x.Argument),
                     };
                     if (groupAnchors.Contains(x.Argument)) arguments.Add(Gen.Argument("GroupRequired", Cs.Literal(true)));
-                    if (x.Schema is { Length: > 0 } node)
+                    if (x.Schema is { } node)
                         arguments.Add(Gen.Argument("Schema", Cs.Literal(
                             node + (x.Hint is { Length: > 0 } hint ? ",\"description\":" + Literal(hint) : ""))));
                     if (x.ArrayValues) arguments.Add(Gen.Argument(ArrayValuesArgument, Cs.Literal(true)));
@@ -2092,7 +2092,9 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         // state, which says every tool's entry is generated from its own [McpTool] Description.
         if (host.GetMembers(CatalogueField).OfType<IFieldSymbol>().FirstOrDefault() is not { } field)
             return new Dictionary<string, Dictionary<string, Declared>>(System.StringComparer.Ordinal);
-        if (field.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax()
+        // The host is a class declared in source, so every field it holds has a declaration (a field-like event's
+        // backing field is no member of the host at all: GetMembers answers the event alone).
+        if (field.DeclaringSyntaxReferences[0].GetSyntax()
             is not VariableDeclaratorSyntax { Initializer.Value: var listed })
         {
             error = $"the '{CatalogueField}' field has no initializer readable in source, so the argument catalogue "

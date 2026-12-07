@@ -279,7 +279,7 @@ internal static partial class McpEnvelopeSchema
         var assembly = type.ContainingAssembly!;
         if (c.GetTypeByMetadataName(EnvelopeAttribute)?.ContainingAssembly is not { } carrier) return false;
         if (SymbolEqualityComparer.Default.Equals(assembly, carrier)) return true;
-        return assembly.Modules.Any(m => m.ReferencedAssemblies.Any(r => r.Name == carrier.Name));
+        return assembly.Modules.SelectMany(m => m.ReferencedAssemblies).Any(r => r.Name == carrier.Name);
     }
 
     // The properties the codec writes (WireMembers.IsReadable), of the type as constructed: a closed generic's members

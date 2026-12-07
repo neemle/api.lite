@@ -22,7 +22,11 @@ public sealed partial class McpToolGenerator
         INamedTypeSymbol shape, int index, CsExpression built, List<CsStatement> checks)
     {
         if (!ValidationGenerator.HasRules(shape)) return built;
-        var where = parameter.Locations.FirstOrDefault(l => l.IsInSource) ?? Location.None;
+        // A parameter of an action in a referenced assembly has no place in this compilation: a metadata reference
+        // keeps none, and a compilation reference keeps one in a tree this compilation does not hold, which a
+        // diagnostic may not name.
+        var where = parameter.Locations
+            .FirstOrDefault(l => l.IsInSource && compilation.ContainsSyntaxTree(l.SourceTree!)) ?? Location.None;
         var route = $"tools/call {tool}";
         if (ValidationGenerator.NoValidatorReason(shape, compilation.Assembly) is { } reason)
         {
