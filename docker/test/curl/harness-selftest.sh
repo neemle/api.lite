@@ -325,18 +325,6 @@ case_send_refusal_keeps_store() {
   finish
 }
 
-# counted <listing>: what item_count says about that answer of GET /api/v1/items, and how many failures it recorded.
-counted() {
-  (
-    fresh
-    FAKE_B["GET /api/v1/items"]="$1"
-    begin R1 P UC-002.S1 count
-    echo "count=$(item_count)"
-    collect_subshell_fails
-    echo "fails=${#CASE_FAILS[@]}"
-  ) 2>&1
-}
-
 # R3-05: the journal of the failures of a subshell cannot be written.
 case_journal_unwritable() {
   begin R1 P UC-002.S1 r3-05
@@ -429,9 +417,6 @@ case_expected_unwritable() {
   finish
 }
 
-# run_report: the verdict lines of run_cases and the counter.
-run_report() { echo "errors=$RUN_ERRORS lines=$(wc -l < "$RESULTS/cases.tsv" | tr -d ' ')"; }
-
 run_nothing() { run_cases no_such_case_function; run_report; }
 run_silent() { run_cases case_silent; run_report; }
 run_twice() { run_cases case_twice; run_report; }
@@ -489,14 +474,6 @@ store_tests() {
   t_one 'F23 a cut-off items listing is no readable store' 'could not be read as a JSON object' case_truncated_listing
   t_one 'F23 an unreadable fields listing is no readable store' '/api/v1/fields could not be read' \
     case_unreadable_fields
-}
-
-# t_run <name> <function> <message> <errors>: run_cases through that function: the message, and the counter.
-t_run() {
-  local out
-  out="$( (fresh; "$2") 2>&1)"
-  verdict "$1" "$out" "$3"
-  verdict "$1 (it counts as a run error)" "$out" "$4"
 }
 
 run_tests() {

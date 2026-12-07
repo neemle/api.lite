@@ -24,11 +24,14 @@ FAKE_EXIT=0
 FAKE_ON_CURL=""
 FAKE_STATE=""
 FAKE_MUTATE_ON=""
+FAKE_NUL_ON=""
 PICK_STATUS=""
 PICK_BODY=""
+PICK_NUL=no
 
 # fake_pick <method> <path>: the answer for that request. FAKE_S and FAKE_B hold "METHOD /path" -> status and body,
 # FAKE_STATUS and FAKE_BODY the rest. After the request named by FAKE_MUTATE_ON, the bodies "MUT METHOD /path" apply.
+# The answer to the request named by FAKE_NUL_ON ends in a NUL byte (PICK_NUL), which a bash variable cannot hold.
 fake_pick() {
   local key="$1 $2" bkey
   bkey="$key"
@@ -36,6 +39,8 @@ fake_pick() {
   PICK_STATUS="${FAKE_S[$key]:-$FAKE_STATUS}"
   PICK_BODY="${FAKE_B[$bkey]-${FAKE_B[$key]-$FAKE_BODY}}"
   [ "$key" != "$FAKE_MUTATE_ON" ] || touch "$FAKE_STATE/mutated"
+  PICK_NUL=no
+  [ "$key" != "$FAKE_NUL_ON" ] || PICK_NUL=yes
 }
 
 # fake_args <the arguments of one curl call>: what the call asked for, into FK_OUT (-o), FK_HDR (-D), FK_METHOD (-X),
@@ -72,6 +77,7 @@ curl() {
   [ -z "$FAKE_ON_CURL" ] || eval "$FAKE_ON_CURL"
   fake_pick "$FK_METHOD" "${path%%\?*}"
   [ -z "$FK_OUT" ] || [ "$FK_OUT" = /dev/null ] || printf '%s' "$PICK_BODY" > "$FK_OUT"
+  [ "$PICK_NUL" = no ] || [ -z "$FK_OUT" ] || printf '\0' >> "$FK_OUT"
   [ -z "$FK_HDR" ] || printf '%s\n' "$FAKE_HEADERS" > "$FK_HDR"
   [ "$FK_WFLAG" = no ] || printf '%s' "$PICK_STATUS"
   if [ "$FK_FFLAG" = yes ] && [ "$PICK_STATUS" -ge 400 ]; then return 22; fi
@@ -105,10 +111,25 @@ fresh() {
   FAKE_EXIT=0
   FAKE_ON_CURL=''
   FAKE_MUTATE_ON=''
+  FAKE_NUL_ON=''
   FAKE_S=()
   FAKE_B=()
   FAKE_B["GET /api/v1/items"]='{"items":[]}'
   FAKE_B["GET /api/v1/fields"]='{"fields":[]}'
+}
+
+# own_tmp: a scratch folder of its own for everything this run of a self-test makes (TMPDIR), removed when it ends, so
+# that a self-test leaves nothing behind (A10). Called by the self-test files, not by this library.
+own_tmp() {
+  TMPDIR="$(mktemp -d)" || exit 2
+  export TMPDIR
+  trap 'rm -rf -- "$TMPDIR"' EXIT
+}
+
+# fresh_owned: fresh, for a subshell (the plants run in $( ( ... ) )): what fresh made is removed when it ends.
+fresh_owned() {
+  fresh
+  trap 'rm -rf -- "$RESULTS" "$WORK" "$FAKE_STATE"' EXIT
 }
 
 # t_case <name> <verdict needle> <absent?> <case function...>: runs the function in a subshell and checks its output.
@@ -131,6 +152,29 @@ t_one() {
   verdict "$name" "$out" "$needle" present
   verdict "$name: it fails for that reason only" "failures=$lines;" "failures=1;" present
   verdict "$name: the case printed FAIL and no PASS" "fail=$fails pass=$passes;" "fail=1 pass=0;" present
+}
+
+# counted <listing>: what item_count says about that answer of GET /api/v1/items, and how many failures it recorded.
+counted() {
+  (
+    fresh
+    FAKE_B["GET /api/v1/items"]="$1"
+    begin R1 P UC-002.S1 count
+    echo "count=$(item_count)"
+    collect_subshell_fails
+    echo "fails=${#CASE_FAILS[@]}"
+  ) 2>&1
+}
+
+# run_report: the verdict lines of run_cases and the counter.
+run_report() { echo "errors=$RUN_ERRORS lines=$(wc -l < "$RESULTS/cases.tsv" | tr -d ' ')"; }
+
+# t_run <name> <function> <message> <errors>: run_cases through that function: the message, and the counter.
+t_run() {
+  local out
+  out="$( (fresh; "$2") 2>&1)"
+  verdict "$1" "$out" "$3"
+  verdict "$1 (it counts as a run error)" "$out" "$4"
 }
 
 # selftest_finish <label>: the end of a self-test run.

@@ -21,6 +21,13 @@ ifs() {
   printf '%s\n}' "$text"
 }
 
+# tabbed <n>: a function f with n ifs, each written with a tab between the keyword and the parenthesis (A09).
+tabbed() {
+  local k text="function f(x) {"
+  for ((k = 0; k < $1; k++)); do text+=$'\n  if\t(x == '"$k"$') x++'; done
+  printf '%s\n}' "$text"
+}
+
 # limit_check <awk text>: "over: <names>" or "within".
 limit_check() {
   local names
@@ -42,6 +49,12 @@ t_counter() {
   verdict 'a name that ends in if is no decision' "$(figures $'function g(x) {\n  elif(x)\n  xif (x)\n}')" 'g 1 1'
   verdict '&& and || count in the strict figure only' "$(figures $'function g(x) {\n  if (x && x || x) x++\n}')" 'g 2 4'
   verdict 'END is a unit of its own' "$(figures $'function g(x) { return x }\nEND { if (n) print n }')" 'END 2 2'
+  verdict 'A09 ten ifs with a tab before the parenthesis make 11, which is over the limit' \
+    "$(limit_check "$(tabbed 10)")" 'over: f'
+  verdict 'A09 nine ifs with a tab before the parenthesis make 10, which is within it' \
+    "$(limit_check "$(tabbed 9)")" within
+  each=$'function g(x,   i) {\n  if\t(x) i = 1\n  while\t(i) i--\n  for\t(;;) break\n}'
+  verdict 'A09 a tab before the parenthesis of an if, a while and a for counts' "$(figures "$each")" 'g 4 4'
   verdict 'the last function of the text is measured' "$(limit_check "function a() { }"$'\n'"$ten")" 'over: f'
 }
 

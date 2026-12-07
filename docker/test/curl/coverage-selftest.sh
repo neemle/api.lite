@@ -292,6 +292,23 @@ plant_results() {
     'R3: no passing case cites a use case of the route' mention_only
 }
 
+# Round 4 of section 803 (comment c6845cd2 of APIL-25): A07 a descriptor of tools/list with no name, A04 a name spelled
+# with a unicode escape, which the C# compiler reads as the character it spells.
+plant_round4() {
+  PLANT_PROBLEMS=1 plant 'A07 an unnamed tool descriptor in tools/list' "the tools/list answer is not strict JSON" \
+    overwrite results/tools-list.json '{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"one.tool"},{}]}}'
+  PLANT_PROBLEMS=1 plant 'A07 a tool descriptor that is no object' "the tools/list answer is not strict JSON" \
+    overwrite results/tools-list.json '{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"one.tool"},"x"]}}'
+  PLANT_PROBLEMS=1 plant 'A04 a Map call spelled with a unicode escape is refused' 'a unicode escape in code' \
+    put demo/Program.cs 'app.\u004dapGet("/hidden", () => 1);'
+  PLANT_PROBLEMS=1 plant 'A04 a long unicode escape is refused too' 'a unicode escape in code' \
+    put demo/Program.cs 'app.\U0000004dapGet("/hidden", () => 1);'
+  PLANT_PROBLEMS=1 plant 'A04 a unicode escape in a hole of an interpolated string is refused' \
+    'a unicode escape in code' put demo/Program.cs 'var s = $"{app.\u004dapGet("/hidden", () => 1)}";'
+  plant 'A04 control: unicode escapes in a string, a character and a comment are no code' CLEAN \
+    put demo/Program.cs 'var s = "\u004dapGet"; var c = '"'"'\u0041'"'"'; // \u004dapGet'
+}
+
 plant_routes
 plant_documents
 plant_sources
@@ -302,6 +319,7 @@ plant_tools
 plant_forms
 plant_unmodelled
 plant_results
+plant_round4
 if [ "$FAILS" -gt 0 ]; then
   echo "coverage self-test: FAILED ($FAILS plant(s) not refused or control(s) refused)" >&2
   exit 1

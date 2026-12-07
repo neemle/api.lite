@@ -314,6 +314,61 @@ t_suite_status() {
   verdict 'a failed case is red' "$(suite_out 0)" red
 }
 
+# The plants of round 4 of section 803 (comment c6845cd2 of APIL-25): A03 the owner of a socket is the process whose
+# descriptor IS that socket, not one whose descriptor is a file with a name that spells it.
+t_owns_r4() {
+  local d
+  d="$(mktemp -d)"
+  proc_fixture "$d" 4242 111 111 0A
+  : > "$d/regular-socket:[111]"
+  ln -sfn "$d/regular-socket:[111]" "$d/4242/fd/3"
+  verdict 'A03 a descriptor that is a regular file named like the socket is no owner' "$(owner "$d")" owner=no
+  ln -sfn "xsocket:[111]" "$d/4242/fd/3"
+  verdict 'A03 a descriptor with another scheme is no owner' "$(owner "$d")" owner=no
+  ln -sfn "socket:[111]x" "$d/4242/fd/3"
+  verdict 'A03 a descriptor with a longer target is no owner' "$(owner "$d")" owner=no
+  ln -sfn "socket:[111]" "$d/4242/fd/4"
+  verdict 'A03 control: one descriptor of several is the socket' "$(owner "$d")" owner=yes
+  rm -rf "$d"
+}
+
+# A06: result.isError is true, false or absent; anything else (a string, a number, null) is no tool answer.
+t_kinds_r4() {
+  local want
+  for want in '"true"' '1' 'null' '"false"' '[]'; do
+    verdict "A06 isError $want is neither accepted nor refused" \
+      "$(kind_of 200 "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"isError\":$want}}")" kind=invalid
+  done
+  verdict 'A06 control: isError false is an accepted call' \
+    "$(kind_of 200 '{"jsonrpc":"2.0","id":1,"result":{"isError":false}}')" kind=ok
+}
+
+# A01: a key spelled with an escape is the key it spells. A07: every entry of result.tools is an object with a name.
+# A11: the top-level items member counts once, whatever its first value was.
+t_walker_r4() {
+  local doc='{"jsonrpc":"2.0","id":1,"\u0069d":9,"result":{}}'
+  verdict 'A01 an escaped spelling of id is the key id given twice' "$(walk_json top "$doc")" '!MALFORMED'
+  verdict 'A01 and so is an escape in the middle of the key' "$(walk_json top '{"id":1,"i\u0064":9}')" '!MALFORMED'
+  verdict 'A01 an escaped paths hides no operation' "$(walk_json operations '{"\u0070aths":{"/a":{"get":{}}}}')" \
+    'GET /a'
+  verdict 'A01 a key with an escape of a character beyond ASCII stays as written' \
+    "$(walk_json top '{"\u00e9":1}')" '\u00e9'
+  verdict 'A01 an escaped quote in a key is read as a quote' "$(walk_json top '{"a\"b":1}')" 'a"b'
+  verdict 'A07 a tool that is an empty object is refused' \
+    "$(walk_json tools '{"result":{"tools":[{"name":"one"},{}]}}')" '!MALFORMED'
+  verdict 'A07 a tool with no name is refused' "$(walk_json tools '{"result":{"tools":[{"description":"d"}]}}')" \
+    '!MALFORMED'
+  verdict 'A07 a tool that is no object is refused' "$(walk_json tools '{"result":{"tools":[5]}}')" '!MALFORMED'
+  verdict 'A07 control: every tool has a name' "$(walk_json tools '{"result":{"tools":[{"name":"a"},{"name":"b"}]}}')" b
+  verdict 'A11 items null, then an array, is items given twice' \
+    "$(counted '{"items":null,"items":[{"id":"a"}]}')" 'fails=1'
+  verdict 'A11 an array, then null, is items given twice' "$(counted '{"items":[{"id":"a"}],"items":null}')" 'fails=1'
+  verdict 'A11 an object, then an array, is items given twice' "$(counted '{"items":{},"items":[{"id":"a"}]}')" \
+    'fails=1'
+  verdict 'A11 control: items once, after other members, is counted' \
+    "$(counted '{"x":null,"items":[{"id":"a"}]}')" 'count=1'
+}
+
 t_owns_address
 t_wait_ready
 t_port_busy
@@ -327,4 +382,7 @@ t_write_file
 t_write_file_r3
 t_snapshot_documents
 t_suite_status
+t_owns_r4
+t_kinds_r4
+t_walker_r4
 selftest_finish "plumbing self-test"
