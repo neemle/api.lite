@@ -351,7 +351,9 @@ public sealed class ApiGenerator : IIncrementalGenerator
                             }
                             else
                             {
-                                bindings.AddRange(EndpointEmit.JsonBody(p.TypeFull, p.Name, json, p.BodyTypeName!, p.Validate, b.McpArgumentValidation, p.Maps, p.ValidateUnderlying));
+                                bindings.AddRange(EndpointEmit.JsonBody(
+                                    p.TypeFull, p.Name, json, p.BodyTypeName!, p.Validate, b.McpArgumentValidation,
+                                    p.Maps, p.ValidateUnderlying));
                             }
                             break;
                     }

@@ -500,7 +500,8 @@ public sealed class McpEnvelopeSchemaCoverageTests
     {
         var known = Referencing(Library(
             "LibKnown",
-            "namespace Lib; [Neemle.ApiLite.McpSchemaProse(\"shape\")] public sealed record Shape(string Name);", true));
+            "namespace Lib; [Neemle.ApiLite.McpSchemaProse(\"shape\")] public sealed record Shape(string Name);",
+            true));
         var unknown = Referencing(
             Library("LibUnknown", "namespace Lib; public sealed record Shape(string Name);", false));
 
