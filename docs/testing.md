@@ -540,9 +540,9 @@ in a copy of the real assembly (a renamed type or attribute, an analyzer registe
 analyzer or generator, an empty, a cut off and a text entry) and requires the check to refuse it with its own code
 and message, and not the other check's.
 
-`JSONLITE_SOURCE` and `COMPOSER_SOURCE` say that a line of the record of the Neemle.JsonLite or the Neemle.CSharpComposer
-package (`nuget-local/*.source`) differs from the package; `COMPOSER_RESTORED` says the restore left no Composer package
-to compare the record with (the check fails closed). `SOURCE_RECORD_SELF_TEST` says a record check did not refuse a
+`JSONLITE_SOURCE` and `COMPOSER_SOURCE` say that a line of the record of the Neemle.JsonLite or the
+Neemle.CSharpComposer package (`nuget-local/*.source`) differs from the package; `COMPOSER_RESTORED` says the restore
+left no Composer package to compare the record with (the check fails closed). `SOURCE_RECORD_SELF_TEST` says a record check did not refuse a
 planted line, and `SOURCE_WIRING_SELF_TEST` says `PackCheck` itself did not run a record check or its self-test, or did
 not fail for a restore cache without the Composer package or for a wrong `sha256` line.
 
