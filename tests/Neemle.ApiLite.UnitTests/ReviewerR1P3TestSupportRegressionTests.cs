@@ -83,4 +83,35 @@ body);
 
 Assert.False(writer.Writes("Ghost"));
 }
+
+// M08: Source spelling and decoded string values
+// are not interchangeable.
+[Fact]
+public void M08_EscapeSpellingIsNotThePropertyValue()
+{
+const string source = """
+w.WritePropertyName("A\n");
+""";
+
+var writer = new JsonLiteWriters.Writer(
+"w",
+GeneratedText.Code(source));
+
+// This is a literal backslash followed by n.
+Assert.False(writer.Writes(@"A\n"));
+}
+
+[Fact]
+public void M08_QuotedPropertyNameMustBeRecognized()
+{
+const string source = """
+w.WritePropertyName("A\"B");
+""";
+
+var writer = new JsonLiteWriters.Writer(
+"w",
+GeneratedText.Code(source));
+
+Assert.True(writer.Writes("A\"B"));
+}
 }

@@ -10,15 +10,22 @@ internal static class JsonLiteWriters
     {
         internal bool Empty => Body.Count == 0;
 
-        // Whether the writer writes the member by a call of its own writer parameter, as a statement. The parameter is
-        // the whole receiver: `this.w` and `other.w` are another object that is called w.
+        // Whether the writer writes the member by a call of its own writer parameter, as a statement, with a regular
+        // string literal whose VALUE is the member (`"A\n"` is a line feed after the A, not a backslash and an n).
+        // The parameter is the whole receiver: `this.w` and `other.w` are another object that is called w.
         internal bool Writes(string member)
         {
-            var call = $"{Parameter}.WritePropertyName(\"{member}\");";
-            for (var at = GeneratedText.IndexOf(Body, call); at >= 0; at = GeneratedText.IndexOf(Body, call, at + 1))
-                if (at == 0 || Body[at - 1].Text is not ("." or "?.")) return true;
+            var head = $"{Parameter}.WritePropertyName(";
+            var length = GeneratedText.Code(head).Count;
+            for (var at = GeneratedText.IndexOf(Body, head); at >= 0; at = GeneratedText.IndexOf(Body, head, at + 1))
+                if ((at == 0 || Body[at - 1].Text is not ("." or "?.")) && Argument(at + length, member)) return true;
             return false;
         }
+
+        // Whether the tokens from i are one regular string literal of the member's value, then `)` and `;`.
+        private bool Argument(int i, string member) =>
+            i + 2 < Body.Count && Body[i].Kind == CodeToken.Kinds.String && StringValue.Of(Body[i].Text) == member
+            && Body[i + 1].Text == ")" && Body[i + 2].Text == ";";
 
         // The names the writer writes: the one string argument of every WritePropertyName call, on any receiver.
         // A call whose argument is anything but one plain string literal cannot be read, so it throws.
