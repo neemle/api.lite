@@ -94,7 +94,7 @@ public sealed class McpAuthorizationEmissionTests
         var wrapper = Wrapper("TenantTwoTool");
 
         Assert.Equal(1, Regex.Count(wrapper, @"var __user ="));
-        Assert.Equal(1, Regex.Count(wrapper, @"AskAsync\(__authorizer, __user,"));
+        Assert.Equal(1, Regex.Count(wrapper, @"AskAsync\(\s*__authorizer, __user,"));
         Assert.Matches(@"\{\s*__tenant0,\s*__tenant1\s*\}", wrapper);
         Assert.Contains("__pat.UserId ??", wrapper, StringComparison.Ordinal);
     }
@@ -105,7 +105,7 @@ public sealed class McpAuthorizationEmissionTests
     {
         var wrapper = Wrapper("TenantPermTool");
 
-        Assert.Matches(@"AskAsync\(__authorizer, __user, ""items\.write"",[^;]*\{\s*__tenant0\s*\}", wrapper);
+        Assert.Matches(@"AskAsync\(\s*__authorizer, __user, ""items\.write"",[^;]*\{\s*__tenant0\s*\}", wrapper);
         Assert.Contains("McpPermission.TryTenantOf(", wrapper, StringComparison.Ordinal);
     }
 
@@ -115,7 +115,7 @@ public sealed class McpAuthorizationEmissionTests
     {
         var wrapper = Wrapper("MixedPermTool");
 
-        Assert.Matches(@"AskAsync\(__authorizer, __user, ""items\.write"",[^;]*\{\s*\}", wrapper);
+        Assert.Matches(@"AskAsync\(\s*__authorizer, __user, ""items\.write"",[^;]*\{\s*\}", wrapper);
         Assert.DoesNotContain("__tenant", wrapper, StringComparison.Ordinal);
     }
 
@@ -149,6 +149,6 @@ public sealed class McpAuthorizationEmissionTests
 
         var wrapper = McpSecurityHarness.Wrapper(built.Tools, "TNullTool");
         Assert.Contains("\"Unauthorized\"", wrapper, StringComparison.Ordinal);
-        Assert.Matches(@"AskAsync\(__authorizer, __user, """"", wrapper);
+        Assert.Matches(@"AskAsync\(\s*__authorizer, __user, """"", wrapper);
     }
 }

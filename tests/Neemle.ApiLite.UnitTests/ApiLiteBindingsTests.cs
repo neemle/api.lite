@@ -192,26 +192,18 @@ public class ApiLiteBindingsTests
     private static Emitted Endpoints(Dictionary<string, string>? options = null, bool pinHooks = true) =>
         Generate(EndpointsSource, new ApiGenerator(), "ApiLite.Endpoints.g.cs", WithHooks(options, pinHooks));
 
+    // The override changes the tokens that were the default and no other token: the text is compared token by token
+    // (GeneratedText.Compact), so the layout the composer gives either text decides nothing.
     private static void OnlyTokenLinesChange(string baseline, string changed, string defaultToken, string overrideToken)
     {
         Assert.Contains(defaultToken, baseline, StringComparison.Ordinal);
         Assert.DoesNotContain(defaultToken, changed, StringComparison.Ordinal);
 
-        var before = baseline.Split('\n');
-        var after = changed.Split('\n');
-        Assert.Equal(before.Length, after.Length);
-        var differing = 0;
-        for (var i = 0; i < before.Length; i++)
-        {
-            if (before[i] == after[i]) continue;
-            differing++;
-            Assert.Contains(defaultToken, before[i], StringComparison.Ordinal);
-            Assert.Equal(before[i].Replace(defaultToken, overrideToken, StringComparison.Ordinal), after[i]);
-        }
-
-        Assert.True(differing > 0, "an override that changes no line is a key nothing reads");
+        var carried = baseline.Split(defaultToken, StringSplitOptions.None).Length - 1;
+        Assert.True(carried > 0, "an override that changes no token is a key nothing reads");
         Assert.Equal(
-            before.Count(l => l.Contains(defaultToken, StringComparison.Ordinal)), differing);
+            GeneratedText.Compact(baseline.Replace(defaultToken, overrideToken, StringComparison.Ordinal)),
+            GeneratedText.Compact(changed));
     }
 
     [Fact(DisplayName = "the Endpoints fixture emits cleanly and carries every default token the table binds")]
