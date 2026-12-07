@@ -37,15 +37,30 @@ internal static class StringValue
     // is no escape. The closing quote is never part of one.
     private static (string? Text, int End) Escape(string literal, int at)
     {
-        var last = literal.Length - 1;
-        var simple = at < last ? Simple.IndexOf(literal[at]) : -1;
-        if (simple >= 0) return (Decoded[simple].ToString(), at + 1);
-        var digits = at < last ? literal[at] switch { 'u' => 4, 'U' => 8, 'x' => 4, _ => 0 } : 0;
-        var end = at + 1;
-        while (digits > 0 && end < last && end - at <= digits && Uri.IsHexDigit(literal[end])) end++;
+        if (at >= literal.Length - 1) return (null, at);
+        var simple = Simple.IndexOf(literal[at]);
+        return simple >= 0 ? (Decoded[simple].ToString(), at + 1) : Numeric(literal, at);
+    }
+
+    // \u and four hex digits, \U and eight, \x and one to four.
+    private static (string? Text, int End) Numeric(string literal, int at)
+    {
+        var letter = literal[at];
+        var most = MostDigits(letter);
+        var end = HexEnd(literal, at + 1, most);
         var count = end - at - 1;
-        var valid = digits > 0 && count > 0 && (literal[at] == 'x' || count == digits);
-        return valid ? (Char(Convert.ToInt32(literal[(at + 1)..end], 16)), end) : (null, at);
+        var complete = most > 0 && count > 0 && (letter == 'x' || count == most);
+        return complete ? (Char(Convert.ToInt32(literal[(at + 1)..end], 16)), end) : (null, at);
+    }
+
+    private static int MostDigits(char letter) => letter switch { 'u' => 4, 'U' => 8, 'x' => 4, _ => 0 };
+
+    // The index after the run of at most `most` hex digits that starts at `from`; the closing quote ends it.
+    private static int HexEnd(string literal, int from, int most)
+    {
+        var end = from;
+        while (end < literal.Length - 1 && end - from < most && Uri.IsHexDigit(literal[end])) end++;
+        return end;
     }
 
     // The character or surrogate pair of a code point; null for a value no string holds.
