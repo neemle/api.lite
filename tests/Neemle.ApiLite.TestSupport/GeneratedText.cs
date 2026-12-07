@@ -58,6 +58,15 @@ internal static class GeneratedText
         }
     }
 
+    // Whether the name at `nameAt` declares a method or a local function (a parameter list, then a body in braces or
+    // `=>`) and is not a call.
+    internal static bool IsDeclaration(IReadOnlyList<CodeToken> code, int nameAt)
+    {
+        var open = nameAt + 1 < code.Count ? ParameterOpen(code, nameAt + 1) : -1;
+        var end = open < 0 ? -1 : ListEnd(code, open);
+        return end > 0 && code[end].Text is "{" or "=>";
+    }
+
     // The index of the parenthesis that opens the parameter list of a method whose name stands just before `at`: the
     // token at `at` itself, or the one after the generic parameter list that starts there; -1 when there is none.
     private static int ParameterOpen(IReadOnlyList<CodeToken> code, int at)

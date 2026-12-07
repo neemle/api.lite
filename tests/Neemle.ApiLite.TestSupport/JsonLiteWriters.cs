@@ -28,7 +28,8 @@ internal static class JsonLiteWriters
             i + 2 < Body.Count && Body[i].Kind == CodeToken.Kinds.String && StringValue.Of(Body[i].Text) == member
             && Body[i + 1].Text == ")" && Body[i + 2].Text == ";";
 
-        // The names the writer writes: the one string argument of every WritePropertyName call, on any receiver.
+        // The names the writer writes: the one string argument of every WritePropertyName call, on any receiver (the
+        // declaration of a function of that name is not a call).
         // A call whose argument is anything but one plain string literal cannot be read, so it throws.
         internal string[] Names() => JsonLiteWriters.Names(Body);
     }
@@ -73,7 +74,8 @@ internal static class JsonLiteWriters
         var names = new List<string>();
         for (var i = 0; i + 1 < body.Count; i++)
         {
-            if (body[i].Text != "WritePropertyName" || body[i + 1].Text != "(") continue;
+            var named = body[i].Text == "WritePropertyName" && body[i + 1].Text == "(";
+            if (!named || GeneratedText.IsDeclaration(body, i)) continue;
             var plain = i + 3 < body.Count && body[i + 2].Kind == CodeToken.Kinds.String && body[i + 3].Text == ")"
                 && Plain(body[i + 2].Text);
             if (!plain) throw new InvalidOperationException("WritePropertyName without one plain string argument");

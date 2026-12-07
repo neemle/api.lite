@@ -223,4 +223,24 @@ Assert.Equal(
 new[] { "Actual" },
 writer.Names());
 }
+
+// m03: A declaration is not a call.
+[Fact]
+public void Minor03_LocalFunctionDeclarationIsNotAWriteCall()
+{
+const string source = """
+void WritePropertyName(string name)
+{
+}
+
+w.WritePropertyName("Actual");
+""";
+
+var names = JsonLiteWriters.Names(
+GeneratedText.Code(source));
+
+Assert.Equal(
+new[] { "Actual" },
+names);
+}
 }
