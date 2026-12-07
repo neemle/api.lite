@@ -488,8 +488,11 @@ public sealed class ApiGenerator : IIncrementalGenerator
     private static ApiParamProblem? CheckParameter(
         Compilation compilation, (ParameterSyntax Left, ApiLiteBindings Right) declaration, CancellationToken cancellation)
     {
-        return compilation.ReadDeclared<IParameterSymbol, ApiParamProblem?>(
-            declaration.Left, cancellation, p => CheckUsage(p, declaration.Right));
+        return compilation.ReadDeclared<IParameterSymbol, ApiParamProblem?>(declaration.Left, cancellation, symbol =>
+        {
+            var pair = (Left: symbol, declaration.Right);
+            return CheckUsage(pair.Left, pair.Right);
+        });
     }
 
     private static ApiParamProblem? CheckUsage(IParameterSymbol p, ApiLiteBindings b)
