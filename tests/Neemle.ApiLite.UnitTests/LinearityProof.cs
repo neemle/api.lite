@@ -42,16 +42,18 @@ internal static class LinearityProof
     // or a collection that falls on one size can make an attempt wrong, but not three in a row, and quadratic work
     // fails every attempt (it takes sixteen times as long, and the backstop ends it far sooner at these sizes).
     // `make` builds the text of a given number of repetitions; `work` gets the text and the number of repetitions it
-    // holds, and asserts what the work must answer.
+    // holds, and asserts what the work must answer. A test of the proof itself gives a shorter CPU backstop.
     internal static void IsLinear(ITestOutputHelper output, int repeats, Func<int, string> make,
-        Action<string, int> work)
+        Action<string, int> work, TimeSpan? cpuBackstop = null)
     {
-        Timed(make(repeats / Growth), repeats / Growth, work);
+        var backstop = cpuBackstop ?? CpuBackstop;
+        Timed(make(repeats / Growth), repeats / Growth, work, backstop);
         var (small, large) = (make(repeats), make(repeats * Growth));
         var took = "";
         for (var attempt = 1; attempt <= Attempts; attempt++)
         {
-            var (first, second) = (Fastest(small, repeats, work), Fastest(large, repeats * Growth, work));
+            var (first, second) = (
+                Fastest(small, repeats, work, backstop), Fastest(large, repeats * Growth, work, backstop));
             took = $"{repeats} repetitions took {first.TotalMilliseconds:F0} ms of CPU and {repeats * Growth} took "
                 + $"{second.TotalMilliseconds:F0} ms (attempt {attempt})";
             output.WriteLine(took);
@@ -62,10 +64,10 @@ internal static class LinearityProof
             + "row: the work is not linear");
     }
 
-    private static TimeSpan Fastest(string text, int repeats, Action<string, int> work) =>
-        Enumerable.Range(0, Runs).Select(_ => Timed(text, repeats, work)).Min();
+    private static TimeSpan Fastest(string text, int repeats, Action<string, int> work, TimeSpan backstop) =>
+        Enumerable.Range(0, Runs).Select(_ => Timed(text, repeats, work, backstop)).Min();
 
-    private static TimeSpan Timed(string text, int repeats, Action<string, int> work)
+    private static TimeSpan Timed(string text, int repeats, Action<string, int> work, TimeSpan backstop)
     {
         GC.Collect();
         Exception? failure = null;
@@ -79,19 +81,19 @@ internal static class LinearityProof
             IsBackground = true,
         };
         thread.Start();
-        Await(thread, () => clock);
+        Await(thread, () => clock, backstop);
         if (failure is not null) ExceptionDispatchInfo.Capture(failure).Throw();
         return used;
     }
 
     // Waits for the thread; fails the row when it has used the CPU backstop (or the wall backstop) and is not done.
-    private static void Await(Thread thread, Func<int> clock)
+    private static void Await(Thread thread, Func<int> clock, TimeSpan backstop)
     {
         var wall = Stopwatch.StartNew();
         while (!thread.Join(Poll))
         {
-            if (ThreadClock.Of(clock()) > CpuBackstop || wall.Elapsed > WallBackstop)
-                Assert.Fail($"no answer within {CpuBackstop.TotalSeconds} s of CPU: the work is not linear");
+            if (ThreadClock.Of(clock()) > backstop || wall.Elapsed > WallBackstop)
+                Assert.Fail($"no answer within {backstop.TotalSeconds} s of CPU: the work is not linear");
         }
     }
 
