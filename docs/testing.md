@@ -78,16 +78,19 @@ between. Inside the test container `docker/test/stage.sh` runs four steps and th
    or if one left a file behind in its own `TMPDIR`. The harness self-tests (`harness-selftest.sh` for cases,
    `run_cases` and the store check; `plumbing-selftest.sh` for the demo process, the JSON walk, the tool
    classification and the files; `round4-selftest.sh` for the headers of the final response, the life of a case
-   (open, closed, a run error in a subshell), an answer with a NUL byte and the temp folders; all with the fake
+   (open, closed, a run error or a failure in a subshell, a state or a journal that cannot be read, a failure before
+   `begin`), an answer with a NUL byte and the temp folders; all with the fake
    `curl` and the fake `/proc` of `selftest-lib.sh`) plant every way the harness could be fooled into a green run,
    and the coverage self-test (`coverage-selftest.sh`) plants every failure the coverage check exists to find, and
    the cyclomatic self-test (`cyclomatic-selftest.sh`, with the counter `cyclomatic.awk`) fails when a function of an
    awk walker has a cyclomatic figure over 10 (1 + if, else if, while, for, ?:). A plant must be refused with its
    own message, the case plants marked "one" must fail for that reason only, a coverage plant must make exactly
    the number of problems it states, a plant whose own command failed counts as a failure, and every plant has a
-   control that must pass. `guards/` holds the regression guards of section 803 round 4 (the reviewer's eleven
-   artifacts of APIL-25, `a01` to `a11`, run by `guards/run-guards.sh`): each plants one weakness in the real
-   harness files and requires it to be refused; they are never weakened or deleted, the harness is fixed instead.
+   control that must pass. `guards/` holds the regression guards of section 803 (the reviewer's eleven
+   artifacts of round 4, `a01` to `a11`, and the nine blocks of round 6 in `r6-reviewer-blocks.sh`, run by
+   `guards/run-guards.sh`): each plants one weakness in the real harness files and requires it to be refused; they are
+   never weakened or deleted, the harness is fixed instead. The blocks of round 6 that make a journal unreadable need
+   a user who is not root, which the stage is (`run.sh` refuses root).
    The step prints the `awk` of the image: `/usr/bin/awk` is mawk 1.3.4 20240123 (the .NET SDK 10.0 image); the
    walkers and the lexers use no extension of gawk, and the probes of the JSON key spelling (`a01`) and of the C#
    `MapGet` (`a04`) depend on that awk, so a different `awk` is a change that must pass the self-test.
@@ -111,16 +114,23 @@ The files in `docker/test/curl/`:
   `/openapi.json`), `library` (mapped by `MapApiLite()`) or `app` (mapped by `demo/Program.cs`; its last column is the
   call as the sources spell it, which the check matches against every `Map` call).
 - `tools.txt`: the five MCP tools of SPEC-010 10.2, served on R9.
-- `lib.sh`, `proc.sh`: the harness (cases, assertions, `run_cases`) and the demo process (address ownership,
-  readiness). A case is `begin <route> <P|N|S> <UC-###.S#> <text>`, `api <verb> <path> ...` (one `curl`), `expect_*`
-  assertions and `finish`. A case is open from `begin` to `finish`; its state (idle, open, closed) is kept in a file
-  of the scratch folder, so a subshell sees the same state. A case is closed by `finish`: an assertion, a request or a
-  failure after it would be lost, so each is a run error. These are run errors too, each printed and counted, and a
-  run is red when any was counted: a `begin` while a case is open (the failed checks of that case would be lost), a
-  `finish` when no case is open (it would write the data of the previous case again; nothing is written), a `begin`
-  or a `finish` inside `$(...)` or `( )` (the data of the case is not shared with a subshell), and a case function
-  that returns with its case open. A `run_error` inside a subshell is journaled to a file that `run_cases` (after each
-  case) and the check of the documents read and count, so its count is not lost.
+- `lib.sh`, `lifecycle.sh`, `proc.sh`: the harness (cases, assertions, `run_cases`), the life of a case and the journals
+  of the subshells (`lifecycle.sh`, sourced by `lib.sh`), and the demo process (address ownership, readiness). A case is
+  `begin <route> <P|N|S> <UC-###.S#> <text>`, `api <verb> <path> ...` (one `curl`), `expect_*` assertions and
+  `finish`. A case is open from `begin` to `finish`; its state (idle, open, closed) is kept in a file of the scratch
+  folder, so a subshell sees the same state. A case is closed by `finish`: an assertion, a request (`api`, `send`,
+  `peek` and what calls them) or a failure after it would be lost, so each is a run error. These are run errors too,
+  each printed and counted, and a run is red when any was counted: a `begin` while a case is open, a `finish` when no
+  case is open (it would write the data of the previous case again; nothing is written), a `begin` or a `finish`
+  inside `$(...)` or `( )` (the data of the case is not shared with a subshell), a case function that returns with its
+  case open, and a state file that is missing, unreadable or holds anything but idle, open or closed (the run fails
+  closed). A failure recorded before `begin` (a preparation that failed, in the shell or in a subshell) is a failure
+  of the case that begins next, which then FAILS; `finish` clears the failures, so a case never carries another's. A
+  `fail` or a `run_error` inside a subshell is journaled, one line a record (a newline in the text is written as `\n`),
+  to a file of the scratch folder. The main shell takes each record once: `begin` and `finish` the failures (a failure
+  that no `finish` took is one run error each, counted by `run_cases` after the case), `run_cases` after each case and
+  `suite_status` the run errors, and `outside_case_failures` both (status 1 for a run error too). A journal that cannot
+  be read is a run error and keeps what it holds.
 - `cases-items.sh`, `cases-fields.sh`, `cases-documents.sh`, `cases-mcp.sh`: the cases, one function per case, for
   R1-R4, for R5-R7 and R10, for R8 and R11, and for R9 and the five tools.
 - `jsonwalk.awk` (run through `jsonwalk.sh`), `cs-strip.awk`, `coverage.sh`: the strict JSON reader, the lexer for the

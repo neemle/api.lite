@@ -26,11 +26,13 @@
 # including what was recorded outside a case, is printed and fails the run (outside_case_failures).
 #
 # A case is open from begin to finish. Its state (idle, open, closed) is kept in a file of the scratch folder, so that a
-# subshell sees and changes the same state as the shell that runs the case. What breaks the life of a case is a run
-# error: a begin while a case is open (its failed checks would be lost), a finish without an open case (it would write
-# the data of the previous case again), a begin or finish in a subshell (the data of the case is not shared), a case
-# function that ends with a case open, and what a case does after finish (an assertion, a request, a failure: the
-# verdict is already written). A run error in a subshell goes to a journal that the main shell counts.
+# subshell sees and changes the same state as the shell that runs the case; lifecycle.sh holds that state, fail,
+# run_error and the journals of the subshells. What breaks the life of a case is a run error: a begin while a case is
+# open, a finish without an open case (it would write the data of the previous case again), a begin or finish in a
+# subshell (the data of the case is not shared), a case function that ends with a case open, a state that cannot be
+# read, and what a case does after finish (an assertion, a request, a peek, a failure: the verdict is already written).
+# A failure recorded before begin (a preparation that failed) is a failure of the case that begins next. A run error
+# in a subshell goes to a journal that the main shell counts, once.
 #
 # run_cases runs the case functions, each once, and requires each to have appended exactly one line to cases.tsv (its
 # fifth column names the function) and to have returned 0. It records the registered names in cases-expected.txt, which
@@ -40,6 +42,8 @@ SUITE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 readonly SUITE_DIR
 # shellcheck source=docker/test/curl/jsonwalk.sh
 source "$SUITE_DIR/jsonwalk.sh"
+# shellcheck source=docker/test/curl/lifecycle.sh
+source "$SUITE_DIR/lifecycle.sh"
 BASE="${SUITE_BASE:-http://127.0.0.1:5088}"
 readonly JSON='content-type: application/json'
 # What the controllers of the demo answer, and what the library's own routes (/openapi.json, /mcp) and the demo's
@@ -72,6 +76,7 @@ CASE_ROUTE=""
 CASE_CLASS=""
 CASE_TITLE=""
 CASE_FAILS=()
+JOURNAL=()
 REQS=()
 ASSERTS=0
 UNCHECKED=""
@@ -131,16 +136,20 @@ collect_documents() {
   write_file "$RESULTS/tools-list.json" "$BODY"
 }
 
-# suite_status <coverage status>: 0 only when the coverage check passed, every case passed and nothing went wrong.
-suite_status() { [ "$1" -eq 0 ] && [ "$FAILED_CASES" -eq 0 ] && [ "$RUN_ERRORS" -eq 0 ]; }
+# suite_status <coverage status>: 0 only when the coverage check passed, every case passed and nothing went wrong; the
+# run errors of subshells that are still pending are counted first.
+suite_status() {
+  collect_subshell_errors
+  [ "$1" -eq 0 ] && [ "$FAILED_CASES" -eq 0 ] && [ "$RUN_ERRORS" -eq 0 ]
+}
 
-# outside_case_failures: failures recorded when no case is running (the documents the run keeps) are printed, cleared
-# and make status 1; nothing recorded is status 0.
+# outside_case_failures: failures and run errors recorded when no case is running (the documents the run keeps) are
+# printed, cleared and make status 1; nothing recorded is status 0.
 outside_case_failures() {
-  local line
+  local line errors="$RUN_ERRORS"
   collect_subshell_fails
   collect_subshell_errors
-  [ "${#CASE_FAILS[@]}" -gt 0 ] || return 0
+  [ "${#CASE_FAILS[@]}" -gt 0 ] || [ "$RUN_ERRORS" -gt "$errors" ] || return 0
   for line in "${CASE_FAILS[@]}"; do echo "RUN-ERROR (outside a case) $line"; done
   CASE_FAILS=()
   UNCHECKED=""
@@ -225,84 +234,24 @@ unchecked_to_failure() {
   UNCHECKED=""
 }
 
-# begin <route> <P|N|S> <UC-###[.S#][,UC-###[.S#]...]> <text>
+# begin <route> <P|N|S> <UC-###[.S#][,UC-###[.S#]...]> <text>. The failures recorded before it (a preparation that
+# failed, in this shell or in a subshell) are the failures of this case; finish clears them, so no case carries
+# another's.
 begin() {
   main_only begin
-  ! case_is open || run_error "begin() of '$4' while the case '$CASE_TITLE' is still open: its failures would be lost"
+  ! case_is open || run_error "begin() of '$4' while the case '$CASE_TITLE' is still open: no finish() ended it"
   CASE_ROUTE="$1"
   CASE_CLASS="$2"
   set_case_state open
-  CASE_FAILS=()
   REQS=()
   ASSERTS=0
   UNCHECKED=""
   SNAP_BEFORE=""
-  : > "$WORK/subshell-fails" || run_error "cannot write the journal of failures in a subshell"
+  collect_subshell_fails
   local tags="" uc
   for uc in $(tr ',' ' ' <<< "$3"); do tags+="[$uc]"; done
   [ "$2" != S ] || tags="[SEC]$tags"
   CASE_TITLE="$tags $4"
-}
-
-# fail <text>: records a failure of the case. In a subshell (a $(...) that calls a function) the failure goes to a file
-# that finish reads; if that file cannot be written the whole run is ended, so a failure is never lost.
-fail() {
-  if in_subshell; then
-    printf '%s\n' "$*" >> "$WORK/subshell-fails" || kill -TERM "$MAIN_PID"
-    return 0
-  fi
-  after_finish "a failure ($*)"
-  CASE_FAILS+=("$*")
-}
-
-# after_finish <what>: the case is closed, so what it does now is lost: a run error naming it.
-after_finish() {
-  ! case_is closed || run_error "$1 after finish() of ${CASE_FN:-a case}: lost, the verdict is written"
-}
-
-# case_is <state>: the state of the case (idle, open or closed) is that; a file that cannot be read is no state.
-case_is() {
-  local state
-  { IFS= read -r state < "$WORK/case-state"; } 2> /dev/null || state=unreadable
-  [ "$state" = "$1" ]
-}
-
-set_case_state() {
-  printf '%s\n' "$1" > "$WORK/case-state" || run_error "cannot write the state of the case"
-}
-
-# in_subshell: true in a subshell of the shell that runs the suite (init_suite noted it).
-in_subshell() { [ -n "$WORK" ] && [ "$BASHPID" != "$MAIN_PID" ]; }
-
-# main_only <function>: begin and finish keep the data of the case in variables; in a subshell it would be lost.
-main_only() {
-  ! in_subshell || run_error "$1() in a subshell: the data of the case is not shared with the shell that runs it"
-}
-
-collect_subshell_fails() {
-  local line
-  if [ ! -f "$WORK/subshell-fails" ]; then
-    CASE_FAILS+=("the journal of failures in a subshell is missing")
-    return 0
-  fi
-  while IFS= read -r line; do CASE_FAILS+=("(in a subshell) $line"); done < "$WORK/subshell-fails"
-  : > "$WORK/subshell-fails" || run_error "cannot clear the journal of failures in a subshell"
-}
-
-# collect_subshell_errors: the run errors of subshells (the journal run_error writes there) are printed and counted by
-# the main shell.
-collect_subshell_errors() {
-  local line
-  in_subshell && return 0
-  if [ ! -f "$WORK/subshell-errors" ]; then
-    run_error "the journal of run errors in a subshell is missing"
-    return 0
-  fi
-  while IFS= read -r line; do
-    echo "RUN-ERROR (counted from a subshell) $line"
-    RUN_ERRORS=$((RUN_ERRORS + 1))
-  done < "$WORK/subshell-errors"
-  : > "$WORK/subshell-errors" || run_error "cannot clear the journal of run errors in a subshell"
 }
 
 # asserted: every expect_* counts itself, so that a case that asserts nothing can be told from one that passed.
@@ -335,25 +284,14 @@ finish() {
     >> "$RESULTS/cases.tsv" || run_error "cannot write $RESULTS/cases.tsv"
   echo "$result $CASE_ROUTE $CASE_CLASS $CASE_TITLE"
   for req in "${CASE_FAILS[@]}"; do echo "    - $req"; done
+  CASE_FAILS=()
   set_case_state closed
-}
-
-# run_error <text>: printed and counted. In a subshell the count would be lost, and a $(...) swallows the text, so the
-# error also goes to a journal that collect_subshell_errors prints and counts; if that cannot be written the whole run
-# is ended.
-run_error() {
-  echo "RUN-ERROR $*"
-  if in_subshell; then
-    printf '%s\n' "$*" >> "$WORK/subshell-errors" || kill -TERM "$MAIN_PID"
-    return 0
-  fi
-  RUN_ERRORS=$((RUN_ERRORS + 1))
 }
 
 # run_cases <case function...>: each name is registered in cases-expected.txt and run once; each function must exist,
 # return 0 and append exactly one line to cases.tsv. A name given twice is a run error, and runs once.
 run_cases() {
-  local fn before after
+  local fn
   printf '%s\n' "$@" >> "$RESULTS/cases-expected.txt" || run_error "cannot write cases-expected.txt"
   for fn in "$@"; do
     if [[ "$RAN_CASES" == *" $fn "* ]]; then
@@ -365,20 +303,28 @@ run_cases() {
       run_error "$fn is not a function"
       continue
     fi
-    CASE_FN="$fn"
-    set_case_state idle
-    before="$(wc -l < "$RESULTS/cases.tsv" | tr -d ' ')"
-    "$fn" || run_error "$fn returned status $?"
-    after="$(wc -l < "$RESULTS/cases.tsv" | tr -d ' ')"
-    if [ $((after - before)) -ne 1 ]; then
-      run_error "$fn appended $((after - before)) line(s) to cases.tsv, expected 1"
-    elif case_is open; then
-      run_error "$fn left its case open: no finish() ended it"
-    fi
-    [ ! -s "$WORK/subshell-fails" ] || run_error "$fn recorded a failure in a subshell after finish(): lost"
-    collect_subshell_errors
+    run_one "$fn"
   done
   CASE_FN=""
+}
+
+# run_one <case function>: runs it with the case state idle, then checks what it did to the log and to the case: one
+# line appended, no case left open, no failure of a subshell that no finish took; then counts the run errors of
+# subshells.
+run_one() {
+  local before after
+  CASE_FN="$1"
+  set_case_state idle
+  before="$(wc -l < "$RESULTS/cases.tsv" | tr -d ' ')"
+  "$1" || run_error "$1 returned status $?"
+  after="$(wc -l < "$RESULTS/cases.tsv" | tr -d ' ')"
+  if [ $((after - before)) -ne 1 ]; then
+    run_error "$1 appended $((after - before)) line(s) to cases.tsv, expected 1"
+  elif case_is open; then
+    run_error "$1 left its case open: no finish() ended it"
+  fi
+  collect_late_fails "$1"
+  collect_subshell_errors
 }
 
 # is_refusal <status>: a refusal is an HTTP status of 4xx or 5xx.
@@ -472,8 +418,15 @@ readback() {
 }
 
 # peek <path>: a GET that is not a request of the case, has no store check and leaves STATUS, BODY, BODY_FILE and
-# HEADERS as the case's last request left them; the answer is in PEEK_STATUS, PEEK_BODY and PEEK_FILE.
+# HEADERS as the case's last request left them; the answer is in PEEK_STATUS, PEEK_BODY and PEEK_FILE. After finish it
+# is a run error, like any request. peek_at is the same read without that check, for what send, api and the assertions
+# call (they made it already).
 peek() {
+  after_finish "a request"
+  peek_at "$1"
+}
+
+peek_at() {
   local status="$STATUS" body="$BODY" headers="$HEADERS" file="$BODY_FILE"
   transport GET "$1"
   PEEK_STATUS="$STATUS"
@@ -493,7 +446,7 @@ member_of() { awk -F'\t' -v m="$2" '$1 == m { print $2; exit }' <<< "$1"; }
 # an unreadable store is never taken for an empty one.
 snap_listing() {
   local top
-  peek "$1"
+  peek_at "$1"
   top="$(walk_json top "$PEEK_BODY")"
   if [ "$PEEK_STATUS" = 200 ] && [ "$(member_of "$top" "$2")" = A ]; then
     { printf '== %s\n' "$1"; cat "$PEEK_FILE"; printf '\n'; } >> "$3" && return 0
@@ -513,6 +466,7 @@ read_store() {
 
 # store_state: the whole store into a file named by STORE (for expect_store_unchanged).
 store_state() {
+  after_finish "a read of the store"
   read_store
   STORE="$SNAP_NOW"
 }
@@ -520,7 +474,8 @@ store_state() {
 # expect_store_unchanged <state from store_state>: the whole store is the same as before, byte for byte, and readable.
 expect_store_unchanged() {
   asserted
-  store_state
+  read_store
+  STORE="$SNAP_NOW"
   cmp -s "$1" "$STORE" ||
     fail "the store changed: before $(head -c 200 "$1" 2> /dev/null), after $(head -c 200 "$STORE")"
 }
