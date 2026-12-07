@@ -257,7 +257,7 @@ case_silent() { begin R1 P UC-002.S1 b06; }
 
 case_twice() {
   case_control
-  finish
+  case_control
 }
 
 # R3-01: after a refusal the store differs from the one before only by bytes a string compare loses.

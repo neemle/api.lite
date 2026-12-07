@@ -25,8 +25,12 @@
 # snapshot_documents keeps the documents the coverage check reads before any case runs; whatever fails while it does,
 # including what was recorded outside a case, is printed and fails the run (outside_case_failures).
 #
-# A case is open from begin to finish (CASE_STATE); what a case does after finish (an assertion, a request, a failure)
-# is lost, because its verdict is already written, so it is a run error: run_cases refuses it.
+# A case is open from begin to finish. Its state (idle, open, closed) is kept in a file of the scratch folder, so that a
+# subshell sees and changes the same state as the shell that runs the case. What breaks the life of a case is a run
+# error: a begin while a case is open (its failed checks would be lost), a finish without an open case (it would write
+# the data of the previous case again), a begin or finish in a subshell (the data of the case is not shared), a case
+# function that ends with a case open, and what a case does after finish (an assertion, a request, a failure: the
+# verdict is already written). A run error in a subshell goes to a journal that the main shell counts.
 #
 # run_cases runs the case functions, each once, and requires each to have appended exactly one line to cases.tsv (its
 # fifth column names the function) and to have returned 0. It records the registered names in cases-expected.txt, which
@@ -67,7 +71,6 @@ CASE_FN=""
 CASE_ROUTE=""
 CASE_CLASS=""
 CASE_TITLE=""
-CASE_STATE=""
 CASE_FAILS=()
 REQS=()
 ASSERTS=0
@@ -83,7 +86,8 @@ init_suite() {
   WORK="$(mktemp -d)" || { echo "init_suite: cannot make the scratch folder" >&2; WORK=""; return 1; }
   MAIN_PID="$BASHPID"
   rm -f "$RESULTS/openapi.json" "$RESULTS/tools-list.json" "$RESULTS/cases-expected.txt" "$RESULTS/coverage.log"
-  if ! { : > "$RESULTS/cases.tsv" && : > "$RESULTS/tools-hit.tsv" && : > "$WORK/subshell-fails"; }; then
+  if ! { : > "$RESULTS/cases.tsv" && : > "$RESULTS/tools-hit.tsv" && : > "$WORK/subshell-fails" &&
+    : > "$WORK/subshell-errors" && printf '%s\n' idle > "$WORK/case-state"; }; then
     echo "init_suite: cannot write in $RESULTS" >&2
     return 1
   fi
@@ -91,7 +95,6 @@ init_suite() {
   RUN_ERRORS=0
   RAN_CASES=" "
   CASE_FN=""
-  CASE_STATE=""
 }
 
 # write_file <path> <content>: the file is replaced by a fresh one. The old file is removed first, so a write that fails
@@ -136,6 +139,7 @@ suite_status() { [ "$1" -eq 0 ] && [ "$FAILED_CASES" -eq 0 ] && [ "$RUN_ERRORS" 
 outside_case_failures() {
   local line
   collect_subshell_fails
+  collect_subshell_errors
   [ "${#CASE_FAILS[@]}" -gt 0 ] || return 0
   for line in "${CASE_FAILS[@]}"; do echo "RUN-ERROR (outside a case) $line"; done
   CASE_FAILS=()
@@ -223,9 +227,11 @@ unchecked_to_failure() {
 
 # begin <route> <P|N|S> <UC-###[.S#][,UC-###[.S#]...]> <text>
 begin() {
+  main_only begin
+  ! case_is open || run_error "begin() of '$4' while the case '$CASE_TITLE' is still open: its failures would be lost"
   CASE_ROUTE="$1"
   CASE_CLASS="$2"
-  CASE_STATE=open
+  set_case_state open
   CASE_FAILS=()
   REQS=()
   ASSERTS=0
@@ -241,7 +247,7 @@ begin() {
 # fail <text>: records a failure of the case. In a subshell (a $(...) that calls a function) the failure goes to a file
 # that finish reads; if that file cannot be written the whole run is ended, so a failure is never lost.
 fail() {
-  if [ -n "$WORK" ] && [ "$BASHPID" != "$MAIN_PID" ]; then
+  if in_subshell; then
     printf '%s\n' "$*" >> "$WORK/subshell-fails" || kill -TERM "$MAIN_PID"
     return 0
   fi
@@ -251,7 +257,26 @@ fail() {
 
 # after_finish <what>: the case is closed, so what it does now is lost: a run error naming it.
 after_finish() {
-  [ "$CASE_STATE" != closed ] || run_error "$1 after finish() of ${CASE_FN:-a case}: lost, the verdict is written"
+  ! case_is closed || run_error "$1 after finish() of ${CASE_FN:-a case}: lost, the verdict is written"
+}
+
+# case_is <state>: the state of the case (idle, open or closed) is that; a file that cannot be read is no state.
+case_is() {
+  local state
+  { IFS= read -r state < "$WORK/case-state"; } 2> /dev/null || state=unreadable
+  [ "$state" = "$1" ]
+}
+
+set_case_state() {
+  printf '%s\n' "$1" > "$WORK/case-state" || run_error "cannot write the state of the case"
+}
+
+# in_subshell: true in a subshell of the shell that runs the suite (init_suite noted it).
+in_subshell() { [ -n "$WORK" ] && [ "$BASHPID" != "$MAIN_PID" ]; }
+
+# main_only <function>: begin and finish keep the data of the case in variables; in a subshell it would be lost.
+main_only() {
+  ! in_subshell || run_error "$1() in a subshell: the data of the case is not shared with the shell that runs it"
 }
 
 collect_subshell_fails() {
@@ -264,6 +289,22 @@ collect_subshell_fails() {
   : > "$WORK/subshell-fails" || run_error "cannot clear the journal of failures in a subshell"
 }
 
+# collect_subshell_errors: the run errors of subshells (the journal run_error writes there) are printed and counted by
+# the main shell.
+collect_subshell_errors() {
+  local line
+  in_subshell && return 0
+  if [ ! -f "$WORK/subshell-errors" ]; then
+    run_error "the journal of run errors in a subshell is missing"
+    return 0
+  fi
+  while IFS= read -r line; do
+    echo "RUN-ERROR (counted from a subshell) $line"
+    RUN_ERRORS=$((RUN_ERRORS + 1))
+  done < "$WORK/subshell-errors"
+  : > "$WORK/subshell-errors" || run_error "cannot clear the journal of run errors in a subshell"
+}
+
 # asserted: every expect_* counts itself, so that a case that asserts nothing can be told from one that passed.
 asserted() {
   after_finish "an assertion"
@@ -273,6 +314,11 @@ asserted() {
 # finish: the case's verdict (see the head of this file).
 finish() {
   local req exact=no result=PASS reached=no
+  main_only finish
+  if ! case_is open; then
+    run_error "finish() without an open case (${CASE_FN:-no case function}): nothing is written"
+    return 0
+  fi
   unchecked_to_failure
   collect_subshell_fails
   [ "$ASSERTS" -gt 0 ] || fail "the case made no assertion"
@@ -289,11 +335,18 @@ finish() {
     >> "$RESULTS/cases.tsv" || run_error "cannot write $RESULTS/cases.tsv"
   echo "$result $CASE_ROUTE $CASE_CLASS $CASE_TITLE"
   for req in "${CASE_FAILS[@]}"; do echo "    - $req"; done
-  CASE_STATE=closed
+  set_case_state closed
 }
 
+# run_error <text>: printed and counted. In a subshell the count would be lost, and a $(...) swallows the text, so the
+# error also goes to a journal that collect_subshell_errors prints and counts; if that cannot be written the whole run
+# is ended.
 run_error() {
   echo "RUN-ERROR $*"
+  if in_subshell; then
+    printf '%s\n' "$*" >> "$WORK/subshell-errors" || kill -TERM "$MAIN_PID"
+    return 0
+  fi
   RUN_ERRORS=$((RUN_ERRORS + 1))
 }
 
@@ -313,11 +366,17 @@ run_cases() {
       continue
     fi
     CASE_FN="$fn"
+    set_case_state idle
     before="$(wc -l < "$RESULTS/cases.tsv" | tr -d ' ')"
     "$fn" || run_error "$fn returned status $?"
     after="$(wc -l < "$RESULTS/cases.tsv" | tr -d ' ')"
-    [ $((after - before)) -eq 1 ] || run_error "$fn appended $((after - before)) line(s) to cases.tsv, expected 1"
+    if [ $((after - before)) -ne 1 ]; then
+      run_error "$fn appended $((after - before)) line(s) to cases.tsv, expected 1"
+    elif case_is open; then
+      run_error "$fn left its case open: no finish() ended it"
+    fi
     [ ! -s "$WORK/subshell-fails" ] || run_error "$fn recorded a failure in a subshell after finish(): lost"
+    collect_subshell_errors
   done
   CASE_FN=""
 }

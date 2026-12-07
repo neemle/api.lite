@@ -4,8 +4,8 @@
 # QA4-F1; the reviewer's own artifacts are in guards/) and of the finding TL5-1 of the TL review of 76e7318 (the life of
 # a case: begin while a case is open, finish in a subshell, finish without begin, a run error in a subshell, QA's N1).
 # They concern lib.sh: which response a header belongs to, what a case does after finish(), an answer with a NUL byte,
-# the scratch folder of init_suite and the temp folders of the self-tests. Each plant has a control that must pass. Exit status 1 when any plant was not refused or any control was
-# refused.
+# the scratch folder of init_suite and the temp folders of the self-tests. Each plant has a control that must pass.
+# Exit status 1 when any plant was not refused or any control was refused.
 set -uo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -179,8 +179,15 @@ case_finish_in_subshell_late() {
   expect_status 500
 }
 
-# (c) finish without begin writes nothing (it used to write the previous case again).
+# begin in $(...) would keep the data of the case in the subshell only: a run error too.
+case_begin_in_subshell() { : "$(begin R1 P UC-002.S1 b)"; }
+
+# (c) finish without begin writes nothing (it used to write the previous case again), and neither does a second finish.
 case_bare_finish() { finish; }
+case_finish_twice() {
+  case_control
+  finish
+}
 
 # (d) a run error in a subshell is counted: ( ... ) and $(...).
 case_error_in_subshell() {
@@ -212,9 +219,11 @@ case_tests() {
   t_life 'TL5-1 a begin while a case is open is a run error' 'is still open' case_begin_twice
   t_life 'TL5-1 a case that opens a case and does not end it is a run error' 'left its case open' case_left_open
   t_life 'TL5-1 a finish in a subshell is a run error' 'finish() in a subshell' case_finish_in_subshell
+  t_life 'TL5-1 a begin in a subshell is a run error' 'begin() in a subshell' case_begin_in_subshell
   t_life 'TL5-1 an assertion after a finish in a subshell is a run error' 'after finish' case_finish_in_subshell_late
   t_life 'TL5-1 a finish without begin is a run error' 'without an open case' case_control case_bare_finish
   t_life 'TL5-1 both run errors of a subshell are counted' 'errors=2 lines=1' case_error_in_subshell
+  t_life 'TL5-1 a second finish of a case is a run error' 'without an open case' case_finish_twice
   verdict 'TL5-1 a finish without begin writes no line' \
     "$( (fresh_owned; run_cases case_control case_bare_finish; life_report) 2>&1)" 'lines=1'
   verdict 'TL5-1 a run error in a subshell is counted outside a case too' \
