@@ -1,4 +1,5 @@
 using System.Text;
+using Neemle.ApiLite.Tests;
 using PackCheck;
 
 // APIL-60 (section 803 round 1): rows of our own beside the reviewer's, for the parts of a fix the reviewer's rows do
@@ -11,6 +12,8 @@ internal static partial class ReviewTests
         ("own-json-corrupt-nupkg", JsonCorruptNupkg),
         ("own-failed-digest-skips-archive", FailedDigestSkipsArchive),
         ("own-other-of-an-empty-value", OtherOfEmpty),
+        ("own-locals-are-distinct", LocalsAreDistinct),
+        ("own-strings-of-two-slots-may-repeat", StringsOfTwoSlots),
     ];
 
     static void DoubleNuspec()
@@ -51,5 +54,22 @@ internal static partial class ReviewTests
         var other = SourceRecordPlants.Other("");
         Assert(other.Length > 0, "The other value of an empty value is empty (or the call threw)");
         Assert(SourceRecordPlants.Other(other) != other, "The other value of a value is that value");
+    }
+
+    static void LocalsAreDistinct()
+    {
+        var t = new ExactTemplate("§l_a , §l_b");
+        Assert(t.Mismatch(GeneratedText.Code("__a1, __b1"), 0) is null, "BASELINE rejected");
+        Assert(t.Mismatch(GeneratedText.Code("__a1, __a1"), 0) is not null,
+            "Two different local placeholders were matched by the same local");
+    }
+
+    static void StringsOfTwoSlots()
+    {
+        var t = new ExactTemplate("§s_a , §s_b");
+        Assert(t.Mismatch(GeneratedText.Code("\"same\", \"same\""), 0) is null,
+            "Two different string placeholders were refused for the same string");
+        Assert(t.Mismatch(GeneratedText.Code("\"one\", \"\\u0074wo\""), 0) is not null,
+            "An escaped string was accepted");
     }
 }

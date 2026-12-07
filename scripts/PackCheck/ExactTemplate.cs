@@ -8,7 +8,8 @@ namespace PackCheck;
 //   s_  one plain string literal (a regular string with no escape in it);
 //   l_  one local of the generated shape: `__`, lowercase letters, digits (never `_`, a keyword or a number);
 //   t_  one plain type name: an ASCII identifier that is no keyword.
-// Every use of a name must be the same token, and two different local names never stand for the same identifier.
+// Every use of a name must be the same token (a string, a local or a type alike), and two different local names (`l_`)
+// never stand for the same identifier; two type or string names may stand for the same one.
 // Anything else, a token added, removed, moved or spelled another way, is a mismatch, and the first token that differs
 // is reported.
 internal sealed class ExactTemplate
@@ -81,17 +82,23 @@ internal sealed class ExactTemplate
     {
         if (have.Text is null) return false;
         if (!want.Free) return have.Text == want.Text;
-        if (want.Text.StartsWith("s_", StringComparison.Ordinal)) return IsPlainString(have);
-        var shaped = have.Kind == CodeToken.Kinds.Word
-            && (want.Text.StartsWith("l_", StringComparison.Ordinal)
-                ? Local.IsMatch(have.Text)
-                : Plain.IsMatch(have.Text) && !Keywords.Contains(have.Text));
-        if (!shaped) return false;
+        if (!Shaped(want, have)) return false;
         if (bound.TryGetValue(want.Text, out var same)) return same == have.Text;
-        if (owner.ContainsKey(have.Text)) return false;
+        var local = want.Text.StartsWith("l_", StringComparison.Ordinal);
+        if (local && owner.ContainsKey(have.Text)) return false;
         bound[want.Text] = have.Text;
-        owner[have.Text] = want.Text;
+        if (local) owner[have.Text] = want.Text;
         return true;
+    }
+
+    // Whether the token is of the kind the placeholder's prefix says.
+    private static bool Shaped(Slot want, CodeToken have)
+    {
+        if (want.Text.StartsWith("s_", StringComparison.Ordinal)) return IsPlainString(have);
+        if (have.Kind != CodeToken.Kinds.Word) return false;
+        return want.Text.StartsWith("l_", StringComparison.Ordinal)
+            ? Local.IsMatch(have.Text)
+            : Plain.IsMatch(have.Text) && !Keywords.Contains(have.Text);
     }
 
     // A regular string literal with no escape in it.

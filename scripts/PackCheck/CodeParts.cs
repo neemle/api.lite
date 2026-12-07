@@ -14,9 +14,12 @@ internal static class CodeParts
 
     private static readonly string[] Closes = [")", "]", "}"];
 
-    // The index of the bracket that closes the one at `open`; -1 when it never closes or another kind closes it.
+    // The index of the bracket that closes the one at `open`; -1 when it never closes, another kind closes it, or the
+    // token at `open` is no opening bracket.
     internal static int Close(IReadOnlyList<CodeToken> tokens, int open)
     {
+        if (open < 0 || open >= tokens.Count || tokens[open].Kind != CodeToken.Kinds.Punct) return -1;
+        if (!Opens.Contains(tokens[open].Text)) return -1;
         var expected = new Stack<string>();
         for (var i = open; i < tokens.Count; i++)
         {

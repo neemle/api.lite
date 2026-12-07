@@ -38,6 +38,9 @@ static readonly (string Name, Action Run)[] Tests =
 ("plants-entry-detail", PlantsEntryDetail),
 ("record-version-valid-mutation", RecordVersionValidMutation),
 ("numeric-commit-self-test", NumericCommit),
+("template-string-binding", TemplateStringBinding),
+("template-type-alias", TemplateTypeAlias),
+("codeparts-non-opener", CodePartsNonOpener),
 ("catalogue-reference", CatalogueReference),
 ("record-diagnostic-isolation", RecordDiagnosticIsolation),
 .. OwnRows(),
@@ -122,6 +125,29 @@ var changed = sample.Insert(at, "private const string CatalogueMemberName = name
 var faults = MaterializedToolCheck.Faults(changed);
 Assert(faults.Count == 0,
 "Unchanged catalogue was refused because of an additional nameof reference: " + string.Join(" | ", faults));
+}
+
+static void TemplateStringBinding()
+{
+var t = new ExactTemplate("§s_x , §s_x");
+Assert(t.Mismatch(GeneratedText.Code("\"same\", \"same\""), 0) is null, "BASELINE rejected");
+Assert(t.Mismatch(GeneratedText.Code("\"one\", \"two\""), 0) is not null,
+"Same string slot matched two distinct values");
+}
+
+static void TemplateTypeAlias()
+{
+var t = new ExactTemplate("§t_a , §t_b");
+Assert(t.Mismatch(GeneratedText.Code("One, Two"), 0) is null, "BASELINE rejected");
+Assert(t.Mismatch(GeneratedText.Code("One, One"), 0) is null,
+"Different type placeholders are incorrectly forced to be distinct");
+}
+
+static void CodePartsNonOpener()
+{
+var tokens = GeneratedText.Code(",");
+Assert(tokens.Count == 1 && tokens[0].Text == ",", "BASELINE: comma was not a single code token");
+Assert(CodeParts.Close(tokens, 0) == -1, "Close returned a partner for a comma");
 }
 
 static object[] Cases() =>
