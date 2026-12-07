@@ -545,9 +545,11 @@ and message, and not the other check's.
 Neemle.CSharpComposer package (`nuget-local/*.source`) differs from the package, or the package is not the one its
 nuspec names (id, version), has no license (Composer) or cannot be read; `COMPOSER_RESTORED` and `JSONLITE_RESTORED`
 say the restore left no Composer or Neemle.JsonLite package to compare with (the check fails closed), and
-`JSONLITE_CACHE` says the Neemle.JsonLite package in the restore cache is not the committed one. `SOURCE_RECORD_SELF_TEST` says a record
-check did not refuse a planted line, and `SOURCE_WIRING_SELF_TEST` says `PackCheck` itself did not run a record check
-or its self-test, or did not fail for a restore cache without the Composer package or for a wrong `sha256` line.
+`JSONLITE_CACHE` says the Neemle.JsonLite package in the restore cache is not the committed one.
+`SOURCE_RECORD_SELF_TEST` says a record check did not refuse a planted line, and `SOURCE_WIRING_SELF_TEST` says
+`PackCheck` itself did not run a record check or its self-test, or did not fail for a restore cache without the
+Composer or the Neemle.JsonLite package, for a Neemle.JsonLite package that is not the committed one, or for a wrong
+`sha256` line.
 
 A peer that cannot be built is reported as `CONSUMER_I_PEER`, as above; no `CONSUMER_NOT_RESTORABLE` code exists.
 

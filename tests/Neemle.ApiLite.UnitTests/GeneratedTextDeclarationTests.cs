@@ -23,7 +23,7 @@ public sealed class GeneratedTextDeclarationTests
     public void A_call_has_no_method_body(string text) =>
         Assert.Empty(GeneratedText.Method(text, "M", exact: true));
 
-    [Theory(DisplayName = "a name followed by a parameter list and a body is a declaration, and by anything else is not")]
+    [Theory(DisplayName = "a name with a parameter list and a body is a declaration, with anything else it is not")]
     [InlineData("void W(string n) { }", true)]
     [InlineData("void W(string n) => Do();", true)]
     [InlineData("void W<T>(T n) { }", true)]
