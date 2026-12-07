@@ -24,6 +24,8 @@ public sealed class GlobalNamespaceEmissionTests
     {
         { Controller, "new global::C(" },
         { "namespace N { " + Controller + " }", "new global::N.C(" },
+        { "namespace A.B { " + Controller + " }", "new global::A.B.C(" },
+        { "namespace @event.Api { " + Controller + " }", "new global::@event.Api.C(" },
     };
 
     private static EndpointRuntimeHarness.Built Build(string declaration) =>
@@ -63,11 +65,16 @@ public sealed class GlobalNamespaceEmissionTests
         Assert.NotNull(built.Bytes);
     }
 
-    private const string Host = """
+    private const string HostUsings = """
         using System;
         using System.Threading.Tasks;
         using Neemle.ApiLite;
 
+        """;
+
+    // The types of the host fixture, with no using: the global host is HostUsings + HostTypes, a namespaced one wraps
+    // HostTypes in a namespace block.
+    private const string HostTypes = """
         public sealed record Thing(Guid Id, string Name);
 
         public static class ThingView
@@ -107,6 +114,10 @@ public sealed class GlobalNamespaceEmissionTests
         }
         """;
 
+    private const string Host = HostUsings + HostTypes;
+
+    private static string HostIn(string ns) => HostUsings + "namespace " + ns + "\n{\n" + HostTypes + "\n}\n";
+
     [Fact(DisplayName = "an [McpToolHost] in the global namespace generates its tools and its registration with no "
                         + "diagnostic of any severity")]
     public void A_global_host_generates_without_a_diagnostic()
@@ -137,6 +148,39 @@ public sealed class GlobalNamespaceEmissionTests
     public void The_generated_host_compiles_and_registers()
     {
         var built = McpSecurityHarness.Compile(Host, loaded: true);
+
+        Assert.DoesNotContain(built.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.NotNull(built.Registration);
+    }
+
+    // The namespace a host is declared in besides the global one: a dotted one, whose display string is the whole
+    // A.B. (A host in a keyword-segment namespace is not a row: the host is found by the display string of its
+    // type, @event.Api.GlobalMcp, which GetTypeByMetadataName does not resolve, so no tool text is generated for it,
+    // on main as well; recorded on APIL-60, outside this change.)
+    public static TheoryData<string> Namespaces => new() { "A.B" };
+
+    [Theory(DisplayName = "an [McpToolHost] in a dotted namespace generates its tools and its "
+                          + "registration inside that very namespace, with no diagnostic of any severity")]
+    [MemberData(nameof(Namespaces))]
+    public void A_namespaced_host_is_declared_in_its_namespace(string ns)
+    {
+        var built = McpSecurityHarness.Compile(HostIn(ns));
+        var declaration = new Regex(@"^\s*namespace\s+" + Regex.Escape(ns) + @"\s*(;|\{|$)", RegexOptions.Multiline);
+
+        Assert.Empty(built.Diagnostics);
+        foreach (var text in new[] { built.Tools, built.RegistrationText })
+        {
+            Assert.Contains("partial class GlobalMcp", text, StringComparison.Ordinal);
+            Assert.Matches(declaration, text);
+        }
+    }
+
+    [Theory(DisplayName = "the generated sources of an [McpToolHost] in a dotted namespace compile "
+                          + "and the host registers itself")]
+    [MemberData(nameof(Namespaces))]
+    public void A_namespaced_host_compiles_and_registers(string ns)
+    {
+        var built = McpSecurityHarness.Compile(HostIn(ns), loaded: true);
 
         Assert.DoesNotContain(built.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         Assert.NotNull(built.Registration);
