@@ -1,6 +1,7 @@
 using Microsoft.CodeAnalysis;
 using Neemle.ApiLite.Generator;
 using Xunit;
+using static Neemle.ApiLite.Tests.McpToolFixture;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -12,49 +13,6 @@ namespace Neemle.ApiLite.Tests;
 [Trait("Layer", "Unit")]
 public sealed class McpToolRefusalMatrixTests
 {
-    private static readonly (string Key, string Value)[] Defaults =
-    [
-        ("Description", "\"read one thing\""), ("Mask", "\"Thing not found\""), ("View", "typeof(ThingView)"),
-        ("Serialized", "typeof(ThingJson)"),
-    ];
-
-    private static string Named(params (string Key, string? Value)[] overrides)
-    {
-        var merged = Defaults.ToDictionary(d => d.Key, d => (string?)d.Value);
-        foreach (var (key, value) in overrides) merged[key] = value;
-        return string.Concat(
-            merged.Where(m => m.Value is not null).Select(m => $",\n                    {m.Key} = {m.Value}"));
-    }
-
-    private static string Source(
-        string named, string parameters = "Guid id, string? title", string ret = "Neemle.ApiLite.Outcome<Thing>",
-        string tool = "thing.read", string host = "", string? wire = null, string? args = null, string? core = null,
-        string? tools = null, string second = "", string ctor = "") =>
-        Template
-            .Replace("{CTOR}", ctor, StringComparison.Ordinal)
-            .Replace("{WIRE}", wire ?? WireBlock, StringComparison.Ordinal)
-            .Replace("{ARGS}", args ?? ArgsBlock, StringComparison.Ordinal)
-            .Replace("{CORE}", core ?? CoreBlock, StringComparison.Ordinal)
-            .Replace("{TOOLS}", tools ?? ToolsBlock, StringComparison.Ordinal)
-            .Replace("{SECOND}", second, StringComparison.Ordinal)
-            .Replace("{NAMED}", named, StringComparison.Ordinal)
-            .Replace("{PARAMS}", parameters, StringComparison.Ordinal)
-            .Replace("{RET}", ret, StringComparison.Ordinal)
-            .Replace("{TOOL}", tool, StringComparison.Ordinal)
-            .Replace("{HOST}", host, StringComparison.Ordinal);
-
-    private static Diagnostic[] Run(string source, params (string Key, string Value)[] properties)
-    {
-        var compilation = GeneratorCompileHarness.Compile(
-            "McpRefusal", source, GeneratorCompileHarness.FrameworkReferences());
-        Assert.Empty(compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
-        var run = GeneratorCompileHarness.Run(
-            compilation, new BuildProperties(properties.ToDictionary(p => "build_property." + p.Key, p => p.Value)),
-            new McpToolGenerator());
-        Assert.All(run.Result.Results, r => Assert.Null(r.Exception));
-        return [.. run.Diagnostics.Where(d => d.Id.StartsWith("APILITE", StringComparison.Ordinal))];
-    }
-
     private static void Refused(string source, string sentence)
     {
         var reported = Assert.Single(Run(source));
@@ -157,36 +115,6 @@ public sealed class McpToolRefusalMatrixTests
         var named = Named(Parse(overrides));
         Refused(Source(named), sentence);
         Assert.NotEmpty(label);
-    }
-
-    // "Key = value, Key = value" at the top level, the way an attribute lists its named arguments.
-    private static (string Key, string? Value)[] Parse(string overrides)
-    {
-        if (overrides.Length == 0) return [];
-        var parts = new List<string>();
-        var depth = 0;
-        var start = 0;
-        var quoted = false;
-        for (var i = 0; i < overrides.Length; i++)
-        {
-            var ch = overrides[i];
-            if (ch == '"' && (i == 0 || overrides[i - 1] != '\\')) quoted = !quoted;
-            if (quoted) continue;
-            if (ch is '{' or '(' or '[') depth++;
-            if (ch is '}' or ')' or ']') depth--;
-            if (ch == ',' && depth == 0)
-            {
-                parts.Add(overrides[start..i]);
-                start = i + 1;
-            }
-        }
-        parts.Add(overrides[start..]);
-        return [.. parts.Select(p =>
-        {
-            var eq = p.IndexOf('=', StringComparison.Ordinal);
-            var value = p[(eq + 1)..].Trim();
-            return (p[..eq].Trim(), value == "null" ? null : (string?)value);
-        })];
     }
 
     private const string DenialMember = "public void AuditDenial(object token, Guid tenantId, string entity) { }";
@@ -461,161 +389,4 @@ public sealed class McpToolRefusalMatrixTests
                 args: ArgsBlock.Replace("Echo", "Other", StringComparison.Ordinal)),
             "APILITE007", "declares no member named 'Echo'");
     }
-
-    private const string WireBlock = """
-            public static class McpWire
-            {
-                public static string ToolError(string id, string message, string? structured = null) => "";
-                public static string ToolText(string id, string message, string? structured = null) => "";
-                public static string BuildToolErrorEnvelope(OutcomeErrorKind kind, string message) => "";
-            }
-        """;
-
-    private const string ArgsBlock = """
-            public static class McpArgs
-            {
-                public static Guid? GidN(object a, string name) => null;
-                public static string? Str(object a, string name) => null;
-                public static string Echo(string? text) => text ?? "";
-            }
-        """;
-
-    private const string CoreBlock = """
-                public Task<string?> AdmitTenancy(
-                    IServiceProvider sp, string rpcId, Guid userId, McpTenancyClass scope, string? tenantArg,
-                    string? scopeArg, string? kind, string? idValue) => Task.FromResult<string?>(null);
-
-                public FixtureHost() { }
-
-                public Task Audit(
-                    object token, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
-                    Task.CompletedTask;
-                public void Stamp(Guid tenantId, Guid scopeId) { }
-        """;
-
-    private const string ToolsBlock = """
-                private sealed record Arg(string Name, string Type, bool Required, string? Hint = null);
-                private static readonly (string Name, string Desc, Arg[] Args)[] Tools =
-                {
-                    ("other.tool", "a tool this fixture does not generate", [new Arg("id", "string", true)]),
-                };
-        """;
-
-    private const string Template = """"
-        using System;
-        using System.Threading.Tasks;
-        using Neemle.ApiLite;
-
-        namespace Neemle.ApiLite
-        {
-            public enum McpTenancyClass { Bound, Resolved, TenantFree }
-
-            [AttributeUsage(AttributeTargets.Method)]
-            public sealed class McpTenancyAttribute(McpTenancyClass scope) : Attribute
-            {
-                public McpTenancyClass Scope { get; } = scope;
-                public string Reason { get; set; } = "";
-            }
-
-            [AttributeUsage(AttributeTargets.Class)]
-            public sealed class McpToolHostAttribute : Attribute { }
-
-            [AttributeUsage(AttributeTargets.Method)]
-            public sealed class McpDenialRowsAttribute(params string[] entities) : Attribute { }
-
-            [AttributeUsage(AttributeTargets.Method)]
-            public sealed class McpToolAttribute : Attribute
-            {
-                public McpToolAttribute(string tool) { Tool = tool; }
-                public string Tool { get; }
-                public string Description { get; set; } = "";
-                public string Mask { get; set; } = "";
-                public string EntryMask { get; set; } = "";
-                public string[] PublishedRefusals { get; set; } = new string[0];
-                public Type? View { get; set; }
-                public Type? Serialized { get; set; }
-                public string Render { get; set; } = "Render";
-                public string Structured { get; set; } = "";
-                public string StampFrom { get; set; } = "";
-                public string Audit { get; set; } = "";
-                public string[] Arguments { get; set; } = new string[0];
-                public string[] AliasHints { get; set; } = new string[0];
-                public string[] Required { get; set; } = new string[0];
-                public string[] RequiredGroups { get; set; } = new string[0];
-                public string[] Malformed { get; set; } = new string[0];
-                public string AuditDenial { get; set; } = "";
-                public string DenialTenant { get; set; } = "";
-                public string[] DenialFacts { get; set; } = new string[0];
-            }
-
-            [AttributeUsage(AttributeTargets.Class)]
-            public sealed class McpEnvelopeAttribute : Attribute { }
-
-            [AttributeUsage(AttributeTargets.Parameter)]
-            public sealed class CurrentUserAttribute : Attribute { }
-
-            [AttributeUsage(AttributeTargets.Parameter)]
-            public sealed class CurrentPatAttribute : Attribute { }
-
-            [AttributeUsage(AttributeTargets.Parameter)]
-            public sealed class ApiParamAttribute(string description) : Attribute { }
-
-            public sealed class Outcome<T> { }
-
-            public enum OutcomeErrorKind { Validation, Forbidden, NotFound, Conflict }
-
-            {WIRE}
-
-            public readonly record struct McpToolArgumentSpec(
-                string Name, string Type, bool Required, string? Hint, bool AcceptsBareString = false,
-                System.Collections.Generic.IReadOnlyList<string>? SatisfiedBy = null);
-
-            public readonly record struct McpToolSpec(
-                string Name, string Description, System.Collections.Generic.IReadOnlyList<McpToolArgumentSpec> Args);
-
-            {ARGS}
-        }
-
-        namespace MatrixFixture
-        {
-            public sealed record Owner(Guid Id);
-            public sealed record Thing(Guid Id, Guid TenantId, Guid ScopeId, Owner Owner);
-            public sealed record Patch(string? Title, Thing Nested);
-            public sealed record Payload(string Name);
-            [McpEnvelope] public sealed record EmptyEnv();
-
-            public static class ThingView
-            {
-                public static string Render(Thing thing) => "";
-                public static string Render(EmptyEnv value) => "";
-                public static string Raw(Thing thing) => "";
-                public static int Count(Thing thing) => 0;
-                public static Payload Typed(Thing thing) => new("");
-            }
-
-            [System.Text.Json.Serialization.JsonSerializable(typeof(Thing))]
-            public sealed class ThingJson { }
-
-            public sealed class Unregistered { }
-
-            public sealed class ThingController
-            {
-                {CTOR}
-                [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
-                [McpTool("{TOOL}"{NAMED})]
-                public Task<{RET}> Read([CurrentUser] Guid userId, {PARAMS}) => throw new NotImplementedException();
-            }
-
-            {SECOND}
-
-            [McpToolHost]
-            public partial class FixtureHost
-            {
-                {CORE}
-                {HOST}
-
-                {TOOLS}
-            }
-        }
-        """";
 }
