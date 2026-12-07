@@ -23,6 +23,8 @@ const string Arm = "\"materialized.pick\" => MaterializedPickTool(__sp, __pat, _
 
 static readonly (string Name, Action Run)[] Tests =
 [
+("dispatch-selector", DispatchSelector),
+("dispatch-method-name", DispatchMethodName),
 ("dispatch-suffix", DispatchSuffix),
 ];
 
@@ -83,6 +85,12 @@ static void Reject(string text, string reason)
 var faults = MaterializedToolCheck.Faults(text);
 Assert(faults.Count != 0, "Verifier accepted: " + reason);
 }
+
+static void DispatchSelector() => Reject(ReplaceOnce(Sample(), "=> __name switch", "=> __id switch"),
+"dispatch uses the request ID rather than the tool name");
+
+static void DispatchMethodName() => Reject(ReplaceOnce(Sample(), "GeneratedTool(", "UnusedTool("),
+"dispatch is in the wrong method");
 
 static void DispatchSuffix() => Reject(ReplaceOnce(Sample(), Arm, Arm + ".ContinueWith(_ => \"wrong\")"),
 "continuation replaces the wrapper result");

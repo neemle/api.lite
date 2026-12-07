@@ -83,6 +83,19 @@ internal static class MaterializedToolTemplates
     internal static readonly ExactTemplate Arm =
         new("\"materialized.pick\" => MaterializedPickTool(__sp, __pat, __id, __uid, __a)");
 
+    // The header of the member that holds the dispatch, up to the switch keyword before its brace: the method the
+    // generators name GeneratedTool, its parameters, and the switch on the tool's name (`__name`, not another
+    // parameter of the method).
+    internal static readonly ExactTemplate DispatchHead = new("""
+        private global::System.Threading.Tasks.Task<string>? GeneratedTool(
+            string __name,
+            global::System.IServiceProvider __sp,
+            global::Neemle.ApiLite.McpCaller __pat,
+            string __id,
+            global::System.Guid __uid,
+            global::System.Text.Json.JsonElement __a) => __name switch
+        """);
+
     // The head of the catalogue member, up to the opening brace of its array.
     internal static readonly ExactTemplate CatalogueHead = new("""
         private static global::System.Collections.Generic.IReadOnlyList<global::Neemle.ApiLite.McpToolSpec>

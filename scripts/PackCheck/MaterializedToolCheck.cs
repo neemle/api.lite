@@ -15,8 +15,9 @@ namespace PackCheck;
 //   - the wrapper: the name MaterializedPickTool is declared in exactly one place, and the tokens from the start of
 //     that declaration equal the wrapper template (statements, their order, both read keys, the one call of Pick, its
 //     receiver and its argument order cannot differ by a token);
-//   - the dispatch: exactly one arm calls the wrapper, it equals the arm template, and the token after it is a comma
-//     or the brace that closes the switch (nothing is chained on the arm's result);
+//   - the dispatch: exactly one arm calls the wrapper, it equals the arm template, the token after it is a comma or
+//     the brace that closes the switch (nothing is chained on the arm's result), and the switch is the one of the
+//     method GeneratedTool, read on its parameter `__name`: the member header up to `switch` equals its template;
 //   - the type: the catalogue member and the wrapper are direct members, and the arm is in a switch that is a direct
 //     member, of ONE type, whose header (at a boundary too) equals the type template.
 // That is the shape of the generated code. That the value then reaches the host is MaterializedPeerRuntimeTests.
@@ -156,9 +157,21 @@ internal static class MaterializedToolCheck
         var start = arms[0] - template.IndexOf(MaterializedToolTemplates.WrapperName);
         var before = start > 0 ? code[start - 1].Text : "";
         if (before is not ("{" or ",")) return $"{DispatchMismatch} (the arm stands after `{before}`)";
-        brace = Enclosing(code, Enclosing(code, start));
+        var open = Enclosing(code, start);
+        brace = Enclosing(code, open);
         if (template.Mismatch(code, start) is { } where) return $"{DispatchMismatch} ({where})";
-        return ArmEnd(code, start + template.Length);
+        return SwitchFault(code, open) ?? ArmEnd(code, start + template.Length);
+    }
+
+    // The switch whose brace is at `open` is the one of the dispatch method: its member header, whole, stands after a
+    // boundary (the name of the method and the value the switch reads are part of it).
+    private static string? SwitchFault(List<CodeToken> code, int open)
+    {
+        var head = MaterializedToolTemplates.DispatchHead;
+        var start = open - head.Length;
+        if (!AtBoundary(code, start))
+            return $"{DispatchMismatch} (the member that holds the switch does not stand after `;`, `}}` or `{{`)";
+        return head.Mismatch(code, start) is { } where ? $"{DispatchMismatch} (the switch: {where})" : null;
     }
 
     // The arm ends where it should: before a comma, or before the brace that closes the switch. A token after it that
