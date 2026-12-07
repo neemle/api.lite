@@ -36,6 +36,7 @@ internal static class Package
         var (_, composer, roslyn, jsonLite) = pins;
 
         Verify(root, nupkg, pins, RestoreCache.Folder(), failures);
+        if (failures.Count == 0) SourceWiring.SelfTest(root, nupkg, pins, failures);
         if (failures.Count == 0) Matrix.Run(root, nupkg, version, composer, roslyn, jsonLite, failures);
 
         foreach (var f in failures) Console.WriteLine("FAIL " + f);
