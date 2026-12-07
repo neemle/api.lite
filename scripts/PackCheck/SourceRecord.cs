@@ -32,6 +32,9 @@ internal sealed class SourceRecord
         failures.Add($"{_code} {_path} records {key} {Shown(found)}, {what} {expected}");
     }
 
+    // A failure of the record that is about no one line, with the record's code and path.
+    internal void Refuse(string what, List<string> failures) => failures.Add($"{_code} {_path} {what}");
+
     // The SHA-256 (hexadecimal) and the SHA-512 (base 64, as nuget.org shows it) of the nupkg the record describes.
     internal void ExpectDigests(byte[] nupkg, List<string> failures)
     {

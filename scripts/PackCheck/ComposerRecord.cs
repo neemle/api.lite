@@ -36,8 +36,10 @@ internal static class ComposerRecord
     {
         record.Expect("version", version, "expected", failures);
         record.ExpectDigests(nupkg, failures);
-        var license = Nuspec.Root(nupkg).Descendants().FirstOrDefault(e => e.Name.LocalName == "license")?.Value;
-        record.Expect("license", license ?? "(none)", "the package's nuspec says", failures);
+        Nuspec.ExpectIdentity(nupkg, "Neemle.CSharpComposer", version, record, failures);
+        var license = Nuspec.Value(Nuspec.Root(nupkg), "license");
+        if (string.IsNullOrEmpty(license)) record.Refuse("the package's nuspec names no license", failures);
+        else record.Expect("license", license, "the package's nuspec says", failures);
     }
 
     static string RestoredPackage(string cache, string version) =>

@@ -52,6 +52,7 @@ internal static class JsonLite
     {
         record.Expect("version", version, "expected", failures);
         record.ExpectDigests(nupkg, failures);
+        Nuspec.ExpectIdentity(nupkg, "Neemle.JsonLite", version, record, failures);
         record.ExpectCommit(Nuspec.RepositoryCommit(nupkg), failures);
     }
 

@@ -28,6 +28,9 @@ static readonly (string Name, Action Run)[] Tests =
 ("dispatch-suffix", DispatchSuffix),
 ("dispatch-shadowed-arm", DispatchShadowed),
 ("json-cache-mismatch", JsonCacheMismatch),
+("composer-wrong-identity", ComposerWrongIdentity),
+("json-wrong-identity", JsonWrongIdentity),
+("composer-missing-license", ComposerMissingLicense),
 ("catalogue-reference", CatalogueReference),
 ];
 
@@ -130,6 +133,33 @@ Clean(f.CheckJson(), "BASELINE JSON");
 f.WriteCache(JsonId, Version, Package(JsonId, Version, payload: "different emitter bytes"));
 Assert(f.CheckJson().Any(), "Vendored JsonLite passed while the cache contains a different nupkg");
 });
+}
+
+static void ComposerWrongIdentity()
+{
+using var f = new Fixture();
+f.WriteComposer(Package(ComposerId, ComposerVersion));
+Clean(f.CheckComposer(), "BASELINE Composer");
+f.WriteComposer(Package("Other.Package", "9.9.9"));
+Assert(f.CheckComposer().Any(), "Composer record accepted a nupkg with another id and version");
+}
+
+static void JsonWrongIdentity()
+{
+using var f = new Fixture();
+f.WriteJson(Package(JsonId, Version));
+Clean(f.CheckJson(), "BASELINE JSON");
+f.WriteJson(Package("Other.Package", "9.9.9"));
+Assert(f.CheckJson().Any(), "JsonLite record accepted a nupkg with another id and version");
+}
+
+static void ComposerMissingLicense()
+{
+using var f = new Fixture();
+f.WriteComposer(Package(ComposerId, ComposerVersion, license: null), "(none)");
+var errors = f.CheckComposer();
+Assert(errors.Any(x => x.Contains("license", StringComparison.OrdinalIgnoreCase)),
+"A missing license and the literal record value (none) were accepted");
 }
 
 static void Clean(List<string> failures, string label) => Assert(failures.Count == 0,
