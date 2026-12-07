@@ -87,15 +87,18 @@ public sealed class SecMcpJsonRpcFramingTests
         Assert.Equal(0, routed);
     }
 
-    public static TheoryData<string> NonStringMethods => new()
+    // A method of a kind that is neither a string nor null is the invalid request (-32600, id null, APIL-27), where a
+    // null method is no method and is the unknown method (-32601); neither throws out of the framing.
+    public static TheoryData<string, int> NonStringMethods => new()
     {
-        "5", "true", "null", "{\"a\":1}", "[\"ping\"]",
+        { "5", -32600 }, { "true", -32600 }, { "{\"a\":1}", -32600 }, { "[\"ping\"]", -32600 }, { "null", -32601 },
     };
 
-    [Theory(DisplayName = "[SEC][UC-008] a method that is not a string is an unknown method answered -32601: it does "
-                          + "not throw out of the framing (an unhandled 500 on an unauthenticated-shaped request)")]
+    [Theory(DisplayName = "[SEC][UC-008] a method that is not a string is the invalid request (-32600, id null) and a "
+                          + "null method an unknown method (-32601): none throws out of the framing (an unhandled "
+                          + "500 on an unauthenticated-shaped request)")]
     [MemberData(nameof(NonStringMethods))]
-    public async Task A_method_that_is_not_a_string_is_an_unknown_method(string method)
+    public async Task A_method_that_is_not_a_string_is_answered_by_the_framing(string method, int code)
     {
         var body = Encoding.UTF8.GetBytes("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":" + method + "}");
 
@@ -103,7 +106,8 @@ public sealed class SecMcpJsonRpcFramingTests
             name, id, () => "{}", () => "{}", () => Task.FromResult("{}")));
 
         using var doc = JsonDocument.Parse(captured.Body);
-        Assert.Equal(-32601, doc.RootElement.GetProperty("error").GetProperty("code").GetInt32());
+        Assert.Equal(code, doc.RootElement.GetProperty("error").GetProperty("code").GetInt32());
+        if (code == -32600) Assert.Equal(JsonValueKind.Null, doc.RootElement.GetProperty("id").ValueKind);
     }
 
     [Fact(DisplayName = "[SEC][UC-008] a UTF-8 byte order mark is still skipped, so the UTF-8 check refuses bad bytes "

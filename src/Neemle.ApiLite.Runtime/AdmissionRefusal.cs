@@ -34,11 +34,12 @@ public static class AdmissionRefusal
     public static string McpAnswer(HttpContext ctx, string rpcId)
     {
         ArgumentNullException.ThrowIfNull(ctx);
-        return ctx.Items.ContainsKey(DetachedKey) || Unanswered(ctx)
-            ? McpWire.ToolError(rpcId, ApiHelpers.ForbiddenText,
-                McpWire.BuildToolErrorEnvelope(OutcomeErrorKind.Forbidden, ApiHelpers.ForbiddenText))
-            : "";
+        return ctx.Items.ContainsKey(DetachedKey) || Unanswered(ctx) ? Refused(rpcId, ApiHelpers.ForbiddenText) : "";
     }
+
+    // The tool error a gate answers an MCP call with: kind Forbidden, the REST text of the refusal.
+    internal static string Refused(string rpcId, string text) =>
+        McpWire.ToolError(rpcId, text, McpWire.BuildToolErrorEnvelope(OutcomeErrorKind.Forbidden, text));
 
     private const string DetachedKey = "Neemle.ApiLite.AdmissionRefusal.Detached";
 

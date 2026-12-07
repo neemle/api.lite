@@ -27,6 +27,11 @@ public abstract class McpHost
                 $"this tool is declared [McpTenancy({scope})] and {GetType().FullName} admits no tenancy: "
                 + "override AdmitTenancy in the host class to decide which tenants and scopes a caller may reach"));
 
+    // True for a tool that needs a caller who is a user: a call without one is refused 'Unauthorized' before the
+    // arguments are read, so an anonymous caller learns nothing from an argument error. The generated host overrides
+    // this from the tools' [Authorize] and [RequirePermission]; the tool's wrapper refuses an anonymous caller too.
+    protected virtual bool RequiresAuthentication(string tool) => false;
+
     private McpToolIndex Index => index ??= new McpToolIndex(Catalogue);
 
     // The request is the one JSON-RPC object the host framing parsed: text that is not valid is -32700, and a document
@@ -48,16 +53,25 @@ public abstract class McpHost
 
     private async Task<string> Call(JsonElement request, string id, McpCaller caller, IServiceProvider services)
     {
-        if (!request.TryGetProperty("params", out var p) || p.ValueKind != JsonValueKind.Object
-            || !p.TryGetProperty("name", out var nameElement) || nameElement.ValueKind != JsonValueKind.String
-            || nameElement.GetString() is not { } name)
+        // The one reader of a tool call's params (the typed surface reads it too): an object with a string name.
+        if (!new McpRequest(null, id, request).TryReadToolCall(out var call))
             return McpWire.RpcError(id, -32602, McpJsonRpc.ToolNameRequired);
+        var (name, arguments) = call;
         if (!Index.Declared.ContainsKey(name)) return McpWire.RpcError(id, -32601, $"Unknown MCP tool: {name}");
-        var a = p.TryGetProperty("arguments", out var argumentsElement) ? argumentsElement : default;
-        if ((Index.ValidateShape(name, a) ?? Index.ValidateValues(name, a)) is { } refused)
-            return McpArgumentValidation.RefusedBeforeDispatch(id, refused);
         var userId = Guid.TryParse(caller.UserId, out var parsed) ? parsed : Guid.Empty;
-        return await (Dispatch(name, services, caller, id, userId, a)
+        if (Refusal(name, arguments.Json, userId, id) is { } refusal) return refusal;
+        return await (Dispatch(name, services, caller, id, userId, arguments.Json)
             ?? Task.FromResult(McpWire.RpcError(id, -32601, $"Unknown MCP tool: {name}")));
+    }
+
+    // What a call is refused with before it is dispatched, or null: no user for a tool that needs one, then the shape
+    // and the values of the arguments.
+    private string? Refusal(string name, JsonElement arguments, Guid userId, string id)
+    {
+        if (userId == Guid.Empty && RequiresAuthentication(name))
+            return AdmissionRefusal.Refused(id, ApiHelpers.UnauthorizedText);
+        return (Index.ValidateShape(name, arguments) ?? Index.ValidateValues(name, arguments)) is { } refused
+            ? McpArgumentValidation.RefusedBeforeDispatch(id, refused)
+            : null;
     }
 }

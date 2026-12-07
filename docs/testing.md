@@ -118,9 +118,11 @@ Each §701.4 class, whether it applies, and where it is tested:
   `SecRouteTokenFalsePositiveTests`, `SecRouteFixtureValidityTests` (unit) and `SecRouteTokenOpenApiTests`
   (integration). A template row that ASP.NET Core refuses (an unescaped inner brace) is scanner-only and labelled so.
 - Input abuse (nested, malformed, non-UTF-8, null bytes, boundaries): applies; `SecRestBodyAbuseTests`,
-  `SecJsonLiteValueBodyTests`, `SecMcpJsonRpcFramingTests`, `SecConfiguredMapBodyTests`,
-  `SecRestConfiguredMapTests`, `SecJsonLiteAdapterGuardTests`, `SecJsonTextBoundaryTests`, `SecMcpHostEntryPointTests`
-  (a request document that is not an object is `-32600`, text that is not valid is `-32700`).
+  `SecJsonLiteValueBodyTests`, `SecMcpJsonRpcFramingTests`, `SecMcpFramingOrderTests`,
+  `SecConfiguredMapBodyTests`, `SecRestConfiguredMapTests`, `SecJsonLiteAdapterGuardTests`,
+  `SecJsonTextBoundaryTests`, `SecMcpHostEntryPointTests`
+  (a request document that is not an object is `-32600`, text that is not valid is `-32700`; on the framing a method
+  that is neither a string nor null is `-32600` with id `null`, after the `-32700` check).
 - Input differences that are recorded, not changed: a repeated key in a configured map is refused by MCP and is
   last-wins on REST; `[Email]` is a presence check (a non-empty string without `@` is refused, any other string passes),
   not address validation, so its refusal text "must be a valid email" says more than the check does.

@@ -24,7 +24,7 @@ APILITE017 | ApiLite | Error | A property carries [McpConfiguredMap] where no co
 APILITE018 | ApiLite | Error | An [AuditPermissionDenial] declaration is not emitted because the action declares it more than once, has no [RequirePermission] or no route token that runs the tenant check, gives a blank entity type or attempted text, or names an EntityIdRouteParameter that is not exactly one Guid route parameter
 APILITE019 | ApiLite | Error | A tenant-scoped [RequirePermission] action has neither an authenticated tenant nor scope resolution hook, so its permission check would always deny; a permission listed in the assembly metadata Neemle.ApiLite.TenantFreePermissions.v1 is not tenant-scoped and is exempt
 APILITE020 | ApiLite | Error | An action carries [RequireTenantOwner], [RequireTenantMember] or [RequireTenantOwnerOrPermission] where the generated tenant resolution hook does not run, so no gate is emitted at all
-APILITE021 | ApiLite | Error | An action carries two or more of [RequireTenantOwner], [RequireTenantMember] and [RequireTenantOwnerOrPermission], which would require composing predicates the generated hook only ever substitutes one of
+APILITE021 | ApiLite | Error | An action, or an [McpTool], carries two or more of [RequireTenantOwner], [RequireTenantMember] and [RequireTenantOwnerOrPermission], which would require composing predicates the generated hook only ever substitutes one of
 APILITE022 | ApiLite | Error | An [McpTool] declares no [McpTenancy], so no tenancy class is known for it
 APILITE023 | ApiLite | Error | An [McpTenancy] Resolved kind is not one the resolvable kinds cover
 APILITE024 | ApiLite | Error | An [McpTenancy] Resolved IdArg names no argument the tool declares
@@ -37,6 +37,6 @@ APILITE031 | ApiLite | Warning | A public property of a type the ApiLite generat
 APILITE032 | ApiLite | Warning | A validation rule is on a property the generated validator cannot read (static, an indexer, no getter, or a getter that is not public or internal), so the rule is not checked and the property's value is accepted unchecked
 APILITE030 | ApiLite | Warning | A request body's type has Neemle.ApiLite.Validation rules but gets no generated validator (declared in a referenced assembly, generic, or nested in a generic type), so the endpoint accepts it unchecked
 APILITE033 | ApiLite | Warning | A validation rule is on a member an MCP tool never sets (the tool binds the positional members of a body shape and no other), so the tool does not call the type's validator and none of the rules of that shape is checked
-APILITE034 | ApiLite | Error | An [AuditPermissionDenial] on an [McpTool] binds no required Guid tenant or entity id
-APILITE035 | ApiLite | Error | A tenant-role gate on an [McpTool] binds no required Guid tenant or scope argument
+APILITE034 | ApiLite | Error | An [AuditPermissionDenial] on an [McpTool] cannot be filed as the REST endpoint files it: it is not the only declaration, the tool has no [RequirePermission], its entity type or attempted operation is blank, or the tool binds no required Guid tenant argument or no required Guid argument for its EntityIdRouteParameter
+APILITE035 | ApiLite | Error | A tenant-role gate on an [McpTool] (a role attribute, or a permission on a tool with a scope argument) cannot be asked as the REST endpoint asks it: the tool declares no TenantArg or ScopeArg to ask about, or the one it declares is not a required Guid argument
 APILITE040 | ApiLite | Error | A tenant or scope route on an action that authenticates nobody
