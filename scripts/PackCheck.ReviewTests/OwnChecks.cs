@@ -1,4 +1,5 @@
 using System.Text;
+using PackCheck;
 
 // APIL-60 (section 803 round 1): rows of our own beside the reviewer's, for the parts of a fix the reviewer's rows do
 // not reach. They share the helpers of the reviewer's file (the fixture, the package builders) and run with it.
