@@ -30,4 +30,39 @@ Assert.Equal(
 new[] { "Actual", "(", ")", ";" },
 body.Select(t => t.Text).ToArray());
 }
+
+// M05: Invalid or empty search snippets must not
+// produce successful code assertions.
+[Theory]
+[InlineData("")]
+[InlineData("/* comment */")]
+[InlineData("\"unterminated")]
+[InlineData("F(\"unterminated")]
+public void M05_InvalidSnippetMustNotMatch(
+string snippet)
+{
+var code = GeneratedText.Code(
+"F(\"real\");");
+
+bool matched;
+
+try
+{
+matched = GeneratedText.Holds(
+code,
+snippet);
+}
+catch (ArgumentException)
+{
+// Explicit rejection is acceptable.
+return;
+}
+catch (InvalidOperationException)
+{
+// Explicit rejection is acceptable.
+return;
+}
+
+Assert.False(matched);
+}
 }

@@ -110,13 +110,23 @@ internal static class GeneratedText
         return -1;
     }
 
-    // The index of the first place the tokens hold the code of the snippet in a row, token for token; -1 when none.
+    // The index of the first place the tokens hold the code of the snippet in a row, token for token; -1 when none. A
+    // snippet that holds no code (empty, white space, a comment) or ends in a literal or comment that never closes is
+    // no search: it would match everywhere or only a part of what was written, so it throws ArgumentException.
     internal static int IndexOf(IReadOnlyList<CodeToken> tokens, string snippet, int from = 0)
     {
-        var wanted = Code(snippet).Select(t => t.Text).ToArray();
+        var wanted = Wanted(snippet);
         for (var i = from; i + wanted.Length <= tokens.Count; i++)
             if (wanted.Select((w, k) => tokens[i + k].Text == w).All(x => x)) return i;
         return -1;
+    }
+
+    private static string[] Wanted(string snippet)
+    {
+        var lexed = CodeLexer.Lex(snippet);
+        var wanted = lexed.Where(t => t.IsCode).Select(t => t.Text).ToArray();
+        if (wanted.Length > 0 && lexed.All(t => t.Kind != CodeToken.Kinds.Malformed)) return wanted;
+        throw new ArgumentException($"the snippet is not code that can be looked for: {snippet}", nameof(snippet));
     }
 
     internal static bool Holds(IReadOnlyList<CodeToken> tokens, string snippet) => IndexOf(tokens, snippet) >= 0;
