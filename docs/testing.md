@@ -4,7 +4,7 @@ Every test stage runs in Docker through one script; the host needs Docker (with 
 .NET SDK.
 
 ```
-docker/test/run.sh implemented   # stages 1 and 2: what a contributor runs before a change goes up
+docker/test/run.sh implemented   # stages 1, 2 and 3: what a contributor runs before a change goes up
 docker/test/run.sh all           # every stage in rulebook order; exits 3 while a stage is NOT RUN
 docker/test/run.sh unit          # one stage
 ```
@@ -22,7 +22,10 @@ The stages run in the order below and the first failure stops the run: a later s
    `package artifacts`, `demo-guard-self-test` and `demo-guard`, then `dotnet run --project demo -c Release -- --check`,
    whose output must hold the line `demo ok`. Implemented.
 - **3a, AI eval**: N/A, see below.
-- **3, `curl-dev`**: the curl suite against the dev/runtime demo image. Not implemented (APIL-25).
+- **3, `curl-dev`**: the curl suite against the dev/runtime build of the demo, in the test container: the
+   self-tests of the harness and of its coverage check, `dotnet pack`, `dotnet build demo -c Release`, then the suite
+   starts the demo on `127.0.0.1:5088`, drives every route with `curl` and checks that every route of the demo has
+   passing cases (see [The curl suite](#the-curl-suite)). Implemented.
 - **4, Base UI** and **5, UI**: N/A, see below.
 - **6, `curl-prod`**: the stage-3 curl suite against the production image. Not implemented (APIL-18).
 - **7, `prod`**: the full stack with every curl test. Not implemented (APIL-18).
@@ -46,9 +49,10 @@ The tests are three projects under `tests/` (APIL-24):
 Every stage writes `list-tests.log`, the names of the tests the stage's project holds; the union of the two logs is the
 list of every test, which a move of tests must leave unchanged.
 
-`implemented` runs `unit` then `integration`. `all` runs them too, then lists 3a, 4 and 5 as N/A and `curl-dev`,
-`curl-prod` and `prod` as NOT RUN. A stage that does not exist yet is never reported as passed: `all` exits 3 while any
-stage is NOT RUN, and naming such a stage (`run.sh curl-dev`) exits 4 with `NOT IMPLEMENTED`.
+`implemented` runs `unit`, `integration` then `curl-dev`. `all` runs them too, with 3a listed as N/A between
+`integration` and `curl-dev`, then lists 4 and 5 as N/A and `curl-prod` and `prod` as NOT RUN. A stage that does not
+exist yet is never reported as passed: `all` exits 3 while any stage is NOT RUN, and naming such a stage
+(`run.sh curl-prod`) exits 4 with `NOT IMPLEMENTED`.
 
 ### Exit status
 
@@ -64,6 +68,178 @@ Status 2 refusals: run as root; a group id that is not a number; `docker` not on
 rootless Docker or user-namespace remapping; an output folder (`.dev-temp`, `.dev-data`, `artifacts` and the folders
 the stages make in them) that is a symbolic link or not a folder. When the container finds such a folder after the run
 has started, that stage fails (status 1) with the same message.
+
+## The curl suite
+
+Stage 3 (`docker/test/run.sh curl-dev`, §702.2, §701.4) tests the demo over real HTTP with `curl`, nothing else in
+between. Inside the test container `docker/test/stage.sh` runs four steps and the stage stops at the first failure:
+
+1. `self-test`: `docker/test/curl/self-test.sh` runs the self-tests and the guards to the end and fails if any failed,
+   or if one left a file behind in its own `TMPDIR`. The harness self-tests (`harness-selftest.sh` for cases,
+   `run_cases` and the store check; `plumbing-selftest.sh` for the demo process, the JSON walk, the tool
+   classification and the files; `round4-selftest.sh` for the headers of the final response, the life of a case
+   (open, closed, a run error or a failure in a subshell, a state or a journal that cannot be read, a failure before
+   `begin`), an answer with a NUL byte and the temp folders; all with the fake
+   `curl` and the fake `/proc` of `selftest-lib.sh`) plant every way the harness could be fooled into a green run,
+   and the coverage self-test (`coverage-selftest.sh`) plants every failure the coverage check exists to find, and
+   the cyclomatic self-test (`cyclomatic-selftest.sh`, with the counter `cyclomatic.awk`) fails when a function of an
+   awk walker has a cyclomatic figure over 10 (1 + if, else if, while, for, ?:). A plant must be refused with its
+   own message, the case plants marked "one" must fail for that reason only, a coverage plant must make exactly
+   the number of problems it states, a plant whose own command failed counts as a failure, and every plant has a
+   control that must pass. `guards/` holds the regression guards of section 803 (the reviewer's eleven
+   artifacts of round 4, `a01` to `a11`, and the nine blocks of round 6 in `r6-reviewer-blocks.sh`, run by
+   `guards/run-guards.sh`): each plants one weakness in the real harness files and requires it to be refused; they are
+   never weakened or deleted, the harness is fixed instead. The blocks of round 6 that make a journal unreadable need
+   a user who is not root, which the stage is (`run.sh` refuses root).
+   The step prints the `awk` of the image: `/usr/bin/awk` is mawk 1.3.4 20240123 (the .NET SDK 10.0 image); the
+   walkers and the lexers use no extension of gawk, and the probes of the JSON key spelling (`a01`) and of the C#
+   `MapGet` (`a04`) depend on that awk, so a different `awk` is a change that must pass the self-test.
+2. `pack`: the package into `artifacts/`, which the demo consumes.
+3. `demo-build`: `dotnet build demo -c Release`, the dev/runtime build (the NativeAOT image is stages 6 and 7).
+4. `suite`: `docker/test/curl/run-suite.sh` removes what an earlier run left in the results folder, refuses to start
+   when something already answers on the port, starts `ApiLiteDemo.dll` (which listens on `127.0.0.1:5088`), waits
+   (30 s) until one transfer of `GET /openapi.json` succeeds (`curl` exits 0) with exactly 200 and the process it
+   started is the only one that holds a listening socket bound to exactly `127.0.0.1:5088` (read from `/proc`), both
+   before and after that answer. It keeps the served `/openapi.json` and `tools/list` as they were before any case
+   (each must be an HTTP 200 and one well-formed JSON object; each file is written afresh and read back byte for
+   byte; a store that cannot be read, or a file that cannot be written, while they are collected ends the run), runs
+   every case, stops the demo and runs `coverage.sh check`. Its status is 0 only when the coverage check passed, no
+   case failed and nothing went wrong in the run (`run_error`: a case function that is missing, listed twice, silent
+   or that logged twice, a file that could not be written, `coverage.log` included).
+
+The files in `docker/test/curl/`:
+
+- `routes.txt`: the route list, R1 to R11 of SPEC-010 of the requirements-of-record spec, one row each (verb, path
+  template, kind, the use cases of the route). Kind is `generated` (an action of a controller, so also in
+  `/openapi.json`), `library` (mapped by `MapApiLite()`) or `app` (mapped by `demo/Program.cs`; its last column is the
+  call as the sources spell it, which the check matches against every `Map` call).
+- `tools.txt`: the five MCP tools of SPEC-010 10.2, served on R9.
+- `lib.sh`, `lifecycle.sh`, `proc.sh`: the harness (cases, assertions, `run_cases`), the life of a case and the journals
+  of the subshells (`lifecycle.sh`, sourced by `lib.sh`), and the demo process (address ownership, readiness). A case is
+  `begin <route> <P|N|S> <UC-###.S#> <text>`, `api <verb> <path> ...` (one `curl`), `expect_*` assertions and
+  `finish`. A case is open from `begin` to `finish`; its state (idle, open, closed) is kept in a file of the scratch
+  folder, so a subshell sees the same state. A case is closed by `finish`: an assertion, a request (`api`, `send`,
+  `peek` and what calls them) or a failure after it would be lost, so each is a run error. These are run errors too,
+  each printed and counted, and a run is red when any was counted: a `begin` while a case is open, a `finish` when no
+  case is open (it would write the data of the previous case again; nothing is written), a `begin` or a `finish`
+  inside `$(...)` or `( )` (the data of the case is not shared with a subshell), a case function that returns with its
+  case open, and a state file that is missing, unreadable or holds anything but idle, open or closed (the run fails
+  closed). A failure recorded before `begin` (a preparation that failed, in the shell or in a subshell) is a failure
+  of the case that begins next, which then FAILS; `finish` clears the failures, so a case never carries another's. A
+  `fail` or a `run_error` inside a subshell is journaled, one line a record (a newline in the text is written as `\n`),
+  to a file of the scratch folder. The main shell takes each record once: `begin` and `finish` the failures (a failure
+  that no `finish` took is one run error each, counted by `run_cases` after the case), `run_cases` after each case and
+  `suite_status` the run errors, and `outside_case_failures` both (status 1 for a run error too). A journal that cannot
+  be read is a run error and keeps what it holds.
+- `cases-items.sh`, `cases-fields.sh`, `cases-documents.sh`, `cases-mcp.sh`: the cases, one function per case, for
+  R1-R4, for R5-R7 and R10, for R8 and R11, and for R9 and the five tools.
+- `jsonwalk.awk` (run through `jsonwalk.sh`), `cs-strip.awk`, `coverage.sh`: the strict JSON reader, the lexer for the
+  scan of the C# sources, and the coverage check; `self-test.sh`, `selftest-lib.sh`, `harness-selftest.sh`,
+  `plumbing-selftest.sh`, `round4-selftest.sh`, `coverage-selftest.sh`, `cyclomatic-selftest.sh`, `cyclomatic.awk`
+  (an approximate line-by-line lexer, not an awk parser: a decision keyword may be followed by spaces or tabs before
+  its parenthesis), `guards/`: their self-tests and guards; `run-suite.sh`: starts the demo, runs the cases, stops it
+  (TERM, then KILL after 1.5 s, so a demo that ignores TERM cannot hang the stage), runs the check.
+
+**What a case asserts.** Per route, the status, the body and the business outcome (an item created is read back, a
+deleted one is gone). `expect_body` compares the answer with the expected text byte for byte; `expect_has`,
+`expect_lacks` and `expect_match` read the body as text (NUL bytes removed, trailing newlines dropped), and the cases
+that use them rely on the demo writing compact JSON, which System.Text.Json does. A header assertion needs the header
+to be there and each of its values to be exactly the expected value (a `Content-Type` with a charset, or an `Allow`
+list with one more verb, is not the same value). Only the headers of the final response count: an interim answer
+(a `103`) or an earlier block of the header file is ignored. Every title carries the use case statement it verifies,
+`[UC-002.S1] ...`, and a security case also carries `[SEC]`, `[SEC][UC-004.S1] ...` (§701.4): forged, missing and
+malformed credentials, injection text and markup stored as data, mass assignment, boundary values, deep nesting and an
+oversized body, path-shaped ids, header and verb abuse. Each MCP tool has a security case. The suite does not assert
+what the spec leaves to the application: a path id that is not a GUID answers 500 today (OQ-003, decided: the
+application's), and no case depends on the answer.
+
+**A refusal changes nothing.** Every request, whichever helper sends it (`api`, or `send` for a preparation or
+readback request), reads the whole store the demo lists (`GET /api/v1/items` and `GET /api/v1/fields`) first. When the
+answer is a refusal (4xx or 5xx), the store is read again and must be byte for byte the same as before, compared as
+files, so a trailing newline or a space is a difference; `expect_tool_error` and `expect_rpc_error` do the same for a
+refusal that is an HTTP 200 answer. A refusal is a status of 4xx or 5xx, a tool result with `isError` true, or a
+JSON-RPC error; a redirect and a transport failure are none. A store listing that is not an HTTP 200 answer holding
+one strict JSON object with its array (`items`, `fields`) fails the case: an unreadable store is never taken for an
+empty one. Cases that compare the store themselves (`store_state`, `expect_store_unchanged`) do so in addition.
+
+**What makes a case fail, besides a failed assertion.** A case that made no assertion; a request whose status no
+assertion checked; a preparation or readback request sent while the status of a request of the case was still
+unchecked (it would hide that status); a readback (`readback`) that is not a 200 answer; no request of the case
+reached its own route (a positive case must use the route's verb, a negative or security case may use another verb on
+its path, a 405; attribution is by the request's own verb and path, not by what the case says); a refused request
+that changed the store; a failure recorded inside a `$(...)` (it is kept in a file and read back by `finish`). The
+requests a case sends only to get ready or to look count for nothing. A JSON-RPC answer must be an HTTP 200 answer and
+one strict JSON object whose own `jsonrpc` is `"2.0"` and whose own `id` is the id of the call (members of nested
+objects do not count), and then a top-level `result` object without `isError` true, or `result.isError` true, or
+`error.code` as the case expects; `isError` is true, false or absent, any other value (a string, a number, null) makes
+the answer no tool result (one function, `is_error_of`, reads it). A key written with an escape is read as the
+character it spells (`"\u0069d"` is the key `id`, so it is `id` given twice), and the scan of the C# sources refuses a
+unicode escape in code (`app.\u004dapGet` is `MapGet` to the compiler) while strings, characters and comments keep
+theirs. `run_cases` registers every function name in `cases-expected.txt` before it runs
+anything, runs each once, and fails a function that does not exist, returns non-zero, is listed twice or does not
+append exactly one line to `cases.tsv`.
+
+**What the coverage check proves** (`docker/test/curl/coverage.sh check`, which writes `coverage.log`):
+
+- every row of `routes.txt` has a passing positive (P), a passing negative (N) and a passing security (S) case, and a
+  passing case of the route cites a use case of its row;
+- no case failed (the last line of `cases.tsv` too, with or without its newline), every case names a route of
+  `routes.txt` and has the class P, N or S, every title cites `[UC-###]` in a leading tag and a security title `[SEC]`,
+  and the case functions registered in `cases-expected.txt` are exactly the functions named in the fifth column of
+  `cases.tsv`, each once. A route is cited by the use case id of a leading tag up to its first dot: `[UC-0071.S1]`
+  does not cite UC-007, and a `[UC-007.S1]` in the text of a title cites nothing;
+- the demo serves no route the list lacks: the served `/openapi.json` is read by the strict JSON reader (a document
+  that is not one well-formed object is refused, as is a missing or empty file); its operations are exactly the
+  `generated` rows of `routes.txt`, none named twice; and the `Map*` calls of the demo's sources (every `.cs` file
+  under `demo/` but `bin`, `obj` and `gen`, read by `cs-strip.awk`, which removes comments and makes the text of every
+  string inert; lines joined; `MapApiLite` excepted) are exactly the `source` column of the `app` rows, the same number
+  of times each. The scan fails closed: what `cs-strip.awk` does not model (an interpolated raw string, an
+  interpolated verbatim string, a preprocessor directive, a comment, string or hole that is not closed), a generic
+  `MapName<T>` call and a `Map` name that is not called (a method group) make the stage fail with the form named,
+  they are not counted or skipped. A route added to a controller, or mapped in code, with no row and no cases fails
+  the stage until it has both;
+- `tools/list` (read by tool name from `result.tools`, strictly, whatever the order of the properties) serves exactly
+  the tools of `tools.txt`, none twice, and each was called with an accepted call (a 200 answer with a result), with a
+  refused call (4xx or 5xx, a JSON-RPC error, `isError` true) and in a security case whose call was one of the two. A
+  call that was neither is recorded as `invalid` and fails the check. An answer counts as accepted or as a JSON-RPC
+  refusal only when it is one strict JSON object with `jsonrpc` `"2.0"`, the id of that call and exactly one of
+  `result` and `error`, each an object (a refusal by HTTP status needs no body). A record of `tools-hit.tsv` that is
+  not `<tool of tools.txt> TAB <ok|error|invalid> TAB <P|N|S>` fails the check, as does a tool name that is empty or
+  that only differs by a space.
+
+**Limits, stated.**
+
+- The scan of the sources guards the repository's own demo sources and is not a C# parser. It sees one call per
+  `Map*` expression: a `MapMethods` with a list of verbs registers several routes and counts as one; inside a string
+  the characters `( ) , < >` are read as `_` and the word `Map` as `M_p` (a first argument that is a string with such
+  a character is written that way in `routes.txt`); a route that reaches the server by reflection, from another
+  assembly or through middleware is not seen.
+- The two sources of the demo's routes (the served OpenAPI document and the scan) are not independent of the
+  generator. The routes the library maps itself (R8, `/openapi.json`, and R9, `/mcp`; kind `library`) are classified
+  by hand in `routes.txt` and their existence is tested; a route the library adds later is not found by any scan of
+  `demo/`.
+- The JSON reader (`jsonwalk.awk`, run through `jsonwalk.sh`, which also refuses a document that is not UTF-8 or a
+  reader that failed) refuses a control character in a string, a number of 200 characters or more, nesting deeper than
+  100, a duplicate key or a key with a dot among the members it reports as the members of the answer, and a key under
+  `paths` that is not a path (an OpenAPI extension too). Operations, security requirements and tools are found by the
+  kind of every container on the way. Duplicate keys elsewhere are found only where a count shows them (an operation or
+  a tool named twice), and `\u` escapes are not decoded; the demo writes its JSON with System.Text.Json, which writes
+  no key that needs one.
+- A case counts for a security case by its class letter and its `[SEC]` title; the coverage check does not prove that
+  the attack in it was refused, the assertions of the case do. Attribution of a case to its route is per case, not per
+  assertion: a case that sends one request to its route and asserts on the answer of a request to another route
+  would still count (no case does).
+- The suite owns port 5088. The ownership check reads `/proc` once per probe and does not rule out a process id that
+  is reused inside the container. It starts the demo with `ASPNETCORE_URLS` set to the address it probes (the demo of
+  this commit ignores it, a later one honours it), and the demo listens on the address it hard-codes.
+- The cases run in a fixed order against a fresh demo and depend on that order (the fields defined by R6 are published
+  by R8 and R11). The store is compared per refused request, so a case that makes several requests is compared after
+  each refusal it asserts, not after each request.
+
+**Adding a route:** declare it in the demo, add its row to `routes.txt` (the use cases come from the spec; an `app` row
+also names its `Map` call), and add its positive, negative and security cases to the `cases-*.sh` file of its group and
+to the `CASES_*` list at the end of that file. A new MCP tool goes into `tools.txt` and gets an accepted call, a refused
+call and a security case.
 
 ## CI
 
@@ -152,9 +328,10 @@ MCP tool calls, and the answer when the admission stage denies a REST request (U
 
 ## Where things go
 
-- `.dev-temp/test-results/<stage>/`: the stage's results, `unit.trx` (TRX) for `unit` and one `<step>.log` per step
-  for every stage. A stage's folder is emptied when the stage starts, and `implemented` and `all` empty every stage's
-  folder before the first stage, so a stage that did not run has none.
+- `.dev-temp/test-results/<stage>/`: the stage's results, `unit.trx` (TRX) for `unit`, one `<step>.log` per step for
+  every stage, and for `curl-dev` the suite's own files (`cases.tsv`, `coverage.log`, `demo-server.log`, the served
+  `openapi.json` and `tools-list.json`). A stage's folder is emptied when the stage starts, and `implemented` and
+  `all` empty every stage's folder before the first stage, so a stage that did not run has none.
 - `.dev-data/nuget/`, `.dev-data/nuget-http/`: the NuGet package and HTTP caches the container restores into, kept
   between runs.
 - `bin/`, `obj/`, `artifacts/`: the build output and the packed package, in the working tree where the `dotnet`

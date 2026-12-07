@@ -7,7 +7,7 @@
 #   stage.sh log <stage> <name>    copy standard input to the console and to the stage's <name>.log
 #   stage.sh sdk <stage>           print the SDK and the runtimes this container resolved to, and keep them in the
 #                                  stage's sdk-info.log, so every run's log names what it ran on
-#   stage.sh run <stage>           run the stage's steps (unit or integration)
+#   stage.sh run <stage>           run the stage's steps (unit, integration or curl-dev)
 #
 # Symbolic links: before it changes anything, every command checks that each output folder is a real folder or absent.
 # A link swapped in after that check is resolved inside this container, whose only view of the host is the repository
@@ -66,8 +66,8 @@ refuse_if_link() {
 
 check_stage() {
   case "$1" in
-    unit | integration) ;;
-    *) refuse "no stage '$1' (unit or integration)" ;;
+    unit | integration | curl-dev) ;;
+    *) refuse "no stage '$1' (unit, integration or curl-dev)" ;;
   esac
 }
 
@@ -183,6 +183,15 @@ case "$stage" in
     # The demo reports every check and ends with "demo ok" only when all of them passed.
     grep -qx 'demo ok' "$results/demo-check.log"
     current=""
+    ;;
+  curl-dev)
+    # The stage-3 curl suite (docker/test/curl, docs/testing.md): the self-tests of its harness and of its
+    # coverage check first, then the demo is packed against the local feed and built as the dev/runtime build,
+    # then the suite starts it and drives every route with curl.
+    step self-test bash docker/test/curl/self-test.sh
+    step pack dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1
+    step demo-build dotnet build demo -c Release
+    step suite bash docker/test/curl/run-suite.sh "$results"
     ;;
 esac
 echo "--- $stage: PASS"

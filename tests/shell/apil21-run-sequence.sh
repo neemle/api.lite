@@ -67,10 +67,11 @@ unit_calls="$(printf 'info\ncompose\tbuild --quiet tests\n%s\n%s\n%s' \
   "$(stage_call 'prepare unit')" "$(stage_call 'sdk unit')" "$(stage_call 'run unit')")"
 integration_calls="$(printf 'info\ncompose\tbuild --quiet tests\n%s\n%s\n%s' \
   "$(stage_call 'prepare integration')" "$(stage_call 'sdk integration')" "$(stage_call 'run integration')")"
-implemented_calls="$(printf 'info\ncompose\tbuild --quiet tests\n%s\n%s\n%s\n%s\n%s\n%s\n%s' \
-  "$(stage_call 'clean unit integration')" "$(stage_call 'prepare unit')" "$(stage_call 'sdk unit')" \
+implemented_calls="$(printf 'info\ncompose\tbuild --quiet tests\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s' \
+  "$(stage_call 'clean unit integration curl-dev')" "$(stage_call 'prepare unit')" "$(stage_call 'sdk unit')" \
   "$(stage_call 'run unit')" "$(stage_call 'prepare integration')" "$(stage_call 'sdk integration')" \
-  "$(stage_call 'run integration')")"
+  "$(stage_call 'run integration')" "$(stage_call 'prepare curl-dev')" "$(stage_call 'sdk curl-dev')" \
+  "$(stage_call 'run curl-dev')")"
 
 check_run unit "$unit_calls"
 # The shell tests of the unit stage: exactly the files of tests/shell, each started and logged once, after sdk and

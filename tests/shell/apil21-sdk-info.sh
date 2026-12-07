@@ -56,7 +56,7 @@ for failing in --version --list-runtimes; do
 done
 
 status=0
-bash "$stage_sh" sdk curl-dev > /dev/null 2>&1 || status=$?
+bash "$stage_sh" sdk curl-prod > /dev/null 2>&1 || status=$?
 [ "$status" -eq 2 ] || fail "sdk accepted a stage that does not exist (exit $status)"
 
 [ "$failures" -eq 0 ]
