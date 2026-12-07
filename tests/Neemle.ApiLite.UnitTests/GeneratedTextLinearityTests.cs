@@ -17,7 +17,7 @@ public sealed class GeneratedTextLinearityTests(ITestOutputHelper output)
 
     // Every match of `x\n#` reads a window of preprocessor directives to the end of its reach (about 3,000 characters
     // lexed per match, about a millisecond of CPU), so the same count of repetitions costs far more than the others.
-    private const int DirectiveRepeats = 1_000;
+    private const int DirectiveRepeats = 2_500;
 
     // The same for a match in the text of an unterminated comment (the comment runs to the end of the window read), and
     // for a declaration (a body, a parameter list and a name are tokens of their own).
