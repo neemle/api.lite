@@ -1,5 +1,7 @@
 using System.Text;
 using System.Text.Json;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static Neemle.ApiLite.Tests.EndpointRuntimeHarness;
 
@@ -31,16 +33,25 @@ public sealed class SecMcpFramingOrderTests
     {
         var routed = 0;
 
-        var captured = await ServeAsync(Encoding.UTF8.GetBytes(body), (_, _, _) =>
-        {
-            routed++;
-            return Task.FromResult("x");
-        });
+        var captured = await Serve(Encoding.UTF8.GetBytes(body), () => routed++);
 
         Assert.Equal(0, routed);
         Assert.Equal(200, captured.StatusCode);
         using var doc = JsonDocument.Parse(captured.Body);
         Assert.Equal(code, doc.RootElement.GetProperty("error").GetProperty("code").GetInt32());
         Assert.Equal(JsonValueKind.Null, doc.RootElement.GetProperty("id").ValueKind);
+    }
+
+    private static async Task<Captured> Serve(byte[] body, Action routed)
+    {
+        var sp = new ServiceCollection().AddLogging().BuildServiceProvider();
+        var ctx = new DefaultHttpContext { RequestServices = sp };
+        ctx.Request.Body = new MemoryStream(body);
+        var result = await McpJsonRpc.ServeAsync(ctx, (_, _, _) =>
+        {
+            routed();
+            return Task.FromResult("x");
+        });
+        return await CaptureAsync(result, sp);
     }
 }
