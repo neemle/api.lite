@@ -51,6 +51,8 @@ internal static class MaterializedToolDispatchPlants
         new("a guarded arm before the arm",
             Sample(new() { Arms = "    var _ when __name == \"materialized.pick\" => null,\n" + Arm }),
             F.DispatchMismatch, "an arm before it starts `var`"),
+        new("a comma before the arm", Sample(new() { Arms = ",\n" + Arm }), F.DispatchMismatch,
+            "an arm before it starts nothing"),
         new("an arm of the same tool before the arm",
             Sample(new() { Arms = Arm.Replace("MaterializedPickTool", "Other") + Arm }), F.DispatchMismatch,
             "an arm before it starts `\"materialized.pick\"`"),

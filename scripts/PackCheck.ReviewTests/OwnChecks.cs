@@ -20,6 +20,7 @@ internal static partial class ReviewTests
         ("own-version-is-not-a-prefix", VersionIsNotAPrefix),
         ("own-json-package-of-the-same-length", JsonPackageOfTheSameLength),
         ("own-independent-names-every-fault", IndependentNamesEveryFault),
+        ("own-a-comma-before-the-arm-is-a-fault", CommaBeforeTheArm),
     ];
 
     static void DoubleNuspec()
@@ -154,5 +155,16 @@ internal static partial class ReviewTests
         var faults = MaterializedToolCheck.Independent(two);
         Assert(faults is { Count: 2 }, "A text with two independent faults was not reported with both: "
             + string.Join(" | ", faults ?? []));
+    }
+
+    // APIL-60 (QA F4 of 4d90753): a switch whose body starts with a comma has an empty arm before the wrapper's; the
+    // check returns a fault for it, as for every other arm that is no plain constant pattern, and never throws.
+    static void CommaBeforeTheArm()
+    {
+        var text = ReplaceOnce(Sample(), "{\n    " + Arm, "{\n    ,\n    " + Arm);
+        var faults = MaterializedToolCheck.Faults(text);
+        var mismatch = MaterializedToolCheck.DispatchMismatch;
+        Assert(faults.Count == 1 && faults[0].StartsWith(mismatch, StringComparison.Ordinal),
+            "A comma before the wrapper's arm was not refused as a dispatch mismatch: " + string.Join(" | ", faults));
     }
 }
