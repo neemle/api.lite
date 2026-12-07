@@ -172,6 +172,29 @@ public sealed class SecMcpHostEntryPointTests
         Assert.Equal(-32600, response.RootElement.GetProperty("error").GetProperty("code").GetInt32());
     }
 
+    public static TheoryData<string> BadNonObjectRoots => new()
+    {
+        "\"a" + U + "d800\"",
+        "[\"a" + U + "d800\"]",
+    };
+
+    // QA O1 (mutant Q4: the non-object check before the well-formed check answers -32600 here).
+    [Theory(DisplayName = "[SEC][UC-008] a request document that is not an object and also holds a lone surrogate "
+                          + "escape (a scalar, an array) is answered -32700, not -32600, and nothing is dispatched")]
+    [MemberData(nameof(BadNonObjectRoots))]
+    public async Task A_malformed_non_object_root_is_a_parse_error(string json)
+    {
+        using var doc = JsonDocument.Parse(json);
+        var host = new CountingHost();
+
+        var answer = await host.AnswerAsync(
+            "tools/call", doc.RootElement, "1", new McpCaller(null), null!, new ApiLiteOptions());
+
+        Assert.Equal(0, host.Dispatched);
+        using var response = JsonDocument.Parse(answer);
+        Assert.Equal(-32700, response.RootElement.GetProperty("error").GetProperty("code").GetInt32());
+    }
+
     private sealed class CountingHost : McpHost
     {
         public int Dispatched { get; private set; }

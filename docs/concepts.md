@@ -261,7 +261,9 @@ authentication, its own checks before a tool runs, its own handling of a tool's 
 `McpHost.AnswerAsync` refuses a request document that holds text that is not valid (a lone surrogate escape, bytes that
 are not UTF-8) with `-32700` before any argument is read, so a host that parsed the request itself is covered, and a
 request document that is not a JSON object (an array, a scalar, `null`, a default `JsonElement`) with `-32600`, for
-every method and before routing, so it neither dispatches a tool nor answers a result. The
+every method and before routing, so it neither dispatches a tool nor answers a result. `AnswerAsync` takes the
+`method`, the request and the `id` as the caller's framing read them: it checks none of them against each other and no
+`jsonrpc` member, and the framing (`McpJsonRpc.ServeAsync`) is what reads the method and the id from the request. The
 public readers that take a `JsonElement` the caller parsed (`McpArgs`, `McpMarkupLeakGate`) read what they are given:
 a host that calls them without `AnswerAsync` or `McpJsonRpc.ServeAsync` refuses such a document itself first.
 

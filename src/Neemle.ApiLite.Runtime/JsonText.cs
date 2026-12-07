@@ -9,9 +9,10 @@ namespace Neemle.ApiLite;
 internal static class JsonText
 {
     // The walk keeps one frame per open array or object, each holding its enumerator and nothing of its siblings, so
-    // neither how deep a document is nested (a caller may have parsed one with a larger MaxDepth than the default 64)
-    // costs call-stack depth nor how wide it is costs memory: the frames are as many as the depth, and a document is
-    // read in order, so the first bad string ends the walk.
+    // its traversal state is as large as the depth of the document, never as wide, and a depth that a caller allowed by
+    // parsing with a larger MaxDepth than the default 64 costs no call-stack depth. Each string and member name is
+    // decoded once into a transient string that is dropped at once: allocation grows with the total decoded text and
+    // the peak with the largest single token. A document is read in order, so the first bad string ends the walk.
     internal static bool IsWellFormed(JsonElement element)
     {
         var frames = new List<Frame>();

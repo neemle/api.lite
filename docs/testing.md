@@ -124,9 +124,12 @@ Each §701.4 class, whether it applies, and where it is tested:
 - Input differences that are recorded, not changed: a repeated key in a configured map is refused by MCP and is
   last-wins on REST; `[Email]` is a presence check (a non-empty string without `@` is refused, any other string passes),
   not address validation, so its refusal text "must be a valid email" says more than the check does.
-- Memory and speed budgets of the input readers: `PerfJsonTextWidthTests` (`JsonText.IsWellFormed` holds memory by the
-  depth of a document, not its width) and `PerfRouteTokenReaderTests` (the route reader allocates nothing per
-  character of a template).
+- Memory and speed budgets of the input readers: `PerfJsonTextWidthTests` (`JsonText.IsWellFormed` keeps one traversal
+  frame per open container, so that state follows the depth of a document, not its width; each string and member name
+  is decoded once into a transient string, so allocation follows the decoded text and the peak the largest token) and
+  `PerfRouteTokenReaderTests` (the route reader allocates nothing per character of a template).
+  `R2RouteTokenCompositeControls` is a reviewer control that the route reader agrees with ASP.NET Core's parser on
+  composite templates.
 - Oversized body: N/A as a library limit, the body is bounded by the host's server limit (UC-003); the tests pin that
   the server's limit exception, early or after part of the body was read, is not swallowed by any body reader
   (`SecRestBodyAbuseTests`, `SecMcpJsonRpcFramingTests`, `SecConfiguredMapBodyTests`).
