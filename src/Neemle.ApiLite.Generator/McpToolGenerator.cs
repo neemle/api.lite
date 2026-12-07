@@ -85,7 +85,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         var hosts = context.SyntaxProvider
             .ForAttributeWithMetadataName(HostAttribute,
                 static (n, _) => n is ClassDeclarationSyntax,
-                static (ctx, _) => ctx.TargetSymbol.ToDisplayString())
+                static (ctx, _) => SymbolNames.MetadataName((INamedTypeSymbol)ctx.TargetSymbol))
             .Collect();
 
         var bindings = context.AnalyzerConfigOptionsProvider.Select(static (o, _) => ApiLiteBindings.From(o.GlobalOptions));
@@ -106,7 +106,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 "one host and cannot be split across two");
             return;
         }
-        if (c.GetTypeByMetadataName(hostNames[0]) is not { } host) return;
+        if (c.GetTypeByMetadataName(hostNames[0]) is not { ContainingType: null, IsGenericType: false } host) return;
 
         foreach (var required in AlwaysRequired)
             if (host.ThroughBases(required).Length == 0)

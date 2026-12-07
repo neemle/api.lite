@@ -50,7 +50,7 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
         var hosts = context.SyntaxProvider
             .ForAttributeWithMetadataName(McpToolGenerator.HostAttribute,
                 static (n, _) => n is ClassDeclarationSyntax,
-                static (ctx, _) => ctx.TargetSymbol.ToDisplayString())
+                static (ctx, _) => SymbolNames.MetadataName((INamedTypeSymbol)ctx.TargetSymbol))
             .Collect();
 
         context.RegisterApiLiteOutput(hosts.Combine(context.CompilationProvider).Combine(bindings),
