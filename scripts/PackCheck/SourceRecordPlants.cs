@@ -1,9 +1,5 @@
 namespace PackCheck;
 
-// What a record self-test needs: the record as written, the lines the check is meant to compare, and the check.
-internal sealed record PlantTarget(
-    string Code, string Path, string[] Lines, string[] Keys, Action<SourceRecord, List<string>> Check);
-
 // The self-test of a package record check: each way a line can be wrong is planted in a copy of the real record
 // (the line different, absent, written twice; the commit also malformed), and the check must refuse the copy with ONE
 // failure that names the record's code, the line's key and the reason, while it accepts the real record. A check that
