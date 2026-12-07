@@ -76,8 +76,10 @@ internal static class Harness
             ("a failing test among the registered", 1, () => Status(two, [])),
             ("only the passing test asked for", 0, () => Status(two, ["a"])),
             ("one name asked for that runs two tests", 1, () => Status(twice, ["a"])),
-            ("fewer registered than the pinned total", 1, () => Run(two, [], Null, Null, 3)),
-            ("more registered than the pinned total", 1, () => Run(two, [], Null, Null, 1)),
+            // The lists of these rows hold passing tests only, so the status is the pin's and nothing else's.
+            ("fewer registered than the pinned total", 1, () => Run(one, [], Null, Null, 2)),
+            ("more registered than the pinned total", 1, () => Run(twice, [], Null, Null, 1)),
+            ("the pinned total registered, all passing", 0, () => Run(twice, [], Null, Null, 2)),
             ("the pinned total registered, one asked for", 0, () => Run(one, ["a"], Null, Null, 1)),
         };
         var wrong = cases.Where(c => c.Status() != c.Expected).Select(c => c.Name).ToList();
