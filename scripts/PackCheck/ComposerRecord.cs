@@ -29,8 +29,13 @@ internal static class ComposerRecord
                 (record, found) => CheckRecord(record, version, bytes, found)), failures);
     }
 
+    // The version, the licence the nuspec of the package names and the SHA-256 and SHA-512 of the nupkg.
     static void CheckRecord(SourceRecord record, string version, byte[] nupkg, List<string> failures)
     {
+        record.Expect("version", version, "expected", failures);
+        record.ExpectDigests(nupkg, failures);
+        var license = Nuspec.Root(nupkg).Descendants().FirstOrDefault(e => e.Name.LocalName == "license")?.Value;
+        record.Expect("license", license ?? "(none)", "the package's nuspec says", failures);
     }
 
     static string RestoredPackage(string version)
