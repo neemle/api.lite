@@ -1,6 +1,6 @@
 // The loop of the review tests, apart from the tests (APIL-60, audit F1 of 4d90753): a run in which no test ran, or in
-// which fewer ran than were asked for, is a failure and not an empty pass. SelfTest holds the loop to that with lists of
-// its own before the real list runs, so a harness whose list or loop was emptied cannot report a pass.
+// which fewer ran than were asked for, is a failure and not an empty pass. SelfTest holds the loop to that with lists
+// of its own before the real list runs, so a harness whose list or loop was emptied cannot report a pass.
 internal static class Harness
 {
     // Runs the tests (all of them, or those named in args) and returns the exit status: 0 when every one that was asked
