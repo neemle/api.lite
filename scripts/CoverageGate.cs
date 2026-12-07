@@ -8,13 +8,17 @@ using System.Xml.Linq;
 // The coverage gate of a test stage (APIL-15, section 702.1): 100% of lines, branches and methods of every shipped
 // assembly, measured by the stage's own test run (coverlet.collector writes Cobertura into the stage's results folder).
 //
-//   dotnet scripts/CoverageGate.cs report   <results-dir>   prints the table per assembly, exit 0 (the baseline)
-//   dotnet scripts/CoverageGate.cs enforce  <results-dir>   the same table, exit 1 below 100% or for an absent assembly
+//   dotnet scripts/CoverageGate.cs enforce  <results-dir>   the table per assembly, exit 1 below 100% of lines,
+//                                                           branches or methods of any assembly, or for an absent one
+//                                                           (a stage runs this by default, APIL-20 P5)
+//   dotnet scripts/CoverageGate.cs report   <results-dir>   the same table, exit 0: an iteration aid, never a verdict
 //   dotnet scripts/CoverageGate.cs gaps     <results-dir>   per class of every shipped assembly: the uncovered methods,
 //                                                           the uncovered lines (ranges) and the lines with a branch
 //                                                           that is not taken, what the next test has to reach
-//   dotnet scripts/CoverageGate.cs selftest                 plants gaps in Cobertura files it writes and checks that
-//                                                           enforce refuses each one and accepts a complete one
+//   dotnet scripts/CoverageGate.cs selftest                 plants gaps in Cobertura files it writes (a line, a branch,
+//                                                           a method or the whole report of each assembly in turn) and
+//                                                           checks that enforce refuses each one and accepts a complete
+//                                                           one
 //
 // Only compiler-generated code is left out of the measurement (coverlet's defaults: Obsolete, GeneratedCode and
 // CompilerGenerated attributes); any [ExcludeFromCodeCoverage] in src is a waiver of its own.
@@ -38,7 +42,7 @@ internal static class Gate
 
     internal static int Usage()
     {
-        Console.Error.WriteLine("usage: CoverageGate.cs report|enforce <results-dir> | selftest");
+        Console.Error.WriteLine("usage: CoverageGate.cs enforce|report|gaps <results-dir> | selftest");
         return 2;
     }
 
@@ -146,22 +150,25 @@ internal static class Gate
 }
 
 // The self-test: Cobertura files written here, one per planted gap and one complete, through the same Run the stage
-// uses. A complete file for every shipped assembly passes enforce; each planted gap fails it naming the gap.
+// uses. A complete file for every shipped assembly passes enforce; each planted gap fails it naming the gap, in each
+// shipped assembly in turn, so a gate that looked at the first one only would not pass.
 internal static class GateSelfTest
 {
     internal static int Run()
     {
         var bad = new List<string>();
         var dir = Directory.CreateTempSubdirectory("coverage-gate-").FullName;
+        var cases = Cases(Gate.Shipped);
         try
         {
-            foreach (var (name, xml, expectExit, expectText) in Cases(Gate.Shipped))
+            foreach (var (name, xml, expectExit, expectText) in cases)
                 bad.AddRange(One(dir, name, xml, expectExit, expectText));
         }
         finally { Directory.Delete(dir, true); }
         foreach (var b in bad) Console.WriteLine("FAIL coverage gate self-test: " + b);
         if (bad.Count == 0)
-            Console.WriteLine("PASS coverage gate self-test: a complete report accepted, 6 planted gaps refused");
+            Console.WriteLine(
+                $"PASS coverage gate self-test: a complete report accepted, {cases.Length - 1} planted gaps refused");
         return bad.Count == 0 ? 0 : 1;
     }
 
@@ -183,13 +190,17 @@ internal static class GateSelfTest
         var all = shipped.Select(n => Package(n, "1", "100% (2/2)", "1")).ToArray();
         string With(int i, string replacement) => Doc(all.Select((p, k) => k == i ? replacement : p).ToArray());
         var n0 = shipped[0];
+        var perAssembly = shipped.SelectMany((n, i) => new (string, string, int, string)[]
+        {
+            ($"{n}: an uncovered line", With(i, Package(n, "0", "100% (2/2)", "1")), 1, $"{n}: lines 1/2"),
+            ($"{n}: an uncovered branch", With(i, Package(n, "1", "50% (1/2)", "1")), 1, $"{n}: branches 1/2"),
+            ($"{n}: an uncovered method", With(i, Package(n, "0", "100% (2/2)", "0")), 1, $"{n}: methods 0/1"),
+            ($"{n}: absent", Doc(all.Where((_, k) => k != i).ToArray()), 1, $"{n}: no coverage data"),
+        });
         return
         [
             ("complete", Doc(all), 0, "PASS coverage gate"),
-            ("an uncovered line", With(0, Package(n0, "0", "100% (2/2)", "1")), 1, $"{n0}: lines 1/2"),
-            ("an uncovered branch", With(0, Package(n0, "1", "50% (1/2)", "1")), 1, $"{n0}: branches 1/2"),
-            ("an uncovered method", With(0, Package(n0, "0", "100% (2/2)", "0")), 1, $"{n0}: methods 0/1"),
-            ("an absent assembly", Doc(all.Skip(1).ToArray()), 1, $"{n0}: no coverage data"),
+            .. perAssembly,
             ("no report at all", "<coverage><packages /></coverage>", 1, "no coverage data"),
             ("a second method that is not run", With(0, Package(n0, "1", "100% (2/2)", "1", true)), 1,
                 $"{n0}: methods 1/2"),

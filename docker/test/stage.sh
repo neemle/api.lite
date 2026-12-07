@@ -134,13 +134,14 @@ build() {
   step build dotnet build Neemle.ApiLite.slnx -c Release -warnaserror
 }
 
-# The coverage of the stage's own test run (APIL-15, docs/testing.md): the gate checks itself against planted gaps, then
-# prints the table per shipped assembly. APILITE_COVERAGE_MODE=enforce makes it exit 1 below 100%; the default report
-# prints the baseline and never fails the stage.
+# The coverage of the stage's own test run (APIL-15, APIL-20 P5, docs/testing.md): the gate checks itself against
+# planted gaps, lists what is not covered, then prints the table per shipped assembly and fails the stage (exit 1)
+# below 100% of lines, branches or methods of any of them. That is the default (enforce). APILITE_COVERAGE_MODE=report
+# prints the same table and never fails the stage: an iteration aid for a filtered run, never a stage's verdict.
 coverage() {
   step coverage-gate-self-test dotnet run scripts/CoverageGate.cs -- selftest
-  step coverage dotnet run scripts/CoverageGate.cs -- "${APILITE_COVERAGE_MODE:-report}" "$results"
   step coverage-gaps dotnet run scripts/CoverageGate.cs -- gaps "$results"
+  step coverage dotnet run scripts/CoverageGate.cs -- "${APILITE_COVERAGE_MODE:-enforce}" "$results"
 }
 
 # Empty means every test; the selection is an iteration aid and never the stage's verdict.

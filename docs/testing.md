@@ -14,9 +14,11 @@ docker/test/run.sh unit          # one stage
 The stages run in the order below and the first failure stops the run: a later stage never starts after one failed.
 
 - **1, `unit`**: the runner's own shell tests (`tests/shell`, see below), then
-   `dotnet build Neemle.ApiLite.slnx -c Release -warnaserror` and every test of `tests/Neemle.ApiLite.UnitTests`.
+   `dotnet build Neemle.ApiLite.slnx -c Release -warnaserror` and every test of `tests/Neemle.ApiLite.UnitTests`, then
+   the coverage gate (see Coverage): the stage fails below 100% of lines, branches or methods of any shipped assembly.
    Implemented.
-- **2, `integration`**: the same strict build, every test of `tests/Neemle.ApiLite.IntegrationTests`, the pre-compile
+- **2, `integration`**: the same strict build, every test of `tests/Neemle.ApiLite.IntegrationTests` (which includes
+   the unit project's tests, see below), the same coverage gate, the pre-compile
    runner's `--self-test`,
    `dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1`, `scripts/PackCheck` with
    `package artifacts`, `demo-guard-self-test` and `demo-guard`, then `dotnet run --project demo -c Release -- --check`,
@@ -33,7 +35,14 @@ The tests are three projects under `tests/` (APIL-24):
   called directly.
 - `Neemle.ApiLite.IntegrationTests`: tests that compile the generated code, load it and run it through the ASP.NET and
   MCP pipeline (the endpoint runtime harness, the generated binders, the MCP serving), and the ones that start real
-  `dotnet` subprocesses (the package-cleanup tests).
+  `dotnet` subprocesses (the package-cleanup tests). Its project also compiles every source file of
+  `Neemle.ApiLite.UnitTests` (`<Compile Include>` with `LinkBase="UnitTests"`; the files are linked, not copied) and the
+  `bindings.*.fixture` embedded resources, so the integration stage runs the unit stage's tests too (the test count of
+  the integration stage is the sum of both projects') and reaches the coverage gate on its own, under its own
+  collector, without help from the unit stage's run. The unit project's `Neemle.ApiLite.Runner` tests run in-process
+  (the runner's `InternalsVisibleTo` names the integration assembly as well), which is how the runner is measured in
+  this stage: no subprocess collector. Both projects use the namespace `Neemle.ApiLite.Tests`, so a type name must not
+  occur in both.
 - `Neemle.ApiLite.TestSupport`: the harness both share (the in-memory generator driver, the endpoint runtime
   harness, the host stubs, the subprocess helpers, the peer test doubles) and the fixtures of the bindings tests. It
   holds no test. Its
@@ -108,18 +117,46 @@ references it. It measures the three shipped assemblies with code (`Neemle.ApiLi
 code is left out (coverlet's defaults: the `Obsolete`, `GeneratedCode` and `CompilerGenerated` attributes), and any
 `[ExcludeFromCodeCoverage]` in `src` is a waiver of its own.
 
+Each stage is measured on its own and must reach 100% of lines, branches and methods of each of the three assemblies
+by itself: the integration stage does not add to the unit stage. That is why the integration project compiles the unit
+project's test sources (see the projects above): the same tests, run again under the integration collector, cover the
+Generator, the Runtime and, in-process, the Runner. A test that is removed or weakened turns both stages red at the
+coverage step.
+
 `scripts/CoverageGate.cs` reads the Cobertura files of a stage and prints lines, branches and methods per shipped
-assembly (a line, a branch condition and a method counted once however many files hold it). `report` prints the table
-and exits 0: the stage runs it by default, so the baseline is visible in `<stage>/coverage.log` and no stage fails
-on it.
-`enforce` prints the same table and exits 1 below 100% of any of the three, or for an assembly with no data at all;
-set `APILITE_COVERAGE_MODE=enforce` for a run. `selftest` writes Cobertura files of its own, one complete and one for
-each planted gap (an uncovered line, branch or method, a method that is not run, an absent assembly, no report), and
-checks that `enforce` accepts the complete one and refuses each gap naming it; each stage runs it first
-(`coverage-gate-self-test.log`).
-`APILITE_TEST_FILTER` takes a `dotnet test --filter` expression for the unit stage's test step while a leaf of
-APIL-20 is iterated (for example `FullyQualifiedName~Runtime`); the coverage of such a run is that of the selected
-tests only, and a stage verdict is only ever a run without it.
+assembly (a line, a branch condition and a method counted once however many files hold it), as `hit/valid percent`:
+
+```
+  Neemle.ApiLite.Generator     lines 4805/4805 100%      branches 3500/3500 100%      methods 636/636 100%
+```
+
+Read the three figures of one row separately: a line with two branches counts once as a line and twice as branches, so
+an assembly at 100% of lines can still miss a branch (the `gaps` step names the class, line and branch). The gate has
+three modes:
+
+- `enforce` prints the table and exits 1 below 100% of any of the three measures of any of the three assemblies, or for
+  an assembly with no data at all (each failing figure is printed as a `GATE <assembly>: <measure> <hit>/<valid> (<percent>)` line,
+  then `FAIL coverage gate: <count>`; a pass ends with `PASS coverage gate: 100% everywhere`). **This is what a stage
+  runs by default**: `docker/test/run.sh unit`, `integration` and `implemented` fail at the `coverage` step (exit 1,
+  `coverage.log`) when any assembly is below 100% in either stage, and a later stage then does not run.
+- `report` prints the same table and exits 0. Set `APILITE_COVERAGE_MODE=report` (it reaches the container through
+  `compose.yml`) while iterating, for example together with `APILITE_TEST_FILTER`; a run like that is never a stage
+  verdict.
+- `gaps` prints, per class, the uncovered methods, the uncovered lines and the lines with a branch that is not taken,
+  which is what the next test has to reach. A stage runs it before `enforce`, so the work list is in
+  `coverage-gaps.log` and on the console when the gate fails.
+
+`selftest` writes Cobertura files of its own, one complete and, for each of the three assemblies in turn, one for each
+planted gap (an uncovered line, branch or method, the assembly absent), plus a method that is not run and no report at
+all, and checks that `enforce` accepts the complete one and refuses every gap naming it; each stage runs it first
+(`coverage-gate-self-test.log`), so a gate that cannot fail, or looks at one assembly only, fails the stage before the
+real figures are read.
+
+A red gate ends the stage at the `coverage` step (its log is `coverage.log`), so the steps after it do not run: the
+`list-tests` log and, in the integration stage, the runner self-test, pack, PackCheck and the demo.
+`APILITE_TEST_FILTER` takes a `dotnet test --filter` expression for the unit stage's test step while a leaf is iterated
+(for example `FullyQualifiedName~Runtime`); the coverage of such a run is that of the selected tests only, so it needs
+`APILITE_COVERAGE_MODE=report`, and a stage verdict is only ever a run without either variable.
 
 The test projects restore from a committed `packages.lock.json` each (`RestorePackagesWithLockFile`), so the content
 hash of every package they use is pinned; on CI (`ApiLiteOnCi`) the restore is locked and any drift fails. The `src`
