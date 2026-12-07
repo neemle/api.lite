@@ -36,7 +36,10 @@ static readonly (string Name, Action Run)[] Tests =
 ("empty-license-diagnostic", EmptyLicense),
 ("plants-isolated", PlantsIsolated),
 ("plants-entry-detail", PlantsEntryDetail),
+("record-version-valid-mutation", RecordVersionValidMutation),
+("numeric-commit-self-test", NumericCommit),
 ("catalogue-reference", CatalogueReference),
+("record-diagnostic-isolation", RecordDiagnosticIsolation),
 .. OwnRows(),
 ];
 
@@ -150,6 +153,47 @@ var missing = Cases().Where(c => Field(c, "Fault") == MaterializedToolCheck.Entr
 string.IsNullOrEmpty(Field(c, "Detail"))).Select(c => Field(c, "Name")).ToArray();
 Assert(missing.Length == 0,
 "EntryMismatch plants do not assert first-token diagnostics: " + string.Join("; ", missing));
+}
+
+static void RecordVersionValidMutation()
+{
+// Inspect the actual mutation, not a separately reimplemented version of Other().
+var target = new PlantTarget("TEST", "record", ["version=1.2.3"], ["version"], (_, _) => { });
+var method = typeof(SourceRecordPlants).GetMethod("Planted", PrivateStatic)!;
+var plants = (IEnumerable<(string Name, string[] Lines, string Key, string Phrase)>)
+method.Invoke(null, new object[] { target })!;
+var plant = plants.Single(x => x.Name == "version different");
+var mutated = plant.Lines.Single()["version=".Length..];
+// Original pin is a simple numeric version; its equality plant should remain a valid simple numeric version.
+Assert(System.Version.TryParse(mutated, out _) && mutated != Version,
+"Version equality plant uses an invalid version: " + mutated);
+}
+
+static void NumericCommit()
+{
+string commit = new('1', 40);
+var target = new PlantTarget("TEST", "record", ["commit=" + commit], ["commit"],
+(record, failures) => record.ExpectCommit(commit, failures));
+var errors = new List<string>();
+int count = SourceRecordPlants.SelfTest(target, errors);
+Assert(count > 0 && errors.Count == 0, "A valid all-numeric commit fails its self-test: " + string.Join(" | ", errors));
+}
+
+static void RecordDiagnosticIsolation()
+{
+const string key = "version";
+const string code = "TEST";
+const string path = "(none)/1.2.3 and 1.2.3";
+var target = new PlantTarget(code, path, ["version=1.2.3"], [key], (record, failures) =>
+{
+var actual = new List<string>();
+record.Expect(key, Version, "expected", actual);
+// Deliberately broken diagnostic: same wrong-value explanation for every type of bad record.
+if (actual.Count != 0) failures.Add($"{code} {path} records version a.2.3");
+});
+var errors = new List<string>();
+int count = SourceRecordPlants.SelfTest(target, errors);
+Assert(count == 0 && errors.Count != 0, "Self-test accepted identical wrong diagnostics for all three mutation types");
 }
 
 static void JsonCacheMismatch()
