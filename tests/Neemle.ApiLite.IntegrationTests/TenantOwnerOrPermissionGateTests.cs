@@ -248,6 +248,7 @@ public class TenantOwnerOrPermissionGateTests
 
         Assert.Equal(1, Count(emitted, ownerHalf));
         Assert.Equal(1, Count(emitted, permissionHalf));
+        Assert.Equal(1, GeneratedText.CountBefore(emitted, permissionHalf, ")", "||", "&&"));
         var ownerIndex = emitted.IndexOf(ownerHalf, StringComparison.Ordinal);
         var between = emitted.Substring(ownerIndex + ownerHalf.Length,
             emitted.IndexOf(permissionHalf, StringComparison.Ordinal) - (ownerIndex + ownerHalf.Length));

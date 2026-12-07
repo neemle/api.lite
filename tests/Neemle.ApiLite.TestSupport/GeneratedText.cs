@@ -59,6 +59,22 @@ internal static class GeneratedText
         return -1;
     }
 
+    // How many times the needle stands in the text with one of the followers as the next code token after it. A match
+    // that goes on (`.ContinueWith(...)` chained onto an awaited call) is the same text with another expression on its
+    // end, and is not counted; the layout between the needle and the follower is not looked at.
+    internal static int CountBefore(string text, string needle, params string[] followers)
+    {
+        var n = 0;
+        for (var i = text.IndexOf(needle, StringComparison.Ordinal); i >= 0;
+             i = text.IndexOf(needle, i + needle.Length, StringComparison.Ordinal))
+        {
+            var next = Code(text[(i + needle.Length)..]).FirstOrDefault();
+            if (followers.Contains(next.Text)) n++;
+        }
+
+        return n;
+    }
+
     // Every preprocessor directive of the text as written, without its line end and the blank around it, in order.
     internal static List<string> Directives(string text) =>
         [.. CodeLexer.Lex(text).Where(t => t.Kind == CodeToken.Kinds.Directive).Select(t => t.Text.Trim())];
