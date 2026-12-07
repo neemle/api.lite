@@ -19,9 +19,9 @@ public class McpAdmissionStageEmissionTests
     private const string Resolved =
         "[McpTenancy(McpTenancyClass.Resolved, Kind = ResolvableKinds.Parcel, IdArg = \"id\")]";
 
-    private static readonly Regex StageLine = new(
-        @"if \(await AdmitTenancy\((?<args>[^;]*?)\) is \{\s*\} __admission\d+\)"
-        + @"\s*\{\s*return __admission\d+;\s*\}", RegexOptions.CultureInvariant);
+    internal static readonly Regex StageLine = new(
+        @"if \(await AdmitTenancy\((?<args>[^;]*?)\) is \{\s*\} (?<admission>__admission\d+)\)"
+        + @"\s*\{\s*return \k<admission>;\s*\}", RegexOptions.CultureInvariant);
 
     // The arguments of the call, on one line: the composer puts each on a line of its own once the call is long.
     private static string OneLine(string arguments) => Compact(arguments);
