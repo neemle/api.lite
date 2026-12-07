@@ -9,6 +9,8 @@
 //   dotnet run --project demo                 starts the server on http://127.0.0.1:5088 for curl or an MCP client
 //   dotnet run --project demo -- --check      starts it on a free loopback port, calls it over HTTP, prints one line per
 //                                             chapter and ends with "demo ok" (exit 0) or "demo FAILED" (exit 1)
+//   ASPNETCORE_URLS=http://+:8080 ...         the address to listen on (the production image sets it)
+//   dotnet run --project demo -- --health     asks the running server for /openapi.json and exits 0 on a 200, else 1
 //
 // The chapters --check prints (DemoCheck.cs)
 //   1  REST: POST /api/v1/items creates an item, GET /api/v1/items/{id} reads it back, GET /api/v1/items lists it.
@@ -31,9 +33,13 @@
 using Neemle.ApiLite;
 using ApiLiteDemo;
 
+var urls = Environment.GetEnvironmentVariable("ASPNETCORE_URLS");
+if (args.Contains("--health"))
+    return await HealthProbe.RunAsync(urls);
+
 var check = args.Contains("--check");
 var builder = WebApplication.CreateSlimBuilder(args);
-builder.WebHost.UseUrls(check ? "http://127.0.0.1:0" : "http://127.0.0.1:5088");
+builder.WebHost.UseUrls(check ? "http://127.0.0.1:0" : string.IsNullOrWhiteSpace(urls) ? HealthProbe.DefaultUrl : urls);
 builder.Logging.ClearProviders();
 
 builder.Services.AddApiLite(o =>

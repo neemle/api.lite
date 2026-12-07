@@ -126,37 +126,110 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
         if (!AnyTool(c)) return;
         if (!host.InstanceConstructors.Any(x => x.DeclaredAccessibility == Accessibility.Public && x.Parameters.Length == 0)) return;
 
-        var hostType = "global::" + host.ToDisplayString();
-        var create = Cs.Lambda(New(hostType), Cs.LambdaParameter("services")) with { IsStatic = true };
-        var registration = New(Runtime + "ApiLiteMcpHostRegistration",
-            Cs.Literal(c.AssemblyName ?? "App"), Cs.Literal(host.ToDisplayString()), create);
+        spc.AddSource(McpHint, McpHostSource(host, McpRegistration(host, c, b), AuthenticatedTools(c)));
+    }
 
-        var catalogue = Cs.Generic("global::System.Collections.Generic.IReadOnlyList", Cs.Type(Runtime + "McpToolSpec"));
-        var schemas = Cs.Generic("global::System.Collections.Generic.IReadOnlyDictionary", Cs.Type<string>(), Cs.Type<string>());
-        var task = Cs.Nullable(Cs.Generic("global::System.Threading.Tasks.Task", Cs.Type<string>()));
+    private static CsExpression McpRegistration(INamedTypeSymbol host, Compilation c, ApiLiteBindings b)
+    {
+        var create = Cs.Lambda(New("global::" + host.ToDisplayString()), Cs.LambdaParameter("services"))
+            with { IsStatic = true };
+        var registered = new List<CsExpression>
+            { Cs.Literal(c.AssemblyName ?? "App"), Cs.Literal(host.ToDisplayString()), create };
+        if (McpRequirements(c, b) is { Count: > 0 } requirements) registered.Add(McpToolEmit.ArrayOf(
+            Cs.Type(Runtime + "ApiLiteRequirement"), requirements.ToArray()));
+        return New(Runtime + "ApiLiteMcpHostRegistration", registered.ToArray());
+    }
 
+    // The tools whose callers must be users, as the condition the host asks before it reads a call's arguments.
+    private static CsExpression AuthenticatedTools(Compilation c)
+    {
+        var names = McpToolGenerator.Actions(c).Where(t => ActionSecurity.Of(t).Authorize)
+            .Select(ToolName).Distinct(System.StringComparer.Ordinal).OrderBy(n => n, System.StringComparer.Ordinal)
+            .Select(n => Cs.ConstantPattern(Cs.Literal(n!))).ToList();
+        return names.Count == 0 ? Cs.Literal(false) : McpToolEmit.Is(Cs.Id("tool"), McpToolEmit.AnyOf(names));
+    }
+
+    private static readonly CsType CatalogueType =
+        Cs.Generic("global::System.Collections.Generic.IReadOnlyList", Cs.Type(Runtime + "McpToolSpec"));
+
+    private static readonly CsType SchemasType = Cs.Generic(
+        "global::System.Collections.Generic.IReadOnlyDictionary", Cs.Type<string>(), Cs.Type<string>());
+
+    private static readonly CsType DispatchType =
+        Cs.Nullable(Cs.Generic("global::System.Threading.Tasks.Task", Cs.Type<string>()));
+
+    private static string McpHostSource(INamedTypeSymbol host, CsExpression registration, CsExpression authenticated)
+    {
         var document = Cs.Document().Header(CsEmit.Header).Nullable(NullableMode.Enable);
-        if (!host.ContainingNamespace.IsGlobalNamespace) document = document.Namespace(host.ContainingNamespace.ToDisplayString());
-        var code = document.Class(host.Name).Partial()
-            .Field(catalogue, "ApiLiteCatalogue").Private().Static().ReadOnly().Initialize(Cs.Id("GeneratedCatalogue").Call()).End()
-            .Field(schemas, "ApiLiteOutputSchemas").Private().Static().ReadOnly().Initialize(Cs.Id("GeneratedOutputSchemas").Call()).End()
+        if (!host.ContainingNamespace.IsGlobalNamespace)
+            document = document.Namespace(host.ContainingNamespace.ToDisplayString());
+        return document.Class(host.Name).Partial()
+            .Field(CatalogueType, "ApiLiteCatalogue").Private().Static().ReadOnly()
+            .Initialize(Cs.Id("GeneratedCatalogue").Call()).End()
+            .Field(SchemasType, "ApiLiteOutputSchemas").Private().Static().ReadOnly()
+            .Initialize(Cs.Id("GeneratedOutputSchemas").Call()).End()
             .Method(Cs.Void, "ApiLiteRegister").Internal().Static().Attribute(Cs.Attribute(Cs.Type(ModuleInitializer)))
-            .Body(Cs.Statement(CsEmit.TypeReference(Runtime + "ApiLiteRegistry").Member("RegisterMcpHost").Call(registration))).End()
-            .Property(catalogue, "Catalogue").Protected().Override().Expression(Cs.Id("ApiLiteCatalogue")).End()
-            .Property(schemas, "OutputSchemas").Protected().Override().Expression(Cs.Id("ApiLiteOutputSchemas")).End()
-            .Method(task, "Dispatch").Protected().Override()
-            .Parameter(Cs.Type<string>(), "name")
-            .Parameter(Cs.Type("global::System.IServiceProvider"), "services")
-            .Parameter(Cs.Type(Runtime + "McpCaller"), "caller")
-            .Parameter(Cs.Type<string>(), "id")
+            .Body(Cs.Statement(CsEmit.TypeReference(Runtime + "ApiLiteRegistry").Member("RegisterMcpHost")
+                .Call(registration))).End()
+            .Property(CatalogueType, "Catalogue").Protected().Override().Expression(Cs.Id("ApiLiteCatalogue")).End()
+            .Property(SchemasType, "OutputSchemas").Protected().Override()
+            .Expression(Cs.Id("ApiLiteOutputSchemas")).End()
+            .Method(Cs.Type<bool>(), "RequiresAuthentication").Protected().Override()
+            .Parameter(Cs.Type<string>(), "tool").Expression(authenticated).End()
+            .Method(DispatchType, "Dispatch").Protected().Override()
+            .Parameter(Cs.Type<string>(), "name").Parameter(Cs.Type("global::System.IServiceProvider"), "services")
+            .Parameter(Cs.Type(Runtime + "McpCaller"), "caller").Parameter(Cs.Type<string>(), "id")
             .Parameter(Cs.Type("global::System.Guid"), "userId")
             .Parameter(Cs.Type("global::System.Text.Json.JsonElement"), "arguments")
             .Expression(Cs.Id("GeneratedTool").Call(
                 Cs.Id("name"), Cs.Id("services"), Cs.Id("caller"), Cs.Id("id"), Cs.Id("userId"), Cs.Id("arguments")))
             .End()
             .End().Render();
-        spc.AddSource(McpHint, code);
     }
+
+    // The services a private MCP tool needs that no default supplies, named by the tool, grouped by service: the same
+    // services (IAuthenticator, IAuthorizer, IPermissionDenialAudit) the REST endpoints with the same attributes need.
+    private static List<CsExpression> McpRequirements(Compilation c, ApiLiteBindings b)
+    {
+        var needs = new List<(string Service, string Site)>();
+        foreach (var tool in McpToolGenerator.Actions(c))
+        {
+            var security = ActionSecurity.Of(tool);
+            var site = $"{tool.ContainingType.Name}.{tool.Name} (MCP tool {ToolName(tool)})";
+            // A stage the host binds itself is registered by the host, or the stage is silently skipped on MCP while
+            // REST refuses to start. The default stage is registered by AddApiLite, so it asks nothing of the host.
+            if (b.AdmissionStage != ApiLiteBindings.Default.AdmissionStage) needs.Add((b.AdmissionStage, site));
+            if (security.Authorize) needs.Add(("Neemle.ApiLite.IAuthenticator", site));
+            if (NeedsTenantAccess(tool, security)) needs.Add((b.TenantAccess, site));
+            if (security.Permission is not null) needs.Add(("Neemle.ApiLite.IAuthorizer", site));
+            if (security.Permission is not null && !security.DenialAudits.IsDefaultOrEmpty)
+                needs.Add(("Neemle.ApiLite.IPermissionDenialAudit", site));
+        }
+        return needs.GroupBy(n => n.Service, System.StringComparer.Ordinal)
+            .OrderBy(g => g.Key, System.StringComparer.Ordinal)
+            .Select(g => New(Runtime + "ApiLiteRequirement", TypeOf(TypeOfName(g.Key)),
+                Cs.Literal(Sites(g.Select(x => x.Site)))))
+            .ToList();
+    }
+
+    private static string? ToolName(IMethodSymbol tool) =>
+        tool.GetAttributes().First(x => x.AttributeClass?.ToDisplayString() == McpToolGenerator.ToolAttribute)
+            .ConstructorArguments.FirstOrDefault().Value as string;
+
+    // The tool asks ITenantAccess when it is authenticated and declares a tenant or a scope (the default question, or
+    // the role attribute that replaces it), or asks a permission about the tenant of a scope it declares.
+    private static bool NeedsTenantAccess(IMethodSymbol tool, ActionSecurity.Security security)
+    {
+        if (!security.Authorize) return false;
+        var tenant = Declares(tool, "TenantArg");
+        var scope = Declares(tool, "ScopeArg");
+        return (security.TenantRole && tenant) || (security.ScopeMutate && scope)
+            || (security.DefaultAccess && (tenant || scope)) || (security.Permission is not null && scope);
+    }
+
+    private static bool Declares(IMethodSymbol tool, string argument) =>
+        tool.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == McpToolGenerator.ScopeAttribute
+            && a.NamedArguments.Any(n => n.Key == argument && n.Value.Value is string { Length: > 0 }));
 
     private static bool DerivesFrom(INamedTypeSymbol type, string baseName)
     {
