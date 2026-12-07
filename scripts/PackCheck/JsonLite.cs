@@ -10,23 +10,25 @@ internal static class JsonLite
 {
     const string Code = "JSONLITE_SOURCE";
 
-    public static void Check(string root, string version, string composer, List<string> failures)
+    // The number of planted records the self-test refused (0 when the package is missing or the record was refused).
+    public static int Check(string root, string version, string composer, List<string> failures)
     {
         var nupkg = Path.Combine(root, "nuget-local", $"Neemle.JsonLite.{version}.nupkg");
         if (!File.Exists(nupkg))
         {
             failures.Add($"JSONLITE_PACKAGE {nupkg} is missing (ApiLiteJsonLiteVersion {version})");
-            return;
+            return 0;
         }
         var bytes = File.ReadAllBytes(nupkg);
         var source = Path.Combine(root, "nuget-local", "Neemle.JsonLite.source");
         var lines = SourceRecord.ReadLines(source);
         var before = failures.Count;
         CheckRecord(new SourceRecord(Code, source, lines), version, bytes, failures);
-        if (failures.Count == before)
-            SourceRecordPlants.SelfTest(new PlantTarget(Code, source, lines, ["version", "sha256", "sha512", "commit"],
-                (record, found) => CheckRecord(record, version, bytes, found)), failures);
+        var target = new PlantTarget(Code, source, lines, ["version", "sha256", "sha512", "commit"],
+            (record, found) => CheckRecord(record, version, bytes, found));
+        var planted = failures.Count != before ? 0 : SourceRecordPlants.SelfTest(target, failures);
         CheckEmitter(bytes, version, composer, failures);
+        return planted;
     }
 
     // What the record says about the package: its version, the SHA-256 and SHA-512 of the nupkg and the commit the

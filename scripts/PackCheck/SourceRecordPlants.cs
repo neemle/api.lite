@@ -6,7 +6,8 @@ namespace PackCheck;
 // compares fewer lines than the record carries is caught here, because the planted line is not refused.
 internal static class SourceRecordPlants
 {
-    internal static void SelfTest(PlantTarget target, List<string> failures)
+    // The number of planted records refused; 0 when a plant was not refused or the real record was.
+    internal static int SelfTest(PlantTarget target, List<string> failures)
     {
         var bad = new List<string>();
         var accepted = new List<string>();
@@ -15,9 +16,10 @@ internal static class SourceRecordPlants
         var plants = Planted(target).ToList();
         foreach (var (name, lines, key, phrase) in plants) bad.AddRange(Refused(target, name, lines, key, phrase));
         foreach (var b in bad) failures.Add("SOURCE_RECORD_SELF_TEST " + target.Code + " " + b);
-        if (bad.Count == 0)
-            Console.WriteLine($"  {target.Code} self-test: {plants.Count} planted records refused for their own line, "
-                + "the real record accepted");
+        if (bad.Count != 0) return 0;
+        Console.WriteLine($"  {target.Code} self-test: {plants.Count} planted records refused for their own line, "
+            + "the real record accepted");
+        return plants.Count;
     }
 
     // The planted record must fail the check once, on its own line and for its own reason.
@@ -60,7 +62,7 @@ internal static class SourceRecordPlants
     ];
 
     // The same shape with another first character: a lower-case hexadecimal digit and a base-64 digit both stay valid.
-    static string Other(string value) => (value[0] == 'a' ? 'b' : 'a') + value[1..];
+    internal static string Other(string value) => (value[0] == 'a' ? 'b' : 'a') + value[1..];
 
     static string ValueOf(string[] lines, string key) =>
         lines.Single(l => l.StartsWith(key + "=", StringComparison.Ordinal))[(key.Length + 1)..];

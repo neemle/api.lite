@@ -10,23 +10,25 @@ internal static class ComposerRecord
 {
     const string Code = "COMPOSER_SOURCE";
 
-    public static void Check(string root, string version, List<string> failures)
+    // The number of planted records the self-test refused (0 when the record was refused or the package is missing).
+    public static int Check(string root, string version, string cache, List<string> failures)
     {
-        var restored = RestoredPackage(version);
+        var restored = RestoredPackage(cache, version);
         if (!File.Exists(restored))
         {
             failures.Add($"COMPOSER_RESTORED {restored} is missing: the restore of Neemle.CSharpComposer {version} "
                 + "left no package to compare the record with");
-            return;
+            return 0;
         }
         var bytes = File.ReadAllBytes(restored);
         var source = Path.Combine(root, "nuget-local", "Neemle.CSharpComposer.source");
         var lines = SourceRecord.ReadLines(source);
         var before = failures.Count;
         CheckRecord(new SourceRecord(Code, source, lines), version, bytes, failures);
-        if (failures.Count == before)
-            SourceRecordPlants.SelfTest(new PlantTarget(Code, source, lines, ["version", "sha256", "sha512", "license"],
-                (record, found) => CheckRecord(record, version, bytes, found)), failures);
+        if (failures.Count != before) return 0;
+        var target = new PlantTarget(Code, source, lines, ["version", "sha256", "sha512", "license"],
+            (record, found) => CheckRecord(record, version, bytes, found));
+        return SourceRecordPlants.SelfTest(target, failures);
     }
 
     // The version, the licence the nuspec of the package names and the SHA-256 and SHA-512 of the nupkg.
@@ -38,14 +40,6 @@ internal static class ComposerRecord
         record.Expect("license", license ?? "(none)", "the package's nuspec says", failures);
     }
 
-    static string RestoredPackage(string version)
-    {
-        var cache = Environment.GetEnvironmentVariable("NUGET_PACKAGES");
-        if (string.IsNullOrEmpty(cache))
-        {
-            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-            cache = Path.Combine(home, ".nuget", "packages");
-        }
-        return Path.Combine(cache, "neemle.csharpcomposer", version, $"neemle.csharpcomposer.{version}.nupkg");
-    }
+    static string RestoredPackage(string cache, string version) =>
+        Path.Combine(cache, "neemle.csharpcomposer", version, $"neemle.csharpcomposer.{version}.nupkg");
 }
