@@ -103,4 +103,7 @@ internal static class MaterializedToolTemplates
         """);
 
     internal const string CatalogueName = "GeneratedCatalogue";
+
+    // The name of the tool as the arm and the catalogue entry write it.
+    internal const string ToolLiteral = "\"materialized.pick\"";
 }

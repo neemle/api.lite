@@ -39,10 +39,16 @@ internal static class CodeParts
     internal static List<List<CodeToken>> Parts(IReadOnlyList<CodeToken> tokens, int open)
     {
         var close = Close(tokens, open);
-        if (close < 0) return [];
+        return close < 0 ? [] : Split(tokens, open + 1, close);
+    }
+
+    // The tokens from `from` up to `to` (not included), split at the commas of their own level; an empty last part (a
+    // list that ends in a comma) is dropped.
+    internal static List<List<CodeToken>> Split(IReadOnlyList<CodeToken> tokens, int from, int to)
+    {
         var parts = new List<List<CodeToken>> { new() };
         var depth = 0;
-        for (var i = open + 1; i < close; i++)
+        for (var i = from; i < to; i++)
         {
             var token = tokens[i];
             depth += Nesting(token);

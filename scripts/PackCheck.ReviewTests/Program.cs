@@ -26,6 +26,7 @@ static readonly (string Name, Action Run)[] Tests =
 ("dispatch-selector", DispatchSelector),
 ("dispatch-method-name", DispatchMethodName),
 ("dispatch-suffix", DispatchSuffix),
+("dispatch-shadowed-arm", DispatchShadowed),
 ];
 
 public static int Main(string[] args)
@@ -94,6 +95,10 @@ static void DispatchMethodName() => Reject(ReplaceOnce(Sample(), "GeneratedTool(
 
 static void DispatchSuffix() => Reject(ReplaceOnce(Sample(), Arm, Arm + ".ContinueWith(_ => \"wrong\")"),
 "continuation replaces the wrapper result");
+
+static void DispatchShadowed() => Reject(ReplaceOnce(Sample(), Arm,
+"var _ when __name == \"materialized.pick\" => global::System.Threading.Tasks.Task.FromResult(\"wrong\"),\n" + Arm),
+"preceding guarded arm intercepts the expected tool");
 
 static object[] Cases() =>
 ((Array)typeof(MaterializedToolPlants).GetMethod("Cases", PrivateStatic)!.Invoke(null, null)!)

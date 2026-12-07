@@ -16,8 +16,9 @@ namespace PackCheck;
 //     that declaration equal the wrapper template (statements, their order, both read keys, the one call of Pick, its
 //     receiver and its argument order cannot differ by a token);
 //   - the dispatch: exactly one arm calls the wrapper, it equals the arm template, the token after it is a comma or
-//     the brace that closes the switch (nothing is chained on the arm's result), and the switch is the one of the
-//     method GeneratedTool, read on its parameter `__name`: the member header up to `switch` equals its template;
+//     the brace that closes the switch (nothing is chained on the arm's result), every arm before it is a plain
+//     constant pattern of another tool, and the switch is the one of the method GeneratedTool, read on its parameter
+//     `__name`: the member header up to `switch` equals its template;
 //   - the type: the catalogue member and the wrapper are direct members, and the arm is in a switch that is a direct
 //     member, of ONE type, whose header (at a boundary too) equals the type template.
 // That is the shape of the generated code. That the value then reaches the host is MaterializedPeerRuntimeTests.
@@ -160,8 +161,22 @@ internal static class MaterializedToolCheck
         var open = Enclosing(code, start);
         brace = Enclosing(code, open);
         if (template.Mismatch(code, start) is { } where) return $"{DispatchMismatch} ({where})";
-        return SwitchFault(code, open) ?? ArmEnd(code, start + template.Length);
+        return SwitchFault(code, open) ?? ShadowFault(code, open, start) ?? ArmEnd(code, start + template.Length);
     }
+
+    // The arms of the switch before the arm of the wrapper are plain constant patterns of other tools (`"name" =>`):
+    // another kind of arm (a guard, a `var` or type pattern, the same name) could take the request first.
+    private static string? ShadowFault(List<CodeToken> code, int open, int start)
+    {
+        var shadow = CodeParts.Split(code, open + 1, start).FirstOrDefault(arm => !IsOtherToolArm(arm));
+        return shadow is null
+            ? null
+            : $"{DispatchMismatch} (an arm before it starts `{shadow[0].Text}`, not `\"name\" =>` of another tool)";
+    }
+
+    private static bool IsOtherToolArm(List<CodeToken> arm) =>
+        arm.Count > 2 && ExactTemplate.IsPlainString(arm[0]) && arm[1].Text == "=>"
+        && arm[0].Text != MaterializedToolTemplates.ToolLiteral;
 
     // The switch whose brace is at `open` is the one of the dispatch method: its member header, whole, stands after a
     // boundary (the name of the method and the value the switch reads are part of it).
