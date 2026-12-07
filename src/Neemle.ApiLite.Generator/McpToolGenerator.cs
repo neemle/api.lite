@@ -186,7 +186,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         if (tools.Count == 0) return;
 
         var code = Gen.Render(
-            host.ContainingNamespace.ToDisplayString(), Keyword(host.DeclaredAccessibility), host.Name, patType, B, tools,
+            host.ContainingNamespace.DeclaredName(), Keyword(host.DeclaredAccessibility), host.Name, patType, B, tools,
             readers.OrderBy(x => x.Key, System.StringComparer.Ordinal).Select(x => x.Value).ToList(), entries, schemas,
             c.GetTypeByMetadataName(McpArgumentsType) is not null);
         spc.AddSource("ApiLite.McpTools.g.cs", code);

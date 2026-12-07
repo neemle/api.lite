@@ -146,7 +146,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
                 tenantOwnerOrPermission, tokens.ToImmutableArray(), skipTenantResolution,
                 OutcomeShape(m.ReturnType)?.TypeArguments[0].ToDisplayString(), OutcomeCarriesOkStatus(m.ReturnType)));
         }
-        return new Controller(s.ContainingNamespace.ToDisplayString(), s.Name, deps, actions.ToImmutableArray());
+        return new Controller(s.ContainingNamespace.DeclaredName(), s.Name, deps, actions.ToImmutableArray());
     }
 
     // The T of a Nullable<T> body (a struct body written Payload?), else null.
@@ -353,7 +353,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
                             permissionDenialAudit.EntityIdRouteParameter is { } entityIdParameter
                                 ? RouteParamExpr(b, entityIdParameter, "System.Guid", tenantHookRan, scopeHookRan)
                                 : EndpointEmit.GlobalTypeReference("System.Guid").Member("Empty")),
-                    c.Namespace + "." + c.Type,
+                    SymbolNames.Qualified(c.Namespace, c.Type),
                     c.CtorDeps,
                     bindings,
                     callArgs,

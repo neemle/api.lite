@@ -24,4 +24,11 @@ internal static class SymbolNames
     // (0.1.0-pre.6 compared the ToDisplayString spelling, @event.HideAttribute.) One rule, so the codec and every
     // reader of its configuration skip the same members.
     internal static string CodecName(INamedTypeSymbol type) => MetadataName(type);
+
+    // The namespace a generated file declares for a type: empty for the global namespace, whose display string
+    // "<global namespace>" is no C#. A file writer declares no namespace for an empty one (CsEmit.Document).
+    internal static string DeclaredName(this INamespaceSymbol ns) => ns.IsGlobalNamespace ? "" : ns.ToDisplayString();
+
+    // The qualified name of a type of the namespace DeclaredName gave: just the name when that is empty.
+    internal static string Qualified(string ns, string type) => ns.Length == 0 ? type : ns + "." + type;
 }

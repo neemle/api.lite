@@ -11,8 +11,12 @@ internal static class CsEmit
 
     internal const string GeneratedNamespace = "Neemle.ApiLite.Generated";
 
-    internal static FileBuilder Document(string ns) =>
-        Cs.Document().Header(Header).Nullable(NullableMode.Enable).Namespace(ns);
+    // An empty namespace is the global one: the file declares none.
+    internal static FileBuilder Document(string ns)
+    {
+        var document = Cs.Document().Header(Header).Nullable(NullableMode.Enable);
+        return ns.Length == 0 ? document : document.Namespace(ns);
+    }
 
     internal static CsExpression TypeReference(string type) =>
         new CsExpression(ExpressionKind.TypeReference, "", Values<CsExpression>.Empty) { Type = Cs.Type(type) };
