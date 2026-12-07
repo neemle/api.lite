@@ -31,13 +31,17 @@ internal static class ComposerRecord
         return SourceRecordPlants.SelfTest(target, failures);
     }
 
-    // The version, the licence the nuspec of the package names and the SHA-256 and SHA-512 of the nupkg.
+    // The version, the licence the nuspec of the package names and the SHA-256 and SHA-512 of the nupkg. The nuspec is
+    // read only when the lines before held, and it must be the nuspec of this package (id and version) and name a
+    // licence: a package with none, or an empty one, is refused whatever the record says.
     static void CheckRecord(SourceRecord record, string version, byte[] nupkg, List<string> failures)
     {
+        var before = failures.Count;
         record.Expect("version", version, "expected", failures);
         record.ExpectDigests(nupkg, failures);
-        Nuspec.ExpectIdentity(nupkg, "Neemle.CSharpComposer", version, record, failures);
-        var license = Nuspec.Value(Nuspec.Root(nupkg), "license");
+        if (failures.Count != before) return;
+        if (Nuspec.Checked(record, "Neemle.CSharpComposer", version, nupkg, failures) is not { } root) return;
+        var license = Nuspec.Value(root, "license");
         if (string.IsNullOrEmpty(license)) record.Refuse("the package's nuspec names no license", failures);
         else record.Expect("license", license, "the package's nuspec says", failures);
     }

@@ -9,7 +9,7 @@ using PackCheck;
 // APIL-60 FULL round 1, exchange P2: reviewer test source placed (803.6 step 1), the admitted tests only; formatting
 // and line length are the only changes. A failed baseline is reported separately so a lexer/fixture mismatch is not
 // mistaken for a reproduced bug. Run: dotnet run --project scripts/PackCheck.ReviewTests [-- <test name>...]
-internal static class ReviewTests
+internal static partial class ReviewTests
 {
 const BindingFlags PrivateStatic = BindingFlags.Static | BindingFlags.NonPublic;
 const string Version = "1.2.3";
@@ -31,7 +31,11 @@ static readonly (string Name, Action Run)[] Tests =
 ("composer-wrong-identity", ComposerWrongIdentity),
 ("json-wrong-identity", JsonWrongIdentity),
 ("composer-missing-license", ComposerMissingLicense),
+("corrupt-nupkg-diagnostic", CorruptNupkg),
+("missing-nuspec-diagnostic", MissingNuspec),
+("empty-license-diagnostic", EmptyLicense),
 ("catalogue-reference", CatalogueReference),
+.. OwnRows(),
 ];
 
 public static int Main(string[] args)
@@ -160,6 +164,27 @@ f.WriteComposer(Package(ComposerId, ComposerVersion, license: null), "(none)");
 var errors = f.CheckComposer();
 Assert(errors.Any(x => x.Contains("license", StringComparison.OrdinalIgnoreCase)),
 "A missing license and the literal record value (none) were accepted");
+}
+
+static void CorruptNupkg()
+{
+using var f = new Fixture();
+f.WriteComposer(Encoding.UTF8.GetBytes("not a zip archive"));
+Assert(f.CheckComposer().Any(), "Corrupt nupkg produced no verification diagnostic");
+}
+
+static void MissingNuspec()
+{
+using var f = new Fixture();
+f.WriteComposer(Zip(("file.txt", "no nuspec")));
+Assert(f.CheckComposer().Any(), "Missing nuspec produced no verification diagnostic");
+}
+
+static void EmptyLicense()
+{
+using var f = new Fixture();
+f.WriteComposer(Package(ComposerId, ComposerVersion, license: ""), "");
+Assert(f.CheckComposer().Any(), "Empty license produced no verification diagnostic");
 }
 
 static void Clean(List<string> failures, string label) => Assert(failures.Count == 0,

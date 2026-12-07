@@ -62,7 +62,7 @@ internal static class SourceRecordPlants
     ];
 
     // The same shape with another first character: a lower-case hexadecimal digit and a base-64 digit both stay valid.
-    internal static string Other(string value) => (value[0] == 'a' ? 'b' : 'a') + value[1..];
+    internal static string Other(string value) => value.Length == 0 ? "a" : (value[0] == 'a' ? 'b' : 'a') + value[1..];
 
     static string ValueOf(string[] lines, string key) =>
         lines.Single(l => l.StartsWith(key + "=", StringComparison.Ordinal))[(key.Length + 1)..];

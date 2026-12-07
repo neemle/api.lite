@@ -26,10 +26,11 @@ internal static class JsonLite
         var lines = SourceRecord.ReadLines(source);
         var before = failures.Count;
         CheckRecord(new SourceRecord(Code, source, lines), version, bytes, failures);
+        var held = failures.Count == before;
         var target = new PlantTarget(Code, source, lines, ["version", "sha256", "sha512", "commit"],
             (record, found) => CheckRecord(record, version, bytes, found));
-        var planted = failures.Count != before ? 0 : SourceRecordPlants.SelfTest(target, failures);
-        CheckEmitter(bytes, version, composer, failures);
+        var planted = held ? SourceRecordPlants.SelfTest(target, failures) : 0;
+        if (held) CheckEmitter(bytes, version, composer, failures);
         CheckRestored(nupkg, bytes, cache ?? RestoreCache.Folder(), version, failures);
         return planted;
     }
@@ -47,13 +48,16 @@ internal static class JsonLite
     }
 
     // What the record says about the package: its version, the SHA-256 and SHA-512 of the nupkg and the commit the
-    // package's nuspec names. The library= and command= lines are notes for a reader and are compared with nothing.
+    // package's nuspec names. The library= and command= lines are notes for a reader and are compared with nothing. The
+    // emitter is looked at only when the record held: the archive that failed a digest is not opened.
     static void CheckRecord(SourceRecord record, string version, byte[] nupkg, List<string> failures)
     {
+        var before = failures.Count;
         record.Expect("version", version, "expected", failures);
         record.ExpectDigests(nupkg, failures);
-        Nuspec.ExpectIdentity(nupkg, "Neemle.JsonLite", version, record, failures);
-        record.ExpectCommit(Nuspec.RepositoryCommit(nupkg), failures);
+        if (failures.Count != before) return;
+        if (Nuspec.Checked(record, "Neemle.JsonLite", version, nupkg, failures) is not { } root) return;
+        record.ExpectCommit(Nuspec.RepositoryCommit(root), failures);
     }
 
     static void CheckEmitter(byte[] nupkg, string version, string composer, List<string> failures)
