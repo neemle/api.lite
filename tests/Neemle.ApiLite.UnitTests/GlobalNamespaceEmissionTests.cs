@@ -1,0 +1,144 @@
+using System.Text.RegularExpressions;
+using Microsoft.CodeAnalysis;
+using Xunit;
+
+namespace Neemle.ApiLite.Tests;
+
+// APIL-60: a controller or an [McpToolHost] declared in the GLOBAL namespace. The generators used to write the global
+// namespace as the display string "<global namespace>" and join it with the type name, which is not C#: Composer 0.6.0
+// took the text unchecked, Composer 0.7.1 refuses what it cannot read back (EMIT001). The global namespace is the
+// empty namespace: the type is written as global::C, and a host is declared outside any namespace block.
+[Trait("Layer", "Unit")]
+public sealed class GlobalNamespaceEmissionTests
+{
+    private const string Marker = "<global namespace>";
+
+    private const string Usings = "using System; using System.Threading.Tasks; using Microsoft.AspNetCore.Http; "
+        + "using Neemle.ApiLite;\n";
+
+    private const string Controller = "[ApiController(\"things\")] public class C { [Get(\"\")] "
+        + "public Task<IResult> List() => Task.FromResult(Results.Ok()); }";
+
+    // A row's declaration, and how the generated endpoints name the controller's type.
+    public static TheoryData<string, string> Declarations => new()
+    {
+        { Controller, "new global::C(" },
+        { "namespace N { " + Controller + " }", "new global::N.C(" },
+    };
+
+    private static EndpointRuntimeHarness.Built Build(string declaration) =>
+        EndpointRuntimeHarness.Build("GlobalNamespace", Usings + declaration);
+
+    [Theory(DisplayName = "a controller in the global namespace (and one in a namespace) generates its endpoints "
+                          + "with no diagnostic of any severity")]
+    [MemberData(nameof(Declarations))]
+    public void A_controller_generates_without_a_diagnostic(string declaration, string expected)
+    {
+        var built = Build(declaration);
+
+        Assert.Empty(built.GeneratorDiagnostics);
+        Assert.Contains(expected, built.Source, StringComparison.Ordinal);
+    }
+
+    [Theory(DisplayName = "the endpoints of a controller name its type as global::C or global::N.C and never as "
+                          + "the display string of the global namespace")]
+    [MemberData(nameof(Declarations))]
+    public void A_controller_type_is_written_as_a_global_type(string declaration, string expected)
+    {
+        var source = Build(declaration).Source;
+
+        Assert.Contains(expected, source, StringComparison.Ordinal);
+        Assert.DoesNotContain(Marker, source, StringComparison.Ordinal);
+    }
+
+    [Theory(DisplayName = "the generated endpoints of a controller in the global namespace (and in a namespace) "
+                          + "compile without an error")]
+    [MemberData(nameof(Declarations))]
+    public void The_generated_endpoints_compile(string declaration, string expected)
+    {
+        var built = Build(declaration);
+
+        Assert.Contains(expected, built.Source, StringComparison.Ordinal);
+        EndpointRuntimeHarness.AssertNoErrors("emit", built.EmitDiagnostics);
+        Assert.NotNull(built.Bytes);
+    }
+
+    private const string Host = """
+        using System;
+        using System.Threading.Tasks;
+        using Neemle.ApiLite;
+
+        public sealed record Thing(Guid Id, string Name);
+
+        public static class ThingView
+        {
+            public static string Render(Thing thing) => thing.Name;
+        }
+
+        [System.Text.Json.Serialization.JsonSerializable(typeof(Thing))]
+        public sealed class ThingJson() : System.Text.Json.Serialization.JsonSerializerContext(null)
+        {
+            public static ThingJson Default { get; } = new();
+
+            protected override System.Text.Json.JsonSerializerOptions? GeneratedSerializerOptions => null;
+
+            public override System.Text.Json.Serialization.Metadata.JsonTypeInfo? GetTypeInfo(Type type) => null;
+
+            public System.Text.Json.Serialization.Metadata.JsonTypeInfo<Thing> Thing =>
+                (System.Text.Json.Serialization.Metadata.JsonTypeInfo<Thing>)
+                    System.Text.Json.JsonSerializerOptions.Default.GetTypeInfo(typeof(Thing));
+        }
+
+        public class Tools
+        {
+            [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
+            [McpTool("global.ping", Description = "ping", Mask = "Masked answer",
+                View = typeof(ThingView), Serialized = typeof(ThingJson))]
+            public Task<Outcome<Thing>> Ping() => Task.FromResult(Outcome<Thing>.Ok(new Thing(Guid.Empty, "ran")));
+        }
+
+        [McpToolHost]
+        public partial class GlobalMcp : McpHost
+        {
+            protected override Task<string?> AdmitTenancy(
+                IServiceProvider services, string rpcId, Guid userId, McpTenancyClass scope,
+                string? tenantArg, string? scopeArg, string? kind, string? idValue) =>
+                Task.FromResult<string?>(null);
+        }
+        """;
+
+    [Fact(DisplayName = "an [McpToolHost] in the global namespace generates its tools and its registration with no "
+                        + "diagnostic of any severity")]
+    public void A_global_host_generates_without_a_diagnostic()
+    {
+        var built = McpSecurityHarness.Compile(Host);
+
+        Assert.Empty(built.Diagnostics);
+        Assert.Contains("partial class GlobalMcp", built.Tools, StringComparison.Ordinal);
+        Assert.Contains("partial class GlobalMcp", built.RegistrationText, StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "an [McpToolHost] in the global namespace is declared outside any namespace block and the "
+                        + "text never holds the display string of the global namespace")]
+    public void A_global_host_is_not_wrapped_in_a_namespace()
+    {
+        var built = McpSecurityHarness.Compile(Host);
+
+        foreach (var text in new[] { built.Tools, built.RegistrationText })
+        {
+            Assert.Contains("partial class GlobalMcp", text, StringComparison.Ordinal);
+            Assert.DoesNotContain(Marker, text, StringComparison.Ordinal);
+            Assert.DoesNotMatch(new Regex(@"^\s*namespace\b", RegexOptions.Multiline), text);
+        }
+    }
+
+    [Fact(DisplayName = "the generated sources of an [McpToolHost] in the global namespace compile and the host "
+                        + "registers itself")]
+    public void The_generated_host_compiles_and_registers()
+    {
+        var built = McpSecurityHarness.Compile(Host, loaded: true);
+
+        Assert.DoesNotContain(built.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.NotNull(built.Registration);
+    }
+}
