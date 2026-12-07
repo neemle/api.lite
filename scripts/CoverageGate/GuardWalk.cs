@@ -1,9 +1,10 @@
 namespace CoverageGate;
 
-// The files the exclusion guard reads and the links it cannot read. bin and obj are build output at any depth (the
-// default globs leave them out); .git, .dev-data, .dev-temp and artifacts are skipped only as direct children of the
-// repository root, so a folder of such a name below a project is read. A link to a folder is not followed: it is
-// returned, so the guard reports it.
+// The files the exclusion guard reads and the links it cannot read. bin and obj are skipped at any depth, but the SDK
+// default globs leave out only the bin and obj that are direct children of a project folder, so a nested one is
+// compiled and not judged (a stated limit, docs/testing.md); .git, .dev-data, .dev-temp and artifacts are skipped only
+// as direct children of the repository root, so a folder of such a name below a project is read. A link to a folder is
+// not followed: it is returned, so the guard reports it.
 internal static class GuardWalk
 {
     private static readonly string[] Everywhere = ["bin", "obj"];

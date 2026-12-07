@@ -132,18 +132,28 @@ nothing out. A report read alone cannot tell what was left out, so the gate woul
 - a symbolic link to a folder lies under the walked tree (`symlink not followed`): the guard does not follow it, so it
   cannot read what it holds.
 
-The walk skips `bin` and `obj` at any depth (the default globs exclude them) and `.git`, `.dev-data`, `.dev-temp` and
-`artifacts` only as direct children of the repository root; a folder of such a name anywhere else is read. The
-allow-list `ExclusionGuard.Allowed` holds the waivers, each a `<path>: <finding>` entry and a rulebook section 5.3.3
-waiver; it is empty.
+The SDK default globs exclude `bin/**` and `obj/**` relative to the project folder only, so a `bin` or `obj` that is a
+direct child of a project is not compiled, and one nested deeper (`src/<P>/Sub/bin`) is. The walk skips `bin` and `obj`
+at any depth, so a nested one, which is compiled, is not judged (a stated limit below). It skips `.git`, `.dev-data`,
+`.dev-temp` and `artifacts` only as direct children of the repository root; a folder of such a name anywhere else is
+read. The allow-list `ExclusionGuard.Allowed` holds the waivers, each a `<path>: <finding>` entry and a rulebook section
+5.3.3 waiver; it is empty.
 
 The guard is a tripwire, not a boundary. Limits, stated and not closed: an `Include` filter that narrows a namespace of
 an assembly is not seen (one that drops an assembly shows as an absent assembly in the gate); `SkipAutoProps` set to
 `true` and any other filter element of `tests/coverage.runsettings` are not seen; a name reached through an MSBuild
 property or item metadata (`Include="$(X)"`) is not seen; a `.cs` file outside `src` is not read; an attribute name
-spelled with a unicode escape in C# (`\u0045xclude...`) is not a word to the lexer. A follow-up (the coverage settings
-read as data: `Include` equal to `Gate.Shipped`, `SkipAutoProps` not `true`, no filter element besides them; and the
-escape spelling in the lexer) is named and pending: none of it is done.
+spelled with a unicode escape in C# (`\u0045xclude...`) is not a word to the lexer; a `bin` or `obj` folder nested below
+a project folder (`src/<P>/Sub/bin`) is compiled but skipped by the walk, so an excluded class in it is not seen; a
+`.cs` file directly under `src`, outside any project folder, is not judged; non-`.cs` source (`.fs`, `.vb`) in an
+ungated project is not judged; `.projitems` and any settings-file extension other than the four read are not scanned; a
+nested project inside a shipped folder is not told from the folder it lies in (the guard keys on folders, not on
+`.csproj`); the `Include` or `Update` word scan flags a file or package whose name contains a guarded word (`Compile
+Include="Foo/ExcludeFromCodeCoverage.cs"`; waivable through `ExclusionGuard.Allowed`, none on the real tree); a dangling
+`.cs` symbolic link makes the guard print a stack trace instead of a finding (the stage still ends red); and the
+`Include` of `tests/coverage.runsettings` is not compared with `Gate.Shipped` (a later leaf). A follow-up (the coverage
+settings read as data: `Include` equal to `Gate.Shipped`, `SkipAutoProps` not `true`, no filter element besides them;
+and the escape spelling in the lexer) is named and pending: none of it is done.
 
 `scripts/CoverageGate` (a project, like `PackCheck`) reads the Cobertura files of a stage and prints lines, branches and
 methods per shipped assembly. A line is one source line of a file, covered when any method on it ran; a branch is one

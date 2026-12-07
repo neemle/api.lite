@@ -5,8 +5,8 @@
      attribute; hand-written GeneratedCode, CompilerGenerated and Obsolete were observed to stay in the report. So
      scripts/CoverageGate (guard) fails the stage when src carries one of the two that drop code (and, as tripwires,
      GeneratedCode or CompilerGenerated), when a settings or project file excludes anything or names one of them in an
-     Include or Update attribute, or when a project of src that compiles source is not one of the three Include names
-     below. Cobertura is read by scripts/CoverageGate. -->
+     Include or Update attribute, or when a project of src that compiles source is not in Gate.Shipped.
+     Cobertura is read by scripts/CoverageGate. -->
 <RunSettings>
   <DataCollectionRunSettings>
     <DataCollectors>
