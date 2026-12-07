@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 # The third part of the harness self-test (step 1 of stage curl-dev, after harness-selftest.sh and
 # plumbing-selftest.sh): the plants of round 4 of section 803 of APIL-25 (the reviewer's findings A02, A05, A10, T07 and
-# QA4-F1; the reviewer's own artifacts are in guards/) and of the finding TL5-1 of the TL review of 76e7318 (the life of
-# a case: begin while a case is open, finish in a subshell, finish without begin, a run error in a subshell, QA's N1).
+# QA4-F1; the reviewer's own artifacts are in guards/) and of the findings TL5-1 of the TL review of 76e7318 (the
+# life of a case: begin while a case is open, finish in a subshell, finish without begin, a run error in a subshell,
+# QA's N1) and TL6-1 to TL6-10 of the TL review of 4d1d756 (a peek after finish, a failure recorded before begin, late
+# failures of a subshell counted one by one and once, a state or a journal that cannot be read, pending run errors at
+# the end; the reviewer's own blocks of round 6 are in guards/).
 # They concern lib.sh: which response a header belongs to, what a case does after finish(), an answer with a NUL byte,
 # the scratch folder of init_suite and the temp folders of the self-tests. Each plant has a control that must pass.
 # Exit status 1 when any plant was not refused or any control was refused.
@@ -215,6 +218,106 @@ outside_error() {
   echo "errors=$RUN_ERRORS"
 }
 
+# TL6-1: a peek after finish is lost like any request. A helper that delegates (send reads the store with peek) is
+# ONE run error, and what a case reads while it is open is no error.
+case_late_peek() { late_case state_of /api/v1/items; }
+case_peek_open() {
+  begin R1 P UC-002.S1 peeks
+  api GET /api/v1/items
+  expect_status 200
+  state_of /api/v1/items
+  : "$(item_count)"
+  finish
+}
+
+# TL6-2: a failure recorded before begin (a preparation that failed) belongs to the case that follows: not dropped.
+case_prepared_in_failure() {
+  fail 'preparation failed'
+  case_control
+}
+case_prepared_in_subshell_failure() {
+  (fail 'preparation failed in a subshell')
+  case_control
+}
+prepared_failure() {
+  fail 'preparation failed'
+  outside_case_failures > /dev/null
+}
+
+# TL6-3 and TL6-4: each late failure of a subshell is one run error, counted once (the journal is consumed).
+case_two_late_failures() {
+  case_control
+  (fail 'one'; fail 'two')
+}
+case_one_late_failure() {
+  case_control
+  (fail 'late')
+}
+
+# TL6-5: one run_error is one count, whatever its text. The journals hold one line a record.
+case_error_with_newline() {
+  case_control
+  (run_error $'a\nb')
+  (fail $'c\nd')
+}
+
+# TL6-6: a state of the case that is missing, unreadable or invalid is a run error where it is read.
+case_state_garbage() {
+  case_control
+  printf 'bogus\n' > "$WORK/case-state"
+  expect_status 200
+}
+case_state_gone_at_end() {
+  case_control
+  rm -f "$WORK/case-state"
+}
+
+# TL6-7: a journal that cannot be read is a run error and keeps what it holds (chmod needs a user who is not root).
+case_fails_journal_locked() {
+  begin R1 P UC-002.S1 locked
+  api GET /api/v1/items
+  expect_status 200
+  chmod 200 "$WORK/subshell-fails"
+  (fail 'recorded')
+  finish
+}
+case_errors_journal_locked() {
+  case_control
+  chmod 200 "$WORK/subshell-errors"
+  (run_error 'recorded')
+}
+case_late_journal_locked() {
+  case_control
+  chmod 200 "$WORK/subshell-fails"
+  (fail 'recorded late')
+}
+kept_in() {
+  local out
+  out="$( (fresh_owned; run_cases "$2"; chmod 600 "$WORK/$1"; echo "kept=$(wc -l < "$WORK/$1" | tr -d ' ')") 2>&1)"
+  verdict "TL6-7 a journal that cannot be read ($2) is a run error" "$out" 'cannot read the journal'
+  verdict "TL6-7 ... and is not truncated ($2)" "$out" 'kept=1'
+}
+
+# TL6-8 and TL6-9: a run error that is pending is counted by the suite status, once; outside_case_failures answers 1
+# for it and 0 when nothing was found.
+pending_once() {
+  : "$(run_error 'late')"
+  suite_status 0
+  suite_status 0
+  echo "errors=$RUN_ERRORS"
+}
+outside_clean() {
+  outside_case_failures
+  echo "outside_status=$?"
+}
+
+# TL6-10 (QA N1): the journal is cleared when it is counted, so a run error of a subshell is not counted again after
+# each case that follows.
+case_subshell_error() {
+  case_control
+  (run_error 'only once')
+}
+
 case_tests() {
   t_life 'TL5-1 a begin while a case is open is a run error' 'is still open' case_begin_twice
   t_life 'TL5-1 a case that opens a case and does not end it is a run error' 'left its case open' case_left_open
@@ -240,9 +343,48 @@ case_tests() {
 
 case_control2() { case_control; }
 
+tl6_tests() {
+  t_life 'TL6-1 a peek after finish is a run error' 'after finish' case_late_peek
+  verdict 'TL6-1 a send after finish is ONE run error, the helpers that it calls do not count again' \
+    "$( (fresh_owned; run_cases case_late_send; run_report) 2>&1)" 'errors=1 lines=1'
+  verdict 'TL6-1 control: a peek, a state_of and an item_count while the case is open are no error' \
+    "$( (fresh_owned; run_cases case_peek_open; life_report) 2>&1)" 'errors=0 lines=1'
+  verdict 'TL6-2 a failure before begin makes the case that follows FAIL' \
+    "$( (fresh_owned; run_cases case_prepared_in_failure; life_report) 2>&1)" 'FAIL R1 P'
+  verdict 'TL6-2 a failure of a subshell before begin makes the case that follows FAIL' \
+    "$( (fresh_owned; run_cases case_prepared_in_subshell_failure; life_report) 2>&1)" 'FAIL R1 P'
+  verdict 'TL6-2 control: a failure that outside_case_failures reported does not fail the case that follows' \
+    "$( (fresh_owned; prepared_failure; run_cases case_control; life_report) 2>&1)" 'PASS R1 P'
+  verdict 'TL6-2 control: the failures of a finished case are not carried into the next case' \
+    "$( (fresh_owned; run_cases case_failing_case case_control2; life_report) 2>&1)" 'errors=0 lines=2'
+  verdict 'TL6-2 control: ... the next case is a PASS' \
+    "$( (fresh_owned; run_cases case_failing_case case_control2) 2>&1)" 'PASS R1 P'
+  tl6_late_tests
+}
+
+tl6_late_tests() {
+  t_life 'TL6-3 two late failures of a subshell are two run errors' 'errors=2 lines=1' case_two_late_failures
+  t_life 'TL6-3 control: one late failure of a subshell is one run error' 'errors=1 lines=1' case_one_late_failure
+  t_life 'TL6-5 a run error and a failure with a newline in their text are one count each' 'errors=2 lines=1' \
+    case_error_with_newline
+  t_life 'TL6-6 a case state that is not idle, open or closed is a run error' 'state of the case' case_state_garbage
+  t_life 'TL6-6 a case state that is gone at the end of a case is a run error' 'state of the case' \
+    case_state_gone_at_end
+  kept_in subshell-fails case_fails_journal_locked
+  kept_in subshell-errors case_errors_journal_locked
+  kept_in subshell-fails case_late_journal_locked
+  verdict 'TL6-8 a run error that is pending is counted by suite_status, once' \
+    "$( (fresh_owned; run_cases case_control; pending_once) 2>&1)" 'errors=1'
+  verdict 'TL6-9 control: outside_case_failures answers 0 when it found nothing' \
+    "$( (fresh_owned; outside_clean) 2>&1)" 'outside_status=0'
+  t_life 'TL6-10 a run error of a subshell is not counted again after the cases that follow' 'errors=1 lines=3' \
+    case_subshell_error case_control case_control2
+}
+
 header_tests
 lifecycle_tests
 case_tests
+tl6_tests
 nul_tests
 temp_tests
 selftest_finish "round-4 self-test"
