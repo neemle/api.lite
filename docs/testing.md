@@ -435,12 +435,12 @@ stage then does not run. `report` prints the same table and exits 0: set `APILIT
 iterating, for example together with `APILITE_TEST_FILTER`; a run like that is never a stage verdict.
 
 What "100%" means here: 100% of the branch conditions that carry a line element in the Cobertura file (5277 in each
-stage today, summed over the three assemblies). coverlet's own header and the branch rate of two Generator classes count
-6 more conditions that no line element carries: 4 in `JsonCodecGenerator.<StructuredRoots>d__14` and 2 in
-`McpSchemaWalk` (header 5283 against 5277, in either stage). The gate
-does not read them, so a stage can read 100% in the gate and below 100% in coverlet's header. The cause inside coverlet
-is not identified. Until a follow-up decides how those conditions are gated (on class branch rate too, or a recorded
-waiver), the gate's 100% is that of the conditions with a line element.
+stage today, summed over the three assemblies). coverlet's own header counts 8 more conditions that no line element
+carries (5285 in all): 4 in `JsonCodecGenerator.<StructuredRoots>d__14` and 2 in `McpSchemaWalk` were attributed when
+this was first measured, the other 2 are not. The gate does not read them, so a stage could read 100% in the gate and
+below 100% in coverlet's header; today the header reads 5285 of 5285 in the unit run, which each stage holds. The cause
+inside coverlet is not identified. Until a follow-up decides how those conditions are gated (on class branch rate too,
+or a recorded waiver), the gate's 100% is that of the conditions with a line element.
 
 `scripts/CoverageGaps.cs` is the work list, never a verdict: it prints, per class, the uncovered methods, the uncovered
 lines (each named by its file, so a covered line 5 of one part of a partial class does not hide an uncovered line 5 of
