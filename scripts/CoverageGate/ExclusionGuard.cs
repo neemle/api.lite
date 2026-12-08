@@ -1,7 +1,6 @@
 using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
-using Neemle.ApiLite.Tests;
 
 namespace CoverageGate;
 
@@ -20,11 +19,11 @@ namespace CoverageGate;
 // upgrade could start honouring them (the lock file pins the version), so they are flagged as a cheap alarm. Obsolete
 // is not flagged: it changes nothing in the report.
 //
-// The source is read through CodeLexer (the one the package checks use), so a name in a comment, a string or inside a
-// longer identifier (GeneratedCodeAnalysisFlags) is not a finding. Limits: the guard knows the forms above; an
-// Include filter that narrows a namespace of an assembly, SkipAutoProps and a name reached through an MSBuild property
-// are not seen (an Include that drops an assembly shows as an absent assembly in the gate), nor an attribute name
-// spelled with a unicode escape in C#.
+// The source is read as plain text, no lexer: a guarded word anywhere in a .cs file of src, in code, a comment or a
+// string, is a finding (waivable through Allowed); a longer identifier (GeneratedCodeAnalysisFlags) is another word.
+// Limits: the guard knows the forms above; an Include filter that narrows a namespace of an assembly, SkipAutoProps
+// and a name reached through an MSBuild property are not seen (an Include that drops an assembly shows as an absent
+// assembly in the gate), nor an attribute name spelled with a unicode escape in C#.
 internal static class ExclusionGuard
 {
     // The two attributes that drop code and the two tripwires; a trailing "Attribute" is not part of a name.
@@ -82,8 +81,7 @@ internal static class ExclusionGuard
     }
 
     private static IEnumerable<string> InCode(string file) =>
-        CodeLexer.Lex(File.ReadAllText(file)).Where(t => t.Kind == CodeToken.Kinds.Word)
-            .Select(t => Guarded(t.Text.TrimStart('@'))).OfType<string>();
+        Words.Matches(File.ReadAllText(file)).Select(m => Guarded(m.Value)).OfType<string>();
 
     private static string? Guarded(string word) => Attributes.FirstOrDefault(a => word == a || word == a + "Attribute");
 
