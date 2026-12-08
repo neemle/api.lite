@@ -49,13 +49,15 @@ internal static class SeenMembers
             : "";
 
     // Whether the two paths can disagree about a member a peer adds to the type: the type is partial (a peer can write
-    // an override into it) and inherits a property that can be overridden and that the ignore names drop Always under
-    // json.lite's policy, which the override without an attribute of its own would inherit and System.Text.Json would
-    // write. The slot cache is one that reads json.lite's policy.
+    // an override into it) and either inherits a property that can be overridden and that the ignore names drop Always
+    // under json.lite's policy, or has no base class yet (a peer can give it one, and an override of a member of that
+    // base, in one go, which the generators cannot see). The override without an attribute of its own would inherit the
+    // Always under json.lite's policy and System.Text.Json would write it. The slot cache reads json.lite's policy.
     internal static bool PerDeclarationMatters(
         INamedTypeSymbol type, ImmutableArray<string> ignoreNames, SeenMembersCache slot) =>
-        IsPartial(type) && Inherited(type).Any(p => CanBeOverridden(p)
-            && WireMembers.Ignore(p, ignoreNames, slot) == IgnoreKind.Always);
+        IsPartial(type) && (type.BaseType is { SpecialType: SpecialType.System_Object }
+            || Inherited(type).Any(p => CanBeOverridden(p)
+                && WireMembers.Ignore(p, ignoreNames, slot) == IgnoreKind.Always));
 
     private static bool IsPartial(INamedTypeSymbol type) =>
         type.DeclaringSyntaxReferences.Any(r => r.GetSyntax() is BaseTypeDeclarationSyntax declaration
