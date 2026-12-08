@@ -53,7 +53,8 @@ internal static class ConsumerKit
         File.Copy(Path.Combine(ctx.Root, "tests", "PackConsumer", "Probe.cs"), Path.Combine(dir, "Probe.cs"));
         File.WriteAllText(Path.Combine(dir, "nuget.config"),
             "<?xml version=\"1.0\" encoding=\"utf-8\"?><configuration><packageSources><clear />"
-            + $"<add key=\"fresh\" value=\"{ctx.Feed}\" /><add key=\"nuget.org\" value=\"https://api.nuget.org/v3/index.json\" />"
+            + $"<add key=\"fresh\" value=\"{ctx.Feed}\" />"
+            + "<add key=\"nuget.org\" value=\"https://api.nuget.org/v3/index.json\" />"
             + "</packageSources><packageSourceMapping><packageSource key=\"fresh\"><package pattern=\"Neemle.ApiLite\" /></packageSource>"
             + "<packageSource key=\"nuget.org\"><package pattern=\"*\" /></packageSource></packageSourceMapping></configuration>");
         return dir;

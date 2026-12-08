@@ -258,7 +258,8 @@ internal static class PeerConsumers
     // generators read the members as source. The build passes with warnings as errors and reports no APILITE031, and
     // the text the generators wrote carries the member in the validator, the OpenAPI schema and the JSON codec (in
     // pre-compile mode: the text the runner wrote). The text of the MCP tool is no longer read: Neemle.CSharpComposer
-    // 0.7.1 lays it out differently and no pattern covers every layout. The runtime half is MaterializedPeerRuntimeTests.
+    // 0.7.1 lays it out differently and no pattern covers every layout. The runtime half is
+    // MaterializedPeerRuntimeTests.
     internal static void Materialized(ConsumerContext ctx)
     {
         foreach (var preCompile in new[] { false, true }) MaterializedRow(ctx, preCompile);

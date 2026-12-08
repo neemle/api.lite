@@ -48,8 +48,8 @@ internal static class SeenMembers
             ? SymbolNames.MetadataName(baseType.OriginalDefinition)
             : "";
 
-    // Whether the two paths can disagree about a member a peer adds to the type: the type is partial (a peer can write an
-    // override into it) and inherits a property that can be overridden and that the ignore names drop Always under
+    // Whether the two paths can disagree about a member a peer adds to the type: the type is partial (a peer can write
+    // an override into it) and inherits a property that can be overridden and that the ignore names drop Always under
     // json.lite's policy, which the override without an attribute of its own would inherit and System.Text.Json would
     // write. The slot cache is one that reads json.lite's policy.
     internal static bool PerDeclarationMatters(
