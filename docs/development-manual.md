@@ -26,7 +26,7 @@ file. Every project targets `net10.0`, and `global.json` asks for the .NET 10 SD
 docker/test/run.sh implemented   # stages unit and integration, in that order: run this before a change goes up
 docker/test/run.sh unit          # one stage
 docker/test/run.sh integration   # one stage
-docker/test/run.sh all           # every stage in rulebook order; exits 3 if both implemented stages pass
+docker/test/run.sh all           # every stage in rulebook order
 ```
 
 The script takes exactly one argument and has no test filter, no project argument and no option. To run less than a
@@ -45,10 +45,8 @@ What each stage runs (from `docker/test/stage.sh`):
 
 Exit statuses of `run.sh`: 0 when every requested stage ran and passed; 1 when a stage failed (it names the stage, and
 no later stage starts, in `all` too); 2 for a usage error or a refusal before any container starts (root, rootless
-Docker, an output folder that is a symbolic link); 3 for `all` only, when `unit` and `integration` passed but
-stages 3, 6 and 7 did not run; 4 when a stage that is not implemented is named, which is checked before Docker is.
-Stages 3 (`curl-dev`), 6 (`curl-prod`) and 7 (`prod`) are not implemented, so `all` cannot exit 0 while they are
-missing. Stages 3a, 4 and 5 are recorded as not applicable (no AI-backed surface, no user interface).
+Docker, an output folder that is a symbolic link). Stages 3a, 4 and 5 are recorded as not applicable (no AI-backed
+surface, no user interface); `all` runs every other stage, `curl-prod` (6) and `prod` (7) included.
 [Testing](testing.md) holds the refusals, the N/A record, the throwaway consumers and the failure codes `PackCheck`
 prints.
 

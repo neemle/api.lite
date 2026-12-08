@@ -6,8 +6,9 @@
 #   stage.sh prepare <stage>       drop the stage's results and create its results folder and the NuGet caches
 #   stage.sh log <stage> <name>    copy standard input to the console and to the stage's <name>.log
 #   stage.sh sdk <stage>           print the SDK and the runtimes this container resolved to, and keep them in the
-#                                  stage's sdk-info.log, so every run's log names what it ran on
-#   stage.sh run <stage>           run the stage's steps (unit, integration or curl-dev)
+#                                  stage's sdk-info.log, so every run's log names what it ran on (not for curl-prod
+#                                  and prod: their steps run no dotnet, and run.sh logs the image's runtime instead)
+#   stage.sh run <stage>           run the stage's steps (unit, integration, curl-dev, curl-prod or prod)
 #
 # Symbolic links: before it changes anything, every command checks that each output folder is a real folder or absent.
 # A link swapped in after that check is resolved inside this container, whose only view of the host is the repository
@@ -66,8 +67,16 @@ refuse_if_link() {
 
 check_stage() {
   case "$1" in
+    unit | integration | curl-dev | curl-prod | prod) ;;
+    *) refuse "no stage '$1' (unit, integration, curl-dev, curl-prod or prod)" ;;
+  esac
+}
+
+# The stages whose steps run dotnet: only those have an SDK to report.
+check_sdk_stage() {
+  case "$1" in
     unit | integration | curl-dev) ;;
-    *) refuse "no stage '$1' (unit, integration or curl-dev)" ;;
+    *) refuse "no stage '$1' with an SDK to report (unit, integration or curl-dev)" ;;
   esac
 }
 
@@ -76,6 +85,7 @@ readonly command="$1"
 shift
 case "$command" in
   log) check_stage "$1" ;;
+  sdk) check_sdk_stage "$1" ;;
   *)
     for stage in "$@"; do
       check_stage "$stage"
@@ -232,6 +242,12 @@ case "$stage" in
     step pack dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1
     step demo-build dotnet build demo -c Release
     step suite bash docker/test/curl/run-suite.sh "$results"
+    ;;
+  curl-prod | prod)
+    # Stages 6 and 7 (docs/testing.md): the same suite, unchanged, against a demo that docker/test/run.sh started (the
+    # production image, or the root docker-compose.yml stack) and whose network this container shares. SUITE_BASE, the
+    # url of that demo, comes from run.sh; the suite refuses to start without it.
+    step suite bash docker/test/curl/run-remote.sh "$results"
     ;;
 esac
 echo "--- $stage: PASS"

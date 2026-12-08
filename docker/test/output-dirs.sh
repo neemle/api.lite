@@ -3,4 +3,5 @@
 # file and check each folder: a real folder of the repository or absent, never a symbolic link. Change the list here
 # only.
 readonly output_dirs=".dev-temp .dev-temp/test-results .dev-temp/test-results/unit .dev-temp/test-results/integration
-.dev-temp/test-results/curl-dev .dev-data .dev-data/nuget .dev-data/nuget-http artifacts artifacts/.demo-packages"
+.dev-temp/test-results/curl-dev .dev-temp/test-results/curl-prod
+.dev-temp/test-results/prod .dev-data .dev-data/nuget .dev-data/nuget-http artifacts artifacts/.demo-packages"

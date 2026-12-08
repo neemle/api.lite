@@ -5,7 +5,7 @@ Every test stage runs in Docker through one script; the host needs Docker (with 
 
 ```
 docker/test/run.sh implemented   # stages 1, 2 and 3: what a contributor runs before a change goes up
-docker/test/run.sh all           # every stage in rulebook order; exits 3 while a stage is NOT RUN
+docker/test/run.sh all           # every stage in rulebook order, 1 to 7
 docker/test/run.sh unit          # one stage
 ```
 
@@ -29,8 +29,13 @@ The stages run in the order below and the first failure stops the run: a later s
    starts the demo on `127.0.0.1:5088`, drives every route with `curl` and checks that every route of the demo has
    passing cases (see [The curl suite](#the-curl-suite)). Implemented.
 - **4, Base UI** and **5, UI**: N/A, see below.
-- **6, `curl-prod`**: the stage-3 curl suite against the production image. Not implemented (APIL-18).
-- **7, `prod`**: the full stack with every curl test. Not implemented (APIL-18).
+- **6, `curl-prod`**: the stage-3 curl suite, unchanged, against the production image (`docker/demo/Dockerfile`),
+   built and run by `run.sh` on the host's Docker; the suite runs in a test container on the demo container's network
+   (`docker/test/curl/run-remote.sh`, which starts nothing). Implemented.
+- **7, `prod`**: the same suite against the root `docker-compose.yml` stack (`docker compose up --build`, a project and
+   a free host port of its own), after checking the read-only file system, the dropped capabilities and the loopback
+   publish the compose file adds. Both stages log the runtime the image resolved to (`image-info.log`) and run the
+   image's own health probe first. Implemented; they are not part of `implemented` (they build images).
 
 The tests are three projects under `tests/` (APIL-24):
 
@@ -54,9 +59,7 @@ Every stage writes `list-tests.log`, the names of the tests the stage's project 
 list of every test, which a move of tests must leave unchanged.
 
 `implemented` runs `unit`, `integration` then `curl-dev`. `all` runs them too, with 3a listed as N/A between
-`integration` and `curl-dev`, then lists 4 and 5 as N/A and `curl-prod` and `prod` as NOT RUN. A stage that does not
-exist yet is never reported as passed: `all` exits 3 while any stage is NOT RUN, and naming such a stage
-(`run.sh curl-prod`) exits 4 with `NOT IMPLEMENTED`.
+`integration` and `curl-dev`, then lists 4 and 5 as N/A, then runs `curl-prod` and `prod`.
 
 ### Exit status
 
@@ -65,8 +68,6 @@ exist yet is never reported as passed: `all` exits 3 while any stage is NOT RUN,
 | 0 | every requested stage ran and passed |
 | 1 | a stage failed; the failing stage and its own exit status are printed, and no later stage ran |
 | 2 | usage error, or refused before any container starts (the list follows the table) |
-| 3 | `all` only: every implemented stage passed, but at least one stage is NOT RUN, so the run is incomplete |
-| 4 | a stage that is not implemented yet was requested by name |
 
 Status 2 refusals: run as root; a group id that is not a number; `docker` not on `PATH` or `docker info` unreadable;
 rootless Docker or user-namespace remapping; an output folder (`.dev-temp`, `.dev-data`, `artifacts` and the folders
@@ -252,7 +253,7 @@ runs `docker/test/run.sh <stage>` on an `ubuntu-latest` runner and nothing else:
 runs no `dotnet` command on the runner. A job `needs` the one before it, so the first failing stage stops the run and
 the later jobs are skipped (§701.5). Each job's log starts with the SDK and runtimes of its stage (see "The SDK each
 run used"). There is no separate demo job: the demo's `--check` is the last step of `integration`, after the pack, in
-the same container, as it is locally. `all` is not run in CI, because it exits 3 while a stage is NOT RUN. The coverage
+the same container, as it is locally. `all` is not run in CI. The coverage
 gate (APIL-15) and the stages `curl-dev`, `curl-prod` and `prod` (APIL-25, APIL-18) join as jobs when they exist. The
 job names (`1 unit`, `2 integration`) replace `1 build and test`, `2 package` and `3 demo`: a branch-protection rule
 that requires the old names has to be changed with this workflow.

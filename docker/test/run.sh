@@ -10,9 +10,11 @@
 #                                    route of docker/test/curl/routes.txt with curl (positive, negative and security
 #                                    cases); fails when a case fails or a route of the demo has no passing case
 #   docker/test/run.sh implemented   stages 1, 2 and 3, in that order
-#   docker/test/run.sh all           every stage in rulebook order; a stage that does not exist yet is NOT RUN
-#   docker/test/run.sh curl-prod     stage 6 (not implemented yet: APIL-18)
-#   docker/test/run.sh prod          stage 7 (not implemented yet: APIL-18)
+#   docker/test/run.sh all           every stage in rulebook order
+#   docker/test/run.sh curl-prod     stage 6: build the production image of the demo (docker/demo/Dockerfile), run it
+#                                    and drive it with the stage-3 curl suite, unchanged
+#   docker/test/run.sh prod          stage 7: the same suite against the root docker-compose.yml stack (docker compose
+#                                    up --build), after checking what the compose file adds (read-only, capabilities)
 #
 # Stages run in order and the first failure stops the run: no later stage starts.
 # Exit status:
@@ -20,8 +22,6 @@
 #   1  a stage failed (its own exit status is printed); later stages did not run
 #   2  usage error, or refused: run as root, an identity that cannot be read, docker missing or unreadable, rootless
 #      Docker or user-namespace remapping, or an output folder that is a symbolic link or not a folder
-#   3  'all' only: every implemented stage passed, but at least one stage is NOT RUN, so the run is incomplete
-#   4  a stage that is not implemented yet was requested by name
 # Results: .dev-temp/test-results/<stage>/ (TRX and one log per step). NuGet caches: .dev-data/. Both are gitignored.
 #
 # This script changes nothing in the repository itself: it validates, then only starts containers. Deleting earlier
@@ -31,8 +31,6 @@ set -euo pipefail
 
 readonly EXIT_STAGE_FAILED=1
 readonly EXIT_USAGE=2
-readonly EXIT_INCOMPLETE=3
-readonly EXIT_NOT_IMPLEMENTED=4
 
 usage() {
   echo "usage: docker/test/run.sh <unit|integration|implemented|all|curl-dev|curl-prod|prod>"
@@ -174,8 +172,11 @@ check_docker() {
 # trap names it and turns any failure into EXIT_STAGE_FAILED, so a failing tool's own status can never read as one of
 # the statuses above.
 current=""
+# The function that stops the production image or the compose stack of stages 6 and 7 (docker/test/prod-target.sh).
+target_cleanup=""
 on_exit() {
   local status=$?
+  if [ -n "$target_cleanup" ]; then $target_cleanup > /dev/null 2>&1 || true; fi
   if [ "$status" -ne 0 ] && [ -n "$current" ]; then
     echo "=== $current: FAILED (exit $status); later stages NOT RUN" >&2
     exit "$EXIT_STAGE_FAILED"
@@ -197,6 +198,19 @@ build_image() {
   echo "=== image: build docker/test/Dockerfile"
   compose build --quiet tests
   current=""
+}
+
+# in_target_container <args...>: docker/test/stage.sh <args...> in a test container as the calling user, on the
+# network of the demo's container ($target_container), with the demo's url (its own loopback) in SUITE_BASE.
+in_target_container() {
+  docker run --rm --init --user "$uid:$gid" --network "container:$target_container" \
+    --env "SUITE_BASE=http://127.0.0.1:$demo_port_in_container" \
+    --mount "type=bind,src=$repo,dst=/src" --workdir /src "$image" bash docker/test/stage.sh "$@"
+}
+
+# log_to <stage> <name>: copies standard input to the console and to the stage's <name>.log.
+log_to() {
+  compose run --rm -T tests bash docker/test/stage.sh log "$1" "$2"
 }
 
 # shell_test <name> <user>: runs tests/shell/<name>.sh in a throwaway container with no network and the repository
@@ -239,6 +253,27 @@ run_stage() {
   current=""
 }
 
+# run_target_stage <curl-prod|prod>: stage 6 or 7. The target (the production image, or the root compose stack) starts
+# on the host's Docker, shows the runtime it resolved to, is probed with its own health check, and the stage-3 suite
+# runs against it from a test container on its network. The target stops when this run ends.
+run_target_stage() {
+  local stage="$1"
+  current="stage $stage"
+  echo "=== stage $stage: start"
+  in_container prepare "$stage"
+  # shellcheck source=docker/test/prod-target.sh
+  source "$repo/docker/test/prod-target.sh"
+  if [ "$stage" = curl-prod ]; then start_prod_image; else start_prod_stack; fi
+  image_facts 2>&1 | log_to "$stage" image-info
+  if [ "$stage" = prod ]; then stack_facts 2>&1 | log_to "$stage" stack-facts; fi
+  probe_health "$target_container"
+  in_target_container run "$stage"
+  $target_cleanup
+  target_cleanup=""
+  echo "=== stage $stage: PASS"
+  current=""
+}
+
 # Drops the earlier results of every stage this run covers before the first one starts, so a stage that does not run
 # because an earlier one failed is left with no folder rather than a stale one.
 clear_results() {
@@ -247,25 +282,19 @@ clear_results() {
   current=""
 }
 
-not_implemented() {
-  echo "=== stage $1: NOT IMPLEMENTED ($2)" >&2
-  exit "$EXIT_NOT_IMPLEMENTED"
-}
-
-case "$target" in
-  curl-prod) not_implemented curl-prod "stage 6, APIL-18" ;;
-  prod) not_implemented prod "stage 7, APIL-18" ;;
-esac
-
 check_output_dirs
 check_docker
 build_image
 case "$target" in
-  implemented | all) clear_results unit integration curl-dev ;;
+  implemented) clear_results unit integration curl-dev ;;
+  all) clear_results unit integration curl-dev curl-prod prod ;;
 esac
 case "$target" in
   unit | integration | curl-dev)
     run_stage "$target"
+    ;;
+  curl-prod | prod)
+    run_target_stage "$target"
     ;;
   implemented)
     run_stage unit
@@ -280,10 +309,8 @@ case "$target" in
     run_stage curl-dev
     echo "=== stage 4 base-ui: N/A (no UI; docs/testing.md)"
     echo "=== stage 5 ui: N/A (no UI; docs/testing.md)"
-    echo "=== stage curl-prod (6): NOT RUN (not implemented: APIL-18)"
-    echo "=== stage prod (7): NOT RUN (not implemented: APIL-18)"
-    echo "=== all: INCOMPLETE: unit, integration and curl-dev PASS;" \
-      "curl-prod and prod NOT RUN (exit $EXIT_INCOMPLETE)" >&2
-    exit "$EXIT_INCOMPLETE"
+    run_target_stage curl-prod
+    run_target_stage prod
+    echo "=== all: every stage PASS (3a, 4 and 5 are N/A)"
     ;;
 esac
