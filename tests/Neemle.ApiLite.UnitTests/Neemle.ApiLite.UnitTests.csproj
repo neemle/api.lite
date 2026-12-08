@@ -32,6 +32,9 @@
     <ProjectReference Include="../../src/Neemle.ApiLite.Runner/Neemle.ApiLite.Runner.csproj" />
     <!-- The shared global using of the test namespace (it holds no code of its own: one file, compiled into each). -->
     <Compile Include="../Neemle.ApiLite.TestSupport/GlobalUsings.cs" Link="GlobalUsings.cs" />
+    <!-- The shared test sources (tests/Shared): the OpenAPI validator of APIL-76 and the fixtures of later leaves, compiled
+         into each test project. -->
+    <Compile Include="..\Shared\**\*.cs" />
   </ItemGroup>
 
   <ItemGroup>
