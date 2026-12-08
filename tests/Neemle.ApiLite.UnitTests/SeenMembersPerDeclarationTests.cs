@@ -51,8 +51,8 @@ public sealed class SeenMembersPerDeclarationTests
         SeenMembers.PerDeclarationMatters(
             Compiled.Value.GetTypeByMetadataName("S." + name)!, WireMembers.DefaultIgnoreNames, new SeenMembersCache());
 
-    [Theory(DisplayName = "a partial type with no base class yet matters: a peer can give it one and an override of its "
-                          + "member in one go")]
+    [Theory(DisplayName = "a partial type with no base class yet matters: a peer can give it one and an override of "
+                          + "its member in one go")]
     [InlineData("PartialPlain", true)]
     [InlineData("Plain", false)]
     [InlineData("PartialFromPlain", false)]
@@ -66,8 +66,8 @@ public sealed class SeenMembersPerDeclarationTests
     [InlineData("PartialValue")]
     public void Other_shapes_of_type_do_not_matter(string name) => Assert.False(Matters(name));
 
-    [Theory(DisplayName = "a partial type matters when it inherits a property that can be overridden and the ignore names "
-                          + "drop Always, and not otherwise")]
+    [Theory(DisplayName = "a partial type matters when it inherits a property that can be overridden and the ignore "
+                          + "names drop Always, and not otherwise")]
     [InlineData("FromHiddenVirtual", true)]
     [InlineData("FromHiddenAbstract", true)]
     [InlineData("FromSeenVirtual", false)]

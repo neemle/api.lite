@@ -30,8 +30,8 @@ public sealed class RegistrationRequirementTests
         return GeneratorCompileHarness.Flat(run.Text(RegistrationGenerator.McpHint));
     }
 
-    [Theory(DisplayName = "an authenticated tool that names a tenant or a scope asks the tenant access, and one that names "
-                          + "none, an empty name or a null name asks only the authenticator")]
+    [Theory(DisplayName = "an authenticated tool that names a tenant or a scope asks the tenant access, and one that "
+                          + "names none, an empty name or a null name asks only the authenticator")]
     [InlineData("[McpTenancy(McpTenancyClass.Bound, TenantArg = \"tenantId\")]", true)]
     [InlineData("[McpTenancy(McpTenancyClass.Bound, ScopeArg = \"tenantId\")]", true)]
     [InlineData("[McpTenancy(McpTenancyClass.Bound, TenantArg = \"\")]", false)]

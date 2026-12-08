@@ -17,7 +17,9 @@ public sealed class McpSecurityGapTests
     private static Diagnostic Refused(string source) =>
         Assert.Single(Compile(source).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
 
-    private static string Denial(string attributes, string tenant = "[McpTenancy(McpTenancyClass.Bound, TenantArg = \"tenantId\")]") =>
+    private const string BoundTenant = "[McpTenancy(McpTenancyClass.Bound, TenantArg = \"tenantId\")]";
+
+    private static string Denial(string attributes, string tenant = BoundTenant) =>
         Variant($$"""
             public class T
             {
@@ -30,7 +32,8 @@ public sealed class McpSecurityGapTests
 
     [Theory(DisplayName = "a denial declaration is refused when it is not the only one, has no permission to deny, or "
                           + "names a blank entity or operation")]
-    [InlineData("[RequirePermission(\"p\")] [AuditPermissionDenial(\"a\", \"b\")] [AuditPermissionDenial(\"c\", \"d\")]",
+    [InlineData(
+        "[RequirePermission(\"p\")] [AuditPermissionDenial(\"a\", \"b\")] [AuditPermissionDenial(\"c\", \"d\")]",
         "exactly one [AuditPermissionDenial] declaration is allowed")]
     [InlineData("[AuditPermissionDenial(\"a\", \"b\")]", "the declaration requires [RequirePermission]")]
     [InlineData("[RequirePermission(\"p\")] [AuditPermissionDenial(\"\", \"b\")]",
@@ -45,7 +48,7 @@ public sealed class McpSecurityGapTests
         Assert.Contains(reason, error.GetMessage(), StringComparison.Ordinal);
     }
 
-    [Fact(DisplayName = "a permission on a tool whose scope is optional is APILITE035: the scope's tenant is asked about")]
+    [Fact(DisplayName = "a permission on a tool whose scope is optional is APILITE035: the scope's tenant is asked")]
     public void A_permission_on_an_optional_scope_is_refused()
     {
         var error = Refused(Variant($$"""
@@ -76,11 +79,11 @@ public sealed class McpSecurityGapTests
 
     private static string Wrapped(string host) =>
         GeneratorCompileHarness.Flat(Compile(Variant(Permitted).Replace(
-            "protected override Task<string?> AdmitTenancy(", host + "\n protected override Task<string?> AdmitTenancy(",
-            StringComparison.Ordinal)).Tools);
+            "protected override Task<string?> AdmitTenancy(",
+            host + "\n protected override Task<string?> AdmitTenancy(", StringComparison.Ordinal)).Tools);
 
-    [Fact(DisplayName = "a permission is asked for the user as the authenticator spelt it when the host carries the caller "
-                        + "as an McpCaller, and for the Guid's own spelling when it does not")]
+    [Fact(DisplayName = "a permission is asked for the user as the authenticator spelt it when the host carries the "
+                        + "caller as an McpCaller, and for the Guid's own spelling when it does not")]
     public void The_user_asked_about_is_the_callers_own_spelling_when_there_is_one()
     {
         var caller = Wrapped("");

@@ -8,8 +8,8 @@ namespace Neemle.ApiLite.Tests;
 [Trait("Layer", "Unit")]
 public sealed class RouteTokenReaderBranchTests
 {
-    [Theory(DisplayName = "a parameter's name ends at a colon, an equals sign, a question mark, an inner brace or its own "
-                          + "closing brace")]
+    [Theory(DisplayName = "a parameter's name ends at a colon, an equals sign, a question mark, an inner brace or its "
+                          + "own closing brace")]
     [InlineData("{a:guid}", "a")]
     [InlineData("{a=value}", "a")]
     [InlineData("{a?}", "a")]

@@ -15,7 +15,8 @@ public sealed class RuntimeInvalidUtf8BodyTests
         var context = new DefaultHttpContext();
         context.Request.Body = new MemoryStream([0x7B, 0xFF, 0xFE, 0x7D]);
 
-        var refused = await Assert.ThrowsAsync<JsonException>(() => JsonLiteHttp.ReadBodyAsync<string>(context.Request));
+        var refused = await Assert.ThrowsAsync<JsonException>(
+            () => JsonLiteHttp.ReadBodyAsync<string>(context.Request));
 
         Assert.Equal("The request body is not valid UTF-8.", refused.Message);
     }

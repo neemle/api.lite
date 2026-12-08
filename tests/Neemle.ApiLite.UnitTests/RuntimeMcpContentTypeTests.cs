@@ -9,9 +9,9 @@ using Xunit;
 
 namespace Neemle.ApiLite.Tests;
 
-// APIL-178 (Runtime, unit stage): the MCP endpoint answers 415 to a body that does not declare itself JSON, after it has
-// asked the authenticator and before it reads the body. The registry is process wide, so the test runs in its own lock
-// and puts back what it found (as RuntimeApiLiteExtensionsTests does).
+// APIL-178 (Runtime, unit stage): the MCP endpoint answers 415 to a body that does not declare itself JSON, after it
+// has asked the authenticator and before it reads the body. The registry is process wide, so the test runs in its
+// own lock and puts back what it found (as RuntimeApiLiteExtensionsTests does).
 [Trait("Layer", "Unit")]
 public sealed class RuntimeMcpContentTypeTests
 {
@@ -68,13 +68,15 @@ public sealed class RuntimeMcpContentTypeTests
             .Single(e => e.RoutePattern.RawText == "/mcp");
         var context = new DefaultHttpContext { RequestServices = routes.ServiceProvider };
         context.Request.ContentType = contentType;
-        context.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}"));
+        context.Request.Body = new MemoryStream(
+            Encoding.UTF8.GetBytes("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}"));
         context.Response.Body = new MemoryStream();
         endpoint.RequestDelegate!(context).GetAwaiter().GetResult();
         return (context.Response.StatusCode, Encoding.UTF8.GetString(((MemoryStream)context.Response.Body).ToArray()));
     }
 
-    [Theory(DisplayName = "the MCP endpoint refuses a body that is not declared JSON with 415, and answers one that is")]
+    [Theory(DisplayName = "the MCP endpoint refuses a body that is not declared JSON with 415, and answers one that "
+                          + "is")]
     [InlineData(null, 415)]
     [InlineData("text/plain", 415)]
     [InlineData("application/json", 200)]
