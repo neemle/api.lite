@@ -1,18 +1,14 @@
-// APIL-85 (APIL-72 L02): the message template language of a validation rule, parsed and resolved
 using System.Globalization;
 using Neemle.ApiLite.Generator;
 using Xunit;
 
 namespace Neemle.ApiLite.Tests;
 
-// What a template means: which texts are refused and how, and what the resolved text is. Nothing here reads the
-// generator's output: Parse and Resolve are the whole surface and their results are compared as plain text.
 [Trait("Layer", "Unit")]
 public sealed class MessageTemplateTests
 {
     private const TemplatePlaceholder All = TemplatePlaceholder.All;
 
-    // A literal reads as its text, a placeholder as <Name>: one string shows the whole segment list.
     private static string Show(IEnumerable<TemplateSegment> segments) => string.Concat(segments.Select(s =>
         s.Placeholder == TemplatePlaceholder.None ? s.Text : "<" + s.Placeholder + ">"));
 
@@ -39,9 +35,6 @@ public sealed class MessageTemplateTests
         Name = "Title", Min = 3, Max = 10, Values = new[] { "red", "green" }, Pattern = "^[a-z]+$",
     };
 
-    // A culture that writes a decimal comma and groups with a dot, as the current culture of the thread. The test
-    // proves first that this culture does change a plain ToString, so a green result is not a harness that never
-    // reached the comma.
     private static void UnderCommaCulture(Action body)
     {
         var comma = (CultureInfo)CultureInfo.InvariantCulture.Clone();

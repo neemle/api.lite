@@ -5,7 +5,6 @@ using System.Text;
 
 namespace Neemle.ApiLite.Generator;
 
-// The placeholders a message template may hold. A flag set, so the set a rule allows is one argument.
 [Flags]
 internal enum TemplatePlaceholder
 {
@@ -27,8 +26,6 @@ internal enum TemplateErrorKind
     FormatSpecifier,
 }
 
-// A refusal of a template: its kind, the index of the brace it is about, and, for a placeholder the template cannot
-// hold, the text between the braces.
 internal readonly struct TemplateError(TemplateErrorKind kind, int position, string? placeholder)
 {
     internal TemplateErrorKind Kind { get; } = kind;
@@ -38,7 +35,6 @@ internal readonly struct TemplateError(TemplateErrorKind kind, int position, str
     internal string? Placeholder { get; } = placeholder;
 }
 
-// One piece of a template: literal text (Placeholder is None) or a placeholder.
 internal readonly struct TemplateSegment(TemplatePlaceholder placeholder, string text)
 {
     internal TemplatePlaceholder Placeholder { get; } = placeholder;
@@ -53,8 +49,6 @@ internal readonly struct ParsedTemplate(IReadOnlyList<TemplateSegment> segments,
     internal TemplateError? Error { get; } = error;
 }
 
-// What a template folds to. A number is any IFormattable the caller holds (a long, a double), written with the
-// invariant culture, so a template reads the same on every machine that builds it.
 internal readonly struct TemplateValues
 {
     internal string? Name { get; init; }
@@ -84,11 +78,6 @@ internal readonly struct TemplateValues
         value ?? throw new InvalidOperationException($"the template holds {{{name}}} and no value was given for it");
 }
 
-// The message template language of a validation rule (APIL-72). {Name} is the C# member name, {Field} the wire path,
-// {Min} {Max} {Values} {Pattern} the rule's arguments; {{ and }} are a brace. No format specifier, no whitespace inside
-// braces. Pure and build-time: Parse checks a template against the placeholders a rule allows, Resolve folds every
-// placeholder but {Field} into text, once. {Field} stays a segment because under a [Valid] collection its path holds a
-// run-time index. The text is not escaped here: the output that carries it owns that.
 internal static class MessageTemplate
 {
     internal static ParsedTemplate Parse(string template, TemplatePlaceholder allowed) =>
