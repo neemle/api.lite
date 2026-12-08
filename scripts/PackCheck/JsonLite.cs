@@ -3,24 +3,19 @@ using System.Xml.Linq;
 
 namespace PackCheck;
 
-// Neemle.JsonLite is a declared dependency restored from nuget-local/ until it is published. Its emitter returns
-// Neemle.CSharpComposer nodes the api.lite generator renders, so both must pin the same Composer: the package in
-// nuget-local/ is the one checked, together with the provenance record beside it.
+// Neemle.JsonLite is a declared dependency restored from nuget.org. Its emitter returns Neemle.CSharpComposer nodes the
+// api.lite generator renders, so both must pin the same Composer: the package the restore left in the NuGet cache is
+// the one checked.
 internal static class JsonLite
 {
-    public static void Check(string root, string version, string composer, List<string> failures)
+    public static void Check(string version, string composer, List<string> failures)
     {
-        var nupkg = Path.Combine(root, "nuget-local", $"Neemle.JsonLite.{version}.nupkg");
+        var cache = Environment.GetEnvironmentVariable("NUGET_PACKAGES");
+        if (string.IsNullOrEmpty(cache))
+            cache = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".nuget", "packages");
+        var nupkg = Path.Combine(cache, "neemle.jsonlite", version, $"neemle.jsonlite.{version}.nupkg");
         if (!File.Exists(nupkg)) { failures.Add($"JSONLITE_PACKAGE {nupkg} is missing (ApiLiteJsonLiteVersion {version})"); return; }
-        var source = Path.Combine(root, "nuget-local", "Neemle.JsonLite.source");
-        var record = File.Exists(source)
-            ? File.ReadAllLines(source).Select(l => l.Split('=', 2)).Where(p => p.Length == 2).ToDictionary(p => p[0], p => p[1], StringComparer.Ordinal)
-            : new Dictionary<string, string>(StringComparer.Ordinal);
-        if (record.GetValueOrDefault("version") != version)
-            failures.Add($"JSONLITE_SOURCE {source} records version {record.GetValueOrDefault("version") ?? "(none)"}, expected {version}");
-        var sha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(nupkg)));
-        if (record.GetValueOrDefault("sha256") != sha)
-            failures.Add($"JSONLITE_SOURCE {source} records sha256 {record.GetValueOrDefault("sha256") ?? "(none)"}, the package is {sha}");
 
         using var zip = ZipFile.OpenRead(nupkg);
         if (zip.GetEntry("analyzers/dotnet/cs/Neemle.JsonLite.Emit.dll") is null)

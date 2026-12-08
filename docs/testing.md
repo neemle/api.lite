@@ -4,7 +4,7 @@ Every test stage runs in Docker through one script; the host needs Docker (with 
 .NET SDK.
 
 ```
-docker/test/run.sh implemented   # stages 1 and 2: what a contributor runs before a change goes up
+docker/test/run.sh implemented   # stages 1, 2 and 3: what a contributor runs before a change goes up
 docker/test/run.sh all           # every stage in rulebook order; exits 3 while a stage is NOT RUN
 docker/test/run.sh unit          # one stage
 ```
@@ -22,7 +22,10 @@ The stages run in the order below and the first failure stops the run: a later s
    `package artifacts`, `demo-guard-self-test` and `demo-guard`, then `dotnet run --project demo -c Release -- --check`,
    whose output must hold the line `demo ok`. Implemented.
 - **3a, AI eval**: N/A, see below.
-- **3, `curl-dev`**: the curl suite against the dev/runtime demo image. Not implemented (APIL-25).
+- **3, `curl-dev`**: the curl suite against the dev/runtime build of the demo, in the test container: the
+   self-tests of the harness and of its coverage check, `dotnet pack`, `dotnet build demo -c Release`, then the suite
+   starts the demo on `127.0.0.1:5088`, drives every route with `curl` and checks that every route of the demo has
+   passing cases (see [The curl suite](#the-curl-suite)). Implemented.
 - **4, Base UI** and **5, UI**: N/A, see below.
 - **6, `curl-prod`**: the stage-3 curl suite against the production image. Not implemented (APIL-18).
 - **7, `prod`**: the full stack with every curl test. Not implemented (APIL-18).
@@ -46,9 +49,10 @@ The tests are three projects under `tests/` (APIL-24):
 Every stage writes `list-tests.log`, the names of the tests the stage's project holds; the union of the two logs is the
 list of every test, which a move of tests must leave unchanged.
 
-`implemented` runs `unit` then `integration`. `all` runs them too, then lists 3a, 4 and 5 as N/A and `curl-dev`,
-`curl-prod` and `prod` as NOT RUN. A stage that does not exist yet is never reported as passed: `all` exits 3 while any
-stage is NOT RUN, and naming such a stage (`run.sh curl-dev`) exits 4 with `NOT IMPLEMENTED`.
+`implemented` runs `unit`, `integration` then `curl-dev`. `all` runs them too, with 3a listed as N/A between
+`integration` and `curl-dev`, then lists 4 and 5 as N/A and `curl-prod` and `prod` as NOT RUN. A stage that does not
+exist yet is never reported as passed: `all` exits 3 while any stage is NOT RUN, and naming such a stage
+(`run.sh curl-prod`) exits 4 with `NOT IMPLEMENTED`.
 
 ### Exit status
 
@@ -65,6 +69,190 @@ rootless Docker or user-namespace remapping; an output folder (`.dev-temp`, `.de
 the stages make in them) that is a symbolic link or not a folder. When the container finds such a folder after the run
 has started, that stage fails (status 1) with the same message.
 
+## The curl suite
+
+Stage 3 (`docker/test/run.sh curl-dev`, §702.2, §701.4) tests the demo over real HTTP with `curl`, nothing else in
+between. Inside the test container `docker/test/stage.sh` runs four steps and the stage stops at the first failure:
+
+1. `self-test`: `docker/test/curl/self-test.sh` runs the self-tests and the guards to the end and fails if any failed,
+   or if one left a file behind in its own `TMPDIR`. The harness self-tests (`harness-selftest.sh` for cases,
+   `run_cases` and the store check; `plumbing-selftest.sh` for the demo process, the JSON walk, the tool
+   classification and the files; `round4-selftest.sh` for the headers of the final response, the life of a case
+   (open, closed, a run error or a failure in a subshell, a state or a journal that cannot be read, a failure before
+   `begin`), an answer with a NUL byte and the temp folders; all with the fake
+   `curl` and the fake `/proc` of `selftest-lib.sh`) plant every way the harness could be fooled into a green run,
+   and the coverage self-test (`coverage-selftest.sh`) plants every failure the coverage check exists to find, and
+   the cyclomatic self-test (`cyclomatic-selftest.sh`, with the counter `cyclomatic.awk`) fails when a function of an
+   awk walker has a cyclomatic figure over 10 (1 + if, else if, while, for, ?:). A plant must be refused with its
+   own message, the case plants marked "one" must fail for that reason only, a coverage plant must make exactly
+   the number of problems it states, a plant whose own command failed counts as a failure, and every plant has a
+   control that must pass. `guards/` holds the regression guards of section 803 (the reviewer's eleven
+   artifacts of round 4, `a01` to `a11`, and the nine blocks of round 6 in `r6-reviewer-blocks.sh`, run by
+   `guards/run-guards.sh`): each plants one weakness in the real harness files and requires it to be refused; they are
+   never weakened or deleted, the harness is fixed instead. The blocks of round 6 that make a journal unreadable need
+   a user who is not root, which the stage is (`run.sh` refuses root).
+   The step prints the `awk` of the image: `/usr/bin/awk` is mawk 1.3.4 20240123 (the .NET SDK 10.0 image); the
+   walkers and the lexers use no extension of gawk, and the probes of the JSON key spelling (`a01`) and of the C#
+   `MapGet` (`a04`) depend on that awk, so a different `awk` is a change that must pass the self-test.
+2. `pack`: the package into `artifacts/`, which the demo consumes.
+3. `demo-build`: `dotnet build demo -c Release`, the dev/runtime build (the NativeAOT image is stages 6 and 7).
+4. `suite`: `docker/test/curl/run-suite.sh` removes what an earlier run left in the results folder, refuses to start
+   when something already answers on the port, starts `ApiLiteDemo.dll` (which listens on `127.0.0.1:5088`), waits
+   (30 s) until one transfer of `GET /openapi.json` succeeds (`curl` exits 0) with exactly 200 and the process it
+   started is the only one that holds a listening socket bound to exactly `127.0.0.1:5088` (read from `/proc`), both
+   before and after that answer. It keeps the served `/openapi.json` and `tools/list` as they were before any case
+   (each must be an HTTP 200 and one well-formed JSON object; each file is written afresh and read back byte for
+   byte; a store that cannot be read, or a file that cannot be written, while they are collected ends the run), runs
+   every case, stops the demo and runs `coverage.sh check`. Its status is 0 only when the coverage check passed, no
+   case failed and nothing went wrong in the run (`run_error`: a case function that is missing, listed twice, silent
+   or that logged twice, a file that could not be written, `coverage.log` included).
+
+The files in `docker/test/curl/`:
+
+- `routes.txt`: the route list, R1 to R11 of SPEC-010 of the requirements-of-record spec, one row each (verb, path
+  template, kind, the use cases of the route). Kind is `generated` (an action of a controller, so also in
+  `/openapi.json`), `library` (mapped by `MapApiLite()`) or `app` (mapped by `demo/Program.cs`; its last column is the
+  call as the sources spell it, which the check matches against every `Map` call).
+- `tools.txt`: the five MCP tools of SPEC-010 10.2, served on R9.
+- `lib.sh`, `lifecycle.sh`, `proc.sh`: the harness (cases, assertions, `run_cases`), the life of a case and the journals
+  of the subshells (`lifecycle.sh`, sourced by `lib.sh`), and the demo process (address ownership, readiness). A case is
+  `begin <route> <P|N|S> <UC-###.S#> <text>`, `api <verb> <path> ...` (one `curl`), `expect_*` assertions and
+  `finish`. A case is open from `begin` to `finish`; its state (idle, open, closed) is kept in a file of the scratch
+  folder, so a subshell sees the same state. A case is closed by `finish`: an assertion, a request (`api`, `send`,
+  `peek` and what calls them) or a failure after it would be lost, so each is a run error. These are run errors too,
+  each printed and counted, and a run is red when any was counted: a `begin` while a case is open, a `finish` when no
+  case is open (it would write the data of the previous case again; nothing is written), a `begin` or a `finish`
+  inside `$(...)` or `( )` (the data of the case is not shared with a subshell), a case function that returns with its
+  case open, and a state file that is missing, unreadable or holds anything but idle, open or closed (the run fails
+  closed). A failure recorded before `begin` (a preparation that failed, in the shell or in a subshell) is a failure
+  of the case that begins next, which then FAILS; `finish` clears the failures, so a case never carries another's. A
+  `fail` or a `run_error` inside a subshell is journaled, one line a record (a newline in the text is written as `\n`),
+  to a file of the scratch folder. The main shell takes each record once: `begin` and `finish` the failures (a failure
+  that no `finish` took is one run error each, counted by `run_cases` after the case), `run_cases` after each case and
+  `suite_status` the run errors, and `outside_case_failures` both (status 1 for a run error too). A journal that cannot
+  be read is a run error and keeps what it holds.
+- `cases-items.sh`, `cases-fields.sh`, `cases-documents.sh`, `cases-mcp.sh`: the cases, one function per case, for
+  R1-R4, for R5-R7 and R10, for R8 and R11, and for R9 and the five tools.
+- `jsonwalk.awk` (run through `jsonwalk.sh`), `cs-strip.awk`, `coverage.sh`: the strict JSON reader, the lexer for the
+  scan of the C# sources, and the coverage check; `self-test.sh`, `selftest-lib.sh`, `harness-selftest.sh`,
+  `plumbing-selftest.sh`, `round4-selftest.sh`, `coverage-selftest.sh`, `cyclomatic-selftest.sh`, `cyclomatic.awk`
+  (an approximate line-by-line lexer, not an awk parser: a decision keyword may be followed by spaces or tabs before
+  its parenthesis), `guards/`: their self-tests and guards; `run-suite.sh`: starts the demo, runs the cases, stops it
+  (TERM, then KILL after 1.5 s, so a demo that ignores TERM cannot hang the stage), runs the check.
+
+**What a case asserts.** Per route, the status, the body and the business outcome (an item created is read back, a
+deleted one is gone). `expect_body` compares the answer with the expected text byte for byte; `expect_has`,
+`expect_lacks` and `expect_match` read the body as text (NUL bytes removed, trailing newlines dropped), and the cases
+that use them rely on the demo writing compact JSON, which System.Text.Json does. A header assertion needs the header
+to be there and each of its values to be exactly the expected value (a `Content-Type` with a charset, or an `Allow`
+list with one more verb, is not the same value). Only the headers of the final response count: an interim answer
+(a `103`) or an earlier block of the header file is ignored. Every title carries the use case statement it verifies,
+`[UC-002.S1] ...`, and a security case also carries `[SEC]`, `[SEC][UC-004.S1] ...` (§701.4): forged, missing and
+malformed credentials, injection text and markup stored as data, mass assignment, boundary values, deep nesting and an
+oversized body, path-shaped ids, header and verb abuse. Each MCP tool has a security case. The suite does not assert
+what the spec leaves to the application: a path id that is not a GUID answers 500 today (OQ-003, decided: the
+application's), and no case depends on the answer.
+
+**A refusal changes nothing.** Every request, whichever helper sends it (`api`, or `send` for a preparation or
+readback request), reads the whole store the demo lists (`GET /api/v1/items` and `GET /api/v1/fields`) first. When the
+answer is a refusal (4xx or 5xx), the store is read again and must be byte for byte the same as before, compared as
+files, so a trailing newline or a space is a difference; `expect_tool_error` and `expect_rpc_error` do the same for a
+refusal that is an HTTP 200 answer. A refusal is a status of 4xx or 5xx, a tool result with `isError` true, or a
+JSON-RPC error; a redirect and a transport failure are none. A store listing that is not an HTTP 200 answer holding
+one strict JSON object with its array (`items`, `fields`) fails the case: an unreadable store is never taken for an
+empty one. Cases that compare the store themselves (`store_state`, `expect_store_unchanged`) do so in addition.
+
+**What makes a case fail, besides a failed assertion.** A case that made no assertion; a request whose status no
+assertion checked; a preparation or readback request sent while the status of a request of the case was still
+unchecked (it would hide that status); a readback (`readback`) that is not a 200 answer; no request of the case
+reached its own route (a positive case must use the route's verb, a negative or security case may use another verb on
+its path, a 405; attribution is by the request's own verb and path, not by what the case says); a refused request
+that changed the store; a failure recorded inside a `$(...)` (it is kept in a file and read back by `finish`). The
+requests a case sends only to get ready or to look count for nothing. A JSON-RPC answer must be an HTTP 200 answer and
+one strict JSON object whose own `jsonrpc` is `"2.0"` and whose own `id` is the id of the call (members of nested
+objects do not count), and then a top-level `result` object without `isError` true, or `result.isError` true, or
+`error.code` as the case expects; `isError` is true, false or absent, any other value (a string, a number, null) makes
+the answer no tool result (one function, `is_error_of`, reads it). A key written with an escape is read as the
+character it spells (`"\u0069d"` is the key `id`, so it is `id` given twice), and the scan of the C# sources refuses a
+unicode escape in code (`app.\u004dapGet` is `MapGet` to the compiler) while strings, characters and comments keep
+theirs. `run_cases` registers every function name in `cases-expected.txt` before it runs
+anything, runs each once, and fails a function that does not exist, returns non-zero, is listed twice or does not
+append exactly one line to `cases.tsv`.
+
+**What the coverage check proves** (`docker/test/curl/coverage.sh check`, which writes `coverage.log`):
+
+- every row of `routes.txt` has a passing positive (P), a passing negative (N) and a passing security (S) case, and a
+  passing case of the route cites a use case of its row;
+- no case failed (the last line of `cases.tsv` too, with or without its newline), every case names a route of
+  `routes.txt` and has the class P, N or S, every title cites `[UC-###]` in a leading tag and a security title `[SEC]`,
+  and the case functions registered in `cases-expected.txt` are exactly the functions named in the fifth column of
+  `cases.tsv`, each once. A route is cited by the use case id of a leading tag up to its first dot: `[UC-0071.S1]`
+  does not cite UC-007, and a `[UC-007.S1]` in the text of a title cites nothing;
+- the demo serves no route the list lacks: the served `/openapi.json` is read by the strict JSON reader (a document
+  that is not one well-formed object is refused, as is a missing or empty file); its operations are exactly the
+  `generated` rows of `routes.txt`, none named twice; and the `Map*` calls of the demo's sources (every `.cs` file
+  under `demo/` but `bin`, `obj` and `gen`, read by `cs-strip.awk`, which removes comments and makes the text of every
+  string inert; lines joined; `MapApiLite` excepted) are exactly the `source` column of the `app` rows, the same number
+  of times each. The scan fails closed: what `cs-strip.awk` does not model (an interpolated raw string, an
+  interpolated verbatim string, a preprocessor directive, a comment, string or hole that is not closed), a generic
+  `MapName<T>` call and a `Map` name that is not called (a method group) make the stage fail with the form named,
+  they are not counted or skipped. A route added to a controller, or mapped in code, with no row and no cases fails
+  the stage until it has both;
+- `tools/list` (read by tool name from `result.tools`, strictly, whatever the order of the properties) serves exactly
+  the tools of `tools.txt`, none twice, and each was called with an accepted call (a 200 answer with a result), with a
+  refused call (4xx or 5xx, a JSON-RPC error, `isError` true) and in a security case whose call was one of the two. A
+  call that was neither is recorded as `invalid` and fails the check. An answer counts as accepted or as a JSON-RPC
+  refusal only when it is one strict JSON object with `jsonrpc` `"2.0"`, the id of that call and exactly one of
+  `result` and `error`, each an object (a refusal by HTTP status needs no body). A record of `tools-hit.tsv` that is
+  not `<tool of tools.txt> TAB <ok|error|invalid> TAB <P|N|S>` fails the check, as does a tool name that is empty or
+  that only differs by a space.
+
+**Limits, stated.**
+
+- The scan of the sources guards the repository's own demo sources and is not a C# parser. It sees one call per
+  `Map*` expression: a `MapMethods` with a list of verbs registers several routes and counts as one; inside a string
+  the characters `( ) , < >` are read as `_` and the word `Map` as `M_p` (a first argument that is a string with such
+  a character is written that way in `routes.txt`); a route that reaches the server by reflection, from another
+  assembly or through middleware is not seen.
+- The two sources of the demo's routes (the served OpenAPI document and the scan) are not independent of the
+  generator. The routes the library maps itself (R8, `/openapi.json`, and R9, `/mcp`; kind `library`) are classified
+  by hand in `routes.txt` and their existence is tested; a route the library adds later is not found by any scan of
+  `demo/`.
+- The JSON reader (`jsonwalk.awk`, run through `jsonwalk.sh`, which also refuses a document that is not UTF-8 or a
+  reader that failed) refuses a control character in a string, a number of 200 characters or more, nesting deeper than
+  100, a duplicate key or a key with a dot among the members it reports as the members of the answer, and a key under
+  `paths` that is not a path (an OpenAPI extension too). Operations, security requirements and tools are found by the
+  kind of every container on the way. Duplicate keys elsewhere are found only where a count shows them (an operation or
+  a tool named twice), and `\u` escapes are not decoded; the demo writes its JSON with System.Text.Json, which writes
+  no key that needs one.
+- A case counts for a security case by its class letter and its `[SEC]` title; the coverage check does not prove that
+  the attack in it was refused, the assertions of the case do. Attribution of a case to its route is per case, not per
+  assertion: a case that sends one request to its route and asserts on the answer of a request to another route
+  would still count (no case does).
+- The suite owns port 5088. The ownership check reads `/proc` once per probe and does not rule out a process id that
+  is reused inside the container. It starts the demo with `ASPNETCORE_URLS` set to the address it probes (the demo of
+  this commit ignores it, a later one honours it), and the demo listens on the address it hard-codes.
+- The cases run in a fixed order against a fresh demo and depend on that order (the fields defined by R6 are published
+  by R8 and R11). The store is compared per refused request, so a case that makes several requests is compared after
+  each refusal it asserts, not after each request.
+
+**Adding a route:** declare it in the demo, add its row to `routes.txt` (the use cases come from the spec; an `app` row
+also names its `Map` call), and add its positive, negative and security cases to the `cases-*.sh` file of its group and
+to the `CASES_*` list at the end of that file. A new MCP tool goes into `tools.txt` and gets an accepted call, a refused
+call and a security case.
+
+## CI
+
+`.github/workflows/ci.yml` has one job per implemented stage, `unit` and then `integration`, in that order. Each job
+runs `docker/test/run.sh <stage>` on an `ubuntu-latest` runner and nothing else: the workflow installs no .NET SDK and
+runs no `dotnet` command on the runner. A job `needs` the one before it, so the first failing stage stops the run and
+the later jobs are skipped (§701.5). Each job's log starts with the SDK and runtimes of its stage (see "The SDK each
+run used"). There is no separate demo job: the demo's `--check` is the last step of `integration`, after the pack, in
+the same container, as it is locally. `all` is not run in CI, because it exits 3 while a stage is NOT RUN. The coverage
+gate (APIL-15) and the stages `curl-dev`, `curl-prod` and `prod` (APIL-25, APIL-18) join as jobs when they exist. The
+job names (`1 unit`, `2 integration`) replace `1 build and test`, `2 package` and `3 demo`: a branch-protection rule
+that requires the old names has to be changed with this workflow.
+
 ## N/A record
 
 - **Stages 4 and 5 (UI):** not applicable. The repository ships a library and a console demo with no user interface:
@@ -73,11 +261,77 @@ has started, that stage fails (status 1) with the same message.
   the library generates MCP tool wrappers and schemas for a host, but contains no model call, prompt or model output it
   depends on. A change that adds such a surface makes stage 3a mandatory, after `integration` and before `curl-dev`.
 
+## Security tests (§701.4)
+
+Every security test carries `[SEC][UC-###]` at the start of its display name, `###` being the use case of the
+requirements-of-record spec whose statement it checks. They are the files named `Sec*Tests.cs` in
+`tests/Neemle.ApiLite.UnitTests` (runtime classes called directly, generator output and diagnostics) and in
+`tests/Neemle.ApiLite.IntegrationTests` (generated code compiled, loaded and run through the endpoint or MCP host); the
+doubles they share are the `Sec*.cs` files of `tests/Neemle.ApiLite.TestSupport`.
+
+A test that says "the action did not run" reads the action's own counter, not the response: the fixture declares a
+public static class `Marker` with `Calls`, its actions increment it, `SecEndpoints.SendAsync` resets it before a request
+and returns it as `Response.Ran`, and every refusal test has a positive control in the same fixture that shows the path
+is reachable. Every guard a test claims is also removed in a product mutant that must turn the test red, and for
+authentication, admission and permission the order of the checks is swapped as well.
+
+The counter is a static of the fixture's assembly, so the tests of one class run one after the other (xunit's default
+inside a class) and a test that serves requests concurrently must not read it.
+
+Each §701.4 class, whether it applies, and where it is tested:
+
+- Injection of hostile text into JSON (error bodies, JSON-RPC errors, OpenAPI, `tools/list`, masks): applies;
+  `SecErrorBodyEscapingTests`, `SecProseInjectionTests`, `SecMcpHostInputTests`.
+- Injection of tool-call markup into prose: applies; `SecMcpMarkupLeakGateTests`, `SecMcpProseGateHostTests`.
+- SQL, NoSQL, LDAP and command injection: N/A, the library has no datastore, query language or interpreter at run time.
+- Auth bypass (missing or failing authenticator, fail-closed start-up): applies; `SecRestAuthenticationTests`,
+  `SecMcpEndpointAuthenticationTests`, `SecStartupFailClosedTests`, `SecGeneratedStartupTests`.
+- Token tamper, expiry and replay: N/A, the host owns `IAuthenticator` and its tokens; the library never reads one.
+- Authorization escalation and cross-tenant isolation: applies; `SecTenantIsolationTests`, `SecPermissionGateTests`,
+  `SecAuthorizationBuildGuardTests`, `SecOpenApiSecurityDeclarationTests`. The route template is read by one reader
+  that the tenant and scope hooks, APILITE040 and the OpenAPI parameters share, read against ASP.NET Core's own route
+  parser: `SecRouteTokenReaderTests`, `SecRouteTokenFormsTests`, `SecRouteTokenNameParityTests`,
+  `SecRouteTokenFalsePositiveTests`, `SecRouteFixtureValidityTests` (unit) and `SecRouteTokenOpenApiTests`
+  (integration). A template row that ASP.NET Core refuses (an unescaped inner brace) is scanner-only and labelled so.
+- Input abuse (nested, malformed, non-UTF-8, null bytes, boundaries): applies; `SecRestBodyAbuseTests`,
+  `SecJsonLiteValueBodyTests`, `SecMcpJsonRpcFramingTests`, `SecMcpFramingOrderTests`,
+  `SecConfiguredMapBodyTests`, `SecRestConfiguredMapTests`, `SecJsonLiteAdapterGuardTests`,
+  `SecJsonTextBoundaryTests`, `SecMcpHostEntryPointTests`
+  (a request document that is not an object is `-32600`, text that is not valid is `-32700`; on the framing a method
+  that is neither a string nor null is `-32600` with id `null`, after the `-32700` check).
+- Input differences that are recorded, not changed: a repeated key in a configured map is refused by MCP and is
+  last-wins on REST; `[Email]` is a presence check (a non-empty string without `@` is refused, any other string passes),
+  not address validation, so its refusal text "must be a valid email" says more than the check does.
+- Memory and speed budgets of the input readers: `PerfJsonTextWidthTests` (`JsonText.IsWellFormed` keeps one traversal
+  frame per open container, so that state follows the depth of a document, not its width; each string and member name
+  is decoded once into a transient string, so allocation follows the decoded text and the peak the largest token) and
+  `PerfRouteTokenReaderTests` (the route reader allocates nothing per character of a template).
+  `R2RouteTokenCompositeControls` is a reviewer control that the route reader agrees with ASP.NET Core's parser on
+  composite templates.
+- Oversized body: N/A as a library limit, the body is bounded by the host's server limit (UC-003); the tests pin that
+  the server's limit exception, early or after part of the body was read, is not swallowed by any body reader
+  (`SecRestBodyAbuseTests`, `SecMcpJsonRpcFramingTests`, `SecConfiguredMapBodyTests`).
+- Mass assignment and parameter pollution: applies; `SecRestBodyAbuseTests`, `SecMcpHostInputTests`,
+  `SecMcpGeneratedHostTests`, `SecRestAuthenticationTests`, `SecTenantIsolationTests`.
+- Rate limiting, brute force: N/A, the library keeps no per-caller state; the admission stage is the host's.
+- Header abuse: only `Content-Type` is read, on REST bodies (`SecRestBodyAbuseTests`) and on `POST /mcp` (`415`,
+  `SecMcpEndpointAuthenticationTests`); the library neither reads nor writes host, CORS or security headers, so those
+  are N/A.
+- Path traversal: N/A, the library opens no file at run time.
+- Peer-added members the validators cannot see (UC-021): applies; `SecPeerAddedRuleSignalTests`.
+- Memory (registry accumulation, per-request retention): applies; `SecStartupFailClosedTests`,
+  `SecRequestRetentionTests`.
+- UC-015 and UC-016 (build and package): N/A for xunit, `Runner --self-test` and `scripts/PackCheck` cover them.
+
+Not tested here, because the behaviour is being added elsewhere (APIL-27): authorization and the admission stage on
+MCP tool calls, and the answer when the admission stage denies a REST request (UC-004 S3, UC-006, UC-009, UC-010).
+
 ## Where things go
 
-- `.dev-temp/test-results/<stage>/`: the stage's results, `unit.trx` (TRX) for `unit` and one `<step>.log` per step
-  for every stage. A stage's folder is emptied when the stage starts, and `implemented` and `all` empty every stage's
-  folder before the first stage, so a stage that did not run has none.
+- `.dev-temp/test-results/<stage>/`: the stage's results, `unit.trx` (TRX) for `unit`, one `<step>.log` per step for
+  every stage, and for `curl-dev` the suite's own files (`cases.tsv`, `coverage.log`, `demo-server.log`, the served
+  `openapi.json` and `tools-list.json`). A stage's folder is emptied when the stage starts, and `implemented` and
+  `all` empty every stage's folder before the first stage, so a stage that did not run has none.
 - `.dev-data/nuget/`, `.dev-data/nuget-http/`: the NuGet package and HTTP caches the container restores into, kept
   between runs.
 - `bin/`, `obj/`, `artifacts/`: the build output and the packed package, in the working tree where the `dotnet`
@@ -190,22 +444,22 @@ projects are not locked. A change of a dependency version changes the lock files
 
 ## How it runs
 
-`docker/test/run.sh` builds `docker/test/Dockerfile` (the .NET SDK image, pinned by digest) under the name
-`apilite-test:local`, then starts the stages' containers with `docker/test/compose.yml`. The repository is mounted
-read-write at `/src`. The container runs as the calling user's UID:GID, so every file it writes into the repository
-belongs to that user. `run.sh` takes the UID from bash's own read-only `EUID` and refuses root; it refuses a group id
-from `id -g` that is not a plain number, and `stage.sh` refuses root inside the container the same way. `HOME` and
-`DOTNET_CLI_HOME` are a folder inside the container that any UID can write, so nothing the SDK keeps for itself lands
-in the repository.
+`docker/test/run.sh` builds `docker/test/Dockerfile` (the .NET SDK image, by its major version) under the name described
+in "The test image name" below, then starts the stages' containers with `docker/test/compose.yml`. The repository is
+mounted read-write at `/src`. The container runs as the calling user's UID:GID, so every file it writes into the
+repository belongs to that user. `run.sh` takes the UID from bash's own read-only `EUID` and refuses root; it refuses a
+group id from `id -g` that is not a plain number, and `stage.sh` refuses root inside the container the same way. `HOME`
+and `DOTNET_CLI_HOME` are a folder inside the container that any UID can write, so nothing the SDK keeps for itself
+lands in the repository.
 
 `run.sh` changes nothing in the repository on the host: it validates, then only starts containers and reads their exit
-statuses. Deleting earlier results, creating the output folders (`.dev-temp/test-results/<stage>`, the two NuGet
-caches, `artifacts/.demo-packages`) and writing every log happen inside a test container, through
-`docker/test/stage.sh` (`clean`, `prepare`, `log` and `run`). This matters for symbolic links. `run.sh` refuses an
-output folder that is a link before any container starts, and `stage.sh` checks the same folders again right before it
-changes anything. A link swapped in after a check is resolved inside the container, whose only view of the host is the
-repository mounted at `/src`, so no deletion or write can reach a host path outside the repository. A check on the host
-followed by a deletion on the host could not promise that: the path could change between the two.
+statuses. Deleting earlier results, creating the output folders (`.dev-temp/test-results/<stage>`, the two NuGet caches,
+`artifacts/.demo-packages`) and writing every log happen inside a test container, through `docker/test/stage.sh`
+(`clean`, `prepare`, `log`, `sdk` and `run`). This matters for symbolic links. `run.sh` refuses an output folder that is
+a link before any container starts, and `stage.sh` checks the same folders again right before it changes anything. A
+link swapped in after a check is resolved inside the container, whose only view of the host is the repository mounted at
+`/src`, so no deletion or write can reach a host path outside the repository. A check on the host followed by a deletion
+on the host could not promise that: the path could change between the two.
 
 Inside the container `stage.sh run` runs the stage's steps under `set -euo pipefail`; each step's output goes through
 `tee` into its log, and the step's own status decides. The shell tests' output is written by a second container
@@ -214,6 +468,31 @@ Inside the container `stage.sh run` runs the stage's steps under `set -euo pipef
 Builds happen only in the container (§601.2): every stage rebuilds `bin/`, `obj/` and `artifacts/` in the working tree
 from inside its container, restoring into `.dev-data/`. Do not build on the host between runs; run the stage again
 instead.
+
+### The test image name
+
+`run.sh` computes the image name once and every container of the run uses it. In CI (`CI` is exactly `true`, which
+GitHub Actions sets) it is `apilite-test:local`. Anywhere else it is `apilite-test:<digest>-<folder>`: the first 32 hex
+digits of the SHA-256 of the repository's physical path (symbolic links resolved, so a link and the real path name one
+worktree), then the repository's folder name in lower case, every byte outside `a-z 0-9 . _ -` turned into `-` (the
+cleaning is byte-wise, so a two-byte letter becomes two dashes), cut to 40 bytes. Git worktrees of this repository on
+one host therefore each have an image of their own, and a run in one cannot re-tag the image another is running in. Two
+runs in the same worktree still share one tag, the same outputs (`bin/`, `obj/`, `artifacts/`, `.dev-temp/`) and the
+same logs: run one at a time per worktree. `run.sh` refuses (exit 2, before any docker call) a repository path that
+contains a newline, because a command substitution would drop a newline that ends a folder name and `worktree<newline>`
+would be taken for its sibling `worktree`; it also refuses outside CI when `sha256sum` (or `shasum`) is missing, fails,
+or does not print 64 lowercase hex digits. The images of removed worktrees stay until `docker image rm`; list them with
+`docker images apilite-test`.
+
+### The SDK each run used
+
+A result has to say which SDK it came from. The base image floats on its major version (the owner's decision), so a
+later run can resolve to a newer patch. Right after it prepares a stage, `run.sh` runs
+`stage.sh sdk <stage>`, which prints `dotnet --version` and `dotnet --list-runtimes` as resolved inside the container
+and keeps them in `.dev-temp/test-results/<stage>/sdk-info.log`. It runs before the shell tests, so a run that fails
+early still names its SDK. Every command that writes a log (a step of `stage.sh run`, `sdk`, and `log`) refuses a log
+that is a symbolic link, with exit 2. The check and the open are two steps, so a link planted between them is not
+caught here; it can reach only what the container sees, which is the mounted repository (§601.2).
 
 ### Rootless Docker and user-namespace remapping are not supported
 
@@ -236,10 +515,33 @@ container of the same image with no network and the repository mounted read-only
 - `apil13-boundary-round-two.sh`, as container user 1000:1000: a stand-in `docker` swaps `.dev-temp`, or the unit
   results folder, for a link to an outside folder after `run.sh` has checked it; `run.sh` must neither delete there
   nor write a log there. It covers the host side only: its stand-in `docker` runs no container.
+- `apil17-demo-image-policy.sh`, as container user 1000:1000: the policy of the production demo image
+  (`docker/demo/Dockerfile`, `.dockerignore`, `docker-compose.yml`, `.env`), read from the files; see
+  [demo-image.md](demo-image.md).
 - `apil13-stage-boundary.sh`, as container user 1000:1000: the container side. With `.dev-temp`,
   `.dev-temp/test-results` or the unit results folder a link to an outside folder, `stage.sh` `clean`, `prepare`,
   `log` and `run` must each refuse with exit 2 and touch nothing outside; with real folders, `prepare`, `log` and
   `clean` must do their job.
+- `apil21-test-image-tag.sh`, as container user 1000:1000: with a stand-in `docker` that records the image each call
+  names, `run.sh unit` gives every container of one run the tag the test computes itself another way (the whole tag:
+  32 hex digits of the SHA-256 of the physical path, the cleaned name); two worktrees get different tags and one
+  worktree the same tag twice when `CI` is unset, empty, `false`, `1` or `True`; a link and its target get one tag;
+  `CI=true` gives `apilite-test:local` for every path; hostile folder names (long, non-ASCII inside the first 40
+  bytes, dots and dashes) and two paths whose SHA-256 starts with the same 48 bits still give valid, distinct tags.
+- `apil21-path-refusals.sh`, as container user 1000:1000: a repository path with a newline (at the end of the folder
+  name, inside the path, in a link's name, in a link target's name) is refused with exit 2 before any docker call,
+  while its sibling without the newline runs; a hash command that fails, prints nothing, prints garbage, too few
+  digits or capitals is refused; in CI the hash command is never asked.
+- `apil21-run-sequence.sh`, as container user 1000:1000: the docker calls of `run.sh unit`, `integration` and
+  `implemented` are exactly image build, (clean,) prepare, sdk, the shell tests (unit only: every file of
+  `tests/shell`, started and logged once, between sdk and run) and run, in that order.
+- `apil21-sdk-info.sh`, as container user 1000:1000: with a stand-in `dotnet`, `stage.sh sdk` writes the version and the
+  runtimes to the console and to `sdk-info.log`, fails when either `dotnet` call fails and refuses an unprepared or
+  unknown stage.
+- `apil21-sdk-log-link.sh`, as container user 1000:1000: a log that is a symbolic link is refused (exit 2, the
+  refusal text) by `stage.sh sdk` and by `stage.sh log`, nothing is written through it and `dotnet` is not started.
+- `apil21-tag-collision.sh`, as container user 1000:1000: two paths with the same CRC-32, the same length and the same
+  folder name get different tags; each run must exit 0 and record a tag of the right form.
 
 Each script ends with a `PASS <name>: ...` line when every check held, and the stage writes it into
 `.dev-temp/test-results/unit/shell-<name>.log`, so the log carries positive evidence and not only the absence of a
@@ -347,30 +649,36 @@ is not.
 integration stage warns that the package has a known high severity vulnerability (the .NET Brotli decoder writes out of
 bounds; the advisory covers 10.0.0 up to but not including 10.0.14, the first patched version). The package is in no
 project, props or lock file: the demo sets `PublishAot`, so the SDK adds the NativeAOT compiler as an implicit package
-at the version its own table names, and the SDK is the one pinned on the `FROM` line of `docker/test/Dockerfile`
-(10.0.302). A probe project restored in that image asks for `Microsoft.DotNet.ILCompiler.10.0.10` with `PublishAot` on
-and for nothing of the kind with it off.
+at the version its own table names, and the SDK is the one named on the `FROM` line of `docker/test/Dockerfile`
+(10.0.302 when this entry was written; the tag now floats within 10.0, and the SDK 10.0.404 it resolves to today
+brings 10.0.15, outside the advisory). A probe project restored in that image asks for
+`Microsoft.DotNet.ILCompiler.10.0.10` with `PublishAot` on and for nothing of the kind with it off.
 
 - **Exposure.** The compiler is a build-time tool of the demo, used by the test stages in the test container only. The
   demo is not packed into `Neemle.ApiLite`, and nothing of that package reaches a consumer. `Directory.Build.props`
   lists `NU1903` in `WarningsNotAsErrors`, so the strict build does not fail on it.
-- **Decision.** Accepted for the test stages, with no change to the SDK pin: moving the digest needs a network pull and
-  a full run of both stages (the steps below), which is a separate decision.
-- **Review by 2026-12-19.** By then the SDK pin is moved to an image whose runtime is 10.0.14 or later and this entry
-  is removed, or the exception is renewed here with a new date.
+- **Decision.** Nothing is pinned any more: the exception is for the NuGet package `Microsoft.DotNet.ILCompiler`, which
+  the floating SDK adds for the demo's `PublishAot`, and it covers the test stages only. The SDK tag floats within 10.0,
+  so a build that has pulled the current SDK restores a patched compiler with no change to any file.
+- **Review by 2026-12-19.** By then a build with the floating SDK restores `Microsoft.DotNet.ILCompiler` 10.0.14 or
+  later and this entry is removed, or the exception is renewed here with a new date.
 
 ### Updating the SDK image
 
-The SDK is named in one place, the `FROM` line of `docker/test/Dockerfile`, as
-`mcr.microsoft.com/dotnet/sdk:<tag>@sha256:<digest>`. Docker uses the digest, which is the digest of the multi-arch
-manifest list, so the same image is used on amd64 and arm64 hosts. The test image built from it is always called
-`apilite-test:local`: `run.sh` holds that name and hands it to `compose.yml`, so it does not change with the SDK. To
-move to a newer SDK:
+The project never pins an exact version of an image. The SDK is named on the `FROM` line of `docker/test/Dockerfile`
+(and, with the same tag, on the build stage of `docker/demo/Dockerfile`) by its major version only,
+`mcr.microsoft.com/dotnet/sdk:10.0`: no patch number and no digest. The tag floats within 10.0, so Docker takes the
+latest SDK of the series when it builds. The test image built from it is named by `run.sh` ("The test image name"),
+which hands the name to `compose.yml`. To take a newer patch:
 
-1. `docker pull mcr.microsoft.com/dotnet/sdk:<new tag>`
-2. `docker image inspect mcr.microsoft.com/dotnet/sdk:<new tag> --format '{{json .RepoDigests}}'` and take the
-   `sha256:` value (`docker buildx imagetools inspect mcr.microsoft.com/dotnet/sdk:<new tag>` shows the same digest
-   with `MediaType` a manifest list, which confirms it is the multi-arch one).
-3. Put the tag and the digest on the `FROM` line of `docker/test/Dockerfile`. Nothing else names the SDK.
-4. Check that the new SDK still satisfies `global.json`, then run `docker/test/run.sh implemented` and commit the change
+1. `docker pull mcr.microsoft.com/dotnet/sdk:10.0` (and `docker pull
+   mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled` for the demo image), then
+   `docker image inspect mcr.microsoft.com/dotnet/sdk:10.0 --format '{{json .Config.Env}}'` shows the
+   `DOTNET_SDK_VERSION` and `DOTNET_VERSION` it now is.
+2. Rebuild: `run.sh` builds `docker/test/Dockerfile` on every run; Docker reuses the cached layers of the earlier SDK
+   until the base image changed, which the pull above has done.
+3. To move to the next major (11.0), change the tag on the `FROM` line of `docker/test/Dockerfile` and on both `FROM`
+   lines of `docker/demo/Dockerfile`; the shell test `apil17-demo-image-policy.sh` fails when the two SDK tags differ,
+   or when a `FROM` carries a patch number or a digest.
+4. Check that the SDK still satisfies `global.json`, then run `docker/test/run.sh implemented` and commit the change
    together with its result.

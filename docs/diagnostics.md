@@ -27,7 +27,7 @@ that file; the numbers follow the history of the package, and `APILITE008` is no
 | `APILITE018` | Error | An [AuditPermissionDenial] declaration is not emitted because the action declares it more than once, has no [RequirePermission] or no route token that runs the tenant check, gives a blank entity type or attempted text, or names an EntityIdRouteParameter that is not exactly one Guid route parameter |
 | `APILITE019` | Error | A tenant-scoped [RequirePermission] action has neither an authenticated tenant nor scope resolution hook, so its permission check would always deny; a permission listed in the assembly metadata Neemle.ApiLite.TenantFreePermissions.v1 is not tenant-scoped and is exempt |
 | `APILITE020` | Error | An action carries [RequireTenantOwner], [RequireTenantMember] or [RequireTenantOwnerOrPermission] where the generated tenant resolution hook does not run, so no gate is emitted at all |
-| `APILITE021` | Error | An action carries two or more of [RequireTenantOwner], [RequireTenantMember] and [RequireTenantOwnerOrPermission], which would require composing predicates the generated hook only ever substitutes one of |
+| `APILITE021` | Error | An action, or an [McpTool], carries two or more of [RequireTenantOwner], [RequireTenantMember] and [RequireTenantOwnerOrPermission], which would require composing predicates the generated hook only ever substitutes one of |
 | `APILITE022` | Error | An [McpTool] declares no [McpTenancy], so no tenancy class is known for it |
 | `APILITE023` | Error | An [McpTenancy] Resolved kind is not one the resolvable kinds cover |
 | `APILITE024` | Error | An [McpTenancy] Resolved IdArg names no argument the tool declares |
@@ -40,6 +40,39 @@ that file; the numbers follow the history of the package, and `APILITE008` is no
 | `APILITE031` | Warning | A public property of a type the ApiLite generators read is one they never saw, because another generator added it after they read the type, so the generated JSON codec, OpenAPI and MCP schemas and validators leave it out |
 | `APILITE032` | Warning | A validation rule is on a property the generated validator cannot read (static, an indexer, no getter, or a getter that is not public or internal), so the rule is not checked and the property's value is accepted unchecked |
 | `APILITE033` | Warning | A validation rule is on a member an MCP tool never sets (the tool binds the positional members of a body shape and no other), so the tool does not call the type's validator and none of the rules of that shape is checked |
+| `APILITE034` | Error | An [AuditPermissionDenial] on an [McpTool] cannot be filed as the REST endpoint files it: it is not the only declaration, the tool has no [RequirePermission], its entity type or attempted operation is blank, or the tool binds no required Guid tenant argument or no required Guid argument for its EntityIdRouteParameter |
+| `APILITE035` | Error | A tenant-role gate on an [McpTool] (a role attribute, or a permission on a tool with a scope argument) cannot be asked as the REST endpoint asks it: the tool declares no TenantArg or ScopeArg to ask about, or the one it declares is not a required Guid argument |
+| `APILITE040` | Error | A tenant or scope route on an action that authenticates nobody |
+
+## APILITE040: a tenant or scope route that authenticates nobody
+
+The generated tenant and scope hooks run after authentication, and authentication is generated only for an action that
+asks for it: `[Authorize]` (on the action or its controller), `[RequirePermission]` or a `[CurrentUser]` parameter. A
+route that names `{tenantId}` or `{scopeId}` and asks for none of them would run with no caller and no tenant check, so
+the build refuses it. Add `[Authorize]`, or take the token out of the route.
+
+The route template is read by brace depth, one reader for every consumer (the tenant and scope hooks, this check, the
+route parameters, the entity id of an audit and the OpenAPI path parameters):
+
+- A parameter opens at `{` and closes at the `}` that balances it, so a constraint or a default that holds braces of
+  its own is one parameter. ASP.NET Core wants such an inner brace doubled (`{id:regex(^[0-9]{{3}}$)}`,
+  `{size=a{{b}}c}`) and refuses the template at start-up when it is not (`{id:regex(^[0-9]{3}$)}`). The reader names
+  the tokens of those templates too, so that a refused template never hides a token; the test rows that do this are
+  labelled scanner-only.
+- Its name is what ASP.NET Core reads as the name: the text after the brace and any leading `*`, up to the first `:`,
+  `=` or `?` or the closing brace, and a first `:` or `=` belongs to the name. A hyphen, dot, space, `$` or any other
+  character is part of it, so `{tenant-id}` names `tenant-id` and `{tenantId-extra}` names `tenantId-extra`, which is
+  not the `tenantId` token. The forms are `{tenantId}`, `{tenantId:guid}`, `{tenantId?}`, `{tenantId=value}`,
+  `{*tenantId}` and `{**tenantId}`, the catch-all last in the template. A word inside a constraint or a default is not
+  a token, so a method parameter of that name is not bound from the route.
+- A doubled brace (`{{` or `}}`) is literal text and names nothing.
+- A `{` that never closes names nothing; the template is then one ASP.NET Core would refuse at start-up.
+- The configured tenant and scope tokens are matched ignoring case, as ASP.NET Core matches route values, so
+  `{TenantID}` is the `tenantId` token.
+
+`[Authorize]` on a base class is not inherited, on a REST endpoint or here: a derived controller declares its own, and
+a route that relies on its base class for authentication is the error. An action that opts out of tenant resolution
+(`SkipTenantResolution`) turns the hooks off on purpose and is outside this check.
 
 ## APILITE019: permissions that need no tenant
 

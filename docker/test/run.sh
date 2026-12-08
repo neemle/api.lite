@@ -6,9 +6,11 @@
 #   docker/test/run.sh integration   stage 2: build, every test of tests/Neemle.ApiLite.IntegrationTests, runner
 #                                    self-test, pack, PackCheck (package, demo-guard-self-test,
 #                                    demo-guard) and the demo's --check against the packed package
-#   docker/test/run.sh implemented   stages 1 and 2, in that order
+#   docker/test/run.sh curl-dev      stage 3: pack, build the demo (dev/runtime build), start it and drive every
+#                                    route of docker/test/curl/routes.txt with curl (positive, negative and security
+#                                    cases); fails when a case fails or a route of the demo has no passing case
+#   docker/test/run.sh implemented   stages 1, 2 and 3, in that order
 #   docker/test/run.sh all           every stage in rulebook order; a stage that does not exist yet is NOT RUN
-#   docker/test/run.sh curl-dev      stage 3 (not implemented yet: APIL-25)
 #   docker/test/run.sh curl-prod     stage 6 (not implemented yet: APIL-18)
 #   docker/test/run.sh prod          stage 7 (not implemented yet: APIL-18)
 #
@@ -31,10 +33,6 @@ readonly EXIT_STAGE_FAILED=1
 readonly EXIT_USAGE=2
 readonly EXIT_INCOMPLETE=3
 readonly EXIT_NOT_IMPLEMENTED=4
-
-# The one name of the test image: compose.yml builds and runs it under this name (APILITE_TEST_IMAGE) and the shell
-# tests start it directly. The SDK it is built from is named only on the FROM line of docker/test/Dockerfile.
-readonly image="apilite-test:local"
 
 usage() {
   echo "usage: docker/test/run.sh <unit|integration|implemented|all|curl-dev|curl-prod|prod>"
@@ -75,9 +73,67 @@ case "$gid" in
 esac
 readonly gid
 
-repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+# The sentinel x keeps a newline that ends the folder's name, which a command substitution would drop. A path with a
+# newline in it is refused: "worktree<newline>" would be taken for its sibling "worktree".
+repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd; printf x)"
+repo="${repo%x}"
+repo="${repo%$'\n'}"
+case "$repo" in
+  *$'\n'*) refuse "the repository path contains a newline" ;;
+esac
 readonly repo
 readonly compose_file="$repo/docker/test/compose.yml"
+
+# The path of this repository with symbolic links resolved, left in $physical (not printed: a command substitution
+# would drop a newline that ends the folder's name, so the sentinel x is used again and such a path is refused).
+resolve_physical() {
+  physical="$(cd "$repo" && pwd -P; printf x)"
+  physical="${physical%x}"
+  physical="${physical%$'\n'}"
+  case "$physical" in
+    *$'\n'*) refuse "the repository path contains a newline" ;;
+  esac
+}
+
+# path_digest <path>: the first 32 hex digits of the SHA-256 of the path. Refuses when the hash command is missing,
+# fails, or does not print a digest of 64 lowercase hex digits.
+path_digest() {
+  local out
+  if command -v sha256sum >/dev/null 2>&1; then
+    out="$(printf '%s' "$1" | sha256sum)" || refuse "cannot make the digest of the repository path: sha256sum failed"
+  elif command -v shasum >/dev/null 2>&1; then
+    out="$(printf '%s' "$1" | shasum -a 256)" || refuse "cannot make the digest of the repository path: shasum failed"
+  else
+    refuse "cannot make the digest of the repository path: neither sha256sum nor shasum is on PATH"
+  fi
+  out="${out%% *}"
+  case "$out" in
+    *[!0-9a-f]*) refuse "the digest of the repository path is not 64 lowercase hex digits" ;;
+  esac
+  [ "${#out}" -eq 64 ] || refuse "the digest of the repository path is not 64 lowercase hex digits"
+  printf '%s' "${out:0:32}"
+}
+
+# The one name of the test image of this run: compose.yml builds and runs it under this name (APILITE_TEST_IMAGE) and
+# the shell tests start it directly; it is computed once, so every container of the run uses the image the run built.
+# In CI (CI is exactly "true", which GitHub Actions sets) the name is the stable apilite-test:local. Anywhere else it
+# is apilite-test:<first 32 hex digits of the SHA-256 of this repository's physical path, symbolic links resolved>-<its
+# folder name, every byte outside a-z 0-9 . _ - turned into a dash and cut to 40 bytes>, so two worktrees on one host
+# never re-tag each other's image. Two runs in the SAME worktree still share one tag and one set of outputs: run one at
+# a time per worktree. The SDK the image is built from is named only on the FROM line of docker/test/Dockerfile.
+image_name() {
+  if [ "${CI:-}" = "true" ]; then
+    echo "apilite-test:local"
+    return
+  fi
+  local physical sum name
+  resolve_physical
+  sum="$(path_digest "$physical")" || exit "$EXIT_USAGE"
+  name="$(printf '%s' "${physical##*/}" | LC_ALL=C tr 'A-Z' 'a-z' | LC_ALL=C tr -c 'a-z0-9._-' '-' | cut -c 1-40)"
+  echo "apilite-test:$sum-$name"
+}
+image="$(image_name)"
+readonly image
 
 # Every output folder the stages delete or create, outermost first (docker/test/stage.sh checks the same list again,
 # inside the container, right before it changes anything; both read it from docker/test/output-dirs.sh). Each must be
@@ -161,12 +217,21 @@ run_stage() {
   echo "=== stage $stage: start"
   # Drops this stage's earlier results so nothing stale reads as this run's, and creates the folders it writes.
   in_container prepare "$stage"
+  # Before the shell tests, so even a run that fails early says which SDK it ran on.
+  in_container sdk "$stage"
   case "$stage" in
     unit)
       shell_test apil13-result-boundary 1000:1000
       shell_test apil13-root-refusal 0:0
       shell_test apil13-boundary-round-two 1000:1000
       shell_test apil13-stage-boundary 1000:1000
+      shell_test apil21-test-image-tag 1000:1000
+      shell_test apil21-sdk-info 1000:1000
+      shell_test apil21-sdk-log-link 1000:1000
+      shell_test apil21-tag-collision 1000:1000
+      shell_test apil21-path-refusals 1000:1000
+      shell_test apil21-run-sequence 1000:1000
+      shell_test apil17-demo-image-policy 1000:1000
       ;;
   esac
   in_container run "$stage"
@@ -188,7 +253,6 @@ not_implemented() {
 }
 
 case "$target" in
-  curl-dev) not_implemented curl-dev "stage 3, APIL-25" ;;
   curl-prod) not_implemented curl-prod "stage 6, APIL-18" ;;
   prod) not_implemented prod "stage 7, APIL-18" ;;
 esac
@@ -197,28 +261,29 @@ check_output_dirs
 check_docker
 build_image
 case "$target" in
-  implemented | all) clear_results unit integration ;;
+  implemented | all) clear_results unit integration curl-dev ;;
 esac
 case "$target" in
-  unit | integration)
+  unit | integration | curl-dev)
     run_stage "$target"
     ;;
   implemented)
     run_stage unit
     run_stage integration
-    echo "=== implemented: stages unit and integration PASS"
+    run_stage curl-dev
+    echo "=== implemented: stages unit, integration and curl-dev PASS"
     ;;
   all)
     run_stage unit
     run_stage integration
     echo "=== stage 3a ai-eval: N/A (no §701.7 surface; docs/testing.md)"
-    echo "=== stage curl-dev (3): NOT RUN (not implemented: APIL-25)"
+    run_stage curl-dev
     echo "=== stage 4 base-ui: N/A (no UI; docs/testing.md)"
     echo "=== stage 5 ui: N/A (no UI; docs/testing.md)"
     echo "=== stage curl-prod (6): NOT RUN (not implemented: APIL-18)"
     echo "=== stage prod (7): NOT RUN (not implemented: APIL-18)"
-    echo "=== all: INCOMPLETE: unit and integration PASS;" \
-      "curl-dev, curl-prod and prod NOT RUN (exit $EXIT_INCOMPLETE)" >&2
+    echo "=== all: INCOMPLETE: unit, integration and curl-dev PASS;" \
+      "curl-prod and prod NOT RUN (exit $EXIT_INCOMPLETE)" >&2
     exit "$EXIT_INCOMPLETE"
     ;;
 esac

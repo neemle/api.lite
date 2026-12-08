@@ -12,6 +12,24 @@ namespace Neemle.ApiLite.Tests;
 [Trait("Layer", "Unit")]
 public sealed class JsonLiteAttributeNameSpellingTests
 {
+    // The attribute class in a namespace named like a keyword, nested and plain, and the member it is written on.
+    private const string Source = """
+        namespace @event
+        {
+            public sealed class HideAttribute : System.Attribute { }
+            public static class Holder { public sealed class NestedHideAttribute : System.Attribute { } }
+        }
+        namespace Wire
+        {
+            [Neemle.ApiLite.McpEnvelope]
+            public sealed class Body
+            {
+                public int Sentinel { get; set; }
+                [@event.Hide] public string? Secret { get; set; }
+            }
+        }
+        """;
+
     [Theory(DisplayName = "the codec, the manifest and the name the generators compare agree on a keyword-namespace "
                           + "attribute: the raw name selects it, the escaped spelling does not")]
     [InlineData("event.HideAttribute", false)]
@@ -19,22 +37,8 @@ public sealed class JsonLiteAttributeNameSpellingTests
     [InlineData("event.Holder+NestedHideAttribute", true)]
     public void The_raw_metadata_name_selects_the_attribute(string configured, bool written)
     {
-        var compilation = GeneratorCompileHarness.Compile("AttributeSpelling", """
-            namespace @event
-            {
-                public sealed class HideAttribute : System.Attribute { }
-                public static class Holder { public sealed class NestedHideAttribute : System.Attribute { } }
-            }
-            namespace Wire
-            {
-                [Neemle.ApiLite.McpEnvelope]
-                public sealed class Body
-                {
-                    public int Sentinel { get; set; }
-                    [@event.Hide] public string? Secret { get; set; }
-                }
-            }
-            """, GeneratorCompileHarness.PlatformReferences());
+        var compilation = GeneratorCompileHarness.Compile(
+            "AttributeSpelling", Source, GeneratorCompileHarness.PlatformReferences());
         var properties = new BuildProperties(new Dictionary<string, string>
         {
             ["build_property.JsonLiteIgnoreAttributes"] = configured,

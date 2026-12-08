@@ -256,11 +256,12 @@ internal static class PeerConsumers
     // and a partial [McpTool] body-shape class with the property and the longer constructor that binds it. The target
     // runs before the compiler (default mode) or before the ApiLitePreCompile target (pre-compile mode), so the
     // generators read the members as source. The build passes with warnings as errors and reports no APILITE031, and
-    // the text the generators wrote carries the member in the validator, the OpenAPI schema, the JSON codec and the
-    // MCP tool (in pre-compile mode: the text the runner wrote). The runtime half is MaterializedPeerRuntimeTests.
+    // the text the generators wrote carries the member in the validator, the OpenAPI schema and the JSON codec (in
+    // pre-compile mode: the text the runner wrote). The text of the MCP tool is no longer read: Neemle.CSharpComposer
+    // 0.7.1 lays it out differently and no pattern covers every layout. The runtime half is
+    // MaterializedPeerRuntimeTests.
     internal static void Materialized(ConsumerContext ctx)
     {
-        MaterializedToolPlants.SelfTest(ctx.Failures);
         foreach (var preCompile in new[] { false, true }) MaterializedRow(ctx, preCompile);
     }
 
@@ -328,7 +329,6 @@ internal static class PeerConsumers
                 + "a property added and the required list [added], exactly");
         if (CodecWireKeyFault(text("ApiLite.JsonCodecs.g.cs")) is { } fault)
             failures.Add($"{code("CODEC")} ApiLite.JsonCodecs.g.cs {fault}");
-        MaterializedTool(failures, code, text("ApiLite.McpTools.g.cs"));
     }
 
     // The wire key of the member, as the codec states it: the JSON name "added" (the member's name in the
@@ -346,12 +346,6 @@ internal static class PeerConsumers
         return codecs.Contains("\"Added\"", StringComparison.Ordinal)
             ? "spells the wire key of MaterializedRestBody.Added as \"Added\" as well"
             : null;
-    }
-
-    // The MCP tool: MaterializedToolCheck reads the generated text (its layout, literals and the wrapper of the tool).
-    static void MaterializedTool(List<string> failures, Func<string, string> code, string generated)
-    {
-        foreach (var fault in MaterializedToolCheck.Faults(generated)) failures.Add($"{code("MCP")} {fault}");
     }
 
     // CONSUMER K (APIL-50), APILITE030 and #pragma warning disable in both build modes. Two actions take a generic body

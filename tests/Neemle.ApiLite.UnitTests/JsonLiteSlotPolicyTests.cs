@@ -66,20 +66,24 @@ public sealed class JsonLiteSlotPolicyTests
         return (codec, Listed, [.. run.Diagnostics.Where(d => d.Id == Unreadable)]);
     }
 
-    // Whether the writer method of the type (and no other codec in the file) writes the member under its name. A type
-    // with no codec fails here, so a member that is absent can never be absent only because nothing was emitted.
+    // Whether the writer the codec registers for the type itself writes the member, in a WritePropertyName call. A type
+    // with no registered writer fails here, so a member can never be absent only because nothing was emitted.
     private static bool Writes(string codec, string type, string member)
     {
-        var body = GeneratedText.Method(codec, $"W_Wire_{type}_");
+        var body = JsonLiteCodec.WriterBody(codec, $"global::Wire.{type}");
         Assert.NotEmpty(body);
-        return GeneratedText.Holds(body, $"w.WritePropertyName(\"{member}\");");
+        return JsonLiteCodec.Names(body).Contains(member);
     }
+
+    // Whether the text holds the snippet, whatever the layout between its tokens.
+    private static bool Holds(string text, string snippet) =>
+        GeneratedText.Compact(text).Contains(GeneratedText.Compact(snippet), StringComparison.Ordinal);
 
     private static void ReportsMember(Diagnostic[] reports, string member)
     {
         var report = Assert.Single(reports);
         Assert.Equal(DiagnosticSeverity.Error, report.Severity);
-        Assert.Contains(member, report.GetMessage());
+        Assert.EndsWith($" on 'global::Wire.D.{member}'", report.GetMessage(), StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "an Always on the base declaration is inherited by an override that carries none: the codec "
@@ -190,6 +194,8 @@ public sealed class JsonLiteSlotPolicyTests
     [InlineData("[Hide(Condition = Cond.Always)]", false)]
     [InlineData("[Hide(Cond.Never)]", true)]
     [InlineData("[Hide(Cond.WhenWritingNull)]", true)]
+    [InlineData("[Hide(Cond.Always, Condition = Cond.Never)]", true)]
+    [InlineData("[Hide(Cond.Never, Condition = Cond.Always)]", false)]
     public void A_written_condition_decides(string attribute, bool written)
     {
         var (codec, listed, reports) = Run($$"""
@@ -200,7 +206,31 @@ public sealed class JsonLiteSlotPolicyTests
         Assert.Empty(reports);
         Assert.Equal(written, Writes(codec, "D", "X"));
         Assert.True(Writes(codec, "D", "Own"));
-        Assert.Equal(written, listed("D").Contains("X"));
+        Assert.Equal(written ? ["Own", "X"] : ["Own"], listed("D"));
+    }
+
+    [Fact(DisplayName = "WhenWritingNull and WhenWritingDefault keep the member in the codec and in the manifest, and "
+                        + "the write of the member is conditional while an unconditioned member's is not")]
+    public void A_when_writing_condition_makes_the_write_conditional()
+    {
+        var (codec, listed, reports) = Run("""
+            [Neemle.ApiLite.McpEnvelope]
+            public sealed class D
+            {
+                [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Name { get; set; }
+                [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Def { get; set; }
+                public int Own { get; set; }
+            }
+            """);
+        var body = JsonLiteCodec.WriterBody(codec, "global::Wire.D");
+
+        Assert.Empty(reports);
+        Assert.True(Holds(body, "if (v.Name != null) { w.WritePropertyName(\"Name\");"));
+        Assert.True(Holds(body, "if (!global::System.Collections.Generic.EqualityComparer<int>.Default"
+            + ".Equals(v.Def, default(int))) { w.WritePropertyName(\"Def\");"));
+        Assert.True(Holds(body, "w.WriteStartObject(); if (v.Name"));
+        Assert.True(Holds(body, "} w.WritePropertyName(\"Own\");"));
+        Assert.Equal(["Def", "Name", "Own"], listed("D"));
     }
 
     [Fact(DisplayName = "a property a more derived type hides with a method of the same name is left out of the "
@@ -235,6 +265,27 @@ public sealed class JsonLiteSlotPolicyTests
 
         ReportsMember(reports, "X");
         Assert.False(Writes(codec, "D", "X"));
+        Assert.True(Writes(codec, "D", "Own"));
+        Assert.Equal(["Own"], listed("D"));
+    }
+
+    [Fact(DisplayName = "a numeric Condition no known field has, on an override, defers to the base declaration's "
+                        + "Always: the member is left out, and JSONLITE004 is still reported")]
+    public void An_unknown_numeric_condition_on_an_override_defers_to_the_base()
+    {
+        var (codec, listed, reports) = Run("""
+            public class B { [JsonIgnore] public virtual int X { get; set; } }
+            [Neemle.ApiLite.McpEnvelope]
+            public sealed class D : B
+            {
+                [Hide(Condition = 77)] public override int X { get; set; }
+                public int Own { get; set; }
+            }
+            """, "Wire.HideAttribute");
+
+        ReportsMember(reports, "X");
+        Assert.False(Writes(codec, "D", "X"));
+        Assert.True(Writes(codec, "D", "Own"));
         Assert.Equal(["Own"], listed("D"));
     }
 
@@ -293,11 +344,22 @@ public sealed class JsonLiteSlotPolicyTests
         "None")]
     [InlineData("public class B { [JsonIgnore] public int X { get; set; } } "
         + "public sealed class D : B { public new int X { get; set; } }", "None")]
+    public void The_shared_reading_follows_the_policy(string types, string expected) =>
+        AssertReading(types, expected);
+
+    [Theory(DisplayName = "WireMembers.Ignore says what the slot policy says of the arguments of an ignore attribute")]
     [InlineData("public sealed class D { [Hide(Cond.Alias)] public int X { get; set; } }", "Always")]
+    [InlineData("public sealed class D { [Hide(Cond.Always, Condition = Cond.Never)] public int X { get; set; } }",
+        "None")]
+    [InlineData("public sealed class D { [Hide(Cond.Never, Condition = Cond.Always)] public int X { get; set; } }",
+        "Always")]
     [InlineData("public sealed class D { [Hide(Condition = 77)] public int X { get; set; } }", "None")]
     [InlineData("public sealed class D { [Hide(Condition = Twin.Always)] public int X { get; set; } }", "None")]
     [InlineData("public sealed class D { [Hide(Condition = 1)] public int X { get; set; } }", "None")]
-    public void The_shared_reading_follows_the_policy(string types, string expected)
+    public void The_shared_reading_follows_the_policy_of_attribute_arguments(string types, string expected) =>
+        AssertReading(types, expected);
+
+    private static void AssertReading(string types, string expected)
     {
         var names = ImmutableArray.CreateRange(
             WireMembers.DefaultIgnoreNames.Concat(new[] { "Wire.HideAttribute" }));

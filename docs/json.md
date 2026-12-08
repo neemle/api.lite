@@ -145,15 +145,6 @@ attribute of your own whose enum numbers them differently is read as the codec r
 outputSchema are still the camel-cased property name or the name an attribute gives (`JsonPropertyName`,
 `JsonLiteName`); the `JsonLiteNaming` and `JsonLiteNameAttributes` build properties do not reach it.
 
-Since json.lite 0.1.1 a property that overrides another is read through its declarations, the override first: the first
-declaration that carries an ignore attribute decides, so an override with no attribute of its own is left out when the
-base is `Always`, and `Never` on the override keeps the member. A condition the generator cannot read (a `null`, an
-array, a value that is none of the enum's fields) keeps the member and is reported as `JSONLITE004`, which is an error.
-An attribute name is matched by its metadata name, so a type in a namespace written with a keyword (`event`) is named
-`event.Holder`, not `@event.Holder`. The generated C# is laid out by Neemle.CSharpComposer 0.7.1: calls that pass 120
-columns have one argument per line and redundant parentheses are dropped; a test that looks for a generated statement
-compares it with the layout around punctuation taken out.
-
 ## JSON the application exchanges itself
 
 Outside a generated endpoint an application still meets JSON at an HTTP boundary: a token or header that carries a JSON

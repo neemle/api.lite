@@ -1,127 +1,14 @@
-using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Neemle.ApiLite.Tests;
 
 // The generated C# is laid out by Neemle.CSharpComposer, which since 0.7.1 breaks the arguments of a call over lines
 // once it passes 120 columns and drops redundant parentheses. A test that looks for a statement by its text compares
-// the two texts through Compact, which leaves the tokens alone and removes the layout around punctuation, so the
-// comparison is about the code and not about where a line was broken.
-//
-// Compact reads the text with CodeLexer. A string (regular, verbatim, interpolated and raw, with every hole and every
-// string nested in a hole), a char literal, a comment and a preprocessor line is one token and is carried through byte
-// for byte; an unterminated literal or block comment is carried through to the end. White space between two tokens is
-// removed only next to ( ) , ; { } [ ] . < > : ? and only when the two tokens still read as two (so + +, - -, ? ?, > >,
-// and a number before a point keep their space); anywhere else a run of white space is one space.
+// the two texts through Compact: white space next to ( ) , ; { } [ ] . < > : ? is removed, any other run of white
+// space is one space and the ends are trimmed, so the comparison is about the tokens and not about where a line was
+// broken. Both sides go through it.
 internal static class GeneratedText
 {
-    private static readonly HashSet<string> Layout = ["(", ")", ",", ";", "{", "}", "[", "]", ".", "<", ">", ":", "?"];
-
-    internal static string Compact(string text) => Render(CodeLexer.Lex(text));
-
-    // The tokens of the code in the text, with no white space, comment or directive between them.
-    internal static List<CodeToken> Code(string text) => [.. CodeLexer.Lex(text).Where(t => t.IsCode)];
-
-    // The code tokens of the body of the first method DECLARED with a name that starts with the prefix: the name, a
-    // parameter list and a brace (a call, whose list ends in ; , or ), is not a declaration). The body runs to the
-    // brace that closes it; a brace in a string or a comment is no brace. Empty when there is none.
-    internal static List<CodeToken> Method(string text, string namePrefix)
-    {
-        var code = Code(text);
-        for (var i = 0; i + 1 < code.Count; i++)
-        {
-            var word = code[i].Kind == CodeToken.Kinds.Word;
-            if (!word || !code[i].Text.StartsWith(namePrefix, StringComparison.Ordinal) || code[i + 1].Text != "(")
-                continue;
-            var end = ListEnd(code, i + 1);
-            if (end > 0 && code[end].Text == "{") return BodyAfter(code, i);
-        }
-
-        return [];
-    }
-
-    // The index of the token after the parenthesis that closes the one at `open`; -1 when it never closes.
-    private static int ListEnd(IReadOnlyList<CodeToken> code, int open)
-    {
-        var depth = 0;
-        for (var i = open; i < code.Count; i++)
-        {
-            if (code[i].Kind != CodeToken.Kinds.Punct) continue;
-            depth += code[i].Text == "(" ? 1 : code[i].Text == ")" ? -1 : 0;
-            if (depth == 0) return i + 1 < code.Count ? i + 1 : -1;
-        }
-
-        return -1;
-    }
-
-    // The tokens between the first opening brace after the index and the brace that closes it.
-    internal static List<CodeToken> BodyAfter(IReadOnlyList<CodeToken> code, int index)
-    {
-        var open = -1;
-        for (var i = index; i < code.Count && open < 0; i++)
-            if (code[i].Kind == CodeToken.Kinds.Punct && code[i].Text == "{") open = i;
-        var depth = 0;
-        for (var i = Math.Max(open, 0); open >= 0 && i < code.Count; i++)
-        {
-            if (code[i].Kind != CodeToken.Kinds.Punct) continue;
-            depth += code[i].Text == "{" ? 1 : code[i].Text == "}" ? -1 : 0;
-            if (depth == 0) return [.. code.Skip(open + 1).Take(i - open - 1)];
-        }
-
-        return [];
-    }
-
-    // The index of the first place the tokens hold the code of the snippet in a row, token for token; -1 when none.
-    internal static int IndexOf(IReadOnlyList<CodeToken> tokens, string snippet, int from = 0)
-    {
-        var wanted = Code(snippet).Select(t => t.Text).ToArray();
-        for (var i = from; i + wanted.Length <= tokens.Count; i++)
-            if (wanted.Select((w, k) => tokens[i + k].Text == w).All(x => x)) return i;
-        return -1;
-    }
-
-    internal static bool Holds(IReadOnlyList<CodeToken> tokens, string snippet) => IndexOf(tokens, snippet) >= 0;
-
-    private static string Render(List<CodeToken> tokens)
-    {
-        var output = new StringBuilder();
-        CodeToken? previous = null;
-        var spaced = false;
-        foreach (var token in tokens)
-        {
-            if (token.Kind == CodeToken.Kinds.Space) { spaced = true; continue; }
-            if (spaced && previous is { } before) output.Append(Separator(before, token));
-            output.Append(token.Text);
-            previous = token;
-            spaced = false;
-        }
-
-        return output.ToString();
-    }
-
-    // What stands between two tokens that had white space between them. A directive keeps the line end before it, or it
-    // would no longer start its line.
-    private static string Separator(CodeToken left, CodeToken right)
-    {
-        if (right.Kind == CodeToken.Kinds.Directive) return IsLineEnd(left.Text[^1]) ? "" : "\n";
-        return NeedsSpace(left, right) ? " " : "";
-    }
-
-    // Whether the white space between two tokens must stay as one space.
-    private static bool NeedsSpace(CodeToken left, CodeToken right)
-    {
-        if (left.Kind is CodeToken.Kinds.Comment or CodeToken.Kinds.Directive && IsLineEnd(left.Text[^1])) return false;
-        var layout = Layout.Contains(left.Text) || Layout.Contains(right.Text);
-        return !layout || NumberBeforePoint(left, right) || !StillTwoTokens(left, right);
-    }
-
-    private static bool IsLineEnd(char c) => c is '\n' or '\r' or '\u0085' or '\u2028' or '\u2029';
-
-    private static bool NumberBeforePoint(CodeToken left, CodeToken right) =>
-        left is { Kind: CodeToken.Kinds.Word } && char.IsDigit(left.Text[0]) && right.Text == ".";
-
-    private static bool StillTwoTokens(CodeToken left, CodeToken right)
-    {
-        var joined = CodeLexer.Lex(left.Text + right.Text);
-        return joined.Count == 2 && joined[0].Text == left.Text && joined[1].Text == right.Text;
-    }
+    internal static string Compact(string text) =>
+        Regex.Replace(Regex.Replace(text, @"\s*([(),.;{}\[\]<>:?])\s*", "$1"), @"\s+", " ").Trim();
 }

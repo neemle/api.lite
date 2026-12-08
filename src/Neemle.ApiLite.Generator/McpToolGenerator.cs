@@ -85,7 +85,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         var hosts = context.SyntaxProvider
             .ForAttributeWithMetadataName(HostAttribute,
                 static (n, _) => n is ClassDeclarationSyntax,
-                static (ctx, _) => ctx.TargetSymbol.ToDisplayString())
+                static (ctx, _) => SymbolNames.MetadataName((INamedTypeSymbol)ctx.TargetSymbol))
             .Collect();
 
         var bindings = context.AnalyzerConfigOptionsProvider.Select(static (o, _) => ApiLiteBindings.From(o.GlobalOptions));
@@ -106,7 +106,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 "one host and cannot be split across two");
             return;
         }
-        if (c.GetTypeByMetadataName(hostNames[0]) is not { } host) return;
+        if (c.GetTypeByMetadataName(hostNames[0]) is not { ContainingType: null, IsGenericType: false } host) return;
 
         foreach (var required in AlwaysRequired)
             if (host.ThroughBases(required).Length == 0)
@@ -186,7 +186,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         if (tools.Count == 0) return;
 
         var code = Gen.Render(
-            host.ContainingNamespace.ToDisplayString(), Keyword(host.DeclaredAccessibility), host.Name, patType, B, tools,
+            host.ContainingNamespace.DeclaredName(), Keyword(host.DeclaredAccessibility), host.Name, patType, B, tools,
             readers.OrderBy(x => x.Key, System.StringComparer.Ordinal).Select(x => x.Value).ToList(), entries, schemas,
             c.GetTypeByMetadataName(McpArgumentsType) is not null);
         spc.AddSource("ApiLite.McpTools.g.cs", code);
@@ -1268,6 +1268,8 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
 
         var scopeEntries = new List<CsStatement>();
         var scopeArguments = new List<string>();
+        var tenantUses = new List<TenantUse>();
+        var scopeUses = new List<TenantUse>();
         foreach (var scope in scopes)
         {
             if (scope.Class == ResolvedClass && !boundNames.Any(x => x.Argument == scope.IdArg && slots.ContainsKey(x.Slot)))
@@ -1290,8 +1292,20 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                     return null;
                 }
                 scopeArguments.Add(declaredName);
-                if (role == "TenantArg") scopeTenantExpr = ScopeText(declaredName);
-                else scopeScopeExpr = ScopeText(declaredName);
+                if (role == "TenantArg")
+                {
+                    scopeTenantExpr = ScopeText(declaredName);
+                    var held = slots[boundNames.First(x => x.Argument == declaredName).Slot];
+                    if (tenantUses.All(x => x.Argument != declaredName))
+                        tenantUses.Add(new TenantUse(declaredName, scopeTenantExpr, held.Helper, held.Optional));
+                }
+                else
+                {
+                    scopeScopeExpr = ScopeText(declaredName);
+                    var held = slots[boundNames.First(x => x.Argument == declaredName).Slot];
+                    if (scopeUses.All(x => x.Argument != declaredName))
+                        scopeUses.Add(new TenantUse(declaredName, scopeScopeExpr, held.Helper, held.Optional));
+                }
             }
             if (scope.Class == ResolvedClass)
             {
@@ -1457,7 +1471,11 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 readers[reader.Key] = reader.Value;
 
         var outcome = Cs.Id("__outcome");
-        var body = new List<CsStatement>();
+        var security = new SecurityInputs(
+            new Reporter(spc, where, action.Locations.FirstOrDefault()), c, ActionSecurity.Of(action),
+            new ToolArguments(slots, tenantUses, scopeUses), pat.ToDisplayString());
+        if (SecurityGates(security) is not { } gates) return null;
+        var body = new List<CsStatement>(gates.Authentication);
         if (B.ActorEnter.Length > 0)
             body.Add(new CsStatement(StatementKind.UsingDeclaration)
             {
@@ -1465,6 +1483,9 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
             });
         body.AddRange(bindings.SelectMany(x => x));
         body.AddRange(scopeEntries);
+        body.AddRange(gates.Access);
+        body.AddRange(gates.Admission);
+        body.AddRange(gates.Permission);
         body.AddRange(bodyChecks);
         body.Add(Cs.Var("__outcome", Cs.Await(
             Gen.New(Gen.TypeOf(controller.ToDisplayString()), ctorArgs).Member(action.Name).Call(callArgs.ToArray()))));

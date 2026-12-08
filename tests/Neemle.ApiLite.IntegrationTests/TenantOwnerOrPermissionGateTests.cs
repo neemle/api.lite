@@ -248,6 +248,10 @@ public class TenantOwnerOrPermissionGateTests
 
         Assert.Equal(1, Count(emitted, ownerHalf));
         Assert.Equal(1, Count(emitted, permissionHalf));
+        // The permission half ends where the compound expression goes on (a closing parenthesis, ||, &&): not in a
+        // longer call chain that merely begins with it (the layout of the old text had a parenthesis to say so).
+        Assert.Equal(1, System.Text.RegularExpressions.Regex.Count(
+            emitted, System.Text.RegularExpressions.Regex.Escape(permissionHalf) + @"\s*(?:\)|\|\||&&)"));
         var ownerIndex = emitted.IndexOf(ownerHalf, StringComparison.Ordinal);
         var between = emitted.Substring(ownerIndex + ownerHalf.Length,
             emitted.IndexOf(permissionHalf, StringComparison.Ordinal) - (ownerIndex + ownerHalf.Length));

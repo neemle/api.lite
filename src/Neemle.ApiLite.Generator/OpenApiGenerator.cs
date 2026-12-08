@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Text;
-using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Neemle.CSharpComposer;
@@ -62,14 +61,14 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
             if (verb is null || a.ConstructorArguments.Length == 0) continue;
             var rawRoute = a.ConstructorArguments[0].Value as string ?? "/";
             var route = optIn ? ApiGenerator.CombineRoute(globalPrefix, ctrlPrefix, rawRoute) : rawRoute;
-            var tokens = Regex.Matches(route, "{(\\w+)}").Cast<Match>().Select(x => x.Groups[1].Value).ToImmutableArray();
+            var tokens = RouteTokenReader.Names(route).ToImmutableArray();
             var auth = classAuth || HasAttr(m, "Neemle.ApiLite.AuthorizeAttribute")
                 || HasAttr(m, "Neemle.ApiLite.RequirePermissionAttribute")
                 || m.Parameters.Any(p => HasAttr(p, "Neemle.ApiLite.CurrentUserAttribute"));
 
             string? bodySchema = null;
             var queryParams = new List<QueryParam>();
-            var routeDocs = new Dictionary<string, ApiParamDoc>();
+            var routeDocs = new Dictionary<string, ApiParamDoc>(System.StringComparer.OrdinalIgnoreCase);
             foreach (var p in m.Parameters)
             {
                 var role = ParameterRoles.Of(p, tokens);

@@ -12,22 +12,32 @@ public static class McpJsonRpc
     public static async Task<IResult> ServeAsync(
         HttpContext ctx, Func<string?, JsonElement, string, Task<string>> answer, Action<string>? onRequestId = null)
     {
+        var body = await RequestBody.ReadUtf8Async(ctx.Request.Body, ctx.RequestAborted);
+        if (body is null) return Json(McpWire.RpcError("null", -32700, "Parse error"));
         JsonDocument doc;
-        try { doc = await JsonDocument.ParseAsync(ctx.Request.Body, cancellationToken: ctx.RequestAborted); }
+        try { doc = JsonDocument.Parse(body); }
         catch (JsonException) { return Json(McpWire.RpcError("null", -32700, "Parse error")); }
         using (doc)
         {
             var root = doc.RootElement;
+            if (!JsonText.IsWellFormed(root)) return Json(McpWire.RpcError("null", -32700, "Parse error"));
             if (root.ValueKind != JsonValueKind.Object) return Json(McpWire.RpcError("null", -32600, "Invalid Request"));
-            var method = root.TryGetProperty("method", out var m) ? m.GetString() : null;
+            if (!TryMethod(root, out var method)) return Json(McpWire.RpcError("null", -32600, "Invalid Request"));
             var id = McpRpcId.Read(root, scalarOnly: false);
             if (id is null)
             {
                 try { await answer(method, root, "null"); } catch { }
-                return Results.StatusCode(StatusCodes.Status202Accepted);
+                // A notification has no answer of its own. It is accepted (202) unless the HTTP response has already
+                // been answered, by an admission stage (401, 403, 429 and the like): that answer is left as it is.
+                return AdmissionRefusal.Unanswered(ctx)
+                    ? Results.StatusCode(StatusCodes.Status202Accepted)
+                    : Results.Empty;
             }
             onRequestId?.Invoke(id);
-            return Json(await answer(method, root, id));
+            // An empty answer means something else (an admission stage) already answered the HTTP response: write
+            // nothing.
+            var answered = await answer(method, root, id);
+            return answered.Length == 0 ? Results.Empty : Json(answered);
         }
     }
 
@@ -60,6 +70,17 @@ public static class McpJsonRpc
         + "\"serverInfo\":{\"name\":\"" + McpWire.J(name) + "\",\"version\":\"" + McpWire.J(version) + "\"}"
         + (instructions is null ? "" : ",\"instructions\":\"" + McpWire.J(instructions) + "\"")
         + "}";
+
+    // The method is a string; an absent or null method is no method (Route answers it -32601). Any other kind is an
+    // invalid request, not something GetString can be asked of.
+    private static bool TryMethod(JsonElement root, out string? method)
+    {
+        method = null;
+        if (!root.TryGetProperty("method", out var m) || m.ValueKind == JsonValueKind.Null) return true;
+        if (m.ValueKind != JsonValueKind.String) return false;
+        method = m.GetString();
+        return true;
+    }
 
     private static IResult Json(string body) => Results.Text(body, "application/json");
 }

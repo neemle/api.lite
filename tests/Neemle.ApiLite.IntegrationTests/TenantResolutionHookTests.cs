@@ -18,6 +18,9 @@ public class TenantResolutionHookTests
         "if (!await ctx.RequestServices.GetRequiredService<global::Neemle.ApiLite.IAdmissionStage>()"
         + ".AdmitAsync(ctx))";
 
+    private const string TenantCheck =
+        "if (!await __tenantAccess.CanAccessTenant(global::System.Guid.Parse(__uid), __tenantId))";
+
     public enum TokenShape { Tenant, Scope, Neither }
 
     private const string DepositHarness = """
@@ -160,8 +163,7 @@ public class TenantResolutionHookTests
         if (token == "tenantId")
         {
             Assert.Contains("var __tenantAccess = ctx.RequestServices.GetRequiredService<global::Neemle.ApiLite.ITenantAccess>();", hookBlock);
-            Assert.Contains(
-                "if (!await __tenantAccess.CanAccessTenant(global::System.Guid.Parse(__uid), __tenantId))", hookBlock);
+            Assert.Contains(TenantCheck, hookBlock);
             Assert.Contains("global::Neemle.ApiLite.RequestFacts.Of(ctx).TenantId", hookBlock);
         }
         else

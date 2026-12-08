@@ -503,7 +503,7 @@ public sealed class PeerAddedMemberAnalyzerTests
 
     [Fact(DisplayName = "a member whose ignore condition only a peer constant resolves is listed (kept) and not "
                         + "reported")]
-    public void An_unresolved_condition_in_the_input_counts_as_ignored()
+    public void An_unresolved_condition_in_the_input_keeps_the_member()
     {
         var body = Rest.Replace(
             "public string? Name { get; set; }",

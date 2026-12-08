@@ -5,7 +5,9 @@
 #   stage.sh clean <stage>...      drop those stages' results
 #   stage.sh prepare <stage>       drop the stage's results and create its results folder and the NuGet caches
 #   stage.sh log <stage> <name>    copy standard input to the console and to the stage's <name>.log
-#   stage.sh run <stage>           run the stage's steps (unit or integration)
+#   stage.sh sdk <stage>           print the SDK and the runtimes this container resolved to, and keep them in the
+#                                  stage's sdk-info.log, so every run's log names what it ran on
+#   stage.sh run <stage>           run the stage's steps (unit, integration or curl-dev)
 #
 # Symbolic links: before it changes anything, every command checks that each output folder is a real folder or absent.
 # A link swapped in after that check is resolved inside this container, whose only view of the host is the repository
@@ -33,7 +35,8 @@ refuse() {
 }
 
 usage() {
-  refuse "usage: stage.sh <clean <stage>...|prepare <stage>|log <stage> <name>|run <stage>> (use docker/test/run.sh)"
+  refuse "usage: stage.sh <clean <stage>...|prepare <stage>|log <stage> <name>|sdk <stage>|run <stage>>" \
+    "(use docker/test/run.sh)"
 }
 
 # The repository root: /src in the container (this file is /src/docker/test/stage.sh).
@@ -55,10 +58,16 @@ check_output_dirs() {
   done
 }
 
+# refuse_if_link <file> <name shown>: a log that is a symbolic link would make tee write through it, so it is refused.
+# Every command that writes a log (step, log) calls this right before it opens the file.
+refuse_if_link() {
+  [ ! -L "$1" ] || refuse "$2 is a symbolic link; the logs are real files of the stage's results folder"
+}
+
 check_stage() {
   case "$1" in
-    unit | integration) ;;
-    *) refuse "no stage '$1' (unit or integration)" ;;
+    unit | integration | curl-dev) ;;
+    *) refuse "no stage '$1' (unit, integration or curl-dev)" ;;
   esac
 }
 
@@ -96,10 +105,11 @@ case "$command" in
       '' | *[!a-z0-9-]*) refuse "log name '$2' is not lower-case letters, digits and dashes" ;;
     esac
     [ -d "$repo/.dev-temp/test-results/$1" ] || refuse ".dev-temp/test-results/$1 does not exist (run prepare first)"
+    refuse_if_link "$repo/.dev-temp/test-results/$1/$2.log" "$1/$2.log"
     tee "$repo/.dev-temp/test-results/$1/$2.log"
     exit 0
     ;;
-  run)
+  run | sdk)
     [ "$#" -eq 1 ] || usage
     ;;
   *)
@@ -126,9 +136,22 @@ step() {
   current="$1"
   shift
   echo "--- $stage/$current: $*"
+  refuse_if_link "$results/$current.log" "$stage/$current.log"
   "$@" 2>&1 | tee "$results/$current.log"
   current=""
 }
+
+# The SDK the image resolved to and the runtimes beside it: the owner's decision is a base image that floats on its
+# major version, so a log has to say which one it ran on.
+sdk_info() {
+  dotnet --version
+  dotnet --list-runtimes
+}
+
+if [ "$command" = sdk ]; then
+  step sdk-info sdk_info
+  exit 0
+fi
 
 build() {
   step build dotnet build Neemle.ApiLite.slnx -c Release -warnaserror
@@ -174,6 +197,15 @@ case "$stage" in
     # The demo reports every check and ends with "demo ok" only when all of them passed.
     grep -qx 'demo ok' "$results/demo-check.log"
     current=""
+    ;;
+  curl-dev)
+    # The stage-3 curl suite (docker/test/curl, docs/testing.md): the self-tests of its harness and of its
+    # coverage check first, then the demo is packed against the local feed and built as the dev/runtime build,
+    # then the suite starts it and drives every route with curl.
+    step self-test bash docker/test/curl/self-test.sh
+    step pack dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1
+    step demo-build dotnet build demo -c Release
+    step suite bash docker/test/curl/run-suite.sh "$results"
     ;;
 esac
 echo "--- $stage: PASS"

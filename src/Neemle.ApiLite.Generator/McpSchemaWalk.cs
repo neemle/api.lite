@@ -27,13 +27,17 @@ internal sealed class McpSchemaWalk
     private readonly Dictionary<INamedTypeSymbol, string> keys = new(McpSchemaSymbolComparer.Instance);
     private readonly Dictionary<string, string> definitions = new(System.StringComparer.Ordinal);
 
-    public McpSchemaWalk(ImmutableArray<string> ignoreNames) => IgnoreNames = ignoreNames;
+    public McpSchemaWalk(McpSchemaSettings settings)
+    {
+        IgnoreNames = settings.IgnoreNames;
+        Cache = new SeenMembersCache(settings.PerDeclaration);
+    }
 
     // The ignore attributes the build configures, in the order the codec reads them, and what the walk works out about
     // them once for all the records it visits.
     internal ImmutableArray<string> IgnoreNames { get; }
 
-    internal SeenMembersCache Cache { get; } = new();
+    internal SeenMembersCache Cache { get; }
 
     // The records being walked now, outermost first: a record that reaches itself is refused.
     internal List<INamedTypeSymbol> Stack { get; } = [];

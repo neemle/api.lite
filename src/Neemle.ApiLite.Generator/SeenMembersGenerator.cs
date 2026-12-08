@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Linq;
 using Microsoft.CodeAnalysis;
 using Neemle.CSharpComposer;
 using Neemle.CSharpComposer.Builders;
@@ -34,7 +35,7 @@ public sealed class SeenMembersGenerator : IIncrementalGenerator
             var (compilation, settings) = pair;
             if (settings.Bindings.PreCompile) return null;
             var graph = BodyGraph.Of(compilation, settings.Bindings, settings.RootAttributes, cancellation);
-            return graph.Types.IsEmpty ? null : Render(graph.Types, settings.IgnoreNames, cancellation);
+            return graph.Types.IsEmpty ? null : Render(graph.Types, settings, cancellation);
         }).WithTrackingName(ManifestStep);
         context.RegisterApiLiteOutput(manifest, static (spc, text) =>
         {
@@ -43,11 +44,13 @@ public sealed class SeenMembersGenerator : IIncrementalGenerator
     }
 
     private static string Render(
-        ImmutableArray<INamedTypeSymbol> types, ImmutableArray<string> ignoreNames,
-        System.Threading.CancellationToken cancellation)
+        ImmutableArray<INamedTypeSymbol> types, Settings settings, System.Threading.CancellationToken cancellation)
     {
+        var ignoreNames = settings.IgnoreNames;
         var document = Cs.Document().Header(CsEmit.Header).Attribute(Entry(SeenMembers.IgnoreKey, ignoreNames));
-        var cache = new SeenMembersCache();
+        var cache = new SeenMembersCache(settings.Bindings.IgnoreNames.PerDeclaration);
+        if (cache.PerDeclaration && PerDeclarationMatters(types, ignoreNames))
+            document = document.Attribute(Entry(SeenMembers.PerDeclarationKey, []));
         foreach (var type in types)
         {
             cancellation.ThrowIfCancellationRequested();
@@ -58,6 +61,12 @@ public sealed class SeenMembersGenerator : IIncrementalGenerator
         return document.Render();
     }
 
+    private static bool PerDeclarationMatters(ImmutableArray<INamedTypeSymbol> types, ImmutableArray<string> names)
+    {
+        var slot = new SeenMembersCache();
+        return types.Any(type => SeenMembers.PerDeclarationMatters(type, names, slot));
+    }
+
     private static CsAttribute Entry(string key, ImmutableArray<string> names) =>
         Cs.Attribute(
             Cs.Type(Metadata),
@@ -65,13 +74,16 @@ public sealed class SeenMembersGenerator : IIncrementalGenerator
             new AttributeArgument(Cs.Literal(string.Join(",", names)), null, false)) with { Target = "assembly" };
 
     // The three inputs of the graph and the lists, read once through the helpers the codec generator itself uses, so a
-    // root or an ignore name that counts for the codec counts here.
+    // root or an ignore name that counts for the codec counts here. The ignore names are those of the JSON path of the
+    // build (ApiLiteBindings.IgnoreNames): the configured names under json.lite, the three defaults System.Text.Json
+    // reads under stj, so a manifest and the analyzer that reads it never skip a member the serializer writes.
     private sealed record Settings(
         ApiLiteBindings Bindings, ImmutableArray<string> RootAttributes, ImmutableArray<string> IgnoreNames)
     {
-        public static Settings From(Microsoft.CodeAnalysis.Diagnostics.AnalyzerConfigOptions options) => new(
-            ApiLiteBindings.From(options),
-            JsonCodecGenerator.RootAttributesOf(options),
-            JsonCodecGenerator.EffectiveIgnoreNames(options));
+        public static Settings From(Microsoft.CodeAnalysis.Diagnostics.AnalyzerConfigOptions options)
+        {
+            var bindings = ApiLiteBindings.From(options);
+            return new(bindings, JsonCodecGenerator.RootAttributesOf(options), bindings.IgnoreNames);
+        }
     }
 }

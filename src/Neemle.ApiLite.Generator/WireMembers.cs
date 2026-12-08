@@ -64,13 +64,25 @@ internal static class WireMembers
     // What the ignore attributes of the property make of it, as json.lite 0.1.1 decides (Slots.cs): a property is ONE
     // SLOT across its override chain, and the ignore attribute of the most derived declaration that carries one
     // decides, so an Always on an override leaves the member out, a Never on an override keeps it, and a declaration
-    // with none defers to the declaration it overrides.
+    // with none defers to the declaration it overrides. Under the System.Text.Json path (cache.PerDeclaration) only
+    // the declaration itself decides: an override with no attribute is not ignored whatever it overrides.
     internal static IgnoreKind Ignore(
         IPropertySymbol property, ImmutableArray<string> names, SeenMembersCache cache)
     {
+        if (cache.PerDeclaration) return Declared(property, names, cache) ?? IgnoreKind.None;
         for (var declaration = property; declaration is not null; declaration = declaration.OverriddenProperty)
             if (Declared(declaration, names, cache) is { } kind) return kind;
         return IgnoreKind.None;
+    }
+
+    // The declaration whose name attributes name the property on the wire: json.lite reads every attribute but the
+    // ignore attribute from the ROOT of the slot (the declaration no other overrides), so an override that is written
+    // again, or brought back with a Never, keeps the name its root gives; System.Text.Json names a property by the
+    // declaration it is (SeenMembersCache.PerDeclaration).
+    internal static IPropertySymbol NameSource(IPropertySymbol property, SeenMembersCache cache)
+    {
+        while (!cache.PerDeclaration && property.OverriddenProperty is { } overridden) property = overridden;
+        return property;
     }
 
     // What the first matching ignore attribute of ONE declaration makes of the member, or null when the declaration

@@ -1,0 +1,21 @@
+# The route inventory of the demo, the list stage 3 (docker/test/run.sh curl-dev) holds itself to: SPEC-010 10.1 of the
+# requirements-of-record spec (R1..R11), one row per route.
+#   id   method   path template   kind   use cases of the route (SPEC-007)   [source call, app rows only]
+# kind: generated = a method of a controller in demo/*.cs, so it is also in the served /openapi.json;
+#       library   = mapped by MapApiLite() itself;
+#       app       = mapped by the demo's own code (demo/Program.cs); its last column is the call as the sources of the
+#                   demo spell it, name and first argument, which coverage.sh matches against every Map call it finds.
+# The routes of kind library are classified by hand: the library maps them, a scan of the demo cannot see a new one.
+# A route the demo serves that is not here fails the stage (docker/test/curl/coverage.sh); so does a row here that
+# lacks a passing positive, negative and [SEC] case. A new route is added here and gets its cases in the same change.
+R1 GET /api/v1/items generated UC-001,UC-002,UC-007,UC-009,UC-010
+R2 GET /api/v1/items/{id} generated UC-001,UC-002,UC-009,UC-010
+R3 POST /api/v1/items generated UC-001,UC-002,UC-003,UC-009,UC-010,UC-012,UC-013,UC-017
+R4 PUT /api/v1/items/{id} generated UC-001,UC-002,UC-003,UC-013
+R5 DELETE /api/v1/items/{id} generated UC-001,UC-002,UC-004,UC-014
+R6 POST /api/v1/fields generated UC-001,UC-002,UC-003,UC-013
+R7 GET /api/v1/fields generated UC-001,UC-002,UC-009,UC-010,UC-013
+R8 GET /openapi.json library UC-007,UC-012
+R9 POST /mcp library UC-008,UC-009,UC-010,UC-013,UC-019
+R10 POST /api/v1/items/inspect generated UC-001,UC-002,UC-003,UC-009,UC-010,UC-017,UC-019
+R11 GET /openapi-fields.json app UC-012,UC-020 MapGet(FieldsOpenApi.Path

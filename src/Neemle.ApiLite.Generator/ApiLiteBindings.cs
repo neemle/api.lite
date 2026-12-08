@@ -43,13 +43,18 @@ internal sealed record ApiLiteBindings
 
     // The ignore attributes the codec reads, in the order it reads them (the emitter's defaults,
     // JsonLiteIgnoreAttributes, then WireIgnore); under the temporary stj path, whose codec is System.Text.Json's and
-    // reads no configured name, the three defaults. Compared by its elements, so the bindings stay one value-equal
-    // record.
-    public EquatableArray<string> IgnoreNames { get; init; } = WireMembers.DefaultIgnoreNames;
+    // reads no configured name, the three defaults, read declaration by declaration (WireIgnore.PerDeclaration).
+    // Compared by its elements, so the bindings stay one value-equal record.
+    public WireIgnore IgnoreNames { get; init; } = WireIgnore.Default;
 
     public bool UsesJsonLite => Json != JsonStj;
     public string TenantStampMember => Pascal(TenantRouteToken);
     public string ScopeStampMember => Pascal(ScopeRouteToken);
+
+    private static WireIgnore IgnoreOf(string json, AnalyzerConfigOptions options) =>
+        json == JsonStj
+            ? new WireIgnore(WireMembers.DefaultIgnoreNames, true)
+            : new WireIgnore(JsonCodecGenerator.EffectiveIgnoreNames(options), false);
 
     private static string Pascal(string token) =>
         token.Length == 0 ? token : char.ToUpperInvariant(token[0]) + token.Substring(1);
@@ -99,9 +104,7 @@ internal sealed record ApiLiteBindings
             TenantRouteToken = Optional(nameof(TenantRouteToken), Default.TenantRouteToken),
             ScopeRouteToken = Optional(nameof(ScopeRouteToken), Default.ScopeRouteToken),
             Json = json,
-            IgnoreNames = json == JsonStj
-                ? WireMembers.DefaultIgnoreNames
-                : JsonCodecGenerator.EffectiveIgnoreNames(options),
+            IgnoreNames = IgnoreOf(json, options),
         };
     }
 }
