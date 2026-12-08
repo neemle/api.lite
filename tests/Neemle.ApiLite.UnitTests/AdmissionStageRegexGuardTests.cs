@@ -41,4 +41,16 @@ public sealed class AdmissionStageRegexGuardTests
 
         Assert.Empty(McpAdmissionStageEmissionTests.StageLine.Matches(generated));
     }
+
+    [Fact(DisplayName = "the stage line is found when a string among its arguments holds a semicolon, and its arguments are read whole")]
+    public void The_stage_line_regex_reads_a_string_argument_that_holds_a_semicolon()
+    {
+        const string args = "__sp, __id, __uid, global::Neemle.ApiLite.McpTenancyClass.Resolved, null, null, \"a;b\", null";
+        var generated = "if (await AdmitTenancy(" + args + ") is { } __admission3)\n{\n    return __admission3;\n}";
+
+        var matches = McpAdmissionStageEmissionTests.StageLine.Matches(generated);
+
+        Assert.Single(matches);
+        Assert.Equal(args, matches[0].Groups["args"].Value);
+    }
 }

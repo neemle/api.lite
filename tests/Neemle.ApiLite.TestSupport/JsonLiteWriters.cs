@@ -4,7 +4,8 @@ namespace Neemle.ApiLite.Tests;
 // it, `JsonCodec<global::Wire.D>.Register(W_Wire_D_<hash>, R_Wire_D_<hash>)`, so the writer of the type itself is found
 // through that link: the registration must be exactly one call whose two arguments are plain names, the writer is the
 // method of that exact name that takes the type as its second parameter (of several overloads of the name, the one
-// that does), and nothing else is its writer.
+// that does) and stands in the nearest scope around the registration that declares the name, and nothing else is its
+// writer.
 internal static class JsonLiteWriters
 {
     internal sealed record Writer(string Parameter, List<CodeToken> Body)
@@ -19,17 +20,23 @@ internal static class JsonLiteWriters
             var head = $"{Parameter}.WritePropertyName(";
             var length = GeneratedText.Code(head).Count;
             for (var at = GeneratedText.IndexOf(Body, head); at >= 0; at = GeneratedText.IndexOf(Body, head, at + 1))
-                if ((at == 0 || Body[at - 1].Text is not ("." or "?.")) && Argument(at + length, member)) return true;
+                if (StartsStatement(at) && Argument(at + length, member)) return true;
             return false;
         }
+
+        // Whether the call at `at` is a statement of its own: it stands after the end of another (`;`, a brace, the `)`
+        // of an `if` or a `while`, `else`) or first, so its receiver is the whole name (not `this.w`, `global::w` or
+        // `x?.w`), and it is not the body of a lambda that has not been called.
+        private bool StartsStatement(int at) =>
+            at == 0 || Body[at - 1].Text is ";" or "{" or "}" or ")" or "else";
 
         // Whether the tokens from i are one regular string literal of the member's value, then `)` and `;`.
         private bool Argument(int i, string member) =>
             i + 2 < Body.Count && Body[i].Kind == CodeToken.Kinds.String && StringValue.Of(Body[i].Text) == member
             && Body[i + 1].Text == ")" && Body[i + 2].Text == ";";
 
-        // The names the writer writes: the one string argument of every WritePropertyName call, on any receiver (the
-        // declaration of a function of that name is not a call).
+        // The names the writer writes: the one string argument of every WritePropertyName call, on any receiver and with
+        // or without type arguments (the declaration of a function of that name is not a call).
         // A call whose argument is anything but one plain string literal cannot be read, so it throws.
         internal string[] Names() => JsonLiteWriters.Names(Body);
     }
@@ -45,8 +52,10 @@ internal static class JsonLiteWriters
         if (at < 0 || GeneratedText.IndexOf(code, link, at + 1) >= 0) return none;
         var i = at + GeneratedText.Code(link).Count;
         if (!TwoPlainNames(code, i)) return none;
-        foreach (var (parameters, body) in GeneratedText.Declarations(codec, code[i].Text, exact: true))
-            if (WriterOf(parameters, body, type) is { } writer) return writer;
+        var declarations = GeneratedText.DeclarationsIn(code, code[i].Text, exact: true).ToList();
+        foreach (var (open, close) in GeneratedText.EnclosingBraces(code, at))
+            foreach (var (_, parameters, body) in declarations.Where(d => d.At > open && (close < 0 || d.At < close)))
+                if (WriterOf(parameters, body, type) is { } writer) return writer;
         return none;
     }
 
@@ -54,10 +63,11 @@ internal static class JsonLiteWriters
     private static bool TwoPlainNames(List<CodeToken> code, int i) =>
         i + 4 < code.Count && Name(code[i]) && code[i + 1].Text == "," && Name(code[i + 2]) && code[i + 3].Text == ")";
 
-    // A name is a word that starts as an identifier does (a letter, _ or @), not a number: the lexer reads both as
-    // words.
+    // A name is a word that starts as an identifier does (a letter, _ or @), not a number (the lexer reads both as
+    // words), and is not one of the literals null, default, true and false.
     private static bool Name(CodeToken token) =>
-        token.Kind == CodeToken.Kinds.Word && (char.IsLetter(token.Text[0]) || token.Text[0] is '_' or '@');
+        token.Kind == CodeToken.Kinds.Word && (char.IsLetter(token.Text[0]) || token.Text[0] is '_' or '@')
+        && token.Text is not ("null" or "default" or "true" or "false");
 
     // The writer when the parameters are (a name, then the type, and nothing more); null otherwise.
     private static Writer? WriterOf(List<CodeToken> parameters, List<CodeToken> body, string type)
@@ -72,15 +82,15 @@ internal static class JsonLiteWriters
     internal static string[] Names(IReadOnlyList<CodeToken> body)
     {
         var names = new List<string>();
-        var declared = GeneratedText.DeclaredNames(body);
+        var (declared, pairs) = (GeneratedText.DeclaredNames(body), GeneratedText.Pairs.Of(body));
         for (var i = 0; i + 1 < body.Count; i++)
         {
-            var named = body[i].Text == "WritePropertyName" && body[i + 1].Text == "(";
-            if (!named || declared.Contains(i)) continue;
-            var plain = i + 3 < body.Count && body[i + 2].Kind == CodeToken.Kinds.String && body[i + 3].Text == ")"
-                && Plain(body[i + 2].Text);
+            var open = body[i].Text == "WritePropertyName" ? GeneratedText.ParameterOpen(body, pairs, i + 1) : -1;
+            if (open < 0 || declared.Contains(i)) continue;
+            var plain = open + 2 < body.Count && body[open + 1].Kind == CodeToken.Kinds.String
+                && body[open + 2].Text == ")" && Plain(body[open + 1].Text);
             if (!plain) throw new InvalidOperationException("WritePropertyName without one plain string argument");
-            names.Add(body[i + 2].Text[1..^1]);
+            names.Add(body[open + 1].Text[1..^1]);
         }
 
         return [.. names.Order(StringComparer.Ordinal)];

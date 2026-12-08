@@ -12,14 +12,20 @@ internal static class StringValue
     private const string Decoded = "\\\"'\0\a\b\f\n\r\t\v";
 
     // The value of the literal as it is written, with its quotes; null when it has none.
-    internal static string? Of(string literal)
+    internal static string? Of(string literal) => Framed(literal) ? Unescape(literal) : null;
+
+    // One regular string literal has a quote at each end and is not a raw string, whose quotes are three or more.
+    private static bool Framed(string literal) =>
+        literal.Length >= 2 && literal[0] == '"' && literal[^1] == '"' && !literal.StartsWith("\"\"\"");
+
+    private static string? Unescape(string literal)
     {
-        if (literal.Length < 2 || literal[0] != '"' || literal[^1] != '"' || literal.StartsWith("\"\"\"")) return null;
         var value = new StringBuilder();
         for (var i = 1; i < literal.Length - 1; i++)
         {
             if (literal[i] != '\\')
             {
+                if (EndsLiteral(literal[i])) return null;
                 value.Append(literal[i]);
                 continue;
             }
@@ -32,6 +38,9 @@ internal static class StringValue
 
         return value.ToString();
     }
+
+    // A quote that is not escaped, or a line end, is where a regular string ends: the text is not one literal.
+    private static bool EndsLiteral(char c) => c is '"' or '\n' or '\r' or '\u0085' or '\u2028' or '\u2029';
 
     // The text of the escape whose letter is at `at` (after the backslash) and the index after it; null text when it
     // is no escape. The closing quote is never part of one.

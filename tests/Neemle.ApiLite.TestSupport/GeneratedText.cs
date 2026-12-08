@@ -43,19 +43,23 @@ internal static class GeneratedText
 
     // The parameter list and the body of every method declared with that name (overloads), in the order of the text.
     internal static IEnumerable<(List<CodeToken> Parameters, List<CodeToken> Body)> Declarations(
-        string text, string namePrefix, bool exact = false)
+        string text, string namePrefix, bool exact = false) =>
+        DeclarationsIn(Code(text), namePrefix, exact).Select(d => (d.Parameters, d.Body));
+
+    // Each of them with the place of its name in the code.
+    internal static IEnumerable<(int At, List<CodeToken> Parameters, List<CodeToken> Body)> DeclarationsIn(
+        List<CodeToken> code, string namePrefix, bool exact = false)
     {
-        var code = Code(text);
         var pairs = Pairs.Of(code);
         for (var i = 0; i + 1 < code.Count; i++)
         {
             var name = code[i].Text;
             var named = exact ? name == namePrefix : name.StartsWith(namePrefix, StringComparison.Ordinal);
-            if (code[i].Kind != CodeToken.Kinds.Word || !named) continue;
+            if (!named || !CouldDeclare(code, i)) continue;
             var open = ParameterOpen(code, pairs, i + 1);
             var end = open < 0 ? -1 : pairs.List[open];
             if (end > 0 && code[end].Text == "{")
-                yield return ([.. code.Skip(open + 1).Take(end - open - 2)], Body(code, end, pairs.Brace[end]));
+                yield return (i, [.. code.Skip(open + 1).Take(end - open - 2)], Body(code, end, pairs.Brace[end]));
         }
     }
 
@@ -74,14 +78,36 @@ internal static class GeneratedText
 
     private static bool Declares(IReadOnlyList<CodeToken> code, Pairs pairs, int nameAt)
     {
+        if (!CouldDeclare(code, nameAt)) return false;
         var open = nameAt + 1 < code.Count ? ParameterOpen(code, pairs, nameAt + 1) : -1;
         var end = open < 0 ? -1 : pairs.List[open];
         return end > 0 && code[end].Text is "{" or "=>";
     }
 
+    private static readonly HashSet<string> NotNames =
+    [
+        "if", "while", "for", "foreach", "switch", "using", "lock", "catch", "fixed", "return", "throw", "await", "new",
+        "typeof", "sizeof", "nameof", "default", "checked", "unchecked",
+    ];
+
+    // What can stand before the name of a method: the end of its return type (a name, `>`, `]`, `)`, `?`, `*`) or of the
+    // member before it (`{`, `}`, `;`), and nothing before the first. After `new`, `=`, `=>`, `.` or an operator the
+    // same words are an object creation or a call, and a keyword that takes a parenthesis (`if`, `while`) is no name.
+    private static readonly HashSet<string> BeforeName = ["{", "}", ";", ">", "]", ")", "?", "*"];
+
+    private static bool CouldDeclare(IReadOnlyList<CodeToken> code, int nameAt) =>
+        Identifier(code[nameAt]) && (nameAt == 0 || EndsSomething(code[nameAt - 1]));
+
+    private static bool Identifier(CodeToken token) =>
+        token.Kind == CodeToken.Kinds.Word && (char.IsLetter(token.Text[0]) || token.Text[0] is '_' or '@')
+        && !NotNames.Contains(token.Text);
+
+    private static bool EndsSomething(CodeToken before) =>
+        before.Kind == CodeToken.Kinds.Word ? !NotNames.Contains(before.Text) : BeforeName.Contains(before.Text);
+
     // The index of the parenthesis that opens the parameter list of a method whose name stands just before `at`: the
     // token at `at` itself, or the one after the generic parameter list that starts there; -1 when there is none.
-    private static int ParameterOpen(IReadOnlyList<CodeToken> code, Pairs pairs, int at)
+    internal static int ParameterOpen(IReadOnlyList<CodeToken> code, Pairs pairs, int at)
     {
         var open = code[at].Text == "<" ? pairs.Generic[at] : at;
         return open >= 0 && open < code.Count && code[open].Text == "(" ? open : -1;
@@ -96,7 +122,7 @@ internal static class GeneratedText
     //   Generic: the index of the token after the `>` that closes the generic list opened by the `<` at that place,
     //     -1 when the text goes on to a token that no generic list holds (; { } ( )) or never closes;
     //   Brace: the index of the brace that closes the one at that place.
-    private sealed record Pairs(int[] List, int[] Generic, int[] Brace)
+    internal sealed record Pairs(int[] List, int[] Generic, int[] Brace)
     {
         internal static Pairs Of(IReadOnlyList<CodeToken> code) =>
             new(ListEnds(code), GenericEnds(code), BraceEnds(code));
@@ -144,73 +170,122 @@ internal static class GeneratedText
         private static int[] None(int length) => Enumerable.Repeat(-1, length).ToArray();
     }
 
-    // How far after a needle CountBefore looks for the next code token. The layout between the needle and its follower
-    // is a few characters; white space or comments that run on for more than this are not looked across and the match
-    // is not counted. That bounds the work per match, so the count takes time that follows the length of the text.
+    // How far after a needle CountBefore looks for the next code token: the layout (white space, comments, directives)
+    // between the needle and its follower may be this many characters, or fewer; a follower beyond it is not counted.
+    // The layout between them in generated code is a few characters. The bound keeps the work per match constant, so
+    // the count takes time that follows the length of the text.
     private const int Reach = 1024;
 
-    // A token that ends this close to the end of the window that was read may be cut by it, and is not trusted.
-    private const int Margin = 8;
-
-    // How many times the needle stands in the text with one of the followers as the next code token after it. A match
-    // that goes on (`.ContinueWith(...)` chained onto an awaited call) is the same text with another expression on its
-    // end, and is not counted; the layout between the needle and the follower is not looked at (up to Reach characters
-    // of it).
+    // How many times the needle stands in the code of the text with one of the followers as the next code token after
+    // it. The needle is looked for as text, but where it stands must be code: it may not begin inside a string, a char
+    // or a comment, nor run into a comment, a directive or a literal that never closes (a string it holds is whole). A
+    // match that goes on (`.ContinueWith(...)` chained onto an awaited call) is the same text with another expression
+    // on its end, and is not counted; the layout between the needle and the follower is not looked at (up to Reach
+    // characters of it). The text is read once, so the work follows its length; an empty needle is no search.
     internal static int CountBefore(string text, string needle, params string[] followers)
     {
+        ArgumentException.ThrowIfNullOrEmpty(needle);
+        var map = new TokenMap(text);
         var n = 0;
-        var longest = followers.Select(f => f.Length).DefaultIfEmpty(0).Max();
         for (var i = text.IndexOf(needle, StringComparison.Ordinal); i >= 0;
              i = text.IndexOf(needle, i + needle.Length, StringComparison.Ordinal))
         {
-            if (NextIsOneOf(text, i + needle.Length, followers, longest)) n++;
+            if (map.InCode(i, needle.Length) && map.NextIsOneOf(i + needle.Length, followers)) n++;
         }
 
         return n;
     }
 
-    // Whether the first code token at or after `from` is one of the followers, read from a window of the text that
-    // doubles until the answer is known or the Reach is passed.
-    private static bool NextIsOneOf(string text, int from, string[] followers, int longest)
+    // The tokens of a text with the place of each character, so that what a place is can be asked in constant time.
+    private sealed class TokenMap
     {
-        var limit = Reach + Margin + Math.Max(longest, 4) + 1;
-        for (var width = 32; ; width = Math.Min(width * 2, limit))
-        {
-            var window = text.Substring(from, Math.Min(width, text.Length - from));
-            if (Verdict(window, from + width >= text.Length, followers, longest) is { } known) return known;
-            if (width == limit) return false;
-        }
-    }
+        private readonly List<CodeToken> tokens;
 
-    // The answer of NextIsOneOf from a window that is the whole rest of the text or only the start of it; null when
-    // the window cannot tell: it holds nothing but layout, or it ends in the middle of the token that matters.
-    private static bool? Verdict(string window, bool whole, string[] followers, int longest)
-    {
-        var at = 0;
-        foreach (var token in CodeLexer.Lex(window))
+        private readonly int[] owner;
+
+        private readonly int[] starts;
+
+        private readonly int[] unreadable;
+
+        internal TokenMap(string text)
         {
-            if (at >= Reach) return false;
-            if (token.Kind is CodeToken.Kinds.Space or CodeToken.Kinds.Comment or CodeToken.Kinds.Directive)
+            tokens = CodeLexer.Lex(text);
+            (owner, starts, unreadable) = (new int[text.Length], new int[tokens.Count], new int[text.Length + 1]);
+            var at = 0;
+            for (var t = 0; t < tokens.Count; t++)
             {
-                at += token.Text.Length;
-                continue;
+                starts[t] = at;
+                var bad = tokens[t].Kind is CodeToken.Kinds.Comment or CodeToken.Kinds.Directive
+                    or CodeToken.Kinds.Malformed;
+                for (var k = 0; k < tokens[t].Text.Length; k++, at++)
+                    (owner[at], unreadable[at + 1]) = (t, unreadable[at] + (bad ? 1 : 0));
+            }
+        }
+
+        // Whether the characters from `at` for `length` are code: none of them in a comment, a directive or a literal
+        // that never closes, and a string or a char that they touch is whole inside them.
+        internal bool InCode(int at, int length)
+        {
+            if (unreadable[at + length] != unreadable[at]) return false;
+            var (first, last) = (owner[at], owner[at + length - 1]);
+            return (!IsLiteral(first) || starts[first] == at)
+                && (!IsLiteral(last) || starts[last] + tokens[last].Text.Length == at + length);
+        }
+
+        private bool IsLiteral(int token) => tokens[token].Kind is CodeToken.Kinds.String or CodeToken.Kinds.Char;
+
+        // Whether the first token that is not layout, from `from` on, is one of the followers. What is left of a token
+        // the needle ended in the middle of is the token.
+        internal bool NextIsOneOf(int from, string[] followers)
+        {
+            if (from >= owner.Length) return false;
+            var gap = 0;
+            for (var t = owner[from]; t < tokens.Count; t++)
+            {
+                var offset = Math.Max(from - starts[t], 0);
+                var layout = tokens[t].Kind is CodeToken.Kinds.Space or CodeToken.Kinds.Comment
+                    or CodeToken.Kinds.Directive;
+                if (!layout) return gap <= Reach && IsOneOf(tokens[t], offset, followers);
+                gap += tokens[t].Text.Length - offset;
+                if (gap > Reach) return false;
             }
 
-            return Decided(token, whole || at + token.Text.Length <= window.Length - Margin, followers, longest);
+            return false;
         }
 
-        return whole ? false : null;
+        // Whether the token from `offset` is a follower. A malformed token is no code; `>>` and `>>>` are read as single
+        // `>` tokens, so that a generic list that closes two at once is followed by what follows the second.
+        private static bool IsOneOf(CodeToken token, int offset, string[] followers)
+        {
+            if (token.Kind == CodeToken.Kinds.Malformed) return false;
+            var length = token.Text.Length - offset;
+            if (token.Kind == CodeToken.Kinds.Punct)
+                return followers.Contains(Brackets(token with { Text = token.Text[offset..] }).First().Text);
+            return followers.Any(f => f.Length == length && string.CompareOrdinal(token.Text, offset, f, 0, length) == 0);
+        }
     }
 
-    // Whether the first token that is not layout is a follower. A word, string or char that may be cut by the window
-    // (`sure` is false) cannot be one when it is already longer than every follower; an operator (which is read as
-    // single brackets, `>>` as two) and any shorter token are not yet known. A malformed token is no code, and it runs
-    // to the end of the text.
-    private static bool? Decided(CodeToken token, bool sure, string[] followers, int longest)
+    // The text with every comment, directive, raw string and literal that never closes written as white space of the same
+    // length, so that a reader of the text by a pattern sees the code and every place keeps its index.
+    internal static string WithoutNonCode(string text) => string.Concat(CodeLexer.Lex(text).Select(Blank));
+
+    private static string Blank(CodeToken token) =>
+        token.Kind is CodeToken.Kinds.Comment or CodeToken.Kinds.Directive or CodeToken.Kinds.Malformed
+        || token is { Kind: CodeToken.Kinds.String } && token.Text.TrimStart('$').StartsWith("\"\"\"", StringComparison.Ordinal)
+            ? new string(' ', token.Text.Length)
+            : token.Text;
+
+    // The braces that enclose the token at `at`, the innermost first, each with the place of its closing brace.
+    internal static List<(int Open, int Close)> EnclosingBraces(IReadOnlyList<CodeToken> code, int at)
     {
-        if (token.Kind == CodeToken.Kinds.Malformed) return sure ? false : null;
-        if (sure) return followers.Contains(Brackets(token).First().Text);
-        return token.Kind != CodeToken.Kinds.Punct && token.Text.Length > longest ? false : null;
+        var (pairs, open) = (Pairs.Of(code), new Stack<int>());
+        for (var i = 0; i < at; i++)
+        {
+            if (code[i].Text == "{") open.Push(i);
+            else if (code[i].Text == "}" && open.Count > 0) open.Pop();
+        }
+
+        return [.. open.Select(o => (o, pairs.Brace[o]))];
     }
 
     // Every preprocessor directive of the text as written, without its line end and the blank around it, in order.

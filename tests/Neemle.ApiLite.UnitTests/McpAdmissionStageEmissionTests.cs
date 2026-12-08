@@ -19,9 +19,23 @@ public class McpAdmissionStageEmissionTests
     private const string Resolved =
         "[McpTenancy(McpTenancyClass.Resolved, Kind = ResolvableKinds.Parcel, IdArg = \"id\")]";
 
-    internal static readonly Regex StageLine = new(
-        @"if \(await AdmitTenancy\((?<args>[^;]*?)\) is \{\s*\} (?<admission>__admission\d+)\)"
-        + @"\s*\{\s*return \k<admission>;\s*\}", RegexOptions.CultureInvariant);
+    // The stage lines of a generated tool, read from the code of the text only (a comment, a directive and a raw string
+    // hold none). The arguments run to the closing parenthesis of the call, a string among them whole (it may hold a
+    // semicolon), and a line counts when it returns the admission it bound. NonBacktracking reads the text once, so
+    // the work follows its length; it has no back-reference, so the bound and the returned number are compared after.
+    internal static class StageLine
+    {
+        private static readonly Regex Pattern = new(
+            @"if \(await AdmitTenancy\((?<args>(?:""(?:[^""\\]|\\.)*""|[^;""])*?)\) is \{\s*\} "
+            + @"__admission(?<bound>\d+)\)\s*\{\s*return __admission(?<returned>\d+);\s*\}",
+            RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+
+        internal static IReadOnlyList<Match> Matches(string text) =>
+        [
+            .. Pattern.Matches(WithoutNonCode(text))
+                .Where(m => m.Groups["bound"].Value == m.Groups["returned"].Value),
+        ];
+    }
 
     // The arguments of the call, on one line: the composer puts each on a line of its own once the call is long.
     private static string OneLine(string arguments) => Compact(arguments);
