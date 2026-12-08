@@ -1,0 +1,279 @@
+# Configuration manual
+
+The settings of Neemle.ApiLite with their defaults: the MSBuild properties, the environment variables, the assembly
+metadata, the members of the attributes that take any, the runtime options, the MCP and OpenAPI surface, the two JSON
+paths, the diagnostics and the version of the package. An attribute with no member to set is not listed here; the list
+of attributes is in [concepts](concepts.md). Installing the package is the
+[installation manual](installation-manual.md); working on it is the [development manual](development-manual.md). The
+per-property reasoning is in [build properties](build-properties.md).
+
+## Where a setting lives
+
+- MSBuild property: read by the generators, through the compiler's analyzer config, and by the package targets. Set in
+  the project file, a `Directory.Build.props`, or with `-p:`.
+- Assembly metadata, `[assembly: AssemblyMetadata(key, value)]`, and the assembly attribute
+  `[assembly: ApiRoutePrefix]`: read by the generators.
+- Attribute members on the controller, action, parameter and property declarations: read by the generators.
+- `ApiLiteOptions`: read by the application at run time, set with `AddApiLite(options => ...)`.
+- Registered services: read by the application at run time, set in the dependency injection container.
+
+An MSBuild property that the generators read reaches the compiler through `CompilerVisibleProperty` items of
+`buildTransitive/Neemle.ApiLite.props`; the package makes it visible to the generators and a value that is empty or
+blank means the default. Under `ApiLitePreCompile=true` the target hands the same properties to the runner.
+
+## Build properties
+
+These are set in the project that references the package.
+
+### Types the generated code names
+
+Each names a type or static class the generated code calls. The default is a type the runtime ships, so a project
+with no `ApiLite*` property compiles.
+
+- `ApiLiteApiHelpers`, default `Neemle.ApiLite.ApiHelpers`: the static class with `Unauthorized()`, `Forbidden()` and
+  `ToResult<T>(Outcome<T>, Func<T?, IResult>)`.
+- `ApiLiteTenantAccess`, default `Neemle.ApiLite.ITenantAccess`: the access service the tenant and scope checks call.
+- `ApiLiteAdmissionStage`, default `Neemle.ApiLite.IAdmissionStage`: the admission stage; `AddApiLite()` registers
+  `OpenAdmissionStage` for the default.
+- `ApiLiteRequestFacts`, default `Neemle.ApiLite.RequestFacts`: the per-request facts with `Of(HttpContext)`, `TenantId`
+  and `ScopeId`.
+- `ApiLiteResolvableKinds`, default `Neemle.ApiLite.ResolvableKinds`: a static class whose string constants are the
+  kinds `[McpTenancy(Resolved, Kind = ...)]` may name.
+- `ApiLiteOutcome`, default `Neemle.ApiLite.Outcome<T>`, and `ApiLiteOutcomeErrorKind`, default
+  `Neemle.ApiLite.OutcomeErrorKind`: your own result type, the two together.
+- `ApiLiteClearable`, default `Neemle.ApiLite.Clearable<T>`, and `ApiLiteStrictNumeric`, default
+  `Neemle.ApiLite.StrictNumeric<T>`: the argument types of MCP tools.
+- `ApiLiteMcpWire` (`Neemle.ApiLite.McpWire`), `ApiLiteMcpArgs` (`Neemle.ApiLite.McpArgs`),
+  `ApiLiteMcpArgumentValidation` (`Neemle.ApiLite.McpArgumentValidation`), `ApiLiteMcpToolSpec`
+  (`Neemle.ApiLite.McpToolSpec`) and `ApiLiteMcpToolArgumentSpec` (`Neemle.ApiLite.McpToolArgumentSpec`): the MCP
+  writers, binders, checks and catalogue types.
+
+### Hooks and route tokens
+
+- `ApiLiteActorEnter`, default none: the expression called with the user id when the data layer opens a per-user scope,
+  for example `global::My.Db.EnterUser`.
+- `ApiLiteUniqueViolationCatch`, default none: a `catch (...) when (...)` clause; a duplicate it catches is answered
+  `409` with `{"error":"a record with these values already exists"}`.
+- `ApiLiteTenantRouteToken`, default `tenantId`: the route token whose value is the tenant id; a route carrying it runs
+  the generated tenant check.
+- `ApiLiteScopeRouteToken`, default `scopeId`: the same for the scope id.
+
+`none` is the value that means off. For the two hooks it is the default; for a route token it turns the check off. A
+value that is empty or blank is the default. A `StampFrom` value carries the tenant and scope ids as properties named
+after the two tokens with the first letter upper-cased (`TenantId` and `ScopeId` by default).
+
+### JSON
+
+- `ApiLiteJson`, default `jsonlite`: the JSON path, `jsonlite` or `stj` ([below](#the-two-json-paths)). Any other value
+  reports `APILITE029` and the `jsonlite` path is used.
+- `JsonLiteRootAttributes`, `JsonLiteNaming`, `JsonLiteEnumStyle`, `JsonLiteNameAttributes`,
+  `JsonLiteIgnoreAttributes` and `JsonLiteStringEnumAttributes`: properties of the embedded json.lite emitter, passed
+  through as json.lite documents them (its defaults apply when they are empty). `JsonLiteRootAttributes` adds codec
+  roots, and `JsonLiteIgnoreAttributes` adds ignore attributes, read after json.lite's own and `System.Text.Json`'s and
+  before `WireIgnore`. Both also decide what the `APILITE031` comparison lists ([peer generators](peer-generators.md)).
+- `JsonLiteEmbedded`: set to `true` by the package wherever the generators run and `ApiLiteRuntimeOnly` is not `true`,
+  so that json.lite's own generator stands down. Leave it alone.
+
+### Switches
+
+- `ApiLiteRuntimeOnly`, default not set: `true` keeps the generators out of this project; it gets the runtime types
+  only. The package also removes its analyzers from a project that reaches it through another project.
+- `ApiLitePreCompile`, default not set: `true`, in any case and with spaces around it, runs the generators with the
+  packaged runner before the compiler. `yes` and `on` do not turn it on. It is an MSBuild property only: stated in a
+  `.globalconfig` or `.editorconfig` it fails the build with `PRECOMPILE007`.
+- `ApiLitePreCompileOutputPath`, default `obj/<configuration>/<tfm>/generated/Neemle.ApiLite.Generator/`: where the
+  runner writes. With the mode on the runner deletes files in it that it did not write.
+- `ApiLitePreCompileBefore`, default `NeemleRewrite;CoreCompile`: the targets the pre-compile target runs before. An
+  empty value means the default.
+- `GenerateMSBuildEditorConfigFile`, the SDK's own property: leave it unset or `true`. Any other value fails the build
+  with `PRECOMPILE008` in a project where the generators run.
+
+### Environment
+
+- `APILITE_RUNNER_PROBE`: directories the pre-compile runner probes for the compiler, Composer and the generator,
+  separated by the platform path separator, for a run by hand ([pre-compile mode](precompile.md)).
+- `APILITE_TEST_SUBPROCESS_TIMEOUT_SECONDS`: the deadline of a process a test starts, a whole number from 1 to 900;
+  unset or empty means 180. `compose.yml` forwards it from the caller's environment into the test container.
+- `APILITE_TEST_IMAGE`, `HOST_UID` and `HOST_GID`: set by `docker/test/run.sh` for `compose.yml` (the image name
+  `apilite-test:local`, and the calling user's ids); `compose.yml` refuses to start without them, so they are not for
+  the caller to set.
+
+### Repository-only properties
+
+The repository's own `Directory.Build.props` sets properties that are not for a consuming project:
+
+- `ApiLiteVersion`, `ApiLiteComposerVersion`, `ApiLiteRoslynVersion` and `ApiLiteJsonLiteVersion`: the version of the
+  package and the pinned versions of its three dependencies ([versioning](#versioning)).
+- `ApiLiteOnCi`: `true` when the environment variable `GITHUB_ACTIONS` or `CI` is `true`, and then
+  `ContinuousIntegrationBuild` is `true`.
+- `TreatWarningsAsErrors` is on; `NU1901` to `NU1904` are exempt, and `CS8785`, `IL2026` and `IL3050` are errors.
+  `InvariantGlobalization` and `IsAotCompatible` are on, and a Release build maps source paths to `/_/`.
+- `PackageOutputPath` (`src/Packaging.props`), default `artifacts/` of the repository.
+
+## Assembly metadata and attributes
+
+- `[assembly: ApiRoutePrefix("/internal/v2")]`: the global route prefix for every opted-in controller of the assembly;
+  `/api/v1` when none is declared. A controller opts in with a non-empty `[ApiController]` prefix or `Versioned = true`.
+- `[assembly: AssemblyMetadata("Neemle.ApiLite.TenantFreePermissions.v1", "a\nb")]`: the permission names, separated
+  by a newline, that need no tenant and are exempt from `APILITE019`. Read from the project and its references and
+  honoured only when stated exactly once among them
+  ([diagnostics](diagnostics.md#apilite019-permissions-that-need-no-tenant)).
+- `[assembly: AssemblyMetadata("Neemle.ApiLite.McpMapProse", "...")]` and
+  `[assembly: AssemblyMetadata("Neemle.ApiLite.OpenApiMapProse", "...")]`: the first sentence a `[McpConfiguredMap]`
+  container publishes in the MCP schemas and in OpenAPI. The assembly's own value wins; otherwise the value stated by
+  the referenced assemblies is used when exactly one distinct value is stated among them; otherwise the library's
+  neutral sentence is published. A blank value counts as not stated. See [dynamic fields](dynamic-fields.md).
+
+`[ApiController]` takes `prefix` (default empty), `Versioned` (default `false`) and `SkipTenantResolution` (default
+`false`, which makes the generator ignore both route tokens on that controller). The verb attributes `[Get]`, `[Post]`,
+`[Put]` and `[Delete]` take the route.
+
+`[ApiParam(description)]` on an action parameter or a body property takes these members. None is set by default, and a
+member left out states no constraint (`Single` is `false`, the type members are null, the text and number members are
+unset):
+
+- `Single`: at most one occurrence of an `IReadOnlyList<string>` query parameter.
+- `Values`, `ValuesFrom` (an enum type), `MinLength`, `MaxLength` and `Format`: constraints on a text parameter.
+  `Format` is one of `uuid`, `date` and `date-time`.
+- `NumbersFrom` and `Minimum`, `Maximum`: the allowed numbers and the range of a numeric parameter.
+
+A constraint the parameter's type cannot honour is `APILITE012`. `[AuditPermissionDenial(entityType, attempted)]` takes
+`EntityIdRouteParameter`, and `[McpConfiguredMap]` takes `AllowsStringArrayValues` and `AllowsObjectValues` (both
+`false`). `[WireIgnore]` takes `Condition`, default `Always`; the others are `Never`, `WhenWritingDefault` and
+`WhenWritingNull`.
+
+## Runtime options and services
+
+`AddApiLite(Action<ApiLiteOptions>? configure = null)` registers one `ApiLiteOptions` and, unless one is registered,
+`OpenAdmissionStage` as `IAdmissionStage`. The options and their defaults:
+
+- `Title` (`API`): the OpenAPI `info.title`.
+- `Version` (`1.0.0`): the OpenAPI `info.version` and the `version` of the MCP `serverInfo`.
+- `OpenApiPath` (`/openapi.json`): where `GET` serves the document.
+- `McpPath` (`/mcp`): where `POST` serves MCP, when an MCP host is registered.
+- `McpServerName` (`api`): the MCP `serverInfo.name`.
+- `McpInstructions` (none): the MCP `instructions`; left out of `initialize` while it is null.
+
+The application registers what it needs, and `MapApiLite()` refuses to start naming any service an action or controller
+needs that is missing: `IAuthenticator` for an `[Authorize]` action, `ITenantAccess` on a route that carries the tenant
+or scope token, `IAuthorizer` for a permission check, `IPermissionDenialAudit` when an action audits denials, and every
+controller constructor dependency. The library ships none of the four interfaces.
+
+Four defaults decide who is let in, and none of them adds a check of its own:
+
+- **No `IAuthenticator` registered.** `MapApiLite()` refuses to start only when an action needs one. When none is
+  registered and no action needs one, `POST McpPath` authenticates nobody: it answers every call, and the caller has no
+  user id (the dispatcher receives an empty `Guid`). With one registered, every MCP call is authenticated with it and
+  a call without a caller is answered `401`.
+- **`OpenAdmissionStage`.** The default `IAdmissionStage` returns `true` for every request. It runs after the scope
+  check and before the permission check, so with the default no request is refused at that point. Register your own
+  `IAdmissionStage` to add a check there.
+- **`SkipTenantResolution = true`.** The generator recognises neither route token on that controller, so its routes run
+  neither the tenant check nor the scope check, whatever they carry; the action must authorize for itself.
+  `[RequireTenantOwner]`, `[RequireTenantMember]`, `[RequireTenantOwnerOrPermission]` and a tenant-scoped
+  `[RequirePermission]` are refused there (`APILITE020`, `APILITE019`).
+- **`McpHost.AdmitTenancy`.** It admits `TenantFree` tools only; a `Bound` or `Resolved` tool is refused until the host
+  class overrides it.
+
+## OpenAPI
+
+`MapApiLite()` serves one OpenAPI `3.0.3` document at `OpenApiPath`, assembled from every generated module's fragments,
+with `Title` and `Version` as its `info`. An application that composes its own document uses `OpenApiDocument.Compose`
+(an `OpenApiInfo` and the security schemes around merged paths and schemas), `Merge`, `ConfiguredMapPoints` and
+`ExpandConfiguredMaps`. The only settings that change what the generator writes are the build properties and
+attributes above: `[ApiParam]`, the route prefix, the route tokens, the JSON path and the configured-map prose.
+
+## MCP
+
+`MapApiLite()` serves `POST McpPath` for the one registered `[McpToolHost]` class that derives from `McpHost` and has a
+public parameterless constructor (more than one host refuses to start). The protocol version it answers is the
+constant `McpJsonRpc.ProtocolVersion` of the runtime; it is the wire version of the current source and may change.
+The host class decides:
+
+- `AdmitTenancy`: admits `TenantFree` tools only until the class overrides it; it decides which tenants and scopes a
+  caller may reach for `Bound` and `Resolved` tools.
+- `Audit`: always required, declared on the class or inherited from `McpHost`. `Stamp` and `AuditDenial` are declared
+  when a tool uses `StampFrom` or `AuditDenial`.
+- `Catalogue`, `OutputSchemas` and `Dispatch`: overridden by the code the generator writes for the class.
+
+An application that serves its own endpoint declares a `[McpToolHost]` class that does not derive from `McpHost`
+([concepts](concepts.md#serving-mcp-from-your-own-endpoint)).
+
+`[McpTool(name)]` members, all default empty or null unless stated:
+
+- `Description`: the tool's description; the generator emits the catalogue entry when it is set.
+- `Mask`: the one literal an absent row and a denied caller share; required, and a `{argument}` placeholder echoes an
+  argument. `EntryMask` and `PublishedRefusals`: the second mask, and refusals a caller may be told.
+- `View` (required) and `Render` (default `Render`): the type and static method that render the OK value.
+  `Structured`: a `View` method that returns a record written as the structured content. `Serialized`: the
+  `JsonSerializerContext`, needed only with `ApiLiteJson=stj`.
+- `StampFrom` and `Audit` (`"<entityType> <action>"`): where the tenant stamp comes from in the OK value, and the audit
+  record of a write; `Audit` needs `StampFrom`.
+- `AuditDenial` (`"<entityType> <operation>"`), `DenialTenant` and `DenialFacts` (`"<key> = <parameter>"`): the audit
+  row of a refused caller.
+- `Arguments` (`"<parameter> = <alias> | <alias>"`), `AliasHints`, `Required`, `RequiredGroups` and `Malformed`: the
+  argument spellings, their published hints, the required arguments and groups, and the refusal literals.
+
+`[McpTenancy(class)]` is required on every tool: `Bound`, `Resolved` or `TenantFree`, with the members `Kind`, `IdArg`,
+`Reason`, `TenantArg`, `ScopeArg` and `AbsentReason`, all empty by default. `TenantFree` needs a `Reason`, a `Resolved`
+tool names a `Kind` the resolvable kinds cover and an `IdArg` the tool declares, `TenantArg` and `ScopeArg` name
+arguments the tool declares, and a tool that publishes every tenant and scope argument optional needs an `AbsentReason`
+(`APILITE022` to `APILITE028`).
+
+## The two JSON paths
+
+`ApiLiteJson=jsonlite` (the default) reads request bodies, writes `Outcome<T>` values and writes `[McpEnvelope]`
+results through codecs the generator emits at build time with the embedded json.lite emitter, so the application
+declares no JSON context. The standalone `Neemle.JsonLite` generator stands down in the same project.
+`ApiLiteJson=stj` keeps the `System.Text.Json` context path of 0.1.0-pre.5 for one release so a consumer can compare
+both outputs; it emits no codec, needs a `JsonSerializerContext` and an `[McpTool]` `Serialized`, and it will be
+removed. Differences:
+
+- `jsonlite`: `APILITE001` and `APILITE005` do not apply; `Serialized` is ignored; `ApiLite.JsonCodecs.g.cs` is written.
+- `stj`: `APILITE001` and `APILITE005` apply; an `[McpEnvelope]` schema keeps the three default ignore names.
+
+[JSON](json.md) states the codec roots and the value types.
+
+## Diagnostics
+
+Every `APILITE###` is listed in [diagnostics](diagnostics.md). `APILITE001`, `APILITE003`, `APILITE030`, `APILITE031`,
+`APILITE032` and `APILITE033` are warnings and the others are errors. Configuring one:
+
+- In the default build, `#pragma warning disable` and an `.editorconfig` severity apply to `APILITE030` and
+  `APILITE031`, and `NoWarn` and `TreatWarningsAsErrors` apply.
+- Under `ApiLitePreCompile=true` the runner prints `APILITE030` and the compiler's `#pragma` and `.editorconfig` do not
+  reach it; `NoWarn`, `WarningsAsErrors`, `MSBuildWarningsAsErrors` and `-warnaserror` do, and plain
+  `TreatWarningsAsErrors` does not. `APILITE031` comes from an analyzer that stays in the compiler, so all the
+  compiler's settings apply to it.
+- `APILITE032` is located by file and span: `NoWarn` reaches it and `#pragma warning disable` does not.
+- Suppressing a diagnostic hides the report only; it does not make a member visible to the generators or add a
+  validator.
+
+The pre-compile runner's own errors are `PRECOMPILE000` to `PRECOMPILE006` ([pre-compile mode](precompile.md)), and the
+build-property guards are `PRECOMPILE007` and `PRECOMPILE008`.
+
+## Versioning
+
+One property gives the build its package version: `ApiLiteVersion` in the repository's `Directory.Build.props`. The
+property `Version` takes its value, so the package, the file name `Neemle.ApiLite.<version>.nupkg`, the nuspec and the
+informational version of the assemblies carry the whole version. The numeric assembly version and file version are the
+numeric part of it, because a pre-release label cannot be part of a four-part assembly version.
+
+While the package is pre-release the version has the form `0.1.0-pre.N`, a SemVer pre-release label followed by an
+integer (`CHANGELOG.md` has the versions); the package release notes call it pre-release with an unstable API. The three
+dependencies have their own properties, which `scripts/PackCheck` compares with the packed nuspec.
+
+The version is also written by hand in two other places, so a change of version edits all three: the `PackageReference`
+of `demo/ApiLiteDemo.csproj`, which restores it from `artifacts/` only because `nuget.config` maps the package id to
+that folder, and the heading of the version in `CHANGELOG.md`.
+
+To pack another version, give the property on the command line of a pack run by hand:
+
+```
+dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1 -p:ApiLiteVersion=<version>
+```
+
+A global property wins over the assignment in `Directory.Build.props` (MSBuild's rule; this manual did not run it).
+`docker/test/run.sh` takes no option, so its stages always pack the value in the file, and the demo restores the
+version its own `PackageReference` names, which a pack of another version no longer provides. This manual describes
+the scheme and changes no version.

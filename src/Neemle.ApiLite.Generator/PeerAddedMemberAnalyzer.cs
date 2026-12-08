@@ -64,7 +64,7 @@ public sealed class PeerAddedMemberAnalyzer : DiagnosticAnalyzer
             if (!HasRuntime(compilation) || Manifest.Read(compilation) is not { } manifest) return;
             // The order of the trees is read once per compilation, and only when a partial type needs it.
             var order = new Lazy<Dictionary<SyntaxTree, int>>(() => TreeOrder(compilation));
-            var cache = new SeenMembersCache();
+            var cache = new SeenMembersCache(manifest.PerDeclaration);
             start.RegisterSymbolAction(c => Check(c, order, manifest, cache), SymbolKind.NamedType);
         });
     }
@@ -155,6 +155,9 @@ public sealed class PeerAddedMemberAnalyzer : DiagnosticAnalyzer
     {
         public ImmutableArray<string> IgnoreNames { get; } = ignoreNames;
 
+        // The lists were made under the System.Text.Json path (SeenMembers.PerDeclarationKey).
+        public bool PerDeclaration { get; init; }
+
         // The base type each manifest type had when the generators read it, by type metadata name ("" for none).
         public Dictionary<string, string> Bases { get; } = bases;
 
@@ -195,11 +198,15 @@ public sealed class PeerAddedMemberAnalyzer : DiagnosticAnalyzer
             {
                 if (key.StartsWith(SeenMembers.BasePrefix, StringComparison.Ordinal))
                     bases[key.Substring(SeenMembers.BasePrefix.Length)] = value;
-                else if (key.Length > SeenMembers.Prefix.Length && key != SeenMembers.IgnoreKey)
+                else if (key.Length > SeenMembers.Prefix.Length && key != SeenMembers.IgnoreKey
+                    && key != SeenMembers.PerDeclarationKey)
                     types[key.Substring(SeenMembers.Prefix.Length)] = value;
             }
             // A name listed twice decides nothing the first did not (the first match wins): each stays once, in order.
-            return new Manifest([.. Names(ignore)], types, bases);
+            return new Manifest([.. Names(ignore)], types, bases)
+            {
+                PerDeclaration = entries.ContainsKey(SeenMembers.PerDeclarationKey),
+            };
         }
 
         // The prefixed entries (member lists, ignore names, bases) by key, null when a key has two values.

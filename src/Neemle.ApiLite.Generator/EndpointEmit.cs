@@ -56,13 +56,23 @@ internal static class EndpointEmit
     {
         var s = new List<CsStatement>();
         if (a.Authorize) s.AddRange(Authenticate(b, a));
-        s.Add(Cs.If(Cs.Unary(CsOperator.Not, Service(b.AdmissionStage).Member("AdmitAsync").Call(Ctx).Await()), Cs.Body(Cs.Return())));
+        s.Add(Admission(b));
         if (a.Authorize && a.Permission is { } permission) s.Add(PermissionCheck(b, a, permission));
         s.Add(Cs.Var("__c", New(Global(a.Controller), a.CtorDeps.Select(Service).ToArray())));
         s.AddRange(a.Bindings);
         s.Add(Invoke(b, a));
         var handler = Cs.AsyncLambda(Cs.Body(s.ToArray()), Cs.LambdaParameter("ctx", Cs.Type("HttpContext")));
         return Cs.Statement(Cs.Id("app").Member("Map" + a.Verb).Call(Cs.Literal(a.Route), handler));
+    }
+
+    // A stage that refuses and has answered nothing leaves the request looking successful: 403, through the bound
+    // helper.
+    private static CsStatement Admission(ApiLiteBindings b)
+    {
+        var unanswered = Global("Neemle.ApiLite.AdmissionRefusal").Member("Unanswered").Call(Ctx);
+        var answer = Cs.If(unanswered, Cs.Body(Cs.Statement(Forbidden(b).Member("ExecuteAsync").Call(Ctx).Await())));
+        var refused = Cs.Unary(CsOperator.Not, Service(b.AdmissionStage).Member("AdmitAsync").Call(Ctx).Await());
+        return Cs.If(refused, Cs.Body(answer, Cs.Return()));
     }
 
     private static IEnumerable<CsStatement> Authenticate(ApiLiteBindings b, EndpointAction a)
@@ -295,9 +305,9 @@ internal static class EndpointEmit
 
     internal static CsExpression RouteParam(ApiLiteBindings b, string paramName, string typeFull, bool tenantHookRan, bool scopeHookRan)
     {
-        if (typeFull == "System.Guid" && paramName == b.TenantRouteToken && tenantHookRan)
+        if (typeFull == "System.Guid" && Same(paramName, b.TenantRouteToken) && tenantHookRan)
             return NotNull(Facts(b).Member("TenantId")).Member("Value");
-        if (typeFull == "System.Guid" && paramName == b.ScopeRouteToken && scopeHookRan)
+        if (typeFull == "System.Guid" && Same(paramName, b.ScopeRouteToken) && scopeHookRan)
             return NotNull(Facts(b).Member("ScopeId")).Member("Value");
         var raw = RouteValue(paramName);
         if (typeFull == "System.Guid") return GuidParse(raw);
@@ -348,6 +358,10 @@ internal static class EndpointEmit
             Global(type).Member("TryParse").Call(new[] { raw }.Concat(options).Append(OutVar(variable)).ToArray()),
             Cs.Id(variable),
             Cast(Cs.Nullable(GlobalType(type)), Cs.Literal(null)));
+
+    // A route value is matched ignoring case, so a parameter that names the tenant or scope token in other case is it.
+    private static bool Same(string name, string token) =>
+        string.Equals(name, token, System.StringComparison.OrdinalIgnoreCase);
 
     private static CsExpression RouteValue(string name) =>
         Cs.Binary(CsOperator.Coalesce,

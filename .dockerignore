@@ -1,0 +1,17 @@
+# The build context of docker/demo/Dockerfile (the production demo image) is the repository root. Everything is left out
+# and only what the image's build needs is let back in: the library sources (packed inside the build), the demo, the
+# package sources and the shared build files. No secret, no history, no earlier build output reaches the daemon.
+*
+!Directory.Build.props
+!global.json
+!nuget.config
+!nuget-local/
+!src/
+!demo/
+!README.md
+!LICENSE
+**/bin/
+**/obj/
+**/.dev-data/
+**/.dev-temp/
+demo/README.md

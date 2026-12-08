@@ -26,6 +26,10 @@ curl -s -X POST http://127.0.0.1:5088/mcp -H 'content-type: application/json' -H
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"items.list","arguments":{}}}'
 ```
 
+The demo also builds as a container image and runs with `docker compose up --build` from the repository root; its health
+probe is `ApiLiteDemo --health` (`Health.cs`), which asks the running server for `/openapi.json` and exits 0 on a 200.
+The address comes from `ASPNETCORE_URLS`, default `http://127.0.0.1:5088`. See `docs/demo-image.md` in the repository.
+
 `dotnet run --project demo -- --check` starts the same server on a free loopback port, calls it, prints one line per
 chapter and ends with `demo ok` (exit code 0) or `demo FAILED` (exit code 1). CI runs it that way.
 

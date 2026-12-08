@@ -1,0 +1,7 @@
+# The MCP tools the demo serves on R9 (SPEC-010 10.2). tools/list must list exactly these, and each must have been
+# called with an accepted call and with a refused one (docker/test/curl/coverage.sh).
+items.list
+items.get
+items.create
+items.inspect
+fields.list

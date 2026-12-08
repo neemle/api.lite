@@ -95,6 +95,7 @@ public static class JsonLiteAdapters
     {
         if (reader.TokenType == JsonTokenType.Null) return null!;
         using var document = JsonDocument.ParseValue(ref reader);
+        if (!JsonText.IsWellFormed(document.RootElement)) throw new JsonLiteException(NotValidText);
         if (!McpArgs.TryConfiguredMapValue(document.RootElement, "value", true, true, out var map, out var error))
             throw new JsonLiteException(error);
         return (ConfiguredFieldMap)map!;
@@ -110,6 +111,7 @@ public static class JsonLiteAdapters
     {
         if (reader.TokenType == JsonTokenType.Null) return null!;
         using var document = JsonDocument.ParseValue(ref reader);
+        if (!JsonText.IsWellFormed(document.RootElement)) throw new JsonLiteException(NotValidText);
         if (!FieldObjectValue.TryBind(document.RootElement, out var value, out var why))
             throw new JsonLiteException("The object value was refused: " + why + ".");
         return value!;
@@ -119,8 +121,15 @@ public static class JsonLiteAdapters
     // it holds at run time, limited to the values a JSON payload of this package carries.
     public static void WriteObject(Utf8JsonWriter writer, object? value) => WriteFieldValue(writer, value, null);
 
-    public static object? ReadObject(ref Utf8JsonReader reader, JsonLiteReadOptions options) =>
-        reader.TokenType == JsonTokenType.Null ? null : JsonElement.ParseValue(ref reader);
+    public static object? ReadObject(ref Utf8JsonReader reader, JsonLiteReadOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.Null) return null;
+        var element = JsonElement.ParseValue(ref reader);
+        return JsonText.IsWellFormed(element) ? element : throw new JsonLiteException(NotValidText);
+    }
+
+    private const string NotValidText =
+        "The value holds text that is not valid (a lone surrogate or bytes that are not UTF-8).";
 
     private static void WriteFieldValue(Utf8JsonWriter writer, object? value, string? key)
     {

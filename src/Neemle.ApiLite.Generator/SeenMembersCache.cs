@@ -12,8 +12,12 @@ namespace Neemle.ApiLite.Generator;
 // stands for. A caller owns one and passes it to every Members call of a run (a generator pass, a compilation); it
 // holds symbols, so it is never static and never outlives the run. Both maps fill on first use; a concurrent analyzer
 // may share one. Nothing here is keyed by a value the source supplies: a constant is compared, never hashed.
-internal sealed class SeenMembersCache
+internal sealed class SeenMembersCache(bool perDeclaration = false)
 {
+    // How the JSON path reads an ignore attribute across an override chain (WireIgnore.PerDeclaration), which every
+    // Ignore, Written and Members call made with this cache follows: false is json.lite's slot policy.
+    internal bool PerDeclaration { get; } = perDeclaration;
+
     private readonly ConcurrentDictionary<INamedTypeSymbol, string> names = new(SymbolEqualityComparer.Default);
     private readonly ConcurrentDictionary<ITypeSymbol, Conditions> kinds = new(SymbolEqualityComparer.Default);
 

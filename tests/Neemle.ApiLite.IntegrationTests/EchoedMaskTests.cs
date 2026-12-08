@@ -49,7 +49,7 @@ public class EchoedMaskTests
         Assert.Equal(1, Occurrences(arm, "Node not found or access denied"));
     }
 
-    [Fact(DisplayName = "[SEC][SI-6] running BOTH masked arms with the same argument produces byte-identical output")]
+    [Fact(DisplayName = "[SEC][UC-009] running BOTH masked arms with the same argument produces byte-identical output")]
     public void An_absent_row_and_a_denied_caller_echo_the_same_bytes()
     {
         var absent = Answer("""{"nodeId":"the-very-same-argument","mode":"absent"}""");
@@ -61,7 +61,7 @@ public class EchoedMaskTests
         Assert.DoesNotContain("structuredContent", absent, StringComparison.Ordinal);
     }
 
-    [Fact(DisplayName = "[SEC][SI-6] neither action message survives the collapse — only the caller's own argument does")]
+    [Fact(DisplayName = "[SEC][UC-009] neither action message survives the collapse — only the caller's own argument does")]
     public void Neither_arms_own_wording_reaches_the_caller()
     {
         var absent = Answer("""{"nodeId":"the-very-same-argument","mode":"absent"}""");
@@ -131,7 +131,7 @@ public class EchoedMaskTests
         Assert.Contains("id, mode, nodeId, scopeId", reported.GetMessage(), StringComparison.Ordinal);
     }
 
-    [Fact(DisplayName = "[SEC][SI-6] a placeholder naming a PARSED argument is refused — an echo hands back the caller's own text")]
+    [Fact(DisplayName = "[SEC][UC-009] a placeholder naming a PARSED argument is refused — an echo hands back the caller's own text")]
     public void A_placeholder_over_a_non_text_binding_is_refused()
     {
         var reported = Only(Diagnostics(Fixture(mask: "Node not found: {scopeId}")));

@@ -39,7 +39,7 @@ internal static partial class McpEnvelopeSchema
         error = "";
         var mapProse = settings.MapProse;
         var sb = new StringBuilder();
-        var seen = new McpSchemaWalk(settings.IgnoreNames);
+        var seen = new McpSchemaWalk(settings);
         // The first walk counts the places that reach each record; the second writes the schema
         // (McpEnvelopeSchema.Definitions.cs, McpSchemaWalk).
         if (!Object(c, models, mapProse, envelope, ObjectType, seen, sb, out error)) return null;
@@ -72,7 +72,7 @@ internal static partial class McpEnvelopeSchema
                 var (skipped, optional) = Ignoring(p, seen.IgnoreNames, seen.Cache);
                 if (skipped) continue;
 
-                var name = Name(p);
+                var name = Name(p, seen);
                 if (!optional) required.Add(name);
 
                 var body = new StringBuilder();
@@ -106,15 +106,15 @@ internal static partial class McpEnvelopeSchema
         Compilation c, Dictionary<SyntaxTree, SemanticModel> models, string mapProse,
         IPropertySymbol p, McpSchemaWalk seen, StringBuilder sb, out string error) =>
         ConfiguredMapContainer.Marks(p) is { } shaped
-            ? DeclaredNotExpanded(shaped, mapProse, sb, out error)
+            ? DeclaredNotExpanded(shaped, mapProse, seen, sb, out error)
             : Declared(p) is { } fragment
                 ? Hatch(c, models, mapProse, p, fragment, seen, sb, out error)
                 : Derive(c, models, mapProse, p, seen, sb, out error);
 
     private static bool DeclaredNotExpanded(
-        ConfiguredMapContainer.Verdict shaped, string mapProse, StringBuilder sb, out string error)
+        ConfiguredMapContainer.Verdict shaped, string mapProse, McpSchemaWalk seen, StringBuilder sb, out string error)
     {
-        var name = Name(shaped.Property);
+        var name = Name(shaped.Property, seen);
         if (!ConfiguredMapContainer.Alone(shaped, name, out error)) return false;
         if (!ConfiguredMapContainer.Declarable(shaped, name, out error)) return false;
 
@@ -128,14 +128,15 @@ internal static partial class McpEnvelopeSchema
     {
         if (IsFragmentValue(p.Type))
         {
-            error = $"'{Name(p)}' is {p.Type.ToDisplayString()}, whose schema is the one stated on the property: declare it "
-                + "with [McpSchemaFragment]. An McpFragmentValue exists for a value the declared schema describes and the "
-                + "type would not, so there is nothing to derive";
+            error = $"'{Name(p, seen)}' is {p.Type.ToDisplayString()}, whose schema is the one stated on the property: "
+                + "declare it with [McpSchemaFragment]. An McpFragmentValue exists for a value the declared schema "
+                + "describes and the type would not, so there is nothing to derive";
             return false;
         }
         var (target, nullable) = Unwrap(p.Type);
         return Shape(
-            c, models, mapProse, target, nullable, Constant(c, models, p), Description(p), Name(p), seen, sb, out error);
+            c, models, mapProse, target, nullable, Constant(c, models, p), Description(p), Name(p, seen), seen, sb,
+            out error);
     }
 
     private static bool Shape(
@@ -181,7 +182,7 @@ internal static partial class McpEnvelopeSchema
         IPropertySymbol p, string fragment, McpSchemaWalk seen, StringBuilder sb, out string error)
     {
         error = "";
-        var name = Name(p);
+        var name = Name(p, seen);
 
         if (!IsFragmentValue(p.Type) && !IsAnyJsonValue(p.Type) && Derivable(c, models, mapProse, p, seen))
         {
@@ -304,8 +305,8 @@ internal static partial class McpEnvelopeSchema
             _ => (false, false),
         };
 
-    private static string Name(IPropertySymbol p) =>
-        First(p, NameAttributes)
+    private static string Name(IPropertySymbol p, McpSchemaWalk seen) =>
+        First(WireMembers.NameSource(p, seen.Cache), NameAttributes)
             is { ConstructorArguments.Length: > 0 } named && named.ConstructorArguments[0].Value is string spelt
             ? spelt
             : Casing.Camel(p.Name);

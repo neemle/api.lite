@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
 // What is not covered, per class: the work list of a coverage stage (APIL-20 P5, section 702.1). The next test has to
-// reach what this prints; the verdict is the gate's (scripts/CoverageGate.cs), never this script's.
+// reach what this prints; the verdict is the gate's (scripts/CoverageGate), never this script's.
 //
 //   dotnet scripts/CoverageGaps.cs <results-dir>   per class of every package of the stage's Cobertura files: the
 //                                                  uncovered methods, the uncovered lines (ranges) and the lines

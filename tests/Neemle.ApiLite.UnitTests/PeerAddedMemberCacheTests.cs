@@ -51,7 +51,7 @@ public sealed class PeerAddedMemberCacheTests
 
     [Fact(DisplayName = "a value shared by two fields is named by the first field with one of the four known names, "
                         + "whichever is declared last")]
-    public void The_first_field_of_a_shared_value_wins()
+    public void The_first_recognized_condition_of_a_shared_value_wins()
     {
         // Value 7 is Always in both enums: an alias is no condition (json.lite 0.1.1), so Alias declared first in
         // CondLast does not hide Always, and A to D are skipped; only the plain member E is reported.

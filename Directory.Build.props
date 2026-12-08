@@ -12,9 +12,8 @@
          these two values. -->
     <ApiLiteComposerVersion>0.7.1</ApiLiteComposerVersion>
     <ApiLiteRoslynVersion>4.8.0</ApiLiteRoslynVersion>
-    <!-- The JSON codec emitter the generators embed. A declared dependency of the package, restored from the committed
-         feed nuget-local/ (the nuget.org package, byte for byte); scripts/PackCheck checks that it pins the same
-         Composer as this repository. -->
+    <!-- The JSON codec emitter the generators embed. A declared dependency of the package, restored from nuget.org;
+         scripts/PackCheck checks that it pins the same Composer as this repository. -->
     <ApiLiteJsonLiteVersion>0.1.1</ApiLiteJsonLiteVersion>
     <InvariantGlobalization>true</InvariantGlobalization>
     <IsAotCompatible>true</IsAotCompatible>
