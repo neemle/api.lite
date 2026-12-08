@@ -369,10 +369,11 @@ nothing out. A report read alone cannot tell what was left out, so the gate woul
 `scripts/CoverageGate -- guard` fails the stage, in every mode (step `coverage-exclusion-guard`), when
 
 - a `.cs` file of `src` holds `ExcludeFromCodeCoverage`, `ExcludeFromCoverage`, `GeneratedCode` or `CompilerGenerated`
-  as code (a comment, a string or a longer identifier such as `GeneratedCodeAnalysisFlags` is not code). The first two
-  drop code. The last two are tripwires and nothing more: coverlet 10.1.1 was not observed to drop anything for them,
-  but hand-written use of either is an anomaly in this library and a collector upgrade could start honouring them (the
-  lock file pins the version, so the flag is a cheap alarm). `[Obsolete]` is not flagged: it changes nothing in the
+  as a word, in code, a comment or a string (the text is scanned plain, no lexer; a longer identifier such as
+  `GeneratedCodeAnalysisFlags` is another word). The first two drop code. The last two are tripwires and nothing more:
+  coverlet 10.1.1 was not observed to drop anything for them, but hand-written use of either is an anomaly in this
+  library and a collector upgrade could start honouring them (the lock file pins the version, so the flag is a cheap
+  alarm). `[Obsolete]` is not flagged: it changes nothing in the
   report, and a deprecation in the public API must not turn every stage red;
 - a `.runsettings`, `.csproj`, `.props` or `.targets` file of the repository holds an `Exclude`, `ExcludeByFile` or
   `ExcludeByAttribute` element, or an `Include` or `Update` attribute that names one of those four words
@@ -397,7 +398,7 @@ The guard is a tripwire, not a boundary. Limits, stated and not closed: an `Incl
 an assembly is not seen (one that drops an assembly shows as an absent assembly in the gate); `SkipAutoProps` set to
 `true` and any other filter element of `tests/coverage.runsettings` are not seen; a name reached through an MSBuild
 property or item metadata (`Include="$(X)"`) is not seen; a `.cs` file outside `src` is not read; an attribute name
-spelled with a unicode escape in C# (`\u0045xclude...`) is not a word to the lexer; a `bin` or `obj` folder nested below
+spelled with a unicode escape in C# (`\u0045xclude...`) is not seen; a `bin` or `obj` folder nested below
 a project folder (`src/<P>/Sub/bin`) is compiled but skipped by the walk, so an excluded class in it is not seen; a
 `.cs` file directly under `src`, outside any project folder, is not judged; non-`.cs` source (`.fs`, `.vb`) in an
 ungated project is not judged; `.projitems` and any settings-file extension other than the four read are not scanned; a
@@ -407,7 +408,7 @@ Include="Foo/ExcludeFromCodeCoverage.cs"`; waivable through `ExclusionGuard.Allo
 `.cs` symbolic link makes the guard print a stack trace instead of a finding (the stage still ends red); and the
 `Include` of `tests/coverage.runsettings` is not compared with `Gate.Shipped` (a later leaf). A follow-up (the coverage
 settings read as data: `Include` equal to `Gate.Shipped`, `SkipAutoProps` not `true`, no filter element besides them;
-and the escape spelling in the lexer) is named and pending: none of it is done.
+and the escape spelling) is named and pending: none of it is done.
 
 `scripts/CoverageGate` (a project, like `PackCheck`) reads the Cobertura files of a stage and prints lines, branches and
 methods per shipped assembly. A line is one source line of a file, covered when any method on it ran; a branch is one
