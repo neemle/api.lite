@@ -157,6 +157,18 @@ build() {
   step build dotnet build Neemle.ApiLite.slnx -c Release -warnaserror
 }
 
+# The test step with the coverage collector. SDK 10.0.404 (the image floats on 10.0) fails the step, although every test
+# passed, when the session directory under /tmp can be read by other users ("The test session directory ... can be
+# accessed by users other than its owner"); the mask makes it private for this step only. The verification stays on
+# (VSTEST_DISABLE_ARTIFACTS_DIRECTORY_VERIFICATION is not set).
+collected_test() {
+  local mask
+  mask="$(umask)"
+  umask 077
+  step test "$@"
+  umask "$mask"
+}
+
 # The coverage of the stage's own test run (APIL-15, docs/testing.md): the gate checks itself against planted gaps, then
 # the table per shipped assembly is printed, then the exclusion guard fails the stage when src or the coverage settings
 # leave code out of the measurement (in every mode). The guard runs last so that a red guard still shows the table.
@@ -171,7 +183,7 @@ coverage() {
 case "$stage" in
   unit)
     build
-    step test dotnet test tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release --no-build \
+    collected_test dotnet test tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release --no-build \
       --logger "trx;LogFileName=unit.trx" --logger "console;verbosity=normal" --results-directory "$results" \
       --collect "XPlat Code Coverage" --settings tests/coverage.runsettings
     coverage
@@ -181,8 +193,8 @@ case "$stage" in
     ;;
   integration)
     build
-    step test dotnet test tests/Neemle.ApiLite.IntegrationTests/Neemle.ApiLite.IntegrationTests.csproj -c Release \
-      --no-build --logger "trx;LogFileName=integration.trx" --logger "console;verbosity=normal" \
+    collected_test dotnet test tests/Neemle.ApiLite.IntegrationTests/Neemle.ApiLite.IntegrationTests.csproj \
+      -c Release --no-build --logger "trx;LogFileName=integration.trx" --logger "console;verbosity=normal" \
       --results-directory "$results" --collect "XPlat Code Coverage" --settings tests/coverage.runsettings
     coverage
     step list-tests dotnet test tests/Neemle.ApiLite.IntegrationTests/Neemle.ApiLite.IntegrationTests.csproj \
