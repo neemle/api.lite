@@ -143,5 +143,4 @@ run_integration "stage with a package changed after it was hashed" 1 "checksum: 
 unset -f sha256sum
 
 [ "$failures" -eq 0 ]
-echo "PASS apil187-sbom-verify: the CycloneDX package is verified before the install, the SBOM must exist, and the" \
-  "package's SHA256SUMS must verify"
+echo "PASS apil187-sbom-verify: the CycloneDX package is verified before the install, and the SBOM must exist"
