@@ -207,7 +207,8 @@ case "$stage" in
     # Each stage reaches the coverage gate on its own (docs/testing.md): this one runs the unit tests again, in a
     # process of their own, under its own collector. Their global registrations do not reach the integration tests.
     collected_test unit-tests-in-integration dotnet test \
-      tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release --no-build --logger "trx;LogFileName=integration-unit.trx" --logger "console;verbosity=normal" \
+      tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release --no-build \
+      --logger "trx;LogFileName=integration-unit.trx" --logger "console;verbosity=normal" \
       --results-directory "$results" --collect "XPlat Code Coverage" --settings tests/coverage.runsettings
     coverage
     step list-tests dotnet test tests/Neemle.ApiLite.IntegrationTests/Neemle.ApiLite.IntegrationTests.csproj \

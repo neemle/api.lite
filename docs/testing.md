@@ -370,7 +370,9 @@ project's tests (step `unit-tests-in-integration`, after the integration project
 the integration collector in a process of their own, cover the Generator, the Runtime and, in-process, the Runner, and
 their registrations in the process-wide registry do not reach the integration tests. A stage's reports are all the
 Cobertura files of its folder, merged by the gate. A test that is removed or weakened turns both stages red at the
-coverage step.
+coverage step. The integration stage's 100% is the union of the integration project's own tests and a second run of the
+unit project, so it equals the unit stage by construction: a removed unit test turns both stages red, a removed
+integration-project test does not (each stage's gate reads its own collector's Cobertura).
 
 Nothing is left out of that measurement by design. What coverlet 10.1.1 leaves out, as observed in a real stage with
 the settings of this repository: a class or a method that carries `[ExcludeFromCodeCoverage]` or `[ExcludeFromCoverage]`
