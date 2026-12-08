@@ -46,4 +46,12 @@
                       LogicalName="bindings.%(Filename)%(Extension)" WithCulture="false" />
   </ItemGroup>
 
+  <!-- The harness of the MCP security tests names the test assembly Neemle.ApiLite.UnitTests.dll among the references it
+       compiles a fixture with (the doubles the generated code calls are found there). Those tests are compiled into this
+       assembly too, so the file of that name is a copy of it: a fixture compiled against the copy refers to this
+       assembly, which is the one that is loaded. -->
+  <Target Name="NameTheUnitTestAssemblyForTheHarness" AfterTargets="Build">
+    <Copy SourceFiles="$(TargetPath)" DestinationFiles="$(TargetDir)Neemle.ApiLite.UnitTests.dll" SkipUnchangedFiles="true" />
+  </Target>
+
 </Project>
