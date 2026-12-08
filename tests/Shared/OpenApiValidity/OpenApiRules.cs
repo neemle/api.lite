@@ -59,7 +59,8 @@ public static class OpenApiRules
         "parameters, request bodies, headers, examples, links, callbacks and their content",
         "path templates, operationId uniqueness, tags, servers and external documentation",
         "the form of any URL (flow URLs, openIdConnectUrl) beyond its presence",
-        "references that leave the document, and the type of the object a reference points at",
+        "the type of the object a $ref points at (a $ref that leaves the document is reported unresolved, "
+            + "never followed)",
         "specification extensions (x-)",
     ];
 }

@@ -8,8 +8,15 @@ public static class OpenApiValidFixtures
 
     private const string Requirement = "OpenAPI 3.0.3 4.7.30 Security Requirement Object";
 
+    private const string Reference = "OpenAPI 3.0.3 4.7.23 Reference Object";
+
     public static TheoryData<string, string, string> Rows => new()
     {
+        {
+            "an internal $ref to a component response that holds a description", Reference,
+            OpenApiDocs.Doc("{\"responses\":{\"Fine\":{\"description\":\"fine\"}}}", "[]",
+                "{\"200\":{\"$ref\":\"#/components/responses/Fine\"}}")
+        },
         {
             "http bearer", Scheme,
             OpenApiDocs.Doc(OpenApiDocs.Schemes(OpenApiDocs.Bearer), "[{\"bearer\":[]}]")
