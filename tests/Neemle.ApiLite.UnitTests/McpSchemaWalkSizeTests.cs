@@ -27,7 +27,7 @@ public sealed class McpSchemaWalkSizeTests
         var holder = compilation.GetTypeByMetadataName("Holder`1")!;
         INamedTypeSymbol Of(string name) =>
             (INamedTypeSymbol)holder.GetMembers(name).OfType<IFieldSymbol>().Single().Type;
-        var walk = new McpSchemaWalk([]);
+        var walk = new McpSchemaWalk(new McpSchemaSettings("", []));
         walk.Stack.Add(Of(held));
 
         return walk.Refusal(Of(asked));

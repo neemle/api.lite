@@ -59,7 +59,7 @@ public sealed class McpEnvelopeSchemaProbeTests
         Func<string, INamedTypeSymbol> type = name => compilation.GetTypeByMetadataName("Probe." + name)!;
         // The state the first walk leaves for a record two places reach that holds a record two places reach, with
         // the record already on the stack the second walk is in: the one case the definition cannot be written.
-        var walk = new McpSchemaWalk(WireMembers.DefaultIgnoreNames);
+        var walk = new McpSchemaWalk(new McpSchemaSettings("", WireMembers.DefaultIgnoreNames));
         walk.Stack.Add(type("Root"));
         walk.Count(type("Inner"));
         walk.Count(type("Inner"));
