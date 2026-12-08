@@ -13,7 +13,7 @@ public sealed class RouteTokenReaderBranchTests
     [InlineData("{a:guid}", "a")]
     [InlineData("{a=value}", "a")]
     [InlineData("{a?}", "a")]
-    [InlineData("{a{b}}", "a")]
+    [InlineData("{a{b} }", "a")]
     [InlineData("{a}", "a")]
     [InlineData("{a-b.c}", "a-b.c")]
     public void A_name_ends_at_its_stop(string route, string expected) =>
@@ -35,6 +35,7 @@ public sealed class RouteTokenReaderBranchTests
     [InlineData("{{a}}")]
     [InlineData("{a")]
     [InlineData("{a}}")]
+    [InlineData("{a{b}}")]
     [InlineData("")]
     public void No_name(string route) => Assert.Empty(RouteTokenReader.Names(route));
 

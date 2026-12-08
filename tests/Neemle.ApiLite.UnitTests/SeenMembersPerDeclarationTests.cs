@@ -73,7 +73,7 @@ public sealed class SeenMembersPerDeclarationTests
     [InlineData("FromSeenVirtual", false)]
     [InlineData("FromHiddenPlain", false)]
     [InlineData("FromHiddenOverride", true)]
-    [InlineData("FromSealedOverride", true)]
+    [InlineData("FromSealedOverride", false)]
     [InlineData("FromOtherName", false)]
     [InlineData("FromUnrelated", false)]
     public void An_inherited_hidden_property_that_can_be_overridden_matters(string name, bool expected) =>

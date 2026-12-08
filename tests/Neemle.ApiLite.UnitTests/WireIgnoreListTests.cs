@@ -29,7 +29,7 @@ public sealed class WireIgnoreListTests
     {
         ImmutableArray<string> array = Ignore;
 
-        Assert.Equal(["first", "second", "third"], array);
+        Assert.Equal(["first", "second", "third"], array.ToArray());
         Assert.True(Ignore.PerDeclaration);
         Assert.False(WireIgnore.Default.PerDeclaration);
     }
