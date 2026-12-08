@@ -53,9 +53,9 @@ public sealed class JsonLiteEnvelopeSlotTests
         });
         var run = GeneratorCompileHarness.Run(
             compilation, properties, new JsonCodecGenerator(), new SeenMembersGenerator());
-        var writer = JsonLiteWriters.Of(run.Text("ApiLite.JsonCodecs.g.cs"), "global::Wire.Env");
-        Assert.False(writer.Empty);
-        return writer.Names();
+        var body = JsonLiteCodec.WriterBody(run.Text("ApiLite.JsonCodecs.g.cs"), "global::Wire.Env");
+        Assert.NotEmpty(body);
+        return JsonLiteCodec.Names(body);
     }
 
     private static string[] Names(JsonElement schema) =>

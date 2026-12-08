@@ -137,14 +137,13 @@ public sealed class JsonLiteAdditionalPolicyTests
         GeneratorCompileHarness.Outcome run,
         bool written)
     {
-        var writer = JsonLiteWriters.Of(
+        var body = JsonLiteCodec.WriterBody(
             run.Text("ApiLite.JsonCodecs.g.cs"),
             "global::Wire.Body");
 
-        Assert.False(writer.Empty);
-        Assert.True(writer.Writes("Sentinel"));
-        Assert.Equal(written, writer.Writes("Secret"));
-        Assert.Equal(written, writer.Names().Contains("Secret"));
+        Assert.NotEmpty(body);
+        Assert.Contains("Sentinel", JsonLiteCodec.Names(body));
+        Assert.Equal(written, JsonLiteCodec.Names(body).Contains("Secret"));
     }
 
     private static void AssertManifest(
