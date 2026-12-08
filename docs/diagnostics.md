@@ -44,6 +44,13 @@ that file; the numbers follow the history of the package, and `APILITE008` is no
 | `APILITE035` | Error | A tenant-role gate on an [McpTool] (a role attribute, or a permission on a tool with a scope argument) cannot be asked as the REST endpoint asks it: the tool declares no TenantArg or ScopeArg to ask about, or the one it declares is not a required Guid argument |
 | `APILITE040` | Error | A tenant or scope route on an action that authenticates nobody |
 | `APILITE050` | Error | A class carrying [ApiController] declares no public instance constructor (a private, protected or internal constructor only, or a static class), so the generated endpoints cannot construct it and none of its actions is mapped |
+| `APILITE054` | Error | A model or a gate is declared more than once with [assembly: ApiLiteModel] or [assembly: ApiLiteGate], so every declaration of it is dropped and no gate is emitted from it |
+| `APILITE055` | Error | A model token is blank, is not an identifier, or is shared by two different models, so every model with that token is dropped |
+| `APILITE056` | Error | A host method named by [assembly: ApiLiteModel] (Reach, ParentOf, Permission, Resolve) or by [assembly: ApiLiteGate] (Method) is missing or does not have its expected signature, or the Parent, ParentOf and Permission members of a model do not agree, so the declaration is dropped and no gate is emitted from it |
+| `APILITE057` | Error | A Parent of a model or a Model of a gate names a model that no [assembly: ApiLiteModel] declares, so the declaration is dropped |
+| `APILITE058` | Error | The Parent declarations of some models form a cycle, so none of these models has a root and they are dropped |
+| `APILITE059` | Error | The facts type of [assembly: ApiLiteFacts] has no accessible static Of(HttpContext) that returns it, or lacks a settable member named after the token of a declared model, with its first letter in upper case, of the model's id type made nullable, so the facts declaration is dropped |
+| `APILITE060` | Error | The method of [assembly: ApiLiteDenialAudit] is missing, is not an accessible instance method that returns Task, has a parameter that is none of actor, entityType, entityId, attempted or a model token, has the wrong type for its name, or lacks one of actor, entityType, entityId and attempted, so the declaration is dropped |
 
 ## APILITE040: a tenant or scope route that authenticates nobody
 
