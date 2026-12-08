@@ -3,15 +3,16 @@ using static Neemle.ApiLite.Tests.McpSecurityHarness;
 
 namespace Neemle.ApiLite.Tests;
 
-// APIL-178 (Generator, unit stage): a host whose name two types of the compilation share is no host a compilation can
-// resolve by name: the generators leave it alone, and say nothing about it (the compiler reports the two types).
+// APIL-178 (Generator, unit stage): a host whose name another type of the compilation shares is still found by its name
+// (the compilation resolves a source type before any other): the generators run without a failure and say nothing about
+// it (the compiler reports the two types).
 [Collection("McpSecurity")]
 [Trait("Layer", "Unit")]
 public sealed class McpHostAmbiguousNameTests
 {
-    [Fact(DisplayName = "a host that another type of the compilation shares its name with generates no tools and no "
-                        + "registration, and no diagnostic of the generators")]
-    public void An_ambiguous_host_generates_nothing()
+    [Fact(DisplayName = "a host that another type of the compilation shares its name with is found: no generator fails "
+                        + "and none reports it")]
+    public void An_ambiguous_host_is_found()
     {
         var built = Compile(Variant("public class SecMcp { }"));
 

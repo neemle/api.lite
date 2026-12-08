@@ -17,9 +17,9 @@ The stages run in the order below and the first failure stops the run: a later s
    `dotnet build Neemle.ApiLite.slnx -c Release -warnaserror` and every test of `tests/Neemle.ApiLite.UnitTests`, then
    the coverage gate (see Coverage): the stage fails below 100% of lines, branches or methods of any shipped assembly.
    Implemented.
-- **2, `integration`**: the same strict build, every test of `tests/Neemle.ApiLite.IntegrationTests` (which includes
-   the unit project's tests, see below), the same coverage gate, the pre-compile
-   runner's `--self-test`,
+- **2, `integration`**: the same strict build, every test of `tests/Neemle.ApiLite.IntegrationTests`, then every test
+   of `tests/Neemle.ApiLite.UnitTests` again, in a process of its own (see Coverage), the same coverage gate, the
+   pre-compile runner's `--self-test`,
    `dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1`, `scripts/PackCheck` with
    `package artifacts`, `demo-guard-self-test` and `demo-guard`, then `dotnet run --project demo -c Release -- --check`,
    whose output must hold the line `demo ok`. Implemented.
@@ -38,14 +38,9 @@ The tests are three projects under `tests/` (APIL-24):
   called directly.
 - `Neemle.ApiLite.IntegrationTests`: tests that compile the generated code, load it and run it through the ASP.NET and
   MCP pipeline (the endpoint runtime harness, the generated binders, the MCP serving), and the ones that start real
-  `dotnet` subprocesses (the package-cleanup tests). Its project also compiles every source file of
-  `Neemle.ApiLite.UnitTests` (`<Compile Include>` with `LinkBase="UnitTests"`; the files are linked, not copied) and the
-  `bindings.*.fixture` embedded resources, so the integration stage runs the unit stage's tests too (the test count of
-  the integration stage is the sum of both projects') and reaches the coverage gate on its own, under its own
-  collector, without help from the unit stage's run. The unit project's `Neemle.ApiLite.Runner` tests run in-process
-  (the runner's `InternalsVisibleTo` names the integration assembly as well), which is how the runner is measured in
-  this stage: no subprocess collector. Both projects use the namespace `Neemle.ApiLite.Tests`, so a type name must not
-  occur in both.
+  `dotnet` subprocesses (the package-cleanup tests). The unit project's `Neemle.ApiLite.Runner` tests run in-process,
+  which is how the runner is measured in either stage: no subprocess collector. Both projects use the namespace
+  `Neemle.ApiLite.Tests`, so a type name must not occur in both.
 - `Neemle.ApiLite.TestSupport`: the harness both share (the in-memory generator driver, the endpoint runtime
   harness, the host stubs, the subprocess helpers, the peer test doubles) and the fixtures of the bindings tests. It
   holds no test. Its
@@ -370,9 +365,11 @@ references it. It measures the three shipped assemblies with code (`Neemle.ApiLi
 `.Runner`; `Neemle.ApiLite` is the package project and compiles no source).
 
 Each stage is measured on its own and must reach 100% of lines, branches and methods of each of the three assemblies
-by itself: the integration stage does not add to the unit stage. That is why the integration project compiles the unit
-project's test sources (see the projects above): the same tests, run again under the integration collector, cover the
-Generator, the Runtime and, in-process, the Runner. A test that is removed or weakened turns both stages red at the
+by itself: the integration stage does not add to the unit stage. That is why the integration stage also runs the unit
+project's tests (step `unit-tests-in-integration`, after the integration project's own): the same tests, run again under
+the integration collector in a process of their own, cover the Generator, the Runtime and, in-process, the Runner, and
+their registrations in the process-wide registry do not reach the integration tests. A stage's reports are all the
+Cobertura files of its folder, merged by the gate. A test that is removed or weakened turns both stages red at the
 coverage step.
 
 Nothing is left out of that measurement by design. What coverlet 10.1.1 leaves out, as observed in a real stage with

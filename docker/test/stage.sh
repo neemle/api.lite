@@ -162,10 +162,11 @@ build() {
 # accessed by users other than its owner"); the mask makes it private for this step only. The verification stays on
 # (VSTEST_DISABLE_ARTIFACTS_DIRECTORY_VERIFICATION is not set).
 collected_test() {
-  local mask
+  local name="$1" mask
+  shift
   mask="$(umask)"
   umask 077
-  step test "$@"
+  step "$name" "$@"
   umask "$mask"
 }
 
@@ -190,8 +191,8 @@ if [ -n "${APILITE_TEST_FILTER:-}" ]; then filter=(--filter "$APILITE_TEST_FILTE
 case "$stage" in
   unit)
     build
-    collected_test dotnet test tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release --no-build \
-      "${filter[@]}" --logger "trx;LogFileName=unit.trx" --logger "console;verbosity=normal" \
+    collected_test test dotnet test tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release \
+      --no-build "${filter[@]}" --logger "trx;LogFileName=unit.trx" --logger "console;verbosity=normal" \
       --results-directory "$results" --collect "XPlat Code Coverage" --settings tests/coverage.runsettings
     coverage
     # The names of the tests the project holds, one log per run (APIL-24 compares them before and after a move).
@@ -200,8 +201,13 @@ case "$stage" in
     ;;
   integration)
     build
-    collected_test dotnet test tests/Neemle.ApiLite.IntegrationTests/Neemle.ApiLite.IntegrationTests.csproj \
+    collected_test test dotnet test tests/Neemle.ApiLite.IntegrationTests/Neemle.ApiLite.IntegrationTests.csproj \
       -c Release --no-build --logger "trx;LogFileName=integration.trx" --logger "console;verbosity=normal" \
+      --results-directory "$results" --collect "XPlat Code Coverage" --settings tests/coverage.runsettings
+    # Each stage reaches the coverage gate on its own (docs/testing.md): this one runs the unit tests again, in a
+    # process of their own, under its own collector. Their global registrations do not reach the integration tests.
+    collected_test unit-tests-in-integration dotnet test \
+      tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release --no-build --logger "trx;LogFileName=integration-unit.trx" --logger "console;verbosity=normal" \
       --results-directory "$results" --collect "XPlat Code Coverage" --settings tests/coverage.runsettings
     coverage
     step list-tests dotnet test tests/Neemle.ApiLite.IntegrationTests/Neemle.ApiLite.IntegrationTests.csproj \

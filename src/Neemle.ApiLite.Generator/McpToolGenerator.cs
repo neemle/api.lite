@@ -106,7 +106,10 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 "one host and cannot be split across two");
             return;
         }
-        if (c.GetTypeByMetadataName(hostNames[0]) is not { ContainingType: null, IsGenericType: false } host) return;
+        // The name is the metadata name of a type of this compilation (SymbolNames.MetadataName), which the compilation
+        // resolves: it finds a source type before any other, whatever else carries its name.
+        var host = c.GetTypeByMetadataName(hostNames[0])!;
+        if (host.ContainingType is not null || host.IsGenericType) return;
 
         foreach (var required in AlwaysRequired)
             if (host.ThroughBases(required).Length == 0)

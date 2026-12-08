@@ -34,24 +34,4 @@
     <Compile Include="../Neemle.ApiLite.TestSupport/GlobalUsings.cs" Link="GlobalUsings.cs" />
   </ItemGroup>
 
-  <ItemGroup>
-    <!-- APIL-20 P4 (decision d2ef0794): each stage reaches the coverage gate on its own, so this stage also runs the
-         unit stage's test sources, compiled here and not copied, under its own collector: the hostile declarations,
-         the Runtime and Runner classes called in-process (the Runner is covered without a subprocess tool), and the
-         fixtures they share. -->
-    <Compile Include="../Neemle.ApiLite.UnitTests/**/*.cs"
-             Exclude="../Neemle.ApiLite.UnitTests/bin/**;../Neemle.ApiLite.UnitTests/obj/**" LinkBase="UnitTests" />
-    <!-- ApiLiteBindingsTests reads these from its own assembly; the files live with the harness. -->
-    <EmbeddedResource Include="../Neemle.ApiLite.TestSupport/ApiLiteBindings/*.fixture"
-                      LogicalName="bindings.%(Filename)%(Extension)" WithCulture="false" />
-  </ItemGroup>
-
-  <!-- The harness of the MCP security tests names the test assembly Neemle.ApiLite.UnitTests.dll among the references it
-       compiles a fixture with (the doubles the generated code calls are found there). Those tests are compiled into this
-       assembly too, so the file of that name is a copy of it: a fixture compiled against the copy refers to this
-       assembly, which is the one that is loaded. -->
-  <Target Name="NameTheUnitTestAssemblyForTheHarness" AfterTargets="Build">
-    <Copy SourceFiles="$(TargetPath)" DestinationFiles="$(TargetDir)Neemle.ApiLite.UnitTests.dll" SkipUnchangedFiles="true" />
-  </Target>
-
 </Project>
