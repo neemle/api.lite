@@ -23,8 +23,9 @@ const string Arm = "\"materialized.pick\" => MaterializedPickTool(__sp, __pat, _
 
 // The pinned count of the registered tests (QA O1 of ebe6ba9): Harness.Run fails a run whose list holds another number,
 // so a deleted row, or a range of rows left out, is a red run and not a smaller green one. A row added to or removed
-// from the list changes this number in the same commit. 20 reviewer rows and 13 of ours (OwnRows).
-const int Registered = 33;
+// from the list changes this number in the same commit. 20 reviewer rows and 13 of ours (OwnRows), then 9 of round 2
+// (Round2Rows, WiringRows).
+const int Registered = 42;
 
 static readonly (string Name, Action Run)[] Tests =
 [
@@ -49,6 +50,8 @@ static readonly (string Name, Action Run)[] Tests =
 ("catalogue-reference", CatalogueReference),
 ("record-diagnostic-isolation", RecordDiagnosticIsolation),
 .. OwnRows(),
+.. Round2Rows(),
+.. WiringRows(),
 ];
 
 public static int Main(string[] args)
