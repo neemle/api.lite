@@ -94,6 +94,24 @@ public sealed class ManualTimeProviderTests
         Assert.Equal(new[] { "p@1", "r@3", "q@10" }, log);
     }
 
+    [Fact(DisplayName = "[APIL-172] timers created and changed after an Advance are due relative to the clock then")]
+    public void Due_times_are_relative_to_the_clock_at_creation_and_change()
+    {
+        var time = new ManualTimeProvider();
+        var origin = time.GetUtcNow();
+        var log = new List<string>();
+        time.Advance(10 * Second);
+        using var c = At(time, origin, log, "c", 3 * Second);
+        using var a = At(time, origin, log, "a", Second);
+        using var b = At(time, origin, log, "b", 5 * Second);
+
+        Assert.True(b.Change(2 * Second, Never));
+        time.Advance(5 * Second);
+
+        Assert.Equal(new[] { "a@11", "b@12", "c@13" }, log);
+        Assert.Equal(15 * Second, time.GetUtcNow() - origin);
+    }
+
     [Fact(DisplayName = "[APIL-172] a timer changed to an infinite due time never fires")]
     public void A_timer_changed_to_infinite_never_fires()
     {
@@ -221,6 +239,10 @@ public sealed class ManualTimeProviderTests
         Assert.Throws<ArgumentOutOfRangeException>(() => time.CreateTimer(_ => { }, null, Second, negative));
         Assert.Throws<ArgumentOutOfRangeException>(() => timer.Change(negative, Never));
     }
+
+    private static ITimer At(
+        ManualTimeProvider time, DateTimeOffset origin, List<string> log, string name, TimeSpan due) =>
+        time.CreateTimer(_ => log.Add($"{name}@{(time.GetUtcNow() - origin).TotalSeconds}"), null, due, Never);
 
     private static ITimer Timer(ManualTimeProvider time, List<string> log, string name, TimeSpan due, TimeSpan period)
     {

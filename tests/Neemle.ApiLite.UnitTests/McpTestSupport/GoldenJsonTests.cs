@@ -60,6 +60,16 @@ public sealed class GoldenJsonTests
         GoldenJson.AssertSemanticEqual("""{"a":"x y"}""", """{ "a" : "x y" }""");
     }
 
+    [Fact(DisplayName = "[APIL-172] semantic: the same members in another order are NOT equal")]
+    public void Semantic_comparison_is_member_order_sensitive()
+    {
+        var failure = Assert.Throws<XunitException>(
+            () => GoldenJson.AssertSemanticEqual("""{"a":1,"b":2}""", """{"b":2,"a":1}"""));
+
+        Assert.Contains("semantic", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("first differing byte offset 2 ", failure.Message, StringComparison.Ordinal);
+    }
+
     [Fact(DisplayName = "[APIL-172] semantic: whitespace inside a string and a different value are NOT equal")]
     public void Semantic_comparison_keeps_string_content_and_values()
     {
