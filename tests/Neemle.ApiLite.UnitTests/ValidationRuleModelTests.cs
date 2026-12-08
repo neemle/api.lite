@@ -63,26 +63,54 @@ public sealed class ValidationRuleModelTests
 
     private static string[] Kinds(IEnumerable<ValidationRule> rules) => [.. rules.Select(r => r.Kind)];
 
-    public static TheoryData<string, string, string, string, string, string[]> Rows() => new()
+    private const string RequiredText = "{Name} is required";
+    private const string MinText = "{Name} must be at least {Min} characters";
+
+    public static TheoryData<string, string, string, string, string[]> Rows() => new()
     {
-        { "Name", "name", "required", "{Name} is required", "required", [ValidationKinds.ShapeText] },
-        { "Count", "count", "required", "{Name} is required", "required", [ValidationKinds.ShapeValue] },
-        { "Owner", "owner", "required", "{Name} is required", "required", [ValidationKinds.ShapeNullableValue] },
-        { "Choice", "choice", "required", "{Name} is required", "required", [ValidationKinds.ShapeNullOnly] },
-        { "Mail", "mail", "email", "{Name} must be a valid email", "email", [] },
-        { "Short", "short", "minLength", "{Name} must be at least {Min} characters", "minLength", ["7"] },
-        { "Long", "long", "maxLength", "{Name} must be at most {Max} characters", "maxLength", ["40"] },
-        { "Broken", "broken", "minLength", "{Name} must be at least {Min} characters", "minLength", ["0"] },
+        { "Name", "name", "required", RequiredText, [ValidationKinds.ShapeText] },
+        { "Count", "count", "required", RequiredText, [ValidationKinds.ShapeValue] },
+        { "Owner", "owner", "required", RequiredText, [ValidationKinds.ShapeNullableValue] },
+        { "Choice", "choice", "required", RequiredText, [ValidationKinds.ShapeNullOnly] },
+        { "Mail", "mail", "email", "{Name} must be a valid email", [] },
+        { "Short", "short", "minLength", MinText, ["7"] },
+        { "Long", "long", "maxLength", "{Name} must be at most {Max} characters", ["40"] },
+        { "Broken", "broken", "minLength", MinText, ["0"] },
     };
 
     [Theory(DisplayName = "the reader gives one rule per attribute: kind, member, wire, arguments, template, code")]
     [MemberData(nameof(Rows))]
     public void The_reader_gives_the_rule_of_each_kind(
-        string member, string wire, string kind, string template, string code, string[] args)
+        string member, string wire, string kind, string template, string[] args)
     {
         var rule = Assert.Single(ValidationRules.Read(Property(Compile(), "Body", member), true));
 
-        Assert.Equal(new ValidationRule(kind, member, wire, [.. args], template, code), rule);
+        Assert.Equal(new ValidationRule(kind, member, wire, [.. args], template, kind), rule);
+    }
+
+    private const string Foreign = """
+        using System.ComponentModel.DataAnnotations;
+        namespace Probe;
+        public sealed class Alien
+        {
+            [Required, MinLength(2), MaxLength(9)] public string Name { get; set; } = "";
+        }
+        """;
+
+    [Fact(DisplayName = "Required, MinLength and MaxLength of another namespace give no rule")]
+    public void A_foreign_attribute_of_the_same_simple_name_gives_no_rule()
+    {
+        var compilation = GeneratorCompileHarness.Compile(
+            "ValidationRuleForeign", Foreign, GeneratorCompileHarness.ShippedReferences());
+        var property = Property(compilation, "Alien", "Name");
+
+        Assert.Equal(
+            ["System.ComponentModel.DataAnnotations.RequiredAttribute",
+             "System.ComponentModel.DataAnnotations.MinLengthAttribute",
+             "System.ComponentModel.DataAnnotations.MaxLengthAttribute"],
+            property.GetAttributes().Select(a => a.AttributeClass!.ToDisplayString()));
+        Assert.Empty(ValidationRules.Read(property, true));
+        Assert.False(ValidationGenerator.HasRules(Type(compilation, "Alien")));
     }
 
     [Fact(DisplayName = "attributes of one property come out in the order they are declared")]
@@ -237,19 +265,18 @@ public sealed class ValidationRuleModelTests
     [Fact(DisplayName = "rules differ when any one field differs, and a list argument is compared by its elements")]
     public void Rules_differ_by_each_field()
     {
-        ValidationRule Rule(string kind = "k", string member = "M", string wire = "m", string template = "t",
-            string code = "c", params string[] args) => new(kind, member, wire, [.. args], template, code);
-        var rule = Rule(args: ["a", "b", "c"]);
+        ValidationRule Rule(params string[] args) => new("k", "M", "m", [.. args], "t", "c");
+        var rule = Rule("a", "b", "c");
 
-        Assert.Equal(rule, Rule(args: ["a", "b", "c"]));
-        Assert.Equal(rule.GetHashCode(), Rule(args: ["a", "b", "c"]).GetHashCode());
-        Assert.NotEqual(rule, Rule(kind: "x", args: ["a", "b", "c"]));
-        Assert.NotEqual(rule, Rule(member: "X", args: ["a", "b", "c"]));
-        Assert.NotEqual(rule, Rule(wire: "x", args: ["a", "b", "c"]));
-        Assert.NotEqual(rule, Rule(template: "x", args: ["a", "b", "c"]));
-        Assert.NotEqual(rule, Rule(code: "x", args: ["a", "b", "c"]));
-        Assert.NotEqual(rule, Rule(args: ["a", "b", "x"]));
-        Assert.NotEqual(rule, Rule(args: ["a", "b"]));
+        Assert.Equal(rule, Rule("a", "b", "c"));
+        Assert.Equal(rule.GetHashCode(), Rule("a", "b", "c").GetHashCode());
+        Assert.NotEqual(rule, rule with { Kind = "x" });
+        Assert.NotEqual(rule, rule with { Member = "X" });
+        Assert.NotEqual(rule, rule with { Wire = "x" });
+        Assert.NotEqual(rule, rule with { Template = "x" });
+        Assert.NotEqual(rule, rule with { Code = "x" });
+        Assert.NotEqual(rule, Rule("a", "b", "x"));
+        Assert.NotEqual(rule, Rule("a", "b"));
     }
 
     private static GeneratorDriver Driver() => CSharpGeneratorDriver.Create(
@@ -375,7 +402,9 @@ public sealed class ValidationRuleModelTests
 
         var order = new[] { "P z 1", "P y 2", "Validate(global::V.Ant d)", "P x", "P w 3", "Validate(global::V.Mid d)" }
             .Select(part => text.IndexOf(part, StringComparison.Ordinal)).ToArray();
-        Assert.True(text.IndexOf("Validate(global::V.Zed d)", StringComparison.Ordinal) < order[0]);
+        var zed = text.IndexOf("Validate(global::V.Zed d)", StringComparison.Ordinal);
+        Assert.True(zed >= 0);
+        Assert.True(zed < order[0]);
         Assert.Equal(order.Order(), order);
         Assert.All(order, index => Assert.True(index > 0));
     }
