@@ -9,3 +9,4 @@ EndpointEmit.cs	composer	builds the endpoint table, its bindings and its checks 
 McpToolGenerator.cs	composer	the MCP dispatcher is emitted through Neemle.CSharpComposer
 McpToolEmit.cs	composer	assembles the MCP dispatcher document
 RegistrationGenerator.cs	composer	the registration seam (module initializer, MCP host overrides) is emitted through Neemle.CSharpComposer
+MessageTemplate.cs	json-text	resolves validation message templates to message text, which is data in string constants, not C# code
