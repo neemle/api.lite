@@ -442,4 +442,23 @@ public sealed class ValidationRuleModelTests
         Assert.Equal(["url", "my_value", "custom"], codecNames);
         Assert.Equal(openApi, rules.Select(r => r.Wire));
     }
+
+    private const string Repeated = """
+        using Neemle.ApiLite.Validation;
+        namespace Probe;
+        public class A { [Required] public virtual string Title { get; set; } = ""; }
+        public class B : A { [Required] public override string Title { get; set; } = ""; }
+        public class C : B { [Required] public override string Title { get; set; } = ""; }
+        """;
+
+    [Fact(DisplayName = "a rule repeated on an override and on the property it overrides is checked once")]
+    public void A_repeated_rule_is_written_once_per_type()
+    {
+        var compilation = GeneratorCompileHarness.Compile(
+            "ValidationRuleRepeated", Repeated, GeneratorCompileHarness.ShippedReferences());
+
+        var text = GeneratorCompileHarness.Run(compilation, new ValidationGenerator()).Text("ApiLite.Validators.g.cs");
+
+        Assert.Equal(3, Regex.Count(text, "Title is required"));
+    }
 }
