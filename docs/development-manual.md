@@ -204,8 +204,8 @@ or changing a dependency changes what the package declares, which `PackCheck pac
 ## Continuous integration
 
 `.github/workflows/ci.yml` runs on every push to `main` and on every pull request. It has one job per stage that runs
-there (`unit`, `integration`, `curl-dev`, `curl-prod`, `prod`, each `needs` the one before), in the order of the
-stages in [Testing](testing.md#ci):
+there (`unit`, `integration`, `curl-dev`, `curl-prod`, `prod`; each after `unit` `needs` the one before), in the order
+of the stages in [Testing](testing.md#ci):
 
 - **`1 unit`** runs `docker/test/run.sh unit` on an `ubuntu-latest` runner (30 minutes at most);
 - **`2 integration`** runs `docker/test/run.sh integration` the same way (45 minutes at most), and `needs` the first

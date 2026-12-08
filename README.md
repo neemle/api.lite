@@ -188,9 +188,9 @@ against the SDK's own compiler, and checks that a runner with no compiler to loa
 `PackCheck demo-guard` checks that the demo consumes the packed package and no project of this repository, and
 `demo-guard-self-test` plants each way around that check and requires the guard to refuse it.
 
-`.github/workflows/ci.yml` runs the stages one job each through `docker/test/run.sh` (`unit`, then `integration`), with
-no .NET SDK step and no `dotnet` command on the runner; the commands above are what those two stages run inside the
-container.
+`.github/workflows/ci.yml` runs the stages one job each through `docker/test/run.sh` (`unit`, `integration`, `curl-dev`,
+`curl-prod`, then `prod`, in that order), with no .NET SDK step and no `dotnet` command on the runner; the commands
+above are what the first two stages run inside the container.
 
 ## License
 
