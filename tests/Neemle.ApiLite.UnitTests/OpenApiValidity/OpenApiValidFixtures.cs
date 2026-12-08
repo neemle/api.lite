@@ -18,6 +18,17 @@ public static class OpenApiValidFixtures
                 "{\"200\":{\"$ref\":\"#/components/responses/Fine\"}}")
         },
         {
+            "an internal $ref whose pointer holds ~1 and ~0 escapes", Reference,
+            OpenApiDocs.Head + "\"paths\":{\"/a~b\":{\"get\":{\"responses\":" + OpenApiDocs.Ok + "}},"
+            + "\"/things\":{\"get\":{\"responses\":{\"200\":{\"$ref\":\"#/paths/~1a~0b/get/responses/200\"}}}}},"
+            + "\"components\":{}}"
+        },
+        {
+            "an internal $ref whose pointer steps into an array by index", Reference,
+            OpenApiDocs.Doc("{\"schemas\":{\"Pair\":{\"allOf\":[{\"type\":\"string\"}]},"
+                + "\"First\":{\"$ref\":\"#/components/schemas/Pair/allOf/0\"}}}")
+        },
+        {
             "http bearer", Scheme,
             OpenApiDocs.Doc(OpenApiDocs.Schemes(OpenApiDocs.Bearer), "[{\"bearer\":[]}]")
         },

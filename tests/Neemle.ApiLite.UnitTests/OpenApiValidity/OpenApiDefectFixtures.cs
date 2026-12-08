@@ -57,6 +57,10 @@ public static class OpenApiDefectFixtures
         { "an internal $ref to a pointer the document does not hold",
             OpenApiDocs.Doc("{}", "[]", "{\"200\":{\"$ref\":\"#/components/responses/Missing\"}}"),
             OpenApiRules.UnresolvedRef, Op + ".responses.200['$ref']" },
+        { "an internal $ref to an array index past the end",
+            OpenApiDocs.Doc("{\"schemas\":{\"Pair\":{\"allOf\":[{\"type\":\"string\"}]},"
+                + "\"First\":{\"$ref\":\"#/components/schemas/Pair/allOf/1\"}}}"),
+            OpenApiRules.UnresolvedRef, "$.components.schemas.First['$ref']" },
         { "an external $ref (it does not start with '#')",
             OpenApiDocs.Doc("{}", "[]", "{\"200\":{\"$ref\":\"https://example.com/r.json#/Ok\"}}"),
             OpenApiRules.UnresolvedRef, Op + ".responses.200['$ref']" },
