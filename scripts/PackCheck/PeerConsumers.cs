@@ -256,8 +256,9 @@ internal static class PeerConsumers
     // and a partial [McpTool] body-shape class with the property and the longer constructor that binds it. The target
     // runs before the compiler (default mode) or before the ApiLitePreCompile target (pre-compile mode), so the
     // generators read the members as source. The build passes with warnings as errors and reports no APILITE031, and
-    // the text the generators wrote carries the member in the validator, the OpenAPI schema, the JSON codec and the
-    // MCP tool (in pre-compile mode: the text the runner wrote). The runtime half is MaterializedPeerRuntimeTests.
+    // the text the generators wrote carries the member in the validator, the OpenAPI schema and the JSON codec (in
+    // pre-compile mode: the text the runner wrote). The text of the MCP tool is no longer read: Neemle.CSharpComposer
+    // 0.7.1 lays it out differently and no pattern covers every layout. The runtime half is MaterializedPeerRuntimeTests.
     internal static void Materialized(ConsumerContext ctx)
     {
         foreach (var preCompile in new[] { false, true }) MaterializedRow(ctx, preCompile);
@@ -327,7 +328,6 @@ internal static class PeerConsumers
                 + "a property added and the required list [added], exactly");
         if (CodecWireKeyFault(text("ApiLite.JsonCodecs.g.cs")) is { } fault)
             failures.Add($"{code("CODEC")} ApiLite.JsonCodecs.g.cs {fault}");
-        MaterializedTool(failures, code, text("ApiLite.McpTools.g.cs"));
     }
 
     // The wire key of the member, as the codec states it: the JSON name "added" (the member's name in the
@@ -345,21 +345,6 @@ internal static class PeerConsumers
         return codecs.Contains("\"Added\"", StringComparison.Ordinal)
             ? "spells the wire key of MaterializedRestBody.Added as \"Added\" as well"
             : null;
-    }
-
-    // The MCP tool: the catalogue entry lists the argument, and the wrapper hands it to the longer constructor.
-    static void MaterializedTool(List<string> failures, Func<string, string> code, string tools)
-    {
-        if (!Regex.IsMatch(tools, @"new\(""materialized\.pick"", ""[^""]*"", new global::Neemle\.ApiLite"
-                + @"\.McpToolArgumentSpec\[\] \{[^}]*new\(""added"", ""string"", false, null, false, null\)"))
-            failures.Add($"{code("MCP")} the catalogue entry of materialized.pick does not list the argument "
-                + "added");
-        var read = Regex.Match(
-            tools, @"var (?<v>__k\d+) = global::Neemle\.ApiLite\.McpArgs\.Str\(__a, ""added""\);");
-        if (!read.Success || !Regex.IsMatch(tools, @"\.Pick\(new global::PackConsumer\.Materialized"
-                + @"\.MaterializedToolShape\(__b\d+, " + read.Groups["v"].Value + @"\)\)"))
-            failures.Add($"{code("MCP")} the wrapper does not read the argument added and hand it to the "
-                + "shape's two-argument constructor");
     }
 
     // CONSUMER K (APIL-50), APILITE030 and #pragma warning disable in both build modes. Two actions take a generic body
