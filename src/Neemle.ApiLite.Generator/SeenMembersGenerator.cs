@@ -74,13 +74,16 @@ public sealed class SeenMembersGenerator : IIncrementalGenerator
             new AttributeArgument(Cs.Literal(string.Join(",", names)), null, false)) with { Target = "assembly" };
 
     // The three inputs of the graph and the lists, read once through the helpers the codec generator itself uses, so a
-    // root or an ignore name that counts for the codec counts here.
+    // root or an ignore name that counts for the codec counts here. The ignore names are those of the JSON path of the
+    // build (ApiLiteBindings.IgnoreNames): the configured names under json.lite, the three defaults System.Text.Json
+    // reads under stj, so a manifest and the analyzer that reads it never skip a member the serializer writes.
     private sealed record Settings(
         ApiLiteBindings Bindings, ImmutableArray<string> RootAttributes, ImmutableArray<string> IgnoreNames)
     {
-        public static Settings From(Microsoft.CodeAnalysis.Diagnostics.AnalyzerConfigOptions options) => new(
-            ApiLiteBindings.From(options),
-            JsonCodecGenerator.RootAttributesOf(options),
-            JsonCodecGenerator.EffectiveIgnoreNames(options));
+        public static Settings From(Microsoft.CodeAnalysis.Diagnostics.AnalyzerConfigOptions options)
+        {
+            var bindings = ApiLiteBindings.From(options);
+            return new(bindings, JsonCodecGenerator.RootAttributesOf(options), bindings.IgnoreNames);
+        }
     }
 }
