@@ -100,26 +100,16 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
         return type.Arity > 0 ? "it is generic" : "it is nested in a generic type";
     }
 
-    // The one rule loop: every effective rule of the type, with no question of whether an overload can be written for
-    // it. The rules are those of the type's own properties, then those of each base type's properties the validator can
-    // read as d.Name (not hidden by a member of a more derived type the validator can name, an instance property with a
-    // public getter, or an internal one of the same assembly). A property's rules include those of the properties it
-    // overrides: the attributes are inherited, so [Required] on a virtual property still applies to its override, when
-    // the override is itself one the validator can read (an inherited rule never makes d.Name name a member the
-    // validator cannot reach).
-    private static List<Rule> RuleSet(INamedTypeSymbol t)
+    private static List<ValidationRule> RuleSet(INamedTypeSymbol t)
     {
-        var rules = new List<Rule>();
+        var rules = new List<ValidationRule>();
         var hidden = new HashSet<string>(System.StringComparer.Ordinal);
         for (var x = t; x is not null; x = x.BaseType)
         {
             var own = SymbolEqualityComparer.Default.Equals(x, t);
             foreach (var p in x.GetMembers().OfType<IPropertySymbol>())
                 if (Readable(p, t) && (own || !hidden.Contains(p.Name)))
-                    AddRules(rules, p);
-            // GetMembers, not MemberNames: the names of nested types hide a base property too, and MemberNames
-            // leaves them out. Only a member the validator can name hides: a private or protected one is no
-            // candidate for d.Name, which still binds to the base property.
+                    rules.AddRange(ValidationRules.Read(p, true));
             hidden.UnionWith(x.GetMembers().Where(m => Visible(m, t)).Select(m => m.Name));
         }
         return rules.Distinct().ToList();
@@ -140,56 +130,6 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
                 && SymbolEqualityComparer.Default.Equals(p.ContainingAssembly, t.ContainingAssembly));
     }
 
-    private static void AddRules(List<Rule> rules, IPropertySymbol p)
-    {
-        var isString = p.Type.SpecialType == SpecialType.System_String;
-        var inner = p.Type is INamedTypeSymbol { IsGenericType: true } n
-            && n.ConstructedFrom.SpecialType == SpecialType.System_Nullable_T ? n.TypeArguments[0] : null;
-        var isNullableValue = inner is not null && DefaultIsAbsent(inner);
-        var isNullOnly = inner is not null && DefaultIsPresent(inner);
-        var isValue = inner is null && DefaultIsAbsent(p.Type);
-
-        var attributes = p.GetAttributes().AsEnumerable();
-        for (var o = p.OverriddenProperty; o is not null; o = o.OverriddenProperty)
-            attributes = attributes.Concat(o.GetAttributes());
-        foreach (var a in attributes)
-        {
-            // Value of an array-kind constant throws, and a body type from a referenced assembly carries such attributes
-            // (MemberNotNull and the like), so only a primitive first argument is read.
-            var num = a.ConstructorArguments.Length > 0 && a.ConstructorArguments[0] is { Kind: TypedConstantKind.Primitive, Value: int v } ? v : 0;
-            switch (a.ClassName())
-            {
-                case "Neemle.ApiLite.Validation.RequiredAttribute":
-                    if (isString) rules.Add(new Rule(p.Name, "required", 0));
-                    else if (isNullableValue) rules.Add(new Rule(p.Name, "required-nullable", 0));
-                    else if (isNullOnly) rules.Add(new Rule(p.Name, "required-null", 0));
-                    else if (isValue) rules.Add(new Rule(p.Name, "required-value", 0));
-                    break;
-                case "Neemle.ApiLite.Validation.EmailAttribute": if (isString) rules.Add(new Rule(p.Name, "email", 0)); break;
-                case "Neemle.ApiLite.Validation.MinLengthAttribute": if (isString) rules.Add(new Rule(p.Name, "min", num)); break;
-                case "Neemle.ApiLite.Validation.MaxLengthAttribute": if (isString) rules.Add(new Rule(p.Name, "max", num)); break;
-            }
-        }
-    }
-
-    // A nullable value type whose default is a value a caller can mean (false, the first member of an enum, the default
-    // date): under [Required] only null is absent. [Required] on an Optional<T> adds no rule at all: Optional is not a
-    // Nullable<T>, and what it holds is the application's to ask for.
-    private static bool DefaultIsPresent(ITypeSymbol t) =>
-        t.TypeKind == TypeKind.Enum
-        || t.SpecialType == SpecialType.System_Boolean
-        || t.ToDisplayString() == "System.DateOnly";
-
-    private static bool DefaultIsAbsent(ITypeSymbol t)
-    {
-        if (t.TypeKind == TypeKind.Enum) return false;
-        if (t.ToDisplayString() is "System.Guid" or "System.DateTime" or "System.DateTimeOffset") return true;
-        return t.SpecialType is SpecialType.System_Int16 or SpecialType.System_Int32 or SpecialType.System_Int64
-            or SpecialType.System_UInt16 or SpecialType.System_UInt32 or SpecialType.System_UInt64
-            or SpecialType.System_Byte or SpecialType.System_SByte
-            or SpecialType.System_Single or SpecialType.System_Double or SpecialType.System_Decimal;
-    }
-
     private static void Emit(SourceProductionContext spc, ImmutableArray<ValidatedType?> models)
     {
         var distinct = models.Where(m => m is not null).Select(m => m!)
@@ -198,12 +138,10 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
         distinct = [.. distinct.Where(m => m.Rules.Count > 0)];
         if (distinct.Length == 0) return;
 
-        var code = ValidationEmit.Render(
-            distinct.Select(m => (m.TypeFull, m.Rules.Select(r => (r.Prop, r.Kind, r.N)).ToArray())).ToArray());
+        var code = ValidationEmit.Render(distinct.Select(m => (m.TypeFull, m.Rules.ToArray())).ToArray());
         spc.AddSource("ApiLite.Validators.g.cs", code);
     }
 
     private sealed record ValidatedType(
-        string TypeFull, EquatableArray<Rule> Rules, EquatableArray<SkippedRule> Skipped);
-    private sealed record Rule(string Prop, string Kind, int N);
+        string TypeFull, EquatableArray<ValidationRule> Rules, EquatableArray<SkippedRule> Skipped);
 }
