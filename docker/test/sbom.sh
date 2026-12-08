@@ -1,13 +1,4 @@
 #!/usr/bin/env bash
-# The SBOM of the integration stage (APIL-187): the CycloneDX .NET tool is installed from a package whose SHA512 and
-# size were checked first, then run on the library project. Called by docker/test/stage.sh inside the test container.
-#
-#   sbom.sh verify <file> <sha512-base64> <size>   exit 0 when the file has both, 3 (refused) when not
-#   sbom.sh fetch <tool dir>                       download the pinned package, verify it against the pins below
-#   sbom.sh install <tool dir>                     verify it again, then install the tool from that file alone
-#   sbom.sh generate <tool dir> <results dir>      run the tool; the SBOM file must exist and not be empty
-#
-# SBOM_NUPKG_URL replaces the download address only (the shell test serves a file); the pins cannot be replaced.
 set -euo pipefail
 
 readonly version="6.3.1"
@@ -48,7 +39,7 @@ fetch() {
   mkdir -p "$feed"
   download="$(mktemp "$feed/download.XXXXXX")"
   trap drop_download EXIT
-  curl --fail --silent --show-error --location --proto-redir '=https' --retry 3 --output "$download" \
+  curl --fail --silent --show-error --location --proto-redir '=https' --retry 3 --max-time 300 --output "$download" \
     "${SBOM_NUPKG_URL:-$source_url}"
   verify "$download" "$pinned_sha512" "$pinned_size"
   mv "$download" "$feed/$nupkg"
