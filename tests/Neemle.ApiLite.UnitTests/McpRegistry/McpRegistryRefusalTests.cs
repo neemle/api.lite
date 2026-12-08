@@ -147,8 +147,6 @@ public class McpRegistryRefusalTests
     private static McpRuntimeTool Row(string row)
     {
         var tool = Tool(Name);
-        var arg = (string n, string? schema) => new McpToolArgumentSpec(n, "string", false, null, Schema: schema);
-        Func<McpToolArgumentSpec[], McpToolSpec> withArgs = args => Spec(Name, "d", args);
         return row switch
         {
             "no security" => tool with { Security = null },
@@ -160,24 +158,40 @@ public class McpRegistryRefusalTests
             "permission too long" => Secured(tool, McpToolAccess.Permission(new string('p', 129))),
             "public with a permission name" => Secured(tool, new McpToolAccess(McpAccessKind.Public, "read")),
             "no handler" => tool with { Handler = null },
-            "no description" => tool with { Spec = new McpToolSpec(Name, null!, []) },
-            "no arguments" => tool with { Spec = new McpToolSpec(Name, "d", null!) },
-            "argument without a name" => tool with { Spec = withArgs([arg("", null)]) },
-            "argument twice" => tool with { Spec = withArgs([arg("a", null), arg("a", null)]) },
-            "argument without a type" => tool with { Spec = withArgs([new("a", null!, false, null)]) },
-            "argument schema not json" => tool with { Spec = withArgs([arg("a", "not json")]) },
-            "argument schema escapes the object" => tool with { Spec = withArgs([arg("a", Escaping)]) },
-            "argument schema too large" => tool with { Spec = withArgs([arg("a", Fragment(Limit + 1))]) },
-            "argument schema multibyte too large" => tool with { Spec = withArgs([arg("a", WideFragment())]) },
-            "output schema not json" => tool with { OutputSchema = "{\"a\":" },
-            "output schema empty" => tool with { OutputSchema = "" },
-            "output schema lone surrogate" => tool with { OutputSchema = "{\"a\":\"\ud800\"}" },
-            "output schema too large" => tool with { OutputSchema = Json(Limit + 1) },
-            "output schema multibyte too large" => tool with { OutputSchema = Wide() },
-            "output schema truncated" => tool with { OutputSchema = "[1,2" },
-            _ => throw new ArgumentOutOfRangeException(nameof(row), row, "no such row"),
+            _ => SpecRow(tool, row),
         };
     }
+
+    private static McpRuntimeTool SpecRow(McpRuntimeTool tool, string row) => row switch
+    {
+        "no description" => tool with { Spec = new McpToolSpec(Name, null!, []) },
+        "no arguments" => tool with { Spec = new McpToolSpec(Name, "d", null!) },
+        "argument without a name" => WithArgument(tool, Argument("", null)),
+        "argument twice" => tool with { Spec = Spec(Name, "d", Argument("a", null), Argument("a", null)) },
+        "argument without a type" => WithArgument(tool, new McpToolArgumentSpec("a", null!, false, null)),
+        "argument schema not json" => WithArgument(tool, Argument("a", "not json")),
+        "argument schema escapes the object" => WithArgument(tool, Argument("a", Escaping)),
+        "argument schema too large" => WithArgument(tool, Argument("a", Fragment(Limit + 1))),
+        "argument schema multibyte too large" => WithArgument(tool, Argument("a", WideFragment())),
+        _ => OutputRow(tool, row),
+    };
+
+    private static McpRuntimeTool OutputRow(McpRuntimeTool tool, string row) => row switch
+    {
+        "output schema not json" => tool with { OutputSchema = "{\"a\":" },
+        "output schema empty" => tool with { OutputSchema = "" },
+        "output schema lone surrogate" => tool with { OutputSchema = "{\"a\":\"\ud800\"}" },
+        "output schema too large" => tool with { OutputSchema = Json(Limit + 1) },
+        "output schema multibyte too large" => tool with { OutputSchema = Wide() },
+        "output schema truncated" => tool with { OutputSchema = "[1,2" },
+        _ => throw new ArgumentOutOfRangeException(nameof(row), row, "no such row"),
+    };
+
+    private static McpToolArgumentSpec Argument(string name, string? schema) =>
+        new(name, "string", false, null, Schema: schema);
+
+    private static McpRuntimeTool WithArgument(McpRuntimeTool tool, McpToolArgumentSpec argument) =>
+        tool with { Spec = Spec(Name, "d", argument) };
 
     private static McpRuntimeTool Secured(McpRuntimeTool tool, McpToolAccess access) =>
         tool with { Security = new McpToolSecurity(access) };

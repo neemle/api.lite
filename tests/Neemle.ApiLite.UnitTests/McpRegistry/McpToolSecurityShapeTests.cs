@@ -50,7 +50,8 @@ public class McpToolSecurityShapeTests
     {
         using var arguments = System.Text.Json.JsonDocument.Parse("{\"id\":1}");
         var services = new ServiceCollection().BuildServiceProvider();
-        var invocation = new McpToolInvocation("runtime.one", services, new McpCaller("u1"), "7", arguments.RootElement);
+        var caller = new McpCaller("u1");
+        var invocation = new McpToolInvocation("runtime.one", services, caller, "7", arguments.RootElement);
         var tool = new McpRuntimeTool(
             new McpToolSpec("runtime.one", "d", []), null, new McpToolSecurity(McpToolAccess.Public),
             Echo);
