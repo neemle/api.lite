@@ -479,14 +479,9 @@ public sealed class ApiGenerator : IIncrementalGenerator
 
     // The parameter's symbol is resolved here and used here: only the problem it states leaves this method.
     private static ApiParamProblem? CheckParameter(
-        Compilation compilation, (ParameterSyntax Left, ApiLiteBindings Right) declaration, CancellationToken cancellation)
-    {
-        return compilation.ReadDeclared<IParameterSymbol, ApiParamProblem?>(declaration.Left, cancellation, symbol =>
-        {
-            var pair = (Left: symbol, declaration.Right);
-            return CheckUsage(pair.Left, pair.Right);
-        });
-    }
+        Compilation compilation, (ParameterSyntax Left, ApiLiteBindings Right) declaration, CancellationToken cancellation) =>
+        compilation.ReadDeclared<IParameterSymbol, ApiParamProblem?>(
+            declaration.Left, cancellation, symbol => CheckUsage(symbol, declaration.Right));
 
     private static ApiParamProblem? CheckUsage(IParameterSymbol p, ApiLiteBindings b)
     {
