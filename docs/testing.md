@@ -434,10 +434,10 @@ method (0 of 0 is not 100%): **it is the default of a stage**, so `docker/test/r
 stage then does not run. `report` prints the same table and exits 0: set `APILITE_COVERAGE_MODE=report` while
 iterating, for example together with `APILITE_TEST_FILTER`; a run like that is never a stage verdict.
 
-What "100%" means here: 100% of the branch conditions that carry a line element in the Cobertura file (5207 in each
+What "100%" means here: 100% of the branch conditions that carry a line element in the Cobertura file (5277 in each
 stage today, summed over the three assemblies). coverlet's own header and the branch rate of two Generator classes count
 6 more conditions that no line element carries: 4 in `JsonCodecGenerator.<StructuredRoots>d__14` and 2 in
-`McpSchemaWalk` (header 5213 against 5207 in the unit stage; 2 of the 6 are not hit in the integration stage). The gate
+`McpSchemaWalk` (header 5283 against 5277, in either stage). The gate
 does not read them, so a stage can read 100% in the gate and below 100% in coverlet's header. The cause inside coverlet
 is not identified. Until a follow-up decides how those conditions are gated (on class branch rate too, or a recorded
 waiver), the gate's 100% is that of the conditions with a line element.
