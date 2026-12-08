@@ -9,12 +9,12 @@ on:
 permissions:
   contents: read
 
-# One job per stage of docker/test/run.sh, in the order of docs/testing.md; each job runs that stage in Docker and
-# nothing else, so no .NET SDK step or dotnet command runs on the runner. A job starts only when the one before it
-# passed (needs), so the first failing stage stops the run. The base image floats on its major version (the owner's
-# decision, the FROM line of docker/test/Dockerfile), so a run can resolve to a newer patch and every stage's log
-# starts with the SDK and runtimes it resolved to (the sdk-info step of docker/test/stage.sh). CI is set to "true" by
-# Actions, which gives the test image its stable name apilite-test:local.
+# One job per stage of docker/test/run.sh, in the order of docs/testing.md; each job runs that stage in Docker, so no
+# .NET SDK step or dotnet command runs on the runner, and only job 2 then uploads the files of its run. A job starts
+# only when the one before it passed (needs), so the first failing stage stops the run. The base image floats on its
+# major version (the owner's decision, the FROM line of docker/test/Dockerfile), so a run can resolve to a newer patch
+# and every stage's log starts with the SDK and runtimes it resolved to (the sdk-info step of docker/test/stage.sh).
+# CI is set to "true" by Actions, which gives the test image its stable name apilite-test:local.
 # Stages 3a, 4 and 5 (AI eval, base UI, UI) are N/A for this repository (docs/testing.md) and have no job. The coverage
 # gate runs inside the stages unit and integration, so it has no job of its own.
 jobs:
@@ -29,7 +29,8 @@ jobs:
         run: docker/test/run.sh unit
 
   # Stage 2: the strict build, every test of tests/Neemle.ApiLite.IntegrationTests, the pre-compile runner's self-test,
-  # pack, PackCheck and the demo's --check against the packed package. Nothing is published.
+  # pack, SBOM, SHA256SUMS, PackCheck and the demo's --check against the packed package. Nothing is published to a
+  # registry; the run keeps SHA256SUMS, the SBOM and the package as the artefact integration-evidence.
   integration:
     name: 2 integration
     needs: unit
@@ -39,6 +40,17 @@ jobs:
       - uses: actions/checkout@v7
       - name: Run stage integration
         run: docker/test/run.sh integration
+      - name: Upload SHA256SUMS, SBOM and package
+        if: success()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: integration-evidence
+          path: |
+            .dev-temp/test-results/integration/SHA256SUMS
+            .dev-temp/test-results/integration/Neemle.ApiLite.cdx.json
+            artifacts/*.nupkg
+          if-no-files-found: error
+          include-hidden-files: true
 
   # Stage 3: pack, build the demo (dev/runtime build), start it and drive every route with curl.
   curl-dev:
