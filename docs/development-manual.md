@@ -203,7 +203,8 @@ or changing a dependency changes what the package declares, which `PackCheck pac
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs on every push to `main` and on every pull request. It has two jobs, in the order of the
+`.github/workflows/ci.yml` runs on every push to `main` and on every pull request. It has one job per stage that runs
+there (`unit`, `integration`, `curl-dev`, `curl-prod`, `prod`, each `needs` the one before), in the order of the
 stages in [Testing](testing.md#ci):
 
 - **`1 unit`** runs `docker/test/run.sh unit` on an `ubuntu-latest` runner (30 minutes at most);
@@ -221,10 +222,9 @@ to a newer SDK patch than the one before. The SDK report is the first output of 
 `.dev-temp/test-results/<stage>/sdk-info.log` ([The SDK each run used](testing.md#the-sdk-each-run-used)). A
 workflow has no separate step for it.
 
-What the workflow does not have yet: the coverage job and the jobs `curl-dev`, `curl-prod` and `prod`. They wait on
-APIL-15, APIL-25, APIL-18 and APIL-20, and `docker/test/run.sh` implements none of those stages. Each is added as a job
-when its stage exists. The job names are `1 unit` and `2 integration`, so the owner has to rename the required status
-checks of the `main` branch protection to match.
+The jobs `3 curl-dev`, `6 curl-prod` and `7 prod` run the stages of the same names after `2 integration`; the coverage
+gate runs inside `unit` and `integration`. The job names are `1 unit` and `2 integration` for the first two, so the
+owner has to rename the required status checks of the `main` branch protection to match.
 
 Status on 2026-12-06: there is no GitHub CI evidence for this workflow, because the Actions billing of the account is
 blocked and the jobs do not start. The results that stand for the repository are the local stage runs described above.

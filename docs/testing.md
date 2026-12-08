@@ -248,15 +248,15 @@ call and a security case.
 
 ## CI
 
-`.github/workflows/ci.yml` has one job per implemented stage, `unit` and then `integration`, in that order. Each job
-runs `docker/test/run.sh <stage>` on an `ubuntu-latest` runner and nothing else: the workflow installs no .NET SDK and
-runs no `dotnet` command on the runner. A job `needs` the one before it, so the first failing stage stops the run and
-the later jobs are skipped (§701.5). Each job's log starts with the SDK and runtimes of its stage (see "The SDK each
-run used"). There is no separate demo job: the demo's `--check` is the last step of `integration`, after the pack, in
-the same container, as it is locally. `all` is not run in CI. The coverage
-gate (APIL-15) and the stages `curl-dev`, `curl-prod` and `prod` (APIL-25, APIL-18) join as jobs when they exist. The
-job names (`1 unit`, `2 integration`) replace `1 build and test`, `2 package` and `3 demo`: a branch-protection rule
-that requires the old names has to be changed with this workflow.
+`.github/workflows/ci.yml` has one job per stage that runs here, `unit`, `integration`, `curl-dev`, `curl-prod` and
+`prod`, in that order. Each job runs `docker/test/run.sh <stage>` on an `ubuntu-latest` runner and nothing else: the
+workflow installs no .NET SDK and runs no `dotnet` command on the runner. A job `needs` the one before it, so the first
+failing stage stops the run and the later jobs are skipped (§701.5). Each job's log starts with the SDK and runtimes of
+its stage (see "The SDK each run used"). There is no separate demo job: the demo's `--check` is the last step of
+`integration`, after the pack, in the same container, as it is locally. `all` is not run in CI. The coverage gate runs
+inside `unit` and `integration`, so it has no job. The first two job names (`1 unit`, `2 integration`) replace
+`1 build and test`, `2 package` and `3 demo`: a branch-protection rule that requires the old names has to be changed
+with this workflow.
 
 ## N/A record
 
