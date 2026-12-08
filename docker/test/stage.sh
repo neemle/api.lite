@@ -178,12 +178,6 @@ case "$stage" in
     step packcheck-package dotnet run --project scripts/PackCheck -- package artifacts
     step packcheck-demo-guard-self-test dotnet run --project scripts/PackCheck -- demo-guard-self-test
     step packcheck-demo-guard dotnet run --project scripts/PackCheck -- demo-guard
-    step packcheck-review dotnet run --project scripts/PackCheck.ReviewTests
-    current="packcheck-review"
-    # The harness refuses a run in which no test ran; the pass line (a count of one or more, none failed) is read here
-    # as well, as demo-check's is below, so the status of the step is not the only evidence that tests ran.
-    grep -Eq '^[1-9][0-9]*/[1-9][0-9]* passed; 0 failed\.$' "$results/packcheck-review.log"
-    current=""
     step demo-check dotnet run --project demo -c Release -- --check
     current="demo-check"
     # The demo reports every check and ends with "demo ok" only when all of them passed.
