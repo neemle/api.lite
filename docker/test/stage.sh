@@ -225,6 +225,9 @@ case "$stage" in
       -c Release --no-build --list-tests
     step runner-self-test dotnet src/Neemle.ApiLite.Runner/bin/Release/net10.0/Neemle.ApiLite.Runner.dll --self-test
     step pack dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1
+    step sbom-fetch bash docker/test/sbom.sh fetch "$results/sbom-tool"
+    step sbom-install bash docker/test/sbom.sh install "$results/sbom-tool"
+    step sbom-generate bash docker/test/sbom.sh generate "$results/sbom-tool" "$results"
     step packcheck-package dotnet run --project scripts/PackCheck -- package artifacts
     step packcheck-demo-guard-self-test dotnet run --project scripts/PackCheck -- demo-guard-self-test
     step packcheck-demo-guard dotnet run --project scripts/PackCheck -- demo-guard
