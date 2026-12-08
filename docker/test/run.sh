@@ -247,6 +247,7 @@ run_stage() {
       shell_test apil21-run-sequence 1000:1000
       shell_test apil17-demo-image-policy 1000:1000
       shell_test apil18-prod-stages 1000:1000
+      shell_test apil187-sbom-verify 1000:1000
       ;;
   esac
   in_container run "$stage"

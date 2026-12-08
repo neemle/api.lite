@@ -225,6 +225,12 @@ case "$stage" in
       -c Release --no-build --list-tests
     step runner-self-test dotnet src/Neemle.ApiLite.Runner/bin/Release/net10.0/Neemle.ApiLite.Runner.dll --self-test
     step pack dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1
+    # The SBOM (APIL-22 A): CycloneDX .NET tool 6.3.1. A tool manifest carries no hash, so docker/test/sbom.sh checks
+    # the package's pinned SHA512 and size before the install (the recorded dependency-intake exception, APIL-22
+    # comment 94fbcb8d) and installs from that file, not from the feed.
+    step sbom-fetch bash docker/test/sbom.sh fetch "$results/sbom-tool"
+    step sbom-install bash docker/test/sbom.sh install "$results/sbom-tool"
+    step sbom-generate bash docker/test/sbom.sh generate "$results/sbom-tool" "$results"
     step packcheck-package dotnet run --project scripts/PackCheck -- package artifacts
     step packcheck-demo-guard-self-test dotnet run --project scripts/PackCheck -- demo-guard-self-test
     step packcheck-demo-guard dotnet run --project scripts/PackCheck -- demo-guard
