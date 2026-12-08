@@ -21,8 +21,14 @@ public class McpRegistryConcurrencyTests
         var seen = 0;
         var bodies = replays.Select(r => (Action)(() =>
         {
-            r.Run(registry);
-            Interlocked.Decrement(ref running);
+            try
+            {
+                r.Run(registry);
+            }
+            finally
+            {
+                Interlocked.Decrement(ref running);
+            }
         })).ToList();
         bodies.Add(() => seen = ReadUntilDone(registry, replays, () => Volatile.Read(ref running) == 0));
 
@@ -53,7 +59,8 @@ public class McpRegistryConcurrencyTests
 
         Assert.Equal(0, failures);
         Assert.Equal(2000, registry.Version);
-        Assert.Contains(registry.Snapshot().Replaced["base.alpha"], new[] { first, second });
+        var last = registry.Snapshot().Replaced["base.alpha"].Spec.Description;
+        Assert.Contains(last, new[] { first.Spec.Description, second.Spec.Description });
     }
 
     [Fact(DisplayName = "a batch of 3 entries is seen by a reader loop either entirely or not at all, through 1000 "
@@ -69,13 +76,18 @@ public class McpRegistryConcurrencyTests
         RunTogether(
             () =>
             {
-                for (var i = 0; i < 1000; i++)
+                try
                 {
-                    registry.Apply(adds);
-                    registry.Apply(removes);
+                    for (var i = 0; i < 1000; i++)
+                    {
+                        registry.Apply(adds);
+                        registry.Apply(removes);
+                    }
                 }
-
-                Volatile.Write(ref running, 0);
+                finally
+                {
+                    Volatile.Write(ref running, 0);
+                }
             },
             () => partial = CountPartialBatches(registry, () => Volatile.Read(ref running) == 0));
 
@@ -86,8 +98,14 @@ public class McpRegistryConcurrencyTests
 
     private static void Write(InMemoryMcpToolRegistry registry, McpRuntimeTool entry, ref int running)
     {
-        for (var i = 0; i < 1000; i++) registry.Replace(entry);
-        Interlocked.Decrement(ref running);
+        try
+        {
+            for (var i = 0; i < 1000; i++) registry.Replace(entry);
+        }
+        finally
+        {
+            Interlocked.Decrement(ref running);
+        }
     }
 
     // Reads snapshots until the writers are done, and once more after; returns how many broke a rule.
@@ -103,13 +121,19 @@ public class McpRegistryConcurrencyTests
             var snapshot = registry.Snapshot();
             var entry = snapshot.Replaced.GetValueOrDefault("base.alpha");
             if (snapshot.Version < lastVersion) broken++;
-            if (entry is not null && !ReferenceEquals(entry, first) && !ReferenceEquals(entry, second)) broken++;
+            if (entry is not null && !Is(entry, first) && !Is(entry, second)) broken++;
             if ((entry is null) != (snapshot.Version == 0)) broken++;
             lastVersion = snapshot.Version;
         }
         while (!last);
         return broken;
     }
+
+    // The registry publishes its own copy of an entry, so an entry is the submitted one by every field it carries.
+    private static bool Is(McpRuntimeTool published, McpRuntimeTool submitted) =>
+        published.Spec.Description == submitted.Spec.Description
+        && published.OutputSchema == submitted.OutputSchema
+        && published.Spec.Args.Select(x => x.Name).SequenceEqual(submitted.Spec.Args.Select(x => x.Name));
 
     private static int CountPartialBatches(InMemoryMcpToolRegistry registry, Func<bool> done)
     {

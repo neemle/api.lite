@@ -15,4 +15,7 @@ public sealed record McpToolChange(McpToolChangeKind Kind, string? Name, McpRunt
     }
 
     public static McpToolChange Remove(string name) => new(McpToolChangeKind.Remove, name, null);
+
+    // The registry's own copy of the change: the tool is copied (see McpRuntimeTool.Owned), the rest is immutable.
+    internal McpToolChange Owned() => this with { Tool = Tool?.Owned() };
 }

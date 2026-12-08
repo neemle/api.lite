@@ -33,7 +33,9 @@ public sealed class InMemoryMcpToolRegistry : IMcpToolRegistry
     public long Apply(IReadOnlyList<McpToolChange> batch)
     {
         ArgumentNullException.ThrowIfNull(batch);
-        var changes = batch.ToArray();
+        // Copied once, here, and validated and published from the copy: a caller that edits its list or its tools
+        // meanwhile changes neither what was checked nor what is published, on any attempt.
+        var changes = batch.Select(x => x?.Owned()!).ToArray();
         while (true)
         {
             var current = Volatile.Read(ref state);
