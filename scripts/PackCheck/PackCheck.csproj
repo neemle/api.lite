@@ -13,12 +13,4 @@
     <PublishAot>false</PublishAot>
   </PropertyGroup>
 
-  <!-- The one lexer of generated C# the test harness and the package checks share: a check reads the code of the text,
-       never a literal or a comment (tests/Neemle.ApiLite.TestSupport/CodeLexer.cs). -->
-  <ItemGroup>
-    <Compile Include="../../tests/Neemle.ApiLite.TestSupport/CodeToken.cs" Link="Shared/CodeToken.cs" />
-    <Compile Include="../../tests/Neemle.ApiLite.TestSupport/CodeLexer.cs" Link="Shared/CodeLexer.cs" />
-    <Compile Include="../../tests/Neemle.ApiLite.TestSupport/GeneratedText.cs" Link="Shared/GeneratedText.cs" />
-  </ItemGroup>
-
 </Project>

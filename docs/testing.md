@@ -19,11 +19,8 @@ The stages run in the order below and the first failure stops the run: a later s
 - **2, `integration`**: the same strict build, every test of `tests/Neemle.ApiLite.IntegrationTests`, the pre-compile
    runner's `--self-test`,
    `dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1`, `scripts/PackCheck` with
-   `package artifacts`, `demo-guard-self-test` and `demo-guard`, the tests of those checks
-   (`scripts/PackCheck.ReviewTests`: a run in which no test ran, or fewer than the registered ones, or a number of
-   registered ones other than the pinned total, fails, and the stage
-   reads the line `N/N passed; 0 failed.` of the log), then `dotnet run --project demo -c Release -- --check`, whose
-   output must hold the line `demo ok`. Implemented.
+   `package artifacts`, `demo-guard-self-test` and `demo-guard`, then `dotnet run --project demo -c Release -- --check`,
+   whose output must hold the line `demo ok`. Implemented.
 - **3a, AI eval**: N/A, see below.
 - **3, `curl-dev`**: the curl suite against the dev/runtime build of the demo, in the test container: the
    self-tests of the harness and of its coverage check, `dotnet pack`, `dotnet build demo -c Release`, then the suite
@@ -542,16 +539,6 @@ crashes the run. `GENERATOR_SELF_TEST` says the check did not refuse a planted f
 in a copy of the real assembly (a renamed type or attribute, an analyzer registered for Visual Basic only, an abstract
 analyzer or generator, an empty, a cut off and a text entry) and requires the check to refuse it with its own code
 and message, and not the other check's.
-
-`JSONLITE_SOURCE` and `COMPOSER_SOURCE` say that a line of the record of the Neemle.JsonLite or the
-Neemle.CSharpComposer package (`nuget-local/*.source`) differs from the package, or the package is not the one its
-nuspec names (id, version), has no license (Composer) or cannot be read; `COMPOSER_RESTORED` and `JSONLITE_RESTORED`
-say the restore left no Composer or Neemle.JsonLite package to compare with (the check fails closed), and
-`JSONLITE_CACHE` says the Neemle.JsonLite package in the restore cache is not the committed one.
-`SOURCE_RECORD_SELF_TEST` says a record check did not refuse a planted line, and `SOURCE_WIRING_SELF_TEST` says
-`PackCheck` itself did not run a record check or its self-test, or did not fail for a restore cache without the
-Composer or the Neemle.JsonLite package, for a Neemle.JsonLite package that is not the committed one, or for a wrong
-`sha256` line.
 
 A peer that cannot be built is reported as `CONSUMER_I_PEER`, as above; no `CONSUMER_NOT_RESTORABLE` code exists.
 

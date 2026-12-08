@@ -230,8 +230,7 @@ both outputs; it emits no codec, needs a `JsonSerializerContext` and an `[McpToo
 removed. Differences:
 
 - `jsonlite`: `APILITE001` and `APILITE005` do not apply; `Serialized` is ignored; `ApiLite.JsonCodecs.g.cs` is written.
-- `stj`: `APILITE001` and `APILITE005` apply; an `[McpEnvelope]` schema keeps the three default ignore names and reads
-  them declaration by declaration, as System.Text.Json does (an override with no ignore attribute is written).
+- `stj`: `APILITE001` and `APILITE005` apply; an `[McpEnvelope]` schema keeps the three default ignore names.
 
 [JSON](json.md) states the codec roots and the value types.
 

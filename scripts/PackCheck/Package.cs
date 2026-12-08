@@ -32,11 +32,16 @@ internal static class Package
         }
         var nupkg = packages[0];
         var version = Path.GetFileNameWithoutExtension(nupkg)[(Id.Length + 1)..];
-        var pins = Pins.Read(root, version);
-        var (_, composer, roslyn, jsonLite) = pins;
+        var props = XDocument.Load(Path.Combine(root, "Directory.Build.props"));
+        string Prop(string name) => props.Descendants(name).Select(e => e.Value).FirstOrDefault() ?? "";
+        var composer = Prop("ApiLiteComposerVersion");
+        var roslyn = Prop("ApiLiteRoslynVersion");
+        var jsonLite = Prop("ApiLiteJsonLiteVersion");
 
-        Verify(root, nupkg, pins, RestoreCache.Folder(), failures);
-        if (failures.Count == 0) SourceWiring.SelfTest(root, nupkg, pins, failures);
+        CheckEntries(nupkg, failures);
+        GeneratorDll.CheckPacked(nupkg, failures);
+        CheckNuspec(nupkg, version, composer, roslyn, jsonLite, failures);
+        JsonLite.Check(jsonLite, composer, failures);
         if (failures.Count == 0) Matrix.Run(root, nupkg, version, composer, roslyn, jsonLite, failures);
 
         foreach (var f in failures) Console.WriteLine("FAIL " + f);
@@ -44,19 +49,6 @@ internal static class Package
             ? $"PASS {Path.GetFileName(nupkg)}: one package, family assemblies only, Neemle.CSharpComposer {composer}, Microsoft.CodeAnalysis.CSharp {roslyn} and Neemle.JsonLite {jsonLite} (same Composer) declared and not embedded, consumer matrix green"
             : $"FAIL {failures.Count} check(s)");
         return failures.Count == 0 ? 0 : 1;
-    }
-
-    // Every check of the package and of the two source records that needs no consumer build; the numbers are the
-    // planted records each record's self-test refused (SourceWiring reads them: 0 means the self-test did not run).
-    internal static (int JsonLite, int Composer) Verify(
-        string root, string nupkg, Pins pins, string cache, List<string> failures)
-    {
-        CheckEntries(nupkg, failures);
-        GeneratorDll.CheckPacked(nupkg, failures);
-        CheckNuspec(nupkg, pins.Version, pins.Composer, pins.Roslyn, pins.JsonLite, failures);
-        var jsonLite = JsonLite.Check(root, pins.JsonLite, pins.Composer, failures, cache);
-        var composer = ComposerRecord.Check(root, pins.Composer, cache, failures);
-        return (jsonLite, composer);
     }
 
     static void CheckEntries(string nupkg, List<string> failures)

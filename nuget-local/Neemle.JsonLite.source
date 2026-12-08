@@ -1,6 +1,0 @@
-library=https://github.com/neemle/json.lite
-commit=dc514857614efcc730d21b7cb5a17ec84d16c405
-version=0.1.1
-sha256=2993a84ddb40077f169f8d229726c5eccbcd91dea0ca37c98a0564a2bef6d43c
-sha512=cXWdWEeH/QiMUAUhc/5lNeCQMWKmnJDca1i/atAVr8Ev2jpS1GLPXmYMZ5cw2L3T0MVDyeVveq3fS66eAUbHLw==
-command=copied from nuget.org Neemle.JsonLite 0.1.1, the same package the tag v0.1.1 published

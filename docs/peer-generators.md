@@ -66,15 +66,6 @@ sees the entries it always saw) whose value is the metadata name of the type's b
 base is `System.Object`: a peer can give a type a base (a partial declaration with a base list), which adds the base's
 properties to the type's wire shape without adding an own property name.
 
-The two JSON paths read an ignore attribute across an override chain differently (json.lite lets the most derived
-declaration that carries one decide, so a peer's override with no attribute stays ignored when its base is;
-System.Text.Json reads the declaration itself, so that override is written). Under `ApiLiteJson=stj` the manifest lists
-the members by the second rule, and where a partial type inherits an overridable property that an ignore attribute drops
-it adds the entry `Neemle.ApiLite.SeenMembers.v1:#perdeclaration` (empty value), which tells the analyzer to read the
-final symbols by that rule too. A build without the entry is read by json.lite's rule. Limit: a base a peer gives a type
-is not read for this entry, so an override of an ignored member written into a base the peer adds is not reported under
-`stj`.
-
 **The analyzer.** It runs on the final compilation, with the members the peers have added. For each type the manifest
 names, it lists the properties the compiled type has by the same rule that wrote the list, and reports the names the
 manifest's list lacks:
@@ -134,7 +125,7 @@ which compares the graph with the codec plan, before releasing it.
 | Mode | The manifest | The diagnostic |
 | --- | --- | --- |
 | default (`ApiLiteJson=jsonlite`, generators in the compiler) | written | reported |
-| `ApiLiteJson=stj` | the same file, byte for byte, except one added entry where the two paths can differ (below) | reported, once, with the same message |
+| `ApiLiteJson=stj` | the same file, byte for byte | reported, once, with the same message |
 | `ApiLitePreCompile=true` | written by the runner; the package check compares it with the in-compiler output | reported: the analyzer stays loaded (the in-compiler generators stand down) and compares the runner's manifest with the final symbols |
 | `ApiLiteRuntimeOnly=true`, or a project that gets the package through another project (`ApiLitePreCompile` not set) | none: no generators run | none: the analyzer is not loaded |
 

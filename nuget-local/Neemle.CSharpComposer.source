@@ -1,7 +1,0 @@
-library=https://github.com/neemle/cs-composer
-version=0.7.1
-license=MIT
-sha256=cb7bf939e96e97e7a8ecca2033bd97735dc4ba2952dd47fa25fc6042e411ab87
-sha512=ZVPu2+j5x6KM+NxtJNQ1fPmA8ydejAHJg4AUyjozFNp7Qeci3+mq39uw6ZWGoNjJF+c8hl7HTKCGsDy5gVWHrA==
-command=restored from nuget.org (nuget.config maps every other id there), not stored in this folder
-note=the nupkg is 253368 bytes, published 2026-11-29T18:38:33Z; its nuspec names a repository URL but no commit

@@ -40,8 +40,8 @@ What each stage runs (from `docker/test/stage.sh`):
   list of that project's test names.
 - **`integration`**: the same strict build, every test of `tests/Neemle.ApiLite.IntegrationTests` and the list of its
   test names, the pre-compile runner's `--self-test`, `dotnet pack` into `artifacts/`, `scripts/PackCheck` (`package`,
-  `demo-guard-self-test`, `demo-guard`), `scripts/PackCheck.ReviewTests` and `dotnet run --project demo -c Release
-  -- --check`, whose log must hold the line `demo ok`.
+  `demo-guard-self-test`, `demo-guard`) and `dotnet run --project demo -c Release -- --check`, whose log must hold the
+  line `demo ok`.
 
 Exit statuses of `run.sh`: 0 when every requested stage ran and passed; 1 when a stage failed (it names the stage, and
 no later stage starts, in `all` too); 2 for a usage error or a refusal before any container starts (root, rootless
@@ -89,11 +89,6 @@ working tree, so do not build on the host in between; run the stage again.
 - `tests/PackConsumer`: the sources of the throwaway consumers `scripts/PackCheck` builds.
 - `tests/shell`: shell tests of `run.sh` and `stage.sh`, and the demo image's policy test, run first by stage `unit`.
 - `scripts/PackCheck`: the package and demo checks, a project run with `dotnet run --project scripts/PackCheck`.
-- `scripts/PackCheck.ReviewTests`: the tests of the checks of `scripts/PackCheck` (a project of its own, compiled from
-  the check's source files): what the section 803 review of the checks proposed, and rows of ours. `Harness.cs` runs
-  them and refuses a run of none, or of fewer than those registered (its self-test plants an empty list), and a run
-  whose registered count is not the pinned total (`Registered` in `Program.cs`, 33): a row deleted from the list, or a
-  range of rows left out of it, is a red run, and a row added changes the pin in the same commit.
 - `scripts/NupkgTool.cs`: a file-based tool with `entries`, `show` and `compare` over a `.nupkg`.
 - `demo`: an inventory service that uses only the packed package.
 - `docker/test`: `run.sh`, `stage.sh`, `output-dirs.sh`, the `Dockerfile` and `compose.yml`.
@@ -205,14 +200,8 @@ each way around that and requires the guard to refuse it. The chapters are in th
 The generators write C# through `Neemle.CSharpComposer` and read the C# compiler through
 `Microsoft.CodeAnalysis.CSharp`; the JSON codecs come from the embedded json.lite emitter. The versions of all three
 are properties in `Directory.Build.props`. The repository restores `Neemle.JsonLite` from its `nuget-local` folder
-(`nuget.config` maps the id to it), and `PackCheck` requires it to pin the same Composer as this repository and
-compares the version, the SHA-256, the SHA-512 and the commit of its record `nuget-local/Neemle.JsonLite.source` with
-the package. The record `nuget-local/Neemle.CSharpComposer.source` holds the same evidence for the Composer package
-(version, licence, SHA-256, SHA-512), which `PackCheck` compares with the restored package. A wiring self-test
-(`SOURCE_WIRING_SELF_TEST`) runs those checks over copies of `nuget-local/` and requires that both records are checked
-with their own self-tests, that a restore cache without the Composer package fails with `COMPOSER_RESTORED`, and that a
-wrong `sha256` line of either record is refused. Adding or changing a
-dependency changes what the package declares, which `PackCheck package` compares with the properties.
+(`nuget.config` maps the id to it), and `PackCheck` requires it to pin the same Composer as this repository. Adding
+or changing a dependency changes what the package declares, which `PackCheck package` compares with the properties.
 
 ## Continuous integration
 

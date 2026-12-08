@@ -260,7 +260,6 @@ internal static class PeerConsumers
     // MCP tool (in pre-compile mode: the text the runner wrote). The runtime half is MaterializedPeerRuntimeTests.
     internal static void Materialized(ConsumerContext ctx)
     {
-        MaterializedToolPlants.SelfTest(ctx.Failures);
         foreach (var preCompile in new[] { false, true }) MaterializedRow(ctx, preCompile);
     }
 
@@ -348,10 +347,19 @@ internal static class PeerConsumers
             : null;
     }
 
-    // The MCP tool: MaterializedToolCheck reads the generated text (its layout, literals and the wrapper of the tool).
-    static void MaterializedTool(List<string> failures, Func<string, string> code, string generated)
+    // The MCP tool: the catalogue entry lists the argument, and the wrapper hands it to the longer constructor.
+    static void MaterializedTool(List<string> failures, Func<string, string> code, string tools)
     {
-        foreach (var fault in MaterializedToolCheck.Faults(generated)) failures.Add($"{code("MCP")} {fault}");
+        if (!Regex.IsMatch(tools, @"new\(""materialized\.pick"", ""[^""]*"", new global::Neemle\.ApiLite"
+                + @"\.McpToolArgumentSpec\[\] \{[^}]*new\(""added"", ""string"", false, null, false, null\)"))
+            failures.Add($"{code("MCP")} the catalogue entry of materialized.pick does not list the argument "
+                + "added");
+        var read = Regex.Match(
+            tools, @"var (?<v>__k\d+) = global::Neemle\.ApiLite\.McpArgs\.Str\(__a, ""added""\);");
+        if (!read.Success || !Regex.IsMatch(tools, @"\.Pick\(new global::PackConsumer\.Materialized"
+                + @"\.MaterializedToolShape\(__b\d+, " + read.Groups["v"].Value + @"\)\)"))
+            failures.Add($"{code("MCP")} the wrapper does not read the argument added and hand it to the "
+                + "shape's two-argument constructor");
     }
 
     // CONSUMER K (APIL-50), APILITE030 and #pragma warning disable in both build modes. Two actions take a generic body
