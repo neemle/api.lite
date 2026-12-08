@@ -127,10 +127,12 @@ public sealed class PerDeclarationPolicyTests
     }
 
     [Theory(DisplayName = "the manifest says the lists were made per declaration only under stj and only where a "
-                          + "partial type inherits a member the ignore attribute drops and a peer can override")]
+                          + "partial type inherits a member the ignore attribute drops and a peer can override "
+                          + "(a property that is not virtual, abstract or an override has none)")]
     [InlineData(Stj, Ignored, "partial ", true)]
     [InlineData(Stj, Ignored, "", false)]
     [InlineData(Stj, Plain, "partial ", false)]
+    [InlineData(Stj, "[JsonIgnore] public int Value { get; set; }", "partial ", false)]
     [InlineData(Lite, Ignored, "partial ", false)]
     public void The_manifest_names_the_path_where_a_peer_can_change_it(
         string json, string parent, string partial, bool named)

@@ -269,6 +269,26 @@ public sealed class JsonLiteSlotPolicyTests
         Assert.Equal(["Own"], listed("D"));
     }
 
+    [Fact(DisplayName = "a numeric Condition no known field has, on an override, defers to the base declaration's "
+                        + "Always: the member is left out, and JSONLITE004 is still reported")]
+    public void An_unknown_numeric_condition_on_an_override_defers_to_the_base()
+    {
+        var (codec, listed, reports) = Run("""
+            public class B { [JsonIgnore] public virtual int X { get; set; } }
+            [Neemle.ApiLite.McpEnvelope]
+            public sealed class D : B
+            {
+                [Hide(Condition = 77)] public override int X { get; set; }
+                public int Own { get; set; }
+            }
+            """, "Wire.HideAttribute");
+
+        ReportsMember(reports, "X");
+        Assert.False(Writes(codec, "D", "X"));
+        Assert.True(Writes(codec, "D", "Own"));
+        Assert.Equal(["Own"], listed("D"));
+    }
+
     [Fact(DisplayName = "a property a derived type hides with a new property is a slot of its own: the base's Always "
                         + "does not reach it")]
     public void A_hiding_property_starts_a_slot_of_its_own()
