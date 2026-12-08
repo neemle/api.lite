@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Linq;
 using Microsoft.CodeAnalysis;
 using Neemle.CSharpComposer;
 using Neemle.CSharpComposer.Builders;
@@ -34,7 +35,7 @@ public sealed class SeenMembersGenerator : IIncrementalGenerator
             var (compilation, settings) = pair;
             if (settings.Bindings.PreCompile) return null;
             var graph = BodyGraph.Of(compilation, settings.Bindings, settings.RootAttributes, cancellation);
-            return graph.Types.IsEmpty ? null : Render(graph.Types, settings.IgnoreNames, cancellation);
+            return graph.Types.IsEmpty ? null : Render(graph.Types, settings, cancellation);
         }).WithTrackingName(ManifestStep);
         context.RegisterApiLiteOutput(manifest, static (spc, text) =>
         {
@@ -43,11 +44,13 @@ public sealed class SeenMembersGenerator : IIncrementalGenerator
     }
 
     private static string Render(
-        ImmutableArray<INamedTypeSymbol> types, ImmutableArray<string> ignoreNames,
-        System.Threading.CancellationToken cancellation)
+        ImmutableArray<INamedTypeSymbol> types, Settings settings, System.Threading.CancellationToken cancellation)
     {
+        var ignoreNames = settings.IgnoreNames;
         var document = Cs.Document().Header(CsEmit.Header).Attribute(Entry(SeenMembers.IgnoreKey, ignoreNames));
-        var cache = new SeenMembersCache();
+        var cache = new SeenMembersCache(settings.Bindings.IgnoreNames.PerDeclaration);
+        if (cache.PerDeclaration && PerDeclarationMatters(types, ignoreNames))
+            document = document.Attribute(Entry(SeenMembers.PerDeclarationKey, []));
         foreach (var type in types)
         {
             cancellation.ThrowIfCancellationRequested();
@@ -56,6 +59,12 @@ public sealed class SeenMembersGenerator : IIncrementalGenerator
             document = document.Attribute(Entry(SeenMembers.BaseKey(type), baseName.Length == 0 ? [] : [baseName]));
         }
         return document.Render();
+    }
+
+    private static bool PerDeclarationMatters(ImmutableArray<INamedTypeSymbol> types, ImmutableArray<string> names)
+    {
+        var slot = new SeenMembersCache();
+        return types.Any(type => SeenMembers.PerDeclarationMatters(type, names, slot));
     }
 
     private static CsAttribute Entry(string key, ImmutableArray<string> names) =>
