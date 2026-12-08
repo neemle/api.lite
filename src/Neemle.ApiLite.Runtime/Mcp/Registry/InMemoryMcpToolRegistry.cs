@@ -1,0 +1,47 @@
+namespace Neemle.ApiLite;
+
+// The default registry: in process, no package, no reflection. A writer reads the current snapshot, validates its
+// changes against it, and publishes the result only if that snapshot is still the current one; otherwise it reads the
+// new current snapshot and validates again, so two writers can never both be admitted on the strength of a state that
+// one of them has already changed. The base catalogue is read through a delegate at each attempt, so a host whose
+// generated catalogue is itself a property is always checked against the catalogue it serves.
+public sealed class InMemoryMcpToolRegistry : IMcpToolRegistry
+{
+    private readonly Func<IReadOnlyList<McpToolSpec>> baseCatalogue;
+    private McpToolSnapshot state = McpToolSnapshot.Empty;
+
+    public InMemoryMcpToolRegistry(Func<IReadOnlyList<McpToolSpec>> baseCatalogue)
+    {
+        ArgumentNullException.ThrowIfNull(baseCatalogue);
+        this.baseCatalogue = baseCatalogue;
+    }
+
+    public long Version => Volatile.Read(ref state).Version;
+
+    // Null in production. A test sets it to stop a writer between its validation and its publication, which is how
+    // two writers are interleaved without relying on thread timing.
+    internal Action? BeforePublish { get; set; }
+
+    public McpToolSnapshot Snapshot() => Volatile.Read(ref state);
+
+    public long Add(McpRuntimeTool tool) => Apply([McpToolChange.Add(tool)]);
+
+    public long Replace(McpRuntimeTool tool) => Apply([McpToolChange.Replace(tool)]);
+
+    public long Remove(string name) => Apply([McpToolChange.Remove(name)]);
+
+    public long Apply(IReadOnlyList<McpToolChange> batch)
+    {
+        ArgumentNullException.ThrowIfNull(batch);
+        var changes = batch.ToArray();
+        while (true)
+        {
+            var current = Volatile.Read(ref state);
+            var names = baseCatalogue().Select(x => x.Name).ToHashSet(StringComparer.Ordinal);
+            var next = McpOverlayDraft.Next(current, changes, names);
+            if (ReferenceEquals(next, current)) return current.Version;
+            BeforePublish?.Invoke();
+            if (ReferenceEquals(Interlocked.CompareExchange(ref state, next, current), current)) return next.Version;
+        }
+    }
+}
