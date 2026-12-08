@@ -119,8 +119,7 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
     private static void EmitMcpHost(SourceProductionContext spc, ImmutableArray<string> hostNames, Compilation c, ApiLiteBindings b)
     {
         if (hostNames.Length != 1 || c.GetTypeByMetadataName(hostNames[0]) is not { } host) return;
-        // A nested or a generic host is refused above: its display name is no metadata name, so it does not resolve.
-        if (!DerivesFrom(host, McpHostBase)) return;
+        if (host.ContainingType is not null || host.IsGenericType || !DerivesFrom(host, McpHostBase)) return;
         if (b.McpToolSpec != ApiLiteBindings.Default.McpToolSpec) return;
         if (host.ThroughBases("Audit").OfType<IMethodSymbol>().FirstOrDefault(m => m.Parameters.Length > 0) is not { } audit
             || audit.Parameters[0].Type.ToDisplayString() != McpCaller) return;

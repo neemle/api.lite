@@ -336,12 +336,12 @@ public sealed class RuntimeMcpHostTests
         Assert.Equal("4", withoutMethod.Id);
     }
 
-    [Fact(DisplayName = "a method that is not a string is no method: the request is answered, not thrown at")]
-    public async Task A_non_string_method_is_no_method()
+    [Fact(DisplayName = "a method that is not a string is an invalid request: it is answered, not thrown at")]
+    public async Task A_non_string_method_is_an_invalid_request()
     {
         var served = await Serve("{\"id\":1,\"method\":5}");
 
-        Assert.Equal(McpWire.Envelope("1", "{\"m\":\"\"}"), Text(served.Result));
+        Assert.Equal(McpWire.RpcError("null", -32600, "Invalid Request"), Text(served.Result));
     }
 
     [Fact(DisplayName = "the router reads a tool call from the request, or answers that the name is required")]

@@ -197,8 +197,8 @@ public sealed class ApiGeneratorShapeTests
         Assert.Equal(new ApiGenerator.PermissionDenialAuditDeclaration("e", "t", "id"), Audit("F"));
     }
 
-    [Fact(DisplayName = "a [RequirePermission] with no argument states no permission")]
-    public void A_permission_without_an_argument_is_none()
+    [Fact(DisplayName = "a [RequirePermission] with no argument still asks, for the empty permission")]
+    public void A_permission_without_an_argument_is_empty()
     {
         var controller = Read("""
             namespace S
@@ -213,7 +213,7 @@ public sealed class ApiGeneratorShapeTests
             }
             """);
 
-        Assert.Null(controller.Actions.Single(a => a.Name == "A").Permission);
+        Assert.Equal("", controller.Actions.Single(a => a.Name == "A").Permission);
         Assert.Equal("p", controller.Actions.Single(a => a.Name == "B").Permission);
     }
 

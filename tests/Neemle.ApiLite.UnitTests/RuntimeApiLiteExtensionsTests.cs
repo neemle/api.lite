@@ -193,6 +193,7 @@ public sealed class RuntimeApiLiteExtensionsTests
     {
         var endpoint = routes.Endpoints.Single(e => e.RoutePattern.RawText == path);
         var ctx = new DefaultHttpContext { RequestServices = routes.ServiceProvider };
+        ctx.Request.ContentType = "application/json";
         ctx.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes(body));
         ctx.Response.Body = new MemoryStream();
         await endpoint.RequestDelegate!(ctx);
