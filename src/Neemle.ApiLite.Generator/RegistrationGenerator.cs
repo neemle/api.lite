@@ -135,7 +135,8 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
             with { IsStatic = true };
         var registered = new List<CsExpression>
             { Cs.Literal(c.AssemblyName ?? "App"), Cs.Literal(host.ToDisplayString()), create };
-        if (McpRequirements(c, b) is { Count: > 0 } requirements) registered.Add(McpToolEmit.ArrayOf(
+        var requirements = McpRequirements(c, b);
+        if (requirements.Count > 0) registered.Add(McpToolEmit.ArrayOf(
             Cs.Type(Runtime + "ApiLiteRequirement"), requirements.ToArray()));
         return New(Runtime + "ApiLiteMcpHostRegistration", registered.ToArray());
     }
@@ -213,7 +214,7 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
     }
 
     private static string? ToolName(IMethodSymbol tool) =>
-        tool.GetAttributes().First(x => x.AttributeClass?.ToDisplayString() == McpToolGenerator.ToolAttribute)
+        tool.GetAttributes().First(x => x.ClassName() == McpToolGenerator.ToolAttribute)
             .ConstructorArguments.FirstOrDefault().Value as string;
 
     // The tool asks ITenantAccess when it is authenticated and declares a tenant or a scope (the default question, or
@@ -228,7 +229,7 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
     }
 
     private static bool Declares(IMethodSymbol tool, string argument) =>
-        tool.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == McpToolGenerator.ScopeAttribute
+        tool.GetAttributes().Any(a => a.ClassName() == McpToolGenerator.ScopeAttribute
             && a.NamedArguments.Any(n => n.Key == argument && n.Value.Value is string { Length: > 0 }));
 
     private static bool DerivesFrom(INamedTypeSymbol type, string baseName)

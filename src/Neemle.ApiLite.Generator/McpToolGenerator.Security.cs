@@ -153,13 +153,12 @@ public sealed partial class McpToolGenerator
     {
         var s = input.Security;
         var asked = s.AsksScope;
-        var read = asked || s.Permission is not null;
-        if (!asked && !read) return;
+        if (!asked && s.Permission is null) return;
         for (var i = 0; i < input.Arguments.Scopes.Count; i++)
         {
             steps.Parses.Add(Parsed(input.Arguments.Scopes[i], $"__scopeId{i}"));
             if (asked) steps.Checks.Add(ScopeCheck(s, i));
-            if (read) steps.Reads.Add(ScopeTenantRead(i));
+            steps.Reads.Add(ScopeTenantRead(i));
         }
     }
 

@@ -70,7 +70,7 @@ internal static class ActionSecurity
 
     private static ImmutableArray<ApiGenerator.PermissionDenialAuditDeclaration> DenialAudits(IMethodSymbol method) =>
         method.GetAttributes()
-            .Where(x => x.AttributeClass?.ToDisplayString() == DenialAuditAttribute)
+            .Where(x => x.ClassName() == DenialAuditAttribute)
             .Select(x => new ApiGenerator.PermissionDenialAuditDeclaration(
                 x.ConstructorArguments.Length > 0 ? x.ConstructorArguments[0].Value as string : null,
                 x.ConstructorArguments.Length > 1 ? x.ConstructorArguments[1].Value as string : null,

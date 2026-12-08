@@ -53,14 +53,16 @@ internal static class RouteTokenReader
         i + 1 < route.Length && (route[i] == '{' || route[i] == '}') && route[i + 1] == route[i];
 
     // The name is whatever ASP.NET Core reads as one: hyphens, dots, spaces and any other character included, up to the
-    // first ':', '=' or '?' (a first character of either of the first two belongs to the name) or a brace.
+    // first ':', '=' or '?' (a first character of either of the first two belongs to the name) or a brace. The
+    // parameter is closed (Parameter found its brace), so every scan below meets a character that stops it before the
+    // end of the template.
     private static string NameAt(string route, int from)
     {
         var i = from;
-        while (i < route.Length && route[i] == '*') i++;
+        while (route[i] == '*') i++;
         var begin = i;
-        if (i < route.Length && (route[i] == ':' || route[i] == '=')) i++;
-        while (i < route.Length && !EndsName(route[i])) i++;
+        if (route[i] == ':' || route[i] == '=') i++;
+        while (!EndsName(route[i])) i++;
         return route.Substring(begin, i - begin);
     }
 

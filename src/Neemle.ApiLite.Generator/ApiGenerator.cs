@@ -589,11 +589,11 @@ public sealed class ApiGenerator : IIncrementalGenerator
     internal static bool HasAttr(ISymbol s, string name) =>
         s.GetAttributes().Any(a => a.ClassName() == name);
 
-    internal static string? AttrArg(ISymbol s, string name)
-    {
-        var a = s.GetAttributes().FirstOrDefault(x => x.ClassName() == name);
-        return a is { ConstructorArguments.Length: > 0 } ? a.ConstructorArguments[0].Value as string : null;
-    }
+    // The first argument of an attribute the symbol carries (HasAttr), null when it is not a string or there is none.
+    internal static string? AttrArg(ISymbol s, string name) =>
+        s.GetAttributes().First(x => x.ClassName() == name).ConstructorArguments is { Length: > 0 } arguments
+            ? arguments[0].Value as string
+            : null;
 
     private static PermissionDenialAuditDeclaration? ValidatePermissionDenialAudit(
         SourceProductionContext spc, Action action, bool tenantHookRan)
