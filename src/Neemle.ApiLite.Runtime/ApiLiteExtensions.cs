@@ -16,6 +16,7 @@ public static class ApiLiteExtensions
         services.TryAddSingleton<IAdmissionStage, OpenAdmissionStage>();
         // An MCP tool call reaches the admission stage with the request it belongs to, through the accessor.
         services.TryAddSingleton<IHttpContextAccessor, HttpContextAccessor>();
+        McpServices.Add(services);
         return services;
     }
 
@@ -47,11 +48,7 @@ public static class ApiLiteExtensions
         var document = OpenApiDocument(options, modules);
         app.MapGet(options.OpenApiPath, (HttpContext ctx) => Results.Text(document, "application/json").ExecuteAsync(ctx));
 
-        if (hosts.Count == 1)
-        {
-            var host = hosts[0];
-            app.MapPost(options.McpPath, async (HttpContext ctx) => await (await AnswerMcp(ctx, host, options)).ExecuteAsync(ctx));
-        }
+        if (hosts.Count == 1) McpEndpoint.Map(app, hosts[0], options);
         return app;
     }
 
@@ -75,23 +72,5 @@ public static class ApiLiteExtensions
         return "{\"openapi\":\"3.0.3\",\"info\":{\"title\":\"" + McpWire.J(options.Title) + "\",\"version\":\""
             + McpWire.J(options.Version) + "\"},\"paths\":{" + Joined(modules.Select(m => m.OpenApiPaths))
             + "},\"components\":{\"schemas\":{" + Joined(modules.Select(m => m.OpenApiSchemas)) + "}}}";
-    }
-
-    private static async Task<IResult> AnswerMcp(HttpContext ctx, ApiLiteMcpHostRegistration host, ApiLiteOptions options)
-    {
-        var services = ctx.RequestServices;
-        string? userId = null;
-        if (services.GetService<IAuthenticator>() is { } authenticator)
-        {
-            userId = authenticator.Authenticate(ctx);
-            if (userId is null) return ApiHelpers.Unauthorized();
-        }
-
-        if (!ctx.Request.HasJsonContentType())
-            return ApiHelpers.Error(StatusCodes.Status415UnsupportedMediaType, "request body must be JSON");
-
-        var caller = new McpCaller(userId);
-        return await McpJsonRpc.ServeAsync(ctx, (method, root, id) =>
-            host.Create(services).AnswerAsync(method, root, id, caller, services, options));
     }
 }
