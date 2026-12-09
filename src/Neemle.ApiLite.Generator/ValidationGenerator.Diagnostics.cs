@@ -23,9 +23,10 @@ public sealed partial class ValidationGenerator
         + "member a type the attribute takes, or remove the attribute.",
         "ApiLite", DiagnosticSeverity.Error, true);
 
-    private static List<BadTemplate> BadTemplates(INamedTypeSymbol t, IAssemblySymbol assembly) =>
+    private static List<BadTemplate> BadTemplates(
+        INamedTypeSymbol t, IAssemblySymbol assembly, IReadOnlyList<ValidationKind> kinds) =>
         [.. Scan(
-            t, assembly, ValidationKinds.All, ValidationRules.Applied,
+            t, assembly, kinds, ValidationRules.Applied,
             (kind, declared) => kind.Takes(declared.OriginalDefinition.Type), Bad)
             .OfType<BadTemplate>().Distinct()];
 

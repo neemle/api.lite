@@ -274,6 +274,58 @@ public sealed class ValidationTypeGateTests
         Assert.Empty(ValidationRules.Read(Property(compilation, "Body", "Loose"), true));
     }
 
+    private const string Header = """
+        using System;
+        using Neemle.ApiLite.Validation;
+        namespace Probe;
+
+        public sealed class NumberAttribute : Attribute { }
+
+        """;
+
+    private static GeneratorCompileHarness.Outcome Generate(string declarations)
+    {
+        var compilation = GeneratorCompileHarness.Compile(
+            "ValidationTypeGateRun_" + Guid.NewGuid().ToString("N"),
+            [GeneratorCompileHarness.Parse(Header + declarations, path: SourcePath)],
+            GeneratorCompileHarness.ShippedReferences());
+        return GeneratorCompileHarness.Run(compilation, new ValidationGenerator([.. ValidationKinds.All, Number()]));
+    }
+
+    [Fact(DisplayName = "a body whose only attribute is refused is one Error at the attribute and no validator")]
+    public void A_refused_attribute_alone_is_one_error_and_no_validator()
+    {
+        var run = Generate("""
+            public sealed class Body
+            {
+                [Number] public string Name { get; set; } = "";
+            }
+            """);
+
+        var diagnostic = Assert.Single(run.Diagnostics, d => d.Id == Id);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Equal("Number", TextAt(run.Output, diagnostic));
+        Assert.DoesNotContain(run.Result.GeneratedTrees, t => t.FilePath.EndsWith("ApiLite.Validators.g.cs", Ordinal));
+    }
+
+    [Fact(DisplayName = "a refused attribute is reported and the other rules of the type are still written")]
+    public void A_refused_attribute_leaves_the_other_rules_of_the_type()
+    {
+        var run = Generate("""
+            public sealed class Body
+            {
+                [Required] public string Good { get; set; } = "";
+                [Number] public string Refused { get; set; } = "";
+            }
+            """);
+
+        Assert.Single(run.Diagnostics, d => d.Id == Id);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Id == "CS8785");
+        var generated = run.Text("ApiLite.Validators.g.cs");
+        Assert.Contains("Good is required", generated, Ordinal);
+        Assert.DoesNotContain("Refused", generated, Ordinal);
+    }
+
     [Fact(DisplayName = "[Email] on an int still gives no validator and no diagnostic")]
     public void Email_on_an_int_is_still_silent()
     {

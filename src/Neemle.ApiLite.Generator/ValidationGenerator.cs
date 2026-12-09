@@ -14,8 +14,21 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
     // that the stage does not run while the generators stand down.
     internal const string ReadStep = "ApiLiteValidationRead";
 
+    // The attributes this generator reads: the registry, and in a test the registry with a kind added.
+    private readonly IReadOnlyList<ValidationKind> kinds;
+
+    public ValidationGenerator() : this(ValidationKinds.All)
+    {
+    }
+
+    internal ValidationGenerator(IReadOnlyList<ValidationKind> kinds)
+    {
+        this.kinds = kinds;
+    }
+
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
+        var registry = kinds;
         // A rule needs a validation attribute on a property or on a primary-constructor parameter of the type, or one
         // inherited from a base type (which needs a base list: an override of a base member needs one too). A type with
         // none of the three has no rule, so the syntactic test only narrows the nodes the read stage visits.
@@ -25,9 +38,9 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
             // A symbol this stage reads is declared in the compilation being generated, so its containing assembly is
             // that compilation's assembly: the assembly is worked out here, inside the gated read, and no pipeline
             // value carries an IAssemblySymbol.
-            .ReadNodesUnlessStoodDown(context.Flag(), context.CompilationProvider, static (c, node, cancellation) =>
+            .ReadNodesUnlessStoodDown(context.Flag(), context.CompilationProvider, (c, node, cancellation) =>
                 c.ReadDeclared<INamedTypeSymbol, ValidatedType?>(
-                    node, cancellation, static t => Read(t, t.ContainingAssembly!)))
+                    node, cancellation, t => Read(t, t.ContainingAssembly!, registry)))
             .WithTrackingName(ReadStep)
             .Where(static x => x is not null)
             .Collect();
@@ -41,15 +54,18 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
         || t.Members.OfType<PropertyDeclarationSyntax>().Any(p => p.AttributeLists.Count > 0)
         || t.Members.OfType<IndexerDeclarationSyntax>().Any(p => p.AttributeLists.Count > 0);
 
-    private static ValidatedType? Read(INamedTypeSymbol t, IAssemblySymbol assembly)
+    private static ValidatedType? Read(INamedTypeSymbol t, IAssemblySymbol assembly) =>
+        Read(t, assembly, ValidationKinds.All);
+
+    private static ValidatedType? Read(INamedTypeSymbol t, IAssemblySymbol assembly, IReadOnlyList<ValidationKind> kinds)
     {
         if (!InSource(t, assembly)) return null;
         // A type no overload is written for (generic, or nested in a generic type) has no rules in its model, but its
         // skipped rules are still reported, where they are declared.
-        var rules = Emittable(t, assembly) ? RuleSet(t) : [];
+        var rules = Emittable(t, assembly) ? RuleSet(t, kinds) : [];
         var skipped = SkippedRules(t);
-        var bad = BadTemplates(t, assembly);
-        var refused = Refusals(t, assembly, ValidationKinds.All);
+        var bad = BadTemplates(t, assembly, kinds);
+        var refused = Refusals(t, assembly, kinds);
         return rules.Count == 0 && skipped.Count == 0 && bad.Count == 0 && refused.Count == 0
             ? null
             : new ValidatedType(
@@ -104,8 +120,10 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
         return type.Arity > 0 ? "it is generic" : "it is nested in a generic type";
     }
 
-    private static List<ValidationRule> RuleSet(INamedTypeSymbol t) =>
-        RuleProperties(t).SelectMany(p => ValidationRules.Read(p, true)).Distinct().ToList();
+    private static List<ValidationRule> RuleSet(INamedTypeSymbol t) => RuleSet(t, ValidationKinds.All);
+
+    private static List<ValidationRule> RuleSet(INamedTypeSymbol t, IReadOnlyList<ValidationKind> kinds) =>
+        RuleProperties(t).SelectMany(p => ValidationRules.Read(p, true, kinds)).Distinct().ToList();
 
     private static IEnumerable<IPropertySymbol> RuleProperties(INamedTypeSymbol t)
     {
