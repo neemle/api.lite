@@ -31,12 +31,14 @@ public sealed partial class ValidationGenerator
             .OfType<BadTemplate>().Distinct()];
 
     // The attributes of a strict kind on a member of a type it does not take (APILITE042), found the way a bad text is.
+    // Only a refusal is asked whether it is `declaredHere`, and a declaration whose type holds no type parameter is the
+    // type the member has everywhere, so it is refused where it is declared; one that holds a type parameter is judged at
+    // the closed type that inherits it, so the declaration is not where it is reported.
     internal static List<RefusedRule> Refusals(
         INamedTypeSymbol t, IAssemblySymbol assembly, IReadOnlyList<ValidationKind> kinds) =>
         [.. Scan(
             t, assembly, kinds, ValidationRules.Refused,
-            (kind, declared) => !kind.Takes(declared.OriginalDefinition.Type)
-                && !ValidationRules.ContainsTypeParameter(declared.OriginalDefinition.Type), Refused)
+            (_, declared) => !ValidationRules.ContainsTypeParameter(declared.OriginalDefinition.Type), Refused)
             .Distinct()];
 
     // One finding for each attribute `read` picks, at the place it is reported. A property the type declares is read
