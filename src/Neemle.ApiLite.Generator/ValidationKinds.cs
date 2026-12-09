@@ -1,0 +1,73 @@
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using Microsoft.CodeAnalysis;
+
+namespace Neemle.ApiLite.Generator;
+
+internal static class ValidationKinds
+{
+    internal const string ShapeText = "text";
+    internal const string ShapeValue = "value";
+    internal const string ShapeNullableValue = "nullableValue";
+    internal const string ShapeNullOnly = "nullOnly";
+
+    internal const string RequiredKind = "required";
+    internal const string EmailKind = "email";
+    internal const string MinLengthKind = "minLength";
+    internal const string MaxLengthKind = "maxLength";
+
+    private const string Namespace = "Neemle.ApiLite.Validation.";
+
+    internal static readonly ValidationKind Required = new(
+        Namespace + "RequiredAttribute", RequiredKind, "required", "{Name} is required", false,
+        type => RequiredShape(type) is not null, (type, _) => [RequiredShape(type)!]);
+
+    internal static readonly ValidationKind Email = new(
+        Namespace + "EmailAttribute", EmailKind, "email", "{Name} must be a valid email", false,
+        IsString, (_, _) => []);
+
+    internal static readonly ValidationKind MinLength = new(
+        Namespace + "MinLengthAttribute", MinLengthKind, "minLength", "{Name} must be at least {Min} characters",
+        false, IsString, (_, attribute) => [Bound(attribute)]);
+
+    internal static readonly ValidationKind MaxLength = new(
+        Namespace + "MaxLengthAttribute", MaxLengthKind, "maxLength", "{Name} must be at most {Max} characters",
+        false, IsString, (_, attribute) => [Bound(attribute)]);
+
+    internal static readonly IReadOnlyList<ValidationKind> All = [Required, Email, MinLength, MaxLength];
+
+    internal static bool IsValidationAttribute(INamedTypeSymbol? type) =>
+        All.Any(kind => kind.MetadataName == AttributeNames.DisplayName(type));
+
+    private static bool IsString(ITypeSymbol type) => type.SpecialType == SpecialType.System_String;
+
+    private static string Bound(AttributeData attribute) =>
+        (attribute.ConstructorArguments is [{ Kind: TypedConstantKind.Primitive, Value: int bound }, ..] ? bound : 0)
+        .ToString(CultureInfo.InvariantCulture);
+
+    private static string? RequiredShape(ITypeSymbol type)
+    {
+        if (IsString(type)) return ShapeText;
+        var inner = type is INamedTypeSymbol { IsGenericType: true } named
+            && named.ConstructedFrom.SpecialType == SpecialType.System_Nullable_T ? named.TypeArguments[0] : null;
+        if (inner is null) return DefaultIsAbsent(type) ? ShapeValue : null;
+        if (DefaultIsAbsent(inner)) return ShapeNullableValue;
+        return DefaultIsPresent(inner) ? ShapeNullOnly : null;
+    }
+
+    private static bool DefaultIsPresent(ITypeSymbol type) =>
+        type.TypeKind == TypeKind.Enum
+        || type.SpecialType == SpecialType.System_Boolean
+        || type.ToDisplayString() == "System.DateOnly";
+
+    private static bool DefaultIsAbsent(ITypeSymbol type)
+    {
+        if (type.TypeKind == TypeKind.Enum) return false;
+        if (type.ToDisplayString() is "System.Guid" or "System.DateTime" or "System.DateTimeOffset") return true;
+        return type.SpecialType is SpecialType.System_Int16 or SpecialType.System_Int32 or SpecialType.System_Int64
+            or SpecialType.System_UInt16 or SpecialType.System_UInt32 or SpecialType.System_UInt64
+            or SpecialType.System_Byte or SpecialType.System_SByte
+            or SpecialType.System_Single or SpecialType.System_Double or SpecialType.System_Decimal;
+    }
+}
