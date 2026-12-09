@@ -20,8 +20,8 @@ internal static class ReferenceSets
         "Microsoft.AspNetCore.Http.Results", "Microsoft.AspNetCore.Routing",
         "Microsoft.Extensions.DependencyInjection.Abstractions", "Neemle.JsonLite.Runtime", "System.Collections",
         "System.Collections.Immutable", "System.ComponentModel", "System.Linq", "System.Memory", "System.Runtime",
-        "System.Runtime.InteropServices", "System.Text.Encoding.Extensions", "System.Text.Encodings.Web",
-        "System.Text.Json", "System.Threading",
+        "System.Runtime.InteropServices", "System.Security.Cryptography", "System.Text.Encoding.Extensions",
+        "System.Text.Encodings.Web", "System.Text.Json", "System.Threading",
     ];
 
     static readonly string[] CodeGenerationPackages =
