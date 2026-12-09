@@ -267,7 +267,7 @@ keeps controllers in a separate library references a type of it before `MapApiLi
 `MapApiLite()` serves `POST /mcp` through `McpHost`. An application that needs its own endpoint (its own
 authentication, its own checks before a tool runs, its own handling of a tool's exception) declares a
 `[McpToolHost] partial class` that does not derive from `McpHost`, calls the generated `GeneratedCatalogue()`,
-`GeneratedOutputSchemas()` and `GeneratedTool(...)` itself (`GeneratedTool` runs the tools with a token that is never cancelled; `GeneratedToolWithToken(..., cancellationToken)` takes the request's token), and builds the endpoint from the runtime pieces
+`GeneratedOutputSchemas()` and `GeneratedTool(...)` itself (`GeneratedTool` runs the tools with a token that is never cancelled; `GeneratedToolWithToken(..., cancellationToken)` takes the request's token. `GeneratedToolCall` also uses a never-cancelled token), and builds the endpoint from the runtime pieces
 `McpHost` is made of:
 
 | Piece | What it does |

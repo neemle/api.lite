@@ -195,9 +195,9 @@ The host class decides:
 - `Audit`: always required, declared on the class or inherited from `McpHost`. `Stamp` and `AuditDenial` are declared
   when a tool uses `StampFrom` or `AuditDenial`.
 - `Catalogue`, `OutputSchemas` and `Dispatch`: overridden by the code the generator writes for the class. The generated
-  `Dispatch` is the overload that takes the request's `CancellationToken`; a class that declares a `Dispatch` of its own
-  with the parameters of either overload of `McpHost` keeps it, and the generator writes none (a six-parameter one is
-  reached through the default body of the other).
+  `Dispatch` is the overload that takes the request's `CancellationToken`; a class that overrides a `Dispatch` of
+  `McpHost` (either overload) keeps it, and the generator writes none (a six-parameter one is reached through the
+  default body of the other).
 
 An application that serves its own endpoint declares a `[McpToolHost]` class that does not derive from `McpHost`
 ([concepts](concepts.md#serving-mcp-from-your-own-endpoint)).

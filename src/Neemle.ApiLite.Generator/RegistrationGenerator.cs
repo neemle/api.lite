@@ -220,10 +220,13 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
     private static readonly string[] SevenParameterDispatch =
         [.. SixParameterDispatch, "System.Threading.CancellationToken"];
 
-    // The host's own declaration (every part of it, never a base) of a method with the parameter types of one of the two
-    // Dispatch overloads of McpHost. The types decide, not the name: another method that is called Dispatch is not one.
+    // The host's own declaration (every part of it, never a base) of an override with the parameter types of one of the
+    // two Dispatch overloads of McpHost. The types and the override decide, not the name: another method that is called
+    // Dispatch is not one, and a method that does not override (private, new) must not silence the generator, or the
+    // host's tools would be answered by McpHost's default with no diagnostic instead of the loud CS0111 of a duplicate.
     private static bool DeclaresDispatch(INamedTypeSymbol host) =>
-        host.GetMembers("Dispatch").OfType<IMethodSymbol>().Select(m => m.Parameters.Select(p => p.Type.ToDisplayString()))
+        host.GetMembers("Dispatch").OfType<IMethodSymbol>().Where(m => m.IsOverride)
+            .Select(m => m.Parameters.Select(p => p.Type.ToDisplayString()))
             .Any(types => types.SequenceEqual(SixParameterDispatch) || types.SequenceEqual(SevenParameterDispatch));
 
     // The services a private MCP tool needs that no default supplies, named by the tool, grouped by service: the same
