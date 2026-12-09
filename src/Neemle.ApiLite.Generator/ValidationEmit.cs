@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using Neemle.CSharpComposer;
 using Neemle.CSharpComposer.Model;
@@ -7,63 +8,74 @@ namespace Neemle.ApiLite.Generator;
 
 internal static class ValidationEmit
 {
-    private static CsStatement Refuse(CsExpression condition, string message) =>
-        Cs.If(condition, Cs.Body(Cs.Return(Cs.Literal(message))));
+    private const TemplatePlaceholder Allowed = TemplatePlaceholder.Name | TemplatePlaceholder.Min
+        | TemplatePlaceholder.Max;
 
-    private static CsExpression Str(string method, CsExpression arg) => CsEmit.TypeReference("string").Member(method).Call(arg);
+    private static CsStatement Refuse(CsExpression condition, ValidationRule rule, TemplateValues values) =>
+        Cs.If(condition, Cs.Body(Cs.Return(Cs.Literal(Message(rule, values)))));
 
-    private static IEnumerable<CsStatement> Checks(string prop, string kind, int n)
+    private static string Message(ValidationRule rule, TemplateValues values)
     {
-        var p = Cs.Id("d").Member(prop);
-        var lengthOrZero = CsEmit.Parenthesized(Cs.Binary(CsOperator.Coalesce, CsEmit.ConditionalMember(p, "Length"), Cs.Literal(0)));
-        switch (kind)
+        var parsed = MessageTemplate.Parse(rule.Template, Allowed);
+        if (parsed.Error is not null)
+            throw new System.InvalidOperationException(
+                $"the template of the {rule.Kind} rule of {rule.Member} is not valid");
+        return string.Concat(MessageTemplate.Resolve(parsed.Segments, values).Select(s => s.Text));
+    }
+
+    private static CsExpression Str(string method, CsExpression arg) =>
+        CsEmit.TypeReference("string").Member(method).Call(arg);
+
+    private static CsExpression LengthOrZero(CsExpression p) =>
+        CsEmit.Parenthesized(Cs.Binary(CsOperator.Coalesce, CsEmit.ConditionalMember(p, "Length"), Cs.Literal(0)));
+
+    private static CsExpression Missing(CsExpression p, string shape) => shape switch
+    {
+        ValidationKinds.ShapeText => Str("IsNullOrWhiteSpace", p),
+        ValidationKinds.ShapeValue => Cs.Binary(CsOperator.Equal, p, CsEmit.Default()),
+        ValidationKinds.ShapeNullableValue => Cs.Binary(
+            CsOperator.OrElse, CsEmit.IsNull(p), Cs.Binary(CsOperator.Equal, p.Member("Value"), CsEmit.Default())),
+        _ => CsEmit.IsNull(p),
+    };
+
+    private static CsExpression NotAnEmail(CsExpression p) => Cs.Binary(
+        CsOperator.AndAlso,
+        Cs.Unary(CsOperator.Not, Str("IsNullOrEmpty", p)),
+        Cs.Unary(CsOperator.Not, p.Member("Contains").Call(Cs.Literal('@'))));
+
+    private static int Bound(ValidationRule rule) => int.Parse(rule.Args[0], CultureInfo.InvariantCulture);
+
+    private static IEnumerable<CsStatement> Checks(ValidationRule rule)
+    {
+        var p = Cs.Id("d").Member(rule.Member);
+        var values = new TemplateValues { Name = rule.Member };
+        switch (rule.Kind)
         {
-            case "required":
-                yield return Refuse(Str("IsNullOrWhiteSpace", p), prop + " is required");
+            case ValidationKinds.RequiredKind:
+                yield return Refuse(Missing(p, rule.Args[0]), rule, values);
                 break;
-            case "required-value":
-                yield return Refuse(Cs.Binary(CsOperator.Equal, p, CsEmit.Default()), prop + " is required");
+            case ValidationKinds.EmailKind:
+                yield return Refuse(NotAnEmail(p), rule, values);
                 break;
-            case "required-null":
-                yield return Refuse(CsEmit.IsNull(p), prop + " is required");
-                break;
-            case "required-nullable":
+            case ValidationKinds.MinLengthKind:
                 yield return Refuse(
-                    Cs.Binary(CsOperator.OrElse, CsEmit.IsNull(p), Cs.Binary(CsOperator.Equal, p.Member("Value"), CsEmit.Default())),
-                    prop + " is required");
+                    Cs.Binary(CsOperator.LessThan, LengthOrZero(p), Cs.Literal(Bound(rule))),
+                    rule, values with { Min = Bound(rule) });
                 break;
-        }
-        // A second switch: one over seven strings is compiled to a hash of the key, which no kind written by the model
-        // can fail to match.
-        switch (kind)
-        {
-            case "email":
+            case ValidationKinds.MaxLengthKind:
                 yield return Refuse(
-                    Cs.Binary(
-                        CsOperator.AndAlso,
-                        Cs.Unary(CsOperator.Not, Str("IsNullOrEmpty", p)),
-                        Cs.Unary(CsOperator.Not, p.Member("Contains").Call(Cs.Literal('@')))),
-                    prop + " must be a valid email");
-                break;
-            case "min":
-                yield return Refuse(
-                    Cs.Binary(CsOperator.LessThan, lengthOrZero, Cs.Literal(n)),
-                    prop + " must be at least " + n + " characters");
-                break;
-            case "max":
-                yield return Refuse(
-                    Cs.Binary(CsOperator.GreaterThan, lengthOrZero, Cs.Literal(n)),
-                    prop + " must be at most " + n + " characters");
+                    Cs.Binary(CsOperator.GreaterThan, LengthOrZero(p), Cs.Literal(Bound(rule))),
+                    rule, values with { Max = Bound(rule) });
                 break;
         }
     }
 
-    internal static string Render((string TypeFull, (string Prop, string Kind, int N)[] Rules)[] types)
+    internal static string Render((string TypeFull, ValidationRule[] Rules)[] types)
     {
         var cls = CsEmit.Document("Neemle.ApiLite.Validation").Class("GeneratedValidation").Internal().Static();
         foreach (var t in types)
         {
-            var statements = t.Rules.SelectMany(r => Checks(r.Prop, r.Kind, r.N)).ToList();
+            var statements = t.Rules.SelectMany(Checks).ToList();
             statements.Add(Cs.Return(Cs.Literal(null)));
             cls = cls.Method(Cs.Nullable(Cs.Type<string>()), "Validate").Public().Static()
                 .Parameter(Cs.Type("global::" + t.TypeFull), "d").Body(statements.ToArray()).End();
@@ -71,4 +83,22 @@ internal static class ValidationEmit
 
         return cls.End().Render();
     }
+
+    internal static string Render((string TypeFull, (string Prop, string Kind, int N)[] Rules)[] types) =>
+        Render(types.Select(t => (t.TypeFull, t.Rules.Select(Legacy).ToArray())).ToArray());
+
+    private static ValidationRule Legacy((string Prop, string Kind, int N) rule) => rule.Kind switch
+    {
+        "required" => LegacyRule(ValidationKinds.Required, rule.Prop, ValidationKinds.ShapeText),
+        "required-value" => LegacyRule(ValidationKinds.Required, rule.Prop, ValidationKinds.ShapeValue),
+        "required-nullable" => LegacyRule(ValidationKinds.Required, rule.Prop, ValidationKinds.ShapeNullableValue),
+        "required-null" => LegacyRule(ValidationKinds.Required, rule.Prop, ValidationKinds.ShapeNullOnly),
+        "email" => LegacyRule(ValidationKinds.Email, rule.Prop),
+        "min" => LegacyRule(ValidationKinds.MinLength, rule.Prop, rule.N.ToString(CultureInfo.InvariantCulture)),
+        "max" => LegacyRule(ValidationKinds.MaxLength, rule.Prop, rule.N.ToString(CultureInfo.InvariantCulture)),
+        _ => new ValidationRule(rule.Kind, rule.Prop, Casing.Camel(rule.Prop), [], "", ""),
+    };
+
+    private static ValidationRule LegacyRule(ValidationKind kind, string member, params string[] args) =>
+        new(kind.Kind, member, Casing.Camel(member), [.. args], kind.Template, kind.Code);
 }
