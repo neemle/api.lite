@@ -15,4 +15,6 @@ public sealed class ApiLiteOptions
     public string? McpInstructions { get; set; }
 
     public McpOptions Mcp { get; } = new();
+
+    public ApiLiteAuthOptions Auth { get; } = new();
 }
