@@ -3,8 +3,9 @@ namespace Neemle.ApiLite.Tests;
 internal static class ModelMcpPermissionHosts
 {
     internal const string Declarations = """
-        [assembly: ApiLiteModel("tenantId", typeof(Guid), typeof(PmAccess), Reach = nameof(PmAccess.CanAccessTenant),
-            Permission = nameof(PmAccess.TenantPermission), Resolve = nameof(PmAccess.TenantResolve))]
+        [assembly: ApiLiteModel("tenantId", typeof(Guid), typeof(PmRootAccess),
+            Reach = nameof(PmRootAccess.CanAccessTenant), Permission = nameof(PmRootAccess.TenantPermission),
+            Resolve = nameof(PmRootAccess.TenantResolve))]
         [assembly: ApiLiteModel("scopeId", typeof(Guid), typeof(PmAccess), Reach = nameof(PmAccess.CanAccessScope),
             Parent = "tenantId", ParentOf = nameof(PmAccess.TenantOfScope))]
         [assembly: ApiLiteModel("orgId", typeof(string), typeof(PmAccess), Reach = nameof(PmAccess.OrgReach))]
@@ -26,6 +27,12 @@ internal static class ModelMcpPermissionHosts
             public static Guid? TenantOfScope;
             public static string? OrgOfProject;
             public static Guid? Resolved;
+
+            public static Task<bool> Ask(string call)
+            {
+                Entries.Add(call);
+                return Task.FromResult(!Denied.Contains(call));
+            }
 
             public static void Reset()
             {
@@ -71,21 +78,25 @@ internal static class ModelMcpPermissionHosts
             }
         }
 
-        public sealed class PmAccess
+        public sealed class PmRootAccess
         {
-            public Task<bool> CanAccessTenant(Guid caller, Guid id) => Ask("reach-tenant:" + id);
-            public Task<bool> CanAccessScope(Guid caller, Guid id) => Ask("reach-scope:" + id);
-            public Task<bool> OrgReach(Guid caller, string id) => Ask("reach-org:" + id);
-            public Task<bool> ProjectReach(Guid caller, int id) => Ask("reach-project:" + id);
+            public Task<bool> CanAccessTenant(Guid caller, Guid id) => PmLog.Ask("reach-tenant:" + id);
 
             public Task<bool> TenantPermission(Guid caller, Guid id, string permission) =>
-                Ask("permission-tenant:" + id + ":" + permission);
+                PmLog.Ask("permission-tenant:" + id + ":" + permission);
 
             public Task<Guid?> TenantResolve(string kind, string idValue)
             {
                 PmLog.Entries.Add("resolve:" + kind + ":" + idValue);
                 return Task.FromResult(PmLog.Resolved);
             }
+        }
+
+        public sealed class PmAccess
+        {
+            public Task<bool> CanAccessScope(Guid caller, Guid id) => PmLog.Ask("reach-scope:" + id);
+            public Task<bool> OrgReach(Guid caller, string id) => PmLog.Ask("reach-org:" + id);
+            public Task<bool> ProjectReach(Guid caller, int id) => PmLog.Ask("reach-project:" + id);
 
             public Task<Guid?> TenantOfScope(Guid id)
             {
@@ -98,12 +109,6 @@ internal static class ModelMcpPermissionHosts
             {
                 PmLog.Entries.Add("parent-project:" + id);
                 return Task.FromResult(PmLog.OrgOfProject);
-            }
-
-            private static Task<bool> Ask(string call)
-            {
-                PmLog.Entries.Add(call);
-                return Task.FromResult(!PmLog.Denied.Contains(call));
             }
         }
 
@@ -118,14 +123,14 @@ internal static class ModelMcpPermissionHosts
 
         public sealed class PmAudit
         {
-            public Task Record(
+            public async Task Record(
                 string orgId, Guid actor, int projectId, string attempted, Guid scopeId, string entityType,
                 Guid tenantId, Guid entityId)
             {
+                await Task.Delay(100);
                 PmLog.Entries.Add(
                     $"audit:{actor}:{entityType}:{entityId}:{attempted}:"
                     + $"t={tenantId};s={scopeId};o={orgId};p={projectId}");
-                return Task.CompletedTask;
             }
         }
 
@@ -206,6 +211,13 @@ internal static class ModelMcpPermissionHosts
             public Task<Outcome<Thing>> PTwo(Guid a, Guid b) => Act.Run();
 
             [RequirePermission("items.write")]
+            [McpAccess(McpAccessClass.Bound, Model = "tenantId", Arg = "a")]
+            [McpAccess(McpAccessClass.Bound, Model = "tenantId", Arg = "b")]
+            [McpAccess(McpAccessClass.Bound, Model = "tenantId", Arg = "c")]
+            [McpTool("p.three", Description = "d", {MASK})]
+            public Task<Outcome<Thing>> PThree(Guid a, Guid b, Guid c) => Act.Run();
+
+            [RequirePermission("items.write")]
             [McpAccess(McpAccessClass.Bound, Model = "tenantId", Arg = "tenantId")]
             [McpAccess(McpAccessClass.Bound, Model = "scopeId", Arg = "scopeId")]
             [McpTool("p.tenantscope", Description = "d", {MASK})]
@@ -281,10 +293,24 @@ internal static class ModelMcpPermissionHosts
         }
         """;
 
+    private const string ScopeOnly = """
+        [Authorize]
+        public class PmScopeOnly
+        {
+            [RequirePermission("items.write")]
+            [McpAccess(McpAccessClass.Bound, Model = "scopeId", Arg = "scopeId")]
+            [McpTool("p.scope", Description = "d", {MASK})]
+            public Task<Outcome<Thing>> PScope(Guid scopeId) => Act.Run();
+        }
+        """;
+
     private const string Mask = "Mask = \"Masked\", " + ModelMcpRun.Tool;
 
     internal static string Source(string declarations = Declarations) =>
         ModelMcpRun.Source(Tools.Replace("{MASK}", Mask, StringComparison.Ordinal), declarations, Types);
+
+    internal static string ScopeOnlySource() =>
+        ModelMcpRun.Source(ScopeOnly.Replace("{MASK}", Mask, StringComparison.Ordinal), Declarations, Types);
 
     internal static readonly Lazy<ModelMcpRun.Built> Shared = new(() =>
         ModelMcpRun.Compile(Source(), loaded: true));

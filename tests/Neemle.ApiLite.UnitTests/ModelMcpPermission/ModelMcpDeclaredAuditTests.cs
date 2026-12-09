@@ -35,6 +35,18 @@ public sealed class ModelMcpDeclaredAuditTests
         Assert.Equal(0, session.Ran);
     }
 
+    [Fact(DisplayName = "the row is present when the call answers, though the audit service finishes later")]
+    public void The_audit_call_is_awaited()
+    {
+        var session = Start();
+        session.Denied.Add($"permission-tenant:{A}:items.write");
+
+        var answer = session.Call("a.tenant", $"{{\"tenantId\":\"{A}\",\"item\":\"{Item}\"}}");
+
+        Assert.Equal("Forbidden", answer.Text);
+        Assert.Single(Rows(session));
+    }
+
     [Fact(DisplayName = "the row of a scope carries the scope and the tenant ParentOf answered, after the permission")]
     public void The_row_of_a_chain_names_every_model_of_it()
     {

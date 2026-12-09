@@ -19,9 +19,7 @@ public sealed partial class McpToolGenerator
             yield return Guard(
                 Cs.Binary(CsOperator.Equal, ask.Value, Gen.TypeRef("System.Guid").Member("Empty")),
                 Cs.Return(Refusal(ForbiddenText)));
-        var plain = PlainAsk(plan, asks);
-        if (plain is not null || asks.Any(a => a.Root.Methods.Permission is null))
-            foreach (var statement in AuthorizerStatements(input)) yield return statement;
+        var plain = PlainAsk(plan, asks, input);
         for (var n = 0; n < asks.Count; n++)
             yield return RootCheck(permission, row, input, asks, n);
         if (plain is not null) yield return plain(permission);
@@ -35,7 +33,8 @@ public sealed partial class McpToolGenerator
             return new RootAsk(use, chain[chain.Length - 1], value);
         })];
 
-    private System.Func<string, CsStatement>? PlainAsk(DeclaredPlan plan, IReadOnlyList<RootAsk> asks)
+    private System.Func<string, CsStatement>? PlainAsk(
+        DeclaredPlan plan, IReadOnlyList<RootAsk> asks, SecurityInputs input)
     {
         if (plan.Uses.Any(u => u.Resolved || !u.Optional)) return null;
         var absent = asks.Select(a => (CsExpression)Cs.Binary(CsOperator.Equal, a.Value, Cs.Literal(null)))
@@ -44,8 +43,8 @@ public sealed partial class McpToolGenerator
         return permission =>
         {
             var granted = Gen.Not(Cs.Await(PlainQuestion(permission, Cs.Literal(null))));
-            var refused = Guard(granted, Cs.Return(Refusal(ForbiddenText)));
-            return absent is null ? Cs.Block(refused) : Guard(absent, refused);
+            CsStatement[] asked = [.. AuthorizerStatements(input), Guard(granted, Cs.Return(Refusal(ForbiddenText)))];
+            return absent is null ? Cs.Block(asked) : Guard(absent, asked);
         };
     }
 
@@ -60,10 +59,11 @@ public sealed partial class McpToolGenerator
         var denied = new List<CsStatement>();
         if (row is not null) denied.Add(Cs.Statement(Cs.Await(DeniedRow(input, row, ask))));
         denied.Add(Cs.Return(Refusal(ForbiddenText)));
+        var steps = ask.Root.Methods.Permission is null ? AuthorizerStatements(input) : [];
         return Guard(
             FirstOfRoot(asks, index),
-            Cs.Var(granted, Cs.Await(RootQuestion(permission, ask))),
-            Guard(Gen.Not(Cs.Id(granted)), [.. denied]));
+            [.. steps, Cs.Var(granted, Cs.Await(RootQuestion(permission, ask))),
+                Guard(Gen.Not(Cs.Id(granted)), [.. denied])]);
     }
 
     private static CsExpression FirstOfRoot(IReadOnlyList<RootAsk> asks, int index)

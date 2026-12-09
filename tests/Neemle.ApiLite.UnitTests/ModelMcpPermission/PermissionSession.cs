@@ -17,6 +17,7 @@ internal sealed class PermissionSession
         this.built = built;
         var services = new ServiceCollection();
         services.AddSingleton(Type("PmAccess"));
+        services.AddSingleton(Type("PmRootAccess"));
         services.AddSingleton(Type("PmAudit"));
         services.AddSingleton(typeof(IAuthorizer), Type("PmAuthorizer"));
         if (stage) services.AddSingleton(typeof(IAdmissionStage), Type("PmStage"));

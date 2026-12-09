@@ -245,6 +245,15 @@ public sealed partial class McpToolGenerator
         }
     }
 
+    internal static bool AsksPlainQuestion(IMethodSymbol tool, ModelDeclarations declarations)
+    {
+        var used = AccessedModels(tool, declarations).ToList();
+        if (used.Count == 0 || used.Any(u => ChainOf(declarations, u.Model).Last().Methods.Permission is null))
+            return true;
+        return used.All(u => !u.Resolved) && tool.GetAttributes().Any(a =>
+            a.ClassName() == AccessAttribute && ((Named(a, "AbsentReason") as string) ?? "").Trim().Length > 0);
+    }
+
     private CsStatement[]? DeclaredAccess(SecurityInputs input, DeclaredPlan plan)
     {
         if (!input.Security.Authorize) return [];

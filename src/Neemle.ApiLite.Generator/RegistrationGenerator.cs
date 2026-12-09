@@ -223,7 +223,9 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
             if (!declarations.Bridged)
                 needs.AddRange(McpToolGenerator.DeclaredServices(tool, security, declarations)
                     .Select(service => (ModelHooks.Plain(service), site)));
-            if (security.Permission is not null) needs.Add(("Neemle.ApiLite.IAuthorizer", site));
+            if (security.Permission is not null
+                && (declarations.Bridged || McpToolGenerator.AsksPlainQuestion(tool, declarations)))
+                needs.Add(("Neemle.ApiLite.IAuthorizer", site));
             if (security.Permission is not null && !security.DenialAudits.IsDefaultOrEmpty)
                 needs.Add((McpAuditService(declarations), site));
         }

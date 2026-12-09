@@ -95,6 +95,33 @@ public sealed class ModelMcpRootPermissionTests
         Assert.Equal([Root(A)], Asked(session));
     }
 
+    [Theory(DisplayName = "a tool using one root three times asks each distinct root once, whatever the order")]
+    [InlineData("ABA", 2)]
+    [InlineData("AAB", 2)]
+    [InlineData("BAA", 2)]
+    [InlineData("ABB", 2)]
+    [InlineData("AAA", 1)]
+    public void Three_uses_ask_each_distinct_root_once(string order, int distinct)
+    {
+        var session = Start();
+        var ids = order.Select(letter => letter == 'A' ? A : B).ToArray();
+
+        session.Call("p.three", $"{{\"a\":\"{ids[0]}\",\"b\":\"{ids[1]}\",\"c\":\"{ids[2]}\"}}");
+
+        Assert.Equal(distinct, Asked(session).Length);
+        Assert.Equal(distinct, Asked(session).Distinct().Count());
+    }
+
+    [Fact(DisplayName = "the service of a root that lives in another class than the model of the tool is a "
+        + "start-up requirement")]
+    public void The_root_service_is_a_start_up_requirement()
+    {
+        var built = ModelMcpRun.Compile(ModelMcpPermissionHosts.ScopeOnlySource());
+
+        Assert.Contains("PmRootAccess", built.RegistrationText, StringComparison.Ordinal);
+        Assert.Contains("PmAccess", built.RegistrationText, StringComparison.Ordinal);
+    }
+
     [Fact(DisplayName = "a tenant and a scope of another tenant are two roots, of the same tenant one")]
     public void A_tenant_and_its_scope_share_a_root()
     {
