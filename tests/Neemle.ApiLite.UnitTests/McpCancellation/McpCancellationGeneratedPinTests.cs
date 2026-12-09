@@ -55,7 +55,6 @@ public sealed class McpCancellationGeneratedPinTests
         [ApiController("things")]
         public sealed class ThingsController
         {
-            [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
             [McpTool("thing.get", Description = "read", Mask = "Thing unavailable", View = typeof(RowView))]
             [Get("{id}")]
             public Task<Outcome<Row>> Get(string id)
@@ -70,7 +69,6 @@ public sealed class McpCancellationGeneratedPinTests
         [ApiController("things")]
         public sealed class ThingsController
         {
-            [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
             [McpTool("thing.get", Description = "read", Mask = "Thing unavailable", View = typeof(RowView))]
             [Get("{id}")]
             public Task<Outcome<Row>> Get(string id, CancellationToken cancellationToken) =>
