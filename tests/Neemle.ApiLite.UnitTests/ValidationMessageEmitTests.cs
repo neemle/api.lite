@@ -47,17 +47,7 @@ public sealed class ValidationMessageEmitTests
 
         public sealed class Fallback
         {
-            [Required(ErrorMessage = "{Bogus} gone")] public string ReqUnknown { get; set; } = "x";
-            [Required(ErrorMessage = "{Min} gone")] public string ReqMin { get; set; } = "x";
-            [Required(ErrorMessage = "{Name gone")] public string ReqOpen { get; set; } = "x";
-            [Required(ErrorMessage = "{Values} {Pattern}")] public string ReqValues { get; set; } = "x";
             [Required(ErrorMessage = null)] public string ReqNull { get; set; } = "x";
-            [Email(ErrorMessage = "{Max} no")] public string MailMax { get; set; } = "a@b";
-            [Email(ErrorMessage = "no} way")] public string MailClose { get; set; } = "a@b";
-            [MinLength(4, ErrorMessage = "{Max} no")] public string ShortMax { get; set; } = "abcd";
-            [MinLength(4, ErrorMessage = "{} no")] public string ShortEmpty { get; set; } = "abcd";
-            [MaxLength(3, ErrorMessage = "{Min} no")] public string LongMin { get; set; } = "ab";
-            [MaxLength(3, ErrorMessage = "{Name:x} no")] public string LongFormat { get; set; } = "ab";
         }
 
         public sealed class Coded
@@ -218,32 +208,16 @@ public sealed class ValidationMessageEmitTests
 
     public static TheoryData<string, string> Fallbacks() => new()
     {
-        { "ReqUnknown", "ReqUnknown is required" },
-        { "ReqMin", "ReqMin is required" },
-        { "ReqOpen", "ReqOpen is required" },
-        { "ReqValues", "ReqValues is required" },
         { "ReqNull", "ReqNull is required" },
     };
 
-    [Theory(DisplayName = "a custom text that does not read for its kind falls back to the default text of the kind and the build goes on")]
+    [Theory(DisplayName = "an ErrorMessage written as null is not set: the default text of the kind answers and the build goes on")]
     [MemberData(nameof(Fallbacks))]
-    public void A_text_that_does_not_read_falls_back_to_the_default(string member, string expected)
+    public void A_null_text_is_the_default_of_the_kind(string member, string expected)
     {
         Assert.Empty(Run.Value.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
         Assert.Equal(expected, Validate("Fallback", member, ""));
         Assert.Equal(ValidationKinds.Required.Template, Assert.Single(ValidationRules.Read(Property("Fallback", member), true)).Template);
-    }
-
-    [Theory(DisplayName = "a placeholder the kind does not take, a lone brace, an empty pair and a format specifier fall back to the default text")]
-    [InlineData("MailMax", "nobody", "MailMax must be a valid email")]
-    [InlineData("MailClose", "nobody", "MailClose must be a valid email")]
-    [InlineData("ShortMax", "a", "ShortMax must be at least 4 characters")]
-    [InlineData("ShortEmpty", "a", "ShortEmpty must be at least 4 characters")]
-    [InlineData("LongMin", "abcd", "LongMin must be at most 3 characters")]
-    [InlineData("LongFormat", "abcd", "LongFormat must be at most 3 characters")]
-    public void A_text_of_another_kind_falls_back_to_the_default(string member, string value, string expected)
-    {
-        Assert.Equal(expected, Validate("Fallback", member, value));
     }
 
     [Fact(DisplayName = "the code is kept on the rule and changes no byte of the generated validator")]

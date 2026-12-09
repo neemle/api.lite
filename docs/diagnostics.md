@@ -43,6 +43,7 @@ that file; the numbers follow the history of the package, and `APILITE008` is no
 | `APILITE034` | Error | An [AuditPermissionDenial] on an [McpTool] cannot be filed as the REST endpoint files it: it is not the only declaration, the tool has no [RequirePermission], its entity type or attempted text is blank, the entity id names no required Guid argument, or the tool declares no required argument of a declared model, typed as the host declared it |
 | `APILITE035` | Error | A model gate on an [McpTool] (a host gate, a runtime role attribute, or a permission on a tool whose model has a parent) cannot be asked as the REST endpoint asks it: the tool declares no required argument of the declared model, typed as the host declared it, or the role attribute is no gate the host declared |
 | `APILITE040` | Error | A declared model route token on an action that authenticates nobody |
+| `APILITE041` | Error | A validation attribute's ErrorMessage is not a valid template for its kind (an unknown placeholder or one the kind does not take, an unbalanced brace, empty braces, a format specifier, or a text that is empty or only white space) or its Code does not match `^[A-Za-z][A-Za-z0-9_.-]*$`, so the rule is not emitted |
 | `APILITE050` | Error | A class carrying [ApiController] declares no public instance constructor (a private, protected or internal constructor only, or a static class), so the generated endpoints cannot construct it and none of its actions is mapped |
 | `APILITE054` | Error | A model or a gate is declared more than once with [assembly: ApiLiteModel] or [assembly: ApiLiteGate], so every declaration of it is dropped and no gate is emitted from it |
 | `APILITE055` | Error | A model token is blank, is not an identifier, or is shared by two different models, so every model with that token is dropped |
@@ -51,6 +52,28 @@ that file; the numbers follow the history of the package, and `APILITE008` is no
 | `APILITE058` | Error | The Parent declarations of some models form a cycle, so none of these models has a root and they are dropped |
 | `APILITE059` | Error | The facts type of [assembly: ApiLiteFacts] has no accessible static Of(HttpContext) that returns it, or lacks a settable member named after the token of a declared model, with its first letter in upper case, of the model's id type made nullable, so the facts declaration is dropped |
 | `APILITE060` | Error | The method of [assembly: ApiLiteDenialAudit] is missing, is not an accessible instance method that returns Task, has a parameter that is none of actor, entityType, entityId, attempted or a model token, has the wrong type for its name, or lacks one of actor, entityType, entityId and attempted, so the declaration is dropped |
+
+## APILITE041: an ErrorMessage or a Code a validation attribute cannot use
+
+`[Required]`, `[Email]`, `[MinLength]` and `[MaxLength]` take an `ErrorMessage` and a `Code`. The message is read as a
+template at build time and written into the generated validator as a literal, so a template that cannot be read is
+refused at the attribute instead of being replaced by the default text of the kind. One error is reported for each
+attribute that has a problem, at the attribute, naming the property and the offending token; when both the
+`ErrorMessage` and the `Code` are bad, the `ErrorMessage` is the one named. The rule of that attribute is not emitted,
+and the other rules of the type are written as usual.
+
+A template is refused when it has:
+
+- a placeholder the attribute does not take: `{Name}` and `{Field}` are taken by every one of the four, `{Min}` also by
+  `[MinLength]` and `{Max}` also by `[MaxLength]`; `{Value}`, `{name}` and `{0}` are none of them;
+- a brace with no partner (`{Name`, `no}`); write `{{` and `}}` for a literal brace;
+- empty braces (`{}`);
+- a format specifier (`{Name:x}`);
+- no text at all, or white space only (`ErrorMessage = ""`).
+
+A `Code` is refused unless it starts with an ASCII letter and holds ASCII letters, digits, `_`, `.` and `-` only
+(`^[A-Za-z][A-Za-z0-9_.-]*$`). An `ErrorMessage` or a `Code` that is not written, or written as `null`, is not set: the
+default text of the kind applies and the code is the kind's own. Fix the text, or remove it to take the default.
 
 ## APILITE040: a tenant or scope route that authenticates nobody
 

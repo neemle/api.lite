@@ -20,14 +20,9 @@ internal sealed record ValidationKind(
 
     internal ValidationRule Rule(IPropertySymbol property, AttributeData attribute) => new(
         Kind, property.Name, Casing.Camel(property.Name), ArgsOf(property.Type, attribute),
-        EffectiveTemplate(attribute), Named(attribute, CodeName) ?? Code);
+        Named(attribute, ErrorMessageName) ?? Template, Named(attribute, CodeName) ?? Code);
 
-    private string EffectiveTemplate(AttributeData attribute) =>
-        Named(attribute, ErrorMessageName) is { } custom && MessageTemplate.Parse(custom, Allowed).Error is null
-            ? custom
-            : Template;
-
-    private static string? Named(AttributeData attribute, string name) => attribute.NamedArguments
+    internal static string? Named(AttributeData attribute, string name) => attribute.NamedArguments
         .Where(argument => argument.Key == name && argument.Value.Kind == TypedConstantKind.Primitive)
         .Select(argument => argument.Value.Value as string).FirstOrDefault();
 }

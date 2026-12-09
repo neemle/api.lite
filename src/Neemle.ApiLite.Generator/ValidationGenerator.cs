@@ -48,9 +48,11 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
         // skipped rules are still reported, where they are declared.
         var rules = Emittable(t, assembly) ? RuleSet(t) : [];
         var skipped = SkippedRules(t);
-        return rules.Count == 0 && skipped.Count == 0
+        var bad = BadTemplates(t);
+        return rules.Count == 0 && skipped.Count == 0 && bad.Count == 0
             ? null
-            : new ValidatedType(t.ToDisplayString(), rules.ToImmutableArray(), skipped.ToImmutableArray());
+            : new ValidatedType(
+                t.ToDisplayString(), rules.ToImmutableArray(), skipped.ToImmutableArray(), bad.ToImmutableArray());
     }
 
     // An overload is written only for a type declared in this compilation's source (GeneratedValidation is internal, so
@@ -135,6 +137,7 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
         var distinct = models.Where(m => m is not null).Select(m => m!)
             .GroupBy(m => m.TypeFull).Select(g => g.First()).ToArray();
         ReportSkipped(spc, distinct.SelectMany(m => m.Skipped));
+        ReportBadTemplates(spc, distinct.SelectMany(m => m.Bad));
         distinct = [.. distinct.Where(m => m.Rules.Count > 0)];
         if (distinct.Length == 0) return;
 
@@ -143,5 +146,6 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
     }
 
     private sealed record ValidatedType(
-        string TypeFull, EquatableArray<ValidationRule> Rules, EquatableArray<SkippedRule> Skipped);
+        string TypeFull, EquatableArray<ValidationRule> Rules, EquatableArray<SkippedRule> Skipped,
+        EquatableArray<BadTemplate> Bad);
 }

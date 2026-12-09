@@ -10,14 +10,18 @@ internal static class ValidationRules
         Read(property, inherits, ValidationKinds.All);
 
     internal static IReadOnlyList<ValidationRule> Read(
+        IPropertySymbol property, bool inherits, IReadOnlyList<ValidationKind> kinds) =>
+        [.. Applied(property, inherits, kinds)
+            .Where(applied => ValidationTexts.Check(applied.Kind, applied.Attribute) is null)
+            .Select(applied => applied.Kind.Rule(property, applied.Attribute))];
+
+    internal static IEnumerable<(ValidationKind Kind, AttributeData Attribute)> Applied(
         IPropertySymbol property, bool inherits, IReadOnlyList<ValidationKind> kinds)
     {
-        var rules = new List<ValidationRule>();
         foreach (var attribute in Attributes(property, inherits))
             if (kinds.FirstOrDefault(kind => kind.MetadataName == attribute.ClassName()) is { } kind
                 && kind.Accepts(property.Type))
-                rules.Add(kind.Rule(property, attribute));
-        return rules;
+                yield return (kind, attribute);
     }
 
     private static IEnumerable<AttributeData> Attributes(IPropertySymbol property, bool inherits)
