@@ -103,6 +103,7 @@ public sealed class McpWiringAccessTests
         string[] answers, Recorder recorder, EndpointRuntimeHarness.RecordingAuthorizer authorizer, bool granted)
     {
         Assert.Equal(["ran", granted ? "ran" : "Forbidden", "ran"], answers.Select(McpWiringRig.Text));
+        if (!granted) Assert.Equal(Forbidden, answers[1]);
         Assert.Equal(
             granted ? ["closed_auth", "closed_permission", "closed_gate"] : ["closed_auth", "closed_gate"],
             recorder.Reached);
