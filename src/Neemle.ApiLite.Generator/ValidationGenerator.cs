@@ -49,10 +49,12 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
         var rules = Emittable(t, assembly) ? RuleSet(t) : [];
         var skipped = SkippedRules(t);
         var bad = BadTemplates(t, assembly);
-        return rules.Count == 0 && skipped.Count == 0 && bad.Count == 0
+        var refused = Refusals(t, assembly, ValidationKinds.All);
+        return rules.Count == 0 && skipped.Count == 0 && bad.Count == 0 && refused.Count == 0
             ? null
             : new ValidatedType(
-                t.ToDisplayString(), rules.ToImmutableArray(), skipped.ToImmutableArray(), bad.ToImmutableArray());
+                t.ToDisplayString(), rules.ToImmutableArray(), skipped.ToImmutableArray(), bad.ToImmutableArray(),
+                refused.ToImmutableArray());
     }
 
     // An overload is written only for a type declared in this compilation's source (GeneratedValidation is internal, so
@@ -139,6 +141,7 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
             .GroupBy(m => m.TypeFull).Select(g => g.First()).ToArray();
         ReportSkipped(spc, distinct.SelectMany(m => m.Skipped));
         ReportBadTemplates(spc, distinct.SelectMany(m => m.Bad));
+        ReportRefusals(spc, distinct.SelectMany(m => m.Refused));
         distinct = [.. distinct.Where(m => m.Rules.Count > 0)];
         if (distinct.Length == 0) return;
 
@@ -148,5 +151,5 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
 
     private sealed record ValidatedType(
         string TypeFull, EquatableArray<ValidationRule> Rules, EquatableArray<SkippedRule> Skipped,
-        EquatableArray<BadTemplate> Bad);
+        EquatableArray<BadTemplate> Bad, EquatableArray<RefusedRule> Refused);
 }

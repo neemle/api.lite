@@ -44,6 +44,7 @@ that file; the numbers follow the history of the package, and `APILITE008` is no
 | `APILITE035` | Error | A model gate on an [McpTool] (a host gate, a runtime role attribute, or a permission on a tool whose model has a parent) cannot be asked as the REST endpoint asks it: the tool declares no required argument of the declared model, typed as the host declared it, or the role attribute is no gate the host declared |
 | `APILITE040` | Error | A declared model route token on an action that authenticates nobody |
 | `APILITE041` | Error | A validation attribute's ErrorMessage is not a valid template for its kind (an unknown placeholder or one the kind does not take, an unbalanced brace, empty braces, a format specifier, or a text that is empty or only white space) or its Code does not match `^[A-Za-z][A-Za-z0-9_.-]*$`, so the rule is not emitted |
+| `APILITE042` | Error | A validation attribute of a strict kind is on a member of a type it does not take (a numeric bound on a string, for instance), so the rule is not emitted; an attribute of the four existing kinds on a type it does not take is still ignored without a report |
 | `APILITE050` | Error | A class carrying [ApiController] declares no public instance constructor (a private, protected or internal constructor only, or a static class), so the generated endpoints cannot construct it and none of its actions is mapped |
 | `APILITE054` | Error | A model or a gate is declared more than once with [assembly: ApiLiteModel] or [assembly: ApiLiteGate], so every declaration of it is dropped and no gate is emitted from it |
 | `APILITE055` | Error | A model token is blank, is not an identifier, or is shared by two different models, so every model with that token is dropped |
@@ -77,6 +78,21 @@ A template is refused when it has:
 A `Code` is refused unless it starts with an ASCII letter and holds ASCII letters, digits, `_`, `.` and `-` only
 (`^[A-Za-z][A-Za-z0-9_.-]*$`). An `ErrorMessage` or a `Code` that is not written, or written as `null`, is not set: the
 default text of the kind applies and the code is the kind's own. Fix the text, or remove it to take the default.
+
+## APILITE042: a validation attribute on a member of a type it does not take
+
+A validation attribute that is read on some types only (a numeric bound, a pattern, a list size) is checked against the
+type of the member it is written on. An attribute on a type it does not take is refused at the attribute instead of being
+dropped without a word: one error is reported for each such attribute, naming the attribute, the property, the type of
+the member and the types the attribute takes, and the rule of that attribute is not emitted. The other rules of the type
+are written as usual. A member of `Nullable<T>` is checked as `T`, since a value that is not there has nothing to check.
+A rule read from a base type is checked the same way: a refusal of an attribute declared in source on a base class is
+reported where it is declared; one that is not (a base closed from a generic declaration, or a base declared in a
+referenced assembly) is reported at each derived type that inherits it, naming the base member.
+
+`[Required]`, `[Email]`, `[MinLength]` and `[MaxLength]` are not checked this way: one of them on a member of a type it
+does not take is ignored, as it always was, and reports nothing. Give the member a type the attribute takes, or remove
+the attribute.
 
 ## APILITE040: a tenant or scope route that authenticates nobody
 
