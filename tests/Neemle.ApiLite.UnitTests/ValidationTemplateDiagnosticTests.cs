@@ -1,4 +1,5 @@
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Neemle.ApiLite.Generator;
 using Xunit;
 using static System.StringComparison;
@@ -26,14 +27,32 @@ public sealed class ValidationTemplateDiagnosticTests
 
     private const string Validators = "ApiLite.Validators.g.cs";
 
-    private static GeneratorCompileHarness.Outcome Generate(string declarations)
+    private static GeneratorCompileHarness.Outcome Generate(string declarations, params MetadataReference[] extra)
     {
         var compilation = GeneratorCompileHarness.Compile(
             "ValidationTemplateDiagnostic_" + Guid.NewGuid().ToString("N"),
             [GeneratorCompileHarness.Parse(Header + declarations, path: SourcePath)],
-            GeneratorCompileHarness.ShippedReferences());
+            [.. GeneratorCompileHarness.ShippedReferences(), .. extra]);
         return GeneratorCompileHarness.Run(compilation, new ValidationGenerator());
     }
+
+    private static MetadataReference Library(string declarations)
+    {
+        var compilation = GeneratorCompileHarness.Compile(
+            "ValidationTemplateLibrary", Header.Replace("namespace Probe;", "namespace Lib;") + declarations,
+            GeneratorCompileHarness.ShippedReferences());
+        using var image = new MemoryStream();
+        var emitted = compilation.Emit(image);
+        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
+        return MetadataReference.CreateFromImage(image.ToArray());
+    }
+
+    private static int LineOf(GeneratorCompileHarness.Outcome run, string marker) =>
+        run.Output.SyntaxTrees.Single(t => t.FilePath == SourcePath).GetText().Lines
+            .Single(l => l.ToString().Contains(marker, Ordinal)).LineNumber;
+
+    private static string TextAt(GeneratorCompileHarness.Outcome run, Diagnostic diagnostic) =>
+        run.Output.SyntaxTrees.Single(t => t.FilePath == SourcePath).GetText().ToString(diagnostic.Location.SourceSpan);
 
     private static string Body(string attribute) => $$"""
         public sealed class Body
@@ -330,9 +349,169 @@ public sealed class ValidationTemplateDiagnosticTests
         + "and the diagnostic is reported without a location")]
     public void An_attribute_with_no_syntax_is_reported_without_a_location()
     {
-        var place = ValidationGenerator.Place.Of(null);
+        var place = ValidationGenerator.Place.Of((SyntaxReference?)null);
 
         Assert.Equal(Location.None, place.Where());
+        Assert.Equal(new ValidationGenerator.Place("", 0, 0, 0, 0, 0, 0), place);
+    }
+
+    private const string Generic = """
+        public class Parent<T>
+        {
+            [Email(Code = "bad code")] public T Value { get; set; } = default!;
+            [Required] public string Note { get; set; } = "";
+        }
+
+        """;
+
+    [Fact(DisplayName = "a bad attribute of a generic base closed by the derived type is reported once, "
+        + "at the derived type, naming the base member, and its rule is not emitted")]
+    public void A_bad_attribute_of_a_closed_generic_base_is_reported_at_the_derived_type()
+    {
+        var run = Generate(Generic + """
+            public sealed class Child : Parent<string>
+            {
+                [Required] public string Own { get; set; } = "";
+            }
+            """);
+
+        var diagnostic = Assert.Single(Reported(run));
+        Assert.StartsWith(
+            "The [Email] on 'Parent<string>.Value' has an invalid Code:", diagnostic.GetMessage(), Ordinal);
+        Assert.Equal("Child", TextAt(run, diagnostic));
+        Assert.Equal(LineOf(run, "class Child"), diagnostic.Location.GetLineSpan().StartLinePosition.Line);
+        var generated = run.Text(Validators);
+        Assert.Contains("Own is required", generated, Ordinal);
+        Assert.Contains("Note is required", generated, Ordinal);
+        Assert.DoesNotContain("d.Value", generated, Ordinal);
+    }
+
+    private const string LibraryBase = """
+        public class Parent
+        {
+            [Required(Code = "bad code")] public string Name { get; set; } = "";
+            [Required] public string Note { get; set; } = "";
+        }
+        """;
+
+    [Fact(DisplayName = "a bad attribute of a base declared in a referenced assembly is reported once, "
+        + "at the derived type, and its rule is not emitted")]
+    public void A_bad_attribute_of_a_referenced_base_is_reported_at_the_derived_type()
+    {
+        var run = Generate("""
+            public sealed class Child : Lib.Parent
+            {
+                [Required] public string Own { get; set; } = "";
+            }
+            """, Library(LibraryBase));
+
+        var diagnostic = Assert.Single(Reported(run));
+        Assert.StartsWith("The [Required] on 'Parent.Name' has an invalid Code:", diagnostic.GetMessage(), Ordinal);
+        Assert.Equal("Child", TextAt(run, diagnostic));
+        var generated = run.Text(Validators);
+        Assert.Contains("Own is required", generated, Ordinal);
+        Assert.Contains("Note is required", generated, Ordinal);
+        Assert.DoesNotContain("d.Name", generated, Ordinal);
+    }
+
+    [Fact(DisplayName = "the same bad base gives one error at each derived type, and a good inherited attribute "
+        + "is emitted")]
+    public void Each_derived_type_of_a_bad_base_has_its_own_error()
+    {
+        var run = Generate("""
+            public class Parent<T>
+            {
+                [Email(Code = "bad code")] public T Value { get; set; } = default!;
+                [Required(ErrorMessage = "{Name} must be set")] public string Title { get; set; } = "";
+            }
+
+            public sealed class First : Parent<string> { }
+
+            public sealed class Second : Parent<string> { }
+            """);
+
+        var diagnostics = Reported(run);
+        Assert.Equal(2, diagnostics.Length);
+        Assert.Equal(["First", "Second"], diagnostics.Select(d => TextAt(run, d)).OrderBy(n => n).ToArray());
+        Assert.Equal(2, diagnostics.Select(d => d.Location.GetLineSpan().StartLinePosition.Line).Distinct().Count());
+        var generated = run.Text(Validators);
+        Assert.Contains("Validate(global::Probe.First d)", generated, Ordinal);
+        Assert.Contains("Validate(global::Probe.Second d)", generated, Ordinal);
+        Assert.Contains("Title must be set", generated, Ordinal);
+        Assert.DoesNotContain("d.Value", generated, Ordinal);
+    }
+
+    [Fact(DisplayName = "a bad attribute the open generic declaration reports itself is not reported again "
+        + "for a type that closes it")]
+    public void A_generic_base_that_reports_itself_is_not_reported_again()
+    {
+        var run = Generate("""
+            public class Parent<T>
+            {
+                [Required(Code = "bad code")] public string Name { get; set; } = "";
+            }
+
+            public sealed class Child : Parent<int> { }
+            """);
+
+        var diagnostic = Assert.Single(Reported(run));
+        Assert.StartsWith("The [Required] on 'Name' has an invalid Code:", diagnostic.GetMessage(), Ordinal);
+        Assert.Equal("Required(Code = \"bad code\")", TextAt(run, diagnostic));
+    }
+
+    [Fact(DisplayName = "a bad attribute of a base property that the derived type overrides is reported "
+        + "at the derived type when the base is a closed generic")]
+    public void A_bad_attribute_behind_an_override_of_a_generic_base_is_reported()
+    {
+        var run = Generate("""
+            public class Parent<T>
+            {
+                [Required(ErrorMessage = "{Bogus}")] public virtual T Title { get; set; } = default!;
+            }
+
+            public sealed class Child : Parent<string>
+            {
+                public override string Title { get; set; } = "";
+            }
+            """);
+
+        var diagnostic = Assert.Single(Reported(run));
+        Assert.Contains("on 'Parent<string>.Title'", diagnostic.GetMessage(), Ordinal);
+        Assert.Equal("Child", TextAt(run, diagnostic));
+        Assert.DoesNotContain("d.Title", run.Text(Validators), Ordinal);
+    }
+
+    [Fact(DisplayName = "an edit elsewhere in the file of a type with an inherited bad attribute "
+        + "is a cache hit of the read step")]
+    public void An_edit_after_the_type_is_a_cache_hit()
+    {
+        var source = Header + Generic + "public sealed class Child : Parent<string> { }\n";
+        var before = GeneratorCompileHarness.Parse(source, path: SourcePath);
+        var compilation = GeneratorCompileHarness.Compile(
+            "TemplateCache", [before], GeneratorCompileHarness.ShippedReferences());
+        GeneratorDriver driver = CSharpGeneratorDriver.Create(
+            [new ValidationGenerator().AsSourceGenerator()],
+            optionsProvider: BuildProperties.None,
+            driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, true));
+        driver = driver.RunGenerators(compilation);
+        Assert.Single(driver.GetRunResult().Diagnostics, d => d.Id == Id);
+
+        var edited = GeneratorCompileHarness.Parse(source + "// a comment after the types\n", path: SourcePath);
+        driver = driver.RunGenerators(compilation.ReplaceSyntaxTree(before, edited));
+
+        var reasons = driver.GetRunResult().Results.Single().TrackedSteps[ValidationGenerator.ReadStep]
+            .SelectMany(s => s.Outputs).Select(o => o.Reason).ToList();
+        Assert.NotEmpty(reasons);
+        Assert.All(reasons, r => Assert.True(
+            r is IncrementalStepRunReason.Cached or IncrementalStepRunReason.Unchanged, $"read step: {r}"));
+        Assert.Single(driver.GetRunResult().Diagnostics, d => d.Id == Id);
+    }
+
+    [Fact(DisplayName = "a location that is not in source has no place")]
+    public void A_location_outside_source_has_no_place()
+    {
+        var place = ValidationGenerator.Place.Of(Location.None);
+
         Assert.Equal(new ValidationGenerator.Place("", 0, 0, 0, 0, 0, 0), place);
     }
 }

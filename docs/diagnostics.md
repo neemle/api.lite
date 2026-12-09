@@ -60,7 +60,10 @@ template at build time and written into the generated validator as a literal, so
 refused at the attribute instead of being replaced by the default text of the kind. One error is reported for each
 attribute that has a problem, at the attribute, naming the property and the offending token; when both the
 `ErrorMessage` and the `Code` are bad, the `ErrorMessage` is the one named. The rule of that attribute is not emitted,
-and the other rules of the type are written as usual.
+and the other rules of the type are written as usual. A rule the validator reads from a base type is checked the same way:
+a bad attribute declared in source on a base class is reported where it is declared; one that is not (a base closed from
+a generic declaration, or a base declared in a referenced assembly) is reported at each derived type that inherits it,
+naming the base member.
 
 A template is refused when it has:
 

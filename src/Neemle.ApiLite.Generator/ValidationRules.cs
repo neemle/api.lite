@@ -15,21 +15,21 @@ internal static class ValidationRules
             .Where(applied => ValidationTexts.Check(applied.Kind, applied.Attribute) is null)
             .Select(applied => applied.Kind.Rule(property, applied.Attribute))];
 
-    internal static IEnumerable<(ValidationKind Kind, AttributeData Attribute)> Applied(
+    internal static IEnumerable<(ValidationKind Kind, AttributeData Attribute, IPropertySymbol Declared)> Applied(
         IPropertySymbol property, bool inherits, IReadOnlyList<ValidationKind> kinds)
     {
-        foreach (var attribute in Attributes(property, inherits))
+        foreach (var (declared, attribute) in Attributes(property, inherits))
             if (kinds.FirstOrDefault(kind => kind.MetadataName == attribute.ClassName()) is { } kind
                 && kind.Accepts(property.Type))
-                yield return (kind, attribute);
+                yield return (kind, attribute, declared);
     }
 
-    private static IEnumerable<AttributeData> Attributes(IPropertySymbol property, bool inherits)
+    private static IEnumerable<(IPropertySymbol Declared, AttributeData Attribute)> Attributes(
+        IPropertySymbol property, bool inherits)
     {
-        var attributes = property.GetAttributes().AsEnumerable();
+        foreach (var attribute in property.GetAttributes()) yield return (property, attribute);
         for (var overridden = property.OverriddenProperty; inherits && overridden is not null;
             overridden = overridden.OverriddenProperty)
-            attributes = attributes.Concat(overridden.GetAttributes());
-        return attributes;
+            foreach (var attribute in overridden.GetAttributes()) yield return (overridden, attribute);
     }
 }

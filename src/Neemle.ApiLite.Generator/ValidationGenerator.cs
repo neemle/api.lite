@@ -48,7 +48,7 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
         // skipped rules are still reported, where they are declared.
         var rules = Emittable(t, assembly) ? RuleSet(t) : [];
         var skipped = SkippedRules(t);
-        var bad = BadTemplates(t);
+        var bad = BadTemplates(t, assembly);
         return rules.Count == 0 && skipped.Count == 0 && bad.Count == 0
             ? null
             : new ValidatedType(
@@ -102,19 +102,20 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
         return type.Arity > 0 ? "it is generic" : "it is nested in a generic type";
     }
 
-    private static List<ValidationRule> RuleSet(INamedTypeSymbol t)
+    private static List<ValidationRule> RuleSet(INamedTypeSymbol t) =>
+        RuleProperties(t).SelectMany(p => ValidationRules.Read(p, true)).Distinct().ToList();
+
+    private static IEnumerable<IPropertySymbol> RuleProperties(INamedTypeSymbol t)
     {
-        var rules = new List<ValidationRule>();
         var hidden = new HashSet<string>(System.StringComparer.Ordinal);
         for (var x = t; x is not null; x = x.BaseType)
         {
             var own = SymbolEqualityComparer.Default.Equals(x, t);
             foreach (var p in x.GetMembers().OfType<IPropertySymbol>())
                 if (Readable(p, t) && (own || !hidden.Contains(p.Name)))
-                    rules.AddRange(ValidationRules.Read(p, true));
+                    yield return p;
             hidden.UnionWith(x.GetMembers().Where(m => Visible(m, t)).Select(m => m.Name));
         }
-        return rules.Distinct().ToList();
     }
 
     // A member the generated validator, which stands outside the type, finds when it looks up d.Name: public, or
