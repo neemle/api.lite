@@ -42,8 +42,8 @@ public sealed class McpDiagnosticMessageTextTests
             Where("Stacked", "Act1", "t.stacked"), "MCP");
         Assert.Equal(expected, diagnostic.GetMessage(CultureInfo.InvariantCulture));
         Assert.StartsWith(
-            "Action 'Sec.Stacked.Act1 ([McpTool(\"t.stacked\")])' (route 'MCP') carries more than one of "
-            + "[RequireTenantOwner], [RequireTenantMember] and [RequireTenantOwnerOrPermission].",
+            "Action 'Sec.Stacked.Act1 ([McpTool(\"t.stacked\")])' (route 'MCP') carries more than one gate "
+            + "attribute.",
             diagnostic.GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
     }
 

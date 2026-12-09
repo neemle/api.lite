@@ -17,7 +17,7 @@ public sealed class StandDownCompilationReadTests
         using Neemle.ApiLite;
         using System.Threading.Tasks;
 
-        [assembly: System.Reflection.AssemblyMetadata("Neemle.ApiLite.TenantFreePermissions.v1", "audit.read")]
+        [assembly: System.Reflection.AssemblyMetadata("Neemle.ApiLite.ModelFreePermissions.v1", "audit.read")]
 
         namespace Wire;
 

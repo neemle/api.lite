@@ -31,7 +31,7 @@ public sealed class ActionSecurityTests
         using System;
         using System.Threading.Tasks;
         using Neemle.ApiLite;
-        [assembly: System.Reflection.AssemblyMetadata("Neemle.ApiLite.TenantFreePermissions.v1", "p")]
+        [assembly: System.Reflection.AssemblyMetadata("Neemle.ApiLite.ModelFreePermissions.v1", "p")]
         namespace Agree;
         public sealed record Thing(Guid Id);
         public static class Act

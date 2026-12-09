@@ -20,7 +20,7 @@ public sealed class SecRestAuthenticationTests
         using Microsoft.AspNetCore.Http;
         using Neemle.ApiLite;
 
-        [assembly: System.Reflection.AssemblyMetadata("Neemle.ApiLite.TenantFreePermissions.v1", "things.write")]
+        [assembly: System.Reflection.AssemblyMetadata("Neemle.ApiLite.ModelFreePermissions.v1", "things.write")]
 
         namespace SecAuth;
 
