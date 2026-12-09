@@ -28,12 +28,15 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         var standDown = context.Flag();
+        var bindings = context.AnalyzerConfigOptionsProvider.Select(static (o, _) => ApiLiteBindings.From(o.GlobalOptions));
+        var declarations = ApiPipeline.EffectiveDeclarations(context, standDown, bindings);
         var controllers = context.SyntaxProvider
             .ForAttributeWithMetadataName("Neemle.ApiLite.ApiControllerAttribute",
                 static (n, _) => n is ClassDeclarationSyntax,
                 static (ctx, _) => (ClassDeclarationSyntax)ctx.TargetNode)
-            .ReadNodesUnlessStoodDown(standDown, context.CompilationProvider, static (c, node, cancellation) =>
-                c.ReadDeclared<INamedTypeSymbol, Seam?>(node, cancellation, Read))
+            .Combine(declarations)
+            .ReadNodesUnlessStoodDown(standDown, context.CompilationProvider, static (c, pair, cancellation) =>
+                c.ReadDeclared<INamedTypeSymbol, Seam?>(pair.Left, cancellation, s => Read(s, pair.Right)))
             .WithTrackingName(ReadStep)
             .Where(static x => x is not null)
             .Select(static (x, _) => x!)
@@ -42,7 +45,6 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
             standDown, static (c, _) => (Token: ApiGenerator.AsmToken(c), Name: c.AssemblyName ?? "App"),
             (Token: "", Name: ""))
             .WithTrackingName(IdentityStep);
-        var bindings = context.AnalyzerConfigOptionsProvider.Select(static (o, _) => ApiLiteBindings.From(o.GlobalOptions));
 
         context.RegisterApiLiteOutput(controllers.Combine(identity).Combine(bindings),
             static (spc, pair) => EmitModule(spc, pair.Left.Left, pair.Left.Right.Token, pair.Left.Right.Name, pair.Right));
@@ -270,11 +272,11 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
         ApiGenerator.Controller Controller, EquatableArray<(string Key, TypeShape Type)> Dependencies);
 
     // No seam for a controller without a public constructor: ApiGenerator reports it (APILITE050).
-    private static Seam? Read(INamedTypeSymbol controller)
+    private static Seam? Read(INamedTypeSymbol controller, ModelDeclarations declarations)
     {
         if (ApiGenerator.PublicConstructor(controller) is not { } ctor) return null;
         var dependencies = ctor.Parameters.Select(p => (Key(p.Type), Shape(p.Type))).ToImmutableArray();
-        return new Seam(ApiGenerator.ReadController(controller), dependencies);
+        return new Seam(ApiGenerator.ReadController(controller, declarations), dependencies);
     }
 
     private static string Key(ITypeSymbol type) =>

@@ -20,6 +20,8 @@ public sealed class GateUseReadTests
         public Task Plain() => Task.CompletedTask;
         [Authorize] [OrgAdmin] [RequirePermission("p")] [AuditPermissionDenial("e", "a")]
         [Get("x/{orgId}")] [McpTool("t.both")] public Task Both() => Task.CompletedTask;
+        [ProjectRule("a")] [ProjectRule("b")] public Task Twice() => Task.CompletedTask;
+        [ProjectRule("a")] [ProjectRule("b")] [ProjectRule("c")] public Task Thrice() => Task.CompletedTask;
         """;
 
     private static readonly CSharpCompilation Host = GateHost.Compile(Members);
@@ -48,6 +50,20 @@ public sealed class GateUseReadTests
         Assert.Equal([new GateUse("ProjectNamedAttribute", "projectId", "", true)], Of("Blank").Gates);
         Assert.Equal([new GateUse("ProjectEitherAttribute", "projectId", "", true)], Of("Either").Gates);
         Assert.Equal([new GateUse("ProjectEitherAttribute", "projectId", "x", true)], Of("EitherNamed").Gates);
+    }
+
+    [Theory(DisplayName = "a gate attribute applied more than once is one gate use per application, each with its "
+                          + "argument, and the action is refused once by APILITE021")]
+    [InlineData("Twice", "[ProjectRule(\"a\")] [ProjectRule(\"b\")]", new[] { "a", "b" })]
+    [InlineData("Thrice", "[ProjectRule(\"a\")] [ProjectRule(\"b\")] [ProjectRule(\"c\")]", new[] { "a", "b", "c" })]
+    public void Each_application_of_a_gate_is_a_gate_use(string method, string attributes, string[] arguments)
+    {
+        var run = GateHost.Run(
+            "[Authorize] " + attributes + " [Get(\"x/{projectId}\")] public Task A() => Task.CompletedTask;");
+
+        Assert.Equal(
+            arguments.Select(a => new GateUse("ProjectRuleAttribute", "projectId", a, true)), Of(method).Gates);
+        Assert.Single(GateHost.Reported(run, "APILITE021"));
     }
 
     [Fact(DisplayName = "three attributes that share their simple name with a declared gate but sit in other "

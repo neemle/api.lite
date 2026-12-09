@@ -52,11 +52,18 @@ public sealed class ModelRouteBindingTests
     {
         var text = Generated(
             "[assembly: ApiLiteModel(\"tenantId\", typeof(string), typeof(GateAccess))]\n"
-            + "[assembly: ApiLiteModel(\"scopeId\", typeof(int), typeof(GateAccess))]\n"
-            + "[assembly: ApiLiteModel(\"orgId\", typeof(Guid), typeof(GateAccess))]\n");
+            + "[assembly: ApiLiteModel(\"scopeId\", typeof(int), typeof(GateAccess))]\n");
 
         Assert.Contains("var tenantId = " + Parse + "tenantId\"]", text);
         Assert.Contains("var scopeId = " + Parse + "scopeId\"]", text);
+    }
+
+    [Fact(DisplayName = "a declared token with no hook is read from the route")]
+    public void A_declared_token_with_no_hook_is_read_from_the_route()
+    {
+        var text = Generated(Models("orgId"));
+
         Assert.Contains("var orgId = " + Parse + "orgId\"]", text);
+        Assert.DoesNotContain(Facts, text);
     }
 }

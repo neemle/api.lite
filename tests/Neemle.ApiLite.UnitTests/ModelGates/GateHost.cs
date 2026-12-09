@@ -23,6 +23,9 @@ internal static class GateHost
 
         public sealed class OrgAuditor : Attribute { }
 
+        [AttributeUsage(AttributeTargets.Method, AllowMultiple = true)]
+        public sealed class ProjectRuleAttribute(string name) : Attribute { public string Name { get; } = name; }
+
         namespace Foreign1 { public sealed class OrgAdminAttribute : Attribute { } }
 
         namespace Foreign2 { public sealed class ProjectEditAttribute : Attribute { } }
@@ -58,6 +61,8 @@ internal static class GateHost
         [assembly: ApiLiteGate(typeof(ProjectEitherAttribute), Model = "projectId",
             Method = nameof(GateAccess.ProjectNamed))]
         [assembly: ApiLiteGate(typeof(OrgAuditor), Model = "orgId", Method = nameof(GateAccess.OrgAdmin))]
+        [assembly: ApiLiteGate(typeof(ProjectRuleAttribute), Model = "projectId",
+            Method = nameof(GateAccess.ProjectNamed))]
 
         """;
 

@@ -9,7 +9,7 @@ that file; the numbers follow the history of the package, and `APILITE008` is no
 | Id | Severity | What it reports |
 | --- | --- | --- |
 | `APILITE001` | Warning | With ApiLiteJson=stj only: a request-body DTO has no JsonSerializerContext for AOT-safe deserialization |
-| `APILITE002` | Error | A route names more than one declared model route token, which the generated model gate hook does not support (one declared token per route); a controller declared with SkipResourceGates = true runs no model gate, so it is never reported for it |
+| `APILITE002` | Error | A route names more than one declared model route token, which the generated model gate hook does not support (one declared token per route); a controller that skips resource gates runs no model gate, so it is never reported for it |
 | `APILITE003` | Warning | An action route begins with a leading slash on a controller that uses a route prefix (an [ApiController] prefix or Versioned = true), where the slash is dropped when the route is joined to the prefix, so the route is not the absolute path it appears to be |
 | `APILITE004` | Error | An action carries the gate attribute of a model that has a parent where the generated model gate does not run, so no gate is emitted at all |
 | `APILITE005` | Error | With ApiLiteJson=stj only: an action returns Task<Outcome<T>> in an assembly with no JsonSerializerContext, so the generator cannot serialize T on the OK path |
@@ -24,7 +24,7 @@ that file; the numbers follow the history of the package, and `APILITE008` is no
 | `APILITE015` | Error | An [McpTool] declares AuditDenial for an entity type the host declares no denial-row shape for, so a DENIED caller would reach a hook with no arm for that entity and be answered as though the request had been malformed |
 | `APILITE016` | Error | A verb-carrying action declares a non-nullable [CurrentPat] parameter, which the REST pipeline has no token to bind, so the generator would hand it null against its declared type |
 | `APILITE017` | Error | A property carries [McpConfiguredMap] where no configured-map container can be declared, because it is not a string-keyed map of scalars or because a second attribute states the same schema node |
-| `APILITE018` | Error | An [AuditPermissionDenial] declaration is not emitted because the action declares it more than once, has no [RequirePermission] or no declared model route token on an authenticated action, gives a blank entity type or attempted text, or names an EntityIdRouteParameter that is not exactly one Guid route parameter |
+| `APILITE018` | Error | An [AuditPermissionDenial] declaration is not emitted because the action declares it more than once, has no [RequirePermission] or no declared model route token of a model that has no parent on an authenticated action, gives a blank entity type or attempted text, or names an EntityIdRouteParameter that is not exactly one Guid route parameter |
 | `APILITE019` | Error | A [RequirePermission] action that needs a model id has no authenticated model gate running for it, so its permission check would always deny; a permission listed in the assembly metadata Neemle.ApiLite.ModelFreePermissions.v1 needs no model id and is exempt |
 | `APILITE020` | Error | An action carries the gate attribute of a model that has no parent where the generated model gate does not run, so no gate is emitted at all |
 | `APILITE021` | Error | An action, or an [McpTool], carries more than one gate attribute, which would require composing questions the generated gate only ever substitutes one of |

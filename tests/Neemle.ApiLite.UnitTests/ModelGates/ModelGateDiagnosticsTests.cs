@@ -157,21 +157,36 @@ public sealed class ModelGateDiagnosticsTests
         Assert.Single(Messages(Member("", "x/{projectId}"), "APILITE040"));
     }
 
-    [Fact(DisplayName = "APILITE018: an audit on an action no model gate runs for is refused with the neutral "
-                        + "reason; with a declared token on an authenticated route it is not")]
+    private const string Audit = "[RequirePermission(\"p\")][AuditPermissionDenial(\"e\", \"a\")]";
+
+    [Fact(DisplayName = "APILITE018: an audit on an action no gate of a root model runs for is refused with the "
+                        + "neutral reason; with the token of a model that has no parent it is not")]
     public void An_audit_needs_a_model_gate()
     {
-        const string audit = "[RequirePermission(\"p\")][AuditPermissionDenial(\"e\", \"a\")]";
-
-        var reported = Assert.Single(Messages(Member(Hook + audit, "x"), "APILITE018"));
+        var reported = Assert.Single(Messages(Member(Hook + Audit, "x"), "APILITE018"));
 
         Assert.Equal(
             "Action 'A' (route 'x') carries an invalid permission-denial audit declaration: the declaration "
             + "requires [RequirePermission] and an authenticated action whose route names a declared model route "
-            + "token. The audit is part of the generated permission-denial branch, so an ambiguous or "
-            + "provenance-free declaration is refused instead of compiling without the promised audit.",
+            + "token of a model that has no parent. The audit is part of the generated permission-denial branch, "
+            + "so an ambiguous or provenance-free declaration is refused instead of compiling without the "
+            + "promised audit.",
             reported);
-        Assert.Empty(Messages(Member(Hook + audit, "x/{orgId}"), "APILITE018"));
-        Assert.Empty(Messages(Member(Hook + audit, "x/{projectId}"), "APILITE018"));
+        Assert.Empty(Messages(Member(Hook + Audit, "x/{orgId}"), "APILITE018"));
+        Assert.Single(Messages(Member(Hook + Audit, "x/{projectId}"), "APILITE018"));
+        Assert.Single(Messages(Member(Hook + Audit, "x/{other}"), "APILITE018"));
+        Assert.Single(Messages(Member(Hook + Audit, "x/{orgId}"), "APILITE018", "(SkipTenantResolution = true)"));
+    }
+
+    [Theory(DisplayName = "APILITE018: a host with no declaration keeps the earlier condition: a denial audit on a "
+                          + "route that carries only the child token is refused, on the root token it is not")]
+    [InlineData("s/{scopeId}", 1)]
+    [InlineData("t/{tenantId}", 0)]
+    [InlineData("x", 1)]
+    public void An_undeclaring_host_audits_only_on_the_root_token(string route, int refused)
+    {
+        var run = GateHost.Run(Member(Hook + Audit, route), "", "");
+
+        Assert.Equal(refused, GateHost.Reported(run, "APILITE018").Length);
     }
 }

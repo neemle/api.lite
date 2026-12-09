@@ -15,6 +15,12 @@ internal static class ApiPipeline
     internal const string AsmTokenStep = "ApiLiteApiAsmToken";
     internal const string TenantFreeStep = "ApiLiteApiTenantFree";
 
+    internal static IncrementalValueProvider<ModelDeclarations> EffectiveDeclarations(
+        IncrementalGeneratorInitializationContext context, IncrementalValueProvider<bool> standDown,
+        IncrementalValueProvider<ApiLiteBindings> bindings) =>
+        DeclarationProvider.Read(context, standDown).Combine(bindings)
+            .Select(static (pair, _) => LegacyDeclarations.Effective(pair.Left, pair.Right));
+
     // One read of each controller: the endpoint model and, beside it, the bodies whose validation attributes no
     // generated validator checks. The second carries real source locations (a #pragma and an .editorconfig act
     // through a location's syntax tree), so it feeds its own output and never the endpoint emission.

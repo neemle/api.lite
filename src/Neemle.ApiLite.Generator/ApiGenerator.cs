@@ -21,8 +21,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
     {
         var standDown = context.Flag();
         var bindings = context.AnalyzerConfigOptionsProvider.Select(static (o, _) => ApiLiteBindings.From(o.GlobalOptions));
-        var declarations = DeclarationProvider.Read(context, standDown).Combine(bindings)
-            .Select(static (pair, _) => LegacyDeclarations.Effective(pair.Left, pair.Right));
+        var declarations = ApiPipeline.EffectiveDeclarations(context, standDown, bindings);
         DeclarationDiagnostics.Register(context, standDown);
         var read = ApiPipeline.ReadControllers(context, standDown, declarations);
         ApiPipeline.ReportUncheckedBodies(context, read);
@@ -152,7 +151,8 @@ public sealed class ApiGenerator : IIncrementalGenerator
             actions.Add(new Action(verb, route, rawRoute, hasLeadingSlash, m.Name, security.Authorize, permission,
                 permissionDenialAudits, ps, false, false, OutcomeCarrier(m.ReturnType),
                 OutcomeOkTypeName(m.ReturnType), security.ModelTokens, security.Gates, security.SkipResourceGates,
-                OutcomeShape(m.ReturnType)?.TypeArguments[0].ToDisplayString(), OutcomeCarriesOkStatus(m.ReturnType)));
+                OutcomeShape(m.ReturnType)?.TypeArguments[0].ToDisplayString(), OutcomeCarriesOkStatus(m.ReturnType),
+                declarations.Models.Any(x => x.Parent is null && security.ModelTokens.Contains(x.Token))));
         }
         return new Controller(s.ContainingNamespace.DeclaredName(), s.Name, deps, actions.ToImmutableArray());
     }
@@ -269,7 +269,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
                 var tenantHookRan = a.Authorize && a.HasTenantToken;
                 var scopeHookRan = a.Authorize && a.HasScopeToken;
 
-                var permissionDenialAudit = ValidatePermissionDenialAudit(spc, a, a.ModelHookRuns);
+                var permissionDenialAudit = ValidatePermissionDenialAudit(spc, a, a.RootModelHookRuns);
 
                 var requireScopeMutate = LegacyDeclarations.ScopeMutate(a.Gates);
                 var requireTenantOwner = LegacyDeclarations.Owner(a.Gates);
@@ -571,7 +571,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
             : null;
 
     private static PermissionDenialAuditDeclaration? ValidatePermissionDenialAudit(
-        SourceProductionContext spc, Action action, bool modelHookRan)
+        SourceProductionContext spc, Action action, bool rootModelHookRan)
     {
         if (action.PermissionDenialAudits.IsDefaultOrEmpty) return null;
 
@@ -580,9 +580,9 @@ public sealed class ApiGenerator : IIncrementalGenerator
             reason = "exactly one [AuditPermissionDenial] declaration is allowed";
 
         var declaration = action.PermissionDenialAudits[0];
-        if (reason is null && (action.Permission is null || !modelHookRan))
+        if (reason is null && (action.Permission is null || !rootModelHookRan))
             reason = "the declaration requires [RequirePermission] and an authenticated action whose route "
-                + "names a declared model route token";
+                + "names a declared model route token of a model that has no parent";
         if (reason is null && (string.IsNullOrWhiteSpace(declaration.EntityType)
                                || string.IsNullOrWhiteSpace(declaration.Attempted)))
             reason = "entityType and attempted must be non-blank compile-time strings";
@@ -738,11 +738,14 @@ public sealed class ApiGenerator : IIncrementalGenerator
         EquatableArray<AParam> Params, bool HasTenantToken, bool HasScopeToken,
         string? OutcomeCarrier = null, string? OutcomeOkTypeName = null,
         EquatableArray<string> RouteTokens = default, EquatableArray<GateUse> Gates = default,
-        bool SkipResourceGates = false, string? OutcomeOkTypeFull = null, bool OutcomeOkStatus = false)
+        bool SkipResourceGates = false, string? OutcomeOkTypeFull = null, bool OutcomeOkStatus = false,
+        bool NamesRootModelToken = false)
     {
         internal EquatableArray<string> HookTokens => SkipResourceGates ? EquatableArray<string>.Empty : RouteTokens;
 
         internal bool ModelHookRuns => Authorize && HookTokens.Length > 0;
+
+        internal bool RootModelHookRuns => ModelHookRuns && NamesRootModelToken;
 
         internal Action Resolve(ApiLiteBindings b) => RouteTokens.IsDefault
             ? this

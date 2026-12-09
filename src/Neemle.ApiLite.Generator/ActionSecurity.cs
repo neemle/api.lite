@@ -39,15 +39,17 @@ internal static partial class ActionSecurity
     {
         var uses = ImmutableArray.CreateBuilder<GateUse>();
         foreach (var gate in declarations.Gates)
-            if (method.GetAttributes().FirstOrDefault(a => a.MetadataClassName() == gate.Attribute) is { } attribute)
-                uses.Add(new GateUse(
-                    gate.Attribute, gate.Model, gate.TakesArgument ? ArgumentOf(attribute) : null,
-                    HasParent(declarations, gate.Model)));
+        foreach (var attribute in method.GetAttributes().Where(a => a.MetadataClassName() == gate.Attribute))
+            uses.Add(new GateUse(
+                gate.Attribute, gate.Model, gate.TakesArgument ? ArgumentOf(attribute) : null,
+                HasParent(declarations, gate)));
         return uses.ToImmutable();
     }
 
-    private static bool HasParent(ModelDeclarations declarations, string token) =>
-        declarations.Models.Any(m => m.Token == token && m.Parent is not null);
+    private static bool HasParent(ModelDeclarations declarations, GateDeclaration gate) =>
+        declarations.Find(gate.Model) is null
+            ? LegacyDeclarations.GatesChildModel(gate.Attribute)
+            : declarations.Models.Any(m => m.Token == gate.Model && m.Parent is not null);
 
     private static string ArgumentOf(AttributeData attribute) =>
         attribute.ConstructorArguments is { Length: > 0 } arguments ? arguments[0].Value as string ?? "" : "";
