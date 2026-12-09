@@ -44,7 +44,7 @@ internal static class ValidationKinds
     internal static readonly IReadOnlyList<ValidationKind> All = [Required, Email, MinLength, MaxLength];
 
     internal static TemplatePlaceholder AllowedOf(string kind) =>
-        All.FirstOrDefault(entry => entry.Kind == kind)?.Allowed ?? TemplatePlaceholder.None;
+        All.Single(entry => entry.Kind == kind).Allowed;
 
     internal static bool IsValidationAttribute(INamedTypeSymbol? type) =>
         All.Any(kind => kind.MetadataName == AttributeNames.DisplayName(type));
