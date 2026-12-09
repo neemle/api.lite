@@ -15,6 +15,7 @@ The generators read attributes from the runtime assembly (`Neemle.ApiLite.Runtim
 | `[RequireTenantOwner]`, `[RequireTenantMember]`, `[RequireTenantOwnerOrPermission(permission)]` | method | replaces the default tenant access check of a route carrying the tenant token (`{tenantId}` by default) by a stricter predicate. |
 | `[RequireScopeMutate]` | method | on a route carrying the scope token (`{scopeId}` by default), requires write access to the scope instead of read access. |
 | `[CurrentUser]`, `[CurrentPat]` | parameter | binds the authenticated user id, or the personal access token the request came with. |
+| `CancellationToken` (no attribute) | parameter | the request's abort token, handed over by the framework: `RequestAborted` on REST, and on an `[McpTool]` the token of the request that carries the call (cancelled when the client aborts it). It is never an argument a caller sends, never in `inputSchema` or the OpenAPI document, and one is allowed per action. |
 | `[McpTool(name)]` | method | the action is also an MCP tool; see the attribute's members for its description, masking and view. |
 | `[McpTenancy(...)]` | method | how an MCP tool's call is admitted to a tenant or scope: `Bound` (the ids come from its arguments), `Resolved` (the host resolves an entity id to its scope) or `TenantFree` (no tenant applies). Every MCP tool declares one. |
 | `[McpToolHost]` | class | the partial class the generator completes with the MCP catalogue and the typed dispatcher. |
@@ -266,7 +267,7 @@ keeps controllers in a separate library references a type of it before `MapApiLi
 `MapApiLite()` serves `POST /mcp` through `McpHost`. An application that needs its own endpoint (its own
 authentication, its own checks before a tool runs, its own handling of a tool's exception) declares a
 `[McpToolHost] partial class` that does not derive from `McpHost`, calls the generated `GeneratedCatalogue()`,
-`GeneratedOutputSchemas()` and `GeneratedTool(...)` itself, and builds the endpoint from the runtime pieces
+`GeneratedOutputSchemas()` and `GeneratedTool(...)` itself (`GeneratedTool` runs the tools with a token that is never cancelled; `GeneratedToolWithToken(..., cancellationToken)` takes the request's token), and builds the endpoint from the runtime pieces
 `McpHost` is made of:
 
 | Piece | What it does |
