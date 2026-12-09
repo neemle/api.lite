@@ -37,7 +37,12 @@ public static class ApiLiteExtensions
                 "Neemle.ApiLite: more than one MCP host is registered (" + string.Join(", ", hosts.Select(h => h.Host))
                 + "); MapApiLite serves exactly one");
 
-        var missing = Missing(services.GetRequiredService<IServiceProviderIsService>(), modules, hosts);
+        var refused = AuthStartup.Refusals(options.Auth, modules, hosts);
+        if (refused.Count > 0)
+            throw new InvalidOperationException(
+                "Neemle.ApiLite: the authentication providers cannot start:\n" + string.Join("\n", refused.Select(r => "- " + r)));
+
+        var missing = Missing(services.GetRequiredService<IServiceProviderIsService>(), modules, hosts, options.Auth);
         if (missing.Count > 0)
             throw new InvalidOperationException(
                 "Neemle.ApiLite: the generated API needs services that are not registered, and none has a default:\n"
@@ -54,17 +59,31 @@ public static class ApiLiteExtensions
 
     internal static IReadOnlyList<string> Missing(
         IServiceProviderIsService registered, IReadOnlyList<ApiLiteModule> modules,
-        IReadOnlyList<ApiLiteMcpHostRegistration>? hosts = null) =>
+        IReadOnlyList<ApiLiteMcpHostRegistration>? hosts = null, ApiLiteAuthOptions? auth = null) =>
     [
         .. modules
-            .SelectMany(m => m.Requires.Select(r => (m.Assembly, r)))
-            .Concat((hosts ?? []).SelectMany(h => (h.Requires ?? []).Select(r => (h.Assembly, r))))
-            .Where(x => !registered.IsService(x.r.Service))
+            .SelectMany(m => m.Requires.Select(r => (m.Assembly, r, Surface: AuthSurface.Rest)))
+            .Concat((hosts ?? []).SelectMany(h => (h.Requires ?? []).Select(r => (h.Assembly, r, Surface: AuthSurface.Mcp))))
+            .Where(x => !registered.IsService(x.r.Service) && !ProvidedBy(auth, x.r, x.Surface))
             .GroupBy(x => x.r.Service.FullName, StringComparer.Ordinal)
             .OrderBy(g => g.Key, StringComparer.Ordinal)
             .Select(g => $"- {g.Key}, needed by {string.Join("; ", g.Select(x => $"{x.Assembly}: {x.r.NeededBy}").Distinct(StringComparer.Ordinal))}. "
-                + $"Register an implementation, for example builder.Services.AddSingleton<{g.Key}, YourImplementation>()"),
+                + $"Register an implementation, for example builder.Services.AddSingleton<{g.Key}, YourImplementation>()"
+                + ProviderHint(auth, g.Select(x => (x.r, x.Surface)))),
     ];
+
+    private static bool ProvidedBy(ApiLiteAuthOptions? auth, ApiLiteRequirement requirement, AuthSurface surface) =>
+        auth is not null && AuthStartup.Alternative(requirement, surface) is { } provided && auth.On(provided).HasProviders;
+
+    private static string ProviderHint(ApiLiteAuthOptions? auth, IEnumerable<(ApiLiteRequirement Requirement, AuthSurface Surface)> unmet)
+    {
+        if (auth is null) return "";
+        var surfaces = unmet.Select(x => AuthStartup.Alternative(x.Requirement, x.Surface)).OfType<AuthSurface>()
+            .Distinct().Order().ToList();
+        return surfaces.Count == 0
+            ? ""
+            : ", or add an IAuthenticationProvider with " + string.Join(" or ", surfaces.Select(s => $"options.Auth.{s}.Use(provider)"));
+    }
 
     internal static string OpenApiDocument(ApiLiteOptions options, IReadOnlyList<ApiLiteModule> modules)
     {

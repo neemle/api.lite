@@ -2,7 +2,10 @@ using Microsoft.AspNetCore.Routing;
 
 namespace Neemle.ApiLite;
 
-public sealed record ApiLiteRequirement(Type Service, string NeededBy);
+public sealed record ApiLiteRequirement(Type Service, string NeededBy)
+{
+    public AuthSurface? OrProviderOn { get; init; }
+}
 
 public sealed class ApiLiteModule(
     string assembly,
