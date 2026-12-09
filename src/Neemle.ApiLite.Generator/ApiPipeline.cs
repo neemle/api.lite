@@ -19,14 +19,16 @@ internal static class ApiPipeline
     // generated validator checks. The second carries real source locations (a #pragma and an .editorconfig act
     // through a location's syntax tree), so it feeds its own output and never the endpoint emission.
     internal static IncrementalValuesProvider<ApiGenerator.ControllerRead> ReadControllers(
-        IncrementalGeneratorInitializationContext context, IncrementalValueProvider<bool> standDown) =>
+        IncrementalGeneratorInitializationContext context, IncrementalValueProvider<bool> standDown,
+        IncrementalValueProvider<ModelDeclarations> declarations) =>
         context.SyntaxProvider
             .ForAttributeWithMetadataName("Neemle.ApiLite.ApiControllerAttribute",
                 static (n, _) => n is ClassDeclarationSyntax,
                 static (ctx, _) => (ClassDeclarationSyntax)ctx.TargetNode)
-            .ReadNodesUnlessStoodDown(standDown, context.CompilationProvider, static (c, node, cancellation) =>
+            .Combine(declarations)
+            .ReadNodesUnlessStoodDown(standDown, context.CompilationProvider, static (c, pair, cancellation) =>
                 c.ReadDeclared<INamedTypeSymbol, ApiGenerator.ControllerRead>(
-                    node, cancellation, ApiGenerator.ReadControllerAndUncheckedBodies))
+                    pair.Left, cancellation, s => ApiGenerator.ReadControllerAndUncheckedBodies(s, pair.Right)))
             .WithTrackingName(ApiGenerator.ReadStep)
             .Where(static x => x is not null)
             .Select(static (x, _) => x!);
