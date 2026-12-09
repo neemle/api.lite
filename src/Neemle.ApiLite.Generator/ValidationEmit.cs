@@ -8,19 +8,17 @@ namespace Neemle.ApiLite.Generator;
 
 internal static class ValidationEmit
 {
-    private const TemplatePlaceholder Allowed = TemplatePlaceholder.Name | TemplatePlaceholder.Min
-        | TemplatePlaceholder.Max;
-
     private static CsStatement Refuse(CsExpression condition, ValidationRule rule, TemplateValues values) =>
         Cs.If(condition, Cs.Body(Cs.Return(Cs.Literal(Message(rule, values)))));
 
     private static string Message(ValidationRule rule, TemplateValues values)
     {
-        var parsed = MessageTemplate.Parse(rule.Template, Allowed);
+        var parsed = MessageTemplate.Parse(rule.Template, ValidationKinds.AllowedOf(rule.Kind));
         if (parsed.Error is not null)
             throw new System.InvalidOperationException(
                 $"the template of the {rule.Kind} rule of {rule.Member} is not valid");
-        return string.Concat(MessageTemplate.Resolve(parsed.Segments, values).Select(s => s.Text));
+        return string.Concat(MessageTemplate.Resolve(parsed.Segments, values)
+            .Select(s => s.Placeholder == TemplatePlaceholder.Field ? rule.Wire : s.Text));
     }
 
     private static CsExpression Str(string method, CsExpression arg) =>

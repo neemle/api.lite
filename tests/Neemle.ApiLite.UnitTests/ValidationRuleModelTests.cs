@@ -342,7 +342,7 @@ public sealed class ValidationRuleModelTests
 
     [Theory(DisplayName = "a template the emitter cannot resolve stops the build of the validator")]
     [InlineData("{Unknown} is bad")]
-    [InlineData("{Field} is bad")]
+    [InlineData("{Values} is bad")]
     [InlineData("{Name is bad")]
     [InlineData("{} is bad")]
     public void A_template_that_does_not_parse_is_refused(string template)
