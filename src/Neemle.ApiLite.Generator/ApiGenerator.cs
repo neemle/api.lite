@@ -269,7 +269,8 @@ public sealed class ApiGenerator : IIncrementalGenerator
                 var tenantHookRan = a.Authorize && a.HasTenantToken;
                 var scopeHookRan = a.Authorize && a.HasScopeToken;
 
-                var permissionDenialAudit = ValidatePermissionDenialAudit(spc, a, a.RootModelHookRuns);
+                var permissionDenialAudit = ValidatePermissionDenialAudit(
+                    spc, a, a.RootModelHookRuns && (a.HasTenantToken || !a.HasScopeToken));
 
                 var requireScopeMutate = LegacyDeclarations.ScopeMutate(a.Gates);
                 var requireTenantOwner = LegacyDeclarations.Owner(a.Gates);

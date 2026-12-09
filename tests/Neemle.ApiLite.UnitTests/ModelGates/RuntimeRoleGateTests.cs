@@ -72,6 +72,60 @@ public sealed class RuntimeRoleGateTests
         Assert.Equal("APILITE004", Refused("[RequireScopeMutate]", "scopeId", RootToken).Id);
     }
 
+    private static string Redeclared(string attribute, string token, string method) =>
+        BothTokens + "[assembly: ApiLiteGate(typeof(" + Prefix + attribute + "Attribute), Model = \"" + token
+        + "\",\n    Method = nameof(GateAccess." + method + "))]\n";
+
+    [Theory(DisplayName = "a runtime role attribute the host declares for the other token is refused, because the "
+                          + "hook of that token does not ask its check")]
+    [InlineData("[RequireTenantOwner]", "TenantOwner", "scopeId", "OrgAdmin", "APILITE004")]
+    [InlineData("[RequireTenantMember]", "TenantMember", "scopeId", "OrgAdmin", "APILITE004")]
+    [InlineData("[RequireTenantOwnerOrPermission(\"k.x\")]", "TenantOwnerOrPermission", "scopeId", "ProjectNamed",
+        "APILITE004")]
+    [InlineData("[RequireScopeMutate]", "ScopeMutate", "tenantId", "OrgAdmin", "APILITE020")]
+    public void A_runtime_gate_declared_on_the_other_token_is_refused(
+        string gate, string attribute, string token, string method, string id)
+    {
+        Assert.Equal(id, Refused(gate, token, Redeclared(attribute, token, method)).Id);
+    }
+
+    [Theory(DisplayName = "a runtime role attribute the host declares for its own token keeps the runtime check")]
+    [InlineData("[RequireTenantOwner]", "TenantOwner", "tenantId", "OrgAdmin")]
+    [InlineData("[RequireTenantMember]", "TenantMember", "tenantId", "OrgAdmin")]
+    [InlineData("[RequireTenantOwnerOrPermission(\"k.x\")]", "TenantOwnerOrPermission", "tenantId", "ProjectNamed")]
+    [InlineData("[RequireScopeMutate]", "ScopeMutate", "scopeId", "OrgAdmin")]
+    public void A_runtime_gate_declared_on_its_own_token_runs(
+        string gate, string attribute, string token, string method)
+    {
+        Assert.Equal(
+            Endpoints(Member(gate, token), ""),
+            Endpoints(Member(gate, token), Redeclared(attribute, token, method)));
+    }
+
+    [Theory(DisplayName = "with both route tokens off, or both configured to one name, an inert tenant role gate is "
+                          + "refused as a gate of a root model and the scope gate as a gate of a child model")]
+    [InlineData("none", "[RequireTenantOwner]", "APILITE020")]
+    [InlineData("none", "[RequireTenantMember]", "APILITE020")]
+    [InlineData("none", "[RequireTenantOwnerOrPermission(\"k.x\")]", "APILITE020")]
+    [InlineData("none", "[RequireScopeMutate]", "APILITE004")]
+    [InlineData("id", "[RequireTenantOwner]", "APILITE020")]
+    [InlineData("id", "[RequireTenantMember]", "APILITE020")]
+    [InlineData("id", "[RequireTenantOwnerOrPermission(\"k.x\")]", "APILITE020")]
+    [InlineData("id", "[RequireScopeMutate]", "APILITE004")]
+    public void Two_models_under_one_token_leave_the_attribute_to_say_its_kind(string both, string gate, string id)
+    {
+        var properties = new BuildProperties(new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["build_property.ApiLiteTenantRouteToken"] = both,
+            ["build_property.ApiLiteScopeRouteToken"] = both,
+        });
+
+        var run = GeneratorCompileHarness.Run(
+            GateHost.Compile(Member(gate, "tenantId"), "", ""), properties, new ApiGenerator());
+
+        Assert.Equal(id, Assert.Single(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error).Id);
+    }
+
     [Fact(DisplayName = "a gate the host declares for a runtime role attribute wins over the runtime one; the other "
                         + "three are carried beside it, and no model is added")]
     public void The_host_declaration_of_a_runtime_attribute_wins()

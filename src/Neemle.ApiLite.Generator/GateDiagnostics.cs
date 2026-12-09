@@ -43,7 +43,9 @@ internal static class GateDiagnostics
     }
 
     private static bool Runs(ApiGenerator.Action action, GateUse gate) =>
-        action.ModelHookRuns && action.HookTokens.Contains(gate.Model, StringComparer.OrdinalIgnoreCase);
+        action.ModelHookRuns && action.HookTokens.Contains(gate.Model, StringComparer.OrdinalIgnoreCase)
+        && (!LegacyDeclarations.IsRuntimeGate(gate.Attribute)
+            || (LegacyDeclarations.GatesChildModel(gate.Attribute) ? action.HasScopeToken : action.HasTenantToken));
 
     private static string Display(string metadataName)
     {

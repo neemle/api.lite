@@ -21,6 +21,9 @@ internal static class LegacyDeclarations
             RuntimeGates(bindings),
             null, null, EquatableArray<DeclarationProblem>.Empty);
 
+    internal static bool IsRuntimeGate(string attribute) =>
+        attribute is OwnerAttribute or MemberAttribute or OwnerOrPermissionAttribute or ScopeMutateAttribute;
+
     internal static bool GatesChildModel(string attribute) => attribute == ScopeMutateAttribute;
 
     internal static bool Owner(EquatableArray<GateUse> gates) => gates.Any(g => g.Attribute == OwnerAttribute);

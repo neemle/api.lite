@@ -46,10 +46,12 @@ internal static partial class ActionSecurity
         return uses.ToImmutable();
     }
 
-    private static bool HasParent(ModelDeclarations declarations, GateDeclaration gate) =>
-        declarations.Find(gate.Model) is null
-            ? LegacyDeclarations.GatesChildModel(gate.Attribute)
-            : declarations.Models.Any(m => m.Token == gate.Model && m.Parent is not null);
+    private static bool HasParent(ModelDeclarations declarations, GateDeclaration gate)
+    {
+        var answers = declarations.Models.Where(m => m.Token == gate.Model).Select(m => m.Parent is not null)
+            .Distinct().ToArray();
+        return answers.Length == 1 ? answers[0] : LegacyDeclarations.GatesChildModel(gate.Attribute);
+    }
 
     private static string ArgumentOf(AttributeData attribute) =>
         attribute.ConstructorArguments is { Length: > 0 } arguments ? arguments[0].Value as string ?? "" : "";
