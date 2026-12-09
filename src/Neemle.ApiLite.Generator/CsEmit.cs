@@ -30,6 +30,14 @@ internal static class CsEmit
             Pattern = Cs.ConstantPattern(Cs.Literal(null)),
         };
 
+    // `value is { }`: the value is held, whatever its type. For a reference type or a Nullable that is "not null", and for
+    // a value type that cannot be null it holds trivially, where `is not null` would not compile.
+    internal static CsExpression IsHeld(CsExpression value) =>
+        new CsExpression(ExpressionKind.Is, "", new Values<CsExpression>(new[] { value }))
+        {
+            Pattern = new CsPattern(PatternKind.Recursive) { HasProperties = true },
+        };
+
     internal static CsExpression ConditionalMember(CsExpression target, string name) =>
         new CsExpression(ExpressionKind.Member, name, new Values<CsExpression>(new[] { target }))
         {

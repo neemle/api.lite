@@ -21,7 +21,12 @@ internal static class ValidationKinds
 
     internal static readonly ValidationKind Required = new(
         Namespace + "RequiredAttribute", RequiredKind, "required", "{Name} is required", false,
-        type => RequiredShape(type) is not null, (type, _) => [RequiredShape(type)!]);
+        type => RequiredShape(type) is not null, (type, _) => [RequiredShape(type)!])
+    {
+        // [Required] on an Optional<T> or a Clearable<T> adds no rule, as before OQ-018 (APIL-113): absent is what the
+        // wrapper is for.
+        SeesInner = false,
+    };
 
     internal static readonly ValidationKind Email = new(
         Namespace + "EmailAttribute", EmailKind, "email", "{Name} must be a valid email", false,

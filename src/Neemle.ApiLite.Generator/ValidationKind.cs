@@ -22,18 +22,52 @@ internal sealed record ValidationKind(
     // kind that is not strict never refuses a type, so it needs none.
     internal string AcceptedTypes { get; init; } = "";
 
+    // Whether the kind reads the value inside an Optional<T> or a Clearable<T> as it reads the member of that type
+    // (APIL-113, OQ-018): every kind but [Required], which on a wrapper is a meaningless combination and adds no rule.
+    internal bool SeesInner { get; init; } = true;
+
     // Whether the attribute is read on a member of this type. A kind that is not strict asks Accepts about the member's
     // own type only. A strict kind also takes a member of Nullable<T> when it takes T: an absent value is no value to
-    // check, so a bound on a number reads the same on `int` and on `int?`.
-    internal bool Takes(ITypeSymbol type) =>
+    // check, so a bound on a number reads the same on `int` and on `int?`. A kind that sees through a wrapper takes a
+    // member of Optional<T> or Clearable<T> when it takes T (itself a Nullable's argument for a strict kind): the
+    // wrapper's value is checked when it holds one, so the same bound reads the same on `int` and `Optional<int>`.
+    internal bool Takes(ITypeSymbol type) => TakesBare(type) || Inner(type) is not null;
+
+    private bool TakesBare(ITypeSymbol type) =>
         Accepts(type) || (Strict && type is INamedTypeSymbol
         {
             IsGenericType: true, ConstructedFrom.SpecialType: SpecialType.System_Nullable_T,
         } nullable && Accepts(nullable.TypeArguments[0]));
 
-    internal ValidationRule Rule(IPropertySymbol property, AttributeData attribute) => new(
-        Kind, property.Name, Casing.Camel(property.Name), ArgsOf(property.Type, attribute),
-        Named(attribute, ErrorMessageName) ?? Template, Named(attribute, CodeName) ?? Code);
+    // The wrapper the member is, and the type inside it, when the kind reads the member through it: not for a type the
+    // kind takes as it is, and one level only (an Optional<Optional<T>> holds no T the rule can reach).
+    private (ValidationPresence Presence, ITypeSymbol Type)? Inner(ITypeSymbol type) =>
+        SeesInner && Wrapped(type) is { } wrapped && TakesBare(wrapped.Type) ? wrapped : null;
+
+    internal const string OptionalType = "Neemle.ApiLite.Optional<T>";
+    internal const string ClearableType = "Neemle.ApiLite.Clearable<T>";
+
+    // Optional<T> and Clearable<T> of Neemle.ApiLite, and the type argument: a type of the same name from another
+    // namespace is no wrapper.
+    internal static (ValidationPresence Presence, ITypeSymbol Type)? Wrapped(ITypeSymbol type) =>
+        type is INamedTypeSymbol named ? named.ConstructedFrom.ToDisplayString() switch
+        {
+            OptionalType => (ValidationPresence.OptionalInner, named.TypeArguments[0]),
+            ClearableType => (ValidationPresence.ClearableInner, named.TypeArguments[0]),
+            _ => null,
+        } : null;
+
+    // The reader's one decision about where the value is, for an attribute of a member the kind takes (Takes): the rule
+    // is plain when the kind takes the member's own type, and else it reads through the wrapper, and is given the type
+    // inside it.
+    internal ValidationRule Rule(IPropertySymbol property, AttributeData attribute)
+    {
+        var (presence, type) = TakesBare(property.Type) ? (ValidationPresence.Plain, property.Type)
+            : Inner(property.Type)!.Value;
+        return new ValidationRule(
+            Kind, property.Name, Casing.Camel(property.Name), ArgsOf(type, attribute),
+            Named(attribute, ErrorMessageName) ?? Template, Named(attribute, CodeName) ?? Code, presence);
+    }
 
     internal static string? Named(AttributeData attribute, string name) => attribute.NamedArguments
         .Where(argument => argument.Key == name && argument.Value.Kind == TypedConstantKind.Primitive)

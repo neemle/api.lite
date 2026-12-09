@@ -5,10 +5,19 @@ using Xunit;
 
 namespace Neemle.ApiLite.Tests;
 
-// APIL-83 (APIL-72 L00, AC 8): what the generator writes today for a body whose Optional<string> and Clearable<int>
-// members carry all four rules. [Required] on an Optional adds no rule, and the other three do not apply to a wrapper
-// type, so the validator holds the checks of the one plain member and nothing for the wrappers. APIL-113 (L19) changes
-// this snapshot on purpose, when rules reach the value inside a wrapper, and lists the rows it changes.
+// APIL-83 (APIL-72 L00, AC 8) pinned what the generator wrote for a body whose Optional<string> and Clearable<int>
+// members carry all four rules: [Required] on a wrapper adds no rule and the other three did not apply to a wrapper
+// type, so the validator held the checks of the one plain member and nothing for the wrappers. APIL-113 (L19, AC 10)
+// changes this snapshot on purpose, once, because rules now reach the value inside a wrapper. The rows that changed:
+//
+//   Note  (Optional<string>), [Email]      no rule -> a check of the string, when the Optional is present and not null
+//   Note  (Optional<string>), [MinLength]  no rule -> the same guard, the same check as on a string
+//   Note  (Optional<string>), [MaxLength]  no rule -> the same guard, the same check as on a string
+//   Note  (Optional<string>), [Required]   no rule (unchanged)
+//   Level (Clearable<int>),   [Required]   no rule (unchanged)
+//   Level (Clearable<int>),   [Email], [MinLength], [MaxLength]   no rule (unchanged: an int is no string, and a rule
+//                                          that does not take the type of the member is silent, as on an int)
+//   Anchor (string), all rules                                    unchanged
 [Trait("Layer", "Unit")]
 public sealed class ValidationOptionalClearableSnapshotTests
 {
@@ -42,6 +51,27 @@ public sealed class ValidationOptionalClearableSnapshotTests
                 {
                     return "Anchor is required";
                 }
+                if (d.Note.IsPresent && d.Note.Value is { })
+                {
+                    if (!string.IsNullOrEmpty(d.Note.Value) && !d.Note.Value.Contains('@'))
+                    {
+                        return "Note must be a valid email";
+                    }
+                }
+                if (d.Note.IsPresent && d.Note.Value is { })
+                {
+                    if ((d.Note.Value?.Length ?? 0) < 2)
+                    {
+                        return "Note must be at least 2 characters";
+                    }
+                }
+                if (d.Note.IsPresent && d.Note.Value is { })
+                {
+                    if ((d.Note.Value?.Length ?? 0) > 9)
+                    {
+                        return "Note must be at most 9 characters";
+                    }
+                }
                 return null;
             }
         }
@@ -49,7 +79,7 @@ public sealed class ValidationOptionalClearableSnapshotTests
         """;
 
     [Fact]
-    public void Optional_and_Clearable_members_get_no_rule_today()
+    public void An_Optional_member_gets_its_string_rules_and_a_Clearable_int_none()
     {
         var run = GeneratorCompileHarness.Run(
             GeneratorCompileHarness.Compile(

@@ -43,9 +43,55 @@ internal static class ValidationEmit
 
     private static int Bound(ValidationRule rule) => int.Parse(rule.Args[0], CultureInfo.InvariantCulture);
 
-    private static IEnumerable<CsStatement> Checks(ValidationRule rule)
+    // The one place a rule's presence becomes code (APIL-113, OQ-018). A rule is a check of one value, the subject; the
+    // helper says when that value is checked, and a check never tests presence itself. The decision table (run on
+    // compiled validators by ValidationOptionalClearableTests), the check being a refusal when the value is invalid:
+    //
+    //   member shape      | absent / Unchanged | null / Cleared | present, invalid | present, valid
+    //   ------------------+--------------------+----------------+------------------+----------------
+    //   string            | checked (null)     | checked (null) | refused          | accepted
+    //   int?              | checked (null)     | checked (null) | refused          | accepted
+    //   Optional<string>  | skipped            | skipped        | refused          | accepted
+    //   Clearable<int>    | skipped            | skipped        | refused          | accepted
+    //
+    // For the four rules that exist: [Required] reads a string and a number, never a wrapper (a wrapper adds no
+    // rule); [Email], [MinLength] and [MaxLength] read a string and an Optional<string>, not a number (so a
+    // Clearable<int> has no rule of these kinds). A plain member is checked in every state, null included: [Required]
+    // and [MinLength] refuse null, [Email] and [MaxLength] let it pass.
+    //
+    // FIXED here for the rule that checks with a method of the host (Check, L15): on a plain member the method is
+    // called on every present value, null included; on an Optional<T> only when IsPresent is true and the inner value
+    // is not null; on a Clearable<T> only when State is Set. Every later rule leaf adds its rows through this helper.
+    //
+    // The subject is the inner value as the member's type declares it: an Optional<T> is checked on its Value (a T
+    // that cannot be null for a value type, an annotated reference type, or a Nullable when T is one), and a
+    // Clearable<T> on the T inside its Value (T is a struct, and Set holds one: GetValueOrDefault() reads it as a T
+    // without a nullable warning in the code that is built with them as errors).
+    private static IEnumerable<CsStatement> Guarded(
+        ValidationRule rule, System.Func<CsExpression, IEnumerable<CsStatement>> check)
     {
-        var p = Cs.Id("d").Member(rule.Member);
+        var member = Cs.Id("d").Member(rule.Member);
+        switch (rule.Presence)
+        {
+            case ValidationPresence.OptionalInner:
+                yield return Cs.If(
+                    Cs.Binary(CsOperator.AndAlso, member.Member("IsPresent"), CsEmit.IsHeld(member.Member("Value"))),
+                    Cs.Body(check(member.Member("Value")).ToArray()));
+                break;
+            case ValidationPresence.ClearableInner:
+                yield return Cs.If(member.Member("IsSet"), Cs.Body(check(member.Member("Value").Member("GetValueOrDefault").Call()).ToArray()));
+                break;
+            default:
+                foreach (var statement in check(member)) yield return statement;
+                break;
+        }
+    }
+
+    private static IEnumerable<CsStatement> Checks(ValidationRule rule) =>
+        Guarded(rule, p => Check(rule, p));
+
+    private static IEnumerable<CsStatement> Check(ValidationRule rule, CsExpression p)
+    {
         var values = new TemplateValues { Name = rule.Member };
         switch (rule.Kind)
         {
