@@ -32,7 +32,7 @@ public abstract class McpHost
     // this from the tools' [Authorize] and [RequirePermission]; the tool's wrapper refuses an anonymous caller too.
     protected virtual bool RequiresAuthentication(string tool) => false;
 
-    private McpToolIndex Index => index ??= new McpToolIndex(Catalogue);
+    internal IReadOnlyList<McpToolSpec> BaseTools => Catalogue;
 
     // The request is the one JSON-RPC object the host framing parsed: text that is not valid is -32700, and a document
     // that is not an object (an array, a scalar, null, the default element) is -32600, for every method and before
@@ -47,7 +47,7 @@ public abstract class McpHost
         return McpJsonRpc.Route(
             method, id,
             () => McpJsonRpc.InitializeResult(options.McpServerName, options.Version, options.McpInstructions),
-            () => McpToolsListJson.Render(Catalogue, OutputSchemas),
+            () => McpOverlayView.Of(services, Catalogue).ListJson(OutputSchemas),
             () => Call(request, id, caller, services));
     }
 
@@ -57,20 +57,28 @@ public abstract class McpHost
         if (!new McpRequest(null, id, request).TryReadToolCall(out var call))
             return McpWire.RpcError(id, -32602, McpJsonRpc.ToolNameRequired);
         var (name, arguments) = call;
-        if (!Index.Declared.ContainsKey(name)) return McpWire.RpcError(id, -32601, $"Unknown MCP tool: {name}");
+        var catalogue = Catalogue;
+        var overlay = McpOverlayView.Of(services, catalogue);
+        var declared = overlay.Index(services) ?? (index ??= new McpToolIndex(catalogue));
+        if (!declared.Declared.ContainsKey(name)) return McpWire.RpcError(id, -32601, $"Unknown MCP tool: {name}");
+        var runtime = overlay.Runtime(name);
+        if (runtime is not null && !McpOverlayView.Open(runtime))
+            return AdmissionRefusal.Refused(id, ApiHelpers.ForbiddenText);
         var userId = Guid.TryParse(caller.UserId, out var parsed) ? parsed : Guid.Empty;
-        if (Refusal(name, arguments.Json, userId, id) is { } refusal) return refusal;
+        if (Refusal(declared, name, arguments.Json, userId, id) is { } refusal) return refusal;
+        if (runtime is not null)
+            return await McpRuntimeCall.Run(runtime, new McpToolInvocation(name, services, caller, id, arguments.Json));
         return await (Dispatch(name, services, caller, id, userId, arguments.Json)
             ?? Task.FromResult(McpWire.RpcError(id, -32601, $"Unknown MCP tool: {name}")));
     }
 
     // What a call is refused with before it is dispatched, or null: no user for a tool that needs one, then the shape
     // and the values of the arguments.
-    private string? Refusal(string name, JsonElement arguments, Guid userId, string id)
+    private string? Refusal(McpToolIndex declared, string name, JsonElement arguments, Guid userId, string id)
     {
         if (userId == Guid.Empty && RequiresAuthentication(name))
             return AdmissionRefusal.Refused(id, ApiHelpers.UnauthorizedText);
-        return (Index.ValidateShape(name, arguments) ?? Index.ValidateValues(name, arguments)) is { } refused
+        return (declared.ValidateShape(name, arguments) ?? declared.ValidateValues(name, arguments)) is { } refused
             ? McpArgumentValidation.RefusedBeforeDispatch(id, refused)
             : null;
     }
