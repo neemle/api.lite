@@ -100,5 +100,47 @@ if grep -q 'dotnet tool' "$SBOM_TEST_CALLS"; then fail "the tool was installed a
 if grep -qi cyclonedx "$SBOM_TEST_CALLS"; then fail "the tool was run after a refusal"; fi
 [ -s "$fixture/stage/.dev-temp/test-results/integration/sbom-fetch.log" ] || fail "no log of the refused step"
 
+sums="$fixture/sums"
+mkdir -p "$sums/docker/test"
+cp "$repo/docker/test/stage.sh" "$repo/docker/test/output-dirs.sh" "$sums/docker/test/"
+printf '#!/usr/bin/env bash\nexit 0\n' > "$sums/docker/test/sbom.sh"
+nupkg="$sums/artifacts/Neemle.ApiLite.1.0.0.nupkg"
+results="$sums/.dev-temp/test-results/integration"
+dotnet() {
+  printf 'dotnet %s\n' "$*" >> "$SBOM_TEST_CALLS"
+  if [ "$1" = pack ] && [ "${SBOM_TEST_PACK:-one}" = one ]; then
+    printf 'package' > artifacts/Neemle.ApiLite.1.0.0.nupkg
+  fi
+  printf 'demo ok\n'
+}
+export -f dotnet
+run_integration() {
+  bash "$sums/docker/test/stage.sh" prepare integration > /dev/null 2>&1 || fail "prepare integration failed"
+  expect "$@" bash "$sums/docker/test/stage.sh" run integration
+}
+
+export SBOM_TEST_PACK=one
+run_integration "stage with a package" 0 "integration: PASS"
+expected="$(printf 'package' | sha256sum | cut -d ' ' -f 1)"
+sums_file="$results/SHA256SUMS"
+grep -q "^$expected  artifacts/Neemle.ApiLite.1.0.0.nupkg\$" "$sums_file" || fail "SHA256SUMS: $(cat "$sums_file")"
+(cd "$sums" && sha256sum -c ".dev-temp/test-results/integration/SHA256SUMS" > /dev/null) || fail "SHA256SUMS fails"
+[ "$(wc -l < "$sums_file" | tr -d ' ')" = 1 ] || fail "SHA256SUMS lists more than the one package"
+
+rm -f "$nupkg"
+SBOM_TEST_PACK=none
+run_integration "stage with no package" 1 "checksum: FAILED"
+grep -q "no nupkg" "$results/checksum.log" || fail "no message that no package exists: $(cat "$results/checksum.log")"
+
+SBOM_TEST_PACK=one
+sha256sum() {
+  command sha256sum "$@" || return
+  if [ "$1" != -c ]; then printf 'x' >> "$nupkg"; fi
+}
+export -f sha256sum
+export nupkg
+run_integration "stage with a package changed after it was hashed" 1 "checksum: FAILED"
+unset -f sha256sum
+
 [ "$failures" -eq 0 ]
 echo "PASS apil187-sbom-verify: the CycloneDX package is verified before the install, and the SBOM must exist"
