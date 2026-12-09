@@ -42,6 +42,7 @@ internal static class Package
         GeneratorDll.CheckPacked(nupkg, failures);
         CheckNuspec(nupkg, version, composer, roslyn, jsonLite, failures);
         JsonLite.Check(jsonLite, composer, failures);
+        ReferenceSets.Check(root, nupkg, failures);
         if (failures.Count == 0) Matrix.Run(root, nupkg, version, composer, roslyn, jsonLite, failures);
 
         foreach (var f in failures) Console.WriteLine("FAIL " + f);
