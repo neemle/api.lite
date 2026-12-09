@@ -13,6 +13,7 @@ public static class ApiLiteExtensions
         var options = new ApiLiteOptions();
         configure?.Invoke(options);
         services.AddSingleton(options);
+        services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<IAdmissionStage, OpenAdmissionStage>();
         // An MCP tool call reaches the admission stage with the request it belongs to, through the accessor.
         services.TryAddSingleton<IHttpContextAccessor, HttpContextAccessor>();

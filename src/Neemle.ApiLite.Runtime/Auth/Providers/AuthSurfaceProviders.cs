@@ -3,33 +3,45 @@ namespace Neemle.ApiLite;
 public sealed class AuthSurfaceProviders
 {
     private readonly AuthSurface surface;
-    private readonly List<IAuthenticationProvider> providers = [];
+    private readonly List<AuthProviderEntry> entries = [];
 
     internal AuthSurfaceProviders(AuthSurface surface) => this.surface = surface;
 
     public AuthSurfaceState State { get; private set; }
 
-    public IReadOnlyList<IAuthenticationProvider> Providers => [.. providers];
+    public IReadOnlyList<IAuthenticationProvider> Providers => [.. entries.Select(e => e.Provider)];
 
-    internal bool HasProviders => providers.Count > 0;
+    public IReadOnlyList<AuthProviderEntry> Entries => [.. entries];
 
-    public AuthSurfaceProviders Use(IAuthenticationProvider provider)
+    internal bool HasProviders => entries.Count > 0;
+
+    public AuthSurfaceProviders Use(IAuthenticationProvider provider) => Add(provider, new AuthProviderOptions());
+
+    public AuthSurfaceProviders Use(IAuthenticationProvider provider, Action<AuthProviderOptions> configure)
     {
-        ArgumentNullException.ThrowIfNull(provider);
-        EnsureOpen();
-        providers.Add(provider);
-        State = AuthSurfaceState.Configured;
-        return this;
+        ArgumentNullException.ThrowIfNull(configure);
+        var options = new AuthProviderOptions();
+        configure(options);
+        return Add(provider, options);
     }
 
     public AuthSurfaceProviders None()
     {
-        if (providers.Count > 0)
+        if (entries.Count > 0)
         {
             throw new InvalidOperationException($"Auth.{surface} already has a provider; None() cannot follow Use.");
         }
 
         State = AuthSurfaceState.ExplicitlyNone;
+        return this;
+    }
+
+    internal AuthSurfaceProviders Add(IAuthenticationProvider provider, AuthProviderOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(provider);
+        EnsureOpen();
+        entries.Add(new AuthProviderEntry(provider, options.IsResourceServer));
+        State = AuthSurfaceState.Configured;
         return this;
     }
 
