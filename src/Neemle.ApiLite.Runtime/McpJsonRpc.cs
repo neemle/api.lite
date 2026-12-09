@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 
@@ -13,6 +14,9 @@ public static class McpJsonRpc
 
     internal const string ProtocolVersionMetaKey = "io.modelcontextprotocol/protocolVersion";
 
+    // A request-scoped StrongBox<int> under this key counts the request body parses (a test seam: no entry, no counting).
+    internal const string ParseCountItem = "Neemle.ApiLite.Mcp.ParseCount";
+
     internal const int MethodNotFoundCode = -32601;
 
     internal const int UnsupportedProtocolVersionCode = -32022;
@@ -26,43 +30,65 @@ public static class McpJsonRpc
     internal static Task<IResult> ServeAsync(
         HttpContext ctx, Func<Task<byte[]?>> readBody, Func<string?, JsonElement, string, Task<string>> answer,
         Action<string>? onRequestId = null) =>
-        ServeFramedAsync(ctx, readBody, async (method, root, id) =>
-        {
-            var answered = await answer(method, root, id);
-            // An empty answer means something else (an admission stage) already answered the HTTP response: write
-            // nothing.
-            return answered.Length == 0 ? Results.Empty : Json(answered);
-        }, onRequestId);
+        ServeFramedAsync(ctx, readBody, Framed(answer), onRequestId);
+
+    // The same framing over a request body the caller has already parsed (null: no body, or one that does not parse).
+    internal static Task<IResult> ServeAsync(
+        HttpContext ctx, JsonDocument? document, Func<string?, JsonElement, string, Task<string>> answer,
+        Action<string>? onRequestId = null) =>
+        ServeFramedAsync(ctx, document, Framed(answer), onRequestId);
 
     internal static async Task<IResult> ServeFramedAsync(
         HttpContext ctx, Func<Task<byte[]?>> readBody, Func<string?, JsonElement, string, Task<IResult>> answer,
         Action<string>? onRequestId = null)
     {
-        var body = await readBody();
-        if (body is null) return Json(McpWire.RpcError("null", -32700, "Parse error"));
-        JsonDocument doc;
-        try { doc = JsonDocument.Parse(body); }
-        catch (JsonException) { return Json(McpWire.RpcError("null", -32700, "Parse error")); }
-        using (doc)
-        {
-            var root = doc.RootElement;
-            if (!JsonText.IsWellFormed(root)) return Json(McpWire.RpcError("null", -32700, "Parse error"));
-            if (root.ValueKind != JsonValueKind.Object) return Json(McpWire.RpcError("null", -32600, "Invalid Request"));
-            if (!TryMethod(root, out var method)) return Json(McpWire.RpcError("null", -32600, "Invalid Request"));
-            var id = McpRpcId.Read(root, scalarOnly: false);
-            if (id is null)
-            {
-                try { await answer(method, root, "null"); } catch { }
-                // A notification has no answer of its own. It is accepted (202) unless the HTTP response has already
-                // been answered, by an admission stage (401, 403, 429 and the like): that answer is left as it is.
-                return AdmissionRefusal.Unanswered(ctx)
-                    ? Results.StatusCode(StatusCodes.Status202Accepted)
-                    : Results.Empty;
-            }
-            onRequestId?.Invoke(id);
-            return await answer(method, root, id);
-        }
+        using var document = ParseBody(ctx, await readBody());
+        return await ServeFramedAsync(ctx, document, answer, onRequestId);
     }
+
+    // The one place a request body is parsed. The caller owns the document it returns; null means a parse error
+    // (-32700): no body, or one that is not JSON.
+    internal static JsonDocument? ParseBody(HttpContext ctx, byte[]? body)
+    {
+        if (body is null) return null;
+        if (ctx.Items.TryGetValue(ParseCountItem, out var count) && count is StrongBox<int> counter)
+            Interlocked.Increment(ref counter.Value);
+        try { return JsonDocument.Parse(body); }
+        catch (JsonException) { return null; }
+    }
+
+    internal static async Task<IResult> ServeFramedAsync(
+        HttpContext ctx, JsonDocument? doc, Func<string?, JsonElement, string, Task<IResult>> answer,
+        Action<string>? onRequestId = null)
+    {
+        if (doc is null) return Json(McpWire.RpcError("null", -32700, "Parse error"));
+        var root = doc.RootElement;
+        if (!JsonText.IsWellFormed(root)) return Json(McpWire.RpcError("null", -32700, "Parse error"));
+        if (root.ValueKind != JsonValueKind.Object) return Json(McpWire.RpcError("null", -32600, "Invalid Request"));
+        if (!TryMethod(root, out var method)) return Json(McpWire.RpcError("null", -32600, "Invalid Request"));
+        var id = McpRpcId.Read(root, scalarOnly: false);
+        if (id is null)
+        {
+            try { await answer(method, root, "null"); } catch { }
+            // A notification has no answer of its own. It is accepted (202) unless the HTTP response has already
+            // been answered, by an admission stage (401, 403, 429 and the like): that answer is left as it is.
+            return AdmissionRefusal.Unanswered(ctx)
+                ? Results.StatusCode(StatusCodes.Status202Accepted)
+                : Results.Empty;
+        }
+        onRequestId?.Invoke(id);
+        return await answer(method, root, id);
+    }
+
+    private static Func<string?, JsonElement, string, Task<IResult>> Framed(
+        Func<string?, JsonElement, string, Task<string>> answer) =>
+        async (method, root, id) =>
+        {
+            var answered = await answer(method, root, id);
+            // An empty answer means something else (an admission stage) already answered the HTTP response: write
+            // nothing.
+            return answered.Length == 0 ? Results.Empty : Json(answered);
+        };
 
     // The same framing for a host that dispatches on the typed request: it never holds the request document.
     public static Task<IResult> ServeAsync(

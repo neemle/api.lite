@@ -1,5 +1,5 @@
+using System.Runtime.CompilerServices;
 using System.Text;
-using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Primitives;
@@ -36,13 +36,14 @@ internal sealed class EraRig
 
     internal async Task<EraAnswer> RunAsync(
         McpEras eras, string? body, IEnumerable<(string Name, string[] Values)>? headers = null,
-        string? contentType = "application/json", Stream? requestBody = null)
+        string? contentType = "application/json", Stream? requestBody = null, StrongBox<int>? parses = null)
     {
         served.Clear();
         var context = new DefaultHttpContext
         {
             RequestServices = new ServiceCollection().AddLogging().BuildServiceProvider(),
         };
+        if (parses is not null) context.Items[McpJsonRpc.ParseCountItem] = parses;
         context.Request.Method = "POST";
         context.Request.ContentType = contentType;
         context.Request.Body = requestBody ?? new MemoryStream(Encoding.UTF8.GetBytes(body ?? ""));
@@ -52,18 +53,14 @@ internal sealed class EraRig
 
         var result = await McpEraRouter.ServeAsync(
             context, eras, Methods, Authenticate,
-            async (caller, readBody) =>
+            (caller, peek) =>
             {
-                served.Add(LegacyServed + ":" + caller.UserId + (ReadLegacyBody ? ":" + await ReadMethod(readBody) : ""));
-                return Results.Text("legacy-served", "text/plain");
+                served.Add(LegacyServed + ":" + caller.UserId + (ReadLegacyBody ? ":" + ReadMethod(peek) : ""));
+                return Task.FromResult(Results.Text("legacy-served", "text/plain"));
             });
         await result.ExecuteAsync(context);
         return new EraAnswer(context.Response.StatusCode, Encoding.UTF8.GetString(response.ToArray()), [.. served]);
     }
 
-    private static async Task<string?> ReadMethod(Func<Task<byte[]?>> readBody)
-    {
-        using var document = JsonDocument.Parse((await readBody())!);
-        return document.RootElement.GetProperty("method").GetString();
-    }
+    private static string? ReadMethod(McpEraPeek peek) => peek.Document!.RootElement.GetProperty("method").GetString();
 }

@@ -16,8 +16,8 @@ internal static class McpEndpoint
 
     private static Task<IResult> AnswerMcp(
         HttpContext ctx, ApiLiteMcpHostRegistration host, ApiLiteOptions options, McpModernMethodTable methods) =>
-        McpEraRouter.ServeAsync(ctx, options.Mcp.Eras, methods, Authenticate, (caller, readBody) =>
-            McpJsonRpc.ServeAsync(ctx, readBody, (method, root, id) =>
+        McpEraRouter.ServeAsync(ctx, options.Mcp.Eras, methods, Authenticate, (caller, peek) =>
+            McpJsonRpc.ServeAsync(ctx, peek.Document, (method, root, id) =>
                 host.Create(ctx.RequestServices).AnswerAsync(method, root, id, caller, ctx.RequestServices, options)));
 
     private static McpCaller? Authenticate(HttpContext ctx) =>
