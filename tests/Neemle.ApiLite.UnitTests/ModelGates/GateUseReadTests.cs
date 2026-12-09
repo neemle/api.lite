@@ -18,6 +18,8 @@ public sealed class GateUseReadTests
         [Foreign1.OrgAdmin] [Foreign2.ProjectEdit] [Foreign3.ProjectNamed("z")] public Task Foreign() =>
             Task.CompletedTask;
         public Task Plain() => Task.CompletedTask;
+        [Authorize] [OrgAdmin] [RequirePermission("p")] [AuditPermissionDenial("e", "a")]
+        [Get("x/{orgId}")] [McpTool("t.both")] public Task Both() => Task.CompletedTask;
         """;
 
     private static readonly CSharpCompilation Host = GateHost.Compile(Members);
@@ -80,5 +82,27 @@ public sealed class GateUseReadTests
         Assert.Equal(
             ["projectId"], ActionSecurity.TokensOf(Declared, ImmutableHashSet.Create("projectId", "Org")).ToArray());
         Assert.Empty(ActionSecurity.TokensOf(Declared, ImmutableHashSet.Create("a", "b", "c")));
+    }
+
+    [Fact(DisplayName = "one function reads an action that is both a REST endpoint and an [McpTool]: the same "
+                        + "authentication, permission, denial audit and gate uses reach both surfaces")]
+    public void One_function_serves_a_rest_endpoint_and_an_mcp_tool()
+    {
+        var method = GateHost.Method(Host, "Both");
+        var rest = ActionSecurity.Of(method, Declared, ImmutableHashSet.Create("orgId"));
+        var tool = ActionSecurity.Of(method, Declared);
+        var earlier = ActionSecurity.Of(method);
+
+        Assert.True(rest.Authorize);
+        Assert.Equal("p", rest.Permission);
+        Assert.Single(rest.DenialAudits);
+        Assert.Equal([new GateUse("OrgAdminAttribute", "orgId", null, false)], rest.Gates);
+        Assert.Equal(["orgId"], rest.ModelTokens);
+        Assert.Equal(rest.Gates, tool.Gates);
+        Assert.Empty(tool.ModelTokens);
+        Assert.Equal(rest.Authorize, earlier.Authorize);
+        Assert.Equal(rest.Permission, earlier.Permission);
+        Assert.Equal(rest.DenialAudits.ToArray(), earlier.DenialAudits.ToArray());
+        Assert.Empty(earlier.Gates);
     }
 }
