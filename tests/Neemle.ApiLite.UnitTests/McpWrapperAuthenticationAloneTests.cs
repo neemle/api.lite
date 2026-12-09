@@ -29,7 +29,11 @@ public sealed class McpWrapperAuthenticationAloneTests
         services.AddSingleton<IAdmissionStage, McpSecurityFixtures.Stage>();
         using var provider = services.BuildServiceProvider();
         var host = Fixture.Registration.Create(provider);
-        var dispatch = typeof(McpHost).GetMethod("Dispatch", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        // The six-parameter Dispatch the generated override targets; the host has a second overload since APIL-89.
+        var dispatch = typeof(McpHost).GetMethod(
+            "Dispatch", BindingFlags.Instance | BindingFlags.NonPublic, null,
+            [typeof(string), typeof(IServiceProvider), typeof(McpCaller), typeof(string), typeof(Guid), typeof(JsonElement)],
+            null)!;
         using var doc = JsonDocument.Parse("{}");
 
         var task = (Task<string>)dispatch.Invoke(host,
