@@ -31,7 +31,7 @@ public sealed class PermissionDenialAuditGeneratorTests
 
     [Theory]
     [InlineData("[RequirePermission(\"harness.manage\")]", "", "requires [RequirePermission]")]
-    [InlineData("[ApiController(\"tenants/{tenantId}\")]", "[ApiController(\"tenants/{tenantId}\", SkipTenantResolution = true)]", "tenant hook")]
+    [InlineData("[ApiController(\"tenants/{tenantId}\")]", "[ApiController(\"tenants/{tenantId}\", SkipTenantResolution = true)]", "declared model route token")]
     [InlineData("[AuditPermissionDenial(\"automation_rule\", \"delete\", EntityIdRouteParameter = \"ruleId\")]", "[AuditPermissionDenial(\"automation_rule\", \"delete\", EntityIdRouteParameter = \"ruleId\")]\n            [AuditPermissionDenial(\"automation_rule\", \"delete\")]", "exactly one")]
     [InlineData("[AuditPermissionDenial(\"automation_rule\", \"delete\", EntityIdRouteParameter = \"ruleId\")]", "[AuditPermissionDenial(\"\", \"delete\", EntityIdRouteParameter = \"ruleId\")]", "non-blank")]
     [InlineData("EntityIdRouteParameter = \"ruleId\"", "EntityIdRouteParameter = \"missing\"", "exactly one Guid")]

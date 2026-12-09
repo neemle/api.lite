@@ -114,7 +114,7 @@ The repository's own `Directory.Build.props` sets properties that are not for a 
 
 - `[assembly: ApiRoutePrefix("/internal/v2")]`: the global route prefix for every opted-in controller of the assembly;
   `/api/v1` when none is declared. A controller opts in with a non-empty `[ApiController]` prefix or `Versioned = true`.
-- `[assembly: AssemblyMetadata("Neemle.ApiLite.TenantFreePermissions.v1", "a\nb")]`: the permission names, separated
+- `[assembly: AssemblyMetadata("Neemle.ApiLite.ModelFreePermissions.v1", "a\nb")]`: the permission names, separated
   by a newline, that need no tenant and are exempt from `APILITE019`. Read from the project and its references and
   honoured only when stated exactly once among them
   ([diagnostics](diagnostics.md#apilite019-permissions-that-need-no-tenant)).

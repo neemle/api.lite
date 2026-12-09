@@ -15,18 +15,26 @@ internal static class ApiPipeline
     internal const string AsmTokenStep = "ApiLiteApiAsmToken";
     internal const string TenantFreeStep = "ApiLiteApiTenantFree";
 
+    internal static IncrementalValueProvider<ModelDeclarations> EffectiveDeclarations(
+        IncrementalGeneratorInitializationContext context, IncrementalValueProvider<bool> standDown,
+        IncrementalValueProvider<ApiLiteBindings> bindings) =>
+        DeclarationProvider.Read(context, standDown).Combine(bindings)
+            .Select(static (pair, _) => LegacyDeclarations.Effective(pair.Left, pair.Right));
+
     // One read of each controller: the endpoint model and, beside it, the bodies whose validation attributes no
     // generated validator checks. The second carries real source locations (a #pragma and an .editorconfig act
     // through a location's syntax tree), so it feeds its own output and never the endpoint emission.
     internal static IncrementalValuesProvider<ApiGenerator.ControllerRead> ReadControllers(
-        IncrementalGeneratorInitializationContext context, IncrementalValueProvider<bool> standDown) =>
+        IncrementalGeneratorInitializationContext context, IncrementalValueProvider<bool> standDown,
+        IncrementalValueProvider<ModelDeclarations> declarations) =>
         context.SyntaxProvider
             .ForAttributeWithMetadataName("Neemle.ApiLite.ApiControllerAttribute",
                 static (n, _) => n is ClassDeclarationSyntax,
                 static (ctx, _) => (ClassDeclarationSyntax)ctx.TargetNode)
-            .ReadNodesUnlessStoodDown(standDown, context.CompilationProvider, static (c, node, cancellation) =>
+            .Combine(declarations)
+            .ReadNodesUnlessStoodDown(standDown, context.CompilationProvider, static (c, pair, cancellation) =>
                 c.ReadDeclared<INamedTypeSymbol, ApiGenerator.ControllerRead>(
-                    node, cancellation, ApiGenerator.ReadControllerAndUncheckedBodies))
+                    pair.Left, cancellation, s => ApiGenerator.ReadControllerAndUncheckedBodies(s, pair.Right)))
             .WithTrackingName(ApiGenerator.ReadStep)
             .Where(static x => x is not null)
             .Select(static (x, _) => x!);

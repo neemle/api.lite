@@ -20,7 +20,7 @@ public sealed class McpIdentityParityTests
         using Microsoft.AspNetCore.Http;
         using Neemle.ApiLite;
 
-        [assembly: System.Reflection.AssemblyMetadata("Neemle.ApiLite.TenantFreePermissions.v1", "items.write")]
+        [assembly: System.Reflection.AssemblyMetadata("Neemle.ApiLite.ModelFreePermissions.v1", "items.write")]
 
         namespace IdentityRest;
 

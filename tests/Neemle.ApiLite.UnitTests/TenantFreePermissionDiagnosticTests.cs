@@ -9,7 +9,7 @@ namespace Neemle.ApiLite.Tests;
 [Trait("Layer", "Unit")]
 public sealed class TenantFreePermissionDiagnosticTests
 {
-    private const string MetadataKey = "Neemle.ApiLite.TenantFreePermissions.v1";
+    private const string MetadataKey = "Neemle.ApiLite.ModelFreePermissions.v1";
     private const string TenantFree = "fixture.create";
 
     [Theory]
@@ -62,9 +62,10 @@ public sealed class TenantFreePermissionDiagnosticTests
 
             Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
             Assert.Equal(
-                $"Action 'List' (route '/api/v1/tenant/things') requires permission '{permission}', but neither "
-                + "the authenticated tenant nor scope resolution hook runs. The permission is treated "
-                + "as tenant-scoped, so the runtime authorizer would always deny it without a validated tenant.",
+                $"Action 'List' (route '/api/v1/tenant/things') requires permission '{permission}', but no "
+                + "declared model gate runs for it: the route names no declared model route token, or the action "
+                + "is not authenticated, or the controller skips resource gates. The permission is treated as "
+                + "model-bound, so the runtime authorizer would always deny it without a validated model id.",
                 diagnostic.GetMessage());
         }
     }
@@ -85,19 +86,19 @@ public sealed class TenantFreePermissionDiagnosticTests
 
         Assert.Equal(
             "Action 'List' (route '/api/v1/admin/{tenantId}/things') requires permission 'harness.tenant', "
-            + "but neither the authenticated tenant nor scope resolution hook runs. The permission "
-            + "is treated as tenant-scoped, so the runtime authorizer would always deny it without a validated "
-            + "tenant.",
+            + "but no declared model gate runs for it: the route names no declared model route token, or the "
+            + "action is not authenticated, or the controller skips resource gates. The permission is treated as "
+            + "model-bound, so the runtime authorizer would always deny it without a validated model id.",
             diagnostic.GetMessage());
     }
 
     [Theory]
     [InlineData("")]
-    [InlineData("[assembly: System.Reflection.AssemblyMetadata(\"Neemle.ApiLite.TenantFreePermissions.v1\", "
+    [InlineData("[assembly: System.Reflection.AssemblyMetadata(\"Neemle.ApiLite.ModelFreePermissions.v1\", "
         + "\" fixture.create\")]\n")]
-    [InlineData("[assembly: System.Reflection.AssemblyMetadata(\"Neemle.ApiLite.TenantFreePermissions.v1\", "
+    [InlineData("[assembly: System.Reflection.AssemblyMetadata(\"Neemle.ApiLite.ModelFreePermissions.v1\", "
         + "\"fixture.create\\n\")]\n")]
-    [InlineData("[assembly: System.Reflection.AssemblyMetadata(\"Neemle.ApiLite.TenantFreePermissions.v1\", "
+    [InlineData("[assembly: System.Reflection.AssemblyMetadata(\"Neemle.ApiLite.ModelFreePermissions.v1\", "
         + "\"fixture.create\\nfixture.create\")]\n")]
     public void Missing_or_malformed_authority_fails_closed(string authority)
     {
