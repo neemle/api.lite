@@ -177,4 +177,35 @@ public sealed class ValidationMessageLiteralTests
 
         Assert.Equal("Name is required", Refusal(assembly, Kinds[0]));
     }
+
+    [Theory(DisplayName = "[SEC][UC-024] the error body the generator writes for a compile-time message is the bytes of the runtime escaper and parses as one object with the message as its only member")]
+    [MemberData(nameof(RowNames))]
+    public void The_generator_error_body_is_the_runtime_escaper(string name)
+    {
+        var text = Rows[name].Expected;
+
+        var written = Neemle.ApiLite.Generator.ValidationResponse.ErrorBody(text);
+
+        Assert.Equal(Neemle.ApiLite.ValidationResponse.ErrorBody(text), written);
+        using var parsed = System.Text.Json.JsonDocument.Parse(written);
+        var members = parsed.RootElement.EnumerateObject().ToArray();
+        Assert.Equal("error", Assert.Single(members).Name);
+        Assert.Equal(Replaced(text), members[0].Value.GetString());
+    }
+
+    private static string Replaced(string text)
+    {
+        var builder = new StringBuilder(text.Length);
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
+            {
+                builder.Append(text[i]).Append(text[i + 1]);
+                i++;
+            }
+            else builder.Append(char.IsSurrogate(text[i]) ? '\uFFFD' : text[i]);
+        }
+
+        return builder.ToString();
+    }
 }
