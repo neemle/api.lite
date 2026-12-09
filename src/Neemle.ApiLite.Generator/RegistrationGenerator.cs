@@ -223,9 +223,11 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
             if (!declarations.Bridged)
                 needs.AddRange(McpToolGenerator.DeclaredServices(tool, security, declarations)
                     .Select(service => (ModelHooks.Plain(service), site)));
-            if (security.Permission is not null) needs.Add(("Neemle.ApiLite.IAuthorizer", site));
+            if (security.Permission is not null
+                && (declarations.Bridged || McpToolGenerator.AsksPlainQuestion(tool, declarations)))
+                needs.Add(("Neemle.ApiLite.IAuthorizer", site));
             if (security.Permission is not null && !security.DenialAudits.IsDefaultOrEmpty)
-                needs.Add(("Neemle.ApiLite.IPermissionDenialAudit", site));
+                needs.Add((McpAuditService(declarations), site));
         }
         return needs.GroupBy(n => n.Service, System.StringComparer.Ordinal)
             .OrderBy(g => g.Key, System.StringComparer.Ordinal)
@@ -233,6 +235,11 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
                 Cs.Literal(Sites(g.Select(x => x.Site)))))
             .ToList();
     }
+
+    private static string McpAuditService(ModelDeclarations declarations) =>
+        declarations.Bridged || declarations.Audit is not { } audit
+            ? "Neemle.ApiLite.IPermissionDenialAudit"
+            : ModelHooks.Plain(audit.Service);
 
     private static string? ToolName(IMethodSymbol tool) =>
         tool.GetAttributes().First(x => x.ClassName() == McpToolGenerator.ToolAttribute)
