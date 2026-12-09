@@ -15,5 +15,6 @@ internal static class McpServices
             () => provider.GetRequiredService<IServiceProviderIsService>().IsService(typeof(IAuthorizer)),
             provider.GetRequiredService<IMcpChangeSignal>()));
         services.TryAddSingleton(_ => new McpIndexCache());
+        services.TryAddSingleton(_ => new McpModernMethodTable(new Dictionary<string, McpModernHandler>(StringComparer.Ordinal)));
     }
 }

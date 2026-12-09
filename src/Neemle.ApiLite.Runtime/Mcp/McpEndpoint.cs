@@ -10,24 +10,18 @@ internal static class McpEndpoint
     internal static void Map(IEndpointRouteBuilder app, ApiLiteMcpHostRegistration host, ApiLiteOptions options)
     {
         app.ServiceProvider.GetRequiredService<McpBaseCatalogue>().Bind(host);
-        app.MapPost(options.McpPath, async (HttpContext ctx) => await (await AnswerMcp(ctx, host, options)).ExecuteAsync(ctx));
+        var methods = app.ServiceProvider.GetRequiredService<McpModernMethodTable>();
+        app.MapPost(options.McpPath, async (HttpContext ctx) => await (await AnswerMcp(ctx, host, options, methods)).ExecuteAsync(ctx));
     }
 
-    private static async Task<IResult> AnswerMcp(HttpContext ctx, ApiLiteMcpHostRegistration host, ApiLiteOptions options)
-    {
-        var services = ctx.RequestServices;
-        string? userId = null;
-        if (services.GetService<IAuthenticator>() is { } authenticator)
-        {
-            userId = authenticator.Authenticate(ctx);
-            if (userId is null) return ApiHelpers.Unauthorized();
-        }
+    private static Task<IResult> AnswerMcp(
+        HttpContext ctx, ApiLiteMcpHostRegistration host, ApiLiteOptions options, McpModernMethodTable methods) =>
+        McpEraRouter.ServeAsync(ctx, options.Mcp.Eras, methods, Authenticate, (caller, peek) =>
+            McpJsonRpc.ServeAsync(ctx, peek.Document, (method, root, id) =>
+                host.Create(ctx.RequestServices).AnswerAsync(method, root, id, caller, ctx.RequestServices, options)));
 
-        if (!ctx.Request.HasJsonContentType())
-            return ApiHelpers.Error(StatusCodes.Status415UnsupportedMediaType, "request body must be JSON");
-
-        var caller = new McpCaller(userId);
-        return await McpJsonRpc.ServeAsync(ctx, (method, root, id) =>
-            host.Create(services).AnswerAsync(method, root, id, caller, services, options));
-    }
+    private static McpCaller? Authenticate(HttpContext ctx) =>
+        ctx.RequestServices.GetService<IAuthenticator>() is not { } authenticator ? new McpCaller(null)
+        : authenticator.Authenticate(ctx) is { } userId ? new McpCaller(userId)
+        : null;
 }
