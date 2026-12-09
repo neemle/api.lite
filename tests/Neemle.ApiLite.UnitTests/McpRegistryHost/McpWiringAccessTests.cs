@@ -84,10 +84,11 @@ public sealed class McpWiringAccessTests
         if (signedIn) AssertSignedIn(answers, recorder, authorizer, granted);
         else AssertAnonymous(answers, recorder, authorizer);
 
+        var before = recorder.Reached.ToArray();
         Assert.Equal(1, recorder.Asked);
         Assert.Empty(rig.Probe.Dispatched);
         Assert.Equal("ran", McpWiringRig.Text(await rig.CallAsync("open_b")));
-        Assert.Equal("open_b", recorder.Reached.Last());
+        Assert.Equal([.. before, "open_b"], recorder.Reached);
     }
 
     private static void AssertAnonymous(
