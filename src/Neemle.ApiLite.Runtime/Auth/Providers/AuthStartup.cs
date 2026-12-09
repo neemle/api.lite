@@ -5,6 +5,7 @@ internal static class AuthStartup
     internal static IReadOnlyList<string> Refusals(
         ApiLiteAuthOptions auth, IReadOnlyList<ApiLiteModule> modules, IReadOnlyList<ApiLiteMcpHostRegistration> hosts) =>
     [
+        .. TimeoutRefusals(auth),
         .. Refusals(AuthSurface.Rest, auth.Rest, "actions",
             modules.OrderBy(m => m.Assembly, StringComparer.Ordinal).SelectMany(m => m.Requires)),
         .. Refusals(AuthSurface.Mcp, auth.Mcp, "tools",
@@ -16,10 +17,18 @@ internal static class AuthStartup
             ? declared == surface ? surface : null
             : requirement.Service == typeof(IAuthenticator) ? surface : null;
 
+    private static IEnumerable<string> TimeoutRefusals(ApiLiteAuthOptions auth)
+    {
+        if (auth.ProviderTimeout <= TimeSpan.Zero)
+        {
+            yield return $"Auth.ProviderTimeout must be greater than zero; it is {auth.ProviderTimeout}.";
+        }
+    }
+
     private static IEnumerable<string> Refusals(
         AuthSurface surface, AuthSurfaceProviders providers, string noun, IEnumerable<ApiLiteRequirement> requirements)
     {
-        var names = providers.Providers.Select(p => p.Name).ToArray();
+        var names = providers.Entries.Select(e => e.Provider.Name).ToArray();
         foreach (var name in names.Where(n => !ProviderName.IsValid(n)))
         {
             yield return $"Auth.{surface} has a provider named '{name}', which is not an OpenAPI component name "
@@ -29,6 +38,15 @@ internal static class AuthStartup
         foreach (var group in names.Where(ProviderName.IsValid).GroupBy(n => n, StringComparer.Ordinal).Where(g => g.Count() > 1))
         {
             yield return $"Auth.{surface} has more than one provider named '{group.Key}'.";
+        }
+
+        if (surface != AuthSurface.Mcp)
+        {
+            foreach (var entry in providers.Entries.Where(e => e.IsResourceServer))
+            {
+                yield return $"Auth.{surface} has a provider named '{entry.Provider.Name}' marked AsResourceServer(); "
+                    + "only a provider on Auth.Mcp can be an MCP resource server.";
+            }
         }
 
         if (providers.State != AuthSurfaceState.ExplicitlyNone)

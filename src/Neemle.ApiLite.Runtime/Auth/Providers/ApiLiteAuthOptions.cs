@@ -12,13 +12,25 @@ public sealed class ApiLiteAuthOptions
 
     public AuthSurfaceProviders Mcp { get; }
 
-    public ApiLiteAuthOptions Use(IAuthenticationProvider provider)
+    public TimeSpan ProviderTimeout { get; set; } = TimeSpan.FromSeconds(5);
+
+    public ApiLiteAuthOptions Use(IAuthenticationProvider provider) => Register(provider, new AuthProviderOptions());
+
+    public ApiLiteAuthOptions Use(IAuthenticationProvider provider, Action<AuthProviderOptions> configure)
+    {
+        ArgumentNullException.ThrowIfNull(configure);
+        var options = new AuthProviderOptions();
+        configure(options);
+        return Register(provider, options);
+    }
+
+    private ApiLiteAuthOptions Register(IAuthenticationProvider provider, AuthProviderOptions options)
     {
         ArgumentNullException.ThrowIfNull(provider);
         Rest.EnsureOpen();
         Mcp.EnsureOpen();
-        Rest.Use(provider);
-        Mcp.Use(provider);
+        Rest.Add(provider, options);
+        Mcp.Add(provider, options);
         return this;
     }
 
