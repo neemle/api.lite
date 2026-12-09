@@ -11,7 +11,7 @@ namespace Neemle.ApiLite.Generator;
 
 public sealed partial class McpToolGenerator
 {
-    internal const string AccessAttribute = "Neemle.ApiLite.Declarations.McpAccessAttribute";
+    internal const string AccessAttribute = "Neemle.ApiLite.McpAccessAttribute";
     internal const string UnscopedClass = "Unscoped";
 
     private const string GuidType = "global::System.Guid";

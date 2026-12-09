@@ -1,4 +1,4 @@
-namespace Neemle.ApiLite.Declarations;
+namespace Neemle.ApiLite;
 
 public enum McpAccessClass
 {

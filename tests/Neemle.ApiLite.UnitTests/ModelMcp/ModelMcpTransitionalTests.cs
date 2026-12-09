@@ -1,5 +1,4 @@
 using System.Reflection;
-using Neemle.ApiLite.Declarations;
 using Neemle.ApiLite.Generator;
 using Xunit;
 
@@ -65,7 +64,7 @@ public sealed class ModelMcpTransitionalTests
         Assert.All(rows, r => Assert.DoesNotMatch(Words, r));
     }
 
-    [Fact(DisplayName = "the access declaration is an inert attribute of the Declarations namespace with the three classes")]
+    [Fact(DisplayName = "the access declaration is an inert attribute with the three classes")]
     public void The_declaration_is_inert_metadata()
     {
         Assert.Equal(["Bound", "Resolved", "Unscoped"], Enum.GetNames<McpAccessClass>());

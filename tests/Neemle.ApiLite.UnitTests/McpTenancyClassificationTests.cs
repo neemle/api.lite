@@ -144,12 +144,13 @@ public class McpTenancyClassificationTests
         Assert.Contains("ThingUpdateTool", run.Generated, StringComparison.Ordinal);
     }
 
-    [Fact(DisplayName = "a tool with a scopeId argument and no declaration is still unclassified")]
+    [Fact(DisplayName = "a tool with a scopeId argument and no declaration, on a host with no model, is not classified by that argument")]
     public void A_scope_id_argument_does_not_classify_a_tool()
     {
         var run = Run(Fixture(scope: null, "Guid id, string scopeId"));
 
-        Assert.Equal("APILITE022", Only(run.Diagnostics, "APILITE022").Id);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Id == "APILITE022");
+        Assert.DoesNotContain("AdmitTenancy", run.Generated, StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "the class is read, and each tool's emitted stage call names its own class")]
