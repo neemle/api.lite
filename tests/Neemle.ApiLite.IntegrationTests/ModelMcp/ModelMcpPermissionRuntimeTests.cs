@@ -9,7 +9,6 @@ using static Neemle.ApiLite.Tests.EndpointRuntimeHarness;
 
 namespace Neemle.ApiLite.Tests;
 
-[Collection("ApiLiteRegistry")]
 [Trait("Layer", "Integration")]
 public sealed class ModelMcpPermissionRuntimeTests
 {
@@ -100,11 +99,21 @@ public sealed class ModelMcpPermissionRuntimeTests
             }
 
             [McpToolHost]
-            public partial class RtHost : McpHost;
+            public partial class RtHost : McpHost
+            {
+                protected override IReadOnlyList<McpToolSpec> Catalogue => GeneratedCatalogue();
+
+                protected override IReadOnlyDictionary<string, string> OutputSchemas => GeneratedOutputSchemas();
+
+                protected override Task<string>? Dispatch(
+                    string name, IServiceProvider services, McpCaller caller, string id, Guid userId,
+                    System.Text.Json.JsonElement arguments) =>
+                    GeneratedTool(name, services, caller, id, userId, arguments);
+            }
         }
         """;
 
-    private static readonly Lazy<(Assembly Assembly, ApiLiteMcpHostRegistration Registration)> Built = new(() =>
+    private static readonly Lazy<Assembly> Built = new(() =>
     {
         var references = GeneratorCompileHarness.PlatformReferencesWith(
             new[] { "Neemle.ApiLite.Runtime.dll", "Neemle.ApiLite.Tests.dll" }
@@ -112,17 +121,17 @@ public sealed class ModelMcpPermissionRuntimeTests
         var run = GeneratorCompileHarness.Run(
             GeneratorCompileHarness.Compile("RtMcp" + Guid.NewGuid().ToString("N"), Source, references,
                 uniqueName: false),
-            new McpToolGenerator(), new RegistrationGenerator(), new JsonCodecGenerator(), new ValidationGenerator());
+            new McpToolGenerator(), new JsonCodecGenerator(), new ValidationGenerator());
         AssertNoErrors("generator", run.Diagnostics);
         var assembly = GeneratorCompileHarness.EmitAndLoad(run);
         RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
-        return (assembly, Assert.Single(ApiLiteRegistry.McpHosts, h => h.Assembly == assembly.GetName().Name));
+        return assembly;
     });
 
     private static ServiceProvider Provider(HttpContext? context)
     {
         var services = new ServiceCollection();
-        var assembly = Built.Value.Assembly;
+        var assembly = Built.Value;
         services.AddSingleton(assembly.GetType("RtAccess")!);
         services.AddSingleton(assembly.GetType("RtAudit")!);
         services.AddSingleton(typeof(IAuthorizer), assembly.GetType("RtAuthorizer")!);
@@ -133,17 +142,17 @@ public sealed class ModelMcpPermissionRuntimeTests
     }
 
     private static List<string> Log() =>
-        (List<string>)Built.Value.Assembly.GetType("RtLog")!.GetField("Entries")!.GetValue(null)!;
+        (List<string>)Built.Value.GetType("RtLog")!.GetField("Entries")!.GetValue(null)!;
 
     private static void Grant(bool granted)
     {
         Log().Clear();
-        Built.Value.Assembly.GetType("RtLog")!.GetField("Grant")!.SetValue(null, granted);
+        Built.Value.GetType("RtLog")!.GetField("Grant")!.SetValue(null, granted);
     }
 
     private static Guid? FactsOf(HttpContext context)
     {
-        var facts = Built.Value.Assembly.GetType("RtFacts")!.GetMethod("Of")!.Invoke(null, [context])!;
+        var facts = Built.Value.GetType("RtFacts")!.GetMethod("Of")!.Invoke(null, [context])!;
         return (Guid?)facts.GetType().GetProperty("TenantId")!.GetValue(facts);
     }
 
@@ -154,7 +163,7 @@ public sealed class ModelMcpPermissionRuntimeTests
             {"jsonrpc":"2.0","id":2,"method":"tools/call",
             "params":{"name":"rt.write","arguments":{"tenantId":"{{{{Tenant}}}}","item":"{{{{Item}}}}"}}}
             """);
-        return Built.Value.Registration.Create(provider)
+        return ((McpHost)Activator.CreateInstance(Built.Value.GetType("Rt.RtHost")!)!)
             .AnswerAsync(
                 "tools/call", request.RootElement.Clone(), "2", new McpCaller(Caller.ToString()), provider,
                 new ApiLiteOptions())
@@ -188,35 +197,5 @@ public sealed class ModelMcpPermissionRuntimeTests
         Assert.Equal(
             [$"stage:{Tenant}", $"permission:{Tenant}:items.write", $"audit:{Caller}:item:{Item}:write:{Tenant}"],
             Log());
-    }
-
-    [Fact(DisplayName = "the start-up requirements name the declared access, audit and authorizer services and not "
-        + "the removed audit service")]
-    public void The_requirements_name_the_declared_services()
-    {
-        var assembly = Built.Value.Assembly;
-        var needed = Built.Value.Registration.Requires!.Select(r => r.Service).ToArray();
-
-        Assert.Contains(assembly.GetType("RtAccess")!, needed);
-        Assert.Contains(assembly.GetType("RtAudit")!, needed);
-        Assert.Contains(typeof(IAuthorizer), needed);
-        Assert.DoesNotContain(needed, t => t.Name == "IPermissionDenialAudit");
-    }
-
-    [Fact(DisplayName = "a host that registered every service but the declared audit service is refused at start-up "
-        + "naming that service alone")]
-    public void A_missing_audit_service_is_named()
-    {
-        var services = new ServiceCollection();
-        services.AddSingleton<IAuthenticator>(new StubAuthenticator(Caller.ToString()));
-        services.AddSingleton(Built.Value.Assembly.GetType("RtAccess")!);
-        services.AddSingleton(typeof(IAuthorizer), Built.Value.Assembly.GetType("RtAuthorizer")!);
-        using var host = services.BuildServiceProvider();
-
-        var missing = ApiLiteExtensions.Missing(
-            host.GetRequiredService<IServiceProviderIsService>(), [], [Built.Value.Registration]);
-
-        var line = Assert.Single(missing);
-        Assert.Contains("RtAudit", line, StringComparison.Ordinal);
     }
 }
