@@ -12,6 +12,9 @@ internal enum ParameterRole
     // The HttpContext of the request.
     Context,
 
+    // The CancellationToken of the request: the framework supplies it, a caller never sends it.
+    Token,
+
     // A token of the route.
     Route,
 

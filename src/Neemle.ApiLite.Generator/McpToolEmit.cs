@@ -18,6 +18,7 @@ internal static class McpToolEmit
     private const string ArgumentsType = "global::Neemle.ApiLite.McpArguments";
     private const string ServiceProvider = "global::System.IServiceProvider";
     private const string Guid = "global::System.Guid";
+    private const string CancellationToken = "global::System.Threading.CancellationToken";
 
     internal static string Render(
         string ns, string accessibility, string type, string patType, ApiLiteBindings b,
@@ -32,6 +33,7 @@ internal static class McpToolEmit
                 .Parameter(Cs.Type<string>(), "__id")
                 .Parameter(Cs.Type(Guid), "__uid")
                 .Parameter(Cs.Type(JsonElement), "__a")
+                .Parameter(Cs.Type(CancellationToken), "__ct")
                 .Body(tool.Body.ToArray()).End();
 
         foreach (var reader in readers)
@@ -68,11 +70,24 @@ internal static class McpToolEmit
                 "GeneratedOutputSchemas")
             .Private().Static().Expression(outputSchemas).End();
 
-        var forwarded = new[] { "__sp", "__pat", "__id", "__uid", "__a" }.Select(Cs.Id).ToArray();
+        // The switch is in the token-carrying method, which the generated Dispatch override calls with the token of the
+        // request. GeneratedTool keeps its six arguments (a host written before the token, and what reaches it by
+        // reflection, call it that way) and forwards with no token. The two have different names: an overload would make a
+        // lookup by name ambiguous.
+        var forwarded = new[] { "__sp", "__pat", "__id", "__uid", "__a", "__ct" }.Select(Cs.Id).ToArray();
         var arms = tools
             .Select(t => Cs.Arm(Cs.ConstantPattern(Cs.Literal(t.Name)), Cs.Id(t.Method).Call(forwarded)))
             .Append(Cs.Arm(Cs.DiscardPattern(), Cs.Literal(null)))
             .ToArray();
+        cls = cls.Method(Cs.Generic(Task, Cs.Type<string>()).Nullable(), "GeneratedToolWithToken").Private()
+            .Parameter(Cs.Type<string>(), "__name")
+            .Parameter(Cs.Type(ServiceProvider), "__sp")
+            .Parameter(TypeOf(patType), "__pat")
+            .Parameter(Cs.Type<string>(), "__id")
+            .Parameter(Cs.Type(Guid), "__uid")
+            .Parameter(Cs.Type(JsonElement), "__a")
+            .Parameter(Cs.Type(CancellationToken), "__ct")
+            .Expression(Cs.SwitchExpression(Cs.Id("__name"), arms)).End();
         cls = cls.Method(Cs.Generic(Task, Cs.Type<string>()).Nullable(), "GeneratedTool").Private()
             .Parameter(Cs.Type<string>(), "__name")
             .Parameter(Cs.Type(ServiceProvider), "__sp")
@@ -80,7 +95,9 @@ internal static class McpToolEmit
             .Parameter(Cs.Type<string>(), "__id")
             .Parameter(Cs.Type(Guid), "__uid")
             .Parameter(Cs.Type(JsonElement), "__a")
-            .Expression(Cs.SwitchExpression(Cs.Id("__name"), arms)).End();
+            .Expression(Cs.Id("GeneratedToolWithToken").Call(
+                Cs.Id("__name"), Cs.Id("__sp"), Cs.Id("__pat"), Cs.Id("__id"), Cs.Id("__uid"), Cs.Id("__a"),
+                TypeRef("System.Threading.CancellationToken").Member("None"))).End();
 
         // The same dispatch for a host that holds the arguments as McpArguments and never the JSON node behind them.
         if (typedArguments)

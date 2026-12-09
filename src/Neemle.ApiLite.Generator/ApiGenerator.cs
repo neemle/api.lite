@@ -139,6 +139,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
                     return new AParam(p.Name, t, "pat", null, InertValidation: inert,
                         Nullable: p.Type.IsReferenceType && p.Type.NullableAnnotation == NullableAnnotation.Annotated);
                 if (role == ParameterRole.Context) return new AParam(p.Name, t, "ctx", null, InertValidation: inert);
+                if (role == ParameterRole.Token) return new AParam(p.Name, t, "abort", null, InertValidation: inert);
                 if (role == ParameterRole.Route)
                     return new AParam(p.Name, t, "route", null, InertValidation: inert, Doc: doc,
                         ModelToken: ModelBinding.Of(declarations, security.ModelTokens, p));
@@ -296,6 +297,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
                     switch (p.Kind)
                     {
                         case "ctx": callArgs.Add(Cs.Id("ctx")); continue;
+                        case "abort": callArgs.Add(Cs.Id("ctx").Member("RequestAborted")); continue;
                         case "current":
                             callArgs.Add(p.TypeFull == "System.Guid"
                                 ? EndpointEmit.GlobalTypeReference("System.Guid").Member("Parse").Call(Cs.Id("__uid"))
@@ -523,6 +525,11 @@ public sealed class ApiGenerator : IIncrementalGenerator
         if (role == ParameterRole.Context)
             return Inert(name, method,
                 "an HttpContext parameter is the request itself, not a value a caller supplies");
+
+        if (role == ParameterRole.Token)
+            return Inert(name, method,
+                "a CancellationToken parameter is the abort token of the request, handed over by the pipeline and "
+                + "never sent by the caller, so no surface publishes it");
 
         string kind;
         string? queryType = null;

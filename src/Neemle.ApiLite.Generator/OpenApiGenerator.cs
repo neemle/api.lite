@@ -72,7 +72,7 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
             foreach (var p in m.Parameters)
             {
                 var role = ParameterRoles.Of(p, tokens);
-                if (role is ParameterRole.Current or ParameterRole.Pat or ParameterRole.Context) continue;
+                if (role is ParameterRole.Current or ParameterRole.Pat or ParameterRole.Context or ParameterRole.Token) continue;
                 if (role == ParameterRole.Route)
                 {
                     if (ApiParams.Read(p) is { } routeDoc) routeDocs[p.Name] = routeDoc;

@@ -182,7 +182,7 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
         var document = Cs.Document().Header(CsEmit.Header).Nullable(NullableMode.Enable);
         if (!host.ContainingNamespace.IsGlobalNamespace)
             document = document.Namespace(host.ContainingNamespace.ToDisplayString());
-        return document.Class(host.Name).Partial()
+        var cls = document.Class(host.Name).Partial()
             .Field(CatalogueType, "ApiLiteCatalogue").Private().Static().ReadOnly()
             .Initialize(Cs.Id("GeneratedCatalogue").Call()).End()
             .Field(SchemasType, "ApiLiteOutputSchemas").Private().Static().ReadOnly()
@@ -194,17 +194,37 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
             .Property(SchemasType, "OutputSchemas").Protected().Override()
             .Expression(Cs.Id("ApiLiteOutputSchemas")).End()
             .Method(Cs.Type<bool>(), "RequiresAuthentication").Protected().Override()
-            .Parameter(Cs.Type<string>(), "tool").Expression(authenticated).End()
-            .Method(DispatchType, "Dispatch").Protected().Override()
-            .Parameter(Cs.Type<string>(), "name").Parameter(Cs.Type("global::System.IServiceProvider"), "services")
-            .Parameter(Cs.Type(Runtime + "McpCaller"), "caller").Parameter(Cs.Type<string>(), "id")
-            .Parameter(Cs.Type("global::System.Guid"), "userId")
-            .Parameter(Cs.Type("global::System.Text.Json.JsonElement"), "arguments")
-            .Expression(Cs.Id("GeneratedTool").Call(
-                Cs.Id("name"), Cs.Id("services"), Cs.Id("caller"), Cs.Id("id"), Cs.Id("userId"), Cs.Id("arguments")))
-            .End()
-            .End().Render();
+            .Parameter(Cs.Type<string>(), "tool").Expression(authenticated).End();
+        // The override of the seven-parameter Dispatch (the one that carries the request's token) is the generator's
+        // unless the host wrote a Dispatch of its own with the library's parameters: the host's is then the dispatcher,
+        // and emitting another would either not compile or, for the six-parameter one, bypass the host's.
+        if (!DeclaresDispatch(host))
+            cls = cls.Method(DispatchType, "Dispatch").Protected().Override()
+                .Parameter(Cs.Type<string>(), "name").Parameter(Cs.Type("global::System.IServiceProvider"), "services")
+                .Parameter(Cs.Type(Runtime + "McpCaller"), "caller").Parameter(Cs.Type<string>(), "id")
+                .Parameter(Cs.Type("global::System.Guid"), "userId")
+                .Parameter(Cs.Type("global::System.Text.Json.JsonElement"), "arguments")
+                .Parameter(Cs.Type("global::System.Threading.CancellationToken"), "cancellationToken")
+                .Expression(Cs.Id("GeneratedToolWithToken").Call(
+                    Cs.Id("name"), Cs.Id("services"), Cs.Id("caller"), Cs.Id("id"), Cs.Id("userId"), Cs.Id("arguments"),
+                    Cs.Id("cancellationToken")))
+                .End();
+        return cls.End().Render();
     }
+
+    private static readonly string[] SixParameterDispatch =
+    [
+        "string", "System.IServiceProvider", McpCaller, "string", "System.Guid", "System.Text.Json.JsonElement",
+    ];
+
+    private static readonly string[] SevenParameterDispatch =
+        [.. SixParameterDispatch, "System.Threading.CancellationToken"];
+
+    // The host's own declaration (every part of it, never a base) of a method with the parameter types of one of the two
+    // Dispatch overloads of McpHost. The types decide, not the name: another method that is called Dispatch is not one.
+    private static bool DeclaresDispatch(INamedTypeSymbol host) =>
+        host.GetMembers("Dispatch").OfType<IMethodSymbol>().Select(m => m.Parameters.Select(p => p.Type.ToDisplayString()))
+            .Any(types => types.SequenceEqual(SixParameterDispatch) || types.SequenceEqual(SevenParameterDispatch));
 
     // The services a private MCP tool needs that no default supplies, named by the tool, grouped by service: the same
     // services (IAuthenticator, IAuthorizer, IPermissionDenialAudit) the REST endpoints with the same attributes need.

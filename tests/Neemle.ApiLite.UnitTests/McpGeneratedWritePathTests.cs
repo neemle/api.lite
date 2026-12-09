@@ -83,7 +83,7 @@ public class McpGeneratedWritePathTests
             Compact("GeneratedTool(string __name, global::System.IServiceProvider __sp,"), Compact(generated),
             StringComparison.Ordinal);
         Assert.Contains(
-            Compact("ThingUpdateTool(__sp, __pat, __id, __uid, __a)"), Compact(generated), StringComparison.Ordinal);
+            Compact("ThingUpdateTool(__sp, __pat, __id, __uid, __a, __ct)"), Compact(generated), StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "a body shape is bound member by member from the same argument vocabulary a scalar is")]

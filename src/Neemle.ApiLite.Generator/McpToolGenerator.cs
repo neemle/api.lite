@@ -909,6 +909,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
             return bound;
         }
 
+        IParameterSymbol? requestToken = null;
         foreach (var p in action.Parameters)
         {
             var carriesUser = Carries(p, CurrentUserAttribute);
@@ -947,6 +948,23 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                     return null;
                 }
                 callArgs.Add(Cs.Id("__pat"));
+                continue;
+            }
+
+            // The token of the request is a role the framework fills (ParameterRoles): the wrapper holds one, so it is
+            // handed to the parameter wherever it stands, and it is never an argument a caller sends or a schema lists.
+            if (ParameterRoles.IsRequestToken(p))
+            {
+                if (requestToken is not null)
+                {
+                    Refuse(spc, where,
+                        $"the action declares more than one CancellationToken parameter ('{requestToken.Name}' and "
+                        + $"'{p.Name}'). The wrapper holds one token, the abort token of the request, and a second "
+                        + "parameter would be handed the same one: declare it once");
+                    return null;
+                }
+                requestToken = p;
+                callArgs.Add(Cs.Id("__ct"));
                 continue;
             }
 
