@@ -1,4 +1,6 @@
 using System.Text.Json;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Neemle.ApiLite;
 
@@ -14,6 +16,14 @@ public abstract class McpHost
 
     protected virtual Task<string>? Dispatch(
         string name, IServiceProvider services, McpCaller caller, string id, Guid userId, JsonElement arguments) => null;
+
+    // The overload the library calls: the same call, and the token that is cancelled when the request carrying it is
+    // aborted. The default body is the six-parameter Dispatch, so a host that overrides only that one is called as it
+    // always was. The generated override still targets the six-parameter one (the token reaches generated tools in
+    // APIL-170).
+    protected virtual Task<string>? Dispatch(
+        string name, IServiceProvider services, McpCaller caller, string id, Guid userId, JsonElement arguments,
+        CancellationToken cancellationToken) => Dispatch(name, services, caller, id, userId, arguments);
 
     protected virtual Task Audit(
         McpCaller caller, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) => Task.CompletedTask;
@@ -64,11 +74,19 @@ public abstract class McpHost
         var runtime = overlay.Runtime(name);
         var userId = Guid.TryParse(caller.UserId, out var parsed) ? parsed : Guid.Empty;
         if (Refusal(declared, name, arguments.Json, userId, id, runtime) is { } refusal) return refusal;
+        var aborted = RequestAborted(services);
         if (runtime is not null)
-            return await McpRuntimeCall.Run(runtime, new McpToolInvocation(name, services, caller, id, arguments.Json));
-        return await (Dispatch(name, services, caller, id, userId, arguments.Json)
+            return await McpRuntimeCall.Run(
+                runtime, new McpToolInvocation(name, services, caller, id, arguments.Json, aborted));
+        return await (Dispatch(name, services, caller, id, userId, arguments.Json, aborted)
             ?? Task.FromResult(McpWire.RpcError(id, -32601, $"Unknown MCP tool: {name}")));
     }
+
+    // The token of the request the call belongs to: its RequestAborted, as the HTTP context accessor holds it. A call
+    // made outside a request (no services, no accessor, an accessor holding no context) has a token that is never
+    // cancelled.
+    private static CancellationToken RequestAborted(IServiceProvider? services) =>
+        services?.GetService<IHttpContextAccessor>()?.HttpContext?.RequestAborted ?? CancellationToken.None;
 
     // What a call is refused with before it is dispatched, or null: no user for a tool that needs one, then the shape
     // and the values of the arguments.
