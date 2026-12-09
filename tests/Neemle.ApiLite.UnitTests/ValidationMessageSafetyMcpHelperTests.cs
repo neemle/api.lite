@@ -46,12 +46,18 @@ public sealed class ValidationMessageSafetyMcpHelperTests
         Assert.Equal(message, result.GetProperty("structuredContent").GetProperty("message").GetString());
     }
 
-    [Theory(DisplayName = "[SEC][UC-024] the MCP tool-error envelope refuses a message with a lone surrogate with an ArgumentException and never writes another document")]
+    [Theory(DisplayName = "[SEC][UC-024] the MCP tool-error envelope writes a lone surrogate as U+FFFD and parses, so no message makes it throw or change the document")]
     [MemberData(nameof(LoneSurrogateNames))]
-    public void A_lone_surrogate_is_refused_by_the_writer(string name)
+    public void A_lone_surrogate_is_written_as_the_replacement_character(string name)
     {
         var message = ValidationMessageSafetyTests.LoneSurrogates[name];
 
-        Assert.Throws<ArgumentException>(() => McpWire.BuildToolErrorEnvelope(OutcomeErrorKind.Validation, message));
+        var envelope = McpWire.BuildToolErrorEnvelope(OutcomeErrorKind.Validation, message);
+
+        using var document = JsonDocument.Parse(Strict.GetBytes(envelope));
+        Assert.Equal(
+            ["schemaVersion", "type", "kind", "message"],
+            document.RootElement.EnumerateObject().Select(p => p.Name).ToArray());
+        Assert.Equal(ValidationMessageSafetyTests.Replaced(message), document.RootElement.GetProperty("message").GetString());
     }
 }
