@@ -110,7 +110,10 @@ public abstract class LegacyWirePinsBase : IAsyncLifetime
         foreach (var (id, name) in new[] { (21, "pin_missing"), (22, "PIN_ZETA"), (23, "pin") })
             await AssertAnswers(
                 $$$"""{"jsonrpc":"2.0","id":{{{id}}},"method":"tools/call","params":{"name":"{{{name}}}"}}""",
-                $$$"""{"jsonrpc":"2.0","id":{{{id}}},"error":{"code":-32601,"message":"Unknown MCP tool: {{{name}}}"}}""");
+                $$$"""
+                {"jsonrpc":"2.0","id":{{{id}}},
+                "error":{"code":-32601,"message":"Unknown MCP tool: {{{name}}}"}}
+                """.ReplaceLineEndings(""));
     }
 
     [Fact(DisplayName = "[APIL-77] ping answers an empty result and echoes the id as it was spelled")]
@@ -141,7 +144,10 @@ public abstract class LegacyWirePinsBase : IAsyncLifetime
         foreach (var (id, method) in new[] { (31, "resources/list"), (32, "prompts/list"), (33, "tools/other") })
             await AssertAnswers(
                 $$$"""{"jsonrpc":"2.0","id":{{{id}}},"method":"{{{method}}}"}""",
-                $$$"""{"jsonrpc":"2.0","id":{{{id}}},"error":{"code":-32601,"message":"Method not found: {{{method}}}"}}""");
+                $$$"""
+                {"jsonrpc":"2.0","id":{{{id}}},
+                "error":{"code":-32601,"message":"Method not found: {{{method}}}"}}
+                """.ReplaceLineEndings(""));
     }
 
     [Theory(DisplayName = "[APIL-77] GET and DELETE on the MCP path answer 405 with the complete header set as "
