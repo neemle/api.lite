@@ -9,6 +9,7 @@ public sealed class InMemoryMcpToolRegistry : IMcpToolRegistry
 {
     private readonly Func<IReadOnlyList<McpToolSpec>> baseCatalogue;
     private readonly Func<bool>? authorizerRegistered;
+    private readonly IMcpChangeSignal? signal;
     private McpToolSnapshot state = McpToolSnapshot.Empty;
 
     public InMemoryMcpToolRegistry(
@@ -17,6 +18,16 @@ public sealed class InMemoryMcpToolRegistry : IMcpToolRegistry
         ArgumentNullException.ThrowIfNull(baseCatalogue);
         this.baseCatalogue = baseCatalogue;
         this.authorizerRegistered = authorizerRegistered;
+    }
+
+    // The same registry that tells a signal after each applied change (see IMcpChangeSignal); the constructor above
+    // tells none.
+    public InMemoryMcpToolRegistry(
+        Func<IReadOnlyList<McpToolSpec>> baseCatalogue, Func<bool>? authorizerRegistered, IMcpChangeSignal signal)
+        : this(baseCatalogue, authorizerRegistered)
+    {
+        ArgumentNullException.ThrowIfNull(signal);
+        this.signal = signal;
     }
 
     public long Version => Volatile.Read(ref state).Version;
@@ -45,9 +56,13 @@ public sealed class InMemoryMcpToolRegistry : IMcpToolRegistry
             var current = Volatile.Read(ref state);
             var names = baseCatalogue().Select(x => x.Name).ToHashSet(StringComparer.Ordinal);
             var next = McpOverlayDraft.Next(current, changes, names);
+            // A batch that leaves the snapshot as it was (an empty one) changes nothing and signals nothing.
             if (ReferenceEquals(next, current)) return current.Version;
             BeforePublish?.Invoke();
-            if (ReferenceEquals(Interlocked.CompareExchange(ref state, next, current), current)) return next.Version;
+            if (!ReferenceEquals(Interlocked.CompareExchange(ref state, next, current), current)) continue;
+            // The one signal of this batch, after the swap and only for the attempt that won it.
+            signal?.Publish(McpSignalKind.ToolsChanged);
+            return next.Version;
         }
     }
 }
