@@ -37,8 +37,8 @@ public sealed class EraClassificationTests
         + (meta is null ? "" : ",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":" + meta + "}}")
         + "}";
 
-    private static string Refusal(string supported, string? requested) =>
-        "400 {\"jsonrpc\":\"2.0\",\"id\":7,\"error\":{\"code\":-32022,\"message\":\"Unsupported protocol version\","
+    private static string Refusal(string supported, string? requested, string id = "7") =>
+        "400 {\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"error\":{\"code\":-32022,\"message\":\"Unsupported protocol version\","
         + "\"data\":{\"supported\":" + supported + (requested is null ? "" : ",\"requested\":\"" + requested + "\"") + "}}}";
 
     private static string NotFound(string method) =>
@@ -57,8 +57,8 @@ public sealed class EraClassificationTests
         Add("Both: 2025-11-25 is legacy", McpEras.Both, ["2025-11-25"], null, list, "legacy");
         Add("Both: 2026-07-27 (the day before) is legacy", McpEras.Both, ["2026-07-27"], null, list, "legacy");
         Add("Both: 2026-07-28 is modern", McpEras.Both, [Modern], null, list, "modern");
-        Add("Both: 2026-07-29 is newer", McpEras.Both, ["2026-07-29"], null, list, Refusal(Both, "2026-07-29"));
-        Add("Both: 2099-01-01 is newer", McpEras.Both, ["2099-01-01"], null, list, Refusal(Both, "2099-01-01"));
+        Add("Both: 2026-07-29 is newer", McpEras.Both, ["2026-07-29"], null, list, Refusal(Both, "2026-07-29", "null"));
+        Add("Both: 2099-01-01 is newer", McpEras.Both, ["2099-01-01"], null, list, Refusal(Both, "2099-01-01", "null"));
         Add("Both: garbage is legacy", McpEras.Both, ["garbage"], null, list, "legacy");
         Add("Both: a date with an impossible day is legacy", McpEras.Both, ["2026-02-30"], null, list, "legacy");
         Add("Both: a date of ten full-width digits is legacy", McpEras.Both, ["２０２６-07-28"], null, list, "legacy");
@@ -77,9 +77,9 @@ public sealed class EraClassificationTests
         Add("Both: modern header with older meta is modern", McpEras.Both, [Modern], "\"2025-06-18\"", list, "modern");
         Add("Both: modern header with equal meta is modern", McpEras.Both, [Modern], "\"2026-07-28\"", list, "modern");
         Add("Both: modern header with newer meta is refused", McpEras.Both, [Modern], "\"2099-01-01\"", list, Refusal(Both, "2099-01-01"));
-        Add("Both: newer header with older meta is refused for the header", McpEras.Both, ["2099-01-01"], "\"2025-06-18\"", list, Refusal(Both, "2099-01-01"));
-        Add("Both: newer header with equal meta is refused for the header", McpEras.Both, ["2099-01-01"], "\"2026-07-28\"", list, Refusal(Both, "2099-01-01"));
-        Add("Both: newer header with newer meta is refused for the header", McpEras.Both, ["2099-01-01"], "\"2098-01-01\"", list, Refusal(Both, "2099-01-01"));
+        Add("Both: newer header with older meta is refused for the header", McpEras.Both, ["2099-01-01"], "\"2025-06-18\"", list, Refusal(Both, "2099-01-01", "null"));
+        Add("Both: newer header with equal meta is refused for the header", McpEras.Both, ["2099-01-01"], "\"2026-07-28\"", list, Refusal(Both, "2099-01-01", "null"));
+        Add("Both: newer header with newer meta is refused for the header", McpEras.Both, ["2099-01-01"], "\"2098-01-01\"", list, Refusal(Both, "2099-01-01", "null"));
         Add("Both: modern initialize is not found", McpEras.Both, [Modern], null, "initialize", NotFound("initialize"));
         Add("Both: modern ping is not found", McpEras.Both, [Modern], null, "ping", NotFound("ping"));
         Add("Both: modern resources/list is not found", McpEras.Both, [Modern], null, "resources/list", NotFound("resources/list"));
@@ -90,10 +90,10 @@ public sealed class EraClassificationTests
         Add("Both: legacy ping is legacy", McpEras.Both, ["2025-06-18"], null, "ping", "legacy");
         Add("Legacy: no marker is legacy", McpEras.Legacy, null, null, list, "legacy");
         Add("Legacy: 2025-03-26 is legacy", McpEras.Legacy, ["2025-03-26"], null, "initialize", "legacy");
-        Add("Legacy: modern header is refused", McpEras.Legacy, [Modern], null, list, Refusal(LegacyOnly, Modern));
+        Add("Legacy: modern header is refused", McpEras.Legacy, [Modern], null, list, Refusal(LegacyOnly, Modern, "null"));
         Add("Legacy: modern meta is refused", McpEras.Legacy, null, "\"2026-07-28\"", list, Refusal(LegacyOnly, Modern));
-        Add("Legacy: newer header is refused", McpEras.Legacy, ["2099-01-01"], null, list, Refusal(LegacyOnly, "2099-01-01"));
-        Add("Legacy: modern header with modern meta is refused for the header", McpEras.Legacy, [Modern], "\"2026-07-28\"", list, Refusal(LegacyOnly, Modern));
+        Add("Legacy: newer header is refused", McpEras.Legacy, ["2099-01-01"], null, list, Refusal(LegacyOnly, "2099-01-01", "null"));
+        Add("Legacy: modern header with modern meta is refused for the header", McpEras.Legacy, [Modern], "\"2026-07-28\"", list, Refusal(LegacyOnly, Modern, "null"));
         Add("Modern: no marker initialize is refused", McpEras.Modern, null, null, "initialize", Refusal(ModernOnly, null));
         Add("Modern: 2025-03-26 initialize is refused", McpEras.Modern, ["2025-03-26"], null, "initialize", Refusal(ModernOnly, "2025-03-26"));
         Add("Modern: 2025-11-25 is refused", McpEras.Modern, ["2025-11-25"], null, list, Refusal(ModernOnly, "2025-11-25"));
@@ -102,7 +102,7 @@ public sealed class EraClassificationTests
         Add("Modern: an empty header is refused with no value echoed", McpEras.Modern, [""], null, list, Refusal(ModernOnly, null));
         Add("Modern: modern header is modern", McpEras.Modern, [Modern], null, list, "modern");
         Add("Modern: modern meta is modern", McpEras.Modern, null, "\"2026-07-28\"", list, "modern");
-        Add("Modern: newer header is refused", McpEras.Modern, ["2099-01-01"], null, list, Refusal(ModernOnly, "2099-01-01"));
+        Add("Modern: newer header is refused", McpEras.Modern, ["2099-01-01"], null, list, Refusal(ModernOnly, "2099-01-01", "null"));
         Add("Modern: garbage is refused", McpEras.Modern, ["garbage"], null, list, Refusal(ModernOnly, "garbage"));
         return rows;
     }

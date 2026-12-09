@@ -14,7 +14,7 @@ internal readonly record struct McpEraDecision(McpEraVerdict Verdict, string? Re
     private const int DateLength = 10;
     private const string DateFormat = "yyyy-MM-dd";
 
-    internal static McpEraDecision Decide(McpEras eras, string[] header, string? metaVersion)
+    internal static McpEraDecision Decide(McpEras eras, string[] header, string? metaVersion, bool metaRead)
     {
         var fromHeader = Classify(header.Length == 1 ? header[0] : null);
         var fromMeta = Classify(metaVersion);
@@ -23,7 +23,7 @@ internal readonly record struct McpEraDecision(McpEraVerdict Verdict, string? Re
         var modern = fromHeader == Marker.Modern || fromMeta == Marker.Modern;
         if (modern && !eras.HasFlag(McpEras.Modern))
             return Refuse(fromHeader == Marker.Modern ? Joined(header) : metaVersion);
-        if (!modern && !eras.HasFlag(McpEras.Legacy))
+        if (!modern && metaRead && !eras.HasFlag(McpEras.Legacy))
             return Refuse(header.Length > 0 ? Joined(header) : metaVersion);
         return new McpEraDecision(modern ? McpEraVerdict.Modern : McpEraVerdict.Legacy, null);
     }

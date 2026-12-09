@@ -18,7 +18,7 @@ public sealed class EraRefusalTests
         Assert.Equal(400, answer.Status);
         GoldenJson.AssertByteExact(
             """
-            {"jsonrpc":"2.0","id":7,"error":{"code":-32022,"message":"Unsupported protocol version",
+            {"jsonrpc":"2.0","id":null,"error":{"code":-32022,"message":"Unsupported protocol version",
             "data":{"supported":["2026-07-28","2025-06-18"],"requested":"2099-01-01"}}}
             """.ReplaceLineEndings(""),
             answer.Body);
@@ -95,8 +95,8 @@ public sealed class EraRefusalTests
 
         Assert.Equal(400, answer.Status);
         GoldenJson.AssertByteExact(
-            """
-            {"jsonrpc":"2.0","id":7,"error":{"code":-32022,"message":"Unsupported protocol version",
+            $$$$"""
+            {"jsonrpc":"2.0","id":{{{{(carrier == "header" ? "null" : "7")}}}},"error":{"code":-32022,"message":"Unsupported protocol version",
             "data":{"supported":["2025-06-18"],"requested":"2026-07-28"}}}
             """.ReplaceLineEndings(""),
             answer.Body);
@@ -132,34 +132,34 @@ public sealed class EraRefusalTests
         Assert.Equal(400, answer.Status);
         GoldenJson.AssertByteExact(
             """
-            {"jsonrpc":"2.0","id":7,"error":{"code":-32022,"message":"Unsupported protocol version",
+            {"jsonrpc":"2.0","id":null,"error":{"code":-32022,"message":"Unsupported protocol version",
             "data":{"supported":["2026-07-28","2025-06-18"],"requested":"2099-01-01"}}}
             """.ReplaceLineEndings(""),
             answer.Body);
     }
 
-    [Fact(DisplayName = "[SEC][UC-041] [APIL-82] the refusal echoes a string or number id as it was spelled and null for "
-                        + "any other id or an unreadable body")]
+    [Fact(DisplayName = "[SEC][UC-041] [APIL-82] a refusal made after authentication echoes a string or number id as it "
+                        + "was spelled and null for any other id or an unreadable body; one made before it echoes null")]
     public async Task The_refusal_echoes_only_a_scalar_id()
     {
         var rig = new EraRig();
-        var header = new[] { (Version, new[] { "2099-01-01" }) };
 
-        var number = await rig.RunAsync(McpEras.Both, """{"id":3.50,"method":"ping"}""", header);
-        var text = await rig.RunAsync(McpEras.Both, """{"id":"req-a","method":"ping"}""", header);
-        var obj = await rig.RunAsync(McpEras.Both, """{"id":{"a":1},"method":"ping"}""", header);
-        var absent = await rig.RunAsync(McpEras.Both, """{"method":"ping"}""", header);
-        var broken = await rig.RunAsync(McpEras.Both, "{\"id\":", header);
-        var array = await rig.RunAsync(McpEras.Both, "[]", header);
-        var invalidUtf8 = await rig.RunAsync(
-            McpEras.Both, null, header, requestBody: new MemoryStream([0x7B, 0xFF, 0xFE, 0x7D]));
-        var notJson = await rig.RunAsync(McpEras.Both, """{"id":9}""", header, contentType: "text/plain");
+        var number = await rig.RunAsync(McpEras.Modern, """{"id":3.50,"method":"ping"}""");
+        var text = await rig.RunAsync(McpEras.Modern, """{"id":"req-a","method":"ping"}""");
+        var obj = await rig.RunAsync(McpEras.Modern, """{"id":{"a":1},"method":"ping"}""");
+        var absent = await rig.RunAsync(McpEras.Modern, """{"method":"ping"}""");
+        var broken = await rig.RunAsync(McpEras.Modern, "{\"id\":");
+        var array = await rig.RunAsync(McpEras.Modern, "[]");
+        var invalidUtf8 = await rig.RunAsync(McpEras.Modern, null, requestBody: new MemoryStream([0x7B, 0xFF, 0xFE, 0x7D]));
+        var beforeAuthentication = await rig.RunAsync(
+            McpEras.Both, """{"id":9,"method":"ping"}""", [(Version, ["2099-01-01"])]);
 
         Assert.Contains("\"id\":3.50,", number.Body, StringComparison.Ordinal);
         Assert.Contains("\"id\":\"req-a\",", text.Body, StringComparison.Ordinal);
-        foreach (var reply in new[] { obj, absent, broken, array, invalidUtf8, notJson })
+        foreach (var reply in new[] { obj, absent, broken, array, invalidUtf8, beforeAuthentication })
             Assert.Contains("\"id\":null,", reply.Body, StringComparison.Ordinal);
         Assert.All(
-            new[] { number, text, obj, absent, broken, array, invalidUtf8, notJson }, reply => Assert.Equal(400, reply.Status));
+            new[] { number, text, obj, absent, broken, array, invalidUtf8, beforeAuthentication },
+            reply => Assert.Equal(400, reply.Status));
     }
 }

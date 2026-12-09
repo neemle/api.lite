@@ -12,14 +12,16 @@ internal static class McpEraRouter
         HttpContext context, McpEras eras, McpModernMethodTable methods, Func<HttpContext, McpCaller?> authenticate,
         Func<McpCaller, Func<Task<byte[]?>>, Task<IResult>> serveLegacy)
     {
-        var body = new McpRequestBody(context);
-        var peek = context.Request.HasJsonContentType() ? await McpEraPeek.ReadAsync(body) : McpEraPeek.Absent;
-        var decision = McpEraDecision.Decide(
-            eras, context.Request.Headers.GetCommaSeparatedValues(McpJsonRpc.ProtocolVersionHeader), peek.MetaVersion);
-        if (decision.Verdict == McpEraVerdict.Refused) return Unsupported(peek.Id, eras, decision.Requested);
+        var header = context.Request.Headers.GetCommaSeparatedValues(McpJsonRpc.ProtocolVersionHeader);
+        var byHeader = McpEraDecision.Decide(eras, header, null, metaRead: false);
+        if (byHeader.Verdict == McpEraVerdict.Refused) return Unsupported("null", eras, byHeader.Requested);
         if (authenticate(context) is not { } caller) return ApiHelpers.Unauthorized();
         if (!context.Request.HasJsonContentType())
             return ApiHelpers.Error(StatusCodes.Status415UnsupportedMediaType, "request body must be JSON");
+        var body = new McpRequestBody(context);
+        var peek = await McpEraPeek.ReadAsync(body);
+        var decision = McpEraDecision.Decide(eras, header, peek.MetaVersion, metaRead: true);
+        if (decision.Verdict == McpEraVerdict.Refused) return Unsupported(peek.Id, eras, decision.Requested);
         return decision.Verdict == McpEraVerdict.Modern
             ? await McpJsonRpc.ServeFramedAsync(
                 context, body.ReadAsync, (method, root, id) => ServeModernAsync(context, methods, caller, method, root, id))

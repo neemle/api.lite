@@ -35,7 +35,7 @@ public sealed class EraHttpTests
         Assert.Equal(400, newer.Status);
         GoldenJson.AssertByteExact(
             """
-            {"jsonrpc":"2.0","id":7,"error":{"code":-32022,"message":"Unsupported protocol version",
+            {"jsonrpc":"2.0","id":null,"error":{"code":-32022,"message":"Unsupported protocol version",
             "data":{"supported":["2026-07-28","2025-06-18"],"requested":"2099-01-01"}}}
             """.ReplaceLineEndings(""),
             newer.Body);
@@ -55,7 +55,7 @@ public sealed class EraHttpTests
         Assert.Equal(400, refused.Status);
         GoldenJson.AssertByteExact(
             """
-            {"jsonrpc":"2.0","id":7,"error":{"code":-32022,"message":"Unsupported protocol version",
+            {"jsonrpc":"2.0","id":null,"error":{"code":-32022,"message":"Unsupported protocol version",
             "data":{"supported":["2025-06-18"],"requested":"2026-07-28"}}}
             """.ReplaceLineEndings(""),
             refused.Body);

@@ -165,6 +165,25 @@ public sealed class EraRouterTests
         Assert.Equal(400, answer.Status);
     }
 
+    [Fact(DisplayName = "[SEC][UC-041] [APIL-82] a meta-borne marker, or no marker on a host without the legacy era, from an "
+                        + "unauthenticated caller is refused 401 and the body is not read")]
+    public async Task An_unauthenticated_caller_causes_no_body_read()
+    {
+        var rig = new EraRig { Authenticate = _ => null };
+        var meta = new FailingStream();
+        var none = new FailingStream();
+
+        var withMeta = await rig.RunAsync(
+            McpEras.Both,
+            """{"jsonrpc":"2.0","id":7,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}""",
+            requestBody: meta);
+        var withNone = await rig.RunAsync(McpEras.Modern, null, requestBody: none);
+
+        Assert.Equal(401, withMeta.Status);
+        Assert.Equal(401, withNone.Status);
+        Assert.Equal(0, meta.Reads + none.Reads);
+    }
+
     [Theory(DisplayName = "[APIL-82] a request that is not JSON is refused with 415 on both eras after authentication")]
     [InlineData(null)]
     [InlineData(Modern)]
