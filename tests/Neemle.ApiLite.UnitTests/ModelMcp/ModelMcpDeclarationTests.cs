@@ -159,6 +159,18 @@ public sealed class ModelMcpDeclarationTests
         Assert.DoesNotContain("mis.x", built.Tools, StringComparison.Ordinal);
     }
 
+    [Fact(DisplayName = "[McpAccess] of class Bound that names no model on a host that declares no model is refused "
+        + "APILITE026 with the empty name")]
+    public void An_access_declaration_that_names_no_model_is_refused_on_a_host_with_no_model()
+    {
+        var built = ModelMcpRun.Compile(
+            ModelMcpRun.Free(Mis("[McpAccess(McpAccessClass.Bound, Arg = \"id\")]")));
+
+        Assert.Equal(
+            "Mm.MisTools.X ([McpTool(\"mis.x\")]): Model '' is not a declared model (declared: none)",
+            ModelMcpRun.Message(built, "APILITE026"));
+    }
+
     [Fact(DisplayName = "[McpAccess] of class Unscoped on a host that declares no model builds clean and is emitted")]
     public void An_unscoped_declaration_on_a_host_with_no_model_builds_clean()
     {
