@@ -85,7 +85,9 @@ A validation attribute that is read on some types only (a numeric bound, a patte
 type of the member it is written on. An attribute on a type it does not take is refused at the attribute instead of being
 dropped without a word: one error is reported for each such attribute, naming the attribute, the property, the type of
 the member and the types the attribute takes, and the rule of that attribute is not emitted. The other rules of the type
-are written as usual. A member of `Nullable<T>` is checked as `T`, since a value that is not there has nothing to check.
+are written as usual. A member of `Nullable<T>` is checked as `T`, since a value that is not there has nothing to check. A member whose type
+is an open type parameter (`T`, `T[]`, `List<T>`) is checked at the closed type that inherits it, not at the generic
+declaration.
 A rule read from a base type is checked the same way: a refusal of an attribute declared in source on a base class is
 reported where it is declared; one that is not (a base closed from a generic declaration, or a base declared in a
 referenced assembly) is reported at each derived type that inherits it, naming the base member.

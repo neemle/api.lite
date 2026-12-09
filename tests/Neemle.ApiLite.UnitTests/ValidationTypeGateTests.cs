@@ -349,4 +349,127 @@ public sealed class ValidationTypeGateTests
         Assert.DoesNotContain(run.Diagnostics, d => d.Id == Id);
         Assert.DoesNotContain(run.Result.GeneratedTrees, t => t.FilePath.EndsWith("ApiLite.Validators.g.cs", Ordinal));
     }
+
+    private static string[] Lines(GeneratorCompileHarness.Outcome run, string id) =>
+        [.. run.Diagnostics.Where(d => d.Id == id).Select(d =>
+            run.Output.SyntaxTrees.Single(t => t.FilePath == SourcePath).GetText().Lines
+                [d.Location.GetLineSpan().StartLinePosition.Line].ToString().Trim())];
+
+    [Fact(DisplayName = "a generic base used only with a type the kind takes gives no APILITE042")]
+    public void Generic_base_closed_with_a_taken_type_is_silent()
+    {
+        var run = Generate("""
+            public class Box<T> { [Number] public virtual T Value { get; set; } = default!; }
+            public sealed class IntBox : Box<int> { }
+            """);
+
+        Assert.Empty(Lines(run, Id));
+    }
+
+    [Fact(DisplayName = "a generic base closed with a type the kind does not take is reported once, at the closed type")]
+    public void Generic_base_closed_with_a_refused_type_is_reported_once()
+    {
+        var run = Generate("""
+            public class Box<T> { [Number] public virtual T Value { get; set; } = default!; }
+            public sealed class StrBox : Box<string> { }
+            """);
+
+        var line = Assert.Single(Lines(run, Id));
+        Assert.Contains("class StrBox", line, Ordinal);
+    }
+
+    [Fact(DisplayName = "a generic base closed once with a taken and once with a refused type is reported for the refused one only")]
+    public void Generic_base_closed_twice_is_reported_for_the_refused_closing_only()
+    {
+        var run = Generate("""
+            public class Box<T> { [Number] public virtual T Value { get; set; } = default!; }
+            public sealed class IntBox : Box<int> { }
+            public sealed class StrBox : Box<string> { }
+            """);
+
+        Assert.Contains("class StrBox", Assert.Single(Lines(run, Id)), Ordinal);
+    }
+
+    [Fact(DisplayName = "a generic type that re-opens the base with its own type parameter is silent without a closed use")]
+    public void An_open_derived_type_without_a_closed_use_is_silent()
+    {
+        var run = Generate("""
+            public class Box<T> { [Number] public virtual T Value { get; set; } = default!; }
+            public class Box2<U> : Box<U> { }
+            """);
+
+        Assert.Empty(Lines(run, Id));
+    }
+
+    [Fact(DisplayName = "an open type inside a container is silent at the declaration")]
+    public void An_open_type_inside_a_container_is_silent_at_the_declaration()
+    {
+        var run = Generate("""
+            public class Box<T>
+            {
+                [Number] public virtual T[] Items { get; set; } = [];
+                [Number] public virtual System.Collections.Generic.List<T> Listed { get; set; } = [];
+                [Number] public virtual T? Maybe { get; set; }
+            }
+            """);
+
+        Assert.Empty(Lines(run, Id));
+    }
+
+    [Fact(DisplayName = "a generic wrapper that is not a Nullable is not unwrapped for a strict kind")]
+    public void A_generic_wrapper_that_is_not_a_nullable_is_refused()
+    {
+        var run = Generate("""
+            public sealed class Body
+            {
+                [Number] public System.Collections.Generic.List<int> Items { get; set; } = [];
+                [Number] public Lazy<int> Deferred { get; set; } = null!;
+            }
+            """);
+
+        Assert.Equal(2, Lines(run, Id).Length);
+    }
+
+    [Fact(DisplayName = "one base in source and derived types give one report for each attribute, none doubled")]
+    public void Base_with_two_derived_types_is_reported_once()
+    {
+        var run = Generate("""
+            public class Base { [Number] public virtual string Text { get; set; } = ""; }
+            public class D1 : Base { }
+            public class D2 : Base { public override string Text { get; set; } = ""; }
+            public class D3 : D2 { [Number] public override string Text { get; set; } = ""; }
+            """);
+
+        Assert.Equal(2, Lines(run, Id).Length);
+    }
+
+    public static TheoryData<string, bool> OpenTypes() => new()
+    {
+        { "T", true },
+        { "T[]", true },
+        { "T[][]", true },
+        { "List<T>", true },
+        { "List<List<T[]>>", true },
+        { "Dictionary<string, List<T>>", true },
+        { "int", false },
+        { "string", false },
+        { "int[]", false },
+        { "List<int>", false },
+        { "Dictionary<string, List<int[]>>", false },
+    };
+
+    [Theory(DisplayName = "a type holds a type parameter when it is one, or an array of one, or has one at any depth of a type argument")]
+    [MemberData(nameof(OpenTypes))]
+    public void A_type_holds_a_type_parameter_at_any_depth(string type, bool open)
+    {
+        var compilation = GeneratorCompileHarness.Compile(
+            "ValidationTypeGateOpen_" + Guid.NewGuid().ToString("N"),
+            [GeneratorCompileHarness.Parse(
+                $"using System.Collections.Generic; namespace Probe; public class Box<T> {{ public {type} Value {{ get; set; }} = default!; }}",
+                path: SourcePath)],
+            GeneratorCompileHarness.ShippedReferences());
+        var value = compilation.GetTypeByMetadataName("Probe.Box`1")!.GetMembers("Value").OfType<IPropertySymbol>().Single();
+
+        Assert.Equal(open, ValidationRules.ContainsTypeParameter(value.Type));
+    }
 }

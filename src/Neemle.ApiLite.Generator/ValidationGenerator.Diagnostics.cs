@@ -35,7 +35,8 @@ public sealed partial class ValidationGenerator
         INamedTypeSymbol t, IAssemblySymbol assembly, IReadOnlyList<ValidationKind> kinds) =>
         [.. Scan(
             t, assembly, kinds, ValidationRules.Refused,
-            (kind, declared) => !kind.Takes(declared.OriginalDefinition.Type), Refused)
+            (kind, declared) => !kind.Takes(declared.OriginalDefinition.Type)
+                && !ValidationRules.ContainsTypeParameter(declared.OriginalDefinition.Type), Refused)
             .Distinct()];
 
     // One finding for each attribute `read` picks, at the place it is reported. A property the type declares is read
