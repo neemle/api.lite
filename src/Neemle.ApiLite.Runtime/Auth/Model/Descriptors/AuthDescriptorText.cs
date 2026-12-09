@@ -2,7 +2,11 @@ namespace Neemle.ApiLite;
 
 internal static class AuthDescriptorText
 {
-    private static readonly string[] WebPrefixes = ["https://", "http://"];
+    private const string SecurePrefix = "https://";
+    private const string PlainPrefix = "http://";
+
+    private static readonly string[] WebPrefixes = [SecurePrefix, PlainPrefix];
+    private static readonly string[] LoopbackHosts = ["localhost", "127.0.0.1", "[::1]"];
 
     internal static string SchemeName(string? value, string name)
     {
@@ -33,6 +37,42 @@ internal static class AuthDescriptorText
         }
 
         return value;
+    }
+
+    internal static string IssuerUrl(string? value, string name)
+    {
+        if (value is null || !IsIssuer(value))
+        {
+            throw new ArgumentException(
+                "The value is not an https issuer URL, or an http one on a loopback host, without userinfo, "
+                + "query and fragment.",
+                name);
+        }
+
+        return value;
+    }
+
+    internal static string QueryName(string value, string name)
+    {
+        if (value.Any(c => char.IsWhiteSpace(c) || char.IsControl(c)))
+        {
+            throw new ArgumentException("A query parameter name has no whitespace and no control character.", name);
+        }
+
+        return value;
+    }
+
+    private static bool IsIssuer(string value) =>
+        IsWebUrl(value)
+        && !value.Contains('?')
+        && (value.StartsWith(SecurePrefix, StringComparison.OrdinalIgnoreCase) || IsOnLoopback(value));
+
+    private static bool IsOnLoopback(string value)
+    {
+        var authority = value[PlainPrefix.Length..].Split('/')[0];
+        return LoopbackHosts.Any(host =>
+            authority.Equals(host, StringComparison.OrdinalIgnoreCase)
+            || authority.StartsWith(host + ":", StringComparison.OrdinalIgnoreCase));
     }
 
     private static bool IsSchemeNameChar(char c) => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-';

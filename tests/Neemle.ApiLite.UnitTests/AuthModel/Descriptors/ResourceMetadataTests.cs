@@ -5,7 +5,7 @@ namespace Neemle.ApiLite.Tests;
 [Trait("Layer", "Unit")]
 public sealed class ResourceMetadataTests
 {
-    [Theory(DisplayName = "[UC-030] a relative authorization server, or one with userinfo or a fragment, is refused")]
+    [Theory(DisplayName = "[UC-030] an authorization server that is not an issuer URL is refused")]
     [InlineData(null)]
     [InlineData("")]
     [InlineData("/auth")]
@@ -21,6 +21,13 @@ public sealed class ResourceMetadataTests
     [InlineData("https://as.example/a b")]
     [InlineData("https://as.example\\@other.example")]
     [InlineData("https://as.éxample")]
+    [InlineData("http://as.example")]
+    [InlineData("http://keycloak:8080")]
+    [InlineData("http://loopback:8080")]
+    [InlineData("http://localhost.example")]
+    [InlineData("https://as.example?x=1")]
+    [InlineData("https://as.example/auth?")]
+    [InlineData("https://as.example/auth?for=a@b")]
     public void A_malformed_authorization_server_is_refused(string? url)
     {
         var refusal = Assert.Throws<ArgumentException>(() => new ResourceMetadata
@@ -31,13 +38,15 @@ public sealed class ResourceMetadataTests
         Assert.Equal("AuthorizationServers", refusal.ParamName);
     }
 
-    [Theory(DisplayName = "[UC-030] an absolute web URL is accepted as an authorization server")]
+    [Theory(DisplayName = "[UC-030] an https URL, or http on a loopback host, is accepted as an authorization server")]
     [InlineData("https://as.example")]
+    [InlineData("HTTPS://as.example")]
     [InlineData("https://as.example:8443/realms/main")]
     [InlineData("http://localhost:8080")]
+    [InlineData("http://127.0.0.1:8080")]
+    [InlineData("http://[::1]/auth")]
     [InlineData("https://[::1]/auth")]
     [InlineData("https://as.example/@issuer")]
-    [InlineData("https://as.example/auth?for=a@b")]
     public void An_absolute_authorization_server_is_accepted(string url)
     {
         var metadata = new ResourceMetadata { AuthorizationServers = [url] };

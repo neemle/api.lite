@@ -23,16 +23,13 @@ public sealed class OpenApiSecuritySchemeObject
 
     public static OpenApiSecuritySchemeObject Http(string scheme, string? bearerFormat = null)
     {
+        var token = AuthHeaderText.Token(scheme, nameof(scheme));
         if (bearerFormat is not null)
         {
-            ArgumentException.ThrowIfNullOrWhiteSpace(bearerFormat);
+            CheckBearerFormat(token, bearerFormat);
         }
 
-        return new OpenApiSecuritySchemeObject(AuthSchemeKind.Http)
-        {
-            Scheme = AuthHeaderText.Token(scheme, nameof(scheme)),
-            BearerFormat = bearerFormat,
-        };
+        return new OpenApiSecuritySchemeObject(AuthSchemeKind.Http) { Scheme = token, BearerFormat = bearerFormat };
     }
 
     public static OpenApiSecuritySchemeObject ApiKey(AuthParameterLocation location, string parameterName)
@@ -47,7 +44,7 @@ public sealed class OpenApiSecuritySchemeObject
         {
             Location = location,
             ParameterName = location == AuthParameterLocation.Query
-                ? parameterName
+                ? AuthDescriptorText.QueryName(parameterName, nameof(parameterName))
                 : AuthHeaderText.Token(parameterName, nameof(parameterName)),
         };
     }
@@ -66,4 +63,13 @@ public sealed class OpenApiSecuritySchemeObject
 
     public static OpenApiSecuritySchemeObject OpenIdConnect(string url) =>
         new(AuthSchemeKind.OpenIdConnect) { OpenIdConnectUrl = AuthDescriptorText.Url(url, nameof(url)) };
+
+    private static void CheckBearerFormat(string scheme, string bearerFormat)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(bearerFormat);
+        if (!scheme.Equals("bearer", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ArgumentException("Only the bearer scheme takes a bearer format.", nameof(bearerFormat));
+        }
+    }
 }

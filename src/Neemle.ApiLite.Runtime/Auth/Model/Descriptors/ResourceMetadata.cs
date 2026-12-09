@@ -7,7 +7,7 @@ public sealed class ResourceMetadata
     public IReadOnlyList<string> AuthorizationServers
     {
         get;
-        init => field = Copy(value, AuthDescriptorText.Url, nameof(AuthorizationServers));
+        init => field = Copy(value, AuthDescriptorText.IssuerUrl, nameof(AuthorizationServers));
     } = NoValues;
 
     public IReadOnlyList<string> ScopesSupported

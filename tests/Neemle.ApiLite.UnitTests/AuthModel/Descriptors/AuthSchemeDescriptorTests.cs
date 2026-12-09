@@ -93,6 +93,40 @@ public sealed class AuthSchemeDescriptorTests
         Assert.Equal("bearerFormat", refusal.ParamName);
     }
 
+    [Theory(DisplayName = "[UC-030] a bearer format on a scheme other than bearer is refused")]
+    [InlineData("basic")]
+    [InlineData("digest")]
+    public void A_bearer_format_on_another_scheme_is_refused(string scheme)
+    {
+        var refusal = Assert.Throws<ArgumentException>(() => OpenApiSecuritySchemeObject.Http(scheme, "JWT"));
+
+        Assert.Equal("bearerFormat", refusal.ParamName);
+    }
+
+    [Theory(DisplayName = "[UC-030] bearer in any case takes a format and another scheme is built without one")]
+    [InlineData("Bearer", "JWT")]
+    [InlineData("basic", null)]
+    public void A_scheme_keeps_the_format_it_may_take(string scheme, string? format)
+    {
+        var built = OpenApiSecuritySchemeObject.Http(scheme, format);
+
+        Assert.Equal(scheme, built.Scheme);
+        Assert.Equal(format, built.BearerFormat);
+    }
+
+    [Theory(DisplayName = "[UC-030] a query parameter name with whitespace or a control character is refused")]
+    [InlineData("a b")]
+    [InlineData("api_key\n")]
+    [InlineData("a\0b")]
+    [InlineData("a\tb")]
+    public void A_query_name_with_whitespace_or_control_is_refused(string name)
+    {
+        var refusal = Assert.Throws<ArgumentException>(
+            () => OpenApiSecuritySchemeObject.ApiKey(AuthParameterLocation.Query, name));
+
+        Assert.Equal("parameterName", refusal.ParamName);
+    }
+
     [Theory(DisplayName = "[UC-030] an apiKey scheme without a parameter name is refused in every location")]
     [InlineData(AuthParameterLocation.Header, null)]
     [InlineData(AuthParameterLocation.Header, "")]
@@ -209,6 +243,7 @@ public sealed class AuthSchemeDescriptorTests
     [InlineData("https://id.example/.well-known/openid-configuration")]
     [InlineData("HTTPS://id.example/openid")]
     [InlineData("http://localhost:8080/openid")]
+    [InlineData("https://id.example?for=a@b")]
     public void An_open_id_connect_scheme_carries_its_url(string url)
     {
         var scheme = OpenApiSecuritySchemeObject.OpenIdConnect(url);
