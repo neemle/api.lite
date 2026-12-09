@@ -52,7 +52,8 @@ public sealed class ModelMcpEmitTests
         return index;
     }
 
-    [Fact(DisplayName = "the wrapper refuses in the order authenticate, resolve, read every id, ask, read the parent, admission stage, permission")]
+    [Fact(DisplayName = "the wrapper refuses in the order authenticate, resolve, read every id, ask, read the "
+        + "parent, admission stage, permission")]
     public void The_gates_run_in_order()
     {
         var text = Wrapper("e.ordered");

@@ -140,7 +140,8 @@ internal static class ModelMcpRun
             var caller = anonymous ? null : Guid.NewGuid().ToString();
             using var request = JsonDocument.Parse(
                 $$$"""
-                {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"{{{tool}}}","arguments":{{{arguments}}}}}
+                {"jsonrpc":"2.0","id":2,"method":"tools/call",
+                "params":{"name":"{{{tool}}}","arguments":{{{arguments}}}}}
                 """);
             var wire = _built.Registration.Create(_provider)
                 .AnswerAsync(

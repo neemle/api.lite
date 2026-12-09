@@ -69,45 +69,60 @@ public sealed partial class McpToolGenerator
         SourceProductionContext spc, AttributeData declared, string where, ImmutableHashSet<string> covered,
         ModelDeclarations declarations)
     {
-        var access = ScopeClassName(declared);
         string Member(string key) => (Named(declared, key) as string ?? "").Trim();
-        var (model, arg, kind, idArg, reason, absentReason) = (
-            Member("Model"), Member("Arg"), Member("Kind"), Member("IdArg"), Member("Reason"), Member("AbsentReason"));
-
-        var shape = access switch
-        {
-            BoundClass when model.Length == 0 || arg.Length == 0 =>
-                "Bound needs Model and Arg, the declared model and the argument that carries its id",
-            BoundClass when kind.Length > 0 || idArg.Length > 0 => "Bound carries no Kind or IdArg",
-            ResolvedClass when model.Length == 0 || kind.Length == 0 || idArg.Length == 0 =>
-                "Resolved needs Model, Kind and IdArg",
-            ResolvedClass when arg.Length > 0 => "Resolved carries no Arg",
-            BoundClass or ResolvedClass when reason.Length > 0 => $"{access} carries no Reason",
-            UnscopedClass when model.Length > 0 || arg.Length > 0 || kind.Length > 0 || idArg.Length > 0 =>
-                "Unscoped carries no Model, Arg, Kind or IdArg",
-            UnscopedClass when absentReason.Length > 0 => "Unscoped carries no AbsentReason",
-            BoundClass or ResolvedClass or UnscopedClass => ModelShape(declarations, access, model),
-            _ => "the class is not Bound, Resolved or Unscoped",
-        };
-        if (shape is not null)
+        var use = new AccessUse(
+            ScopeClassName(declared), Member("Model"), Member("Arg"), Member("Kind"), Member("IdArg"),
+            Member("Reason"), Member("AbsentReason"));
+        if (ShapeOf(use, declarations) is { } shape)
         {
             spc.ReportDiagnostic(Diagnostic.Create(ScopeShape, null, where, shape));
             return null;
         }
 
-        if (access == UnscopedClass && reason.Length == 0)
+        if (use.Class == UnscopedClass && use.Reason.Length == 0)
         {
             spc.ReportDiagnostic(Diagnostic.Create(TenancyTenantFreeNoReason, null, where));
             return null;
         }
 
-        if (access == ResolvedClass && !covered.Contains(kind))
+        if (use.Class == ResolvedClass && !covered.Contains(use.Kind))
         {
-            spc.ReportDiagnostic(Diagnostic.Create(ScopeKindNotCovered, null, where, kind, List(covered)));
+            spc.ReportDiagnostic(Diagnostic.Create(ScopeKindNotCovered, null, where, use.Kind, List(covered)));
             return null;
         }
 
-        return new AccessUse(access, model, arg, kind, idArg, reason, absentReason);
+        return use;
+    }
+
+    private static string? ShapeOf(AccessUse use, ModelDeclarations declarations) =>
+        use.Class switch
+        {
+            BoundClass when use.Model.Length == 0 || use.Arg.Length == 0 =>
+                "Bound needs Model and Arg, the declared model and the argument that carries its id",
+            BoundClass when use.Kind.Length > 0 || use.IdArg.Length > 0 => "Bound carries no Kind or IdArg",
+            ResolvedClass when use.Model.Length == 0 || use.Kind.Length == 0 || use.IdArg.Length == 0 =>
+                "Resolved needs Model, Kind and IdArg",
+            ResolvedClass when use.Arg.Length > 0 => "Resolved carries no Arg",
+            BoundClass or ResolvedClass when use.Reason.Length > 0 => $"{use.Class} carries no Reason",
+            UnscopedClass when use.Model.Length + use.Arg.Length + use.Kind.Length + use.IdArg.Length > 0 =>
+                "Unscoped carries no Model, Arg, Kind or IdArg",
+            UnscopedClass when use.AbsentReason.Length > 0 => "Unscoped carries no AbsentReason",
+            BoundClass or ResolvedClass or UnscopedClass => ModelShape(declarations, use.Class, use.Model),
+            _ => "the class is not Bound, Resolved or Unscoped",
+        };
+
+    private static bool AccessIgnored(SourceProductionContext spc, IMethodSymbol action, string where)
+    {
+        foreach (var declared in action.GetAttributes().Where(x => x.ClassName() == AccessAttribute))
+        {
+            if (ScopeClassName(declared) is not (BoundClass or ResolvedClass)) continue;
+            var model = (Named(declared, "Model") as string ?? "").Trim();
+            spc.ReportDiagnostic(Diagnostic.Create(
+                ScopeShape, null, where, $"Model '{model}' is not a declared model (declared: none)"));
+            return true;
+        }
+
+        return false;
     }
 
     private static string? ModelShape(ModelDeclarations declarations, string access, string model)
@@ -244,8 +259,12 @@ public sealed partial class McpToolGenerator
         var local = Local(use);
         var kind = ModelHooks.Kind(use.Model.IdType);
         var absent = Gen.TypeRef("System.String").Member("IsNullOrEmpty").Call(Cs.Id(text));
+        var present = Gen.IsNot(Cs.Id(text), Cs.ConstantPattern(Cs.Literal(null)));
         yield return Cs.Var(text, use.Text);
-        if (!use.Optional) yield return Guard(absent, Cs.Return(Refusal(ForbiddenText)));
+        if (!use.Optional || use.Helper == HelperOf(IdKind.Text))
+            yield return Guard(
+                use.Optional ? Cs.Binary(CsOperator.AndAlso, present, absent) : absent,
+                Cs.Return(Refusal(ForbiddenText)));
         if (kind == IdKind.Text)
         {
             yield return Cs.Var(local, Gen.Conditional(absent, Cs.Literal(null), Cs.Id(text)));
@@ -285,33 +304,40 @@ public sealed partial class McpToolGenerator
         var keepsRoot = input.Security.Permission is not null && ModelHooks.IsGuid(chain[chain.Length - 1].IdType);
         var root = $"__root{use.Index}";
         if (keepsRoot) yield return Cs.Var(root, Cast(Cs.Nullable(Cs.Type(GuidType)), Cs.Literal(null)));
-        var (method, argument) = Question(input.Security, input.Declarations, use.Model);
+        var (steps, last) = ChainSteps(use, chain, Question(input.Security, input.Declarations, use.Model));
+        if (keepsRoot) steps.Add(Gen.Assign(root, last));
+        if (steps.Count > 0)
+            yield return Guard(Gen.IsNot(Present(use), Cs.ConstantPattern(Cs.Literal(null))), [.. steps]);
+    }
+
+    private (List<CsStatement> Steps, CsExpression Last) ChainSteps(
+        DeclaredUse use, ImmutableArray<ModelDeclaration> chain, (string? Method, string? Argument) question)
+    {
         var id = Plain(ModelHooks.Kind(use.Model.IdType), Present(use));
-        var inside = new List<CsStatement>();
+        var steps = new List<CsStatement>();
         for (var step = 0; step < chain.Length; step++)
         {
             var access = $"__acc{use.Index}_{step}";
             var model = chain[step];
-            var asked = step == 0 && method is not null;
-            if (asked || model.Methods.ParentOf is not null) inside.Add(Cs.Var(access, Service(model)));
+            var asked = step == 0 && question.Method is not null;
+            if (asked || model.Methods.ParentOf is not null) steps.Add(Cs.Var(access, Service(model)));
             if (asked)
             {
-                var question = argument is null
-                    ? Cs.Id(access).Member(method!).Call(Cs.Id("__uid"), id)
-                    : Cs.Id(access).Member(method!).Call(Cs.Id("__uid"), id, Cs.Literal(argument));
-                inside.Add(Guard(Gen.Not(Cs.Await(question)), Cs.Return(Refusal(ForbiddenText))));
+                var call = Cs.Id(access).Member(question.Method!);
+                var answer = question.Argument is null
+                    ? call.Call(Cs.Id("__uid"), id)
+                    : call.Call(Cs.Id("__uid"), id, Cs.Literal(question.Argument));
+                steps.Add(Guard(Gen.Not(Cs.Await(answer)), Cs.Return(Refusal(ForbiddenText))));
             }
 
             if (model.Methods.ParentOf is null) continue;
             var parent = $"__up{use.Index}_{step}";
-            inside.Add(Cs.Var(parent, Cs.Await(Cs.Id(access).Member(model.Methods.ParentOf).Call(id))));
-            inside.Add(Guard(CsEmit.IsNull(Cs.Id(parent)), Cs.Return(Refusal(ForbiddenText))));
+            steps.Add(Cs.Var(parent, Cs.Await(Cs.Id(access).Member(model.Methods.ParentOf).Call(id))));
+            steps.Add(Guard(CsEmit.IsNull(Cs.Id(parent)), Cs.Return(Refusal(ForbiddenText))));
             id = Plain(ModelHooks.Kind(chain[step + 1].IdType), Cs.Id(parent));
         }
 
-        if (keepsRoot) inside.Add(Gen.Assign(root, id));
-        if (inside.Count > 0)
-            yield return Guard(Gen.IsNot(Present(use), Cs.ConstantPattern(Cs.Literal(null))), [.. inside]);
+        return (steps, id);
     }
 
     private static CsExpression[] DeclaredCandidates(SecurityInputs input, DeclaredPlan plan) =>

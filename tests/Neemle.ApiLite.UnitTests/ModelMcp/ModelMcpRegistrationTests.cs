@@ -55,10 +55,12 @@ public sealed class ModelMcpRegistrationTests
 
     private static string Registration(string tools) =>
         System.Text.RegularExpressions.Regex.Replace(
-            ModelMcpRun.Compile(ModelMcpHosts.Source(tools.Replace("{TOOL}", ModelMcpRun.Tool, StringComparison.Ordinal)))
+            ModelMcpRun.Compile(
+                ModelMcpHosts.Source(tools.Replace("{TOOL}", ModelMcpRun.Tool, StringComparison.Ordinal)))
                 .RegistrationText, @"\s+", " ");
 
-    [Fact(DisplayName = "a tool that asks a model's Reach names that model's host service as a start-up requirement, and no runtime access type")]
+    [Fact(DisplayName = "a tool that asks a model's Reach names that model's host service as a start-up requirement, "
+        + "and no runtime access type")]
     public void The_declared_service_is_required()
     {
         var text = Registration(Tools);
@@ -77,7 +79,8 @@ public sealed class ModelMcpRegistrationTests
         Assert.DoesNotContain("MmAccess", text, StringComparison.Ordinal);
     }
 
-    [Fact(DisplayName = "a Resolved tool that authenticates nobody still requires the service that resolves, a Bound one does not")]
+    [Fact(DisplayName = "a Resolved tool that authenticates nobody still requires the service that resolves, a Bound "
+        + "one does not")]
     public void Resolve_runs_for_every_tool()
     {
         var text = Registration(Public);

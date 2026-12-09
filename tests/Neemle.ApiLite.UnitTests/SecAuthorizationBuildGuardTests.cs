@@ -162,7 +162,8 @@ public sealed class SecAuthorizationBuildGuardTests
                         + "build ERROR (APILITE022) and no tool is emitted")]
     public void An_undeclared_mcp_tool_on_a_declaring_host_is_a_build_error_and_emits_nothing()
     {
-        var source = Usings + "using Neemle.ApiLite.Declarations;\n[assembly: ApiLiteModel(\"tenantId\", typeof(Guid), typeof(Sg.Access), "
+        var source = Usings + "using Neemle.ApiLite.Declarations;\n"
+            + "[assembly: ApiLiteModel(\"tenantId\", typeof(Guid), typeof(Sg.Access), "
             + "Reach = nameof(Sg.Access.Can))]\nnamespace Sg; public sealed class Access { public Task<bool> Can("
             + "Guid caller, Guid id) => Task.FromResult(true); } [ApiController(\"c\")] public class C { " + Tool
             + " } " + Host;

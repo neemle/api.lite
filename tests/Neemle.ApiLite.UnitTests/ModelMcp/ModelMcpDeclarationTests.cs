@@ -68,14 +68,16 @@ public sealed class ModelMcpDeclarationTests
     private const string Bare = """
         public partial class MmHost
         {
-            public Task Audit(McpCaller pat, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
+            public Task Audit(
+                McpCaller pat, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
                 Task.CompletedTask;
         }
         """;
 
     private static string With(string tools) => tools.Replace("{MASK}", Mask, StringComparison.Ordinal);
 
-    [Fact(DisplayName = "a host that declares a model refuses an [McpTool] with no [McpAccess], by name, with the neutral text")]
+    [Fact(DisplayName = "a host that declares a model refuses an [McpTool] with no [McpAccess], by name, with the "
+        + "neutral text")]
     public void A_declaring_host_refuses_an_undeclared_tool()
     {
         var built = ModelMcpRun.Compile(ModelMcpHosts.Source(With(Plain)));
@@ -136,7 +138,39 @@ public sealed class ModelMcpDeclarationTests
         Assert.Contains("QuietPingTool", built.Tools, StringComparison.Ordinal);
     }
 
-    [Fact(DisplayName = "a host that still writes [McpTenancy] on one tool holds every tool to a declaration, as before")]
+    private static string Mis(string attributes) =>
+        With("public class MisTools\n{\n" + attributes + "\n[McpTool(\"mis.x\", Description = \"x\", {MASK})]\n"
+            + "public Task<Outcome<Thing>> X(Guid id) => Act.Run();\n}\n");
+
+    [Theory(DisplayName = "[McpAccess] of class Bound or Resolved on a host that declares no model is refused "
+        + "APILITE026, and the tool is not emitted")]
+    [InlineData("[McpAccess(McpAccessClass.Bound, Model = \"tenantId\", Arg = \"id\")]")]
+    [InlineData("[McpAccess(McpAccessClass.Resolved, Model = \"tenantId\", Kind = ResolvableKinds.Parcel, "
+        + "IdArg = \"id\")]")]
+    [InlineData("[McpTenancy(McpTenancyClass.TenantFree, Reason = \"r\")]"
+        + "[McpAccess(McpAccessClass.Bound, Model = \"tenantId\", Arg = \"id\")]")]
+    public void An_access_declaration_on_a_host_with_no_model_is_refused(string attributes)
+    {
+        var built = ModelMcpRun.Compile(ModelMcpRun.Free(Mis(attributes)));
+
+        Assert.Equal(
+            "Mm.MisTools.X ([McpTool(\"mis.x\")]): Model 'tenantId' is not a declared model (declared: none)",
+            ModelMcpRun.Message(built, "APILITE026"));
+        Assert.DoesNotContain("mis.x", built.Tools, StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "[McpAccess] of class Unscoped on a host that declares no model builds clean and is emitted")]
+    public void An_unscoped_declaration_on_a_host_with_no_model_builds_clean()
+    {
+        var built = ModelMcpRun.Compile(
+            ModelMcpRun.Free(Mis("[McpAccess(McpAccessClass.Unscoped, Reason = \"a public ping\")]")));
+
+        Assert.DoesNotContain(built.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Contains("MisXTool", built.Tools, StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "a host that still writes [McpTenancy] on one tool holds every tool to a declaration, as "
+        + "before")]
     public void An_earlier_declaration_keeps_its_rules_for_the_whole_host()
     {
         var built = ModelMcpRun.Compile(ModelMcpRun.Free(With(Mixed)));
@@ -148,11 +182,13 @@ public sealed class ModelMcpDeclarationTests
         Assert.Contains("MixedDeclaredTool", built.Tools, StringComparison.Ordinal);
     }
 
-    [Fact(DisplayName = "a host that still writes [McpTenancy] must declare AdmitTenancy; a declaring host and a host with no model need not")]
+    [Fact(DisplayName = "a host that still writes [McpTenancy] must declare AdmitTenancy; a declaring host and a "
+        + "host with no model need not")]
     public void The_earlier_declaration_still_requires_admit_tenancy()
     {
         var built = ModelMcpRun.Compile(ModelMcpRun.Free(With(Mixed.Replace(
-            "[McpTool(\"mixed.plain\"", "[McpTenancy(McpTenancyClass.TenantFree, Reason = \"x\")][McpTool(\"mixed.plain\"",
+            "[McpTool(\"mixed.plain\"",
+            "[McpTenancy(McpTenancyClass.TenantFree, Reason = \"x\")][McpTool(\"mixed.plain\"",
             StringComparison.Ordinal)), Bare));
 
         Assert.Contains("AdmitTenancy", ModelMcpRun.Message(built, "APILITE007"), StringComparison.Ordinal);

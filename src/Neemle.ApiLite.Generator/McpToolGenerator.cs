@@ -93,7 +93,8 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         var bindings = context.AnalyzerConfigOptionsProvider.Select(static (o, _) => ApiLiteBindings.From(o.GlobalOptions));
         var declarations = ApiPipeline.EffectiveDeclarations(context, context.Flag(), bindings);
 
-        context.RegisterApiLiteOutput(hosts.Combine(context.CompilationProvider).Combine(bindings).Combine(declarations),
+        context.RegisterApiLiteOutput(
+            hosts.Combine(context.CompilationProvider).Combine(bindings).Combine(declarations),
             static (spc, pair) => new McpToolGenerator(pair.Left.Right).Emit(
                 spc, pair.Left.Left.Left, pair.Left.Left.Right, pair.Right));
 
@@ -223,6 +224,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
 
         var scopes = new List<Tenancy>();
         var accesses = new List<AccessUse>();
+        if (mode != AccessMode.Declared && AccessIgnored(spc, action, where)) return null;
         if (mode == AccessMode.Declared)
         {
             if (ReadAccess(spc, action, where, covered, declarations) is not { } declared) return null;

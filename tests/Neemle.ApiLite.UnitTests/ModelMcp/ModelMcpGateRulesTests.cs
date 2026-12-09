@@ -19,7 +19,8 @@ public sealed class ModelMcpGateRulesTests
     private static ModelMcpRun.Built Compile(string attributes, string parameters = "Guid id") =>
         ModelMcpRun.Compile(ModelMcpHosts.Source(Tool(attributes, parameters)));
 
-    [Theory(DisplayName = "APILITE035: a gate that cannot be asked as REST asks it is refused, naming the reason, in neutral words")]
+    [Theory(DisplayName = "APILITE035: a gate that cannot be asked as REST asks it is refused, naming the reason, in "
+        + "neutral words")]
     [InlineData("[RequireTenantOwner]" + Tenant, "Guid id",
         "the role attribute 'RequireTenantOwnerAttribute' is no gate the host declared: declare it with [assembly: "
         + "ApiLiteGate] on one of its models, or remove it")]
@@ -33,7 +34,9 @@ public sealed class ModelMcpGateRulesTests
         "argument 'id' of model 'tenantId' must be a required argument typed as the host declared it (System.Guid)")]
     [InlineData("[MmEdit][McpAccess(McpAccessClass.Bound, Model = \"projectId\", Arg = \"id\")]", "string id",
         "argument 'id' of model 'projectId' must be a required argument typed as the host declared it (int)")]
-    [InlineData("[RequirePermission(\"p\")][McpAccess(McpAccessClass.Bound, Model = \"scopeId\", Arg = \"id\", AbsentReason = \"x\")]",
+    [InlineData(
+        "[RequirePermission(\"p\")][McpAccess(McpAccessClass.Bound, Model = \"scopeId\", Arg = \"id\", "
+        + "AbsentReason = \"x\")]",
         "Guid? id",
         "a permission on a tool whose model has a parent is asked about the root of its chain: argument 'id' of model "
         + "'scopeId' must be a required argument typed as the host declared it (System.Guid)")]
@@ -45,7 +48,8 @@ public sealed class ModelMcpGateRulesTests
         Assert.DoesNotContain("t.x", built.Tools, StringComparison.Ordinal);
     }
 
-    [Fact(DisplayName = "a gate of a model the tool does not name is refused even when the tool names a descendant of it")]
+    [Fact(DisplayName = "a gate of a model the tool does not name is refused even when the tool names a descendant "
+        + "of it")]
     public void A_gate_of_a_model_the_tool_does_not_name_is_refused_beside_a_descendant()
     {
         var built = Compile(
@@ -57,15 +61,19 @@ public sealed class ModelMcpGateRulesTests
             ModelMcpRun.Message(built, "APILITE035"));
     }
 
-    [Theory(DisplayName = "APILITE034: a denial row needs a required argument of a declared model whose chain ends at a Guid")]
+    [Theory(DisplayName = "APILITE034: a denial row needs a required argument of a declared model whose chain ends "
+        + "at a Guid")]
     [InlineData("[McpAccess(McpAccessClass.Unscoped, Reason = \"x\")]", "Guid id")]
     [InlineData("[McpAccess(McpAccessClass.Bound, Model = \"orgId\", Arg = \"id\")]", "string id")]
     [InlineData("[McpAccess(McpAccessClass.Bound, Model = \"jobId\", Arg = \"id\")]", "string id")]
     [InlineData("[McpAccess(McpAccessClass.Bound, Model = \"projectId\", Arg = \"id\")]", "int id")]
-    [InlineData("[McpAccess(McpAccessClass.Bound, Model = \"tenantId\", Arg = \"id\", AbsentReason = \"x\")]", "Guid? id")]
+    [InlineData(
+        "[McpAccess(McpAccessClass.Bound, Model = \"tenantId\", Arg = \"id\", AbsentReason = \"x\")]",
+        "Guid? id")]
     public void A_denial_row_needs_a_model_to_file_against(string access, string parameters)
     {
-        var built = Compile("[RequirePermission(\"p\")][AuditPermissionDenial(\"item\", \"write\")]" + access, parameters);
+        var built = Compile(
+            "[RequirePermission(\"p\")][AuditPermissionDenial(\"item\", \"write\")]" + access, parameters);
 
         Assert.Equal(
             Where + "the declaration needs a model to file the row against, and the tool declares no required argument "
@@ -73,7 +81,8 @@ public sealed class ModelMcpGateRulesTests
             ModelMcpRun.Message(built, "APILITE034"));
     }
 
-    [Fact(DisplayName = "a denial row of a tool that names a required Guid model is filed against the tenant the permission refused")]
+    [Fact(DisplayName = "a denial row of a tool that names a required Guid model is filed against the tenant the "
+        + "permission refused")]
     public void A_denial_row_is_filed_against_the_root()
     {
         var built = Compile("[RequirePermission(\"p\")][AuditPermissionDenial(\"item\", \"write\")]" + Tenant);
@@ -82,7 +91,8 @@ public sealed class ModelMcpGateRulesTests
         Assert.Contains("RecordAsync", ModelMcpRun.Wrapper(built, "t.x"), StringComparison.Ordinal);
     }
 
-    [Theory(DisplayName = "APILITE021 counts every gate use of an [McpTool]: two host gates, a host gate and a role attribute beside it")]
+    [Theory(DisplayName = "APILITE021 counts every gate use of an [McpTool]: two host gates, a host gate and a role "
+        + "attribute beside it")]
     [InlineData("[MmOwner][MmKeyed(\"k\")]")]
     [InlineData("[MmOwner][RequireTenantMember]")]
     [InlineData("[RequireTenantOwner][RequireTenantMember]")]
@@ -106,7 +116,9 @@ public sealed class ModelMcpGateRulesTests
     [Fact(DisplayName = "an id the host resolves is typed as the host declared it, so a gate on its model is accepted")]
     public void A_resolved_id_may_be_gated()
     {
-        var built = Compile("[MmOwner][McpAccess(McpAccessClass.Resolved, Model = \"tenantId\", Kind = ResolvableKinds.Parcel, IdArg = \"id\")]");
+        var built = Compile(
+            "[MmOwner][McpAccess(McpAccessClass.Resolved, Model = \"tenantId\", Kind = ResolvableKinds.Parcel, "
+            + "IdArg = \"id\")]");
 
         Assert.DoesNotContain(built.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         Assert.Contains("TenantOwner", ModelMcpRun.Wrapper(built, "t.x"), StringComparison.Ordinal);

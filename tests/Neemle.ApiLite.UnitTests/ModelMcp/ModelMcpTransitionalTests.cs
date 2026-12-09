@@ -53,7 +53,11 @@ public sealed class ModelMcpTransitionalTests
     [Fact(DisplayName = "the release rows of the MCP access ids keep their ids, one row each, in the neutral words")]
     public void The_release_rows_are_neutral()
     {
-        var ids = new[] { "APILITE022", "APILITE023", "APILITE024", "APILITE025", "APILITE026", "APILITE027", "APILITE028", "APILITE034", "APILITE035" };
+        var ids = new[]
+        {
+            "APILITE022", "APILITE023", "APILITE024", "APILITE025", "APILITE026", "APILITE027", "APILITE028",
+            "APILITE034", "APILITE035",
+        };
         var rows = File
             .ReadAllLines(LibraryTree.Path("src", "Neemle.ApiLite.Generator", "AnalyzerReleases.Unshipped.md"))
             .Where(l => ids.Any(i => l.StartsWith(i + " | ApiLite | Error | ", StringComparison.Ordinal))).ToList();
@@ -74,9 +78,15 @@ public sealed class ModelMcpTransitionalTests
         };
 
         Assert.Equal(["Bound", "", "", "", "", "", ""],
-            [empty.Access.ToString(), empty.Model, empty.Arg, empty.Kind, empty.IdArg, empty.Reason, empty.AbsentReason]);
+            [
+                empty.Access.ToString(), empty.Model, empty.Arg, empty.Kind, empty.IdArg, empty.Reason,
+                empty.AbsentReason,
+            ]);
         Assert.Equal(["Resolved", "m", "a", "k", "i", "r", "s"],
-            [given.Access.ToString(), given.Model, given.Arg, given.Kind, given.IdArg, given.Reason, given.AbsentReason]);
+            [
+                given.Access.ToString(), given.Model, given.Arg, given.Kind, given.IdArg, given.Reason,
+                given.AbsentReason,
+            ]);
     }
 
     [Fact(DisplayName = "the access declaration is an inert attribute with the three classes")]
@@ -87,7 +97,8 @@ public sealed class ModelMcpTransitionalTests
         Assert.Equal(AttributeTargets.Method, usage.ValidOn);
         Assert.True(usage.AllowMultiple);
         Assert.DoesNotContain(
-            typeof(McpAccessAttribute).GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            typeof(McpAccessAttribute).GetMethods(
+                BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
             m => !m.IsSpecialName);
     }
 }
