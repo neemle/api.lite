@@ -15,12 +15,32 @@ internal static class ValidationRules
             .Where(applied => ValidationTexts.Check(applied.Kind, applied.Attribute) is null)
             .Select(applied => applied.Kind.Rule(property, applied.Attribute))];
 
+    // The attributes of the registry on the property (and, when it inherits, on what it overrides) that the registry
+    // reads on a member of the property's type.
     internal static IEnumerable<(ValidationKind Kind, AttributeData Attribute, IPropertySymbol Declared)> Applied(
+        IPropertySymbol property, bool inherits, IReadOnlyList<ValidationKind> kinds) =>
+        Matched(property, inherits, kinds).Where(matched => matched.Kind.Takes(property.Type));
+
+    // The type gate: the attributes of a strict kind that does not take the property's type. Such an attribute makes no
+    // rule and is reported (APILITE042); an attribute of a kind that is not strict on a type it does not take is no
+    // rule and no report, as before. A member whose type holds a type parameter (T, T[], List<T>) is not judged: it has
+    // no type yet, and is judged at the closed type that inherits it.
+    internal static IEnumerable<(ValidationKind Kind, AttributeData Attribute, IPropertySymbol Declared)> Refused(
+        IPropertySymbol property, bool inherits, IReadOnlyList<ValidationKind> kinds) =>
+        Matched(property, inherits, kinds).Where(matched => matched.Kind.Strict && !matched.Kind.Takes(property.Type)
+            && !ContainsTypeParameter(property.Type));
+
+    // Whether the type is a type parameter or holds one, as an array element or at any depth of a type argument.
+    internal static bool ContainsTypeParameter(ITypeSymbol type) =>
+        type.TypeKind == TypeKind.TypeParameter
+        || (type is IArrayTypeSymbol array && ContainsTypeParameter(array.ElementType))
+        || (type is INamedTypeSymbol named && named.TypeArguments.Any(ContainsTypeParameter));
+
+    private static IEnumerable<(ValidationKind Kind, AttributeData Attribute, IPropertySymbol Declared)> Matched(
         IPropertySymbol property, bool inherits, IReadOnlyList<ValidationKind> kinds)
     {
         foreach (var (declared, attribute) in Attributes(property, inherits))
-            if (kinds.FirstOrDefault(kind => kind.MetadataName == attribute.ClassName()) is { } kind
-                && kind.Accepts(property.Type))
+            if (kinds.FirstOrDefault(kind => kind.MetadataName == attribute.ClassName()) is { } kind)
                 yield return (kind, attribute, declared);
     }
 

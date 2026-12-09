@@ -1,7 +1,10 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Text;
+using Applied = (Neemle.ApiLite.Generator.ValidationKind Kind, Microsoft.CodeAnalysis.AttributeData Attribute,
+    Microsoft.CodeAnalysis.IPropertySymbol Declared);
 
 namespace Neemle.ApiLite.Generator;
 
@@ -14,34 +17,68 @@ public sealed partial class ValidationGenerator
         + "letter and holds letters, digits, '_', '.' and '-'.",
         "ApiLite", DiagnosticSeverity.Error, true);
 
-    private static List<BadTemplate> BadTemplates(INamedTypeSymbol t, IAssemblySymbol assembly) =>
-        [.. OwnBadTemplates(t).Concat(InheritedBadTemplates(t, assembly)).Distinct()];
+    internal static readonly DiagnosticDescriptor TypeNotTaken = new(
+        "APILITE042", "A validation attribute is on a member of a type it does not take",
+        "The [{0}] on '{1}' cannot check a member of type '{2}': it takes {3}. The rule is not emitted. Give the "
+        + "member a type the attribute takes, or remove the attribute.",
+        "ApiLite", DiagnosticSeverity.Error, true);
 
-    private static IEnumerable<BadTemplate> OwnBadTemplates(INamedTypeSymbol t) =>
-        t.GetMembers().OfType<IPropertySymbol>()
-            .SelectMany(property => ValidationRules.Applied(property, false, ValidationKinds.All))
-            .SelectMany(applied => Bad(
-                applied, applied.Declared.Name, Place.Of(applied.Attribute.ApplicationSyntaxReference)));
+    private static List<BadTemplate> BadTemplates(
+        INamedTypeSymbol t, IAssemblySymbol assembly, IReadOnlyList<ValidationKind> kinds) =>
+        [.. Scan(
+            t, assembly, kinds, ValidationRules.Applied,
+            (kind, declared) => kind.Takes(declared.OriginalDefinition.Type), Bad)
+            .OfType<BadTemplate>().Distinct()];
 
-    private static IEnumerable<BadTemplate> InheritedBadTemplates(INamedTypeSymbol t, IAssemblySymbol assembly)
+    // The attributes of a strict kind on a member of a type it does not take (APILITE042), found the way a bad text is.
+    // A refusal is reported where it is declared when the declaration itself is refused: its type is not taken and
+    // holds no type parameter. A declaration whose type is taken, though an override of it is not (a covariant return),
+    // and one that holds a type parameter, which is judged at the closed type, are reported at the type that inherits.
+    internal static List<RefusedRule> Refusals(
+        INamedTypeSymbol t, IAssemblySymbol assembly, IReadOnlyList<ValidationKind> kinds) =>
+        [.. Scan(
+            t, assembly, kinds, ValidationRules.Refused,
+            (kind, declared) => !kind.Takes(declared.OriginalDefinition.Type)
+                && !ValidationRules.ContainsTypeParameter(declared.OriginalDefinition.Type), Refused)
+            .Distinct()];
+
+    // One finding for each attribute `read` picks, at the place it is reported. A property the type declares is read
+    // with its own attributes and reported at the attribute. A property read with the attributes it overrides is
+    // reported where the attribute is declared when `declaredHere` says the declaration itself has the finding (the
+    // declaring type is in this compilation's source, so that type's own scan reports it), and else once at the type
+    // that inherits it, which names the base member.
+    private static IEnumerable<TFinding> Scan<TFinding>(
+        INamedTypeSymbol t, IAssemblySymbol assembly, IReadOnlyList<ValidationKind> kinds,
+        Func<IPropertySymbol, bool, IReadOnlyList<ValidationKind>, IEnumerable<Applied>> read,
+        Func<ValidationKind, IPropertySymbol, bool> declaredHere,
+        Func<Applied, IPropertySymbol, string, Place, TFinding> make)
     {
+        var own = t.GetMembers().OfType<IPropertySymbol>().SelectMany(property => read(property, false, kinds)
+            .Select(applied => make(
+                applied, property, applied.Declared.Name, Place.Of(applied.Attribute.ApplicationSyntaxReference))));
         var place = Place.Of(t.Locations.FirstOrDefault(location => location.IsInSource));
-        return RuleProperties(t)
-            .SelectMany(property => ValidationRules.Applied(property, true, ValidationKinds.All))
-            .Where(applied => !ReportedWhereDeclared(applied.Kind, applied.Declared, assembly))
-            .SelectMany(applied => Bad(applied, Member(applied.Declared), place));
+        var inherited = RuleProperties(t).SelectMany(property => read(property, true, kinds)
+            .Where(applied => !ReportedWhereDeclared(applied, assembly, declaredHere))
+            .Select(applied => make(applied, property, Member(applied.Declared), place)));
+        return own.Concat(inherited);
     }
 
-    private static IEnumerable<BadTemplate> Bad(
-        (ValidationKind Kind, AttributeData Attribute, IPropertySymbol Declared) applied, string member, Place place) =>
+    private static BadTemplate? Bad(Applied applied, IPropertySymbol property, string member, Place place) =>
         ValidationTexts.Check(applied.Kind, applied.Attribute) is { } problem
-            ? [new BadTemplate(applied.Attribute.AttributeClass!.Name.Replace("Attribute", ""), member, problem, place)]
-            : [];
+            ? new BadTemplate(AttributeName(applied), member, problem, place)
+            : null;
+
+    private static RefusedRule Refused(Applied applied, IPropertySymbol property, string member, Place place) =>
+        new(AttributeName(applied), member, property.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat),
+            applied.Kind.AcceptedTypes, place);
+
+    private static string AttributeName(Applied applied) =>
+        applied.Attribute.AttributeClass!.Name.Replace("Attribute", "");
 
     private static bool ReportedWhereDeclared(
-        ValidationKind kind, IPropertySymbol declared, IAssemblySymbol assembly) =>
-        InSource(declared.ContainingType.OriginalDefinition, assembly)
-        && kind.Accepts(declared.OriginalDefinition.Type);
+        Applied applied, IAssemblySymbol assembly, Func<ValidationKind, IPropertySymbol, bool> declaredHere) =>
+        InSource(applied.Declared.ContainingType.OriginalDefinition, assembly)
+        && declaredHere(applied.Kind, applied.Declared);
 
     private static string Member(IPropertySymbol declared) =>
         declared.ContainingType.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat) + "." + declared.Name;
@@ -53,6 +90,16 @@ public sealed partial class ValidationGenerator
                 TemplateOrCodeInvalid, template.Place.Where(), template.Attribute, template.Property,
                 template.Problem.Part, template.Problem.Why));
     }
+
+    internal static Diagnostic Describe(RefusedRule refused) => Diagnostic.Create(
+        TypeNotTaken, refused.Place.Where(), refused.Attribute, refused.Property, refused.Type, refused.Accepted);
+
+    private static void ReportRefusals(SourceProductionContext spc, IEnumerable<RefusedRule> refused)
+    {
+        foreach (var rule in refused) spc.ReportDiagnostic(Describe(rule));
+    }
+
+    internal sealed record RefusedRule(string Attribute, string Property, string Type, string Accepted, Place Place);
 
     internal sealed record BadTemplate(string Attribute, string Property, TextProblem Problem, Place Place);
 
