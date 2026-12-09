@@ -29,13 +29,22 @@ internal static class ValidationKinds
 
     internal static readonly ValidationKind MinLength = new(
         Namespace + "MinLengthAttribute", MinLengthKind, "minLength", "{Name} must be at least {Min} characters",
-        false, IsString, (_, attribute) => [Bound(attribute)]);
+        false, IsString, (_, attribute) => [Bound(attribute)])
+    {
+        Allowed = TemplatePlaceholder.Name | TemplatePlaceholder.Field | TemplatePlaceholder.Min,
+    };
 
     internal static readonly ValidationKind MaxLength = new(
         Namespace + "MaxLengthAttribute", MaxLengthKind, "maxLength", "{Name} must be at most {Max} characters",
-        false, IsString, (_, attribute) => [Bound(attribute)]);
+        false, IsString, (_, attribute) => [Bound(attribute)])
+    {
+        Allowed = TemplatePlaceholder.Name | TemplatePlaceholder.Field | TemplatePlaceholder.Max,
+    };
 
     internal static readonly IReadOnlyList<ValidationKind> All = [Required, Email, MinLength, MaxLength];
+
+    internal static TemplatePlaceholder AllowedOf(string kind) =>
+        All.Single(entry => entry.Kind == kind).Allowed;
 
     internal static bool IsValidationAttribute(INamedTypeSymbol? type) =>
         All.Any(kind => kind.MetadataName == AttributeNames.DisplayName(type));
