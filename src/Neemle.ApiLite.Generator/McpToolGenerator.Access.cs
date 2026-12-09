@@ -114,7 +114,8 @@ public sealed partial class McpToolGenerator
     {
         if (access == UnscopedClass) return null;
         if (declarations.Find(model) is not { } found)
-            return $"Model '{model}' is not a declared model (declared: {List(declarations.Models.Select(m => m.Token))})";
+            return $"Model '{model}' is not a declared model "
+                + $"(declared: {List(declarations.Models.Select(m => m.Token))})";
         return access == ResolvedClass && found.Methods.Resolve is null
             ? $"Resolved names model '{model}', which declares no Resolve method to turn the id into one of its own"
             : null;
@@ -142,7 +143,8 @@ public sealed partial class McpToolGenerator
 
             var held = slots[boundNames.First(x => x.Argument == argument).Slot];
             var model = declarations.Find(access.Model)!;
-            var use = new DeclaredUse(uses.Count, model, argument, resolved, text(argument), held.Helper, held.Optional);
+            var use = new DeclaredUse(
+                uses.Count, model, argument, resolved, text(argument), held.Helper, held.Optional);
             uses.Add(use);
             if (resolved) resolves.AddRange(ResolveStatements(use, access.Kind));
         }
@@ -207,7 +209,9 @@ public sealed partial class McpToolGenerator
     internal static IEnumerable<(ModelDeclaration Model, bool Resolved)> AccessedModels(
         IMethodSymbol tool, ModelDeclarations declarations) =>
         tool.GetAttributes().Where(a => a.ClassName() == AccessAttribute)
-            .Select(a => (Model: declarations.Find(Named(a, "Model") as string ?? ""), Resolved: ScopeClassName(a) == ResolvedClass))
+            .Select(a => (
+                Model: declarations.Find(Named(a, "Model") as string ?? ""),
+                Resolved: ScopeClassName(a) == ResolvedClass))
             .Where(x => x.Model is not null)
             .Select(x => (x.Model!, x.Resolved));
 
@@ -241,12 +245,19 @@ public sealed partial class McpToolGenerator
         var kind = ModelHooks.Kind(use.Model.IdType);
         var absent = Gen.TypeRef("System.String").Member("IsNullOrEmpty").Call(Cs.Id(text));
         yield return Cs.Var(text, use.Text);
+        if (!use.Optional) yield return Guard(absent, Cs.Return(Refusal(ForbiddenText)));
         if (kind == IdKind.Text)
         {
             yield return Cs.Var(local, Gen.Conditional(absent, Cs.Literal(null), Cs.Id(text)));
             yield break;
         }
 
+        foreach (var statement in ParseNumber(use, kind, text, absent)) yield return statement;
+    }
+
+    private IEnumerable<CsStatement> ParseNumber(DeclaredUse use, IdKind kind, string text, CsExpression absent)
+    {
+        var local = Local(use);
         var type = kind switch
         {
             IdKind.Int => "System.Int32",
@@ -264,7 +275,8 @@ public sealed partial class McpToolGenerator
                 Cs.Binary(CsOperator.Equal, Cs.Id(parsed), Gen.TypeRef(type).Member("Empty")))
             : Gen.Not(parse);
         yield return Cs.Var(local, Cast(Cs.Nullable(Cs.Type("global::" + type)), Cs.Literal(null)));
-        yield return Guard(Gen.Not(absent), Guard(bad, Cs.Return(Refusal(ForbiddenText))), Gen.Assign(local, Cs.Id(parsed)));
+        yield return Guard(
+            Gen.Not(absent), Guard(bad, Cs.Return(Refusal(ForbiddenText))), Gen.Assign(local, Cs.Id(parsed)));
     }
 
     private IEnumerable<CsStatement> CheckStatements(SecurityInputs input, DeclaredUse use)
@@ -298,11 +310,13 @@ public sealed partial class McpToolGenerator
         }
 
         if (keepsRoot) inside.Add(Gen.Assign(root, id));
-        if (inside.Count > 0) yield return Guard(Gen.IsNot(Present(use), Cs.ConstantPattern(Cs.Literal(null))), [.. inside]);
+        if (inside.Count > 0)
+            yield return Guard(Gen.IsNot(Present(use), Cs.ConstantPattern(Cs.Literal(null))), [.. inside]);
     }
 
     private static CsExpression[] DeclaredCandidates(SecurityInputs input, DeclaredPlan plan) =>
-        [.. plan.Uses.Where(u => RootIsGuid(input.Declarations, u)).Select(u => (CsExpression)Cs.Id($"__root{u.Index}"))];
+        [.. plan.Uses.Where(u => RootIsGuid(input.Declarations, u))
+            .Select(u => (CsExpression)Cs.Id($"__root{u.Index}"))];
 
     private static string? GateRejection(SecurityInputs input, DeclaredPlan plan)
     {

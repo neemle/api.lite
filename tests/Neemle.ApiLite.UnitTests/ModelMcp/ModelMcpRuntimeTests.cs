@@ -38,6 +38,14 @@ public sealed class ModelMcpRuntimeTests
             [McpTool("m.optional", Description = "d", {MASK})]
             public Task<Outcome<Thing>> Optional(Guid? tenantId) => Act.Run();
 
+            [McpAccess(McpAccessClass.Bound, Model = "tenantId", Arg = "ws", AbsentReason = "lists across all")]
+            [McpTool("m.optionaltext", Description = "d", {MASK})]
+            public Task<Outcome<Thing>> OptionalText(string? ws = null) => Act.Run();
+
+            [McpAccess(McpAccessClass.Bound, Model = "orgId", Arg = "orgId", AbsentReason = "lists across all")]
+            [McpTool("m.optionalorg", Description = "d", {MASK})]
+            public Task<Outcome<Thing>> OptionalOrg(string? orgId = null) => Act.Run();
+
             [MmOwner]
             [McpAccess(McpAccessClass.Bound, Model = "tenantId", Arg = "tenantId")]
             [McpTool("m.owner", Description = "d", {MASK})]
@@ -169,6 +177,51 @@ public sealed class ModelMcpRuntimeTests
 
         Assert.Empty(session.Calls);
         Assert.Equal(0, session.Ran);
+    }
+
+    [Theory(DisplayName = "a required string argument that carries the empty text is refused Forbidden before anything is asked, on a Guid, a text and a long model")]
+    [InlineData("m.org", "{\"orgId\":\"\"}")]
+    [InlineData("m.text", "{\"ws\":\"\"}")]
+    [InlineData("m.job", "{\"jobId\":\"\"}")]
+    [InlineData("m.twotext", "{\"x\":\"11111111-1111-1111-1111-111111111111\",\"y\":\"\"}")]
+    public void A_required_empty_id_is_refused_before_a_question(string tool, string arguments)
+    {
+        var session = Start();
+
+        Refused(session.Call(tool, arguments));
+
+        Assert.Empty(session.Calls);
+        Assert.Equal(0, session.Ran);
+    }
+
+    [Theory(DisplayName = "an optional string argument that is absent or empty asks nothing and the action runs, on a Guid and a text model")]
+    [InlineData("m.optionaltext", "{}")]
+    [InlineData("m.optionaltext", "{\"ws\":\"\"}")]
+    [InlineData("m.optionalorg", "{}")]
+    [InlineData("m.optionalorg", "{\"orgId\":\"\"}")]
+    public void An_optional_string_id_that_is_absent_or_empty_asks_nothing(string tool, string arguments)
+    {
+        var session = Start();
+
+        Assert.False(session.Call(tool, arguments).IsError);
+
+        Assert.Empty(session.Calls);
+        Assert.Equal(1, session.Ran);
+    }
+
+    [Theory(DisplayName = "an optional string argument that carries an id asks Reach with it, and a bad one is refused before the question")]
+    [InlineData("m.optionaltext", "{\"ws\":\"11111111-1111-1111-1111-111111111111\"}", "CanAccessTenant:11111111-1111-1111-1111-111111111111", false)]
+    [InlineData("m.optionalorg", "{\"orgId\":\"acme\"}", "OrgReach:acme", false)]
+    [InlineData("m.optionaltext", "{\"ws\":\"not-a-guid\"}", "", true)]
+    public void An_optional_string_id_that_is_present_is_asked(string tool, string arguments, string asked, bool refused)
+    {
+        var session = Start();
+
+        var answer = session.Call(tool, arguments);
+
+        if (refused) Refused(answer);
+        else Assert.False(answer.IsError);
+        Assert.Equal(asked.Length == 0 ? [] : [asked], session.Calls);
     }
 
     [Fact(DisplayName = "a tool that names several ids of one model asks for each, and every one must hold")]
