@@ -47,19 +47,31 @@ public sealed class SkipResourceGatesTests
         Assert.False(Skips("Unmarked"));
     }
 
-    [Fact(DisplayName = "a controller that skips resource gates runs no model hook, so the route names no token and "
-                        + "the reader reports none")]
+    [Fact(DisplayName = "a controller that skips resource gates runs no model hook for any of its actions, one that "
+                        + "does not runs it for the authenticated ones that name a declared token")]
     public void A_skipping_controller_runs_no_model_hook()
     {
-        var skipping = ActionSecurity.Of(
-            Host.GetTypeByMetadataName("Neutral")!.GetMembers("A").OfType<IMethodSymbol>().Single(),
-            ModelDeclarations.Empty with { Models = [new ModelDeclaration("orgId", "global::System.Guid", "S", null,
-                new ModelMethods(null, null, null, null))] },
-            System.Collections.Immutable.ImmutableHashSet.Create("orgId")) with { Authorize = true };
+        const string members = """
+            [Authorize] [Get("a/{orgId}")] public Task A() => Task.CompletedTask;
+            [Authorize] [Get("b/{orgId}/{projectId}")] public Task B() => Task.CompletedTask;
+            [Get("c/{orgId}")] public Task C() => Task.CompletedTask;
+            """;
+        ApiGenerator.Controller Read(string attributes)
+        {
+            var compilation = GateHost.Compile(members, attributes);
+            return ApiGenerator.ReadController(
+                compilation.GetTypeByMetadataName("C")!, ModelDeclarations.Read(compilation));
+        }
 
-        Assert.Equal(["orgId"], skipping.ModelTokens);
-        Assert.Empty(skipping.HookTokens);
-        Assert.False(skipping.ModelHookRuns);
-        Assert.True((skipping with { SkipResourceGates = false }).ModelHookRuns);
+        var skipping = Read("(SkipTenantResolution = true)").Actions;
+        var running = Read("").Actions;
+
+        Assert.All(skipping, a => Assert.Empty(a.HookTokens));
+        Assert.All(skipping, a => Assert.False(a.ModelHookRuns));
+        Assert.All(skipping, a => Assert.NotEmpty(a.RouteTokens));
+        Assert.Equal(["orgId"], running[0].HookTokens);
+        Assert.Equal(["orgId", "projectId"], running[1].HookTokens);
+        Assert.True(running[0].ModelHookRuns && running[1].ModelHookRuns);
+        Assert.False(running[2].ModelHookRuns);
     }
 }

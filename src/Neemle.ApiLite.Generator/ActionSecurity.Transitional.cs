@@ -36,9 +36,7 @@ internal static partial class ActionSecurity
         {
             TenantOwner = ApiGenerator.HasAttr(method, TenantOwnerAttribute),
             TenantMember = ApiGenerator.HasAttr(method, TenantMemberAttribute),
-            OwnerOrPermission = ApiGenerator.HasAttr(method, OwnerOrPermissionAttribute)
-                ? ApiGenerator.AttrArg(method, OwnerOrPermissionAttribute) ?? ""
-                : null,
+            OwnerOrPermission = Required(method, OwnerOrPermissionAttribute),
             ScopeMutate = ApiGenerator.HasAttr(method, ScopeMutateAttribute),
         };
 }

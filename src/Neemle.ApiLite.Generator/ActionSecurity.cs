@@ -13,12 +13,7 @@ internal static partial class ActionSecurity
 
     internal sealed partial record Security(
         bool Authorize, string? Permission, ImmutableArray<ApiGenerator.PermissionDenialAuditDeclaration> DenialAudits,
-        EquatableArray<GateUse> Gates, bool SkipResourceGates, EquatableArray<string> ModelTokens)
-    {
-        internal EquatableArray<string> HookTokens => SkipResourceGates ? EquatableArray<string>.Empty : ModelTokens;
-
-        internal bool ModelHookRuns => Authorize && HookTokens.Length > 0;
-    }
+        EquatableArray<GateUse> Gates, bool SkipResourceGates, EquatableArray<string> ModelTokens);
 
     internal static Security Of(IMethodSymbol method, ModelDeclarations declarations) =>
         Of(method, declarations, ImmutableHashSet<string>.Empty);
@@ -38,14 +33,21 @@ internal static partial class ActionSecurity
 
     internal static ImmutableArray<string> TokensOf(
         ModelDeclarations declarations, ImmutableHashSet<string> routeTokens) =>
-        [.. declarations.Models.Select(m => m.Token).Where(t => t.Length > 0 && routeTokens.Contains(t))];
+        [.. declarations.Models.Select(m => m.Token).Where(routeTokens.Contains)];
 
-    private static ImmutableArray<GateUse> GateUses(IMethodSymbol method, ModelDeclarations declarations) =>
-        [.. declarations.Gates.SelectMany(gate => method.GetAttributes()
-            .Where(a => a.MetadataClassName() == gate.Attribute).Take(1)
-            .Select(a => new GateUse(
-                gate.Attribute, gate.Model, gate.TakesArgument ? ArgumentOf(a) : null,
-                declarations.Models.Any(m => m.Token == gate.Model && m.Parent is not null))))];
+    private static ImmutableArray<GateUse> GateUses(IMethodSymbol method, ModelDeclarations declarations)
+    {
+        var uses = ImmutableArray.CreateBuilder<GateUse>();
+        foreach (var gate in declarations.Gates)
+            if (method.GetAttributes().FirstOrDefault(a => a.MetadataClassName() == gate.Attribute) is { } attribute)
+                uses.Add(new GateUse(
+                    gate.Attribute, gate.Model, gate.TakesArgument ? ArgumentOf(attribute) : null,
+                    HasParent(declarations, gate.Model)));
+        return uses.ToImmutable();
+    }
+
+    private static bool HasParent(ModelDeclarations declarations, string token) =>
+        declarations.Models.Any(m => m.Token == token && m.Parent is not null);
 
     private static string ArgumentOf(AttributeData attribute) =>
         attribute.ConstructorArguments is { Length: > 0 } arguments ? arguments[0].Value as string ?? "" : "";
