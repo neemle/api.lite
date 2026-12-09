@@ -17,7 +17,7 @@ internal static class ReferenceSets
     static readonly string[] RuntimeReferences =
     [
         "Microsoft.AspNetCore.Http", "Microsoft.AspNetCore.Http.Abstractions", "Microsoft.AspNetCore.Http.Extensions",
-        "Microsoft.AspNetCore.Http.Results", "Microsoft.AspNetCore.Routing",
+        "Microsoft.AspNetCore.Http.Features", "Microsoft.AspNetCore.Http.Results", "Microsoft.AspNetCore.Routing",
         "Microsoft.Extensions.DependencyInjection.Abstractions", "Neemle.JsonLite.Runtime", "System.Collections",
         "System.Collections.Immutable", "System.ComponentModel", "System.Linq", "System.Memory", "System.Runtime",
         "System.Runtime.InteropServices", "System.Security.Cryptography", "System.Text.Encoding.Extensions",
