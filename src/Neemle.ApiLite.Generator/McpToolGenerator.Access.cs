@@ -240,7 +240,18 @@ public sealed partial class McpToolGenerator
             var chain = ChainOf(declarations, model);
             if (Question(security, declarations, model).Method is not null) yield return model.Service;
             foreach (var asks in chain.Where(m => m.Methods.ParentOf is not null)) yield return asks.Service;
+            if (security.Permission is not null && chain[chain.Length - 1].Methods.Permission is not null)
+                yield return chain[chain.Length - 1].Service;
         }
+    }
+
+    internal static bool AsksPlainQuestion(IMethodSymbol tool, ModelDeclarations declarations)
+    {
+        var used = AccessedModels(tool, declarations).ToList();
+        if (used.Count == 0 || used.Any(u => ChainOf(declarations, u.Model).Last().Methods.Permission is null))
+            return true;
+        return used.All(u => !u.Resolved) && tool.GetAttributes().Any(a =>
+            a.ClassName() == AccessAttribute && ((Named(a, "AbsentReason") as string) ?? "").Trim().Length > 0);
     }
 
     private CsStatement[]? DeclaredAccess(SecurityInputs input, DeclaredPlan plan)
@@ -301,16 +312,17 @@ public sealed partial class McpToolGenerator
     private IEnumerable<CsStatement> CheckStatements(SecurityInputs input, DeclaredUse use)
     {
         var chain = ChainOf(input.Declarations, use.Model);
-        var keepsRoot = input.Security.Permission is not null && ModelHooks.IsGuid(chain[chain.Length - 1].IdType);
-        var root = $"__root{use.Index}";
-        if (keepsRoot) yield return Cs.Var(root, Cast(Cs.Nullable(Cs.Type(GuidType)), Cs.Literal(null)));
-        var (steps, last) = ChainSteps(use, chain, Question(input.Security, input.Declarations, use.Model));
-        if (keepsRoot) steps.Add(Gen.Assign(root, last));
+        for (var step = 1; step < chain.Length; step++)
+            yield return Cs.Var(
+                ParentLocal(use, step), Cast(Cs.Nullable(Cs.Type(chain[step].IdType)), Cs.Literal(null)));
+        var steps = ChainSteps(use, chain, Question(input.Security, input.Declarations, use.Model));
         if (steps.Count > 0)
             yield return Guard(Gen.IsNot(Present(use), Cs.ConstantPattern(Cs.Literal(null))), [.. steps]);
     }
 
-    private (List<CsStatement> Steps, CsExpression Last) ChainSteps(
+    private static string ParentLocal(DeclaredUse use, int step) => $"__p{use.Index}_{step}";
+
+    private List<CsStatement> ChainSteps(
         DeclaredUse use, ImmutableArray<ModelDeclaration> chain, (string? Method, string? Argument) question)
     {
         var id = Plain(ModelHooks.Kind(use.Model.IdType), Present(use));
@@ -321,28 +333,25 @@ public sealed partial class McpToolGenerator
             var model = chain[step];
             var asked = step == 0 && question.Method is not null;
             if (asked || model.Methods.ParentOf is not null) steps.Add(Cs.Var(access, Service(model)));
-            if (asked)
-            {
-                var call = Cs.Id(access).Member(question.Method!);
-                var answer = question.Argument is null
-                    ? call.Call(Cs.Id("__uid"), id)
-                    : call.Call(Cs.Id("__uid"), id, Cs.Literal(question.Argument));
-                steps.Add(Guard(Gen.Not(Cs.Await(answer)), Cs.Return(Refusal(ForbiddenText))));
-            }
-
+            if (asked) steps.Add(AskStatement(access, question, id));
             if (model.Methods.ParentOf is null) continue;
-            var parent = $"__up{use.Index}_{step}";
-            steps.Add(Cs.Var(parent, Cs.Await(Cs.Id(access).Member(model.Methods.ParentOf).Call(id))));
+            var parent = ParentLocal(use, step + 1);
+            steps.Add(Gen.Assign(parent, Cs.Await(Cs.Id(access).Member(model.Methods.ParentOf).Call(id))));
             steps.Add(Guard(CsEmit.IsNull(Cs.Id(parent)), Cs.Return(Refusal(ForbiddenText))));
             id = Plain(ModelHooks.Kind(chain[step + 1].IdType), Cs.Id(parent));
         }
 
-        return (steps, id);
+        return steps;
     }
 
-    private static CsExpression[] DeclaredCandidates(SecurityInputs input, DeclaredPlan plan) =>
-        [.. plan.Uses.Where(u => RootIsGuid(input.Declarations, u))
-            .Select(u => (CsExpression)Cs.Id($"__root{u.Index}"))];
+    private CsStatement AskStatement(string access, (string? Method, string? Argument) question, CsExpression id)
+    {
+        var call = Cs.Id(access).Member(question.Method!);
+        var answer = question.Argument is null
+            ? call.Call(Cs.Id("__uid"), id)
+            : call.Call(Cs.Id("__uid"), id, Cs.Literal(question.Argument));
+        return Guard(Gen.Not(Cs.Await(answer)), Cs.Return(Refusal(ForbiddenText)));
+    }
 
     private static string? GateRejection(SecurityInputs input, DeclaredPlan plan)
     {
@@ -380,8 +389,10 @@ public sealed partial class McpToolGenerator
     }
 
     private static string? DeclaredRowReason(SecurityInputs input, DeclaredPlan plan) =>
-        plan.Uses.Any(u => Typed(u) && RootIsGuid(input.Declarations, u))
-            ? null
-            : "the declaration needs a model to file the row against, and the tool declares no required argument of a "
-                + "declared model whose chain ends at a Guid id, typed as the host declared it";
+        !plan.Uses.Any(u => Typed(u) && RootIsGuid(input.Declarations, u))
+            ? "the declaration needs a model to file the row against, and the tool declares no required argument of a "
+                + "declared model whose chain ends at a Guid id, typed as the host declared it"
+            : input.Declarations.Audit is null
+                ? "the host declares no [assembly: ApiLiteDenialAudit] service to file the row with"
+                : null;
 }

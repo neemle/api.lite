@@ -238,23 +238,18 @@ public sealed partial class McpToolGenerator
         return Cs.Binary(CsOperator.AndAlso, owner, Gen.Not(holds));
     }
 
-    // One question about every tenant the tool names (each scope's tenant, each tenant argument), all of which must
-    // pass; the runtime asks an equal tenant once, and none at all asks about no tenant.
-    private IEnumerable<CsStatement> PermissionChecks(string permission, DenialRow? row, SecurityInputs input)
+    private IEnumerable<CsStatement> PermissionChecks(string permission, DenialRow? row, SecurityInputs input) =>
+        input.Declared is { } plan
+            ? DeclaredPermissionChecks(permission, row, input, plan)
+            : LegacyPermissionChecks(permission, row, input);
+
+    private IEnumerable<CsStatement> LegacyPermissionChecks(string permission, DenialRow? row, SecurityInputs input)
     {
-        yield return Cs.Var("__authorizer", Gen.Generic(Gen.TypeRef(Resolver).Member("GetRequiredService"),
-            Gen.TypeOf(AuthorizerType)).Call(Cs.Id(Scope)));
-        // The user as the authenticator spelt it, as REST hands it over; the Guid's own spelling when the host does not
-        // carry the caller as an McpCaller.
-        var canonical = Cs.Id("__uid").Member("ToString").Call();
-        yield return Cs.Var("__user", input.Caller == McpCallerType
-            ? Cs.Binary(CsOperator.Coalesce, Cs.Id("__pat").Member("UserId"), canonical)
-            : canonical);
-        var candidates = input.Declared is { } plan
-            ? DeclaredCandidates(input, plan)
-            : Enumerable.Range(0, input.Arguments.Scopes.Count).Select(i => (CsExpression)Cs.Id($"__scopeTenant{i}"))
-                .Concat(Enumerable.Range(0, input.Arguments.Tenants.Count).Select(i => Cs.Id($"__tenant{i}")))
-                .ToArray();
+        foreach (var statement in AuthorizerStatements(input)) yield return statement;
+        var candidates = Enumerable.Range(0, input.Arguments.Scopes.Count)
+            .Select(i => (CsExpression)Cs.Id($"__scopeTenant{i}"))
+            .Concat(Enumerable.Range(0, input.Arguments.Tenants.Count).Select(i => Cs.Id($"__tenant{i}")))
+            .ToArray();
         var ask = Gen.TypeRef(PermissionType).Member("AskAsync").Call(Cs.Id("__authorizer"), Cs.Id("__user"),
             Cs.Literal(permission), Gen.ArrayOf(Cs.Nullable(Cs.Type("global::System.Guid")), candidates));
         yield return Cs.Var("__asked", Cs.Await(ask));
@@ -262,6 +257,19 @@ public sealed partial class McpToolGenerator
         if (row is not null) denied.Add(DenialRecord(row));
         denied.Add(Cs.Return(Refusal(ForbiddenText)));
         yield return Guard(Gen.Not(Cs.Id("__asked").Member("Allowed")), denied.ToArray());
+    }
+
+    private CsStatement[] AuthorizerStatements(SecurityInputs input)
+    {
+        var canonical = Cs.Id("__uid").Member("ToString").Call();
+        return
+        [
+            Cs.Var("__authorizer", Gen.Generic(Gen.TypeRef(Resolver).Member("GetRequiredService"),
+                Gen.TypeOf(AuthorizerType)).Call(Cs.Id(Scope))),
+            Cs.Var("__user", input.Caller == McpCallerType
+                ? Cs.Binary(CsOperator.Coalesce, Cs.Id("__pat").Member("UserId"), canonical)
+                : canonical),
+        ];
     }
 
     // The row of a permission that was asked and refused, for the tenant it was refused for. A call refused unasked (a
