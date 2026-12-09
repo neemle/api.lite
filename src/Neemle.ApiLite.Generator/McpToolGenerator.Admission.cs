@@ -37,12 +37,12 @@ public sealed partial class McpToolGenerator
         var security = input.Security;
         var candidates = new List<FactsCandidate>();
         if (!security.Authorize) return candidates;
-        for (var i = 0; security.AsksTenant && i < input.Arguments.Tenants.Count; i++)
+        for (var i = 0; input.Roles.AsksTenant && i < input.Arguments.Tenants.Count; i++)
         {
             var tenant = Cs.Id($"__tenant{i}");
             candidates.Add(new FactsCandidate(tenant.Member("HasValue"), tenant, null));
         }
-        for (var i = 0; security.AsksScope && i < input.Arguments.Scopes.Count; i++)
+        for (var i = 0; input.Roles.AsksScope && i < input.Arguments.Scopes.Count; i++)
         {
             var scope = Cs.Id($"__scopeId{i}");
             candidates.Add(new FactsCandidate(scope.Member("HasValue"), Cs.Id($"__scopeTenant{i}"), scope));

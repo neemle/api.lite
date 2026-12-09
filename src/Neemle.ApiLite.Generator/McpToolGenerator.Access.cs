@@ -1,0 +1,347 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Linq;
+using Microsoft.CodeAnalysis;
+using Neemle.CSharpComposer;
+using Neemle.CSharpComposer.Model;
+using Gen = Neemle.ApiLite.Generator.McpToolEmit;
+
+namespace Neemle.ApiLite.Generator;
+
+public sealed partial class McpToolGenerator
+{
+    internal const string AccessAttribute = "Neemle.ApiLite.Declarations.McpAccessAttribute";
+    internal const string UnscopedClass = "Unscoped";
+
+    private const string GuidType = "global::System.Guid";
+
+    private enum AccessMode
+    {
+        Free,
+        Legacy,
+        Declared,
+    }
+
+    private sealed record AccessUse(
+        string Class, string Model, string Arg, string Kind, string IdArg, string Reason, string AbsentReason);
+
+    private sealed record DeclaredUse(
+        int Index, ModelDeclaration Model, string Argument, bool Resolved, CsExpression Text, string Helper,
+        bool Optional);
+
+    private sealed record DeclaredPlan(IReadOnlyList<CsStatement> Resolves, IReadOnlyList<DeclaredUse> Uses);
+
+    private static AccessMode ModeOf(IEnumerable<IMethodSymbol> actions, ModelDeclarations declarations) =>
+        !declarations.Bridged ? AccessMode.Declared
+        : actions.Any(a => a.GetAttributes().Any(x => x.ClassName() == ScopeAttribute)) ? AccessMode.Legacy
+        : AccessMode.Free;
+
+    private static List<AccessUse>? ReadAccess(
+        SourceProductionContext spc, IMethodSymbol action, string where, ImmutableHashSet<string> covered,
+        ModelDeclarations declarations)
+    {
+        var declared = action.GetAttributes().Where(x => x.ClassName() == AccessAttribute).ToList();
+        if (declared.Count == 0)
+        {
+            spc.ReportDiagnostic(Diagnostic.Create(ScopeUnclassified, null, where));
+            return null;
+        }
+
+        var uses = new List<AccessUse>();
+        foreach (var attribute in declared)
+        {
+            if (ReadUse(spc, attribute, where, covered, declarations) is not { } use) return null;
+            uses.Add(use);
+        }
+
+        if (uses.Count > 1 && uses.Any(x => x.Class == UnscopedClass))
+        {
+            spc.ReportDiagnostic(Diagnostic.Create(
+                ScopeShape, null, where, "Unscoped stands alone: a tool that names a model is not unscoped"));
+            return null;
+        }
+
+        return uses;
+    }
+
+    private static AccessUse? ReadUse(
+        SourceProductionContext spc, AttributeData declared, string where, ImmutableHashSet<string> covered,
+        ModelDeclarations declarations)
+    {
+        var access = ScopeClassName(declared);
+        string Member(string key) => (Named(declared, key) as string ?? "").Trim();
+        var (model, arg, kind, idArg, reason, absentReason) = (
+            Member("Model"), Member("Arg"), Member("Kind"), Member("IdArg"), Member("Reason"), Member("AbsentReason"));
+
+        var shape = access switch
+        {
+            BoundClass when model.Length == 0 || arg.Length == 0 =>
+                "Bound needs Model and Arg, the declared model and the argument that carries its id",
+            BoundClass when kind.Length > 0 || idArg.Length > 0 => "Bound carries no Kind or IdArg",
+            ResolvedClass when model.Length == 0 || kind.Length == 0 || idArg.Length == 0 =>
+                "Resolved needs Model, Kind and IdArg",
+            ResolvedClass when arg.Length > 0 => "Resolved carries no Arg",
+            BoundClass or ResolvedClass when reason.Length > 0 => $"{access} carries no Reason",
+            UnscopedClass when model.Length > 0 || arg.Length > 0 || kind.Length > 0 || idArg.Length > 0 =>
+                "Unscoped carries no Model, Arg, Kind or IdArg",
+            UnscopedClass when absentReason.Length > 0 => "Unscoped carries no AbsentReason",
+            BoundClass or ResolvedClass or UnscopedClass => ModelShape(declarations, access, model),
+            _ => "the class is not Bound, Resolved or Unscoped",
+        };
+        if (shape is not null)
+        {
+            spc.ReportDiagnostic(Diagnostic.Create(ScopeShape, null, where, shape));
+            return null;
+        }
+
+        if (access == UnscopedClass && reason.Length == 0)
+        {
+            spc.ReportDiagnostic(Diagnostic.Create(TenancyTenantFreeNoReason, null, where));
+            return null;
+        }
+
+        if (access == ResolvedClass && !covered.Contains(kind))
+        {
+            spc.ReportDiagnostic(Diagnostic.Create(ScopeKindNotCovered, null, where, kind, List(covered)));
+            return null;
+        }
+
+        return new AccessUse(access, model, arg, kind, idArg, reason, absentReason);
+    }
+
+    private static string? ModelShape(ModelDeclarations declarations, string access, string model)
+    {
+        if (access == UnscopedClass) return null;
+        if (declarations.Find(model) is not { } found)
+            return $"Model '{model}' is not a declared model (declared: {List(declarations.Models.Select(m => m.Token))})";
+        return access == ResolvedClass && found.Methods.Resolve is null
+            ? $"Resolved names model '{model}', which declares no Resolve method to turn the id into one of its own"
+            : null;
+    }
+
+    private DeclaredPlan? PlanAccess(
+        SourceProductionContext spc, string where, IReadOnlyList<AccessUse> accesses, ModelDeclarations declarations,
+        Dictionary<string, (string Expr, string Helper, bool Optional)> slots, List<Bound> boundNames,
+        Func<string, CsExpression> text)
+    {
+        var resolves = new List<CsStatement>();
+        var uses = new List<DeclaredUse>();
+        foreach (var access in accesses.Where(a => a.Class != UnscopedClass))
+        {
+            var resolved = access.Class == ResolvedClass;
+            var argument = resolved ? access.IdArg : access.Arg;
+            if (!boundNames.Any(x => x.Argument == argument && slots.ContainsKey(x.Slot)))
+            {
+                var names = List(boundNames.Select(x => x.Argument));
+                spc.ReportDiagnostic(resolved
+                    ? Diagnostic.Create(ScopeIdArgUndeclared, null, where, argument, names)
+                    : Diagnostic.Create(ScopeArgUndeclared, null, where, "Arg", argument, names));
+                return null;
+            }
+
+            var held = slots[boundNames.First(x => x.Argument == argument).Slot];
+            var model = declarations.Find(access.Model)!;
+            var use = new DeclaredUse(uses.Count, model, argument, resolved, text(argument), held.Helper, held.Optional);
+            uses.Add(use);
+            if (resolved) resolves.AddRange(ResolveStatements(use, access.Kind));
+        }
+
+        return new DeclaredPlan(resolves, uses);
+    }
+
+    private IEnumerable<CsStatement> ResolveStatements(DeclaredUse use, string kind)
+    {
+        var local = $"__rs{use.Index}";
+        var idValue = Cs.Binary(CsOperator.Coalesce, use.Text, Cs.Literal(""));
+        yield return Cs.Var(local, Cs.Await(
+            Service(use.Model).Member(use.Model.Methods.Resolve!).Call(Cs.Literal(kind), idValue)));
+        yield return Guard(CsEmit.IsNull(Cs.Id(local)), Cs.Return(Refusal(ForbiddenText)));
+    }
+
+    private static CsExpression Service(ModelDeclaration model) =>
+        Gen.Generic(Gen.TypeRef(Resolver).Member("GetRequiredService"), Gen.TypeOf(ModelHooks.Plain(model.Service)))
+            .Call(Cs.Id(Scope));
+
+    private static CsExpression Cast(CsType type, CsExpression value) =>
+        new CsExpression(ExpressionKind.Cast, "", new Values<CsExpression>(new[] { value })) { Type = type };
+
+    private static string Local(DeclaredUse use) => (use.Resolved ? "__rs" : "__m") + use.Index;
+
+    private static CsExpression Present(DeclaredUse use) => Cs.Id(Local(use));
+
+    private static CsExpression Plain(IdKind kind, CsExpression nullable) =>
+        kind == IdKind.Text ? nullable : nullable.Member("Value");
+
+    private static bool Typed(DeclaredUse use) =>
+        use.Resolved || (!use.Optional && use.Helper == HelperOf(ModelHooks.Kind(use.Model.IdType)));
+
+    private static string HelperOf(IdKind kind) => kind switch
+    {
+        IdKind.Guid => "GidN",
+        IdKind.Text => "Str",
+        IdKind.Int => "IntN",
+        _ => "",
+    };
+
+    private static ImmutableArray<ModelDeclaration> ChainOf(ModelDeclarations declarations, ModelDeclaration model)
+    {
+        var chain = ImmutableArray.CreateBuilder<ModelDeclaration>();
+        chain.Add(model);
+        while (chain[chain.Count - 1].Parent is { } parent) chain.Add(declarations.Find(parent)!);
+        return chain.ToImmutable();
+    }
+
+    private static bool RootIsGuid(ModelDeclarations declarations, DeclaredUse use) =>
+        ModelHooks.IsGuid(ChainOf(declarations, use.Model).Last().IdType);
+
+    internal static (string? Method, string? Argument) Question(
+        ActionSecurity.Security security, ModelDeclarations declarations, ModelDeclaration model)
+    {
+        if (security.Gates.FirstOrDefault(g => g.Model == model.Token) is not { } use)
+            return (model.Methods.Reach, null);
+        var host = declarations.Gates.First(g => g.Attribute == use.Attribute && g.Model == use.Model);
+        return (host.Method, host.TakesArgument ? use.Argument : null);
+    }
+
+    internal static IEnumerable<(ModelDeclaration Model, bool Resolved)> AccessedModels(
+        IMethodSymbol tool, ModelDeclarations declarations) =>
+        tool.GetAttributes().Where(a => a.ClassName() == AccessAttribute)
+            .Select(a => (Model: declarations.Find(Named(a, "Model") as string ?? ""), Resolved: ScopeClassName(a) == ResolvedClass))
+            .Where(x => x.Model is not null)
+            .Select(x => (x.Model!, x.Resolved));
+
+    internal static IEnumerable<string> DeclaredServices(
+        IMethodSymbol tool, ActionSecurity.Security security, ModelDeclarations declarations)
+    {
+        foreach (var (model, resolved) in AccessedModels(tool, declarations))
+        {
+            if (resolved) yield return model.Service;
+            if (!security.Authorize) continue;
+            var chain = ChainOf(declarations, model);
+            if (Question(security, declarations, model).Method is not null) yield return model.Service;
+            foreach (var asks in chain.Where(m => m.Methods.ParentOf is not null)) yield return asks.Service;
+        }
+    }
+
+    private CsStatement[]? DeclaredAccess(SecurityInputs input, DeclaredPlan plan)
+    {
+        if (!input.Security.Authorize) return [];
+        if (GateRejection(input, plan) is { } reason) return Reject(input, reason);
+        var statements = new List<CsStatement>();
+        foreach (var use in plan.Uses.Where(u => !u.Resolved)) statements.AddRange(ParseStatements(use));
+        foreach (var use in plan.Uses) statements.AddRange(CheckStatements(input, use));
+        return [.. statements];
+    }
+
+    private IEnumerable<CsStatement> ParseStatements(DeclaredUse use)
+    {
+        var text = $"__t{use.Index}";
+        var local = Local(use);
+        var kind = ModelHooks.Kind(use.Model.IdType);
+        var absent = Gen.TypeRef("System.String").Member("IsNullOrEmpty").Call(Cs.Id(text));
+        yield return Cs.Var(text, use.Text);
+        if (kind == IdKind.Text)
+        {
+            yield return Cs.Var(local, Gen.Conditional(absent, Cs.Literal(null), Cs.Id(text)));
+            yield break;
+        }
+
+        var type = kind switch
+        {
+            IdKind.Int => "System.Int32",
+            IdKind.Long => "System.Int64",
+            _ => "System.Guid",
+        };
+        var parsed = $"__v{use.Index}";
+        var parse = kind == IdKind.Guid
+            ? Gen.TypeRef(type).Member("TryParse").Call(Cs.Id(text), Gen.OutVar(parsed))
+            : Gen.TypeRef(type).Member("TryParse").Call(
+                Cs.Id(text), Gen.TypeRef("System.Globalization.NumberStyles").Member("Integer"),
+                Gen.TypeRef("System.Globalization.CultureInfo").Member("InvariantCulture"), Gen.OutVar(parsed));
+        var bad = kind == IdKind.Guid
+            ? Cs.Binary(CsOperator.OrElse, Gen.Not(parse),
+                Cs.Binary(CsOperator.Equal, Cs.Id(parsed), Gen.TypeRef(type).Member("Empty")))
+            : Gen.Not(parse);
+        yield return Cs.Var(local, Cast(Cs.Nullable(Cs.Type("global::" + type)), Cs.Literal(null)));
+        yield return Guard(Gen.Not(absent), Guard(bad, Cs.Return(Refusal(ForbiddenText))), Gen.Assign(local, Cs.Id(parsed)));
+    }
+
+    private IEnumerable<CsStatement> CheckStatements(SecurityInputs input, DeclaredUse use)
+    {
+        var chain = ChainOf(input.Declarations, use.Model);
+        var keepsRoot = input.Security.Permission is not null && ModelHooks.IsGuid(chain[chain.Length - 1].IdType);
+        var root = $"__root{use.Index}";
+        if (keepsRoot) yield return Cs.Var(root, Cast(Cs.Nullable(Cs.Type(GuidType)), Cs.Literal(null)));
+        var (method, argument) = Question(input.Security, input.Declarations, use.Model);
+        var id = Plain(ModelHooks.Kind(use.Model.IdType), Present(use));
+        var inside = new List<CsStatement>();
+        for (var step = 0; step < chain.Length; step++)
+        {
+            var access = $"__acc{use.Index}_{step}";
+            var model = chain[step];
+            var asked = step == 0 && method is not null;
+            if (asked || model.Methods.ParentOf is not null) inside.Add(Cs.Var(access, Service(model)));
+            if (asked)
+            {
+                var question = argument is null
+                    ? Cs.Id(access).Member(method!).Call(Cs.Id("__uid"), id)
+                    : Cs.Id(access).Member(method!).Call(Cs.Id("__uid"), id, Cs.Literal(argument));
+                inside.Add(Guard(Gen.Not(Cs.Await(question)), Cs.Return(Refusal(ForbiddenText))));
+            }
+
+            if (model.Methods.ParentOf is null) continue;
+            var parent = $"__up{use.Index}_{step}";
+            inside.Add(Cs.Var(parent, Cs.Await(Cs.Id(access).Member(model.Methods.ParentOf).Call(id))));
+            inside.Add(Guard(CsEmit.IsNull(Cs.Id(parent)), Cs.Return(Refusal(ForbiddenText))));
+            id = Plain(ModelHooks.Kind(chain[step + 1].IdType), Cs.Id(parent));
+        }
+
+        if (keepsRoot) inside.Add(Gen.Assign(root, id));
+        if (inside.Count > 0) yield return Guard(Gen.IsNot(Present(use), Cs.ConstantPattern(Cs.Literal(null))), [.. inside]);
+    }
+
+    private static CsExpression[] DeclaredCandidates(SecurityInputs input, DeclaredPlan plan) =>
+        [.. plan.Uses.Where(u => RootIsGuid(input.Declarations, u)).Select(u => (CsExpression)Cs.Id($"__root{u.Index}"))];
+
+    private static string? GateRejection(SecurityInputs input, DeclaredPlan plan)
+    {
+        foreach (var use in input.Security.Gates)
+        {
+            var host = input.Declarations.Gates.First(g => g.Attribute == use.Attribute && g.Model == use.Model);
+            if (host.Method.Length == 0)
+                return $"the role attribute '{Display(use.Attribute)}' is no gate the host declared: declare it with "
+                    + "[assembly: ApiLiteGate] on one of its models, or remove it";
+            var named = plan.Uses.Where(u => u.Model.Token == use.Model).ToList();
+            if (named.Count == 0)
+                return $"the gate of model '{use.Model}' has no id to ask about: the tool declares no required "
+                    + "argument of that model, typed as the host declared it";
+            if (named.FirstOrDefault(u => !Typed(u)) is { } loose)
+                return LooseReason(loose);
+        }
+
+        return null;
+    }
+
+    private static string LooseReason(DeclaredUse use) =>
+        $"argument '{use.Argument}' of model '{use.Model.Token}' must be a required argument typed as the host "
+        + $"declared it ({use.Model.IdType.Replace("global::", "")})";
+
+    private static string Display(string metadataName) =>
+        metadataName.Substring(metadataName.LastIndexOfAny(['.', '+']) + 1);
+
+    private bool DeclaredPermissionRejected(SecurityInputs input, DeclaredPlan plan)
+    {
+        if (input.Security.Permission is null) return false;
+        if (plan.Uses.FirstOrDefault(u => u.Model.Parent is not null && !Typed(u)) is not { } loose) return false;
+        Reject(input, "a permission on a tool whose model has a parent is asked about the root of its chain: "
+            + LooseReason(loose));
+        return true;
+    }
+
+    private static string? DeclaredRowReason(SecurityInputs input, DeclaredPlan plan) =>
+        plan.Uses.Any(u => Typed(u) && RootIsGuid(input.Declarations, u))
+            ? null
+            : "the declaration needs a model to file the row against, and the tool declares no required argument of a "
+                + "declared model whose chain ends at a Guid id, typed as the host declared it";
+}

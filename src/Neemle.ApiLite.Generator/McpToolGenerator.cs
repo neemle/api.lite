@@ -58,7 +58,9 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
 
     private const string Resolver = "Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions";
 
-    private static readonly string[] AlwaysRequired = ["Audit", "AdmitTenancy"];
+    private const string AuditMember = "Audit";
+
+    private static readonly string[] AlwaysRequired = [AuditMember, "AdmitTenancy"];
 
     private static readonly string[] WireRequired = ["ToolError", "ToolText", "BuildToolErrorEnvelope"];
 
@@ -89,14 +91,17 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
             .Collect();
 
         var bindings = context.AnalyzerConfigOptionsProvider.Select(static (o, _) => ApiLiteBindings.From(o.GlobalOptions));
+        var declarations = ApiPipeline.EffectiveDeclarations(context, context.Flag(), bindings);
 
-        context.RegisterApiLiteOutput(hosts.Combine(context.CompilationProvider).Combine(bindings),
-            static (spc, pair) => new McpToolGenerator(pair.Right).Emit(spc, pair.Left.Left, pair.Left.Right));
+        context.RegisterApiLiteOutput(hosts.Combine(context.CompilationProvider).Combine(bindings).Combine(declarations),
+            static (spc, pair) => new McpToolGenerator(pair.Left.Right).Emit(
+                spc, pair.Left.Left.Left, pair.Left.Left.Right, pair.Right));
 
         McpConstantStage.Register(context);
     }
 
-    private void Emit(SourceProductionContext spc, ImmutableArray<string> hostNames, Compilation c)
+    private void Emit(
+        SourceProductionContext spc, ImmutableArray<string> hostNames, Compilation c, ModelDeclarations declarations)
     {
         if (hostNames.IsDefaultOrEmpty) return;
         if (hostNames.Length > 1)
@@ -111,7 +116,8 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         var host = c.GetTypeByMetadataName(hostNames[0])!;
         if (host.ContainingType is not null || host.IsGenericType) return;
 
-        foreach (var required in AlwaysRequired)
+        var mode = ModeOf(Actions(c), declarations);
+        foreach (var required in mode == AccessMode.Legacy ? AlwaysRequired : [AuditMember])
             if (host.ThroughBases(required).Length == 0)
             {
                 Refuse(spc, host.ToDisplayString(),
@@ -182,7 +188,9 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         var readers = new Dictionary<string, Gen.Reader>(System.StringComparer.Ordinal);
         foreach (var action in actions)
         {
-            var model = Build(spc, c, models, host, args, pat, catalogue, covered, action, schemas, entries, readers);
+            var model = Build(
+                spc, c, models, host, args, pat, catalogue, covered, action, schemas, entries, readers,
+                declarations, mode);
             if (model is not null) tools.Add(model);
         }
         if (tools.Count == actions.Count) ProseNobodyPublishes(spc, c);
@@ -200,7 +208,8 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         INamedTypeSymbol host, INamedTypeSymbol args, ITypeSymbol pat,
         Dictionary<string, Dictionary<string, Declared>> catalogue,
         ImmutableHashSet<string> covered, IMethodSymbol action, List<Gen.Schema> schemas,
-        List<CsExpression> entries, Dictionary<string, Gen.Reader> readers)
+        List<CsExpression> entries, Dictionary<string, Gen.Reader> readers, ModelDeclarations declarations,
+        AccessMode mode)
     {
         var built = new Dictionary<string, Gen.Reader>(System.StringComparer.Ordinal);
         var attr = action.GetAttributes().First(x => x.ClassName() == ToolAttribute);
@@ -212,7 +221,18 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
             return null;
         }
 
-        if (ReadScopes(spc, action, where, covered) is not { } scopes) return null;
+        var scopes = new List<Tenancy>();
+        var accesses = new List<AccessUse>();
+        if (mode == AccessMode.Declared)
+        {
+            if (ReadAccess(spc, action, where, covered, declarations) is not { } declared) return null;
+            accesses = declared;
+        }
+        else if (mode == AccessMode.Legacy)
+        {
+            if (ReadScopes(spc, action, where, covered) is not { } legacy) return null;
+            scopes = legacy;
+        }
 
         var mask = Named(attr, "Mask") as string ?? "";
         if (mask.Length == 0)
@@ -1327,6 +1347,16 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
             scopeEntries.Add(Guard(Gen.Is(admitted, Gen.Capture(admission)), Cs.Return(Cs.Id(admission))));
         }
 
+        DeclaredPlan? declaredPlan = null;
+        if (accesses.Count > 0)
+        {
+            if (PlanAccess(spc, where, accesses, declarations, slots, boundNames, ScopeText) is not { } planned)
+                return null;
+            declaredPlan = planned;
+            scopeEntries.AddRange(planned.Resolves);
+            scopeArguments.AddRange(planned.Uses.Select(x => x.Argument));
+        }
+
         var register = $"{host.ToDisplayString()}.{CatalogueField}";
         var described = (Named(attr, "Description") as string ?? "").Trim();
         var handWritten = catalogue.TryGetValue(tool, out var declaredArgs);
@@ -1359,7 +1389,8 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 : groupedSpellings.ContainsKey(argument)
                   || boundNames.Any(x => x.Argument == argument && x.Required);
         var carried = scopeArguments.Any(Carried);
-        var absent = scopes.Select(x => x.AbsentReason).FirstOrDefault(x => x.Length > 0) ?? "";
+        var absent = scopes.Select(x => x.AbsentReason).Concat(accesses.Select(x => x.AbsentReason))
+            .FirstOrDefault(x => x.Length > 0) ?? "";
         if (scopeArguments.Count > 0 && !carried && absent.Length == 0)
         {
             spc.ReportDiagnostic(Diagnostic.Create(ScopeNotCarried, null, where, List(scopeArguments.Distinct())));
@@ -1369,7 +1400,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         {
             spc.ReportDiagnostic(Diagnostic.Create(
                 ScopeShape, null, where,
-                "AbsentReason is declared, but a scope argument is published required, so every call carries a scope and there is no absent case to explain"));
+                "AbsentReason is declared, but a model argument is published required, so every call carries an id and there is no absent case to explain"));
             return null;
         }
 
@@ -1476,8 +1507,8 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
 
         var outcome = Cs.Id("__outcome");
         var security = new SecurityInputs(
-            new Reporter(spc, where, action.Locations.FirstOrDefault()), c, ActionSecurity.Of(action),
-            new ToolArguments(slots, tenantUses, scopeUses), pat.ToDisplayString());
+            new Reporter(spc, where, action.Locations.FirstOrDefault()), c, ActionSecurity.Of(action, declarations),
+            new ToolArguments(slots, tenantUses, scopeUses), pat.ToDisplayString(), declarations, declaredPlan);
         if (SecurityGates(security) is not { } gates) return null;
         var body = new List<CsStatement>(gates.Authentication);
         if (B.ActorEnter.Length > 0)
@@ -2553,38 +2584,38 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         "{0}: {1}",
         "ApiLite", DiagnosticSeverity.Error, true);
 
-    private static readonly DiagnosticDescriptor ScopeUnclassified = new(
-        "APILITE022", "An [McpTool] declares no tenancy",
-        "{0}: no [McpTenancy]. Declare Bound, Resolved or TenantFree; an unclassified tool is refused, never defaulted.",
+    internal static readonly DiagnosticDescriptor ScopeUnclassified = new(
+        "APILITE022", "An [McpTool] declares no access",
+        "{0}: the tool carries no access declaration. Declare Bound, Resolved or Unscoped; an unclassified tool is refused, never defaulted.",
         "ApiLite", DiagnosticSeverity.Error, true);
 
-    private static readonly DiagnosticDescriptor ScopeKindNotCovered = new(
-        "APILITE023", "An [McpTenancy] Resolved kind is not one the resolvable kinds cover",
-        "{0}: Resolved kind '{1}' is not in ResolvableKinds ({2}). Add the kind to the type the ApiLiteResolvableKinds binding names, or declare the tool TenantFree with a Reason.",
+    internal static readonly DiagnosticDescriptor ScopeKindNotCovered = new(
+        "APILITE023", "A Resolved access declaration names a kind the resolvable kinds do not cover",
+        "{0}: Resolved kind '{1}' is not in ResolvableKinds ({2}). Add the kind to the type the ApiLiteResolvableKinds binding names, or declare the tool unscoped with a Reason.",
         "ApiLite", DiagnosticSeverity.Error, true);
 
-    private static readonly DiagnosticDescriptor ScopeIdArgUndeclared = new(
-        "APILITE024", "An [McpTenancy] Resolved IdArg names no argument the tool declares",
+    internal static readonly DiagnosticDescriptor ScopeIdArgUndeclared = new(
+        "APILITE024", "A Resolved access declaration names an IdArg the tool does not declare",
         "{0}: Resolved IdArg '{1}' is not a declared argument. Declared: {2}.",
         "ApiLite", DiagnosticSeverity.Error, true);
 
-    private static readonly DiagnosticDescriptor TenancyTenantFreeNoReason = new(
-        "APILITE025", "An [McpTenancy] TenantFree declares no Reason",
-        "{0}: TenantFree needs a non-blank Reason stating why no tenant or scope applies",
+    internal static readonly DiagnosticDescriptor TenancyTenantFreeNoReason = new(
+        "APILITE025", "An unscoped access declaration declares no Reason",
+        "{0}: an unscoped declaration needs a non-blank Reason stating why no model applies",
         "ApiLite", DiagnosticSeverity.Error, true);
 
-    private static readonly DiagnosticDescriptor ScopeArgUndeclared = new(
-        "APILITE027", "An [McpTenancy] TenantArg or ScopeArg names no argument the tool declares",
+    internal static readonly DiagnosticDescriptor ScopeArgUndeclared = new(
+        "APILITE027", "An access declaration names a model argument the tool does not declare",
         "{0}: {1} '{2}' is not a declared argument. Declared: {3}.",
         "ApiLite", DiagnosticSeverity.Error, true);
 
-    private static readonly DiagnosticDescriptor ScopeNotCarried = new(
-        "APILITE028", "An [McpTenancy] tool publishes every scope argument optional and declares no AbsentReason",
-        "{0}: every scope argument ({1}) is optional, so a call can carry none of them and reach the admission stage with null ids. Declare each other id the action honours as its own [McpTenancy], and state in AbsentReason what the action does when no scope argument is carried.",
+    internal static readonly DiagnosticDescriptor ScopeNotCarried = new(
+        "APILITE028", "An [McpTool] publishes every model argument optional and declares no AbsentReason",
+        "{0}: every model argument ({1}) is optional, so a call can carry none of them and reach the admission stage with no id. Declare each other id the action honours as its own access declaration, and state in AbsentReason what the action does when no such argument is carried.",
         "ApiLite", DiagnosticSeverity.Error, true);
 
-    private static readonly DiagnosticDescriptor ScopeShape = new(
-        "APILITE026", "An [McpTenancy] declaration carries the wrong members for its class",
+    internal static readonly DiagnosticDescriptor ScopeShape = new(
+        "APILITE026", "An access declaration carries the wrong members for its class",
         "{0}: {1}",
         "ApiLite", DiagnosticSeverity.Error, true);
 

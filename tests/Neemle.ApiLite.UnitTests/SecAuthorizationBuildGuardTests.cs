@@ -137,13 +137,12 @@ public sealed class SecAuthorizationBuildGuardTests
 
     public static TheoryData<string, string> McpMisuse => new()
     {
-        { "APILITE022", "" },
         { "APILITE023", "[McpTenancy(McpTenancyClass.Resolved, Kind = \"not-a-kind\", IdArg = \"id\")]" },
         { "APILITE025", "[McpTenancy(McpTenancyClass.TenantFree)]" },
         { "APILITE024", "[McpTenancy(McpTenancyClass.Resolved, Kind = ResolvableKinds.Parcel, IdArg = \"missing\")]" },
     };
 
-    [Theory(DisplayName = "[SEC][UC-010] an MCP tool with no tenancy class, an unknown resolved kind, a tenant-free "
+    [Theory(DisplayName = "[SEC][UC-010] an MCP tool with an unknown resolved kind, a tenant-free "
                           + "tool with no reason or a resolved tool naming no argument is a build ERROR and no tool "
                           + "is emitted")]
     [MemberData(nameof(McpMisuse))]

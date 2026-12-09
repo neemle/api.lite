@@ -15,6 +15,8 @@ internal static partial class ActionSecurity
         bool Authorize, string? Permission, ImmutableArray<ApiGenerator.PermissionDenialAuditDeclaration> DenialAudits,
         EquatableArray<GateUse> Gates, bool SkipResourceGates, EquatableArray<string> ModelTokens);
 
+    internal static Security Of(IMethodSymbol method) => Of(method, ModelDeclarations.Empty);
+
     internal static Security Of(IMethodSymbol method, ModelDeclarations declarations) =>
         Of(method, declarations, ImmutableHashSet<string>.Empty);
 

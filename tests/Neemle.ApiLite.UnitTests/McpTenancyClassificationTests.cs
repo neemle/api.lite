@@ -15,14 +15,13 @@ public class McpTenancyClassificationTests
     private const string Resolved =
         "[McpTenancy(McpTenancyClass.Resolved, Kind = ResolvableKinds.Parcel, IdArg = \"id\")]";
 
-    [Fact(DisplayName = "a tool with no [McpTenancy] is refused by name, never defaulted")]
-    public void An_unclassified_tool_is_a_build_error_naming_the_tool()
+    [Fact(DisplayName = "a tool with no [McpTenancy] on a host that declares no model and no [McpTenancy] at all needs none")]
+    public void An_unclassified_tool_of_a_host_with_no_model_is_emitted()
     {
         var run = Run(Fixture(scope: null));
 
-        var reported = Only(run.Diagnostics, "APILITE022");
-        Assert.Contains("thing.update", reported.GetMessage(), StringComparison.Ordinal);
-        Assert.DoesNotContain("ThingUpdateTool", run.Generated, StringComparison.Ordinal);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Id == "APILITE022");
+        Assert.Contains("ThingUpdateTool", run.Generated, StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "a Resolved kind ScopeOf does not cover is refused, not treated as TenantFree")]
