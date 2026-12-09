@@ -71,6 +71,7 @@ public sealed class AuthPrincipalTests
 
     [Theory(DisplayName = "[UC-029] an undefined credential kind is refused, every defined one is accepted")]
     [InlineData(0, false)]
+    [InlineData(7, false)]
     [InlineData(8, false)]
     [InlineData(-1, false)]
     [InlineData(1, true)]
@@ -79,7 +80,6 @@ public sealed class AuthPrincipalTests
     [InlineData(4, true)]
     [InlineData(5, true)]
     [InlineData(6, true)]
-    [InlineData(7, true)]
     public void An_undefined_credential_kind_is_refused(int kind, bool accepted)
     {
         if (accepted)

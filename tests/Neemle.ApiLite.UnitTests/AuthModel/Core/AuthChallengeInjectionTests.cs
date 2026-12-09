@@ -15,9 +15,10 @@ public sealed class AuthChallengeInjectionTests
             "a\rb", "a\nb", "a\r\nSet-Cookie: x=y", "\n", "a\"b", "\"", "a\\", "\\", "a\\\\\"b", "a\0b", "a\tb",
             "a\u007fb", "", " ", "\t",
         ];
+        string[] outside = ["\u0080", "\u0085", "\u009f", "\u00ff", "\u0100", "\u2028", "\u00e9"];
         foreach (var parameter in Parameters)
         {
-            foreach (var value in bad)
+            foreach (var value in bad.Concat(outside.SelectMany(Placed)))
             {
                 data.Add(parameter, value);
             }
@@ -26,10 +27,15 @@ public sealed class AuthChallengeInjectionTests
         return data;
     }
 
+    private static string[] Placed(string c) => [c, "a" + c, c + "b", "a" + c + "b"];
+
     public static TheoryData<string, string> Accepted()
     {
         var data = new TheoryData<string, string>();
-        string[] good = ["a\\\"b", "a\\\\b", "read write", "https://api.example/m?x=1&y=2", "café", "a'b", "a,b"];
+        string[] good =
+        [
+            "a\\\"b", "a\\\\b", "read write", "https://api.example/m?x=1&y=2", "a'b", "a,b", "~", "a~b", "!",
+        ];
         foreach (var parameter in Parameters)
         {
             foreach (var value in good)

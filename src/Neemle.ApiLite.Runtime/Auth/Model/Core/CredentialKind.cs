@@ -8,5 +8,4 @@ public enum CredentialKind
     Pat = 4,
     Session = 5,
     Assertion = 6,
-    Certificate = 7,
 }

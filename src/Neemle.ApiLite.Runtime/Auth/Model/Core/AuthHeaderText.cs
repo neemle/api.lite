@@ -23,13 +23,15 @@ internal static class AuthHeaderText
         }
 
         ArgumentException.ThrowIfNullOrWhiteSpace(value, name);
-        if (value.Any(char.IsControl) || HasUnescapedQuote(value))
+        if (!value.All(IsPrintableAscii) || HasUnescapedQuote(value))
         {
             throw new ArgumentException("The value cannot be written into a challenge header.", name);
         }
 
         return value;
     }
+
+    private static bool IsPrintableAscii(char c) => c >= ' ' && c <= '~';
 
     private static bool IsTokenChar(char c) => char.IsAsciiLetterOrDigit(c) || TokenSymbols.Contains(c);
 

@@ -72,17 +72,28 @@ public sealed class AuthModelSecretTests
         Assert.DoesNotContain(properties, p => raw.Contains(p.PropertyType));
     }
 
-    [Fact(DisplayName = "[SEC][UC-033] no text of a model value contains a presented credential")]
-    public void No_text_of_a_model_value_contains_a_presented_credential()
+    [Fact(DisplayName = "[SEC][UC-033] a sentinel fed through every text input is in no ToString of a model value")]
+    public void A_sentinel_fed_through_every_text_input_is_in_no_to_string()
     {
-        var principal = new AuthPrincipal("user-1", "pat", CredentialKind.Pat)
+        var principal = new AuthPrincipal("user-" + Sentinel, "pat-" + Sentinel, CredentialKind.Pat)
         {
-            CredentialId = "id-1",
-            Scopes = ["read"],
-            Audiences = ["https://api.example/mcp"],
-            Claims = new Dictionary<string, IReadOnlyList<string>> { ["role"] = ["a"] },
+            CredentialId = "id-" + Sentinel,
+            Scopes = ["a-" + Sentinel, "b-" + Sentinel, "c-" + Sentinel],
+            Audiences = ["https://api.example/" + Sentinel, "x-" + Sentinel, "y-" + Sentinel],
+            Claims = new Dictionary<string, IReadOnlyList<string>>
+            {
+                ["k1-" + Sentinel] = ["v1-" + Sentinel, "v2-" + Sentinel, "v3-" + Sentinel],
+                ["k2-" + Sentinel] = ["w-" + Sentinel],
+            },
         };
-        var challenge = new AuthChallenge("Bearer") { Realm = "r", Error = "invalid_token", Scope = "read" };
+        var challenge = new AuthChallenge("Bearer")
+        {
+            Realm = "r-" + Sentinel,
+            Error = "e-" + Sentinel,
+            ErrorDescription = "d-" + Sentinel,
+            Scope = "s-" + Sentinel,
+            ResourceMetadata = "https://api.example/" + Sentinel,
+        };
         var results = new[]
         {
             AuthResult.Authenticated(principal),
@@ -92,11 +103,12 @@ public sealed class AuthModelSecretTests
             AuthResult.OfUndefinedKind(99),
         };
 
-        var texts = new List<string> { principal.ToString()!, challenge.ToString()!, challenge.Render() };
+        var texts = new List<string> { principal.ToString()!, challenge.ToString()! };
         texts.AddRange(results.Select(r => r.ToString()!));
-        texts.AddRange(results.SelectMany(StringValues));
         Assert.All(texts, t => Assert.DoesNotContain(Sentinel, t));
-        Assert.Empty(StringValues(AuthResult.Failed()));
+        Assert.Contains(Sentinel, principal.Subject);
+        Assert.Contains(Sentinel, principal.Claims["k1-" + Sentinel][2]);
+        Assert.Contains(Sentinel, challenge.ResourceMetadata);
     }
 
     [Fact(DisplayName = "[SEC][UC-033] AuthResult.Failed holds no string member at all")]
@@ -126,10 +138,4 @@ public sealed class AuthModelSecretTests
         Assert.DoesNotContain(403, constants);
         Assert.DoesNotContain("403", new AuthChallenge("Bearer") { Error = "invalid_token" }.Render());
     }
-
-    private static IEnumerable<string> StringValues(AuthResult result) => typeof(AuthResult)
-        .GetProperties(BindingFlags.Public | BindingFlags.Instance)
-        .Where(p => p.PropertyType == typeof(string))
-        .Select(p => (string?)p.GetValue(result))
-        .OfType<string>();
 }
