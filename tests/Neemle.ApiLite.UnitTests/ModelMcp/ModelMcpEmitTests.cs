@@ -65,7 +65,7 @@ public sealed class ModelMcpEmitTests
         var scope = At(text, ".CanAccessScope(__uid,");
         var parent = At(text, ".ScopeTenantId(");
         var stage = At(text, ".AdmitAsync(");
-        var permission = At(text, "AskAsync(");
+        var permission = At(text, ".HasPermissionAsync(");
         Assert.True(unauthorized < resolve && resolve < parse && parse < reach && reach < scope && scope < parent
             && parent < stage && stage < permission, text);
         Assert.Equal(2, System.Text.RegularExpressions.Regex.Count(text, @"\.CanAccess(Tenant|Scope)\("));

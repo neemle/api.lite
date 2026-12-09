@@ -17,6 +17,7 @@ internal static class ModelMcpHosts
         [assembly: ApiLiteGate(typeof(MmOwnerAttribute), Model = "tenantId", Method = nameof(MmAccess.TenantOwner))]
         [assembly: ApiLiteGate(typeof(MmKeyedAttribute), Model = "tenantId", Method = nameof(MmAccess.TenantKeyed))]
         [assembly: ApiLiteGate(typeof(MmEditAttribute), Model = "projectId", Method = nameof(MmAccess.ProjectEdit))]
+        [assembly: ApiLiteDenialAudit(typeof(MmAudit), nameof(MmAudit.RecordAsync))]
 
         """;
 
@@ -83,6 +84,13 @@ internal static class ModelMcpHosts
                 Calls.Add(call);
                 return Task.FromResult(!Denied.Contains(call));
             }
+        }
+
+        public sealed class MmAudit
+        {
+            public Task RecordAsync(
+                Guid actor, string entityType, Guid entityId, string attempted, Guid tenantId, Guid scopeId,
+                string orgId, int projectId, long jobId, Guid noteId) => Task.CompletedTask;
         }
 
         public sealed class MmAuthorizer : IAuthorizer
