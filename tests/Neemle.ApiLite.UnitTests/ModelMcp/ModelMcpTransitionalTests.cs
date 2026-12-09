@@ -64,6 +64,21 @@ public sealed class ModelMcpTransitionalTests
         Assert.All(rows, r => Assert.DoesNotMatch(Words, r));
     }
 
+    [Fact(DisplayName = "the access declaration holds exactly what it is given, and nothing by default")]
+    public void The_declaration_holds_what_it_is_given()
+    {
+        var empty = new McpAccessAttribute(McpAccessClass.Bound);
+        var given = new McpAccessAttribute(McpAccessClass.Resolved)
+        {
+            Model = "m", Arg = "a", Kind = "k", IdArg = "i", Reason = "r", AbsentReason = "s",
+        };
+
+        Assert.Equal(["Bound", "", "", "", "", "", ""],
+            [empty.Access.ToString(), empty.Model, empty.Arg, empty.Kind, empty.IdArg, empty.Reason, empty.AbsentReason]);
+        Assert.Equal(["Resolved", "m", "a", "k", "i", "r", "s"],
+            [given.Access.ToString(), given.Model, given.Arg, given.Kind, given.IdArg, given.Reason, given.AbsentReason]);
+    }
+
     [Fact(DisplayName = "the access declaration is an inert attribute with the three classes")]
     public void The_declaration_is_inert_metadata()
     {
