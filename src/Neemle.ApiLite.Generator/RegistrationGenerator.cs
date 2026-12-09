@@ -235,9 +235,9 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
     }
 
     private static string McpAuditService(ModelDeclarations declarations) =>
-        declarations is { Bridged: false, Audit: { } audit }
-            ? ModelHooks.Plain(audit.Service)
-            : "Neemle.ApiLite.IPermissionDenialAudit";
+        declarations.Bridged || declarations.Audit is not { } audit
+            ? "Neemle.ApiLite.IPermissionDenialAudit"
+            : ModelHooks.Plain(audit.Service);
 
     private static string? ToolName(IMethodSymbol tool) =>
         tool.GetAttributes().First(x => x.ClassName() == McpToolGenerator.ToolAttribute)
