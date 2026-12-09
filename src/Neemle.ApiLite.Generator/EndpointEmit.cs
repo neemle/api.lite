@@ -493,8 +493,7 @@ internal static class EndpointEmit
     private static CsExpression Service(string type) =>
         (Ctx.Member("RequestServices").Member("GetRequiredService") with { TypeArguments = new Values<CsType>(new[] { GlobalType(type) }) }).Call();
 
-    private static string Error(string message) =>
-        "{\"error\":\"" + message.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"}";
+    private static string Error(string message) => ValidationResponse.ErrorBody(message);
 
     private static CsExpression Text(string json, int status) => Text(Cs.Literal(json), status);
 

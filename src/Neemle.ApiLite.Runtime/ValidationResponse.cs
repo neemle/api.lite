@@ -1,13 +1,20 @@
 using System.Globalization;
 using System.Text;
 
+#if APILITE_GENERATOR
+namespace Neemle.ApiLite.Generator;
+
+internal
+#else
 namespace Neemle.ApiLite;
 
-public static class ValidationResponse
+public
+#endif
+static class ValidationResponse
 {
     public static string ErrorBody(string message)
     {
-        ArgumentNullException.ThrowIfNull(message);
+        System.ArgumentNullException.ThrowIfNull(message);
         var body = new StringBuilder(message.Length + 12).Append("{\"error\":\"");
         for (var i = 0; i < message.Length; i++)
         {

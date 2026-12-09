@@ -25,6 +25,7 @@
     <PackageReference Include="Neemle.JsonLite" Version="$(ApiLiteJsonLiteVersion)" GeneratePathProperty="true" IncludeAssets="none" PrivateAssets="all" />
     <Reference Include="$(PkgNeemle_JsonLite)/analyzers/dotnet/cs/Neemle.JsonLite.Emit.dll" Private="false" />
     <Compile Include="../Neemle.ApiLite.Runtime/ApiRoutePrefixDefault.cs" Link="ApiRoutePrefixDefault.cs" />
+    <Compile Include="../Neemle.ApiLite.Runtime/ValidationResponse.cs" Link="ValidationResponse.cs" />
     <AdditionalFiles Include="AnalyzerReleases.Shipped.md" />
     <AdditionalFiles Include="AnalyzerReleases.Unshipped.md" />
   </ItemGroup>
