@@ -62,10 +62,8 @@ public abstract class McpHost
         var declared = overlay.Index(services) ?? (index ??= new McpToolIndex(catalogue));
         if (!declared.Declared.ContainsKey(name)) return McpWire.RpcError(id, -32601, $"Unknown MCP tool: {name}");
         var runtime = overlay.Runtime(name);
-        if (runtime is not null && !McpOverlayView.Open(runtime))
-            return AdmissionRefusal.Refused(id, ApiHelpers.ForbiddenText);
         var userId = Guid.TryParse(caller.UserId, out var parsed) ? parsed : Guid.Empty;
-        if (Refusal(declared, name, arguments.Json, userId, id) is { } refusal) return refusal;
+        if (Refusal(declared, name, arguments.Json, userId, id, runtime) is { } refusal) return refusal;
         if (runtime is not null)
             return await McpRuntimeCall.Run(runtime, new McpToolInvocation(name, services, caller, id, arguments.Json));
         return await (Dispatch(name, services, caller, id, userId, arguments.Json)
@@ -74,10 +72,11 @@ public abstract class McpHost
 
     // What a call is refused with before it is dispatched, or null: no user for a tool that needs one, then the shape
     // and the values of the arguments.
-    private string? Refusal(McpToolIndex declared, string name, JsonElement arguments, Guid userId, string id)
+    private string? Refusal(
+        McpToolIndex declared, string name, JsonElement arguments, Guid userId, string id, McpRuntimeTool? runtime)
     {
-        if (userId == Guid.Empty && RequiresAuthentication(name))
-            return AdmissionRefusal.Refused(id, ApiHelpers.UnauthorizedText);
+        if (userId == Guid.Empty && (McpRegistryGate.NeedsUser(runtime) || RequiresAuthentication(name)))
+            return McpGateAdapter.Unauthorized(id);
         return (declared.ValidateShape(name, arguments) ?? declared.ValidateValues(name, arguments)) is { } refused
             ? McpArgumentValidation.RefusedBeforeDispatch(id, refused)
             : null;

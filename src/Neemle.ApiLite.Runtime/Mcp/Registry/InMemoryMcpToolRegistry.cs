@@ -8,12 +8,15 @@ namespace Neemle.ApiLite;
 public sealed class InMemoryMcpToolRegistry : IMcpToolRegistry
 {
     private readonly Func<IReadOnlyList<McpToolSpec>> baseCatalogue;
+    private readonly Func<bool>? authorizerRegistered;
     private McpToolSnapshot state = McpToolSnapshot.Empty;
 
-    public InMemoryMcpToolRegistry(Func<IReadOnlyList<McpToolSpec>> baseCatalogue)
+    public InMemoryMcpToolRegistry(
+        Func<IReadOnlyList<McpToolSpec>> baseCatalogue, Func<bool>? authorizerRegistered = null)
     {
         ArgumentNullException.ThrowIfNull(baseCatalogue);
         this.baseCatalogue = baseCatalogue;
+        this.authorizerRegistered = authorizerRegistered;
     }
 
     public long Version => Volatile.Read(ref state).Version;
@@ -36,6 +39,7 @@ public sealed class InMemoryMcpToolRegistry : IMcpToolRegistry
         // Copied once, here, and validated and published from the copy: a caller that edits its list or its tools
         // meanwhile changes neither what was checked nor what is published, on any attempt.
         var changes = batch.Select(x => x?.Owned()!).ToArray();
+        McpGateStartup.Require(changes, authorizerRegistered);
         while (true)
         {
             var current = Volatile.Read(ref state);

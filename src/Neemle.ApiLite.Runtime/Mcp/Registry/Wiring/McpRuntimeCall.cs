@@ -6,13 +6,16 @@ internal static class McpRuntimeCall
 
     internal static async Task<string> Run(McpRuntimeTool tool, McpToolInvocation call)
     {
+        if (await McpRegistryGate.RefusedAsync(tool, call) is { } refused) return refused;
         try
         {
-            return await tool.Handler!(call);
+            return await tool.Handler!(call) is { Length: > 0 } answer ? answer : Failed(call);
         }
         catch (Exception)
         {
-            return McpWire.ToolError(call.RpcId, FailedText);
+            return Failed(call);
         }
     }
+
+    private static string Failed(McpToolInvocation call) => McpWire.ToolError(call.RpcId, FailedText);
 }

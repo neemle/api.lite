@@ -9,10 +9,16 @@ namespace Neemle.ApiLite.Tests;
 [Trait("Layer", "Unit")]
 public sealed class McpWiringAccessTests
 {
-    private static readonly string Forbidden = """
-        {"jsonrpc":"2.0","id":3,"result":{"isError":true,"content":[{"type":"text","text":"Forbidden"}],
-        "structuredContent":{"schemaVersion":1,"type":"tool_error","kind":"forbidden","message":"Forbidden"}}}
+    private static readonly string Refusal = """
+        {"jsonrpc":"2.0","id":3,"result":{"isError":true,"content":[{"type":"text","text":"TEXT"}],
+        "structuredContent":{"schemaVersion":1,"type":"tool_error","kind":"forbidden","message":"TEXT"}}}
         """.ReplaceLineEndings("");
+
+    private static readonly string Forbidden = Refusal.Replace("TEXT", "Forbidden");
+
+    private static readonly string Unauthorized = Refusal.Replace("TEXT", "Unauthorized");
+
+    private const string Caller = "11111111-2222-3333-4444-555555555555";
 
     private const string Failed =
         """{"jsonrpc":"2.0","id":3,"result":{"isError":true,"content":[{"type":"text","text":"Tool execution failed"}]}}""";
@@ -22,48 +28,84 @@ public sealed class McpWiringAccessTests
         public string? Authenticate(HttpContext ctx) => user;
     }
 
-    [Theory(DisplayName = "[SEC][UC-047] an entry that is not plain Public is neither listed nor reached: Forbidden "
-                          + "for an anonymous and for a signed-in caller")]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task A_protected_entry_is_hidden_and_forbidden(bool signedIn)
+    private sealed class Recorder
     {
-        await using var rig = await McpWiringRig.StartAsync(services =>
+        internal ConcurrentQueue<string> Reached { get; } = new();
+
+        internal int Asked { get; private set; }
+
+        internal void Register(IMcpToolRegistry registry)
         {
-            if (signedIn)
-                services.AddSingleton<IAuthenticator>(new Fixed("11111111-2222-3333-4444-555555555555"));
-        });
-        var reached = new ConcurrentQueue<string>();
-        var asked = 0;
-        Task<string> Reach(McpToolInvocation call)
+            registry.Add(McpWiringProbe.Runtime("open_a", handler: Reach));
+            registry.Add(McpWiringProbe.Runtime(
+                "closed_auth", new McpToolSecurity(McpToolAccess.Authenticated), Reach));
+            registry.Add(McpWiringProbe.Runtime(
+                "closed_permission", new McpToolSecurity(McpToolAccess.Permission("things.read")), Reach));
+            registry.Add(McpWiringProbe.Runtime("closed_gate", new McpToolSecurity(McpToolAccess.Public, Ask), Reach));
+            registry.Add(McpWiringProbe.Runtime("open_b", handler: Reach));
+        }
+
+        private Task<string> Reach(McpToolInvocation call)
         {
-            reached.Enqueue(call.Name);
+            Reached.Enqueue(call.Name);
             return McpWiringProbe.Answer(call, "ran");
         }
 
-        rig.Registry.Add(McpWiringProbe.Runtime("open_a", handler: Reach));
-        rig.Registry.Add(McpWiringProbe.Runtime(
-            "closed_auth", new McpToolSecurity(McpToolAccess.Authenticated), Reach));
-        rig.Registry.Add(McpWiringProbe.Runtime(
-            "closed_permission", new McpToolSecurity(McpToolAccess.Permission("things.read")), Reach));
-        rig.Registry.Add(McpWiringProbe.Runtime(
-            "closed_gate",
-            new McpToolSecurity(McpToolAccess.Public, _ =>
-            {
-                asked++;
-                return Task.FromResult(true);
-            }),
-            Reach));
-        rig.Registry.Add(McpWiringProbe.Runtime("open_b", handler: Reach));
+        private Task<bool> Ask(McpToolInvocation call)
+        {
+            Asked++;
+            return Task.FromResult(call.Caller.UserId is not null);
+        }
+    }
+
+    [Theory(DisplayName = "[SEC][UC-047] an entry that is not plain Public is not listed and is reached only "
+                          + "through its gate: Unauthorized for an anonymous caller; for a signed-in one the "
+                          + "authorizer decides a Permission entry and the host gate a gated entry")]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task A_protected_entry_is_hidden_and_gated(bool signedIn, bool granted)
+    {
+        var authorizer = new EndpointRuntimeHarness.RecordingAuthorizer(granted);
+        await using var rig = await McpWiringRig.StartAsync(services =>
+        {
+            services.AddSingleton<IAuthorizer>(authorizer);
+            if (signedIn) services.AddSingleton<IAuthenticator>(new Fixed(Caller));
+        });
+        var recorder = new Recorder();
+        recorder.Register(rig.Registry);
 
         Assert.Equal(["gen_alpha", "gen_mid", "gen_zeta", "open_a", "open_b"], await rig.ListedAsync());
-        foreach (var name in new[] { "closed_auth", "closed_permission", "closed_gate" })
-            Assert.Equal(Forbidden, await rig.CallAsync(name));
-        Assert.Empty(reached);
-        Assert.Equal(0, asked);
+        var answers = new[]
+        {
+            await rig.CallAsync("closed_auth"), await rig.CallAsync("closed_permission"),
+            await rig.CallAsync("closed_gate"),
+        };
+        if (signedIn) AssertSignedIn(answers, recorder, authorizer, granted);
+        else AssertAnonymous(answers, recorder, authorizer);
+
+        Assert.Equal(1, recorder.Asked);
         Assert.Empty(rig.Probe.Dispatched);
         Assert.Equal("ran", McpWiringRig.Text(await rig.CallAsync("open_b")));
-        Assert.Equal(["open_b"], reached);
+        Assert.Equal("open_b", recorder.Reached.Last());
+    }
+
+    private static void AssertAnonymous(
+        string[] answers, Recorder recorder, EndpointRuntimeHarness.RecordingAuthorizer authorizer)
+    {
+        Assert.Equal([Unauthorized, Unauthorized, Forbidden], answers);
+        Assert.Empty(recorder.Reached);
+        Assert.Empty(authorizer.Calls);
+    }
+
+    private static void AssertSignedIn(
+        string[] answers, Recorder recorder, EndpointRuntimeHarness.RecordingAuthorizer authorizer, bool granted)
+    {
+        Assert.Equal(["ran", granted ? "ran" : "Forbidden", "ran"], answers.Select(McpWiringRig.Text));
+        Assert.Equal(
+            granted ? ["closed_auth", "closed_permission", "closed_gate"] : ["closed_auth", "closed_gate"],
+            recorder.Reached);
+        Assert.Equal([(Caller, "things.read", (Guid?)null)], authorizer.Calls);
     }
 
     [Fact(DisplayName = "[SEC][UC-047] a protected entry is refused before its arguments are read, so a refusal says "
@@ -77,8 +119,8 @@ public sealed class McpWiringAccessTests
             "closed", new McpToolSecurity(McpToolAccess.Authenticated),
             args: new McpToolArgumentSpec("secret_name", "string", true, null)));
 
-        Assert.Equal(Forbidden, await rig.CallAsync("closed", """{"bogus":1}"""));
-        Assert.Equal(Forbidden, await rig.CallAsync("closed"));
+        Assert.Equal(Unauthorized, await rig.CallAsync("closed", """{"bogus":1}"""));
+        Assert.Equal(Unauthorized, await rig.CallAsync("closed"));
         Assert.Equal(0, asked);
     }
 

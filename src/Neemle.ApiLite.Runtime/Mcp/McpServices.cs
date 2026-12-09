@@ -8,8 +8,9 @@ internal static class McpServices
     internal static void Add(IServiceCollection services)
     {
         services.TryAddSingleton(provider => new McpBaseCatalogue(provider));
-        services.TryAddSingleton<IMcpToolRegistry>(provider =>
-            new InMemoryMcpToolRegistry(provider.GetRequiredService<McpBaseCatalogue>().Read));
+        services.TryAddSingleton<IMcpToolRegistry>(provider => new InMemoryMcpToolRegistry(
+            provider.GetRequiredService<McpBaseCatalogue>().Read,
+            () => provider.GetRequiredService<IServiceProviderIsService>().IsService(typeof(IAuthorizer))));
         services.TryAddSingleton(_ => new McpIndexCache());
     }
 }

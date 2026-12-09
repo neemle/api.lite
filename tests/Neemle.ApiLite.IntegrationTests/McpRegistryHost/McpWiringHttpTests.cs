@@ -30,7 +30,11 @@ public sealed class McpWiringHttpTests : IAsyncLifetime
     public async Task InitializeAsync()
     {
         host = await LoopbackMcpHost.StartAsync(
-            services => services.AddApiLite(),
+            services =>
+            {
+                services.AddSingleton<IAuthorizer>(new EndpointRuntimeHarness.StubAuthorizer(false));
+                services.AddApiLite();
+            },
             routes => McpEndpoint.Map(
                 routes, new("apil79.http", nameof(Host), _ => new Host()), new ApiLiteOptions()));
         client = new HttpClient { BaseAddress = host.BaseAddress, Timeout = TimeSpan.FromSeconds(10) };
@@ -128,9 +132,9 @@ public sealed class McpWiringHttpTests : IAsyncLifetime
         Assert.Equal("second", Text(await CallAsync("swap", """{"b":2}""")));
     }
 
-    [Fact(DisplayName = "[SEC][UC-047] over HTTP a tool that is not Public is not listed and a call is Forbidden "
-                        + "without reaching its handler")]
-    public async Task A_protected_tool_is_hidden_and_forbidden()
+    [Fact(DisplayName = "[SEC][UC-047] over HTTP a tool that is not Public is not listed and an anonymous call is "
+                        + "Unauthorized without reaching its handler")]
+    public async Task A_protected_tool_is_hidden_and_unauthorized()
     {
         Registry.Add(Tool("signed_in", "signed in", McpToolAccess.Authenticated));
         Registry.Add(Tool("permitted", "permitted", McpToolAccess.Permission("things.read")));
@@ -141,7 +145,9 @@ public sealed class McpWiringHttpTests : IAsyncLifetime
         {
             var answer = await CallAsync(name);
             Assert.True(answer.GetProperty("result").GetProperty("isError").GetBoolean());
-            Assert.Equal("Forbidden", Text(answer));
+            Assert.Equal("Unauthorized", Text(answer));
+            var structured = answer.GetProperty("result").GetProperty("structuredContent");
+            Assert.Equal("forbidden", structured.GetProperty("kind").GetString());
         }
 
         Assert.Equal(0, ran);
