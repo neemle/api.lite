@@ -163,6 +163,16 @@ if [ "$command" = sdk ]; then
   exit 0
 fi
 
+checksums() {
+  local packages=(artifacts/*.nupkg)
+  if [ ! -e "${packages[0]}" ]; then
+    echo "checksums: no nupkg in artifacts" >&2
+    return 1
+  fi
+  sha256sum "${packages[@]}" > "$results/SHA256SUMS"
+  sha256sum -c "$results/SHA256SUMS"
+}
+
 build() {
   step build dotnet build Neemle.ApiLite.slnx -c Release -warnaserror
 }
@@ -228,6 +238,7 @@ case "$stage" in
     step sbom-fetch bash docker/test/sbom.sh fetch "$results/sbom-tool"
     step sbom-install bash docker/test/sbom.sh install "$results/sbom-tool"
     step sbom-generate bash docker/test/sbom.sh generate "$results/sbom-tool" "$results"
+    step checksum checksums
     step packcheck-package dotnet run --project scripts/PackCheck -- package artifacts
     step packcheck-demo-guard-self-test dotnet run --project scripts/PackCheck -- demo-guard-self-test
     step packcheck-demo-guard dotnet run --project scripts/PackCheck -- demo-guard
