@@ -19,10 +19,7 @@ internal static class LegacyDeclarations
             [Model(bindings.TenantRouteToken, bindings, null), Model(bindings.ScopeRouteToken, bindings,
                 bindings.TenantRouteToken)],
             RuntimeGates(bindings),
-            null, null, EquatableArray<DeclarationProblem>.Empty);
-
-    internal static bool IsRuntimeGate(string attribute) =>
-        attribute is OwnerAttribute or MemberAttribute or OwnerOrPermissionAttribute or ScopeMutateAttribute;
+            null, null, EquatableArray<DeclarationProblem>.Empty, true);
 
     internal static bool GatesChildModel(string attribute) => attribute == ScopeMutateAttribute;
 

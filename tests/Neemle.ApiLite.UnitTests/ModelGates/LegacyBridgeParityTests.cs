@@ -39,9 +39,9 @@ public sealed class LegacyBridgeParityTests
         return Regex.Replace(run.Text("ApiLite.Endpoints.g.cs"), "Gated[0-9a-f]{32}", "Gated");
     }
 
-    [Fact(DisplayName = "a host that declares the earlier runtime types as its models and gates gets the endpoints a "
-                        + "host with no declaration gets, byte for byte")]
-    public void Declared_runtime_types_emit_what_the_bridge_emits()
+    [Fact(DisplayName = "a host that declares the earlier runtime types as its models and gates gets the calls of "
+                        + "its own host methods where a host with no declaration gets the runtime ones")]
+    public void Declared_runtime_types_emit_the_host_calls_the_bridge_emits_as_runtime_calls()
     {
         var bridge = Endpoints("");
         var declared = Endpoints(Declared);
@@ -49,6 +49,9 @@ public sealed class LegacyBridgeParityTests
         Assert.Contains("IsTenantMember", bridge);
         Assert.Contains("CanMutateScope", bridge);
         Assert.Contains("HasPermission", bridge);
-        Assert.Equal(bridge, declared);
+        foreach (var call in new[]
+                 { "OrgReach", "OrgOfProject", "OrgAdmin", "OrgMember", "ProjectNamed", "ProjectEdit" })
+            Assert.Contains("." + call + "(", declared);
+        Assert.DoesNotContain("ITenantAccess", declared);
     }
 }

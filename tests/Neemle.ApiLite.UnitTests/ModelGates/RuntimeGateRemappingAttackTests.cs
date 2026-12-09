@@ -25,7 +25,7 @@ public sealed class RuntimeGateRemappingAttackTests
 
         Assert.True(
             run.Diagnostics.Any(d => d.Id is "APILITE004" or "APILITE020")
-            || text.Contains(".TenantOwner(", StringComparison.Ordinal),
+            || text.Contains(".OrgAdmin(", StringComparison.Ordinal),
             "The action must be rejected or its owner gate must run.");
     }
 }

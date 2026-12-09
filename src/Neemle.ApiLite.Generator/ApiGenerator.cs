@@ -26,7 +26,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
         var read = ApiPipeline.ReadControllers(context, standDown, declarations);
         ApiPipeline.ReportUncheckedBodies(context, read);
         ApiPipeline.ReportUnconstructible(context, read);
-        ApiPipeline.EmitControllers(context, standDown, bindings, ApiPipeline.Buildable(read));
+        ApiPipeline.EmitControllers(context, standDown, bindings, declarations, ApiPipeline.Buildable(read));
         ReportParameterProblems(context, standDown, bindings);
     }
 
@@ -250,7 +250,8 @@ public sealed class ApiGenerator : IIncrementalGenerator
     }
 
     internal static void Emit(SourceProductionContext spc, ImmutableArray<Controller> controllers,
-        string? jsonContext, string asmToken, ImmutableArray<string> tenantFreePermissions, ApiLiteBindings b)
+        string? jsonContext, string asmToken, ImmutableArray<string> modelFreePermissions, ApiLiteBindings b,
+        ModelDeclarations declarations)
     {
         if (controllers.IsDefaultOrEmpty) return;
         var json = b.UsesJsonLite ? null : jsonContext;
@@ -261,16 +262,17 @@ public sealed class ApiGenerator : IIncrementalGenerator
             foreach (var declared in c.Actions)
             {
                 var a = declared.Resolve(b);
-                GateDiagnostics.Report(spc, a, tenantFreePermissions);
+                GateDiagnostics.Report(spc, a, modelFreePermissions, declarations);
+                var plan = ModelHooks.Plan(a, declarations);
 
                 if (a.HasLeadingSlash)
                     spc.ReportDiagnostic(Diagnostic.Create(LeadingSlashInActionRoute, null, a.RawRoute));
 
-                var tenantHookRan = a.Authorize && a.HasTenantToken;
-                var scopeHookRan = a.Authorize && a.HasScopeToken;
+                var tenantHookRan = a.Authorize && a.HasTenantToken && !ModelHooks.Hooks(plan, b.TenantRouteToken);
+                var scopeHookRan = a.Authorize && a.HasScopeToken && !ModelHooks.Hooks(plan, b.ScopeRouteToken);
 
                 var permissionDenialAudit = ValidatePermissionDenialAudit(
-                    spc, a, a.RootModelHookRuns && (a.HasTenantToken || !a.HasScopeToken));
+                    spc, a, plan, a.RootModelHookRuns && (a.HasTenantToken || !a.HasScopeToken));
 
                 var requireScopeMutate = LegacyDeclarations.ScopeMutate(a.Gates);
                 var requireTenantOwner = LegacyDeclarations.Owner(a.Gates);
@@ -305,9 +307,12 @@ public sealed class ApiGenerator : IIncrementalGenerator
                             bindings.Add(EndpointEmit.Unbound(p.TypeFull, p.Name));
                             break;
                         case "route":
-                            bindings.Add(EndpointEmit.Route(p.Name, RouteParamExpr(
-                                b, p.Name, p.TypeFull, tenantHookRan && p.ModelToken is not null,
-                                scopeHookRan && p.ModelToken is not null)));
+                            bindings.Add(EndpointEmit.Route(p.Name,
+                                plan is not null && p.ModelToken is not null && ModelHooks.Hooks(plan, p.ModelToken)
+                                    ? EndpointEmit.HookId(plan)
+                                    : RouteParamExpr(
+                                        b, p.Name, p.TypeFull, tenantHookRan && p.ModelToken is not null,
+                                        scopeHookRan && p.ModelToken is not null)));
                             bindings.AddRange(checks);
                             break;
                         case "query":
@@ -349,7 +354,9 @@ public sealed class ApiGenerator : IIncrementalGenerator
                             permissionDenialAudit.EntityType!,
                             permissionDenialAudit.Attempted!,
                             permissionDenialAudit.EntityIdRouteParameter is { } entityIdParameter
-                                ? RouteParamExpr(b, entityIdParameter, "System.Guid", tenantHookRan, scopeHookRan)
+                                ? plan is not null && ModelHooks.IsGuid(plan.Own.IdType) && ModelHooks.Hooks(plan, entityIdParameter)
+                                    ? EndpointEmit.HookId(plan)
+                                    : RouteParamExpr(b, entityIdParameter, "System.Guid", tenantHookRan, scopeHookRan)
                                 : EndpointEmit.GlobalTypeReference("System.Guid").Member("Empty")),
                     SymbolNames.Qualified(c.Namespace, c.Type),
                     c.CtorDeps,
@@ -358,7 +365,10 @@ public sealed class ApiGenerator : IIncrementalGenerator
                     isOutcome ? json : null,
                     isOutcome ? outcomeOkTypeName : null,
                     isOutcome && b.UsesJsonLite ? a.OutcomeOkTypeFull : null,
-                    isOutcome && a.OutcomeOkStatus));
+                    isOutcome && a.OutcomeOkStatus,
+                    plan,
+                    plan is null && !tenantHookRan && !scopeHookRan && !declarations.Bridged
+                        && declarations.Facts is not null));
             }
         }
 
@@ -571,8 +581,12 @@ public sealed class ApiGenerator : IIncrementalGenerator
             ? arguments[0].Value as string
             : null;
 
+    private const string AuditNeedsAHook =
+        "the declaration requires [RequirePermission] and an authenticated action whose route names a declared "
+        + "model route token of a model that has no parent";
+
     private static PermissionDenialAuditDeclaration? ValidatePermissionDenialAudit(
-        SourceProductionContext spc, Action action, bool rootModelHookRan)
+        SourceProductionContext spc, Action action, ModelHookPlan? plan, bool rootModelHookRan)
     {
         if (action.PermissionDenialAudits.IsDefaultOrEmpty) return null;
 
@@ -581,9 +595,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
             reason = "exactly one [AuditPermissionDenial] declaration is allowed";
 
         var declaration = action.PermissionDenialAudits[0];
-        if (reason is null && (action.Permission is null || !rootModelHookRan))
-            reason = "the declaration requires [RequirePermission] and an authenticated action whose route "
-                + "names a declared model route token of a model that has no parent";
+        if (reason is null) reason = HookReason(action, plan, rootModelHookRan);
         if (reason is null && (string.IsNullOrWhiteSpace(declaration.EntityType)
                                || string.IsNullOrWhiteSpace(declaration.Attempted)))
             reason = "entityType and attempted must be non-blank compile-time strings";
@@ -607,6 +619,24 @@ public sealed class ApiGenerator : IIncrementalGenerator
         if (reason is null) return declaration;
         spc.ReportDiagnostic(Diagnostic.Create(InvalidPermissionDenialAudit, null, action.Name, action.Route, reason));
         return null;
+    }
+
+    private static string? HookReason(Action action, ModelHookPlan? plan, bool rootModelHookRan)
+    {
+        if (action.Permission is null || !action.ModelHookRuns)
+            return action.SkipResourceGates
+                ? AuditNeedsAHook + "; the controller skips resource gates, so no model hook runs for it"
+                : AuditNeedsAHook;
+        if (plan is { Audit: not null }) return null;
+        if (!rootModelHookRan)
+            return action.RootModelHookRuns
+                ? "the route names a model token whose hook leaves no id the runtime audit record can carry; "
+                    + "declare [assembly: ApiLiteDenialAudit], which binds the ids it needs by name"
+                : AuditNeedsAHook;
+        return plan is not null && !ModelHooks.IsGuid(plan.Root.IdType)
+            ? "the id of the model that has no parent is not a Guid, which the runtime audit record carries; "
+                + "declare [assembly: ApiLiteDenialAudit], which binds the ids it needs by name"
+            : null;
     }
 
     private static readonly DiagnosticDescriptor MissingJsonContext = new(

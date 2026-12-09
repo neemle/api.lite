@@ -13,6 +13,7 @@ internal static class ModelGraph
     {
         var declared = all.Select(c => c.Model.Token).ToHashSet(StringComparer.Ordinal);
         var order = Tokened(all, problems)
+            .Where(c => ReadableId(c, problems))
             .Where(c => KnownParent(c, declared, problems))
             .Where(c => ModelShapes.Valid(c, all, compilation, problems))
             .ToList();
@@ -51,6 +52,16 @@ internal static class ModelGraph
 
     private static DeclarationProblem BadToken(ModelCandidate candidate, string reason) =>
         DeclarationProblem.Of(DeclarationDiagnostics.ModelToken, candidate.Where, candidate.Model.Token, reason);
+
+    private static bool ReadableId(ModelCandidate candidate, List<DeclarationProblem> problems)
+    {
+        if (candidate.Id.SpecialType is SpecialType.System_String or SpecialType.System_Int32 or SpecialType.System_Int64
+            || candidate.Id.ToDisplayString() == "System.Guid")
+            return true;
+        problems.Add(BadToken(candidate, "has the id type '" + DeclaredTypes.Short(candidate.Id)
+            + "', which the generators read only as Guid, string, int or long"));
+        return false;
+    }
 
     private static bool KnownParent(
         ModelCandidate candidate, HashSet<string> declared, List<DeclarationProblem> problems)

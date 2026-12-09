@@ -13,7 +13,7 @@ internal static class ApiPipeline
     // hold, and that they do not run while the generators stand down.
     internal const string JsonContextStep = "ApiLiteApiJsonContext";
     internal const string AsmTokenStep = "ApiLiteApiAsmToken";
-    internal const string TenantFreeStep = "ApiLiteApiTenantFree";
+    internal const string ModelFreeStep = "ApiLiteApiModelFree";
 
     internal static IncrementalValueProvider<ModelDeclarations> EffectiveDeclarations(
         IncrementalGeneratorInitializationContext context, IncrementalValueProvider<bool> standDown,
@@ -81,7 +81,7 @@ internal static class ApiPipeline
 
     internal static void EmitControllers(
         IncrementalGeneratorInitializationContext context, IncrementalValueProvider<bool> standDown,
-        IncrementalValueProvider<ApiLiteBindings> bindings,
+        IncrementalValueProvider<ApiLiteBindings> bindings, IncrementalValueProvider<ModelDeclarations> declarations,
         IncrementalValueProvider<ImmutableArray<ApiGenerator.Controller>> controllers)
     {
         var jsonContext = context.CompilationProvider.ReadUnlessStoodDown(
@@ -90,14 +90,15 @@ internal static class ApiPipeline
         var asmToken = context.CompilationProvider.ReadUnlessStoodDown(
             standDown, static (c, _) => ApiGenerator.AsmToken(c), "")
             .WithTrackingName(AsmTokenStep);
-        var tenantFree = context.CompilationProvider.ReadUnlessStoodDown(
+        var modelFree = context.CompilationProvider.ReadUnlessStoodDown(
             standDown, static (c, _) => ApiGenerator.ReadTenantFreePermissions(c), ImmutableArray<string>.Empty)
-            .WithTrackingName(TenantFreeStep);
+            .WithTrackingName(ModelFreeStep);
 
         context.RegisterApiLiteOutput(
-            controllers.Combine(jsonContext).Combine(asmToken).Combine(tenantFree).Combine(bindings),
+            controllers.Combine(jsonContext).Combine(asmToken).Combine(modelFree).Combine(bindings)
+                .Combine(declarations),
             static (spc, pair) => ApiGenerator.Emit(
-                spc, pair.Left.Left.Left.Left, pair.Left.Left.Left.Right, pair.Left.Left.Right,
-                pair.Left.Right, pair.Right));
+                spc, pair.Left.Left.Left.Left.Left, pair.Left.Left.Left.Left.Right, pair.Left.Left.Left.Right,
+                pair.Left.Left.Right, pair.Left.Right, pair.Right));
     }
 }

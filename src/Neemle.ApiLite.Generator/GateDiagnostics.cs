@@ -9,7 +9,8 @@ namespace Neemle.ApiLite.Generator;
 internal static class GateDiagnostics
 {
     internal static void Report(
-        SourceProductionContext spc, ApiGenerator.Action action, ImmutableArray<string> exemptPermissions)
+        SourceProductionContext spc, ApiGenerator.Action action, ImmutableArray<string> exemptPermissions,
+        ModelDeclarations declarations)
     {
         var tokens = action.HookTokens;
         if (tokens.Length > 1)
@@ -28,23 +29,23 @@ internal static class GateDiagnostics
             spc.ReportDiagnostic(Diagnostic.Create(
                 ApiGenerator.BothTenantPredicateAttributes, null, action.Name, action.Route));
 
-        ReportInert(spc, action, action.Gates.Where(g => g.ModelHasParent), ApiGenerator.InertChildModelGate);
-        ReportInert(spc, action, action.Gates.Where(g => !g.ModelHasParent), ApiGenerator.InertRootModelGate);
+        ReportInert(spc, action, declarations, action.Gates.Where(g => g.ModelHasParent), ApiGenerator.InertChildModelGate);
+        ReportInert(spc, action, declarations, action.Gates.Where(g => !g.ModelHasParent), ApiGenerator.InertRootModelGate);
     }
 
     private static void ReportInert(
-        SourceProductionContext spc, ApiGenerator.Action action, IEnumerable<GateUse> gates,
-        DiagnosticDescriptor descriptor)
+        SourceProductionContext spc, ApiGenerator.Action action, ModelDeclarations declarations,
+        IEnumerable<GateUse> gates, DiagnosticDescriptor descriptor)
     {
-        var inert = gates.FirstOrDefault(g => !Runs(action, g));
+        var inert = gates.FirstOrDefault(g => !Runs(action, declarations, g));
         if (inert is not null)
             spc.ReportDiagnostic(Diagnostic.Create(
                 descriptor, null, action.Name, action.Route, "[" + Display(inert.Attribute) + "]"));
     }
 
-    private static bool Runs(ApiGenerator.Action action, GateUse gate) =>
+    private static bool Runs(ApiGenerator.Action action, ModelDeclarations declarations, GateUse gate) =>
         action.ModelHookRuns && action.HookTokens.Contains(gate.Model, StringComparer.OrdinalIgnoreCase)
-        && (!LegacyDeclarations.IsRuntimeGate(gate.Attribute)
+        && (!ModelHooks.RuntimeGate(declarations, gate)
             || (LegacyDeclarations.GatesChildModel(gate.Attribute) ? action.HasScopeToken : action.HasTenantToken));
 
     private static string Display(string metadataName)

@@ -8,7 +8,7 @@ namespace Neemle.ApiLite.Generator;
 
 internal sealed record ModelDeclarations(
     EquatableArray<ModelDeclaration> Models, EquatableArray<GateDeclaration> Gates, FactsDeclaration? Facts,
-    AuditDeclaration? Audit, EquatableArray<DeclarationProblem> Problems)
+    AuditDeclaration? Audit, EquatableArray<DeclarationProblem> Problems, bool Bridged = false)
 {
     internal static ModelDeclarations Empty { get; } = new(
         EquatableArray<ModelDeclaration>.Empty, EquatableArray<GateDeclaration>.Empty, null, null,

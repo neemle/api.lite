@@ -46,8 +46,10 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
             (Token: "", Name: ""))
             .WithTrackingName(IdentityStep);
 
-        context.RegisterApiLiteOutput(controllers.Combine(identity).Combine(bindings),
-            static (spc, pair) => EmitModule(spc, pair.Left.Left, pair.Left.Right.Token, pair.Left.Right.Name, pair.Right));
+        context.RegisterApiLiteOutput(controllers.Combine(identity).Combine(bindings).Combine(declarations),
+            static (spc, pair) => EmitModule(
+                spc, pair.Left.Left.Left, pair.Left.Left.Right.Token, pair.Left.Left.Right.Name, pair.Left.Right,
+                pair.Right));
 
         var hosts = context.SyntaxProvider
             .ForAttributeWithMetadataName(McpToolGenerator.HostAttribute,
@@ -61,7 +63,7 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
 
     private static void EmitModule(
         SourceProductionContext spc, ImmutableArray<Seam> controllers, string token, string assembly,
-        ApiLiteBindings b)
+        ApiLiteBindings b, ModelDeclarations declarations)
     {
         if (controllers.IsDefaultOrEmpty) return;
 
@@ -82,10 +84,18 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
                 needs.Add((b.AdmissionStage, site));
                 if (!a.Authorize) continue;
                 needs.Add(("Neemle.ApiLite.IAuthenticator", site));
-                if (a.HasTenantToken || a.HasScopeToken) needs.Add((b.TenantAccess, site));
+                var plan = ModelHooks.Plan(a, declarations);
+                if (plan is not null)
+                    needs.AddRange(plan.Services(a.Permission is not null).Select(service => (ModelHooks.Plain(service), site)));
+                if ((a.HasTenantToken && !ModelHooks.Hooks(plan, b.TenantRouteToken))
+                    || (a.HasScopeToken && !ModelHooks.Hooks(plan, b.ScopeRouteToken)))
+                    needs.Add((b.TenantAccess, site));
                 if (a.Permission is null) continue;
-                needs.Add(("Neemle.ApiLite.IAuthorizer", site));
-                if (!a.PermissionDenialAudits.IsDefaultOrEmpty) needs.Add(("Neemle.ApiLite.IPermissionDenialAudit", site));
+                if (plan?.Root.Methods.Permission is null) needs.Add(("Neemle.ApiLite.IAuthorizer", site));
+                if (!a.PermissionDenialAudits.IsDefaultOrEmpty)
+                    needs.Add((plan?.Audit is { } audit
+                        ? ModelHooks.Plain(audit.Service)
+                        : "Neemle.ApiLite.IPermissionDenialAudit", site));
             }
         }
 

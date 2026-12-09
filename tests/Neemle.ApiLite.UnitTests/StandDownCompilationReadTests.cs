@@ -40,7 +40,7 @@ public sealed class StandDownCompilationReadTests
         [
             ("Api jsonContext", () => new ApiGenerator(), ApiPipeline.JsonContextStep, v => v is null),
             ("Api asmToken", () => new ApiGenerator(), ApiPipeline.AsmTokenStep, v => v is string { Length: 0 }),
-            ("Api tenantFree", () => new ApiGenerator(), ApiPipeline.TenantFreeStep,
+            ("Api tenantFree", () => new ApiGenerator(), ApiPipeline.ModelFreeStep,
                 v => v is ImmutableArray<string> { IsEmpty: true }),
             ("OpenApi asmToken", () => new OpenApiGenerator(), OpenApiGenerator.AsmTokenStep,
                 v => v is string { Length: 0 }),

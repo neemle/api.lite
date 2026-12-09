@@ -76,30 +76,34 @@ public sealed class RuntimeRoleGateTests
         BothTokens + "[assembly: ApiLiteGate(typeof(" + Prefix + attribute + "Attribute), Model = \"" + token
         + "\",\n    Method = nameof(GateAccess." + method + "))]\n";
 
-    [Theory(DisplayName = "a runtime role attribute the host declares for the other token is refused, because the "
-                          + "hook of that token does not ask its check")]
-    [InlineData("[RequireTenantOwner]", "TenantOwner", "scopeId", "OrgAdmin", "APILITE004")]
-    [InlineData("[RequireTenantMember]", "TenantMember", "scopeId", "OrgAdmin", "APILITE004")]
-    [InlineData("[RequireTenantOwnerOrPermission(\"k.x\")]", "TenantOwnerOrPermission", "scopeId", "ProjectNamed",
-        "APILITE004")]
-    [InlineData("[RequireScopeMutate]", "ScopeMutate", "tenantId", "OrgAdmin", "APILITE020")]
-    public void A_runtime_gate_declared_on_the_other_token_is_refused(
-        string gate, string attribute, string token, string method, string id)
+    [Theory(DisplayName = "a runtime role attribute the host declares for the other token calls the host method it "
+                          + "was declared with")]
+    [InlineData("[RequireTenantOwner]", "TenantOwner", "scopeId", "OrgAdmin")]
+    [InlineData("[RequireTenantMember]", "TenantMember", "scopeId", "OrgAdmin")]
+    [InlineData("[RequireTenantOwnerOrPermission(\"k.x\")]", "TenantOwnerOrPermission", "scopeId", "ProjectNamed")]
+    [InlineData("[RequireScopeMutate]", "ScopeMutate", "tenantId", "OrgAdmin")]
+    public void A_runtime_gate_declared_on_the_other_token_calls_the_host_method(
+        string gate, string attribute, string token, string method)
     {
-        Assert.Equal(id, Refused(gate, token, Redeclared(attribute, token, method)).Id);
+        var text = Endpoints(Member(gate, token), Redeclared(attribute, token, method));
+
+        Assert.Contains("." + method + "(", text);
+        Assert.DoesNotContain("ITenantAccess", text);
     }
 
-    [Theory(DisplayName = "a runtime role attribute the host declares for its own token keeps the runtime check")]
+    [Theory(DisplayName = "a runtime role attribute the host declares for its own token calls the host method it was "
+                          + "declared with")]
     [InlineData("[RequireTenantOwner]", "TenantOwner", "tenantId", "OrgAdmin")]
     [InlineData("[RequireTenantMember]", "TenantMember", "tenantId", "OrgAdmin")]
     [InlineData("[RequireTenantOwnerOrPermission(\"k.x\")]", "TenantOwnerOrPermission", "tenantId", "ProjectNamed")]
     [InlineData("[RequireScopeMutate]", "ScopeMutate", "scopeId", "OrgAdmin")]
-    public void A_runtime_gate_declared_on_its_own_token_runs(
+    public void A_runtime_gate_declared_on_its_own_token_calls_the_host_method(
         string gate, string attribute, string token, string method)
     {
-        Assert.Equal(
-            Endpoints(Member(gate, token), ""),
-            Endpoints(Member(gate, token), Redeclared(attribute, token, method)));
+        var text = Endpoints(Member(gate, token), Redeclared(attribute, token, method));
+
+        Assert.Contains("." + method + "(", text);
+        Assert.DoesNotContain("ITenantAccess", text);
     }
 
     [Theory(DisplayName = "with both route tokens off, or both configured to one name, an inert tenant role gate is "

@@ -27,7 +27,9 @@ internal sealed record EndpointAction(
     string? OkJsonContext,
     string? OkTypeName,
     string? OkJsonLiteType = null,
-    bool OkStatus = false);
+    bool OkStatus = false,
+    ModelHookPlan? Hook = null,
+    bool PlainPermission = false);
 
 internal sealed record EndpointDenialAudit(string EntityType, string Attempted, CsExpression EntityId);
 
@@ -86,6 +88,78 @@ internal static class EndpointEmit
             };
         if (a.TenantHook) yield return TenantHook(b, a);
         if (a.ScopeHook) yield return ScopeHook(b, a);
+        if (a.Hook is { } hook)
+            foreach (var statement in ModelHook(b, hook)) yield return statement;
+    }
+
+    private static string IdLocal(string token) => "__" + token;
+
+    private static string AccessLocal(string token) => "__" + token + "Access";
+
+    private static string ParentLocal(string token) => "__" + token + "Parent";
+
+    private static CsExpression ParseId(string idType, CsExpression raw) => ModelHooks.Kind(idType) switch
+    {
+        IdKind.Text => raw,
+        IdKind.Int => Global("System.Int32").Member("Parse").Call(raw, InvariantCulture()),
+        IdKind.Long => Global("System.Int64").Member("Parse").Call(raw, InvariantCulture()),
+        _ => GuidParse(raw),
+    };
+
+    private static CsExpression InvariantCulture() => Global("System.Globalization.CultureInfo").Member("InvariantCulture");
+
+    private static CsExpression StampedValue(string idType, CsExpression nullable) =>
+        ModelHooks.Kind(idType) == IdKind.Text ? NotNull(nullable) : NotNull(nullable).Member("Value");
+
+    private static CsExpression HostFacts(string facts) => Global(ModelHooks.Plain(facts)).Member("Of").Call(Ctx);
+
+    private static Dictionary<string, CsExpression> HookIds(ModelHookPlan hook)
+    {
+        var ids = new Dictionary<string, CsExpression>(System.StringComparer.Ordinal)
+        {
+            [hook.Own.Token] = Cs.Id(IdLocal(hook.Own.Token)),
+        };
+        for (var i = 0; i + 1 < hook.Chain.Count; i++)
+            ids[hook.Chain[i + 1].Token] = StampedValue(hook.Chain[i + 1].IdType, Cs.Id(ParentLocal(hook.Chain[i].Token)));
+        return ids;
+    }
+
+    internal static CsExpression HookId(ModelHookPlan hook) =>
+        hook.Facts is { } facts
+            ? StampedValue(hook.Own.IdType, HostFacts(facts).Member(DeclaredTypes.Pascal(hook.Own.Token)))
+            : Cs.Id(IdLocal(hook.Own.Token));
+
+    private static IEnumerable<CsStatement> ModelHook(ApiLiteBindings b, ModelHookPlan hook)
+    {
+        var own = hook.Own;
+        var ids = HookIds(hook);
+        yield return Cs.Var(IdLocal(own.Token), ParseId(own.IdType, RouteValue(own.Token)));
+        if (hook.Question is not null || own.Methods.ParentOf is not null)
+            yield return Cs.Var(AccessLocal(own.Token), Service(ModelHooks.Plain(own.Service)));
+        if (hook.Question is { } question)
+        {
+            var arguments = new List<CsExpression> { UidGuid(), ids[own.Token] };
+            if (hook.Argument is { } argument) arguments.Add(Cs.Literal(argument));
+            yield return Refuse(
+                Cs.Unary(CsOperator.Not, Cs.Id(AccessLocal(own.Token)).Member(question).Call(arguments.ToArray()).Await()),
+                Forbidden(b));
+        }
+
+        if (hook.Facts is { } facts)
+            yield return Assign(HostFacts(facts).Member(DeclaredTypes.Pascal(own.Token)), ids[own.Token]);
+        for (var i = 0; i + 1 < hook.Chain.Count; i++)
+        {
+            var child = hook.Chain[i];
+            var parent = hook.Chain[i + 1];
+            if (i > 0)
+                yield return Cs.Var(AccessLocal(child.Token), Service(ModelHooks.Plain(child.Service)));
+            var found = Cs.Id(ParentLocal(child.Token));
+            yield return Cs.Var(ParentLocal(child.Token), Cs.Id(AccessLocal(child.Token)).Member(child.Methods.ParentOf!)
+                .Call(ids[child.Token]).Await());
+            yield return Refuse(CsEmit.IsNull(found), Forbidden(b));
+            if (hook.Facts is { } stamped)
+                yield return Assign(HostFacts(stamped).Member(DeclaredTypes.Pascal(parent.Token)), ids[parent.Token]);
+        }
     }
 
     private static CsStatement TenantHook(ApiLiteBindings b, EndpointAction a)
@@ -125,6 +199,7 @@ internal static class EndpointEmit
 
     private static CsStatement PermissionCheck(ApiLiteBindings b, EndpointAction a, string permission)
     {
+        if (a.Hook is { } hook) return HookPermission(b, a, hook, permission);
         var denied = new List<CsStatement>();
         if (a.DenialAudit is { } audit)
             denied.Add(Cs.Statement(Service("Neemle.ApiLite.IPermissionDenialAudit").Member("RecordAsync").Call(
@@ -137,8 +212,47 @@ internal static class EndpointEmit
                     Cs.Literal(audit.Attempted))).Await()));
         denied.AddRange(Respond(Forbidden(b)));
         var allowed = Service("Neemle.ApiLite.IAuthorizer").Member("HasPermissionAsync")
-            .Call(Uid, Cs.Literal(permission), Facts(b).Member("TenantId")).Await();
+            .Call(Uid, Cs.Literal(permission), a.PlainPermission ? Cs.Literal(null) : Facts(b).Member("TenantId")).Await();
         return Cs.If(Cs.Unary(CsOperator.Not, allowed), Cs.Body(denied.ToArray()));
+    }
+
+    private static CsStatement HookPermission(
+        ApiLiteBindings b, EndpointAction a, ModelHookPlan hook, string permission)
+    {
+        var ids = HookIds(hook);
+        var root = hook.Root;
+        var denied = new List<CsStatement>();
+        if (a.DenialAudit is { } audit)
+            denied.Add(Cs.Statement(HookAudit(hook, ids, audit).Await()));
+        denied.AddRange(Respond(Forbidden(b)));
+        var allowed = root.Methods.Permission is { } method
+            ? Service(ModelHooks.Plain(root.Service)).Member(method).Call(UidGuid(), ids[root.Token], Cs.Literal(permission)).Await()
+            : Service("Neemle.ApiLite.IAuthorizer").Member("HasPermissionAsync")
+                .Call(Uid, Cs.Literal(permission), ModelHooks.IsGuid(root.IdType) ? ids[root.Token] : Cs.Literal(null)).Await();
+        return Cs.If(Cs.Unary(CsOperator.Not, allowed), Cs.Body(denied.ToArray()));
+    }
+
+    private static CsExpression HookAudit(
+        ModelHookPlan hook, Dictionary<string, CsExpression> ids, EndpointDenialAudit audit)
+    {
+        if (hook.Audit is not { } declared)
+            return Service("Neemle.ApiLite.IPermissionDenialAudit").Member("RecordAsync").Call(
+                New(Global("Neemle.ApiLite.PermissionDenialAudit"),
+                    UidGuid(),
+                    ids[hook.Root.Token],
+                    Cs.Literal(null),
+                    Cs.Literal(audit.EntityType),
+                    audit.EntityId,
+                    Cs.Literal(audit.Attempted)));
+        var arguments = declared.Parameters.Select(p => p.Kind switch
+        {
+            AuditParameterKind.Actor => UidGuid(),
+            AuditParameterKind.EntityType => Cs.Literal(audit.EntityType),
+            AuditParameterKind.EntityId => audit.EntityId,
+            AuditParameterKind.Attempted => Cs.Literal(audit.Attempted),
+            _ => ids.TryGetValue(p.Model!, out var id) ? id : CsEmit.Default(),
+        }).ToArray();
+        return Service(ModelHooks.Plain(declared.Service)).Member(declared.Method).Call(arguments);
     }
 
     private static CsStatement Invoke(ApiLiteBindings b, EndpointAction a)
