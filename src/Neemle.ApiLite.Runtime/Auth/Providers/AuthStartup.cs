@@ -12,7 +12,9 @@ internal static class AuthStartup
     ];
 
     internal static AuthSurface? Alternative(ApiLiteRequirement requirement, AuthSurface surface) =>
-        requirement.OrProviderOn ?? (requirement.Service == typeof(IAuthenticator) ? surface : null);
+        requirement.OrProviderOn is { } declared
+            ? declared == surface ? surface : null
+            : requirement.Service == typeof(IAuthenticator) ? surface : null;
 
     private static IEnumerable<string> Refusals(
         AuthSurface surface, AuthSurfaceProviders providers, string noun, IEnumerable<ApiLiteRequirement> requirements)
