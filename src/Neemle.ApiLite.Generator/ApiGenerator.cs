@@ -574,9 +574,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
         new(parameter, method, reason, Inert: true);
 
     private static bool HasInertParameterValidation(IParameterSymbol p) =>
-        p.GetAttributes().Any(a => a.ClassName() is
-            "Neemle.ApiLite.Validation.RequiredAttribute" or "Neemle.ApiLite.Validation.MinLengthAttribute"
-            or "Neemle.ApiLite.Validation.MaxLengthAttribute" or "Neemle.ApiLite.Validation.EmailAttribute");
+        p.GetAttributes().Any(a => ValidationKinds.IsValidationAttribute(a.AttributeClass));
 
     internal static CsExpression RouteParamExpr(ApiLiteBindings b, string paramName, string typeFull, bool tenantHookRan, bool scopeHookRan) =>
         EndpointEmit.RouteParam(b, paramName, typeFull, tenantHookRan, scopeHookRan);
