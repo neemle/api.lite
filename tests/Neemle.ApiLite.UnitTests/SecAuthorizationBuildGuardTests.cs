@@ -137,13 +137,12 @@ public sealed class SecAuthorizationBuildGuardTests
 
     public static TheoryData<string, string> McpMisuse => new()
     {
-        { "APILITE022", "" },
         { "APILITE023", "[McpTenancy(McpTenancyClass.Resolved, Kind = \"not-a-kind\", IdArg = \"id\")]" },
         { "APILITE025", "[McpTenancy(McpTenancyClass.TenantFree)]" },
         { "APILITE024", "[McpTenancy(McpTenancyClass.Resolved, Kind = ResolvableKinds.Parcel, IdArg = \"missing\")]" },
     };
 
-    [Theory(DisplayName = "[SEC][UC-010] an MCP tool with no tenancy class, an unknown resolved kind, a tenant-free "
+    [Theory(DisplayName = "[SEC][UC-010] an MCP tool with an unknown resolved kind, a tenant-free "
                           + "tool with no reason or a resolved tool naming no argument is a build ERROR and no tool "
                           + "is emitted")]
     [MemberData(nameof(McpMisuse))]
@@ -155,6 +154,24 @@ public sealed class SecAuthorizationBuildGuardTests
             new McpToolGenerator());
 
         var reported = Assert.Single(run.Diagnostics, d => d.Id == id);
+        Assert.Equal(DiagnosticSeverity.Error, reported.Severity);
+        Assert.DoesNotContain("thing.get", run.Text("ApiLite.McpTools.g.cs"), StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "[SEC][UC-010] an MCP tool with no access declaration on a host that declares a model is a "
+                        + "build ERROR (APILITE022) and no tool is emitted")]
+    public void An_undeclared_mcp_tool_on_a_declaring_host_is_a_build_error_and_emits_nothing()
+    {
+        var source = Usings + "using Neemle.ApiLite.Declarations;\n"
+            + "[assembly: ApiLiteModel(\"tenantId\", typeof(Guid), typeof(Sg.Access), "
+            + "Reach = nameof(Sg.Access.Can))]\nnamespace Sg; public sealed class Access { public Task<bool> Can("
+            + "Guid caller, Guid id) => Task.FromResult(true); } [ApiController(\"c\")] public class C { " + Tool
+            + " } " + Host;
+        var run = GeneratorCompileHarness.Run(
+            GeneratorCompileHarness.Compile("SecGuardDeclared", source, GeneratorCompileHarness.PlatformReferences()),
+            new McpToolGenerator());
+
+        var reported = Assert.Single(run.Diagnostics, d => d.Id == "APILITE022");
         Assert.Equal(DiagnosticSeverity.Error, reported.Severity);
         Assert.DoesNotContain("thing.get", run.Text("ApiLite.McpTools.g.cs"), StringComparison.Ordinal);
     }

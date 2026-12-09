@@ -57,8 +57,10 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
                 static (ctx, _) => SymbolNames.MetadataName((INamedTypeSymbol)ctx.TargetSymbol))
             .Collect();
 
-        context.RegisterApiLiteOutput(hosts.Combine(context.CompilationProvider).Combine(bindings),
-            static (spc, pair) => EmitMcpHost(spc, pair.Left.Left, pair.Left.Right, pair.Right));
+        context.RegisterApiLiteOutput(
+            hosts.Combine(context.CompilationProvider).Combine(bindings).Combine(declarations),
+            static (spc, pair) => EmitMcpHost(
+                spc, pair.Left.Left.Left, pair.Left.Left.Right, pair.Left.Right, pair.Right));
     }
 
     private static void EmitModule(
@@ -128,7 +130,9 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
         return distinct.Count > NamedActions ? named + " and " + (distinct.Count - NamedActions) + " more" : named;
     }
 
-    private static void EmitMcpHost(SourceProductionContext spc, ImmutableArray<string> hostNames, Compilation c, ApiLiteBindings b)
+    private static void EmitMcpHost(
+        SourceProductionContext spc, ImmutableArray<string> hostNames, Compilation c, ApiLiteBindings b,
+        ModelDeclarations declarations)
     {
         if (hostNames.Length != 1 || c.GetTypeByMetadataName(hostNames[0]) is not { } host) return;
         if (host.ContainingType is not null || host.IsGenericType || !DerivesFrom(host, McpHostBase)) return;
@@ -138,25 +142,27 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
         if (!AnyTool(c)) return;
         if (!host.InstanceConstructors.Any(x => x.DeclaredAccessibility == Accessibility.Public && x.Parameters.Length == 0)) return;
 
-        spc.AddSource(McpHint, McpHostSource(host, McpRegistration(host, c, b), AuthenticatedTools(c)));
+        spc.AddSource(
+            McpHint, McpHostSource(host, McpRegistration(host, c, b, declarations), AuthenticatedTools(c, declarations)));
     }
 
-    private static CsExpression McpRegistration(INamedTypeSymbol host, Compilation c, ApiLiteBindings b)
+    private static CsExpression McpRegistration(
+        INamedTypeSymbol host, Compilation c, ApiLiteBindings b, ModelDeclarations declarations)
     {
         var create = Cs.Lambda(New("global::" + host.ToDisplayString()), Cs.LambdaParameter("services"))
             with { IsStatic = true };
         var registered = new List<CsExpression>
             { Cs.Literal(c.AssemblyName ?? "App"), Cs.Literal(host.ToDisplayString()), create };
-        var requirements = McpRequirements(c, b);
+        var requirements = McpRequirements(c, b, declarations);
         if (requirements.Count > 0) registered.Add(McpToolEmit.ArrayOf(
             Cs.Type(Runtime + "ApiLiteRequirement"), requirements.ToArray()));
         return New(Runtime + "ApiLiteMcpHostRegistration", registered.ToArray());
     }
 
     // The tools whose callers must be users, as the condition the host asks before it reads a call's arguments.
-    private static CsExpression AuthenticatedTools(Compilation c)
+    private static CsExpression AuthenticatedTools(Compilation c, ModelDeclarations declarations)
     {
-        var names = McpToolGenerator.Actions(c).Where(t => ActionSecurity.Of(t).Authorize)
+        var names = McpToolGenerator.Actions(c).Where(t => ActionSecurity.Of(t, declarations).Authorize)
             .Select(ToolName).Distinct(System.StringComparer.Ordinal).OrderBy(n => n, System.StringComparer.Ordinal)
             .Select(n => Cs.ConstantPattern(Cs.Literal(n!))).ToList();
         return names.Count == 0 ? Cs.Literal(false) : McpToolEmit.Is(Cs.Id("tool"), McpToolEmit.AnyOf(names));
@@ -202,18 +208,21 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
 
     // The services a private MCP tool needs that no default supplies, named by the tool, grouped by service: the same
     // services (IAuthenticator, IAuthorizer, IPermissionDenialAudit) the REST endpoints with the same attributes need.
-    private static List<CsExpression> McpRequirements(Compilation c, ApiLiteBindings b)
+    private static List<CsExpression> McpRequirements(Compilation c, ApiLiteBindings b, ModelDeclarations declarations)
     {
         var needs = new List<(string Service, string Site)>();
         foreach (var tool in McpToolGenerator.Actions(c))
         {
-            var security = ActionSecurity.Of(tool);
+            var security = ActionSecurity.Of(tool, declarations);
             var site = $"{tool.ContainingType.Name}.{tool.Name} (MCP tool {ToolName(tool)})";
             // A stage the host binds itself is registered by the host, or the stage is silently skipped on MCP while
             // REST refuses to start. The default stage is registered by AddApiLite, so it asks nothing of the host.
             if (b.AdmissionStage != ApiLiteBindings.Default.AdmissionStage) needs.Add((b.AdmissionStage, site));
             if (security.Authorize) needs.Add(("Neemle.ApiLite.IAuthenticator", site));
             if (NeedsTenantAccess(tool, security)) needs.Add((b.TenantAccess, site));
+            if (!declarations.Bridged)
+                needs.AddRange(McpToolGenerator.DeclaredServices(tool, security, declarations)
+                    .Select(service => (ModelHooks.Plain(service), site)));
             if (security.Permission is not null) needs.Add(("Neemle.ApiLite.IAuthorizer", site));
             if (security.Permission is not null && !security.DenialAudits.IsDefaultOrEmpty)
                 needs.Add(("Neemle.ApiLite.IPermissionDenialAudit", site));
@@ -234,10 +243,11 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
     private static bool NeedsTenantAccess(IMethodSymbol tool, ActionSecurity.Security security)
     {
         if (!security.Authorize) return false;
+        var roles = McpToolGenerator.RoleGates.Of(security);
         var tenant = Declares(tool, "TenantArg");
         var scope = Declares(tool, "ScopeArg");
-        return (security.TenantRole && tenant) || (security.ScopeMutate && scope)
-            || (security.DefaultAccess && (tenant || scope)) || (security.Permission is not null && scope);
+        return (roles.TenantRole && tenant) || (roles.ScopeMutate && scope)
+            || (roles.Default && (tenant || scope)) || (security.Permission is not null && scope);
     }
 
     private static bool Declares(IMethodSymbol tool, string argument) =>

@@ -28,20 +28,20 @@ that file; the numbers follow the history of the package, and `APILITE008` is no
 | `APILITE019` | Error | A [RequirePermission] action that needs a model id has no authenticated model gate running for it, so its permission check would always deny; a permission listed in the assembly metadata Neemle.ApiLite.ModelFreePermissions.v1 needs no model id and is exempt |
 | `APILITE020` | Error | An action carries the gate attribute of a model that has no parent where the generated model gate does not run, so no gate is emitted at all |
 | `APILITE021` | Error | An action, or an [McpTool], carries more than one gate attribute, which would require composing questions the generated gate only ever substitutes one of |
-| `APILITE022` | Error | An [McpTool] declares no [McpTenancy], so no tenancy class is known for it |
-| `APILITE023` | Error | An [McpTenancy] Resolved kind is not one the resolvable kinds cover |
-| `APILITE024` | Error | An [McpTenancy] Resolved IdArg names no argument the tool declares |
-| `APILITE025` | Error | An [McpTenancy] TenantFree declares no Reason |
-| `APILITE026` | Error | An [McpTenancy] declaration carries members its class does not take, or lacks ones it needs |
-| `APILITE027` | Error | An [McpTenancy] TenantArg or ScopeArg names no argument the tool declares |
-| `APILITE028` | Error | An [McpTool] publishes every tenant and scope argument optional and declares no AbsentReason |
+| `APILITE022` | Error | An [McpTool] carries no access declaration in a host that declares at least one model (no [McpAccess]) or that writes [McpTenancy] on another tool, so no access class is known for it; a host that declares no model needs none |
+| `APILITE023` | Error | A Resolved [McpAccess] names a kind the resolvable kinds do not cover |
+| `APILITE024` | Error | A Resolved [McpAccess] IdArg names no argument the tool declares |
+| `APILITE025` | Error | An Unscoped [McpAccess] declares no Reason |
+| `APILITE026` | Error | An [McpAccess] declaration carries members its class does not take, lacks ones it needs, or names a model that is not declared or has no Resolve method |
+| `APILITE027` | Error | A Bound [McpAccess] Arg names no argument the tool declares |
+| `APILITE028` | Error | An [McpTool] publishes every model argument optional and declares no AbsentReason |
 | `APILITE029` | Error | The ApiLiteJson build property names neither jsonlite nor stj |
 | `APILITE030` | Warning | A request body's type has Neemle.ApiLite.Validation rules but gets no generated validator (declared in a referenced assembly, generic, or nested in a generic type), so the endpoint accepts it unchecked |
 | `APILITE031` | Warning | A public property of a type the ApiLite generators read is one they never saw, because another generator added it after they read the type, so the generated JSON codec, OpenAPI and MCP schemas and validators leave it out |
 | `APILITE032` | Warning | A validation rule is on a property the generated validator cannot read (static, an indexer, no getter, or a getter that is not public or internal), so the rule is not checked and the property's value is accepted unchecked |
 | `APILITE033` | Warning | A validation rule is on a member an MCP tool never sets (the tool binds the positional members of a body shape and no other), so the tool does not call the type's validator and none of the rules of that shape is checked |
-| `APILITE034` | Error | An [AuditPermissionDenial] on an [McpTool] cannot be filed as the REST endpoint files it: it is not the only declaration, the tool has no [RequirePermission], its entity type or attempted operation is blank, or the tool binds no required Guid tenant argument or no required Guid argument for its EntityIdRouteParameter |
-| `APILITE035` | Error | A tenant-role gate on an [McpTool] (a role attribute, or a permission on a tool with a scope argument) cannot be asked as the REST endpoint asks it: the tool declares no TenantArg or ScopeArg to ask about, or the one it declares is not a required Guid argument |
+| `APILITE034` | Error | An [AuditPermissionDenial] on an [McpTool] cannot be filed as the REST endpoint files it: it is not the only declaration, the tool has no [RequirePermission], its entity type or attempted text is blank, the entity id names no required Guid argument, or the tool declares no required argument of a declared model, typed as the host declared it |
+| `APILITE035` | Error | A model gate on an [McpTool] (a host gate, a runtime role attribute, or a permission on a tool whose model has a parent) cannot be asked as the REST endpoint asks it: the tool declares no required argument of the declared model, typed as the host declared it, or the role attribute is no gate the host declared |
 | `APILITE040` | Error | A declared model route token on an action that authenticates nobody |
 | `APILITE050` | Error | A class carrying [ApiController] declares no public instance constructor (a private, protected or internal constructor only, or a static class), so the generated endpoints cannot construct it and none of its actions is mapped |
 | `APILITE054` | Error | A model or a gate is declared more than once with [assembly: ApiLiteModel] or [assembly: ApiLiteGate], so every declaration of it is dropped and no gate is emitted from it |
