@@ -51,8 +51,7 @@ public static class McpJsonRpc
     internal static JsonDocument? ParseBody(HttpContext ctx, byte[]? body)
     {
         if (body is null) return null;
-        if (ctx.Items.TryGetValue(ParseCountItem, out var count) && count is StrongBox<int> counter)
-            Interlocked.Increment(ref counter.Value);
+        if (ctx.Items.TryGetValue(ParseCountItem, out var count)) Interlocked.Increment(ref ((StrongBox<int>)count!).Value);
         try { return JsonDocument.Parse(body); }
         catch (JsonException) { return null; }
     }
