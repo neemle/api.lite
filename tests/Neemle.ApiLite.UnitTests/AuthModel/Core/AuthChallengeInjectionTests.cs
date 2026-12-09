@@ -13,7 +13,7 @@ public sealed class AuthChallengeInjectionTests
         string[] bad =
         [
             "a\rb", "a\nb", "a\r\nSet-Cookie: x=y", "\n", "a\"b", "\"", "a\\", "\\", "a\\\\\"b", "a\0b", "a\tb",
-            "a\u007fb", "", " ", "\t",
+            "a\u007fb", "a\u001fb", "café", "", " ", "\t",
         ];
         string[] outside = ["\u0080", "\u0085", "\u009f", "\u00ff", "\u0100", "\u2028", "\u00e9"];
         foreach (var parameter in Parameters)
@@ -56,8 +56,8 @@ public sealed class AuthChallengeInjectionTests
         _ => new AuthChallenge("Bearer") { ResourceMetadata = value },
     };
 
-    [Theory(DisplayName = "[SEC][UC-033] a parameter with CR, LF, a control character, an unescaped quote, a trailing "
-        + "backslash or no text is refused with ArgumentException")]
+    [Theory(DisplayName = "[SEC][UC-033] a parameter with CR, LF, a character outside printable ASCII, an unescaped "
+        + "quote, a trailing backslash or no text is refused with ArgumentException")]
     [MemberData(nameof(Refused))]
     public void A_parameter_that_could_split_or_close_the_header_is_refused(string parameter, string value)
     {

@@ -86,7 +86,7 @@ public sealed class AuthModelSecretTests
                 ["k2-" + Sentinel] = ["w-" + Sentinel],
             },
         };
-        var challenge = new AuthChallenge("Bearer")
+        var challenge = new AuthChallenge("Bearer-" + Sentinel)
         {
             Realm = "r-" + Sentinel,
             Error = "e-" + Sentinel,
@@ -108,6 +108,7 @@ public sealed class AuthModelSecretTests
         Assert.All(texts, t => Assert.DoesNotContain(Sentinel, t));
         Assert.Contains(Sentinel, principal.Subject);
         Assert.Contains(Sentinel, principal.Claims["k1-" + Sentinel][2]);
+        Assert.Contains(Sentinel, challenge.Scheme);
         Assert.Contains(Sentinel, challenge.ResourceMetadata);
     }
 
