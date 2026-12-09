@@ -7,12 +7,38 @@ public static class McpJsonRpc
 {
     public const string ProtocolVersion = "2025-06-18";
 
+    internal const string ModernProtocolVersion = "2026-07-28";
+
+    internal const string ProtocolVersionHeader = "MCP-Protocol-Version";
+
+    internal const string ProtocolVersionMetaKey = "io.modelcontextprotocol/protocolVersion";
+
+    internal const int MethodNotFoundCode = -32601;
+
+    internal const int UnsupportedProtocolVersionCode = -32022;
+
     public const string ToolNameRequired = "Invalid params: 'name' is required";
 
-    public static async Task<IResult> ServeAsync(
-        HttpContext ctx, Func<string?, JsonElement, string, Task<string>> answer, Action<string>? onRequestId = null)
+    public static Task<IResult> ServeAsync(
+        HttpContext ctx, Func<string?, JsonElement, string, Task<string>> answer, Action<string>? onRequestId = null) =>
+        ServeAsync(ctx, () => RequestBody.ReadUtf8Async(ctx.Request.Body, ctx.RequestAborted), answer, onRequestId);
+
+    internal static Task<IResult> ServeAsync(
+        HttpContext ctx, Func<Task<byte[]?>> readBody, Func<string?, JsonElement, string, Task<string>> answer,
+        Action<string>? onRequestId = null) =>
+        ServeFramedAsync(ctx, readBody, async (method, root, id) =>
+        {
+            var answered = await answer(method, root, id);
+            // An empty answer means something else (an admission stage) already answered the HTTP response: write
+            // nothing.
+            return answered.Length == 0 ? Results.Empty : Json(answered);
+        }, onRequestId);
+
+    internal static async Task<IResult> ServeFramedAsync(
+        HttpContext ctx, Func<Task<byte[]?>> readBody, Func<string?, JsonElement, string, Task<IResult>> answer,
+        Action<string>? onRequestId = null)
     {
-        var body = await RequestBody.ReadUtf8Async(ctx.Request.Body, ctx.RequestAborted);
+        var body = await readBody();
         if (body is null) return Json(McpWire.RpcError("null", -32700, "Parse error"));
         JsonDocument doc;
         try { doc = JsonDocument.Parse(body); }
@@ -34,10 +60,7 @@ public static class McpJsonRpc
                     : Results.Empty;
             }
             onRequestId?.Invoke(id);
-            // An empty answer means something else (an admission stage) already answered the HTTP response: write
-            // nothing.
-            var answered = await answer(method, root, id);
-            return answered.Length == 0 ? Results.Empty : Json(answered);
+            return await answer(method, root, id);
         }
     }
 

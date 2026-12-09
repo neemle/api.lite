@@ -1,4 +1,3 @@
-using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Neemle.ApiLite.Tests;
@@ -6,20 +5,9 @@ namespace Neemle.ApiLite.Tests;
 [Trait("Layer", "Unit")]
 public sealed class MapSeamEraPins : LegacyEraPinsBase
 {
-    private LoopbackMcpHost? host;
+    private readonly EraPinHostLease lease = new();
 
-    protected override async Task<Uri> StartHostAsync()
-    {
-        var options = new ApiLiteOptions();
-        LegacyPinHost.Configure(options);
-        host = await LoopbackMcpHost.StartAsync(
-            services => services.AddApiLite(),
-            routes => McpEndpoint.Map(routes, LegacyPinHost.Registration, options));
-        return host.BaseAddress;
-    }
+    protected override Task<Uri> StartHostAsync() => lease.StartAsync(EraPinHosts.SeamAsync(null));
 
-    protected override async Task StopHostAsync()
-    {
-        if (host is not null) await host.DisposeAsync();
-    }
+    protected override Task StopHostAsync() => lease.StopAsync();
 }
