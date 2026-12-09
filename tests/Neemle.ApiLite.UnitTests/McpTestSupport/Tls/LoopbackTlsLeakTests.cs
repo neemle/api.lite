@@ -37,20 +37,22 @@ public sealed class LoopbackTlsLeakTests
         return
         [
             .. new DirectoryInfo(Path.GetTempPath()).EnumerateFiles("*", options)
-                .Where(file => file.LastWriteTimeUtc >= since && file.Length is > 0 and <= LargestFile)
-                .Where(file => Holds(file.FullName, secrets))
+                .Where(file => file.LastWriteTimeUtc >= since)
+                .Where(file => Holds(file, secrets))
                 .Select(file => file.FullName),
         ];
     }
 
-    private static bool Holds(string path, byte[][] secrets)
+    private static bool Holds(FileInfo file, byte[][] secrets)
     {
         byte[] content;
         try
         {
-            content = File.ReadAllBytes(path);
+            if (file.Length is 0 or > LargestFile)
+                return false;
+            content = File.ReadAllBytes(file.FullName);
         }
-        catch (IOException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             return false;
         }
@@ -76,11 +78,27 @@ public sealed class LoopbackTlsLeakTests
         {
             using var store = new X509Store(name, location);
             store.Open(OpenFlags.ReadOnly | OpenFlags.OpenExistingOnly);
-            return store.Certificates.Find(X509FindType.FindByThumbprint, certificate.Thumbprint, false).Count > 0;
+            var all = store.Certificates;
+            var found = all.Find(X509FindType.FindByThumbprint, certificate.Thumbprint, false);
+            try
+            {
+                return found.Count > 0;
+            }
+            finally
+            {
+                Release(found);
+                Release(all);
+            }
         }
         catch (CryptographicException)
         {
             return false;
         }
+    }
+
+    private static void Release(X509Certificate2Collection certificates)
+    {
+        foreach (var certificate in certificates)
+            certificate.Dispose();
     }
 }
