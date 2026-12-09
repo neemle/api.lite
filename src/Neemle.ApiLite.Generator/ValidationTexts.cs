@@ -1,7 +1,6 @@
 using System;
 using System.Globalization;
 using System.Linq;
-using System.Text;
 using Microsoft.CodeAnalysis;
 
 namespace Neemle.ApiLite.Generator;
@@ -54,12 +53,9 @@ internal static class ValidationTexts
         .GetValues(typeof(TemplatePlaceholder)).Cast<TemplatePlaceholder>()
         .Where(p => p != TemplatePlaceholder.None && p != TemplatePlaceholder.All && allowed.HasFlag(p)));
 
-    private static string Quote(string text)
-    {
-        var quoted = new StringBuilder("'");
-        foreach (var c in text.Take(Shown)) quoted.Append(Plain(c) ? c.ToString() : Escape(c));
-        return quoted.Append(text.Length > Shown ? "...'" : "'").ToString();
-    }
+    private static string Quote(string text) =>
+        "'" + string.Concat(text.Take(Shown).Select(c => Plain(c) ? c.ToString() : Escape(c)))
+        + (text.Length > Shown ? "...'" : "'");
 
     private static bool Plain(char c) => char.GetUnicodeCategory(c) is not (UnicodeCategory.Control
         or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator or UnicodeCategory.Format
