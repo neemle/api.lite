@@ -1,6 +1,3 @@
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
-
 namespace Neemle.ApiLite;
 
 internal static class McpRuntimeCall
@@ -13,10 +10,8 @@ internal static class McpRuntimeCall
         {
             return await tool.Handler!(call);
         }
-        catch (Exception failure)
+        catch (Exception)
         {
-            call.Services.GetService<ILoggerFactory>()?.CreateLogger(typeof(McpHost).FullName!)
-                .LogError(failure, "MCP runtime tool {Tool} failed", call.Name);
             return McpWire.ToolError(call.RpcId, FailedText);
         }
     }

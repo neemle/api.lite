@@ -2,7 +2,6 @@ using System.Collections.Concurrent;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using Xunit;
 
 namespace Neemle.ApiLite.Tests;
@@ -21,27 +20,6 @@ public sealed class McpWiringAccessTests
     private sealed class Fixed(string? user) : IAuthenticator
     {
         public string? Authenticate(HttpContext ctx) => user;
-    }
-
-    private sealed class Sink : ILoggerProvider, ILogger
-    {
-        internal ConcurrentQueue<(LogLevel Level, string Text, Exception? Failure)> Entries { get; } = new();
-
-        public ILogger CreateLogger(string categoryName) =>
-            categoryName == typeof(McpHost).FullName ? this : Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
-
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-
-        public bool IsEnabled(LogLevel logLevel) => true;
-
-        public void Log<TState>(
-            LogLevel logLevel, EventId eventId, TState state, Exception? exception,
-            Func<TState, Exception?, string> formatter) =>
-            Entries.Enqueue((logLevel, formatter(state, exception), exception));
-
-        public void Dispose()
-        {
-        }
     }
 
     [Theory(DisplayName = "[SEC][UC-047] an entry that is not plain Public is neither listed nor reached: Forbidden "
@@ -147,13 +125,12 @@ public sealed class McpWiringAccessTests
     }
 
     [Theory(DisplayName = "[SEC][UC-047] a throwing handler answers a tool error with no exception text, type or "
-                          + "stack, and the failure is logged")]
+                          + "stack")]
     [InlineData(false)]
     [InlineData(true)]
     public async Task A_throwing_handler_answers_a_plain_tool_error(bool afterAwait)
     {
-        var sink = new Sink();
-        await using var rig = await McpWiringRig.StartAsync(services => services.AddSingleton<ILoggerProvider>(sink));
+        await using var rig = await McpWiringRig.StartAsync();
         var failure = new InvalidOperationException("secret-detail");
         rig.Registry.Add(McpWiringProbe.Runtime("broken", handler: async call =>
         {
@@ -170,17 +147,10 @@ public sealed class McpWiringAccessTests
             Assert.DoesNotContain("secret-detail", answer);
             Assert.DoesNotContain("InvalidOperationException", answer);
         }
-
-        Assert.Equal(
-            [
-                (LogLevel.Error, "MCP runtime tool broken failed", failure),
-                (LogLevel.Error, "MCP runtime tool broken_at_once failed", failure),
-            ],
-            sink.Entries);
     }
 
-    [Fact(DisplayName = "[SEC][UC-047] without a logger factory and without the index cache a host-registered "
-                        + "registry is still validated and a throwing handler still answers the tool error")]
+    [Fact(DisplayName = "[SEC][UC-047] without the index cache a host-registered registry is still validated and a "
+                        + "throwing handler still answers the tool error")]
     public async Task A_bare_provider_is_served_the_same()
     {
         var registry = McpRegistryFixtures.Registry();
