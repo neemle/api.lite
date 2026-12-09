@@ -13,4 +13,6 @@ public sealed class ApiLiteOptions
     public string McpServerName { get; set; } = "api";
 
     public string? McpInstructions { get; set; }
+
+    public McpOptions Mcp { get; } = new();
 }
