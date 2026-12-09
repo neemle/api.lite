@@ -443,6 +443,39 @@ public sealed class ValidationTypeGateTests
         Assert.Equal(2, Lines(run, Id).Length);
     }
 
+    [Fact(DisplayName = "a covariant override of a member the base declares with a type the kind takes is refused at the derived type")]
+    public void A_covariant_override_to_a_type_the_kind_does_not_take_is_reported_at_the_derived_type()
+    {
+        const string declarations = """
+            using System;
+            namespace Probe;
+
+            public sealed class PetAttribute : Attribute { }
+            public class Animal { }
+            public sealed class Dog : Animal { }
+            public class Owner { [Pet] public virtual Animal Friend { get => new(); } }
+            public sealed class DogOwner : Owner { public override Dog Friend { get => new(); } }
+            """;
+        var compilation = GeneratorCompileHarness.Compile(
+            "ValidationTypeGateCovariant_" + Guid.NewGuid().ToString("N"),
+            [GeneratorCompileHarness.Parse(declarations, path: SourcePath)],
+            GeneratorCompileHarness.ShippedReferences());
+        var pet = new ValidationKind(
+            "Probe.PetAttribute", "pet", "pet", "{Name} must be a pet", true,
+            type => type.Name == "Animal", (_, _) => [])
+        {
+            AcceptedTypes = "Animal",
+        };
+
+        var owner = ValidationGenerator.Refusals(Type(compilation, "Owner"), compilation.Assembly, [pet]);
+        var dogOwner = ValidationGenerator.Refusals(Type(compilation, "DogOwner"), compilation.Assembly, [pet]);
+
+        Assert.Empty(owner);
+        var refused = Assert.Single(dogOwner);
+        Assert.Equal("Dog", refused.Type);
+        Assert.Equal("Owner.Friend", refused.Property);
+    }
+
     public static TheoryData<string, bool> OpenTypes() => new()
     {
         { "T", true },
