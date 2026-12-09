@@ -233,7 +233,7 @@ internal static class EndpointEmit
         }
         if (!validate) yield break;
         var error = Cs.Id("__verr");
-        var message = Cs.Binary(CsOperator.Add, Cs.Binary(CsOperator.Add, Cs.Literal("{\"error\":\""), error), Cs.Literal("\"}"));
+        var message = Global("Neemle.ApiLite.ValidationResponse").Member("ErrorBody").Call(error);
         // A contracts assembly that grants this one InternalsVisibleTo exposes its own internal GeneratedValidation
         // too; the call binds this compilation's class (the one with the overload) and CS0436 says so. The pragma
         // keeps that warning from failing a -warnaserror build.
