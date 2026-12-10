@@ -90,13 +90,15 @@ public sealed class AdmissionPipelineTests
         builder.Services.AddSingleton<IAuthorizer, McpSecurityFixtures.Authorizer>();
         builder.Services.AddSingleton<IPermissionDenialAudit, McpSecurityFixtures.Audit>();
         builder.Services.AddSingleton<ITenantAccess, McpSecurityFixtures.TenantAccessDouble>();
+        builder.Services.AddSingleton<McpSecurityFixtures.DeclaredAccess>();
+        builder.Services.AddSingleton<McpSecurityFixtures.DeclaredAudit>();
         await using var app = builder.Build();
 
         var endpoints = Loaded.Value.GetTypes()
             .Single(t => t.Namespace == "Neemle.ApiLite.Generated"
                 && t.Name.EndsWith("Endpoints", StringComparison.Ordinal));
         endpoints.GetMethod("MapApi", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, [app]);
-        var registration = McpSecurityHarness.Fixture.Registration;
+        var registration = McpSecurityHarness.DeclaredFixture.Registration;
         var options = new ApiLiteOptions();
         RequestDelegate serve = ctx => ServeMcp(ctx, registration, options);
         app.MapPost("/mcp", serve);
