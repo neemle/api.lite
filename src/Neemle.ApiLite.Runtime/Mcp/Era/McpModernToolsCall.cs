@@ -51,8 +51,9 @@ internal static class McpModernToolsCall
     private static (int At, bool HasMembers)? InsertionPoint(byte[] bytes)
     {
         var reader = new Utf8JsonReader(bytes);
-        if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject) return null;
-        while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
+        reader.Read();
+        if (reader.TokenType != JsonTokenType.StartObject) return null;
+        for (reader.Read(); reader.TokenType == JsonTokenType.PropertyName; reader.Read())
         {
             var isResult = reader.ValueTextEquals("result"u8);
             reader.Read();
@@ -65,7 +66,7 @@ internal static class McpModernToolsCall
             if (reader.TokenType != JsonTokenType.StartObject) return null;
             var at = (int)reader.TokenStartIndex + 1;
             var hasMembers = false;
-            while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
+            for (reader.Read(); reader.TokenType == JsonTokenType.PropertyName; reader.Read())
             {
                 if (reader.ValueTextEquals("resultType"u8)) return null;
                 hasMembers = true;
