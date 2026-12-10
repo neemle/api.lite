@@ -188,7 +188,7 @@ public sealed class ChainStepTests
         Assert.Null(ChainStash.Read(context));
     }
 
-    [Theory(DisplayName = "[SEC][UC-029] [APIL-146 AC5] a provider that has not answered when the bound passes is Failed: one tick before the bound it is pending, at the bound and a tick after it the request is 401")]
+    [Theory(DisplayName = "[SEC][UC-029] [APIL-146 AC5] a provider that has not answered when the bound passes is Failed: one tick before the bound it is pending, at the bound and a tick after it the request is 401", Timeout = 20000)]
     [InlineData(-1, false)]
     [InlineData(0, true)]
     [InlineData(1, true)]
@@ -201,21 +201,20 @@ public sealed class ChainStepTests
 
         var (request, context) = host.Begin(ChainHost.ProtectedPath);
         time.Advance(Bound + Tick * ticksFromBound);
-        var done = await Settle.Until(() => request.IsCompleted);
-
-        Assert.Equal(timedOut, done);
         if (!timedOut)
         {
+            Assert.False(await Settle.Becomes(() => request.IsCompleted));
             Assert.Equal(0, host.Ran);
             time.Advance(Tick);
-            await request;
         }
+
+        await request;
 
         AssertRefused(new ChainReply(context), host);
         Assert.Equal(0, next.Calls);
     }
 
-    [Fact(DisplayName = "[SEC][UC-029] [APIL-146 AC5] a provider that honours its token is cut off at the bound too, and its token is the one that fires")]
+    [Fact(DisplayName = "[SEC][UC-029] [APIL-146 AC5] a provider that honours its token is cut off at the bound too, and its token is the one that fires", Timeout = 20000)]
     public async Task A_provider_that_honours_its_token_is_cut_off()
     {
         var time = new ManualTimeProvider();
@@ -232,7 +231,7 @@ public sealed class ChainStepTests
         Assert.True(source.Task.IsCanceled);
     }
 
-    [Fact(DisplayName = "[SEC][UC-029] [APIL-146 AC5] the bound is per provider: two providers that each take 0.6 of it, then an identity, are still served")]
+    [Fact(DisplayName = "[SEC][UC-029] [APIL-146 AC5] the bound is per provider: two providers that each take 0.6 of it, then an identity, are still served", Timeout = 20000)]
     public async Task The_bound_is_not_the_whole_chain()
     {
         var time = new ManualTimeProvider();
@@ -244,7 +243,7 @@ public sealed class ChainStepTests
         var (request, _) = host.Begin(ChainHost.ProtectedPath);
         time.Advance(Bound * 0.6);
         first.SetResult(AuthResult.Anonymous());
-        Assert.True(await Settle.Until(() => b.Calls == 1));
+        await Settle.Until(() => b.Calls == 1);
         time.Advance(Bound * 0.6);
         Assert.False(request.IsCompleted);
         second.SetResult(AuthResult.Authenticated(ChainHost.Principal()));
@@ -253,20 +252,20 @@ public sealed class ChainStepTests
         Assert.Equal(1, host.Ran);
     }
 
-    [Fact(DisplayName = "[SEC][UC-029] [APIL-146 AC5] the chain reads the DI clock and no other: with the system clock in its place the manual advance would not time out")]
+    [Fact(DisplayName = "[SEC][UC-029] [APIL-146 AC5] the chain reads the DI clock and no other: with the system clock in its place the manual advance would not time out", Timeout = 20000)]
     public async Task The_chain_is_driven_by_the_registered_time_provider()
     {
         var time = new ManualTimeProvider();
         var host = Rest(time, ScriptedProvider.Deaf(new TaskCompletionSource<AuthResult?>()));
 
         var (request, _) = host.Begin(ChainHost.ProtectedPath);
-        Assert.False(await Settle.Until(() => request.IsCompleted));
+        Assert.False(await Settle.Becomes(() => request.IsCompleted));
         time.Advance(Bound);
 
-        Assert.True(await Settle.Until(() => request.IsCompleted));
+        await request;
     }
 
-    [Theory(DisplayName = "[SEC][UC-029] [APIL-146] a late result or a late failure of a provider that was given up on changes nothing and raises nothing")]
+    [Theory(DisplayName = "[SEC][UC-029] [APIL-146] a late result or a late failure of a provider that was given up on changes nothing and raises nothing", Timeout = 20000)]
     [InlineData(false)]
     [InlineData(true)]
     public async Task A_late_answer_is_dropped(bool fails)
@@ -280,14 +279,14 @@ public sealed class ChainStepTests
 
         if (fails) source.SetException(new InvalidOperationException("late"));
         else source.SetResult(AuthResult.Authenticated(ChainHost.Principal()));
-        await Settle.Until(() => false);
+        await Settle.Becomes(() => false);
 
         AssertRefused(new ChainReply(context), host);
         Assert.Equal(ChainVerdict.Failed, ChainStash.Read(context)!.Verdict);
         Assert.True(source.Task.IsCompleted);
     }
 
-    [Fact(DisplayName = "[SEC][UC-029] [APIL-146] an aborted request is Failed, never anonymous: the provider is cut off and the action does not run")]
+    [Fact(DisplayName = "[SEC][UC-029] [APIL-146] an aborted request is Failed, never anonymous: the provider is cut off and the action does not run", Timeout = 20000)]
     public async Task An_aborted_request_fails_closed()
     {
         var abort = new CancellationTokenSource();

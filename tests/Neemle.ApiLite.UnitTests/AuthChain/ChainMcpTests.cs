@@ -90,7 +90,7 @@ public sealed class ChainMcpTests
         Assert.Equal(0, next.Calls);
     }
 
-    [Fact(DisplayName = "[SEC][UC-029] [APIL-146 AC5] an MCP provider that has not answered at the bound is Failed: pending one tick before it, 401 at it")]
+    [Fact(DisplayName = "[SEC][UC-029] [APIL-146 AC5] an MCP provider that has not answered at the bound is Failed: pending one tick before it, 401 at it", Timeout = 20000)]
     public async Task The_mcp_time_bound_is_the_injected_clock()
     {
         var time = new ManualTimeProvider();
@@ -103,7 +103,7 @@ public sealed class ChainMcpTests
 
         var (request, context) = host.Begin("/mcp", "POST", "application/json", "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}");
         time.Advance(bound - TimeSpan.FromTicks(1));
-        Assert.False(await Settle.Until(() => request.IsCompleted));
+        Assert.False(await Settle.Becomes(() => request.IsCompleted));
         time.Advance(TimeSpan.FromTicks(1));
         await request;
 

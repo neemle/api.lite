@@ -285,7 +285,7 @@ public sealed class GeneratedChainTests
         Assert.Equal(0, Ran());
     }
 
-    [Fact(DisplayName = "[SEC][UC-029] [APIL-146 AC5] on a generated action the bound is the injected clock: pending one tick before it, 401 at it, and a provider that outlives it changes nothing")]
+    [Fact(DisplayName = "[SEC][UC-029] [APIL-146 AC5] on a generated action the bound is the injected clock: pending one tick before it, 401 at it, and a provider that outlives it changes nothing", Timeout = 20000)]
     public async Task The_time_bound_is_the_injected_clock()
     {
         var time = new ManualTimeProvider();
@@ -308,7 +308,7 @@ public sealed class GeneratedChainTests
         Assert.Equal(0, Ran());
     }
 
-    [Fact(DisplayName = "[SEC][UC-029] [APIL-146 AC4] on a generated action the request is in flight while a provider is pending, and runs once the provider answers")]
+    [Fact(DisplayName = "[SEC][UC-029] [APIL-146 AC4] on a generated action the request is in flight while a provider is pending, and runs once the provider answers", Timeout = 20000)]
     public async Task The_request_is_in_flight_while_a_provider_is_pending()
     {
         var source = new TaskCompletionSource<AuthResult>();
@@ -323,7 +323,7 @@ public sealed class GeneratedChainTests
         Assert.Equal(1, Ran());
     }
 
-    [Fact(DisplayName = "[SEC][UC-029] [APIL-146] on a generated action an aborted request is Failed and never anonymous")]
+    [Fact(DisplayName = "[SEC][UC-029] [APIL-146] on a generated action an aborted request is Failed and never anonymous", Timeout = 20000)]
     public async Task An_aborted_request_fails_closed()
     {
         var abort = new CancellationTokenSource();

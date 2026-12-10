@@ -32,10 +32,18 @@ internal sealed class ScriptedProvider(string name, Func<CancellationToken, Task
 
 internal static class Settle
 {
-    // Lets the work that is ready run, without a clock: the test thread yields up to the bound and then reports.
-    internal static async Task<bool> Until(Func<bool> condition)
+    // Waits, without a clock, for work that is bound to happen: the test that calls it carries the per-test timeout as
+    // the failure detector.
+    internal static async Task Until(Func<bool> condition)
     {
-        for (var i = 0; i < 20000 && !condition(); i++) await Task.Yield();
+        while (!condition()) await Task.Yield();
+    }
+
+    // Lets the work that is ready run and reports whether the condition came true: the check that something did NOT
+    // happen, which cannot be a wait.
+    internal static async Task<bool> Becomes(Func<bool> condition)
+    {
+        for (var i = 0; i < 5000 && !condition(); i++) await Task.Yield();
         return condition();
     }
 }
