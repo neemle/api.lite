@@ -475,6 +475,8 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 resultArgs.Add(Gen.TypeRef("Neemle.ApiLite.McpStructured").Member("Json").Call(written));
         }
 
+        var auditing = (Named(attr, "Audit") as string ?? "").Trim();
+        var declaredAudit = mode == AccessMode.Declared && auditing.Length > 0;
         var stampFrom = (Named(attr, "StampFrom") as string ?? "").Trim();
         CsExpression? stamp = null;
         ITypeSymbol stampTarget = ok;
@@ -492,7 +494,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 path = path.Member(hop.Name);
                 stampTarget = hop.Type;
             }
-            foreach (var id in new[] { B.TenantStampMember, B.ScopeStampMember })
+            foreach (var id in declaredAudit ? System.Array.Empty<string>() : new[] { B.TenantStampMember, B.ScopeStampMember })
                 if (!stampTarget.GetMembers(id).OfType<IPropertySymbol>().Any())
                 {
                     Refuse(spc, where,
@@ -503,7 +505,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
             stamp = path;
         }
 
-        var auditing = (Named(attr, "Audit") as string ?? "").Trim();
+        CsStatement? writeAudit = null;
         var auditEntity = "";
         var auditAction = "";
         if (auditing.Length > 0)
@@ -518,20 +520,30 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                     "entity type AND action, so a wrapper cannot record one without the other");
                 return null;
             }
-            if (stamp is null)
+            if (declaredAudit)
             {
-                Refuse(spc, where,
-                    "Audit is declared but StampFrom is not. The audit record is filed against the tenant and the " +
-                    "row the write produced, and both come from the same place StampFrom names — use \".\" when the " +
-                    "OK value IS that row");
-                return null;
+                if (WriteAuditCall(spc, where, declarations, stamp, stampTarget, auditEntity, auditAction) is not { } call)
+                    return null;
+                writeAudit = call;
+                stamp = null;
             }
-            if (!stampTarget.GetMembers("Id").OfType<IPropertySymbol>().Any())
+            else
             {
-                Refuse(spc, where,
-                    $"Audit is declared but StampFrom lands on {stampTarget.ToDisplayString()}, which has no 'Id' — " +
-                    "an audit record names the entity it is about and that id cannot be guessed");
-                return null;
+                if (stamp is null)
+                {
+                    Refuse(spc, where,
+                        "Audit is declared but StampFrom is not. The audit record is filed against the tenant and the " +
+                        "row the write produced, and both come from the same place StampFrom names — use \".\" when the " +
+                        "OK value IS that row");
+                    return null;
+                }
+                if (!stampTarget.GetMembers("Id").OfType<IPropertySymbol>().Any())
+                {
+                    Refuse(spc, where,
+                        $"Audit is declared but StampFrom lands on {stampTarget.ToDisplayString()}, which has no 'Id' — " +
+                        "an audit record names the entity it is about and that id cannot be guessed");
+                    return null;
+                }
             }
         }
 
@@ -1559,7 +1571,9 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         body.Add(Guard(Gen.IsNot(outcome.Member("Value"), Gen.Capture("__v")), Cs.Return(ToolError(maskValue))));
         if (stamp is not null)
             body.Add(Cs.Statement(Cs.Id("Stamp").Call(stamp.Member(B.TenantStampMember), stamp.Member(B.ScopeStampMember))));
-        if (auditing.Length > 0)
+        if (writeAudit is not null)
+            body.Add(writeAudit);
+        else if (auditing.Length > 0)
             body.Add(Cs.Statement(Cs.Await(Cs.Id("Audit").Call(
                 Cs.Id("__pat"), stamp!.Member(B.TenantStampMember), stamp.Member(B.ScopeStampMember), Cs.Literal(auditEntity),
                 stamp.Member("Id"), Cs.Literal(auditAction)))));

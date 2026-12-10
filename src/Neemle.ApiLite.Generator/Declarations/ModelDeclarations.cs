@@ -8,7 +8,8 @@ namespace Neemle.ApiLite.Generator;
 
 internal sealed record ModelDeclarations(
     EquatableArray<ModelDeclaration> Models, EquatableArray<GateDeclaration> Gates, FactsDeclaration? Facts,
-    AuditDeclaration? Audit, EquatableArray<DeclarationProblem> Problems, bool Bridged = false)
+    AuditDeclaration? Audit, EquatableArray<DeclarationProblem> Problems, bool Bridged = false,
+    WriteAuditDeclaration? WriteAudit = null)
 {
     internal static ModelDeclarations Empty { get; } = new(
         EquatableArray<ModelDeclaration>.Empty, EquatableArray<GateDeclaration>.Empty, null, null,
@@ -23,9 +24,10 @@ internal sealed record ModelDeclarations(
         var gates = GateReader.Read(compilation, models, declared, problems);
         var facts = FactsReader.Read(compilation, models, problems);
         var audit = AuditReader.Read(compilation, models, problems);
+        var writeAudit = WriteAuditReader.Read(compilation, models, problems);
         return new ModelDeclarations(
             models.Select(c => c.Model).ToImmutableArray(), gates.ToImmutableArray(), facts, audit,
-            problems.ToImmutableArray());
+            problems.ToImmutableArray(), WriteAudit: writeAudit);
     }
 
     internal ModelDeclaration? Find(string token) => Models.FirstOrDefault(m => m.Token == token);
