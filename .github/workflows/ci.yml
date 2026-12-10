@@ -15,6 +15,8 @@ permissions:
 # decision, the FROM line of docker/test/Dockerfile), so a run can resolve to a newer patch and every stage's log
 # starts with the SDK and runtimes it resolved to (the sdk-info step of docker/test/stage.sh). CI is set to "true" by
 # Actions, which gives the test image its stable name apilite-test:local.
+# The security stages (docs/testing.md "Security stages") are standalone: a job of them needs the stage whose artifact
+# or target it uses, not the one before it in this file, and none of them is part of `implemented` or `all` of run.sh.
 # Stages 3a, 4 and 5 (AI eval, base UI, UI) are N/A for this repository (docs/testing.md) and have no job. The coverage
 # gate runs inside the stages unit and integration, so it has no job of its own.
 jobs:
@@ -83,3 +85,27 @@ jobs:
       - uses: actions/checkout@v7
       - name: Run stage prod
         run: docker/test/run.sh prod
+
+  # Stage 8: static application security testing of the first-party C# with the pinned CodeQL bundle, after planted
+  # sources prove that each required rule class fires. Fails at a result of level error. The SARIF and the evidence are
+  # kept as a workflow artifact whatever the verdict, so a red run can be read.
+  sast:
+    name: 8 sast
+    needs: unit
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - name: Run stage sast
+        run: docker/test/run.sh sast
+      - name: Upload the SARIF and the SAST evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: sast-evidence
+          path: |
+            .dev-temp/test-results/sast/*.sarif
+            .dev-temp/test-results/sast/*.txt
+            .dev-temp/test-results/sast/*.log
+          if-no-files-found: error
+          include-hidden-files: true

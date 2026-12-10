@@ -1,0 +1,288 @@
+{
+ "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+ "version": "2.1.0",
+ "runs": [
+  {
+   "tool": {
+    "driver": {
+     "name": "CodeQL",
+     "organization": "GitHub",
+     "semanticVersion": "2.27.6",
+     "rules": []
+    },
+    "extensions": [
+     {
+      "name": "codeql/csharp-queries",
+      "semanticVersion": "1.5.0",
+      "rules": [
+       {
+        "id": "cs/sql-injection",
+        "properties": {
+         "security-severity": "8.8"
+        },
+        "defaultConfiguration": {
+         "level": "error"
+        }
+       },
+       {
+        "id": "cs/command-line-injection",
+        "properties": {
+         "security-severity": "9.8"
+        },
+        "defaultConfiguration": {
+         "level": "error"
+        }
+       },
+       {
+        "id": "cs/hardcoded-credentials",
+        "properties": {
+         "security-severity": "9.8"
+        },
+        "defaultConfiguration": {
+         "level": "error"
+        }
+       },
+       {
+        "id": "cs/hardcoded-key",
+        "properties": {
+         "security-severity": "8.1"
+        },
+        "defaultConfiguration": {
+         "level": "error"
+        }
+       },
+       {
+        "id": "cs/unsafe-deserialization",
+        "properties": {
+         "security-severity": "9.8"
+        },
+        "defaultConfiguration": {
+         "level": "warning"
+        }
+       },
+       {
+        "id": "cs/weak-encryption",
+        "properties": {
+         "security-severity": "7.5"
+        },
+        "defaultConfiguration": {
+         "level": "warning"
+        }
+       },
+       {
+        "id": "cs/ecb-encryption",
+        "properties": {
+         "security-severity": "7.5"
+        },
+        "defaultConfiguration": {
+         "level": "warning"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "results": [
+    {
+     "ruleId": "cs/sql-injection",
+     "ruleIndex": 0,
+     "rule": {
+      "id": "cs/sql-injection",
+      "index": 0,
+      "toolComponent": {
+       "name": "codeql/csharp-queries",
+       "index": 0
+      }
+     },
+     "message": {
+      "text": "planted or sample result"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "PlantedInjection.cs",
+         "uriBaseId": "%SRCROOT%",
+         "index": 0
+        },
+        "region": {
+         "startLine": 10
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "cs/command-line-injection",
+     "ruleIndex": 1,
+     "rule": {
+      "id": "cs/command-line-injection",
+      "index": 1,
+      "toolComponent": {
+       "name": "codeql/csharp-queries",
+       "index": 0
+      }
+     },
+     "message": {
+      "text": "planted or sample result"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "PlantedInjection.cs",
+         "uriBaseId": "%SRCROOT%",
+         "index": 0
+        },
+        "region": {
+         "startLine": 15
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "cs/hardcoded-credentials",
+     "ruleIndex": 2,
+     "rule": {
+      "id": "cs/hardcoded-credentials",
+      "index": 2,
+      "toolComponent": {
+       "name": "codeql/csharp-queries",
+       "index": 0
+      }
+     },
+     "message": {
+      "text": "planted or sample result"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "PlantedSecret.cs",
+         "uriBaseId": "%SRCROOT%",
+         "index": 0
+        },
+        "region": {
+         "startLine": 6
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "cs/hardcoded-key",
+     "ruleIndex": 3,
+     "rule": {
+      "id": "cs/hardcoded-key",
+      "index": 3,
+      "toolComponent": {
+       "name": "codeql/csharp-queries",
+       "index": 0
+      }
+     },
+     "message": {
+      "text": "planted or sample result"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "PlantedSecret.cs",
+         "uriBaseId": "%SRCROOT%",
+         "index": 0
+        },
+        "region": {
+         "startLine": 11
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "cs/unsafe-deserialization",
+     "ruleIndex": 4,
+     "rule": {
+      "id": "cs/unsafe-deserialization",
+      "index": 4,
+      "toolComponent": {
+       "name": "codeql/csharp-queries",
+       "index": 0
+      }
+     },
+     "message": {
+      "text": "planted or sample result"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "PlantedDeserialization.cs",
+         "uriBaseId": "%SRCROOT%",
+         "index": 0
+        },
+        "region": {
+         "startLine": 8
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "cs/weak-encryption",
+     "ruleIndex": 5,
+     "rule": {
+      "id": "cs/weak-encryption",
+      "index": 5,
+      "toolComponent": {
+       "name": "codeql/csharp-queries",
+       "index": 0
+      }
+     },
+     "message": {
+      "text": "planted or sample result"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "src/Other.cs"
+        },
+        "region": {
+         "startLine": 1
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "cs/ecb-encryption",
+     "ruleIndex": 6,
+     "rule": {
+      "id": "cs/ecb-encryption",
+      "index": 6,
+      "toolComponent": {
+       "name": "codeql/csharp-queries",
+       "index": 0
+      }
+     },
+     "message": {
+      "text": "planted or sample result"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "src/Other.cs"
+        },
+        "region": {
+         "startLine": 1
+        }
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

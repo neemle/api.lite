@@ -15,6 +15,8 @@
 #                                    and drive it with the stage-3 curl suite, unchanged
 #   docker/test/run.sh prod          stage 7: the same suite against the root docker-compose.yml stack (docker compose
 #                                    up --build), after checking what the compose file adds (read-only, capabilities)
+#   docker/test/run.sh sast          stage 8: CodeQL (pinned bundle) over the first-party C#, after planted sources prove
+#                                    that each required rule class fires; fails at a result of level error
 #
 # Stages run in order and the first failure stops the run: no later stage starts.
 # Exit status:
@@ -33,7 +35,7 @@ readonly EXIT_STAGE_FAILED=1
 readonly EXIT_USAGE=2
 
 usage() {
-  echo "usage: docker/test/run.sh <unit|integration|implemented|all|curl-dev|curl-prod|prod>"
+  echo "usage: docker/test/run.sh <unit|integration|implemented|all|curl-dev|curl-prod|prod|sast>"
 }
 
 refuse() {
@@ -47,7 +49,7 @@ if [ "$#" -ne 1 ]; then
 fi
 readonly target="$1"
 case "$target" in
-  unit | integration | implemented | all | curl-dev | curl-prod | prod) ;;
+  unit | integration | implemented | all | curl-dev | curl-prod | prod | sast) ;;
   *)
     usage >&2
     exit "$EXIT_USAGE"
@@ -248,6 +250,7 @@ run_stage() {
       shell_test apil17-demo-image-policy 1000:1000
       shell_test apil18-prod-stages 1000:1000
       shell_test apil187-sbom-verify 1000:1000
+      shell_test apil189-sast-gates 1000:1000
       ;;
   esac
   in_container run "$stage"
@@ -292,7 +295,7 @@ case "$target" in
   all) clear_results unit integration curl-dev curl-prod prod ;;
 esac
 case "$target" in
-  unit | integration | curl-dev)
+  unit | integration | curl-dev | sast)
     run_stage "$target"
     ;;
   curl-prod | prod)

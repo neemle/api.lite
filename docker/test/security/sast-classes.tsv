@@ -1,0 +1,4 @@
+injection-dataflow	PlantedInjection.cs	^cs/(sql-injection|command-line-injection|path-injection|ldap-injection|xml-injection|code-injection|xpath-injection|resource-injection|regex-injection)$
+hardcoded-secrets	PlantedSecret.cs	^cs/hardcoded-(credentials|key|connection-string-credentials)$
+unsafe-deserialization	PlantedDeserialization.cs	^cs/unsafe-deserialization(-untrusted-input)?$
+insecure-crypto	PlantedCrypto.cs	^cs/(weak-encryption|ecb-encryption|insufficient-key-size|inadequate-rsa-padding|hash-without-salt|weak-hashing)$
