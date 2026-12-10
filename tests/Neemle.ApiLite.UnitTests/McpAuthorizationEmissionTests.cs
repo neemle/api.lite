@@ -88,8 +88,9 @@ public sealed class McpAuthorizationEmissionTests
         Assert.True(stage >= 0 && stage < guard && guard < context, wrapper);
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27][F18] the user text is built once, however many tenants are asked")]
-    public void The_user_text_is_one_local()
+    [Fact(DisplayName = "[SEC][APIL-27][F18] each asked tenant is a block of its own: the user text is built from the "
+        + "pattern's user id and the second question is skipped for a repeated tenant")]
+    public void The_user_text_is_built_per_asked_tenant()
     {
         var wrapper = Wrapper("TenantTwoTool");
 

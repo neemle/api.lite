@@ -26,6 +26,13 @@ public sealed class Batch1VocabularyTests
         "McpCancellation/McpCancellationGeneratedToolTests.cs",
     ];
 
+    // The spellings of the parameter types a three-parameter member may use: string, System.String, global::System.String;
+    // Guid?, System.Guid?, global::System.Guid?, Nullable<Guid> and the same qualified.
+    private const string Text = @"(?:global::)?(?:System\.)?(?:string|String)";
+
+    private const string NullableGuid =
+        @"(?:(?:global::)?(?:System\.)?Guid\?|Nullable\s*<\s*(?:global::)?(?:System\.)?Guid\s*>)";
+
     // The words the declared contract removes.
     private static readonly (string Name, Regex Pattern)[] Forbidden =
     [
@@ -36,8 +43,9 @@ public sealed class Batch1VocabularyTests
         ("the denial tenant", Word("DenialTenant")),
         ("the host tenancy admission", Word("AdmitTenancy")),
         ("a three-parameter IAuthorizer member",
-            new Regex(@"HasPermissionAsync\s*\(\s*string\s+\w+\s*,\s*string\s+\w+\s*,\s*Guid\?", RegexOptions.None,
-                TimeSpan.FromSeconds(10))),
+            new Regex(
+                @"HasPermissionAsync\s*\(\s*" + Text + @"\s+\w+\s*,\s*" + Text + @"\s+\w+\s*,\s*" + NullableGuid,
+                RegexOptions.None, TimeSpan.FromSeconds(10))),
     ];
 
     // The Legacy forms of McpSecurityHarness, reached through `using static` by their bare names: Fixture, Call, Variant,
@@ -47,7 +55,8 @@ public sealed class Batch1VocabularyTests
     private static readonly (string Name, Regex Pattern)[] LegacyForms =
     [
         ("the Legacy fixture", Word("Fixture")),
-        ("the Legacy call", new Regex(@"(?<![\w.])Call\s*\(", RegexOptions.None, TimeSpan.FromSeconds(10))),
+        ("the Legacy call", new Regex(
+            @"(?:(?<![\w.])|(?<=McpSecurityHarness\s*\.\s*))Call\s*\(", RegexOptions.None, TimeSpan.FromSeconds(10))),
         ("the Legacy variant", Word("Variant")),
         ("the Legacy head", Word("Head")),
         ("the Legacy standard", Word("Standard")),
@@ -71,15 +80,32 @@ public sealed class Batch1VocabularyTests
     [MemberData(nameof(Files))]
     public void The_file_speaks_the_declared_contract(string file)
     {
-        var text = Read(file);
+        Assert.Empty(Scan(Read(file)));
+    }
 
+    // What the scan finds in a text: the forbidden words, and the Legacy forms when the text uses the harness.
+    internal static string[] Scan(string text)
+    {
         (string Name, Regex Pattern)[] forms = text.Contains("McpSecurityHarness", StringComparison.Ordinal) ? LegacyForms : [];
-        var found = Forbidden.Concat(forms)
+        return Forbidden.Concat(forms)
             .SelectMany(f => f.Pattern.Matches(text).Select(m => $"{f.Name}: '{m.Value}'"))
             .ToArray();
-
-        Assert.Empty(found);
     }
+
+    [Theory(DisplayName = "[APIL-193] the scan catches the forms it exists for: a qualified Legacy call and a "
+        + "three-parameter member in every spelling of its types")]
+    [InlineData("McpSecurityHarness.Call(x)")]
+    [InlineData("public Task<bool> HasPermissionAsync(string u, string p, System.Guid? t)")]
+    [InlineData("public Task<bool> HasPermissionAsync(string u, string p, global::System.Guid? t)")]
+    [InlineData("public Task<bool> HasPermissionAsync(System.String u, global::System.String p, Nullable<Guid> t)")]
+    public void The_scan_catches_the_forms_it_exists_for(string text) => Assert.NotEmpty(Scan(text));
+
+    [Theory(DisplayName = "[APIL-193] the scan leaves the declared forms alone: CallOn, a call on another type and a "
+        + "two-parameter member")]
+    [InlineData("McpSecurityHarness.CallOn(DeclaredFixture, x)")]
+    [InlineData("using static McpSecurityHarness; other.Call(x)")]
+    [InlineData("public Task<bool> HasPermissionAsync(string u, string p)")]
+    public void The_scan_leaves_the_declared_forms_alone(string text) => Assert.Empty(Scan(text));
 
     [Fact(DisplayName = "[APIL-193] the scan names every file of the claim and each of them is in the tree")]
     public void The_claim_is_in_the_tree()
