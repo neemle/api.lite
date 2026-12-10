@@ -28,6 +28,10 @@ COPY . .
 # The demo references the package Neemle.ApiLite from artifacts/ and nothing else of the repository (demo guard), so the
 # package is packed first, exactly as stage 2 of docker/test/run.sh does. The demo is published with NativeAOT as a
 # static executable (StaticExecutable) for musl, with the culture-invariant globalization a static binary has (no ICU).
+# demo/Directory.Build.props does not import the repository's, so the repository's TreatWarningsAsErrors does not reach
+# the demo: the publish asks for it itself, and any trim, AOT or linker warning fails the build, so a built image is the
+# proof of zero publish warnings (CI builds with --quiet and prints none). The NuGet audit warnings are exempt, as in the
+# repository's file; %3B is the escaped semicolon of an MSBuild list.
 # The runtime identifier follows the machine that builds: x64 for the production image (the CI runner), arm64 so that
 # the same Dockerfile builds on an arm64 Docker host (NativeAOT cannot cross-compile under emulation).
 RUN dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1 \
@@ -37,7 +41,8 @@ RUN dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts
       *) echo "no musl runtime identifier for $(uname -m)" >&2; exit 1 ;; \
     esac \
  && dotnet publish demo/ApiLiteDemo.csproj -c Release -r "$rid" -p:PublishAot=true -p:StaticExecutable=true \
-      -p:InvariantGlobalization=true -o /out
+      -p:InvariantGlobalization=true -p:TreatWarningsAsErrors=true \
+      -p:WarningsNotAsErrors='NU1901%3BNU1902%3BNU1903%3BNU1904' -o /out
 
 # The build fails when the executable is not static: no program interpreter (PT_INTERP) and no needed library
 # (DT_NEEDED). A dynamic binary would not start in the scratch image below.

@@ -60,14 +60,22 @@ runs against both, so the behaviour is known to be equal in either form (see [Wh
   and the static-web-assets manifest of the publish folder stay in the build stage. Stages 6 and 7 list the files of the
   running container (`docker export`) and fail on anything but that file and the entries Docker creates in every
   container.
-- **Globalization.** `InvariantGlobalization=true`: there is no ICU in the image, so every culture is the invariant one.
-  `Directory.Build.props` sets the same property for every project, so the JIT build of the demo (stage `curl-dev`) is
-  invariant too and the curl suite sees no difference.
-- **Publish warnings: zero.** `Directory.Build.props` sets `TreatWarningsAsErrors`, so a trim, AOT or single-file
-  warning (`IL2xxx`, `IL3xxx`) of the publish, or a linker warning, fails the build; only the NuGet audit warnings
-  (`NU1901` to `NU1904`) are exempt from that. The build of this image printed no warning (arm64, APIL-202), and
-  APIL-161 ran the same publish with the trim, AOT and single-file analyzers on and verbose output: 0 warnings. The
-  library therefore has no trim warning on this path.
+- **Globalization: the one real difference between the dev and the prod form.** The static binary is published with
+  `InvariantGlobalization=true`, so it has no ICU and every culture is the invariant one. The JIT build that stage
+  `curl-dev` runs (`dotnet build demo -c Release` in the test image) is not invariant: the test image has `libicu` and
+  sets no invariant switch, and `demo/Directory.Build.props` does not import the repository's `Directory.Build.props`
+  (which sets the property for the library projects), so that file's `InvariantGlobalization` never reaches the demo.
+  The curl suite shows no difference (the same 81 cases pass in stages 3, 6 and 7), but the two forms are not
+  identical in culture handling, and a deployment that needs another culture does not get it from this image.
+- **Publish warnings: none, and the build enforces it.** `demo/Directory.Build.props` does not import the repository's
+  file either, so the repository's `TreatWarningsAsErrors` does not reach the demo. The publish line of the Dockerfile
+  therefore sets `-p:TreatWarningsAsErrors=true` itself, with the NuGet audit warnings (`NU1901` to `NU1904`) exempt as
+  in the repository's file: a trim, AOT or linker warning (`IL2xxx`, `IL3xxx`), of the analyzers or of the native
+  compiler, fails the build (a reachable `Type.GetType(string).GetMethods()` added to the demo stops the build with
+  `IL2057` as an error, in the analyzer and again in the compiler when the analyzers are off). Stages 6 and 7 build
+  with `docker build --quiet`, which prints no warning, so a green build of the image is the proof: the musl-x64 publish
+  has no warning exactly when CI passes. The arm64 build of this image printed none (APIL-202), and APIL-161 ran the same
+  publish with the analyzers on and verbose output: 0 warnings. The library therefore has no trim warning on this path.
 - **Non-root.** `USER 1654`, a number: a scratch image has no passwd file, so a name or the chiseled image's `APP_UID`
   cannot resolve. Port 8080 needs no privilege.
 - **Health check.** `HEALTHCHECK CMD ["./ApiLiteDemo", "--health"]`, in exec form because the image has no shell. The

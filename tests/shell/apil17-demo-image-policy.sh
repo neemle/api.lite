@@ -68,6 +68,16 @@ grep -qF -- 'PublishAot=false' <<<"$build" && fail "the build stage publishes wi
 grep -qF -- '-p:StaticExecutable=true' <<<"$build" || fail "the build stage does not publish with -p:StaticExecutable=true"
 grep -qF -- '-p:InvariantGlobalization=true' <<<"$build" \
   || fail "the build stage does not publish with -p:InvariantGlobalization=true"
+# The demo has a Directory.Build.props of its own that does not import the repository's (the demo guard keeps the demo
+# apart), so the repository's TreatWarningsAsErrors does not reach it: the publish itself fails on any warning (a trim,
+# AOT or linker warning of the NativeAOT publish), except the NuGet audit warnings the repository's file also exempts.
+# A green build is then the proof that the publish has zero warnings; the build's output is not read (docker build --quiet).
+grep -qF -- '-p:TreatWarningsAsErrors=true' <<<"$build" \
+  || fail "the build stage does not publish with -p:TreatWarningsAsErrors=true (a publish warning must fail the build)"
+for code in NU1901 NU1902 NU1903 NU1904; do
+  grep -qE -- "-p:WarningsNotAsErrors=[^ ]*$code" <<<"$build" \
+    || fail "the build stage does not exempt $code (-p:WarningsNotAsErrors) from TreatWarningsAsErrors"
+done
 grep -qE 'rid=linux-musl-x64' <<<"$build" && grep -qE 'rid=linux-musl-arm64' <<<"$build" \
   && grep -qF -- '-r "$rid"' <<<"$build" \
   || fail "the build stage does not publish for linux-musl-x64 (linux-musl-arm64 on an arm64 builder) with -r \"\$rid\""
@@ -178,6 +188,10 @@ $out"
   mutant 'no PublishAot' demo '-p:PublishAot=true' 's/ -p:PublishAot=true//'
   mutant 'no StaticExecutable' demo 'StaticExecutable=true' 's/ -p:StaticExecutable=true//'
   mutant 'StaticExecutable=false' demo 'StaticExecutable=true' 's/StaticExecutable=true/StaticExecutable=false/'
+  mutant 'no TreatWarningsAsErrors' demo 'TreatWarningsAsErrors=true' 's/ -p:TreatWarningsAsErrors=true//'
+  mutant 'TreatWarningsAsErrors=false' demo 'TreatWarningsAsErrors=true' 's/TreatWarningsAsErrors=true/TreatWarningsAsErrors=false/'
+  mutant 'no WarningsNotAsErrors' demo 'does not exempt NU1901' 's/ -p:WarningsNotAsErrors=[^ ]*//'
+  mutant 'NU1903 not exempt' demo 'does not exempt NU1903' 's/NU1903%3B//'
   mutant 'no InvariantGlobalization' demo 'InvariantGlobalization=true' 's/ -p:InvariantGlobalization=true//'
   mutant 'no musl x64 runtime identifier' demo 'linux-musl-x64' 's/rid=linux-musl-x64/rid=linux-x64/'
   mutant 'no musl arm64 runtime identifier' demo 'linux-musl-x64' 's/rid=linux-musl-arm64/rid=linux-arm64/'

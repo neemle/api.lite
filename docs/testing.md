@@ -685,11 +685,13 @@ at the version its own table names, and the SDK is the one named on the `FROM` l
 brings 10.0.15, outside the advisory). A probe project restored in that image asks for
 `Microsoft.DotNet.ILCompiler.10.0.10` with `PublishAot` on and for nothing of the kind with it off.
 
-- **Exposure.** The compiler is a build-time tool of the demo, used in the test container (stage `integration`'s
-  restore) and, since APIL-202, in the build stage of `docker/demo/Dockerfile` (stages 6 and 7 and the `docker compose
-  up --build` of a user, on the Alpine SDK, where the compiler it restores, 10.0.16 when APIL-161 ran it, is outside the
-  advisory). The compiler is not part of any image that runs. The demo is not packed into `Neemle.ApiLite`, and nothing of that package reaches a consumer. `Directory.Build.props`
-  lists `NU1903` in `WarningsNotAsErrors`, so the strict build does not fail on it.
+- **Exposure.** The compiler is a build-time tool of the demo, used in the test container (the restore of the demo in
+  stage `integration`, and in stage `curl-dev`'s `demo-build`) and, since APIL-202, in the build stage of
+  `docker/demo/Dockerfile` (stages 6 and 7 and the `docker compose up --build` of a user, on the Alpine SDK, where the
+  compiler it restores, 10.0.16 when APIL-161 ran it, is outside the advisory). The compiler is not part of any image
+  that runs. The demo is not packed into `Neemle.ApiLite`, and nothing of that package reaches a consumer.
+  `Directory.Build.props` lists `NU1903` in `WarningsNotAsErrors`, so the strict build does not fail on it, and the
+  publish of the demo image exempts `NU1901` to `NU1904` the same way.
 - **Decision.** Nothing is pinned any more: the exception is for the NuGet package `Microsoft.DotNet.ILCompiler`, which
   the floating SDK adds for the demo's `PublishAot`, and it covers the test stages and the build stage of the demo image. The SDK tag floats within 10.0,
   so a build that has pulled the current SDK restores a patched compiler with no change to any file.
