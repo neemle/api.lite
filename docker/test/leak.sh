@@ -130,18 +130,17 @@ drive_round() {
 }
 
 # sample <tool> <results> <pass>: the demo is left idle for a moment, then its System.Runtime counters are read for a
-# few
-# seconds; the sizes of generation 2 and of the large object heap go into the series.
+# few seconds; what the heap holds after the last collection (the "survivors": generations 1 and 2, the large object
+# heap and the pinned object heap) goes into the series, and every size read into leak-memory.tsv.
 sample() {
-  local csv="$2/counters-pass-$3" sizes gen2 loh
+  local csv="$2/counters-pass-$3" sizes survivors
   sleep "$idle_seconds"
   "$1/bin/dotnet-counters" collect --process-id "$demo_pid" --counters System.Runtime --format csv --output "$csv" \
     --refresh-interval 1 --duration "00:00:0$sample_seconds" > /dev/null
   [ -s "$csv.csv" ] || refuse "dotnet-counters wrote no $csv.csv"
   sizes="$(bash "$security/leak-verdict.sh" extract "$csv.csv")" || { head -n 20 "$csv.csv" >&2; exit 3; }
-  gen2="$(printf '%s\n' "$sizes" | awk -F '\t' '$1 == "gen2" { print $2 }')"
-  loh="$(printf '%s\n' "$sizes" | awk -F '\t' '$1 == "loh" { print $2 }')"
-  printf '%s\t%s\n' "$3" "$((gen2 + loh))" >> "$2/leak-series.tsv"
+  survivors="$(printf '%s\n' "$sizes" | awk -F '\t' '$1 == "survivors" { print $2 }')"
+  printf '%s\t%s\n' "$3" "$survivors" >> "$2/leak-series.tsv"
   printf '%s\t%s\n' "$3" "$(printf '%s\n' "$sizes" | awk -F '\t' '{ printf "%s=%s ", $1, $2 }')" >> "$2/leak-memory.tsv"
 }
 

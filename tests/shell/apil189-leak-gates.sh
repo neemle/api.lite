@@ -41,26 +41,35 @@ expect() {
 # --- the verdict (M8: with rule 1 removed the grown series passes, with rule 2 removed the rising one passes)
 expect "a flat series" 0 "PASS" bash "$verdict" verdict "$samples/series-flat.tsv"
 expect "a noisy series" 0 "PASS" bash "$verdict" verdict "$samples/series-noisy.tsv"
-expect "growth in percent but under 16 MiB" 0 "PASS" bash "$verdict" verdict "$samples/series-percent-only.tsv"
-expect "growth over 25 percent and 16 MiB" 1 "rule 1 (over 25 percent and 16777216 bytes): hit" \
+expect "growth in percent but under 1 MiB" 0 "PASS" bash "$verdict" verdict "$samples/series-percent-only.tsv"
+expect "a creep of the runtime's own buffers" 0 "PASS" bash "$verdict" verdict "$samples/series-creep.tsv"
+expect "growth over 25 percent and 1 MiB" 1 "rule 1 (over 25 percent and 1048576 bytes): hit" \
   bash "$verdict" verdict "$samples/series-grown.tsv"
-expect "strictly rising over the last three passes" 1 "rule 2 (strictly rising over the last 3 passes): hit" \
+expect "rising at each of the last three passes by over 256 KiB" 1 "262144 bytes in all): hit" \
   bash "$verdict" verdict "$samples/series-rising.tsv"
 expect "too few passes" 3 "at least 4 needed" bash "$verdict" verdict "$samples/series-short.tsv"
+expect "a first pass that measured nothing" 3 "measured no heap at all" \
+  bash "$verdict" verdict "$samples/series-zero.tsv"
 expect "no such file" 3 "no such file" bash "$verdict" verdict "$fixture/none.tsv"
 expect "no subcommand" 2 "usage" bash "$verdict"
-printf '1\t100\n2\t100\n3\t200\n4\t100\n5\t200\n6\t300\n' > "$fixture/up-at-the-end.tsv"
+printf '1\t1000000\n2\t1000000\n3\t1400000\n4\t1000000\n5\t1400000\n6\t1800000\n' > "$fixture/up-at-the-end.tsv"
 expect "rising over the last three, not before" 1 "FAIL" bash "$verdict" verdict "$fixture/up-at-the-end.tsv"
-printf '1\t100\n2\t100\n3\t200\n4\t300\n5\t200\n6\t300\n' > "$fixture/up-then-down.tsv"
+printf '1\t1000000\n2\t1000000\n3\t1400000\n4\t1800000\n5\t1400000\n6\t1800000\n' > "$fixture/up-then-down.tsv"
 expect "rising earlier, not at the end" 0 "PASS" bash "$verdict" verdict "$fixture/up-then-down.tsv"
+printf '1\t1000000\n2\t1000000\n3\t1300000\n4\t1300000\n5\t1600000\n6\t1600000\n' > "$fixture/plateau.tsv"
+expect "a rise by steps that stop (not strictly rising)" 0 "PASS" bash "$verdict" verdict "$fixture/plateau.tsv"
 
-# --- the counters, in both spellings
-expect "event counter spelling" 0 "gen2	5100000" bash "$verdict" extract "$samples/counters-eventcounter.csv"
+# --- the counters, in both spellings; the last row about generation 2 in the real file is its fragmentation (0), which
+# is not its size
+expect "event counter spelling: generation 2" 0 "gen2	5100000" \
+  bash "$verdict" extract "$samples/counters-eventcounter.csv"
 expect "its large object heap" 0 "loh	3000000" bash "$verdict" extract "$samples/counters-eventcounter.csv"
-expect "its heap in MB" 0 "heap	12582912" bash "$verdict" extract "$samples/counters-eventcounter.csv"
-expect "metric spelling" 0 "gen2	5200000" bash "$verdict" extract "$samples/counters-metric.csv"
-expect "its large object heap" 0 "loh	3300000" bash "$verdict" extract "$samples/counters-metric.csv"
-expect "no large object heap in the file" 3 "no size of the large object heap" \
+expect "its survivors" 0 "survivors	8107200" bash "$verdict" extract "$samples/counters-eventcounter.csv"
+expect "its working set in MB" 0 "workingset	62914560" bash "$verdict" extract "$samples/counters-eventcounter.csv"
+expect "metric spelling, as dotnet-counters 10 writes it: generation 2" 0 "gen2	513976" \
+  bash "$verdict" extract "$samples/counters-metric.csv"
+expect "its survivors" 0 "survivors	853344" bash "$verdict" extract "$samples/counters-metric.csv"
+expect "no large object heap in the file" 3 "no size of generation 2 and of the large object heap" \
   bash "$verdict" extract "$samples/counters-no-loh.csv"
 expect "no such csv" 3 "no such file" bash "$verdict" extract "$fixture/none.csv"
 
@@ -193,7 +202,8 @@ FAKE_GEN2="10000000 10000000 10000000 30000000 40000000" expect "profile of a gr
 FAKE_BREAK=delete expect "profile with a load that is refused" 1 "the load did not get the answers it expects" \
   run_profile
 ! kill -0 "$(cat "$FAKE_STORE/pid")" 2> /dev/null || fail "the demo is still running after a failed load"
-FAKE_NO_LOH=yes expect "profile with counters that lack the large object heap" 3 "no size of the large object heap" \
+FAKE_NO_LOH=yes expect "profile with counters that lack the large object heap" 3 \
+  "no size of generation 2 and of the large object heap" \
   run_profile
 touch "$FAKE_STORE/up"
 expect "something already answers on the port" 3 "something already answers" \

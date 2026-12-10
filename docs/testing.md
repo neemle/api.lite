@@ -329,7 +329,9 @@ first-party C# in the test container.
   compiled, is not scanned; the generators' own source is. (2) The shell scripts under `docker/` and `tests/shell`, the
   Dockerfiles and the workflow are not C#: nothing here scans them. (3) References that do not resolve in the scan copy
   (for example the packed `Neemle.ApiLite` package, which `artifacts` leaves out) lose the dataflow that would run through
-  them; the extraction diagnostics in the SARIF say which. (4) The planted self-check shows that each class fires under
+  them, and the file-based programs of `scripts/` (`#:` directives) do not compile without a build; the extraction
+  diagnostics in the SARIF say which (the first run on GitHub: 865 files read, 42 compilation errors and 15 extraction
+  errors among 3354 compilation messages). (4) The planted self-check shows that each class fires under
   this configuration, not that no defect of the class is left. (5) A result below level `error` does not fail the stage.
   (6) The CodeQL terms allow this use only for an open-source codebase (an OSI-approved licence) hosted on GitHub.com, as this
   repository is (MIT, public); if that stops being true the stage must stop with it.
@@ -349,15 +351,20 @@ demo under a fixed load.
   fails: a load that does not do what it says proves nothing. The stage-3 suite itself cannot be run again on a demo that
   has run it (its cases depend on a fresh store), so the profile has its own fixed load.
 - **The reading.** After each round the demo is left idle for 2 seconds and the `System.Runtime` counters are read for
-  4 seconds; the size of generation 2 plus the large object heap at the last sample is that pass's figure
-  (`leak-series.tsv`; the raw CSV of every pass, `leak-memory.tsv` and `leak-verdict.txt` are kept).
-- **The verdict.** FAIL when the last pass's figure is more than 25 percent and more than 16 MiB above the first pass's, or
-  is higher at each of the last three passes than at the one before; the constants are at the top of
-  `docker/test/security/leak-verdict.sh`.
+  4 seconds. The figure of a pass is what the heap holds after the last collection: the sizes of generations 1 and 2, the
+  large object heap and the pinned object heap at the last sample (`leak-series.tsv`); generation 0 is left out, because it
+  is what the last allocations left and moves with them. The raw CSV of every pass, every size read (`leak-memory.tsv`)
+  and `leak-verdict.txt` are kept. (The first run on GitHub read about 0.85 MB: generation 2 at 0.51 MB, generation 1 at
+  0.27 MB, the pinned heap at 0.04 to 0.11 MB, the large object heap empty, and a working set of 90 MB.)
+- **The verdict.** FAIL when the last pass's figure is more than 25 percent and more than 1 MiB above the first pass's, or
+  is higher at each of the last three passes than at the one before and has risen by more than 256 KiB over them (the
+  pinned heap creeps by some 20 KB a pass in the first run, which is the runtime's own buffers, not growth); a first figure
+  of zero is refused, as no measurement. The constants are at the top of `docker/test/security/leak-verdict.sh`.
 - **Named residuals.** It is a profile for growth under one fixed load, not a proof that nothing leaks: a leak that the load
-  does not reach, one in unmanaged memory (only the managed heap sizes and the working set are read; the working set is
-  recorded, not judged), one that grows slower than the thresholds see in six rounds, and one that only the AOT build has,
-  are not found. The heap is read without forcing a collection.
+  does not reach, one in unmanaged memory (only the managed heap sizes are judged; the working set is recorded, not judged),
+  one that grows slower than the thresholds see in six rounds (about 1 MiB over the whole profile), and one that only the
+  AOT build has, are not found. The heap is read without forcing a collection, so an object that survives only until the
+  next collection of its generation can still be counted.
 
 ### DAST
 
