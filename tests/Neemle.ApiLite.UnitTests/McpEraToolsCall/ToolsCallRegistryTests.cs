@@ -67,6 +67,25 @@ public sealed class ToolsCallRegistryTests
             """{"jsonrpc":"2.0","id":5,"result":{"content":[{"type":"text","text":"runtime rt.quick"}]}}""", legacy.Body);
     }
 
+    [Fact(DisplayName = "[APIL-163] AC1 a runtime tool whose structuredContent is nested 64 objects deep answers 200 on both "
+                        + "eras and the modern answer leads with resultType")]
+    public async Task A_deeply_nested_structured_result_is_wrapped_over_http()
+    {
+        var nested = string.Concat(Enumerable.Repeat("{\"n\":", 63)) + "{}" + new string('}', 63);
+        await using var rig = await ToolsCallRig.StartAsync(LegacyPinHost.Registration);
+        rig.Registry.Add(McpWiringProbe.Runtime(
+            "rt.deep", handler: call => Task.FromResult(McpWire.ToolText(call.RpcId, "deep", nested))));
+
+        var modern = await rig.ModernAsync(5, "rt.deep");
+        var legacy = await rig.LegacyAsync(5, "rt.deep");
+
+        var tail = "\"content\":[{\"type\":\"text\",\"text\":\"deep\"}],\"structuredContent\":" + nested + "}}";
+        Assert.Equal(200, legacy.Status);
+        Assert.Equal(200, modern.Status);
+        GoldenJson.AssertByteExact("{\"jsonrpc\":\"2.0\",\"id\":5,\"result\":{" + tail, legacy.Body);
+        GoldenJson.AssertByteExact("{\"jsonrpc\":\"2.0\",\"id\":5,\"result\":{\"resultType\":\"complete\"," + tail, modern.Body);
+    }
+
     [Fact(DisplayName = "[APIL-163] AC4 a tool removed from the registry is unknown on the modern path: -32602, HTTP 200")]
     public async Task A_removed_tool_is_unknown_on_the_modern_path()
     {

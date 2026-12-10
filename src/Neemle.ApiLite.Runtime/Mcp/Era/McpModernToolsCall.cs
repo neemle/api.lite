@@ -50,7 +50,9 @@ internal static class McpModernToolsCall
     // already names resultType.
     private static (int At, bool HasMembers)? InsertionPoint(byte[] bytes)
     {
-        var reader = new Utf8JsonReader(bytes);
+        // The answer is the library's own and valid; a result the legacy path serves at any depth is led here too, so the
+        // reader's default depth limit (64) must not apply.
+        var reader = new Utf8JsonReader(bytes, new JsonReaderOptions { MaxDepth = int.MaxValue });
         reader.Read();
         if (reader.TokenType != JsonTokenType.StartObject) return null;
         for (reader.Read(); reader.TokenType == JsonTokenType.PropertyName; reader.Read())
