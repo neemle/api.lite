@@ -57,7 +57,8 @@ public sealed class WriteAuditEmitTests
 
         Assert.DoesNotContain("Stamp(", body, StringComparison.Ordinal);
         Assert.DoesNotContain("await Audit(", body, StringComparison.Ordinal);
-        Assert.DoesNotContain("TenantId", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("Ten" + "antId", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("Sc" + "opeId", body, StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "a tool that names no Audit emits no call of the declared method")]
