@@ -17,10 +17,10 @@ public sealed class McpSecurityGapTests
     private static Diagnostic Refused(string source) =>
         Assert.Single(Compile(source).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
 
-    private const string BoundTenant = "[McpTenancy(McpTenancyClass.Bound, TenantArg = \"tenantId\")]";
+    private const string BoundTenant = "[McpAccess(McpAccessClass.Bound, Model = \"tenantId\", Arg = \"tenantId\")]";
 
     private static string Denial(string attributes, string tenant = BoundTenant) =>
-        Variant($$"""
+        DeclaredVariant($$"""
             public class T
             {
                 {{attributes}}
@@ -51,36 +51,37 @@ public sealed class McpSecurityGapTests
     [Fact(DisplayName = "a permission on a tool whose scope is optional is APILITE035: the scope's tenant is asked")]
     public void A_permission_on_an_optional_scope_is_refused()
     {
-        var error = Refused(Variant($$"""
+        var error = Refused(DeclaredVariant($$"""
             public class T
             {
                 [RequirePermission("p")]
-                [McpTenancy(McpTenancyClass.Bound, ScopeArg = "scopeId", AbsentReason = "lists across scopes")]
+                [McpAccess(McpAccessClass.Bound, Model = "scopeId", Arg = "scopeId", AbsentReason = "lists across scopes")]
                 {{Tool}}
                 public Task<Outcome<Thing>> X(Guid? scopeId) => Act.Run();
             }
             """));
 
         Assert.Equal("APILITE035", error.Id);
-        Assert.Contains(
-            "a permission on a scope-bound tool is asked about the scope's tenant: ScopeArg 'scopeId' must be a "
-            + "required Guid argument", error.GetMessage(), StringComparison.Ordinal);
+        Assert.Equal(
+            "Sec.T.X ([McpTool(\"t.x\")]): a permission on a tool whose model has a parent is asked about the root "
+            + "of its chain: argument 'scopeId' of model 'scopeId' must be a required argument typed as the "
+            + "host declared it (System.Guid)", error.GetMessage());
     }
 
     private const string Permitted = """
         public class T
         {
             [RequirePermission("p")]
-            [McpTenancy(McpTenancyClass.Bound, TenantArg = "tenantId")]
+            [McpAccess(McpAccessClass.Bound, Model = "tenantId", Arg = "tenantId")]
             [McpTool("t.x", Description = "d", Mask = "m", View = typeof(ThingView), Serialized = typeof(SecJson))]
             public Task<Outcome<Thing>> X(Guid tenantId) => Act.Run();
         }
         """;
 
     private static string Wrapped(string host) =>
-        GeneratorCompileHarness.Flat(Compile(Variant(Permitted).Replace(
-            "protected override Task<string?> AdmitTenancy(",
-            host + "\n protected override Task<string?> AdmitTenancy(", StringComparison.Ordinal)).Tools);
+        GeneratorCompileHarness.Flat(Compile(DeclaredVariant(Permitted).Replace(
+            "public partial class SecMcp : McpHost;",
+            "public partial class SecMcp : McpHost\n{\n" + host + "\n}", StringComparison.Ordinal)).Tools);
 
     [Fact(DisplayName = "a permission is asked for the user as the authenticator spelt it when the host carries the "
                         + "caller as an McpCaller, and for the Guid's own spelling when it does not")]

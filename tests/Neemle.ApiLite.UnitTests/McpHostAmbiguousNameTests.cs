@@ -14,7 +14,7 @@ public sealed class McpHostAmbiguousNameTests
                         + "and none reports it")]
     public void An_ambiguous_host_is_found()
     {
-        var built = Compile(Variant("public class SecMcp { }"));
+        var built = Compile(DeclaredVariant("public class SecMcp { }"));
 
         Assert.DoesNotContain(built.Diagnostics, d => d.Id.StartsWith("APILITE", StringComparison.Ordinal));
         Assert.DoesNotContain(built.Diagnostics, d => d.Id == "CS8785");
