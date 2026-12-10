@@ -1,4 +1,3 @@
-using Microsoft.CodeAnalysis;
 using Neemle.ApiLite.Generator;
 using Xunit;
 
@@ -12,34 +11,34 @@ public sealed class ModelAuditSharedTokenTests
 
         """;
 
+    private const string Other = """
+        [assembly: ApiLiteModel("other", typeof(Guid), typeof(LvAccess), Reach = nameof(LvAccess.CanAccessScope),
+            Parent = "id", ParentOf = nameof(LvAccess.ScopeTenantId))]
+
+        """;
+
     private const string Action =
         "[Authorize][RequirePermission(\"p\")][AuditPermissionDenial(\"e\", \"a\")]"
         + "[Get(\"x/{id}\")] public Task A(Guid id) => Task.CompletedTask;";
 
-    private static BuildProperties Tokens(string tenant, string scope) =>
-        new(new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            ["build_property.ApiLiteTenantRouteToken"] = tenant,
-            ["build_property.ApiLiteScopeRouteToken"] = scope,
-        });
-
-    private static string[] Audit018(BuildProperties properties) =>
+    private static string[] Audit018(string declarations) =>
         [.. GeneratorCompileHarness.Run(
-                ModelRestRun.Compile(Action, Root, ModelRestHosts.LeaseVibeTypes), properties, new ApiGenerator())
+                ModelRestRun.Compile(Action, declarations, ModelRestHosts.LeaseVibeTypes), new ApiGenerator())
             .Diagnostics.Where(d => d.Id == "APILITE018").Select(d => d.GetMessage())];
 
-    [Fact(DisplayName = "APILITE018: with both route tokens configured to one name and a declared root model of that "
-                        + "name, an authenticated action with a permission and a denial audit is accepted with no audit "
-                        + "service declared")]
+    [Fact(DisplayName = "APILITE018: with a declared root model of the route's name, an authenticated action with a "
+                        + "permission and a denial audit is accepted with no audit service declared; with no model "
+                        + "declared the same action is refused")]
     public void One_name_for_both_tokens_with_a_root_model_is_accepted()
     {
-        Assert.Empty(Audit018(Tokens("id", "id")));
+        Assert.Empty(Audit018(Root));
+        Assert.NotEmpty(Audit018(""));
     }
 
-    [Fact(DisplayName = "APILITE018: the same action with the tenant token configured to the root model's name and a "
-                        + "different scope token is accepted too")]
+    [Fact(DisplayName = "APILITE018: the same action with a second declared model of another name under the root is "
+                        + "accepted too")]
     public void The_tenant_token_alone_on_the_root_model_is_accepted()
     {
-        Assert.Empty(Audit018(Tokens("id", "other")));
+        Assert.Empty(Audit018(Root + Other));
     }
 }

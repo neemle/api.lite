@@ -81,7 +81,7 @@ public sealed class TenantFreePermissionDiagnosticTests
     [Fact]
     public void Skip_tenant_resolution_refuses_a_tenant_permission_even_with_a_literal_tenant_token()
     {
-        var source = Source("admin/{tenantId}", "harness.tenant", skipTenantResolution: true);
+        var source = Source("admin/{tenantId}", "harness.tenant", skipResourceGates: true);
         var diagnostic = OnlyError(Generate(source, includeAuthority: true));
 
         Assert.Equal(
@@ -141,7 +141,7 @@ public sealed class TenantFreePermissionDiagnosticTests
             new ApiGenerator()).Diagnostics];
 
     private static string Source(
-        string route, string permission, bool skipTenantResolution = false, string authority = "") => $$"""
+        string route, string permission, bool skipResourceGates = false, string authority = "") => $$"""
         using System;
         using System.Threading.Tasks;
         using Microsoft.AspNetCore.Http;
@@ -150,7 +150,7 @@ public sealed class TenantFreePermissionDiagnosticTests
         {{authority}}
         namespace TenantFreeHarness;
 
-        [ApiController("{{route}}"{{(skipTenantResolution ? ", SkipTenantResolution = true" : "")}})]
+        [ApiController("{{route}}"{{(skipResourceGates ? ", SkipResourceGates = true" : "")}})]
         public sealed class Controller
         {
             [Get("things")]
