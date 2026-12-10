@@ -533,6 +533,18 @@ public sealed class ValidationNumericBoundsTests
         Assert.Empty(run.Diagnostics);
     }
 
+    [Fact(DisplayName = "[UC-028] an attribute the compiler could not bind reads as a bound of 0, in range and in a pair")]
+    public void An_unbound_attribute_is_a_bound_of_zero()
+    {
+        var alone = Generate("public sealed class Body { [Minimum] public byte A { get; set; } [Maximum(\"x\")] public int B { get; set; } }");
+        var pair = Generate("public sealed class Body { [Minimum] [Maximum(-1)] public int V { get; set; } }");
+
+        Assert.Empty(alone.Diagnostics);
+        var diagnostic = Assert.Single(pair.Diagnostics);
+        Assert.Equal("Maximum(-1)", TextAt(pair, diagnostic));
+        Assert.Contains("it takes " + Pair("0", "", "-1", ""), diagnostic.GetMessage(), Ordinal);
+    }
+
     [Fact(DisplayName = "[UC-028] a pair beside other rules of the member is judged all the same")]
     public void A_pair_beside_required_is_reported()
     {

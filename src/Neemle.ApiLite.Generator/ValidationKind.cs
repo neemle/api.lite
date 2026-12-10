@@ -104,12 +104,11 @@ internal sealed record ValidationKind(
     // The default text of the rule for this attribute: the exclusive one when the attribute is written with Exclusive = true
     // and the kind has one.
     private string TemplateOf(AttributeData attribute) =>
-        NamedFlag(attribute, NumericBounds.ExclusiveName) && ExclusiveTemplate is { } exclusive ? exclusive : Template;
+        ExclusiveTemplate is { } exclusive && NamedFlag(attribute, NumericBounds.ExclusiveName) ? exclusive : Template;
 
     // A named bool argument of the attribute (Exclusive): true only when it was written true.
     internal static bool NamedFlag(AttributeData attribute, string name) => attribute.NamedArguments
-        .Any(argument => argument.Key == name && argument.Value.Kind == TypedConstantKind.Primitive
-            && argument.Value.Value is true);
+        .Any(argument => argument.Key == name && Equals(argument.Value.Value, true));
 
     internal static string? Named(AttributeData attribute, string name) => attribute.NamedArguments
         .Where(argument => argument.Key == name && argument.Value.Kind == TypedConstantKind.Primitive)
