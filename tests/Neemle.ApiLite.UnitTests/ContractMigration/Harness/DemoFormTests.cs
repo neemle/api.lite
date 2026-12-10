@@ -22,7 +22,15 @@ public sealed class DemoFormTests
 
     private const string ToolsListGolden = "794acf0e28bded54a3ad1ef74c7b125320151b48720d8257df2bb00ddd3468f3";
 
-    private const string McpToolsGolden = "45ae95b37f0cf9b6f3200db8ed43517e305f6062982cc01ff6dcacf359fd39c8";
+    // The wrapper of the form the demo is in now (the host declares no model: Free), and the one it was in before the five
+    // [McpTenancy] lines went (Legacy: one admission guard per tool).
+    private const string McpToolsGolden = "adc43ed9631c001a8335edf3fdd3c4004392b4609c754160c7bdf95eaa12a4ae";
+
+    private const string McpToolsBefore = "45ae95b37f0cf9b6f3200db8ed43517e305f6062982cc01ff6dcacf359fd39c8";
+
+    private const string TenancyLine = "    [McpTenancy(McpTenancyClass.TenantFree, Reason = \"the demo has no tenants\")]\n";
+
+    private const string AdmissionGuard = "AdmitTenancy(";
 
     [Theory(DisplayName = "the demo's generated REST, OpenAPI, codec, validator and registration sources are "
         + "byte-identical to the ones the tree generated before APIL-192")]
@@ -50,9 +58,44 @@ public sealed class DemoFormTests
         Assert.Equal(ToolsListGolden, DemoBuild.Hash(DemoBuild.ToolsList(DemoBuild.Demo)));
     }
 
-    [Fact(DisplayName = "the demo's MCP wrapper is the golden of the tree")]
+    [Fact(DisplayName = "the demo's MCP wrapper is the golden of the tree and holds no admission guard")]
     public void The_wrapper_is_the_golden()
     {
-        Assert.Equal(McpToolsGolden, DemoBuild.Hash(DemoBuild.Demo.Generated["ApiLite.McpTools.g.cs"]));
+        var wrapper = DemoBuild.Demo.Generated["ApiLite.McpTools.g.cs"];
+
+        Assert.Equal(McpToolsGolden, DemoBuild.Hash(wrapper));
+        Assert.DoesNotContain(AdmissionGuard, wrapper, StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "with the five [McpTenancy] lines put back the demo generates exactly the sources it did "
+        + "before: the wrapper then holds one Legacy admission guard per tool and nothing else differs")]
+    public void The_five_lines_account_for_the_whole_difference()
+    {
+        var sources = new[] { "demo/Items.cs", "demo/Fields.cs", "demo/Auth.cs" }
+            .Select(f => (f, DemoBuild.Source(f).Replace(
+                "    [McpTool(", TenancyLine + "    [McpTool(", StringComparison.Ordinal)))
+            .ToArray();
+
+        var generated = DemoBuild.Generated(DemoBuild.Generate(sources));
+
+        Assert.Equal(McpToolsBefore, DemoBuild.Hash(generated["ApiLite.McpTools.g.cs"]));
+        Assert.Equal(5, generated["ApiLite.McpTools.g.cs"].Split(AdmissionGuard).Length - 1);
+        foreach (var row in Unchanged)
+            Assert.Equal((string)row[1], DemoBuild.Hash(generated[(string)row[0]]));
+    }
+
+    [Fact(DisplayName = "no source of the demo or of the pack consumer names an access declaration: the no-model form")]
+    public void No_source_declares_an_access()
+    {
+        var named = new[] { "demo", Path.Combine("tests", "PackConsumer") }
+            .SelectMany(top => Directory.EnumerateFiles(
+                Path.Combine(LibraryTree.Root, top), "*.cs", SearchOption.AllDirectories))
+            .Where(f => !f.Split(Path.DirectorySeparatorChar).Any(part => part is "bin" or "obj"))
+            .Where(f => new[] { "McpTenancy", "TenantFree", "McpAccess" }.Any(
+                word => File.ReadAllText(f).Contains(word, StringComparison.Ordinal)))
+            .Select(f => Path.GetRelativePath(LibraryTree.Root, f))
+            .ToArray();
+
+        Assert.Empty(named);
     }
 }

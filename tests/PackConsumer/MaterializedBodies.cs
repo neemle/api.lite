@@ -24,7 +24,6 @@ public sealed class MaterializedRows
 
 public sealed class MaterializedTools
 {
-    [McpTenancy(McpTenancyClass.TenantFree, Reason = "the consumer has no tenants")]
     [McpTool("materialized.pick", Description = "pick one", Mask = "Nothing to pick", View = typeof(DoneView))]
     public Task<Outcome<Done>> Pick(MaterializedToolShape shape) =>
         Task.FromResult(Outcome<Done>.Ok(new Done(shape.Name)));

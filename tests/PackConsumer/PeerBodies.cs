@@ -17,7 +17,6 @@ public sealed class PeerRows
 
 public sealed class PeerTools
 {
-    [McpTenancy(McpTenancyClass.TenantFree, Reason = "the consumer has no tenants")]
     [McpTool("peer.pick")]
     public Task<Outcome<int>> Pick(PeerToolShape shape) => throw new NotImplementedException();
 }
