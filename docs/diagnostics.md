@@ -99,6 +99,14 @@ shortest round-trip text of the bound (`123.45678901234567` and `1E-28` are held
 `5.751071823116781E-14`, which needs more than 28 decimal places, are not). A `float` or `double` member takes any
 finite bound.
 
+Two more bound reports are the same error, one for each bound, and a bound that has one report has no other. A bound
+that is a whole number (written with the `(long)` constructor, or a `(double)` that has no fraction) and lies outside
+the range of an integer member is reported with that range as the reason: `[Maximum(300)]` on a `byte`,
+`[Minimum(-1)]` on a `uint` or any negative bound on a `ulong`. A bound with a fraction is not reported. A `[Minimum]`
+that is above the `[Maximum]` of the same member, or equal to it when either has `Exclusive = true`, leaves no number to
+accept and is reported once, at the `[Maximum]`, naming both bounds; two inclusive bounds at equal values are one number
+and are accepted. Both reports leave the rule written as it was, and the error fails the build.
+
 `[Minimum]` and `[Maximum]` are checked this way (they take `byte`, `sbyte`, `short`, `ushort`, `int`, `uint`, `long`,
 `ulong`, `float`, `double` and `decimal`, and the nullable of each). `[Required]`, `[Email]`, `[MinLength]` and
 `[MaxLength]` are not: one of them on a member of a type it does not take is ignored, as it always was, and reports

@@ -26,6 +26,29 @@ internal sealed record ValidationKind(
     // published by nothing yet: the schema leaf (L20) reads it.
     internal string? SchemaKeyword { get; init; }
 
+    // The default text of the rule when the attribute is written with Exclusive = true (APIL-97), or null for a kind that
+    // has no exclusive form. An ErrorMessage still overrides it.
+    internal string? ExclusiveTemplate { get; init; }
+
+    // The JSON Schema keyword that marks the bound exclusive (APIL-97), or null for a rule that has none. Registered here
+    // and published by nothing yet (L20), like SchemaKeyword.
+    internal string? ExclusiveSchemaKeyword { get; init; }
+
+    // The members of the schema that state the bound, in the form of the OpenAPI version the document is written in, as
+    // JSON members without braces (APIL-97): "minimum":5 for an inclusive bound, and for an exclusive one the boolean
+    // flag next to it in 3.0 ("minimum":5,"exclusiveMinimum":true) or the number in its place in 3.1
+    // ("exclusiveMinimum":5). Null for a kind with no exclusive keyword. A pure function: the library emits 3.0.3, and the
+    // schema leaf (L20) is what publishes it.
+    internal string? SchemaBound(string openApiVersion, string bound, bool exclusive)
+    {
+        if (ExclusiveSchemaKeyword is null) return null;
+        var inclusive = $"\"{SchemaKeyword}\":{bound}";
+        if (!exclusive) return inclusive;
+        return openApiVersion.StartsWith("3.0", StringComparison.Ordinal)
+            ? $"{inclusive},\"{ExclusiveSchemaKeyword}\":true"
+            : $"\"{ExclusiveSchemaKeyword}\":{bound}";
+    }
+
     // What is wrong with the bound the attribute was written with, for a member of this type, or null when nothing is
     // (APIL-95, AC9): a kind with a bound that a member's type cannot be compared with is refused the way a type it does
     // not take is (APILITE042), the reason in the place of the accepted types.
@@ -75,8 +98,17 @@ internal sealed record ValidationKind(
             : Inner(property.Type)!.Value;
         return new ValidationRule(
             Kind, property.Name, Casing.Camel(property.Name), ArgsOf(type, attribute),
-            Named(attribute, ErrorMessageName) ?? Template, Named(attribute, CodeName) ?? Code, presence);
+            Named(attribute, ErrorMessageName) ?? TemplateOf(attribute), Named(attribute, CodeName) ?? Code, presence);
     }
+
+    // The default text of the rule for this attribute: the exclusive one when the attribute is written with Exclusive = true
+    // and the kind has one.
+    private string TemplateOf(AttributeData attribute) =>
+        ExclusiveTemplate is { } exclusive && NamedFlag(attribute, NumericBounds.ExclusiveName) ? exclusive : Template;
+
+    // A named bool argument of the attribute (Exclusive): true only when it was written true.
+    internal static bool NamedFlag(AttributeData attribute, string name) => attribute.NamedArguments
+        .Any(argument => argument.Key == name && Equals(argument.Value.Value, true));
 
     internal static string? Named(AttributeData attribute, string name) => attribute.NamedArguments
         .Where(argument => argument.Key == name && argument.Value.Kind == TypedConstantKind.Primitive)
