@@ -82,7 +82,9 @@ as absent (`Guid`, `DateTime`, `DateTimeOffset`, `Int16`, `Int32`, `Int64`, `UIn
 `SByte`, `Single`, `Double` and `Decimal`; not an enum, `bool`, `Half` or `Int128`), or on a nullable of such a type, or
 on a `bool?`, an enum with `?` or a `DateOnly?`, for which only null is absent (`false`, the first member of the enum
 and the default date are present); `[Required]` on an `Optional<T>` is a meaningless combination, adds no rule and is
-not reported; `[Email]`, `[MinLength]` and `[MaxLength]` on a `string`. Any other pair makes no rule. Rules are checked
+not reported; `[Email]`, `[MinLength]` and `[MaxLength]` on a `string`; `[Minimum]` and `[Maximum]` on a `byte`, `sbyte`,
+`short`, `ushort`, `int`, `uint`, `long`, `ulong`, `float`, `double` or `decimal`, or the nullable of one of them (a
+member of any other type is `APILITE042`). Any other pair makes no rule. Rules are checked
 on a **REST** body and on the body shape of an **MCP** tool, and only where the project generates a validator for the
 exact type of the body parameter:
 
@@ -111,6 +113,19 @@ exact type of the body parameter:
   `APILITE030` when no validator is generated for its type, as for a REST endpoint, and with `APILITE033` when a rule
   is on a member the tool does not bind. An MCP tool's scalar arguments are checked against its declared
   argument contract by [`McpToolIndex`](#serving-mcp-from-your-own-endpoint).
+
+`[Minimum(bound)]` and `[Maximum(bound)]` check a number against an inclusive bound, in the type of the member (a `long`
+or a `ulong` is compared as that integer, never through a `double`; a `decimal` against a decimal; a `float` or a
+`double` as a `double`), and refuse a value past it with `{Name} must be at least {Min}` or `{Name} must be at most
+{Max}` (the `[ApiParam]` wording, and the same digits in `{Min}` and `{Max}`); `ErrorMessage` and `Code` work as on the
+other attributes, and `{Min}` is the placeholder of `[Minimum]`, `{Max}` of `[Maximum]`. A null `int?` passes (`[Required]`
+refuses it); on an `Optional<T>` or a `Clearable<T>` the rule runs only when the member holds a value. A `float` or
+`double` that is NaN or an infinity is refused by each of the two with that rule's message. The bound is written with the
+`(long)` or the `(double)` constructor: a `ulong` bound above `long.MaxValue` cannot be written either way without losing
+digits, and is a stated limit (L29), not worked around. A `(double)` bound on a `decimal` or an integer member is
+compared exactly, through its shortest round-trip text; a bound that decimal cannot hold (outside its range, or with more
+digits than it keeps) is compared as a `double`, and a bound that is NaN or an infinity is not reported yet either (the
+bound diagnostics are `APIL-97`, L09).
 
 Four warnings are about a body that is not checked completely. `APILITE030` is a validation rule the generators saw but
 could not emit a validator for. `APILITE033` is a rule on a member an MCP tool never sets. `APILITE031` is a public

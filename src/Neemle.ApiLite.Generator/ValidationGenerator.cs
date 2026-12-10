@@ -54,16 +54,13 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
         || t.Members.OfType<PropertyDeclarationSyntax>().Any(p => p.AttributeLists.Count > 0)
         || t.Members.OfType<IndexerDeclarationSyntax>().Any(p => p.AttributeLists.Count > 0);
 
-    private static ValidatedType? Read(INamedTypeSymbol t, IAssemblySymbol assembly) =>
-        Read(t, assembly, ValidationKinds.All);
-
     private static ValidatedType? Read(INamedTypeSymbol t, IAssemblySymbol assembly, IReadOnlyList<ValidationKind> kinds)
     {
         if (!InSource(t, assembly)) return null;
         // A type no overload is written for (generic, or nested in a generic type) has no rules in its model, but its
         // skipped rules are still reported, where they are declared.
         var rules = Emittable(t, assembly) ? RuleSet(t, kinds) : [];
-        var skipped = SkippedRules(t);
+        var skipped = SkippedRules(t, kinds);
         var bad = BadTemplates(t, assembly, kinds);
         var refused = Refusals(t, assembly, kinds);
         return rules.Count == 0 && skipped.Count == 0 && bad.Count == 0 && refused.Count == 0
@@ -93,7 +90,13 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
     // A validator overload is written for the type exactly when Read returns a model, and the REST endpoint calls it
     // exactly when this says so: one predicate, so a body's call and its overload cannot disagree.
     internal static bool HasValidator(INamedTypeSymbol type, IAssemblySymbol assembly) =>
-        Read(type, assembly) is { Rules.Count: > 0 };
+        HasValidator(type, assembly, ValidationKinds.All);
+
+    // The same for a registry other than the shipped one: the registry a generator was given reads the type, so a kind
+    // it holds counts here as it does there (a test injects one).
+    internal static bool HasValidator(
+        INamedTypeSymbol type, IAssemblySymbol assembly, IReadOnlyList<ValidationKind> kinds) =>
+        Read(type, assembly, kinds) is { Rules.Count: > 0 };
 
     // The same for a symbol known to be declared in the compilation being generated (its containing assembly is that
     // compilation's): the form the unit tests of this predicate use. Generator code passes the compilation's assembly.
@@ -102,7 +105,10 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
     // The type has at least one effective rule, whether or not an overload can be written for it: the question
     // "is the type's validation attribute doing anything" that Read cannot answer for a type it refuses.
     // A rule on a property the validator cannot read counts: it is a rule that is not checked.
-    internal static bool HasRules(INamedTypeSymbol type) => RuleSet(type).Count > 0 || SkippedRules(type).Count > 0;
+    internal static bool HasRules(INamedTypeSymbol type) => HasRules(type, ValidationKinds.All);
+
+    internal static bool HasRules(INamedTypeSymbol type, IReadOnlyList<ValidationKind> kinds) =>
+        RuleSet(type, kinds).Count > 0 || SkippedRules(type, kinds).Count > 0;
 
     // The same for a symbol known to be declared in the compilation being generated; generator code passes the
     // compilation's assembly.
@@ -119,8 +125,6 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
         if (!InSource(type, assembly)) return "it is declared in a referenced assembly";
         return type.Arity > 0 ? "it is generic" : "it is nested in a generic type";
     }
-
-    private static List<ValidationRule> RuleSet(INamedTypeSymbol t) => RuleSet(t, ValidationKinds.All);
 
     private static List<ValidationRule> RuleSet(INamedTypeSymbol t, IReadOnlyList<ValidationKind> kinds) =>
         RuleProperties(t).SelectMany(p => ValidationRules.Read(p, true, kinds)).Distinct().ToList();

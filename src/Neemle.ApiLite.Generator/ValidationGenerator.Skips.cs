@@ -21,9 +21,9 @@ public sealed partial class ValidationGenerator
     // the rules lost, so a property whose attributes make no rule is not reported. The place is carried as the file,
     // the span and its line positions, values that compare equal run to run, and not as a Location, which holds the
     // syntax tree of one compilation and would make every edit of the file a change of the model.
-    private static List<SkippedRule> SkippedRules(INamedTypeSymbol t) =>
+    private static List<SkippedRule> SkippedRules(INamedTypeSymbol t, IReadOnlyList<ValidationKind> kinds) =>
         [.. t.GetMembers().OfType<IPropertySymbol>()
-            .Where(p => !Readable(p, t) && Lost(p))
+            .Where(p => !Readable(p, t) && Lost(p, kinds))
             .Select(p => Skipped(p, t))];
 
     internal static SkippedRule Skipped(IPropertySymbol p, INamedTypeSymbol t)
@@ -37,9 +37,13 @@ public sealed partial class ValidationGenerator
     }
 
     internal static IEnumerable<string> RuledProperties(INamedTypeSymbol type) =>
-        RuleSet(type).Select(r => r.Member).Distinct(System.StringComparer.Ordinal);
+        RuledProperties(type, ValidationKinds.All);
 
-    private static bool Lost(IPropertySymbol p) => ValidationRules.Read(p, true).Count > 0;
+    internal static IEnumerable<string> RuledProperties(INamedTypeSymbol type, IReadOnlyList<ValidationKind> kinds) =>
+        RuleSet(type, kinds).Select(r => r.Member).Distinct(System.StringComparer.Ordinal);
+
+    private static bool Lost(IPropertySymbol p, IReadOnlyList<ValidationKind> kinds) =>
+        ValidationRules.Read(p, true, kinds).Count > 0;
 
     private static string Why(IPropertySymbol p) =>
         p.IsStatic ? "it is static"

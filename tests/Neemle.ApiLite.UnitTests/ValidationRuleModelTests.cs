@@ -214,10 +214,16 @@ public sealed class ValidationRuleModelTests
         Assert.False(entry.Strict);
     }
 
-    [Fact(DisplayName = "the registry holds exactly four entries")]
-    public void The_registry_holds_four_entries()
+    // APIL-95 appended the first strict pair after the four, so indices 0..3 above stay frozen and non-strict.
+    [Fact(DisplayName = "the registry holds exactly six entries: the four frozen ones, then [Minimum] and [Maximum]")]
+    public void The_registry_holds_six_entries()
     {
-        Assert.Equal(4, ValidationKinds.All.Count);
+        Assert.Equal(6, ValidationKinds.All.Count);
+        Assert.Equal(
+            [Namespace + "MinimumAttribute", Namespace + "MaximumAttribute"],
+            ValidationKinds.All.Skip(4).Select(kind => kind.MetadataName).ToArray());
+        Assert.All(ValidationKinds.All.Take(4), kind => Assert.False(kind.Strict));
+        Assert.All(ValidationKinds.All.Skip(4), kind => Assert.True(kind.Strict));
     }
 
     [Theory(DisplayName = "IsValidationAttribute is true for the four attributes and false for any other")]

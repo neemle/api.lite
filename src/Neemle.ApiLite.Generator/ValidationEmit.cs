@@ -41,6 +41,43 @@ internal static class ValidationEmit
         Cs.Unary(CsOperator.Not, Str("IsNullOrEmpty", p)),
         Cs.Unary(CsOperator.Not, p.Member("Contains").Call(Cs.Literal('@'))));
 
+    private static CsExpression Cast(CsType type, CsExpression value) =>
+        new CsExpression(ExpressionKind.Cast, "", new Values<CsExpression>(new[] { value })) { Type = type };
+
+    private static CsExpression Raw(string text) =>
+        new CsExpression(ExpressionKind.Literal, text, Values<CsExpression>.Empty);
+
+    // The condition that refuses a number, from the shape NumericBounds read (APIL-95): the value is compared in the type
+    // its shape names, which holds the member's type and the bound exactly, and a bound is inclusive. `refusing` is the
+    // operator that refuses (< for a minimum) and `passing` the one that holds for a value in range (>= for it).
+    //
+    // A long, a ulong and a decimal compare directly, and a Nullable subject is compared lifted, so a null is neither
+    // less nor greater and passes. A double needs more: a NaN is no more than a bound and no less, and an infinity is no
+    // number a bound is meant to meet, so the value must be in range and finite, and the test is on the value inside a
+    // Nullable.
+    private static CsExpression OutOfRange(
+        ValidationRule rule, CsExpression p, CsOperator refusing, CsOperator passing)
+    {
+        var nullable = rule.Args[1].Length > 0;
+        var literal = Raw(rule.Args[2]);
+        if (rule.Args[0] != NumericBounds.ShapeDouble)
+            return Cs.Binary(refusing, Cast(Compared(rule.Args[0], nullable), p), literal);
+        var value = Cast(Cs.Type("double"), nullable ? p.Member("Value") : p);
+        var refused = Cs.Binary(
+            CsOperator.OrElse,
+            Cs.Unary(CsOperator.Not, CsEmit.Parenthesized(Cs.Binary(passing, value, literal))),
+            CsEmit.TypeReference("double").Member("IsInfinity").Call(value));
+        return nullable
+            ? Cs.Binary(CsOperator.AndAlso, p.Member("HasValue"), CsEmit.Parenthesized(refused))
+            : refused;
+    }
+
+    private static CsType Compared(string shape, bool nullable)
+    {
+        var type = Cs.Type(shape);
+        return nullable ? Cs.Nullable(type) : type;
+    }
+
     private static int Bound(ValidationRule rule) => int.Parse(rule.Args[0], CultureInfo.InvariantCulture);
 
     // The one place a rule's presence becomes code (APIL-113, OQ-018). A rule is a check of one value, the subject; the
@@ -110,6 +147,16 @@ internal static class ValidationEmit
                 yield return Refuse(
                     Cs.Binary(CsOperator.GreaterThan, LengthOrZero(p), Cs.Literal(Bound(rule))),
                     rule, values with { Max = Bound(rule) });
+                break;
+            case ValidationKinds.MinimumKind:
+                yield return Refuse(
+                    OutOfRange(rule, p, CsOperator.LessThan, CsOperator.GreaterThanOrEqual),
+                    rule, values with { Min = new BoundText(rule.Args[3]) });
+                break;
+            case ValidationKinds.MaximumKind:
+                yield return Refuse(
+                    OutOfRange(rule, p, CsOperator.GreaterThan, CsOperator.LessThanOrEqual),
+                    rule, values with { Max = new BoundText(rule.Args[3]) });
                 break;
         }
     }

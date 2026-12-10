@@ -267,7 +267,11 @@ public sealed class ValidationTypeGateTests
         var compilation = Compile();
         var body = Type(compilation, "Body");
 
-        Assert.All(ValidationKinds.All, kind => Assert.False(kind.Strict));
+        // APIL-95: [Minimum] and [Maximum] are the strict pair; the four before them are not.
+        Assert.All(
+            ValidationKinds.All.Where(kind => kind.Kind is not ("minimum" or "maximum")), kind => Assert.False(kind.Strict));
+        Assert.Equal(["maximum", "minimum"], ValidationKinds.All.Where(kind => kind.Strict).Select(kind => kind.Kind).Order().ToArray());
+        Assert.Equal(4, ValidationKinds.All.Count(kind => !kind.Strict));
         Assert.Empty(ValidationGenerator.Refusals(body, compilation.Assembly, ValidationKinds.All));
         Assert.Empty(ValidationRules.Read(Property(compilation, "Body", "Mail"), true));
         Assert.Empty(ValidationRules.Read(Property(compilation, "Body", "Short"), true));

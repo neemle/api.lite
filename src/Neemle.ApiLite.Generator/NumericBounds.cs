@@ -1,0 +1,94 @@
+using System;
+using System.Globalization;
+using System.Linq;
+using Microsoft.CodeAnalysis;
+
+namespace Neemle.ApiLite.Generator;
+
+// What [Minimum] and [Maximum] (APIL-95, APIL-72 L08) read from a member and from the bound, and the shape of the
+// comparison the validator is given. A rule's Args are [shape, nullable, literal, text]: how the member is compared,
+// whether its subject is a Nullable (so a null passes by the lifted comparison), the bound as C# text of the type it is
+// compared in, and the bound as the message writes it ({Min}, {Max}).
+internal static class NumericBounds
+{
+    // The member is compared as a long (every integral type but ulong), as a ulong, as a decimal, or as a double.
+    internal const string ShapeLong = "long";
+    internal const string ShapeUnsigned = "ulong";
+    internal const string ShapeDecimal = "decimal";
+    internal const string ShapeDouble = "double";
+
+    internal const string Nullable = "nullable";
+
+    internal const string AcceptedTypes =
+        "byte, sbyte, short, ushort, int, uint, long, ulong, float, double and decimal, and the nullable of each";
+
+    // The type a member is, when a number the attributes take. Accepts looks at the type itself and at nothing it
+    // holds (no base type, no type argument), so the type gate needs no look through a generic outer type
+    // (ValidationRules.ContainsTypeParameter); Takes sees the Nullable and the wrapper around it.
+    internal static bool Accepts(ITypeSymbol type) => type.SpecialType is SpecialType.System_Byte
+        or SpecialType.System_SByte or SpecialType.System_Int16 or SpecialType.System_UInt16
+        or SpecialType.System_Int32 or SpecialType.System_UInt32 or SpecialType.System_Int64
+        or SpecialType.System_UInt64 or SpecialType.System_Single or SpecialType.System_Double
+        or SpecialType.System_Decimal;
+
+    // The bound the attribute was written with: the (long) constructor gives a long, the (double) one a double. An
+    // attribute the compiler could not bind has none, and reads as a bound of 0, as the length rules do.
+    internal static EquatableArray<string> Args(ITypeSymbol type, AttributeData attribute)
+    {
+        var nullable = type.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T;
+        var inner = nullable ? ((INamedTypeSymbol)type).TypeArguments[0] : type;
+        var flag = nullable ? Nullable : "";
+        return attribute.ConstructorArguments.FirstOrDefault().Value switch
+        {
+            double real => Real(inner, flag, real),
+            long whole => Whole(inner, flag, whole),
+            _ => Whole(inner, flag, 0),
+        };
+    }
+
+    private static string Whole(long value) => value.ToString(CultureInfo.InvariantCulture);
+
+    // A bound written with the (long) constructor: exact in the integral types and in decimal, and a double only for a
+    // member that is one.
+    private static EquatableArray<string> Whole(ITypeSymbol inner, string flag, long bound) => inner.SpecialType switch
+    {
+        SpecialType.System_UInt64 when bound >= 0 => [ShapeUnsigned, flag, Whole(bound) + "UL", Whole(bound)],
+        SpecialType.System_UInt64 or SpecialType.System_Decimal => [ShapeDecimal, flag, Whole(bound) + "m", Whole(bound)],
+        SpecialType.System_Single or SpecialType.System_Double =>
+            [ShapeDouble, flag, EndpointEmit.Digits((double)bound) + "D", Whole(bound)],
+        _ => [ShapeLong, flag, Whole(bound) + "L", Whole(bound)],
+    };
+
+    // A bound written with the (double) constructor. A float or a double member compares as a double. Any other member
+    // compares in decimal, exactly, through the shortest round-trip text of the bound, when decimal holds that value;
+    // a bound it cannot hold (outside its range, or more digits than it keeps) is compared in double instead.
+    private static EquatableArray<string> Real(ITypeSymbol inner, string flag, double bound)
+    {
+        var text = EndpointEmit.Digits(bound);
+        var decimalBound = inner.SpecialType is SpecialType.System_Single or SpecialType.System_Double
+            ? null : DecimalLiteral(text, bound);
+        return decimalBound is { } held
+            ? [ShapeDecimal, flag, held, text]
+            : [ShapeDouble, flag, DoubleLiteral(bound, text), text];
+    }
+
+    // The text of the bound as a decimal literal, or null when the double has no decimal of the same value.
+    private static string? DecimalLiteral(string text, double bound) =>
+        decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var held)
+        && (double)held == bound
+            ? held.ToString(CultureInfo.InvariantCulture) + "m"
+            : null;
+
+    private static string DoubleLiteral(double bound, string text) =>
+        double.IsNaN(bound) ? "double.NaN"
+        : double.IsPositiveInfinity(bound) ? "double.PositiveInfinity"
+        : double.IsNegativeInfinity(bound) ? "double.NegativeInfinity"
+        : text + "D";
+}
+
+// A bound as the message writes it: the text is the one EndpointEmit.Digits gives for a double bound, and the exact
+// digits of a long bound, whatever the culture the generator runs in.
+internal sealed class BoundText(string text) : IFormattable
+{
+    public string ToString(string? format, IFormatProvider? formatProvider) => text;
+}

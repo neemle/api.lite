@@ -22,6 +22,10 @@ internal sealed record ValidationKind(
     // kind that is not strict never refuses a type, so it needs none.
     internal string AcceptedTypes { get; init; } = "";
 
+    // The JSON Schema keyword the rule is published as, or null for a rule that has none (APIL-95). Registered here and
+    // published by nothing yet: the schema leaf (L20) reads it.
+    internal string? SchemaKeyword { get; init; }
+
     // Whether the kind reads the value inside an Optional<T> or a Clearable<T> as it reads the member of that type
     // (APIL-113, OQ-018): every kind but [Required], which on a wrapper is a meaningless combination and adds no rule.
     internal bool SeesInner { get; init; } = true;

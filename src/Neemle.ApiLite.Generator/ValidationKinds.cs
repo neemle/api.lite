@@ -16,6 +16,8 @@ internal static class ValidationKinds
     internal const string EmailKind = "email";
     internal const string MinLengthKind = "minLength";
     internal const string MaxLengthKind = "maxLength";
+    internal const string MinimumKind = "minimum";
+    internal const string MaximumKind = "maximum";
 
     private const string Namespace = "Neemle.ApiLite.Validation.";
 
@@ -46,7 +48,28 @@ internal static class ValidationKinds
         Allowed = TemplatePlaceholder.Name | TemplatePlaceholder.Field | TemplatePlaceholder.Max,
     };
 
-    internal static readonly IReadOnlyList<ValidationKind> All = [Required, Email, MinLength, MaxLength];
+    // The first strict kinds (APIL-95): a number, and the nullable of one. The bounds are inclusive and read in the
+    // member's own type (NumericBounds); the schema keywords are registered, and published by nothing yet (L20).
+    internal static readonly ValidationKind Minimum = new(
+        Namespace + "MinimumAttribute", MinimumKind, "minimum", "{Name} must be at least {Min}", true,
+        NumericBounds.Accepts, NumericBounds.Args)
+    {
+        Allowed = TemplatePlaceholder.Name | TemplatePlaceholder.Field | TemplatePlaceholder.Min,
+        AcceptedTypes = NumericBounds.AcceptedTypes,
+        SchemaKeyword = "minimum",
+    };
+
+    internal static readonly ValidationKind Maximum = new(
+        Namespace + "MaximumAttribute", MaximumKind, "maximum", "{Name} must be at most {Max}", true,
+        NumericBounds.Accepts, NumericBounds.Args)
+    {
+        Allowed = TemplatePlaceholder.Name | TemplatePlaceholder.Field | TemplatePlaceholder.Max,
+        AcceptedTypes = NumericBounds.AcceptedTypes,
+        SchemaKeyword = "maximum",
+    };
+
+    internal static readonly IReadOnlyList<ValidationKind> All =
+        [Required, Email, MinLength, MaxLength, Minimum, Maximum];
 
     internal static TemplatePlaceholder AllowedOf(string kind) =>
         All.Single(entry => entry.Kind == kind).Allowed;

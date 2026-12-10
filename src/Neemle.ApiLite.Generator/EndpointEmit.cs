@@ -601,5 +601,5 @@ internal static class EndpointEmit
 
     private static string Digits(int value) => value.ToString(CultureInfo.InvariantCulture);
 
-    private static string Digits(double value) => value.ToString("R", CultureInfo.InvariantCulture);
+    internal static string Digits(double value) => value.ToString("R", CultureInfo.InvariantCulture);
 }
