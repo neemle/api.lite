@@ -27,7 +27,8 @@ readonly here repo
 # the release lists for each asset.
 readonly release="codeql-bundle-v2.27.6"
 readonly security="$here/security"
-# The suite: the shipped security-extended suite, imported whole, plus the secret queries it leaves out (security/csharp-sast.qls).
+# The suite: the shipped security-extended suite, imported whole, plus the secret queries it leaves out
+# (security/csharp-sast.qls).
 readonly suite="$security/csharp-sast.qls"
 
 # The names (at any depth) the scan copy leaves out: caches, results and build output hold no first-party source.

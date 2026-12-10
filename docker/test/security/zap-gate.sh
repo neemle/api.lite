@@ -49,7 +49,12 @@ alerts_of() {
       if (rest == "alert") name[k] = $2
       if (rest == "count") count[k] = $2
     }
-    END { for (i = 1; i <= n; i++) print risk[order[i]] "\t" plugin[order[i]] "\t" name[order[i]] "\t" count[order[i]] }'
+    END {
+      for (i = 1; i <= n; i++) {
+        k = order[i]
+        print risk[k] "\t" plugin[k] "\t" name[k] "\t" count[k]
+      }
+    }'
 }
 
 info_of() {
@@ -73,7 +78,8 @@ gate() {
   found="$(alerts_of "$1")"
   [ -z "$found" ] || printf '%s\n' "$found"
   high="$(printf '%s\n' "$found" | LC_ALL=C awk -F '\t' '$1 == "3"' | wc -l | tr -d ' ')"
-  echo "zap-gate: $(printf '%s\n' "$found" | grep -c . || true) alert(s), $high High (risk code 3); ZAP took $urls URLs" \
+  echo "zap-gate: $(printf '%s\n' "$found" | grep -c . || true) alert(s), $high High (risk code 3);" \
+    "ZAP took $urls URLs" \
     "(at least $least required)"
   if [ "$urls" -lt "$least" ]; then
     echo "zap-gate: FAILED: ZAP took $urls URLs from the API definition, fewer than the $least it must" >&2

@@ -64,9 +64,11 @@ public static class PlantedSecret
 }
 PLANT
 
-# Unsafe deserialization: a serializer that rebuilds any type named in the bytes, fed from the body of a request.
+# Unsafe deserialization: the type to rebuild is named by the request, and the object is read from its body.
 cat > "$dest/PlantedDeserialization.cs" << 'PLANT'
+using System;
 using System.Runtime.Serialization;
+using System.Xml.Serialization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 
@@ -74,9 +76,15 @@ public static class PlantedDeserialization
 {
     public static void Map(WebApplication app)
     {
-        app.MapPost("/planted/object", (HttpRequest request) =>
+        app.MapPost("/planted/xml", (HttpRequest request) =>
         {
-            return Results.Ok(new NetDataContractSerializer().Deserialize(request.Body));
+            var type = Type.GetType(request.Query["type"].ToString())!;
+            return Results.Ok(new XmlSerializer(type).Deserialize(request.Body));
+        });
+        app.MapPost("/planted/contract", (HttpRequest request) =>
+        {
+            var type = Type.GetType(request.Query["type"].ToString())!;
+            return Results.Ok(new DataContractSerializer(type).ReadObject(request.Body));
         });
     }
 }

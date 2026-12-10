@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Provenance: APIL-189, stage dast (docker/test/dast.sh, docker/test/security/zap-gate.sh).
 # The gate over ZAP reports against canned input, the refusal of any target but the stage's own demo, and the calls
-# run.sh makes for the stage against a fake docker: an alert of risk High fails (M6); a scan that took fewer URLs than the
+# run.sh makes for the stage against a fake docker: an alert of risk High fails (M6); a scan that took fewer URLs than
+# the
 # routes the demo declares, or whose log names no URL count, fails (M5); ZAP is never started for another address or
 # another container (M7); the demo starts and is healthy before ZAP runs, ZAP runs once for the API definition and once
 # for the MCP route from the image pinned by digest on the demo's network, the demo is removed before the gate runs,
@@ -39,20 +40,25 @@ expect() {
 }
 
 # --- the report gate (M6: with the floor removed the High sample passes; M5: with the URL floor removed the short one)
-expect "a report with Low and Informational alerts" 0 "0 High" bash "$gate" gate "$samples/zap-clean.json" "$samples/zap-12-urls.log" 4
+expect "a report with Low and Informational alerts" 0 "0 High" bash "$gate" gate "$samples/zap-clean.json" \
+  "$samples/zap-12-urls.log" 4
 expect "a report with no alert" 0 "0 alert(s)" bash "$gate" gate "$samples/zap-none.json" "$samples/zap-12-urls.log" 4
 expect "a High alert" 1 "an alert is at the severity floor (High)" \
   bash "$gate" gate "$samples/zap-high.json" "$samples/zap-12-urls.log" 4
-expect "fewer URLs than the routes" 1 "ZAP took 3 URLs" bash "$gate" gate "$samples/zap-clean.json" "$samples/zap-3-urls.log" 4
-expect "exactly the URLs required" 0 "(at least 3 required)" bash "$gate" gate "$samples/zap-clean.json" "$samples/zap-3-urls.log" 3
+expect "fewer URLs than the routes" 1 "ZAP took 3 URLs" bash "$gate" gate "$samples/zap-clean.json" \
+  "$samples/zap-3-urls.log" 4
+expect "exactly the URLs required" 0 "(at least 3 required)" bash "$gate" gate "$samples/zap-clean.json" \
+  "$samples/zap-3-urls.log" 3
 expect "a log with no URL count" 3 "no line 'Total of N URLs'" \
   bash "$gate" gate "$samples/zap-clean.json" "$samples/zap-no-urls.log" 4
 expect "a report with no scanned site" 3 "names no scanned site" \
   bash "$gate" gate "$samples/zap-nosite.json" "$samples/zap-12-urls.log" 4
-expect "a report that does not exist" 3 "no such file" bash "$gate" gate "$fixture/none.json" "$samples/zap-12-urls.log" 4
+expect "a report that does not exist" 3 "no such file" bash "$gate" gate "$fixture/none.json" \
+  "$samples/zap-12-urls.log" 4
 printf '{"site":[{"@name":"x","alerts":[' > "$fixture/cut.json"
 expect "a truncated report" 3 "unreadable" bash "$gate" gate "$fixture/cut.json" "$samples/zap-12-urls.log" 4
-expect "a least that is not a number" 2 "usage" bash "$gate" gate "$samples/zap-clean.json" "$samples/zap-12-urls.log" many
+expect "a least that is not a number" 2 "usage" bash "$gate" gate "$samples/zap-clean.json" \
+  "$samples/zap-12-urls.log" many
 expect "no subcommand" 2 "usage" bash "$gate"
 expect "the tool and its version" 0 "version	2.17.0" bash "$gate" info "$samples/zap-clean.json"
 
@@ -62,7 +68,8 @@ for url in http://127.0.0.1:8080 http://127.0.0.1:8080/openapi.json; do
 done
 for url in http://127.0.0.1:8081 http://localhost:8080 http://127.0.0.1:8080.example.com http://203.0.113.5:8080 \
   https://127.0.0.1:8080 http://127.0.0.1 ''; do
-  expect "target '$url'" 3 "is not the demo's own loopback address" bash "$dast" check-target "$url" apilite-curl-prod-local
+  expect "target '$url'" 3 "is not the demo's own loopback address" bash "$dast" check-target "$url" \
+    apilite-curl-prod-local
 done
 expect "the CI ident" 0 "" bash "$dast" check-target http://127.0.0.1:8080 apilite-curl-prod-local
 for name in apilite-test:local apilite-curl-prod- apilite-curl-prod-A/b other apilite-prod-ebc66beadb72 ''; do
@@ -145,7 +152,8 @@ $(cat "$DAST_RECORD")"
 ident="$(printf '%s' "$(cd "$worktree" && pwd -P)" | sha256sum | cut -c 1-12)"
 container="apilite-curl-prod-$ident"
 digest='ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c'
-zap="run --rm --network container:$container --env DEMO_TOKEN=demo-token --mount type=bind,src=$worktree/.dev-temp/test-results/dast,dst=/zap/wrk"
+zap="run --rm --network container:$container --env DEMO_TOKEN=demo-token"
+zap+=" --mount type=bind,src=$worktree/.dev-temp/test-results/dast,dst=/zap/wrk"
 
 run_dast
 [ "$status" -eq 0 ] || fail "dast: exit $status: $(tail -n 5 "$fixture/run.log")"
@@ -160,7 +168,8 @@ grep -F "zap-api-scan.py" "$DAST_RECORD" | while read -r call; do
     *) echo "a ZAP call that is not the pinned image: $call" >&2; exit 1 ;;
   esac
 done || fail "ZAP was not run from the image pinned by digest"
-grep -qF -- "-t http://127.0.0.1:8080/openapi.json -f openapi" "$DAST_RECORD" || fail "ZAP did not take the served definition"
+grep -qF -- "-t http://127.0.0.1:8080/openapi.json -f openapi" "$DAST_RECORD" || fail \
+  "ZAP did not take the served definition"
 grep -qF -- "-t /zap/hook/mcp-openapi.json -f openapi" "$DAST_RECORD" || fail "ZAP did not take the MCP definition"
 [ "$(grep -c 'zap-api-scan.py' "$DAST_RECORD")" = 2 ] || fail "ZAP did not run exactly twice: $(cat "$DAST_RECORD")"
 if grep -F "zap-api-scan.py" "$DAST_RECORD" | grep -qv -- "--network container:$container "; then
@@ -180,7 +189,8 @@ DAST_ZAP_FAIL=api DAST_ZAP_STATUS=1 run_dast
 # the target is refused before ZAP starts (M7), and a demo whose token moved is refused
 : > "$DAST_RECORD"
 expect "a base url that is not the demo's" 3 "is not the demo's own loopback address" \
-  env PATH="$fixture/bin:$PATH" DAST_BASE_URL=http://203.0.113.5:8080 bash "$worktree/docker/test/dast.sh" attack api "$container" "$fixture"
+  env PATH="$fixture/bin:$PATH" DAST_BASE_URL=http://203.0.113.5:8080 bash "$worktree/docker/test/dast.sh" attack \
+    api "$container" "$fixture"
 grep -q 'zap-api-scan' "$DAST_RECORD" && fail "ZAP was started for a target that is not the stage's own"
 expect "a container that is not the stage's" 3 "is not the one of this stage" \
   env PATH="$fixture/bin:$PATH" bash "$worktree/docker/test/dast.sh" attack api other-container "$fixture"
@@ -190,8 +200,10 @@ expect "a demo whose token moved" 3 "no longer holds the token" \
   env PATH="$fixture/bin:$PATH" bash "$worktree/docker/test/dast.sh" attack api "$container" "$fixture"
 cp "$repo/demo/Auth.cs" "$worktree/demo/Auth.cs"
 
-# --- the gate of the stage: the floor of URLs for the served definition is the number of path templates the demo declares
-floor="$(awk '$1 !~ /^#/ && $4 == "generated" {print $3}' "$repo/docker/test/curl/routes.txt" | sort -u | wc -l | tr -d ' ')"
+# --- the gate of the stage: the floor of URLs for the served definition is the number of path templates the demo
+# declares
+routes="$repo/docker/test/curl/routes.txt"
+floor="$(awk '$1 !~ /^#/ && $4 == "generated" {print $3}' "$routes" | sort -u | wc -l | tr -d ' ')"
 [ "$floor" -ge 3 ] || fail "routes.txt gives a floor of $floor"
 results="$fixture/results"
 mkdir -p "$results"
@@ -203,8 +215,10 @@ make_results() {
 }
 make_results "$floor"
 expect "gate with exactly the floor" 0 "ZAP took $floor URLs" bash "$dast" gate "$results"
-for text in "tool: OWASP ZAP, image $digest" "report api: tool	ZAP" "report mcp: version	2.17.0" "severity mapping" "results api: 1	10021"; do
-  grep -qF -- "$text" "$results/dast-evidence.txt" || fail "dast-evidence.txt lacks '$text': $(cat "$results/dast-evidence.txt")"
+for text in "tool: OWASP ZAP, image $digest" "report api: tool	ZAP" "report mcp: version	2.17.0" "severity mapping" \
+  "results api: 1	10021"; do
+  grep -qF -- "$text" "$results/dast-evidence.txt" || fail \
+    "dast-evidence.txt lacks '$text': $(cat "$results/dast-evidence.txt")"
 done
 rm -f "$results/dast-evidence.txt"
 make_results "$((floor - 1))"
@@ -223,12 +237,15 @@ cp "$repo/docker/test/stage.sh" "$repo/docker/test/output-dirs.sh" "$stage/docke
 printf '#!/usr/bin/env bash\necho "dast.sh $*" >> "$STAGE_CALLS"\n' > "$stage/docker/test/dast.sh"
 export STAGE_CALLS="$fixture/stage-calls"
 bash "$stage/docker/test/stage.sh" prepare dast > /dev/null 2>&1 || fail "prepare dast failed"
-[ "$(stat -c %a "$stage/.dev-temp/test-results/dast")" = 777 ] || fail "the dast results folder is not writable by ZAP's user"
+[ "$(stat -c %a "$stage/.dev-temp/test-results/dast")" = 777 ] || fail \
+  "the dast results folder is not writable by ZAP's user"
 bash "$stage/docker/test/stage.sh" prepare unit > /dev/null 2>&1 || fail "prepare unit failed"
-[ "$(stat -c %a "$stage/.dev-temp/test-results/unit")" != 777 ] || fail "another stage's results folder is world-writable"
+[ "$(stat -c %a "$stage/.dev-temp/test-results/unit")" != 777 ] || fail \
+  "another stage's results folder is world-writable"
 : > "$STAGE_CALLS"
 expect "stage dast" 0 "dast: PASS" bash "$stage/docker/test/stage.sh" run dast
-grep -q "^dast.sh gate $stage/.dev-temp/test-results/dast\$" "$STAGE_CALLS" || fail "stage dast ran: $(cat "$STAGE_CALLS")"
+grep -q "^dast.sh gate $stage/.dev-temp/test-results/dast\$" "$STAGE_CALLS" || fail \
+  "stage dast ran: $(cat "$STAGE_CALLS")"
 
 [ "$failures" -eq 0 ]
-echo "PASS apil189-dast-gates: ZAP attacks only the stage's own demo, and its reports are held to High and to the routes"
+echo "PASS apil189-dast-gates: ZAP attacks only the stage's own demo; its reports are held to High and to the routes"

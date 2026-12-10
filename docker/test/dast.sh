@@ -10,11 +10,13 @@
 #                                                    <results>/zap-<name>.json and .html; the output is the scan's log
 #   dast.sh check-target <url> <container>           refuse unless the url is the demo's own loopback address and the
 #                                                    container is the one run.sh named for this stage
-#   dast.sh gate <results>                           the container half (run by docker/test/stage.sh): holds each report to
+#   dast.sh gate <results>                           the container half (run by docker/test/stage.sh): holds each
+#                                                    report to
 #                                                    the severity floor (High) and to the number of routes it must have
 #                                                    taken, and writes dast-evidence.txt
 #
-# Exit status: 0 passed, 1 the gate refused, 2 usage, 3 refused (a target that is not the stage's own, ZAP failed to run,
+# Exit status: 0 passed, 1 the gate refused, 2 usage, 3 refused (a target that is not the stage's own, ZAP failed to
+# run,
 # a file the gate needs is missing).
 set -euo pipefail
 
@@ -23,7 +25,8 @@ repo="$(cd "$here/../.." && pwd)"
 readonly here repo
 readonly security="$here/security"
 
-# ZAP: the stable image of ghcr.io/zaproxy/zaproxy, by the digest of its multi-platform index (never by a tag, which moves).
+# ZAP: the stable image of ghcr.io/zaproxy/zaproxy, by the digest of its multi-platform index (never by a tag, which
+# moves).
 readonly zap_image="ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c"
 readonly demo_port=8080
 # The fixed bearer token of the demo (demo/Auth.cs); checked against that file before every scan.
@@ -105,7 +108,8 @@ write_evidence() {
   {
     echo "DAST evidence (section 801.1 DAST), written by docker/test/dast.sh"
     echo "tool: OWASP ZAP, image $zap_image"
-    echo "target: the production image of the demo (docker/demo/Dockerfile), started by docker/test/run.sh for this stage,"
+    echo "target: the production image of the demo (docker/demo/Dockerfile), started by docker/test/run.sh for this"
+    echo "  stage,"
     echo "  reached on its own loopback http://127.0.0.1:$demo_port from a container on its network; no other host"
     echo "scan: zap-api-scan.py, active scan, with the demo's bearer token on every request (zap-hook.py)"
     for name in "${targets[@]}"; do

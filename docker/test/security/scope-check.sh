@@ -3,11 +3,13 @@
 #
 #   scope-check.sh <sarif> <repo>
 #
-# <sarif> is the SARIF of the scan: CodeQL lists in it, as notifications of kind successfully-extracted-files, every file
+# <sarif> is the SARIF of the scan: CodeQL lists in it, as notifications of kind successfully-extracted-files, every
+# file
 # the extractor read, relative to the source root the database was made from. <repo> is this repository: every *.cs
 # file of it, except under the names in not_source (caches, results and build output: no first-party source), must be
 # among the files the scan read. That list is this script's own and is not read from the scan: a scan that leaves a
-# first-party folder out cannot also take it off the list of what it owes. A first-party file the scan did not read, or a
+# first-party folder out cannot also take it off the list of what it owes. A first-party file the scan did not read, or
+# a
 # SARIF that lists no file at all, fails. Prints the folders and the number of files expected and read, and the files
 # that are missing. Exit status: 0 the scan covers the floor, 1 it does not, 2 usage, 3 unreadable file.
 set -euo pipefail

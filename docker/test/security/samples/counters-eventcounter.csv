@@ -1,0 +1,11 @@
+Timestamp,Provider,Counter Name,Counter Type,Mean/Increment
+12/10/2026 02:20:26,System.Runtime,CPU Usage (%),Metric,0.5
+12/10/2026 02:20:26,System.Runtime,GC Heap Size (MB),Metric,12
+12/10/2026 02:20:26,System.Runtime,Gen 0 Size (B),Metric,100
+12/10/2026 02:20:26,System.Runtime,Gen 1 Size (B),Metric,200
+12/10/2026 02:20:26,System.Runtime,Gen 2 Size (B),Metric,5000000
+12/10/2026 02:20:26,System.Runtime,LOH Size (B),Metric,3000000
+12/10/2026 02:20:26,System.Runtime,Working Set (MB),Metric,60
+12/10/2026 02:20:27,System.Runtime,Gen 2 GC Count (Count / 1 sec),Rate,0
+12/10/2026 02:20:27,System.Runtime,Gen 2 Size (B),Metric,5100000
+12/10/2026 02:20:27,System.Runtime,LOH Size (B),Metric,3000000

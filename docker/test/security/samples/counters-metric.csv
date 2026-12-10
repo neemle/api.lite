@@ -1,0 +1,6 @@
+Timestamp,Provider,Counter Name,Counter Type,Mean/Increment
+12/10/2026 02:20:26,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen0],Metric,1000
+12/10/2026 02:20:26,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen2],Metric,5200000
+12/10/2026 02:20:26,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=loh],Metric,3300000
+12/10/2026 02:20:26,System.Runtime,dotnet.gc.collections ({collection})[gc.heap.generation=gen2],Rate,0
+12/10/2026 02:20:26,System.Runtime,dotnet.process.memory.working_set (By),Metric,62914560
