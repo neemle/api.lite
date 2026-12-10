@@ -75,7 +75,6 @@ public sealed class EraRouterTests
     [InlineData("ping")]
     [InlineData("notifications/initialized")]
     [InlineData("resources/list")]
-    [InlineData("")]
     public async Task An_unregistered_modern_method_answers_404(string method)
     {
         var answer = await new EraRig().RunAsync(
@@ -87,13 +86,28 @@ public sealed class EraRouterTests
         Assert.Empty(answer.Served);
     }
 
+    [Fact(DisplayName = "[SEC][UC-041] [APIL-86] a modern request whose method is the empty string cannot carry an Mcp-Method "
+                        + "and is refused 400 -32020 naming it, where APIL-82 answered 404 -32601")]
+    public async Task A_modern_request_with_an_empty_method_is_refused()
+    {
+        var answer = await new EraRig().RunAsync(
+            McpEras.Modern, """{"jsonrpc":"2.0","id":3,"method":""}""", [(Version, [Modern])]);
+
+        Assert.Equal(400, answer.Status);
+        GoldenJson.AssertByteExact(
+            """{"jsonrpc":"2.0","id":null,"error":{"code":-32020,"message":"Missing or invalid header: Mcp-Method"}}""", answer.Body);
+        Assert.Empty(answer.Served);
+    }
+
     [Fact(DisplayName = "[APIL-82] a modern request with no method, and one whose method is not a string, are answered "
                         + "as the framing answers them")]
     public async Task A_modern_request_without_a_usable_method_is_framed()
     {
         var rig = new EraRig();
-        var absent = await rig.RunAsync(McpEras.Modern, """{"jsonrpc":"2.0","id":3}""", [(Version, [Modern])]);
-        var numeric = await rig.RunAsync(McpEras.Modern, """{"jsonrpc":"2.0","id":3,"method":5}""", [(Version, [Modern])]);
+        var absent = await rig.RunAsync(
+            McpEras.Modern, """{"jsonrpc":"2.0","id":3}""", [(Version, [Modern]), ("Mcp-Method", ["tools/list"])]);
+        var numeric = await rig.RunAsync(
+            McpEras.Modern, """{"jsonrpc":"2.0","id":3,"method":5}""", [(Version, [Modern]), ("Mcp-Method", ["tools/list"])]);
 
         Assert.Equal(404, absent.Status);
         Assert.Contains("\"code\":-32601", absent.Body, StringComparison.Ordinal);
@@ -120,7 +134,8 @@ public sealed class EraRouterTests
     [InlineData("[]", -32600)]
     public async Task A_malformed_modern_body_is_framed(string body, int code)
     {
-        var answer = await new EraRig().RunAsync(McpEras.Modern, body, [(Version, [Modern])]);
+        var answer = await new EraRig().RunAsync(
+            McpEras.Modern, body, [(Version, [Modern]), ("Mcp-Method", ["tools/list"])]);
 
         Assert.Equal(200, answer.Status);
         Assert.Contains($"\"code\":{code}", answer.Body, StringComparison.Ordinal);

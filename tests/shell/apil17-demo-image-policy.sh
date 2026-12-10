@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
-# Provenance: APIL-17. The policy of the production demo image (§601.4, docs/demo-image.md), read from the files:
-# docker/demo/Dockerfile, the root .dockerignore, docker-compose.yml and .env. usage: apil17-demo-image-policy.sh [repo]
+# Provenance: APIL-17, reworked by APIL-202 for the static NativeAOT image. The policy of the production demo image
+# (§601.4, docs/demo-image.md), read from the files: docker/demo/Dockerfile, the root .dockerignore, docker-compose.yml
+# and .env. usage: apil17-demo-image-policy.sh [repo]
+# Run without a repository argument, the script also checks itself: every row of mutants() is a copy of the files with
+# one change, and the policy must refuse it for the reason the row names (APIL-202).
 set -uo pipefail
 
 repo="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
@@ -28,41 +31,77 @@ instructions() {
 all="$(instructions "$dockerfile")"
 froms="$(grep -E '^FROM ' <<<"$all")"
 final="$(awk '/^FROM /{n=0} {a[n++]=$0} END{for(i=0;i<n;i++)print a[i]}' <<<"$all")"
+build="$(awk '/^FROM /{n++} n==1' <<<"$all")"
 
 [ "$(grep -c . <<<"$froms")" -ge 2 ] || fail "the Dockerfile is not multi-stage (two FROM lines at least)"
 
-# The project never pins an exact version: an image is named by its major version only (10.0, 10.0-noble-chiseled),
-# with no patch number and no digest.
+# The final stage is the empty image: FROM scratch (an optional stage name), the one word that is not a pulled image
+# and so has no tag. Nothing else is exempt: every other FROM, in either Dockerfile, is named by its major version only
+# (10.0, 10.0-alpine), with no patch number, no digest, no latest and a tag.
+final_from="$(head -n1 <<<"$final")"
+[[ "$final_from" =~ ^FROM\ scratch(\ AS\ [a-z]+)?$ ]] \
+  || fail "the final stage is not FROM scratch: $final_from"
+checked_froms="$froms"
+if [[ "$final_from" =~ ^FROM\ scratch(\ AS\ [a-z]+)?$ ]]; then
+  checked_froms="$(sed '$d' <<<"$froms")"
+fi
 test_froms="$(instructions "$testfile" | grep -E '^FROM ')"
 while read -r _ image _; do
   if ! [[ "$image" =~ ^[a-z0-9./_-]+:[0-9]+(\.[0-9]+)?(-[a-z]+)*$ ]]; then
     fail "FROM $image: not a major-version tag (no patch number, no digest, no latest)"
   fi
-done <<<"$froms
+done <<<"$checked_froms
 $test_froms"
+grep -qE ':latest|^FROM [^:@ ]+( |$)' <<<"$checked_froms" && fail "a FROM line names latest or no tag"
 
-final_from="$(head -n1 <<<"$final")"
-[[ "$final_from" == FROM\ mcr.microsoft.com/dotnet/aspnet:*-noble-chiseled\ * ]] \
-  || fail "the final stage is not the chiseled ASP.NET image: $final_from"
-
+# The build stage is the Alpine (musl) SDK of the major the test image uses: the demo is published as a static musl
+# executable, which needs the musl toolchain, so the tag is the test image's tag plus -alpine.
 sdk_tag() { grep -E '^FROM mcr.microsoft.com/dotnet/sdk:' <<<"$1" | head -n1 | grep -oE 'sdk:[^ ]+'; }
 [ -n "$(sdk_tag "$all")" ] || fail "the build stage does not name the SDK image"
-[ "$(sdk_tag "$all")" = "$(sdk_tag "$(instructions "$testfile")")" ] \
-  || fail "the SDK of the demo image differs from docker/test/Dockerfile: $(sdk_tag "$all")"
+[ "$(sdk_tag "$all")" = "$(sdk_tag "$(instructions "$testfile")")-alpine" ] \
+  || fail "the SDK of the demo image is not the tag of docker/test/Dockerfile plus -alpine: $(sdk_tag "$all")"
 
+# The build publishes a fully static NativeAOT executable for musl and fails when the result is not static.
+grep -qE '^RUN .*dotnet publish ' <<<"$build" || fail "the build stage does not run dotnet publish"
+grep -qF -- '-p:PublishAot=true' <<<"$build" || fail "the build stage does not publish with -p:PublishAot=true"
+grep -qF -- 'PublishAot=false' <<<"$build" && fail "the build stage publishes with PublishAot=false"
+grep -qF -- '-p:StaticExecutable=true' <<<"$build" || fail "the build stage does not publish with -p:StaticExecutable=true"
+grep -qF -- '-p:InvariantGlobalization=true' <<<"$build" \
+  || fail "the build stage does not publish with -p:InvariantGlobalization=true"
+# The demo has a Directory.Build.props of its own that does not import the repository's (the demo guard keeps the demo
+# apart), so the repository's TreatWarningsAsErrors does not reach it: the publish itself fails on any warning (a trim,
+# AOT or linker warning of the NativeAOT publish), except the NuGet audit warnings the repository's file also exempts.
+# A green build is then the proof that the publish has zero warnings; the build's output is not read (docker build --quiet).
+grep -qF -- '-p:TreatWarningsAsErrors=true' <<<"$build" \
+  || fail "the build stage does not publish with -p:TreatWarningsAsErrors=true (a publish warning must fail the build)"
+for code in NU1901 NU1902 NU1903 NU1904; do
+  grep -qE -- "-p:WarningsNotAsErrors=[^ ]*$code" <<<"$build" \
+    || fail "the build stage does not exempt $code (-p:WarningsNotAsErrors) from TreatWarningsAsErrors"
+done
+grep -qE 'rid=linux-musl-x64' <<<"$build" && grep -qE 'rid=linux-musl-arm64' <<<"$build" \
+  && grep -qF -- '-r "$rid"' <<<"$build" \
+  || fail "the build stage does not publish for linux-musl-x64 (linux-musl-arm64 on an arm64 builder) with -r \"\$rid\""
+grep -qE '^RUN .*readelf .*INTERP' <<<"$build" && grep -qE '^RUN .*readelf .*NEEDED' <<<"$build" \
+  || fail "the build stage has no static-executable check (readelf for INTERP and NEEDED)"
+
+# The final stage holds one file and nothing else is run in it: no RUN, one COPY of the published executable only.
+grep -qE '^(RUN|ADD) ' <<<"$final" && fail "the final stage has a RUN or ADD instruction"
+[ "$(grep -cE '^COPY ' <<<"$final")" -eq 1 ] && grep -qE '^COPY --from=build /out/ApiLiteDemo (\./ApiLiteDemo|/app/ApiLiteDemo)$' <<<"$final" \
+  || fail "the final stage is not exactly one 'COPY --from=build /out/ApiLiteDemo ...' (the single executable)"
+grep -qxF 'WORKDIR /app' <<<"$final" || fail "the final stage does not set WORKDIR /app"
+
+# Non-root, by number: a scratch image has no passwd file, so a name or the chiseled APP_UID variable cannot resolve.
 user_line="$(grep -E '^USER ' <<<"$final" | tail -n1)"
-case "$user_line" in
-  'USER $APP_UID' | 'USER ${APP_UID}') ;;
-  USER\ [1-9][0-9]*) ;;
-  *) fail "the final stage does not run as a non-root user (USER line: '${user_line:-none}')" ;;
-esac
+[[ "$user_line" =~ ^USER\ [1-9][0-9]*(:[1-9][0-9]*)?$ ]] \
+  || fail "the final stage does not run as a non-root numeric user (USER line: '${user_line:-none}')"
 
+# No shell and no curl: the HEALTHCHECK and the ENTRYPOINT name the binary, in exec form, exactly (a wrong name must
+# not pass; docker/test/prod-target.sh runs the declared command and requires this one).
 health="$(grep -E '^HEALTHCHECK ' <<<"$final")"
-[[ "$health" == *'CMD ["'* ]] || fail "the final stage has no HEALTHCHECK in exec form (no shell in the chiseled image)"
-[[ "$health" == *'"--health"]' ]] || fail "the HEALTHCHECK does not end with the exact argument \"--health\""
-grep -qE '\b(curl|wget)\b' <<<"$final" && fail "the final stage uses curl or wget, which chiseled does not have"
-grep -qE '^ENTRYPOINT \["' <<<"$final" || fail "the final stage has no exec-form ENTRYPOINT"
-grep -qE ':latest|^FROM [^:@ ]+( |$)' <<<"$froms" && fail "a FROM line names latest or no tag"
+[[ "$health" =~ \ CMD\ \[\"\./ApiLiteDemo\",\ \"--health\"\]$ ]] \
+  || fail "the HEALTHCHECK is not exactly CMD [\"./ApiLiteDemo\", \"--health\"] (exec form)"
+grep -qE '\b(curl|wget)\b' <<<"$final" && fail "the final stage uses curl or wget, which a scratch image does not have"
+grep -qxF 'ENTRYPOINT ["./ApiLiteDemo"]' <<<"$final" || fail "the final stage has no exec-form ENTRYPOINT [\"./ApiLiteDemo\"]"
 
 for entry in '*' '**/bin/' '**/obj/'; do
   grep -qxF -- "$entry" "$ignore" || fail ".dockerignore lacks the line '$entry'"
@@ -87,4 +126,96 @@ bind="$(sed -n 's/^APILITE_DEMO_BIND=\(.*\)$/\1/p' "$env_file")"
 grep -qiE '^[A-Z_]*(PASSWORD|SECRET|TOKEN|KEY)[A-Z_]*=' "$env_file" && fail ".env holds a secret-looking variable"
 
 [ "$failures" -eq 0 ] || exit 1
-echo "PASS apil17-demo-image-policy: major-only images, chiseled, non-root, exec HEALTHCHECK, ignore, compose"
+
+# The mutants (only when the script runs on its own repository): a copy of the files with one change each, which this
+# policy must refuse, and refuse for the reason named. A mutant the policy lets through, or refuses for another reason,
+# is a hole in the policy.
+if [ "$#" -eq 0 ]; then
+  work="$(mktemp -d)"
+  trap 'rm -rf "$work"' EXIT
+  refused=0
+  # mutant <label> <demo|test> <expected message fragment> <sed args...>
+  mutant() {
+    local label="$1" which="$2" expect="$3" out status=0
+    shift 3
+    rm -rf "$work/copy"
+    mkdir -p "$work/copy/docker/demo" "$work/copy/docker/test"
+    cp "$dockerfile" "$work/copy/docker/demo/Dockerfile"
+    cp "$testfile" "$work/copy/docker/test/Dockerfile"
+    cp "$ignore" "$work/copy/.dockerignore"
+    cp "$compose" "$work/copy/docker-compose.yml"
+    cp "$env_file" "$work/copy/.env"
+    case "$which" in
+      demo) sed -i "$@" "$work/copy/docker/demo/Dockerfile" ;;
+      test) sed -i "$@" "$work/copy/docker/test/Dockerfile" ;;
+    esac
+    if cmp -s "$dockerfile" "$work/copy/docker/demo/Dockerfile" && cmp -s "$testfile" "$work/copy/docker/test/Dockerfile"; then
+      fail "mutant '$label' changed nothing"
+      return
+    fi
+    out="$(bash "${BASH_SOURCE[0]}" "$work/copy" 2>&1)" || status=$?
+    if [ "$status" -eq 0 ]; then
+      fail "mutant '$label' was not refused"
+    elif ! grep -qF -- "$expect" <<<"$out"; then
+      fail "mutant '$label' was refused, but not for '$expect':
+$out"
+    else
+      refused=$((refused + 1))
+    fi
+  }
+  # The green row: the unchanged copy passes.
+  rm -rf "$work/copy"
+  mkdir -p "$work/copy/docker/demo" "$work/copy/docker/test"
+  cp "$dockerfile" "$work/copy/docker/demo/Dockerfile"
+  cp "$testfile" "$work/copy/docker/test/Dockerfile"
+  cp "$ignore" "$work/copy/.dockerignore"
+  cp "$compose" "$work/copy/docker-compose.yml"
+  cp "$env_file" "$work/copy/.env"
+  bash "${BASH_SOURCE[0]}" "$work/copy" > /dev/null 2>&1 || fail "the unchanged copy of the files is refused"
+
+  mutant 'final stage is the chiseled image' demo 'not FROM scratch' \
+    's|^FROM scratch AS final|FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled AS final|'
+  mutant 'final stage is ubuntu:24.04' demo 'not FROM scratch' 's|^FROM scratch AS final|FROM ubuntu:24.04 AS final|'
+  mutant 'final stage is ubuntu with no tag' demo 'names latest or no tag' 's|^FROM scratch AS final|FROM ubuntu AS final|'
+  mutant 'a middle stage is scratch' demo 'not a major-version tag' 's|^FROM mcr.microsoft.com/dotnet/sdk:10.0-alpine AS build|FROM scratch AS build|'
+  mutant 'final stage has a RUN' demo 'has a RUN or ADD' '/^WORKDIR \/app$/a RUN true'
+  mutant 'final stage has an ADD' demo 'has a RUN or ADD' '/^WORKDIR \/app$/a ADD x /x'
+  mutant 'final stage copies the whole folder' demo 'exactly one' 's|^COPY --from=build /out/ApiLiteDemo .*|COPY --from=build /out/ .|'
+  mutant 'final stage copies a second file' demo 'exactly one' '/^COPY --from=build /a COPY --from=build /out/ApiLiteDemo.dbg ./'
+  mutant 'final stage copies another file' demo 'exactly one' 's|^COPY --from=build /out/ApiLiteDemo .*|COPY --from=build /out/ApiLiteDemo.dbg ./|'
+  mutant 'no WORKDIR /app' demo 'WORKDIR /app' '/^WORKDIR \/app$/d'
+  mutant 'PublishAot=false' demo 'PublishAot=false' 's/PublishAot=true/PublishAot=false/'
+  mutant 'no PublishAot' demo '-p:PublishAot=true' 's/ -p:PublishAot=true//'
+  mutant 'no StaticExecutable' demo 'StaticExecutable=true' 's/ -p:StaticExecutable=true//'
+  mutant 'StaticExecutable=false' demo 'StaticExecutable=true' 's/StaticExecutable=true/StaticExecutable=false/'
+  mutant 'no TreatWarningsAsErrors' demo 'TreatWarningsAsErrors=true' 's/ -p:TreatWarningsAsErrors=true//'
+  mutant 'TreatWarningsAsErrors=false' demo 'TreatWarningsAsErrors=true' 's/TreatWarningsAsErrors=true/TreatWarningsAsErrors=false/'
+  mutant 'no WarningsNotAsErrors' demo 'does not exempt NU1901' 's/ -p:WarningsNotAsErrors=[^ ]*//'
+  mutant 'NU1903 not exempt' demo 'does not exempt NU1903' 's/NU1903%3B//'
+  mutant 'no InvariantGlobalization' demo 'InvariantGlobalization=true' 's/ -p:InvariantGlobalization=true//'
+  mutant 'no musl x64 runtime identifier' demo 'linux-musl-x64' 's/rid=linux-musl-x64/rid=linux-x64/'
+  mutant 'no musl arm64 runtime identifier' demo 'linux-musl-x64' 's/rid=linux-musl-arm64/rid=linux-arm64/'
+  mutant 'publish ignores the runtime identifier' demo 'linux-musl-x64' 's/-r "\$rid"/-r linux-x64/'
+  mutant 'no staticness check (INTERP)' demo 'no static-executable check' 's/INTERP/XXXXXX/g'
+  mutant 'no staticness check (NEEDED)' demo 'no static-executable check' 's/NEEDED/XXXXXX/g'
+  mutant 'no staticness check (readelf)' demo 'no static-executable check' 's/readelf/true/g'
+  mutant 'SDK tag is not alpine' demo 'plus -alpine' 's|sdk:10.0-alpine|sdk:10.0|'
+  mutant 'SDK tag has a patch number' demo 'plus -alpine' 's|sdk:10.0-alpine|sdk:10.0.5-alpine|'
+  mutant 'SDK major differs from the test image' demo 'plus -alpine' 's|sdk:10.0-alpine|sdk:9.0-alpine|'
+  mutant 'SDK tag is latest' demo 'names latest or no tag' 's|sdk:10.0-alpine|sdk:latest|'
+  mutant 'the test image moves to another major' test 'plus -alpine' 's|sdk:10.0|sdk:11.0|'
+  mutant 'HEALTHCHECK names another binary' demo 'HEALTHCHECK is not exactly' 's|CMD \["./ApiLiteDemo", "--health"\]|CMD ["./Wrong", "--health"]|'
+  mutant 'HEALTHCHECK in shell form' demo 'HEALTHCHECK is not exactly' 's|CMD \["./ApiLiteDemo", "--health"\]|CMD ./ApiLiteDemo --health|'
+  mutant 'HEALTHCHECK has another argument' demo 'HEALTHCHECK is not exactly' 's|"--health"\]|"--health", "--x"]|'
+  mutant 'HEALTHCHECK uses curl' demo 'curl or wget' 's|CMD \["./ApiLiteDemo", "--health"\]|CMD ["curl", "-f", "http://127.0.0.1:8080/"]|'
+  mutant 'ENTRYPOINT changed' demo 'ENTRYPOINT' 's|^ENTRYPOINT \["./ApiLiteDemo"\]|ENTRYPOINT ["./Other"]|'
+  mutant 'ENTRYPOINT in shell form' demo 'ENTRYPOINT' 's|^ENTRYPOINT \["./ApiLiteDemo"\]|ENTRYPOINT ./ApiLiteDemo|'
+  mutant 'USER root' demo 'non-root' 's|^USER 1654|USER root|'
+  mutant 'USER 0' demo 'non-root' 's|^USER 1654|USER 0|'
+  mutant 'USER from APP_UID' demo 'non-root' 's|^USER 1654|USER $APP_UID|'
+  mutant 'no USER' demo 'non-root' '/^USER /d'
+  [ "$failures" -eq 0 ] || exit 1
+  mutants_note=", $refused mutants refused"
+fi
+
+echo "PASS apil17-demo-image-policy: major-only images, static scratch final stage, non-root, exec HEALTHCHECK, ignore, compose${mutants_note:-}"

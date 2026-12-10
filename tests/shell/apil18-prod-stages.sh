@@ -5,6 +5,9 @@
 # target is built and started, shows its image, is probed with its own health check, the suite runs on its network,
 # and the target is removed or taken down at the end and also when the suite or a check of the stack fails. A stack
 # that is not read-only is refused before the suite starts. stage.sh refuses the suite without the demo's url.
+# APIL-202 (the static scratch image): the image's declared health test is the command that is run (an empty one, a
+# shell form or another binary fails the stage before the suite), and the files of the container (docker export) are
+# the binary and the entries docker itself creates, nothing else.
 set -euo pipefail
 
 if [ "$EUID" -eq 0 ]; then
@@ -17,6 +20,25 @@ fixture="$(mktemp -d)"
 trap 'rm -rf "$fixture"' EXIT
 mkdir -p "$fixture/bin"
 export APIL18_RECORD="$fixture/record"
+export APIL18_STDIN="$fixture/logged"
+
+# The container's files as `docker export` lists them: the binary, and what docker puts into any container.
+mkdir -p "$fixture/tree/app" "$fixture/tree/dev/pts" "$fixture/tree/dev/shm" "$fixture/tree/etc" "$fixture/tree/proc" \
+  "$fixture/tree/sys"
+: > "$fixture/tree/app/ApiLiteDemo"
+: > "$fixture/tree/.dockerenv"
+: > "$fixture/tree/dev/console"
+: > "$fixture/tree/etc/hostname"
+: > "$fixture/tree/etc/hosts"
+: > "$fixture/tree/etc/resolv.conf"
+tar -cf "$fixture/good.tar" -C "$fixture/tree" .dockerenv app dev etc proc sys
+for stray in app/ApiLiteDemo.dbg bin/sh etc/passwd; do
+  mkdir -p "$fixture/tree/$(dirname "$stray")"
+  : > "$fixture/tree/$stray"
+  tar -cf "$fixture/stray-$(basename "$stray").tar" -C "$fixture/tree" .dockerenv app dev etc proc sys $(dirname "$stray")
+  rm -f "$fixture/tree/$stray"
+done
+export APIL18_TAR="$fixture/good.tar"
 
 failures=0
 fail() {
@@ -25,20 +47,31 @@ fail() {
 }
 
 # The fake docker: every call is recorded as one line (the compose calls with the two variables of the stack), and
-# the answers are the ones the real docker gives, unless APIL18_FAIL names the call that fails: suite or facts.
+# the answers are the ones the real docker gives, unless APIL18_FAIL names the call that fails (suite or facts), APIL18_HEALTH
+# is the health test of the container and APIL18_TAR the tar stream of its files.
 cat > "$fixture/bin/docker" <<'FAKE'
 #!/usr/bin/env bash
 echo "$* [port=${APILITE_DEMO_PORT-unset} bind=${APILITE_DEMO_BIND-unset}]" >> "$APIL18_RECORD"
-case "$*" in *" -T "*) cat > /dev/null ;; esac
+case "$*" in *" -T "*) cat >> "$APIL18_STDIN" ;; esac
 case "$1" in
   info) echo '["name=seccomp,profile=builtin"]' ;;
   inspect)
     case "$*" in
       *ReadonlyRootfs*) echo "${APIL18_FACTS:-readonly=true cap_drop=[ALL] security_opt=[no-new-privileges:true]}" ;;
+      *Healthcheck*) printf '%b' "${APIL18_HEALTH-CMD\n./ApiLiteDemo\n--health\n}" ;;
       *) echo sha256:feed ;;
     esac
     ;;
-  image) printf 'DOTNET_VERSION=10.0.1\nASPNET_VERSION=10.0.1\n' ;;
+  image)
+    case "$*" in
+      *Architecture*) echo linux/amd64 ;;
+      *Config.User*) echo 1654 ;;
+      *Entrypoint*) echo '["./ApiLiteDemo"]' ;;
+      *Healthcheck*) echo '["CMD","./ApiLiteDemo","--health"]' ;;
+      *.Size*) echo 20000000 ;;
+    esac
+    ;;
+  export) cat "$APIL18_TAR" ;;
   port) echo 127.0.0.1:49153 ;;
   run)
     case "$*" in *"stage.sh run "*) [ "${APIL18_FAIL:-}" != suite ] || exit 1 ;; esac
@@ -107,7 +140,19 @@ in_order "stage.sh prepare curl-prod" \
   "build --quiet -f $fixture_repo/docker/demo/Dockerfile -t apilite-demo-test:$ident" \
   "run --detach --name $container apilite-demo-test:$ident" "stage.sh log curl-prod image-info" \
   "exec $container ./ApiLiteDemo --health" "--network container:$container $base" "rm -f $container"
+in_order "run --detach --name $container" "export $container" "exec $container ./ApiLiteDemo --health"
+in_order "inspect --format {{if .Config.Healthcheck}}" "exec $container ./ApiLiteDemo --health"
 last_call_is "rm -f $container " || fail "curl-prod: the container was left"
+logged_has() { grep -qF -- "$1" "$APIL18_STDIN" || fail "the image-info log lacks '$1': $(cat "$APIL18_STDIN")"; }
+: > "$APIL18_STDIN"
+run_stage curl-prod
+logged_has 'image sha256:feed'
+logged_has 'platform linux/amd64'
+logged_has 'user 1654'
+logged_has 'entrypoint ["./ApiLiteDemo"]'
+logged_has 'healthcheck ["CMD","./ApiLiteDemo","--health"]'
+logged_has 'app/ApiLiteDemo'
+grep -qE 'DOTNET_VERSION|ASPNET_VERSION' "$APIL18_STDIN" && fail "the image-info log still names a runtime version of the image"
 grep -qF "stage.sh run curl-prod" "$APIL18_RECORD" || fail "curl-prod: the stage was not run"
 
 APIL18_FAIL=suite run_stage curl-prod
@@ -129,6 +174,34 @@ if grep -qF "stage.sh run prod" "$APIL18_RECORD"; then
   fail "prod: the suite ran on a stack that is not read-only"
 fi
 last_call_is "$compose down " || fail "prod: the stack was left up"
+
+# The image's health test and its files are checked before the suite, in both stages: the stage fails (exit 1), the suite
+# does not run and the target is removed or taken down.
+refused_before_suite() {
+  local stage="$1" why="$2" cleanup="$3"
+  [ "$status" -eq 1 ] || fail "$stage with $why: exit $status, not 1"
+  if grep -qF "stage.sh run $stage" "$APIL18_RECORD"; then
+    fail "$stage: the suite ran with $why"
+  fi
+  last_call_is "$cleanup " || fail "$stage with $why: the target was left"
+}
+for stage in curl-prod prod; do
+  if [ "$stage" = curl-prod ]; then cleanup="rm -f $container"; else cleanup="$compose down"; fi
+  APIL18_HEALTH='CMD\n./Wrong\n--health\n' run_stage "$stage"
+  refused_before_suite "$stage" "a health test that names another binary" "$cleanup"
+  APIL18_HEALTH='' run_stage "$stage"
+  refused_before_suite "$stage" "no health test" "$cleanup"
+  APIL18_HEALTH='CMD-SHELL\n./ApiLiteDemo --health\n' run_stage "$stage"
+  refused_before_suite "$stage" "a shell-form health test" "$cleanup"
+  APIL18_HEALTH='NONE\n' run_stage "$stage"
+  refused_before_suite "$stage" "the health test disabled" "$cleanup"
+  for tar in stray-ApiLiteDemo.dbg.tar stray-sh.tar stray-passwd.tar; do
+    : > "$APIL18_STDIN"
+    APIL18_TAR="$fixture/$tar" run_stage "$stage"
+    refused_before_suite "$stage" "a stray file in the container ($tar)" "$cleanup"
+    grep -qF 'the container holds more than the binary' "$APIL18_STDIN" || fail "$stage ($tar): the log does not say why"
+  done
+done
 
 # stage.sh: the suite is refused without the demo's url, and sdk (which runs dotnet) is not for these stages.
 mkdir -p "$fixture/stage/docker/test"

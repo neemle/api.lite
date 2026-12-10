@@ -15,7 +15,7 @@ services:
     init: true
     ports:
       - "${APILITE_DEMO_BIND:-127.0.0.1}:${APILITE_DEMO_PORT:-5088}:8080"
-    # The image runs as the non-root user of the chiseled base; nothing in the demo writes to disk.
+    # The image runs as the numeric non-root user 1654 of its FROM scratch final stage; nothing in the demo writes to disk.
     read_only: true
     cap_drop:
       - ALL

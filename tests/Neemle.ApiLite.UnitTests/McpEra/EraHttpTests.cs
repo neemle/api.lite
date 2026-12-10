@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using Xunit;
 
 namespace Neemle.ApiLite.Tests;
@@ -29,7 +30,11 @@ public sealed class EraHttpTests
         Assert.Equal(200, modern.Status);
         Assert.Equal("application/json", modern.ContentType);
         GoldenJson.AssertByteExact("""{"spy":"tools/list"}""", modern.Body);
-        GoldenJson.AssertByteExact("""{"spy":"tools/list"}""", meta.Body);
+        // APIL-86: a request that only its _meta marks modern carries no MCP-Protocol-Version header and is refused for it.
+        Assert.Equal(400, meta.Status);
+        GoldenJson.AssertByteExact(
+            """{"jsonrpc":"2.0","id":7,"error":{"code":-32020,"message":"Missing or invalid header: MCP-Protocol-Version"}}""",
+            meta.Body);
         Assert.Contains("\"name\":\"pin_zeta\"", legacy.Body, StringComparison.Ordinal);
         Assert.Equal(legacy.Body, older.Body);
         Assert.Equal(400, newer.Status);
@@ -39,7 +44,7 @@ public sealed class EraHttpTests
             "data":{"supported":["2026-07-28","2025-06-18"],"requested":"2099-01-01"}}}
             """.ReplaceLineEndings(""),
             newer.Body);
-        Assert.Equal(["modern:tools/list:7:", "modern:tools/list:7:"], rig.ServedLog);
+        Assert.Equal(["modern:tools/list:7:"], rig.ServedLog);
     }
 
     [Fact(DisplayName = "[SEC][UC-041] [APIL-82] over HTTP on a default host: a modern marker is refused naming the "
@@ -151,6 +156,9 @@ public sealed class EraHttpTests
             Content = new StringContent(body, Encoding.UTF8, "application/json"),
         };
         foreach (var (name, value) in headers) request.Headers.TryAddWithoutValidation(name, value);
+        // APIL-86: a modern request carries Mcp-Method; the legacy path ignores it.
+        using var document = JsonDocument.Parse(body);
+        request.Headers.TryAddWithoutValidation("Mcp-Method", document.RootElement.GetProperty("method").GetString());
         using var response = await client.SendAsync(request);
         return await WireReply.ReadAsync(response);
     }

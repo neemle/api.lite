@@ -258,8 +258,9 @@ private tool with a tenant or scope argument is now asked `ITenantAccess` as its
 needs it only as step 2 says) and a caller that may not access the tenant or scope is refused. The stage of such a tool
 now sees the tenant and the scope it names, so a stage that refuses a tenant refuses the call on MCP too.
 
-Module initializers run when their assembly is loaded. NativeAOT runs all of them at start-up; on the JIT runtime an
-assembly that declares controllers is registered once the application has touched one of its types, so a host that
+Module initializers run when their assembly is loaded. NativeAOT runs all of them at start-up (the curl suite runs
+against the NativeAOT demo in stages 6 and 7, see [the demo image](demo-image.md)); on the JIT runtime an assembly that
+declares controllers is registered once the application has touched one of its types, so a host that
 keeps controllers in a separate library references a type of it before `MapApiLite()`.
 
 ## Serving MCP from your own endpoint
