@@ -188,11 +188,20 @@ public sealed class ChainStepTests
         Assert.Null(ChainStash.Read(context));
     }
 
-    [Theory(DisplayName = "[SEC][UC-029] [APIL-146 AC5] a provider that has not answered when the bound passes is Failed: one tick before the bound it is pending, at the bound and a tick after it the request is 401", Timeout = 20000)]
-    [InlineData(-1, false)]
-    [InlineData(0, true)]
-    [InlineData(1, true)]
-    public async Task The_time_bound_is_the_injected_clock(int ticksFromBound, bool timedOut)
+    // A request that never completes is the failure to detect, and the framework's timeout covers a Fact and not a row of a
+    // Theory: the three offsets from the bound are three Facts.
+    private const string BoundText = "[SEC][UC-029] [APIL-146 AC5] a provider that has not answered when the bound passes is Failed: ";
+
+    [Fact(DisplayName = BoundText + "one tick before the bound the request is still pending", Timeout = 20000)]
+    public Task The_request_is_pending_one_tick_before_the_bound() => AtTheBound(-1, timedOut: false);
+
+    [Fact(DisplayName = BoundText + "at the bound the request is 401", Timeout = 20000)]
+    public Task The_request_is_refused_at_the_bound() => AtTheBound(0, timedOut: true);
+
+    [Fact(DisplayName = BoundText + "one tick after the bound the request is 401", Timeout = 20000)]
+    public Task The_request_is_refused_one_tick_after_the_bound() => AtTheBound(1, timedOut: true);
+
+    private static async Task AtTheBound(int ticksFromBound, bool timedOut)
     {
         var time = new ManualTimeProvider();
         var provider = ScriptedProvider.Deaf(new TaskCompletionSource<AuthResult?>());
@@ -265,10 +274,13 @@ public sealed class ChainStepTests
         await request;
     }
 
-    [Theory(DisplayName = "[SEC][UC-029] [APIL-146] a late result or a late failure of a provider that was given up on changes nothing and raises nothing", Timeout = 20000)]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task A_late_answer_is_dropped(bool fails)
+    [Fact(DisplayName = "[SEC][UC-029] [APIL-146] a late result of a provider that was given up on changes nothing and raises nothing", Timeout = 20000)]
+    public Task A_late_result_is_dropped() => LateAnswer(fails: false);
+
+    [Fact(DisplayName = "[SEC][UC-029] [APIL-146] a late failure of a provider that was given up on changes nothing and raises nothing", Timeout = 20000)]
+    public Task A_late_failure_is_dropped() => LateAnswer(fails: true);
+
+    private static async Task LateAnswer(bool fails)
     {
         var time = new ManualTimeProvider();
         var source = new TaskCompletionSource<AuthResult?>();
