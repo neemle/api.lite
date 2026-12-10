@@ -39,7 +39,7 @@ public sealed class ChainStepTests
         var provider = Fake("a", FakeAuthStep.Await(source));
         var host = Rest(null, provider);
 
-        var (request, _) = host.Begin(ChainHost.ProtectedPath);
+        var (request, _) = await host.Begin(ChainHost.ProtectedPath);
 
         Assert.False(request.IsCompleted);
         Assert.Equal(1, provider.Calls);
@@ -59,8 +59,12 @@ public sealed class ChainStepTests
         var host = Rest(null, Fake("a", FakeAuthStep.Await(source)));
         var step = host.Endpoint(ChainHost.ProtectedPath).Metadata.GetMetadata<AuthChainStep>()!;
         var context = new DefaultHttpContext { RequestServices = host.Services };
+        var returned = new TaskCompletionSource<Task>(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        var running = step.RunAsync(context);
+        // On a pool thread: a step that blocked on its provider would never return its task, and this wait would hang
+        // under the per-test timeout.
+        _ = Task.Run(() => returned.SetResult(step.RunAsync(context)));
+        var running = await returned.Task;
 
         Assert.False(running.IsCompleted);
         source.SetResult(AuthResult.Authenticated(ChainHost.Principal()));
@@ -209,7 +213,7 @@ public sealed class ChainStepTests
         var next = Fake("b", FakeAuthStep.Authenticated(ChainHost.Principal()));
         var host = Rest(time, provider, next);
 
-        var (request, context) = host.Begin(ChainHost.ProtectedPath);
+        var (request, context) = await host.Begin(ChainHost.ProtectedPath);
         time.Advance(Bound + Tick * ticksFromBound);
         if (!timedOut)
         {
@@ -231,7 +235,7 @@ public sealed class ChainStepTests
         var source = new TaskCompletionSource<AuthResult>();
         var host = Rest(time, Fake("a", FakeAuthStep.Await(source)));
 
-        var (request, context) = host.Begin(ChainHost.ProtectedPath);
+        var (request, context) = await host.Begin(ChainHost.ProtectedPath);
         time.Advance(Bound - Tick);
         Assert.False(request.IsCompleted);
         time.Advance(Tick);
@@ -250,7 +254,7 @@ public sealed class ChainStepTests
         var b = Fake("b", FakeAuthStep.Await(second));
         var host = Rest(time, Fake("a", FakeAuthStep.Await(first)), b);
 
-        var (request, _) = host.Begin(ChainHost.ProtectedPath);
+        var (request, _) = await host.Begin(ChainHost.ProtectedPath);
         time.Advance(Bound * 0.6);
         first.SetResult(AuthResult.Anonymous());
         await Settle.Until(() => b.Calls == 1);
@@ -268,7 +272,7 @@ public sealed class ChainStepTests
         var time = new ManualTimeProvider();
         var host = Rest(time, ScriptedProvider.Deaf(new TaskCompletionSource<AuthResult?>()));
 
-        var (request, _) = host.Begin(ChainHost.ProtectedPath);
+        var (request, _) = await host.Begin(ChainHost.ProtectedPath);
         Assert.False(await Settle.Becomes(() => request.IsCompleted));
         time.Advance(Bound);
 
@@ -286,7 +290,7 @@ public sealed class ChainStepTests
         var time = new ManualTimeProvider();
         var source = new TaskCompletionSource<AuthResult?>();
         var host = Rest(time, ScriptedProvider.Deaf(source));
-        var (request, context) = host.Begin(ChainHost.ProtectedPath);
+        var (request, context) = await host.Begin(ChainHost.ProtectedPath);
         time.Advance(Bound);
         await request;
 
@@ -306,7 +310,7 @@ public sealed class ChainStepTests
         var source = new TaskCompletionSource<AuthResult?>();
         var host = Rest(null, ScriptedProvider.Deaf(source), Fake("b", FakeAuthStep.Authenticated(ChainHost.Principal())));
 
-        var (request, context) = host.Begin(ChainHost.ProtectedPath, prepare: c => c.RequestAborted = abort.Token);
+        var (request, context) = await host.Begin(ChainHost.ProtectedPath, prepare: c => c.RequestAborted = abort.Token);
         Assert.False(request.IsCompleted);
         abort.Cancel();
         await request;

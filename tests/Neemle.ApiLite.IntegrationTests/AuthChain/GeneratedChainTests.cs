@@ -151,7 +151,9 @@ public sealed class GeneratedChainTests
         }
     }
 
-    private static (Task Request, HttpContext Context) Begin(
+    // On a pool thread, and handed back as the task the request left in flight: a step that blocked on its provider would
+    // never hand it back, and the test awaiting it would hang under its per-test timeout.
+    private static async Task<(Task Request, HttpContext Context)> Begin(
         Builder builder, string route, string method = "GET", string? contentType = null, string body = "")
     {
         Reset();
@@ -161,13 +163,19 @@ public sealed class GeneratedChainTests
         context.Request.ContentType = contentType;
         context.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes(body));
         context.Response.Body = new MemoryStream();
-        return (endpoint.RequestDelegate!(context), context);
+        var handed = new TaskCompletionSource<Task>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _ = Task.Run(() =>
+        {
+            try { handed.SetResult(endpoint.RequestDelegate!(context)); }
+            catch (Exception e) { handed.SetException(e); }
+        });
+        return (await handed.Task, context);
     }
 
     private static async Task<(int Status, string Body, string? Challenge)> Send(
         Builder builder, string route, string method = "GET", string? contentType = null, string body = "")
     {
-        var (request, context) = Begin(builder, route, method, contentType, body);
+        var (request, context) = await Begin(builder, route, method, contentType, body);
         await request;
         return Read(context);
     }
@@ -296,7 +304,7 @@ public sealed class GeneratedChainTests
             o.Auth.Rest.Use(ScriptedProvider.Deaf(source));
         }, time);
 
-        var (request, context) = Begin(host, One);
+        var (request, context) = await Begin(host, One);
         time.Advance(Bound - Tick);
         for (var i = 0; i < 1000 && !request.IsCompleted; i++) await Task.Yield();
         Assert.False(request.IsCompleted);
@@ -314,7 +322,7 @@ public sealed class GeneratedChainTests
         var source = new TaskCompletionSource<AuthResult>();
         var host = Host(o => o.Auth.Rest.Use(Fake("a", FakeAuthStep.Await(source))));
 
-        var (request, context) = Begin(host, One);
+        var (request, context) = await Begin(host, One);
 
         Assert.False(request.IsCompleted);
         source.SetResult(AuthResult.Authenticated(User()));
@@ -333,7 +341,9 @@ public sealed class GeneratedChainTests
         var context = new DefaultHttpContext { RequestServices = host.ServiceProvider, RequestAborted = abort.Token };
         context.Response.Body = new MemoryStream();
 
-        var request = endpoint.RequestDelegate!(context);
+        var handed = new TaskCompletionSource<Task>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _ = Task.Run(() => handed.SetResult(endpoint.RequestDelegate!(context)));
+        var request = await handed.Task;
         Assert.False(request.IsCompleted);
         abort.Cancel();
         await request;

@@ -75,7 +75,7 @@ public sealed class ChainTimeoutBoundTests
         }, time, mcp: false);
 
         var reply = await served.Send(ChainHost.ProtectedPath);
-        var (request, context) = held.Begin(ChainHost.ProtectedPath);
+        var (request, context) = await held.Begin(ChainHost.ProtectedPath);
         time.Advance(Max - TimeSpan.FromTicks(1));
         Assert.False(await Settle.Becomes(() => request.IsCompleted));
         time.Advance(TimeSpan.FromTicks(1));

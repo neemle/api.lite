@@ -85,8 +85,10 @@ internal sealed class ChainHost
 
     internal RouteEndpoint Endpoint(string raw) => Endpoints().Single(e => e.RoutePattern.RawText == raw);
 
-    // The request starts and runs until it first waits: the task it returns is the request still in flight.
-    internal (Task Request, HttpContext Context) Begin(
+    // The request starts on a pool thread and runs until it first waits; what comes back is the task it left in flight. A
+    // step that blocked on its provider would never hand that task back, and the test awaiting it would hang under its
+    // per-test timeout instead of blocking the test thread, where no timeout reaches.
+    internal async Task<(Task Request, HttpContext Context)> Begin(
         string raw, string method = "GET", string? contentType = null, string body = "", Action<HttpContext>? prepare = null)
     {
         var context = new DefaultHttpContext { RequestServices = Services };
@@ -95,13 +97,20 @@ internal sealed class ChainHost
         context.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes(body));
         context.Response.Body = new MemoryStream();
         prepare?.Invoke(context);
-        return (Endpoint(raw).RequestDelegate!(context), context);
+        var endpoint = Endpoint(raw);
+        var handed = new TaskCompletionSource<Task>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _ = Task.Run(() =>
+        {
+            try { handed.SetResult(endpoint.RequestDelegate!(context)); }
+            catch (Exception e) { handed.SetException(e); }
+        });
+        return (await handed.Task, context);
     }
 
     internal async Task<ChainReply> Send(
         string raw, string method = "GET", string? contentType = null, string body = "", Action<HttpContext>? prepare = null)
     {
-        var (request, context) = Begin(raw, method, contentType, body, prepare);
+        var (request, context) = await Begin(raw, method, contentType, body, prepare);
         await request;
         return new ChainReply(context);
     }

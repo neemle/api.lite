@@ -101,7 +101,7 @@ public sealed class ChainMcpTests
             o.Auth.Mcp.Use(ScriptedProvider.Deaf(new TaskCompletionSource<AuthResult?>()));
         }, time, rest: false);
 
-        var (request, context) = host.Begin("/mcp", "POST", "application/json", "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}");
+        var (request, context) = await host.Begin("/mcp", "POST", "application/json", "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}");
         time.Advance(bound - TimeSpan.FromTicks(1));
         Assert.False(await Settle.Becomes(() => request.IsCompleted));
         time.Advance(TimeSpan.FromTicks(1));
