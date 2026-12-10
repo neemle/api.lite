@@ -41,7 +41,7 @@ public sealed class McpToolCatalogueArmTests
     private static Diagnostic[] Reported(string tools)
     {
         var compilation = GeneratorCompileHarness.Compile(
-            "McpCatalogueArm", Source(Named(("Description", null)), "Guid id", tools: tools),
+            "McpCatalogueArm", NoModel(Source(Named(("Description", null)), "Guid id", tools: tools)),
             GeneratorCompileHarness.FrameworkReferences());
         var run = GeneratorCompileHarness.Run(compilation, new McpToolGenerator());
         Assert.All(run.Result.Results, r => Assert.Null(r.Exception));

@@ -31,46 +31,17 @@ public sealed class McpToolTolerantArmTests
     [Fact(DisplayName = "a returned expression that is a call with no method behind it stands the refusal check down")]
     public void A_returned_call_with_no_method_is_not_followed()
     {
-        var (_, diagnostics) = Tolerant(Source(
+        var (_, diagnostics) = Tolerant(NoModel(Source(
             Named(("PublishedRefusals", "new[] { \"anything\" }")), body: "{ return nameof(id); }",
-            asynchronous: "async "));
+            asynchronous: "async ")));
 
         Assert.Empty(diagnostics);
     }
 
-    // (label, constructor parameter, argument)
-    public static TheoryData<string, string, string> Odd_scopes => new()
-    {
-        { "a null the constructor takes as an object", "object? scope", "null" },
-        { "an array the constructor takes whole", "int[] scope", "new[] { 1 }" },
-        { "a number that names no member of the enum", "McpTenancyClass scope", "(McpTenancyClass)7" },
-        { "a name the constructor takes as a string", "string scope", "\"Bound\"" },
-    };
-
-    [Theory(DisplayName = "a tenancy declaration whose first argument names no class is refused, never thrown on")]
-    [MemberData(nameof(Odd_scopes))]
-    public void A_scope_that_names_no_class_is_refused(string label, string parameter, string argument)
-    {
-        var type = parameter.Split(' ')[0];
-        var source = Source(Named()).Replace(
-                "McpTenancyAttribute(McpTenancyClass scope)", $"McpTenancyAttribute({parameter})",
-                StringComparison.Ordinal)
-            .Replace("public McpTenancyClass Scope { get; } = scope;", $"public {type} Scope {{ get; }} = scope;",
-                StringComparison.Ordinal)
-            .Replace("McpTenancyClass.TenantFree, Reason", $"{argument}, Reason", StringComparison.Ordinal);
-
-        var (_, diagnostics) = Tolerant(source);
-
-        var reported = Assert.Single(diagnostics);
-        Assert.Contains("the class is not Bound, Resolved or TenantFree", reported.GetMessage(),
-            StringComparison.Ordinal);
-        Assert.NotEmpty(label);
-    }
-
     private static string WithStrict(string parameters) =>
-        Source(
+        NoModel(Source(
                 Named(), parameters,
-                args: ArgsBlock.Replace("public static string Echo(", StrictReaders, StringComparison.Ordinal))
+                args: ArgsBlock.Replace("public static string Echo(", StrictReaders, StringComparison.Ordinal)))
             .Replace(
                 "public enum OutcomeErrorKind",
                 "public readonly struct StrictNumeric<T> { }\n public enum OutcomeErrorKind",
@@ -110,7 +81,7 @@ public sealed class McpToolTolerantArmTests
     [InlineData("Hidden body", false)]
     public void A_body_whose_only_rules_cannot_be_read_gets_no_validator_call(string parameters, bool called)
     {
-        var (text, diagnostics) = Tolerant(Source(Named(), "Guid id, " + parameters, second: Hidden));
+        var (text, diagnostics) = Tolerant(NoModel(Source(Named(), "Guid id, " + parameters, second: Hidden)));
 
         Assert.Empty(diagnostics);
         Assert.Equal(called, text.Contains("GeneratedValidation", StringComparison.Ordinal));

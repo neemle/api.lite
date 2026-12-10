@@ -23,8 +23,8 @@ public sealed class McpToolReferencedActionTests
 
     private const string Answers = "{ return Neemle.ApiLite.Outcome<Thing>.NotFound(\"gone\"); }";
 
-    private static string Whole(string parameters = "Guid id, string? title", string body = Answers) => Source(
-        Named(("PublishedRefusals", "new[] { \"unreachable\" }")), parameters, body: body, asynchronous: "async ");
+    private static string Whole(string parameters = "Guid id, string? title", string body = Answers) => NoModel(Source(
+        Named(("PublishedRefusals", "new[] { \"unreachable\" }")), parameters, body: body, asynchronous: "async "));
 
     // The one template cut in three: the stubs, the controller with the types it uses, the host.
     private static (string Stubs, string Library, string Consumer) Cut(string parameters, string body)
