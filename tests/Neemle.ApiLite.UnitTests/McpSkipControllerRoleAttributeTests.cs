@@ -1,8 +1,7 @@
-// APIL-27 QA F1 (round 3): the role halves of ActionSecurity.Security.AsksTenant and AsksScope, for a tool of a
-// SkipTenantResolution controller. docs/concepts.md (step 2): a role attribute on such a tool is still asked on MCP.
-// The tenant row goes red when AsksTenant ignores the role attribute, the scope row when AsksScope does.
+// APIL-27 QA F1 (round 3), over the declared form (APIL-198): a gate attribute on a tool of a controller that skips the
+// resource gates is still asked on MCP. docs/concepts.md (step 2). The gate row goes red when the wrapper stops asking
+// the gate the host declared for a skip controller; the model's default Reach question is not asked beside a gate.
 using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static Neemle.ApiLite.Tests.McpSecurityFixtures;
 using static Neemle.ApiLite.Tests.McpSecurityHarness;
@@ -24,45 +23,30 @@ public sealed class McpSkipControllerRoleAttributeTests
     private sealed record Seen(Guid? Tenant, Guid? Scope);
 
     // The fixture's compile helper cannot load an [ApiController] class (the registration refers to the generated
-    // OpenApi type), so this one runs the four generators.
-    private static Built CompileAll(string source)
-    {
-        var references = GeneratorCompileHarness.PlatformReferencesWith(
-            new[] { "Neemle.ApiLite.Runtime.dll", "Neemle.ApiLite.UnitTests.dll" }
-                .Select(f => Path.Combine(AppContext.BaseDirectory, f)));
-        var run = GeneratorCompileHarness.Run(
-            GeneratorCompileHarness.Compile(
-                "SecSkip" + Guid.NewGuid().ToString("N"), source, references, uniqueName: false),
-            new Neemle.ApiLite.Generator.McpToolGenerator(), new Neemle.ApiLite.Generator.RegistrationGenerator(),
-            new Neemle.ApiLite.Generator.ApiGenerator(), new Neemle.ApiLite.Generator.OpenApiGenerator());
-        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error);
-        var assembly = GeneratorCompileHarness.EmitAndLoad(run);
-        System.Runtime.CompilerServices.RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
-        var registration = Assert.Single(ApiLiteRegistry.McpHosts, h => h.Assembly == assembly.GetName().Name);
-        return new Built(assembly, registration, run.Text("ApiLite.McpTools.g.cs"), "", [.. run.Diagnostics]);
-    }
+    // OpenApi type), so this one runs the four generators; the declared facts are what the stage reads.
+    private static readonly Lazy<Built> Skipping = new(() => PortedDeclaredFixtures.LoadAll(
+        PortedDeclaredFixtures.WithFacts(DeclaredVariant("""
+            [Authorize]
+            [ApiController("skipped", SkipResourceGates = true)]
+            public class SkippedRoles
+            {
+                [SecOwner]
+                [McpAccess(McpAccessClass.Bound, Model = "tenantId", Arg = "tenantId")]
+                [McpTool("skip.owner", Description = "d", Mask = "m", View = typeof(ThingView),
+                    Serialized = typeof(SecJson))]
+                public Task<Outcome<Thing>> Owner(Guid tenantId) => Act.Run();
 
-    private static readonly Lazy<Built> Skipping = new(() => CompileAll(Variant("""
-        [Authorize]
-        [ApiController("skipped", SkipTenantResolution = true)]
-        public class SkippedRoles
-        {
-            [RequireTenantOwner]
-            [McpTenancy(McpTenancyClass.Bound, TenantArg = "tenantId")]
-            [McpTool("skip.owner", Description = "d", Mask = "m", View = typeof(ThingView),
-                Serialized = typeof(SecJson))]
-            public Task<Outcome<Thing>> Owner(Guid tenantId) => Act.Run();
-
-            [RequireScopeMutate]
-            [McpTenancy(McpTenancyClass.Bound, ScopeArg = "scopeId")]
-            [McpTool("skip.mutate", Description = "d", Mask = "m", View = typeof(ThingView),
-                Serialized = typeof(SecJson))]
-            public Task<Outcome<Thing>> Mutate(Guid scopeId) => Act.Run();
-        }
-        """)));
+                [SecScopeMutate]
+                [McpAccess(McpAccessClass.Bound, Model = "scopeId", Arg = "scopeId")]
+                [McpTool("skip.mutate", Description = "d", Mask = "m", View = typeof(ThingView),
+                    Serialized = typeof(SecJson))]
+                public Task<Outcome<Thing>> Mutate(Guid scopeId) => Act.Run();
+            }
+            """)),
+        "SecSkip"));
 
     // One tools/call of the skip controller by an authenticated caller; the stage records the facts it is shown.
-    private static (Answer Answer, List<Seen> Seen) Call(string tool, string arguments)
+    private static (Answer Answer, List<Seen> Seen) Run(string tool, string arguments)
     {
         var seen = new List<Seen>();
         StageAnswer = http =>
@@ -71,67 +55,55 @@ public sealed class McpSkipControllerRoleAttributeTests
             seen.Add(new Seen(facts.TenantId, facts.ScopeId));
             return true;
         };
-        using var provider = new ServiceCollection()
-            .AddSingleton<IAuthorizer, Authorizer>()
-            .AddSingleton<IPermissionDenialAudit, Audit>()
-            .AddSingleton<ITenantAccess, TenantAccessDouble>()
-            .AddSingleton<IAdmissionStage, Stage>()
-            .AddSingleton<IHttpContextAccessor>(new HttpContextAccessor { HttpContext = new DefaultHttpContext() })
-            .BuildServiceProvider();
-        using var request = System.Text.Json.JsonDocument.Parse(
-            $$$"""
-            {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"{{{tool}}}","arguments":{{{arguments}}}}}
-            """);
-        var wire = Skipping.Value.Registration.Create(provider)
-            .AnswerAsync("tools/call", request.RootElement.Clone(), "2", new McpCaller(User.ToString()), provider,
-                new ApiLiteOptions())
-            .GetAwaiter().GetResult();
-        return (Read(wire), seen);
+        var answer = CallOn(Skipping.Value, tool, arguments, User.ToString(), new Setup(new DefaultHttpContext()));
+        return (answer, seen);
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27] a [RequireTenantOwner] tool of a skip controller is still asked")]
+    [Fact(DisplayName = "[SEC][APIL-27][APIL-198] a tool with a tenant gate of a skip controller is still asked its "
+        + "gate, and the default Reach question is not asked beside it")]
     public void A_tenant_role_attribute_on_a_skipping_controller_is_asked()
     {
         Reset();
         Owner = TenantB;
-        var (refused, seenRefused) = Call("skip.owner", TenantArguments);
+        var (refused, seenRefused) = Run("skip.owner", TenantArguments);
         Assert.True(refused.IsError, refused.Wire);
         Assert.Equal("Forbidden", refused.Text);
-        Assert.Contains($"TenantOwner|{TenantA}", Access);
-        Assert.DoesNotContain(Access, a => a.StartsWith("CanAccessTenant"));
+        Assert.Equal([$"TenantOwner|{TenantA}"], Access);
         Assert.Empty(seenRefused);
-        Assert.DoesNotContain("stage", Order);
+        Assert.Equal(["access"], Order);
         Assert.Equal(0, McpSecurityFixtures.Ran);
 
         Reset();
         Owner = User;
-        var (admitted, seenAdmitted) = Call("skip.owner", TenantArguments);
+        var (admitted, seenAdmitted) = Run("skip.owner", TenantArguments);
         Assert.False(admitted.IsError, admitted.Wire);
-        Assert.Contains($"TenantOwner|{TenantA}", Access);
+        Assert.Equal([$"TenantOwner|{TenantA}"], Access);
+        Assert.Equal(["access", "stage", "action"], Order);
         Assert.Equal([new Seen(TenantA, null)], seenAdmitted);
         Assert.Equal(1, McpSecurityFixtures.Ran);
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27] a [RequireScopeMutate] tool of a skip controller is still asked")]
+    [Fact(DisplayName = "[SEC][APIL-27][APIL-198] a tool with a scope gate of a skip controller is still asked its "
+        + "gate, and the default Reach question is not asked beside it")]
     public void A_scope_role_attribute_on_a_skipping_controller_is_asked()
     {
         Reset();
         CanMutate = false;
-        var (refused, seenRefused) = Call("skip.mutate", ScopeArguments);
+        var (refused, seenRefused) = Run("skip.mutate", ScopeArguments);
         Assert.True(refused.IsError, refused.Wire);
         Assert.Equal("Forbidden", refused.Text);
-        Assert.Contains($"CanMutateScope|{User}|{ScopeA}", Access);
-        Assert.DoesNotContain(Access, a => a.StartsWith("CanAccessScope"));
+        Assert.Equal([$"CanMutateScope|{User}|{ScopeA}"], Access);
         Assert.Empty(seenRefused);
-        Assert.DoesNotContain("stage", Order);
+        Assert.Equal(["access"], Order);
         Assert.Equal(0, McpSecurityFixtures.Ran);
 
         Reset();
         CanMutate = true;
         ScopeTenants[ScopeA] = TenantA;
-        var (admitted, seenAdmitted) = Call("skip.mutate", ScopeArguments);
+        var (admitted, seenAdmitted) = Run("skip.mutate", ScopeArguments);
         Assert.False(admitted.IsError, admitted.Wire);
-        Assert.Contains($"CanMutateScope|{User}|{ScopeA}", Access);
+        Assert.Equal([$"CanMutateScope|{User}|{ScopeA}", $"ScopeTenantId|{ScopeA}"], Access);
+        Assert.Equal(["access", "access", "stage", "action"], Order);
         Assert.Equal([new Seen(TenantA, ScopeA)], seenAdmitted);
         Assert.Equal(1, McpSecurityFixtures.Ran);
     }

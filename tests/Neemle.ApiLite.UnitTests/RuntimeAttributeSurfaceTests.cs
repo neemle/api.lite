@@ -8,17 +8,17 @@ namespace Neemle.ApiLite.Tests;
 [Trait("Layer", "Unit")]
 public sealed class RuntimeAttributeSurfaceTests
 {
-    [ApiController("things", Versioned = true, SkipTenantResolution = true)]
+    [ApiController("things", Versioned = true, SkipResourceGates = true)]
     private sealed class Declared
     {
         [Get("a/{id}"), Post("b"), Put("c"), Delete("d")]
-        [RequirePermission("p.read"), RequireTenantOwnerOrPermission("p.owner")]
+        [RequirePermission("p.read")]
         [AuditPermissionDenial("thing", "update", EntityIdRouteParameter = "id")]
         [McpDenialRows("thing", "other")]
-        [McpTenancy(McpTenancyClass.Resolved, Kind = "k", IdArg = "i", Reason = "r", TenantArg = "t", ScopeArg = "s",
+        [McpAccess(McpAccessClass.Resolved, Model = "m", Arg = "g", Kind = "k", IdArg = "i", Reason = "r",
             AbsentReason = "a")]
         [McpTool("t.x", Description = "d", Mask = "m", EntryMask = "e", PublishedRefusals = ["p"], AuditDenial = "ad",
-            DenialTenant = "dt", DenialFacts = ["f"], View = typeof(string), Serialized = typeof(int), Render = "R",
+            DenialFacts = ["f"], View = typeof(string), Serialized = typeof(int), Render = "R",
             Structured = "S", StampFrom = "sf", Audit = "au", Arguments = ["x"], AliasHints = ["h"], Required = ["q"],
             RequiredGroups = ["g"], Malformed = ["w"])]
         public void Act(
@@ -63,37 +63,35 @@ public sealed class RuntimeAttributeSurfaceTests
 
         Assert.Equal("things", declared.Prefix);
         Assert.True(declared.Versioned);
-        Assert.True(declared.SkipTenantResolution);
+        Assert.True(declared.SkipResourceGates);
         Assert.Equal("", plain.Prefix);
         Assert.False(plain.Versioned);
-        Assert.False(plain.SkipTenantResolution);
+        Assert.False(plain.SkipResourceGates);
     }
 
-    [Fact(DisplayName = "the route, permission, audit, denial and tenancy attributes read back as declared")]
+    [Fact(DisplayName = "the route, permission, audit, denial and access attributes read back as declared")]
     public void The_method_attributes()
     {
         var method = typeof(Declared).GetMethod(nameof(Declared.Act))!;
 
         var audit = One<AuditPermissionDenialAttribute>(method);
-        var tenancy = One<McpTenancyAttribute>(method);
+        var access = One<McpAccessAttribute>(method);
 
         Assert.Single(method.GetCustomAttributes(typeof(GetAttribute), false));
         Assert.Single(method.GetCustomAttributes(typeof(PostAttribute), false));
         Assert.Single(method.GetCustomAttributes(typeof(PutAttribute), false));
         Assert.Single(method.GetCustomAttributes(typeof(DeleteAttribute), false));
         Assert.Single(method.GetCustomAttributes(typeof(RequirePermissionAttribute), false));
-        Assert.Single(method.GetCustomAttributes(typeof(RequireTenantOwnerOrPermissionAttribute), false));
         Assert.Equal(("thing", "update", "id"), (audit.EntityType, audit.Attempted, audit.EntityIdRouteParameter));
         Assert.Null(new AuditPermissionDenialAttribute("e", "a").EntityIdRouteParameter);
         Assert.Equal(["thing", "other"], One<McpDenialRowsAttribute>(method).EntityTypes);
         Assert.Equal(
-            (McpTenancyClass.Resolved, "k", "i", "r", "t", "s", "a"),
-            (tenancy.Tenancy, tenancy.Kind, tenancy.IdArg, tenancy.Reason, tenancy.TenantArg, tenancy.ScopeArg,
-                tenancy.AbsentReason));
-        var plain = new McpTenancyAttribute(McpTenancyClass.Bound);
+            (McpAccessClass.Resolved, "m", "g", "k", "i", "r", "a"),
+            (access.Access, access.Model, access.Arg, access.Kind, access.IdArg, access.Reason, access.AbsentReason));
+        var plain = new McpAccessAttribute(McpAccessClass.Bound);
         Assert.Equal(
-            ("", "", "", "", "", ""),
-            (plain.Kind, plain.IdArg, plain.Reason, plain.TenantArg, plain.ScopeArg, plain.AbsentReason));
+            (McpAccessClass.Bound, "", "", "", "", "", ""),
+            (plain.Access, plain.Model, plain.Arg, plain.Kind, plain.IdArg, plain.Reason, plain.AbsentReason));
     }
 
     [Fact(DisplayName = "the tool attribute reads back every named property and defaults them empty")]
@@ -102,17 +100,17 @@ public sealed class RuntimeAttributeSurfaceTests
         var tool = One<McpToolAttribute>(Act);
         var plain = new McpToolAttribute("t");
 
-        Assert.Equal(("t.x", "d", "m", "e", "ad", "dt", "R", "S", "sf", "au"),
-            (tool.Tool, tool.Description, tool.Mask, tool.EntryMask, tool.AuditDenial, tool.DenialTenant, tool.Render,
-                tool.Structured, tool.StampFrom, tool.Audit));
+        Assert.Equal(("t.x", "d", "m", "e", "ad", "R", "S", "sf", "au"),
+            (tool.Tool, tool.Description, tool.Mask, tool.EntryMask, tool.AuditDenial, tool.Render, tool.Structured,
+                tool.StampFrom, tool.Audit));
         Assert.Equal(["p"], tool.PublishedRefusals);
         Assert.Equal(["f"], tool.DenialFacts);
         Assert.Equal((typeof(string), typeof(int)), (tool.View, tool.Serialized));
         Assert.Equal(new[] { "x", "h", "q", "g", "w" }, tool.Arguments.Concat(tool.AliasHints).Concat(tool.Required)
             .Concat(tool.RequiredGroups).Concat(tool.Malformed).ToArray());
-        Assert.Equal(("t", "", "", "", "", "", "Render", "", "", ""),
-            (plain.Tool, plain.Description, plain.Mask, plain.EntryMask, plain.AuditDenial, plain.DenialTenant,
-                plain.Render, plain.Structured, plain.StampFrom, plain.Audit));
+        Assert.Equal(("t", "", "", "", "", "Render", "", "", ""),
+            (plain.Tool, plain.Description, plain.Mask, plain.EntryMask, plain.AuditDenial, plain.Render,
+                plain.Structured, plain.StampFrom, plain.Audit));
         Assert.Empty(plain.PublishedRefusals.Concat(plain.DenialFacts).Concat(plain.Arguments).Concat(plain.AliasHints)
             .Concat(plain.Required).Concat(plain.RequiredGroups).Concat(plain.Malformed));
         Assert.Null(plain.View);
