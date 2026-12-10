@@ -64,17 +64,18 @@ public sealed class HarnessDeclaredModeTests
         Assert.DoesNotContain(DeclaredFixture.Diagnostics, d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error);
 
         var variant = Compile(DeclaredVariant("""
+            [Authorize]
             public class OneTool
             {
-                [McpAccess(McpAccessClass.Unscoped, Reason = "fixture")]
+                [McpAccess(McpAccessClass.Bound, Model = "tenantId", Arg = "tenantId")]
                 [McpTool("one.tool", Description = "one", Mask = "Masked answer",
                     View = typeof(ThingView), Serialized = typeof(SecJson))]
-                public Task<Outcome<Thing>> One() => Act.Run();
+                public Task<Outcome<Thing>> One(Guid tenantId) => Act.Run();
             }
             """));
 
         Assert.DoesNotContain(variant.Diagnostics, d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error);
-        Assert.Contains("one.tool", variant.Tools, StringComparison.Ordinal);
+        Assert.Contains("CanAccessTenant(", variant.Tools, StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "the Legacy fixture and the declared one are independent compilations: the Legacy answers are "
