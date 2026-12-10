@@ -25,6 +25,10 @@ public sealed class AuthSurfaceProviders
         return Add(provider, options);
     }
 
+    // The host's registered IAuthenticator, wrapped as the provider "bearer" on this surface only (UC-034). It joins the
+    // surface's walk like any provider: no user, a blank user and a throw are Failed.
+    public AuthSurfaceProviders UseRegisteredAuthenticator() => Add(new LegacyBearerProvider(), new AuthProviderOptions());
+
     public AuthSurfaceProviders None()
     {
         if (entries.Count > 0)
@@ -43,6 +47,13 @@ public sealed class AuthSurfaceProviders
         entries.Add(new AuthProviderEntry(provider, options.IsResourceServer));
         State = AuthSurfaceState.Configured;
         return this;
+    }
+
+    // The legacy entry of a host with no Auth configuration: it is shown in the registry and does not configure the
+    // surface, so the state stays NeverConfigured.
+    internal void AddLegacy()
+    {
+        if (entries.Count == 0) entries.Add(new AuthProviderEntry(new LegacyBearerProvider(), false));
     }
 
     internal void EnsureOpen()

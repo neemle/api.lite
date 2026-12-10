@@ -55,8 +55,13 @@ public static class ApiLiteExtensions
                 "Neemle.ApiLite: the generated API needs services that are not registered, and none has a default:\n"
                 + string.Join("\n", missing));
 
+        // A host that registered an IAuthenticator and configured no surface is the provider "bearer" on both surfaces
+        // (UC-034); its authenticator is asked lazily, not walked.
+        if (options.Auth.LegacyApplies && registered.IsService(typeof(IAuthenticator))) options.Auth.SeedLegacy();
+
         // Every generated REST endpoint is mapped through one group that carries the awaited provider step and its marker.
-        var step = new AuthChainStep(AuthSurface.Rest, options.Auth.Rest.Providers, options.Auth.ProviderTimeout);
+        var step = new AuthChainStep(
+            AuthSurface.Rest, options.Auth.Rest.Providers, options.Auth.ProviderTimeout, walksAlongsideHost: !options.Auth.LegacyApplies);
         var rest = app.MapGroup("");
         rest.AddEndpointFilter(step);
         rest.WithMetadata(step);
@@ -76,13 +81,32 @@ public static class ApiLiteExtensions
         .. modules
             .SelectMany(m => m.Requires.Select(r => (m.Assembly, r, Surface: AuthSurface.Rest)))
             .Concat((hosts ?? []).SelectMany(h => (h.Requires ?? []).Select(r => (h.Assembly, r, Surface: AuthSurface.Mcp))))
-            .Where(x => !registered.IsService(x.r.Service) && !ProvidedBy(auth, x.r, x.Surface))
-            .GroupBy(x => x.r.Service.FullName, StringComparer.Ordinal)
-            .OrderBy(g => g.Key, StringComparer.Ordinal)
-            .Select(g => $"- {g.Key}, needed by {string.Join("; ", g.Select(x => $"{x.Assembly}: {x.r.NeededBy}").Distinct(StringComparer.Ordinal))}. "
-                + $"Register an implementation, for example builder.Services.AddSingleton<{g.Key}, YourImplementation>()"
-                + ProviderHint(auth, g.Select(x => (x.r, x.Surface)))),
+            .Select(x => (x.Assembly, x.r, x.Surface, Present: registered.IsService(x.r.Service)))
+            .Select(x => (x.Assembly, x.r, x.Surface, x.Present, Declined: x.Present && DeclinesLegacy(auth, x.r)))
+            .Where(x => (!x.Present || x.Declined) && !ProvidedBy(auth, x.r, x.Surface))
+            .GroupBy(x => (Service: x.r.Service.FullName, x.Declined))
+            .OrderBy(g => g.Key.Service, StringComparer.Ordinal)
+            .Select(g => $"- {g.Key.Service}, needed by {string.Join("; ", g.Select(x => $"{x.Assembly}: {x.r.NeededBy}").Distinct(StringComparer.Ordinal))}. "
+                + (g.Key.Declined
+                    ? DeclinedHint(g.Select(x => x.Surface))
+                    : $"Register an implementation, for example builder.Services.AddSingleton<{g.Key.Service}, YourImplementation>()"
+                        + ProviderHint(auth, g.Select(x => (x.r, x.Surface))))),
     ];
+
+    // The registered IAuthenticator serves a surface only while no surface is configured: with any one configured the
+    // others do not inherit it (UC-029), whether the configuration was Use, UseRegisteredAuthenticator or None.
+    private static bool DeclinesLegacy(ApiLiteAuthOptions? auth, ApiLiteRequirement requirement) =>
+        auth is not null && requirement.Service == typeof(IAuthenticator) && !auth.LegacyApplies;
+
+    private static string DeclinedHint(IEnumerable<AuthSurface> surfaces)
+    {
+        var named = surfaces.Distinct().Order().ToList();
+        return "It is registered, but a registered IAuthenticator serves a surface only while no surface is configured, and "
+            + string.Join(" and ", named.Select(s => $"Auth.{s}")) + (named.Count == 1 ? " is" : " are") + " not. Call "
+            + string.Join(" or ", named.Select(s => $"options.Auth.{s}.UseRegisteredAuthenticator()"))
+            + " to use it there, or add an IAuthenticationProvider with "
+            + string.Join(" or ", named.Select(s => $"options.Auth.{s}.Use(provider)"));
+    }
 
     private static bool ProvidedBy(ApiLiteAuthOptions? auth, ApiLiteRequirement requirement, AuthSurface surface) =>
         auth is not null && AuthStartup.Alternative(requirement, surface) is { } provided && auth.On(provided).HasProviders;
