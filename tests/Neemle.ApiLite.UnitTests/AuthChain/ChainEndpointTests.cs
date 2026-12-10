@@ -89,6 +89,46 @@ public sealed class ChainEndpointTests
         Assert.Equal(0, late.Calls);
     }
 
+    [Fact(DisplayName = "[SEC][UC-029] [APIL-146 F3] a provider appended to the REST list after MapApiLite is not asked behind an Anonymous first provider: 401, and the late provider is never called")]
+    public async Task A_late_rest_provider_is_not_asked()
+    {
+        var early = Fake("early");
+        var late = Fake("late", FakeAuthStep.Authenticated(ChainHost.Principal("late")));
+        ApiLiteOptions? options = null;
+        var host = ChainHost.Start(o =>
+        {
+            options = o;
+            o.Auth.Rest.Use(early);
+        }, mcp: false);
+
+        options!.Auth.Rest.Use(late);
+        var reply = await host.Send(ChainHost.ProtectedPath);
+
+        Assert.Equal(401, reply.Status);
+        Assert.Equal(0, host.Ran);
+        Assert.Equal((1, 0), (early.Calls, late.Calls));
+    }
+
+    [Fact(DisplayName = "[SEC][UC-029] [APIL-146 F3] a provider appended to the MCP list after MapApiLite is not asked behind an Anonymous first provider: the caller stays anonymous and the late provider is never called")]
+    public async Task A_late_mcp_provider_is_not_asked()
+    {
+        var early = Fake("early");
+        var late = Fake("late", FakeAuthStep.Authenticated(ChainHost.Principal("late")));
+        ApiLiteOptions? options = null;
+        var host = ChainHost.Start(o =>
+        {
+            options = o;
+            o.Auth.Mcp.Use(early);
+        }, rest: false);
+
+        options!.Auth.Mcp.Use(late);
+        var reply = await host.Rpc();
+
+        Assert.Equal(200, reply.Status);
+        Assert.Equal(ChainVerdict.Anonymous, ChainStash.Read(reply.Context)!.Verdict);
+        Assert.Equal((1, 0), (early.Calls, late.Calls));
+    }
+
     [Theory(DisplayName = "[SEC][UC-029] [APIL-146 F1] a protected REST action with a provider and no IAuthenticator of its own answers 401 for a missing or a rejected credential before the content-type check, and the provider is called")]
     [InlineData("missing", null)]
     [InlineData("rejected", null)]

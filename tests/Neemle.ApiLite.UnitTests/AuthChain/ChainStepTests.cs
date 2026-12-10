@@ -303,6 +303,74 @@ public sealed class ChainStepTests
         Assert.True(source.Task.IsCompleted);
     }
 
+    // The late failure of a provider that was given up on is read by the drain. Without it the faulted task is collected
+    // with its exception unread and the scheduler reports it: the row forces that collection and listens, by type, for
+    // an exception only this row throws.
+    [Fact(DisplayName = "[SEC][UC-029] [APIL-146 F2] the late exception of a provider that was given up on is observed: no unobserved task exception of its type reaches the scheduler", Timeout = 60000)]
+    public async Task A_late_exception_is_observed_by_the_drain()
+    {
+        var reported = 0;
+        void Listen(object? sender, UnobservedTaskExceptionEventArgs e)
+        {
+            foreach (var inner in e.Exception.Flatten().InnerExceptions)
+                if (inner is LateSentinelException) Interlocked.Increment(ref reported);
+        }
+
+        TaskScheduler.UnobservedTaskException += Listen;
+        try
+        {
+            var time = new ManualTimeProvider();
+            var provider = new LateProvider();
+            var host = Rest(time, provider);
+            var (request, context) = await host.Begin(ChainHost.ProtectedPath);
+            time.Advance(Bound);
+            await request;
+            provider.FailLate();
+
+            for (var pass = 0; pass < 5; pass++)
+            {
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                GC.Collect();
+                await Task.Yield();
+            }
+
+            AssertRefused(new ChainReply(context), host);
+            Assert.Equal(0, Volatile.Read(ref reported));
+        }
+        finally
+        {
+            TaskScheduler.UnobservedTaskException -= Listen;
+        }
+    }
+
+    private sealed class LateSentinelException : Exception;
+
+    // Hands out a task it never completes on its own, ignoring its token; FailLate completes it with the sentinel and
+    // drops every reference the test holds to it, in a method that is never inlined so that no local keeps it alive.
+    private sealed class LateProvider : IAuthenticationProvider
+    {
+        private TaskCompletionSource<AuthResult>? source;
+
+        public string Name => "late";
+
+        public AuthSchemeDescriptor Descriptor { get; } = new("late", OpenApiSecuritySchemeObject.Http("bearer"));
+
+        public Task<AuthResult> AuthenticateAsync(HttpContext context, CancellationToken cancellationToken)
+        {
+            source = new TaskCompletionSource<AuthResult>();
+            return source.Task;
+        }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        public void FailLate()
+        {
+            var held = source!;
+            source = null;
+            held.SetException(new LateSentinelException());
+        }
+    }
+
     [Fact(DisplayName = "[SEC][UC-029] [APIL-146] an aborted request is Failed, never anonymous: the provider is cut off and the action does not run", Timeout = 20000)]
     public async Task An_aborted_request_fails_closed()
     {
