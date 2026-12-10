@@ -39,7 +39,8 @@ var arguments = $$"""
 }
 """;
 
-var answer = Call(
+var answer = CallOn(
+DeclaredFixture,
 "scope.audit",
 arguments,
 user.ToString());

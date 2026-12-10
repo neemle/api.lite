@@ -21,7 +21,8 @@ string arguments)
 {
 Reset();
 
-var answer = Call(
+var answer = CallOn(
+DeclaredFixture,
 "tenant.perm",
 arguments,
 caller: null);
