@@ -32,10 +32,16 @@ public sealed class EraClassificationTests
             _ => answer.Status + " " + answer.Body,
         };
 
-    private static string Request(string method, string? meta) =>
-        "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"" + method + "\""
-        + (meta is null ? "" : ",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":" + meta + "}}")
-        + "}";
+    // APIL-86: a tools/call names its tool, so that the rig can send the Mcp-Name a modern request carries.
+    private static string Request(string method, string? meta)
+    {
+        var parameters = new List<string>();
+        if (method == "tools/call") parameters.Add("\"name\":\"echo\"");
+        if (meta is not null) parameters.Add("\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":" + meta + "}");
+        return "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"" + method + "\""
+            + (parameters.Count == 0 ? "" : ",\"params\":{" + string.Join(",", parameters) + "}")
+            + "}";
+    }
 
     private static string Refusal(string supported, string? requested, string id = "7") =>
         "400 {\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"error\":{\"code\":-32022,\"message\":\"Unsupported protocol version\","
@@ -68,13 +74,13 @@ public sealed class EraClassificationTests
         Add("Both: non-ASCII is legacy", McpEras.Both, ["日本語日本語日本語日本語"], null, list, "legacy");
         Add("Both: repeated modern value is legacy", McpEras.Both, [Modern, Modern], null, list, "legacy");
         Add("Both: repeated newer value is legacy", McpEras.Both, ["2099-01-01", "2099-01-01"], null, list, "legacy");
-        Add("Both: meta equal is modern", McpEras.Both, null, "\"2026-07-28\"", list, "modern");
+        Add("Both: meta equal is modern, and refused for the missing version header (APIL-86)", McpEras.Both, null, "\"2026-07-28\"", list, ValidationFacts.Missing("MCP-Protocol-Version", "7"));
         Add("Both: meta older is legacy", McpEras.Both, null, "\"2025-06-18\"", list, "legacy");
         Add("Both: meta garbage is legacy", McpEras.Both, null, "\"garbage\"", list, "legacy");
         Add("Both: meta not a string is legacy", McpEras.Both, null, "20260728", list, "legacy");
         Add("Both: meta newer is refused", McpEras.Both, null, "\"2099-01-01\"", list, Refusal(Both, "2099-01-01"));
-        Add("Both: older header with equal meta is modern", McpEras.Both, ["2025-11-25"], "\"2026-07-28\"", list, "modern");
-        Add("Both: modern header with older meta is modern", McpEras.Both, [Modern], "\"2025-06-18\"", list, "modern");
+        Add("Both: older header with equal meta is modern, and refused for the version header (APIL-86)", McpEras.Both, ["2025-11-25"], "\"2026-07-28\"", list, ValidationFacts.Missing("MCP-Protocol-Version", "7"));
+        Add("Both: modern header with older meta is modern, and refused for the mismatch (APIL-86)", McpEras.Both, [Modern], "\"2025-06-18\"", list, ValidationFacts.Mismatch("MCP-Protocol-Version"));
         Add("Both: modern header with equal meta is modern", McpEras.Both, [Modern], "\"2026-07-28\"", list, "modern");
         Add("Both: modern header with newer meta is refused", McpEras.Both, [Modern], "\"2099-01-01\"", list, Refusal(Both, "2099-01-01"));
         Add("Both: newer header with older meta is refused for the header", McpEras.Both, ["2099-01-01"], "\"2025-06-18\"", list, Refusal(Both, "2099-01-01", "null"));
@@ -85,7 +91,7 @@ public sealed class EraClassificationTests
         Add("Both: modern resources/list is not found", McpEras.Both, [Modern], null, "resources/list", NotFound("resources/list"));
         Add("Both: modern tools/call reaches its handler", McpEras.Both, [Modern], null, "tools/call", "modern");
         Add("Both: modern server/discover reaches its handler", McpEras.Both, [Modern], null, "server/discover", "modern");
-        Add("Both: a meta-marked ping is not found", McpEras.Both, null, "\"2026-07-28\"", "ping", NotFound("ping"));
+        Add("Both: a meta-marked ping is modern, and refused for the missing version header (APIL-86)", McpEras.Both, null, "\"2026-07-28\"", "ping", ValidationFacts.Missing("MCP-Protocol-Version", "7"));
         Add("Both: legacy initialize is legacy", McpEras.Both, null, null, "initialize", "legacy");
         Add("Both: legacy ping is legacy", McpEras.Both, ["2025-06-18"], null, "ping", "legacy");
         Add("Legacy: no marker is legacy", McpEras.Legacy, null, null, list, "legacy");
@@ -101,7 +107,7 @@ public sealed class EraClassificationTests
         Add("Modern: older meta is refused", McpEras.Modern, null, "\"2025-06-18\"", list, Refusal(ModernOnly, "2025-06-18"));
         Add("Modern: an empty header is refused with no value echoed", McpEras.Modern, [""], null, list, Refusal(ModernOnly, null));
         Add("Modern: modern header is modern", McpEras.Modern, [Modern], null, list, "modern");
-        Add("Modern: modern meta is modern", McpEras.Modern, null, "\"2026-07-28\"", list, "modern");
+        Add("Modern: modern meta is modern, and refused for the missing version header (APIL-86)", McpEras.Modern, null, "\"2026-07-28\"", list, ValidationFacts.Missing("MCP-Protocol-Version", "7"));
         Add("Modern: newer header is refused", McpEras.Modern, ["2099-01-01"], null, list, Refusal(ModernOnly, "2099-01-01", "null"));
         Add("Modern: garbage is refused", McpEras.Modern, ["garbage"], null, list, Refusal(ModernOnly, "garbage"));
         return rows;

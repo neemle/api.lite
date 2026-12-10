@@ -32,7 +32,9 @@ public sealed class EraReadFailureTests
         var rig = new EraRig();
 
         var failure = await Record.ExceptionAsync(
-            () => rig.RunAsync(eras, null, [("MCP-Protocol-Version", ["2026-07-28"])], requestBody: new RefusingStream()));
+            () => rig.RunAsync(
+                eras, null, [("MCP-Protocol-Version", ["2026-07-28"]), ("Mcp-Method", ["tools/list"])],
+                requestBody: new RefusingStream()));
 
         Assert.IsType<BadHttpRequestException>(failure);
         Assert.Empty(rig.ServedLog);

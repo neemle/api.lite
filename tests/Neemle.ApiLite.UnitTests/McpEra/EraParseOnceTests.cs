@@ -31,7 +31,8 @@ public sealed class EraParseOnceTests
     {
         var parses = new StrongBox<int>();
 
-        await new EraRig().RunAsync(eras, body, version is null ? null : [(Version, [version])], parses: parses);
+        await new EraRig().RunAsync(
+            eras, body, version is null ? null : [(Version, [version]), ("Mcp-Method", ["tools/list"])], parses: parses);
 
         Assert.Equal(1, parses.Value);
     }
@@ -83,6 +84,7 @@ public sealed class EraParseOnceTests
             Content = new StringContent(body, Encoding.UTF8, "application/json"),
         };
         if (version is not null) request.Headers.TryAddWithoutValidation(Version, version);
+        if (version is not null) request.Headers.TryAddWithoutValidation("Mcp-Method", "tools/list");
 
         using var response = await client.SendAsync(request);
 
