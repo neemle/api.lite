@@ -6,6 +6,15 @@ namespace Neemle.ApiLite;
 
 public abstract class McpHost
 {
+    // How a call that names no tool is answered: the JSON-RPC code and the text before the name. The legacy era answers
+    // -32601 'Unknown MCP tool', the modern era -32602 'Unknown tool' (UC-041); the call routine is the same.
+    internal readonly record struct UnknownTool(int Code, string Prefix)
+    {
+        internal string Answer(string id, string name) => McpWire.RpcError(id, Code, $"{Prefix}: {name}");
+    }
+
+    internal static readonly UnknownTool LegacyUnknownTool = new(-32601, "Unknown MCP tool");
+
     private static readonly IReadOnlyDictionary<string, string> NoSchemas = new Dictionary<string, string>(StringComparer.Ordinal);
 
     private McpToolIndex? index;
@@ -58,10 +67,12 @@ public abstract class McpHost
             method, id,
             () => McpJsonRpc.InitializeResult(options.McpServerName, options.Version, options.McpInstructions),
             () => McpOverlayView.Of(services, Catalogue).ListJson(OutputSchemas),
-            () => Call(request, id, caller, services));
+            () => Call(request, id, caller, services, LegacyUnknownTool));
     }
 
-    private async Task<string> Call(JsonElement request, string id, McpCaller caller, IServiceProvider services)
+    // The one call routine of both eras: the era only chooses how an unknown tool is answered.
+    internal async Task<string> Call(
+        JsonElement request, string id, McpCaller caller, IServiceProvider services, UnknownTool unknown)
     {
         // The one reader of a tool call's params (the typed surface reads it too): an object with a string name.
         if (!new McpRequest(null, id, request).TryReadToolCall(out var call))
@@ -70,7 +81,7 @@ public abstract class McpHost
         var catalogue = Catalogue;
         var overlay = McpOverlayView.Of(services, catalogue);
         var declared = overlay.Index(services) ?? (index ??= new McpToolIndex(catalogue));
-        if (!declared.Declared.ContainsKey(name)) return McpWire.RpcError(id, -32601, $"Unknown MCP tool: {name}");
+        if (!declared.Declared.ContainsKey(name)) return unknown.Answer(id, name);
         var runtime = overlay.Runtime(name);
         var userId = Guid.TryParse(caller.UserId, out var parsed) ? parsed : Guid.Empty;
         if (Refusal(declared, name, arguments.Json, userId, id, runtime) is { } refusal) return refusal;
@@ -79,7 +90,7 @@ public abstract class McpHost
             return await McpRuntimeCall.Run(
                 runtime, new McpToolInvocation(name, services, caller, id, arguments.Json, aborted));
         return await (Dispatch(name, services, caller, id, userId, arguments.Json, aborted)
-            ?? Task.FromResult(McpWire.RpcError(id, -32601, $"Unknown MCP tool: {name}")));
+            ?? Task.FromResult(unknown.Answer(id, name)));
     }
 
     // The token of the request the call belongs to: its RequestAborted, as the HTTP context accessor holds it. A call

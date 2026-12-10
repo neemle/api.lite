@@ -8,9 +8,12 @@ internal sealed class McpBaseCatalogue(IServiceProvider provider)
 
     internal void Bind(ApiLiteMcpHostRegistration host) => mapped = host;
 
+    // The host the catalogue reads: the one the endpoint bound, else the only one registered, else none.
+    internal ApiLiteMcpHostRegistration? Host => mapped ?? (ApiLiteRegistry.McpHosts is [var only] ? only : null);
+
     internal IReadOnlyList<McpToolSpec> Read()
     {
-        var host = mapped ?? (ApiLiteRegistry.McpHosts is [var only] ? only : null);
+        var host = Host;
         if (host is null) return [];
         using var scope = provider.CreateScope();
         return host.Create(scope.ServiceProvider).BaseTools;

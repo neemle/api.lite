@@ -1,0 +1,84 @@
+using System.Text;
+using System.Text.Json;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Neemle.ApiLite;
+
+// The modern tools/call (UC-041 S2, S5): the call routine the legacy path runs, with the one difference the era makes: an
+// unknown tool is -32602 'Unknown tool' (HTTP 200, no status is named for it), and a result carries resultType.
+internal static class McpModernToolsCall
+{
+    internal const string ResultType = "resultType";
+
+    internal const string Complete = "complete";
+
+    internal static readonly McpHost.UnknownTool UnknownTool = new(-32602, "Unknown tool");
+
+    // Everything is read from call.Root before the task completes (the router disposes the request document after it):
+    // the answer is a string, and the IResult is built from it alone.
+    internal static async Task<IResult> HandleAsync(McpModernCall call)
+    {
+        var services = call.Http.RequestServices;
+        var host = services.GetRequiredService<McpBaseCatalogue>().Host?.Create(services) ?? new NoHost();
+        var answer = await host.Call(call.Root, call.Id, call.Caller, services, UnknownTool);
+        // An empty answer means something else (an admission stage) already answered the HTTP response: write nothing.
+        return answer.Length == 0
+            ? Results.Empty
+            : McpEraResult.Json(StatusCodes.Status200OK, WithResultType(answer));
+    }
+
+    // The answer with resultType first in its result object. The answer is spliced, not rewritten: every other byte is
+    // as it was written. An error envelope, an answer that is no object with a result object, an answer that is not
+    // JSON, and a result that already names resultType are returned as they are.
+    internal static string WithResultType(string answer)
+    {
+        var bytes = Encoding.UTF8.GetBytes(answer);
+        try
+        {
+            if (InsertionPoint(bytes) is not var (at, hasMembers)) return answer;
+            var field = "\"" + ResultType + "\":\"" + Complete + "\"" + (hasMembers ? "," : "");
+            return Encoding.UTF8.GetString(bytes, 0, at) + field + Encoding.UTF8.GetString(bytes, at, bytes.Length - at);
+        }
+        catch (JsonException)
+        {
+            return answer;
+        }
+    }
+
+    // Where the first member of the top-level result object would start, or null when there is no such object or it
+    // already names resultType.
+    private static (int At, bool HasMembers)? InsertionPoint(byte[] bytes)
+    {
+        var reader = new Utf8JsonReader(bytes);
+        if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject) return null;
+        while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
+        {
+            var isResult = reader.ValueTextEquals("result"u8);
+            reader.Read();
+            if (!isResult)
+            {
+                reader.Skip();
+                continue;
+            }
+
+            if (reader.TokenType != JsonTokenType.StartObject) return null;
+            var at = (int)reader.TokenStartIndex + 1;
+            var hasMembers = false;
+            while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
+            {
+                if (reader.ValueTextEquals("resultType"u8)) return null;
+                hasMembers = true;
+                reader.Read();
+                reader.Skip();
+            }
+
+            return (at, hasMembers);
+        }
+
+        return null;
+    }
+
+    // The host of an endpoint that was never bound to one: it declares nothing, so every tool is unknown.
+    private sealed class NoHost : McpHost;
+}
