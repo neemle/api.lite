@@ -271,5 +271,16 @@ dotnet() { echo 10.0.0; }
 expect "sdk of the stage" 0 "10.0.0" bash "$stagedir/docker/test/stage.sh" sdk leak
 unset -f dotnet
 
+# --- an output folder that is a symbolic link is refused: stage.sh writes nothing through it (the invariant of
+# apil13-stage-boundary.sh, for the folder of this stage)
+linked="$fixture/linked-leak"
+mkdir -p "$linked/docker/test" "$linked/.dev-temp/test-results" "$fixture/outside-leak"
+cp "$repo/docker/test/stage.sh" "$repo/docker/test/output-dirs.sh" "$linked/docker/test/"
+ln -s "$fixture/outside-leak" "$linked/.dev-temp/test-results/leak"
+expect "log into a linked leak results folder" 2 "is a symbolic link" \
+  bash "$linked/docker/test/stage.sh" log leak probe < /dev/null
+expect "prepare of a linked leak results folder" 2 "is a symbolic link" bash "$linked/docker/test/stage.sh" prepare leak
+[ -z "$(ls -A "$fixture/outside-leak")" ] || fail "something was written through the linked leak folder"
+
 [ "$failures" -eq 0 ]
 echo "PASS apil189-leak-gates: the leak verdict refuses growth and passes a flat heap, and the profile runs end to end"

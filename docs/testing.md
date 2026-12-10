@@ -327,11 +327,17 @@ first-party C# in the test container.
   as the workflow artifact `sast-evidence` whatever the verdict.
 - **Named residuals.** (1) The source the generators emit at build time is not in the repository and, because nothing is
   compiled, is not scanned; the generators' own source is. (2) The shell scripts under `docker/` and `tests/shell`, the
-  Dockerfiles and the workflow are not C#: nothing here scans them. (3) References that do not resolve in the scan copy
-  (for example the packed `Neemle.ApiLite` package, which `artifacts` leaves out) lose the dataflow that would run through
-  them, and the file-based programs of `scripts/` (`#:` directives) do not compile without a build; the extraction
-  diagnostics in the SARIF say which (the first run on GitHub: 865 files read, 42 compilation errors and 15 extraction
-  errors among 3354 compilation messages). (4) The planted self-check shows that each class fires under
+  Dockerfiles and the workflow are not C#: nothing here scans them. (3) The extraction is degraded where references do not resolve. In the scan copy the restore of the solution and of four
+  projects fails (the packed `Neemle.ApiLite` package, which `artifacts` leaves out, and the local feed are not there),
+  so types from them are unknown: the first run on GitHub had 42 compilation errors (17 in
+  `src/Neemle.ApiLite.Generator/JsonCodecGenerator.cs`, the rest in `tests/`, `demo/` and `scripts/`, none in
+  `src/Neemle.ApiLite.Runtime`) and 15 extraction errors among 3354 messages, and a flow that runs through an unknown type is
+  not followed. The file-based programs of `scripts/` (`#:` directives) do not compile without a build. Two extractor
+  crashes ("Index was outside the bounds of the array", in the code of a variable declaration) are in
+  `src/Neemle.ApiLite.Generator/McpToolGenerator.cs`: that file is read (it is in the 865 files of the scope check) but part
+  of it is not modelled, so the queries cannot see that part. The SARIF carries all of it as notifications; the stage does
+  not fail on them, and a cadence record that cites a run states them.
+  (4) The planted self-check shows that each class fires under
   this configuration, not that no defect of the class is left. (5) A result below level `error` does not fail the stage.
   (6) The CodeQL terms allow this use only for an open-source codebase (an OSI-approved licence) hosted on GitHub.com, as this
   repository is (MIT, public); if that stops being true the stage must stop with it.

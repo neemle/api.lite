@@ -175,6 +175,23 @@ grep -qF -- "-t /zap/hook/mcp-openapi.json -f openapi" "$DAST_RECORD" || fail "Z
 if grep -F "zap-api-scan.py" "$DAST_RECORD" | grep -qv -- "--network container:$container "; then
   fail "ZAP ran on a network that is not the demo's container"
 fi
+# the hook that gives every request the demo's token is wired: each ZAP call loads it from the folder mounted at
+# /zap/hook and carries the token in its environment, and the hook itself adds an Authorization replacer from that
+# variable (a scan without it would test the 401 wall and nothing behind it, with every gate green)
+if grep -F "zap-api-scan.py" "$DAST_RECORD" | grep -qv -- "--hook=/zap/hook/zap-hook.py"; then
+  fail "a ZAP call does not load the hook"
+fi
+if grep -F "zap-api-scan.py" "$DAST_RECORD" | grep -qv -- "--env DEMO_TOKEN=demo-token"; then
+  fail "a ZAP call does not carry the demo's token"
+fi
+if grep -F "zap-api-scan.py" "$DAST_RECORD" | grep -qv -- "dst=/zap/hook,readonly"; then
+  fail "a ZAP call does not mount the hook's folder at /zap/hook"
+fi
+hook="$security/zap-hook.py"
+for text in "def zap_started(zap, target):" "zap.replacer.add_rule(" "enabled='true'" "matchtype='REQ_HEADER'" \
+  "matchstring='Authorization'" "replacement='Bearer ' + os.environ['DEMO_TOKEN']"; do
+  grep -qF -- "$text" "$hook" || fail "zap-hook.py lacks '$text'"
+done
 
 # ZAP's own status 2 (it raised warnings) is a scan that ran; status 3 is not, and the gate does not run after it
 DAST_ZAP_OK=2 run_dast
@@ -221,6 +238,8 @@ for text in "tool: OWASP ZAP, image $digest" "report api: tool	ZAP" "report mcp:
     "dast-evidence.txt lacks '$text': $(cat "$results/dast-evidence.txt")"
 done
 rm -f "$results/dast-evidence.txt"
+printf 'Total of 0 URLs\n' > "$results/zap-mcp.log"
+expect "gate with the MCP definition taken as no URL" 1 "ZAP took 0 URLs" bash "$dast" gate "$results"
 make_results "$((floor - 1))"
 expect "gate with one URL fewer than the floor" 1 "fewer than the $floor it must" bash "$dast" gate "$results"
 [ ! -e "$results/dast-evidence.txt" ] || fail "evidence was written for a failed gate"
@@ -246,6 +265,17 @@ bash "$stage/docker/test/stage.sh" prepare unit > /dev/null 2>&1 || fail "prepar
 expect "stage dast" 0 "dast: PASS" bash "$stage/docker/test/stage.sh" run dast
 grep -q "^dast.sh gate $stage/.dev-temp/test-results/dast\$" "$STAGE_CALLS" || fail \
   "stage dast ran: $(cat "$STAGE_CALLS")"
+
+# --- an output folder that is a symbolic link is refused: stage.sh writes nothing through it (the invariant of
+# apil13-stage-boundary.sh, for the folder of this stage)
+linked="$fixture/linked-dast"
+mkdir -p "$linked/docker/test" "$linked/.dev-temp/test-results" "$fixture/outside-dast"
+cp "$repo/docker/test/stage.sh" "$repo/docker/test/output-dirs.sh" "$linked/docker/test/"
+ln -s "$fixture/outside-dast" "$linked/.dev-temp/test-results/dast"
+expect "log into a linked dast results folder" 2 "is a symbolic link" \
+  bash "$linked/docker/test/stage.sh" log dast probe < /dev/null
+expect "prepare of a linked dast results folder" 2 "is a symbolic link" bash "$linked/docker/test/stage.sh" prepare dast
+[ -z "$(ls -A "$fixture/outside-dast")" ] || fail "something was written through the linked dast folder"
 
 [ "$failures" -eq 0 ]
 echo "PASS apil189-dast-gates: ZAP attacks only the stage's own demo; its reports are held to High and to the routes"
