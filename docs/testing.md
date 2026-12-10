@@ -29,13 +29,16 @@ The stages run in the order below and the first failure stops the run: a later s
    starts the demo on `127.0.0.1:5088`, drives every route with `curl` and checks that every route of the demo has
    passing cases (see [The curl suite](#the-curl-suite)). Implemented.
 - **4, Base UI** and **5, UI**: N/A, see below.
-- **6, `curl-prod`**: the stage-3 curl suite, unchanged, against the production image (`docker/demo/Dockerfile`),
+- **6, `curl-prod`**: the stage-3 curl suite, unchanged, against the production image (`docker/demo/Dockerfile`: the
+   demo published as a fully static NativeAOT musl executable in a `FROM scratch` image, see [demo-image.md](demo-image.md)),
    built and run by `run.sh` on the host's Docker; the suite runs in a test container on the demo container's network
    (`docker/test/curl/run-remote.sh`, which starts nothing). Implemented.
 - **7, `prod`**: the same suite against the root `docker-compose.yml` stack (`docker compose up --build`, a project and
    a free host port of its own), after checking the read-only file system, the dropped capabilities and the loopback
-   publish the compose file adds. Both stages log the runtime the image resolved to (`image-info.log`) and run the
-   image's own health probe first. Implemented; they are not part of `implemented` (they build images).
+   publish the compose file adds. Both stages log the image they ran (`image-info.log`: its id, which names the exact
+   binary, its platform, user, entrypoint, declared health test, size and the files of the container; the image has no
+   separate runtime, and the SDK that built it is not recorded in it), fail when the container holds a file but the
+   binary, and run the health test the image declares, which must be `./ApiLiteDemo --health` in exec form, first. Implemented; they are not part of `implemented` (they build images).
 
 The tests are three projects under `tests/` (APIL-24):
 
@@ -100,7 +103,7 @@ between. Inside the test container `docker/test/stage.sh` runs four steps and th
    walkers and the lexers use no extension of gawk, and the probes of the JSON key spelling (`a01`) and of the C#
    `MapGet` (`a04`) depend on that awk, so a different `awk` is a change that must pass the self-test.
 2. `pack`: the package into `artifacts/`, which the demo consumes.
-3. `demo-build`: `dotnet build demo -c Release`, the dev/runtime build (the NativeAOT image is stages 6 and 7).
+3. `demo-build`: `dotnet build demo -c Release`, the dev/runtime build (the static NativeAOT image is built and run by stages 6 and 7; this build and the suite of stage 3 are the JIT form).
 4. `suite`: `docker/test/curl/run-suite.sh` removes what an earlier run left in the results folder, refuses to start
    when something already answers on the port, starts `ApiLiteDemo.dll` (which listens on `127.0.0.1:5088`), waits
    (30 s) until one transfer of `GET /openapi.json` succeeds (`curl` exits 0) with exactly 200 and the process it
@@ -544,8 +547,8 @@ container of the same image with no network and the repository mounted read-only
   results folder, for a link to an outside folder after `run.sh` has checked it; `run.sh` must neither delete there
   nor write a log there. It covers the host side only: its stand-in `docker` runs no container.
 - `apil17-demo-image-policy.sh`, as container user 1000:1000: the policy of the production demo image
-  (`docker/demo/Dockerfile`, `.dockerignore`, `docker-compose.yml`, `.env`), read from the files; see
-  [demo-image.md](demo-image.md).
+  (`docker/demo/Dockerfile`, `.dockerignore`, `docker-compose.yml`, `.env`), read from the files, and a table of
+  mutants of those files it must refuse; see [demo-image.md](demo-image.md).
 - `apil13-stage-boundary.sh`, as container user 1000:1000: the container side. With `.dev-temp`,
   `.dev-temp/test-results` or the unit results folder a link to an outside folder, `stage.sh` `clean`, `prepare`,
   `log` and `run` must each refuse with exit 2 and touch nothing outside; with real folders, `prepare`, `log` and
@@ -682,11 +685,15 @@ at the version its own table names, and the SDK is the one named on the `FROM` l
 brings 10.0.15, outside the advisory). A probe project restored in that image asks for
 `Microsoft.DotNet.ILCompiler.10.0.10` with `PublishAot` on and for nothing of the kind with it off.
 
-- **Exposure.** The compiler is a build-time tool of the demo, used by the test stages in the test container only. The
-  demo is not packed into `Neemle.ApiLite`, and nothing of that package reaches a consumer. `Directory.Build.props`
-  lists `NU1903` in `WarningsNotAsErrors`, so the strict build does not fail on it.
+- **Exposure.** The compiler is a build-time tool of the demo, used in the test container (the restore of the demo in
+  stage `integration`, and in stage `curl-dev`'s `demo-build`) and, since APIL-202, in the build stage of
+  `docker/demo/Dockerfile` (stages 6 and 7 and the `docker compose up --build` of a user, on the Alpine SDK, where the
+  compiler it restores, 10.0.16 when APIL-161 ran it, is outside the advisory). The compiler is not part of any image
+  that runs. The demo is not packed into `Neemle.ApiLite`, and nothing of that package reaches a consumer.
+  `Directory.Build.props` lists `NU1903` in `WarningsNotAsErrors`, so the strict build does not fail on it, and the
+  publish of the demo image exempts `NU1901` to `NU1904` the same way.
 - **Decision.** Nothing is pinned any more: the exception is for the NuGet package `Microsoft.DotNet.ILCompiler`, which
-  the floating SDK adds for the demo's `PublishAot`, and it covers the test stages only. The SDK tag floats within 10.0,
+  the floating SDK adds for the demo's `PublishAot`, and it covers the test stages and the build stage of the demo image. The SDK tag floats within 10.0,
   so a build that has pulled the current SDK restores a patched compiler with no change to any file.
 - **Review by 2026-12-19.** By then a build with the floating SDK restores `Microsoft.DotNet.ILCompiler` 10.0.14 or
   later and this entry is removed, or the exception is renewed here with a new date.
@@ -694,19 +701,19 @@ brings 10.0.15, outside the advisory). A probe project restored in that image as
 ### Updating the SDK image
 
 The project never pins an exact version of an image. The SDK is named on the `FROM` line of `docker/test/Dockerfile`
-(and, with the same tag, on the build stage of `docker/demo/Dockerfile`) by its major version only,
+(and, with the same tag plus `-alpine`, on the build stage of `docker/demo/Dockerfile`) by its major version only,
 `mcr.microsoft.com/dotnet/sdk:10.0`: no patch number and no digest. The tag floats within 10.0, so Docker takes the
 latest SDK of the series when it builds. The test image built from it is named by `run.sh` ("The test image name"),
 which hands the name to `compose.yml`. To take a newer patch:
 
-1. `docker pull mcr.microsoft.com/dotnet/sdk:10.0` (and `docker pull
-   mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled` for the demo image), then
+1. `docker pull mcr.microsoft.com/dotnet/sdk:10.0` (and `docker pull mcr.microsoft.com/dotnet/sdk:10.0-alpine` for the
+   build stage of the demo image; its final stage, `scratch`, is not pulled), then
    `docker image inspect mcr.microsoft.com/dotnet/sdk:10.0 --format '{{json .Config.Env}}'` shows the
    `DOTNET_SDK_VERSION` and `DOTNET_VERSION` it now is.
 2. Rebuild: `run.sh` builds `docker/test/Dockerfile` on every run; Docker reuses the cached layers of the earlier SDK
    until the base image changed, which the pull above has done.
-3. To move to the next major (11.0), change the tag on the `FROM` line of `docker/test/Dockerfile` and on both `FROM`
-   lines of `docker/demo/Dockerfile`; the shell test `apil17-demo-image-policy.sh` fails when the two SDK tags differ,
-   or when a `FROM` carries a patch number or a digest.
+3. To move to the next major (11.0), change the tag on the `FROM` line of `docker/test/Dockerfile` and on the SDK
+   `FROM` line of `docker/demo/Dockerfile`; the shell test `apil17-demo-image-policy.sh` fails when the demo's SDK tag is
+   not the test image's plus `-alpine`, or when a `FROM` carries a patch number or a digest.
 4. Check that the SDK still satisfies `global.json`, then run `docker/test/run.sh implemented` and commit the change
    together with its result.

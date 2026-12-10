@@ -10,7 +10,8 @@ it into three things:
   argument validation and a typed dispatcher.
 
 Everything is decided at build time. Nothing is discovered by reflection when the application runs, so an application
-that uses the package can be published with NativeAOT.
+that uses the package can be published with NativeAOT: the demo is, as a fully static musl executable, and the curl
+suite runs against it ([the demo image](docs/demo-image.md)).
 
 **Status:** pre-release (0.x). Names, generated shapes and build properties may change between versions. The package
 is built from source into a local NuGet feed (`artifacts/`); it is not published yet.

@@ -62,3 +62,7 @@ chapter and ends with `demo ok` (exit code 0) or `demo FAILED` (exit code 1). CI
 `PublishAot=true` is set in the project. The generated code uses no reflection: request bodies and responses go through
 the JSON codecs the generator writes at build time for every body and every `Outcome<T>` value (see
 [JSON](../docs/json.md)), so the demo has no JSON code and lists no type by hand.
+
+The production image publishes the demo as a fully static NativeAOT executable for musl (`-r linux-musl-x64`, no
+separate library, `FROM scratch`), and the same curl suite that runs against the JIT build runs against that image
+(stages 6 and 7 of `docker/test/run.sh`); see `docs/demo-image.md` in the repository.
