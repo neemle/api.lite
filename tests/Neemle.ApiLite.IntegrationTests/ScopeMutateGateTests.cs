@@ -145,14 +145,14 @@ public class ScopeMutateGateTests
             """
         },
         {
-            "the controller opted out with SkipTenantResolution = true",
+            "the controller opted out with SkipResourceGates = true",
             """
             using System;
             using System.Threading.Tasks;
             using Microsoft.AspNetCore.Http;
             using Neemle.ApiLite;
             namespace ScopeMutateInert;
-            [ApiController("scopes/{scopeId}/things", SkipTenantResolution = true)]
+            [ApiController("scopes/{scopeId}/things", SkipResourceGates = true)]
             public class SkippedController
             {
                 [Post("")]
@@ -255,7 +255,7 @@ public class ScopeMutateGateTests
 
     private sealed class UnusedAuthorizer : IAuthorizer
     {
-        public Task<bool> HasPermissionAsync(string userId, string permission, Guid? tenantId) =>
+        public Task<bool> HasPermissionAsync(string userId, string permission) =>
             throw new NotSupportedException("no action in this harness declares [RequirePermission]");
     }
 
