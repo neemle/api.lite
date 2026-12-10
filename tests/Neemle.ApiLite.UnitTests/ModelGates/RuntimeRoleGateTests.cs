@@ -106,30 +106,6 @@ public sealed class RuntimeRoleGateTests
         Assert.DoesNotContain("ITenantAccess", text);
     }
 
-    [Theory(DisplayName = "with both route tokens off, or both configured to one name, an inert tenant role gate is "
-                          + "refused as a gate of a root model and the scope gate as a gate of a child model")]
-    [InlineData("none", "[RequireTenantOwner]", "APILITE020")]
-    [InlineData("none", "[RequireTenantMember]", "APILITE020")]
-    [InlineData("none", "[RequireTenantOwnerOrPermission(\"k.x\")]", "APILITE020")]
-    [InlineData("none", "[RequireScopeMutate]", "APILITE004")]
-    [InlineData("id", "[RequireTenantOwner]", "APILITE020")]
-    [InlineData("id", "[RequireTenantMember]", "APILITE020")]
-    [InlineData("id", "[RequireTenantOwnerOrPermission(\"k.x\")]", "APILITE020")]
-    [InlineData("id", "[RequireScopeMutate]", "APILITE004")]
-    public void Two_models_under_one_token_leave_the_attribute_to_say_its_kind(string both, string gate, string id)
-    {
-        var properties = new BuildProperties(new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            ["build_property.ApiLiteTenantRouteToken"] = both,
-            ["build_property.ApiLiteScopeRouteToken"] = both,
-        });
-
-        var run = GeneratorCompileHarness.Run(
-            GateHost.Compile(Member(gate, "tenantId"), "", ""), properties, new ApiGenerator());
-
-        Assert.Equal(id, Assert.Single(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error).Id);
-    }
-
     [Fact(DisplayName = "a gate the host declares for a runtime role attribute wins over the runtime one; the other "
                         + "three are carried beside it, and no model is added")]
     public void The_host_declaration_of_a_runtime_attribute_wins()

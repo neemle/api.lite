@@ -32,7 +32,7 @@ public sealed class ModelGateDiagnosticsTests
                           + "skips resource gates, is not refused")]
     [InlineData("x/{orgId}", "")]
     [InlineData("x/{other}/{projectId}", "")]
-    [InlineData("x/{orgId}/y/{projectId}", "(SkipTenantResolution = true)")]
+    [InlineData("x/{orgId}/y/{projectId}", "(SkipResourceGates = true)")]
     public void One_declared_token_is_not_refused(string route, string attributes)
     {
         Assert.Empty(Messages(Member(Hook, route), "APILITE002", attributes));
@@ -59,7 +59,7 @@ public sealed class ModelGateDiagnosticsTests
                           + "skips resource gates each leave the gate inert")]
     [InlineData("[Authorize][ProjectEdit]", "x/{orgId}", "")]
     [InlineData("[ProjectEdit]", "x/{projectId}", "")]
-    [InlineData("[Authorize][ProjectEdit]", "x/{projectId}", "(SkipTenantResolution = true)")]
+    [InlineData("[Authorize][ProjectEdit]", "x/{projectId}", "(SkipResourceGates = true)")]
     public void A_gate_that_cannot_run_is_refused(string attributes, string route, string controller)
     {
         Assert.Single(Messages(Member(attributes, route), "APILITE004", controller));
@@ -175,7 +175,7 @@ public sealed class ModelGateDiagnosticsTests
         Assert.Empty(Messages(Member(Hook + Audit, "x/{orgId}"), "APILITE018"));
         Assert.Single(Messages(Member(Hook + Audit, "x/{projectId}"), "APILITE018"));
         Assert.Single(Messages(Member(Hook + Audit, "x/{other}"), "APILITE018"));
-        Assert.Single(Messages(Member(Hook + Audit, "x/{orgId}"), "APILITE018", "(SkipTenantResolution = true)"));
+        Assert.Single(Messages(Member(Hook + Audit, "x/{orgId}"), "APILITE018", "(SkipResourceGates = true)"));
     }
 
     [Theory(DisplayName = "APILITE018: a host with no declaration keeps the earlier condition: a denial audit on a "
