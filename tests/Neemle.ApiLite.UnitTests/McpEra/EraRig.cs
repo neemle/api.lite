@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Text;
+using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Primitives;
@@ -28,6 +29,16 @@ internal sealed class EraRig
 
     internal bool ReadLegacyBody { get; init; }
 
+    // APIL-86: a modern request carries Mcp-Method (and Mcp-Name for a name-bearing method), which the rig copies from the
+    // body unless the caller names the header itself or sets this switch.
+    internal bool OmitMcpHeaders { get; init; }
+
+    internal string? Scheme { get; init; }
+
+    internal string? Host { get; init; }
+
+    internal IReadOnlyList<string> AllowedOrigins { get; init; } = [];
+
     internal McpModernMethodTable Methods { get; }
 
     internal IReadOnlyList<string> ServedLog => served;
@@ -39,15 +50,24 @@ internal sealed class EraRig
         string? contentType = "application/json", Stream? requestBody = null, StrongBox<int>? parses = null)
     {
         served.Clear();
-        var context = new DefaultHttpContext
+        var services = new ServiceCollection().AddLogging();
+        if (AllowedOrigins.Count > 0)
         {
-            RequestServices = new ServiceCollection().AddLogging().BuildServiceProvider(),
-        };
+            var options = new ApiLiteOptions();
+            foreach (var origin in AllowedOrigins) options.Mcp.AllowedOrigins.Add(origin);
+            services.AddSingleton(options);
+        }
+
+        var context = new DefaultHttpContext { RequestServices = services.BuildServiceProvider() };
+        if (Scheme is not null) context.Request.Scheme = Scheme;
+        if (Host is not null) context.Request.Host = new HostString(Host);
         if (parses is not null) context.Items[McpJsonRpc.ParseCountItem] = parses;
         context.Request.Method = "POST";
         context.Request.ContentType = contentType;
         context.Request.Body = requestBody ?? new MemoryStream(Encoding.UTF8.GetBytes(body ?? ""));
-        foreach (var (name, values) in headers ?? []) context.Request.Headers[name] = new StringValues(values);
+        var supplied = (headers ?? []).ToList();
+        if (!OmitMcpHeaders) supplied.AddRange(CopiedFrom(body, supplied));
+        foreach (var (name, values) in supplied) context.Request.Headers[name] = new StringValues(values);
         using var response = new MemoryStream();
         context.Response.Body = response;
 
@@ -60,6 +80,33 @@ internal sealed class EraRig
             });
         await result.ExecuteAsync(context);
         return new EraAnswer(context.Response.StatusCode, Encoding.UTF8.GetString(response.ToArray()), [.. served]);
+    }
+
+    private static IEnumerable<(string Name, string[] Values)> CopiedFrom(
+        string? body, List<(string Name, string[] Values)> supplied)
+    {
+        if (body is null) yield break;
+        using var document = ParseOrNull(body);
+        if (document?.RootElement is not { ValueKind: JsonValueKind.Object } root) yield break;
+        if (root.TryGetProperty("method", out var method) && method.ValueKind == JsonValueKind.String
+            && method.GetString() is { Length: > 0 } text && !Has(supplied, "Mcp-Method"))
+        {
+            yield return ("Mcp-Method", [text]);
+            if (text is "tools/call" or "resources/read" or "prompts/get" && !Has(supplied, "Mcp-Name")
+                && root.TryGetProperty("params", out var parameters) && parameters.ValueKind == JsonValueKind.Object
+                && parameters.TryGetProperty("name", out var name) && name.ValueKind == JsonValueKind.String
+                && name.GetString() is { Length: > 0 } nameText)
+                yield return ("Mcp-Name", [nameText]);
+        }
+    }
+
+    private static bool Has(List<(string Name, string[] Values)> supplied, string name) =>
+        supplied.Any(header => string.Equals(header.Name, name, StringComparison.OrdinalIgnoreCase));
+
+    private static JsonDocument? ParseOrNull(string body)
+    {
+        try { return JsonDocument.Parse(body); }
+        catch (JsonException) { return null; }
     }
 
     private static string? ReadMethod(McpEraPeek peek) => peek.Document!.RootElement.GetProperty("method").GetString();
