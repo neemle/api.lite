@@ -152,7 +152,11 @@ public sealed class ChainMcpTests
             rest: false, configureServices: s => s.AddSingleton(table));
 
         var reply = await host.Send("/mcp", "POST", "application/json", "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"server/discover\"}",
-            c => c.Request.Headers["MCP-Protocol-Version"] = Modern);
+            c =>
+            {
+                c.Request.Headers["MCP-Protocol-Version"] = Modern;
+                c.Request.Headers["Mcp-Method"] = "server/discover";
+            });
 
         Assert.Equal(status, reply.Status);
         if (seen is not null) Assert.Contains(seen, reply.Body, StringComparison.Ordinal);
