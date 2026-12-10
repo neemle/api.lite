@@ -2,8 +2,10 @@
 //
 // APIL-198 (TL ruling 5e6955ee, RULE LegacyCoveragePin): copies of retired rows that keep Legacy-only src lines at
 // 100% until APIL-199 deletes them. The CI gaps log of the tip named these lines; each Pin_ row closes the ones listed.
-// 13 of the 14 Pin_ rows are copied verbatim from origin/main 0fa6cf0 (the ten classes of APIL-198), apart from the
-// DisplayName prefix, trimmed InlineData rows and line wrapping. Pin_legacy_attribute_members is DERIVED, not copied: it
+// 17 of the 18 Pin_ rows are copied verbatim from origin/main 0fa6cf0 (the ten classes of APIL-198, and, after the
+// merge of APIL-194/195 retired the Legacy rows that closed them, McpTenancyClassificationTests and
+// McpDiagnosticMessageTextTests), apart from the DisplayName prefix, trimmed InlineData rows and line wrapping.
+// Pin_legacy_attribute_members is DERIVED, not copied: it
 // is built from the old The_method_attributes lines for the two Legacy types (allowed by TL ruling 5e6955ee).
 // Not part of the 126-row balance.
 //
@@ -14,6 +16,10 @@
 //   McpToolGenerator.cs 1332-1336 (ScopeArgUndeclared)       -> Pin_argument_that_is_not_declared
 //   McpToolGenerator.cs 1319, 1354-1361 (Resolved IdArg)     -> Pin_resolved_id_argument_not_declared, Pin_resolved_tool_is_emitted
 //   McpToolGenerator.Security.cs 151-152, 184, 331-338       -> Pin_skip_controller_text, Pin_denial_without_a_tenant, Pin_text_tenant_denial, Pin_stamp_text_of_the_Legacy_standard_tools, Pin_role_gate_on_a_loose_id_argument
+//   McpToolGenerator.cs 2562 (ReadScope shape switch default arm)  -> Pin_unknown_class_value
+//   McpToolGenerator.cs 2570-2573 (TenantFree without a Reason)  -> Pin_tenant_free_with_no_reason
+//   McpToolGenerator.cs 2576-2579 (Resolved kind not covered)    -> Pin_resolved_kind_outside_the_covered_set
+//   McpToolGenerator.Security.cs 329 (GuidArgReason, no argument) -> Pin_APILITE035_names_the_tool_then_the_reason
 //   Runtime McpTenancyAttribute, RequireTenantOwnerOrPermissionAttribute -> Pin_legacy_attribute_members
 using Microsoft.CodeAnalysis;
 using Neemle.ApiLite.Generator;
@@ -318,6 +324,60 @@ public sealed class LegacyCoveragePinApil198Tests
                    ("t.scopetext", "ScopeArg 'scopeId'"), ("t.scopeoptional", "ScopeArg 'scopeId'") })
             Assert.Contains(reported, m => m.Contains("\"" + tool + "\"", StringComparison.Ordinal)
                 && m.Contains(argument + " must be a required Guid", StringComparison.Ordinal));
+    }
+
+    [Fact(DisplayName = "PIN copy: a class outside Bound, Resolved and TenantFree is refused")]
+    public void Pin_unknown_class_value()
+    {
+        var run = PinRun(PinFixture("[McpTenancy((McpTenancyClass)7)]"));
+
+        Assert.Contains("is not Bound, Resolved or TenantFree", Only(run.Diagnostics, "APILITE026").GetMessage(),
+            StringComparison.Ordinal);
+    }
+
+    [Theory(DisplayName = "PIN copy: an TenantFree with a blank Reason is refused")]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void Pin_tenant_free_with_no_reason(string reason)
+    {
+        var run = PinRun(PinFixture($"[McpTenancy(McpTenancyClass.TenantFree, Reason = \"{reason}\")]"));
+
+        var reported = Only(run.Diagnostics, "APILITE025");
+        Assert.Contains("thing.update", reported.GetMessage(), StringComparison.Ordinal);
+        Assert.DoesNotContain("ThingUpdateTool", run.Generated, StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "PIN copy: a Resolved kind ScopeOf does not cover is refused, not treated as TenantFree")]
+    public void Pin_resolved_kind_outside_the_covered_set()
+    {
+        var run = PinRun(PinFixture(
+            "[McpTenancy(McpTenancyClass.Resolved, Kind = \"note\", IdArg = \"id\")]"));
+
+        var reported = Only(run.Diagnostics, "APILITE023");
+        Assert.Contains("thing.update", reported.GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("'note'", reported.GetMessage(), StringComparison.Ordinal);
+        Assert.DoesNotContain("ThingUpdateTool", run.Generated, StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-27][N2-6] PIN copy: APILITE035 reads: the tool, a colon, then the reason")]
+    public void Pin_APILITE035_names_the_tool_then_the_reason()
+    {
+        var diagnostic = Assert.Single(Compile(Variant("""
+            [Authorize]
+            public class Gated
+            {
+                [RequireTenantMember]
+                [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
+                [McpTool("t.member", Description = "d", Mask = "m",
+                    View = typeof(ThingView), Serialized = typeof(SecJson))]
+                public Task<Outcome<Thing>> Member() => Act.Run();
+            }
+            """)).Diagnostics, d => d.Id == "APILITE035");
+
+        Assert.Equal(
+            "Sec.Gated.Member ([McpTool(\"t.member\")]): a tenant-role gate asks ITenantAccess about a tenant: the "
+            + "tool declares no TenantArg, so the gate has no id to ask about",
+            diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture));
     }
 
     [Fact(DisplayName = "PIN copy: the row of the Legacy attribute members: McpTenancy and RequireTenantOwnerOrPermission read back")]
