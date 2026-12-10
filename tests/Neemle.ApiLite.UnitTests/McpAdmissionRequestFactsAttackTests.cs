@@ -113,8 +113,8 @@ return observedTenant != Tenant;
 
 using var provider = new ServiceCollection()
 .AddSingleton<IAuthorizer, Authorizer>()
-.AddSingleton<IPermissionDenialAudit, Audit>()
-.AddSingleton<ITenantAccess, TenantAccessDouble>()
+.AddSingleton<DeclaredAccess>()
+.AddSingleton<DeclaredAudit>()
 .AddSingleton<IAdmissionStage, Stage>()
 .AddSingleton<IHttpContextAccessor>(
 new HttpContextAccessor
@@ -142,7 +142,7 @@ $$$"""
 }
 """);
 
-var host = Fixture.Registration.Create(provider);
+var host = Batch1DeclaredFixtures.DeclaredFactsFixture.Registration.Create(provider);
 
 var wire = await host.AnswerAsync(
 "tools/call",

@@ -179,8 +179,9 @@ public sealed class AdmissionRefusalRestTests
 
         var endpoint = EndpointFor(assembly, Open, provider, expectedCount: 2);
         await InvokeAsync(endpoint, provider, new Dictionary<string, string>());
-        McpSecurityHarness.Call(
-            "open.ping", "{}", null, new McpSecurityHarness.Setup(new DefaultHttpContext(), Instance: stage));
+        McpSecurityHarness.CallOn(
+            McpSecurityHarness.DeclaredFixture, "open.ping", "{}", null,
+            new McpSecurityHarness.Setup(new DefaultHttpContext(), Instance: stage));
 
         Assert.Equal(2, McpSecurityFixtures.Order.Count(x => x == "stage"));
     }

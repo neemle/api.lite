@@ -195,8 +195,8 @@ public sealed class McpCancellationGeneratedToolTests
     [Fact(DisplayName = "[APIL-170] a second CancellationToken parameter is refused: the wrapper holds one token")]
     public void A_second_token_parameter_is_refused()
     {
-        var refused = Assert.Single(Run(Source(
-            Named(), parameters: $"Guid id, {Token} first, {Token} second", body: "=> throw new NotImplementedException();")));
+        var refused = Assert.Single(Run(NoModel(Source(
+            Named(), parameters: $"Guid id, {Token} first, {Token} second", body: "=> throw new NotImplementedException();"))));
 
         Assert.Equal("APILITE007", refused.Id);
         Assert.Contains("more than one CancellationToken parameter", refused.GetMessage(), StringComparison.Ordinal);
@@ -207,7 +207,7 @@ public sealed class McpCancellationGeneratedToolTests
     [InlineData("[Neemle.ApiLite.CurrentUser] " + Token + " token", "[CurrentUser] parameter 'token'")]
     public void An_unsupported_token_shape_keeps_its_refusal(string parameter, string sentence)
     {
-        var refused = Assert.Single(Run(Source(Named(), parameters: parameter)));
+        var refused = Assert.Single(Run(NoModel(Source(Named(), parameters: parameter))));
 
         Assert.Equal("APILITE007", refused.Id);
         Assert.Contains(sentence, refused.GetMessage(), StringComparison.Ordinal);

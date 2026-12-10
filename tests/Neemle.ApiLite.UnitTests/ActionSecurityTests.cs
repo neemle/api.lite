@@ -49,11 +49,11 @@ public sealed class ActionSecurityTests
         """));
 
     private static string ToolAttributes(int index) =>
-        "[McpTenancy(McpTenancyClass.TenantFree, Reason = \"f\")]"
+        "[McpAccess(McpAccessClass.Unscoped, Reason = \"f\")]"
         + $"[McpTool(\"c{index}.a\", Description = \"d\", Mask = \"m\", "
         + "View = typeof(ThingView), Serialized = typeof(SecJson))]";
 
-    private static string McpSource() => McpSecurityHarness.Variant(string.Concat(Shapes.Select(s => $$"""
+    private static string McpSource() => McpSecurityHarness.DeclaredVariant(string.Concat(Shapes.Select(s => $$"""
 
         {{(s.ClassAuthorize ? "[Authorize]" : "")}}
         public class C{{s.Index}}
@@ -91,7 +91,7 @@ public sealed class ActionSecurityTests
 
             var wrapper = McpSecurityHarness.Wrapper(mcp.Tools, $"C{shape.Index}ATool");
             Assert.Equal(shape.Expected, wrapper.Contains("\"Unauthorized\"", StringComparison.Ordinal));
-            Assert.Equal(shape.Permission, wrapper.Contains("AskAsync", StringComparison.Ordinal));
+            Assert.Equal(shape.Permission, wrapper.Contains("HasPermissionAsync", StringComparison.Ordinal));
         }
     }
 
@@ -113,7 +113,7 @@ public sealed class ActionSecurityTests
     }
 
     [Fact(DisplayName = "[SEC][APIL-27][R2-F04] the default tenant and scope question is asked of an authenticated "
-        + "action unless its controller skips tenant resolution, as REST does; a null permission is still a gate")]
+        + "action unless its controller skips the resource gates, as REST does; a null permission is still a gate")]
     public void The_default_question_follows_the_controller_and_the_authentication()
     {
         var compilation = GeneratorCompileHarness.Compile(
@@ -121,7 +121,7 @@ public sealed class ActionSecurityTests
             """
             using System;
             using Neemle.ApiLite;
-            [ApiController("a", SkipTenantResolution = true)]
+            [ApiController("a", SkipResourceGates = true)]
             public class Skipping { [Authorize] public void A() { } }
             [ApiController("b")]
             public class Resolving

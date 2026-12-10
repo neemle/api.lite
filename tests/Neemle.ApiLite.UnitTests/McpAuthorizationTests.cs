@@ -19,7 +19,7 @@ public sealed class McpAuthorizationTests
     private static Answer Run(string tool, string arguments = "{}", string? caller = null)
     {
         Reset();
-        return Call(tool, arguments, caller);
+        return CallOn(DeclaredFixture, tool, arguments, caller);
     }
 
     private static void AssertRefused(Answer answer, string text)
@@ -90,7 +90,7 @@ public sealed class McpAuthorizationTests
         var answer = Run("mixed.public");
 
         Assert.False(answer.IsError, answer.Wire);
-        Assert.Equal(["tenancy", "stage", "action"], Order);
+        Assert.Equal(["stage", "action"], Order);
         Assert.Empty(Asked);
     }
 
@@ -102,7 +102,7 @@ public sealed class McpAuthorizationTests
 
         Reset();
         Decide = (_, _, _) => false;
-        var answer = Call("mixed.perm", "{}", User.ToString());
+        var answer = CallOn(DeclaredFixture, "mixed.perm", "{}", User.ToString());
 
         AssertRefused(answer, "Forbidden");
         Assert.Equal([$"{User}|items.write|"], Asked);
@@ -133,7 +133,7 @@ public sealed class McpAuthorizationTests
     {
         Reset();
         Decide = (_, _, tenant) => tenant == TenantA;
-        var answer = Call("tenant.two", $$"""{"tenantA":"{{TenantA}}","tenantB":"{{TenantB}}"}""", User.ToString());
+        var answer = CallOn(DeclaredFixture, "tenant.two", $$"""{"tenantA":"{{TenantA}}","tenantB":"{{TenantB}}"}""", User.ToString());
 
         AssertRefused(answer, "Forbidden");
         Assert.Equal([$"{User}|items.write|{TenantA}", $"{User}|items.write|{TenantB}"], Asked);
@@ -147,60 +147,68 @@ public sealed class McpAuthorizationTests
         Reset();
         ScopeTenant = TenantA;
         Decide = (_, _, tenant) => tenant == TenantA;
-        var held = Call("scope.perm", arguments, User.ToString());
+        var held = CallOn(DeclaredFixture, "scope.perm", arguments, User.ToString());
         Assert.False(held.IsError, held.Wire);
         Assert.Equal([$"{User}|items.write|{TenantA}"], Asked);
 
         Reset();
         ScopeTenant = TenantA;
         Decide = (_, _, tenant) => tenant == TenantB;
-        AssertRefused(Call("scope.perm", arguments, User.ToString()), "Forbidden");
+        AssertRefused(CallOn(DeclaredFixture, "scope.perm", arguments, User.ToString()), "Forbidden");
         Assert.Equal([$"{User}|items.write|{TenantA}"], Asked);
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27][F01] a scope that belongs to no tenant asks with no tenant; when the tool "
-        + "also names a tenant, both the scope's tenant and the argument are asked (round 2, was: the scope won)")]
+    [Fact(DisplayName = "[SEC][APIL-27][F01] a scope that belongs to no tenant is refused and the permission is "
+        + "not asked; when the tool also names a tenant, the tenant argument and the scope's tenant are asked in "
+        + "declaration order (declared form; the Legacy form asked the scope's tenant first)")]
     public void The_scope_tenant_and_the_tenant_argument_are_asked()
     {
         Reset();
-        Call("scope.perm", $$"""{"scopeId":"{{Scope}}"}""", User.ToString());
-        Assert.Equal([$"{User}|items.write|"], Asked);
+        AssertRefused(
+            CallOn(DeclaredFixture, "scope.perm", $$"""{"scopeId":"{{Scope}}"}""", User.ToString()), "Forbidden");
+        Assert.Equal([$"CanAccessScope|{User}|{Scope}", $"ScopeTenantId|{Scope}"], Access);
+        Assert.Empty(Asked);
 
         Reset();
         ScopeTenant = TenantA;
-        Call("scope.both", $$"""{"tenantId":"{{TenantB}}","scopeId":"{{Scope}}"}""", User.ToString());
-        Assert.Equal([$"{User}|items.write|{TenantA}", $"{User}|items.write|{TenantB}"], Asked);
+        CallOn(DeclaredFixture, "scope.both", $$"""{"tenantId":"{{TenantB}}","scopeId":"{{Scope}}"}""", User.ToString());
+        Assert.Equal([$"{User}|items.write|{TenantB}", $"{User}|items.write|{TenantA}"], Asked);
 
         Reset();
-        Call("scope.both", $$"""{"tenantId":"{{TenantB}}","scopeId":"{{Scope}}"}""", User.ToString());
-        Assert.Equal([$"{User}|items.write|{TenantB}"], Asked);
+        AssertRefused(
+            CallOn(
+                DeclaredFixture, "scope.both", $$"""{"tenantId":"{{TenantB}}","scopeId":"{{Scope}}"}""", User.ToString()),
+            "Forbidden");
+        Assert.Equal(
+            [$"CanAccessTenant|{User}|{TenantB}", $"CanAccessScope|{User}|{Scope}", $"ScopeTenantId|{Scope}"], Access);
+        Assert.Empty(Asked);
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27] order: authentication is answered before the tenancy admission, "
+    [Fact(DisplayName = "[SEC][APIL-27] order: authentication is answered before the model access, "
         + "which is answered before the stage and the permission")]
     public void The_gates_are_reached_in_the_rest_order()
     {
         var granted = Run("tenant.perm", $$"""{"tenantId":"{{TenantA}}"}""", User.ToString());
 
         Assert.False(granted.IsError, granted.Wire);
-        Assert.Equal(["tenancy", "access", "stage", "permission", "action"], Order);
+        Assert.Equal(["access", "stage", "permission", "action"], Order);
+        Assert.Equal([$"CanAccessTenant|{User}|{TenantA}"], Access);
 
         AssertRefused(Run("tenant.perm", $$"""{"tenantId":"{{TenantA}}"}"""), "Unauthorized");
         Assert.Empty(Order);
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27] a refusing tenancy admission answers its own text before the stage "
+    [Fact(DisplayName = "[SEC][APIL-27] a model that refuses the caller answers 'Forbidden' before the stage "
         + "and the permission are reached")]
-    public void A_refusing_tenancy_admission_answers_first()
+    public void A_refusing_model_gate_answers_first()
     {
         Reset();
-        TenancyRefusal = "tenant not admitted";
-        var answer = Call("tenant.perm", $$"""{"tenantId":"{{TenantA}}"}""", User.ToString());
+        CanTenant = false;
+        var answer = CallOn(DeclaredFixture, "tenant.perm", $$"""{"tenantId":"{{TenantA}}"}""", User.ToString());
 
-        Assert.True(answer.IsError, answer.Wire);
-        Assert.Equal("tenant not admitted", answer.Text);
-        Assert.Equal(0, McpSecurityFixtures.Ran);
-        Assert.Equal(["tenancy"], Order);
+        AssertRefused(answer, "Forbidden");
+        Assert.Equal(["access"], Order);
+        Assert.Equal([$"CanAccessTenant|{User}|{TenantA}"], Access);
         Assert.Empty(Asked);
     }
 
@@ -209,7 +217,7 @@ public sealed class McpAuthorizationTests
     public void A_public_tool_resolves_no_authorizer()
     {
         Reset();
-        var answer = Call("open.ping", "{}", null, new Setup(Authorizer: false));
+        var answer = CallOn(DeclaredFixture, "open.ping", "{}", null, new Setup(Authorizer: false));
 
         Assert.False(answer.IsError, answer.Wire);
         Assert.Empty(Asked);
