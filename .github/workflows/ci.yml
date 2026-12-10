@@ -15,6 +15,8 @@ permissions:
 # decision, the FROM line of docker/test/Dockerfile), so a run can resolve to a newer patch and every stage's log
 # starts with the SDK and runtimes it resolved to (the sdk-info step of docker/test/stage.sh). CI is set to "true" by
 # Actions, which gives the test image its stable name apilite-test:local.
+# The security stages (docs/testing.md "Security stages") are standalone: a job of them needs the stage whose artifact
+# or target it uses, not the one before it in this file, and none of them is part of `implemented` or `all` of run.sh.
 # Stages 3a, 4 and 5 (AI eval, base UI, UI) are N/A for this repository (docs/testing.md) and have no job. The coverage
 # gate runs inside the stages unit and integration, so it has no job of its own.
 jobs:
@@ -83,3 +85,77 @@ jobs:
       - uses: actions/checkout@v7
       - name: Run stage prod
         run: docker/test/run.sh prod
+
+  # Stage 8: static application security testing of the first-party C# with the pinned CodeQL bundle, after planted
+  # sources prove that each required rule class fires. Fails at a result of level error. The SARIF and the evidence are
+  # kept as a workflow artifact whatever the verdict, so a red run can be read.
+  sast:
+    name: 8 sast
+    needs: unit
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - name: Run stage sast
+        run: docker/test/run.sh sast
+      - name: Upload the SARIF and the SAST evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: sast-evidence
+          path: |
+            .dev-temp/test-results/sast/*.sarif
+            .dev-temp/test-results/sast/*.txt
+            .dev-temp/test-results/sast/*.log
+          if-no-files-found: error
+          include-hidden-files: true
+
+  # Stage 9: the dev/runtime build of the demo under a fixed load, its managed heap read with dotnet-counters (pinned and
+  # verified) after each round. A profile for growth, not a proof that nothing leaks. The readings are kept whatever the
+  # verdict.
+  leak:
+    name: 9 leak
+    needs: curl-dev
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - name: Run stage leak
+        run: docker/test/run.sh leak
+      - name: Upload the heap readings and the verdict
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: leak-evidence
+          path: |
+            .dev-temp/test-results/leak/*.csv
+            .dev-temp/test-results/leak/*.tsv
+            .dev-temp/test-results/leak/*.txt
+            .dev-temp/test-results/leak/*.log
+          if-no-files-found: error
+          include-hidden-files: true
+
+  # Stage 10: dynamic application security testing. The production image of the demo is started as in curl-prod and
+  # attacked with OWASP ZAP (an image pinned by digest) from a container on its network, once for the served API
+  # definition and once for the MCP route. Fails at an alert of risk High. The reports are kept whatever the verdict.
+  dast:
+    name: 10 dast
+    needs: curl-prod
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Run stage dast
+        run: docker/test/run.sh dast
+      - name: Upload the ZAP reports and the DAST evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: dast-evidence
+          path: |
+            .dev-temp/test-results/dast/*.json
+            .dev-temp/test-results/dast/*.html
+            .dev-temp/test-results/dast/*.txt
+            .dev-temp/test-results/dast/*.log
+          if-no-files-found: error
+          include-hidden-files: true

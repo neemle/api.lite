@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Neemle.ApiLite.Tests;
@@ -7,8 +8,19 @@ namespace Neemle.ApiLite.Tests;
 [Trait("Layer", "Unit")]
 public sealed class RuntimeOutcomeAndHelpersTests
 {
-    private static string? Content(IResult result) =>
-        Assert.IsType<Microsoft.AspNetCore.Http.HttpResults.ContentHttpResult>(result).ResponseContent;
+    // The 401 answer reads the request when it executes (it carries the challenge the provider chain stashed), so it is
+    // executed into a context and its body read back; every other answer is the content result it always was.
+    private static string? Content(IResult result)
+    {
+        if (result is not UnauthorizedAnswer) return Assert.IsType<Microsoft.AspNetCore.Http.HttpResults.ContentHttpResult>(result).ResponseContent;
+        var context = new DefaultHttpContext
+        {
+            RequestServices = new ServiceCollection().AddLogging().BuildServiceProvider(),
+        };
+        context.Response.Body = new MemoryStream();
+        result.ExecuteAsync(context).GetAwaiter().GetResult();
+        return System.Text.Encoding.UTF8.GetString(((MemoryStream)context.Response.Body).ToArray());
+    }
 
     [Fact(DisplayName = "Ok and Created carry the value and no error; only Created answers 201")]
     public void Ok_and_created_carry_the_value()

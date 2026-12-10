@@ -190,8 +190,8 @@ against the SDK's own compiler, and checks that a runner with no compiler to loa
 `demo-guard-self-test` plants each way around that check and requires the guard to refuse it.
 
 `.github/workflows/ci.yml` runs the stages one job each through `docker/test/run.sh` (`unit`, `integration`, `curl-dev`,
-`curl-prod`, then `prod`, in that order), with no .NET SDK step and no `dotnet` command on the runner; the commands
-above are what the first two stages run inside the container.
+`curl-prod`, then `prod`, in that order, and the security stages `sast`, `leak` and `dast`), with no .NET SDK step and no
+`dotnet` command on the runner; the commands above are what the first two stages run inside the container.
 
 ## License
 

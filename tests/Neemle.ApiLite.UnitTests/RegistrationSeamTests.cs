@@ -105,8 +105,9 @@ public sealed class RegistrationSeamTests
     [Fact(DisplayName = "the start-up check names each missing service once, with the actions that need it, and passes what is registered")]
     public void The_startup_check_names_what_is_missing()
     {
-        var registered = new ServiceCollection().AddApiLite().AddSingleton<Seam>().BuildServiceProvider()
-            .GetRequiredService<IServiceProviderIsService>();
+        var provider = new ServiceCollection().AddApiLite().AddSingleton<Seam>().BuildServiceProvider();
+        var registered = new FacadeAwareServiceCheck(
+            provider.GetRequiredService<IServiceProviderIsService>(), provider.GetRequiredService<FacadeRegistration>());
         var all = Module();
         var module = new ApiLiteModule(all.Assembly, all.MapEndpoints, all.OpenApiPaths, all.OpenApiSchemas,
             [.. all.Requires.Where(r => !r.NeededBy.Contains("(constructor)", StringComparison.Ordinal))]);

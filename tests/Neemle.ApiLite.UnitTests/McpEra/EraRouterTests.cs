@@ -250,8 +250,8 @@ public sealed class EraRouterTests
         Assert.False(table.TryGet("", out _));
     }
 
-    [Fact(DisplayName = "[APIL-82] AddApiLite registers an empty modern method table, and a table the host registered "
-                        + "first is the one used")]
+    [Fact(DisplayName = "[APIL-82] AddApiLite registers the modern method table (tools/call, no tools/list), and a table the "
+                        + "host registered first is the one used")]
     public void The_services_register_the_method_table_and_keep_the_hosts()
     {
         var own = new McpModernMethodTable(new Dictionary<string, McpModernHandler>());

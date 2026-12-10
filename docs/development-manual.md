@@ -207,7 +207,7 @@ or changing a dependency changes what the package declares, which `PackCheck pac
 
 `.github/workflows/ci.yml` runs on every push to `main` and on every pull request. It has one job per stage that runs
 there (`unit`, `integration`, `curl-dev`, `curl-prod`, `prod`; each after `unit` `needs` the one before), in the order
-of the stages in [Testing](testing.md#ci):
+of the stages in [Testing](testing.md#ci), and three security jobs, `8 sast`, `9 leak` and `10 dast`, described below:
 
 - **`1 unit`** runs `docker/test/run.sh unit` on an `ubuntu-latest` runner (30 minutes at most);
 - **`2 integration`** runs `docker/test/run.sh integration` the same way (45 minutes at most), and `needs` the first
@@ -228,5 +228,13 @@ The jobs `3 curl-dev`, `6 curl-prod` and `7 prod` run the stages of the same nam
 gate runs inside `unit` and `integration`. The job names are `1 unit` and `2 integration` for the first two, so the
 owner has to rename the required status checks of the `main` branch protection to match.
 
-Status on 2026-12-06: there is no GitHub CI evidence for this workflow, because the Actions billing of the account is
-blocked and the jobs do not start. The results that stand for the repository are the local stage runs described above.
+The security jobs run the stages `sast` (`8 sast`, after `1 unit`), `leak` (`9 leak`, after `3 curl-dev`) and `dast`
+(`10 dast`, after `6 curl-prod`), each through `docker/test/run.sh <stage>` like the others, and keep their reports as a
+workflow artifact (`sast-evidence`, `leak-evidence`, `dast-evidence`) whether they pass or not. They fail at a finding at
+the severity floor (a CodeQL result of level error, a ZAP alert of risk High, a leak verdict FAIL) and at a gate that did not
+prove itself; what they scan, what they leave out and why is in [Testing](testing.md#security-stages). The owner has to add
+the three job names to the required status checks of `main` when they should block a merge.
+
+Status on 2026-12-10: the workflow runs on GitHub again (the block on the Actions billing of 2026-12-06 is lifted: a run
+of the pull request of APIL-95 on 2026-12-10 finished green in all five jobs). The first run of each security job is on the
+pull request of APIL-189; a result of a stage on GitHub is the run's own, a local run of the same stage is another.

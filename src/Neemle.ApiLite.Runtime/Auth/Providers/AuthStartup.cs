@@ -17,11 +17,20 @@ internal static class AuthStartup
             ? declared == surface ? surface : null
             : requirement.Service == typeof(IAuthenticator) ? surface : null;
 
+    // The limit of the timer the chain starts per provider call (CancellationTokenSource(TimeSpan, TimeProvider)): a
+    // larger bound would throw at request time, on the authentication path.
+    internal static readonly TimeSpan MaxProviderTimeout = TimeSpan.FromMilliseconds(uint.MaxValue - 1L);
+
     private static IEnumerable<string> TimeoutRefusals(ApiLiteAuthOptions auth)
     {
         if (auth.ProviderTimeout <= TimeSpan.Zero)
         {
             yield return $"Auth.ProviderTimeout must be greater than zero; it is {auth.ProviderTimeout}.";
+        }
+
+        if (auth.ProviderTimeout > MaxProviderTimeout)
+        {
+            yield return $"Auth.ProviderTimeout must be at most {MaxProviderTimeout}; it is {auth.ProviderTimeout}.";
         }
     }
 

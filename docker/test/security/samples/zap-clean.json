@@ -1,0 +1,50 @@
+{
+ "@programName": "ZAP",
+ "@version": "2.17.0",
+ "@generated": "Thu, 10 Dec 2026 02:00:00",
+ "site": [
+  {
+   "@name": "http://127.0.0.1:8080",
+   "@host": "127.0.0.1",
+   "@port": "8080",
+   "@ssl": "false",
+   "alerts": [
+    {
+     "pluginid": "10021",
+     "alertRef": "10021",
+     "alert": "X-Content-Type-Options Header Missing",
+     "name": "X-Content-Type-Options Header Missing",
+     "riskcode": "1",
+     "confidence": "2",
+     "riskdesc": "Low (Medium)",
+     "desc": "<p>x</p>",
+     "instances": [
+      {
+       "uri": "http://127.0.0.1:8080/api/v1/items",
+       "method": "GET"
+      }
+     ],
+     "count": "3",
+     "solution": "<p>y</p>",
+     "cweid": "693",
+     "wascid": "15"
+    },
+    {
+     "pluginid": "10049",
+     "alertRef": "10049",
+     "alert": "Non-Storable Content",
+     "name": "Non-Storable Content",
+     "riskcode": "0",
+     "confidence": "2",
+     "riskdesc": "Informational (Medium)",
+     "desc": "<p>x</p>",
+     "instances": [],
+     "count": "2",
+     "solution": "<p>y</p>",
+     "cweid": "693",
+     "wascid": "15"
+    }
+   ]
+  }
+ ]
+}

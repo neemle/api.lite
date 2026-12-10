@@ -11,8 +11,7 @@ namespace Neemle.ApiLite.Tests;
 [Trait("Review", "APIL-128 FULL 1")]
 public sealed class ProviderRequestSecurityTests
 {
-    [Fact(DisplayName = "[SEC][UC-029] an MCP provider authenticates a request before the content-type check",
-        Skip = "HELD APIL-146: a provider must authenticate a request before the content-type check; routing comment 17741791 on APIL-146")]
+    [Fact(DisplayName = "[SEC][UC-029] an MCP provider authenticates a request before the content-type check")]
     public async Task Mcp_provider_authenticates_before_content_type_validation()
     {
         var auth = new RejectingProvider();
@@ -68,7 +67,7 @@ public sealed class ProviderRequestSecurityTests
             HttpContext context, CancellationToken cancellationToken)
         {
             Called = true;
-            return Task.FromResult(AuthResult.Anonymous());
+            return Task.FromResult(AuthResult.Failed());
         }
     }
 }

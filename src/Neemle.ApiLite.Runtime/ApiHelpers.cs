@@ -8,7 +8,9 @@ public static class ApiHelpers
 
     public const string ForbiddenText = "Forbidden";
 
-    public static IResult Unauthorized() => Error(StatusCodes.Status401Unauthorized, UnauthorizedText);
+    // The one writer of a 401. It is an answer that reads the challenge the provider chain stashed when it executes (a
+    // parameterless static cannot see the request any sooner); with no challenge it writes the bytes it always wrote.
+    public static IResult Unauthorized() => new UnauthorizedAnswer();
 
     public static IResult Forbidden() => Error(StatusCodes.Status403Forbidden, ForbiddenText);
 
@@ -25,4 +27,18 @@ public static class ApiHelpers
 
     public static IResult Error(int status, string message) =>
         Results.Text("{\"error\":\"" + McpWire.J(message) + "\"}", "application/json", null, status);
+}
+
+internal sealed class UnauthorizedAnswer : IResult, IStatusCodeHttpResult, IContentTypeHttpResult
+{
+    public int? StatusCode => StatusCodes.Status401Unauthorized;
+
+    public string? ContentType => "application/json";
+
+    public Task ExecuteAsync(HttpContext httpContext)
+    {
+        if (ChainStash.ChallengeOf(httpContext) is { } challenge)
+            httpContext.Response.Headers.WWWAuthenticate = challenge.Render();
+        return ApiHelpers.Error(StatusCodes.Status401Unauthorized, ApiHelpers.UnauthorizedText).ExecuteAsync(httpContext);
+    }
 }
