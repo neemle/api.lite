@@ -134,6 +134,19 @@ public sealed class ValidationNumericRangeTests
             yield return new Row("decimal", $"Maximum({bound})", above, Text("Maximum", bound));
         }
 
+        // A bound decimal holds in the digits of its shortest text is compared in decimal, whatever a cast of the decimal
+        // back to a double says (APIL-95 round 3 F3): the value that is the bound is accepted, and the one a digit
+        // below it is refused with the text of the bound.
+        yield return new Row("decimal", "Minimum(100.00000000000001)", "100.00000000000001m", null);
+        yield return new Row("decimal", "Minimum(100.00000000000001)", "100.00000000000000m", Text("Minimum", "100.00000000000001"));
+        yield return new Row("decimal", "Maximum(97065999.96313791)", "97065999.96313791m", null);
+        yield return new Row("decimal", "Maximum(97065999.96313791)", "97065999.96313792m", Text("Maximum", "97065999.96313791"));
+        yield return new Row("decimal", "Maximum(1E-28)", "0.0000000000000000000000000001m", null);
+        yield return new Row("decimal", "Maximum(1E-28)", "0.0000000000000000000000000002m", Text("Maximum", "1E-28"));
+        yield return new Row("int", "Minimum(123.45678901234567)", "123", Text("Minimum", "123.45678901234567"));
+        yield return new Row("int", "Minimum(123.45678901234567)", "124", null);
+        yield return new Row("long", "Minimum(7.313342809416E+19)", "long.MaxValue", Text("Minimum", "7.313342809416E+19"));
+
         // The limits of the three types.
         yield return new Row("float", "Minimum(float.MinValue)", "float.MinValue", null);
         yield return new Row("float", "Maximum(float.MaxValue)", "float.MaxValue", null);

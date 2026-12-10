@@ -60,7 +60,7 @@ internal static class NumericBounds
             ? ((INamedTypeSymbol)held).TypeArguments[0] : held;
         if (inner.SpecialType is SpecialType.System_Single or SpecialType.System_Double) return null;
         var text = EndpointEmit.Digits(real);
-        return DecimalLiteral(text, real) is null ? $"a bound that decimal holds exactly ({text} is not one)" : null;
+        return DecimalLiteral(text) is null ? $"a bound that decimal holds exactly ({text} is not one)" : null;
     }
 
     private static string Whole(long value) => value.ToString(CultureInfo.InvariantCulture);
@@ -83,18 +83,34 @@ internal static class NumericBounds
     {
         var text = EndpointEmit.Digits(bound);
         var decimalBound = inner.SpecialType is SpecialType.System_Single or SpecialType.System_Double
-            ? null : DecimalLiteral(text, bound);
+            ? null : DecimalLiteral(text);
         return decimalBound is { } held
             ? [ShapeDecimal, flag, held, text]
             : [ShapeDouble, flag, DoubleLiteral(bound, text), text];
     }
 
-    // The text of the bound as a decimal literal, or null when the double has no decimal of the same value.
-    private static string? DecimalLiteral(string text, double bound) =>
-        decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var held)
-        && (double)held == bound
-            ? held.ToString(CultureInfo.InvariantCulture) + "m"
-            : null;
+    // The text of the bound as a decimal literal, or null when decimal does not hold the digits of the bound's shortest
+    // round-trip text. The parse refuses a value outside the range of decimal and rounds one that has more than 28
+    // decimal places, so a decimal that comes back with other significant digits than the text is not the bound. The
+    // decision is on the digits, not on a cast of the decimal back to a double (that cast is not exact: it refuses a
+    // bound decimal holds, and accepts one the parse rounded). Equal digits are the same number: a rounding of the parse
+    // moves the value by less than 1E-28, which cannot give the digits of a text of other magnitude.
+    private static string? DecimalLiteral(string text)
+    {
+        if (!decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var held)) return null;
+        var literal = held.ToString(CultureInfo.InvariantCulture);
+        return Significant(text) == Significant(literal) ? literal + "m" : null;
+    }
+
+    // The significant digits of a number written as a text: the plain or the exponent form of a double ("R"), or the
+    // plain text of a decimal. No sign, no point, no leading or trailing zero (100, 1E+2 and 100.00 give 1).
+    private static string Significant(string text)
+    {
+        var mantissa = text.TrimStart('-');
+        var mark = mantissa.IndexOf('E');
+        if (mark >= 0) mantissa = mantissa[..mark];
+        return mantissa.Replace(".", "").Trim('0');
+    }
 
     private static string DoubleLiteral(double bound, string text) =>
         double.IsNaN(bound) ? "double.NaN"

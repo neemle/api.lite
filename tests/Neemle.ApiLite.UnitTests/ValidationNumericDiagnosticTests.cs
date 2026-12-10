@@ -180,9 +180,12 @@ public sealed class ValidationNumericDiagnosticTests
         { "Minimum(double.NaN)", "Clearable<decimal>", NotFinite },
         { "Maximum(double.NaN)", "double?", NotFinite },
         { "Minimum(double.NegativeInfinity)", "ulong", NotFinite },
+        // 16 digits at a scale of 29: decimal keeps 28, so the parse drops the last digit and the emit would be inexact.
+        { "Minimum(5.751071823116781E-14)", "decimal", NotDecimal },
+        { "Maximum(1E-29)", "decimal", NotDecimal },
     };
 
-    [Theory(DisplayName = "[UC-028] a bound a number cannot be compared with is one APILITE042 Error at the attribute, with the reason")]
+    [Theory(DisplayName = "[SEC][UC-025][UC-028] a bound a number cannot be compared with is one APILITE042 Error at the attribute, with the reason")]
     [MemberData(nameof(BadBounds))]
     public void A_bad_bound_is_one_error(string attribute, string type, string reason)
     {
@@ -209,11 +212,23 @@ public sealed class ValidationNumericDiagnosticTests
         { "Minimum(1E+20)", "decimal" },
         { "Minimum(5)", "decimal" },
         { "Maximum(long.MaxValue)", "int" },
-        { "Minimum(1E-10)", "decimal?" },
+        { "Minimum(1E-28)", "decimal?" },
         { "Maximum(0.30000000000000004)", "Clearable<decimal>" },
+        // A double that decimal holds in the digits of its shortest text, whatever the cast of the decimal back says.
+        { "Minimum(123.45678901234567)", "int" },
+        { "Minimum(100.00000000000001)", "decimal" },
+        { "Maximum(97065999.96313791)", "decimal" },
+        { "Minimum(7.313342809416E+19)", "long" },
+        { "Maximum(1E-23)", "decimal" },
+        { "Maximum(1E-28)", "decimal" },
+        { "Minimum(-0.0)", "decimal" },
+        { "Maximum(-0.0)", "int" },
+        // A float or a double member compares as a double, nullable or not: a bound decimal cannot hold is sound.
+        { "Minimum(1E+30)", "double?" },
+        { "Maximum(1E+30)", "float?" },
     };
 
-    [Theory(DisplayName = "[UC-028] a sound bound reports nothing: a fraction on an integer, a decimal bound, a big bound on a double")]
+    [Theory(DisplayName = "[SEC][UC-025][UC-028] a sound bound reports nothing: a fraction on an integer, a decimal bound, a big bound on a double")]
     [MemberData(nameof(SoundBounds))]
     public void A_sound_bound_reports_nothing(string attribute, string type)
     {
@@ -222,7 +237,7 @@ public sealed class ValidationNumericDiagnosticTests
         Assert.Empty(run.Diagnostics);
     }
 
-    [Fact(DisplayName = "[UC-028] a bad bound is reported once where it is declared, and in the closed type for a generic declaration")]
+    [Fact(DisplayName = "[SEC][UC-025][UC-028] a bad bound is reported once where it is declared, and in the closed type for a generic declaration")]
     public void A_bad_bound_is_reported_where_it_is_declared()
     {
         var run = Generate("""
@@ -237,7 +252,7 @@ public sealed class ValidationNumericDiagnosticTests
         Assert.Equal([(Id, "IntBox"), (Id, "Minimum(double.NaN)")], texts);
     }
 
-    [Fact(DisplayName = "[UC-028] a bad bound and a valid rule on one type: the valid rule is still written")]
+    [Fact(DisplayName = "[SEC][UC-025][UC-028] a bad bound and a valid rule on one type: the valid rule is still written")]
     public void A_bad_bound_leaves_the_other_rules()
     {
         var run = Generate("""
@@ -252,7 +267,7 @@ public sealed class ValidationNumericDiagnosticTests
         Assert.Contains("Good must be at most 9", run.Text("ApiLite.Validators.g.cs"), Ordinal);
     }
 
-    [Fact(DisplayName = "[UC-028] a rule on a type that holds a type parameter is not judged at the declaration")]
+    [Fact(DisplayName = "[SEC][UC-025][UC-028] a rule on a type that holds a type parameter is not judged at the declaration")]
     public void An_open_declaration_is_not_judged()
     {
         var run = Generate("""

@@ -93,12 +93,16 @@ reported where it is declared; one that is not (a base closed from a generic dec
 referenced assembly) is reported at each derived type that inherits it, naming the base member.
 
 A bound is checked the same way: a `(double)` bound of `[Minimum]` or `[Maximum]` that is NaN or an infinity, or that
-decimal cannot hold exactly (outside its range, or with more digits than it keeps) when the member is compared in decimal
-(an integer type or `decimal`), is one error at the attribute with the reason in place of the accepted types; a `float`
-or `double` member takes any finite bound. `[Minimum]` and `[Maximum]` are checked this way (they take `byte`, `sbyte`, `short`, `ushort`, `int`, `uint`, `long`,
-`ulong`, `float`, `double` and `decimal`, and the nullable of each). `[Required]`, `[Email]`, `[MinLength]` and `[MaxLength]` are not: one of them on a member of a type it
-does not take is ignored, as it always was, and reports nothing. Give the member a type the attribute takes, or remove
-the attribute.
+decimal cannot hold exactly when the member is compared in decimal (an integer type or `decimal`), is one error at the
+attribute with the reason in place of the accepted types. Decimal holds a bound exactly when it keeps every digit of the
+shortest round-trip text of the bound (`123.45678901234567` and `1E-28` are held; `1E+30`, which is out of range, and
+`5.751071823116781E-14`, which needs more than 28 decimal places, are not). A `float` or `double` member takes any
+finite bound.
+
+`[Minimum]` and `[Maximum]` are checked this way (they take `byte`, `sbyte`, `short`, `ushort`, `int`, `uint`, `long`,
+`ulong`, `float`, `double` and `decimal`, and the nullable of each). `[Required]`, `[Email]`, `[MinLength]` and
+`[MaxLength]` are not: one of them on a member of a type it does not take is ignored, as it always was, and reports
+nothing. Give the member a type the attribute takes, or remove the attribute.
 
 ## APILITE040: a tenant or scope route that authenticates nobody
 
