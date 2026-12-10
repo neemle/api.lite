@@ -94,7 +94,7 @@ public sealed class ChainMcpTests
     public async Task The_mcp_time_bound_is_the_injected_clock()
     {
         var time = new ManualTimeProvider();
-        var bound = TimeSpan.FromSeconds(10);
+        var bound = TimeSpan.FromHours(1);
         var host = ChainHost.Start(o =>
         {
             o.Auth.ProviderTimeout = bound;

@@ -11,7 +11,8 @@ namespace Neemle.ApiLite.Tests;
 [Trait("Layer", "Unit")]
 public sealed class ChainStepTests
 {
-    private static readonly TimeSpan Bound = TimeSpan.FromSeconds(10);
+    // An hour: a chain that read the wall clock would not time out inside the per-test timeout.
+    private static readonly TimeSpan Bound = TimeSpan.FromHours(1);
     private static readonly TimeSpan Tick = TimeSpan.FromTicks(1);
 
     private static FakeAuthenticationProvider Fake(string name, params FakeAuthStep[] steps) => new(name, steps);

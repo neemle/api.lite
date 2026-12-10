@@ -23,7 +23,7 @@ public sealed class GeneratedChainTests
     private const string Add = "/api/v1/things/add";
     private const string One = "/api/v1/things/one";
     private const string Open = "/api/v1/things/open";
-    private static readonly TimeSpan Bound = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan Bound = TimeSpan.FromHours(1);
     private static readonly TimeSpan Tick = TimeSpan.FromTicks(1);
 
     private const string Source = """
