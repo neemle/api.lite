@@ -11,7 +11,13 @@ internal static class McpEndpoint
     {
         app.ServiceProvider.GetRequiredService<McpBaseCatalogue>().Bind(host);
         var methods = app.ServiceProvider.GetRequiredService<McpModernMethodTable>();
-        app.MapPost(options.McpPath, async (HttpContext ctx) => await (await AnswerMcp(ctx, host, options, methods)).ExecuteAsync(ctx));
+        // The surface list is read once, here; the step runs the providers before the router, which then asks Authenticate.
+        var step = new AuthChainStep(AuthSurface.Mcp, options.Auth.Mcp.Providers, options.Auth.ProviderTimeout);
+        app.MapPost(options.McpPath, async (HttpContext ctx) =>
+        {
+            await step.RunAsync(ctx);
+            await (await AnswerMcp(ctx, host, options, methods)).ExecuteAsync(ctx);
+        }).WithMetadata(step);
     }
 
     private static Task<IResult> AnswerMcp(
@@ -20,8 +26,12 @@ internal static class McpEndpoint
             McpJsonRpc.ServeAsync(ctx, peek.Document, (method, root, id) =>
                 host.Create(ctx.RequestServices).AnswerAsync(method, root, id, caller, ctx.RequestServices, options)));
 
-    private static McpCaller? Authenticate(HttpContext ctx) =>
-        ctx.RequestServices.GetService<IAuthenticator>() is not { } authenticator ? new McpCaller(null)
-        : authenticator.Authenticate(ctx) is { } userId ? new McpCaller(userId)
-        : null;
+    // The facade can say an anonymous caller (every provider passed); a host's own authenticator, as before, says a user or
+    // refuses, and no authenticator at all is an anonymous caller.
+    private static McpCaller? Authenticate(HttpContext ctx) => ctx.RequestServices.GetService<IAuthenticator>() switch
+    {
+        null => new McpCaller(null),
+        ProviderChainAuthenticator chain => chain.Caller(ctx),
+        var authenticator => authenticator.Authenticate(ctx) is { } userId ? new McpCaller(userId) : null,
+    };
 }

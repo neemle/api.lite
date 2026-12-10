@@ -15,6 +15,10 @@ public static class ApiLiteExtensions
         services.AddSingleton(options);
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<IAdmissionStage, OpenAdmissionStage>();
+        // The IAuthenticator of a host that has none of its own: it reads what the awaited provider step stashed. A host
+        // registration before or after this call is the one in force.
+        services.TryAddSingleton<IAuthenticator, ProviderChainAuthenticator>();
+        services.TryAddSingleton(new FacadeRegistration(services));
         // An MCP tool call reaches the admission stage with the request it belongs to, through the accessor.
         services.TryAddSingleton<IHttpContextAccessor, HttpContextAccessor>();
         McpServices.Add(services);
@@ -43,13 +47,20 @@ public static class ApiLiteExtensions
             throw new InvalidOperationException(
                 "Neemle.ApiLite: the authentication providers cannot start:\n" + string.Join("\n", refused.Select(r => "- " + r)));
 
-        var missing = Missing(services.GetRequiredService<IServiceProviderIsService>(), modules, hosts, options.Auth);
+        var registered = new FacadeAwareServiceCheck(
+            services.GetRequiredService<IServiceProviderIsService>(), services.GetRequiredService<FacadeRegistration>());
+        var missing = Missing(registered, modules, hosts, options.Auth);
         if (missing.Count > 0)
             throw new InvalidOperationException(
                 "Neemle.ApiLite: the generated API needs services that are not registered, and none has a default:\n"
                 + string.Join("\n", missing));
 
-        foreach (var module in modules) module.MapEndpoints(app);
+        // Every generated REST endpoint is mapped through one group that carries the awaited provider step and its marker.
+        var step = new AuthChainStep(AuthSurface.Rest, options.Auth.Rest.Providers, options.Auth.ProviderTimeout);
+        var rest = app.MapGroup("");
+        rest.AddEndpointFilter(step);
+        rest.WithMetadata(step);
+        foreach (var module in modules) module.MapEndpoints(rest);
 
         var document = OpenApiDocument(options, modules);
         app.MapGet(options.OpenApiPath, (HttpContext ctx) => Results.Text(document, "application/json").ExecuteAsync(ctx));
