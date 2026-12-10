@@ -106,6 +106,29 @@ public sealed class RuntimeRoleGateTests
         Assert.DoesNotContain("ITenantAccess", text);
     }
 
+    private const string OtherName = """
+        [assembly: ApiLiteModel("id", typeof(Guid), typeof(GateAccess), Reach = nameof(GateAccess.OrgReach))]
+
+        """;
+
+    [Theory(DisplayName = "a tenant role gate on a route whose token is no declared token, on a host that declares "
+                          + "other models or a model of another name, is refused as a gate of a root model and the "
+                          + "scope gate as a gate of a child model")]
+    [InlineData("other", "[RequireTenantOwner]", "APILITE020")]
+    [InlineData("other", "[RequireTenantMember]", "APILITE020")]
+    [InlineData("other", "[RequireTenantOwnerOrPermission(\"k.x\")]", "APILITE020")]
+    [InlineData("other", "[RequireScopeMutate]", "APILITE004")]
+    [InlineData("id", "[RequireTenantOwner]", "APILITE020")]
+    [InlineData("id", "[RequireTenantMember]", "APILITE020")]
+    [InlineData("id", "[RequireTenantOwnerOrPermission(\"k.x\")]", "APILITE020")]
+    [InlineData("id", "[RequireScopeMutate]", "APILITE004")]
+    public void An_undeclared_token_leaves_the_attribute_to_say_its_kind(string declared, string gate, string id)
+    {
+        var run = GateHost.Run(Member(gate, "tenantId"), "", declared == "other" ? GateHost.Models : OtherName);
+
+        Assert.Equal(id, Assert.Single(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error).Id);
+    }
+
     [Fact(DisplayName = "a gate the host declares for a runtime role attribute wins over the runtime one; the other "
                         + "three are carried beside it, and no model is added")]
     public void The_host_declaration_of_a_runtime_attribute_wins()
