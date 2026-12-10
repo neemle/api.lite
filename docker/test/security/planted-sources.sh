@@ -64,18 +64,21 @@ public static class PlantedSecret
 }
 PLANT
 
-# Unsafe deserialization: formatters that rebuild any type from the bytes they are given.
+# Unsafe deserialization: a serializer that rebuilds any type named in the bytes, fed from the body of a request.
 cat > "$dest/PlantedDeserialization.cs" << 'PLANT'
-#pragma warning disable SYSLIB0011
-using System.IO;
 using System.Runtime.Serialization;
-using System.Runtime.Serialization.Formatters.Binary;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 
 public static class PlantedDeserialization
 {
-    public static object? Binary(Stream input) => new BinaryFormatter().Deserialize(input);
-
-    public static object? NetData(Stream input) => new NetDataContractSerializer().Deserialize(input);
+    public static void Map(WebApplication app)
+    {
+        app.MapPost("/planted/object", (HttpRequest request) =>
+        {
+            return Results.Ok(new NetDataContractSerializer().Deserialize(request.Body));
+        });
+    }
 }
 PLANT
 

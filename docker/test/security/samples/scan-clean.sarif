@@ -47,22 +47,27 @@
     "extensions": [
      {
       "name": "codeql/csharp-queries",
-      "semanticVersion": "1.5.0",
-      "rules": []
+      "semanticVersion": "1.11.2"
+     },
+     {
+      "name": "codeql/csharp-all",
+      "semanticVersion": "5.1.0"
      }
     ]
    },
+   "invocations": [
+    {
+     "executionSuccessful": true,
+     "toolExecutionNotifications": "@NOTIFICATIONS@"
+    }
+   ],
    "results": [
     {
      "ruleId": "cs/log-forging",
      "ruleIndex": 0,
      "rule": {
       "id": "cs/log-forging",
-      "index": 0,
-      "toolComponent": {
-       "name": "codeql/csharp-queries",
-       "index": 0
-      }
+      "index": 0
      },
      "message": {
       "text": "planted or sample result"
@@ -87,11 +92,7 @@
      "ruleIndex": 1,
      "rule": {
       "id": "cs/web/missing-x-frame-options",
-      "index": 1,
-      "toolComponent": {
-       "name": "codeql/csharp-queries",
-       "index": 0
-      }
+      "index": 1
      },
      "message": {
       "text": "planted or sample result"

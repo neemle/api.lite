@@ -35,7 +35,8 @@ flat() {
   case "$out" in
     '!MALFORMED'*) unreadable "$1: ${out#!MALFORMED }" ;;
   esac
-  printf '%s\n' "$out" | grep -q '^runs\.0\.tool\.driver\.name'"$(printf '\t')" \
+  # grep reads all of its input (no -q): a grep that quits at the first match would break the pipe under pipefail
+  printf '%s\n' "$out" | grep -c '^runs\.0\.tool\.driver\.name'"$(printf '\t')" > /dev/null \
     || unreadable "$1 holds no run of a tool"
   printf '%s\n' "$out"
 }

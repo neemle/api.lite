@@ -17,6 +17,8 @@
 #                                    up --build), after checking what the compose file adds (read-only, capabilities)
 #   docker/test/run.sh sast          stage 8: CodeQL (pinned bundle) over the first-party C#, after planted sources prove
 #                                    that each required rule class fires; fails at a result of level error
+#   docker/test/run.sh dast          stage 10: the production image of the demo (as in curl-prod) attacked with OWASP ZAP
+#                                    (pinned image) on its own network; fails at an alert of risk High
 #
 # Stages run in order and the first failure stops the run: no later stage starts.
 # Exit status:
@@ -35,7 +37,7 @@ readonly EXIT_STAGE_FAILED=1
 readonly EXIT_USAGE=2
 
 usage() {
-  echo "usage: docker/test/run.sh <unit|integration|implemented|all|curl-dev|curl-prod|prod|sast>"
+  echo "usage: docker/test/run.sh <unit|integration|implemented|all|curl-dev|curl-prod|prod|sast|dast>"
 }
 
 refuse() {
@@ -49,7 +51,7 @@ if [ "$#" -ne 1 ]; then
 fi
 readonly target="$1"
 case "$target" in
-  unit | integration | implemented | all | curl-dev | curl-prod | prod | sast) ;;
+  unit | integration | implemented | all | curl-dev | curl-prod | prod | sast | dast) ;;
   *)
     usage >&2
     exit "$EXIT_USAGE"
@@ -251,6 +253,7 @@ run_stage() {
       shell_test apil18-prod-stages 1000:1000
       shell_test apil187-sbom-verify 1000:1000
       shell_test apil189-sast-gates 1000:1000
+      shell_test apil189-dast-gates 1000:1000
       ;;
   esac
   in_container run "$stage"
@@ -279,6 +282,31 @@ run_target_stage() {
   current=""
 }
 
+# run_dast_stage: stage 10. The production image of the demo starts as in stage 6 and shows what it runs; ZAP (docker/test/dast.sh,
+# on the host's Docker, from an image pinned by digest) attacks the demo from a container on its network, once for the
+# served API definition and once for the MCP route; the container is removed; then the reports are held to the severity
+# floor inside the test container. Only the demo this run started is attacked (dast.sh refuses anything else).
+run_dast_stage() {
+  local name
+  current="stage dast"
+  echo "=== stage dast: start"
+  in_container prepare dast
+  # shellcheck source=docker/test/prod-target.sh
+  source "$repo/docker/test/prod-target.sh"
+  start_prod_image
+  image_facts 2>&1 | log_to dast image-info
+  probe_health "$target_container"
+  for name in api mcp; do
+    bash "$repo/docker/test/dast.sh" attack "$name" "$target_container" "$repo/.dev-temp/test-results/dast" 2>&1 \
+      | log_to dast "zap-$name"
+  done
+  $target_cleanup
+  target_cleanup=""
+  in_container run dast
+  echo "=== stage dast: PASS"
+  current=""
+}
+
 # Drops the earlier results of every stage this run covers before the first one starts, so a stage that does not run
 # because an earlier one failed is left with no folder rather than a stale one.
 clear_results() {
@@ -300,6 +328,9 @@ case "$target" in
     ;;
   curl-prod | prod)
     run_target_stage "$target"
+    ;;
+  dast)
+    run_dast_stage
     ;;
   implemented)
     run_stage unit

@@ -47,22 +47,27 @@
     "extensions": [
      {
       "name": "codeql/csharp-queries",
-      "semanticVersion": "1.5.0",
-      "rules": []
+      "semanticVersion": "1.11.2"
+     },
+     {
+      "name": "codeql/csharp-all",
+      "semanticVersion": "5.1.0"
      }
     ]
    },
+   "invocations": [
+    {
+     "executionSuccessful": true,
+     "toolExecutionNotifications": "@NOTIFICATIONS@"
+    }
+   ],
    "results": [
     {
      "ruleId": "cs/path-injection",
      "ruleIndex": 2,
      "rule": {
       "id": "cs/path-injection",
-      "index": 2,
-      "toolComponent": {
-       "name": "codeql/csharp-queries",
-       "index": 0
-      }
+      "index": 2
      },
      "message": {
       "text": "planted or sample result"

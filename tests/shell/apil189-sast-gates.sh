@@ -70,7 +70,7 @@ expect "a truncated file" 3 "unreadable" bash "$gate" gate "$fixture/cut.sarif"
 : > "$fixture/empty.sarif"
 expect "an empty file" 3 "unreadable" bash "$gate" gate "$fixture/empty.sarif"
 expect "no subcommand" 2 "usage" bash "$gate"
-expect "the tool and its packs" 0 "pack	codeql/csharp-queries	1.5.0" bash "$gate" info "$samples/planted-all.sarif"
+expect "the tool and its packs" 0 "pack	codeql/csharp-queries	1.11.2" bash "$gate" info "$samples/planted-all.sarif"
 
 # --- the rule classes (M1: a suite that does not carry a class leaves its plant without a result)
 classes="$security/sast-classes.tsv"
@@ -86,22 +86,50 @@ for class in injection hardcoded-secrets unsafe-deserialization insecure-crypto;
   grep -q "^$class" "$classes" || fail "sast-classes.tsv has no class $class"
 done
 
-# --- the scope floor (M2: a scan that leaves src out of the database)
+# --- the scope floor (M2: a scan that leaves src out of what it reads)
 tree="$fixture/tree"
-mkdir -p "$tree/src/sub" "$tree/demo" "$tree/src/bin" "$tree/src/obj"
-touch "$tree/src/A.cs" "$tree/src/sub/B.cs" "$tree/demo/C.cs" "$tree/src/bin/Skipped.cs" "$tree/src/obj/Skipped.cs"
-baseline() { printf '{"languages":{"csharp":{"files":[%s],"linesOfCode":9}}}' "$1" > "$fixture/baseline.json"; }
-baseline '"src/A.cs","src/sub/B.cs","/stage/demo/C.cs"'
-expect "every file in the database" 0 "every first-party .cs file is in the database" \
-  bash "$security/scope-check.sh" "$fixture/baseline.json" /stage "$tree"
-baseline '"src/A.cs","demo/C.cs"'
-expect "one file missing" 1 "src/sub/B.cs" bash "$security/scope-check.sh" "$fixture/baseline.json" /stage "$tree"
-baseline ''
-expect "an empty database" 1 "the database holds no file" \
-  bash "$security/scope-check.sh" "$fixture/baseline.json" /stage "$tree"
-printf '{"languages":' > "$fixture/baseline.json"
-expect "a baseline that is cut" 3 "unreadable" bash "$security/scope-check.sh" "$fixture/baseline.json" /stage "$tree"
-expect "no baseline" 3 "no such file" bash "$security/scope-check.sh" "$fixture/none.json" /stage "$tree"
+mkdir -p "$tree/src/sub" "$tree/demo" "$tree/src/bin" "$tree/src/obj" "$tree/.dev-data"
+touch "$tree/src/A.cs" "$tree/src/sub/B.cs" "$tree/demo/C.cs" "$tree/src/bin/Skipped.cs" "$tree/src/obj/Skipped.cs" \
+  "$tree/.dev-data/Cached.cs"
+# sarif_of <file>...: a SARIF whose notifications say the scan read those files, and that an extraction error was
+# reported for one more (which does not count as a file read)
+sarif_of() {
+  local file items=""
+  for file in "$@"; do
+    items+="{\"descriptor\":{\"id\":\"cs/diagnostics/successfully-extracted-files\"},"
+    items+="\"locations\":[{\"physicalLocation\":{\"artifactLocation\":{\"uri\":\"$file\"}}}]},"
+  done
+  items+="{\"descriptor\":{\"id\":\"cs/diagnostics/extraction-errors\"},\"locations\":[{\"physicalLocation\":"
+  items+="{\"artifactLocation\":{\"uri\":\"src/ErrorOnly.cs\"}}}]}"
+  printf '{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"CodeQL"}},' > "$fixture/read.sarif"
+  printf '"invocations":[{"toolExecutionNotifications":[%s]}],' "$items" >> "$fixture/read.sarif"
+  printf '"results":[]}]}' >> "$fixture/read.sarif"
+}
+scope="$security/scope-check.sh"
+sarif_of src/A.cs src/sub/B.cs demo/C.cs
+expect "every file read" 0 "every first-party .cs file was read by the scan" bash "$scope" "$fixture/read.sarif" "$tree"
+expect "the folders and counts" 0 "3 first-party .cs files in the folders: demo src; 3 files read by the scan" \
+  bash "$scope" "$fixture/read.sarif" "$tree"
+sarif_of src/A.cs demo/C.cs
+expect "one file missing" 1 "src/sub/B.cs" bash "$scope" "$fixture/read.sarif" "$tree"
+sarif_of
+expect "no file read" 1 "lists no file the scan read" bash "$scope" "$fixture/read.sarif" "$tree"
+printf '{"runs":' > "$fixture/read.sarif"
+expect "a SARIF that is cut" 3 "unreadable" bash "$scope" "$fixture/read.sarif" "$tree"
+expect "no SARIF" 3 "no such file" bash "$scope" "$fixture/none.sarif" "$tree"
+
+# --- a SARIF of the size a real scan writes: the gate reads all of it (a reader that quit early would break its pipe)
+awk 'BEGIN {
+  printf "{\"version\":\"2.1.0\",\"runs\":[{\"tool\":{\"driver\":{\"name\":\"CodeQL\",\"rules\":["
+  printf "{\"id\":\"cs/big\",\"defaultConfiguration\":{\"level\":\"warning\"}}]}},\"results\":["
+  for (i = 0; i < 30000; i++) {
+    printf "%s{\"ruleId\":\"cs/big\",\"message\":{\"text\":\"result %d\"},", (i ? "," : ""), i
+    printf "\"locations\":[{\"physicalLocation\":"
+    printf "{\"artifactLocation\":{\"uri\":\"src/A.cs\"},\"region\":{\"startLine\":%d}}}]}", i
+  }
+  printf "]}]}\n"
+}' > "$fixture/big.sarif"
+expect "a SARIF of many results" 0 "30000 result(s), 0 at the severity floor" bash "$gate" gate "$fixture/big.sarif"
 
 # --- the bundle pin (M4: one changed character of a pin, or of the file)
 sast="$repo/docker/test/sast.sh"
@@ -132,21 +160,29 @@ mkdir -p "$bundle/bundle/codeql"
 cat > "$bundle/bundle/codeql/codeql" << 'FAKE'
 #!/usr/bin/env bash
 # A CodeQL that records its calls and answers from canned files: FAKE_SARIF is the SARIF of the planted scan and
-# FAKE_SCAN_SARIF the SARIF of the real one; the database's baseline lists the .cs files of the source root.
+# FAKE_SCAN_SARIF the SARIF of the real one. Like the real one it lists in the SARIF, as files it read, the .cs files
+# of the source root the database was created from.
 echo "$*" >> "$FAKE_CALLS"
 [ "$1" = version ] && { echo 2.27.6; exit 0; }
 if [ "$2" = create ]; then
   mkdir -p "$3"
   root=""
   for arg in "$@"; do case "$arg" in --source-root=*) root="${arg#--source-root=}" ;; esac; done
-  files="$(cd "$root" && find . -name '*.cs' | sed -e 's#^\./##' -e 's#.*#"&"#' | paste -sd, -)"
-  printf '{"languages":{"csharp":{"files":[%s]}}}' "$files" > "$3/baseline-info.json"
+  (cd "$root" && find . -name '*.cs' | sed 's#^\./##') > "$3/fake-files.txt"
 fi
 if [ "$2" = analyze ]; then
   out=""
   for arg in "$@"; do case "$arg" in --output=*) out="${arg#--output=}" ;; esac; done
   case "$3" in *planted-db) src="$FAKE_SARIF" ;; *) src="$FAKE_SCAN_SARIF" ;; esac
-  if [ "$src" = EMPTY ]; then : > "$out"; else cp "$src" "$out"; fi
+  if [ "$src" = EMPTY ]; then
+    : > "$out"
+  else
+    items="$(while read -r f; do
+      printf '{"descriptor":{"id":"cs/diagnostics/successfully-extracted-files"},'
+      printf '"locations":[{"physicalLocation":{"artifactLocation":{"uri":"%s"}}}]},' "$f"
+    done < "$3/fake-files.txt")"
+    sed "s#\"@NOTIFICATIONS@\"#[${items%,}]#" "$src" > "$out"
+  fi
 fi
 FAKE
 chmod +x "$bundle/bundle/codeql/codeql"
@@ -168,12 +204,14 @@ FAKE_SARIF=EMPTY expect "planted scan, no SARIF written" 3 "wrote no SARIF" \
   bash "$wsast" planted "$bundle" "$fixture/results-empty"
 expect "real scan, no result at the floor" 0 "0 at the severity floor" bash "$wsast" scan "$bundle" "$results"
 expect "the scope names every first-party file" 0 "3 first-party .cs files" cat "$results/scope.txt"
-if grep -q 'Built.cs\|Cached.cs' "$results/scope.txt" "$results/scan-db/baseline-info.json"; then
+if grep -q 'Built.cs\|Cached.cs' "$results/scope.txt" "$results/sast.sarif"; then
   fail "the scan copy holds build output or a cache"
 fi
 evidence="$results/sast-evidence.txt"
-for text in "tool: CodeQL CLI" "sarif: tool	CodeQL" "sarif: version	2.27.6" "csharp-security-extended.qls" \
-  "folders: demo src tests" "exclusions: .git .dev-data .dev-temp artifacts bin obj" "severity mapping" \
+for text in "tool: CodeQL CLI" "sarif: tool	CodeQL" "sarif: version	2.27.6" \
+  "docker/test/security/csharp-sast.qls" \
+  "cs/hardcoded-credentials" "folders: demo src tests" "exclusions: .git .dev-data .dev-temp artifacts bin obj" \
+  "severity mapping" \
   "insecure-crypto	cs/weak-encryption" "3 first-party .cs files"; do
   grep -qF -- "$text" "$evidence" || fail "sast-evidence.txt lacks '$text': $(cat "$evidence")"
 done
@@ -187,8 +225,17 @@ awk '$1 == "database" && $2 == "analyze" {
 }' "$FAKE_CALLS" | sort -u > "$fixture/analyze-calls"
 [ "$(wc -l < "$fixture/analyze-calls" | tr -d ' ')" = 1 ] \
   || fail "the two scans analyze differently: $(cat "$fixture/analyze-calls")"
-grep -q 'codeql/csharp-queries:codeql-suites/csharp-security-extended.qls' "$fixture/analyze-calls" \
-  || fail "the suite is not security-extended: $(cat "$fixture/analyze-calls")"
+grep -q 'security/csharp-sast.qls --format=sarif-latest' "$fixture/analyze-calls" \
+  || fail "the suite is not the repository's: $(cat "$fixture/analyze-calls")"
+# the suite is the shipped security-extended suite, imported whole, and only adds queries
+grep -q '^- import: codeql-suites/csharp-security-extended.qls$' "$security/csharp-sast.qls" \
+  || fail "csharp-sast.qls does not import security-extended"
+if grep -qE '^- (exclude|include)|^  (exclude|include)' "$security/csharp-sast.qls"; then
+  fail "csharp-sast.qls selects or excludes queries"
+fi
+for query in CWE-798/HardcodedCredentials CWE-798/HardcodedConnectionString CWE-321/HardcodedEncryptionKey; do
+  grep -q "^- query: Security Features/$query.ql\$" "$security/csharp-sast.qls" || fail "csharp-sast.qls lacks $query"
+done
 awk '$1 == "database" && $2 == "create" { gsub(/--source-root=[^ ]*/, "ROOT"); gsub(/ [^ ]*-db /, " DB "); print }' \
   "$FAKE_CALLS" | sort -u > "$fixture/create-calls"
 [ "$(wc -l < "$fixture/create-calls" | tr -d ' ')" = 1 ] \

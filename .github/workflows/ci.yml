@@ -109,3 +109,28 @@ jobs:
             .dev-temp/test-results/sast/*.log
           if-no-files-found: error
           include-hidden-files: true
+
+  # Stage 10: dynamic application security testing. The production image of the demo is started as in curl-prod and
+  # attacked with OWASP ZAP (an image pinned by digest) from a container on its network, once for the served API
+  # definition and once for the MCP route. Fails at an alert of risk High. The reports are kept whatever the verdict.
+  dast:
+    name: 10 dast
+    needs: curl-prod
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Run stage dast
+        run: docker/test/run.sh dast
+      - name: Upload the ZAP reports and the DAST evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: dast-evidence
+          path: |
+            .dev-temp/test-results/dast/*.json
+            .dev-temp/test-results/dast/*.html
+            .dev-temp/test-results/dast/*.txt
+            .dev-temp/test-results/dast/*.log
+          if-no-files-found: error
+          include-hidden-files: true

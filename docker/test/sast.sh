@@ -26,8 +26,9 @@ readonly here repo
 # The pinned bundle: github/codeql-action release codeql-bundle-v2.27.6 (CodeQL CLI 2.27.6). The digests are the ones
 # the release lists for each asset.
 readonly release="codeql-bundle-v2.27.6"
-readonly suite="codeql/csharp-queries:codeql-suites/csharp-security-extended.qls"
 readonly security="$here/security"
+# The suite: the shipped security-extended suite, imported whole, plus the secret queries it leaves out (security/csharp-sast.qls).
+readonly suite="$security/csharp-sast.qls"
 
 # The names (at any depth) the scan copy leaves out: caches, results and build output hold no first-party source.
 readonly excluded_names=(.git .dev-data .dev-temp artifacts bin obj)
@@ -142,7 +143,7 @@ scan() {
   use_bundle "$1"
   scan_tree "$results"
   analyze_tree "$tree" "$results/scan-db" "$results/sast.sarif"
-  bash "$security/scope-check.sh" "$results/scan-db/baseline-info.json" "$tree" "$repo" | tee "$results/scope.txt"
+  bash "$security/scope-check.sh" "$results/sast.sarif" "$repo" | tee "$results/scope.txt"
   write_evidence "$results"
   bash "$security/sarif-gate.sh" gate "$results/sast.sarif" | tee "$results/sast-results.txt"
 }
@@ -155,7 +156,8 @@ write_evidence() {
     echo "SAST evidence (section 801.1 SAST), written by docker/test/sast.sh"
     echo "tool: CodeQL CLI, bundle $release ($asset, SHA256 $pinned_sha256)"
     bash "$security/sarif-gate.sh" info "$results/sast.sarif" | sed 's/^/sarif: /'
-    echo "suite: $suite (shipped as is: no custom pack, no selector, no disabled query)"
+    echo "suite: docker/test/security/csharp-sast.qls = codeql/csharp-queries security-extended (imported whole)"
+    echo "  + cs/hardcoded-credentials, cs/hardcoded-connection-string-credentials, cs/hardcoded-key"
     echo "config: language csharp, build mode none, threat models: the CLI default (remote), threads: all"
     cat "$results/scope.txt"
     echo "exclusions: ${excluded_names[*]} (names at any depth: caches, results, build output; no first-party source)"

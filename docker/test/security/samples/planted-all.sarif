@@ -8,91 +8,96 @@
      "name": "CodeQL",
      "organization": "GitHub",
      "semanticVersion": "2.27.6",
-     "rules": []
+     "rules": [
+      {
+       "id": "cs/sql-injection",
+       "properties": {
+        "security-severity": "8.8"
+       },
+       "defaultConfiguration": {
+        "level": "error"
+       }
+      },
+      {
+       "id": "cs/command-line-injection",
+       "properties": {
+        "security-severity": "9.8"
+       },
+       "defaultConfiguration": {
+        "level": "error"
+       }
+      },
+      {
+       "id": "cs/hardcoded-credentials",
+       "properties": {
+        "security-severity": "9.8"
+       },
+       "defaultConfiguration": {
+        "level": "error"
+       }
+      },
+      {
+       "id": "cs/hardcoded-key",
+       "properties": {
+        "security-severity": "8.1"
+       },
+       "defaultConfiguration": {
+        "level": "error"
+       }
+      },
+      {
+       "id": "cs/unsafe-deserialization-untrusted-input",
+       "properties": {
+        "security-severity": "9.8"
+       },
+       "defaultConfiguration": {
+        "level": "error"
+       }
+      },
+      {
+       "id": "cs/weak-encryption",
+       "properties": {
+        "security-severity": "7.5"
+       },
+       "defaultConfiguration": {
+        "level": "warning"
+       }
+      },
+      {
+       "id": "cs/ecb-encryption",
+       "properties": {
+        "security-severity": "7.5"
+       },
+       "defaultConfiguration": {
+        "level": "warning"
+       }
+      }
+     ]
     },
     "extensions": [
      {
       "name": "codeql/csharp-queries",
-      "semanticVersion": "1.5.0",
-      "rules": [
-       {
-        "id": "cs/sql-injection",
-        "properties": {
-         "security-severity": "8.8"
-        },
-        "defaultConfiguration": {
-         "level": "error"
-        }
-       },
-       {
-        "id": "cs/command-line-injection",
-        "properties": {
-         "security-severity": "9.8"
-        },
-        "defaultConfiguration": {
-         "level": "error"
-        }
-       },
-       {
-        "id": "cs/hardcoded-credentials",
-        "properties": {
-         "security-severity": "9.8"
-        },
-        "defaultConfiguration": {
-         "level": "error"
-        }
-       },
-       {
-        "id": "cs/hardcoded-key",
-        "properties": {
-         "security-severity": "8.1"
-        },
-        "defaultConfiguration": {
-         "level": "error"
-        }
-       },
-       {
-        "id": "cs/unsafe-deserialization",
-        "properties": {
-         "security-severity": "9.8"
-        },
-        "defaultConfiguration": {
-         "level": "warning"
-        }
-       },
-       {
-        "id": "cs/weak-encryption",
-        "properties": {
-         "security-severity": "7.5"
-        },
-        "defaultConfiguration": {
-         "level": "warning"
-        }
-       },
-       {
-        "id": "cs/ecb-encryption",
-        "properties": {
-         "security-severity": "7.5"
-        },
-        "defaultConfiguration": {
-         "level": "warning"
-        }
-       }
-      ]
+      "semanticVersion": "1.11.2"
+     },
+     {
+      "name": "codeql/csharp-all",
+      "semanticVersion": "5.1.0"
      }
     ]
    },
+   "invocations": [
+    {
+     "executionSuccessful": true,
+     "toolExecutionNotifications": "@NOTIFICATIONS@"
+    }
+   ],
    "results": [
     {
      "ruleId": "cs/sql-injection",
      "ruleIndex": 0,
      "rule": {
       "id": "cs/sql-injection",
-      "index": 0,
-      "toolComponent": {
-       "name": "codeql/csharp-queries",
-       "index": 0
-      }
+      "index": 0
      },
      "message": {
       "text": "planted or sample result"
@@ -117,11 +122,7 @@
      "ruleIndex": 1,
      "rule": {
       "id": "cs/command-line-injection",
-      "index": 1,
-      "toolComponent": {
-       "name": "codeql/csharp-queries",
-       "index": 0
-      }
+      "index": 1
      },
      "message": {
       "text": "planted or sample result"
@@ -146,11 +147,7 @@
      "ruleIndex": 2,
      "rule": {
       "id": "cs/hardcoded-credentials",
-      "index": 2,
-      "toolComponent": {
-       "name": "codeql/csharp-queries",
-       "index": 0
-      }
+      "index": 2
      },
      "message": {
       "text": "planted or sample result"
@@ -175,11 +172,7 @@
      "ruleIndex": 3,
      "rule": {
       "id": "cs/hardcoded-key",
-      "index": 3,
-      "toolComponent": {
-       "name": "codeql/csharp-queries",
-       "index": 0
-      }
+      "index": 3
      },
      "message": {
       "text": "planted or sample result"
@@ -200,15 +193,11 @@
      ]
     },
     {
-     "ruleId": "cs/unsafe-deserialization",
+     "ruleId": "cs/unsafe-deserialization-untrusted-input",
      "ruleIndex": 4,
      "rule": {
-      "id": "cs/unsafe-deserialization",
-      "index": 4,
-      "toolComponent": {
-       "name": "codeql/csharp-queries",
-       "index": 0
-      }
+      "id": "cs/unsafe-deserialization-untrusted-input",
+      "index": 4
      },
      "message": {
       "text": "planted or sample result"
@@ -233,11 +222,7 @@
      "ruleIndex": 5,
      "rule": {
       "id": "cs/weak-encryption",
-      "index": 5,
-      "toolComponent": {
-       "name": "codeql/csharp-queries",
-       "index": 0
-      }
+      "index": 5
      },
      "message": {
       "text": "planted or sample result"
@@ -262,11 +247,7 @@
      "ruleIndex": 6,
      "rule": {
       "id": "cs/ecb-encryption",
-      "index": 6,
-      "toolComponent": {
-       "name": "codeql/csharp-queries",
-       "index": 0
-      }
+      "index": 6
      },
      "message": {
       "text": "planted or sample result"

@@ -8,7 +8,7 @@
 #   stage.sh sdk <stage>           print the SDK and the runtimes this container resolved to, and keep them in the
 #                                  stage's sdk-info.log, so every run's log names what it ran on (not for curl-prod
 #                                  and prod: their steps run no dotnet, and run.sh logs the image's runtime instead)
-#   stage.sh run <stage>           run the stage's steps (unit, integration, curl-dev, curl-prod, prod or sast)
+#   stage.sh run <stage>           run the stage's steps (unit, integration, curl-dev, curl-prod, prod, sast or dast)
 #
 # Symbolic links: before it changes anything, every command checks that each output folder is a real folder or absent.
 # A link swapped in after that check is resolved inside this container, whose only view of the host is the repository
@@ -67,8 +67,8 @@ refuse_if_link() {
 
 check_stage() {
   case "$1" in
-    unit | integration | curl-dev | curl-prod | prod | sast) ;;
-    *) refuse "no stage '$1' (unit, integration, curl-dev, curl-prod, prod or sast)" ;;
+    unit | integration | curl-dev | curl-prod | prod | sast | dast) ;;
+    *) refuse "no stage '$1' (unit, integration, curl-dev, curl-prod, prod, sast or dast)" ;;
   esac
 }
 
@@ -106,6 +106,8 @@ case "$command" in
     rm -rf "$repo/.dev-temp/test-results/$1"
     mkdir -p "$repo/.dev-temp/test-results/$1" "$repo/.dev-data/nuget" "$repo/.dev-data/nuget-http" \
       "$repo/.dev-data/codeql" "$repo/artifacts/.demo-packages"
+    # ZAP runs as the user of its image, not as the calling user, and writes its reports into the stage's folder.
+    if [ "$1" = dast ]; then chmod 0777 "$repo/.dev-temp/test-results/dast"; fi
     check_output_dirs
     exit 0
     ;;
@@ -265,6 +267,11 @@ case "$stage" in
     step sast-install bash docker/test/sast.sh install "$repo/.dev-data/codeql"
     step sast-planted bash docker/test/sast.sh planted "$repo/.dev-data/codeql" "$results"
     step sast-scan bash docker/test/sast.sh scan "$repo/.dev-data/codeql" "$results"
+    ;;
+  dast)
+    # Stage 10 (docs/testing.md "DAST"): docker/test/run.sh started the production image of the demo and ran ZAP against
+    # it on the host's Docker; this step holds the reports to the severity floor and to the routes they must have taken.
+    step dast-gate bash docker/test/dast.sh gate "$results"
     ;;
   curl-prod | prod)
     # Stages 6 and 7 (docs/testing.md): the same suite, unchanged, against a demo that docker/test/run.sh started (the
