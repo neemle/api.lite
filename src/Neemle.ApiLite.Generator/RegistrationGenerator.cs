@@ -251,6 +251,7 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
                 needs.Add(("Neemle.ApiLite.IAuthorizer", site));
             if (security.Permission is not null && !security.DenialAudits.IsDefaultOrEmpty)
                 needs.Add((McpAuditService(declarations), site));
+            if (McpToolGenerator.WriteAuditService(tool, declarations) is { } written) needs.Add((written, site));
         }
         return needs.GroupBy(n => n.Service, System.StringComparer.Ordinal)
             .OrderBy(g => g.Key, System.StringComparer.Ordinal)
