@@ -8,7 +8,7 @@
 #   stage.sh sdk <stage>           print the SDK and the runtimes this container resolved to, and keep them in the
 #                                  stage's sdk-info.log, so every run's log names what it ran on (not for curl-prod
 #                                  and prod: their steps run no dotnet, and run.sh logs the image's runtime instead)
-#   stage.sh run <stage>           run the stage's steps (unit, integration, curl-dev, curl-prod or prod)
+#   stage.sh run <stage>           run the stage's steps (unit, integration, curl-dev, curl-prod, prod, sast, dast or leak)
 #
 # Symbolic links: before it changes anything, every command checks that each output folder is a real folder or absent.
 # A link swapped in after that check is resolved inside this container, whose only view of the host is the repository
@@ -67,16 +67,16 @@ refuse_if_link() {
 
 check_stage() {
   case "$1" in
-    unit | integration | curl-dev | curl-prod | prod) ;;
-    *) refuse "no stage '$1' (unit, integration, curl-dev, curl-prod or prod)" ;;
+    unit | integration | curl-dev | curl-prod | prod | sast | dast | leak) ;;
+    *) refuse "no stage '$1' (unit, integration, curl-dev, curl-prod, prod, sast, dast or leak)" ;;
   esac
 }
 
 # The stages whose steps run dotnet: only those have an SDK to report.
 check_sdk_stage() {
   case "$1" in
-    unit | integration | curl-dev) ;;
-    *) refuse "no stage '$1' with an SDK to report (unit, integration or curl-dev)" ;;
+    unit | integration | curl-dev | sast | leak) ;;
+    *) refuse "no stage '$1' with an SDK to report (unit, integration, curl-dev, sast or leak)" ;;
   esac
 }
 
@@ -105,7 +105,9 @@ case "$command" in
     [ "$#" -eq 1 ] || usage
     rm -rf "$repo/.dev-temp/test-results/$1"
     mkdir -p "$repo/.dev-temp/test-results/$1" "$repo/.dev-data/nuget" "$repo/.dev-data/nuget-http" \
-      "$repo/artifacts/.demo-packages"
+      "$repo/.dev-data/codeql" "$repo/artifacts/.demo-packages"
+    # ZAP runs as the user of its image, not as the calling user, and writes its reports into the stage's folder.
+    if [ "$1" = dast ]; then chmod 0777 "$repo/.dev-temp/test-results/dast"; fi
     check_output_dirs
     exit 0
     ;;
@@ -256,6 +258,29 @@ case "$stage" in
     step pack dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1
     step demo-build dotnet build demo -c Release
     step suite bash docker/test/curl/run-suite.sh "$results"
+    ;;
+  sast)
+    # Stage 8 (docs/testing.md "SAST"): CodeQL over the first-party C#. The pinned bundle is downloaded and verified,
+    # then unpacked; the planted sources prove that each required rule class fires under the configuration that then
+    # scans the repository (docker/test/sast.sh).
+    step sast-fetch bash docker/test/sast.sh fetch "$repo/.dev-data/codeql"
+    step sast-install bash docker/test/sast.sh install "$repo/.dev-data/codeql"
+    step sast-planted bash docker/test/sast.sh planted "$repo/.dev-data/codeql" "$results"
+    step sast-scan bash docker/test/sast.sh scan "$repo/.dev-data/codeql" "$results"
+    ;;
+  leak)
+    # Stage 9 (docs/testing.md "Leak profile"): the demo is packed against the local feed and built as the dev/runtime
+    # build, then dotnet-counters (pinned, verified) reads its heap after each round of a fixed load.
+    step pack dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1
+    step demo-build dotnet build demo -c Release
+    step counters-fetch bash docker/test/leak.sh fetch "$results/counters-tool"
+    step counters-install bash docker/test/leak.sh install "$results/counters-tool"
+    step profile bash docker/test/leak.sh profile "$results/counters-tool" "$results"
+    ;;
+  dast)
+    # Stage 10 (docs/testing.md "DAST"): docker/test/run.sh started the production image of the demo and ran ZAP against
+    # it on the host's Docker; this step holds the reports to the severity floor and to the routes they must have taken.
+    step dast-gate bash docker/test/dast.sh gate "$results"
     ;;
   curl-prod | prod)
     # Stages 6 and 7 (docs/testing.md): the same suite, unchanged, against a demo that docker/test/run.sh started (the

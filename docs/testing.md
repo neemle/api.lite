@@ -7,6 +7,7 @@ Every test stage runs in Docker through one script; the host needs Docker (with 
 docker/test/run.sh implemented   # stages 1, 2 and 3: what a contributor runs before a change goes up
 docker/test/run.sh all           # every stage in rulebook order, 1 to 7
 docker/test/run.sh unit          # one stage
+docker/test/run.sh sast          # the security stages 8, 9 and 10 (sast, leak, dast) run on their own, see Security stages
 ```
 
 ## Stages
@@ -39,6 +40,12 @@ The stages run in the order below and the first failure stops the run: a later s
    binary, its platform, user, entrypoint, declared health test, size and the files of the container; the image has no
    separate runtime, and the SDK that built it is not recorded in it), fail when the container holds a file but the
    binary, and run the health test the image declares, which must be `./ApiLiteDemo --health` in exec form, first. Implemented; they are not part of `implemented` (they build images).
+- **8, `sast`**: CodeQL over the first-party C# (pinned bundle, planted-source self-check, scope floor, severity floor), see
+  [Security stages](#security-stages). Implemented; not part of `implemented` or `all`.
+- **9, `leak`**: the dev/runtime build of the demo under a fixed load with `dotnet-counters` reading the managed heap after
+  each round, see [Leak profile](#leak-profile). Implemented; not part of `implemented` or `all`.
+- **10, `dast`**: the production image of the demo attacked with OWASP ZAP from an image pinned by digest, see
+  [DAST](#dast). Implemented; not part of `implemented` or `all`.
 
 The tests are three projects under `tests/` (APIL-24):
 
@@ -62,7 +69,8 @@ Every stage writes `list-tests.log`, the names of the tests the stage's project 
 list of every test, which a move of tests must leave unchanged.
 
 `implemented` runs `unit`, `integration` then `curl-dev`. `all` runs them too, with 3a listed as N/A between
-`integration` and `curl-dev`, then lists 4 and 5 as N/A, then runs `curl-prod` and `prod`.
+`integration` and `curl-dev`, then lists 4 and 5 as N/A, then runs `curl-prod` and `prod`. The security stages `sast`,
+`leak` and `dast` are neither in `implemented` nor in `all`.
 
 ### Exit status
 
@@ -252,7 +260,9 @@ call and a security case.
 ## CI
 
 `.github/workflows/ci.yml` has one job per stage that runs here, `unit`, `integration`, `curl-dev`, `curl-prod` and
-`prod`, in that order. Each job runs `docker/test/run.sh <stage>` on an `ubuntu-latest` runner and nothing else: the
+`prod`, in that order, then the security stages `8 sast` (after `1 unit`), `9 leak` (after `3 curl-dev`) and `10 dast`
+(after `6 curl-prod`), whose reports are kept as the workflow artifacts `sast-evidence`, `leak-evidence` and
+`dast-evidence` whatever the verdict. Each job runs `docker/test/run.sh <stage>` on an `ubuntu-latest` runner and nothing else: the
 workflow installs no .NET SDK and runs no `dotnet` command on the runner. A job `needs` the one before it, so the first
 failing stage stops the run and the later jobs are skipped (§701.5). Each job's log starts with the SDK and runtimes of
 its stage (see "The SDK each run used"). There is no separate demo job: the demo's `--check` is the last step of
@@ -260,6 +270,139 @@ its stage (see "The SDK each run used"). There is no separate demo job: the demo
 inside `unit` and `integration`, so it has no job. The first two job names (`1 unit`, `2 integration`) replace
 `1 build and test`, `2 package` and `3 demo`: a branch-protection rule that requires the old names has to be changed
 with this workflow.
+
+## Security stages
+
+Three stages of `docker/test/run.sh` carry the security gates that no other stage runs: `sast` (8), `leak` (9) and `dast`
+(10). Each is one `run.sh` target like the others, runs the same way on a developer's machine and on the runner, and has
+its own job in `.github/workflows/ci.yml` (`8 sast` after `1 unit`, `9 leak` after `3 curl-dev`, `10 dast` after `6 curl-prod`).
+None of them is part of `implemented` or `all`: they download tools or pull an image, which the stages a contributor runs
+before a change goes up do not.
+
+**The gate (R1).** The stages fail on the tool not running (a pin that does not match, a report that is missing or cannot
+be read), on a gate that does not prove it is a gate (a rule class that did not fire on its planted source, a scan that
+read fewer files than the repository holds, a scan that took fewer URLs than the demo declares routes) and on a finding at
+the severity floor: a CodeQL result of level `error`, a ZAP alert of risk High, a leak verdict FAIL. Findings below the
+floor are listed in the stage's results and do not fail it. A finding at the floor in first-party code is not met by an
+exclusion (an exclusion narrows the scope, which voids what the scan counts for), by lowering the floor or by a fix hidden
+in the item that added the stage: it is reported with its rule, file and severity and fixed by an item of its own.
+
+**Pure gates.** What decides is a script that reads files and prints a verdict (`docker/test/security/sarif-gate.sh`,
+`scope-check.sh`, `zap-gate.sh`, `leak-verdict.sh`), with canned samples next to them in `docker/test/security/samples`.
+JSON is read by `jsonflat.awk`, a strict reader that flattens a document to `path<TAB>value` lines and refuses what is not
+JSON, so no gate searches report text with a pattern, and a file that is missing, empty or cut is refused (exit 3), never
+read as a scan that found nothing. `tests/shell/apil189-sast-gates.sh`, `apil189-dast-gates.sh` and
+`apil189-leak-gates.sh` run each gate against its samples and each stage's plumbing against fakes, in the `unit` stage;
+the mutations that each of their checks refuses are listed in the item (APIL-189).
+
+### SAST
+
+`run.sh sast` (stage.sh steps `sast-fetch`, `sast-install`, `sast-planted`, `sast-scan`) runs the CodeQL CLI over the
+first-party C# in the test container.
+
+- **The tool.** The language-complete bundle of release `codeql-bundle-v2.27.6` of `github/codeql-action` (CodeQL CLI
+  2.27.6, `codeql/csharp-queries` 1.11.2), by machine (`codeql-bundle-linux64.tar.gz` or `codeql-bundle-linux-arm64.tar.gz`).
+  Its size and SHA-256 are pinned in `docker/test/sast.sh` and verified before the bundle is unpacked, as
+  `docker/test/sbom.sh` does for CycloneDX; the verified download stays in `.dev-data/codeql` and is verified again on every
+  run. The extractor runs with `--build-mode=none`: it reads the source and has the .NET CLI resolve the references from
+  NuGet, it compiles nothing. Nothing is added to a shipped assembly, a package or a PackCheck consumer.
+- **The suite.** `docker/test/security/csharp-sast.qls`: the shipped `csharp-security-extended.qls`, imported whole, plus
+  the hard-coded secret queries that no shipped security suite selects (`cs/hardcoded-credentials`,
+  `cs/hardcoded-connection-string-credentials`, `cs/hardcoded-key`: precision low, or no precision tag). Nothing is
+  removed or narrowed. The default threat models (remote) apply.
+- **The planted self-check.** `sast-planted` writes a small ASP.NET Core project with one file per required rule class
+  (`docker/test/security/planted-sources.sh`) and scans it with the same CLI, suite and flags as the real scan. Each class
+  of `docker/test/security/sast-classes.tsv` must fire on its own plant: injection and dataflow (a request value into a SQL
+  command or a process start), hard-coded secrets (a literal password and a literal key), unsafe deserialization (the type
+  and the bytes named by the request) and insecure cryptography (DES, AES in ECB mode). A class that does not fire fails the
+  stage; `rule-classes.txt` names the rule that covered each.
+- **The scan.** `sast-scan` copies the repository without the names `.git`, `.dev-data`, `.dev-temp`, `artifacts`, `bin`
+  and `obj` (caches, results and build output: no first-party source) and scans the copy, so `src`, `demo`, `scripts`,
+  `tests` and any other folder with C# are in scope. `scope-check.sh` then requires every `*.cs` file of the repository
+  outside those names to be listed in the SARIF as read by the extractor (the check keeps its own list of the names, which a
+  shell test requires to equal the copy's). `sast-results.txt` lists every result by level, rule, file and line.
+- **The evidence.** `sast.sarif` (tool, version, query packs, rule metadata with severity, every result, the files read),
+  `sast-evidence.txt` (tool and bundle pin, suite, configuration, folders and number of files scanned, exclusions, severity
+  mapping, the rule that covered each required class), `scope.txt`, `sast-results.txt`, `planted.sarif`. A CI run keeps them
+  as the workflow artifact `sast-evidence` whatever the verdict.
+- **Named residuals.** (1) The source the generators emit at build time is not in the repository and, because nothing is
+  compiled, is not scanned; the generators' own source is. (2) The shell scripts under `docker/` and `tests/shell`, the
+  Dockerfiles and the workflow are not C#: nothing here scans them. (3) The extraction is degraded where references do not resolve. In the scan copy the restore of the solution and of four
+  projects fails (the packed `Neemle.ApiLite` package, which `artifacts` leaves out, and the local feed are not there),
+  so types from them are unknown: the first run on GitHub had 42 compilation errors (17 in
+  `src/Neemle.ApiLite.Generator/JsonCodecGenerator.cs`, the rest in `tests/`, `demo/` and `scripts/`, none in
+  `src/Neemle.ApiLite.Runtime`) and 15 extraction errors among 3354 messages, and a flow that runs through an unknown type is
+  not followed. The file-based programs of `scripts/` (`#:` directives) do not compile without a build. Two extractor
+  crashes ("Index was outside the bounds of the array", in the code of a variable declaration) are in
+  `src/Neemle.ApiLite.Generator/McpToolGenerator.cs`: that file is read (it is in the 865 files of the scope check) but part
+  of it is not modelled, so the queries cannot see that part. The SARIF carries all of it as notifications; the stage does
+  not fail on them, and a cadence record that cites a run states them.
+  (4) The planted self-check shows that each class fires under
+  this configuration, not that no defect of the class is left. (5) A result below level `error` does not fail the stage.
+  (6) The CodeQL terms allow this use only for an open-source codebase (an OSI-approved licence) hosted on GitHub.com, as this
+  repository is (MIT, public); if that stops being true the stage must stop with it.
+
+### Leak profile
+
+`run.sh leak` (steps `pack`, `demo-build`, `counters-fetch`, `counters-install`, `profile`) profiles the managed heap of the
+demo under a fixed load.
+
+- **The tool.** `dotnet-counters` 10.0.750501, whose size and SHA-512 are pinned in `docker/test/leak.sh` and verified before
+  the install (the package comes from nuget.org into a feed of one verified file, as for CycloneDX).
+- **The load.** The demo is the dev/runtime build of stage 3 (`demo/bin/Release/net10.0`, on `127.0.0.1:5088`; not the
+  AOT build of the production image). `docker/test/security/leak-load.sh` is one round of requests that every route of
+  `routes.txt` takes part in but `R6` (`POST /api/v1/fields` defines a field that stays, which would grow the store), and
+  that leaves the store as it found it. One warm-up round, then six rounds of 100 iterations (`LEAK_PASSES`,
+  `LEAK_ITERATIONS`). Every answer must have the status the stage-3 cases give it (200, 400, 401 or 404), or the stage
+  fails: a load that does not do what it says proves nothing. The stage-3 suite itself cannot be run again on a demo that
+  has run it (its cases depend on a fresh store), so the profile has its own fixed load.
+- **The reading.** After each round the demo is left idle for 2 seconds and the `System.Runtime` counters are read for
+  4 seconds. The figure of a pass is what the heap holds after the last collection: the sizes of generations 1 and 2, the
+  large object heap and the pinned object heap at the last sample (`leak-series.tsv`); generation 0 is left out, because it
+  is what the last allocations left and moves with them. The raw CSV of every pass, every size read (`leak-memory.tsv`)
+  and `leak-verdict.txt` are kept. (The first run on GitHub read about 0.85 MB: generation 2 at 0.51 MB, generation 1 at
+  0.27 MB, the pinned heap at 0.04 to 0.11 MB, the large object heap empty, and a working set of 90 MB.)
+- **The verdict.** FAIL when the last pass's figure is more than 25 percent and more than 1 MiB above the first pass's, or
+  is higher at each of the last three passes than at the one before and has risen by more than 256 KiB over them (the
+  pinned heap creeps by some 20 KB a pass in the first run, which is the runtime's own buffers, not growth); a first figure
+  of zero is refused, as no measurement. The constants are at the top of `docker/test/security/leak-verdict.sh`.
+- **Named residuals.** It is a profile for growth under one fixed load, not a proof that nothing leaks: a leak that the load
+  does not reach, one in unmanaged memory (only the managed heap sizes are judged; the working set is recorded, not judged),
+  one that grows slower than the thresholds see in six rounds (about 1 MiB over the whole profile), and one that only the
+  AOT build has, are not found. The heap is read without forcing a collection, so an object that survives only until the
+  next collection of its generation can still be counted.
+
+### DAST
+
+`run.sh dast` (host side: the production image and ZAP; step `dast-gate` inside the test container) attacks the production
+image of the demo with OWASP ZAP.
+
+- **The target.** The container `run.sh` builds from `docker/demo/Dockerfile` and starts as for `curl-prod` (same image
+  facts, same health probe), attacked on its own loopback, `http://127.0.0.1:8080`, from a ZAP container on its network
+  (`--network container:<name>`). `docker/test/dast.sh` refuses any other address and any container but the one named
+  `apilite-curl-prod-<ident>` before ZAP starts.
+- **The tool.** `zap-api-scan.py` of `ghcr.io/zaproxy/zaproxy` by the digest of its multi-platform index (pinned in
+  `docker/test/dast.sh`), as an active API scan, run once for the definition the demo serves at `/openapi.json` and once
+  for the MCP route, which that document does not list (`docker/test/security/mcp-openapi.json`). The demo answers 401
+  without its bearer token, so a ZAP hook (`docker/test/security/zap-hook.py`) puts the demo's fixed token on every request;
+  `dast.sh` checks that it is still the token of `demo/Auth.cs`.
+- **The gate.** `zap-gate.sh` holds each report (`zap-api.json`, `zap-mcp.json`) to no alert of risk High and to the number
+  of URLs ZAP says it took (`Total of N URLs` in its log): at least the number of path templates the demo declares for the
+  served definition (the `generated` rows of `routes.txt`), one for the MCP route. `dast-evidence.txt` names the tool image,
+  the target, the scan, the figures of each report and the severity mapping; the reports (JSON and HTML) and logs are kept
+  as the workflow artifact `dast-evidence`.
+- **Named residuals.** The attack is what ZAP's own active rules do to the routes of the definitions it is given: the
+  routes the library maps that are in neither document (`/openapi.json` itself and `/openapi-fields.json` are only read) are
+  not attacked; everything runs as the one demo user, so no check of one user's access to another's data is made; Medium,
+  Low and Informational alerts do not fail the stage; the image is pulled from ghcr.io, which is a network host the other
+  stages do not use; ZAP's rule set is the one of the pinned image, not tuned to this API.
+
+### Relation to the audit cadence (§806)
+
+A run of these stages, its SARIF or its ZAP report is evidence. It is not a cadence record: a `SAST` or `DAST` record
+(§806.3) is a comment on a served item that cites that evidence, and is filed by QA or the orchestrator after a run, never by
+the item that added the stage. The leak profile has no cadence of its own. The first CI run of each stage is on the pull
+request of APIL-189.
 
 ## N/A record
 
@@ -563,6 +706,8 @@ container of the same image with no network and the repository mounted read-only
   name, inside the path, in a link's name, in a link target's name) is refused with exit 2 before any docker call,
   while its sibling without the newline runs; a hash command that fails, prints nothing, prints garbage, too few
   digits or capitals is refused; in CI the hash command is never asked.
+- `apil189-sast-gates.sh`, `apil189-dast-gates.sh` and `apil189-leak-gates.sh`, as container user 1000:1000: the gates of
+  the security stages against canned input, and each stage's plumbing against fakes (see [Security stages](#security-stages)).
 - `apil21-run-sequence.sh`, as container user 1000:1000: the docker calls of `run.sh unit`, `integration` and
   `implemented` are exactly image build, (clean,) prepare, sdk, the shell tests (unit only: every file of
   `tests/shell`, started and logged once, between sdk and run) and run, in that order.

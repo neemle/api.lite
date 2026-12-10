@@ -1,0 +1,9 @@
+- description: The SAST suite of this repository (docker/test/sast.sh, docs/testing.md "SAST"). The shipped security-extended suite of the C# queries, imported as it is, plus the hard-coded secret queries that suite leaves out (they are precision low, or carry no precision, and so no shipped security suite selects them). Nothing is removed and nothing is narrowed.
+- import: codeql-suites/csharp-security-extended.qls
+  from: codeql/csharp-queries
+- query: Security Features/CWE-798/HardcodedCredentials.ql
+  from: codeql/csharp-queries
+- query: Security Features/CWE-798/HardcodedConnectionString.ql
+  from: codeql/csharp-queries
+- query: Security Features/CWE-321/HardcodedEncryptionKey.ql
+  from: codeql/csharp-queries
