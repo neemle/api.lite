@@ -59,7 +59,7 @@ public sealed class ChainTimeoutBoundTests
         });
     }
 
-    [Fact(DisplayName = "[SEC][UC-029] [APIL-146] a request at the largest ProviderTimeout runs through the timer without throwing, and times out one tick short of nothing: pending at the bound minus a tick, 401 at the bound")]
+    [Fact(DisplayName = "[SEC][UC-029] [APIL-146] a request at the largest ProviderTimeout runs through the timer without throwing, and times out one tick short of nothing: pending at the bound minus a tick, 401 at the bound", Timeout = 20000)]
     public async Task A_request_runs_at_the_maximum()
     {
         var time = new ManualTimeProvider();
