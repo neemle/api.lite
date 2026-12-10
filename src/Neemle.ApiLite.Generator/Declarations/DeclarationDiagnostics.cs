@@ -43,9 +43,15 @@ internal static class DeclarationDiagnostics
         "The denial-audit method '{0}' of '{1}' {2}; the declaration is dropped, so no denied request is audited",
         "ApiLite", DiagnosticSeverity.Error, true);
 
+    internal static readonly DiagnosticDescriptor WriteAuditMethod = new(
+        "APILITE061", "The write-audit method cannot be bound by parameter name",
+        "The write-audit method '{0}' of '{1}' {2}; the declaration is dropped, so no write is audited",
+        "ApiLite", DiagnosticSeverity.Error, true);
+
     private static readonly Dictionary<string, DiagnosticDescriptor> ById = new[]
     {
         DuplicateDeclaration, ModelToken, HostMethod, UnknownModel, ParentCycle, FactsType, AuditMethod,
+        WriteAuditMethod,
     }.ToDictionary(d => d.Id);
 
     internal static IReadOnlyCollection<DiagnosticDescriptor> All => ById.Values;

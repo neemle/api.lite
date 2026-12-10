@@ -10,6 +10,7 @@ internal static class DeclarationAttributes
     internal const string Gate = "Neemle.ApiLite.Declarations.ApiLiteGateAttribute";
     internal const string Facts = "Neemle.ApiLite.Declarations.ApiLiteFactsAttribute";
     internal const string DenialAudit = "Neemle.ApiLite.Declarations.ApiLiteDenialAuditAttribute";
+    internal const string WriteAudit = "Neemle.ApiLite.Declarations.ApiLiteWriteAuditAttribute";
 
     internal static List<AttributeData> Of(Compilation compilation, string name) =>
         compilation.Assembly.GetAttributes().Where(a => a.ClassName() == name).ToList();
