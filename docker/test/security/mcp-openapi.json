@@ -1,0 +1,42 @@
+{
+  "openapi": "3.0.3",
+  "info": { "title": "The MCP route of the demo, as a seed for stage dast", "version": "1" },
+  "servers": [ { "url": "http://127.0.0.1:8080" } ],
+  "paths": {
+    "/mcp": {
+      "post": {
+        "summary": "JSON-RPC 2.0 endpoint of MapApiLite (R9 of docker/test/curl/routes.txt); not part of the served /openapi.json",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [ "jsonrpc", "method" ],
+                "properties": {
+                  "jsonrpc": { "type": "string", "example": "2.0" },
+                  "id": { "type": "integer", "example": 1 },
+                  "method": { "type": "string", "example": "tools/call" },
+                  "params": {
+                    "type": "object",
+                    "properties": {
+                      "name": { "type": "string", "example": "items.create" },
+                      "arguments": {
+                        "type": "object",
+                        "properties": {
+                          "name": { "type": "string", "example": "dast" },
+                          "quantity": { "type": "integer", "example": 1 }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "the JSON-RPC answer" } }
+      }
+    }
+  }
+}

@@ -1,0 +1,67 @@
+{
+ "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+ "version": "2.1.0",
+ "runs": [
+  {
+   "tool": {
+    "driver": {
+     "name": "CodeQL",
+     "organization": "GitHub",
+     "semanticVersion": "2.27.6",
+     "rules": [
+      {
+       "id": "cs/log-forging",
+       "properties": {
+        "security-severity": "4.3"
+       },
+       "defaultConfiguration": {
+        "level": "note"
+       }
+      },
+      {
+       "id": "cs/web/missing-x-frame-options",
+       "properties": {
+        "security-severity": "6.1"
+       },
+       "defaultConfiguration": {
+        "level": "warning"
+       }
+      },
+      {
+       "id": "cs/path-injection",
+       "properties": {
+        "security-severity": "7.5"
+       },
+       "defaultConfiguration": {
+        "level": "error"
+       }
+      },
+      {
+       "id": "cs/no-level",
+       "properties": {
+        "security-severity": "5.0"
+       }
+      }
+     ]
+    },
+    "extensions": [
+     {
+      "name": "codeql/csharp-queries",
+      "semanticVersion": "1.11.2"
+     },
+     {
+      "name": "codeql/csharp-all",
+      "semanticVersion": "5.1.0"
+     }
+    ]
+   },
+   "invocations": [
+    {
+     "executionSuccessful": true,
+     "toolExecutionNotifications": "@NOTIFICATIONS@"
+    }
+   ],
+   "results": []
+  }
+ ]
+}
