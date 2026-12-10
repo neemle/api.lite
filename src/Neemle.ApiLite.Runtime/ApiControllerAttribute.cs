@@ -7,4 +7,5 @@ namespace Neemle.ApiLite;
         public string Prefix { get; }
         public bool Versioned { get; set; }
         public bool SkipTenantResolution { get; set; }
+        public bool SkipResourceGates { get; set; }
     }
