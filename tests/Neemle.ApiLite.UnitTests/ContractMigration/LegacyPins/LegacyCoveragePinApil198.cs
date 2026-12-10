@@ -2,7 +2,10 @@
 //
 // APIL-198 (TL ruling 5e6955ee, RULE LegacyCoveragePin): copies of retired rows that keep Legacy-only src lines at
 // 100% until APIL-199 deletes them. The CI gaps log of the tip named these lines; each Pin_ row closes the ones listed.
-// Copied verbatim from origin/main 0fa6cf0 (the ten classes of APIL-198); not part of the 126-row balance.
+// 13 of the 14 Pin_ rows are copied verbatim from origin/main 0fa6cf0 (the ten classes of APIL-198), apart from the
+// DisplayName prefix, trimmed InlineData rows and line wrapping. Pin_legacy_attribute_members is DERIVED, not copied: it
+// is built from the old The_method_attributes lines for the two Legacy types (allowed by TL ruling 5e6955ee).
+// Not part of the 126-row balance.
 //
 // src file:line / branch                                   -> Pin_ row
 //   McpToolGenerator.cs 2529-2533 (TenantFree stands alone)  -> Pin_tenant_free_stands_alone
