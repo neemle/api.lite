@@ -98,20 +98,13 @@ public sealed class GlobalNamespaceEmissionTests
 
         public class Tools
         {
-            [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
             [McpTool("global.ping", Description = "ping", Mask = "Masked answer",
                 View = typeof(ThingView), Serialized = typeof(ThingJson))]
             public Task<Outcome<Thing>> Ping() => Task.FromResult(Outcome<Thing>.Ok(new Thing(Guid.Empty, "ran")));
         }
 
         [McpToolHost]
-        public partial class GlobalMcp : McpHost
-        {
-            protected override Task<string?> AdmitTenancy(
-                IServiceProvider services, string rpcId, Guid userId, McpTenancyClass scope,
-                string? tenantArg, string? scopeArg, string? kind, string? idValue) =>
-                Task.FromResult<string?>(null);
-        }
+        public partial class GlobalMcp : McpHost;
         """;
 
     private const string Host = HostUsings + HostTypes;

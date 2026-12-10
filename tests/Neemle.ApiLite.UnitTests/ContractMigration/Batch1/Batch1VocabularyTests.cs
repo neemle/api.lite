@@ -17,6 +17,8 @@ public sealed class Batch1VocabularyTests
         "ConfiguredMapSurfaceAgreementTests.cs", "EnvelopeSchemaShapesTests.cs", "GeneratorCapabilityTests.cs",
         "GuardBinderMalformedTests.cs", "McpAliasedIdRequirednessTests.cs", "McpBodyValidationReportTests.cs",
         "McpCatalogueBindingSeamTests.cs", "McpDeclaredRequiredArgumentTests.cs",
+        "ActionSecurityTests.cs", "GlobalNamespaceEmissionTests.cs", "McpAuthorizationEmissionTests.cs",
+        "McpAuthorizationRegistrationTests.cs",
         "ApiGeneratorShapeTests.cs", "ApiGeneratorSkipResourceGatesTests.cs", "AdmissionStagePositionTests.cs",
         "AdmissionRefusalTests.cs", "AuthProviders/ProtectedSitesTests.cs", "AuthProviders/ProviderStartupTests.cs",
         "McpCancellation/McpCancellationGeneratedToolTests.cs",
