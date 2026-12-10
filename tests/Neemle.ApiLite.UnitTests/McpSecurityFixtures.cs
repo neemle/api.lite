@@ -92,6 +92,54 @@ public static class McpSecurityFixtures
             Asked($"ScopeTenantId|{scopeId}", ScopeTenants.TryGetValue(scopeId, out var own) ? own : ScopeTenant);
     }
 
+    // The model service of the declared form (APIL-192): the same questions, in the same words, as TenantAccessDouble, so
+    // a row that migrates from the Legacy fixture keeps its assertions on Access. Reach, Parent, the gates of the
+    // declared host attributes and Resolve are instance methods the generated wrapper reads from the declarations.
+    public sealed class DeclaredAccess
+    {
+        private static Task<T> Ask<T>(string question, T answer)
+        {
+            Order.Add("access");
+            Access.Add(question);
+            return Task.FromResult(answer);
+        }
+
+        public Task<bool> CanAccessTenant(Guid caller, Guid id) =>
+            Ask($"CanAccessTenant|{caller}|{id}", CanTenant && !DeniedTenants.Contains(id));
+
+        public Task<bool> CanAccessScope(Guid caller, Guid id) =>
+            Ask($"CanAccessScope|{caller}|{id}", CanScope && !DeniedScopes.Contains(id));
+
+        public Task<Guid?> ScopeTenantId(Guid id) =>
+            Ask($"ScopeTenantId|{id}", ScopeTenants.TryGetValue(id, out var own) ? own : ScopeTenant);
+
+        // No fixture tool is Resolved; the declaration is there for the shape of a LeaseVibe host.
+        public Task<Guid?> TenantResolve(string kind, string idValue) => Ask($"TenantResolve|{kind}|{idValue}", (Guid?)null);
+
+        public Task<bool> TenantOwner(Guid caller, Guid id) =>
+            Ask($"TenantOwner|{id}", Owner is { } owner && owner == caller);
+
+        public Task<bool> IsTenantMember(Guid caller, Guid id) => Ask($"IsTenantMember|{caller}|{id}", Member);
+
+        // The owner, else the holder of the permission the attribute names: the owner is asked first and settles it.
+        public async Task<bool> TenantOwnerOrPermission(Guid caller, Guid id, string permission) =>
+            await TenantOwner(caller, id) || await Ask($"HasPermission|{caller}|{id}|{permission}", HoldsPermission);
+
+        public Task<bool> CanMutateScope(Guid caller, Guid id) => Ask($"CanMutateScope|{caller}|{id}", CanMutate);
+    }
+
+    // The denial audit service of the declared form: the row the Legacy Audit receives, bound by the names the
+    // declaration reads (actor, entityType, entityId, attempted and one parameter per denied model).
+    public sealed class DeclaredAudit
+    {
+        public Task Record(Guid actor, string entityType, Guid entityId, string attempted, Guid tenantId, Guid scopeId)
+        {
+            Denials.Add(new PermissionDenialAudit(
+                actor, tenantId, scopeId == Guid.Empty ? null : scopeId, entityType, entityId, attempted));
+            return Task.CompletedTask;
+        }
+    }
+
     public sealed class Audit : IPermissionDenialAudit
     {
         public Task RecordAsync(PermissionDenialAudit audit)
