@@ -397,8 +397,9 @@ public sealed class ValidationNumericRangeTests
         culture.NumberFormat.NumberGroupSeparator = groupSeparator;
         culture.NumberFormat.NegativeSign = negativeSign;
         var current = CultureInfo.CurrentCulture;
-        var defaults = CultureInfo.DefaultThreadCurrentCulture;
-        CultureInfo.CurrentCulture = CultureInfo.DefaultThreadCurrentCulture = culture;
+        // Only the culture of this thread, which the generator run inherits: the process-wide default would leak into
+        // the tests that run beside this one.
+        CultureInfo.CurrentCulture = culture;
         try
         {
             Assert.Equal("1,5", 1.5.ToString(culture).Replace(decimalSeparator, ","));
@@ -416,7 +417,6 @@ public sealed class ValidationNumericRangeTests
         finally
         {
             CultureInfo.CurrentCulture = current;
-            CultureInfo.DefaultThreadCurrentCulture = defaults;
         }
     }
 
