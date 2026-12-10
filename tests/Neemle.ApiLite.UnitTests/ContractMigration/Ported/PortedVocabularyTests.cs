@@ -143,6 +143,21 @@ public sealed class PortedVocabularyTests
         Assert.Equal(InPlace.Length + 3, Files().Cast<object[]>().Count());
     }
 
+    [Fact(DisplayName = "[APIL-198] the transitional pin directory (TL rule LegacyCoveragePin) holds only files named "
+        + "LegacyCoveragePinApil*.cs, and each starts with the header line that says APIL-199 deletes the directory")]
+    public void The_pin_directory_holds_only_headed_pin_files()
+    {
+        var files = Directory.EnumerateFiles(
+                Path.Combine(LibraryTree.Root, Folder + "ContractMigration/LegacyPins"), "*", SearchOption.AllDirectories)
+            .ToArray();
+
+        Assert.NotEmpty(files);
+        Assert.All(files, f => Assert.StartsWith("LegacyCoveragePinApil", Path.GetFileName(f), StringComparison.Ordinal));
+        Assert.All(files, f => Assert.EndsWith(".cs", f, StringComparison.Ordinal));
+        Assert.All(files, f => Assert.Equal(
+            "// TRANSITIONAL: APIL-199 deletes this directory", File.ReadLines(f).First()));
+    }
+
     [Fact(DisplayName = "[APIL-198] the three files of the removed tenancy classification do not exist")]
     public void The_three_files_are_gone()
     {

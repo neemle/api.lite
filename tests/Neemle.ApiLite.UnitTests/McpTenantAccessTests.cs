@@ -491,11 +491,16 @@ public sealed class McpTenantAccessTests
         var scoped = SkipWrapper("TSkipscopeTool");
         var resolving = SkipWrapper("TResTool");
 
-        Assert.Contains(".CanAccessTenant(__uid,__m0.Value)", skip, StringComparison.Ordinal);
+        // What does not depend on the skip flag: a tool of a controller that does not skip asks the model's Reach
+        // question, and the permission of a scope tool of a skip controller is still asked, for the scope's tenant.
         Assert.Contains(".CanAccessTenant(__uid,__m0.Value)", resolving, StringComparison.Ordinal);
-        Assert.Contains(".CanAccessScope(__uid,__m0.Value)", scoped, StringComparison.Ordinal);
         Assert.Contains(".ScopeTenantId(__m0.Value)", scoped, StringComparison.Ordinal);
         Assert.Contains(".HasPermissionAsync(__user,\"items.write\",", scoped, StringComparison.Ordinal);
+
+        // SKIP-1: pins today's declared text; APIL-199 flips these lines to DoesNotContain (the Legacy rows asserted
+        // their absence: a skip controller has no default question on MCP, as on REST).
+        Assert.Contains(".CanAccessTenant(__uid,__m0.Value)", skip, StringComparison.Ordinal);
+        Assert.Contains(".CanAccessScope(__uid,__m0.Value)", scoped, StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "[SEC][APIL-27][QA-R1][APIL-198] generated text, the declared form: a tool of a controller "
@@ -505,8 +510,13 @@ public sealed class McpTenantAccessTests
     {
         var wrapper = SkipWrapper("TSkippermTool");
 
-        Assert.Contains(".CanAccessTenant(__uid,__m0.Value)", wrapper, StringComparison.Ordinal);
+        // What does not depend on the skip flag: the tenant argument is read and the permission is asked about it.
+        Assert.Contains("McpArgs.GidN(__a,\"tenantId\")", wrapper, StringComparison.Ordinal);
         Assert.Contains(".HasPermissionAsync(__user,\"items.write\",__m0)", wrapper, StringComparison.Ordinal);
+
+        // SKIP-1: pins today's declared text; APIL-199 flips these lines to DoesNotContain (the Legacy row asserted
+        // that the default question is absent).
+        Assert.Contains(".CanAccessTenant(__uid,__m0.Value)", wrapper, StringComparison.Ordinal);
         Assert.True(
             wrapper.IndexOf(".CanAccessTenant(", StringComparison.Ordinal)
             < wrapper.IndexOf(".HasPermissionAsync(", StringComparison.Ordinal), wrapper);
