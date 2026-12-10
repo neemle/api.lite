@@ -42,7 +42,7 @@ public sealed class McpToolNullArmTests
     public void A_null_constant_is_refused_with_the_sentence_of_an_empty_one(
         string label, string overrides, string parameters, string host, string sentence)
     {
-        var reported = Assert.Single(Run(Source(Named(Parse(overrides)), parameters, host: host)));
+        var reported = Assert.Single(Run(NoModel(Source(Named(Parse(overrides)), parameters, host: host))));
         Assert.Equal("APILITE007", reported.Id);
         Assert.Contains(sentence, reported.GetMessage(), StringComparison.Ordinal);
         Assert.NotEmpty(label);
@@ -51,7 +51,7 @@ public sealed class McpToolNullArmTests
     [Fact(DisplayName = "a tool name that is the null constant is read as empty and refused")]
     public void A_null_tool_name_is_an_empty_one()
     {
-        var source = Source(Named())
+        var source = NoModel(Source(Named()))
             .Replace("[McpTool(\"thing.read\"", "[McpTool((string?)null", StringComparison.Ordinal);
         var reported = Assert.Single(Run(source));
         Assert.Equal("APILITE007", reported.Id);
@@ -61,7 +61,7 @@ public sealed class McpToolNullArmTests
     [Fact(DisplayName = "an attribute that offers no constructor argument carries no tool name, which is refused")]
     public void A_tool_attribute_with_no_name_is_refused()
     {
-        var source = Source(Named())
+        var source = NoModel(Source(Named()))
             .Replace("[McpTool(\"thing.read\",", "[McpTool(", StringComparison.Ordinal)
             .Replace(
                 "public McpToolAttribute(string tool) { Tool = tool; }",
@@ -74,7 +74,7 @@ public sealed class McpToolNullArmTests
     [Fact(DisplayName = "a host whose display name is no metadata name emits nothing and reports nothing")]
     public void A_generic_host_is_not_resolved_and_stays_silent()
     {
-        var source = Source(Named()).Replace(
+        var source = NoModel(Source(Named())).Replace(
             "partial class FixtureHost", "partial class FixtureHost<TWire>", StringComparison.Ordinal);
         Assert.Empty(Run(source));
     }

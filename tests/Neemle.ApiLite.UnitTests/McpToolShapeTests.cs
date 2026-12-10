@@ -25,7 +25,7 @@ public sealed class McpToolShapeTests
 
     private static (string Text, Diagnostic[] Diagnostics) Run(string parameters)
     {
-        var source = Source(Named(), parameters).Replace(
+        var source = NoModel(Source(Named(), parameters)).Replace(
             "public sealed record Patch(", Records + "\n            public sealed record Patch(",
             StringComparison.Ordinal);
         var compilation = GeneratorCompileHarness.Compile(
@@ -123,7 +123,7 @@ public sealed class McpToolShapeTests
     {
         var run = GeneratorCompileHarness.Run(
             GeneratorCompileHarness.Compile(
-                "McpInternal", Source(Named(), "Guid id", hostAccess: "internal"),
+                "McpInternal", NoModel(Source(Named(), "Guid id", hostAccess: "internal")),
                 GeneratorCompileHarness.FrameworkReferences()),
             new McpToolGenerator());
 

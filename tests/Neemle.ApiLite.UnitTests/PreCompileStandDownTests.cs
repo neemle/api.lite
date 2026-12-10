@@ -61,7 +61,6 @@ public sealed class PreCompileStandDownTests
                 [Post("")]
                 public Task<Outcome<Thing>> Echo(Thing body) => Task.FromResult(Outcome<Thing>.Ok(body));
 
-                [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
                 [McpTool("things.sample", Description = "a fixed card", Mask = "Card unavailable",
                     View = typeof(CardView), Serialized = typeof(WireJson))]
                 [Get("sample")]

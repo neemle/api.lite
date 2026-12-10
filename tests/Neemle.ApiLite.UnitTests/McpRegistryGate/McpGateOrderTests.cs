@@ -16,7 +16,7 @@ public sealed class McpGateOrderTests
         Static.StageAnswer = _ => stage;
         Static.Decide = (_, _, _) => grant;
         rig.Call("order.all", McpGateRig.User, $$"""{"tenantId":"{{Bound}}"}""");
-        return [.. Static.Order.Where(x => x != "tenancy")];
+        return [.. Static.Order];
     }
 
     private static string[] Runtime(bool access, bool stage, bool grant)

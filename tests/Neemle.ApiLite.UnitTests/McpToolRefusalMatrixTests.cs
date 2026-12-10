@@ -23,7 +23,7 @@ public sealed class McpToolRefusalMatrixTests
     [Fact(DisplayName = "the declaration every row changes one thing of is accepted whole")]
     public void The_baseline_is_accepted()
     {
-        Assert.Empty(Run(Source(Named())));
+        Assert.Empty(Run(NoModel(Source(Named()))));
     }
 
     private const string Denial = "[McpDenialRows(\"thing\")] ";
@@ -107,7 +107,7 @@ public sealed class McpToolRefusalMatrixTests
             "is not '<entityType> <operation>'" },
         { "an AuditDenial the host cannot record", "AuditDenial = \"thing read\", DenialTenant = \"id\"",
             "declares no 'AuditDenial' member" },
-        { "a DenialTenant with no AuditDenial", "DenialTenant = \"id\"", "declared without AuditDenial" },
+        { "a denial tenant with no AuditDenial", "DenialTenant = \"id\"", "declared without AuditDenial" },
         { "DenialFacts with no AuditDenial", "DenialFacts = new[] { \"k = title\" }", "declared without AuditDenial" },
     };
 
@@ -116,7 +116,7 @@ public sealed class McpToolRefusalMatrixTests
     public void A_declaration_with_one_fault_is_refused(string label, string overrides, string sentence)
     {
         var named = Named(Parse(overrides));
-        Refused(Source(named), sentence);
+        Refused(NoModel(Source(named)), sentence);
         Assert.NotEmpty(label);
     }
 
@@ -182,8 +182,8 @@ public sealed class McpToolRefusalMatrixTests
     public void A_shaped_declaration_is_refused(
         string label, string overrides, string parameters, string ret, string host, string id, string sentence)
     {
-        var source = Source(
-            Named(Parse(overrides)), parameters, ret.Length > 0 ? ret : "Neemle.ApiLite.Outcome<Thing>", host: host);
+        var source = NoModel(Source(
+            Named(Parse(overrides)), parameters, ret.Length > 0 ? ret : "Neemle.ApiLite.Outcome<Thing>", host: host));
         var reported = Assert.Single(Run(source));
         Assert.Equal(id, reported.Id);
         Assert.Contains(sentence, reported.GetMessage(), StringComparison.Ordinal);
@@ -196,13 +196,13 @@ public sealed class McpToolRefusalMatrixTests
     [InlineData("Guid id, string? title", "Declare a Malformed literal for this argument")]
     public void An_echoing_mask_is_refused_at_a_required_argument(string parameters, string advice)
     {
-        Refused(Source(Named(("Mask", "\"No {title}\"")), parameters), advice);
+        Refused(NoModel(Source(Named(("Mask", "\"No {title}\"")), parameters)), advice);
     }
 
     [Fact(DisplayName = "an empty tool name is refused: it would be no dispatch key")]
     public void A_tool_with_no_name_is_refused()
     {
-        Refused(Source(Named(), tool: ""), "the tool name is empty");
+        Refused(NoModel(Source(Named(), tool: "")), "the tool name is empty");
     }
 
     [Theory(DisplayName = "with ApiLiteJson=stj a tool names a context that registers its answer")]
@@ -210,7 +210,7 @@ public sealed class McpToolRefusalMatrixTests
     [InlineData("Serialized = typeof(Unregistered)", "does not register")]
     public void The_stj_path_needs_a_registering_context(string overrides, string sentence)
     {
-        var reported = Assert.Single(Run(Source(Named(Parse(overrides))), ("ApiLiteJson", "stj")));
+        var reported = Assert.Single(Run(NoModel(Source(Named(Parse(overrides)))), ("ApiLiteJson", "stj")));
 
         Assert.Equal("APILITE007", reported.Id);
         Assert.Contains(sentence, reported.GetMessage(), StringComparison.Ordinal);
@@ -219,7 +219,7 @@ public sealed class McpToolRefusalMatrixTests
     [Fact(DisplayName = "with ApiLiteJson=stj a Structured that returns a record is refused: no codec writes it")]
     public void The_stj_path_has_no_codec_for_a_typed_structured()
     {
-        var reported = Assert.Single(Run(Source(Named(("Structured", "\"Typed\""))), ("ApiLiteJson", "stj")));
+        var reported = Assert.Single(Run(NoModel(Source(Named(("Structured", "\"Typed\"")))), ("ApiLiteJson", "stj")));
 
         Assert.Contains("with ApiLiteJson=stj there is no such codec", reported.GetMessage(), StringComparison.Ordinal);
     }
@@ -227,8 +227,8 @@ public sealed class McpToolRefusalMatrixTests
     [Fact(DisplayName = "with the json.lite path a Structured that returns a record or a string is accepted")]
     public void A_structured_record_or_string_is_accepted()
     {
-        Assert.Empty(Run(Source(Named(("Structured", "\"Typed\"")))));
-        Assert.Empty(Run(Source(Named(("Structured", "\"Raw\"")))));
+        Assert.Empty(Run(NoModel(Source(Named(("Structured", "\"Typed\""))))));
+        Assert.Empty(Run(NoModel(Source(Named(("Structured", "\"Raw\""))))));
     }
 
 
@@ -281,7 +281,7 @@ public sealed class McpToolRefusalMatrixTests
     [MemberData(nameof(Catalogue_rows))]
     public void An_unreadable_catalogue_is_refused(string label, string tools, string sentence)
     {
-        Expect(Source(Named(), tools: tools), "APILITE009", sentence);
+        Expect(NoModel(Source(Named(), tools: tools)), "APILITE009", sentence);
         Assert.NotEmpty(label);
     }
 
@@ -291,20 +291,20 @@ public sealed class McpToolRefusalMatrixTests
     [Fact(DisplayName = "a tool carrying a Description and still entered by hand is declared twice")]
     public void A_tool_declared_twice_is_refused()
     {
-        Expect(Source(Named(), tools: ReadEntry), "APILITE009", "is declared TWICE");
+        Expect(NoModel(Source(Named(), tools: ReadEntry)), "APILITE009", "is declared TWICE");
     }
 
     [Fact(DisplayName = "a tool with no Description and no hand-written entry is declared nowhere")]
     public void A_tool_declared_nowhere_is_refused()
     {
-        Expect(Source(Named(("Description", null))), "APILITE009", "is declared NOWHERE");
+        Expect(NoModel(Source(Named(("Description", null)))), "APILITE009", "is declared NOWHERE");
     }
 
     [Fact(DisplayName = "a Required on a tool that is entered by hand states a fact the register already states")]
     public void A_required_beside_a_hand_written_entry_is_refused()
     {
         Expect(
-            Source(Named(("Description", null), ("Required", "new[] { \"title\" }")), tools: ReadEntry),
+            NoModel(Source(Named(("Description", null), ("Required", "new[] { \"title\" }")), tools: ReadEntry)),
             "APILITE009", "carries no Description");
     }
 
@@ -312,7 +312,7 @@ public sealed class McpToolRefusalMatrixTests
     public void Two_parameters_on_one_argument_are_refused()
     {
         Expect(
-            Source(Named(("Arguments", "new[] { \"other = id\" }")), "Guid id, string? other"),
+            NoModel(Source(Named(("Arguments", "new[] { \"other = id\" }")), "Guid id, string? other")),
             "APILITE009", "two parameters both bind the MCP argument 'id'");
     }
 
@@ -322,26 +322,22 @@ public sealed class McpToolRefusalMatrixTests
         const string Twin = """
             public sealed class Twin
             {
-                [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
                 [McpTool("thing.read", Description = "d", Mask = "m", View = typeof(ThingView))]
                 public Task<Neemle.ApiLite.Outcome<Thing>> Read([CurrentUser] Guid userId, Guid id) =>
                     throw new NotImplementedException();
             }
             """;
 
-        Expect(Source(Named(), second: Twin), "APILITE010", "thing.read");
+        Expect(NoModel(Source(Named(), second: Twin)), "APILITE010", "thing.read");
     }
 
     [Fact(DisplayName = "a controller with no public constructor cannot be called by the wrapper")]
     public void A_controller_without_a_public_constructor_is_refused()
     {
-        Expect(Source(Named(), ctor: "private ThingController() { }"), "APILITE007", "has no public constructor");
+        Expect(NoModel(Source(Named(), ctor: "private ThingController() { }")), "APILITE007", "has no public constructor");
     }
 
-    private const string Admit =
-        "public Task<string?> AdmitTenancy(IServiceProvider sp, string rpcId, Guid userId, McpTenancyClass scope, "
-        + "string? tenantArg, string? scopeArg, string? kind, string? idValue) => Task.FromResult<string?>(null);\n"
-        + "public FixtureHost() { }\n";
+    private const string Ctor = "public FixtureHost() { }\n";
 
     private const string AuditOf = "public Task Audit(object token, Guid tenantId, Guid scopeId, string entityType, "
         + "Guid entityId, string action) => Task.CompletedTask;\n";
@@ -352,48 +348,48 @@ public sealed class McpToolRefusalMatrixTests
     public void Two_hosts_are_refused()
     {
         Expect(
-            Source(Named(), second: "[McpToolHost] public partial class SecondHost { }"), "APILITE007",
+            NoModel(Source(Named(), second: "[McpToolHost] public partial class SecondHost { }")), "APILITE007",
             "more than one type carries [McpToolHost]");
     }
 
-    [Fact(DisplayName = "a host with no Audit, no AdmitTenancy, or an Audit that takes nothing, is refused")]
+    [Fact(DisplayName = "a host with no Audit, or an Audit that takes nothing, is refused; a host without a "
+                        + "tenancy admission member is not")]
     public void A_host_without_what_the_wrapper_calls_is_refused()
     {
-        Expect(Source(Named(), core: Admit + StampOf), "APILITE007", "declares no member named 'Audit'");
-        Expect(Source(Named(), core: AuditOf + StampOf + "public FixtureHost() { }"), "APILITE007",
-            "declares no member named 'AdmitTenancy'");
-        Expect(Source(Named(), core: Admit + StampOf + "public Task Audit() => Task.CompletedTask;"), "APILITE007",
-            "takes no parameters");
+        Expect(NoModel(Source(Named(), core: Ctor + StampOf)), "APILITE007", "declares no member named 'Audit'");
+        Assert.Empty(Run(NoModel(Source(Named(), core: AuditOf + StampOf + Ctor))));
+        Expect(NoModel(Source(Named(), core: Ctor + StampOf + "public Task Audit() => Task.CompletedTask;")),
+            "APILITE007", "takes no parameters");
     }
 
     [Fact(DisplayName = "a StampFrom on a host with no Stamp is refused")]
     public void A_host_without_a_stamp_is_refused()
     {
-        Expect(Source(Named(("StampFrom", "\".\"")), core: Admit + AuditOf), "APILITE007",
+        Expect(NoModel(Source(Named(("StampFrom", "\".\"")), core: Ctor + AuditOf)), "APILITE007",
             "declares no 'Stamp' member");
     }
 
     [Fact(DisplayName = "a compilation without the wire, or with a wire missing a member, is refused naming it")]
     public void A_wire_that_is_not_there_is_refused()
     {
-        Expect(Source(Named(), wire: ""), "APILITE007", "the compilation does not reference Neemle.ApiLite.McpWire");
+        Expect(NoModel(Source(Named(), wire: "")), "APILITE007", "the compilation does not reference Neemle.ApiLite.McpWire");
         Expect(
-            Source(Named(), wire: WireBlock.Replace("ToolText", "ToolTxt", StringComparison.Ordinal)), "APILITE007",
+            NoModel(Source(Named(), wire: WireBlock.Replace("ToolText", "ToolTxt", StringComparison.Ordinal))), "APILITE007",
             "declares no member named 'ToolText'");
     }
 
     [Fact(DisplayName = "a compilation without the argument reader is refused naming it")]
     public void An_argument_reader_that_is_not_there_is_refused()
     {
-        Expect(Source(Named(), args: ""), "APILITE007", "the compilation does not reference Neemle.ApiLite.McpArgs");
+        Expect(NoModel(Source(Named(), args: "")), "APILITE007", "the compilation does not reference Neemle.ApiLite.McpArgs");
     }
 
     [Fact(DisplayName = "an argument helper the reader lacks is refused naming it")]
     public void A_missing_helper_is_refused()
     {
         Expect(
-            Source(Named(("Mask", "\"No {title}\"")), "Guid? id, string? title",
-                args: ArgsBlock.Replace("Echo", "Other", StringComparison.Ordinal)),
+            NoModel(Source(Named(("Mask", "\"No {title}\"")), "Guid? id, string? title",
+                args: ArgsBlock.Replace("Echo", "Other", StringComparison.Ordinal))),
             "APILITE007", "declares no member named 'Echo'");
     }
 
@@ -401,24 +397,24 @@ public sealed class McpToolRefusalMatrixTests
     public void An_audit_from_a_value_with_no_id_is_refused()
     {
         Expect(
-            Source(
-                Named(("StampFrom", "\".\""), ("Audit", "\"thing read\"")), "Guid id", "Neemle.ApiLite.Outcome<NoId>"),
+            NoModel(Source(
+                Named(("StampFrom", "\".\""), ("Audit", "\"thing read\"")), "Guid id", "Neemle.ApiLite.Outcome<NoId>")),
             "APILITE007", "which has no 'Id'");
     }
 
     [Fact(DisplayName = "an action that is no Task at all is refused as one that returns no outcome")]
     public void An_action_that_is_no_task_is_refused()
     {
-        Expect(Source(Named(), "Guid id", returnType: "string"), "APILITE007", "does not return Task<Outcome<T>>");
-        Expect(Source(Named(), "Guid id", returnType: "Task"), "APILITE007", "does not return Task<Outcome<T>>");
+        Expect(NoModel(Source(Named(), "Guid id", returnType: "string")), "APILITE007", "does not return Task<Outcome<T>>");
+        Expect(NoModel(Source(Named(), "Guid id", returnType: "Task")), "APILITE007", "does not return Task<Outcome<T>>");
     }
 
     [Fact(DisplayName = "a refusal that quotes a mask spells its control characters as C# does")]
     public void A_quoted_mask_is_escaped()
     {
         const string Weird = "\"a\\\"b\\\\c\\nd\\re\\tf\\u0001g\"";
-        var reported = Assert.Single(Run(Source(
-            Named(("Mask", Weird), ("PublishedRefusals", "new[] { " + Weird + " }")), "Guid id")));
+        var reported = Assert.Single(Run(NoModel(Source(
+            Named(("Mask", Weird), ("PublishedRefusals", "new[] { " + Weird + " }")), "Guid id"))));
 
         Assert.Contains(Weird, reported.GetMessage(), StringComparison.Ordinal);
     }
