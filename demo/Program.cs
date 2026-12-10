@@ -2,7 +2,7 @@
 //   Controller classes declared once (ItemsController in Items.cs, FieldsController in Fields.cs), and three surfaces
 //   the build generates from them: minimal-API endpoints (REST), an OpenAPI document, and MCP tools. Nothing is
 //   discovered by reflection at run time: the generators write ordinary C# into the build, so the demo also publishes
-//   with NativeAOT (PublishAot=true).
+//   with NativeAOT (PublishAot=true): the production image is that binary, static for musl (docs/demo-image.md).
 //
 // How to run it
 //   dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1   (from the repository root)

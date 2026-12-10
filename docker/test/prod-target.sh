@@ -38,12 +38,32 @@ stop_prod_stack() {
   stack_compose down --timeout 5 > /dev/null
 }
 
-# probe_health <container>: the image's own health probe (its HEALTHCHECK command, ./ApiLiteDemo --health, run in the
-# container) succeeds within 30 s. The probe is run here at once: the daemon's first scheduled check comes later.
+# The health test the image must declare, and the one probe_health runs: an exec-form command naming the binary (the
+# image has no shell and no curl, so nothing else could run in it).
+expected_health_test='CMD ./ApiLiteDemo --health'
+
+# image_health_test <container>: the health test the image declares, as one line of words (CMD first, then the exec-form
+# arguments), empty when the image declares none.
+image_health_test() {
+  docker inspect --format '{{if .Config.Healthcheck}}{{range .Config.Healthcheck.Test}}{{println .}}{{end}}{{end}}' "$1" |
+    tr '\n' ' ' | sed -e 's/ *$//'
+}
+
+# probe_health <container>: the image's own health probe, the HEALTHCHECK command the image declares, run in the
+# container, succeeds within 30 s. The declared command is the one that is run, and it must be the exec-form
+# ./ApiLiteDemo --health: an image with no health test, a shell-form one or another binary fails at once (a probe that
+# the Dockerfile does not declare would pass unnoticed). The probe is run here at once: the daemon's first scheduled
+# check comes later.
 probe_health() {
-  local tries=0
+  local declared tries=0
+  declared="$(image_health_test "$1")"
+  if [ "$declared" != "$expected_health_test" ]; then
+    echo "run.sh: the image declares the health test '${declared:-none}', not '$expected_health_test'" >&2
+    return 1
+  fi
   while [ "$tries" -lt 30 ]; do
-    if docker exec "$1" ./ApiLiteDemo --health > /dev/null 2>&1; then
+    # shellcheck disable=SC2086  # the declared test is words without spaces inside: CMD is dropped, the rest is run
+    if docker exec "$1" ${declared#CMD } > /dev/null 2>&1; then
       return 0
     fi
     tries=$((tries + 1))
@@ -77,14 +97,36 @@ start_prod_stack() {
   [ -n "$target_container" ] || { echo "run.sh: the stack has no demo container" >&2; return 1; }
 }
 
-# image_facts: the image the demo's container runs (by id, not by tag, which another run may move) and the runtime the
-# floating-major image resolved to: the log must say which one it ran on.
+# image_facts: what the demo's container runs, for the stage's image-info log: the image by id (the id is the hash of
+# its config and layers, so it names the exact binary; a tag is not used because another run may move it), its
+# platform, user, entrypoint, declared health test and size, and the files of the container (image_contents, which
+# fails the stage on any file but the binary). The image has no separate runtime, so there is no runtime version to
+# read; the SDK that built it is not recorded in the image (that would be a file or a label added only for the log).
 image_facts() {
-  local id
-  id="$(docker inspect --format '{{.Image}}' "$target_container")"
+  local id c="$target_container"
+  id="$(docker inspect --format '{{.Image}}' "$c")" || return 1
   echo "image $id"
-  docker image inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$id" |
-    grep -E '^(DOTNET_VERSION|ASPNET_VERSION)='
+  echo "platform $(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$id")"
+  echo "user $(docker image inspect --format '{{.Config.User}}' "$id")"
+  echo "entrypoint $(docker image inspect --format '{{json .Config.Entrypoint}}' "$id")"
+  echo "healthcheck $(docker image inspect --format '{{json .Config.Healthcheck.Test}}' "$id")"
+  echo "size $(docker image inspect --format '{{.Size}}' "$id")"
+  image_contents
+}
+
+# image_contents: the files of the container (docker export), listed, and required to be the one binary /app/ApiLiteDemo
+# and the entries docker itself creates in every container (the mount points and files of /dev, /proc, /sys, /etc and
+# the init binary compose adds). Anything else, such as a shell, the debug symbols or a passwd file, fails.
+image_contents() {
+  local listing stray
+  listing="$(docker export "$target_container" | tar -t)" || return 1
+  echo "files:"
+  echo "$listing"
+  stray="$(grep -vxE '\.dockerenv|app/|app/ApiLiteDemo|dev/|dev/.*|etc/|etc/(hostname|hosts|mtab|resolv\.conf)|proc/|sbin/|sbin/docker-init|sys/' <<<"$listing")" || true
+  if [ -n "$stray" ] || ! grep -qxF 'app/ApiLiteDemo' <<<"$listing"; then
+    echo "image_contents: the container holds more than the binary (or lacks it); not expected: ${stray:-app/ApiLiteDemo}"
+    return 1
+  fi
 }
 
 # stack_facts: what the root compose file adds to the image, read from the running container and checked: a read-only

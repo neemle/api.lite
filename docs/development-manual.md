@@ -185,11 +185,13 @@ folder holds exactly one `.nupkg` file and it is a `Neemle.ApiLite` package.
 ## The demo
 
 `demo` is a small service that references the packed package from `artifacts/` and nothing else of the repository. Its
-project sets `PublishAot=true`, which states the NativeAOT claim of the package, but no stage publishes the demo or
-runs a NativeAOT binary. Stage `integration` runs it with `dotnet run --project demo -c Release -- --check`, that is on
-the ordinary runtime: it starts the server on a free loopback port, calls it over HTTP, prints one line per chapter and
-ends with `demo ok`. So `--check` proves that the packed package works end to end in a consuming project, and does not
-prove NativeAOT compatibility. `PackCheck demo-guard` fails
+project sets `PublishAot=true`, which states the NativeAOT claim of the package, and stages 6 and 7 verify it: they
+publish the demo as a fully static NativeAOT executable for musl (`docker/demo/Dockerfile`, with zero publish warnings,
+see [demo-image.md](demo-image.md)) and run the stage-3 curl suite against it, the same suite that stage 3 runs against
+the JIT build. Stage `integration` runs the demo with `dotnet run --project demo -c Release -- --check`, that is on the
+ordinary runtime: it starts the server on a free loopback port, calls it over HTTP, prints one line per chapter and
+ends with `demo ok`. So `--check` proves that the packed package works end to end in a consuming project, and the
+NativeAOT claim is proven by the later stages, not by `--check`. `PackCheck demo-guard` fails
 when the demo references a project of the repository or does not consume the package, and `demo-guard-self-test` plants
 each way around that and requires the guard to refuse it. The chapters are in the [demo README](../demo/README.md).
 
