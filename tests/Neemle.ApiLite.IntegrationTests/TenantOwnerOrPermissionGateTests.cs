@@ -137,7 +137,7 @@ public class TenantOwnerOrPermissionGateTests
             using Microsoft.AspNetCore.Http;
             using Neemle.ApiLite;
             namespace CompoundInert;
-            [ApiController("tenants/{tenantId}/things", SkipResourceGates = true)]
+            [ApiController("tenants/{tenantId}/things")]
             public class SkippedController
             {
                 [Post("")]

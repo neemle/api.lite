@@ -152,7 +152,7 @@ public class ScopeMutateGateTests
             using Microsoft.AspNetCore.Http;
             using Neemle.ApiLite;
             namespace ScopeMutateInert;
-            [ApiController("scopes/{scopeId}/things", SkipResourceGates = true)]
+            [ApiController("scopes/{scopeId}/things")]
             public class SkippedController
             {
                 [Post("")]

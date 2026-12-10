@@ -11,5 +11,5 @@ public interface IAuthorizer
             + "nor HasPermissionAsync(userId, permission, tenantId).");
 
     System.Threading.Tasks.Task<bool> HasPermissionAsync(string userId, string permission, System.Guid? tenantId) =>
-        HasPermissionAsync(userId, permission);
+        throw new System.NotSupportedException("M1 mutant: three-to-two delegation removed");
 }
