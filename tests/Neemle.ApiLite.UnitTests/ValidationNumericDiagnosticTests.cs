@@ -155,6 +155,103 @@ public sealed class ValidationNumericDiagnosticTests
         Assert.Contains("'Optional<string>'", diagnostic.GetMessage(), Ordinal);
     }
 
+    // ------------------------------------------------------------------------------------------------------------
+    // The bound sanity report (AC9, round 2 F1): a (double) bound that is NaN or an infinity, or that decimal cannot
+    // hold exactly (outside its range, or with more digits than it keeps) on a member compared in decimal, is the same
+    // APILITE042 Error as a type that is not taken, with the reason where the accepted types are.
+    // ------------------------------------------------------------------------------------------------------------
+
+    private const string NotFinite = "a bound that is not NaN or an infinity";
+
+    private const string NotDecimal = "a bound that decimal holds exactly";
+
+    public static TheoryData<string, string, string> BadBounds() => new()
+    {
+        { "Minimum(double.NaN)", "decimal", NotFinite },
+        { "Maximum(1E+30)", "decimal", NotDecimal },
+        { "Minimum(double.PositiveInfinity)", "int", NotFinite },
+        { "Minimum(double.NaN)", "double", NotFinite },
+        { "Minimum(1E-30)", "decimal?", NotDecimal },
+        { "Maximum(double.NegativeInfinity)", "float", NotFinite },
+        { "Minimum(1.2345678901234567E-20)", "decimal", NotDecimal },
+        { "Maximum(1E+30)", "long", NotDecimal },
+        { "Minimum(1E+30)", "Optional<decimal>", NotDecimal },
+        { "Maximum(double.PositiveInfinity)", "Optional<double>", NotFinite },
+        { "Minimum(double.NaN)", "Clearable<decimal>", NotFinite },
+        { "Maximum(double.NaN)", "double?", NotFinite },
+        { "Minimum(double.NegativeInfinity)", "ulong", NotFinite },
+    };
+
+    [Theory(DisplayName = "[UC-028] a bound a number cannot be compared with is one APILITE042 Error at the attribute, with the reason")]
+    [MemberData(nameof(BadBounds))]
+    public void A_bad_bound_is_one_error(string attribute, string type, string reason)
+    {
+        var run = Generate($"public sealed class Body {{ [{attribute}] public {type} V {{ get; set; }} }}");
+
+        var diagnostic = Assert.Single(run.Diagnostics);
+        Assert.Equal(Id, diagnostic.Id);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Equal(attribute, TextAt(run, diagnostic));
+        var message = diagnostic.GetMessage();
+        Assert.Contains($"'{type}'", message, Ordinal);
+        Assert.Contains("it takes " + reason, message, Ordinal);
+        // The report is the build failing: what is written for the bound still compiles without an error.
+        Assert.DoesNotContain(run.Output.GetDiagnostics(), d => d.Severity == DiagnosticSeverity.Error);
+    }
+
+    public static TheoryData<string, string> SoundBounds() => new()
+    {
+        { "Minimum(1.5)", "int" },
+        { "Maximum(0.1)", "decimal" },
+        { "Minimum(1E+30)", "double" },
+        { "Maximum(1E+30)", "float" },
+        { "Maximum(1E+30)", "Optional<double>" },
+        { "Minimum(1E+20)", "decimal" },
+        { "Minimum(5)", "decimal" },
+        { "Maximum(long.MaxValue)", "int" },
+        { "Minimum(1E-10)", "decimal?" },
+        { "Maximum(0.30000000000000004)", "Clearable<decimal>" },
+    };
+
+    [Theory(DisplayName = "[UC-028] a sound bound reports nothing: a fraction on an integer, a decimal bound, a big bound on a double")]
+    [MemberData(nameof(SoundBounds))]
+    public void A_sound_bound_reports_nothing(string attribute, string type)
+    {
+        var run = Generate($"public sealed class Body {{ [{attribute}] public {type} V {{ get; set; }} }}");
+
+        Assert.Empty(run.Diagnostics);
+    }
+
+    [Fact(DisplayName = "[UC-028] a bad bound is reported once where it is declared, and in the closed type for a generic declaration")]
+    public void A_bad_bound_is_reported_where_it_is_declared()
+    {
+        var run = Generate("""
+            public class Base { [Minimum(double.NaN)] public virtual decimal V { get; set; } }
+            public sealed class Derived : Base { public override decimal V { get; set; } }
+            public class Box<T> { [Maximum(1E+30)] public virtual T Value { get; set; } = default!; }
+            public sealed class IntBox : Box<int> { }
+            public sealed class Open<U> : Box<U> { }
+            """);
+
+        var texts = run.Diagnostics.Select(d => (d.Id, TextAt(run, d))).OrderBy(t => t.Item2, StringComparer.Ordinal).ToArray();
+        Assert.Equal([(Id, "IntBox"), (Id, "Minimum(double.NaN)")], texts);
+    }
+
+    [Fact(DisplayName = "[UC-028] a bad bound and a valid rule on one type: the valid rule is still written")]
+    public void A_bad_bound_leaves_the_other_rules()
+    {
+        var run = Generate("""
+            public sealed class Body
+            {
+                [Minimum(double.NaN)] public decimal Bad { get; set; }
+                [Maximum(9)] public int Good { get; set; }
+            }
+            """);
+
+        Assert.Equal(Id, Assert.Single(run.Diagnostics).Id);
+        Assert.Contains("Good must be at most 9", run.Text("ApiLite.Validators.g.cs"), Ordinal);
+    }
+
     [Fact(DisplayName = "[UC-028] a rule on a type that holds a type parameter is not judged at the declaration")]
     public void An_open_declaration_is_not_judged()
     {

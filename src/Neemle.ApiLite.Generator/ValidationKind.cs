@@ -26,6 +26,11 @@ internal sealed record ValidationKind(
     // published by nothing yet: the schema leaf (L20) reads it.
     internal string? SchemaKeyword { get; init; }
 
+    // What is wrong with the bound the attribute was written with, for a member of this type, or null when nothing is
+    // (APIL-95, AC9): a kind with a bound that a member's type cannot be compared with is refused the way a type it does
+    // not take is (APILITE042), the reason in the place of the accepted types.
+    internal Func<ITypeSymbol, AttributeData, string?>? BoundProblem { get; init; }
+
     // Whether the kind reads the value inside an Optional<T> or a Clearable<T> as it reads the member of that type
     // (APIL-113, OQ-018): every kind but [Required], which on a wrapper is a meaningless combination and adds no rule.
     internal bool SeesInner { get; init; } = true;

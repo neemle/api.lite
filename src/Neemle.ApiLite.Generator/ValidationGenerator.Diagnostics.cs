@@ -40,7 +40,21 @@ public sealed partial class ValidationGenerator
             t, assembly, kinds, ValidationRules.Refused,
             (kind, declared) => !kind.Takes(declared.OriginalDefinition.Type)
                 && !ValidationRules.ContainsTypeParameter(declared.OriginalDefinition.Type), Refused)
+            .Concat(Scan(
+                    t, assembly, kinds, ValidationRules.Applied,
+                    (kind, declared) => !ValidationRules.ContainsTypeParameter(declared.OriginalDefinition.Type),
+                    BoundRefused)
+                .OfType<RefusedRule>())
             .Distinct()];
+
+    // An attribute of a kind that takes the member's type but not the bound it was written with (APIL-95, AC9): reported
+    // as a type that is not taken is, the reason where the accepted types are.
+    private static RefusedRule? BoundRefused(Applied applied, IPropertySymbol property, string member, Place place) =>
+        applied.Kind.BoundProblem?.Invoke(property.Type, applied.Attribute) is { } why
+            ? new RefusedRule(
+                AttributeName(applied), member,
+                property.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat), why, place)
+            : null;
 
     // One finding for each attribute `read` picks, at the place it is reported. A property the type declares is read
     // with its own attributes and reported at the attribute. A property read with the attributes it overrides is

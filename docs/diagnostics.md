@@ -92,7 +92,10 @@ A rule read from a base type is checked the same way: a refusal of an attribute 
 reported where it is declared; one that is not (a base closed from a generic declaration, or a base declared in a
 referenced assembly) is reported at each derived type that inherits it, naming the base member.
 
-`[Minimum]` and `[Maximum]` are checked this way (they take `byte`, `sbyte`, `short`, `ushort`, `int`, `uint`, `long`,
+A bound is checked the same way: a `(double)` bound of `[Minimum]` or `[Maximum]` that is NaN or an infinity, or that
+decimal cannot hold exactly (outside its range, or with more digits than it keeps) when the member is compared in decimal
+(an integer type or `decimal`), is one error at the attribute with the reason in place of the accepted types; a `float`
+or `double` member takes any finite bound. `[Minimum]` and `[Maximum]` are checked this way (they take `byte`, `sbyte`, `short`, `ushort`, `int`, `uint`, `long`,
 `ulong`, `float`, `double` and `decimal`, and the nullable of each). `[Required]`, `[Email]`, `[MinLength]` and `[MaxLength]` are not: one of them on a member of a type it
 does not take is ignored, as it always was, and reports nothing. Give the member a type the attribute takes, or remove
 the attribute.
@@ -147,8 +150,8 @@ then tenant-scoped again.
 These are warnings about a type the generators read whose generated artifacts do not cover it completely. They report
 different things and never the same member:
 
-- **APILITE030**: the generators saw a validation rule on the body type (`[Required]`, `[MinLength]`, `[MaxLength]` or
-  `[Email]` on a property of the type or of a base type) but cannot write a validator for the type, so the endpoint
+- **APILITE030**: the generators saw a validation rule on the body type (`[Required]`, `[MinLength]`, `[MaxLength]`,
+  `[Email]`, `[Minimum]` or `[Maximum]` on a property of the type or of a base type) but cannot write a validator for the type, so the endpoint
   accepts the body unchecked. That is the case for a type declared in a referenced assembly, a generic type, and a type
   nested in a generic type. It is reported at the body parameter of the action, once for each route the action has.
   On an MCP tool it is reported at the parameter of a body shape that gets no validator too.

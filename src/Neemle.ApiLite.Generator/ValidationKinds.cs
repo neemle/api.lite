@@ -57,6 +57,7 @@ internal static class ValidationKinds
         Allowed = TemplatePlaceholder.Name | TemplatePlaceholder.Field | TemplatePlaceholder.Min,
         AcceptedTypes = NumericBounds.AcceptedTypes,
         SchemaKeyword = "minimum",
+        BoundProblem = NumericBounds.Problem,
     };
 
     internal static readonly ValidationKind Maximum = new(
@@ -66,6 +67,7 @@ internal static class ValidationKinds
         Allowed = TemplatePlaceholder.Name | TemplatePlaceholder.Field | TemplatePlaceholder.Max,
         AcceptedTypes = NumericBounds.AcceptedTypes,
         SchemaKeyword = "maximum",
+        BoundProblem = NumericBounds.Problem,
     };
 
     internal static readonly IReadOnlyList<ValidationKind> All =

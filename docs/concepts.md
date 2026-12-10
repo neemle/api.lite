@@ -29,7 +29,7 @@ The generators read attributes from the runtime assembly (`Neemle.ApiLite.Runtim
 | `[WireIgnore]` | property or field | the member is left out of the JSON object the codecs write: always (the default), or under the `Condition` (`WhenWritingDefault`, `WhenWritingNull`). The schema of an envelope does not require a member left out under a condition and does not describe one left out always. |
 
 Request-body DTOs may use the validation attributes of `Neemle.ApiLite.Validation` (`Required`, `Email`, `MaxLength`,
-`MinLength`) on their properties. Which bodies those rules are checked on is stated in
+`MinLength`, `Minimum`, `Maximum`) on their properties. Which bodies those rules are checked on is stated in
 [Which body types are validated](#which-body-types-are-validated). `[Email]` is a presence check, not address
 validation: the generated validator refuses a string that does not contain `@` and accepts every other string, so a
 host that needs a real address checks it itself.
@@ -123,9 +123,9 @@ refuses it); on an `Optional<T>` or a `Clearable<T>` the rule runs only when the
 `double` that is NaN or an infinity is refused by each of the two with that rule's message. The bound is written with the
 `(long)` or the `(double)` constructor: a `ulong` bound above `long.MaxValue` cannot be written either way without losing
 digits, and is a stated limit (L29), not worked around. A `(double)` bound on a `decimal` or an integer member is
-compared exactly, through its shortest round-trip text; a bound that decimal cannot hold (outside its range, or with more
-digits than it keeps) is compared as a `double`, and a bound that is NaN or an infinity is not reported yet either (the
-bound diagnostics are `APIL-97`, L09).
+compared exactly, through its shortest round-trip text. A `(double)` bound that is NaN or an infinity, or that decimal
+cannot hold (outside its range, or with more digits than it keeps) on a member compared in decimal, is `APILITE042`, as a
+member of a type the attribute does not take is.
 
 Four warnings are about a body that is not checked completely. `APILITE030` is a validation rule the generators saw but
 could not emit a validator for. `APILITE033` is a rule on a member an MCP tool never sets. `APILITE031` is a public

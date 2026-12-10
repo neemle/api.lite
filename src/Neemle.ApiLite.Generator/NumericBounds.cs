@@ -46,6 +46,23 @@ internal static class NumericBounds
         };
     }
 
+    // A bound written with the (double) constructor that the member cannot be compared with, as the reason (APILITE042):
+    // NaN and the infinities are no bound for any number, and a finite one is no bound for a member compared in decimal
+    // (an integral type or decimal) when decimal cannot hold it, outside its range or with more digits than it keeps.
+    // A float or a double member compares as a double and takes any finite bound; a bound of the (long) constructor is
+    // exact in every type.
+    internal static string? Problem(ITypeSymbol type, AttributeData attribute)
+    {
+        if (attribute.ConstructorArguments.FirstOrDefault().Value is not double real) return null;
+        if (!double.IsFinite(real)) return "a bound that is not NaN or an infinity";
+        var held = ValidationKind.Wrapped(type)?.Type ?? type;
+        var inner = held.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T
+            ? ((INamedTypeSymbol)held).TypeArguments[0] : held;
+        if (inner.SpecialType is SpecialType.System_Single or SpecialType.System_Double) return null;
+        var text = EndpointEmit.Digits(real);
+        return DecimalLiteral(text, real) is null ? $"a bound that decimal holds exactly ({text} is not one)" : null;
+    }
+
     private static string Whole(long value) => value.ToString(CultureInfo.InvariantCulture);
 
     // A bound written with the (long) constructor: exact in the integral types and in decimal, and a double only for a

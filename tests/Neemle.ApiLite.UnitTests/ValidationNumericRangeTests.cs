@@ -148,27 +148,6 @@ public sealed class ValidationNumericRangeTests
         yield return new Row("float", "Minimum(1.1)", "1.1f", null);
         yield return new Row("float", "Maximum(1.1)", "1.1f", Text("Maximum", "1.1"));
 
-        // A bound a decimal cannot hold (outside its range, or more digits than it keeps) is compared as a double.
-        yield return new Row("decimal", "Minimum(1E+30)", "decimal.MaxValue", Text("Minimum", "1E+30"));
-        yield return new Row("decimal", "Maximum(1E+30)", "decimal.MaxValue", null);
-        yield return new Row("decimal", "Minimum(1E-30)", "0m", Text("Minimum", "1E-30"));
-        yield return new Row("decimal", "Minimum(1E-30)", "0.0000000000000000000000000001m", null);
-
-        yield return new Row("decimal", "Minimum(1.2345678901234567E-20)", "0.00000000000000000001m", Text("Minimum", "1.2345678901234567E-20"));
-        yield return new Row("decimal", "Minimum(1.2345678901234567E-20)", "0.00000000000000000002m", null);
-
-        // A bound that is NaN or an infinity is no bound a number can be compared with, and is not reported yet (L09 owns
-        // that diagnostic); the validator it gets compiles clean and compares as a double: NaN refuses every number, an
-        // infinity refuses every number or none.
-        yield return new Row("double", "Minimum(double.NaN)", "1D", Text("Minimum", "NaN"));
-        yield return new Row("double", "Maximum(double.NaN)", "1D", Text("Maximum", "NaN"));
-        yield return new Row("double", "Maximum(double.PositiveInfinity)", "1D", null);
-        yield return new Row("double", "Minimum(double.PositiveInfinity)", "1D", Text("Minimum", "Infinity"));
-        yield return new Row("float", "Minimum(double.NegativeInfinity)", "1f", null);
-        yield return new Row("double", "Maximum(double.NegativeInfinity)", "1D", Text("Maximum", "-Infinity"));
-        yield return new Row("int", "Minimum(double.PositiveInfinity)", "int.MaxValue", Text("Minimum", "Infinity"));
-        yield return new Row("decimal", "Maximum(double.NegativeInfinity)", "decimal.MinValue", Text("Maximum", "-Infinity"));
-
         // The (double) constructor on an integral member: exact, in decimal.
         yield return new Row("int", "Minimum(1.5)", "1", Text("Minimum", "1.5"));
         yield return new Row("int", "Minimum(1.5)", "2", null);
