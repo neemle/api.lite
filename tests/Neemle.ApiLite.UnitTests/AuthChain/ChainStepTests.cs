@@ -31,7 +31,7 @@ public sealed class ChainStepTests
         Assert.Equal(0, host.Ran);
     }
 
-    [Fact(DisplayName = "[SEC][UC-029] [APIL-146 AC4] the step returns an incomplete task while its provider is pending, and the request completes only after the provider does")]
+    [Fact(DisplayName = "[SEC][UC-029] [APIL-146 AC4] the step returns an incomplete task while its provider is pending, and the request completes only after the provider does", Timeout = 20000)]
     public async Task The_request_is_in_flight_while_the_provider_is_pending()
     {
         var source = new TaskCompletionSource<AuthResult>();
