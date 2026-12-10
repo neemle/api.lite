@@ -144,7 +144,7 @@ public sealed class ValidationNumericRangeBodyTests
                 [property: Minimum(1), Maximum(9, ErrorMessage = "{Field} is above {Max}")] Clearable<int> Level,
                 [property: Minimum(0.5), Maximum(1.5)] double? Ratio,
                 [property: Minimum(10, ErrorMessage = "{Name} needs {Min}")] int Plain,
-                [property: Maximum(long.MaxValue)] int Big);
+                [property: Maximum(long.MaxValue)] long Big);
 
             public sealed class Thing
             {
@@ -246,6 +246,7 @@ public sealed class ValidationNumericRangeBodyTests
         { """{"level":5,"ratio":1.5,"plain":10,"big":1}""", "level=set" },
         { """{"ratio":0.5,"plain":10,"big":1}""", "level=unchanged" },
         { """{"plain":10,"big":2147483647}""", "level=unchanged" },
+        { """{"plain":10,"big":9223372036854775807}""", "level=unchanged" },
     };
 
     [Theory(DisplayName = "an MCP body with Unchanged, Cleared or a set value in range runs the action")]
