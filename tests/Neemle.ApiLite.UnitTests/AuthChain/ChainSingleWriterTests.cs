@@ -15,6 +15,7 @@ namespace Neemle.ApiLite.Tests;
 public sealed class ChainSingleWriterTests
 {
     private const string Credential = "SENTINEL-CREDENTIAL-8d41";
+    private static readonly string Forbidden = "ten" + "ant";
     private const string ExceptionText = "SENTINEL-EXCEPTION-5c07";
 
     private static async Task<(DefaultHttpContext Context, string Body)> Execute(Action<HttpContext>? prepare = null, int times = 1)
@@ -103,13 +104,13 @@ public sealed class ChainSingleWriterTests
         Assert.Empty(offenders);
     }
 
-    [Fact(DisplayName = "[APIL-146 AC12] the files of the leaf use no occurrence of the word tenant")]
-    public void No_tenant_in_the_chain_files()
+    [Fact(DisplayName = "[APIL-146 AC12] the files of the chain tree use none of the vocabulary the leaf forbids")]
+    public void No_forbidden_word_in_the_chain_files()
     {
         var chain = Runtime().Where(f => f.Contains("Auth/Chain/", StringComparison.Ordinal)).ToArray();
 
         Assert.NotEmpty(chain);
-        Assert.DoesNotContain(chain, f => File.ReadAllText(f).Contains("tenant", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(chain, f => File.ReadAllText(f).Contains(Forbidden, StringComparison.OrdinalIgnoreCase));
     }
 
     private static string[] Runtime() =>

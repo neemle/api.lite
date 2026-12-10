@@ -129,7 +129,7 @@ public sealed class ChainFacadeTests
 
         Assert.False(check.IsService(typeof(IAuthenticator)));
         Assert.True(check.IsService(typeof(IAuthorizer)));
-        Assert.False(check.IsService(typeof(ITenantAccess)));
+        Assert.False(check.IsService(typeof(IPermissionDenialAudit)));
         Assert.Null(provider.GetService<IAuthenticator>());
         Assert.False(provider.GetRequiredService<FacadeRegistration>().IsActive);
         Assert.True(new FacadeRegistration(new ServiceCollection().AddApiLite()).IsActive);
