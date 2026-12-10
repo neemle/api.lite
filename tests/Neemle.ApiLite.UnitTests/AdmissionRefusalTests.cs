@@ -30,7 +30,7 @@ public sealed class AdmissionRefusalTests
 
     private sealed class Grants : IAuthorizer
     {
-        public Task<bool> HasPermissionAsync(string userId, string permission, Guid? tenantId) => Task.FromResult(true);
+        public Task<bool> HasPermissionAsync(string userId, string permission) => Task.FromResult(true);
     }
 
     [Fact(DisplayName = "[APIL-27] a header alone does not answer")]

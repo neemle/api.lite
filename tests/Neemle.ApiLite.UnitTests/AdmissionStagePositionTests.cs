@@ -72,7 +72,7 @@ public class AdmissionStagePositionTests
             public Task<IResult> Level() { Reached.Count++; return Task.FromResult(Results.Text("ran")); }
         }
 
-        [ApiController("tenants/{tenantId}", SkipTenantResolution = true)]
+        [ApiController("tenants/{tenantId}", SkipResourceGates = true)]
         public sealed class SkipController
         {
             [Get("skip-gated")]
