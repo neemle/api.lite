@@ -80,6 +80,8 @@ public sealed class RemovedAuthorizerMemberTests
     [InlineData("public class O { public class A : IAuthorizer {" + Two + Three + "} }", "O.A")]
     [InlineData("public abstract class A : IAuthorizer { public abstract Task<bool> HasPermissionAsync(string u, "
         + "string p);" + Three + "}", "A")]
+    [InlineData("public class C {" + Three + "} public class B : C { } public class A : B, IAuthorizer {" + Two + "}",
+        "A")]
     public void A_shape_with_the_removed_method_is_reported_once(string source, string named)
     {
         var diagnostic = Assert.Single(Reported(source));
@@ -89,15 +91,16 @@ public sealed class RemovedAuthorizerMemberTests
         Assert.Equal("HasPermissionAsync", Marked(source, diagnostic));
     }
 
-    [Fact(DisplayName = "[APIL-199] APILITE062 says that the method is never called and where its check goes")]
+    [Fact(DisplayName = "[APIL-199] APILITE062 says that ApiLite never calls the method and where its check goes")]
     public void The_message_is_the_reviewed_one()
     {
         var diagnostic = Assert.Single(Reported("public class A : IAuthorizer {" + Two + Three + "}"));
 
         Assert.Equal(
             "'A' implements IAuthorizer and also has a public HasPermissionAsync(string, string, Guid?). ApiLite asks "
-            + "only HasPermissionAsync(userId, permission), so this method is never called. Move its check into the "
-            + "two-argument method or into a Permission method of [assembly: ApiLiteModel], then remove or rename it.",
+            + "only HasPermissionAsync(userId, permission) and never calls this method itself. Move its check into "
+            + "the two-argument method or into a Permission method of [assembly: ApiLiteModel], then remove or rename "
+            + "it.",
             Message(diagnostic));
     }
 
@@ -147,8 +150,8 @@ public sealed class RemovedAuthorizerMemberTests
         var reported = Reported("public class Uses { }", auth);
 
         Assert.Equal(
-            ["'Hidden'", "'Outer.Nested'"],
-            reported.Select(d => Message(d).Split(' ')[0]).Order(StringComparer.Ordinal));
+            ["'Hidden' (assembly Auth)", "'Outer.Nested' (assembly Auth)"],
+            reported.Select(d => Message(d).Split(" implements")[0]).Order(StringComparer.Ordinal));
         Assert.All(reported, d => Assert.Equal(Location.None, d.Location));
     }
 

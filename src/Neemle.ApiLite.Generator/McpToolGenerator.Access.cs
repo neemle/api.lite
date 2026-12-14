@@ -253,12 +253,21 @@ public sealed partial class McpToolGenerator
 
     private CsStatement[]? DeclaredAccess(SecurityInputs input, DeclaredPlan plan)
     {
-        if (!input.Security.Authorize) return [];
+        if (!input.Security.Authorize) return PublicAccess(input);
         if (GateRejection(input, plan) is { } reason) return Reject(input, reason);
         var statements = new List<CsStatement>();
         foreach (var use in plan.Uses.Where(u => !u.Resolved)) statements.AddRange(ParseStatements(use));
         foreach (var use in plan.Uses) statements.AddRange(CheckStatements(input, use));
         return [.. statements];
+    }
+
+    private static CsStatement[]? PublicAccess(SecurityInputs input)
+    {
+        if (input.Security.Gates.FirstOrDefault() is not { } use) return [];
+        input.Reporter.Spc.ReportDiagnostic(Diagnostic.Create(
+            UnaskedGate.NeverAsked, input.Reporter.Site, input.Reporter.Where,
+            GateDiagnostics.Display(use.Attribute), UnaskedGate.NobodyAuthenticated));
+        return null;
     }
 
     private IEnumerable<CsStatement> ParseStatements(DeclaredUse use)

@@ -46,7 +46,7 @@ internal static class GateDiagnostics
     private static bool Runs(ApiGenerator.Action action, GateUse gate) =>
         action.ModelHookRuns && action.HookTokens.Contains(gate.Model, StringComparer.OrdinalIgnoreCase);
 
-    private static string Display(string metadataName)
+    internal static string Display(string metadataName)
     {
         var simple = metadataName.Substring(metadataName.LastIndexOfAny(['.', '+']) + 1);
         return simple.EndsWith("Attribute", StringComparison.Ordinal) ? simple[..^"Attribute".Length] : simple;

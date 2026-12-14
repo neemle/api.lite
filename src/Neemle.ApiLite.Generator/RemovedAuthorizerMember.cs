@@ -12,13 +12,14 @@ internal static class RemovedAuthorizerMember
     private const string Method = "HasPermissionAsync";
 
     internal static readonly DiagnosticDescriptor NeverCalled = new(
-        "APILITE062", "A removed IAuthorizer member is never called",
-        "'{0}' implements IAuthorizer and also has a public HasPermissionAsync(string, string, Guid?). ApiLite asks "
-            + "only HasPermissionAsync(userId, permission), so this method is never called. Move its check into the "
-            + "two-argument method or into a Permission method of [assembly: ApiLiteModel], then remove or rename it.",
+        "APILITE062", "ApiLite does not call a removed IAuthorizer member",
+        "'{0}'{1} implements IAuthorizer and also has a public HasPermissionAsync(string, string, Guid?). ApiLite asks "
+            + "only HasPermissionAsync(userId, permission) and never calls this method itself. Move its check into "
+            + "the two-argument method or into a Permission method of [assembly: ApiLiteModel], then remove or rename "
+            + "it.",
         "ApiLite", DiagnosticSeverity.Error, isEnabledByDefault: true);
 
-    internal sealed record Finding(string Type, DeclarationLocation? Site);
+    internal sealed record Finding(string Type, string Assembly, DeclarationLocation? Site);
 
     internal static void Register(
         IncrementalGeneratorInitializationContext context, IncrementalValueProvider<bool> standDown) =>
@@ -28,7 +29,8 @@ internal static class RemovedAuthorizerMember
     private static void Report(SourceProductionContext spc, EquatableArray<Finding> findings)
     {
         foreach (var finding in findings)
-            spc.ReportDiagnostic(Diagnostic.Create(NeverCalled, finding.Site?.ToLocation(), finding.Type));
+            spc.ReportDiagnostic(Diagnostic.Create(
+                NeverCalled, finding.Site?.ToLocation(), finding.Type, finding.Assembly));
     }
 
     private static EquatableArray<Finding> Find(Compilation compilation, CancellationToken cancellation)
@@ -40,18 +42,23 @@ internal static class RemovedAuthorizerMember
         {
             cancellation.ThrowIfCancellationRequested();
             if (Unasked(type, authorizer) is { } method)
-                found.Add(new Finding(type.ToDisplayString(), SiteOf(method) ?? SiteOf(type)));
+                found.Add(new Finding(
+                    type.ToDisplayString(), Named(compilation, type.ContainingAssembly),
+                    SiteOf(method) ?? SiteOf(type)));
         }
 
         return found.ToImmutable();
     }
+
+    private static string Named(Compilation compilation, IAssemblySymbol assembly) =>
+        SymbolEqualityComparer.Default.Equals(assembly, compilation.Assembly) ? "" : $" (assembly {assembly.Name})";
 
     private static IEnumerable<IAssemblySymbol> Scanned(Compilation compilation, string carrier) =>
         new[] { compilation.Assembly }.Concat(compilation.SourceModule.ReferencedAssemblySymbols
             .Where(a => a.Name != carrier
                 && a.Modules.Any(m => m.ReferencedAssemblies.Any(r => r.Name == carrier))));
 
-    private static IEnumerable<INamedTypeSymbol> Types(INamespaceSymbol ns) =>
+    internal static IEnumerable<INamedTypeSymbol> Types(INamespaceSymbol ns) =>
         ns.GetTypeMembers().SelectMany(WithNested).Concat(ns.GetNamespaceMembers().SelectMany(Types));
 
     private static IEnumerable<INamedTypeSymbol> WithNested(INamedTypeSymbol type) =>
