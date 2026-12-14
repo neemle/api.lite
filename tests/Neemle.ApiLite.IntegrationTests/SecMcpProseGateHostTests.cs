@@ -37,7 +37,6 @@ public sealed class SecMcpProseGateHostTests
         [ApiController("notes")]
         public sealed class NotesController
         {
-            [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
             [McpTool("note.add", Description = "add", Mask = "Note unavailable", View = typeof(NoteView))]
             [Get("{content}")]
             public Task<Outcome<Note>> Add(string content)

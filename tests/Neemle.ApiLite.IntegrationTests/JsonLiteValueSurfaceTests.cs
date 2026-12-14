@@ -51,13 +51,11 @@ public sealed class JsonLiteValueSurfaceTests
             [ApiController("anything")]
             public sealed class AnythingController
             {
-                [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
                 [McpTool("anything.echo", Description = "echo", Mask = "Nothing to echo", View = typeof(EchoView))]
                 [Post("echo")]
                 public Task<Outcome<Echo>> Send(JsonLiteValue value) =>
                     Task.FromResult(Outcome<Echo>.Ok(new Echo { Value = value, Seen = new[] { value, JsonLiteValue.Null } }));
 
-                [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
                 [McpTool("anything.maybe", Description = "maybe", Mask = "Nothing", View = typeof(EchoView))]
                 [Post("maybe")]
                 public Task<Outcome<Echo>> Maybe(JsonLiteValue? value) =>
