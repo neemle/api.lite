@@ -13,6 +13,9 @@ internal static class McpSubscriptionsListen
         if (!McpSseAccept.Allows(call.Http.Request.Headers.Accept))
             return Task.FromResult(
                 ApiHelpers.Error(StatusCodes.Status406NotAcceptable, McpSseBody.NotAcceptableText));
+        if (!McpStreamRequestId.Allows(call.Id))
+            return Task.FromResult(McpEraResult.Json(
+                StatusCodes.Status400BadRequest, McpWire.RpcError("null", -32600, "Invalid Request")));
         var services = call.Http.RequestServices;
         var options = services.GetRequiredService<ApiLiteOptions>().Mcp;
         var subscription = new McpListenSubscription(
