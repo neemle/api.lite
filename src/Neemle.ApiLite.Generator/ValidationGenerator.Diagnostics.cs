@@ -19,9 +19,12 @@ public sealed partial class ValidationGenerator
 
     internal static readonly DiagnosticDescriptor TypeNotTaken = new(
         "APILITE042", "A validation attribute is on a member of a type it does not take",
-        "The [{0}] on '{1}' cannot check a member of type '{2}': it takes {3}. The rule is not emitted. Give the "
-        + "member a type the attribute takes, or remove the attribute.",
+        "The [{0}] on '{1}' cannot check a member of type '{2}': it takes {3}. The rule is not emitted. {4}.",
         "ApiLite", DiagnosticSeverity.Error, true);
+
+    private const string TypeAdvice = "Give the member a type the attribute takes, or remove the attribute";
+
+    private const string ArgumentAdvice = "Change what the attribute is written with, or remove the attribute";
 
     private static List<BadTemplate> BadTemplates(
         INamedTypeSymbol t, IAssemblySymbol assembly, IReadOnlyList<ValidationKind> kinds) =>
@@ -56,8 +59,11 @@ public sealed partial class ValidationGenerator
     private static RefusedRule? BoundRefused(Applied applied, IPropertySymbol property, string member, Place place) =>
         applied.Kind.BoundProblem?.Invoke(property.Type, applied.Attribute) is { } why
             ? new RefusedRule(
-                AttributeName(applied), member,
+                AttributeName(applied.Attribute), member,
                 property.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat), why, place)
+            {
+                OfArguments = true,
+            }
             : null;
 
     // A [Maximum] that no number can meet with a [Minimum] of the same member (APIL-97): the minimum is above it, or equal
@@ -67,8 +73,11 @@ public sealed partial class ValidationGenerator
     private static RefusedRule? PairRefused(Applied applied, IPropertySymbol property, string member, Place place) =>
         PairProblem(applied, property) is { } why
             ? new RefusedRule(
-                AttributeName(applied), member,
+                AttributeName(applied.Attribute), member,
                 property.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat), why, place)
+            {
+                OfArguments = true,
+            }
             : null;
 
     // Why the [Maximum] contradicts a [Minimum] of the property, or null. A bound that has a problem of its own is already
@@ -112,15 +121,17 @@ public sealed partial class ValidationGenerator
 
     private static BadTemplate? Bad(Applied applied, IPropertySymbol property, string member, Place place) =>
         ValidationTexts.Check(applied.Kind, applied.Attribute) is { } problem
-            ? new BadTemplate(AttributeName(applied), member, problem, place)
+            ? new BadTemplate(AttributeName(applied.Attribute), member, problem, place)
             : null;
 
     private static RefusedRule Refused(Applied applied, IPropertySymbol property, string member, Place place) =>
-        new(AttributeName(applied), member, property.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat),
+        new(AttributeName(applied.Attribute), member,
+            property.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat),
             applied.Kind.AcceptedTypes, place);
 
-    private static string AttributeName(Applied applied) =>
-        applied.Attribute.AttributeClass!.Name.Replace("Attribute", "");
+    private static string AttributeName(AttributeData attribute) => AttributeName(attribute.AttributeClass!);
+
+    internal static string AttributeName(INamedTypeSymbol attribute) => attribute.Name.Replace("Attribute", "");
 
     private static bool ReportedWhereDeclared(
         Applied applied, IAssemblySymbol assembly, Func<ValidationKind, IPropertySymbol, bool> declaredHere) =>
@@ -139,14 +150,21 @@ public sealed partial class ValidationGenerator
     }
 
     internal static Diagnostic Describe(RefusedRule refused) => Diagnostic.Create(
-        TypeNotTaken, refused.Place.Where(), refused.Attribute, refused.Property, refused.Type, refused.Accepted);
+        TypeNotTaken, refused.Place.Where(), refused.Attribute, refused.Property, refused.Type, refused.Accepted,
+        refused.OfArguments ? ArgumentAdvice : TypeAdvice);
 
     private static void ReportRefusals(SourceProductionContext spc, IEnumerable<RefusedRule> refused)
     {
         foreach (var rule in refused) spc.ReportDiagnostic(Describe(rule));
     }
 
-    internal sealed record RefusedRule(string Attribute, string Property, string Type, string Accepted, Place Place);
+    internal sealed record RefusedRule(string Attribute, string Property, string Type, string Accepted, Place Place)
+    {
+        internal bool OfArguments { get; init; }
+    }
+
+    internal sealed record ParameterRule(
+        string Attribute, string Parameter, string Type, string Advice, Place Place);
 
     internal sealed record BadTemplate(string Attribute, string Property, TextProblem Problem, Place Place);
 
