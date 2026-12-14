@@ -37,13 +37,11 @@ internal sealed class OpenApiBodySchema(OpenApiWireSettings wire)
 
     internal string Of(ITypeSymbol type, int depth, ISymbol? member = null)
     {
-        var target = Unwrapped(type);
+        var read = Opened(type);
+        var target = McpEnvelopeSchema.Unwrap(read).Target;
         if (IsAnyJson(target)) return "";
         if (IsFieldObject(target)) return Typed("object");
-        var declared = Attributes(member);
-        if (ReadByConverter(target, declared)) return "";
-        if (target.TypeKind == TypeKind.Enum)
-            return Typed(Written(target, member, declared) ? "string" : "integer");
+        if (Stated(read, target, member) is { } stated) return stated;
         if (Scalar(target) is { } scalar) return Typed(scalar);
         return depth < MaxDepth && Collection(target, depth) is { } collection ? collection : Reference(target, depth);
     }
@@ -102,13 +100,23 @@ internal sealed class OpenApiBodySchema(OpenApiWireSettings wire)
     private static bool Has(ISymbol member, string attribute) =>
         member.GetAttributes().Any(a => a.ClassName() == attribute);
 
-    private static ITypeSymbol Unwrapped(ITypeSymbol type)
+    private ITypeSymbol Opened(ITypeSymbol type) =>
+        McpEnvelopeSchema.Unwrap(type).Target is INamedTypeSymbol { TypeArguments.Length: 1 } wrapper
+        && Wrappers.Contains(wrapper.OriginalDefinition.ToDisplayString())
+        && (!wire.SystemTextJson || (wire.Shape.OwnFactory && Listed(type) is null))
+            ? Opened(wrapper.TypeArguments[0])
+            : type;
+
+    private string? Listed(ITypeSymbol type) =>
+        Entry(type) ?? Entry(McpEnvelopeSchema.Unwrap(type).Target);
+
+    private string? Entry(ITypeSymbol type)
     {
-        var target = McpEnvelopeSchema.Unwrap(type).Target;
-        return target is INamedTypeSymbol { TypeArguments.Length: 1 } wrapper
-            && Wrappers.Contains(wrapper.OriginalDefinition.ToDisplayString())
-                ? Unwrapped(wrapper.TypeArguments[0])
-                : target;
+        var id = Identity(type);
+        return wire.Shape.Listed
+            .FirstOrDefault(c => c.Type == id
+                || (c.Type == OpenApiWireSettings.AnyEnum && type.TypeKind == TypeKind.Enum))
+            .Form;
     }
 
     private static bool IsAnyJson(ITypeSymbol type) =>
@@ -141,18 +149,21 @@ internal sealed class OpenApiBodySchema(OpenApiWireSettings wire)
     private static bool Converted(IEnumerable<AttributeData> attributes) =>
         attributes.Any(a => a.ClassName() == Converter && !IsStringConverter(a));
 
-    private bool ReadByConverter(ITypeSymbol target, IReadOnlyList<AttributeData> declared) =>
-        wire.Shape.ConvertedTypes.Contains(Identity(target))
-        || Converted(declared) || Converted(target.GetAttributes());
-
     private bool Marked(IEnumerable<AttributeData> attributes) =>
         attributes.Any(a => IsStringConverter(a) || wire.StringEnumAttributes.Contains(a.ClassName() ?? ""));
 
-    private bool Written(ITypeSymbol target, ISymbol? member, IReadOnlyList<AttributeData> declared) =>
-        wire.Shape.StringEnums || wire.Shape.StringEnumTypes.Contains(Identity(target))
-        || Marked(target.GetAttributes())
-        || (member is not null && McpEnvelopeSchema.Unwrap(TypeOf(member)).Target.TypeKind == TypeKind.Enum
-            && Marked(declared));
+    private string? Stated(ITypeSymbol read, ITypeSymbol target, ISymbol? member)
+    {
+        var declared = Attributes(member);
+        if (Converted(declared)) return "";
+        if (member is not null && McpEnvelopeSchema.Unwrap(TypeOf(member)).Target.TypeKind == TypeKind.Enum
+            && Marked(declared))
+            return Typed("string");
+        if (Listed(read) is { } form) return form.Length == 0 ? "" : Typed(form);
+        if (Converted(target.GetAttributes())) return "";
+        if (target.TypeKind != TypeKind.Enum) return null;
+        return Typed(wire.Shape.StringEnums || Marked(target.GetAttributes()) ? "string" : "integer");
+    }
 
     private static string? Scalar(ITypeSymbol type) => type switch
     {

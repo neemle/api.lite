@@ -66,6 +66,13 @@ public sealed class AuthOpenApiStjTests
 
     internal static async Task<string> Posted(Assembly assembly, string body)
     {
+        var (status, text) = await Answered(assembly, body);
+        Assert.Equal(200, status);
+        return text;
+    }
+
+    internal static async Task<(int Status, string Text)> Answered(Assembly assembly, string body)
+    {
         var services = EndpointRuntimeHarness.BaseServices(null).BuildServiceProvider();
         var endpoint = Assert.Single(EndpointRuntimeHarness.Endpoints(assembly, services));
         var answer = await EndpointRuntimeHarness.InvokeAsync(
@@ -75,8 +82,7 @@ public sealed class AuthOpenApiStjTests
                 context.Request.ContentType = "application/json";
                 context.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes(body));
             });
-        Assert.Equal(200, answer.StatusCode);
-        return answer.Text;
+        return (answer.StatusCode, answer.Text);
     }
 
     private const string Text = """{"type":"string"}""";

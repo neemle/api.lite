@@ -15,6 +15,9 @@ internal sealed record OpenApiWireSettings(
 {
     private const string ContextOptions = "System.Text.Json.Serialization.JsonSourceGenerationOptionsAttribute";
     private const string TypedConverter = "System.Text.Json.Serialization.JsonConverter<T>";
+    private const string NumberConverter = "System.Text.Json.Serialization.JsonNumberEnumConverter<TEnum>";
+    private const string Factory = "System.Text.Json.Serialization.JsonConverterFactory";
+    internal const string AnyEnum = "*";
 
     internal bool SystemTextJson => Ignore.PerDeclaration;
 
@@ -54,14 +57,12 @@ internal sealed record OpenApiWireSettings(
 
     private static JsonShape Listing(JsonShape shape, IEnumerable<TypedConstant> lists)
     {
-        var types = lists.Where(list => !list.IsNull).SelectMany(list => list.Values)
-            .SelectMany(listed => Lineage(listed.Value as INamedTypeSymbol)).ToArray();
+        var converters = lists.Where(list => !list.IsNull).SelectMany(list => list.Values)
+            .Select(listed => Lineage(listed.Value as INamedTypeSymbol).ToArray()).ToArray();
         return shape with
         {
-            StringEnums = shape.StringEnums
-                || types.Any(t => t.ToDisplayString() == OpenApiBodySchema.StringConverter),
-            StringEnumTypes = Handled(types, OpenApiBodySchema.StringConverter + "<TEnum>"),
-            ConvertedTypes = Handled(types, TypedConverter),
+            Listed = converters.SelectMany(Forms).ToImmutableArray(),
+            OwnFactory = converters.Any(IsOwnFactory),
         };
     }
 
@@ -70,10 +71,27 @@ internal sealed record OpenApiWireSettings(
         for (var current = converter; current is not null; current = current.BaseType) yield return current;
     }
 
-    private static ImmutableArray<string> Handled(IEnumerable<INamedTypeSymbol> types, string definition) =>
-        types.Where(t => t.OriginalDefinition.ToDisplayString() == definition)
-            .Select(t => OpenApiBodySchema.Identity(McpEnvelopeSchema.Unwrap(t.TypeArguments[0]).Target))
-            .ToImmutableArray();
+    private static IEnumerable<(string Type, string Form)> Forms(INamedTypeSymbol[] lineage)
+    {
+        foreach (var type in lineage)
+            switch (type.OriginalDefinition.ToDisplayString())
+            {
+                case TypedConverter: yield return (Argument(type), ""); break;
+                case OpenApiBodySchema.StringConverter: yield return (AnyEnum, "string"); break;
+                case OpenApiBodySchema.StringConverter + "<TEnum>": yield return (Argument(type), "string"); break;
+                case NumberConverter: yield return (Argument(type), "integer"); break;
+            }
+    }
+
+    private static string Argument(INamedTypeSymbol converter) =>
+        OpenApiBodySchema.Identity(converter.TypeArguments[0]);
+
+    private static bool IsOwnFactory(INamedTypeSymbol[] lineage)
+    {
+        var names = lineage.Select(t => t.OriginalDefinition.ToDisplayString()).ToArray();
+        return names.Contains(Factory) && !names.Any(name => name is OpenApiBodySchema.StringConverter
+            or OpenApiBodySchema.StringConverter + "<TEnum>" or NumberConverter);
+    }
 
     internal string Named(string declared) => Shape.Naming switch
     {
@@ -87,8 +105,9 @@ internal sealed record OpenApiWireSettings(
 
     internal sealed record JsonShape(JsonKnownNamingPolicy Naming, bool StringEnums, bool IncludeFields)
     {
-        internal EquatableArray<string> StringEnumTypes { get; init; } = EquatableArray<string>.Empty;
+        internal EquatableArray<(string Type, string Form)> Listed { get; init; } =
+            EquatableArray<(string Type, string Form)>.Empty;
 
-        internal EquatableArray<string> ConvertedTypes { get; init; } = EquatableArray<string>.Empty;
+        internal bool OwnFactory { get; init; }
     }
 }

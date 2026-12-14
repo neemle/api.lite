@@ -205,10 +205,16 @@ Under `ApiLiteJson=stj` the names and enum form follow the `[JsonSourceGeneratio
 `JsonSerializerContext`: `PropertyNamingPolicy`, else camel case for `JsonSerializerDefaults.Web`, else the declared
 names; `UseStringEnumConverter` makes every enum a `string`. Without a context the names are camel case. Public fields
 are members when they carry `[JsonInclude]` or the context sets `IncludeFields`, and a `[JsonExtensionData]` member is
-left out. Of the context's `Converters`, a type that derives from `JsonConverter<T>` makes `T` `{}`, and
-`JsonStringEnumConverter` or `JsonStringEnumConverter<TEnum>` makes all enums or `TEnum` a `string`. What a
-`JsonConverterFactory` of your own converts, and a converter added to the options at run time, are not known at build
-time: such a type is documented from its declaration.
+left out. Converters apply in the order of System.Text.Json: a `[JsonConverter]` on the member, then the first of the
+context's `Converters` that handles the type, then a `[JsonConverter]` on the type, then `UseStringEnumConverter`. A
+converter that derives from `JsonConverter<T>` makes `T` `{}`; `JsonStringEnumConverter` makes every enum a `string`,
+`JsonStringEnumConverter<TEnum>` makes `TEnum` a `string` and `JsonNumberEnumConverter<TEnum>` makes it an `integer`.
+A listed converter of `T` also reads `T?` unless one of `T?` is listed, and a converter of `T?` does not read `T`.
+`Optional<T>`, `Clearable<T>` and `StrictNumeric<T>` are read as a `T` only by a converter of your own: they are
+documented as the objects System.Text.Json reads without one (`Optional<T>` with `IsPresent` and `Value`), and as `T`
+when `Converters` lists a `JsonConverterFactory` of your own, which is taken to be theirs. What such a factory
+converts, and a converter added to the options at run time, are not known at build time: any other type is documented
+from its declaration.
 
 **Paths.** `MapApiLite()` and `Merge` join the path items of one path into one: an item that repeats a method or another
 member of that path, or carries `parameters`, `servers` or `$ref`, is written under `<path>#2`, `#3` and so on. Two
