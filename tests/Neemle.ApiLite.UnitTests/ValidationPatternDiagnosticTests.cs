@@ -179,6 +179,88 @@ public sealed class ValidationPatternDiagnosticTests
         Assert.Equal(4, location.GetLineSpan().StartLinePosition.Line);
     }
 
+    private static string Generic(string pattern, string type) =>
+        $"public class Box<T> {{ [Pattern(\"{pattern}\")] public {type}? V {{ get; set; }} }}\n";
+
+    private static void AssertAtTheAttribute(GeneratorCompileHarness.Outcome run, Diagnostic diagnostic)
+    {
+        Assert.Equal(Id, diagnostic.Id);
+        var tree = run.Output.SyntaxTrees.Single(t => t.FilePath == SourcePath);
+        Assert.Equal("Pattern(\"(?=a)\")", tree.GetText().ToString(diagnostic.Location.SourceSpan));
+    }
+
+    [Theory(DisplayName = "[SEC][UC-028] a refused pattern on a member that holds a type parameter is one error at the "
+        + "attribute, also when nothing closes the type")]
+    [InlineData("T")]
+    [InlineData("T[]")]
+    [InlineData("System.Collections.Generic.List<T>")]
+    public void A_refused_pattern_on_a_type_parameter(string type)
+    {
+        var run = Generate(Generic("(?=a)", type));
+
+        AssertAtTheAttribute(run, Assert.Single(run.Diagnostics));
+    }
+
+    [Theory(DisplayName = "[UC-028] a usable pattern on a member that holds a type parameter is silent")]
+    [InlineData("T")]
+    [InlineData("T[]")]
+    [InlineData("System.Collections.Generic.List<T>")]
+    public void A_usable_pattern_on_a_type_parameter(string type) =>
+        Assert.Empty(Generate(Generic("^a+$", type)).Diagnostics);
+
+    [Fact(DisplayName = "[SEC][UC-028] a refused pattern in a class nested in a generic class is one error")]
+    public void A_refused_pattern_nested_in_a_generic_class()
+    {
+        var run = Generate("""
+            public static class Outer<T>
+            {
+                public sealed class Inner { [Pattern("(?=a)")] public T? V { get; set; } }
+            }
+            """);
+
+        AssertAtTheAttribute(run, Assert.Single(run.Diagnostics));
+    }
+
+    [Fact(DisplayName = "[SEC][UC-028] a class that closes the type at string adds no second error")]
+    public void A_type_closed_at_string_adds_no_error()
+    {
+        var run = Generate(Generic("(?=a)", "T") + "public sealed class C : Box<string> { }");
+
+        AssertAtTheAttribute(run, Assert.Single(run.Diagnostics));
+    }
+
+    [Fact(DisplayName = "[SEC][UC-028] a class that closes the type at int adds the type gate's error only")]
+    public void A_type_closed_at_int_adds_the_type_gate()
+    {
+        var run = Generate(Generic("(?=a)", "T") + "public sealed class D : Box<int> { }");
+
+        var diagnostics = run.Diagnostics.OrderBy(d => d.Id, StringComparer.Ordinal).ToArray();
+        Assert.Equal(["APILITE042", Id], diagnostics.Select(d => d.Id));
+        AssertAtTheAttribute(run, diagnostics[1]);
+    }
+
+    [Fact(DisplayName = "[UC-025] [MaxLength] written above [Pattern] answers a longer value with its own message")]
+    public void The_rule_written_first_answers()
+    {
+        var run = Generate("""
+            public sealed class Body
+            {
+                [MaxLength(3)]
+                [Pattern("^a+$")]
+                public string? V { get; set; }
+            }
+            """);
+
+        var assembly = GeneratorCompileHarness.EmitAndLoad(run);
+        var type = assembly.GetType("Probe.Body")!;
+        var body = Activator.CreateInstance(type)!;
+        type.GetProperty("V")!.SetValue(body, "bbbbbb");
+        var validate = assembly.GetType("Neemle.ApiLite.Validation.GeneratedValidation")!
+            .GetMethod("Validate", BindingFlags.Public | BindingFlags.Static, [type])!;
+
+        Assert.Equal("V must be at most 3 characters", validate.Invoke(null, [body]));
+    }
+
     [Fact(DisplayName = "[UC-028] a refused pattern on a base class is reported once, where it is written")]
     public void A_base_class_pattern_is_reported_once()
     {

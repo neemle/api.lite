@@ -25,6 +25,14 @@ internal static class ValidationRules
         IPropertySymbol property, bool inherits, IReadOnlyList<ValidationKind> kinds) =>
         Matched(property, inherits, kinds).Where(matched => matched.Kind.Takes(property.Type));
 
+    internal static IEnumerable<(ValidationKind Kind, AttributeData Attribute, IPropertySymbol Declared)> Judged(
+        IPropertySymbol property, bool inherits, IReadOnlyList<ValidationKind> kinds) =>
+        Matched(property, inherits, kinds).Where(matched => matched.Kind.Takes(property.Type)
+            || (matched.Kind == ValidationKinds.Pattern && ContainsTypeParameter(property.Type)));
+
+    internal static bool Declares(IPropertySymbol property, bool inherits, IReadOnlyList<ValidationKind> kinds) =>
+        Matched(property, inherits, kinds).Any(matched => matched.Kind.Strict || matched.Kind.Takes(property.Type));
+
     // The type gate: the attributes of a strict kind that does not take the property's type. Such an attribute makes no
     // rule and is reported (APILITE042); an attribute of a kind that is not strict on a type it does not take is no
     // rule and no report, as before. A member whose type holds a type parameter (T, T[], List<T>) is not judged: it has

@@ -51,8 +51,9 @@ public sealed partial class ValidationGenerator
             (kind, declared) => !kind.Takes(declared.OriginalDefinition.Type)
                 && !ValidationRules.ContainsTypeParameter(declared.OriginalDefinition.Type), Refused)
             .Concat(Scan(
-                    t, assembly, kinds, ValidationRules.Applied,
-                    (kind, declared) => !ValidationRules.ContainsTypeParameter(declared.OriginalDefinition.Type),
+                    t, assembly, kinds, ValidationRules.Judged,
+                    (kind, declared) => kind == ValidationKinds.Pattern
+                        || !ValidationRules.ContainsTypeParameter(declared.OriginalDefinition.Type),
                     BoundRefused)
                 .OfType<RefusedRule>())
             .Concat(Scan(

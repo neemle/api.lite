@@ -116,13 +116,15 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
     // compilation's): the form the unit tests of this predicate use. Generator code passes the compilation's assembly.
     internal static bool HasValidator(INamedTypeSymbol type) => HasValidator(type, type.ContainingAssembly);
 
-    // The type has at least one effective rule, whether or not an overload can be written for it: the question
+    // The type declares at least one rule, whether or not an overload can be written for it: the question
     // "is the type's validation attribute doing anything" that Read cannot answer for a type it refuses.
     // A rule on a property the validator cannot read counts: it is a rule that is not checked.
     internal static bool HasRules(INamedTypeSymbol type) => HasRules(type, ValidationKinds.All);
 
     internal static bool HasRules(INamedTypeSymbol type, IReadOnlyList<ValidationKind> kinds) =>
-        RuleSet(type, kinds).Count > 0 || SkippedRules(type, kinds).Count > 0;
+        RuleProperties(type)
+            .Concat(type.GetMembers().OfType<IPropertySymbol>().Where(property => !Readable(property, type)))
+            .Any(property => ValidationRules.Declares(property, true, kinds));
 
     // The same for a symbol known to be declared in the compilation being generated; generator code passes the
     // compilation's assembly.

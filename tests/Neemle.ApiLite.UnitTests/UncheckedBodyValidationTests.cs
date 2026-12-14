@@ -286,6 +286,123 @@ public sealed class UncheckedBodyValidationTests
     public void A_referenced_body_without_attributes_reports_nothing() =>
         Assert.Empty(Reports(Generate("Contracts.Bare", extra: Contracts())));
 
+    private const string UnusableRules = """
+        using Neemle.ApiLite.Validation;
+
+        namespace Unusable;
+
+        public sealed record BadPattern([property: Pattern("(?=a)")] string V);
+        public sealed record BadText([property: Required(ErrorMessage = "{Nope}")] string V);
+        public sealed class PrivateGetter
+        {
+            [Pattern("(?=a)")] public string? V { private get; set; }
+        }
+        """;
+
+    private static MetadataReference Unusable()
+    {
+        var compilation = GeneratorCompileHarness.Compile("UncheckedUnusable", UnusableRules, References());
+        using var image = new MemoryStream();
+        var emitted = compilation.Emit(image);
+        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
+        return MetadataReference.CreateFromImage(image.ToArray());
+    }
+
+    [Theory(DisplayName = "[SEC] a referenced body whose only rule the validator cannot use reports APILITE030 once")]
+    [InlineData("Unusable.BadPattern")]
+    [InlineData("Unusable.BadText")]
+    [InlineData("Unusable.PrivateGetter")]
+    public void A_referenced_body_with_an_unusable_rule_reports(string bodyType)
+    {
+        var report = Assert.Single(Reports(Generate(bodyType, extra: Unusable())));
+
+        Assert.Contains($"has type '{bodyType}'", report.GetMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "[SEC] an MCP tool body from a referenced assembly with a refused pattern reports APILITE030")]
+    public void A_referenced_tool_body_with_a_refused_pattern_reports()
+    {
+        const string source = """
+            using System;
+            using System.Threading.Tasks;
+            using Neemle.ApiLite;
+
+            namespace Probe;
+
+            public sealed class Thing { public string Seen { get; set; } = ""; }
+            public static class ThingView { public static string Render(Thing thing) => thing.Seen; }
+            [System.Text.Json.Serialization.JsonSerializable(typeof(Thing))] public sealed class ThingJson { }
+
+            public sealed class ProbeTools
+            {
+                [McpTool("probe.create", Description = "d", Mask = "Thing not found or access denied",
+                    View = typeof(ThingView), Serialized = typeof(ThingJson))]
+                public Task<Outcome<Thing>> Create(Unusable.BadPattern body) =>
+                    Task.FromResult(Outcome<Thing>.Ok(new Thing { Seen = body.V }));
+            }
+
+            [McpToolHost]
+            public partial class ProbeHost
+            {
+                public ProbeHost() { }
+
+                public Task Audit(
+                    object pat, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
+                    Task.CompletedTask;
+            }
+            """;
+        var compilation = GeneratorCompileHarness.Compile(
+            "UncheckedTool", source, [.. GeneratorCompileHarness.ShippedReferences(), Unusable()]);
+
+        var run = GeneratorCompileHarness.Run(compilation, new McpToolGenerator(), new ValidationGenerator());
+
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Contains("has type 'Unusable.BadPattern'", Assert.Single(Reports(run)).GetMessage(),
+            StringComparison.Ordinal);
+    }
+
+    private static string[] Requested(string declaration, string bodyType)
+    {
+        var source = $$"""
+            using System.Threading.Tasks;
+            using Microsoft.AspNetCore.Http;
+            using Neemle.ApiLite;
+            using Neemle.ApiLite.Validation;
+
+            namespace Probe;
+
+            {{declaration}}
+
+            [ApiController("probe")]
+            public sealed class ProbeController
+            {
+                [Post("")]
+                public Task<IResult> Create({{bodyType}} body) => Task.FromResult<IResult>(Results.NoContent());
+            }
+            """;
+        var compilation = GeneratorCompileHarness.Compile("UncheckedRequest", source, References());
+        var run = GeneratorCompileHarness.Run(compilation, new ApiGenerator(), new ValidationGenerator());
+        return [.. run.Diagnostics.Select(d => d.Id).Order(StringComparer.Ordinal)];
+    }
+
+    [Theory(DisplayName = "[SEC] a generic body with a [Pattern] on T reports the unchecked body, and a refused "
+        + "pattern too")]
+    [InlineData("(?=a)", "string", "APILITE030,APILITE043")]
+    [InlineData("^a+$", "string", "APILITE030")]
+    [InlineData("^a+$", "int", "APILITE030")]
+    public void A_generic_body_with_a_pattern_on_the_type_parameter(string pattern, string closedAt, string ids) =>
+        Assert.Equal(
+            ids.Split(','),
+            Requested(
+                $"public sealed class Box<T> {{ [Pattern(\"{pattern}\")] public T? V {{ get; set; }} }}",
+                $"Box<{closedAt}>"));
+
+    [Fact(DisplayName = "a body with a validator-less refused pattern of its own project reports the error alone")]
+    public void An_own_body_with_a_refused_pattern_gets_no_warning() =>
+        Assert.Equal(
+            ["APILITE043"],
+            Requested("public sealed class Own { [Pattern(\"(?=a)\")] public string? V { get; set; } }", "Own"));
+
     [Fact(DisplayName = "APILITE030 is a Warning, in the ApiLite category, enabled by default, with no help link")]
     public void The_descriptor_is_a_default_warning()
     {
