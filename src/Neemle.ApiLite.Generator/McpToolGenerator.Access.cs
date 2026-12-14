@@ -202,8 +202,11 @@ public sealed partial class McpToolGenerator
     private static bool RootIsGuid(ModelDeclarations declarations, DeclaredUse use) =>
         ModelHooks.IsGuid(ChainOf(declarations, use.Model).Last().IdType);
 
-    private static bool WalksParents(ActionSecurity.Security security) =>
-        !security.SkipResourceGates || security.Permission is not null;
+    private static bool WalksParents(ActionSecurity.Security security, ModelDeclaration model) =>
+        !security.SkipResourceGates || security.Permission is not null || Gated(security, model);
+
+    private static bool Gated(ActionSecurity.Security security, ModelDeclaration model) =>
+        security.Gates.Any(g => g.Model == model.Token);
 
     internal static (string? Method, string? Argument) Question(
         ActionSecurity.Security security, ModelDeclarations declarations, ModelDeclaration model)
@@ -232,7 +235,7 @@ public sealed partial class McpToolGenerator
             if (!security.Authorize) continue;
             var chain = ChainOf(declarations, model);
             if (Question(security, declarations, model).Method is not null) yield return model.Service;
-            foreach (var asks in chain.Where(m => WalksParents(security) && m.Methods.ParentOf is not null))
+            foreach (var asks in chain.Where(m => WalksParents(security, model) && m.Methods.ParentOf is not null))
                 yield return asks.Service;
             if (security.Permission is not null && chain[chain.Length - 1].Methods.Permission is not null)
                 yield return chain[chain.Length - 1].Service;
@@ -306,7 +309,7 @@ public sealed partial class McpToolGenerator
     private IEnumerable<CsStatement> CheckStatements(SecurityInputs input, DeclaredUse use)
     {
         var chain = ChainOf(input.Declarations, use.Model);
-        var walks = WalksParents(input.Security);
+        var walks = WalksParents(input.Security, use.Model);
         for (var step = 1; walks && step < chain.Length; step++)
             yield return Cs.Var(
                 ParentLocal(use, step), Cast(Cs.Nullable(Cs.Type(chain[step].IdType)), Cs.Literal(null)));

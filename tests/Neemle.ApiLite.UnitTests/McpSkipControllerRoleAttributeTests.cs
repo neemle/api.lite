@@ -79,7 +79,7 @@ public sealed class McpSkipControllerRoleAttributeTests
         Assert.False(admitted.IsError, admitted.Wire);
         Assert.Equal([$"TenantOwner|{TenantA}"], Access);
         Assert.Equal(["access", "stage", "action"], Order);
-        Assert.Equal([new Seen(null, null)], seenAdmitted);
+        Assert.Equal([new Seen(TenantA, null)], seenAdmitted);
         Assert.Equal(1, McpSecurityFixtures.Ran);
     }
 
@@ -102,9 +102,24 @@ public sealed class McpSkipControllerRoleAttributeTests
         ScopeTenants[ScopeA] = TenantA;
         var (admitted, seenAdmitted) = Run("skip.mutate", ScopeArguments);
         Assert.False(admitted.IsError, admitted.Wire);
-        Assert.Equal([$"CanMutateScope|{User}|{ScopeA}"], Access);
-        Assert.Equal(["access", "stage", "action"], Order);
-        Assert.Equal([new Seen(null, null)], seenAdmitted);
+        Assert.Equal([$"CanMutateScope|{User}|{ScopeA}", $"ScopeTenantId|{ScopeA}"], Access);
+        Assert.Equal(["access", "access", "stage", "action"], Order);
+        Assert.Equal([new Seen(TenantA, ScopeA)], seenAdmitted);
         Assert.Equal(1, McpSecurityFixtures.Ran);
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-199] a gated tool of a skip controller whose parent resolves to none is refused "
+        + "before the stage and the action")]
+    public void A_gated_tool_of_a_skipping_controller_with_no_parent_is_refused()
+    {
+        Reset();
+        CanMutate = true;
+        var (refused, seen) = Run("skip.mutate", ScopeArguments);
+        Assert.True(refused.IsError, refused.Wire);
+        Assert.Equal("Forbidden", refused.Text);
+        Assert.Equal([$"CanMutateScope|{User}|{ScopeA}", $"ScopeTenantId|{ScopeA}"], Access);
+        Assert.Empty(seen);
+        Assert.Equal(["access", "access"], Order);
+        Assert.Equal(0, McpSecurityFixtures.Ran);
     }
 }

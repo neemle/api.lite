@@ -32,8 +32,10 @@ public sealed partial class McpToolGenerator
 
     private static List<FactsCandidate> FactsCandidates(SecurityInputs input)
     {
-        if (!input.Security.Authorize || input.Security.SkipResourceGates) return [];
-        return [.. input.Declared.Uses.Select(use => new FactsCandidate(
+        if (!input.Security.Authorize) return [];
+        var stamped = input.Declared.Uses.Where(
+            use => !input.Security.SkipResourceGates || Gated(input.Security, use.Model));
+        return [.. stamped.Select(use => new FactsCandidate(
             Gen.IsNot(Present(use), Cs.ConstantPattern(Cs.Literal(null))), DeclaredStamps(input, use)))];
     }
 
