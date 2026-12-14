@@ -316,7 +316,6 @@ public sealed class ValidationParameterAttributeTests
 
             public sealed class ThingController
             {
-                [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
                 [McpTool("paint.set", Description = "set a paint", Mask = "Thing not found or access denied",
                     View = typeof(ThingView), Serialized = typeof(ThingJson))]
                 public Task<Outcome<Thing>> Set(Paint body) =>
@@ -326,17 +325,9 @@ public sealed class ValidationParameterAttributeTests
             [McpToolHost]
             public partial class FixtureHost
             {
-                public Task<string?> AdmitTenancy(IServiceProvider sp, string rpcId, Guid userId, McpTenancyClass scope,
-                    string? tenantArg, string? scopeArg, string? kind, string? idValue) =>
-                    Task.FromResult<string?>(null);
-
                 public FixtureHost() { }
 
-                public Task Audit(
-                    Pat pat, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
-                    Task.CompletedTask;
-
-                public Task<string>? Run(string name, IServiceProvider scope, Pat pat, string id, Guid userId,
+                public Task<string>? Run(string name, IServiceProvider scope, McpCaller pat, string id, Guid userId,
                     System.Text.Json.JsonElement arguments) => GeneratedTool(name, scope, pat, id, userId, arguments);
 
                 private sealed record Arg(
