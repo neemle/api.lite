@@ -27,7 +27,8 @@ public sealed class DeclarationDiagnosticsTests
         var ids = DeclarationDiagnostics.All.Select(d => d.Id).Order(StringComparer.Ordinal).ToList();
 
         Assert.Equal(
-            ["APILITE054", "APILITE055", "APILITE056", "APILITE057", "APILITE058", "APILITE059", "APILITE060"], ids);
+            ["APILITE054", "APILITE055", "APILITE056", "APILITE057", "APILITE058", "APILITE059", "APILITE060",
+                "APILITE061"], ids);
         Assert.All(DeclarationDiagnostics.All, d =>
         {
             Assert.Equal(DiagnosticSeverity.Error, d.DefaultSeverity);
