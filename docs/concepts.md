@@ -105,8 +105,14 @@ exact type of the body parameter:
   warning is located by file and span, so `NoWarn` reaches it and `#pragma warning disable` does not. A type that
   could get a validator and whose only rule is on such a property is reported with `APILITE032` alone, as on REST, and
   gets no `APILITE030`. Such a property inherited from a base class declared in a referenced assembly is reported with
-  `APILITE032` at the inheriting type of this project, naming the base member. A member the compiler does not import
-  from that assembly (a private one, or an internal one it is not granted) is not seen and not reported.
+  `APILITE032` at the inheriting type of this project, naming the base member; where a type of this project overrides
+  it, it is reported at the override, for every rule of the base, one the validator could not use included. An override
+  that declares only a setter is read through the getter it inherits. An internal getter of another assembly is not
+  read, with or without `InternalsVisibleTo`. A rule on a member typed by a type parameter is judged at the type that
+  closes the parameter, and `APILITE032` is reported there. A member the compiler does not import from a referenced
+  assembly (a private one, or a non-virtual internal one it is not granted) is not seen and not reported. The rules of
+  a base property that a member of the same name hides (a public one, or an internal one of this project) are neither
+  checked nor reported: the validator reads the hiding member by that name.
 - A body declared as an array is not validated, and neither the array nor its element type is reported: the rules of the
   element type are not applied to the elements.
 - An MCP tool that takes a body shape (a positional record or class bound member by member from the tool's arguments) is

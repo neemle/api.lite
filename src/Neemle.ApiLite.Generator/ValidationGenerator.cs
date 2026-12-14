@@ -74,7 +74,7 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
         // A type no overload is written for (generic, or nested in a generic type) has no rules in its model, but its
         // skipped rules are still reported, where they are declared.
         var rules = Emittable(t, assembly) ? RuleSet(t, kinds) : [];
-        var skipped = SkippedRules(t, kinds).Concat(InheritedSkips(t, assembly, kinds)).ToList();
+        var skipped = SkippedRules(t, assembly, kinds);
         var bad = BadTemplates(t, assembly, kinds);
         var refused = Refusals(t, assembly, kinds);
         return rules.Count == 0 && skipped.Count == 0 && bad.Count == 0 && refused.Count == 0
@@ -153,27 +153,6 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
     private static List<ValidationRule> RuleSet(INamedTypeSymbol t, IReadOnlyList<ValidationKind> kinds) =>
         RuleProperties(t).SelectMany(p => ValidationRules.Read(p, true, kinds)).Distinct().ToList();
 
-    private static IEnumerable<SkippedRule> InheritedSkips(
-        INamedTypeSymbol t, IAssemblySymbol assembly, IReadOnlyList<ValidationKind> kinds)
-    {
-        var members = EffectiveProperties(t).ToList();
-        var overridden = new HashSet<ISymbol>(
-            members.Select(p => p.OverriddenProperty).OfType<IPropertySymbol>(), SymbolEqualityComparer.Default);
-        var place = Place.Of(t.Locations.First(location => location.IsInSource));
-        return members
-            .Where(p => !InSource(p.ContainingType.OriginalDefinition, assembly) && !overridden.Contains(p)
-                && !Readable(p, t) && ValidationRules.Declares(p, true, kinds))
-            .Select(p => new SkippedRule(
-                Member(p), t.ToDisplayString(), WhyInherited(p), place.Path, place.Start,
-                place.Length, place.StartLine, place.StartColumn, place.EndLine, place.EndColumn));
-    }
-
-    private static string WhyInherited(IPropertySymbol p) => Why(p) switch
-    {
-        "it has no getter" => "it has no getter this assembly can see",
-        var why => why,
-    };
-
     private static IEnumerable<IPropertySymbol> RuleProperties(INamedTypeSymbol t) =>
         EffectiveProperties(t).Where(p => Readable(p, t));
 
@@ -184,9 +163,11 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
         {
             var own = SymbolEqualityComparer.Default.Equals(x, t);
             foreach (var p in x.GetMembers().OfType<IPropertySymbol>())
-                if (own || !hidden.Contains(p.Name))
+                if (own || p.IsIndexer || !hidden.Contains(p.Name))
                     yield return p;
-            hidden.UnionWith(x.GetMembers().Where(m => Visible(m, t)).Select(m => m.Name));
+            hidden.UnionWith(x.GetMembers()
+                .Where(m => Visible(m, t) && m is not INamedTypeSymbol { Arity: > 0 })
+                .Select(m => m.Name));
         }
     }
 
@@ -199,10 +180,18 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
 
     private static bool Readable(IPropertySymbol p, INamedTypeSymbol t)
     {
-        if (p.IsStatic || p.IsIndexer || p.GetMethod is not { } get) return false;
+        if (p.IsStatic || p.IsIndexer || Getter(p) is not { } get) return false;
         return get.DeclaredAccessibility == Accessibility.Public
             || (get.DeclaredAccessibility is Accessibility.Internal or Accessibility.ProtectedOrInternal
-                && SymbolEqualityComparer.Default.Equals(p.ContainingAssembly, t.ContainingAssembly));
+                && SymbolEqualityComparer.Default.Equals(get.ContainingAssembly, t.ContainingAssembly));
+    }
+
+    private static IMethodSymbol? Getter(IPropertySymbol p) =>
+        Chain(p).Select(declared => declared.GetMethod).FirstOrDefault(get => get is not null);
+
+    private static IEnumerable<IPropertySymbol> Chain(IPropertySymbol p)
+    {
+        for (var x = p; x is not null; x = x.OverriddenProperty) yield return x;
     }
 
     private static void Emit(SourceProductionContext spc, ImmutableArray<ValidatedType?> models)
