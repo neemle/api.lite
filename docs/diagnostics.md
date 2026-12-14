@@ -45,6 +45,7 @@ that file; the numbers follow the history of the package, and `APILITE008` is no
 | `APILITE040` | Error | A declared model route token on an action that authenticates nobody |
 | `APILITE041` | Error | A validation attribute's ErrorMessage is not a valid template for its kind (an unknown placeholder or one the kind does not take, an unbalanced brace, empty braces, a format specifier, or a text that is empty or only white space) or its Code does not match `^[A-Za-z][A-Za-z0-9_.-]*$`, so the rule is not emitted |
 | `APILITE042` | Error | A validation attribute of a strict kind is on a member of a type it does not take (a numeric bound on a string, for instance), so the rule is not emitted; an attribute of the four existing kinds on a type it does not take is still ignored without a report |
+| `APILITE043` | Error | A [Pattern] holds a pattern that is null or empty, longer than 1000 characters, or one the .NET NonBacktracking engine does not build (a syntax error, a backreference, a lookahead, a lookbehind, an atomic group, an automaton that is too large, or a compiler host without the engine), so the rule is not emitted |
 | `APILITE049` | Error | A constructor parameter carries a Neemle.ApiLite.Validation attribute, which nothing reads there, because the validator reads the attributes of properties only; on a record that makes a property of the parameter write [property: X(...)], otherwise put the attribute on the property that holds the value, or remove it |
 | `APILITE050` | Error | A class carrying [ApiController] declares no public instance constructor (a private, protected or internal constructor only, or a static class), so the generated endpoints cannot construct it and none of its actions is mapped |
 | `APILITE054` | Error | A model or a gate is declared more than once with [assembly: ApiLiteModel] or [assembly: ApiLiteGate], so every declaration of it is dropped and no gate is emitted from it |
@@ -235,3 +236,18 @@ that property is passed to the compiler task alone, which is why it does promote
 default build. `#pragma warning disable` and an `.editorconfig` severity do not apply to it, as said above. Fixing its
 cause, as above, removes it in every mode. APILITE031 is reported by an analyzer that stays in the compiler in every
 mode, so its `#pragma` and `.editorconfig` apply in all of them.
+
+## APILITE043: a Pattern the validator cannot use
+
+`[Pattern(regex)]` is checked at build time by building the regular expression with the options and the match timeout
+the generated validator builds it with: the .NET NonBacktracking engine with `CultureInvariant`. A pattern that is
+refused is one error at the attribute, naming the property and the reason, and its rule is not emitted, so a pattern
+the engine does not take never reaches run time as a failed type initializer. The reason is the engine's own message;
+a control character or a line separator in it is written as `\uXXXX`.
+
+A pattern is refused when it is null or empty (`pattern is empty`; a pattern of white space is a pattern and is taken),
+when it is longer than 1000 characters, when it is not a regular expression, and when it uses what the engine has no
+automaton for: a backreference, a lookahead or lookbehind, an atomic group, a conditional, a balancing group or `\G`.
+The engine also refuses a pattern whose automaton is too large, which a short pattern can be: `^.{0,5000}$` is
+refused and `^.{0,1000}$` is taken. On a compiler host without the engine every pattern is refused: there is no
+fallback that checks the syntax only. Change the pattern, or remove the attribute and check the value with code.
