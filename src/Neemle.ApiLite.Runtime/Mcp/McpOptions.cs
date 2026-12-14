@@ -10,6 +10,16 @@ public sealed class McpOptions
 
     private TimeSpan keepAlive = TimeSpan.FromSeconds(15);
 
+    private TimeSpan cacheTtl = TimeSpan.FromSeconds(60);
+
+    public TimeSpan CacheTtl
+    {
+        get => cacheTtl;
+        set => cacheTtl = value >= TimeSpan.Zero
+            ? value
+            : throw new ArgumentOutOfRangeException(nameof(value), value, "CacheTtl is not negative");
+    }
+
     // The origins, besides the server's own, that a browser may call the MCP endpoint from, written as scheme://host[:port]
     // (an absent port is the default of the scheme; the scheme and the host are compared without regard to case) or as
     // the literal null. A request that carries no Origin header, or one equal to the request's own origin, needs no entry.
