@@ -65,7 +65,7 @@ public sealed class AuthOpenApiGeneratedRouteTests
         var document = Served(routes).GetAwaiter().GetResult();
         var security = "[{\"" + name + "\":[]}]";
         Assert.Equal(
-            ["get x-ray " + security, "post x-events " + security, "get /list " + security], Securities(document));
+            ["get /x-ray " + security, "post /x-events " + security, "get /list " + security], Securities(document));
         Assert.Empty(OpenApiValidator.Validate(document).Findings);
     });
 
@@ -80,7 +80,7 @@ public sealed class AuthOpenApiGeneratedRouteTests
 
         Assert.Equal(
             "Neemle.ApiLite: the OpenAPI document names security schemes that no REST provider declares:\n"
-            + "- get x-ray names the security scheme 'bearer'\n- post x-events names the security scheme 'bearer'\n"
+            + "- get /x-ray names the security scheme 'bearer'\n- post /x-events names the security scheme 'bearer'\n"
             + "- get /list names the security scheme 'bearer'",
             thrown.Message);
         Assert.Empty(routes.DataSources);

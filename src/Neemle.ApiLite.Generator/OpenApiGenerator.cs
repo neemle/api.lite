@@ -150,7 +150,8 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
         var schemas = controllers.SelectMany(c => c.Schemas).GroupBy(s => s.Name).Select(g => g.First()).ToArray();
 
         var pathParts = new List<string>();
-        foreach (var byRoute in ops.GroupBy(o => o.Route))
+        var keys = OpenApiPathKey.Map(ops.Select(o => (o.Route, o.Verb)));
+        foreach (var byRoute in ops.GroupBy(o => keys[o.Route]))
         {
             var verbParts = new List<string>();
             foreach (var o in byRoute)
