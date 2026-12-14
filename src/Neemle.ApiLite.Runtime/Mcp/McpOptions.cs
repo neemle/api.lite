@@ -2,7 +2,13 @@ namespace Neemle.ApiLite;
 
 public sealed class McpOptions
 {
+    private static readonly TimeSpan LongestKeepAlive = TimeSpan.FromMilliseconds(int.MaxValue);
+
     private McpEras eras = McpEras.Legacy;
+
+    private TimeProvider timeProvider = TimeProvider.System;
+
+    private TimeSpan keepAlive = TimeSpan.FromSeconds(15);
 
     // The origins, besides the server's own, that a browser may call the MCP endpoint from, written as scheme://host[:port]
     // (an absent port is the default of the scheme; the scheme and the host are compared without regard to case) or as
@@ -15,5 +21,19 @@ public sealed class McpOptions
         set => eras = Enum.IsDefined(value)
             ? value
             : throw new ArgumentOutOfRangeException(nameof(value), value, "Eras is Legacy, Modern or Both");
+    }
+
+    public TimeProvider TimeProvider
+    {
+        get => timeProvider;
+        set => timeProvider = value ?? throw new ArgumentNullException(nameof(value));
+    }
+
+    public TimeSpan KeepAlive
+    {
+        get => keepAlive;
+        set => keepAlive = value > TimeSpan.Zero && value <= LongestKeepAlive
+            ? value
+            : throw new ArgumentOutOfRangeException(nameof(value), value, "KeepAlive is over zero and fits a timer");
     }
 }
