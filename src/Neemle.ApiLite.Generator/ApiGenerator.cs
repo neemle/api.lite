@@ -16,6 +16,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
     // hold.
     internal const string ReadStep = "ApiLiteApiRead";
     internal const string ParameterStep = "ApiLiteApiParameterRead";
+    internal const string ToolParameterStep = "ApiLiteApiToolParameterRead";
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
@@ -28,6 +29,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
         ApiPipeline.ReportUnconstructible(context, read);
         ApiPipeline.EmitControllers(context, standDown, bindings, declarations, ApiPipeline.Buildable(read));
         ReportParameterProblems(context, standDown, bindings);
+        InertToolParameters.Register(context, standDown);
     }
 
     private static void ReportParameterProblems(
@@ -117,7 +119,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
             var ps = m.Parameters.Select(p =>
             {
                 var t = p.Type.ToDisplayString();
-                var inert = HasInertParameterValidation(p);
+                var inert = InertToolParameters.IsInert(p);
                 var doc = ApiParams.Read(p);
                 // The role is what ParameterRoles says: the one classification the OpenAPI generator, the parameter
                 // documentation check and JsonRoots (so the body graph) read too.
@@ -549,7 +551,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
     private static ApiParamProblem Inert(string parameter, string method, string reason) =>
         new(parameter, method, reason, Inert: true);
 
-    private static bool HasInertParameterValidation(IParameterSymbol p) =>
+    internal static bool HasInertParameterValidation(IParameterSymbol p) =>
         p.GetAttributes().Any(a => ValidationKinds.IsValidationAttribute(a.AttributeClass));
 
     internal static bool HasAttr(ISymbol s, string name) =>
@@ -679,7 +681,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
         "or use a non-generic body type declared in this project.",
         "ApiLite", DiagnosticSeverity.Warning, true);
 
-    private static readonly DiagnosticDescriptor InertParameterValidation = new(
+    internal static readonly DiagnosticDescriptor InertParameterValidation = new(
         "APILITE006", "A Neemle.ApiLite.Validation attribute on an action parameter does nothing",
         "Parameter '{0}' of action '{1}' (route '{2}') carries a Neemle.ApiLite.Validation attribute " +
         "([Required]/[MinLength]/[MaxLength]/[Email]). Those attributes declare " +

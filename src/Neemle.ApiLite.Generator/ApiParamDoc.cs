@@ -91,19 +91,8 @@ internal static class ApiParams
         {
             switch (n.Key)
             {
-                case "Values":
-                    if (!n.Value.Values.IsDefaultOrEmpty)
-                        values = n.Value.Values.Select(v => v.Value as string ?? "").ToImmutableArray();
-                    break;
-                case "ValuesFrom":
-                    valuesFrom = n.Value.Value switch
-                    {
-                        INamedTypeSymbol named => ReadVocabulary(named),
-                        ITypeSymbol other => new ApiParamVocabulary(
-                            other.ToDisplayString(), false, false, false, ImmutableArray<string>.Empty),
-                        _ => new ApiParamVocabulary("", false, false, false, ImmutableArray<string>.Empty),
-                    };
-                    break;
+                case "Values": values = Texts(n.Value); break;
+                case "ValuesFrom": valuesFrom = Vocabulary(n.Value.Value); break;
                 case "NumbersFrom":
                     numbersFrom = n.Value.Value switch
                     {
@@ -309,6 +298,21 @@ internal static class ApiParams
         ulong v => v.ToString(CultureInfo.InvariantCulture),
         _ => null,
     };
+
+    internal static ImmutableArray<string> Texts(TypedConstant array) =>
+        array.Values.IsDefaultOrEmpty ? [] : [.. array.Values.Select(v => v.Value as string ?? "")];
+
+    internal static ApiParamVocabulary Vocabulary(object? declared) => declared switch
+    {
+        INamedTypeSymbol named => ReadVocabulary(named),
+        ITypeSymbol other => new ApiParamVocabulary(
+            other.ToDisplayString(), false, false, false, ImmutableArray<string>.Empty),
+        _ => new ApiParamVocabulary("", false, false, false, ImmutableArray<string>.Empty),
+    };
+
+    internal static bool Admits(ApiParamVocabulary vocabulary) => Violation(
+        new ApiParamDoc("", ImmutableArray<string>.Empty, vocabulary, null, null, null, null, null, null, false),
+        ApiParamCapacity.Text, false) is null;
 
     private static ApiParamVocabulary ReadVocabulary(INamedTypeSymbol type)
     {
