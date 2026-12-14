@@ -67,7 +67,7 @@ internal static class AuthDescriptorText
         && !value.Contains('?')
         && (value.StartsWith(SecurePrefix, StringComparison.OrdinalIgnoreCase) || IsOnLoopback(value));
 
-    private static bool IsOnLoopback(string value)
+    internal static bool IsOnLoopback(string value)
     {
         var authority = value[PlainPrefix.Length..].Split('/')[0];
         return LoopbackHosts.Any(host =>
