@@ -76,7 +76,6 @@ public sealed class JsonLiteBoundaryTests
                 [Post("")]
                 public Task<Outcome<Thing>> Echo(Thing body) => Task.FromResult(Outcome<Thing>.Ok(body));
 
-                [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
                 [McpTool("things.sample", Description = "a fixed thing", Mask = "Thing unavailable",
                     View = typeof(CardView), Serialized = typeof(WireJson))]
                 [Get("sample")]

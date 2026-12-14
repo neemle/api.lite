@@ -132,7 +132,6 @@ public sealed class ValidationMessageHostileBodyTests
         for (var k = 0; k < Kinds.Length; k++)
             for (var r = 0; r < Rows.Length; r++)
                 tools.AppendLine($$"""
-                        [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
                         [McpTool("h{{k}}x{{r}}.go", Description = "go", Mask = "Thing not found or access denied", View = typeof(ThingView), Serialized = typeof(ThingJson))]
                         public Task<Outcome<Thing>> M{{k}}x{{r}}({{TypeName(k, r)}} body) => Task.FromResult(Outcome<Thing>.Ok(new Thing { Seen = "ok" }));
                     """);
@@ -167,10 +166,6 @@ public sealed class ValidationMessageHostileBodyTests
                 [McpToolHost]
                 public partial class FixtureHost
                 {
-                    public Task<string?> AdmitTenancy(IServiceProvider sp, string rpcId, Guid userId, McpTenancyClass scope,
-                        string? tenantArg, string? scopeArg, string? kind, string? idValue) =>
-                        Task.FromResult<string?>(null);
-
                     public FixtureHost() { }
 
                     public Task Audit(

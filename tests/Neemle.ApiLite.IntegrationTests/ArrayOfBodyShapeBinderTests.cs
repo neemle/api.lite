@@ -351,7 +351,6 @@ public class ArrayOfBodyShapeBinderTests
 
             public sealed class ThingController
             {
-                [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
                 [McpTool("thing.import",
                     Description = "import a tree of things",
                     {REQUIRED}
@@ -379,9 +378,6 @@ public class ArrayOfBodyShapeBinderTests
             [McpToolHost]
             public partial class FixtureHost
             {
-                public System.Threading.Tasks.Task<string?> AdmitTenancy(System.IServiceProvider sp, string rpcId, System.Guid userId, Neemle.ApiLite.McpTenancyClass scope, string? tenantArg, string? scopeArg, string? kind, string? idValue) =>
-                    System.Threading.Tasks.Task.FromResult<string?>(null);
-
                 public FixtureHost() { }
 
                 public Task Audit(
