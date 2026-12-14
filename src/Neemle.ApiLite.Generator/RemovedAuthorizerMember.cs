@@ -86,8 +86,8 @@ internal static class RemovedAuthorizerMember
         && task.OriginalDefinition.ToDisplayString() == "System.Threading.Tasks.Task<TResult>"
         && task.TypeArguments[0].SpecialType == SpecialType.System_Boolean;
 
-    private static DeclarationLocation? SiteOf(ISymbol symbol) =>
-        symbol.Locations.FirstOrDefault(l => l.IsInSource) is { SourceTree: { } tree } at
-            ? new DeclarationLocation(tree.FilePath, at.SourceSpan, at.GetLineSpan().Span)
-            : null;
+    private static DeclarationLocation? SiteOf(ISymbol symbol) => symbol.Locations
+        .Where(at => at.IsInSource)
+        .Select(at => new DeclarationLocation(at.SourceTree!.FilePath, at.SourceSpan, at.GetLineSpan().Span))
+        .FirstOrDefault();
 }
