@@ -76,6 +76,29 @@ public sealed class McpListenHttpTests
         Assert.Equal(0, rig.Budget.Taken);
     }
 
+    [Fact(DisplayName = "[SEC][UC-044] [APIL-96 AC8] over a real socket a reader that stops reading is cut off once "
+                        + "its queue is full, in the middle of the write that waits for it")]
+    public async Task A_reader_that_stops_is_cut_off()
+    {
+        const int size = 32 * 1024 * 1024;
+        await using var rig = await McpListenHttpRig.StartAsync(options => options.StreamQueueFrames = 2);
+        var stream = await rig.OpenAsync(McpListenHttpRig.Request());
+        await stream.NextAsync();
+        var huge = new byte[size];
+        huge.AsSpan().Fill((byte)'1');
+        Assert.True(stream.Subscription.Send(huge));
+        Assert.Equal("event: message", await stream.LineAsync());
+
+        Assert.True(stream.Subscription.Send(McpListenRig.Json(1)));
+        Assert.True(stream.Subscription.Send(McpListenRig.Json(2)));
+        Assert.False(stream.Subscription.Send(McpListenRig.Json(3)));
+
+        await rig.Registry.Removal(stream.Subscription).WaitAsync(McpListenRig.Detector);
+        Assert.Equal(1, rig.Registry.DroppedCount);
+        Assert.Equal(0, rig.Budget.Taken);
+        Assert.InRange(await stream.DrainAsync(), 0, size - 1);
+    }
+
     [Fact(DisplayName = "[SEC][UC-044] [APIL-96 AC3] over HTTP a quiet stream carries keep-alive comments and host "
                         + "shutdown ends it with the complete result")]
     public async Task Keep_alive_and_graceful_end_over_http()
