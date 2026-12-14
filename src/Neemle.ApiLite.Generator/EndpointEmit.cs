@@ -180,15 +180,7 @@ internal static class EndpointEmit
     private static CsExpression HookAudit(
         ModelHookPlan hook, Dictionary<string, CsExpression> ids, EndpointDenialAudit audit)
     {
-        if (hook.Audit is not { } declared)
-            return Service("Neemle.ApiLite.IPermissionDenialAudit").Member("RecordAsync").Call(
-                New(Global("Neemle.ApiLite.PermissionDenialAudit"),
-                    UidGuid(),
-                    ids[hook.Root.Token],
-                    Cs.Literal(null),
-                    Cs.Literal(audit.EntityType),
-                    audit.EntityId,
-                    Cs.Literal(audit.Attempted)));
+        var declared = hook.Audit!;
         var arguments = declared.Parameters.Select(p => p.Kind switch
         {
             AuditParameterKind.Actor => UidGuid(),

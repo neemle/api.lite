@@ -13,6 +13,10 @@ internal static class TenantDeclarations
             Method = nameof(TenantHost.TenantOwnerOrPermission))]
         """);
 
+    internal const string DenialAudit =
+        "[assembly: Neemle.ApiLite.Declarations.ApiLiteDenialAudit(typeof(Neemle.ApiLite.IPermissionDenialAudit), "
+        + "nameof(Neemle.ApiLite.IPermissionDenialAudit.Record))]\n";
+
     private static string Declare(string host, string ownerGates) =>
         "using Neemle.ApiLite.Declarations;\nusing TenantHost = global::" + host + ";\n\n" + """
         [assembly: ApiLiteModel("tenantId", typeof(System.Guid), typeof(TenantHost),

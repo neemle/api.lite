@@ -22,7 +22,9 @@ public sealed class ApiGeneratorDiagnosticMatrixTests
             public sealed class C
             {
 
-        """.Replace("namespace A\n", TenantDeclarations.Owning + "namespace A\n", StringComparison.Ordinal);
+        """.Replace(
+            "namespace A\n", TenantDeclarations.Owning + TenantDeclarations.DenialAudit + "namespace A\n",
+            StringComparison.Ordinal);
 
     private const string Footer = "\n    }\n}\n";
 

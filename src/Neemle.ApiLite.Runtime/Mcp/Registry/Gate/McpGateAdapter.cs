@@ -15,10 +15,7 @@ internal static class McpGateAdapter
         return await stage.AdmitAsync(http) ? null : AdmissionRefusal.McpAnswer(http, call.RpcId);
     }
 
-    internal static async Task<bool> HoldsPermissionAsync(McpToolInvocation call, string permission)
-    {
-        if (call.Services.GetService<IAuthorizer>() is not { } authorizer) return false;
-        var asked = await McpPermission.AskAsync(authorizer, call.Caller.UserId!, permission, []);
-        return asked.Allowed;
-    }
+    internal static async Task<bool> HoldsPermissionAsync(McpToolInvocation call, string permission) =>
+        call.Services.GetService<IAuthorizer>() is { } authorizer
+        && await authorizer.HasPermissionAsync(call.Caller.UserId!, permission);
 }

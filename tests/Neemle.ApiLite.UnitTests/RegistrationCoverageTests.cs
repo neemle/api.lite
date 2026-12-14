@@ -81,8 +81,9 @@ public sealed class RegistrationCoverageTests
                         + "the authorizer, the tenant access and the audit")]
     public void An_audited_permission_needs_the_audit()
     {
+        var declarations = TenantDeclarations.Access + TenantDeclarations.DenialAudit;
         var text = Text(
-            Controllers.Replace("namespace C\n", TenantDeclarations.Access + "namespace C\n", StringComparison.Ordinal),
+            Controllers.Replace("namespace C\n", declarations + "namespace C\n", StringComparison.Ordinal),
             RegistrationGenerator.Hint);
 
         foreach (var service in new[] { "IAuthenticator", "IAuthorizer", "ITenantAccess", "IPermissionDenialAudit" })

@@ -1169,19 +1169,19 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 return null;
             }
 
-            var tenant = (Named(attr, "DenialTenant") as string ?? "").Trim();
+            var tenant = (Named(attr, "DenialArg") as string ?? "").Trim();
             if (tenant.Length == 0)
             {
                 Refuse(spc, where,
-                    "AuditDenial is declared but DenialTenant is not. A denial row is filed against a tenant like "
+                    "AuditDenial is declared but DenialArg is not. A denial row is filed against an id like "
                     + "every other activity row, and a refused call has no OK value to read one from — name the "
-                    + "argument the tenant comes from");
+                    + "argument the id comes from");
                 return null;
             }
             if (!slots.TryGetValue(tenant, out var tenantSlot))
             {
                 Refuse(spc, where,
-                    $"DenialTenant names '{tenant}', which this wrapper binds no argument from. The tenant reaches "
+                    $"DenialArg names '{tenant}', which this wrapper binds no argument from. The id reaches "
                     + $"the denial row through the SAME binding the action is called with. This wrapper binds: "
                     + List(slots.Keys));
                 return null;
@@ -1189,9 +1189,9 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
             if (tenantSlot.Helper != "GidN" || tenantSlot.Optional)
             {
                 Refuse(spc, where,
-                    $"DenialTenant names '{tenant}', which this wrapper binds through {tenantSlot.Helper} as an "
-                    + "OPTIONAL value. A tenant is a required Guid: an audit row filed against nothing is filed "
-                    + "against every tenant at once, and a denial the tenant owner cannot find is not an audit event");
+                    $"DenialArg names '{tenant}', which this wrapper binds through {tenantSlot.Helper} as an "
+                    + "OPTIONAL value. The id of a denial row is a required Guid: an audit row filed against nothing "
+                    + "belongs to everything at once, and a denial its owner cannot find is not an audit event");
                 return null;
             }
             denialTenantExpr = tenantSlot.Expr;
@@ -1235,12 +1235,12 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 }
             if (facts.Count > 0) denialFacts = Gen.Collection(facts.ToArray());
         }
-        else if ((Named(attr, "DenialTenant") as string ?? "").Trim().Length > 0
+        else if ((Named(attr, "DenialArg") as string ?? "").Trim().Length > 0
                  || (Named(attr, "DenialFacts") is ImmutableArray<TypedConstant> orphaned && !orphaned.IsDefault
                      && orphaned.Length > 0))
         {
             Refuse(spc, where,
-                "DenialTenant or DenialFacts is declared without AuditDenial, so no denial row is ever written and "
+                "DenialArg or DenialFacts is declared without AuditDenial, so no denial row is ever written and "
                 + "neither is read by anything. Declare AuditDenial, or remove them — a wrapper that carries the "
                 + "shape of an audit event it never records reads as though refused callers are recorded here");
             return null;

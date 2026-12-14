@@ -345,13 +345,13 @@ public sealed class ModelHookEmitTests
         Assert.DoesNotContain("IPermissionDenialAudit", text);
     }
 
-    [Fact(DisplayName = "registration requires the authorizer and the earlier audit service when the model declares "
-                        + "neither a Permission method nor an audit service")]
+    [Fact(DisplayName = "registration requires the authorizer and the declared audit service when the model declares "
+                        + "no Permission method")]
     public void Registration_falls_back_to_the_runtime_services()
     {
         var text = Registered(
             Member("[RequirePermission(\"p.read\")][AuditPermissionDenial(\"e\", \"a\")]", "x/{tenantId}", "Guid tenantId"),
-            RootWithoutPermission, ModelRestHosts.LeaseVibeTypes);
+            RootWithoutPermission + TenantDeclarations.DenialAudit, ModelRestHosts.LeaseVibeTypes);
 
         Assert.Contains("typeof(global::LvAccess)", text);
         Assert.Contains("typeof(global::Neemle.ApiLite.IAuthorizer)", text);

@@ -9,7 +9,8 @@ namespace Neemle.ApiLite.Generator;
 internal static class GateDiagnostics
 {
     internal static void Report(
-        SourceProductionContext spc, ApiGenerator.Action action, ImmutableArray<string> exemptPermissions)
+        SourceProductionContext spc, ApiGenerator.Action action, ImmutableArray<string> exemptPermissions,
+        bool hostDeclaresModels)
     {
         var tokens = action.HookTokens;
         if (tokens.Length > 1)
@@ -19,7 +20,7 @@ internal static class GateDiagnostics
             spc.ReportDiagnostic(Diagnostic.Create(
                 ApiGenerator.ModelRouteNotAuthenticated, null, action.Name, action.Route));
 
-        if (action.Permission is { } permission
+        if (hostDeclaresModels && action.Permission is { } permission
             && !exemptPermissions.Contains(permission, StringComparer.Ordinal) && !action.ModelHookRuns)
             spc.ReportDiagnostic(Diagnostic.Create(
                 ApiGenerator.PermissionWithoutModel, null, action.Name, action.Route, permission));

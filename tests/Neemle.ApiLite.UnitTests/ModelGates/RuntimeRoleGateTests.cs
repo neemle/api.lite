@@ -31,17 +31,6 @@ public sealed class RuntimeRoleGateTests
         return Regex.Replace(run.Text("ApiLite.Endpoints.g.cs"), "Gated[0-9a-f]{32}", "Gated");
     }
 
-    [Theory(DisplayName = "[APIL-199] a runtime role attribute the host declares no gate for is no gate: the endpoint "
-                          + "is the one the member without it gives, and nothing is reported")]
-    [InlineData("[RequireTenantOwner]", "tenantId")]
-    [InlineData("[RequireTenantMember]", "tenantId")]
-    [InlineData("[RequireTenantOwnerOrPermission(\"k.x\")]", "tenantId")]
-    [InlineData("[RequireScopeMutate]", "scopeId")]
-    public void An_undeclared_runtime_attribute_is_no_gate(string gate, string token)
-    {
-        Assert.Equal(Endpoints(Member("", token), BothTokens), Endpoints(Member(gate, token), BothTokens));
-    }
-
     private static string Redeclared(string attribute, string token, string method) =>
         BothTokens + "[assembly: ApiLiteGate(typeof(" + Prefix + attribute + "Attribute), Model = \"" + token
         + "\",\n    Method = nameof(GateAccess." + method + "))]\n";

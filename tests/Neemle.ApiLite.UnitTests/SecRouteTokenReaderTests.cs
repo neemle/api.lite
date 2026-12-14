@@ -180,6 +180,7 @@ public sealed class SecRouteTokenReaderTests
     private static GeneratorCompileHarness.Outcome Run(string name, string declaration) =>
         GeneratorCompileHarness.Run(
             GeneratorCompileHarness.Compile(
-                name, Usings + TenantDeclarations.Access + declaration, GeneratorCompileHarness.PlatformReferences()),
+                name, Usings + TenantDeclarations.Access + TenantDeclarations.DenialAudit + declaration,
+                GeneratorCompileHarness.PlatformReferences()),
             new ApiGenerator());
 }

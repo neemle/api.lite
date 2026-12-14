@@ -6,6 +6,5 @@ namespace Neemle.ApiLite;
         public ApiControllerAttribute(string prefix = "") { Prefix = prefix; }
         public string Prefix { get; }
         public bool Versioned { get; set; }
-        public bool SkipTenantResolution { get; set; }
         public bool SkipResourceGates { get; set; }
     }

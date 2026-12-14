@@ -160,7 +160,6 @@ public sealed class ValidationNumericRangeBodyTests
 
             public sealed class ThingController
             {
-                [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
                 [McpTool("gauge.set", Description = "set a gauge", Mask = "Thing not found or access denied",
                     View = typeof(ThingView), Serialized = typeof(ThingJson))]
                 public Task<Outcome<Thing>> Set(Gauge body) => Task.FromResult(Outcome<Thing>.Ok(new Thing
@@ -172,10 +171,6 @@ public sealed class ValidationNumericRangeBodyTests
             [McpToolHost]
             public partial class FixtureHost
             {
-                public Task<string?> AdmitTenancy(IServiceProvider sp, string rpcId, Guid userId, McpTenancyClass scope,
-                    string? tenantArg, string? scopeArg, string? kind, string? idValue) =>
-                    Task.FromResult<string?>(null);
-
                 public FixtureHost() { }
 
                 public Task Audit(

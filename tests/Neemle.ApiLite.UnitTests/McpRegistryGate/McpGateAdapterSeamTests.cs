@@ -27,12 +27,12 @@ public sealed class McpGateAdapterSeamTests
         return sources;
     }
 
-    [Fact(DisplayName = "the one adapter file is the only file of the claim that calls McpPermission.AskAsync or "
+    [Fact(DisplayName = "the one adapter file is the only file of the claim that calls HasPermissionAsync or "
                         + "AdmissionRefusal")]
     public void Only_the_adapter_calls_the_shared_helpers()
     {
         var calling = ClaimSources()
-            .Where(x => x.Value.Contains("McpPermission.AskAsync") || x.Value.Contains("AdmissionRefusal"))
+            .Where(x => x.Value.Contains("HasPermissionAsync") || x.Value.Contains("AdmissionRefusal"))
             .Select(x => x.Key);
 
         Assert.Equal(["McpGateAdapter.cs"], calling);

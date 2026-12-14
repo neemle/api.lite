@@ -1,4 +1,3 @@
-// APIL-191 (T6b) AC2, through the emitted REST endpoint. TRANSITIONAL: APIL-184 removes both members and deletes these rows.
 using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -73,43 +72,5 @@ public sealed class AuthorizerSeamRestTests
         Assert.Equal("{\"error\":\"Forbidden\"}", result.Text);
         Assert.Equal(0, (int)reached.GetValue(null)!);
         Assert.Equal([(UserId, "seam.read")], authorizer.Calls);
-    }
-
-    [Fact(DisplayName = "[APIL-199] an implementation of the three-argument member only is not reached: the request "
-                        + "fails with NotSupportedException naming Neemle.ApiLite.IAuthorizer and the action does not run")]
-    public async Task A_three_argument_implementation_is_not_reached()
-    {
-        var authorizer = new ThreeOnly(granted: true);
-
-        var thrown = await Assert.ThrowsAsync<NotSupportedException>(() => Send(authorizer, out _));
-
-        Assert.Contains("Neemle.ApiLite.IAuthorizer", thrown.Message, StringComparison.Ordinal);
-        Assert.Empty(authorizer.Calls);
-        var reached = Generated.Value.Load().GetType("SeamRest.Reached")!.GetField("Count")!;
-        Assert.Equal(0, (int)reached.GetValue(null)!);
-    }
-
-    [Fact(DisplayName = "[APIL-199] an implementation of both is asked the two-argument member")]
-    public async Task The_two_argument_member_is_asked_when_both_exist()
-    {
-        var authorizer = new Both(threeAnswer: true);
-
-        var result = await Send(authorizer, out var reached);
-
-        Assert.Equal(403, result.StatusCode);
-        Assert.Equal(0, (int)reached.GetValue(null)!);
-        Assert.Empty(authorizer.ThreeCalls);
-        Assert.Equal([(UserId, "seam.read")], authorizer.TwoCalls);
-    }
-
-    [Fact(DisplayName = "[APIL-191] an implementation of neither fails the request with NotSupportedException naming "
-                        + "Neemle.ApiLite.IAuthorizer, and the action does not run")]
-    public async Task Neither_member_fails_loudly()
-    {
-        var thrown = await Assert.ThrowsAsync<NotSupportedException>(() => Send(new Neither(), out _));
-
-        Assert.Contains("Neemle.ApiLite.IAuthorizer", thrown.Message, StringComparison.Ordinal);
-        var reached = Generated.Value.Load().GetType("SeamRest.Reached")!.GetField("Count")!;
-        Assert.Equal(0, (int)reached.GetValue(null)!);
     }
 }

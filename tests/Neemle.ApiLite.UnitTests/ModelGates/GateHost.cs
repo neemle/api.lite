@@ -41,6 +41,8 @@ internal static class GateHost
             public Task<bool> OrgMember(Guid caller, Guid id) => Task.FromResult(true);
             public Task<bool> ProjectEdit(Guid caller, Guid id) => Task.FromResult(true);
             public Task<bool> ProjectNamed(Guid caller, Guid id, string name) => Task.FromResult(true);
+            public Task Record(Guid actor, Guid orgId, string entityType, Guid entityId, string attempted) =>
+                Task.CompletedTask;
         }
         """;
 
@@ -67,6 +69,9 @@ internal static class GateHost
         """;
 
     internal const string Declarations = Models + Gates;
+
+    internal const string DenialAudit =
+        "[assembly: ApiLiteDenialAudit(typeof(GateAccess), nameof(GateAccess.Record))]\n";
 
     internal static string Controller(string members, string attributes = "") =>
         "[ApiController" + attributes + "]\npublic sealed class C\n{\n    public C() { }\n" + members + "\n}\n";

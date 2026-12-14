@@ -1,4 +1,3 @@
-// APIL-191 (T6b) AC2, through the generated MCP tool. TRANSITIONAL: APIL-184 removes both members and deletes these rows.
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static Neemle.ApiLite.Tests.McpSecurityFixtures;
@@ -65,41 +64,5 @@ public sealed class AuthorizerSeamMcpTests
         Assert.Equal("Forbidden", answer.Text);
         Assert.Equal(0, Ran);
         Assert.Equal([(Caller, "seam.write")], authorizer.Calls);
-    }
-
-    [Fact(DisplayName = "[APIL-199] an implementation of the three-argument member only is not reached: the call fails "
-                        + "with NotSupportedException naming Neemle.ApiLite.IAuthorizer and the tool does not run")]
-    public void A_three_argument_implementation_is_not_reached()
-    {
-        var authorizer = new ThreeOnly(granted: true);
-
-        var thrown = Assert.Throws<NotSupportedException>(() => Call(authorizer));
-
-        Assert.Contains("Neemle.ApiLite.IAuthorizer", thrown.Message, StringComparison.Ordinal);
-        Assert.Empty(authorizer.Calls);
-        Assert.Equal(0, Ran);
-    }
-
-    [Fact(DisplayName = "[APIL-199] an implementation of both is asked the two-argument member")]
-    public void The_two_argument_member_is_asked_when_both_exist()
-    {
-        var authorizer = new Both(threeAnswer: true);
-
-        var answer = Call(authorizer);
-
-        Assert.True(answer.IsError, answer.Wire);
-        Assert.Equal("Forbidden", answer.Text);
-        Assert.Empty(authorizer.ThreeCalls);
-        Assert.Equal([(Caller, "seam.write")], authorizer.TwoCalls);
-    }
-
-    [Fact(DisplayName = "[APIL-191] an implementation of neither fails the call with NotSupportedException naming "
-                        + "Neemle.ApiLite.IAuthorizer, and the tool does not run")]
-    public void Neither_member_fails_loudly()
-    {
-        var thrown = Assert.Throws<NotSupportedException>(() => Call(new Neither()));
-
-        Assert.Contains("Neemle.ApiLite.IAuthorizer", thrown.Message, StringComparison.Ordinal);
-        Assert.Equal(0, Ran);
     }
 }

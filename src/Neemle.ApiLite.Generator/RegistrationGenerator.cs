@@ -90,10 +90,8 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
                     needs.AddRange(plan.Services(a.Permission is not null).Select(service => (ModelHooks.Plain(service), site)));
                 if (a.Permission is null) continue;
                 if (plan?.Root.Methods.Permission is null) needs.Add(("Neemle.ApiLite.IAuthorizer", site));
-                if (!a.PermissionDenialAudits.IsDefaultOrEmpty)
-                    needs.Add((plan?.Audit is { } audit
-                        ? ModelHooks.Plain(audit.Service)
-                        : "Neemle.ApiLite.IPermissionDenialAudit", site));
+                if (!a.PermissionDenialAudits.IsDefaultOrEmpty && plan?.Audit is { } audit)
+                    needs.Add((ModelHooks.Plain(audit.Service), site));
             }
         }
 
@@ -224,7 +222,7 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
             .Any(types => types.SequenceEqual(SixParameterDispatch) || types.SequenceEqual(SevenParameterDispatch));
 
     // The services a private MCP tool needs that no default supplies, named by the tool, grouped by service: the same
-    // services (IAuthenticator, IAuthorizer, IPermissionDenialAudit) the REST endpoints with the same attributes need.
+    // services (IAuthenticator, IAuthorizer, the declared audit) the REST endpoints with the same attributes need.
     private static List<CsExpression> McpRequirements(Compilation c, ApiLiteBindings b, ModelDeclarations declarations)
     {
         var needs = new List<(string Service, string Site)>();

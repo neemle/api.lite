@@ -34,9 +34,6 @@ public abstract class McpHost
         string name, IServiceProvider services, McpCaller caller, string id, Guid userId, JsonElement arguments,
         CancellationToken cancellationToken) => Dispatch(name, services, caller, id, userId, arguments);
 
-    protected virtual Task Audit(
-        McpCaller caller, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) => Task.CompletedTask;
-
     // True for a tool that needs a caller who is a user: a call without one is refused 'Unauthorized' before the
     // arguments are read, so an anonymous caller learns nothing from an argument error. The generated host overrides
     // this from the tools' [Authorize] and [RequirePermission]; the tool's wrapper refuses an anonymous caller too.

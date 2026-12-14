@@ -38,19 +38,6 @@ public sealed class NoModelFormTests
             StringComparison.Ordinal);
     }
 
-    [Fact(DisplayName = "the no-model form removes the one line of the template and nothing else of a source")]
-    public void The_no_model_form_changes_one_line()
-    {
-        var source = McpToolFixture.Source(McpToolFixture.Named());
-
-        var free = McpToolFixture.NoModel(source);
-
-        Assert.Equal(source.Split('\n').Length - 1, free.Split('\n').Length);
-        Assert.Equal(
-            source.Split('\n').Where(l => !l.Contains("[McpTenancy(McpTenancyClass.TenantFree", StringComparison.Ordinal)),
-            free.Split('\n'));
-    }
-
     [Fact(DisplayName = "declarations land after the using lines and before every type: an assembly attribute of the "
         + "text is on the compiled assembly")]
     public void Declarations_are_inserted_before_the_types()

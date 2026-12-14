@@ -49,7 +49,8 @@ public sealed class SecPermissionGateTests
         """;
 
     private static readonly Lazy<Assembly> Loaded = new(() =>
-        Build("SecPermission", Source, declarations: TenantDeclarations.Access).Load());
+        Build("SecPermission", Source, declarations: TenantDeclarations.Access + TenantDeclarations.DenialAudit)
+            .Load());
 
     [Fact(DisplayName = "[SEC][UC-006] a caller the authorizer refuses gets 403 and the action is not called, and the "
                         + "authorizer is asked once about THAT user and THAT permission, after the access question of THAT tenant")]

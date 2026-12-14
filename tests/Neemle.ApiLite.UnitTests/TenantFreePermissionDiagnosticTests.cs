@@ -64,8 +64,9 @@ public sealed class TenantFreePermissionDiagnosticTests
             Assert.Equal(
                 $"Action 'List' (route '/api/v1/tenant/things') requires permission '{permission}', but no "
                 + "declared model gate runs for it: the route names no declared model route token, or the action "
-                + "is not authenticated, or the controller skips resource gates. The permission is treated as "
-                + "model-bound, so the runtime authorizer would always deny it without a validated model id.",
+                + "is not authenticated, or the controller skips resource gates. In a host that declares models a "
+                + "permission is treated as model-bound unless assembly metadata "
+                + "Neemle.ApiLite.ModelFreePermissions.v1 lists it.",
                 diagnostic.GetMessage());
         }
     }
@@ -87,8 +88,9 @@ public sealed class TenantFreePermissionDiagnosticTests
         Assert.Equal(
             "Action 'List' (route '/api/v1/admin/{tenantId}/things') requires permission 'harness.tenant', "
             + "but no declared model gate runs for it: the route names no declared model route token, or the "
-            + "action is not authenticated, or the controller skips resource gates. The permission is treated as "
-            + "model-bound, so the runtime authorizer would always deny it without a validated model id.",
+            + "action is not authenticated, or the controller skips resource gates. In a host that declares models "
+            + "a permission is treated as model-bound unless assembly metadata "
+            + "Neemle.ApiLite.ModelFreePermissions.v1 lists it.",
             diagnostic.GetMessage());
     }
 

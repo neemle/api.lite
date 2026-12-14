@@ -48,7 +48,8 @@ public sealed class SecGeneratedStartupTests
             GeneratorCompileHarness.Compile(
                 name,
                 Source.Replace(
-                    "namespace SecGenStart;", TenantDeclarations.Access + "namespace SecGenStart;",
+                    "namespace SecGenStart;",
+                    TenantDeclarations.Access + TenantDeclarations.DenialAudit + "namespace SecGenStart;",
                     StringComparison.Ordinal),
                 references, uniqueName: false),
             new ApiGenerator(), new OpenApiGenerator(), new RegistrationGenerator());

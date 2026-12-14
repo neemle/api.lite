@@ -187,7 +187,7 @@ public class MaskedDenialHookTests
     {
         var reported = Only(Diagnostics(Fixture(tenant: "")));
 
-        Assert.Contains("DenialTenant", reported.GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("DenialArg", reported.GetMessage(), StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "a denial hook naming a tenant the wrapper binds nothing from is refused BY NAME")]
@@ -398,7 +398,7 @@ public class MaskedDenialHookTests
             .Replace("{DENIAL}", denial.TrimEnd(), StringComparison.Ordinal)
             .Replace("{TENANT}",
                 tenant.Length == 0 ? "" : $"""
-                        DenialTenant = "{tenant}",
+                        DenialArg = "{tenant}",
                 """.TrimEnd(),
                 StringComparison.Ordinal)
             .Replace("{FACTS}", facts, StringComparison.Ordinal)
@@ -424,7 +424,7 @@ public class MaskedDenialHookTests
                 public string Mask { get; set; } = "";
                 public string EntryMask { get; set; } = "";
                 public string AuditDenial { get; set; } = "";
-                public string DenialTenant { get; set; } = "";
+                public string DenialArg { get; set; } = "";
                 public string[] DenialFacts { get; set; } = new string[0];
                 public Type? View { get; set; }
                 public Type? Serialized { get; set; }

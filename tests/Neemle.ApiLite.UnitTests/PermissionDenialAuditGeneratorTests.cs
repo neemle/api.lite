@@ -15,14 +15,14 @@ public sealed class PermissionDenialAuditGeneratorTests
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
 
         var denied = Slice(run.Generated, "HasPermissionAsync", "var __c = new");
-        Assert.Single(System.Text.RegularExpressions.Regex.Matches(denied, "RecordAsync\\("));
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(denied, "Record\\("));
         Assert.Contains("__tenantId", denied);
         Assert.Contains("Guid.Parse(__uid)", denied);
         Assert.Contains("\"automation_rule\"", denied);
         Assert.Contains("RouteValues[\"ruleId\"]", denied);
         Assert.Contains("\"delete\"", denied);
         Assert.Contains(
-            "await ctx.RequestServices.GetRequiredService<global::Neemle.ApiLite.IPermissionDenialAudit>().RecordAsync(",
+            "await ctx.RequestServices.GetRequiredService<global::Neemle.ApiLite.IPermissionDenialAudit>().Record(",
             denied, StringComparison.Ordinal);
         Assert.True(denied.IndexOf("await ctx.RequestServices", StringComparison.Ordinal)
                     < denied.IndexOf("ApiHelpers.Forbidden()", StringComparison.Ordinal));
@@ -83,7 +83,8 @@ public sealed class PermissionDenialAuditGeneratorTests
             GeneratorCompileHarness.Compile(
                 "FxGenerator",
                 source.Replace(
-                    "namespace FxGeneratorHarness;", TenantDeclarations.Access + "namespace FxGeneratorHarness;",
+                    "namespace FxGeneratorHarness;",
+                    TenantDeclarations.Access + TenantDeclarations.DenialAudit + "namespace FxGeneratorHarness;",
                     StringComparison.Ordinal),
                 References, nullable: false),
             "ApiLite.Endpoints.g.cs",

@@ -262,7 +262,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
         {
             foreach (var a in c.Actions)
             {
-                GateDiagnostics.Report(spc, a, modelFreePermissions);
+                GateDiagnostics.Report(spc, a, modelFreePermissions, declarations.Models.Length > 0);
                 var plan = ModelHooks.Plan(a, declarations);
 
                 if (a.HasLeadingSlash)
@@ -393,15 +393,11 @@ public sealed class ApiGenerator : IIncrementalGenerator
         return (optIn, globalPrefix, ctrlPrefix);
     }
 
-    internal static bool HasSkipTenantResolution(INamedTypeSymbol s) => HasControllerFlag(s, "SkipTenantResolution");
-
-    internal static bool HasSkipResourceGates(INamedTypeSymbol s) =>
-        HasControllerFlag(s, "SkipResourceGates") || HasSkipTenantResolution(s);
-
-    private static bool HasControllerFlag(INamedTypeSymbol s, string name)
+    internal static bool HasSkipResourceGates(INamedTypeSymbol s)
     {
         var acAttr = s.GetAttributes().FirstOrDefault(a => a.ClassName() == "Neemle.ApiLite.ApiControllerAttribute");
-        return acAttr is not null && acAttr.NamedArguments.Any(n => n.Key == name && n.Value.Value is true);
+        return acAttr is not null
+            && acAttr.NamedArguments.Any(n => n.Key == "SkipResourceGates" && n.Value.Value is true);
     }
 
     internal static string CombineRoute(params string[] parts)
@@ -565,48 +561,50 @@ public sealed class ApiGenerator : IIncrementalGenerator
             ? arguments[0].Value as string
             : null;
 
-    private const string AuditNeedsAnId =
-        "the route names a model token whose hook leaves no id the runtime audit record can carry; declare "
-        + "[assembly: ApiLiteDenialAudit], which binds the ids it needs by name";
-
     private const string AuditNeedsAHook =
         "the declaration requires [RequirePermission] and an authenticated action whose route names a declared "
         + "model route token of a model that has no parent";
+
+    private const string AuditNeedsADeclaration =
+        "the host declares no [assembly: ApiLiteDenialAudit] service to file the row with";
 
     private static PermissionDenialAuditDeclaration? ValidatePermissionDenialAudit(
         SourceProductionContext spc, Action action, ModelHookPlan? plan)
     {
         if (action.PermissionDenialAudits.IsDefaultOrEmpty) return null;
 
-        string? reason = null;
-        if (action.PermissionDenialAudits.Length != 1)
-            reason = "exactly one [AuditPermissionDenial] declaration is allowed";
-
         var declaration = action.PermissionDenialAudits[0];
-        if (reason is null) reason = HookReason(action, plan);
-        if (reason is null && (string.IsNullOrWhiteSpace(declaration.EntityType)
-                               || string.IsNullOrWhiteSpace(declaration.Attempted)))
-            reason = "entityType and attempted must be non-blank compile-time strings";
-
-        if (reason is null && declaration.EntityIdRouteParameter is { } entityIdParameter)
-        {
-            if (string.IsNullOrWhiteSpace(entityIdParameter))
-                reason = "EntityIdRouteParameter must be omitted or name one Guid route parameter";
-            else
-            {
-                var routeTokenCount = RouteTokenReader.Names(action.Route)
-                    .Count(name => string.Equals(name, entityIdParameter, System.StringComparison.OrdinalIgnoreCase));
-                var routeParameters = action.Params
-                    .Where(p => p.Name == entityIdParameter && p.Kind == "route" && p.TypeFull == "System.Guid")
-                    .ToArray();
-                if (routeTokenCount != 1 || routeParameters.Length != 1)
-                    reason = $"EntityIdRouteParameter '{entityIdParameter}' must name exactly one Guid route parameter and route token";
-            }
-        }
+        var reason = DenialAuditReason(action, declaration, plan)
+            ?? (plan?.Audit is null ? AuditNeedsADeclaration : null);
 
         if (reason is null) return declaration;
         spc.ReportDiagnostic(Diagnostic.Create(InvalidPermissionDenialAudit, null, action.Name, action.Route, reason));
         return null;
+    }
+
+    private static string? DenialAuditReason(
+        Action action, PermissionDenialAuditDeclaration declaration, ModelHookPlan? plan)
+    {
+        if (action.PermissionDenialAudits.Length != 1)
+            return "exactly one [AuditPermissionDenial] declaration is allowed";
+        if (HookReason(action, plan) is { } hook) return hook;
+        if (string.IsNullOrWhiteSpace(declaration.EntityType) || string.IsNullOrWhiteSpace(declaration.Attempted))
+            return "entityType and attempted must be non-blank compile-time strings";
+        return declaration.EntityIdRouteParameter is { } name ? DenialEntityIdReason(action, name) : null;
+    }
+
+    private static string? DenialEntityIdReason(Action action, string name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            return "EntityIdRouteParameter must be omitted or name one Guid route parameter";
+        var routeTokenCount = RouteTokenReader.Names(action.Route)
+            .Count(token => string.Equals(token, name, System.StringComparison.OrdinalIgnoreCase));
+        var routeParameters = action.Params
+            .Where(p => p.Name == name && p.Kind == "route" && p.TypeFull == "System.Guid")
+            .ToArray();
+        return routeTokenCount == 1 && routeParameters.Length == 1
+            ? null
+            : $"EntityIdRouteParameter '{name}' must name exactly one Guid route parameter and route token";
     }
 
     private static string? HookReason(Action action, ModelHookPlan? plan)
@@ -615,13 +613,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
             return action.SkipResourceGates
                 ? AuditNeedsAHook + "; the controller skips resource gates, so no model hook runs for it"
                 : AuditNeedsAHook;
-        if (plan is { Audit: not null }) return null;
-        if (!action.NamesRootModelToken) return AuditNeedsAHook;
-        if (plan is null) return AuditNeedsAnId;
-        return !ModelHooks.IsGuid(plan.Root.IdType)
-            ? "the id of the model that has no parent is not a Guid, which the runtime audit record carries; "
-                + "declare [assembly: ApiLiteDenialAudit], which binds the ids it needs by name"
-            : null;
+        return plan is { Audit: not null } || action.NamesRootModelToken ? null : AuditNeedsAHook;
     }
 
     private static readonly DiagnosticDescriptor MissingJsonContext = new(
@@ -735,8 +727,8 @@ public sealed class ApiGenerator : IIncrementalGenerator
         "APILITE019", "A permission that needs a model id has no authenticated model gate",
         "Action '{0}' (route '{1}') requires permission '{2}', but no declared model gate runs for it: the " +
         "route names no declared model route token, or the action is not authenticated, or the controller " +
-        "skips resource gates. The permission is treated as model-bound, so the runtime authorizer would " +
-        "always deny it without a validated model id.",
+        "skips resource gates. In a host that declares models a permission is treated as model-bound unless " +
+        "assembly metadata Neemle.ApiLite.ModelFreePermissions.v1 lists it.",
         "ApiLite", DiagnosticSeverity.Error, true);
 
     internal static readonly DiagnosticDescriptor ModelRouteNotAuthenticated = new(

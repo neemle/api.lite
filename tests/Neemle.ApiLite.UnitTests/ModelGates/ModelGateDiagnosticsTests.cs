@@ -131,8 +131,8 @@ public sealed class ModelGateDiagnosticsTests
         Assert.Equal(
             "Action 'A' (route 'x') requires permission 'p', but no declared model gate runs for it: the route "
             + "names no declared model route token, or the action is not authenticated, or the controller skips "
-            + "resource gates. The permission is treated as model-bound, so the runtime authorizer would always "
-            + "deny it without a validated model id.",
+            + "resource gates. In a host that declares models a permission is treated as model-bound unless "
+            + "assembly metadata Neemle.ApiLite.ModelFreePermissions.v1 lists it.",
             reported);
         Assert.Empty(Messages(Member("[RequirePermission(\"p\")]", "x/{orgId}"), "APILITE019"));
         Assert.Empty(Messages(Member("[RequirePermission(\"p\")]", "x/{projectId}"), "APILITE019"));
@@ -172,7 +172,9 @@ public sealed class ModelGateDiagnosticsTests
             + "so an ambiguous or provenance-free declaration is refused instead of compiling without the "
             + "promised audit.",
             reported);
-        Assert.Empty(Messages(Member(Hook + Audit, "x/{orgId}"), "APILITE018"));
+        Assert.Empty(GateHost.Reported(
+            GateHost.Run(Member(Hook + Audit, "x/{orgId}"), "", GateHost.Declarations + GateHost.DenialAudit),
+            "APILITE018"));
         Assert.Single(Messages(Member(Hook + Audit, "x/{projectId}"), "APILITE018"));
         Assert.Single(Messages(Member(Hook + Audit, "x/{other}"), "APILITE018"));
         Assert.Single(Messages(Member(Hook + Audit, "x/{orgId}"), "APILITE018", "(SkipResourceGates = true)"));
@@ -185,7 +187,9 @@ public sealed class ModelGateDiagnosticsTests
     [InlineData("x", 1)]
     public void A_runtime_access_host_audits_only_on_the_root_token(string route, int refused)
     {
-        var run = GateHost.Run(Member(Hook + Audit, route), "", TenantDeclarations.Access);
+        var declarations = TenantDeclarations.Access + (refused == 0 ? TenantDeclarations.DenialAudit : "");
+
+        var run = GateHost.Run(Member(Hook + Audit, route), "", declarations);
 
         Assert.Equal(refused, GateHost.Reported(run, "APILITE018").Length);
     }

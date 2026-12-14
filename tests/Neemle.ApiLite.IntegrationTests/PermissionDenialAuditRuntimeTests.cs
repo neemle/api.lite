@@ -84,7 +84,8 @@ public sealed class PermissionDenialAuditRuntimeTests
     }
 
     private static readonly Lazy<Assembly> Loaded = new(() =>
-        Build("AuditRuntimeHarness", HarnessSource, declarations: TenantDeclarations.Access).Load());
+        Build("AuditRuntimeHarness", HarnessSource,
+            declarations: TenantDeclarations.Access + TenantDeclarations.DenialAudit).Load());
 
     private static async Task<Run> Invoke(
         string route, bool authenticated, bool tenantGranted, bool permissionGranted,

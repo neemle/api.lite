@@ -32,7 +32,7 @@ private static object FactsOf(HttpContext context)
 {
 var typeName = "Neemle.ApiLite.RequestFacts";
 
-var type = typeof(McpHost).Assembly.GetType(
+var type = typeof(TenantAccessHost).Assembly.GetType(
 typeName,
 throwOnError: true)!;
 

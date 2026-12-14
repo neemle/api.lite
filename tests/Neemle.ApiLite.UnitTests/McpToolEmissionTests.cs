@@ -58,7 +58,7 @@ public sealed class McpToolEmissionTests
     {
         var text = Generated(NoModel(Source(
             Named(
-                ("AuditDenial", "\"thing read\""), ("DenialTenant", "\"id\""),
+                ("AuditDenial", "\"thing read\""), ("DenialArg", "\"id\""),
                 ("DenialFacts", "new[] { \"key = title\" }")),
             "Guid id, string? title", host: Denial + DenialMember)));
 
@@ -70,7 +70,7 @@ public sealed class McpToolEmissionTests
     public void A_denial_with_no_fact_has_none()
     {
         var text = Generated(NoModel(Source(
-            Named(("AuditDenial", "\"thing read\""), ("DenialTenant", "\"id\"")), "Guid id",
+            Named(("AuditDenial", "\"thing read\""), ("DenialArg", "\"id\"")), "Guid id",
             host: Denial + DenialMember)));
 
         Assert.Contains("AuditDenial(__pat, __uid, __b0, \"thing\", \"read\", [])", text);
