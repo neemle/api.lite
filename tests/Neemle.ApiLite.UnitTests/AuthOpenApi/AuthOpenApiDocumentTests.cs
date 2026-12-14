@@ -12,7 +12,7 @@ public sealed class AuthOpenApiDocumentTests
     private const string BearerScheme = """{"type":"http","scheme":"bearer"}""";
 
     private static readonly string Protected = string.Join(
-        ",", Operation("/a", Alias), Operation("/b", Alias, "post"), Operation("/c", Alias, "delete"));
+        ",", Operation("/a", Marker), Operation("/b", Marker, "post"), Operation("/c", Marker, "delete"));
 
     private static string Serve(Action<ApiLiteOptions> configure, params Type[] registered)
     {

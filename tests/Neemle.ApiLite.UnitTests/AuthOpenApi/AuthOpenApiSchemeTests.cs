@@ -9,7 +9,7 @@ public sealed class AuthOpenApiSchemeTests
 {
     private static void Declares(OpenApiSecuritySchemeObject scheme, string expected)
     {
-        var document = Document(Rest(new AuthOpenApiProvider("s", scheme)), Operation("/a", Alias));
+        var document = Document(Rest(new AuthOpenApiProvider("s", scheme)), Operation("/a", Marker));
 
         Assert.Equal("{\"s\":" + expected + "}", Schemes(document));
         Assert.Empty(OpenApiValidator.Validate(document).Errors);

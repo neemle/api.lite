@@ -13,7 +13,7 @@ public sealed class AuthOpenApiAlternativeTests
     {
         var options = Rest(Key("zeta"), Bearer("alpha"), Code("mid"));
 
-        var validation = OpenApiValidator.Validate(Document(options, Operation("/a", Alias)));
+        var validation = OpenApiValidator.Validate(Document(options, Operation("/a", Marker)));
 
         Assert.Empty(validation.Errors);
         Assert.Equal(
@@ -24,7 +24,7 @@ public sealed class AuthOpenApiAlternativeTests
     [Fact(DisplayName = "[UC-030] [APIL-131 AC6] an operation without protection keeps no security member")]
     public void An_open_operation_stays_open()
     {
-        var paths = string.Join(",", Operation("/a", Marker), Operation("/b", null), Operation("/c", Alias));
+        var paths = string.Join(",", Operation("/a", Marker), Operation("/b", null), Operation("/c", Marker));
 
         var validation = OpenApiValidator.Validate(Document(Rest(Key("k"), Bearer("b"), Code("c")), paths));
 

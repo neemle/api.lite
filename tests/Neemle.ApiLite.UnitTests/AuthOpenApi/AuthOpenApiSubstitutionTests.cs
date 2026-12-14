@@ -1,5 +1,4 @@
 using System.Text.RegularExpressions;
-using Neemle.ApiLite.Generator;
 using Xunit;
 using static Neemle.ApiLite.Tests.AuthOpenApiFixtures;
 
@@ -14,11 +13,9 @@ public sealed class AuthOpenApiSubstitutionTests
 
     private static string Apply(string paths) => SecuritySubstitution.Apply(paths, Providers);
 
-    [Theory(DisplayName = "[UC-030] [APIL-131 AC5] the sentinel and the transitional alias are rewritten to the "
-                          + "alternatives of the REST list, in every operation, and nothing else changes")]
-    [InlineData(Marker)]
-    [InlineData(Alias)]
-    public void A_marker_is_rewritten(string marker)
+    [Fact(DisplayName = "[UC-030] [APIL-131 AC5] the sentinel is rewritten to the alternatives of the REST list, in "
+                        + "every operation, and nothing else changes")]
+    public void The_sentinel_is_rewritten()
     {
         static string Fragment(string security) => string.Join(
             ",",
@@ -27,7 +24,7 @@ public sealed class AuthOpenApiSubstitutionTests
             Operation("/b", security, "delete"),
             "\"/c\":{\"get\":{\"security\":" + security + "},\"put\":{\"security\":" + security + "}}");
 
-        Assert.Equal(Fragment(Three), Apply(Fragment(marker)));
+        Assert.Equal(Fragment(Three), Apply(Fragment(Marker)));
     }
 
     [Theory(DisplayName = "[SEC][UC-030] [APIL-131 AC5] a security value that is not exactly a marker passes through "
@@ -65,7 +62,7 @@ public sealed class AuthOpenApiSubstitutionTests
     {
         const string description = """ "description":"\"security\":[{\"bearer\":[]}]", """;
 
-        var result = Apply(Operation("/a", Alias, "get", description));
+        var result = Apply(Operation("/a", Marker, "get", description));
 
         Assert.Equal(Operation("/a", Three, "get", description), result);
     }
@@ -73,7 +70,7 @@ public sealed class AuthOpenApiSubstitutionTests
     [Fact(DisplayName = "[UC-030] [APIL-131 AC5] with no REST provider the fragment passes through as the same string")]
     public void No_provider_changes_nothing()
     {
-        var paths = Operation("/a", Alias);
+        var paths = Operation("/a", Marker);
 
         Assert.Same(paths, SecuritySubstitution.Apply(paths, []));
     }
@@ -85,32 +82,5 @@ public sealed class AuthOpenApiSubstitutionTests
         Assert.DoesNotMatch(new Regex(@"^[a-zA-Z0-9._-]+\z"), SecurityMarker.SchemeName);
         Assert.False(ProviderName.IsValid(SecurityMarker.SchemeName));
         Assert.Equal(Marker, SecurityMarker.Sentinel);
-    }
-
-    [Fact(DisplayName = "[UC-030] [APIL-131 AC9] [APIL-133 AC5] [APIL-160 AC3] the transitional alias, to be deleted "
-                        + "by those gates, is the security value the generator emits today")]
-    public void The_alias_is_what_the_generator_emits()
-    {
-        const string source = """
-            using System.Threading.Tasks;
-            using Microsoft.AspNetCore.Http;
-            using Neemle.ApiLite;
-
-            namespace AliasGen;
-
-            [ApiController("alias")]
-            public sealed class AliasController
-            {
-                [Authorize] [Get("one")] public Task<IResult> One() => Task.FromResult(Results.Ok());
-            }
-            """;
-
-        var run = GeneratorCompileHarness.Run(
-            GeneratorCompileHarness.Compile("AliasGen", source, GeneratorCompileHarness.PlatformReferences()),
-            new OpenApiGenerator());
-        var generated = run.Text("ApiLite.OpenApi.g.cs").Replace("\\\"", "\"", StringComparison.Ordinal);
-
-        Assert.Equal(Alias, SecurityMarker.TransitionalBearerAlias);
-        Assert.Contains("\"security\":" + SecurityMarker.TransitionalBearerAlias, generated, StringComparison.Ordinal);
     }
 }
