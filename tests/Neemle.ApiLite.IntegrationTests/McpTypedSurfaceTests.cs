@@ -92,19 +92,16 @@ public sealed class McpTypedSurfaceTests
             [ApiController("typed")]
             public sealed class TypedController
             {
-                [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
                 [McpTool("typed.rows", Description = "rows", Mask = "Rows unavailable",
                     View = typeof(RowsView), Structured = "Structured")]
                 [Get("rows")]
                 public Task<Outcome<Rows>> RowsOf(string kind) => Task.FromResult(Outcome<Rows>.Ok(Samples.Make(kind)));
 
-                [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
                 [McpTool("typed.write", Description = "write", Mask = "Row unavailable",
                     View = typeof(RowsView), Render = "RenderWrite", Structured = "Receipt")]
                 [Post("write")]
                 public Task<Outcome<Row>> Write(int count) => Task.FromResult(Outcome<Row>.Ok(new Row("w", count)));
 
-                [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
                 [McpTool("typed.page", Description = "page", Mask = "Page unavailable", View = typeof(PageView))]
                 [Get("page")]
                 public Task<Outcome<Page>> PageOf(int limit) => Task.FromResult(Outcome<Page>.Ok(new Page

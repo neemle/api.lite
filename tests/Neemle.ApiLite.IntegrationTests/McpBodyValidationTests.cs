@@ -1,6 +1,9 @@
 using System.Reflection;
+using System.Text;
 using System.Text.Json;
+using Microsoft.AspNetCore.Http;
 using Microsoft.CodeAnalysis;
+using Microsoft.Extensions.DependencyInjection;
 using Neemle.ApiLite.Generator;
 using Xunit;
 
@@ -106,9 +109,26 @@ public sealed class McpBodyValidationTests
         var pat = new Pat { Id = TokenId, UserId = Caller, Name = "the calling token" };
         var host = Activator.CreateInstance(Generated.Value.Host)!;
         var run = Generated.Value.Host.GetMethod("Run", BindingFlags.Public | BindingFlags.Instance)!;
-        var invoked = run.Invoke(host, [tool, null, pat, rpcId, Caller, doc.RootElement]);
+        var http = new DefaultHttpContext();
+        var body = new MemoryStream();
+        http.Response.Body = body;
+        var services = new ServiceCollection()
+            .AddSingleton<IHttpContextAccessor>(new HttpContextAccessor { HttpContext = http });
+        if (rpcId == "deny") services.AddSingleton<IAdmissionStage>(new RefusingStage("ADMISSION-REFUSED"));
+        var invoked = run.Invoke(host, [tool, services.BuildServiceProvider(), pat, rpcId, Caller, doc.RootElement]);
         Assert.True(invoked is Task<string>, $"the generated dispatcher did not route '{tool}' to a wrapper");
-        return ((Task<string>)invoked!).GetAwaiter().GetResult();
+        var answered = ((Task<string>)invoked!).GetAwaiter().GetResult();
+        return answered.Length > 0 ? answered : Encoding.UTF8.GetString(body.ToArray());
+    }
+
+    private sealed class RefusingStage(string refusal) : IAdmissionStage
+    {
+        public async ValueTask<bool> AdmitAsync(HttpContext ctx)
+        {
+            ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+            await ctx.Response.WriteAsync(refusal);
+            return false;
+        }
     }
 
     private static string Wrapper(string generated, string method)
@@ -124,7 +144,12 @@ public sealed class McpBodyValidationTests
     private static (Type Host, string Text) Build()
     {
         var compilation = GeneratorCompileHarness.Compile(
-            "McpBodyValidation", Source, GeneratorCompileHarness.ShippedReferences());
+            "McpBodyValidation", Source,
+            [
+                .. GeneratorCompileHarness.ShippedReferences(),
+                TestMetadataCache.FromFile(typeof(HttpContext).Assembly.Location),
+                TestMetadataCache.FromFile(typeof(ServiceProviderServiceExtensions).Assembly.Location),
+            ]);
         var (withOutput, diagnostics, _) = GeneratorCompileHarness.Run(
             compilation, new McpToolGenerator(), new ValidationGenerator());
         Assert.True(diagnostics.All(d => d.Severity != DiagnosticSeverity.Error),
@@ -174,19 +199,16 @@ public sealed class McpBodyValidationTests
 
             public sealed class ThingController
             {
-                [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
                 [McpTool("thing.create", Description = "create a thing", Mask = "Thing not found or access denied",
                     View = typeof(ThingView), Serialized = typeof(ThingJson))]
                 public Task<Outcome<Thing>> Create(Payload body) => Task.FromResult(Outcome<Thing>.Ok(
                     new Thing { Seen = $"created={body.Name}/{body.Code}/{body.Mail}/{body.Id}" }));
 
-                [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
                 [McpTool("thing.plain", Description = "a body with no rule", Mask = "Thing not found or access denied",
                     View = typeof(ThingView), Serialized = typeof(ThingJson))]
                 public Task<Outcome<Thing>> PlainOne(Plain body) =>
                     Task.FromResult(Outcome<Thing>.Ok(new Thing { Seen = "plain=" + body.Title }));
 
-                [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
                 [McpTool("thing.two", Description = "two bodies", Mask = "Thing not found or access denied",
                     View = typeof(ThingView), Serialized = typeof(ThingJson))]
                 public Task<Outcome<Thing>> Two(Payload first, Tagged second) =>
@@ -196,10 +218,6 @@ public sealed class McpBodyValidationTests
             [McpToolHost]
             public partial class FixtureHost
             {
-                public Task<string?> AdmitTenancy(IServiceProvider sp, string rpcId, Guid userId, McpTenancyClass scope,
-                    string? tenantArg, string? scopeArg, string? kind, string? idValue) =>
-                    Task.FromResult<string?>(rpcId == "deny" ? "ADMISSION-REFUSED" : null);
-
                 public FixtureHost() { }
 
                 public Task Audit(

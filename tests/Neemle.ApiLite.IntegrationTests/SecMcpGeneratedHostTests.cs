@@ -1,6 +1,9 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Text;
 using System.Text.Json;
+using Microsoft.AspNetCore.Http;
+using Microsoft.CodeAnalysis;
 using Microsoft.Extensions.DependencyInjection;
 using Neemle.ApiLite.Generator;
 using Xunit;
@@ -8,11 +11,6 @@ using static Neemle.ApiLite.Tests.EndpointRuntimeHarness;
 
 namespace Neemle.ApiLite.Tests;
 
-// Rulebook 701.4 on a generated MCP host driven through McpHost.AnswerAsync (the path POST /mcp takes): input abuse and
-// parameter pollution are refused before the action, tenant-bound tools are default-deny, denial is masked, and the
-// fixture asserts nothing about authorization or admission on MCP (that is APIL-27's, and changes there). The bound
-// tool is a public one with its scope as a plain argument: a private tool with a scope argument is also asked
-// ITenantAccess (APIL-27), which this fixture does not model.
 [Trait("Layer", "Integration")]
 public sealed class SecMcpGeneratedHostTests
 {
@@ -24,6 +22,11 @@ public sealed class SecMcpGeneratedHostTests
         using System.Threading.Tasks;
         using Neemle.ApiLite;
         using Neemle.ApiLite.Validation;
+
+        [assembly: Neemle.ApiLite.Declarations.ApiLiteModel("scope", typeof(string), typeof(SecMcp.ScopeAccess),
+            Reach = nameof(SecMcp.ScopeAccess.Reach))]
+        [assembly: Neemle.ApiLite.Declarations.ApiLiteModel("parcel", typeof(System.Guid), typeof(SecMcp.ParcelAccess),
+            Reach = nameof(SecMcp.ParcelAccess.Reach), Resolve = nameof(SecMcp.ParcelAccess.Resolve))]
 
         namespace SecMcp;
 
@@ -38,12 +41,38 @@ public sealed class SecMcpGeneratedHostTests
         {
             public static int Calls;
 
+            public static bool Admit;
+
             public static readonly List<string> Admissions = new();
 
             public static T Hit<T>(T value)
             {
                 Calls++;
                 return value;
+            }
+        }
+
+        public sealed class ScopeAccess
+        {
+            public Task<bool> Reach(Guid caller, string id)
+            {
+                Marker.Admissions.Add("reach|" + id + "|" + caller);
+                return Task.FromResult(Marker.Admit);
+            }
+        }
+
+        public sealed class ParcelAccess
+        {
+            public Task<Guid?> Resolve(string kind, string idValue)
+            {
+                Marker.Admissions.Add("resolve|" + kind + "|" + idValue);
+                return Task.FromResult<Guid?>(Guid.Parse(idValue));
+            }
+
+            public Task<bool> Reach(Guid caller, Guid id)
+            {
+                Marker.Admissions.Add("reach|" + id + "|" + caller);
+                return Task.FromResult(Marker.Admit);
             }
         }
 
@@ -55,7 +84,7 @@ public sealed class SecMcpGeneratedHostTests
         [ApiController("things")]
         public sealed class ThingsController
         {
-            [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
+            [McpAccess(McpAccessClass.Unscoped, Reason = "fixture")]
             [McpTool("thing.get", Description = "read", Mask = "Thing unavailable", View = typeof(RowView))]
             [Get("{id}")]
             public Task<Outcome<Row>> Get(string id) => Task.FromResult(Marker.Hit(id switch
@@ -66,25 +95,33 @@ public sealed class SecMcpGeneratedHostTests
                 _ => Outcome<Row>.Ok(new Row(id, "n")),
             }));
 
-            [McpTenancy(McpTenancyClass.Bound, ScopeArg = "scopeId")]
+            [McpAccess(McpAccessClass.Unscoped, Reason = "fixture")]
+            [McpTool("thing.own", Description = "own", Mask = "Thing unavailable", View = typeof(RowView))]
+            [RequirePermission("things.own")]
+            public Task<Outcome<Row>> Own(string id) =>
+                Task.FromResult(Marker.Hit(Outcome<Row>.Ok(new Row(id, "o"))));
+
+            [McpAccess(McpAccessClass.Bound, Model = "scope", Arg = "scopeId")]
             [McpTool("thing.bound", Description = "bound", Mask = "Thing unavailable", View = typeof(RowView))]
+            [Authorize]
             [Get("bound")]
             public Task<Outcome<Row>> Bound(string scopeId) =>
                 Task.FromResult(Marker.Hit(Outcome<Row>.Ok(new Row(scopeId, "b"))));
 
-            [McpTenancy(McpTenancyClass.Resolved, Kind = ResolvableKinds.Parcel, IdArg = "id")]
+            [McpAccess(McpAccessClass.Resolved, Model = "parcel", Kind = ResolvableKinds.Parcel, IdArg = "id")]
             [McpTool("thing.resolved", Description = "resolved", Mask = "Thing unavailable", View = typeof(RowView))]
+            [Authorize]
             [Get("resolved/{id}")]
             public Task<Outcome<Row>> Resolved(Guid id) =>
                 Task.FromResult(Marker.Hit(Outcome<Row>.Ok(new Row("r", "r"))));
 
-            [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
+            [McpAccess(McpAccessClass.Unscoped, Reason = "fixture")]
             [McpTool("thing.create", Description = "create", Mask = "Thing unavailable", View = typeof(RowView))]
             [Post("")]
             public Task<Outcome<Row>> Create(Payload body) =>
                 Task.FromResult(Marker.Hit(Outcome<Row>.Ok(new Row(body.Name, body.Mail ?? "-"))));
 
-            [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
+            [McpAccess(McpAccessClass.Unscoped, Reason = "fixture")]
             [McpTool("thing.fields", Description = "fields", Mask = "Thing unavailable", View = typeof(RowView))]
             [Post("fields")]
             public Task<Outcome<Row>> Fields(NewThing body) =>
@@ -102,18 +139,6 @@ public sealed class SecMcpGeneratedHostTests
                 string name, IServiceProvider services, McpCaller caller, string id, Guid userId,
                 System.Text.Json.JsonElement arguments) =>
                 GeneratedTool(name, services, caller, id, userId, arguments);
-
-            protected override Task<string?> AdmitTenancy(
-                IServiceProvider services, string rpcId, Guid userId, McpTenancyClass scope,
-                string? tenantArg, string? scopeArg, string? kind, string? idValue)
-            {
-                Marker.Admissions.Add(
-                    scope + "|" + tenantArg + "|" + scopeArg + "|" + kind + "|" + idValue + "|" + userId);
-                if (rpcId == "\"admit\"") return Task.FromResult<string?>(null);
-                return rpcId == "\"deny\""
-                    ? Task.FromResult<string?>(McpWire.ToolError(rpcId, "HOST-REFUSED"))
-                    : base.AdmitTenancy(services, rpcId, userId, scope, tenantArg, scopeArg, kind, idValue);
-            }
         }
         """;
 
@@ -159,23 +184,30 @@ public sealed class SecMcpGeneratedHostTests
         Assert.False(answer.IsError);
         Assert.Equal("row:ok:n", answer.Text);
         Assert.Equal(1, SecProbe.Calls(Built.Value));
+        Assert.Equal(["stage"], Admissions());
     }
 
-    [Theory(DisplayName = "[SEC][UC-010] a Bound or Resolved tool is refused by a host that does not override "
-                          + "AdmitTenancy, with the documented text, and its action does not run")]
-    [InlineData("thing.bound", """{"scopeId":"s"}""")]
-    [InlineData("thing.resolved", """{"id":"22222222-2222-2222-2222-222222222222"}""")]
-    public async Task A_tenant_bound_tool_is_default_deny(string tool, string arguments)
+    [Theory(DisplayName = "[SEC][UC-010] a Bound or Resolved tool whose model gate does not admit the caller is "
+                          + "refused Forbidden, and a host that registered no access service for the model gets no "
+                          + "answer: the action runs in neither")]
+    [InlineData("thing.bound", """{"scopeId":"s"}""", "SecMcp.ScopeAccess")]
+    [InlineData("thing.resolved", """{"id":"22222222-2222-2222-2222-222222222222"}""", "SecMcp.ParcelAccess")]
+    public async Task A_tenant_bound_tool_is_default_deny(string tool, string arguments, string service)
     {
         var answer = Answer(await Call(tool, arguments));
 
         Assert.True(answer.IsError);
-        Assert.Contains("admits no tenancy", answer.Text, StringComparison.Ordinal);
+        Assert.Equal("Forbidden", answer.Text);
         Assert.Equal(0, SecProbe.Calls(Built.Value));
         Assert.DoesNotContain("row:", answer.Text, StringComparison.Ordinal);
+
+        var unwired = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => Call(tool, arguments, "\"admit\"", wired: false));
+        Assert.Contains(service, unwired.Message, StringComparison.Ordinal);
+        Assert.Equal(0, SecProbe.Calls(Built.Value));
     }
 
-    [Theory(DisplayName = "[SEC][UC-010] a Bound or Resolved tool the host's AdmitTenancy admits runs the action, so "
+    [Theory(DisplayName = "[SEC][UC-010] a Bound or Resolved tool the host's model gate admits runs the action, so "
                           + "the default-deny above is the host's decision and not a tool that cannot run")]
     [InlineData("thing.bound", """{"scopeId":"s"}""", "row:s:b")]
     [InlineData("thing.resolved", """{"id":"22222222-2222-2222-2222-222222222222"}""", "row:r:r")]
@@ -188,8 +220,8 @@ public sealed class SecMcpGeneratedHostTests
         Assert.Equal(1, SecProbe.Calls(Built.Value));
     }
 
-    [Theory(DisplayName = "[SEC][UC-010] a refusal the host's AdmitTenancy returns is answered verbatim and the action "
-                          + "does not run, for a tenant-free and a bound tool alike")]
+    [Theory(DisplayName = "[SEC][UC-010] a refusal the host's admission stage writes is answered verbatim and the "
+                          + "action does not run, for a tenant-free and a bound tool alike")]
     [InlineData("thing.get", """{"id":"ok"}""")]
     [InlineData("thing.bound", """{"scopeId":"s"}""")]
     public async Task A_host_refusal_is_answered_verbatim(string tool, string arguments)
@@ -280,32 +312,93 @@ public sealed class SecMcpGeneratedHostTests
     private static List<string> Admissions() =>
         (List<string>)Built.Value.GetType("SecMcp.Marker")!.GetField("Admissions")!.GetValue(null)!;
 
-    [Theory(DisplayName = "[SEC][UC-010] the generated wrapper hands the host exactly the tenancy class, the scope "
-                          + "argument, the kind and the id value the caller sent and the caller's own id, so the "
-                          + "host decides on what was asked")]
-    [InlineData("thing.get", """{"id":"ok"}""", "TenantFree|||||")]
-    [InlineData("thing.bound", """{"scopeId":"s-1"}""", "Bound||s-1|||")]
+    [Theory(DisplayName = "[SEC][UC-010] the generated wrapper hands the host's declared questions exactly the "
+                          + "permission, the scope argument, the kind and the id value the caller sent and the "
+                          + "caller's own id, in order, so the host decides on what was asked")]
+    [InlineData("thing.own", """{"id":"ok"}""", "stage;permission|{caller}|things.own")]
+    [InlineData("thing.bound", """{"scopeId":"s-1"}""", "reach|s-1|{caller};stage")]
     [InlineData("thing.resolved", """{"id":"22222222-2222-2222-2222-222222222222"}""",
-        "Resolved|||" + ResolvableKinds.Parcel + "|22222222-2222-2222-2222-222222222222|")]
+        "resolve|" + ResolvableKinds.Parcel + "|22222222-2222-2222-2222-222222222222;"
+        + "reach|22222222-2222-2222-2222-222222222222|{caller};stage")]
     public async Task The_host_is_asked_with_what_the_caller_sent(string tool, string arguments, string expected)
     {
-        await Call(tool, arguments);
+        await Call(tool, arguments, "\"admit\"");
 
-        var asked = Assert.Single(Admissions());
-        Assert.Equal(expected + Caller, asked);
+        Assert.Equal(
+            expected.Replace("{caller}", Caller.ToString(), StringComparison.Ordinal),
+            string.Join(";", Admissions()));
     }
 
-    private static async Task<string> Call(string tool, string arguments, string rpcId = "1")
+    [Fact(DisplayName = "[SEC][UC-010] the host generated from the shared Mcp fixture asks its declared model gate "
+                        + "about the caller and the id, and refuses, before the action")]
+    public void The_shared_fixture_host_emits_its_model_gate()
+    {
+        var source = File.ReadAllText(LibraryTree.Path(
+                "tests", "Neemle.ApiLite.TestSupport", "ApiLiteBindings", "Mcp.fixture"))
+            .Replace("{REQUIRED}", "", StringComparison.Ordinal);
+
+        var (diagnostics, generated) = GeneratorCompileHarness.Generate(
+            GeneratorCompileHarness.Compile(
+                "Bnd", source, GeneratorCompileHarness.ShippedReferences(), uniqueName: false),
+            "ApiLite.McpTools.g.cs", new McpToolGenerator());
+
+        Assert.DoesNotContain(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var flat = GeneratedText.Compact(generated);
+        var resolved = flat.IndexOf(
+            GeneratedText.Compact("GetRequiredService<global::Bnd2.ThingAccess>"), StringComparison.Ordinal);
+        var asked = flat.IndexOf(
+            GeneratedText.Compact("if (!await __acc0_0.Reach(__uid, __m0.Value))"), StringComparison.Ordinal);
+        var action = flat.IndexOf(GeneratedText.Compact(".Update("), StringComparison.Ordinal);
+        Assert.True(resolved >= 0, "the model's access service is not resolved:\n" + generated);
+        Assert.True(asked > resolved, "the model gate is not asked and refused on:\n" + generated);
+        Assert.True(action > asked, "the action is not behind the model gate:\n" + generated);
+    }
+
+    private static async Task<string> Call(string tool, string arguments, string rpcId = "1", bool wired = true)
     {
         SecProbe.Reset(Built.Value);
         Admissions().Clear();
+        Built.Value.GetType("SecMcp.Marker")!.GetField("Admit")!.SetValue(null, rpcId is "\"admit\"" or "\"deny\"");
         var host = (McpHost)Activator.CreateInstance(Built.Value.GetType("SecMcp.SecMcpHost")!)!;
-        var services = BaseServices(null).BuildServiceProvider();
+        var http = new DefaultHttpContext();
+        var body = new MemoryStream();
+        http.Response.Body = body;
+        var refusal = rpcId == "\"deny\"" ? McpWire.ToolError(rpcId, "HOST-REFUSED") : null;
+        var registered = BaseServices(null)
+            .AddSingleton<IHttpContextAccessor>(new HttpContextAccessor { HttpContext = http })
+            .AddSingleton<IAuthorizer>(new Grants(Admissions()))
+            .AddSingleton<IAdmissionStage>(new Stage(Admissions(), refusal));
+        if (wired)
+            foreach (var access in new[] { "SecMcp.ScopeAccess", "SecMcp.ParcelAccess" })
+                registered.AddSingleton(Built.Value.GetType(access)!);
         var request = "{\"jsonrpc\":\"2.0\",\"id\":" + rpcId + ",\"method\":\"tools/call\",\"params\":{\"name\":\""
             + tool + "\",\"arguments\":" + arguments + "}}";
         using var doc = JsonDocument.Parse(request);
-        return await host.AnswerAsync(
-            "tools/call", doc.RootElement, rpcId, new McpCaller(Caller.ToString()), services, new ApiLiteOptions());
+        var answered = await host.AnswerAsync(
+            "tools/call", doc.RootElement, rpcId, new McpCaller(Caller.ToString()), registered.BuildServiceProvider(),
+            new ApiLiteOptions());
+        return answered.Length > 0 ? answered : Encoding.UTF8.GetString(body.ToArray());
+    }
+
+    private sealed class Grants(List<string> asked) : IAuthorizer
+    {
+        public Task<bool> HasPermissionAsync(string userId, string permission)
+        {
+            asked.Add("permission|" + userId + "|" + permission);
+            return Task.FromResult(true);
+        }
+    }
+
+    private sealed class Stage(List<string> asked, string? refusal) : IAdmissionStage
+    {
+        public async ValueTask<bool> AdmitAsync(HttpContext ctx)
+        {
+            asked.Add("stage");
+            if (refusal is null) return true;
+            ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+            await ctx.Response.WriteAsync(refusal);
+            return false;
+        }
     }
 
     private static (bool IsError, string Text) Answer(string wire)

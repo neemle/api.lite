@@ -65,7 +65,6 @@ public sealed class ValidationMessageBodyTests
 
             public sealed class ThingController
             {
-                [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
                 [McpTool("thing.create", Description = "create a thing", Mask = "Thing not found or access denied",
                     View = typeof(ThingView), Serialized = typeof(ThingJson))]
                 public Task<Outcome<Thing>> Create(Payload body) => Task.FromResult(Outcome<Thing>.Ok(
@@ -75,10 +74,6 @@ public sealed class ValidationMessageBodyTests
             [McpToolHost]
             public partial class FixtureHost
             {
-                public Task<string?> AdmitTenancy(IServiceProvider sp, string rpcId, Guid userId, McpTenancyClass scope,
-                    string? tenantArg, string? scopeArg, string? kind, string? idValue) =>
-                    Task.FromResult<string?>(null);
-
                 public FixtureHost() { }
 
                 public Task Audit(
