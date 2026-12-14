@@ -189,7 +189,7 @@ internal static class McpSecurityHarness
 
             public class RoleWithoutAuthorize
             {
-                [McpAccess(McpAccessClass.Bound, Model = "tenantId", Arg = "tenantId")]
+                [McpAccess(McpAccessClass.Unscoped, Reason = "fixture")]
                 [McpTool("role.noauth", Description = "no authenticate", Mask = "Masked answer",
                     View = typeof(ThingView), Serialized = typeof(SecJson))]
                 public Task<Outcome<Thing>> NoAuth(Guid tenantId) => Act.Run();
@@ -263,8 +263,7 @@ internal static class McpSecurityHarness
 
             public class AccessPublic
             {
-                [McpAccess(McpAccessClass.Bound, Model = "tenantId", Arg = "tenantId")]
-                [McpAccess(McpAccessClass.Bound, Model = "scopeId", Arg = "scopeId")]
+                [McpAccess(McpAccessClass.Unscoped, Reason = "fixture")]
                 [McpTool("access.public", Description = "public", Mask = "Masked answer",
                     View = typeof(ThingView), Serialized = typeof(SecJson))]
                 public Task<Outcome<Thing>> Public(Guid tenantId, Guid scopeId) => Act.Run();

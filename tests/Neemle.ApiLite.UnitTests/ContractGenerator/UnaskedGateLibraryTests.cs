@@ -50,7 +50,7 @@ public sealed class UnaskedGateLibraryTests
     }
 
     private static CSharpCompilation Host(MetadataReference library) =>
-        Compile(Source("", LibraryGate), library);
+        Compile(Source("[McpToolHost] public partial class LibHost : McpHost;", LibraryGate), library);
 
     private static string Never(string carrier, string gate, string why) =>
         $"{carrier} (assembly Lib): the gate attribute [{gate}] is never asked: {why}";
@@ -63,8 +63,6 @@ public sealed class UnaskedGateLibraryTests
     [InlineData("[LibGate] public class Root { } public class Tools : Root { " + Run + " }", "Root", "LibGate",
         OnAType)]
     [InlineData("public class Root { " + Run + " } [LibGate] public class Leaf : Root { }", "Leaf", "LibGate",
-        OnAType)]
-    [InlineData("public class Outer { [LibGate] public class Tools { " + Run + " } }", "Outer.Tools", "LibGate",
         OnAType)]
     [InlineData("[WideGate] public class Tools { " + Run + " }", "Tools", "WideGate", Derived)]
     public void A_gate_on_a_referenced_tool_type_is_reported(string types, string carrier, string gate, string why)
@@ -84,7 +82,7 @@ public sealed class UnaskedGateLibraryTests
         + ": Root { [McpTool(\"l.run\")] public override Task Run() => Task.CompletedTask; }", "LibGate",
         "it is on an overridden or implemented method, " + Read)]
     [InlineData("public class Tools { [McpTool(\"l.run\")] public Task Run([LibGate] int id) => Task.CompletedTask; }",
-        "LibGate", "it is on a parameter, " + Read)]
+        "LibGate", "it is on a parameter or return value, " + Read)]
     public void A_gate_around_a_referenced_tool_is_reported(string types, string gate, string why)
     {
         var diagnostic = Assert.Single(Reported(Host(Image(Library(types)))));
@@ -99,6 +97,7 @@ public sealed class UnaskedGateLibraryTests
     [InlineData("[LibGate] public class Plain { [Authorize] public Task Run() => Task.CompletedTask; }")]
     [InlineData("[LibGate] public class Plain { } public class Tools { " + Run + " }")]
     [InlineData("[LibGate] public interface IPlain { } public class Tools { " + Run + " }")]
+    [InlineData("public class Outer { [LibGate] public class Tools { " + Run + " } }")]
     public void Another_referenced_type_is_not_reported(string types) =>
         Assert.Empty(Reported(Host(Image(Library(types)))));
 

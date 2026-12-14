@@ -161,7 +161,7 @@ public sealed class McpAuthorizationRegistrationTests
                     View = typeof(ThingView), Serialized = typeof(SecJson))]
                 public Task<Outcome<Thing>> Scope(Guid scopeId) => Act.Run();
 
-                [McpAccess(McpAccessClass.Bound, Model = "tenantId", Arg = "tenantId")]
+                [McpAccess(McpAccessClass.Unscoped, Reason = "fixture")]
                 [McpTool("t.open", Description = "d", Mask = "m",
                     View = typeof(ThingView), Serialized = typeof(SecJson))]
                 public Task<Outcome<Thing>> Open(Guid tenantId) => Act.Run();

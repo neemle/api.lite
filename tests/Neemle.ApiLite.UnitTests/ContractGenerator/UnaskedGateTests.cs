@@ -87,11 +87,13 @@ public sealed class UnaskedGateTests
 
             public class LibMiddle : LibRoot { }
             """, References);
+        const string served = "public class A : LibMiddle { [McpTool(\"g.a\")] public Task Run() => "
+            + "Task.CompletedTask; } public class C : LibRoot { }";
         using var image = new MemoryStream();
         Assert.True(library.Emit(image).Success);
 
         var diagnostic = Assert.Single(Reported(Compile(
-            Source("public class A : LibMiddle { } public class C : LibRoot { }", LibraryGate),
+            Source(served, LibraryGate),
             MetadataReference.CreateFromImage(image.ToArray()))));
 
         Assert.Equal(
@@ -100,13 +102,9 @@ public sealed class UnaskedGateTests
         Assert.Equal(Location.None, diagnostic.Location);
     }
 
-    [Theory(DisplayName = "[APIL-199] an attribute no ApiLiteGate declares, a declared gate on a method and an enum "
-        + "or delegate are not reported by APILITE063")]
-    [InlineData("public sealed class MarkAttribute : Attribute { } [Mark] public class A { }")]
-    [InlineData("[Authorize] public class A { [MmOwner] public Task Run() => Task.CompletedTask; }")]
-    [InlineData("[MmOwner] public enum A { One }")]
-    [InlineData("[MmOwner] public delegate void A();")]
-    public void Another_place_is_not_reported(string classes) => Assert.Empty(Reported(Compile(Source(classes))));
+    [Fact(DisplayName = "[APIL-199] an attribute no ApiLiteGate declares is not reported by APILITE063")]
+    public void Another_attribute_is_not_reported() => Assert.Empty(Reported(Compile(Source(
+        "public sealed class MarkAttribute : Attribute { } [Mark] public class A { }"))));
 
     [Fact(DisplayName = "[APIL-199] APILITE063 is not reported under the pre-compile stand-down")]
     public void A_stood_down_build_reports_nothing()
@@ -152,7 +150,7 @@ public sealed class UnaskedGateTests
             [McpTool("g.open", Description = "d", Mask = "Masked", {TOOL})]
             public Task<Outcome<Thing>> Gated(Guid tenantId) => Act.Run();
 
-            [McpAccess(McpAccessClass.Bound, Model = "tenantId", Arg = "tenantId")]
+            [McpAccess(McpAccessClass.Unscoped, Reason = "fixture")]
             [McpTool("g.free", Description = "d", Mask = "Masked", {TOOL})]
             public Task<Outcome<Thing>> Free(Guid tenantId) => Act.Run();
         }

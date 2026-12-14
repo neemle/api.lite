@@ -33,7 +33,7 @@ public sealed class ModelMcpEmitTests
 
         public class PublicTools
         {
-            [McpAccess(McpAccessClass.Bound, Model = "tenantId", Arg = "tenantId")]
+            [McpAccess(McpAccessClass.Unscoped, Reason = "fixture")]
             [McpTool("e.public", Description = "d", Mask = "Masked", {TOOL})]
             public Task<Outcome<Thing>> Public(Guid tenantId) => Act.Run();
         }

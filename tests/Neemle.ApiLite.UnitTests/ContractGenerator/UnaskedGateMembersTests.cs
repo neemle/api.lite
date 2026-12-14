@@ -11,7 +11,7 @@ public sealed class UnaskedGateMembersTests
 
     private const string Overridden = "it is on an overridden or implemented method, " + Read;
 
-    private const string Parameter = "it is on a parameter, " + Read;
+    private const string Parameter = "it is on a parameter or return value, " + Read;
 
     private const string TheAssembly = "it is on the assembly, " + Read;
 
@@ -82,13 +82,17 @@ public sealed class UnaskedGateMembersTests
         Assert.Equal(Never("A.Run", "LeafGate", Derived("MidGate")), Message(diagnostic));
     }
 
-    [Theory(DisplayName = "[APIL-199] a derived attribute with its own ApiLiteGate is a gate, and one on a method "
-        + "that leads to no action or tool is the host's own")]
+    [Theory(DisplayName = "[APIL-199] a derived attribute with its own ApiLiteGate is a gate")]
     [InlineData("[ApiController(\"a\")] public class A { " + Verb + "[MidGate] " + Body + " }", Declared)]
     [InlineData("public class A { [Authorize] [McpTool(\"g.t\")] [MidGate] " + Body + " }", Declared)]
-    [InlineData("public class A { [MidGate] " + Body + " }", "")]
-    public void A_declared_or_unrelated_derived_attribute_is_not_reported(string classes, string gates) =>
+    public void A_declared_derived_attribute_is_not_reported(string classes, string gates) =>
         Assert.Empty(Extended(classes, gates));
+
+    [Fact(DisplayName = "[SEC][APIL-199] APILITE063 refuses a derived gate on a method of no action or tool")]
+    public void A_derived_gate_on_an_unrelated_method_is_reported() =>
+        Assert.Equal(
+            Never("A.Run", "MidGate", Derived("OpenGate")),
+            Message(Assert.Single(Extended("public class A { [MidGate] " + Body + " }"))));
 
     [Fact(DisplayName = "[SEC][APIL-199] APILITE063 refuses a derived gate on the assembly")]
     public void A_derived_gate_on_the_assembly_is_reported()
@@ -184,18 +188,29 @@ public sealed class UnaskedGateMembersTests
         Assert.Equal("MmOwner", Marked(source, diagnostic));
     }
 
-    [Theory(DisplayName = "[APIL-199] a declared gate on a method or parameter that leads to no action or tool is not "
-        + "reported")]
+    private const string NotServed = "it is not on an action or tool the generator serves (a verb or [McpTool] is "
+        + "not inherited), " + Read + ", or remove it";
+
+    [Theory(DisplayName = "[SEC][APIL-199] APILITE063 refuses a declared gate on a method or parameter that leads to "
+        + "no action or tool")]
     [InlineData("public interface IRuns { [MmOwner] Task Run([MmOwner] Guid id); } public class A : IRuns { "
-        + "[MmOwner] public Task Run([MmOwner] Guid id) => Task.CompletedTask; }")]
+        + "[MmOwner] public Task Run([MmOwner] Guid id) => Task.CompletedTask; }",
+        new[] { "A.Run:N", "A.Run:P", "IRuns.Run:N", "IRuns.Run:P" })]
     [InlineData("public interface IRuns { [MmOwner] Task Run(); } public class A : IRuns { public Task Run() => "
-        + "Task.CompletedTask; [McpTool(\"g.t\")] public Task Other() => Task.CompletedTask; }")]
+        + "Task.CompletedTask; [McpTool(\"g.t\")] public Task Other() => Task.CompletedTask; }",
+        new[] { "IRuns.Run:N" })]
     [InlineData("public class B { [MmOwner] public Task Run() => Task.CompletedTask; } public class A : B { "
-        + "[McpTool(\"g.t\")] public new Task Run() => Task.CompletedTask; }")]
+        + "[McpTool(\"g.t\")] public new Task Run() => Task.CompletedTask; }", new[] { "B.Run:N" })]
     [InlineData("public class A { [McpTool(\"g.t\")] public Task Run() => Task.CompletedTask; [MmOwner] public Task "
-        + "Help([MmOwner] int x) => Task.CompletedTask; }")]
-    public void An_unrelated_method_is_not_reported(string classes) =>
-        Assert.Empty(Reported(Compile(Source(classes))));
+        + "Help([MmOwner] int x) => Task.CompletedTask; }", new[] { "A.Help:N", "A.Help:P" })]
+    public void An_unrelated_method_is_refused(string classes, string[] places)
+    {
+        var expected = places
+            .Select(place => place.Split(':'))
+            .Select(place => Never(place[0], "MmOwner", place[1] == "N" ? NotServed : Parameter));
+
+        Assert.Equal(expected, Reported(Compile(Source(classes))).Select(Message).Order(StringComparer.Ordinal));
+    }
 
     [Fact(DisplayName = "[APIL-199] APILITE063 points at the attribute it refuses")]
     public void The_refusal_points_at_the_attribute()

@@ -37,11 +37,13 @@ internal static partial class ActionSecurity
         ModelDeclarations declarations, ImmutableHashSet<string> routeTokens) =>
         [.. declarations.Models.Select(m => m.Token).Where(routeTokens.Contains)];
 
+    internal static ImmutableArray<AttributeData> Honoured(IMethodSymbol method) => method.GetAttributes();
+
     private static ImmutableArray<GateUse> GateUses(IMethodSymbol method, ModelDeclarations declarations)
     {
         var uses = ImmutableArray.CreateBuilder<GateUse>();
         foreach (var gate in declarations.Gates)
-        foreach (var attribute in method.GetAttributes().Where(a => a.MetadataClassName() == gate.Attribute))
+        foreach (var attribute in Honoured(method).Where(a => a.MetadataClassName() == gate.Attribute))
             uses.Add(new GateUse(
                 gate.Attribute, gate.Model, Argument(gate, attribute),
                 declarations.Find(gate.Model)!.Parent is not null));

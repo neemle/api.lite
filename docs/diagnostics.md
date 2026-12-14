@@ -49,14 +49,16 @@ that file; the numbers follow the history of the package, and `APILITE008` is no
 | `APILITE050` | Error | A class carrying [ApiController] declares no public instance constructor (a private, protected or internal constructor only, or a static class), so the generated endpoints cannot construct it and none of its actions is mapped |
 | `APILITE054` | Error | A model or a gate is declared more than once with [assembly: ApiLiteModel] or [assembly: ApiLiteGate], so every declaration of it is dropped and no gate is emitted from it |
 | `APILITE055` | Error | A model token is blank, is not an identifier, or is shared by two different models, so every model with that token is dropped |
-| `APILITE056` | Error | A host method named by [assembly: ApiLiteModel] (Reach, ParentOf, Permission, Resolve) or by [assembly: ApiLiteGate] (Method) is missing or does not have its expected signature, or the Parent, ParentOf and Permission members of a model do not agree, so the declaration is dropped and no gate is emitted from it |
+| `APILITE056` | Error | A host method named by [assembly: ApiLiteModel] (Reach, ParentOf, Permission, Resolve) or by [assembly: ApiLiteGate] (Method) is missing or does not have its expected signature, or the attribute of a gate is a generic class, or the Parent, ParentOf and Permission members of a model do not agree, so the declaration is dropped and no gate is emitted from it |
 | `APILITE057` | Error | A Parent of a model or a Model of a gate names a model that no [assembly: ApiLiteModel] declares, so the declaration is dropped |
 | `APILITE058` | Error | The Parent declarations of some models form a cycle, so none of these models has a root and they are dropped |
 | `APILITE059` | Error | The facts type of [assembly: ApiLiteFacts] has no accessible static Of(HttpContext) that returns it, or lacks a settable member named after the token of a declared model, with its first letter in upper case, of the model's id type made nullable, so the facts declaration is dropped |
 | `APILITE060` | Error | The method of [assembly: ApiLiteDenialAudit] is missing, is not an accessible instance method that returns Task, has a parameter that is none of actor, entityType, entityId, attempted or a model token, has the wrong type for its name, or lacks one of actor, entityType, entityId and attempted, so the declaration is dropped |
 | `APILITE061` | Error | The method of [assembly: ApiLiteWriteAudit] is missing, is not an accessible instance method that returns Task, has a parameter that is none of actor, entityType, entityId, action or a model token, has the wrong type for its name, or lacks one of actor, entityType, entityId and action, so the declaration is dropped |
 | `APILITE062` | Error | A class that implements IAuthorizer also has a public HasPermissionAsync(string, string, Guid?), declared or inherited: ApiLite asks only the two-parameter member and never calls that one itself |
-| `APILITE063` | Error | A declared gate attribute is never asked: it is on a type, the assembly, a parameter, or an overridden or implemented method rather than the action or tool method, it is a class derived from the declared one, or it is on an [McpTool] that authenticates nobody |
+| `APILITE063` | Error | An access attribute is written where nothing reads it, so a call would be served without it: a declared gate, a class derived from one, or [RequirePermission] anywhere but the served action or [McpTool] method (in a referenced assembly, on a declaration a served call passes through); a declared gate or a Bound or Resolved [McpAccess] on a tool that authenticates nobody; or [Authorize], [CurrentUser] or [CurrentPat] on an overridden, implemented or overriding declaration that the served method does not carry |
+| `APILITE064` | Error | A route of a referenced controller names a model that this project declares and that the controller's assembly, which generates the endpoint, does not declare, so its caller is never asked about that model; a controller that skips resource gates runs no model gate and is not reported |
+| `APILITE065` | Error | A gate attribute is written with a named argument, or with a constructor argument other than one string, which never reaches the gate method |
 
 ## APILITE041: an ErrorMessage or a Code a validation attribute cannot use
 
@@ -170,6 +172,47 @@ route parameters, the entity id of an audit and the OpenAPI path parameters):
 `[Authorize]` on a base class is not inherited, on a REST endpoint or here: a derived controller declares its own, and
 a route that relies on its base class for authentication is the error. An action that opts out of tenant resolution
 (`SkipTenantResolution`) turns the hooks off on purpose and is outside this check.
+
+## APILITE063, APILITE064 and APILITE065: an access attribute that is not read
+
+A gate is not looked up at run time. The generator reads it once, from the attributes of the served action or
+`[McpTool]` method, in the project that generates the call: for a REST endpoint the assembly of the controller with its
+own `[assembly: ApiLiteModel]` and `[assembly: ApiLiteGate]` declarations, for a tool the project that declares
+`[McpToolHost]`. A declared gate, a class derived from one, or `[RequirePermission]` written anywhere else is APILITE063:
+
+- in your project, wherever it is written: on a type, a constructor, an accessor, a field, a lambda, a local function,
+  the assembly or module, a `new` method, an explicit interface implementation, or under an alias of the class;
+- on a declaration behind a served method (a method it overrides or implements) or below it (a method that overrides
+  it), unless every such served method carries the same class with the same argument;
+- in a referenced assembly, only on a declaration a served call passes through: the tool or action method with its
+  parameters and return value, the methods behind and below it, the attributes of its type, of the base and derived
+  types and of their interfaces, the constructors of its type, and the assembly and module attributes of the assemblies
+  of those types. No position is given, because the attribute is not written in your project.
+
+The same id reports a declared gate or a `Bound` or `Resolved` `[McpAccess]` on a tool that authenticates nobody, and
+`[Authorize]`, `[CurrentUser]` or `[CurrentPat]` on a declaration behind or below a served method that does not carry
+it. That includes `[Authorize]` on a class deriving from the class of a public tool or action that it does not override.
+
+APILITE064 reports a referenced controller whose route names a model that your project declares and the controller's
+assembly does not: its endpoints are generated without the model, so nobody is asked about it. APILITE065 reports an
+argument of a gate that never reaches the gate method: the generated call passes one string constructor argument of the
+attribute and nothing else. A generic gate attribute class is APILITE056, because its type arguments never reach the
+gate method either.
+
+Put the attribute on the served method. For a library, fix the library, add the declaration the message names, or stop
+serving the tool or controller (drop the reference or the gate declaration). `NoWarn` also silences your own mistakes and
+is the last resort.
+
+These places are not read, and nothing reports them:
+
+1. A referenced assembly outside the declarations listed above: no served call passes through it, and you cannot change
+   it. A project with no `[McpToolHost]` serves no referenced tool.
+2. Private and internal members of a referenced assembly: the compiler does not import them.
+3. The output of other source generators, and attributes woven in after compilation: a generator cannot see them.
+4. A host's own `Dispatch` override: it is host code and may wrap the generated dispatcher, so ApiLite cannot prove what
+   it calls. An attribute written in your project is still reported.
+5. `[Authorize]` on a base class: it is not inherited, on a REST endpoint or on a tool.
+6. `SkipResourceGates` removes the default question on MCP as on REST: it is an explicit opt-out.
 
 ## APILITE019: permissions that need no tenant
 

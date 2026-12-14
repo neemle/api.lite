@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
@@ -6,31 +7,51 @@ using Microsoft.CodeAnalysis;
 
 namespace Neemle.ApiLite.Generator;
 
-internal static class UnaskedGate
+internal static partial class UnaskedGate
 {
     internal const string NobodyAuthenticated = "the tool authenticates nobody; add [Authorize], or remove the gate";
 
-    private const string Controller = "Neemle.ApiLite.ApiControllerAttribute";
+    internal const string NobodyAsked = "the tool authenticates nobody, so its model is never asked; add [Authorize], "
+        + "or declare it Unscoped";
+
+    private const string Read = "and a gate is read from the action or tool method only; put it on that method";
 
     private const string OnAType = "it is on a type, and a gate is read from a method only; put it on each action or "
         + "tool, or remove it";
 
-    private const string Overridden = "an overridden or implemented method";
-    private const string Parameter = "a parameter";
-    private const string Assembly = "the assembly";
+    private const string Overridden = "it is on an overridden or implemented method, " + Read;
+    private const string OnASignature = "it is on a parameter or return value, " + Read;
+    private const string OnTheAssembly = "it is on the assembly, " + Read;
+    private const string OnTheModule = "it is on the module, " + Read;
+
+    private const string NotServed = "it is not on an action or tool the generator serves (a verb or [McpTool] is not "
+        + "inherited), " + Read + ", or remove it";
+
+    private const string Uncarried = "it is on an overridden, implemented or overriding declaration, and the served "
+        + "method does not carry it; put it on that method";
+
+    private const string ToolUndeclared = "its assembly declares it with [assembly: ApiLiteGate] but this project, "
+        + "which generates the tool, does not; declare it here";
 
     internal static readonly DiagnosticDescriptor NeverAsked = new(
-        "APILITE063", "A declared gate attribute is never asked", "{0}: the gate attribute [{1}] is never asked: {2}",
+        "APILITE063", "An access attribute is written where nothing reads it",
+        "{0}: the gate attribute [{1}] is never asked: {2}",
         "ApiLite", DiagnosticSeverity.Error, isEnabledByDefault: true);
 
     private sealed record Finding(string Carrier, string Gate, string Why, DeclarationLocation? Site);
+
+    private enum Place { Method, Signature, Type, Assembly, Module, Other }
+
+    private sealed record Use(
+        INamedTypeSymbol Class, ISymbol Target, Place Place, AttributeData? Data, DeclarationLocation? Site);
 
     internal static void Register(
         IncrementalGeneratorInitializationContext context, IncrementalValueProvider<bool> standDown,
         IncrementalValueProvider<ModelDeclarations> declarations) =>
         context.RegisterApiLiteOutput(
             context.CompilationProvider.Combine(declarations).ReadUnlessStoodDown(
-                standDown, static (pair, cancellation) => Find(pair.Left, pair.Right, cancellation),
+                standDown,
+                static (pair, cancellation) => new Search(pair.Left, pair.Right).Run(cancellation),
                 EquatableArray<Finding>.Empty),
             Report);
 
@@ -41,152 +62,187 @@ internal static class UnaskedGate
                 NeverAsked, finding.Site?.ToLocation(), finding.Carrier, finding.Gate, finding.Why));
     }
 
-    private static EquatableArray<Finding> Find(
-        Compilation compilation, ModelDeclarations declarations, CancellationToken cancellation) =>
-        declarations.Gates.Length == 0
-            ? EquatableArray<Finding>.Empty
-            : new Search(compilation, declarations.Gates).Run(cancellation);
+    internal static bool IsOwn(Compilation compilation, ISymbol symbol) => SymbolEqualityComparer.Default.Equals(
+        symbol as IAssemblySymbol ?? symbol.ContainingAssembly, compilation.Assembly);
 
-    private static string Elsewhere(string place) =>
-        "it is on " + place + ", and a gate is read from the action or tool method only; put it on that method";
-
-    private static string Derived(GateDeclaration gate)
+    internal static string Name(Compilation compilation, ISymbol carrier)
     {
-        var declared = GateDiagnostics.Display(gate.Attribute);
-        return "it derives from the gate attribute [" + declared + "], and a gate is matched by its exact class; "
-            + "declare it with [assembly: ApiLiteGate] or apply [" + declared + "]";
+        var name = Bare(carrier);
+        return carrier is IAssemblySymbol or IModuleSymbol || IsOwn(compilation, carrier)
+            ? name
+            : name + " (assembly " + carrier.ContainingAssembly.Name + ")";
     }
 
-    private sealed class Search(Compilation compilation, EquatableArray<GateDeclaration> gates)
+    private static string Bare(ISymbol symbol) => symbol switch
     {
-        private readonly Dictionary<string, GateDeclaration> _declared =
-            gates.ToDictionary(g => g.Attribute, System.StringComparer.Ordinal);
+        IAssemblySymbol assembly => assembly.Name,
+        IModuleSymbol module => module.ContainingAssembly.Name,
+        IMethodSymbol { MethodKind: MethodKind.AnonymousFunction } lambda =>
+            Bare(lambda.ContainingSymbol) + " (lambda)",
+        IMethodSymbol { MethodKind: MethodKind.LocalFunction } local => Bare(local.ContainingSymbol) + "." + local.Name,
+        IMethodSymbol { MethodKind: MethodKind.Ordinary or MethodKind.ExplicitInterfaceImplementation } method =>
+            method.ContainingType.ToDisplayString() + "." + method.Name,
+        _ => symbol.ToDisplayString(),
+    };
 
+    private static bool IsIdentity(INamedTypeSymbol type) => type.ToDisplayString() is
+        ActionSecurity.AuthorizeAttribute or ParameterRoles.CurrentUserAttribute or ParameterRoles.CurrentPatAttribute;
+
+    private static bool IsPermission(INamedTypeSymbol type) =>
+        type.ToDisplayString() == ActionSecurity.PermissionAttribute;
+
+    private sealed partial class Search
+    {
+        private readonly Compilation _compilation;
+        private readonly HashSet<string> _declared;
+        private readonly Served _served;
         private readonly ImmutableArray<Finding>.Builder _found = ImmutableArray.CreateBuilder<Finding>();
         private readonly HashSet<(string, string, string)> _reported = [];
 
+        internal Search(Compilation compilation, ModelDeclarations declarations)
+        {
+            _compilation = compilation;
+            _declared = new HashSet<string>(declarations.Gates.Select(g => g.Attribute), StringComparer.Ordinal);
+            _served = new Served(compilation, Calls(compilation, declarations));
+        }
+
         internal EquatableArray<Finding> Run(CancellationToken cancellation)
         {
-            foreach (var type in Carriers())
+            Sweep(cancellation);
+            foreach (var call in _served.All)
             {
                 cancellation.ThrowIfCancellationRequested();
-                if (type.GetAttributes().FirstOrDefault(a => Match(a) is not null) is { } gate)
-                    Check(type, gate, OnAType);
+                Walk(call);
             }
-
-            foreach (var action in Actions())
-            {
-                cancellation.ThrowIfCancellationRequested();
-                Action(action);
-            }
-
-            foreach (var attribute in compilation.Assembly.GetAttributes())
-                Check(compilation.Assembly, attribute, Elsewhere(Assembly));
 
             return _found.ToImmutable();
         }
 
-        private (GateDeclaration Gate, bool Exact)? Match(AttributeData attribute)
+        private void Judge(Use use, Call? walked)
         {
-            for (var at = attribute.AttributeClass; at is not null; at = at.BaseType)
-                if (_declared.TryGetValue(SymbolNames.MetadataName(at), out var gate))
-                    return (gate, SymbolEqualityComparer.Default.Equals(at, attribute.AttributeClass));
+            if (IsIdentity(use.Class)) Inherited(use);
+            else if (Match(use, walked) is { } gate)
+                foreach (var (carrier, why) in Places(use))
+                    Add(carrier, use, gate.Exact ? why : Derived(gate.Declared));
+        }
+
+        private (string Declared, bool Exact)? Match(Use use, Call? walked)
+        {
+            if (IsPermission(use.Class)) return (ActionSecurity.PermissionAttribute, true);
+            var family = Family(use, walked);
+            for (var at = use.Class; at is not null; at = at.BaseType)
+            {
+                var name = SymbolNames.MetadataName(at);
+                if (family.Contains(name)) return (name, SymbolEqualityComparer.Default.Equals(at, use.Class));
+            }
+
             return null;
         }
 
-        private void Check(ISymbol carrier, AttributeData attribute, string? whenExact)
+        private HashSet<string> Family(Use use, Call? walked)
         {
-            if (Match(attribute) is not { } match) return;
-            if ((match.Exact ? whenExact : Derived(match.Gate)) is not { } why) return;
-            var name = Name(carrier);
-            var gate = GateDiagnostics.Display(attribute.MetadataClassName()!);
-            if (_reported.Add((name, gate, why))) _found.Add(new Finding(name, gate, why, SiteOf(attribute)));
+            var family = new HashSet<string>(_declared, StringComparer.Ordinal);
+            family.UnionWith(DeclaredBy(use.Target as IAssemblySymbol ?? use.Target.ContainingAssembly));
+            if (walked is not null) family.UnionWith(walked.Declared);
+            var method = use.Target as IMethodSymbol ?? use.Target.ContainingSymbol as IMethodSymbol;
+            if (method is null) return family;
+            foreach (var call in _served.Of(method).Concat(_served.Around(method).Select(r => r.Call)))
+                family.UnionWith(call.Declared);
+            return family;
         }
 
-        private void Action(IMethodSymbol action)
+        private static string Derived(string declared)
         {
-            foreach (var attribute in action.GetAttributes()) Check(action, attribute, null);
-            Signature(action, action);
-            foreach (var behind in Behind(action))
+            var gate = GateDiagnostics.Display(declared);
+            return "it derives from the gate attribute [" + gate + "], and a gate is matched by its exact class; "
+                + "declare it with [assembly: ApiLiteGate] or apply [" + gate + "]";
+        }
+
+        private IEnumerable<(ISymbol Carrier, string Why)> Places(Use use) => use.Place switch
+        {
+            Place.Method => OnMethod(use, (IMethodSymbol)use.Target),
+            Place.Signature => OnSignature(use),
+            Place.Type => [(use.Target, OnAType)],
+            Place.Assembly => [(use.Target, OnTheAssembly)],
+            Place.Module => [(use.Target, OnTheModule)],
+            _ => [(use.Target, NotServed)],
+        };
+
+        private IEnumerable<(ISymbol, string)> OnMethod(Use use, IMethodSymbol method)
+        {
+            var calls = _served.Of(method);
+            foreach (var call in calls.Where(c => !Honours(c, use.Class)))
+                yield return (method, call.Rest ? ActionUndeclared(method) : ToolUndeclared);
+            var around = _served.Around(method);
+            foreach (var relation in Lacking(around, calls.Count > 0, use))
+                yield return relation.Behind ? (relation.Call.Method, Overridden) : (method, NotServed);
+            if (calls.Count == 0 && around.Count == 0) yield return (method, NotServed);
+        }
+
+        private IEnumerable<(ISymbol, string)> OnSignature(Use use)
+        {
+            if ((use.Target as IMethodSymbol ?? use.Target.ContainingSymbol as IMethodSymbol) is not { } method)
             {
-                foreach (var attribute in behind.GetAttributes())
-                    Check(action, attribute, Carries(action, attribute) ? null : Elsewhere(Overridden));
-                Signature(action, behind);
+                yield return (use.Target.ContainingSymbol, OnASignature);
+                yield break;
             }
+
+            var calls = _served.Of(method);
+            var around = _served.Around(method);
+            if (calls.Count > 0 || around.Count == 0) yield return (method, OnASignature);
+            foreach (var relation in Lacking(around, calls.Count > 0, use))
+                yield return (relation.Behind ? relation.Call.Method : method, OnASignature);
         }
 
-        private void Signature(IMethodSymbol action, IMethodSymbol method)
+        private static bool Honours(Call call, INamedTypeSymbol type) =>
+            IsPermission(type) || call.Declared.Contains(SymbolNames.MetadataName(type));
+
+        private static string ActionUndeclared(IMethodSymbol method) =>
+            "assembly " + method.ContainingAssembly.Name + " generates the endpoint and does not declare it with "
+            + "[assembly: ApiLiteGate]; declare the model and the gate there";
+
+        private static IEnumerable<Relation> Lacking(IReadOnlyList<Relation> around, bool served, Use use) =>
+            around.Where(r => (!served || r.Behind) && !Carries(r.Call.Method, use));
+
+        private static bool Carries(IMethodSymbol method, Use use) => ActionSecurity.Honoured(method).Any(own =>
+            SymbolEqualityComparer.Default.Equals(own.AttributeClass, use.Class)
+            && own.ConstructorArguments.SequenceEqual(use.Data!.ConstructorArguments));
+
+        private void Inherited(Use use)
         {
-            var written = method.Parameters.SelectMany(p => p.GetAttributes()).Concat(method.GetReturnTypeAttributes());
-            foreach (var attribute in written) Check(action, attribute, Elsewhere(Parameter));
+            if (use.Class.ToDisplayString() != ActionSecurity.AuthorizeAttribute) OnIdentity(use);
+            else if (use.Target is INamedTypeSymbol type) OnDerivingType(type, use);
+            else if (use.Target is IMethodSymbol method) Missing(method, use, served => !Authenticated(served));
         }
 
-        private bool Carries(IMethodSymbol action, AttributeData written) =>
-            Match(written) is { Exact: true } match && action.GetAttributes().Any(own =>
-                own.MetadataClassName() == match.Gate.Attribute
-                && ActionSecurity.Argument(match.Gate, own) == ActionSecurity.Argument(match.Gate, written));
-
-        private static IEnumerable<IMethodSymbol> Behind(IMethodSymbol action)
+        private void OnIdentity(Use use)
         {
-            var chain = new List<IMethodSymbol>();
-            for (var at = action; at is not null; at = at.OverriddenMethod) chain.Add(at);
-            var type = action.ContainingType;
-            var contracts = type.AllInterfaces
-                .SelectMany(contract => contract.GetMembers().OfType<IMethodSymbol>())
-                .Where(member => chain.Contains(
-                    type.FindImplementationForInterfaceMember(member), SymbolEqualityComparer.Default));
-            return chain.Skip(1).Concat(contracts);
+            if (use.Target is not IParameterSymbol { ContainingSymbol: IMethodSymbol method } parameter) return;
+            Missing(method, use, served => !served.Parameters[parameter.Ordinal].GetAttributes()
+                .Any(own => SymbolEqualityComparer.Default.Equals(own.AttributeClass, use.Class)));
         }
 
-        private IEnumerable<IMethodSymbol> Actions() =>
-            RemovedAuthorizerMember.Types(compilation.Assembly.GlobalNamespace)
-                .Where(type => ApiGenerator.HasAttr(type, Controller))
-                .SelectMany(type => ApiGenerator.VerbActions(type).Select(x => x.Method))
-                .Concat(McpToolGenerator.Actions(compilation))
-                .Distinct<IMethodSymbol>(SymbolEqualityComparer.Default);
-
-        private IEnumerable<INamedTypeSymbol> Carriers()
+        private void Missing(IMethodSymbol method, Use use, Func<IMethodSymbol, bool> lacks)
         {
-            var own = RemovedAuthorizerMember.Types(compilation.Assembly.GlobalNamespace);
-            var served = McpToolGenerator.Scanned(compilation)
-                .Where(a => !SymbolEqualityComparer.Default.Equals(a, compilation.Assembly))
-                .SelectMany(a => RemovedAuthorizerMember.Types(a.GlobalNamespace))
-                .Where(HoldsTool);
-            var seen = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
-            foreach (var type in own.Concat(served).Where(HoldsMethods))
-                for (var at = type; at is not null && seen.Add(at.OriginalDefinition); at = at.BaseType)
-                    yield return at.OriginalDefinition;
+            var served = _served.Of(method).Count > 0;
+            foreach (var relation in _served.Around(method).Where(r => (!served || r.Behind) && lacks(r.Call.Method)))
+                Add(relation.Call.Method, use, Uncarried);
         }
 
-        private static bool HoldsTool(INamedTypeSymbol type)
+        private void OnDerivingType(INamedTypeSymbol type, Use use)
         {
-            for (var at = type; at is not null; at = at.BaseType)
-                if (at.GetMembers().OfType<IMethodSymbol>().Any(m =>
-                        m.GetAttributes().Any(x => x.ClassName() == McpToolGenerator.ToolAttribute)))
-                    return true;
-            return false;
+            foreach (var call in _served.All)
+                if (_served.Inherits(type, call.Method) && !Authenticated(call.Method))
+                    Add(call.Method, use, Uncarried);
         }
 
-        private static bool HoldsMethods(INamedTypeSymbol type) =>
-            type.TypeKind is TypeKind.Class or TypeKind.Struct or TypeKind.Interface;
+        private static bool Authenticated(IMethodSymbol method) => ActionSecurity.Of(method).Authorize;
 
-        private string Name(ISymbol carrier)
+        private void Add(ISymbol carrier, Use use, string why)
         {
-            var name = carrier switch
-            {
-                IAssemblySymbol assembly => assembly.Name,
-                IMethodSymbol method => method.ContainingType.ToDisplayString() + "." + method.Name,
-                _ => carrier.ToDisplayString(),
-            };
-            var home = carrier.ContainingAssembly;
-            return home is null || SymbolEqualityComparer.Default.Equals(home, compilation.Assembly)
-                ? name
-                : name + " (assembly " + home.Name + ")";
+            var name = Name(_compilation, carrier);
+            var gate = GateDiagnostics.Display(SymbolNames.MetadataName(use.Class));
+            if (_reported.Add((name, gate, why))) _found.Add(new Finding(name, gate, why, use.Site));
         }
-
-        private DeclarationLocation? SiteOf(AttributeData attribute) =>
-            attribute.ApplicationSyntaxReference is { } written && compilation.ContainsSyntaxTree(written.SyntaxTree)
-                ? DeclarationLocation.Of(attribute)
-                : null;
     }
 }

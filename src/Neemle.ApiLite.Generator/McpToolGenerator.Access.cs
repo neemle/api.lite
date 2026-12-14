@@ -253,7 +253,7 @@ public sealed partial class McpToolGenerator
 
     private CsStatement[]? DeclaredAccess(SecurityInputs input, DeclaredPlan plan)
     {
-        if (!input.Security.Authorize) return PublicAccess(input);
+        if (!input.Security.Authorize) return PublicAccess(input, plan);
         if (GateRejection(input, plan) is { } reason) return Reject(input, reason);
         var statements = new List<CsStatement>();
         foreach (var use in plan.Uses.Where(u => !u.Resolved)) statements.AddRange(ParseStatements(use));
@@ -261,12 +261,17 @@ public sealed partial class McpToolGenerator
         return [.. statements];
     }
 
-    private static CsStatement[]? PublicAccess(SecurityInputs input)
+    private static CsStatement[]? PublicAccess(SecurityInputs input, DeclaredPlan plan)
     {
-        if (input.Security.Gates.FirstOrDefault() is not { } use) return [];
+        if (input.Security.Gates.FirstOrDefault() is { } use)
+            return NeverAsked(input, GateDiagnostics.Display(use.Attribute), UnaskedGate.NobodyAuthenticated);
+        return plan.Uses.Count == 0 ? [] : NeverAsked(input, "McpAccess", UnaskedGate.NobodyAsked);
+    }
+
+    private static CsStatement[]? NeverAsked(SecurityInputs input, string gate, string why)
+    {
         input.Reporter.Spc.ReportDiagnostic(Diagnostic.Create(
-            UnaskedGate.NeverAsked, input.Reporter.Site, input.Reporter.Where,
-            GateDiagnostics.Display(use.Attribute), UnaskedGate.NobodyAuthenticated));
+            UnaskedGate.NeverAsked, input.Reporter.Site, input.Reporter.Where, gate, why));
         return null;
     }
 

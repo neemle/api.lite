@@ -18,11 +18,21 @@ internal static class GateReader
             if (members.Count > 1)
                 problems.Add(DeclarationProblem.Of(
                     DeclarationDiagnostics.DuplicateDeclaration, members[1].Where, "gate", group.Key, "ApiLiteGate"));
-            else if (Settled(members[0], models, declared, compilation, problems) is { } gate)
+            else if (!Generic(members[0], problems)
+                && Settled(members[0], models, declared, compilation, problems) is { } gate)
                 gates.Add(gate);
         }
 
         return gates;
+    }
+
+    private static bool Generic(GateCandidate gate, List<DeclarationProblem> problems)
+    {
+        if (!gate.Host.IsGenericType) return false;
+        problems.Add(DeclarationProblem.Of(
+            DeclarationDiagnostics.HostMethod, gate.Where, "The attribute", "gate '" + gate.Name + "'",
+            "a gate attribute class is not generic, its type arguments never reach the gate method"));
+        return true;
     }
 
     private static List<GateCandidate> Candidates(Compilation compilation)

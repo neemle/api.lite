@@ -32,6 +32,8 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
         var declarations = DeclarationProvider.Read(context, standDown);
         RemovedAuthorizerMember.Register(context, standDown);
         UnaskedGate.Register(context, standDown, declarations);
+        UndeclaredLibraryModel.Register(context, standDown, declarations);
+        GateArguments.Register(context, standDown, declarations);
         var controllers = context.SyntaxProvider
             .ForAttributeWithMetadataName("Neemle.ApiLite.ApiControllerAttribute",
                 static (n, _) => n is ClassDeclarationSyntax,
