@@ -18,6 +18,7 @@ internal static class ValidationKinds
     internal const string MaxLengthKind = "maxLength";
     internal const string MinimumKind = "minimum";
     internal const string MaximumKind = "maximum";
+    internal const string OneOfKind = "oneOf";
 
     private const string Namespace = "Neemle.ApiLite.Validation.";
 
@@ -75,8 +76,18 @@ internal static class ValidationKinds
         BoundProblem = NumericBounds.Problem,
     };
 
+    internal static readonly ValidationKind OneOf = new(
+        Namespace + "OneOfAttribute", OneOfKind, "oneOf", "{Name} must be one of: {Values}", true,
+        IsString, (_, attribute) => OneOfSet.Values(attribute))
+    {
+        Allowed = TemplatePlaceholder.Name | TemplatePlaceholder.Field | TemplatePlaceholder.Values,
+        AcceptedTypes = "string",
+        SchemaKeyword = "enum",
+        BoundProblem = (_, attribute) => OneOfSet.Problem(attribute),
+    };
+
     internal static readonly IReadOnlyList<ValidationKind> All =
-        [Required, Email, MinLength, MaxLength, Minimum, Maximum];
+        [Required, Email, MinLength, MaxLength, Minimum, Maximum, OneOf];
 
     internal static TemplatePlaceholder AllowedOf(string kind) =>
         All.Single(entry => entry.Kind == kind).Allowed;

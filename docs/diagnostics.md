@@ -57,20 +57,21 @@ that file; the numbers follow the history of the package, and `APILITE008` is no
 
 ## APILITE041: an ErrorMessage or a Code a validation attribute cannot use
 
-`[Required]`, `[Email]`, `[MinLength]`, `[MaxLength]`, `[Minimum]` and `[Maximum]` take an `ErrorMessage` and a `Code`. The message is read as a
-template at build time and written into the generated validator as a literal, so a template that cannot be read is
-refused at the attribute instead of being replaced by the default text of the kind. One error is reported for each
-attribute that has a problem, at the attribute, naming the property and the offending token; when both the
-`ErrorMessage` and the `Code` are bad, the `ErrorMessage` is the one named. The rule of that attribute is not emitted,
-and the other rules of the type are written as usual. A rule the validator reads from a base type is checked the same way:
-a bad attribute declared in source on a base class is reported where it is declared; one that is not (a base closed from
-a generic declaration, or a base declared in a referenced assembly) is reported at each derived type that inherits it,
-naming the base member.
+`[Required]`, `[Email]`, `[MinLength]`, `[MaxLength]`, `[Minimum]`, `[Maximum]` and `[OneOf]` take an `ErrorMessage` and
+a `Code`. The message is read as a template at build time and written into the generated validator as a literal, so a
+template that cannot be read is refused at the attribute instead of being replaced by the default text of the kind. One
+error is reported for each attribute that has a problem, at the attribute, naming the property and the offending token;
+when both the `ErrorMessage` and the `Code` are bad, the `ErrorMessage` is the one named. The rule of that attribute is
+not emitted, and the other rules of the type are written as usual. A rule the validator reads from a base type is
+checked the same way: a bad attribute declared in source on a base class is reported where it is declared; one that is
+not (a base closed from a generic declaration, or a base declared in a referenced assembly) is reported at each derived
+type that inherits it, naming the base member.
 
 A template is refused when it has:
 
-- a placeholder the attribute does not take: `{Name}` and `{Field}` are taken by every one of the six, `{Min}` also by
-  `[MinLength]` and `[Minimum]` and `{Max}` also by `[MaxLength]` and `[Maximum]`; `{Value}`, `{name}` and `{0}` are none of them;
+- a placeholder the attribute does not take: `{Name}` and `{Field}` are taken by every one of the seven, `{Min}` also by
+  `[MinLength]` and `[Minimum]`, `{Max}` also by `[MaxLength]` and `[Maximum]` and `{Values}` also by `[OneOf]`;
+  `{Value}`, `{name}` and `{0}` are none of them;
 - a brace with no partner (`{Name`, `no}`); write `{{` and `}}` for a literal brace;
 - empty braces (`{}`);
 - a format specifier (`{Name:x}`);
@@ -109,7 +110,10 @@ accept and is reported once, at the `[Maximum]`, naming both bounds; two inclusi
 and are accepted. Both reports leave the rule written as it was, and the error fails the build.
 
 `[Minimum]` and `[Maximum]` are checked this way (they take `byte`, `sbyte`, `short`, `ushort`, `int`, `uint`, `long`,
-`ulong`, `float`, `double` and `decimal`, and the nullable of each). `[Required]`, `[Email]`, `[MinLength]` and
+`ulong`, `float`, `double` and `decimal`, and the nullable of each), and so is `[OneOf]` (it takes `string`). A set of
+`[OneOf]` with no value, and a vocabulary `[ApiParam]` `ValuesFrom` would refuse (not an enum, `[Flags]`, two names for
+one value, no member), is one error with the reason in place of the accepted types, and no check is written for it.
+`[Required]`, `[Email]`, `[MinLength]` and
 `[MaxLength]` are not: one of them on a member of a type it does not take is ignored, as it always was, and reports
 nothing. Give the member a type the attribute takes, or remove the attribute.
 

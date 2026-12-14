@@ -29,7 +29,7 @@ The generators read attributes from the runtime assembly (`Neemle.ApiLite.Runtim
 | `[WireIgnore]` | property or field | the member is left out of the JSON object the codecs write: always (the default), or under the `Condition` (`WhenWritingDefault`, `WhenWritingNull`). The schema of an envelope does not require a member left out under a condition and does not describe one left out always. |
 
 Request-body DTOs may use the validation attributes of `Neemle.ApiLite.Validation` (`Required`, `Email`, `MaxLength`,
-`MinLength`, `Minimum`, `Maximum`) on their properties. Which bodies those rules are checked on is stated in
+`MinLength`, `Minimum`, `Maximum`, `OneOf`) on their properties. Which bodies those rules are checked on is stated in
 [Which body types are validated](#which-body-types-are-validated). `[Email]` is a presence check, not address
 validation: the generated validator refuses a string that does not contain `@` and accepts every other string, so a
 host that needs a real address checks it itself.
@@ -82,9 +82,9 @@ as absent (`Guid`, `DateTime`, `DateTimeOffset`, `Int16`, `Int32`, `Int64`, `UIn
 `SByte`, `Single`, `Double` and `Decimal`; not an enum, `bool`, `Half` or `Int128`), or on a nullable of such a type, or
 on a `bool?`, an enum with `?` or a `DateOnly?`, for which only null is absent (`false`, the first member of the enum
 and the default date are present); `[Required]` on an `Optional<T>` is a meaningless combination, adds no rule and is
-not reported; `[Email]`, `[MinLength]` and `[MaxLength]` on a `string`; `[Minimum]` and `[Maximum]` on a `byte`, `sbyte`,
-`short`, `ushort`, `int`, `uint`, `long`, `ulong`, `float`, `double` or `decimal`, or the nullable of one of them (a
-member of any other type is `APILITE042`). Any other pair makes no rule. Rules are checked
+not reported; `[Email]`, `[MinLength]`, `[MaxLength]` and `[OneOf]` on a `string`; `[Minimum]` and `[Maximum]` on a
+`byte`, `sbyte`, `short`, `ushort`, `int`, `uint`, `long`, `ulong`, `float`, `double` or `decimal`, or the nullable
+of one of them (a member of any other type is `APILITE042`). Any other pair makes no rule. Rules are checked
 on a **REST** body and on the body shape of an **MCP** tool, and only where the project generates a validator for the
 exact type of the body parameter:
 
@@ -131,6 +131,12 @@ member of a type the attribute does not take is; so is a whole-number bound outs
 (`[Maximum(300)]` on a `byte`, `[Minimum(-1)]` on a `uint`), and a `[Minimum]` above the `[Maximum]` of the same member
 (or equal to it with either `Exclusive`). A bound with a fraction on an integer member is not reported: it compares
 exactly, between two integers.
+
+`[OneOf("a", "b")]` and `[OneOf(typeof(Vocabulary))]` check a `string` against a closed set, compared as
+`ApiParamChecks.InSet` compares it (the value trimmed, ordinal ignore case), and refuse any other with
+`{Name} must be one of: {Values}`, the values joined with `, `. A null passes (`[Required]` refuses it); the empty
+string is checked like any other. The vocabulary is read as `[ApiParam(ValuesFrom = ...)]` reads it: an enum, whose
+member names are the set. A set with no value, or a vocabulary `ValuesFrom` would refuse, is `APILITE042`.
 
 Four warnings are about a body that is not checked completely. `APILITE030` is a validation rule the generators saw but
 could not emit a validator for. `APILITE033` is a rule on a member an MCP tool never sets. `APILITE031` is a public
