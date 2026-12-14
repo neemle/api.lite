@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 
 namespace Neemle.ApiLite;
 
@@ -12,11 +13,16 @@ internal static class McpServices
         services.TryAddSingleton<IMcpChangeSignal>(_ => new InMemoryMcpChangeSignal());
         services.TryAddSingleton<IMcpToolRegistry>(Registry);
         services.TryAddSingleton(_ => new McpIndexCache());
+        services.TryAddSingleton(provider => new McpStreamBudget(
+            provider.GetRequiredService<ApiLiteOptions>().Mcp.MaxStreams));
+        services.TryAddSingleton(provider => new McpListenRegistry(
+            provider.GetService<IHostApplicationLifetime>()?.ApplicationStopping ?? default));
         services.TryAddSingleton(_ => new McpModernMethodTable(new Dictionary<string, McpModernHandler>(StringComparer.Ordinal)
         {
             ["server/discover"] = McpServerDiscover.HandleAsync,
             ["tools/list"] = McpModernToolsList.HandleAsync,
             ["tools/call"] = McpModernToolsCall.HandleAsync,
+            [McpSubscriptionsListen.Method] = McpSubscriptionsListen.HandleAsync,
         }));
     }
 

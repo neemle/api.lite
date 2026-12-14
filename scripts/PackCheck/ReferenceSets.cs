@@ -19,6 +19,7 @@ internal static class ReferenceSets
         "Microsoft.AspNetCore.Http", "Microsoft.AspNetCore.Http.Abstractions", "Microsoft.AspNetCore.Http.Extensions",
         "Microsoft.AspNetCore.Http.Features", "Microsoft.AspNetCore.Http.Results", "Microsoft.AspNetCore.Routing",
         "Microsoft.Extensions.DependencyInjection.Abstractions", "Microsoft.Extensions.Features",
+        "Microsoft.Extensions.Hosting.Abstractions",
         "Microsoft.Extensions.Primitives", "Microsoft.Net.Http.Headers",
         "Neemle.JsonLite.Runtime", "System.Collections", "System.Collections.Immutable", "System.ComponentModel", "System.Linq", "System.Memory", "System.Runtime",
         "System.Runtime.InteropServices", "System.Security.Cryptography", "System.Text.Encoding.Extensions",

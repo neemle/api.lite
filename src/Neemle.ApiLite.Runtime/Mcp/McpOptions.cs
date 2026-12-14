@@ -12,6 +12,10 @@ public sealed class McpOptions
 
     private TimeSpan cacheTtl = TimeSpan.FromSeconds(60);
 
+    private int maxStreams = 100;
+
+    private int streamQueueFrames = 64;
+
     public TimeSpan CacheTtl
     {
         get => cacheTtl;
@@ -45,5 +49,21 @@ public sealed class McpOptions
         set => keepAlive = value > TimeSpan.Zero && value <= LongestKeepAlive
             ? value
             : throw new ArgumentOutOfRangeException(nameof(value), value, "KeepAlive is over zero and fits a timer");
+    }
+
+    public int MaxStreams
+    {
+        get => maxStreams;
+        set => maxStreams = value > 0
+            ? value
+            : throw new ArgumentOutOfRangeException(nameof(value), value, "MaxStreams is over zero");
+    }
+
+    public int StreamQueueFrames
+    {
+        get => streamQueueFrames;
+        set => streamQueueFrames = value > 0
+            ? value
+            : throw new ArgumentOutOfRangeException(nameof(value), value, "StreamQueueFrames is over zero");
     }
 }
