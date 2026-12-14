@@ -114,18 +114,23 @@ exact type of the body parameter:
   is on a member the tool does not bind. An MCP tool's scalar arguments are checked against its declared
   argument contract by [`McpToolIndex`](#serving-mcp-from-your-own-endpoint).
 
-`[Minimum(bound)]` and `[Maximum(bound)]` check a number against an inclusive bound, in the type of the member (a `long`
-or a `ulong` is compared as that integer, never through a `double`; a `decimal` against a decimal; a `float` or a
-`double` as a `double`), and refuse a value past it with `{Name} must be at least {Min}` or `{Name} must be at most
-{Max}` (the `[ApiParam]` wording, and the same digits in `{Min}` and `{Max}`); `ErrorMessage` and `Code` work as on the
-other attributes, and `{Min}` is the placeholder of `[Minimum]`, `{Max}` of `[Maximum]`. A null `int?` passes (`[Required]`
+`[Minimum(bound)]` and `[Maximum(bound)]` check a number against a bound, inclusive unless `Exclusive = true`, in the type
+of the member (a `long` or a `ulong` is compared as that integer, never through a `double`; a `decimal` against a
+decimal; a `float` or a `double` as a `double`), and refuse a value past it with `{Name} must be at least {Min}` or
+`{Name} must be at most {Max}` (the `[ApiParam]` wording, and the same digits in `{Min}` and `{Max}`). With
+`Exclusive = true` the bound itself is refused too, and the text is `{Name} must be greater than {Min}` or
+`{Name} must be less than {Max}`. `ErrorMessage` and `Code` work as on the other attributes (`ErrorMessage` replaces
+either text), and `{Min}` is the placeholder of `[Minimum]`, `{Max}` of `[Maximum]`. A null `int?` passes (`[Required]`
 refuses it); on an `Optional<T>` or a `Clearable<T>` the rule runs only when the member holds a value. A `float` or
 `double` that is NaN or an infinity is refused by each of the two with that rule's message. The bound is written with the
 `(long)` or the `(double)` constructor: a `ulong` bound above `long.MaxValue` cannot be written either way without losing
 digits, and is a stated limit (L29), not worked around. A `(double)` bound on a `decimal` or an integer member is
 compared exactly, through its shortest round-trip text. A `(double)` bound that is NaN or an infinity, or that decimal
 cannot hold (outside its range, or with more digits than it keeps) on a member compared in decimal, is `APILITE042`, as a
-member of a type the attribute does not take is.
+member of a type the attribute does not take is; so is a whole-number bound outside the range of an integer member
+(`[Maximum(300)]` on a `byte`, `[Minimum(-1)]` on a `uint`), and a `[Minimum]` above the `[Maximum]` of the same member
+(or equal to it with either `Exclusive`). A bound with a fraction on an integer member is not reported: it compares
+exactly, between two integers.
 
 Four warnings are about a body that is not checked completely. `APILITE030` is a validation rule the generators saw but
 could not emit a validator for. `APILITE033` is a rule on a member an MCP tool never sets. `APILITE031` is a public

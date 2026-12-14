@@ -53,6 +53,7 @@ that file; the numbers follow the history of the package, and `APILITE008` is no
 | `APILITE058` | Error | The Parent declarations of some models form a cycle, so none of these models has a root and they are dropped |
 | `APILITE059` | Error | The facts type of [assembly: ApiLiteFacts] has no accessible static Of(HttpContext) that returns it, or lacks a settable member named after the token of a declared model, with its first letter in upper case, of the model's id type made nullable, so the facts declaration is dropped |
 | `APILITE060` | Error | The method of [assembly: ApiLiteDenialAudit] is missing, is not an accessible instance method that returns Task, has a parameter that is none of actor, entityType, entityId, attempted or a model token, has the wrong type for its name, or lacks one of actor, entityType, entityId and attempted, so the declaration is dropped |
+| `APILITE061` | Error | The method of [assembly: ApiLiteWriteAudit] is missing, is not an accessible instance method that returns Task, has a parameter that is none of actor, entityType, entityId, action or a model token, has the wrong type for its name, or lacks one of actor, entityType, entityId and action, so the declaration is dropped |
 
 ## APILITE041: an ErrorMessage or a Code a validation attribute cannot use
 
@@ -98,6 +99,14 @@ attribute with the reason in place of the accepted types. Decimal holds a bound 
 shortest round-trip text of the bound (`123.45678901234567` and `1E-28` are held; `1E+30`, which is out of range, and
 `5.751071823116781E-14`, which needs more than 28 decimal places, are not). A `float` or `double` member takes any
 finite bound.
+
+Two more bound reports are the same error, one for each bound, and a bound that has one report has no other. A bound
+that is a whole number (written with the `(long)` constructor, or a `(double)` that has no fraction) and lies outside
+the range of an integer member is reported with that range as the reason: `[Maximum(300)]` on a `byte`,
+`[Minimum(-1)]` on a `uint` or any negative bound on a `ulong`. A bound with a fraction is not reported. A `[Minimum]`
+that is above the `[Maximum]` of the same member, or equal to it when either has `Exclusive = true`, leaves no number to
+accept and is reported once, at the `[Maximum]`, naming both bounds; two inclusive bounds at equal values are one number
+and are accepted. Both reports leave the rule written as it was, and the error fails the build.
 
 `[Minimum]` and `[Maximum]` are checked this way (they take `byte`, `sbyte`, `short`, `ushort`, `int`, `uint`, `long`,
 `ulong`, `float`, `double` and `decimal`, and the nullable of each). `[Required]`, `[Email]`, `[MinLength]` and

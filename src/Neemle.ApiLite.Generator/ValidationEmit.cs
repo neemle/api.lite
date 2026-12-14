@@ -48,8 +48,10 @@ internal static class ValidationEmit
         new CsExpression(ExpressionKind.Literal, text, Values<CsExpression>.Empty);
 
     // The condition that refuses a number, from the shape NumericBounds read (APIL-95): the value is compared in the type
-    // its shape names, which holds the member's type and the bound exactly, and a bound is inclusive. `refusing` is the
-    // operator that refuses (< for a minimum) and `passing` the one that holds for a value in range (>= for it).
+    // its shape names, which holds the member's type and the bound exactly, and a bound is inclusive unless the rule says
+    // exclusive (APIL-97). `refusing` is the operator that refuses (< for a minimum) and `passing` the one that holds for a
+    // value in range (>= for it); an exclusive bound refuses the value that is the bound too (<=) and passes only what is
+    // beyond it (>).
     //
     // A long, a ulong and a decimal compare directly, and a Nullable subject is compared lifted, so a null is neither
     // less nor greater and passes. A double needs more: a NaN is no more than a bound and no less, and an infinity is no
@@ -60,6 +62,7 @@ internal static class ValidationEmit
     {
         var nullable = rule.Args[1].Length > 0;
         var literal = Raw(rule.Args[2]);
+        if (rule.Args[4].Length > 0) (refusing, passing) = (Strict(refusing), Strict(passing));
         if (rule.Args[0] != NumericBounds.ShapeDouble)
             return Cs.Binary(refusing, Cast(Compared(rule.Args[0], nullable), p), literal);
         var value = Cast(Cs.Type("double"), nullable ? p.Member("Value") : p);
@@ -71,6 +74,16 @@ internal static class ValidationEmit
             ? Cs.Binary(CsOperator.AndAlso, p.Member("HasValue"), CsEmit.Parenthesized(refused))
             : refused;
     }
+
+    // The operator of an exclusive bound: the refusing one also refuses equal (< becomes <=), the passing one no longer
+    // passes it (>= becomes >, <= becomes <).
+    private static CsOperator Strict(CsOperator inclusive) => inclusive switch
+    {
+        CsOperator.LessThan => CsOperator.LessThanOrEqual,
+        CsOperator.GreaterThan => CsOperator.GreaterThanOrEqual,
+        CsOperator.GreaterThanOrEqual => CsOperator.GreaterThan,
+        _ => CsOperator.LessThan,
+    };
 
     private static CsType Compared(string shape, bool nullable)
     {
