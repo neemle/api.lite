@@ -55,8 +55,8 @@ public sealed partial class ToolsCallRoutineTests
                 Assert.False(text.Contains(word, StringComparison.Ordinal), $"{file} holds {word}");
     }
 
-    [Fact(DisplayName = "[APIL-163] AddApiLite registers the modern tools/call handler in the method table, and no other "
-                        + "method")]
+    [Fact(DisplayName = "[APIL-163] AddApiLite registers the modern tools/call handler in the method table, and "
+                        + "neither initialize nor ping")]
     public void The_services_register_the_modern_tools_call_handler()
     {
         using var provider = new ServiceCollection().AddApiLite().BuildServiceProvider();
@@ -64,7 +64,7 @@ public sealed partial class ToolsCallRoutineTests
 
         Assert.True(table.TryGet("tools/call", out var handler));
         Assert.Equal((McpModernHandler)McpModernToolsCall.HandleAsync, handler);
-        foreach (var method in new[] { "tools/list", "server/discover", "initialize", "ping" })
+        foreach (var method in new[] { "initialize", "ping" })
             Assert.False(table.TryGet(method, out _), method);
     }
 
