@@ -123,8 +123,16 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
 
     internal static bool HasRules(INamedTypeSymbol type, IReadOnlyList<ValidationKind> kinds) =>
         RuleProperties(type)
-            .Concat(type.GetMembers().OfType<IPropertySymbol>().Where(property => !Readable(property, type)))
+            .Concat(Unreadable(type))
             .Any(property => ValidationRules.Declares(property, true, kinds));
+
+    private static IEnumerable<IPropertySymbol> Unreadable(INamedTypeSymbol type)
+    {
+        for (var x = type; x is not null; x = x.BaseType)
+            foreach (var property in x.GetMembers().OfType<IPropertySymbol>())
+                if (!Readable(property, type))
+                    yield return property;
+    }
 
     // The same for a symbol known to be declared in the compilation being generated; generator code passes the
     // compilation's assembly.

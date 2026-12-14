@@ -361,6 +361,31 @@ public sealed class UncheckedBodyValidationTests
             StringComparison.Ordinal);
     }
 
+    // Section 803 provenance: APIL-102, FULL, round 2.
+    [Fact(DisplayName = "[SEC] a referenced body whose unreadable rule is inherited reports APILITE030")]
+    public void Referenced_body_with_inherited_unreadable_rule_reports()
+    {
+        const string source = """
+            using Neemle.ApiLite.Validation;
+            namespace Contracts;
+            public class BaseRequest
+            {
+                [Pattern("^[A-Z]+$")]
+                public string? Code { private get; set; }
+            }
+            public sealed class CreateRequest : BaseRequest { }
+            """;
+
+        var contracts = GeneratorCompileHarness.Compile(
+            "InheritedContracts", source, References());
+        using var image = new MemoryStream();
+        var emitted = contracts.Emit(image);
+        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
+
+        var reference = MetadataReference.CreateFromImage(image.ToArray());
+        Assert.Single(Reports(Generate("Contracts.CreateRequest", extra: reference)));
+    }
+
     private static string[] Requested(string declaration, string bodyType)
     {
         var source = $$"""
