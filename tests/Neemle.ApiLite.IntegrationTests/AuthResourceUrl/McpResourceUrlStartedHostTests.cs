@@ -22,6 +22,10 @@ public sealed class McpResourceUrlStartedHostTests
         "http://[::1]:5000/.well-known/oauth-protected-resource/tools/mcp")]
     [InlineData("http://localhost/", "/", "http://localhost",
         "http://localhost/.well-known/oauth-protected-resource")]
+    [InlineData("https://api.example/prefix", "/mcp", "https://api.example/prefix/mcp",
+        "https://api.example/.well-known/oauth-protected-resource/prefix/mcp")]
+    [InlineData("http://localhost ", "/v1.0/my-mcp_x~y", "http://localhost/v1.0/my-mcp_x~y",
+        "http://localhost/.well-known/oauth-protected-resource/v1.0/my-mcp_x~y")]
     public async Task A_started_host_enables_the_feature(
         string publicBaseUrl, string mcpPath, string resource, string metadataUrl)
     {
@@ -50,7 +54,7 @@ public sealed class McpResourceUrlStartedHostTests
     [InlineData("https://user@api.example", "carries userinfo")]
     [InlineData("https://api.example?tab=1", "carries a query")]
     [InlineData("https://api.example#top", "carries a fragment")]
-    [InlineData("https://api.example/prefix", "carries a path")]
+    [InlineData("https://api.example/a;b", "has a path")]
     [InlineData("https://приклад.укр", "has a non-ASCII host")]
     public async Task A_started_host_refuses(string? publicBaseUrl, string reason)
     {
@@ -58,6 +62,24 @@ public sealed class McpResourceUrlStartedHostTests
             () => Start(publicBaseUrl, o => o.Auth.Mcp.Use(Provider("oauth2"))));
 
         Assert.Contains("ApiLiteOptions.PublicBaseUrl " + reason, refused.Message, StringComparison.Ordinal);
+    }
+
+    [Theory(DisplayName = "[SEC][UC-032] [APIL-158 AC2] a host with a McpPath the URL cannot carry refuses to start")]
+    [InlineData("~/mcp")]
+    [InlineData("/a//b")]
+    [InlineData("/./mcp")]
+    [InlineData("/a/../mcp")]
+    public async Task A_started_host_refuses_a_mcp_path(string mcpPath)
+    {
+        var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => Start(
+            "https://api.example",
+            o =>
+            {
+                o.McpPath = mcpPath;
+                o.Auth.Mcp.Use(Provider("oauth2"));
+            }));
+
+        Assert.Contains("ApiLiteOptions.McpPath cannot appear", refused.Message, StringComparison.Ordinal);
     }
 
     [Theory(DisplayName = "[SEC][UC-032] [APIL-158] each kind of MCP provider that needs the resource URL stops a "

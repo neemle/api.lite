@@ -37,6 +37,27 @@ public sealed class McpResourceUrlsTests
     [InlineData("https://XN--80aikifvh.xn--j1amh", "/mcp", "https://xn--80aikifvh.xn--j1amh/mcp",
         "/.well-known/oauth-protected-resource/mcp",
         "https://xn--80aikifvh.xn--j1amh/.well-known/oauth-protected-resource/mcp")]
+    [InlineData("https://api.example/prefix", "/mcp", "https://api.example/prefix/mcp",
+        "/.well-known/oauth-protected-resource/prefix/mcp",
+        "https://api.example/.well-known/oauth-protected-resource/prefix/mcp")]
+    [InlineData("https://API.Example:443/Gate/V1/", "tools/mcp", "https://api.example/Gate/V1/tools/mcp",
+        "/.well-known/oauth-protected-resource/Gate/V1/tools/mcp",
+        "https://api.example/.well-known/oauth-protected-resource/Gate/V1/tools/mcp")]
+    [InlineData("https://api.example/prefix", "/", "https://api.example/prefix",
+        "/.well-known/oauth-protected-resource/prefix",
+        "https://api.example/.well-known/oauth-protected-resource/prefix")]
+    [InlineData("http://localhost:5000/prefix", "/mcp", "http://localhost:5000/prefix/mcp",
+        "/.well-known/oauth-protected-resource/prefix/mcp",
+        "http://localhost:5000/.well-known/oauth-protected-resource/prefix/mcp")]
+    [InlineData("http://LOCALHOST", "/mcp", "http://localhost/mcp",
+        "/.well-known/oauth-protected-resource/mcp",
+        "http://localhost/.well-known/oauth-protected-resource/mcp")]
+    [InlineData("https://api.example", "/v1.0/my-mcp_x~y", "https://api.example/v1.0/my-mcp_x~y",
+        "/.well-known/oauth-protected-resource/v1.0/my-mcp_x~y",
+        "https://api.example/.well-known/oauth-protected-resource/v1.0/my-mcp_x~y")]
+    [InlineData("https://api.example", "/~/mcp", "https://api.example/~/mcp",
+        "/.well-known/oauth-protected-resource/~/mcp",
+        "https://api.example/.well-known/oauth-protected-resource/~/mcp")]
     public void Canonical_forms(string publicBaseUrl, string mcpPath, string resource, string path, string url)
     {
         var urls = McpResourceUrls.Of(new ApiLiteOptions { PublicBaseUrl = publicBaseUrl, McpPath = mcpPath });
@@ -63,6 +84,13 @@ public sealed class McpResourceUrlsTests
 
         Assert.Contains(typeof(ApiLiteOptions), used);
         Assert.DoesNotContain(used, t => RequestTypes.Any(r => r.IsAssignableFrom(t)));
+        var inputs = type.GetMethods(all).Cast<MethodBase>()
+            .Concat(type.GetConstructors(all))
+            .Where(m => !m.IsPrivate)
+            .SelectMany(m => m.GetParameters().Select(p => p.ParameterType))
+            .ToArray();
+        Assert.NotEmpty(inputs);
+        Assert.All(inputs, t => Assert.Equal(typeof(ApiLiteOptions), t));
     }
 
     private static IEnumerable<Type> Flattened(Type type) =>

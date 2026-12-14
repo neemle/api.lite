@@ -30,7 +30,13 @@ public sealed class McpResourceUrlStartUpTests
     [InlineData("https://api.example?tab=1", "carries a query")]
     [InlineData("https://api.example?", "carries a query")]
     [InlineData("https://api.example#top", "carries a fragment")]
-    [InlineData("https://api.example/prefix", "carries a path")]
+    [InlineData("https://api.example#", "carries a fragment")]
+    [InlineData(" http://api.example ", "uses http on a host other than")]
+    [InlineData("https://api.example/my%20app", "has a path")]
+    [InlineData("https://api.example/a//b", "has a path")]
+    [InlineData("https://api.example/преф", "has a path")]
+    [InlineData("https://api.example/a;b", "has a path")]
+    [InlineData("https://api.example/a;" + Secret, "has a path")]
     [InlineData("https://приклад.укр", "has a non-ASCII host")]
     public void Refused_base_urls(string? publicBaseUrl, string reason)
     {
@@ -54,6 +60,65 @@ public sealed class McpResourceUrlStartUpTests
 
         Assert.Null(thrown);
         Assert.Contains("/mcp", Mapped(routes));
+    }
+
+    [Theory(DisplayName = "[SEC][UC-032] [APIL-158 AC1] whitespace around PublicBaseUrl is ignored, on a "
+        + "loopback http URL too")]
+    [InlineData("http://localhost ", "http://localhost/mcp")]
+    [InlineData("http://localhost\n", "http://localhost/mcp")]
+    [InlineData(" http://127.0.0.1", "http://127.0.0.1/mcp")]
+    [InlineData("http://[::1]\r\n", "http://[::1]/mcp")]
+    public void Surrounding_whitespace_is_ignored(string publicBaseUrl, string resource)
+    {
+        var (thrown, routes) = Start(publicBaseUrl, o => o.Auth.Mcp.Use(Provider("oauth2")));
+
+        Assert.Null(thrown);
+        Assert.Contains("/mcp", Mapped(routes));
+        Assert.Equal(resource, McpResourceUrls.Of(new ApiLiteOptions { PublicBaseUrl = publicBaseUrl }).Resource);
+    }
+
+    [Theory(DisplayName = "[SEC][UC-032] [APIL-158 AC2] a McpPath that cannot appear unchanged in the URL stops "
+        + "the host, which names McpPath and not its value")]
+    [InlineData("/мцп")]
+    [InlineData("/a\"b")]
+    [InlineData("/a\tb")]
+    [InlineData("/a\r\nb")]
+    [InlineData("/my mcp")]
+    [InlineData("/mcp ")]
+    [InlineData("/mcp%20x")]
+    [InlineData("/a#b")]
+    [InlineData("/a?b")]
+    [InlineData("/{id}/mcp")]
+    [InlineData("~/mcp")]
+    [InlineData("/a//b")]
+    [InlineData("/a/../mcp")]
+    [InlineData("/./mcp")]
+    public void Refused_mcp_paths(string mcpPath)
+    {
+        var (thrown, routes) = Start("https://api.example", o =>
+        {
+            o.McpPath = mcpPath;
+            o.Auth.Mcp.Use(Provider("oauth2"));
+        });
+
+        var refused = Assert.IsType<InvalidOperationException>(thrown);
+        Assert.Contains("ApiLiteOptions.McpPath cannot appear", refused.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(mcpPath, refused.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain(mcpPath, Mapped(routes));
+    }
+
+    [Fact(DisplayName = "[SEC][UC-032] [APIL-158] a host that needs no resource URL keeps a McpPath the URL "
+        + "could not carry")]
+    public void An_unneeded_url_leaves_the_path_alone()
+    {
+        var (thrown, routes) = Start(null, o =>
+        {
+            o.McpPath = "/my mcp";
+            o.Auth.Mcp.Use(Provider("bearer"));
+        });
+
+        Assert.Null(thrown);
+        Assert.Contains("/my mcp", Mapped(routes));
     }
 
     [Theory(DisplayName = "[SEC][UC-032] [APIL-158] any MCP provider that needs the resource URL makes "
