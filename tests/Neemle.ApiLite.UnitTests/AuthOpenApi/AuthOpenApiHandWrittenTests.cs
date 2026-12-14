@@ -72,12 +72,21 @@ public sealed class AuthOpenApiHandWrittenTests
                 "/a":{"x-a":{"security":{}},"x-b":{"security":null},"x-c":{"security":[{"bearer":[]}]}}
                 """)]
     [InlineData("""
-                "x-docs":{"get":{"security":[{"ghost":[]}]},"put":{"security":{}},"post":{"security":[{"bearer":[]}]}}
+                "x-docs":{"security":{},"x-a":{"security":[{"ghost":[]}]},"summary":{"security":[{"bearer":[]}]}}
                 """)]
     [InlineData("""
                 "/a":{"get":{}},"/b":[{"security":[{"ghost":[]}]}]
                 """)]
     public void Only_operations_are_read(string paths) => ServedAs(paths, paths);
+
+    [Fact(DisplayName = "[SEC][UC-030] [APIL-131 AC4] a member directly under paths is read as a path item even "
+                        + "when its name starts with x-")]
+    public void An_x_member_under_paths_is_a_path_item()
+    {
+        ServedAs(Operation("x-docs", Alias), Operation("x-docs", """[{"p":[]}]"""));
+        Refused(Operation("x-docs", """[{"ghost":[]}]"""), Head + "- get x-docs names the security scheme 'ghost'");
+        Refused(Operation("x-docs", "{}"), Shapes + "- get x-docs");
+    }
 
     [Fact(DisplayName = "[SEC][UC-030] [APIL-131 AC4] the operation of every HTTP method key is checked")]
     public void Every_method_is_checked()

@@ -22,16 +22,13 @@ internal static class OperationSecurityReader
             if (reader.TokenType != JsonTokenType.PropertyName) continue;
             if (reader.CurrentDepth == PathDepth) (path, method) = (reader.GetString()!, "");
             else if (reader.CurrentDepth == MethodDepth) method = reader.GetString()!;
-            else if (reader.CurrentDepth == MemberDepth && IsOperation(path, method)
+            else if (reader.CurrentDepth == MemberDepth && Methods.Contains(method)
                      && reader.ValueTextEquals("security"u8))
                 found.Add(Value(ref reader, path, method));
         }
 
         return found;
     }
-
-    private static bool IsOperation(string path, string method) =>
-        Methods.Contains(method) && !path.StartsWith("x-", StringComparison.Ordinal);
 
     private static OperationSecurity Value(ref Utf8JsonReader reader, string path, string method)
     {
