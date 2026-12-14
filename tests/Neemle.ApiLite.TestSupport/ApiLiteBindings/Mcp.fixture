@@ -2,6 +2,9 @@ using System;
 using System.Threading.Tasks;
 using Neemle.ApiLite;
 
+[assembly: Neemle.ApiLite.Declarations.ApiLiteModel("thing", typeof(Guid), typeof(Bnd2.ThingAccess),
+    Reach = nameof(Bnd2.ThingAccess.Reach))]
+
 namespace Alt
 {
     public static class Wire
@@ -31,9 +34,14 @@ namespace Bnd2
     [System.Text.Json.Serialization.JsonSerializable(typeof(Thing))]
     public sealed class ThingJson { }
 
+    public sealed class ThingAccess
+    {
+        public Task<bool> Reach(Guid caller, Guid id) => Task.FromResult(true);
+    }
+
     public sealed class ThingController
     {
-        [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
+        [McpAccess(McpAccessClass.Bound, Model = "thing", Arg = "id")]
         [McpTool("thing.update",
             Description = "update one thing",
             Mask = "Thing not found or access denied",
@@ -54,9 +62,6 @@ namespace Bnd2
     [McpToolHost]
     public partial class FixtureHost
     {
-        public System.Threading.Tasks.Task<string?> AdmitTenancy(System.IServiceProvider sp, string rpcId, System.Guid userId, Neemle.ApiLite.McpTenancyClass scope, string? tenantArg, string? scopeArg, string? kind, string? idValue) =>
-            System.Threading.Tasks.Task.FromResult<string?>(null);
-
         public FixtureHost() { }
 
         public Task Audit(

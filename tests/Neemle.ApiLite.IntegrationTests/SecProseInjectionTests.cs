@@ -33,7 +33,6 @@ public sealed class SecProseInjectionTests
         [ApiController("notes")]
         public sealed class NotesController
         {
-            [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
             [McpTool("note.get", Description = __TEXT__, Mask = __MASK__, View = typeof(RowView))]
             [Get("{id}")]
             public Task<Outcome<Row>> Get([ApiParam(__PARAM__)] string id) =>

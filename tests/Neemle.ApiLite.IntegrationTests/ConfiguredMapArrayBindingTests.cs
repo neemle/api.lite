@@ -303,7 +303,6 @@ public class ConfiguredMapArrayBindingTests
             {
                 public static int Calls;
 
-                [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
                 [McpTool("thing.update",
                     Description = "update one thing",
                     Mask = "Thing not found or access denied",
@@ -341,9 +340,6 @@ public class ConfiguredMapArrayBindingTests
             [McpToolHost]
             public partial class FixtureHost
             {
-                public System.Threading.Tasks.Task<string?> AdmitTenancy(System.IServiceProvider sp, string rpcId, System.Guid userId, Neemle.ApiLite.McpTenancyClass scope, string? tenantArg, string? scopeArg, string? kind, string? idValue) =>
-                    System.Threading.Tasks.Task.FromResult<string?>(null);
-
                 public FixtureHost() { }
 
                 public Task Audit(

@@ -413,17 +413,6 @@ public class MaskedDenialHookTests
 
         namespace Neemle.ApiLite
         {
-            public enum McpTenancyClass { Bound, Resolved, TenantFree }
-
-            [AttributeUsage(AttributeTargets.Method)]
-            public sealed class McpTenancyAttribute(McpTenancyClass scope) : Attribute
-            {
-                public McpTenancyClass Scope { get; } = scope;
-                public string Kind { get; set; } = "";
-                public string IdArg { get; set; } = "";
-                public string Reason { get; set; } = "";
-            }
-
             [AttributeUsage(AttributeTargets.Class)]
             public sealed class McpToolHostAttribute : Attribute { }
 
@@ -562,7 +551,6 @@ public class MaskedDenialHookTests
                 public const string ScopeMask = "Scope not found or access denied";
                 public const string EntryLiteral = "no active memory entry for this key";
 
-                [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
                 [McpTool("entry.read",
                     Mask = ScopeMask,
         {ENTRYMASK}
@@ -587,9 +575,6 @@ public class MaskedDenialHookTests
             [McpToolHost]
             public partial class FixtureHost
             {
-                public System.Threading.Tasks.Task<string?> AdmitTenancy(System.IServiceProvider sp, string rpcId, System.Guid userId, Neemle.ApiLite.McpTenancyClass scope, string? tenantArg, string? scopeArg, string? kind, string? idValue) =>
-                    System.Threading.Tasks.Task.FromResult<string?>(null);
-
                 public FixtureHost() { }
 
                 public static readonly System.Collections.Generic.List<string> DenialRows = new();

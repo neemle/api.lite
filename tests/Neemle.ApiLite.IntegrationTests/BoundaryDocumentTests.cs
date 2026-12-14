@@ -191,7 +191,6 @@ public sealed class BoundaryDocumentTests
             [ApiController("stamps")]
             public sealed class StampController
             {
-                [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
                 [McpTool("stamp.read", Description = "read", Mask = "Nothing", View = typeof(StampView))]
                 [Get("one")]
                 public Task<Outcome<Stamp>> Read() => Task.FromResult(Outcome<Stamp>.Ok(new Stamp
