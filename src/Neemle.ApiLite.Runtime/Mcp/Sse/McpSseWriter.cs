@@ -84,6 +84,10 @@ internal sealed class McpSseWriter
         {
             await TransmitAsync(McpSseFrame.KeepAlive);
         }
+        catch (Exception)
+        {
+            await closing.CancelAsync();
+        }
         finally
         {
             gate.Release();

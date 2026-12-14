@@ -221,6 +221,76 @@ public sealed class SseWriterTests
         await writer.CloseAsync();
     }
 
+    [Fact(DisplayName = "[SEC][UC-043] [APIL-91] a second message stays out of the body until the frame in flight "
+                      + "is written")]
+    public async Task Messages_are_written_one_at_a_time()
+    {
+        var rig = new SseRig();
+        var writer = await rig.OpenedAsync();
+        var release = new TaskCompletionSource();
+        var entered = 0;
+        rig.Body.BeforeWrite = _ =>
+        {
+            entered++;
+            return release.Task;
+        };
+
+        var first = writer.WriteMessageAsync(SseRig.Json("1"));
+        var second = writer.WriteMessageAsync(SseRig.Json("2"));
+        Assert.Equal(1, entered);
+        release.SetResult();
+
+        Assert.True(await first);
+        Assert.True(await second);
+        Assert.Equal("event: message\ndata: 1\n\nevent: message\ndata: 2\n\n", rig.Text);
+        await writer.CloseAsync();
+    }
+
+    [Fact(DisplayName = "[APIL-91] close disposes the keep-alive timer")]
+    public async Task Close_disposes_the_timer()
+    {
+        var rig = new SseRig();
+        var spy = new TimerSpy(rig.Time);
+        rig.Options.TimeProvider = spy;
+        var writer = await rig.OpenedAsync();
+
+        await writer.CloseAsync();
+
+        Assert.False(spy.Timer!.Change(SseRig.Interval, SseRig.Interval));
+    }
+
+    [Fact(DisplayName = "[APIL-91] close disposes the source of the stream's token")]
+    public async Task Close_disposes_the_token_source()
+    {
+        var rig = new SseRig();
+        var writer = await rig.OpenedAsync();
+
+        await writer.CloseAsync();
+
+        Assert.Throws<ObjectDisposedException>(() => writer.Closed.WaitHandle);
+    }
+
+    [Fact(DisplayName = "[SEC][UC-043] [APIL-91] a comment that fails for any other reason closes the stream, as "
+                      + "no caller is there to see the failure")]
+    public async Task A_failed_comment_closes_the_stream()
+    {
+        var rig = new SseRig();
+        var writer = await rig.OpenedAsync();
+        var attempts = 0;
+        rig.Body.BeforeWrite = _ =>
+        {
+            attempts++;
+            throw new InvalidOperationException("broken");
+        };
+
+        rig.Time.Advance(SseRig.Interval * 2);
+
+        Assert.True(writer.Closed.IsCancellationRequested);
+        Assert.False(await writer.WriteMessageAsync(SseRig.Json("1")));
+        Assert.Equal(1, attempts);
+        await writer.CloseAsync();
+    }
+
     private static ReadOnlyMemory<byte> Written(string text)
     {
         var buffer = new ArrayBufferWriter<byte>();
@@ -232,6 +302,14 @@ public sealed class SseWriterTests
         }
 
         return buffer.WrittenMemory;
+    }
+
+    private sealed class TimerSpy(TimeProvider inner) : TimeProvider
+    {
+        internal ITimer? Timer { get; private set; }
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) =>
+            Timer = inner.CreateTimer(callback, state, dueTime, period);
     }
 
     private sealed class BufferingSpy(IHttpResponseBodyFeature inner) : IHttpResponseBodyFeature

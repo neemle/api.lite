@@ -89,6 +89,9 @@ public sealed class SseHttpTests : IAsyncLifetime
     [InlineData("TEXT/EVENT-STREAM", 200)]
     [InlineData("text/event-stream;q=0", 406)]
     [InlineData("text/event-stream;q=abc", 406)]
+    [InlineData("text/event-stream;q=1abc", 406)]
+    [InlineData("text/event-stream;q=0.5.5", 406)]
+    [InlineData("text/event-stream;q=1.000", 200)]
     [InlineData("application/json", 406)]
     [InlineData(null, 406)]
     public async Task Over_http_accept_decides_a_stream(string? accept, int status)
