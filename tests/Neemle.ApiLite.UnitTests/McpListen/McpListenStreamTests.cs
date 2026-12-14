@@ -157,15 +157,7 @@ public sealed class McpListenStreamTests
         var rig = new McpListenRig(options => options.StreamQueueFrames = 2);
         var stalled = await rig.OpenAsync(id: "1");
         var healthy = await rig.OpenAsync(id: "2");
-        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var never = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        stalled.Sink.Gate = async token =>
-        {
-            entered.TrySetResult();
-            await never.Task.WaitAsync(token);
-        };
-        Assert.True(stalled.Subscription.Send(McpListenRig.Json(0)));
-        await entered.Task.WaitAsync(McpListenRig.Detector);
+        await StallAsync(stalled);
 
         foreach (var number in new[] { 1, 2 })
         {
@@ -188,5 +180,18 @@ public sealed class McpListenStreamTests
         Assert.True(healthy.Subscription.Send(McpListenRig.Json(5)));
         Assert.Equal(McpListenRig.Frame("{\"n\":5}"), await healthy.Sink.NextAsync());
         await healthy.CloseAsync();
+    }
+
+    private static async Task StallAsync(McpListenCall call)
+    {
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var never = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        call.Sink.Gate = async token =>
+        {
+            entered.TrySetResult();
+            await never.Task.WaitAsync(token);
+        };
+        Assert.True(call.Subscription.Send(McpListenRig.Json(0)));
+        await entered.Task.WaitAsync(McpListenRig.Detector);
     }
 }
