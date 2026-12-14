@@ -135,7 +135,8 @@ public static class ApiLiteExtensions
     }
 
     private static string RestPaths(ApiLiteOptions options, IReadOnlyList<ApiLiteModule> modules) =>
-        SecuritySubstitution.Apply(Joined(modules.Select(m => m.OpenApiPaths)), options.Auth.Rest.Providers);
+        SecuritySubstitution.Apply(
+            PathItemMerge.Apply(Joined(modules.Select(m => m.OpenApiPaths))), options.Auth.Rest.Providers);
 
     private static string Joined(IEnumerable<string> parts) => string.Join(",", parts.Where(p => p.Length > 0));
 }
