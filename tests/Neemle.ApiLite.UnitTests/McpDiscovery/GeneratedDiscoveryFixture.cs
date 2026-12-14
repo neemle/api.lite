@@ -8,8 +8,8 @@ namespace Neemle.ApiLite.Tests;
 internal static class GeneratedDiscoveryFixture
 {
     internal const string Zulu = """
-        [ApiController("zulu")]
-        public sealed class ZuluController
+        [ApiController("aardvark")]
+        public sealed class AardvarkController
         {
             [McpTool("zulu.read", Description = "zulu read", Mask = "gone", View = typeof(Shown))]
             [Get("{id}")]
@@ -18,8 +18,8 @@ internal static class GeneratedDiscoveryFixture
         """;
 
     internal const string Alpha = """
-        [ApiController("alpha")]
-        public sealed class AlphaController
+        [ApiController("zebra")]
+        public sealed class ZebraController
         {
             [McpTool("alpha.read", Description = "alpha read", Mask = "gone", View = typeof(Shown))]
             [Get("{id}")]
@@ -28,8 +28,8 @@ internal static class GeneratedDiscoveryFixture
         """;
 
     internal const string AlphaWithOneMore = """
-        [ApiController("alpha")]
-        public sealed class AlphaController
+        [ApiController("zebra")]
+        public sealed class ZebraController
         {
             [McpTool("alpha.read", Description = "alpha read", Mask = "gone", View = typeof(Shown))]
             [Get("{id}")]
