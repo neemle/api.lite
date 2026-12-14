@@ -59,6 +59,8 @@ public static class ApiLiteExtensions
         // (UC-034); its authenticator is asked lazily, not walked.
         if (options.Auth.LegacyApplies && registered.IsService(typeof(IAuthenticator))) options.Auth.SeedLegacy();
 
+        var document = ServedDocument(options, modules);
+
         // Every generated REST endpoint is mapped through one group that carries the awaited provider step and its marker.
         var step = new AuthChainStep(
             AuthSurface.Rest, options.Auth.Rest.Providers, options.Auth.ProviderTimeout, walksAlongsideHost: !options.Auth.LegacyApplies);
@@ -67,7 +69,6 @@ public static class ApiLiteExtensions
         rest.WithMetadata(step);
         foreach (var module in modules) module.MapEndpoints(rest);
 
-        var document = OpenApiDocument(options, modules);
         app.MapGet(options.OpenApiPath, (HttpContext ctx) => Results.Text(document, "application/json").ExecuteAsync(ctx));
 
         if (hosts.Count == 1) McpEndpoint.Map(app, hosts[0], options);
@@ -121,11 +122,24 @@ public static class ApiLiteExtensions
             : ", or add an IAuthenticationProvider with " + string.Join(" or ", surfaces.Select(s => $"options.Auth.{s}.Use(provider)"));
     }
 
-    internal static string OpenApiDocument(ApiLiteOptions options, IReadOnlyList<ApiLiteModule> modules)
+    internal static string OpenApiDocument(ApiLiteOptions options, IReadOnlyList<ApiLiteModule> modules) =>
+        "{\"openapi\":\"3.0.3\",\"info\":{\"title\":\"" + McpWire.J(options.Title) + "\",\"version\":\""
+            + McpWire.J(options.Version) + "\"},\"paths\":{" + RestPaths(options, modules)
+            + "},\"components\":{" + RestSecurityJson.SchemesMember(options.Auth.Rest.Providers)
+            + "\"schemas\":{" + Joined(modules.Select(m => m.OpenApiSchemas)) + "}}}";
+
+    private static string ServedDocument(ApiLiteOptions options, IReadOnlyList<ApiLiteModule> modules)
     {
-        static string Joined(IEnumerable<string> parts) => string.Join(",", parts.Where(p => p.Length > 0));
-        return "{\"openapi\":\"3.0.3\",\"info\":{\"title\":\"" + McpWire.J(options.Title) + "\",\"version\":\""
-            + McpWire.J(options.Version) + "\"},\"paths\":{" + Joined(modules.Select(m => m.OpenApiPaths))
-            + "},\"components\":{\"schemas\":{" + Joined(modules.Select(m => m.OpenApiSchemas)) + "}}}";
+        var undeclared = SecurityDeclarationCheck.Refusals(RestPaths(options, modules), options.Auth.Rest.Providers);
+        if (undeclared.Count > 0)
+            throw new InvalidOperationException(
+                "Neemle.ApiLite: the OpenAPI document names security schemes that no REST provider declares:\n"
+                + string.Join("\n", undeclared.Select(u => "- " + u)));
+        return OpenApiDocument(options, modules);
     }
+
+    private static string RestPaths(ApiLiteOptions options, IReadOnlyList<ApiLiteModule> modules) =>
+        SecuritySubstitution.Apply(Joined(modules.Select(m => m.OpenApiPaths)), options.Auth.Rest.Providers);
+
+    private static string Joined(IEnumerable<string> parts) => string.Join(",", parts.Where(p => p.Length > 0));
 }
