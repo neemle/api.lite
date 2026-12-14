@@ -29,6 +29,7 @@ public sealed class RemovedSurfaceScanTests
         (Own("ContractRuntime/RemovedSurfaceScanTests.cs"), "the scan itself: its patterns and catch rows"),
         (Own("ContractRuntime/RemovedRuntimeSurfaceTests.cs"), "reflection rows: the names that must be absent"),
         (Own("ContractRuntime/RemovedSpellingCompileTests.cs"), "negative compile rows: each spelling must not build"),
+        (Own("ContractRuntime/RemovedAuthorizerMemberTests.cs"), "APILITE062 rows: the shapes it refuses or leaves"),
         (Own("ContractGenerator/RemovedContractTests.cs"), "generator absence rows and the generated-source scan rows"),
         (Own("ContractMigration/Harness/DemoFormTests.cs"), "puts the removed line back: no generator reads it"),
         (Own("ContractMigration/Harness/NoModelFormTests.cs"), "absence rows of the no-model form"),

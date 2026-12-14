@@ -1,0 +1,93 @@
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Linq;
+using System.Threading;
+using Microsoft.CodeAnalysis;
+
+namespace Neemle.ApiLite.Generator;
+
+internal static class RemovedAuthorizerMember
+{
+    private const string Authorizer = "Neemle.ApiLite.IAuthorizer";
+    private const string Method = "HasPermissionAsync";
+
+    internal static readonly DiagnosticDescriptor NeverCalled = new(
+        "APILITE062", "A removed IAuthorizer member is never called",
+        "'{0}' implements IAuthorizer and also has a public HasPermissionAsync(string, string, Guid?). ApiLite asks "
+            + "only HasPermissionAsync(userId, permission), so this method is never called. Move its check into the "
+            + "two-argument method or into a Permission method of [assembly: ApiLiteModel], then remove or rename it.",
+        "ApiLite", DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    internal sealed record Finding(string Type, DeclarationLocation? Site);
+
+    internal static void Register(
+        IncrementalGeneratorInitializationContext context, IncrementalValueProvider<bool> standDown) =>
+        context.RegisterApiLiteOutput(
+            context.CompilationProvider.ReadUnlessStoodDown(standDown, Find, EquatableArray<Finding>.Empty), Report);
+
+    private static void Report(SourceProductionContext spc, EquatableArray<Finding> findings)
+    {
+        foreach (var finding in findings)
+            spc.ReportDiagnostic(Diagnostic.Create(NeverCalled, finding.Site?.ToLocation(), finding.Type));
+    }
+
+    private static EquatableArray<Finding> Find(Compilation compilation, CancellationToken cancellation)
+    {
+        if (compilation.GetTypeByMetadataName(Authorizer) is not { } authorizer) return EquatableArray<Finding>.Empty;
+        var found = ImmutableArray.CreateBuilder<Finding>();
+        foreach (var type in Scanned(compilation, authorizer.ContainingAssembly.Name)
+                     .SelectMany(assembly => Types(assembly.GlobalNamespace)))
+        {
+            cancellation.ThrowIfCancellationRequested();
+            if (Unasked(type, authorizer) is { } method)
+                found.Add(new Finding(type.ToDisplayString(), SiteOf(method) ?? SiteOf(type)));
+        }
+
+        return found.ToImmutable();
+    }
+
+    private static IEnumerable<IAssemblySymbol> Scanned(Compilation compilation, string carrier) =>
+        new[] { compilation.Assembly }.Concat(compilation.SourceModule.ReferencedAssemblySymbols
+            .Where(a => a.Name != carrier
+                && a.Modules.Any(m => m.ReferencedAssemblies.Any(r => r.Name == carrier))));
+
+    private static IEnumerable<INamedTypeSymbol> Types(INamespaceSymbol ns) =>
+        ns.GetTypeMembers().SelectMany(WithNested).Concat(ns.GetNamespaceMembers().SelectMany(Types));
+
+    private static IEnumerable<INamedTypeSymbol> WithNested(INamedTypeSymbol type) =>
+        new[] { type }.Concat(type.GetTypeMembers().SelectMany(WithNested));
+
+    private static IMethodSymbol? Unasked(INamedTypeSymbol type, INamedTypeSymbol authorizer)
+    {
+        if (type.TypeKind is not (TypeKind.Class or TypeKind.Struct)) return null;
+        if (!type.AllInterfaces.Contains(authorizer, SymbolEqualityComparer.Default)) return null;
+        for (var declaring = type; declaring is not null; declaring = declaring.BaseType)
+            if (declaring.GetMembers(Method).OfType<IMethodSymbol>().FirstOrDefault(IsRemoved) is { } method)
+                return method;
+        return null;
+    }
+
+    private static bool IsRemoved(IMethodSymbol method) =>
+        method is { DeclaredAccessibility: Accessibility.Public, IsStatic: false, IsGenericMethod: false }
+        && TakesTheRemovedParameters(method.Parameters) && IsTaskOfBool(method.ReturnType);
+
+    private static bool TakesTheRemovedParameters(ImmutableArray<IParameterSymbol> parameters) =>
+        parameters.Length == 3 && parameters.All(p => p.RefKind == RefKind.None)
+        && parameters[0].Type.SpecialType == SpecialType.System_String
+        && parameters[1].Type.SpecialType == SpecialType.System_String
+        && IsNullableGuid(parameters[2].Type);
+
+    private static bool IsNullableGuid(ITypeSymbol type) =>
+        type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable
+        && nullable.TypeArguments[0].ToDisplayString() == "System.Guid";
+
+    private static bool IsTaskOfBool(ITypeSymbol type) =>
+        type is INamedTypeSymbol { TypeArguments.Length: 1 } task
+        && task.OriginalDefinition.ToDisplayString() == "System.Threading.Tasks.Task<TResult>"
+        && task.TypeArguments[0].SpecialType == SpecialType.System_Boolean;
+
+    private static DeclarationLocation? SiteOf(ISymbol symbol) =>
+        symbol.Locations.FirstOrDefault(l => l.IsInSource) is { SourceTree: { } tree } at
+            ? new DeclarationLocation(tree.FilePath, at.SourceSpan, at.GetLineSpan().Span)
+            : null;
+}

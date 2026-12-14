@@ -30,6 +30,7 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
         var standDown = context.Flag();
         var bindings = context.AnalyzerConfigOptionsProvider.Select(static (o, _) => ApiLiteBindings.From(o.GlobalOptions));
         var declarations = DeclarationProvider.Read(context, standDown);
+        RemovedAuthorizerMember.Register(context, standDown);
         var controllers = context.SyntaxProvider
             .ForAttributeWithMetadataName("Neemle.ApiLite.ApiControllerAttribute",
                 static (n, _) => n is ClassDeclarationSyntax,
