@@ -138,7 +138,7 @@ internal static class ValidationEmit
     }
 
     private static IEnumerable<CsStatement> Checks(ValidationRule rule, List<EquatableArray<string>> sets) =>
-        Guarded(rule, p => Check(rule, p, sets));
+        Guarded(rule, p => rule.Kind == ValidationKinds.OneOfKind ? CheckSet(rule, p, sets) : Check(rule, p));
 
     private static string SetName(int index) => "OneOf" + index.ToString(CultureInfo.InvariantCulture);
 
@@ -156,8 +156,16 @@ internal static class ValidationEmit
                 new Values<CsExpression>(values.Select(v => (CsExpression)Cs.Literal(v)).ToArray())),
         };
 
-    private static IEnumerable<CsStatement> Check(
+    private static IEnumerable<CsStatement> CheckSet(
         ValidationRule rule, CsExpression p, List<EquatableArray<string>> sets)
+    {
+        if (rule.Args.Count > 0)
+            yield return Refuse(
+                OutsideSet(p, SetName(sets.IndexOf(rule.Args))),
+                rule, new TemplateValues { Name = rule.Member, Values = rule.Args });
+    }
+
+    private static IEnumerable<CsStatement> Check(ValidationRule rule, CsExpression p)
     {
         var values = new TemplateValues { Name = rule.Member };
         switch (rule.Kind)
@@ -187,10 +195,6 @@ internal static class ValidationEmit
                 yield return Refuse(
                     OutOfRange(rule, p, CsOperator.GreaterThan, CsOperator.LessThanOrEqual),
                     rule, values with { Max = new BoundText(rule.Args[3]) });
-                break;
-            case ValidationKinds.OneOfKind when rule.Args.Count > 0:
-                yield return Refuse(
-                    OutsideSet(p, SetName(sets.IndexOf(rule.Args))), rule, values with { Values = rule.Args });
                 break;
         }
     }

@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Linq;
 using Microsoft.CodeAnalysis;
 
 namespace Neemle.ApiLite.Generator;
@@ -13,7 +14,7 @@ internal static class OneOfSet
 
     private static (EquatableArray<string> Values, string? Problem) Read(AttributeData attribute)
     {
-        if (attribute.ConstructorArguments is not [var argument]) return Refused(NoValue);
+        var argument = attribute.ConstructorArguments.FirstOrDefault();
         if (argument.Kind == TypedConstantKind.Array)
         {
             var texts = ApiParams.Texts(argument);

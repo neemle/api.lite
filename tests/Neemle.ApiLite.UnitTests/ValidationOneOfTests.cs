@@ -182,6 +182,7 @@ public sealed class ValidationOneOfTests
     [InlineData("OneOf(typeof(Words))", "Probe.Words is not one")]
     [InlineData("OneOf(typeof(string))", "string is not one")]
     [InlineData("OneOf(typeof(int[]))", "int[] is not one")]
+    [InlineData("OneOf(1)", "no type is named")]
     public void A_set_with_no_value_is_one_error(string attribute, string reason)
     {
         var run = Generate($$"""
