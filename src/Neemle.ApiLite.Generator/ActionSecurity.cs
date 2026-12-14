@@ -43,10 +43,13 @@ internal static partial class ActionSecurity
         foreach (var gate in declarations.Gates)
         foreach (var attribute in method.GetAttributes().Where(a => a.MetadataClassName() == gate.Attribute))
             uses.Add(new GateUse(
-                gate.Attribute, gate.Model, gate.TakesArgument ? ArgumentOf(attribute) : null,
+                gate.Attribute, gate.Model, Argument(gate, attribute),
                 declarations.Find(gate.Model)!.Parent is not null));
         return uses.ToImmutable();
     }
+
+    internal static string? Argument(GateDeclaration gate, AttributeData attribute) =>
+        gate.TakesArgument ? ArgumentOf(attribute) : null;
 
     private static string ArgumentOf(AttributeData attribute) =>
         attribute.ConstructorArguments is { Length: > 0 } arguments ? arguments[0].Value as string ?? "" : "";

@@ -56,7 +56,7 @@ that file; the numbers follow the history of the package, and `APILITE008` is no
 | `APILITE060` | Error | The method of [assembly: ApiLiteDenialAudit] is missing, is not an accessible instance method that returns Task, has a parameter that is none of actor, entityType, entityId, attempted or a model token, has the wrong type for its name, or lacks one of actor, entityType, entityId and attempted, so the declaration is dropped |
 | `APILITE061` | Error | The method of [assembly: ApiLiteWriteAudit] is missing, is not an accessible instance method that returns Task, has a parameter that is none of actor, entityType, entityId, action or a model token, has the wrong type for its name, or lacks one of actor, entityType, entityId and action, so the declaration is dropped |
 | `APILITE062` | Error | A class that implements IAuthorizer also has a public HasPermissionAsync(string, string, Guid?), declared or inherited: ApiLite asks only the two-parameter member and never calls that one itself |
-| `APILITE063` | Error | A declared gate attribute is never asked: it is on a type, where no gate is read, or on an [McpTool] that authenticates nobody |
+| `APILITE063` | Error | A declared gate attribute is never asked: it is on a type, the assembly, a parameter, or an overridden or implemented method rather than the action or tool method, it is a class derived from the declared one, or it is on an [McpTool] that authenticates nobody |
 
 ## APILITE041: an ErrorMessage or a Code a validation attribute cannot use
 

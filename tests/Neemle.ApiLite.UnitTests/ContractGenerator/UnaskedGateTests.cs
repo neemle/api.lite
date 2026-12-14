@@ -21,13 +21,13 @@ public sealed class UnaskedGateTests
 
         """;
 
-    private static readonly MetadataReference[] References = GeneratorCompileHarness.PlatformReferencesWith(
+    internal static readonly MetadataReference[] References = GeneratorCompileHarness.PlatformReferencesWith(
         [Path.Combine(AppContext.BaseDirectory, "Neemle.ApiLite.Runtime.dll")]);
 
-    private static string Source(string classes, string gates = "") =>
+    internal static string Source(string classes, string gates = "") =>
         ModelRestHosts.Usings + ModelMcpHosts.Models + gates + ModelMcpHosts.Types + classes;
 
-    private static CSharpCompilation Compile(string source, params MetadataReference[] also)
+    internal static CSharpCompilation Compile(string source, params MetadataReference[] also)
     {
         var compilation = GeneratorCompileHarness.Compile(
             "Gates", [GeneratorCompileHarness.Parse(source)], [.. References, .. also]);
@@ -35,15 +35,17 @@ public sealed class UnaskedGateTests
         return compilation;
     }
 
-    private static Diagnostic[] Reported(CSharpCompilation compilation, BuildProperties? properties = null) =>
-    [
-        .. GeneratorCompileHarness.Run(compilation, properties ?? BuildProperties.None, new RegistrationGenerator())
-            .Diagnostics.Where(d => d.Id == Id),
-    ];
+    internal static Diagnostic[] Reported(CSharpCompilation compilation, BuildProperties? properties = null)
+    {
+        var run = GeneratorCompileHarness.Run(
+            compilation, properties ?? BuildProperties.None, new RegistrationGenerator());
+        Assert.DoesNotContain(run.Diagnostics, d => d.Id == "CS8785");
+        return [.. run.Diagnostics.Where(d => d.Id == Id)];
+    }
 
-    private static string Message(Diagnostic diagnostic) => diagnostic.GetMessage(CultureInfo.InvariantCulture);
+    internal static string Message(Diagnostic diagnostic) => diagnostic.GetMessage(CultureInfo.InvariantCulture);
 
-    private static string Marked(string source, Diagnostic diagnostic) =>
+    internal static string Marked(string source, Diagnostic diagnostic) =>
         source.Substring(diagnostic.Location.SourceSpan.Start, diagnostic.Location.SourceSpan.Length);
 
     [Theory(DisplayName = "[SEC][APIL-199] APILITE063 refuses a declared gate on a type, once for the type that "
@@ -92,7 +94,9 @@ public sealed class UnaskedGateTests
             Source("public class A : LibMiddle { } public class C : LibRoot { }", LibraryGate),
             MetadataReference.CreateFromImage(image.ToArray()))));
 
-        Assert.Equal($"LibRoot: the gate attribute [LibGate] is never asked: {OnAType}", Message(diagnostic));
+        Assert.Equal(
+            $"LibRoot (assembly {library.AssemblyName}): the gate attribute [LibGate] is never asked: {OnAType}",
+            Message(diagnostic));
         Assert.Equal(Location.None, diagnostic.Location);
     }
 
