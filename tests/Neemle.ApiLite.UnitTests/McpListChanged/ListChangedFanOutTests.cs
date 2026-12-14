@@ -5,6 +5,15 @@ namespace Neemle.ApiLite.Tests;
 [Trait("Layer", "Unit")]
 public sealed class ListChangedFanOutTests
 {
+    private static async Task<McpListenCall> OpenDeclinedAsync(ListChangedRig rig)
+    {
+        var added = rig.Registry.NextAdded;
+        var call = await rig.StartAsync();
+        Assert.Equal(McpListenRig.Acknowledged("1", "{}"), await call.Sink.NextAsync());
+        call.Subscription = await added.WaitAsync(McpListenRig.Detector);
+        return call;
+    }
+
     [Theory(DisplayName = "[SEC][UC-044] [APIL-98 AC1] a registry add, schema replacement and removal each write "
                           + "exactly one list_changed with the subscriptionId on an opted-in stream")]
     [InlineData("add")]
@@ -108,7 +117,8 @@ public sealed class ListChangedFanOutTests
         Assert.Equal(0, rig.Signal.Subscribers);
     }
 
-    [Fact(DisplayName = "[SEC][UC-044] [APIL-98] a stream is not told of a change signalled before it was opened")]
+    [Fact(DisplayName = "[SEC][UC-044] [APIL-98] a stream is not told of a change already delivered to the "
+                        + "registry before it was opened")]
     public async Task An_earlier_change_is_not_told()
     {
         using var rig = new ListChangedRig();
@@ -123,16 +133,30 @@ public sealed class ListChangedFanOutTests
         await second.CloseAsync();
     }
 
-    [Fact(DisplayName = "[UC-044] [APIL-98] a host that removed the change signal still opens streams, which are "
-                        + "told of nothing")]
+    [Fact(DisplayName = "[SEC][UC-044] [APIL-98 AC5] a host that removed the change signal still opens streams, "
+                        + "whose acknowledgement honours nothing and which are told of nothing")]
     public async Task Without_a_signal_a_stream_is_silent()
     {
         using var rig = new ListChangedRig(signalled: false);
-        var call = await rig.OpenAsync();
+        var call = await OpenDeclinedAsync(rig);
 
         rig.Tools.Add(ListChangedRig.Tool("apil98_unsignalled"));
 
         Assert.Equal(0, rig.Signal.Subscribers);
+        await ListChangedRig.NothingElseAsync(call);
+        await call.CloseAsync();
+    }
+
+    [Fact(DisplayName = "[SEC][UC-044] [APIL-98 AC5] a host that removed the tool registry honours nothing in the "
+                        + "acknowledgement and writes nothing on a published signal")]
+    public async Task Without_a_registry_a_stream_is_silent()
+    {
+        using var rig = new ListChangedRig(registered: false);
+        var call = await OpenDeclinedAsync(rig);
+
+        rig.Changed();
+
+        Assert.Equal(1, rig.Signal.Subscribers);
         await ListChangedRig.NothingElseAsync(call);
         await call.CloseAsync();
     }

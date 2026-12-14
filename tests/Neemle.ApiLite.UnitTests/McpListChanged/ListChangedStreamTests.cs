@@ -5,7 +5,20 @@ namespace Neemle.ApiLite.Tests;
 [Trait("Layer", "Unit")]
 public sealed class ListChangedStreamTests
 {
+    private const int Racers = 8;
+
+    private const int Rounds = 2000;
+
     private static TaskCompletionSource Source() => new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    private static Thread Racer(Barrier barrier, Func<McpListenSubscription?> next) => new(() =>
+    {
+        while (barrier.SignalAndWait(McpListenRig.Detector) && next() is { } subscription)
+        {
+            subscription.NotifyToolsChanged();
+            if (!barrier.SignalAndWait(McpListenRig.Detector)) return;
+        }
+    }) { IsBackground = true };
 
     private static Func<CancellationToken, Task> Blocked(TaskCompletionSource entered, Task release) =>
         async token =>
@@ -98,5 +111,31 @@ public sealed class ListChangedStreamTests
         Assert.Equal(ListChangedRig.Notification("1"), await call.Sink.NextAsync());
         await ListChangedRig.NothingElseAsync(call);
         await call.CloseAsync();
+    }
+
+    [Fact(DisplayName = "[SEC][UC-044] [APIL-98] notifications racing from many threads queue one frame and "
+                        + "never drop the stream")]
+    public void Racing_notifications_queue_one_frame()
+    {
+        using var barrier = new Barrier(Racers + 1);
+        McpListenSubscription? raced = null;
+        var racers = Enumerable.Range(0, Racers).Select(_ => Racer(barrier, () => raced)).ToList();
+        racers.ForEach(racer => racer.Start());
+        try
+        {
+            for (var round = 0; round < Rounds; round++)
+            {
+                raced = new McpListenSubscription("1", new McpCaller(null), true, 1);
+                Assert.True(barrier.SignalAndWait(McpListenRig.Detector), "the racers did not start");
+                Assert.True(barrier.SignalAndWait(McpListenRig.Detector), "the racers did not finish");
+                Assert.False(raced.Dropped.IsCancellationRequested, $"dropped in round {round}");
+            }
+        }
+        finally
+        {
+            raced = null;
+            barrier.SignalAndWait(McpListenRig.Detector);
+            racers.ForEach(racer => racer.Join(McpListenRig.Detector));
+        }
     }
 }

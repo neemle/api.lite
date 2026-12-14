@@ -24,7 +24,13 @@ internal sealed class McpListenRegistry : IDisposable
 
     internal CancellationToken Stopping => stopping;
 
-    internal long Changes => Interlocked.Read(ref changes);
+    internal long Changes
+    {
+        get
+        {
+            lock (gate) return changes;
+        }
+    }
 
     internal int DroppedCount => Volatile.Read(ref dropped);
 
@@ -49,14 +55,16 @@ internal sealed class McpListenRegistry : IDisposable
     internal void Add(McpListenSubscription subscription, long changesSeen)
     {
         TaskCompletionSource<McpListenSubscription> announced;
+        bool missed;
         lock (gate)
         {
             open.Add(subscription);
+            missed = changes != changesSeen;
             announced = added;
             added = Announcement();
         }
 
-        if (Changes != changesSeen) subscription.NotifyToolsChanged();
+        if (missed) subscription.NotifyToolsChanged();
         announced.SetResult(subscription);
     }
 
@@ -72,8 +80,14 @@ internal sealed class McpListenRegistry : IDisposable
     private void OnSignal(McpSignalKind kind)
     {
         if (kind != McpSignalKind.ToolsChanged) return;
-        Interlocked.Increment(ref changes);
-        foreach (var subscription in Open) subscription.NotifyToolsChanged();
+        McpListenSubscription[] current;
+        lock (gate)
+        {
+            changes++;
+            current = [.. open];
+        }
+
+        foreach (var subscription in current) subscription.NotifyToolsChanged();
     }
 
     private static TaskCompletionSource<McpListenSubscription> Announcement() =>

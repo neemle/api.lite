@@ -21,9 +21,7 @@ internal static class McpServerDiscover
     }
 
     private static bool ListChanged(IServiceProvider services, McpOptions options) =>
-        options.Eras != McpEras.Legacy
-        && McpDiscoveryResult.HasRegistry(services)
-        && services.GetService<IMcpChangeSignal>() is not null;
+        options.Eras != McpEras.Legacy && McpDiscoveryResult.SendsListChanged(services);
 
     private static void WriteVersions(Utf8JsonWriter writer, McpEras eras)
     {

@@ -13,7 +13,7 @@ internal sealed class ListChangedRig : IDisposable
 
     private readonly ServiceProvider services;
 
-    internal ListChangedRig(Action<McpOptions>? configure = null, bool signalled = true)
+    internal ListChangedRig(Action<McpOptions>? configure = null, bool signalled = true, bool registered = true)
     {
         var collection = new ServiceCollection()
             .AddLogging()
@@ -24,6 +24,7 @@ internal sealed class ListChangedRig : IDisposable
                 configure?.Invoke(options.Mcp);
             });
         if (!signalled) collection.RemoveAll<IMcpChangeSignal>();
+        if (!registered) collection.RemoveAll<IMcpToolRegistry>();
         services = collection.BuildServiceProvider();
         services.GetRequiredService<McpBaseCatalogue>().Bind(LegacyPinHost.Registration);
     }
