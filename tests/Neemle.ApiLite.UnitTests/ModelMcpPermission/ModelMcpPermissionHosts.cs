@@ -114,9 +114,9 @@ internal static class ModelMcpPermissionHosts
 
         public sealed class PmAuthorizer : IAuthorizer
         {
-            public Task<bool> HasPermissionAsync(string userId, string permission, Guid? tenantId)
+            public Task<bool> HasPermissionAsync(string userId, string permission)
             {
-                PmLog.Entries.Add("authorizer:" + permission + ":" + tenantId);
+                PmLog.Entries.Add("authorizer:" + permission + ":");
                 return Task.FromResult(!PmLog.Denied.Contains("authorizer:" + permission));
             }
         }

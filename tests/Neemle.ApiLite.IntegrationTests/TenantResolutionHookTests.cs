@@ -19,7 +19,7 @@ public class TenantResolutionHookTests
         + ".AdmitAsync(ctx))";
 
     private const string TenantCheck =
-        "if (!await __tenantAccess.CanAccessTenant(global::System.Guid.Parse(__uid), __tenantId))";
+        "if (!await __tenantIdAccess.CanAccessTenant(global::System.Guid.Parse(__uid), __tenantId))";
 
     public enum TokenShape { Tenant, Scope, Neither }
 
@@ -56,7 +56,7 @@ public class TenantResolutionHookTests
         }
         """;
 
-    private static readonly Lazy<Assembly> Deposits = new(() => Build("TenantDepositHarness", DepositHarness).Load());
+    private static readonly Lazy<Assembly> Deposits = new(() => Build("TenantDepositHarness", DepositHarness, declarations: TenantDeclarations.Access).Load());
 
     private static string RouteOf(TokenShape shape) => shape switch
     {
@@ -67,9 +67,9 @@ public class TenantResolutionHookTests
 
     private sealed record Deposit(int StatusCode, Guid? TenantId, Guid? ScopeId, List<string> Calls);
 
-    private static async Task<Deposit> InvokeAsync(TokenShape shape, bool accessGranted, bool scopeResolvesToTenant = true)
+    private static async Task<Deposit> InvokeAsync(TokenShape shape, bool accessGranted)
     {
-        var access = new RecordingAccess(accessGranted, scopeResolvesToTenant ? OwningTenantId : null);
+        var access = new RecordingAccess(accessGranted, OwningTenantId);
         var services = BaseServices(Uid.ToString());
         services.AddSingleton<IAuthorizer>(new StubAuthorizer(true));
         services.AddSingleton<ITenantAccess>(access);
@@ -119,16 +119,6 @@ public class TenantResolutionHookTests
         Assert.Equal(["CanAccessScope", "ScopeTenantId"], run.Calls);
     }
 
-    [Fact]
-    public async Task Scope_branch_still_deposits_ScopeId_when_the_tenant_resolution_comes_back_null()
-    {
-        var run = await InvokeAsync(TokenShape.Scope, accessGranted: true, scopeResolvesToTenant: false);
-
-        Assert.Equal(200, run.StatusCode);
-        Assert.Equal(ScopeId, run.ScopeId);
-        Assert.Null(run.TenantId);
-    }
-
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -162,7 +152,7 @@ public class TenantResolutionHookTests
         var hookBlock = src[hookIdx..permissionIdx];
         if (token == "tenantId")
         {
-            Assert.Contains("var __tenantAccess = ctx.RequestServices.GetRequiredService<global::Neemle.ApiLite.ITenantAccess>();", hookBlock);
+            Assert.Contains("var __tenantIdAccess = ctx.RequestServices.GetRequiredService<global::Neemle.ApiLite.ITenantAccess>();", hookBlock);
             Assert.Contains(TenantCheck, hookBlock);
             Assert.Contains("global::Neemle.ApiLite.RequestFacts.Of(ctx).TenantId", hookBlock);
         }
@@ -181,7 +171,7 @@ public class TenantResolutionHookTests
         Assert.Contains("global::Neemle.ApiLite.ApiHelpers.Forbidden()", permissionBlock);
         Assert.DoesNotContain("StatusCode(403)", permissionBlock);
 
-        Assert.Contains("HasPermissionAsync(__uid, \"fixture.read\", global::Neemle.ApiLite.RequestFacts.Of(ctx).TenantId)", permissionBlock);
+        Assert.Contains("HasPermissionAsync(__uid, \"fixture.read\")", permissionBlock);
         var permissionCode = string.Join(
             "\n", permissionBlock.Split('\n').Where(l => !l.TrimStart().StartsWith("//", StringComparison.Ordinal)));
         Assert.DoesNotContain("RouteValues", permissionCode);
@@ -190,7 +180,7 @@ public class TenantResolutionHookTests
     [Theory(DisplayName = "the emitted endpoint emits the admission stage once, after the last tenant hook statement, before the "
                         + "permission gate and before the controller construction")]
     [InlineData("tenants/{tenantId}/things", "RequestFacts.Of(ctx).TenantId = __tenantId")]
-    [InlineData("scopes/{scopeId}/things", "RequestFacts.Of(ctx).TenantId = __scopeTenantV")]
+    [InlineData("scopes/{scopeId}/things", "RequestFacts.Of(ctx).TenantId = __scopeIdParent")]
     public void Emitted_endpoint_emits_the_admission_stage_once_between_the_hooks_and_the_permission_gate(string route, string lastHook)
     {
         var src = ActionText(route);
@@ -238,7 +228,7 @@ public class TenantResolutionHookTests
 
     private static readonly Lazy<string> HookEndpoint = new(() =>
     {
-        var built = Build("TenantHookHarness", HookHarness);
+        var built = Build("TenantHookHarness", HookHarness, declarations: TenantDeclarations.Access);
         AssertNoErrors("generator", built.GeneratorDiagnostics);
         Assert.False(string.IsNullOrWhiteSpace(built.Source), "the endpoint generator emitted nothing");
         return built.Source;

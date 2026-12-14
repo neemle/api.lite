@@ -211,7 +211,8 @@ public class EchoedMaskTests
         var assembly = Executable.Value;
         var host = assembly.GetType("FxEchoed.FixtureHost", throwOnError: true)!;
 
-        var pat = Activator.CreateInstance(assembly.GetType("FxEchoed.Pat", throwOnError: true)!)!;
+        var pat = Activator.CreateInstance(
+            assembly.GetType("Neemle.ApiLite.McpCaller", throwOnError: true)!, Caller.ToString())!;
 
         using var document = JsonDocument.Parse(argumentsJson);
 
@@ -236,8 +237,9 @@ public class EchoedMaskTests
 
     private static Assembly Build()
     {
-        CSharpGeneratorDriver.Create(new McpToolGenerator())
+        var driver = CSharpGeneratorDriver.Create(new McpToolGenerator())
             .RunGeneratorsAndUpdateCompilation(Compile(Fixture()), out var output, out var diagnostics);
+        McpEmissionScan.Check(driver.GetRunResult());
 
         Assert.DoesNotContain(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
 
@@ -335,6 +337,8 @@ public class EchoedMaskTests
 
             [AttributeUsage(AttributeTargets.Parameter)]
             public sealed class CurrentUserAttribute : Attribute { }
+
+            public sealed record McpCaller(string? UserId);
         }
 
         namespace Neemle.ApiLite
@@ -407,12 +411,6 @@ public class EchoedMaskTests
 
         namespace FxEchoed
         {
-            public sealed class Pat
-            {
-                public Guid Id { get; set; }
-                public Guid UserId { get; set; }
-            }
-
             public sealed class Node
             {
                 public Guid Id { get; set; }
@@ -441,8 +439,7 @@ public class EchoedMaskTests
                     Mask = "{MASK}",
         {ENTRYMASK}
                     View = typeof(NodeView),
-                    Serialized = typeof(NodeJson),
-                    StampFrom = ".")]
+                    Serialized = typeof(NodeJson))]
                 public Task<Neemle.ApiLite.Outcome<Node>> Read(
                     [CurrentUser] Guid userId, string? nodeId, string? id, string? mode, {TENANT})
                 {
@@ -464,7 +461,7 @@ public class EchoedMaskTests
                 public FixtureHost() { }
 
                 public Task Audit(
-                    Pat pat, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
+                    Neemle.ApiLite.McpCaller pat, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
                     Task.CompletedTask;
 
                 public void Stamp(Guid tenantId, Guid scopeId) { }

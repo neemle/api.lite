@@ -16,7 +16,7 @@ public sealed class PermissionDenialAuditGeneratorTests
 
         var denied = Slice(run.Generated, "HasPermissionAsync", "var __c = new");
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(denied, "RecordAsync\\("));
-        Assert.Contains("RequestFacts.Of(ctx).TenantId!.Value", denied);
+        Assert.Contains("__tenantId", denied);
         Assert.Contains("Guid.Parse(__uid)", denied);
         Assert.Contains("\"automation_rule\"", denied);
         Assert.Contains("RouteValues[\"ruleId\"]", denied);
@@ -80,7 +80,12 @@ public sealed class PermissionDenialAuditGeneratorTests
     private static (Diagnostic[] Diagnostics, string Generated) Generate(string source)
     {
         return GeneratorCompileHarness.Generate(
-            GeneratorCompileHarness.Compile("FxGenerator", source, References, nullable: false),
+            GeneratorCompileHarness.Compile(
+                "FxGenerator",
+                source.Replace(
+                    "namespace FxGeneratorHarness;", TenantDeclarations.Access + "namespace FxGeneratorHarness;",
+                    StringComparison.Ordinal),
+                References, nullable: false),
             "ApiLite.Endpoints.g.cs",
             new ApiGenerator());
     }

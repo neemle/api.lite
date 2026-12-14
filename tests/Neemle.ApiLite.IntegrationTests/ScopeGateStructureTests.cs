@@ -77,7 +77,7 @@ public class ScopeGateStructureTests
 
     private static readonly Lazy<string> ArmCensus = new(() =>
     {
-        var built = EndpointRuntimeHarness.Build("GateArmCensus", ArmCensusSource);
+        var built = EndpointRuntimeHarness.Build("GateArmCensus", ArmCensusSource, declarations: TenantDeclarations.Owning);
         EndpointRuntimeHarness.AssertNoErrors("generator", built.GeneratorDiagnostics);
         Assert.False(string.IsNullOrWhiteSpace(built.Source), "the endpoint generator emitted nothing");
         return built.Source;
@@ -87,14 +87,14 @@ public class ScopeGateStructureTests
     {
         var emitted = emittedSource ?? ArmCensus.Value;
         var names = System.Text.RegularExpressions.Regex
-            .Matches(emitted, @"__access\.(Can[A-Za-z0-9_]*)\s*\(")
+            .Matches(emitted, @"__scopeIdAccess\.(Can[A-Za-z0-9_]*)\s*\(")
             .Select(m => m.Groups[1].Value)
             .Distinct(StringComparer.Ordinal)
             .OrderBy(s => s, StringComparer.Ordinal)
             .ToArray();
 
         Assert.True(names.Length > 0,
-            "the emitted endpoint text carries no __access.Can* authorization arm at all, so the arm set "
+            "the emitted endpoint text carries no __scopeIdAccess.Can* authorization arm at all, so the arm set "
             + "derived here is empty and every assertion over it would be vacuously true");
         return names;
     }
@@ -180,7 +180,7 @@ public class ScopeGateStructureTests
             {
                 var __app = Route.MapPost("/x", async (HttpContext ctx) =>
                 {
-                    if (!await __access.CanMutateScope(__uid, __scopeId))
+                    if (!await __scopeIdAccess.CanMutateScope(__uid, __scopeId))
                     {
                         if (bypass) { await InvokeHandler(ctx); return; }
                         await global::Neemle.ApiLite.ApiHelpers.Forbidden().ExecuteAsync(ctx);
@@ -199,7 +199,7 @@ public class ScopeGateStructureTests
             {
                 var __app = Route.MapPost("/x", async (HttpContext ctx) =>
                 {
-                    if (!await __access.CanMutateScope(__uid, __scopeId))
+                    if (!await __scopeIdAccess.CanMutateScope(__uid, __scopeId))
                     {
                         await global::Neemle.ApiLite.ApiHelpers.Forbidden().ExecuteAsync(ctx);
                         return;
@@ -232,9 +232,9 @@ public class ScopeGateStructureTests
     {
         var real = EmittedArmPredicates();
         var withAThirdArm = EmittedArmPredicates(
-            "if (!await __access.CanMutateScope(u, p)) { }\n"
-            + "else if (!await __access.CanAdministerScope(u, p)) { }\n"
-            + "else if (!await __access.CanAccessScope(u, p)) { }\n");
+            "if (!await __scopeIdAccess.CanMutateScope(u, p)) { }\n"
+            + "else if (!await __scopeIdAccess.CanAdministerScope(u, p)) { }\n"
+            + "else if (!await __scopeIdAccess.CanAccessScope(u, p)) { }\n");
 
         Assert.True(real.SequenceEqual(new[] { AccessPredicate, MutatePredicate }, StringComparer.Ordinal),
             "the arm set derived from the real emitted endpoint text is now [" + string.Join(", ", real)
@@ -265,7 +265,7 @@ public class ScopeGateStructureTests
             if (inv.Expression is not MemberAccessExpressionSyntax ma) continue;
             var predicate = ma.Name.Identifier.Text;
             if (predicate is not (MutatePredicate or AccessPredicate)) continue;
-            if (ma.Expression is not IdentifierNameSyntax recv || recv.Identifier.Text != "__access") continue;
+            if (ma.Expression is not IdentifierNameSyntax recv || recv.Identifier.Text != "__scopeIdAccess") continue;
 
             var body = EndpointBody(inv);
             var test = inv.FirstAncestorOrSelf<StatementSyntax>() as IfStatementSyntax;
@@ -281,7 +281,7 @@ public class ScopeGateStructureTests
 
             var count = test.Condition.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>()
                 .Count(i => i.Expression is MemberAccessExpressionSyntax m
-                         && m.Expression is IdentifierNameSyntax r && r.Identifier.Text == "__access");
+                         && m.Expression is IdentifierNameSyntax r && r.Identifier.Text == "__scopeIdAccess");
             var composed = test.Condition.DescendantNodesAndSelf().OfType<BinaryExpressionSyntax>()
                 .Any(b => b.IsKind(SyntaxKind.LogicalAndExpression)
                        || b.IsKind(SyntaxKind.LogicalOrExpression)
@@ -414,7 +414,7 @@ public class ScopeGateStructureTests
 
     private static readonly Lazy<SyntaxTree> Emitted = new(() =>
     {
-        var built = EndpointRuntimeHarness.Build("GateStructureHarness", HarnessSource);
+        var built = EndpointRuntimeHarness.Build("GateStructureHarness", HarnessSource, declarations: TenantDeclarations.Owning);
         var errors = built.GeneratorDiagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
         Assert.True(errors.Count == 0,
             "the generator reported errors, so the emitted tree examined here is not a real build's: "

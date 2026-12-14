@@ -199,21 +199,6 @@ public sealed class Batch2VocabularyTests
             Read(f), "Denial" + "Tenant", RegexOptions.None, TimeSpan.FromSeconds(10))));
     }
 
-    [Fact(DisplayName = "[APIL-194] the transitional pin directory holds only files named LegacyCoveragePinApil<n>.cs, each "
-        + "starting with the line that says APIL-199 deletes the directory; the scan reads none of them")]
-    public void The_pin_directory_is_labelled()
-    {
-        var folder = InTree("ContractMigration/LegacyPins");
-        if (!Directory.Exists(folder)) return;
-
-        foreach (var file in Directory.GetFiles(folder))
-        {
-            var name = System.IO.Path.GetFileName(file);
-            Assert.Matches(@"^LegacyCoveragePinApil\d+\.cs$", name);
-            Assert.Contains("TRANSITIONAL: APIL-199 deletes this directory", File.ReadLines(file).First(), StringComparison.Ordinal);
-        }
-    }
-
     [Fact(DisplayName = "[APIL-194] the scan names every file of the claim, each of them and each verified-unchanged file "
         + "is in the tree, and the scan reads at least this batch's own new files")]
     public void The_claim_is_in_the_tree()

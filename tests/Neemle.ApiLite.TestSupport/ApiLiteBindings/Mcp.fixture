@@ -50,7 +50,7 @@ namespace Bnd2
             Arguments = ["id = id"], Malformed = ["batchId = batchId must be a GUID or an empty string to clear"]{REQUIRED})]
         public Task<Outcome<Thing>> Update(
             [CurrentUser] Guid userId,
-            [CurrentPat] Pat pat,
+            [CurrentPat] McpCaller pat,
             Guid id,
             Guid? batchId,
             string? note)

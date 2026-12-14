@@ -41,7 +41,7 @@ public class ScopeMutateGateTests
         }
         """;
 
-    private static readonly Lazy<Built> Generated = new(() => Build("ScopeMutateHarness", HarnessSource));
+    private static readonly Lazy<Built> Generated = new(() => Build("ScopeMutateHarness", HarnessSource, declarations: TenantDeclarations.Access));
     private static readonly Lazy<Assembly> Loaded = new(() => Generated.Value.Load());
 
     [Fact(DisplayName = "[RequireScopeMutate] REPLACES the read predicate — a reader who cannot mutate is denied")]
@@ -184,7 +184,7 @@ public class ScopeMutateGateTests
     [MemberData(nameof(InertShapes))]
     public void Inert_RequireScopeMutate_reports_APILITE004(string label, string source)
     {
-        var diagnostics = Build("ScopeMutateInert", source).GeneratorDiagnostics;
+        var diagnostics = Build("ScopeMutateInert", source, declarations: TenantDeclarations.Access).GeneratorDiagnostics;
 
         var reported = diagnostics.Where(d => d.Id == "APILITE004").ToList();
         Assert.True(reported.Count == 1,
@@ -197,7 +197,7 @@ public class ScopeMutateGateTests
     [Fact(DisplayName = "the legal shape reports no APILITE004")]
     public void The_legal_shape_reports_no_diagnostic()
     {
-        var diagnostics = Build("ScopeMutateHarness", HarnessSource).GeneratorDiagnostics;
+        var diagnostics = Build("ScopeMutateHarness", HarnessSource, declarations: TenantDeclarations.Access).GeneratorDiagnostics;
 
         Assert.DoesNotContain(diagnostics, d => d.Id == "APILITE004");
         Assert.DoesNotContain(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
@@ -209,10 +209,10 @@ public class ScopeMutateGateTests
         _ = Loaded.Value;
         var emitted = Generated.Value.Source;
 
-        Assert.Equal(1, Count(emitted, "await __access.CanMutateScope(global::System.Guid.Parse(__uid), __scopeId)"));
-        Assert.Equal(1, Count(emitted, "await __access.CanAccessScope(global::System.Guid.Parse(__uid), __scopeId)"));
+        Assert.Equal(1, Count(emitted, "await __scopeIdAccess.CanMutateScope(global::System.Guid.Parse(__uid), __scopeId)"));
+        Assert.Equal(1, Count(emitted, "await __scopeIdAccess.CanAccessScope(global::System.Guid.Parse(__uid), __scopeId)"));
         Assert.Equal(2, Count(emitted, "global::Neemle.ApiLite.RequestFacts.Of(ctx).ScopeId = __scopeId;"));
-        Assert.Equal(2, Count(emitted, "await __access.ScopeTenantId(__scopeId)"));
+        Assert.Equal(2, Count(emitted, "await __scopeIdAccess.ScopeTenantId(__scopeId)"));
         Assert.DoesNotContain("CanAccessScope(global::System.Guid.Parse(__uid), __scopeId) || ", emitted);
         Assert.DoesNotContain("CanMutateScope(global::System.Guid.Parse(__uid), __scopeId) || ", emitted);
         Assert.DoesNotContain("CanAccessScope(global::System.Guid.Parse(__uid), __scopeId) && ", emitted);

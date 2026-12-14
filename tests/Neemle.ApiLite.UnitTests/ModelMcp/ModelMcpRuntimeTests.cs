@@ -448,17 +448,19 @@ public sealed class ModelMcpRuntimeTests
         Assert.Empty(session.Calls);
     }
 
-    [Fact(DisplayName = "a permission is asked about the root of the chain: the id itself for a root model, the "
-        + "parent for a child")]
-    public void The_permission_is_asked_of_the_root()
+    [Fact(DisplayName = "[APIL-199] a permission of a root with no Permission member is the plain question, after the "
+        + "model's own access question")]
+    public void The_permission_of_a_root_without_a_member_is_plain()
     {
         var session = Start();
         Assert.False(session.Call("m.perm", Arg("tenantId", A)).IsError);
-        Assert.Equal([$"items.write|{A}"], session.Asked);
+        Assert.Equal(["items.write|"], session.Asked);
+        Assert.Contains($"CanAccessTenant:{A}", session.Calls);
 
         session = Start();
         Assert.False(session.Call("m.scopeperm", Arg("scopeId", A)).IsError);
-        Assert.Equal([$"items.write|{Parent}"], session.Asked);
+        Assert.Equal(["items.write|"], session.Asked);
+        Assert.Contains($"CanAccessScope:{A}", session.Calls);
 
         session = Start();
         Assert.False(session.Call("m.orgperm", Arg("orgId", "acme")).IsError);

@@ -37,17 +37,18 @@ public sealed class EndpointHarnessTests
         Assert.Equal([[typeof(string), typeof(string)]], parameters);
     }
 
-    [Fact(DisplayName = "the recording authorizer stays three-argument and records the tenant it was asked about")]
-    public async Task The_recorder_stays_three_argument()
+    [Fact(DisplayName = "[APIL-199] the recording authorizer declares the two-parameter member and records what it was "
+        + "asked")]
+    public async Task The_recorder_is_two_parameter()
     {
         var recorder = new EndpointRuntimeHarness.RecordingAuthorizer(true);
 
-        var granted = await ((IAuthorizer)recorder).HasPermissionAsync("user", "items.write", Tenant);
+        var granted = await ((IAuthorizer)recorder).HasPermissionAsync("user", "items.write");
 
         Assert.True(granted);
-        Assert.Equal([("user", "items.write", (Guid?)Tenant)], recorder.Calls);
+        Assert.Equal([("user", "items.write")], recorder.Calls);
         Assert.Equal(
-            [[typeof(string), typeof(string), typeof(Guid?)]],
+            [[typeof(string), typeof(string)]],
             Members(typeof(EndpointRuntimeHarness.RecordingAuthorizer))
                 .Select(m => m.GetParameters().Select(p => p.ParameterType).ToArray()).ToArray());
     }

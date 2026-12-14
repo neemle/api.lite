@@ -52,19 +52,6 @@ public sealed class ModelMcpDeclarationTests
         }
         """;
 
-    private const string Probing = """
-        public partial class MmHost : McpHost
-        {
-            protected override Task<string?> AdmitTenancy(
-                IServiceProvider services, string rpcId, Guid userId, McpTenancyClass scope, string? tenantArg,
-                string? scopeArg, string? kind, string? idValue)
-            {
-                Act.Ran += 1000;
-                return Task.FromResult<string?>(null);
-            }
-        }
-        """;
-
     private const string Bare = """
         public partial class MmHost
         {
@@ -100,11 +87,11 @@ public sealed class ModelMcpDeclarationTests
         Assert.DoesNotContain("AdmitTenancy", wrapper, StringComparison.Ordinal);
     }
 
-    [Fact(DisplayName = "a declaring host never calls AdmitTenancy: the host's override is not asked")]
+    [Fact(DisplayName = "a declaring host never calls AdmitTenancy")]
     public void A_declaring_host_does_not_call_admit_tenancy()
     {
         var built = ModelMcpRun.Compile(
-            ModelMcpHosts.Source(With(Unscoped), Probing), loaded: true);
+            ModelMcpHosts.Source(With(Unscoped)), loaded: true);
         var session = new ModelMcpRun.Session(built);
         session.Ran = 0;
 
@@ -117,7 +104,7 @@ public sealed class ModelMcpDeclarationTests
     [Fact(DisplayName = "a host with no model and no declaration builds clean, calls no AdmitTenancy and answers")]
     public void A_host_with_no_model_builds_clean_and_answers()
     {
-        var built = ModelMcpRun.Compile(ModelMcpRun.Free(With(Quiet), Probing), loaded: true);
+        var built = ModelMcpRun.Compile(ModelMcpRun.Free(With(Quiet)), loaded: true);
         var session = new ModelMcpRun.Session(built);
         session.Ran = 0;
 

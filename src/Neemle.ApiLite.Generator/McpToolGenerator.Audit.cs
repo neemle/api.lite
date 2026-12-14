@@ -11,7 +11,7 @@ public sealed partial class McpToolGenerator
     // The service of the [assembly: ApiLiteWriteAudit] declaration, when this tool of a declaring host records the
     // success of its write through it (it names Audit); the startup requirement of that service.
     internal static string? WriteAuditService(IMethodSymbol tool, ModelDeclarations declarations) =>
-        !declarations.Bridged && declarations.WriteAudit is { } audit
+        declarations.WriteAudit is { } audit
         && (Named(tool.GetAttributes().First(x => x.ClassName() == ToolAttribute), "Audit") as string ?? "")
             .Trim().Length > 0
             ? ModelHooks.Plain(audit.Service)

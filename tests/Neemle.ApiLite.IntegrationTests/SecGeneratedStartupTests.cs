@@ -45,7 +45,12 @@ public sealed class SecGeneratedStartupTests
             new[] { "Neemle.ApiLite.Runtime.dll", "Neemle.ApiLite.Tests.dll" }
                 .Select(file => Path.Combine(AppContext.BaseDirectory, file)));
         var run = GeneratorCompileHarness.Run(
-            GeneratorCompileHarness.Compile(name, Source, references, uniqueName: false),
+            GeneratorCompileHarness.Compile(
+                name,
+                Source.Replace(
+                    "namespace SecGenStart;", TenantDeclarations.Access + "namespace SecGenStart;",
+                    StringComparison.Ordinal),
+                references, uniqueName: false),
             new ApiGenerator(), new OpenApiGenerator(), new RegistrationGenerator());
         AssertNoErrors("generator", run.Diagnostics);
         Registration = run.Text(RegistrationGenerator.Hint);

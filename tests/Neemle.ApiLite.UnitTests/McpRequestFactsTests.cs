@@ -336,10 +336,9 @@ public sealed class McpRequestFactsTests
         Assert.Empty(seenUnparented);
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27][N2-1][APIL-198] generated text, the declared form: a tool of a controller "
-        + "that skips resource gates stamps the facts of its models as a tool of any other controller does (Legacy: "
-        + "it stamped nothing)")]
-    public void A_skipping_tool_is_stamped_like_any_other()
+    [Fact(DisplayName = "[SEC][APIL-27][N2-1][APIL-199] generated text: a tool of a controller that skips resource gates "
+        + "stamps no facts and reads no scope tenant; a tool of any other controller stamps them")]
+    public void A_skipping_tool_is_stamped_with_nothing()
     {
         var run = RunAll(WithFacts(DeclaredVariant("""
             [Authorize]
@@ -373,11 +372,9 @@ public sealed class McpRequestFactsTests
         // What does not depend on the skip flag: a tool of a controller that does not skip stamps the facts.
         Assert.Contains("__facts.TenantId = __m0", Wrapper(tools, "TResTool"), StringComparison.Ordinal);
 
-        // SKIP-1: pins today's declared text; APIL-199 flips these lines to DoesNotContain (the Legacy row asserted
-        // that a skip-controller tool stamps nothing and reads no scope tenant, as a skipping REST route runs no hook).
-        Assert.Contains("__facts.TenantId = __m0", Wrapper(tools, "TSkipTool"), StringComparison.Ordinal);
-        Assert.Contains("__facts.ScopeId = __m0", Wrapper(tools, "TSkipscopeTool"), StringComparison.Ordinal);
-        Assert.Contains("ScopeTenantId", Wrapper(tools, "TSkipscopeTool"), StringComparison.Ordinal);
+        Assert.DoesNotContain("__facts.TenantId = __m0", Wrapper(tools, "TSkipTool"), StringComparison.Ordinal);
+        Assert.DoesNotContain("__facts.ScopeId = __m0", Wrapper(tools, "TSkipscopeTool"), StringComparison.Ordinal);
+        Assert.DoesNotContain("ScopeTenantId", Wrapper(tools, "TSkipscopeTool"), StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "[SEC][APIL-27][N2-1] generated text: the stamp is emitted for a private tool that names a "

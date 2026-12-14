@@ -30,11 +30,7 @@ Guid.Parse(
 
 private static object FactsOf(HttpContext context)
 {
-var typeName = ApiLiteBindings.Default.RequestFacts
-.Replace(
-"global::",
-string.Empty,
-StringComparison.Ordinal);
+var typeName = "Neemle.ApiLite.RequestFacts";
 
 var type = typeof(McpHost).Assembly.GetType(
 typeName,

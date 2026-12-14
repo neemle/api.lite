@@ -48,10 +48,11 @@ public sealed class SecPermissionGateTests
         }
         """;
 
-    private static readonly Lazy<Assembly> Loaded = new(() => Build("SecPermission", Source).Load());
+    private static readonly Lazy<Assembly> Loaded = new(() =>
+        Build("SecPermission", Source, declarations: TenantDeclarations.Access).Load());
 
     [Fact(DisplayName = "[SEC][UC-006] a caller the authorizer refuses gets 403 and the action is not called, and the "
-                        + "authorizer is asked once about THAT user, THAT permission and THAT tenant")]
+                        + "authorizer is asked once about THAT user and THAT permission, after the access question of THAT tenant")]
     public async Task A_denied_permission_answers_403_and_the_authorizer_is_asked_precisely()
     {
         var run = new Run(granted: false);
@@ -60,7 +61,8 @@ public sealed class SecPermissionGateTests
 
         Assert.Equal(403, response.Status);
         Assert.Equal("{\"error\":\"Forbidden\"}", response.Text);
-        Assert.Equal([(Actor.ToString(), "docs.delete", (Guid?)TenantA)], run.Authorizer.Calls);
+        Assert.Equal([(Actor.ToString(), "docs.delete")], run.Authorizer.Calls);
+        Assert.Equal(["CanAccessTenant:" + TenantA], run.Access.Calls);
         Assert.Equal(0, response.Ran);
         Assert.DoesNotContain("ran:", response.Text, StringComparison.Ordinal);
     }
@@ -145,17 +147,18 @@ public sealed class SecPermissionGateTests
         {
             Authorizer = new RecordingAuthorizer(granted);
             Admission = new SecCountingAdmission(admits);
-            var access = new SecAccess();
-            access.Access.Add((Actor, TenantA));
+            Access.Access.Add((Actor, TenantA));
             var services = BaseServices(user);
             services.AddSingleton<IAuthorizer>(Authorizer);
-            services.AddSingleton<ITenantAccess>(access);
+            services.AddSingleton<ITenantAccess>(Access);
             services.AddSingleton<IPermissionDenialAudit>(Audit);
             services.AddSingleton<IAdmissionStage>(Admission);
             Provider = services.BuildServiceProvider();
         }
 
         public RecordingAuthorizer Authorizer { get; }
+
+        public SecAccess Access { get; } = new();
 
         public SecCountingAdmission Admission { get; }
 

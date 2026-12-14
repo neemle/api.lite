@@ -42,14 +42,14 @@ public sealed partial class McpToolGenerator
                 all is null ? next : Cs.Binary(CsOperator.AndAlso, all, next));
         return permission =>
         {
-            var granted = Gen.Not(Cs.Await(PlainQuestion(permission, Cs.Literal(null))));
-            CsStatement[] asked = [.. AuthorizerStatements(input), Guard(granted, Cs.Return(Refusal(ForbiddenText)))];
+            var granted = Gen.Not(Cs.Await(PlainQuestion(permission)));
+            CsStatement[] asked = [.. AuthorizerStatements(), Guard(granted, Cs.Return(Refusal(ForbiddenText)))];
             return absent is null ? Cs.Block(asked) : Guard(absent, asked);
         };
     }
 
-    private static CsExpression PlainQuestion(string permission, CsExpression root) =>
-        Cs.Id("__authorizer").Member("HasPermissionAsync").Call(Cs.Id("__user"), Cs.Literal(permission), root);
+    private static CsExpression PlainQuestion(string permission) =>
+        Cs.Id("__authorizer").Member("HasPermissionAsync").Call(Cs.Id("__user"), Cs.Literal(permission));
 
     private CsStatement RootCheck(
         string permission, DenialRow? row, SecurityInputs input, IReadOnlyList<RootAsk> asks, int index)
@@ -59,7 +59,7 @@ public sealed partial class McpToolGenerator
         var denied = new List<CsStatement>();
         if (row is not null) denied.Add(Cs.Statement(Cs.Await(DeniedRow(input, row, ask))));
         denied.Add(Cs.Return(Refusal(ForbiddenText)));
-        var steps = ask.Root.Methods.Permission is null ? AuthorizerStatements(input) : [];
+        var steps = ask.Root.Methods.Permission is null ? AuthorizerStatements() : [];
         return Guard(
             FirstOfRoot(asks, index),
             [.. steps, Cs.Var(granted, Cs.Await(RootQuestion(permission, ask))),
@@ -84,7 +84,7 @@ public sealed partial class McpToolGenerator
         if (root.Methods.Permission is { } method)
             return ServiceOf(root.Service).Member(method).Call(
                 Cs.Id("__uid"), Plain(ModelHooks.Kind(root.IdType), ask.Value), Cs.Literal(permission));
-        return PlainQuestion(permission, ModelHooks.IsGuid(root.IdType) ? ask.Value : Cs.Literal(null));
+        return PlainQuestion(permission);
     }
 
     private static CsExpression ServiceOf(string service) =>

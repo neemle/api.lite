@@ -178,14 +178,14 @@ public sealed class ModelGateDiagnosticsTests
         Assert.Single(Messages(Member(Hook + Audit, "x/{orgId}"), "APILITE018", "(SkipResourceGates = true)"));
     }
 
-    [Theory(DisplayName = "APILITE018: a host with no declaration keeps the earlier condition: a denial audit on a "
-                          + "route that carries only the child token is refused, on the root token it is not")]
+    [Theory(DisplayName = "[APIL-199] APILITE018: over models of the runtime tenant access a denial audit on a route "
+                          + "that carries only the child token is refused, on the root token it is not")]
     [InlineData("s/{scopeId}", 1)]
     [InlineData("t/{tenantId}", 0)]
     [InlineData("x", 1)]
-    public void An_undeclaring_host_audits_only_on_the_root_token(string route, int refused)
+    public void A_runtime_access_host_audits_only_on_the_root_token(string route, int refused)
     {
-        var run = GateHost.Run(Member(Hook + Audit, route), "", "");
+        var run = GateHost.Run(Member(Hook + Audit, route), "", TenantDeclarations.Access);
 
         Assert.Equal(refused, GateHost.Reported(run, "APILITE018").Length);
     }

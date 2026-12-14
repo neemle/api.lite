@@ -44,15 +44,8 @@ internal static partial class ActionSecurity
         foreach (var attribute in method.GetAttributes().Where(a => a.MetadataClassName() == gate.Attribute))
             uses.Add(new GateUse(
                 gate.Attribute, gate.Model, gate.TakesArgument ? ArgumentOf(attribute) : null,
-                HasParent(declarations, gate)));
+                declarations.Find(gate.Model)!.Parent is not null));
         return uses.ToImmutable();
-    }
-
-    private static bool HasParent(ModelDeclarations declarations, GateDeclaration gate)
-    {
-        var answers = declarations.Models.Where(m => m.Token == gate.Model).Select(m => m.Parent is not null)
-            .Distinct().ToArray();
-        return answers.Length == 1 ? answers[0] : LegacyDeclarations.GatesChildModel(gate.Attribute);
     }
 
     private static string ArgumentOf(AttributeData attribute) =>

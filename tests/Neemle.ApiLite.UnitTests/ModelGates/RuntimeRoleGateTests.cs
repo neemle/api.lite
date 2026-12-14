@@ -31,45 +31,15 @@ public sealed class RuntimeRoleGateTests
         return Regex.Replace(run.Text("ApiLite.Endpoints.g.cs"), "Gated[0-9a-f]{32}", "Gated");
     }
 
-    private static Diagnostic Refused(string gate, string token, string declarations) =>
-        Assert.Single(
-            GateHost.Run(Member(gate, token), "", declarations).Diagnostics,
-            d => d.Severity == DiagnosticSeverity.Error);
-
-    [Theory(DisplayName = "a declaring host that declares the token but not the gate still gets the check of the "
-                          + "runtime role attribute, byte for byte as a host with no declaration does")]
-    [InlineData("[RequireTenantOwner]", "tenantId", "TenantOwner")]
-    [InlineData("[RequireTenantMember]", "tenantId", "IsTenantMember")]
-    [InlineData("[RequireTenantOwnerOrPermission(\"k.x\")]", "tenantId", "\"k.x\"")]
-    [InlineData("[RequireScopeMutate]", "scopeId", "CanMutateScope")]
-    public void A_declared_token_keeps_the_runtime_check(string gate, string token, string check)
+    [Theory(DisplayName = "[APIL-199] a runtime role attribute the host declares no gate for is no gate: the endpoint "
+                          + "is the one the member without it gives, and nothing is reported")]
+    [InlineData("[RequireTenantOwner]", "tenantId")]
+    [InlineData("[RequireTenantMember]", "tenantId")]
+    [InlineData("[RequireTenantOwnerOrPermission(\"k.x\")]", "tenantId")]
+    [InlineData("[RequireScopeMutate]", "scopeId")]
+    public void An_undeclared_runtime_attribute_is_no_gate(string gate, string token)
     {
-        var declaring = Endpoints(Member(gate, token), BothTokens);
-
-        Assert.Contains(check, declaring);
-        Assert.Equal(Endpoints(Member(gate, token), ""), declaring);
-    }
-
-    [Theory(DisplayName = "a declaring host that did not declare the token of a runtime role attribute is refused, "
-                          + "as a gate of a root model or, for the scope gate, of a child model")]
-    [InlineData("[RequireTenantOwner]", "tenantId", "APILITE020", "[RequireTenantOwner]")]
-    [InlineData("[RequireTenantMember]", "tenantId", "APILITE020", "[RequireTenantMember]")]
-    [InlineData("[RequireTenantOwnerOrPermission(\"k.x\")]", "tenantId", "APILITE020",
-        "[RequireTenantOwnerOrPermission]")]
-    [InlineData("[RequireScopeMutate]", "scopeId", "APILITE004", "[RequireScopeMutate]")]
-    public void An_undeclared_token_is_refused(string gate, string token, string id, string named)
-    {
-        var reported = Refused(gate, token, GateHost.Models);
-
-        Assert.Equal(id, reported.Id);
-        Assert.Contains("carries the gate attribute " + named + " of", reported.GetMessage());
-    }
-
-    [Fact(DisplayName = "the scope gate on a host that declares the root token and no scope model is refused as a "
-                        + "gate of a child model")]
-    public void The_scope_gate_without_a_scope_model_is_refused()
-    {
-        Assert.Equal("APILITE004", Refused("[RequireScopeMutate]", "scopeId", RootToken).Id);
+        Assert.Equal(Endpoints(Member("", token), BothTokens), Endpoints(Member(gate, token), BothTokens));
     }
 
     private static string Redeclared(string attribute, string token, string method) =>
@@ -104,49 +74,5 @@ public sealed class RuntimeRoleGateTests
 
         Assert.Contains("." + method + "(", text);
         Assert.DoesNotContain("ITenantAccess", text);
-    }
-
-    private const string OtherName = """
-        [assembly: ApiLiteModel("id", typeof(Guid), typeof(GateAccess), Reach = nameof(GateAccess.OrgReach))]
-
-        """;
-
-    [Theory(DisplayName = "a tenant role gate on a route whose token is no declared token, on a host that declares "
-                          + "other models or a model of another name, is refused as a gate of a root model and the "
-                          + "scope gate as a gate of a child model")]
-    [InlineData("other", "[RequireTenantOwner]", "APILITE020")]
-    [InlineData("other", "[RequireTenantMember]", "APILITE020")]
-    [InlineData("other", "[RequireTenantOwnerOrPermission(\"k.x\")]", "APILITE020")]
-    [InlineData("other", "[RequireScopeMutate]", "APILITE004")]
-    [InlineData("id", "[RequireTenantOwner]", "APILITE020")]
-    [InlineData("id", "[RequireTenantMember]", "APILITE020")]
-    [InlineData("id", "[RequireTenantOwnerOrPermission(\"k.x\")]", "APILITE020")]
-    [InlineData("id", "[RequireScopeMutate]", "APILITE004")]
-    public void An_undeclared_token_leaves_the_attribute_to_say_its_kind(string declared, string gate, string id)
-    {
-        var run = GateHost.Run(Member(gate, "tenantId"), "", declared == "other" ? GateHost.Models : OtherName);
-
-        Assert.Equal(id, Assert.Single(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error).Id);
-    }
-
-    [Fact(DisplayName = "a gate the host declares for a runtime role attribute wins over the runtime one; the other "
-                        + "three are carried beside it, and no model is added")]
-    public void The_host_declaration_of_a_runtime_attribute_wins()
-    {
-        var compilation = GateHost.Compile("", "", GateHost.Models
-            + "[assembly: ApiLiteGate(typeof(Neemle.ApiLite.RequireTenantOwnerAttribute), Model = \"orgId\",\n"
-            + "    Method = nameof(GateAccess.OrgAdmin))]\n");
-
-        var effective = LegacyDeclarations.Effective(ModelDeclarations.Read(compilation), ApiLiteBindings.Default);
-
-        Assert.Equal(
-            [
-                (Prefix + "TenantOwnerAttribute", "orgId"),
-                (Prefix + "TenantMemberAttribute", "tenantId"),
-                (Prefix + "TenantOwnerOrPermissionAttribute", "tenantId"),
-                (Prefix + "ScopeMutateAttribute", "scopeId"),
-            ],
-            effective.Gates.Select(g => (g.Attribute, g.Model)).ToArray());
-        Assert.Equal(["orgId", "projectId"], effective.Models.Select(m => m.Token).ToArray());
     }
 }

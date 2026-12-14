@@ -139,7 +139,9 @@ internal static class GeneratorCompileHarness
     {
         var driver = NewDriver(parseOptions, properties, generators)
             .RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);
-        return new Outcome(output, diagnostics, driver.GetRunResult());
+        var result = driver.GetRunResult();
+        McpEmissionScan.Check(result);
+        return new Outcome(output, diagnostics, result);
     }
 
     public static GeneratorDriver NewDriver(params IIncrementalGenerator[] generators) =>

@@ -18,24 +18,23 @@ public class McpGeneratedWritePathTests
     private const string Args = "global::Neemle.ApiLite.McpArgs";
 
     [Fact(DisplayName = "the generated write path records the activity row the hand-written arm recorded, and only on the OK path")]
-    public void The_write_path_audits_after_the_stamp_and_before_the_render()
+    public void The_write_path_audits_after_the_unwrap_and_before_the_render()
     {
         var body = Compact(Wrapper(Emit(Fixture()), "ThingUpdateTool"));
 
         var collapse = body.IndexOf(
             Compact("global::Neemle.ApiLite.OutcomeErrorKind.NotFound"), StringComparison.Ordinal);
         var unwrap = body.IndexOf(Compact("__outcome.Value is not {  } __v"), StringComparison.Ordinal);
-        var stamp = body.IndexOf(Compact("Stamp(__v.TenantId, __v.ScopeId)"), StringComparison.Ordinal);
         var audit = body.IndexOf(
-            Compact("Audit(__pat, __v.TenantId, __v.ScopeId, \"thing\", __v.Id, \"updated\")"),
+            Compact("GetRequiredService<global::WritePathFixture.ThingAudit>(__sp)"
+                + ".Record(__uid, \"thing\", __v.Id, \"updated\")"),
             StringComparison.Ordinal);
         var render = body.IndexOf(Compact($"return {Wire}.ToolText("), StringComparison.Ordinal);
 
         Assert.True(collapse >= 0, $"no denial collapse was emitted at all:\n{body}");
         Assert.True(audit >= 0, $"no Audit call was emitted at all:\n{body}");
         Assert.True(collapse < unwrap, "a denied or absent row must be answered BEFORE the OK value is unwrapped");
-        Assert.True(unwrap < stamp, "the tenant stamp must come from an OK value, never from a denied call");
-        Assert.True(stamp < audit, "the request-log stamp must be in place before the activity row is written");
+        Assert.True(unwrap < audit, "the activity row must come from an OK value, never from a denied call");
         Assert.True(audit < render, "the activity row must be written before the answer is rendered");
     }
 
@@ -53,13 +52,10 @@ public class McpGeneratedWritePathTests
         Assert.Contains($"{Args}.TryDate(__a, \"startDate\", out var", body, StringComparison.Ordinal);
     }
 
-    [Fact(DisplayName = "the only unqualified names a wrapper leaves on the host are the ones that reach host instance state")]
-    public void Only_the_host_concerns_are_left_unqualified()
+    [Fact(DisplayName = "no wire or argument-reader name is left unqualified on the host")]
+    public void No_wire_or_reader_name_is_left_unqualified()
     {
         var body = Wrapper(Emit(Fixture()), "ThingUpdateTool");
-
-        Assert.Contains("        Stamp(__v.TenantId", body, StringComparison.Ordinal);
-        Assert.Contains("await Audit(__pat,", body, StringComparison.Ordinal);
 
         foreach (var envelope in new[] { " ToolError(", " ToolText(", " BuildToolErrorEnvelope(" })
             Assert.DoesNotContain(envelope, body, StringComparison.Ordinal);
@@ -237,6 +233,19 @@ public class McpGeneratedWritePathTests
         using System.Threading.Tasks;
         using Neemle.ApiLite;
 
+        [assembly: Neemle.ApiLite.Declarations.ApiLiteWriteAudit(
+            typeof(WritePathFixture.ThingAudit), nameof(WritePathFixture.ThingAudit.Record))]
+
+        namespace Neemle.ApiLite.Declarations
+        {
+            [AttributeUsage(AttributeTargets.Assembly)]
+            public sealed class ApiLiteWriteAuditAttribute(Type service, string method) : Attribute
+            {
+                public Type Service => service;
+                public string Method => method;
+            }
+        }
+
         namespace Neemle.ApiLite
         {
             [AttributeUsage(AttributeTargets.Class)]
@@ -340,6 +349,11 @@ public class McpGeneratedWritePathTests
             public sealed class ThingJson { }
 
             public sealed class ThingStore { }
+
+            public sealed class ThingAudit
+            {
+                public Task Record(Guid actor, string entityType, Guid entityId, string action) => Task.CompletedTask;
+            }
 
             public sealed class ThingController(ThingStore store)
             {

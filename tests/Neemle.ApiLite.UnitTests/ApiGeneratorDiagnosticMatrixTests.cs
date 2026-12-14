@@ -10,7 +10,7 @@ namespace Neemle.ApiLite.Tests;
 [Trait("Layer", "Unit")]
 public sealed class ApiGeneratorDiagnosticMatrixTests
 {
-    private const string Header = """
+    private static readonly string Header = """
         using System;
         using System.Threading.Tasks;
         using Neemle.ApiLite;
@@ -22,7 +22,7 @@ public sealed class ApiGeneratorDiagnosticMatrixTests
             public sealed class C
             {
 
-        """;
+        """.Replace("namespace A\n", TenantDeclarations.Owning + "namespace A\n", StringComparison.Ordinal);
 
     private const string Footer = "\n    }\n}\n";
 

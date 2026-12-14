@@ -146,7 +146,7 @@ public sealed class TenantFreePermissionDiagnosticTests
         using System.Threading.Tasks;
         using Microsoft.AspNetCore.Http;
         using Neemle.ApiLite;
-
+        {{TenantDeclarations.Access}}
         {{authority}}
         namespace TenantFreeHarness;
 

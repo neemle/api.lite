@@ -40,7 +40,11 @@ public sealed class AuthenticationEmissionTests
             """;
 
         var compilation = GeneratorCompileHarness.Compile(
-            "AuthenticationEmission", source, GeneratorCompileHarness.LoadedAssemblyReferences());
+            "AuthenticationEmission",
+            source.Replace(
+                "namespace AuthenticationProbe;", TenantDeclarations.Access + "namespace AuthenticationProbe;",
+                StringComparison.Ordinal),
+            GeneratorCompileHarness.LoadedAssemblyReferences());
         var (diagnostics, generated) = GeneratorCompileHarness.Generate(compilation, "ApiLite.Endpoints.g.cs", new ApiGenerator());
 
         Assert.DoesNotContain(diagnostics, d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error);

@@ -84,7 +84,7 @@ public sealed class SecTenantIsolationTests
         }
         """;
 
-    private static readonly Lazy<Assembly> Loaded = new(() => Build("SecTenant", Source).Load());
+    private static readonly Lazy<Assembly> Loaded = new(() => Build("SecTenant", Source, declarations: TenantDeclarations.Owning).Load());
 
     public static TheoryData<string, string, string> Verbs => new()
     {
@@ -267,6 +267,7 @@ public sealed class SecTenantIsolationTests
         var access = Tenants();
         access.Access.Add((Stranger, TenantB));
         access.ScopeReaders.Add((Actor, ScopeA));
+        access.ScopeTenants[ScopeA] = TenantA;
         var services = BaseServices(null);
         services.AddSingleton<IAuthenticator>(new SecHeaderAuthenticator());
         services.AddSingleton<IAuthorizer>(new RecordingAuthorizer(true));

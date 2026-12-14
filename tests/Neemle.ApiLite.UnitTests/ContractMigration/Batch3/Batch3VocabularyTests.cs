@@ -13,11 +13,6 @@ public sealed class Batch3VocabularyTests
 
     private const string Probing = "ModelMcp/ModelMcpDeclarationTests.cs";
 
-    private const string Pins = "ContractMigration/LegacyPins";
-
-    // The words of the Legacy contract are built by concatenation: this file must not name them as one token.
-    private static readonly string ClassFinding = "the tenancy attribute and class: '" + "McpTenancy" + "Class'";
-
     private const string AdmitFinding = "the host tenancy admission: ";
 
     // The claim: the files edited by this batch, then the files scanned and found clean.
@@ -62,8 +57,8 @@ public sealed class Batch3VocabularyTests
         Assert.Empty(Batch1VocabularyTests.Scan(Read(file)));
     }
 
-    [Fact(DisplayName = "[APIL-195] the one exemption: the declaring-host file keeps AdmitTenancy in its absence rows and "
-        + "exactly one tenancy class, in the signature of the probing host's override")]
+    [Fact(DisplayName = "[APIL-195] the one exemption: the declaring-host file keeps AdmitTenancy in its absence rows "
+        + "and names no tenancy class")]
     public void The_declaration_file_keeps_exactly_one_tenancy_class()
     {
         var text = Read(Probing);
@@ -71,8 +66,7 @@ public sealed class Batch3VocabularyTests
         var findings = Batch1VocabularyTests.Scan(text);
 
         Assert.Contains("AdmitTenancy", text, StringComparison.Ordinal);
-        Assert.Equal(
-            [ClassFinding], findings.Where(f => !f.StartsWith(AdmitFinding, StringComparison.Ordinal)));
+        Assert.DoesNotContain(findings, f => !f.StartsWith(AdmitFinding, StringComparison.Ordinal));
     }
 
     [Fact(DisplayName = "[APIL-195] the claim names each file once, each is in the tree, and no shared helper is in it")]
@@ -83,22 +77,5 @@ public sealed class Batch3VocabularyTests
         Assert.All(Claim, file => Assert.True(File.Exists(Path.Combine(LibraryTree.Root, Folder + file)), file));
         Assert.All(Exempt, file => Assert.DoesNotContain(file, Claim));
         Assert.All(Exempt, file => Assert.True(File.Exists(Path.Combine(LibraryTree.Root, Folder + file)), file));
-    }
-
-    [Fact(DisplayName = "[APIL-195] a transitional coverage pin lives only in LegacyPins, named for its item, and says on "
-        + "its first line that APIL-199 deletes it")]
-    public void A_legacy_pin_file_carries_its_header_and_its_name()
-    {
-        var directory = Path.Combine(LibraryTree.Root, Folder, Pins);
-        if (!Directory.Exists(directory)) return;
-
-        var files = Directory.GetFiles(directory, "*", SearchOption.AllDirectories);
-        Assert.All(files, file =>
-        {
-            Assert.Matches(@"^LegacyCoveragePinApil\d+\.cs$", Path.GetFileName(file));
-            Assert.Equal(
-                "TRANSITIONAL: APIL-199 deletes this directory",
-                File.ReadLines(file).First().TrimStart('/', ' ').TrimEnd());
-        });
     }
 }

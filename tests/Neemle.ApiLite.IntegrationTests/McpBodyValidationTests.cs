@@ -17,7 +17,6 @@ namespace Neemle.ApiLite.Tests;
 public sealed class McpBodyValidationTests
 {
     private static readonly Guid Caller = Guid.Parse("44444444-4444-4444-4444-444444444444");
-    private static readonly Guid TokenId = Guid.Parse("55555555-5555-5555-5555-555555555555");
     private const string SomeId = "11111111-1111-1111-1111-111111111111";
     private const string Good = $$"""{"name":"n","code":"abc","mail":"a@b.c","id":"{{SomeId}}"}""";
 
@@ -106,7 +105,7 @@ public sealed class McpBodyValidationTests
     private static string Call(string tool, string argumentsJson, string rpcId = "1")
     {
         using var doc = JsonDocument.Parse(argumentsJson);
-        var pat = new Pat { Id = TokenId, UserId = Caller, Name = "the calling token" };
+        var pat = new McpCaller(Caller.ToString());
         var host = Activator.CreateInstance(Generated.Value.Host)!;
         var run = Generated.Value.Host.GetMethod("Run", BindingFlags.Public | BindingFlags.Instance)!;
         var http = new DefaultHttpContext();
@@ -221,10 +220,10 @@ public sealed class McpBodyValidationTests
                 public FixtureHost() { }
 
                 public Task Audit(
-                    Pat pat, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
+                    McpCaller pat, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
                     Task.CompletedTask;
 
-                public Task<string>? Run(string name, IServiceProvider scope, Pat pat, string id, Guid userId,
+                public Task<string>? Run(string name, IServiceProvider scope, McpCaller pat, string id, Guid userId,
                     System.Text.Json.JsonElement arguments) => GeneratedTool(name, scope, pat, id, userId, arguments);
 
                 private sealed record Arg(

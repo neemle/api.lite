@@ -79,7 +79,7 @@ public sealed class McpSkipControllerRoleAttributeTests
         Assert.False(admitted.IsError, admitted.Wire);
         Assert.Equal([$"TenantOwner|{TenantA}"], Access);
         Assert.Equal(["access", "stage", "action"], Order);
-        Assert.Equal([new Seen(TenantA, null)], seenAdmitted);
+        Assert.Equal([new Seen(null, null)], seenAdmitted);
         Assert.Equal(1, McpSecurityFixtures.Ran);
     }
 
@@ -102,9 +102,9 @@ public sealed class McpSkipControllerRoleAttributeTests
         ScopeTenants[ScopeA] = TenantA;
         var (admitted, seenAdmitted) = Run("skip.mutate", ScopeArguments);
         Assert.False(admitted.IsError, admitted.Wire);
-        Assert.Equal([$"CanMutateScope|{User}|{ScopeA}", $"ScopeTenantId|{ScopeA}"], Access);
-        Assert.Equal(["access", "access", "stage", "action"], Order);
-        Assert.Equal([new Seen(TenantA, ScopeA)], seenAdmitted);
+        Assert.Equal([$"CanMutateScope|{User}|{ScopeA}"], Access);
+        Assert.Equal(["access", "stage", "action"], Order);
+        Assert.Equal([new Seen(null, null)], seenAdmitted);
         Assert.Equal(1, McpSecurityFixtures.Ran);
     }
 }

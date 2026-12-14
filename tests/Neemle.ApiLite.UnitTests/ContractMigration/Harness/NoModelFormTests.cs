@@ -6,7 +6,7 @@ namespace Neemle.ApiLite.Tests;
 
 // APIL-192: the no-model form of McpToolFixture. A host that declares no model and a tool with no [McpTenancy] is in the
 // Free form: no diagnostic, no admission guard in the wrapper. McpToolFixture.NoModel(source) builds that form from any
-// source of McpToolFixture.Source; Source itself is unchanged (HarnessLegacyDefaultTests pins its text).
+// source of McpToolFixture.Source.
 [Trait("Layer", "Unit")]
 public sealed class NoModelFormTests
 {
@@ -21,15 +21,15 @@ public sealed class NoModelFormTests
             run.Text("ApiLite.McpTools.g.cs"), run.Output);
     }
 
-    [Fact(DisplayName = "the default form of the fixture names the tenancy and emits an admission guard; the no-model "
-        + "form names none and emits none, with no diagnostic")]
+    [Fact(DisplayName = "[APIL-199] the tenancy line of the template is not read: the wrapper of the default form is the "
+        + "one of the no-model form, with no guard and no diagnostic")]
     public void The_no_model_form_has_no_tenancy_and_no_guard()
     {
-        var legacy = Generate(McpToolFixture.Source(McpToolFixture.Named()));
+        var marked = Generate(McpToolFixture.Source(McpToolFixture.Named()));
         var free = Generate(McpToolFixture.NoModel(McpToolFixture.Source(McpToolFixture.Named())));
 
-        Assert.Contains("AdmitTenancy(", legacy.Wrapper, StringComparison.Ordinal);
-        Assert.Empty(legacy.Diagnostics);
+        Assert.Equal(free.Wrapper, marked.Wrapper);
+        Assert.Empty(marked.Diagnostics);
         Assert.Contains("ThingController", free.Wrapper, StringComparison.Ordinal);
         Assert.DoesNotContain("AdmitTenancy(", free.Wrapper, StringComparison.Ordinal);
         Assert.Empty(free.Diagnostics);

@@ -1,5 +1,4 @@
-// APIL-191 (T6b) AC2, through the generated MCP tool: the permission the tool asks reaches an implementation of either
-// member. TRANSITIONAL: APIL-184 removes both members and deletes these rows.
+// APIL-191 (T6b) AC2, through the generated MCP tool. TRANSITIONAL: APIL-184 removes both members and deletes these rows.
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static Neemle.ApiLite.Tests.McpSecurityFixtures;
@@ -14,11 +13,11 @@ public sealed class AuthorizerSeamMcpTests
 {
     private const string Caller = "11111111-1111-1111-1111-111111111111";
 
-    private static readonly Lazy<Built> Seam = new(() => Compile(Variant("""
+    private static readonly Lazy<Built> Seam = new(() => Compile(DeclaredPlainVariant("""
         public class SeamTools
         {
             [RequirePermission("seam.write")]
-            [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
+            [McpAccess(McpAccessClass.Unscoped, Reason = "fixture")]
             [McpTool("seam.perm", Description = "perm", Mask = "Masked answer",
                 View = typeof(ThingView), Serialized = typeof(SecJson))]
             public Task<Outcome<Thing>> Perm() => Act.Run();
@@ -30,8 +29,8 @@ public sealed class AuthorizerSeamMcpTests
         Reset();
         using var provider = new ServiceCollection()
             .AddSingleton(authorizer)
-            .AddSingleton<IPermissionDenialAudit, Audit>()
-            .AddSingleton<ITenantAccess, TenantAccessDouble>()
+            .AddSingleton<DeclaredAccess>()
+            .AddSingleton<DeclaredAudit>()
             .BuildServiceProvider();
         using var request = System.Text.Json.JsonDocument.Parse(
             """{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"seam.perm","arguments":{}}}""");
@@ -68,28 +67,30 @@ public sealed class AuthorizerSeamMcpTests
         Assert.Equal([(Caller, "seam.write")], authorizer.Calls);
     }
 
-    [Fact(DisplayName = "[APIL-191] an implementation of the three-argument member only still works")]
-    public void A_three_argument_implementation_still_works()
+    [Fact(DisplayName = "[APIL-199] an implementation of the three-argument member only is not reached: the call fails "
+                        + "with NotSupportedException naming Neemle.ApiLite.IAuthorizer and the tool does not run")]
+    public void A_three_argument_implementation_is_not_reached()
     {
         var authorizer = new ThreeOnly(granted: true);
 
-        var answer = Call(authorizer);
+        var thrown = Assert.Throws<NotSupportedException>(() => Call(authorizer));
 
-        Assert.False(answer.IsError, answer.Wire);
-        Assert.Equal(1, Ran);
-        Assert.Equal([(Caller, "seam.write", (Guid?)null)], authorizer.Calls);
+        Assert.Contains("Neemle.ApiLite.IAuthorizer", thrown.Message, StringComparison.Ordinal);
+        Assert.Empty(authorizer.Calls);
+        Assert.Equal(0, Ran);
     }
 
-    [Fact(DisplayName = "[APIL-191] an implementation of both is asked the three-argument member")]
-    public void The_three_argument_member_wins_when_both_exist()
+    [Fact(DisplayName = "[APIL-199] an implementation of both is asked the two-argument member")]
+    public void The_two_argument_member_is_asked_when_both_exist()
     {
         var authorizer = new Both(threeAnswer: true);
 
         var answer = Call(authorizer);
 
-        Assert.False(answer.IsError, answer.Wire);
-        Assert.Empty(authorizer.TwoCalls);
-        Assert.Equal([(Caller, "seam.write", (Guid?)null)], authorizer.ThreeCalls);
+        Assert.True(answer.IsError, answer.Wire);
+        Assert.Equal("Forbidden", answer.Text);
+        Assert.Empty(authorizer.ThreeCalls);
+        Assert.Equal([(Caller, "seam.write")], authorizer.TwoCalls);
     }
 
     [Fact(DisplayName = "[APIL-191] an implementation of neither fails the call with NotSupportedException naming "

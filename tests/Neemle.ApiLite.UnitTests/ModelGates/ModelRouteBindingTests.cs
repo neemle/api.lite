@@ -30,7 +30,8 @@ public sealed class ModelRouteBindingTests
                         + "token; a parameter named as an undeclared token is read from the route like any other")]
     public void A_declared_token_binds_from_the_facts()
     {
-        var text = Generated(Models("tenantId", "scopeId"));
+        var text = Generated(Models("tenantId", "scopeId")
+            + "[assembly: ApiLiteFacts(typeof(Neemle.ApiLite.RequestFacts))]\n");
 
         Assert.Contains("var tenantId = " + Facts + ".TenantId!.Value;", text);
         Assert.Contains("var scopeId = " + Facts + ".ScopeId!.Value;", text);
@@ -40,7 +41,7 @@ public sealed class ModelRouteBindingTests
     [Fact(DisplayName = "a token the host did not declare binds nothing: the route value is parsed and no hook runs")]
     public void An_undeclared_token_binds_nothing()
     {
-        var text = Generated(Models("scopeId"));
+        var text = Generated(Models("scopeId") + "[assembly: ApiLiteFacts(typeof(Neemle.ApiLite.RequestFacts))]\n");
 
         Assert.Contains("var tenantId = " + Parse + "tenantId\"]", text);
         Assert.Contains("var scopeId = " + Facts + ".ScopeId!.Value;", text);

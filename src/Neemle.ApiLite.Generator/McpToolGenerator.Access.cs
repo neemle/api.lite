@@ -16,13 +16,6 @@ public sealed partial class McpToolGenerator
 
     private const string GuidType = "global::System.Guid";
 
-    private enum AccessMode
-    {
-        Free,
-        Legacy,
-        Declared,
-    }
-
     private sealed record AccessUse(
         string Class, string Model, string Arg, string Kind, string IdArg, string Reason, string AbsentReason);
 
@@ -32,16 +25,13 @@ public sealed partial class McpToolGenerator
 
     private sealed record DeclaredPlan(IReadOnlyList<CsStatement> Resolves, IReadOnlyList<DeclaredUse> Uses);
 
-    private static AccessMode ModeOf(IEnumerable<IMethodSymbol> actions, ModelDeclarations declarations) =>
-        !declarations.Bridged ? AccessMode.Declared
-        : actions.Any(a => a.GetAttributes().Any(x => x.ClassName() == ScopeAttribute)) ? AccessMode.Legacy
-        : AccessMode.Free;
-
     private static List<AccessUse>? ReadAccess(
         SourceProductionContext spc, IMethodSymbol action, string where, ImmutableHashSet<string> covered,
         ModelDeclarations declarations)
     {
         var declared = action.GetAttributes().Where(x => x.ClassName() == AccessAttribute).ToList();
+        if (declarations.Models.Length == 0) return NamesAModel(spc, declared, where) ? null : [];
+
         if (declared.Count == 0)
         {
             spc.ReportDiagnostic(Diagnostic.Create(ScopeUnclassified, null, where));
@@ -63,6 +53,20 @@ public sealed partial class McpToolGenerator
         }
 
         return uses;
+    }
+
+    private static bool NamesAModel(SourceProductionContext spc, List<AttributeData> declared, string where)
+    {
+        foreach (var access in declared)
+        {
+            if (ScopeClassName(access) is not (BoundClass or ResolvedClass)) continue;
+            var model = (Named(access, "Model") as string ?? "").Trim();
+            spc.ReportDiagnostic(Diagnostic.Create(
+                ScopeShape, null, where, $"Model '{model}' is not a declared model (declared: none)"));
+            return true;
+        }
+
+        return false;
     }
 
     private static AccessUse? ReadUse(
@@ -110,20 +114,6 @@ public sealed partial class McpToolGenerator
             BoundClass or ResolvedClass or UnscopedClass => ModelShape(declarations, use.Class, use.Model),
             _ => "the class is not Bound, Resolved or Unscoped",
         };
-
-    private static bool AccessIgnored(SourceProductionContext spc, IMethodSymbol action, string where)
-    {
-        foreach (var declared in action.GetAttributes().Where(x => x.ClassName() == AccessAttribute))
-        {
-            if (ScopeClassName(declared) is not (BoundClass or ResolvedClass)) continue;
-            var model = (Named(declared, "Model") as string ?? "").Trim();
-            spc.ReportDiagnostic(Diagnostic.Create(
-                ScopeShape, null, where, $"Model '{model}' is not a declared model (declared: none)"));
-            return true;
-        }
-
-        return false;
-    }
 
     private static string? ModelShape(ModelDeclarations declarations, string access, string model)
     {
@@ -212,11 +202,14 @@ public sealed partial class McpToolGenerator
     private static bool RootIsGuid(ModelDeclarations declarations, DeclaredUse use) =>
         ModelHooks.IsGuid(ChainOf(declarations, use.Model).Last().IdType);
 
+    private static bool WalksParents(ActionSecurity.Security security) =>
+        !security.SkipResourceGates || security.Permission is not null;
+
     internal static (string? Method, string? Argument) Question(
         ActionSecurity.Security security, ModelDeclarations declarations, ModelDeclaration model)
     {
         if (security.Gates.FirstOrDefault(g => g.Model == model.Token) is not { } use)
-            return (model.Methods.Reach, null);
+            return (security.SkipResourceGates ? null : model.Methods.Reach, null);
         var host = declarations.Gates.First(g => g.Attribute == use.Attribute && g.Model == use.Model);
         return (host.Method, host.TakesArgument ? use.Argument : null);
     }
@@ -239,7 +232,8 @@ public sealed partial class McpToolGenerator
             if (!security.Authorize) continue;
             var chain = ChainOf(declarations, model);
             if (Question(security, declarations, model).Method is not null) yield return model.Service;
-            foreach (var asks in chain.Where(m => m.Methods.ParentOf is not null)) yield return asks.Service;
+            foreach (var asks in chain.Where(m => WalksParents(security) && m.Methods.ParentOf is not null))
+                yield return asks.Service;
             if (security.Permission is not null && chain[chain.Length - 1].Methods.Permission is not null)
                 yield return chain[chain.Length - 1].Service;
         }
@@ -312,10 +306,11 @@ public sealed partial class McpToolGenerator
     private IEnumerable<CsStatement> CheckStatements(SecurityInputs input, DeclaredUse use)
     {
         var chain = ChainOf(input.Declarations, use.Model);
-        for (var step = 1; step < chain.Length; step++)
+        var walks = WalksParents(input.Security);
+        for (var step = 1; walks && step < chain.Length; step++)
             yield return Cs.Var(
                 ParentLocal(use, step), Cast(Cs.Nullable(Cs.Type(chain[step].IdType)), Cs.Literal(null)));
-        var steps = ChainSteps(use, chain, Question(input.Security, input.Declarations, use.Model));
+        var steps = ChainSteps(use, chain, Question(input.Security, input.Declarations, use.Model), walks);
         if (steps.Count > 0)
             yield return Guard(Gen.IsNot(Present(use), Cs.ConstantPattern(Cs.Literal(null))), [.. steps]);
     }
@@ -323,7 +318,8 @@ public sealed partial class McpToolGenerator
     private static string ParentLocal(DeclaredUse use, int step) => $"__p{use.Index}_{step}";
 
     private List<CsStatement> ChainSteps(
-        DeclaredUse use, ImmutableArray<ModelDeclaration> chain, (string? Method, string? Argument) question)
+        DeclaredUse use, ImmutableArray<ModelDeclaration> chain, (string? Method, string? Argument) question,
+        bool walks)
     {
         var id = Plain(ModelHooks.Kind(use.Model.IdType), Present(use));
         var steps = new List<CsStatement>();
@@ -332,11 +328,12 @@ public sealed partial class McpToolGenerator
             var access = $"__acc{use.Index}_{step}";
             var model = chain[step];
             var asked = step == 0 && question.Method is not null;
-            if (asked || model.Methods.ParentOf is not null) steps.Add(Cs.Var(access, Service(model)));
+            var parentOf = walks ? model.Methods.ParentOf : null;
+            if (asked || parentOf is not null) steps.Add(Cs.Var(access, Service(model)));
             if (asked) steps.Add(AskStatement(access, question, id));
-            if (model.Methods.ParentOf is null) continue;
+            if (parentOf is null) continue;
             var parent = ParentLocal(use, step + 1);
-            steps.Add(Gen.Assign(parent, Cs.Await(Cs.Id(access).Member(model.Methods.ParentOf).Call(id))));
+            steps.Add(Gen.Assign(parent, Cs.Await(Cs.Id(access).Member(parentOf).Call(id))));
             steps.Add(Guard(CsEmit.IsNull(Cs.Id(parent)), Cs.Return(Refusal(ForbiddenText))));
             id = Plain(ModelHooks.Kind(chain[step + 1].IdType), Cs.Id(parent));
         }
@@ -357,10 +354,6 @@ public sealed partial class McpToolGenerator
     {
         foreach (var use in input.Security.Gates)
         {
-            var host = input.Declarations.Gates.First(g => g.Attribute == use.Attribute && g.Model == use.Model);
-            if (host.Method.Length == 0)
-                return $"the role attribute '{Display(use.Attribute)}' is no gate the host declared: declare it with "
-                    + "[assembly: ApiLiteGate] on one of its models, or remove it";
             var named = plan.Uses.Where(u => u.Model.Token == use.Model).ToList();
             if (named.Count == 0)
                 return $"the gate of model '{use.Model}' has no id to ask about: the tool declares no required "
@@ -375,9 +368,6 @@ public sealed partial class McpToolGenerator
     private static string LooseReason(DeclaredUse use) =>
         $"argument '{use.Argument}' of model '{use.Model.Token}' must be a required argument typed as the host "
         + $"declared it ({use.Model.IdType.Replace("global::", "")})";
-
-    private static string Display(string metadataName) =>
-        metadataName.Substring(metadataName.LastIndexOfAny(['.', '+']) + 1);
 
     private bool DeclaredPermissionRejected(SecurityInputs input, DeclaredPlan plan)
     {

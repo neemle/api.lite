@@ -47,7 +47,7 @@ public class TenantPredicateGateTests
         }
         """;
 
-    private static readonly Lazy<Built> Generated = new(() => Build("PredicateHarness", HarnessSource));
+    private static readonly Lazy<Built> Generated = new(() => Build("PredicateHarness", HarnessSource, declarations: TenantDeclarations.Owning));
     private static readonly Lazy<Assembly> Loaded = new(() => Generated.Value.Load());
 
     [Fact(DisplayName = "[RequireTenantOwner] REPLACES the default predicate — a member who is not the owner is denied")]
@@ -195,7 +195,7 @@ public class TenantPredicateGateTests
     [MemberData(nameof(InertOwnerShapes))]
     public void Inert_RequireTenantOwner_reports_APILITE020(string label, string source)
     {
-        var diagnostics = Build("PredicateInert", source).GeneratorDiagnostics;
+        var diagnostics = Build("PredicateInert", source, declarations: TenantDeclarations.Owning).GeneratorDiagnostics;
 
         var reported = diagnostics.Where(d => d.Id == "APILITE020").ToList();
         Assert.True(reported.Count == 1,
@@ -224,7 +224,7 @@ public class TenantPredicateGateTests
             }
             """;
 
-        var diagnostics = Build("PredicateInert", source).GeneratorDiagnostics;
+        var diagnostics = Build("PredicateInert", source, declarations: TenantDeclarations.Owning).GeneratorDiagnostics;
 
         var reported = diagnostics.Where(d => d.Id == "APILITE020").ToList();
         Assert.Single(reported);
@@ -251,7 +251,7 @@ public class TenantPredicateGateTests
             }
             """;
 
-        var diagnostics = Build("PredicateInert", source).GeneratorDiagnostics;
+        var diagnostics = Build("PredicateInert", source, declarations: TenantDeclarations.Owning).GeneratorDiagnostics;
 
         var reported = diagnostics.Where(d => d.Id == "APILITE021").ToList();
         Assert.Single(reported);
@@ -262,7 +262,7 @@ public class TenantPredicateGateTests
     [Fact(DisplayName = "the legal shape reports no APILITE020/APILITE021")]
     public void The_legal_shape_reports_no_diagnostic()
     {
-        var diagnostics = Build("PredicateHarness", HarnessSource).GeneratorDiagnostics;
+        var diagnostics = Build("PredicateHarness", HarnessSource, declarations: TenantDeclarations.Owning).GeneratorDiagnostics;
 
         Assert.DoesNotContain(diagnostics, d => d.Id == "APILITE020");
         Assert.DoesNotContain(diagnostics, d => d.Id == "APILITE021");
@@ -275,9 +275,9 @@ public class TenantPredicateGateTests
         _ = Loaded.Value;
         var emitted = Generated.Value.Source;
 
-        Assert.Equal(1, Count(emitted, "await __tenantAccess.TenantOwner(__tenantId) != global::System.Guid.Parse(__uid)"));
-        Assert.Equal(1, Count(emitted, "await __tenantAccess.IsTenantMember(global::System.Guid.Parse(__uid), __tenantId)"));
-        Assert.Equal(1, Count(emitted, "await __tenantAccess.CanAccessTenant(global::System.Guid.Parse(__uid), __tenantId)"));
+        Assert.Equal(1, Count(emitted, "await __tenantIdAccess.TenantOwner(global::System.Guid.Parse(__uid), __tenantId)"));
+        Assert.Equal(1, Count(emitted, "await __tenantIdAccess.IsTenantMember(global::System.Guid.Parse(__uid), __tenantId)"));
+        Assert.Equal(1, Count(emitted, "await __tenantIdAccess.CanAccessTenant(global::System.Guid.Parse(__uid), __tenantId)"));
         Assert.Equal(3, Count(emitted, "global::Neemle.ApiLite.RequestFacts.Of(ctx).TenantId = __tenantId;"));
         Assert.DoesNotContain("CanAccessTenant(global::System.Guid.Parse(__uid), __tenantId) || ", emitted);
         Assert.DoesNotContain("CanAccessTenant(global::System.Guid.Parse(__uid), __tenantId) && ", emitted);

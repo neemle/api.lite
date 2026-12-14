@@ -47,8 +47,7 @@ public sealed class McpToolRefusalMatrixTests
         { "no View", "View = null", "no View type" },
         { "a Render the View lacks", "Render = \"Missing\"", "has no static Missing(...)" },
         { "a Structured the View lacks", "Structured = \"Missing\"", "has no static Missing(" },
-        { "a StampFrom that does not resolve", "StampFrom = \"Missing\"", "does not resolve" },
-        { "a StampFrom landing where no tenant is", "StampFrom = \"Owner\"", "which has no 'TenantId'" },
+        { "a StampFrom that does not resolve", "StampFrom = \"Missing\", Audit = \"thing read\"", "does not resolve" },
         { "an Audit with no action", "StampFrom = \".\", Audit = \"thing\"", "is not '<entityType> <action>'" },
         { "an Audit with no StampFrom", "Audit = \"thing read\"", "Audit is declared but StampFrom is not" },
         { "a Mask with a placeholder naming nothing", "Mask = \"Thing {} gone\"", "names no argument" },
@@ -130,7 +129,7 @@ public sealed class McpToolRefusalMatrixTests
         { "a caller that is no Guid", "", "[CurrentUser] string who", "", "", "APILITE007",
             "MCP carries the caller as a Guid" },
         { "a token of the wrong type", "", "[CurrentPat] string pat", "", "", "APILITE007",
-            "the wrapper holds the authenticated token as object" },
+            "the wrapper holds the authenticated caller as Neemle.ApiLite.McpCaller" },
         { "a parameter nothing can bind", "", "System.Uri address", "", "", "APILITE007",
             "which is neither an argument this wrapper can bind" },
         { "a body shape with a member nothing can bind", "", "Thing thing", "", "", "APILITE007",
@@ -352,21 +351,19 @@ public sealed class McpToolRefusalMatrixTests
             "more than one type carries [McpToolHost]");
     }
 
-    [Fact(DisplayName = "a host with no Audit, or an Audit that takes nothing, is refused; a host without a "
-                        + "tenancy admission member is not")]
-    public void A_host_without_what_the_wrapper_calls_is_refused()
+    [Fact(DisplayName = "[APIL-199] a host needs no Audit, Stamp or tenancy admission member")]
+    public void A_host_needs_no_member_of_the_removed_contract()
     {
-        Expect(NoModel(Source(Named(), core: Ctor + StampOf)), "APILITE007", "declares no member named 'Audit'");
         Assert.Empty(Run(NoModel(Source(Named(), core: AuditOf + StampOf + Ctor))));
-        Expect(NoModel(Source(Named(), core: Ctor + StampOf + "public Task Audit() => Task.CompletedTask;")),
-            "APILITE007", "takes no parameters");
+        Assert.Empty(Run(NoModel(Source(Named(), core: Ctor))));
+        Assert.Empty(Run(NoModel(Source(Named(), core: Ctor + "public Task Audit() => Task.CompletedTask;"))));
     }
 
-    [Fact(DisplayName = "a StampFrom on a host with no Stamp is refused")]
-    public void A_host_without_a_stamp_is_refused()
+    [Fact(DisplayName = "[APIL-199] a StampFrom with no Audit is refused on a host with no Stamp too")]
+    public void A_stamp_source_without_an_audit_is_refused()
     {
         Expect(NoModel(Source(Named(("StampFrom", "\".\"")), core: Ctor + AuditOf)), "APILITE007",
-            "declares no 'Stamp' member");
+            "StampFrom is declared without Audit, so nothing reads it");
     }
 
     [Fact(DisplayName = "a compilation without the wire, or with a wire missing a member, is refused naming it")]
@@ -391,15 +388,6 @@ public sealed class McpToolRefusalMatrixTests
             NoModel(Source(Named(("Mask", "\"No {title}\"")), "Guid? id, string? title",
                 args: ArgsBlock.Replace("Echo", "Other", StringComparison.Ordinal))),
             "APILITE007", "declares no member named 'Echo'");
-    }
-
-    [Fact(DisplayName = "a write that audits from a value with no Id is refused, naming the type")]
-    public void An_audit_from_a_value_with_no_id_is_refused()
-    {
-        Expect(
-            NoModel(Source(
-                Named(("StampFrom", "\".\""), ("Audit", "\"thing read\"")), "Guid id", "Neemle.ApiLite.Outcome<NoId>")),
-            "APILITE007", "which has no 'Id'");
     }
 
     [Fact(DisplayName = "an action that is no Task at all is refused as one that returns no outcome")]

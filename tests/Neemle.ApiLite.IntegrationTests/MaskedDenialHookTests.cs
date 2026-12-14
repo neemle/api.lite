@@ -278,9 +278,8 @@ public class MaskedDenialHookTests
             .GetValue(null)!;
         recorded.Clear();
 
-        var pat = Activator.CreateInstance(assembly.GetType("FxMasked.Pat", throwOnError: true)!)!;
-        pat.GetType().GetProperty("Id")!.SetValue(pat, PatId);
-        pat.GetType().GetProperty("UserId")!.SetValue(pat, Caller);
+        var pat = Activator.CreateInstance(
+            assembly.GetType("Neemle.ApiLite.McpCaller", throwOnError: true)!, PatId.ToString())!;
 
         using var document = JsonDocument.Parse(argumentsJson);
 
@@ -319,8 +318,9 @@ public class MaskedDenialHookTests
 
     private static Assembly Build()
     {
-        CSharpGeneratorDriver.Create(new McpToolGenerator())
+        var driver = CSharpGeneratorDriver.Create(new McpToolGenerator())
             .RunGeneratorsAndUpdateCompilation(Compile(Fixture()), out var output, out var diagnostics);
+        McpEmissionScan.Check(driver.GetRunResult());
 
         Assert.DoesNotContain(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
 
@@ -445,6 +445,8 @@ public class MaskedDenialHookTests
 
             [AttributeUsage(AttributeTargets.Parameter)]
             public sealed class CurrentUserAttribute : Attribute { }
+
+            public sealed record McpCaller(string? UserId);
         }
 
         namespace Neemle.ApiLite
@@ -518,12 +520,6 @@ public class MaskedDenialHookTests
 
         namespace FxMasked
         {
-            public sealed class Pat
-            {
-                public Guid Id { get; set; }
-                public Guid UserId { get; set; }
-            }
-
             public sealed class Entry
             {
                 public Guid Id { get; set; }
@@ -557,8 +553,7 @@ public class MaskedDenialHookTests
         {DENIAL}
         {TENANT}
                     View = typeof(EntryView),
-                    Serialized = typeof(EntryJson),
-                    StampFrom = "."{FACTS}{MALFORMED})]
+                    Serialized = typeof(EntryJson){FACTS}{MALFORMED})]
                 public Task<Neemle.ApiLite.Outcome<Entry>> Read([CurrentUser] Guid userId, Guid scopeId, string key) =>
                     Task.FromResult(key switch
                     {
@@ -580,16 +575,16 @@ public class MaskedDenialHookTests
                 public static readonly System.Collections.Generic.List<string> DenialRows = new();
 
                 public Task Audit(
-                    Pat pat, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
+                    Neemle.ApiLite.McpCaller pat, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
                     Task.CompletedTask;
 
         {DENIALROWS}
                 public Task AuditDenial(
-                    Pat pat, Guid userId, Guid scopeId, string entityType, string operation,
+                    Neemle.ApiLite.McpCaller pat, Guid userId, Guid scopeId, string entityType, string operation,
                     (string Key, string? Value)[] facts)
                 {
                     DenialRows.Add(
-                        "denied|" + entityType + "|" + operation + "|" + scopeId + "|" + userId + "|" + pat.Id + "|"
+                        "denied|" + entityType + "|" + operation + "|" + scopeId + "|" + userId + "|" + pat.UserId + "|"
                         + string.Join(",", facts.Select(f => f.Key + "=" + f.Value)));
                     return Task.CompletedTask;
                 }

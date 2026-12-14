@@ -66,7 +66,7 @@ public sealed class SecAuthorizationBuildGuardTests
     public void An_unauthenticated_tenant_route_is_a_build_error(string what, string declaration)
     {
         var compilation = GeneratorCompileHarness.Compile(
-            "SecOpenTenant", Usings + declaration, GeneratorCompileHarness.PlatformReferences());
+            "SecOpenTenant", Usings + TenantDeclarations.Owning + declaration, GeneratorCompileHarness.PlatformReferences());
 
         var run = GeneratorCompileHarness.Run(compilation, new ApiGenerator());
 
@@ -103,7 +103,7 @@ public sealed class SecAuthorizationBuildGuardTests
     public void A_gated_tenant_route_is_not_refused(string gate, string declaration, string hook)
     {
         var compilation = GeneratorCompileHarness.Compile(
-            "SecGatedTenant", Usings + declaration, GeneratorCompileHarness.PlatformReferences());
+            "SecGatedTenant", Usings + TenantDeclarations.Owning + declaration, GeneratorCompileHarness.PlatformReferences());
 
         var run = GeneratorCompileHarness.Run(compilation, new ApiGenerator());
 
@@ -119,7 +119,7 @@ public sealed class SecAuthorizationBuildGuardTests
     public void A_misdeclared_gate_is_a_build_error(string id, string what, string declaration)
     {
         var compilation = GeneratorCompileHarness.Compile(
-            "SecGuard", Usings + declaration, GeneratorCompileHarness.PlatformReferences());
+            "SecGuard", Usings + TenantDeclarations.Owning + declaration, GeneratorCompileHarness.PlatformReferences());
 
         var run = GeneratorCompileHarness.Run(compilation, new ApiGenerator());
 

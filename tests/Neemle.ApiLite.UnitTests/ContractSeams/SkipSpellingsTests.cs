@@ -66,7 +66,8 @@ public sealed partial class SkipSpellingsTests
         lock (RestBuilt)
         {
             if (!RestBuilt.TryGetValue(spelling, out var built))
-                RestBuilt[spelling] = built = Build("SkipRest", RestSource.Replace("__SPELLING__", spelling));
+                RestBuilt[spelling] = built = Build(
+                    "SkipRest", RestSource.Replace("__SPELLING__", spelling), declarations: TenantDeclarations.Access);
             return built;
         }
     }
@@ -90,7 +91,7 @@ public sealed partial class SkipSpellingsTests
         var result = await InvokeAsync(
             endpoint, provider, new Dictionary<string, string> { ["tenantId"] = Tenant.ToString() });
 
-        var asked = string.Join(";", authorizer.Calls.Select(c => $"{c.UserId}|{c.Permission}|{c.TenantId}"));
+        var asked = string.Join(";", authorizer.Calls.Select(c => $"{c.UserId}|{c.Permission}|"));
         return new RestSeen(
             result.StatusCode, result.Text, asked, string.Join(";", Access), (int)reached.GetValue(null)!);
     }
@@ -128,14 +129,14 @@ public sealed partial class SkipSpellingsTests
     }
 
     [Fact(DisplayName = "[APIL-191] an unmarked controller of the same route shape does run the tenant hook and asks the "
-                        + "authorizer with the tenant, so the rows above cannot pass vacuously")]
+                        + "authorizer after it, so the rows above cannot pass vacuously")]
     public async Task An_unmarked_rest_controller_differs()
     {
         var seen = await SendRest(Old, ControlRoute);
 
         Assert.Equal(200, seen.Status);
         Assert.Contains($"CanAccessTenant|{UserId}|{Tenant}", seen.Access, StringComparison.Ordinal);
-        Assert.Equal($"{UserId}|skip.read|{Tenant}", seen.Asked);
+        Assert.Equal($"{UserId}|skip.read|", seen.Asked);
     }
 
     // ---- MCP ----
@@ -145,17 +146,17 @@ public sealed partial class SkipSpellingsTests
         [ApiController("skipped", __SPELLING__ = true)]
         public class SkippedTools
         {
-            [RequireTenantOwner]
-            [McpTenancy(McpTenancyClass.Bound, TenantArg = "tenantId")]
+            [SecOwner]
+            [McpAccess(McpAccessClass.Bound, Model = "tenantId", Arg = "tenantId")]
             [McpTool("skip.owner", Description = "d", Mask = "m", View = typeof(ThingView), Serialized = typeof(SecJson))]
             public Task<Outcome<Thing>> Owner(Guid tenantId) => Act.Run();
 
-            [McpTenancy(McpTenancyClass.Bound, TenantArg = "tenantId")]
+            [McpAccess(McpAccessClass.Bound, Model = "tenantId", Arg = "tenantId")]
             [McpTool("skip.open", Description = "d", Mask = "m", View = typeof(ThingView), Serialized = typeof(SecJson))]
             public Task<Outcome<Thing>> Open(Guid tenantId) => Act.Run();
 
             [RequirePermission("items.write")]
-            [McpTenancy(McpTenancyClass.Bound, TenantArg = "tenantId")]
+            [McpAccess(McpAccessClass.Bound, Model = "tenantId", Arg = "tenantId")]
             [McpTool("skip.perm", Description = "d", Mask = "m", View = typeof(ThingView), Serialized = typeof(SecJson))]
             public Task<Outcome<Thing>> Perm(Guid tenantId) => Act.Run();
         }
@@ -164,17 +165,17 @@ public sealed partial class SkipSpellingsTests
         [ApiController("plain")]
         public class PlainTools
         {
-            [RequireTenantOwner]
-            [McpTenancy(McpTenancyClass.Bound, TenantArg = "tenantId")]
+            [SecOwner]
+            [McpAccess(McpAccessClass.Bound, Model = "tenantId", Arg = "tenantId")]
             [McpTool("plain.owner", Description = "d", Mask = "m", View = typeof(ThingView), Serialized = typeof(SecJson))]
             public Task<Outcome<Thing>> Owner(Guid tenantId) => Act.Run();
 
-            [McpTenancy(McpTenancyClass.Bound, TenantArg = "tenantId")]
+            [McpAccess(McpAccessClass.Bound, Model = "tenantId", Arg = "tenantId")]
             [McpTool("plain.open", Description = "d", Mask = "m", View = typeof(ThingView), Serialized = typeof(SecJson))]
             public Task<Outcome<Thing>> Open(Guid tenantId) => Act.Run();
 
             [RequirePermission("items.write")]
-            [McpTenancy(McpTenancyClass.Bound, TenantArg = "tenantId")]
+            [McpAccess(McpAccessClass.Bound, Model = "tenantId", Arg = "tenantId")]
             [McpTool("plain.perm", Description = "d", Mask = "m", View = typeof(ThingView), Serialized = typeof(SecJson))]
             public Task<Outcome<Thing>> Perm(Guid tenantId) => Act.Run();
         }
@@ -197,7 +198,7 @@ public sealed partial class SkipSpellingsTests
             var run = GeneratorCompileHarness.Run(
                 GeneratorCompileHarness.Compile(
                     "SkipMcp" + Guid.NewGuid().ToString("N"),
-                    Variant(McpTools.Replace("__SPELLING__", spelling)), references, uniqueName: false),
+                    DeclaredVariant(McpTools.Replace("__SPELLING__", spelling)), references, uniqueName: false),
                 new Neemle.ApiLite.Generator.McpToolGenerator(), new Neemle.ApiLite.Generator.RegistrationGenerator(),
                 new Neemle.ApiLite.Generator.ApiGenerator(), new Neemle.ApiLite.Generator.OpenApiGenerator());
             Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error);
@@ -218,8 +219,8 @@ public sealed partial class SkipSpellingsTests
         Owner = User;
         using var provider = new ServiceCollection()
             .AddSingleton<IAuthorizer, Authorizer>()
-            .AddSingleton<IPermissionDenialAudit, Audit>()
-            .AddSingleton<ITenantAccess, TenantAccessDouble>()
+            .AddSingleton<DeclaredAccess>()
+            .AddSingleton<DeclaredAudit>()
             .BuildServiceProvider();
         using var request = System.Text.Json.JsonDocument.Parse(
             "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"" + tool

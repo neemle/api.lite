@@ -135,7 +135,8 @@ public class GeneratedBinderExecutionTests
         var compiled = Compiled.Value;
         using var doc = JsonDocument.Parse(argumentsJson);
 
-        var pat = new Pat { Id = TokenId, UserId = Caller, Name = "the calling token" };
+        var pat = new McpCaller(
+            TokenId.ToString(), new AuthPrincipal("the calling token", "pat", CredentialKind.Pat));
         var host = Activator.CreateInstance(compiled.Host)!;
         var run = compiled.Host.GetMethod("Run", BindingFlags.Public | BindingFlags.Instance)!;
 
@@ -204,7 +205,7 @@ public class GeneratedBinderExecutionTests
                     Serialized = typeof(ThingJson))]
                 public Task<Outcome<Thing>> Update(
                     [CurrentUser] Guid userId,
-                    [CurrentPat] Pat pat,
+                    [CurrentPat] McpCaller pat,
                     Guid id,
                     Clearable<Guid> batchId,
                     Clearable<int> estimate,
@@ -213,8 +214,8 @@ public class GeneratedBinderExecutionTests
                     Calls++;
                     var seen =
                         "user=" + userId
-                        + "|pat=" + pat.Id
-                        + "|patName=" + pat.Name
+                        + "|pat=" + pat.UserId
+                        + "|patName=" + pat.Principal!.Subject
                         + "|batch=" + batchId.State + ":" + batchId.Value
                         + "|points=" + estimate.State + ":" + estimate.Value
                         + "|checkpoint=" + patch.CheckpointId.State + ":" + patch.CheckpointId.Value;
@@ -228,11 +229,11 @@ public class GeneratedBinderExecutionTests
                 public FixtureHost() { }
 
                 public Task Audit(
-                    Pat pat, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
+                    McpCaller pat, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
                     Task.CompletedTask;
 
                 public Task<string>? Run(
-                    string name, IServiceProvider scope, Pat pat, string id, Guid userId,
+                    string name, IServiceProvider scope, McpCaller pat, string id, Guid userId,
                     System.Text.Json.JsonElement arguments) =>
                     GeneratedTool(name, scope, pat, id, userId, arguments);
 

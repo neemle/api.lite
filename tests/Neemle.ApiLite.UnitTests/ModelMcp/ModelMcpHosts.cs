@@ -97,9 +97,9 @@ internal static class ModelMcpHosts
         {
             public static readonly List<string> Asked = [];
 
-            public Task<bool> HasPermissionAsync(string userId, string permission, Guid? tenantId)
+            public Task<bool> HasPermissionAsync(string userId, string permission)
             {
-                Asked.Add(permission + "|" + tenantId);
+                Asked.Add(permission + "|");
                 return Task.FromResult(!permission.StartsWith("deny", StringComparison.Ordinal));
             }
         }

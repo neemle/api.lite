@@ -13,10 +13,8 @@ namespace Neemle.ApiLite.Generator;
 public sealed partial class McpToolGenerator : IIncrementalGenerator
 {
     internal const string ToolAttribute = "Neemle.ApiLite.McpToolAttribute";
-    internal const string ScopeAttribute = "Neemle.ApiLite.McpTenancyAttribute";
     internal const string BoundClass = "Bound";
     internal const string ResolvedClass = "Resolved";
-    internal const string TenantFreeClass = "TenantFree";
     internal const string HostAttribute = "Neemle.ApiLite.McpToolHostAttribute";
     internal const string McpArgumentsType = "Neemle.ApiLite.McpArguments";
     internal const string JsonLiteValueType = "Neemle.JsonLite.JsonLiteValue";
@@ -58,17 +56,9 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
 
     private const string Resolver = "Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions";
 
-    private const string AuditMember = "Audit";
-
-    private static readonly string[] AlwaysRequired = [AuditMember, "AdmitTenancy"];
-
     private static readonly string[] WireRequired = ["ToolError", "ToolText", "BuildToolErrorEnvelope"];
 
     internal readonly record struct Declared(string Type, bool Required);
-
-    internal readonly record struct Tenancy(
-        string Class, string Kind, string IdArg, string Reason, string TenantArg, string ScopeArg,
-        string AbsentReason);
 
     private readonly record struct Binder(
         string Helper, string Catalogue, bool Guard, bool Optional, bool BareString = false,
@@ -91,7 +81,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
             .Collect();
 
         var bindings = context.AnalyzerConfigOptionsProvider.Select(static (o, _) => ApiLiteBindings.From(o.GlobalOptions));
-        var declarations = ApiPipeline.EffectiveDeclarations(context, context.Flag(), bindings);
+        var declarations = DeclarationProvider.Read(context, context.Flag());
 
         context.RegisterApiLiteOutput(
             hosts.Combine(context.CompilationProvider).Combine(bindings).Combine(declarations),
@@ -117,16 +107,6 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         var host = c.GetTypeByMetadataName(hostNames[0])!;
         if (host.ContainingType is not null || host.IsGenericType) return;
 
-        var mode = ModeOf(Actions(c), declarations);
-        foreach (var required in mode == AccessMode.Legacy ? AlwaysRequired : [AuditMember])
-            if (host.ThroughBases(required).Length == 0)
-            {
-                Refuse(spc, host.ToDisplayString(),
-                    $"the host declares no member named '{required}'; a generated wrapper is a partial part of the " +
-                    "host and calls that helper directly");
-                return;
-            }
-
         if (c.GetTypeByMetadataName(WireType) is not { } wire)
         {
             Refuse(spc, host.ToDisplayString(),
@@ -151,17 +131,6 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 "runtime type by its fully-qualified name, so an argument has ONE reading no host member can shadow");
             return;
         }
-
-        if (host.ThroughBases("Audit").OfType<IMethodSymbol>().FirstOrDefault(m => m.Parameters.Length > 0)
-            is not { } audit)
-        {
-            Refuse(spc, host.ToDisplayString(),
-                "the host's 'Audit' member takes no parameters, so the wrapper cannot learn the type of the " +
-                "authenticated token it has to hand back when a migrated WRITE records what it did");
-            return;
-        }
-        var pat = audit.Parameters[0].Type;
-        var patType = pat.ToDisplayString();
 
         var models = new Dictionary<SyntaxTree, SemanticModel>();
         var catalogue = ReadCatalogue(c, models, host, out var catalogueError);
@@ -190,15 +159,14 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         foreach (var action in actions)
         {
             var model = Build(
-                spc, c, models, host, args, pat, catalogue, covered, action, schemas, entries, readers,
-                declarations, mode);
+                spc, c, models, host, args, catalogue, covered, action, schemas, entries, readers, declarations);
             if (model is not null) tools.Add(model);
         }
         if (tools.Count == actions.Count) ProseNobodyPublishes(spc, c);
         if (tools.Count == 0) return;
 
         var code = Gen.Render(
-            host.ContainingNamespace.DeclaredName(), Keyword(host.DeclaredAccessibility), host.Name, patType, B, tools,
+            host.ContainingNamespace.DeclaredName(), Keyword(host.DeclaredAccessibility), host.Name, McpCallerType, B, tools,
             readers.OrderBy(x => x.Key, System.StringComparer.Ordinal).Select(x => x.Value).ToList(), entries, schemas,
             c.GetTypeByMetadataName(McpArgumentsType) is not null);
         spc.AddSource("ApiLite.McpTools.g.cs", code);
@@ -206,11 +174,10 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
 
     private Gen.Tool? Build(
         SourceProductionContext spc, Compilation c, Dictionary<SyntaxTree, SemanticModel> models,
-        INamedTypeSymbol host, INamedTypeSymbol args, ITypeSymbol pat,
+        INamedTypeSymbol host, INamedTypeSymbol args,
         Dictionary<string, Dictionary<string, Declared>> catalogue,
         ImmutableHashSet<string> covered, IMethodSymbol action, List<Gen.Schema> schemas,
-        List<CsExpression> entries, Dictionary<string, Gen.Reader> readers, ModelDeclarations declarations,
-        AccessMode mode)
+        List<CsExpression> entries, Dictionary<string, Gen.Reader> readers, ModelDeclarations declarations)
     {
         var built = new Dictionary<string, Gen.Reader>(System.StringComparer.Ordinal);
         var attr = action.GetAttributes().First(x => x.ClassName() == ToolAttribute);
@@ -222,19 +189,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
             return null;
         }
 
-        var scopes = new List<Tenancy>();
-        var accesses = new List<AccessUse>();
-        if (mode != AccessMode.Declared && AccessIgnored(spc, action, where)) return null;
-        if (mode == AccessMode.Declared)
-        {
-            if (ReadAccess(spc, action, where, covered, declarations) is not { } declared) return null;
-            accesses = declared;
-        }
-        else if (mode == AccessMode.Legacy)
-        {
-            if (ReadScopes(spc, action, where, covered) is not { } legacy) return null;
-            scopes = legacy;
-        }
+        if (ReadAccess(spc, action, where, covered, declarations) is not { } accesses) return null;
 
         var mask = Named(attr, "Mask") as string ?? "";
         if (mask.Length == 0)
@@ -476,10 +431,16 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         }
 
         var auditing = (Named(attr, "Audit") as string ?? "").Trim();
-        var declaredAudit = mode == AccessMode.Declared && auditing.Length > 0;
         var stampFrom = (Named(attr, "StampFrom") as string ?? "").Trim();
         CsExpression? stamp = null;
         ITypeSymbol stampTarget = ok;
+        if (stampFrom.Length > 0 && auditing.Length == 0)
+        {
+            Refuse(spc, where,
+                "StampFrom is declared without Audit, so nothing reads it: StampFrom names the row the write-audit "
+                + "record is about. Declare Audit, or remove StampFrom");
+            return null;
+        }
         if (stampFrom.Length > 0)
         {
             var path = Cs.Id("__v");
@@ -494,25 +455,15 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 path = path.Member(hop.Name);
                 stampTarget = hop.Type;
             }
-            foreach (var id in declaredAudit ? System.Array.Empty<string>() : new[] { B.TenantStampMember, B.ScopeStampMember })
-                if (!stampTarget.GetMembers(id).OfType<IPropertySymbol>().Any())
-                {
-                    Refuse(spc, where,
-                        $"StampFrom '{stampFrom}' lands on {stampTarget.ToDisplayString()}, which has no '{id}' — the " +
-                        "tenant stamp is derived from the OK value and cannot be guessed");
-                    return null;
-                }
             stamp = path;
         }
 
         CsStatement? writeAudit = null;
-        var auditEntity = "";
-        var auditAction = "";
         if (auditing.Length > 0)
         {
             var split = auditing.IndexOf(' ');
-            auditEntity = split < 0 ? "" : auditing.Substring(0, split).Trim();
-            auditAction = split < 0 ? "" : auditing.Substring(split + 1).Trim();
+            var auditEntity = split < 0 ? "" : auditing.Substring(0, split).Trim();
+            var auditAction = split < 0 ? "" : auditing.Substring(split + 1).Trim();
             if (auditEntity.Length == 0 || auditAction.Length == 0)
             {
                 Refuse(spc, where,
@@ -520,31 +471,9 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                     "entity type AND action, so a wrapper cannot record one without the other");
                 return null;
             }
-            if (declaredAudit)
-            {
-                if (WriteAuditCall(spc, where, declarations, stamp, stampTarget, auditEntity, auditAction) is not { } call)
-                    return null;
-                writeAudit = call;
-                stamp = null;
-            }
-            else
-            {
-                if (stamp is null)
-                {
-                    Refuse(spc, where,
-                        "Audit is declared but StampFrom is not. The audit record is filed against the tenant and the " +
-                        "row the write produced, and both come from the same place StampFrom names — use \".\" when the " +
-                        "OK value IS that row");
-                    return null;
-                }
-                if (!stampTarget.GetMembers("Id").OfType<IPropertySymbol>().Any())
-                {
-                    Refuse(spc, where,
-                        $"Audit is declared but StampFrom lands on {stampTarget.ToDisplayString()}, which has no 'Id' — " +
-                        "an audit record names the entity it is about and that id cannot be guessed");
-                    return null;
-                }
-            }
+            if (WriteAuditCall(spc, where, declarations, stamp, stampTarget, auditEntity, auditAction) is not { } call)
+                return null;
+            writeAudit = call;
         }
 
         var aliases = new Dictionary<string, ImmutableArray<string>>(System.StringComparer.Ordinal);
@@ -949,12 +878,12 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
 
             if (carriesPat)
             {
-                if (!SymbolEqualityComparer.Default.Equals(p.Type, pat))
+                if (p.Type.OriginalDefinition.ToDisplayString() != McpCallerType)
                 {
                     Refuse(spc, where,
                         $"the [CurrentPat] parameter '{p.Name}' is {p.Type.ToDisplayString()}, but the wrapper holds "
-                        + $"the authenticated token as {pat.ToDisplayString()} — the type the host's 'Audit' member "
-                        + "declares — and hands that over unchanged. It does not read a member out of it: which "
+                        + $"the authenticated caller as {McpCallerType} and hands that over unchanged. It does not "
+                        + "read a member out of it: which "
                         + "member a write needs is the action's decision, and a wrapper projecting one would decide "
                         + "it silently for every action that asks");
                     return null;
@@ -1322,72 +1251,10 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 Cs.Id(slots[boundNames.First(x => x.Argument == argument).Slot].Expr),
                 Gen.TypeRef("System.Globalization.CultureInfo").Member("InvariantCulture"));
 
-        var scopeEntries = new List<CsStatement>();
-        var scopeArguments = new List<string>();
-        var tenantUses = new List<TenantUse>();
-        var scopeUses = new List<TenantUse>();
-        foreach (var scope in scopes)
-        {
-            if (scope.Class == ResolvedClass && !boundNames.Any(x => x.Argument == scope.IdArg && slots.ContainsKey(x.Slot)))
-            {
-                spc.ReportDiagnostic(Diagnostic.Create(
-                    ScopeIdArgUndeclared, null, where, scope.IdArg, List(boundNames.Select(x => x.Argument))));
-                return null;
-            }
-
-            var scopeTenantExpr = Cs.Literal(null);
-            var scopeScopeExpr = Cs.Literal(null);
-            var scopeIdExpr = Cs.Literal(null);
-            foreach (var (declaredName, role) in new[] { (scope.TenantArg, "TenantArg"), (scope.ScopeArg, "ScopeArg") })
-            {
-                if (declaredName.Length == 0) continue;
-                if (!boundNames.Any(x => x.Argument == declaredName && slots.ContainsKey(x.Slot)))
-                {
-                    spc.ReportDiagnostic(Diagnostic.Create(
-                        ScopeArgUndeclared, null, where, role, declaredName, List(boundNames.Select(x => x.Argument))));
-                    return null;
-                }
-                scopeArguments.Add(declaredName);
-                if (role == "TenantArg")
-                {
-                    scopeTenantExpr = ScopeText(declaredName);
-                    var held = slots[boundNames.First(x => x.Argument == declaredName).Slot];
-                    if (tenantUses.All(x => x.Argument != declaredName))
-                        tenantUses.Add(new TenantUse(declaredName, scopeTenantExpr, held.Helper, held.Optional));
-                }
-                else
-                {
-                    scopeScopeExpr = ScopeText(declaredName);
-                    var held = slots[boundNames.First(x => x.Argument == declaredName).Slot];
-                    if (scopeUses.All(x => x.Argument != declaredName))
-                        scopeUses.Add(new TenantUse(declaredName, scopeScopeExpr, held.Helper, held.Optional));
-                }
-            }
-            if (scope.Class == ResolvedClass)
-            {
-                scopeIdExpr = ScopeText(scope.IdArg);
-                scopeArguments.Add(scope.IdArg);
-            }
-
-            var admission = $"__admission{scopeEntries.Count}";
-            var admitted = Cs.Await(Cs.Id("AdmitTenancy").Call(
-                Cs.Id(Scope), Cs.Id("__id"), Cs.Id("__uid"),
-                Gen.TypeRef("Neemle.ApiLite.McpTenancyClass").Member(scope.Class),
-                scopeTenantExpr, scopeScopeExpr,
-                scope.Kind.Length > 0 ? Cs.Literal(scope.Kind) : Cs.Literal(null),
-                scopeIdExpr));
-            scopeEntries.Add(Guard(Gen.Is(admitted, Gen.Capture(admission)), Cs.Return(Cs.Id(admission))));
-        }
-
-        DeclaredPlan? declaredPlan = null;
-        if (accesses.Count > 0)
-        {
-            if (PlanAccess(spc, where, accesses, declarations, slots, boundNames, ScopeText) is not { } planned)
-                return null;
-            declaredPlan = planned;
-            scopeEntries.AddRange(planned.Resolves);
-            scopeArguments.AddRange(planned.Uses.Select(x => x.Argument));
-        }
+        if (PlanAccess(spc, where, accesses, declarations, slots, boundNames, ScopeText) is not { } declaredPlan)
+            return null;
+        var scopeEntries = declaredPlan.Resolves;
+        var scopeArguments = declaredPlan.Uses.Select(x => x.Argument).ToList();
 
         var register = $"{host.ToDisplayString()}.{CatalogueField}";
         var described = (Named(attr, "Description") as string ?? "").Trim();
@@ -1421,8 +1288,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 : groupedSpellings.ContainsKey(argument)
                   || boundNames.Any(x => x.Argument == argument && x.Required);
         var carried = scopeArguments.Any(Carried);
-        var absent = scopes.Select(x => x.AbsentReason).Concat(accesses.Select(x => x.AbsentReason))
-            .FirstOrDefault(x => x.Length > 0) ?? "";
+        var absent = accesses.Select(x => x.AbsentReason).FirstOrDefault(x => x.Length > 0) ?? "";
         if (scopeArguments.Count > 0 && !carried && absent.Length == 0)
         {
             spc.ReportDiagnostic(Diagnostic.Create(ScopeNotCarried, null, where, List(scopeArguments.Distinct())));
@@ -1509,12 +1375,6 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 .Call(Cs.Id(Scope)))
             .ToArray();
 
-        if (stamp is not null && host.GetMembers("Stamp").Length == 0)
-        {
-            Refuse(spc, where, $"{host.ToDisplayString()} declares no 'Stamp' member, but StampFrom asks the wrapper to stamp");
-            return null;
-        }
-
         var message = Cs.Id("__e").Member("Message");
         var kind = Cs.Id("__e").Member("Kind");
         var verbatim = new List<string>();
@@ -1540,7 +1400,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         var outcome = Cs.Id("__outcome");
         var security = new SecurityInputs(
             new Reporter(spc, where, action.Locations.FirstOrDefault()), c, ActionSecurity.Of(action, declarations),
-            new ToolArguments(slots, tenantUses, scopeUses), pat.ToDisplayString(), declarations, declaredPlan);
+            slots, declarations, declaredPlan);
         if (SecurityGates(security) is not { } gates) return null;
         var body = new List<CsStatement>(gates.Authentication);
         if (B.ActorEnter.Length > 0)
@@ -1569,14 +1429,8 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 maskExpr,
                 ToolError(message, Envelope(kind, message))))));
         body.Add(Guard(Gen.IsNot(outcome.Member("Value"), Gen.Capture("__v")), Cs.Return(ToolError(maskValue))));
-        if (stamp is not null)
-            body.Add(Cs.Statement(Cs.Id("Stamp").Call(stamp.Member(B.TenantStampMember), stamp.Member(B.ScopeStampMember))));
         if (writeAudit is not null)
             body.Add(writeAudit);
-        else if (auditing.Length > 0)
-            body.Add(Cs.Statement(Cs.Await(Cs.Id("Audit").Call(
-                Cs.Id("__pat"), stamp!.Member(B.TenantStampMember), stamp.Member(B.ScopeStampMember), Cs.Literal(auditEntity),
-                stamp.Member("Id"), Cs.Literal(auditAction)))));
         body.Add(Cs.Return(Wire.Member("ToolText").Call(new[] { Cs.Id("__id") }.Concat(resultArgs).ToArray())));
 
         foreach (var note in notes) spc.ReportDiagnostic(note);
@@ -2522,79 +2376,6 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 .Where(f => f.IsConst && f.Type.SpecialType == SpecialType.System_String && f.ConstantValue is string)
                 .Select(f => (string)f.ConstantValue!)
                 .ToImmutableHashSet(System.StringComparer.Ordinal);
-
-    private static List<Tenancy>? ReadScopes(
-        SourceProductionContext spc, IMethodSymbol action, string where, ImmutableHashSet<string> covered)
-    {
-        var declarations = action.GetAttributes().Where(x => x.ClassName() == ScopeAttribute).ToList();
-        if (declarations.Count == 0)
-        {
-            spc.ReportDiagnostic(Diagnostic.Create(ScopeUnclassified, null, where));
-            return null;
-        }
-
-        var scopes = new List<Tenancy>();
-        foreach (var declared in declarations)
-        {
-            if (ReadScope(spc, declared, where, covered) is not { } scope) return null;
-            scopes.Add(scope);
-        }
-
-        if (scopes.Count > 1 && scopes.Any(x => x.Class == TenantFreeClass))
-        {
-            spc.ReportDiagnostic(Diagnostic.Create(
-                ScopeShape, null, where, "TenantFree stands alone: a tool that names a tenant or a scope is not tenant-free"));
-            return null;
-        }
-
-        return scopes;
-    }
-
-    private static Tenancy? ReadScope(
-        SourceProductionContext spc, AttributeData declared, string where, ImmutableHashSet<string> covered)
-    {
-        var scope = ScopeClassName(declared);
-        var kind = (Named(declared, "Kind") as string ?? "").Trim();
-        var idArg = (Named(declared, "IdArg") as string ?? "").Trim();
-        var reason = (Named(declared, "Reason") as string ?? "").Trim();
-        var tenantArg = (Named(declared, "TenantArg") as string ?? "").Trim();
-        var scopeArg = (Named(declared, "ScopeArg") as string ?? "").Trim();
-        var absentReason = (Named(declared, "AbsentReason") as string ?? "").Trim();
-
-        var shape = scope switch
-        {
-            ResolvedClass when kind.Length == 0 || idArg.Length == 0 => "Resolved needs both Kind and IdArg",
-            BoundClass or TenantFreeClass when kind.Length > 0 || idArg.Length > 0 =>
-                $"{scope} carries no Kind or IdArg",
-            BoundClass or ResolvedClass when reason.Length > 0 => $"{scope} carries no Reason",
-            TenantFreeClass when absentReason.Length > 0 => "TenantFree carries no AbsentReason",
-            BoundClass when tenantArg.Length == 0 && scopeArg.Length == 0 =>
-                "Bound needs TenantArg or ScopeArg, the declared argument its tenancy comes from",
-            ResolvedClass or TenantFreeClass when tenantArg.Length > 0 || scopeArg.Length > 0 =>
-                $"{scope} carries no TenantArg or ScopeArg",
-            BoundClass or ResolvedClass or TenantFreeClass => null,
-            _ => "the class is not Bound, Resolved or TenantFree",
-        };
-        if (shape is not null)
-        {
-            spc.ReportDiagnostic(Diagnostic.Create(ScopeShape, null, where, shape));
-            return null;
-        }
-
-        if (scope == TenantFreeClass && reason.Length == 0)
-        {
-            spc.ReportDiagnostic(Diagnostic.Create(TenancyTenantFreeNoReason, null, where));
-            return null;
-        }
-
-        if (scope == ResolvedClass && !covered.Contains(kind))
-        {
-            spc.ReportDiagnostic(Diagnostic.Create(ScopeKindNotCovered, null, where, kind, List(covered)));
-            return null;
-        }
-
-        return new Tenancy(scope, kind, idArg, reason, tenantArg, scopeArg, absentReason);
-    }
 
     private static string ScopeClassName(AttributeData declared) =>
         declared.ConstructorArguments.Length == 1

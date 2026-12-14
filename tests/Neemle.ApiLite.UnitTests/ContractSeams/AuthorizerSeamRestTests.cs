@@ -1,5 +1,4 @@
-// APIL-191 (T6b) AC2, through the emitted REST endpoint: the generated three-argument call reaches an implementation
-// of either member. TRANSITIONAL: APIL-184 removes both members and deletes these rows.
+// APIL-191 (T6b) AC2, through the emitted REST endpoint. TRANSITIONAL: APIL-184 removes both members and deletes these rows.
 using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -76,30 +75,31 @@ public sealed class AuthorizerSeamRestTests
         Assert.Equal([(UserId, "seam.read")], authorizer.Calls);
     }
 
-    [Fact(DisplayName = "[APIL-191] an implementation of the three-argument member only still works, asked with no tenant "
-                        + "for a route that has none")]
-    public async Task A_three_argument_implementation_still_works()
+    [Fact(DisplayName = "[APIL-199] an implementation of the three-argument member only is not reached: the request "
+                        + "fails with NotSupportedException naming Neemle.ApiLite.IAuthorizer and the action does not run")]
+    public async Task A_three_argument_implementation_is_not_reached()
     {
         var authorizer = new ThreeOnly(granted: true);
 
-        var result = await Send(authorizer, out var reached);
+        var thrown = await Assert.ThrowsAsync<NotSupportedException>(() => Send(authorizer, out _));
 
-        Assert.Equal(200, result.StatusCode);
-        Assert.Equal(1, (int)reached.GetValue(null)!);
-        Assert.Equal([(UserId, "seam.read", (Guid?)null)], authorizer.Calls);
+        Assert.Contains("Neemle.ApiLite.IAuthorizer", thrown.Message, StringComparison.Ordinal);
+        Assert.Empty(authorizer.Calls);
+        var reached = Generated.Value.Load().GetType("SeamRest.Reached")!.GetField("Count")!;
+        Assert.Equal(0, (int)reached.GetValue(null)!);
     }
 
-    [Fact(DisplayName = "[APIL-191] an implementation of both is asked the three-argument member")]
-    public async Task The_three_argument_member_wins_when_both_exist()
+    [Fact(DisplayName = "[APIL-199] an implementation of both is asked the two-argument member")]
+    public async Task The_two_argument_member_is_asked_when_both_exist()
     {
         var authorizer = new Both(threeAnswer: true);
 
         var result = await Send(authorizer, out var reached);
 
-        Assert.Equal(200, result.StatusCode);
-        Assert.Equal(1, (int)reached.GetValue(null)!);
-        Assert.Empty(authorizer.TwoCalls);
-        Assert.Equal([(UserId, "seam.read", (Guid?)null)], authorizer.ThreeCalls);
+        Assert.Equal(403, result.StatusCode);
+        Assert.Equal(0, (int)reached.GetValue(null)!);
+        Assert.Empty(authorizer.ThreeCalls);
+        Assert.Equal([(UserId, "seam.read")], authorizer.TwoCalls);
     }
 
     [Fact(DisplayName = "[APIL-191] an implementation of neither fails the request with NotSupportedException naming "

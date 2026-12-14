@@ -59,7 +59,7 @@ public sealed class SecRestAuthenticationTests
         }
         """;
 
-    private static readonly Lazy<Assembly> Loaded = new(() => Build("SecAuth", Source).Load());
+    private static readonly Lazy<Assembly> Loaded = new(() => Build("SecAuth", Source, declarations: TenantDeclarations.Access).Load());
 
     public static TheoryData<string, string> Protected => new()
     {
