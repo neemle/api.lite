@@ -193,13 +193,19 @@ and ignore settings of the codec.
 
 **Body schemas.** A request body is documented as the server reads it. An object is a reference to a component that
 lists the members with a public declaration and a getter, of the type and its base types, under the names the codec
-reads (a name attribute, else the `JsonLiteNaming` form; camel case under `stj`), without the members an ignore
-attribute leaves out. `[Validation.Required]` members are listed in `required`. An array or collection is `array` with
-`items`, and a dictionary with string keys is `object` with `additionalProperties`; such a body is written in
-`requestBody` itself. An enum is `string` where the codec writes names (`JsonLiteEnumStyle=String`, a string-enum
-attribute or converter) and `integer` elsewhere. An interface, a type with a custom converter, any-JSON values, other
-types of the `System` and `Microsoft` namespaces and anything more than 32 levels deep are `{}`. No `nullable`,
-`format`, enum value list or validation keyword is written for a member.
+reads (a name attribute, else the `JsonLiteNaming` form), without the members an ignore attribute leaves out.
+`[Validation.Required]` members are listed in `required`. An array or collection is `array` with `items`, and a
+dictionary is `object` with `additionalProperties`; such a body is written in `requestBody` itself. An enum is `string`
+where the codec writes names (`JsonLiteEnumStyle=String`, a string-enum attribute or converter) and `integer`
+elsewhere. An interface, a type with a custom converter, any-JSON values, other types of the `System` and `Microsoft`
+namespaces and anything more than 32 levels deep are `{}`. No `nullable`, `format`, enum value list or validation
+keyword is written for a member.
+
+Under `ApiLiteJson=stj` the names and enum form follow the `[JsonSourceGenerationOptions]` of the application's
+`JsonSerializerContext`: `PropertyNamingPolicy`, else camel case for `JsonSerializerDefaults.Web`, else the declared
+names; `UseStringEnumConverter` makes every enum a `string`. Without a context the names are camel case. Public fields
+are members when they carry `[JsonInclude]` or the context sets `IncludeFields`, and a `[JsonExtensionData]` member is
+left out.
 
 **Paths.** `MapApiLite()` and `Merge` join the path items of one path into one: an item that repeats a method or another
 member of that path, or carries `parameters`, `servers` or `$ref`, is written under `<path>#2`, `#3` and so on. Two

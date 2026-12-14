@@ -11,6 +11,8 @@ internal sealed class OpenApiBodySchema(OpenApiWireSettings wire)
     private const int MaxDepth = 32;
     private const string Converter = "System.Text.Json.Serialization.JsonConverterAttribute";
     private const string StringConverter = "System.Text.Json.Serialization.JsonStringEnumConverter";
+    private const string Included = "System.Text.Json.Serialization.JsonIncludeAttribute";
+    private const string ExtensionData = "System.Text.Json.Serialization.JsonExtensionDataAttribute";
 
     private static readonly string[] Wrappers =
     [
@@ -30,7 +32,10 @@ internal sealed class OpenApiBodySchema(OpenApiWireSettings wire)
     internal static string Identity(ITypeSymbol type) =>
         type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
 
-    internal string Of(ITypeSymbol type, int depth, IPropertySymbol? member = null)
+    internal static ITypeSymbol TypeOf(ISymbol member) =>
+        member is IFieldSymbol field ? field.Type : ((IPropertySymbol)member).Type;
+
+    internal string Of(ITypeSymbol type, int depth, ISymbol? member = null)
     {
         var target = Unwrapped(type);
         if (IsAnyJson(target)) return "";
@@ -43,39 +48,59 @@ internal sealed class OpenApiBodySchema(OpenApiWireSettings wire)
         return depth < MaxDepth && Collection(target, depth) is { } collection ? collection : Reference(target, depth);
     }
 
-    internal IEnumerable<IPropertySymbol> Members(INamedTypeSymbol type)
+    internal IEnumerable<ISymbol> Members(INamedTypeSymbol type)
     {
         var chain = new Stack<INamedTypeSymbol>();
         for (var current = type; current is not null; current = current.BaseType) chain.Push(current);
-        var members = new List<IPropertySymbol>();
+        var members = new List<ISymbol>();
         var at = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var property in chain.SelectMany(t => t.GetMembers().OfType<IPropertySymbol>()))
+        foreach (var member in chain.SelectMany(t => t.GetMembers()))
         {
-            var known = at.TryGetValue(property.Name, out var index);
-            if (known && property.IsOverride) members[index] = property;
-            else if (!WireMembers.IsRequestMember(property)) continue;
-            else if (known) members[index] = property;
+            var known = at.TryGetValue(member.Name, out var index);
+            if (known && member is IPropertySymbol { IsOverride: true }) members[index] = member;
+            else if (!Reads(member)) continue;
+            else if (known) members[index] = member;
             else
             {
-                at.Add(property.Name, members.Count);
-                members.Add(property);
+                at.Add(member.Name, members.Count);
+                members.Add(member);
             }
         }
 
         return members;
     }
 
-    internal string? Name(IPropertySymbol property)
+    internal string? Name(ISymbol member)
     {
-        if (WireMembers.Ignore(property, wire.Ignore, cache) == IgnoreKind.Always) return null;
-        var source = WireMembers.NameSource(property, cache);
+        if (LeftOut(member)) return null;
+        var source = member is IPropertySymbol property ? WireMembers.NameSource(property, cache) : member;
         var attributes = source.GetAttributes();
         var named = wire.NameAttributes
             .SelectMany(name => attributes.Where(a => a.ClassName() == name))
             .Select(a => a.ConstructorArguments.FirstOrDefault().Value as string)
             .FirstOrDefault(text => text is not null);
-        return named ?? (wire.AsDeclared ? source.Name : JsonNamingPolicy.CamelCase.ConvertName(source.Name));
+        return named ?? wire.Named(source.Name);
     }
+
+    private bool Reads(ISymbol member) => member switch
+    {
+        IPropertySymbol property => WireMembers.IsRequestMember(property),
+        IFieldSymbol { IsStatic: false, DeclaredAccessibility: Accessibility.Public } field =>
+            wire.SystemTextJson && (wire.Shape.IncludeFields || Has(field, Included)),
+        _ => false,
+    };
+
+    private bool LeftOut(ISymbol member)
+    {
+        if (wire.SystemTextJson && Has(member, ExtensionData)) return true;
+        if (member is IPropertySymbol property)
+            return WireMembers.Ignore(property, wire.Ignore, cache) == IgnoreKind.Always;
+        return member.GetAttributes().Any(a =>
+            wire.Ignore.Names.Contains(cache.NameOf(a) ?? "") && a.NamedArguments.All(n => n.Value.Value is 1));
+    }
+
+    private static bool Has(ISymbol member, string attribute) =>
+        member.GetAttributes().Any(a => a.ClassName() == attribute);
 
     private static ITypeSymbol Unwrapped(ITypeSymbol type)
     {
@@ -95,10 +120,10 @@ internal sealed class OpenApiBodySchema(OpenApiWireSettings wire)
         type.OriginalDefinition.ToDisplayString()
             is McpEnvelopeSchema.ConfiguredFieldMapType or "Neemle.ApiLite.FieldObjectValue";
 
-    private IReadOnlyList<AttributeData> Attributes(IPropertySymbol? member)
+    private IReadOnlyList<AttributeData> Attributes(ISymbol? member)
     {
         var attributes = new List<AttributeData>();
-        for (var current = member; current is not null; current = current.OverriddenProperty)
+        for (var current = member; current is not null; current = ((IPropertySymbol)current).OverriddenProperty)
         {
             attributes.AddRange(current.GetAttributes());
             if (cache.PerDeclaration) break;
@@ -119,9 +144,9 @@ internal sealed class OpenApiBodySchema(OpenApiWireSettings wire)
     private bool Marked(IEnumerable<AttributeData> attributes) =>
         attributes.Any(a => IsStringConverter(a) || wire.StringEnumAttributes.Contains(a.ClassName() ?? ""));
 
-    private bool Written(ITypeSymbol target, IPropertySymbol? member, IReadOnlyList<AttributeData> declared) =>
-        wire.StringEnums || Marked(target.GetAttributes())
-        || (member is not null && McpEnvelopeSchema.Unwrap(member.Type).Target.TypeKind == TypeKind.Enum
+    private bool Written(ITypeSymbol target, ISymbol? member, IReadOnlyList<AttributeData> declared) =>
+        wire.Shape.StringEnums || Marked(target.GetAttributes())
+        || (member is not null && McpEnvelopeSchema.Unwrap(TypeOf(member)).Target.TypeKind == TypeKind.Enum
             && Marked(declared));
 
     private static string? Scalar(ITypeSymbol type) => type switch
@@ -152,10 +177,9 @@ internal sealed class OpenApiBodySchema(OpenApiWireSettings wire)
         type is INamedTypeSymbol named ? named.AllInterfaces.Concat([named]) : type.AllInterfaces;
 
     private static ITypeSymbol? DictionaryValue(ITypeSymbol type) => Contracts(type)
-        .FirstOrDefault(i => i.TypeArguments is [{ SpecialType: SpecialType.System_String }, _]
-            && i.OriginalDefinition.ToDisplayString()
-                is "System.Collections.Generic.IReadOnlyDictionary<TKey, TValue>"
-                    or "System.Collections.Generic.IDictionary<TKey, TValue>")
+        .FirstOrDefault(i => i.OriginalDefinition.ToDisplayString()
+            is "System.Collections.Generic.IReadOnlyDictionary<TKey, TValue>"
+                or "System.Collections.Generic.IDictionary<TKey, TValue>")
         ?.TypeArguments[1];
 
     private static ITypeSymbol? Item(ITypeSymbol type) =>

@@ -27,7 +27,8 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
                 static (ctx, _) => (ClassDeclarationSyntax)ctx.TargetNode)
             .Combine(wire)
             .ReadNodesUnlessStoodDown(standDown, context.CompilationProvider, static (c, pair, cancellation) =>
-                c.ReadDeclared<INamedTypeSymbol, ControllerDoc>(pair.Left, cancellation, s => Read(s, pair.Right)))
+                c.ReadDeclared<INamedTypeSymbol, ControllerDoc>(
+                    pair.Left, cancellation, s => Read(s, pair.Right.In(c))))
             .WithTrackingName(ReadStep)
             .Where(static x => x is not null)
             .Select(static (x, _) => x!)
@@ -113,28 +114,25 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
         var refusals = new List<string>();
         var id = OpenApiBodySchema.Identity(t);
         if (body.Bodies.Contains(id) && !ConfiguredMapContainer.Reachable(t, out var buried)) refusals.Add(buried);
-        foreach (var p in body.Members(t))
+        foreach (var member in body.Members(t))
         {
-            if (body.Name(p) is not { } name) continue;
-            var required = HasAttr(p, "Neemle.ApiLite.Validation.RequiredAttribute");
-            if (ConfiguredMapContainer.Marks(p) is not { } shaped)
+            if (body.Name(member) is not { } name) continue;
+            var required = HasAttr(member, "Neemle.ApiLite.Validation.RequiredAttribute");
+            if (member is IPropertySymbol property && ConfiguredMapContainer.Marks(property) is { } shaped)
             {
-                props.Add(new SchemaProp(name, body.Of(p.Type, depth + 1, p), required));
-                continue;
-            }
-            var where = $"{t.Name}.{name}";
-            if (!ConfiguredMapContainer.Alone(shaped, where, out var collision))
-            {
-                refusals.Add(collision);
-                continue;
-            }
-            if (!ConfiguredMapContainer.Declarable(shaped, where, out var refusal))
-            {
+                var where = $"{t.Name}.{name}";
+                if (ConfiguredMapContainer.Alone(shaped, where, out var refusal)
+                    && ConfiguredMapContainer.Declarable(shaped, where, out refusal))
+                {
+                    containers.Add(name);
+                    props.Add(new SchemaProp(name, "", required, ConfiguredMapContainer.Split(shaped, false)));
+                    continue;
+                }
+
                 refusals.Add(refusal);
-                continue;
             }
-            containers.Add(name);
-            props.Add(new SchemaProp(name, "", required, ConfiguredMapContainer.Split(shaped, false)));
+
+            props.Add(new SchemaProp(name, body.Of(OpenApiBodySchema.TypeOf(member), depth + 1, member), required));
         }
         return new Schema(
             id, t.Name, props.ToImmutableArray(), containers.ToImmutableArray(), refusals.ToImmutableArray());
@@ -151,7 +149,7 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
     }
 
     private static (List<string> Schemas, List<string> Injections) Components(
-        Schema[] schemas, HashSet<string> bodies, Dictionary<string, string> published, string prose)
+        Schema[] schemas, Dictionary<string, string> published, string prose)
     {
         var schemaParts = new List<string>();
         var injectionParts = new List<string>();
@@ -163,7 +161,7 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
             var req = s.Props.Where(p => p.Required).Select(p => Q(p.Name)).ToArray();
             if (req.Length > 0) obj += ",\"required\":[" + string.Join(",", req) + "]";
             schemaParts.Add(Q(published[s.Id]) + ":{" + obj + "}");
-            foreach (var container in bodies.Contains(s.Id) ? s.Containers : EquatableArray<string>.Empty)
+            foreach (var container in s.Containers)
                 injectionParts.Add(ConfiguredMapContainer.InjectionPoint(published[s.Id], container));
         }
         return (schemaParts, injectionParts);
@@ -208,7 +206,9 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
     private static void Emit(SourceProductionContext spc, ImmutableArray<ControllerDoc> controllers, string asmToken, string prose)
     {
         var ops = controllers.SelectMany(c => c.Ops).ToArray();
-        var schemas = controllers.SelectMany(c => c.Schemas).GroupBy(s => s.Id).Select(g => g.First()).ToArray();
+        var schemas = controllers.SelectMany(c => c.Schemas).GroupBy(s => s.Id)
+            .Select(g => g.First() with { Refusals = g.SelectMany(s => s.Refusals).Distinct().ToImmutableArray() })
+            .ToArray();
         var bodies = new HashSet<string>(controllers.SelectMany(c => c.Bodies));
         var published = PublishedNames(schemas, bodies);
 
@@ -252,7 +252,7 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
 
         Refuse(spc, schemas, bodies);
 
-        var (schemaParts, injectionParts) = Components(schemas, bodies, published, prose);
+        var (schemaParts, injectionParts) = Components(schemas, published, prose);
 
         var code = CsEmit.Document(CsEmit.GeneratedNamespace).Class(asmToken + "OpenApi").Public().Static()
             .Field(Cs.Type<string>(), "Paths").Public().Const().Initialize(Cs.Literal(string.Join(",", pathParts))).End()
