@@ -104,7 +104,9 @@ exact type of the body parameter:
   would need does not compile; `APILITE032` reports it at the property, and its value is accepted unchecked. The
   warning is located by file and span, so `NoWarn` reaches it and `#pragma warning disable` does not. A type that
   could get a validator and whose only rule is on such a property is reported with `APILITE032` alone, as on REST, and
-  gets no `APILITE030`.
+  gets no `APILITE030`. Such a property inherited from a base class declared in a referenced assembly is reported with
+  `APILITE032` at the inheriting type of this project, naming the base member. A member the compiler does not import
+  from that assembly (a private one, or an internal one it is not granted) is not seen and not reported.
 - A body declared as an array is not validated, and neither the array nor its element type is reported: the rules of the
   element type are not applied to the elements.
 - An MCP tool that takes a body shape (a positional record or class bound member by member from the tool's arguments) is
@@ -162,10 +164,11 @@ could not emit a validator for. `APILITE033` is a rule on a member an MCP tool n
 property of a type the ApiLite generators read that they never saw, because another generator added it after they read
 the type, so the generated JSON codec, OpenAPI and MCP schemas and validators leave it out; the analyzer finds it by
 comparing the final symbols of the type with the generated manifest (`ApiLite.SeenMembers.g.cs`). `APILITE030` and
-`APILITE031` are disjoint. `APILITE032` is a rule on a property of the type itself that the validator cannot read; it
-can come with either. A body can have any of them, or none. How a member added by another generator is made visible,
-and where the warning stops, are on the page [Generators that work with the ApiLite generators](peer-generators.md);
-the ids are in [diagnostics](diagnostics.md).
+`APILITE031` are disjoint. `APILITE032` is a rule on a property that the validator cannot read, of the type itself or
+inherited from a referenced base class; it can come with either. A body can have any of them, or none. How a member
+added by another generator is made visible, and where the warning stops, are on the page
+[Generators that work with the ApiLite generators](peer-generators.md); the ids are in
+[diagnostics](diagnostics.md).
 
 ## The host contract
 

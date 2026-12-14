@@ -386,6 +386,118 @@ public sealed class UncheckedBodyValidationTests
         Assert.Single(Reports(Generate("Contracts.CreateRequest", extra: reference)));
     }
 
+    private const string LibrarySource = """
+        using Neemle.ApiLite.Validation;
+
+        namespace Library;
+
+        public class ReferencedBase { [Required] public string? Code { private get; set; } }
+        public class MiddleBase : ReferencedBase { }
+        public class EveryKindBase
+        {
+            [Required] public string? Needed { private get; set; }
+            [Email] public string? Mail { private get; set; }
+            [MinLength(2)] public string? Short { private get; set; }
+            [MaxLength(2)] public string? Long { private get; set; }
+            [Minimum(1)] public int Low { private get; set; }
+            [Maximum(9)] public int High { private get; set; }
+            [OneOf("a")] public string? Choice { private get; set; }
+            [Pattern("^a$")] public string? Shape { private get; set; }
+        }
+        public class ShapesBase
+        {
+            [Required] public string? SetOnly { set { } }
+            [Required] public string? Guarded { protected get; set; }
+            [Required] public static string? Shared { get; set; }
+            [Pattern("(?=a)")] public string? Refused { private get; set; }
+            [Required] public string? this[int index] { set { } }
+        }
+        public class GenericBase<T> { [Required] public T? Value { private get; set; } }
+        public class VirtualBase { [Required] protected virtual string? Code { get; set; } }
+        public class OverridingBase : VirtualBase { protected override string? Code { get; set; } }
+        public class ReadableBase { [Required] public string? Code { get; set; } }
+        public class UnruledBase
+        {
+            public string? Code { private get; set; }
+            [Email] public int Number { private get; set; }
+        }
+        """;
+
+    private static GeneratorCompileHarness.Outcome Inheriting(string declarations)
+    {
+        var library = GeneratorCompileHarness.Compile("InheritedLibrary", LibrarySource, References());
+        using var image = new MemoryStream();
+        var emitted = library.Emit(image);
+        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
+        var source = $$"""
+            using System.Threading.Tasks;
+            using Library;
+            using Microsoft.AspNetCore.Http;
+            using Neemle.ApiLite;
+            using Neemle.ApiLite.Validation;
+            namespace Probe;
+            {{declarations}}
+            [ApiController("probe")]
+            public sealed class ProbeController
+            {
+                [Post("")]
+                public Task<IResult> Create(HostRequest body) => Task.FromResult<IResult>(Results.NoContent());
+            }
+            """;
+        var compilation = GeneratorCompileHarness.Compile(
+            "InheritingHost",
+            [GeneratorCompileHarness.Parse(source, null, SourcePath)],
+            [.. References(), MetadataReference.CreateFromImage(image.ToArray())]);
+        return GeneratorCompileHarness.Run(compilation, new ApiGenerator(), new ValidationGenerator());
+    }
+
+    [Theory(DisplayName = "[SEC] an unreadable rule inherited from a referenced base is APILITE032, and only that")]
+    [InlineData("public sealed class HostRequest : ReferencedBase { }", "ReferencedBase.Code")]
+    [InlineData("public sealed class HostRequest : ReferencedBase { [Required] public string? Name { get; set; } }",
+        "ReferencedBase.Code")]
+    [InlineData("public sealed class HostRequest : MiddleBase { }", "ReferencedBase.Code")]
+    [InlineData("public class HostMiddle : ReferencedBase { }\npublic sealed class HostRequest : HostMiddle { }",
+        "ReferencedBase.Code,ReferencedBase.Code")]
+    [InlineData("public sealed class HostRequest : EveryKindBase { }",
+        "EveryKindBase.Choice,EveryKindBase.High,EveryKindBase.Long,EveryKindBase.Low,EveryKindBase.Mail,"
+        + "EveryKindBase.Needed,EveryKindBase.Shape,EveryKindBase.Short")]
+    [InlineData("public sealed class HostRequest : ShapesBase { }",
+        "ShapesBase.Guarded,ShapesBase.Refused,ShapesBase.SetOnly,ShapesBase.Shared,"
+        + "ShapesBase.this[]")]
+    [InlineData("public sealed class HostRequest : GenericBase<string> { }", "GenericBase<string>.Value")]
+    [InlineData("public sealed class HostRequest : OverridingBase { }", "OverridingBase.Code")]
+    [InlineData("public sealed class HostRequest : VirtualBase { protected override string? Code "
+        + "{ get; set; } }", "Code")]
+    [InlineData("public sealed class HostRequest : ReadableBase { }", "")]
+    [InlineData("public sealed class HostRequest : UnruledBase { }", "")]
+    [InlineData("public sealed class HostRequest : ReferencedBase { public new string? Code { get; set; } }", "")]
+    public void An_inherited_unreadable_rule_of_a_referenced_base_reports(string declarations, string members)
+    {
+        var run = Inheriting(declarations);
+
+        Assert.All(run.Diagnostics, d => Assert.Equal("APILITE032", d.Id));
+        Assert.Equal(
+            members.Split(',', StringSplitOptions.RemoveEmptyEntries),
+            run.Diagnostics.Select(d => d.GetMessage().Split('\'')[1]).Order(StringComparer.Ordinal));
+    }
+
+    [Theory(DisplayName = "an inherited skip is at the inheriting type, a source base's at its own declaration")]
+    [InlineData("public sealed class HostRequest : ReferencedBase { }", "class HostRequest",
+        "it has no getter this assembly can see")]
+    [InlineData("public class HostBase\n{\n    [Required] public string? Code { private get; set; }\n}\n"
+        + "public sealed class HostRequest : HostBase { }", "[Required]", "its getter is not public or internal")]
+    public void An_inherited_skip_is_placed_where_the_host_declares_it(
+        string declarations, string marker, string reason)
+    {
+        var run = Inheriting(declarations);
+
+        var report = Assert.Single(run.Diagnostics);
+        var lines = run.Output.SyntaxTrees.First(t => t.FilePath == SourcePath).ToString().Split('\n');
+        Assert.Equal("APILITE032", report.Id);
+        Assert.Contains($"not checked: {reason}.", report.GetMessage(), StringComparison.Ordinal);
+        Assert.Contains(marker, lines[report.Location.GetLineSpan().StartLinePosition.Line], StringComparison.Ordinal);
+    }
+
     private static string[] Requested(string declaration, string bodyType)
     {
         var source = $$"""
