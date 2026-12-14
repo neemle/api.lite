@@ -20,12 +20,13 @@ public sealed class ToolsCallSecTests
     {
         Static.Reset();
         return await ToolsCallRig.StartAsync(
-            McpSecurityHarness.Fixture.Registration,
+            McpSecurityHarness.DeclaredFixture.Registration,
             services =>
             {
                 services.AddSingleton<IAuthorizer, Static.Authorizer>();
                 services.AddSingleton<IAdmissionStage, Static.Stage>();
-                services.AddSingleton<IPermissionDenialAudit, Static.Audit>();
+                services.AddSingleton<Static.DeclaredAudit>();
+                services.AddSingleton<Static.DeclaredAccess>();
                 if (withAuthenticator) services.AddSingleton<IAuthenticator, SecHeaderAuthenticator>();
             });
     }
@@ -83,7 +84,7 @@ public sealed class ToolsCallSecTests
 
         Assert.Equal(1, modernRan);
         Assert.Equal(1, Static.Ran);
-        Assert.Equal(["tenancy", "stage", "permission", "action"], modernOrder);
+        Assert.Equal(["stage", "permission", "action"], modernOrder);
         Assert.Equal(modernOrder, legacyOrder);
         Assert.Equal(modernOk.Body.Replace("\"resultType\":\"complete\",", "", StringComparison.Ordinal), legacyOk.Body);
 
@@ -93,7 +94,7 @@ public sealed class ToolsCallSecTests
         var legacyStopped = await rig.LegacyAsync(10, "mixed.perm", user: User);
 
         Assert.Equal(0, Static.Ran);
-        Assert.Equal(["tenancy", "stage", "tenancy", "stage"], Static.Order);
+        Assert.Equal(["stage", "stage"], Static.Order);
         Assert.Equal(200, legacyStopped.Status);
         Assert.Equal(200, modernStopped.Status);
         GoldenJson.AssertByteExact(ToolsCallRig.Refused(10, "Forbidden", modern: false), legacyStopped.Body);

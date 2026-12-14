@@ -31,7 +31,7 @@ public sealed class ModelMcpDeclarationTests
         [Authorize]
         public class MixedTools
         {
-            [McpTenancy(McpTenancyClass.TenantFree, Reason = "an earlier declaration")]
+            [McpAccess(McpAccessClass.Unscoped, Reason = "an earlier declaration")]
             [McpTool("mixed.declared", Description = "declared", {MASK})]
             public Task<Outcome<Thing>> Declared() => Act.Run();
 
@@ -147,8 +147,6 @@ public sealed class ModelMcpDeclarationTests
     [InlineData("[McpAccess(McpAccessClass.Bound, Model = \"tenantId\", Arg = \"id\")]")]
     [InlineData("[McpAccess(McpAccessClass.Resolved, Model = \"tenantId\", Kind = ResolvableKinds.Parcel, "
         + "IdArg = \"id\")]")]
-    [InlineData("[McpTenancy(McpTenancyClass.TenantFree, Reason = \"r\")]"
-        + "[McpAccess(McpAccessClass.Bound, Model = \"tenantId\", Arg = \"id\")]")]
     public void An_access_declaration_on_a_host_with_no_model_is_refused(string attributes)
     {
         var built = ModelMcpRun.Compile(ModelMcpRun.Free(Mis(attributes)));
@@ -181,28 +179,17 @@ public sealed class ModelMcpDeclarationTests
         Assert.Contains("MisXTool", built.Tools, StringComparison.Ordinal);
     }
 
-    [Fact(DisplayName = "a host that still writes [McpTenancy] on one tool holds every tool to a declaration, as "
-        + "before")]
-    public void An_earlier_declaration_keeps_its_rules_for_the_whole_host()
+    [Fact(DisplayName = "a declaring host that holds one declared tool still holds its undeclared sibling to a "
+        + "declaration, and emits the declared one")]
+    public void A_declared_tool_does_not_exempt_its_sibling()
     {
-        var built = ModelMcpRun.Compile(ModelMcpRun.Free(With(Mixed)));
+        var built = ModelMcpRun.Compile(ModelMcpHosts.Source(With(Mixed)));
 
         Assert.Equal(
             "Mm.MixedTools.Plain ([McpTool(\"mixed.plain\")]): the tool carries no access declaration. Declare "
             + "Bound, Resolved or Unscoped; an unclassified tool is refused, never defaulted.",
             ModelMcpRun.Message(built, "APILITE022"));
         Assert.Contains("MixedDeclaredTool", built.Tools, StringComparison.Ordinal);
-    }
-
-    [Fact(DisplayName = "a host that still writes [McpTenancy] must declare AdmitTenancy; a declaring host and a "
-        + "host with no model need not")]
-    public void The_earlier_declaration_still_requires_admit_tenancy()
-    {
-        var built = ModelMcpRun.Compile(ModelMcpRun.Free(With(Mixed.Replace(
-            "[McpTool(\"mixed.plain\"",
-            "[McpTenancy(McpTenancyClass.TenantFree, Reason = \"x\")][McpTool(\"mixed.plain\"",
-            StringComparison.Ordinal)), Bare));
-
-        Assert.Contains("AdmitTenancy", ModelMcpRun.Message(built, "APILITE007"), StringComparison.Ordinal);
+        Assert.DoesNotContain("MixedPlainTool", built.Tools, StringComparison.Ordinal);
     }
 }

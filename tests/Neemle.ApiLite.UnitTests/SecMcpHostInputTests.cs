@@ -130,19 +130,6 @@ public sealed class SecMcpHostInputTests
         Assert.Equal(caller, host.LastUser);
     }
 
-    [Theory(DisplayName = "[SEC][UC-010] the default host refuses a Bound or Resolved tool and admits only TenantFree: "
-                          + "nothing tenant-scoped is reachable until the host decides")]
-    [InlineData(McpTenancyClass.Bound, true)]
-    [InlineData(McpTenancyClass.Resolved, true)]
-    [InlineData(McpTenancyClass.TenantFree, false)]
-    public async Task The_default_host_admits_only_tenant_free_tools(McpTenancyClass scope, bool refused)
-    {
-        var admitted = await new ProbeHost().Admit(scope);
-
-        Assert.Equal(refused, admitted is not null);
-        if (refused) Assert.Contains("admits no tenancy", admitted, StringComparison.Ordinal);
-    }
-
     private sealed class ProbeHost : McpHost
     {
         public int Dispatched { get; private set; }
@@ -158,9 +145,6 @@ public sealed class SecMcpHostInputTests
             LastUser = userId;
             return Task.FromResult(McpWire.ToolText(id, "ran"));
         }
-
-        public Task<string?> Admit(McpTenancyClass scope) =>
-            AdmitTenancy(null!, "1", Guid.Empty, scope, null, null, null, null);
 
         public Task<string> Call(string tool, string arguments, string? caller = null) =>
             Answer(RequestFor(tool, arguments), caller);

@@ -15,7 +15,7 @@ namespace Neemle.ApiLite.Tests;
 public sealed class McpDiagnosticMessageTextTests
 {
     private static Diagnostic Only(string tools, string id) =>
-        Assert.Single(Compile(Variant(tools)).Diagnostics, d => d.Id == id);
+        Assert.Single(Compile(DeclaredVariant(tools)).Diagnostics, d => d.Id == id);
 
     private static string Where(string type, string method, string tool) =>
         $"Sec.{type}.{method} ([McpTool(\"{tool}\")])";
@@ -28,9 +28,9 @@ public sealed class McpDiagnosticMessageTextTests
             [Authorize]
             public class Stacked
             {
-                [RequireTenantOwner]
-                [RequireTenantMember]
-                [McpTenancy(McpTenancyClass.Bound, TenantArg = "tenantId")]
+                [SecOwner]
+                [SecMember]
+                [McpAccess(McpAccessClass.Bound, Model = "tenantId", Arg = "tenantId")]
                 [McpTool("t.stacked", Description = "d", Mask = "m",
                     View = typeof(ThingView), Serialized = typeof(SecJson))]
                 public Task<Outcome<Thing>> Act1(Guid tenantId) => Act.Run();
@@ -55,7 +55,7 @@ public sealed class McpDiagnosticMessageTextTests
             {
                 [RequirePermission("p")]
                 [AuditPermissionDenial("item", "write")]
-                [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
+                [McpAccess(McpAccessClass.Unscoped, Reason = "fixture")]
                 [McpTool("t.free", Description = "d", Mask = "m",
                     View = typeof(ThingView), Serialized = typeof(SecJson))]
                 public Task<Outcome<Thing>> Open() => Act.Run();
@@ -63,8 +63,9 @@ public sealed class McpDiagnosticMessageTextTests
             """, "APILITE034");
 
         Assert.Equal(
-            "Sec.Free.Open ([McpTool(\"t.free\")]): the declaration needs a tenant to file the row against, and the "
-            + "tool declares no TenantArg",
+            "Sec.Free.Open ([McpTool(\"t.free\")]): the declaration needs a model to file the row against, and the "
+            + "tool declares no required argument of a declared model whose chain ends at a Guid id, typed as the "
+            + "host declared it",
             diagnostic.GetMessage(CultureInfo.InvariantCulture));
     }
 
@@ -75,8 +76,8 @@ public sealed class McpDiagnosticMessageTextTests
             [Authorize]
             public class Gated
             {
-                [RequireTenantMember]
-                [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
+                [SecMember]
+                [McpAccess(McpAccessClass.Unscoped, Reason = "fixture")]
                 [McpTool("t.member", Description = "d", Mask = "m",
                     View = typeof(ThingView), Serialized = typeof(SecJson))]
                 public Task<Outcome<Thing>> Member() => Act.Run();
@@ -84,8 +85,8 @@ public sealed class McpDiagnosticMessageTextTests
             """, "APILITE035");
 
         Assert.Equal(
-            "Sec.Gated.Member ([McpTool(\"t.member\")]): a tenant-role gate asks ITenantAccess about a tenant: the "
-            + "tool declares no TenantArg, so the gate has no id to ask about",
+            "Sec.Gated.Member ([McpTool(\"t.member\")]): the gate of model 'tenantId' has no id to ask about: the "
+            + "tool declares no required argument of that model, typed as the host declared it",
             diagnostic.GetMessage(CultureInfo.InvariantCulture));
     }
 }

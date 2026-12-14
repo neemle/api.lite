@@ -66,7 +66,10 @@ public sealed class ChainFacadeTests
         });
 
         Assert.Equal(subject, facade.Authenticate(context));
-        Assert.Equal(caller ? new McpCaller(subject) : null, facade.Caller(context));
+        var read = facade.Caller(context);
+        Assert.Equal(caller, read is not null);
+        Assert.Equal(subject, read?.UserId);
+        Assert.Equal(verdict == "authenticated" ? subject : null, read?.Principal?.Subject);
     }
 
     [Fact(DisplayName = "[UC-029] [APIL-146] AddApiLite registers the facade, and a host's IAuthenticator registered before or after it is the one in force")]

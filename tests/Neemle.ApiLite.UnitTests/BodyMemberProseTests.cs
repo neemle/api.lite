@@ -174,17 +174,6 @@ public class BodyMemberProseTests
 
         namespace Neemle.ApiLite
         {
-            public enum McpTenancyClass { Bound, Resolved, TenantFree }
-
-            [AttributeUsage(AttributeTargets.Method)]
-            public sealed class McpTenancyAttribute(McpTenancyClass scope) : Attribute
-            {
-                public McpTenancyClass Scope { get; } = scope;
-                public string Kind { get; set; } = "";
-                public string IdArg { get; set; } = "";
-                public string Reason { get; set; } = "";
-            }
-
             [AttributeUsage(AttributeTargets.Class)]
             public sealed class McpToolHostAttribute : Attribute { }
 
@@ -284,7 +273,6 @@ public class BodyMemberProseTests
 
             public sealed class ThingController
             {
-                [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
                 [McpTool("thing.update",
                     {DESCRIPTION}
                     Mask = "Thing not found or access denied",
@@ -297,9 +285,6 @@ public class BodyMemberProseTests
             [McpToolHost]
             public partial class FixtureHost
             {
-                public System.Threading.Tasks.Task<string?> AdmitTenancy(System.IServiceProvider sp, string rpcId, System.Guid userId, Neemle.ApiLite.McpTenancyClass scope, string? tenantArg, string? scopeArg, string? kind, string? idValue) =>
-                    System.Threading.Tasks.Task.FromResult<string?>(null);
-
                 public FixtureHost() { }
 
                 public Task Audit(

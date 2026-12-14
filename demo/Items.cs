@@ -11,7 +11,7 @@
 //     schema; on a property of a body record it describes that member's MCP argument in tools/list.
 //   - No JSON code: the generator writes a json.lite reader and writer for every request body and every Outcome<T>
 //     value at build time (NativeAOT has no reflection-based serializer), so nothing is listed by hand.
-//   - [McpTenancy] is required on every MCP tool; TenantFree with a Reason says the tool touches no tenant.
+//   - The demo declares no model, so no MCP tool carries an access attribute: no tool is scoped to a tenant here.
 
 using Neemle.ApiLite;
 using Neemle.JsonLite;
@@ -72,20 +72,17 @@ public static class ItemView
 [ApiController("items")]
 public class ItemsController(ItemStore store, FieldRegistry registry)
 {
-    [McpTenancy(McpTenancyClass.TenantFree, Reason = "the demo has no tenants")]
     [McpTool("items.list", Description = "List every item.", Mask = "Items are unavailable",
         View = typeof(ItemView), Structured = "Summary")]
     [Get("")]
     public Task<Outcome<ItemList>> List() => Task.FromResult(Outcome<ItemList>.Ok(store.All()));
 
-    [McpTenancy(McpTenancyClass.TenantFree, Reason = "the demo has no tenants")]
     [McpTool("items.get", Description = "Read one item by id.", Mask = "Item not found",
         View = typeof(ItemView))]
     [Get("{id}")]
     public Task<Outcome<Item>> Get([ApiParam("item id")] Guid id) =>
         Task.FromResult(store.Find(id) is { } item ? Outcome<Item>.Ok(item) : Outcome<Item>.NotFound("Item not found"));
 
-    [McpTenancy(McpTenancyClass.TenantFree, Reason = "the demo has no tenants")]
     [McpTool("items.create", Description = "Create an item.", Mask = "Item could not be created",
         View = typeof(ItemView))]
     [Post("")]
@@ -93,7 +90,6 @@ public class ItemsController(ItemStore store, FieldRegistry registry)
         Task.FromResult(Check(body, out var fields) ?? Outcome<Item>.Ok(store.Add(body, fields)));
 
     // A JsonLiteValue parameter takes any JSON: the REST body and the MCP argument "value" alike, published with no type (a body parameter carries no [ApiParam], so no description either).
-    [McpTenancy(McpTenancyClass.TenantFree, Reason = "the demo has no tenants")]
     [McpTool("items.inspect", Description = "Name the kind of any JSON value.", Mask = "The value could not be read",
         View = typeof(ItemView), Render = "RenderInspected")]
     [Post("inspect")]
@@ -120,7 +116,7 @@ public class ItemsController(ItemStore store, FieldRegistry registry)
 
 // The MCP server: one line. [McpToolHost] marks the class the generator completes with the tool catalogue and the typed
 // dispatcher of every [McpTool] above; McpHost (from the package) answers JSON-RPC (initialize, tools/list, tools/call)
-// and admits TenantFree tools. MapApiLite() serves it on POST /mcp. A tool scoped to a tenant (Bound or Resolved)
-// is refused until the class overrides AdmitTenancy, so nothing is reachable by default that should not be.
+// and serves every tool of a host that declares no model. MapApiLite() serves it on POST /mcp. A host that does
+// declare models names, on each tool, the model the tool is scoped to; this one has no tenant, so it names none.
 [McpToolHost]
 public partial class DemoMcp : McpHost;

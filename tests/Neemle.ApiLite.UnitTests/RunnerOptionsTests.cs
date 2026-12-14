@@ -113,9 +113,9 @@ public sealed class RunnerOptionsTests
 
     private static readonly string[] Named =
     [
-        "ApiLiteTenantRouteToken", "ApiLitePreCompile", "ApiLiteRunnerProbe", "JsonLiteRootAttributes",
+        "ApiLiteProbeKey", "ApiLitePreCompile", "ApiLiteRunnerProbe", "JsonLiteRootAttributes",
         "JsonLiteNaming",
-        "XApiLiteTenantRouteToken", "XJsonLiteNaming", "Nullable", "AssemblyName", "Other",
+        "XApiLiteProbeKey", "XJsonLiteNaming", "Nullable", "AssemblyName", "Other",
     ];
 
     private static string Seen(Ran ran) =>
@@ -128,14 +128,14 @@ public sealed class RunnerOptionsTests
         var ran = Execute(
             "public class P { }\n",
             [
-                "ApiLiteTenantRouteToken=town", "ApiLitePreCompile=true", "ApiLiteRunnerProbe=/probe",
+                "ApiLiteProbeKey=town", "ApiLitePreCompile=true", "ApiLiteRunnerProbe=/probe",
                 "JsonLiteRootAttributes=Wire.RootAttribute", "JsonLiteNaming=snake",
-                "XApiLiteTenantRouteToken=a", "XJsonLiteNaming=b", "Nullable=enable", "AssemblyName=Rows", "Other=1",
+                "XApiLiteProbeKey=a", "XJsonLiteNaming=b", "Nullable=enable", "AssemblyName=Rows", "Other=1",
             ],
             [new KeyProbe(Named).AsSourceGenerator()]);
 
         Assert.Equal(0, ran.Exit);
-        Assert.Equal("// seen=ApiLiteTenantRouteToken,JsonLiteNaming,JsonLiteRootAttributes", Seen(ran));
+        Assert.Equal("// seen=ApiLiteProbeKey,JsonLiteNaming,JsonLiteRootAttributes", Seen(ran));
     }
 
     [Fact(DisplayName = "an options file that names ApiLitePreCompile changes no byte the runner writes")]

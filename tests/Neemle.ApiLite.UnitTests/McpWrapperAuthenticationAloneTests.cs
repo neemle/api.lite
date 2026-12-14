@@ -24,11 +24,11 @@ public sealed class McpWrapperAuthenticationAloneTests
         Reset();
         var services = new ServiceCollection();
         services.AddSingleton<IAuthorizer, McpSecurityFixtures.Authorizer>();
-        services.AddSingleton<IPermissionDenialAudit, McpSecurityFixtures.Audit>();
-        services.AddSingleton<ITenantAccess, McpSecurityFixtures.TenantAccessDouble>();
+        services.AddSingleton<McpSecurityFixtures.DeclaredAudit>();
+        services.AddSingleton<McpSecurityFixtures.DeclaredAccess>();
         services.AddSingleton<IAdmissionStage, McpSecurityFixtures.Stage>();
         using var provider = services.BuildServiceProvider();
-        var host = Fixture.Registration.Create(provider);
+        var host = DeclaredFixture.Registration.Create(provider);
         // The seven-parameter Dispatch the generated override is (APIL-170); the host has a second, six-parameter overload since APIL-89.
         var dispatch = typeof(McpHost).GetMethod(
             "Dispatch", BindingFlags.Instance | BindingFlags.NonPublic, null,

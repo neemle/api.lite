@@ -4,7 +4,10 @@ using static Neemle.ApiLite.Tests.McpSecurityHarness;
 
 namespace Neemle.ApiLite.Tests;
 
-// APIL-27 (§803 F03): the tenant-role gates REST asks of ITenantAccess are asked on MCP too, in the same position.
+// APIL-27 (§803 F03), over the declared form (APIL-198): the gates REST asks of the models' services (a tenant owner, a
+// tenant member, an owner or a permission holder, a scope mutator, declared with [assembly: ApiLiteGate]) are asked on
+// MCP too, in the same position: instead of the model's Reach question, after the arguments are read and before the
+// admission stage.
 [Collection("McpSecurity")]
 [Trait("Layer", "Unit")]
 public sealed class McpRoleGateTests
@@ -30,7 +33,7 @@ public sealed class McpRoleGateTests
     {
         Reset();
         Owner = Other;
-        AssertRefused(Call("role.owner", Tenant_, User.ToString()));
+        AssertRefused(CallOn(DeclaredFixture, "role.owner", Tenant_, User.ToString()));
         Assert.Equal([$"TenantOwner|{Tenant}"], Access);
     }
 
@@ -40,11 +43,11 @@ public sealed class McpRoleGateTests
     {
         Reset();
         Owner = User;
-        Assert.False(Call("role.owner", Tenant_, User.ToString()).IsError);
+        Assert.False(CallOn(DeclaredFixture, "role.owner", Tenant_, User.ToString()).IsError);
         Assert.Equal(1, McpSecurityFixtures.Ran);
 
         Reset();
-        AssertRefused(Call("role.owner", Tenant_, User.ToString()));
+        AssertRefused(CallOn(DeclaredFixture, "role.owner", Tenant_, User.ToString()));
     }
 
     [Fact(DisplayName = "[SEC][APIL-27][F03] [RequireTenantMember]: a non-member is refused and the action "
@@ -52,12 +55,12 @@ public sealed class McpRoleGateTests
     public void Membership_is_asked()
     {
         Reset();
-        AssertRefused(Call("role.member", Tenant_, User.ToString()));
+        AssertRefused(CallOn(DeclaredFixture, "role.member", Tenant_, User.ToString()));
         Assert.Equal([$"IsTenantMember|{User}|{Tenant}"], Access);
 
         Reset();
         Member = true;
-        Assert.False(Call("role.member", Tenant_, User.ToString()).IsError);
+        Assert.False(CallOn(DeclaredFixture, "role.member", Tenant_, User.ToString()).IsError);
         Assert.Equal(1, McpSecurityFixtures.Ran);
     }
 
@@ -66,16 +69,16 @@ public sealed class McpRoleGateTests
     public void Owner_or_permission_is_asked()
     {
         Reset();
-        AssertRefused(Call("role.either", Tenant_, User.ToString()));
+        AssertRefused(CallOn(DeclaredFixture, "role.either", Tenant_, User.ToString()));
         Assert.Equal([$"TenantOwner|{Tenant}", $"HasPermission|{User}|{Tenant}|items.either"], Access);
 
         Reset();
         HoldsPermission = true;
-        Assert.False(Call("role.either", Tenant_, User.ToString()).IsError);
+        Assert.False(CallOn(DeclaredFixture, "role.either", Tenant_, User.ToString()).IsError);
 
         Reset();
         Owner = User;
-        Assert.False(Call("role.either", Tenant_, User.ToString()).IsError);
+        Assert.False(CallOn(DeclaredFixture, "role.either", Tenant_, User.ToString()).IsError);
         Assert.Equal([$"TenantOwner|{Tenant}"], Access);
     }
 
@@ -85,28 +88,38 @@ public sealed class McpRoleGateTests
     {
         var arguments = $$"""{"scopeId":"{{Scope}}"}""";
         Reset();
-        AssertRefused(Call("role.mutate", arguments, User.ToString()));
+        AssertRefused(CallOn(DeclaredFixture, "role.mutate", arguments, User.ToString()));
         Assert.Equal([$"CanMutateScope|{User}|{Scope}"], Access);
 
         Reset();
         CanMutate = true;
-        Assert.False(Call("role.mutate", arguments, User.ToString()).IsError);
+        ScopeTenant = Tenant;
+        Assert.False(CallOn(DeclaredFixture, "role.mutate", arguments, User.ToString()).IsError);
         Assert.Equal(1, McpSecurityFixtures.Ran);
+        Assert.Equal([$"CanMutateScope|{User}|{Scope}", $"ScopeTenantId|{Scope}"], Access);
+
+        // APIL-198: a scope whose tenant the service does not answer is refused (Legacy admitted it).
+        Reset();
+        CanMutate = true;
+        AssertRefused(CallOn(DeclaredFixture, "role.mutate", arguments, User.ToString()));
+        Assert.Equal([$"CanMutateScope|{User}|{Scope}", $"ScopeTenantId|{Scope}"], Access);
+        Assert.Equal(["access", "access"], Order);
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27][F03] the role gate sits after the tenancy admission and before the stage")]
-    public void The_role_gate_is_between_tenancy_and_stage()
+    [Fact(DisplayName = "[SEC][APIL-27][F03] the gate sits before the stage; a refusing gate stops the call there")]
+    public void The_role_gate_is_between_the_arguments_and_the_stage()
     {
         Reset();
         Owner = User;
-        Call("role.owner", Tenant_, User.ToString());
-        Assert.Equal(["tenancy", "access", "stage", "action"], Order);
+        CallOn(DeclaredFixture, "role.owner", Tenant_, User.ToString());
+        Assert.Equal(["access", "stage", "action"], Order);
 
+        // APIL-198: the Legacy block of a host admission that refused with its own text is the removed mechanism; its
+        // subject, a first gate that refuses before the stage, is this refusal by the gate itself, masked.
         Reset();
-        TenancyRefusal = "tenant not admitted";
-        var refused = Call("role.owner", Tenant_, User.ToString());
-        Assert.Equal("tenant not admitted", refused.Text);
-        Assert.Equal(["tenancy"], Order);
+        var refused = CallOn(DeclaredFixture, "role.owner", Tenant_, User.ToString());
+        AssertRefused(refused);
+        Assert.Equal(["access"], Order);
     }
 
     [Fact(DisplayName = "[SEC][APIL-27][F03] an anonymous caller is refused 'Unauthorized' before the role "
@@ -114,7 +127,7 @@ public sealed class McpRoleGateTests
     public void Authentication_precedes_the_role_gate()
     {
         Reset();
-        var answer = Call("role.owner", Tenant_, null);
+        var answer = CallOn(DeclaredFixture, "role.owner", Tenant_, null);
 
         Assert.Equal("Unauthorized", answer.Text);
         Assert.Empty(Order);
@@ -126,15 +139,16 @@ public sealed class McpRoleGateTests
     public void A_role_attribute_alone_is_not_a_gate()
     {
         Reset();
-        var answer = Call("role.noauth", Tenant_, null);
+        var answer = CallOn(DeclaredFixture, "role.noauth", Tenant_, null);
 
         Assert.False(answer.IsError, answer.Wire);
         Assert.Empty(Access);
+        Assert.Equal(["stage", "action"], Order);
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27][F03] REST pin: a tenant-role attribute without [Authorize] has no gate on "
-        + "REST either (a latent REST gap, not widened here)")]
-    public void REST_ignores_a_role_attribute_without_authorize()
+    [Fact(DisplayName = "[SEC][APIL-27][F03][APIL-198] REST pin: a declared gate attribute on an action that "
+        + "authenticates nobody is refused at build time, APILITE040 (Legacy: the endpoint mapped with no gate)")]
+    public void REST_refuses_a_gate_attribute_without_authorize()
     {
         var run = GeneratorCompileHarness.Run(
             GeneratorCompileHarness.Compile(
@@ -144,95 +158,113 @@ public sealed class McpRoleGateTests
                     using System.Threading.Tasks;
                     using Microsoft.AspNetCore.Http;
                     using Neemle.ApiLite;
+                    using Neemle.ApiLite.Declarations;
+                    [assembly: ApiLiteModel("tenantId", typeof(Guid), typeof(RolePin.Service), Reach = "Reach")]
+                    [assembly: ApiLiteGate(typeof(RolePin.OwnerAttribute), Model = "tenantId", Method = "TenantOwner")]
                     namespace RolePin;
+                    public sealed class OwnerAttribute : Attribute { }
+                    public sealed class Service
+                    {
+                        public Task<bool> Reach(Guid caller, Guid id) => Task.FromResult(true);
+                        public Task<bool> TenantOwner(Guid caller, Guid id) => Task.FromResult(true);
+                    }
                     [ApiController("tenants/{tenantId}")]
                     public class C
                     {
                         [Get("x")]
-                        [RequireTenantOwner]
+                        [Owner]
                         public Task<IResult> X(Guid tenantId) => Task.FromResult(Results.Ok());
                     }
                     """)],
                 GeneratorCompileHarness.PlatformReferences(), nullable: false),
             new Generator.ApiGenerator());
 
-        var endpoints = run.Text("ApiLite.Endpoints.g.cs");
-        Assert.Contains("MapGet", endpoints, StringComparison.Ordinal);
-        Assert.DoesNotContain("TenantOwner", endpoints, StringComparison.Ordinal);
-        Assert.DoesNotContain("IAuthenticator", endpoints, StringComparison.Ordinal);
+        var reported = Assert.Single(run.Diagnostics, d => d.Id == "APILITE040");
+        Assert.Equal(Microsoft.CodeAnalysis.DiagnosticSeverity.Error, reported.Severity);
+        Assert.Contains("Action 'X'", reported.GetMessage(), StringComparison.Ordinal);
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27][F03] a role gate on a tool with no required Guid tenant argument is "
-        + "APILITE035, naming the tool")]
+    private const string Reason =
+        "the gate of model '{0}' has no id to ask about: the tool declares no required argument of that model, typed as "
+        + "the host declared it";
+
+    [Fact(DisplayName = "[SEC][APIL-27][F03] a gate on a tool that names no required id of its model is APILITE035, "
+        + "naming the tool and the model")]
     public void A_role_gate_without_a_tenant_is_reported()
     {
-        var built = Compile(Variant("""
+        var built = Compile(DeclaredVariant("""
             [Authorize]
             public class T
             {
-                [RequireTenantMember]
-                [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
+                [SecMember]
+                [McpAccess(McpAccessClass.Unscoped, Reason = "fixture")]
                 [McpTool("t.member", Description = "d", Mask = "m",
                     View = typeof(ThingView), Serialized = typeof(SecJson))]
                 public Task<Outcome<Thing>> Member() => Act.Run();
 
-                [RequireScopeMutate]
-                [McpTenancy(McpTenancyClass.Bound, TenantArg = "tenantId")]
+                [SecScopeMutate]
+                [McpAccess(McpAccessClass.Bound, Model = "tenantId", Arg = "tenantId")]
                 [McpTool("t.mutate", Description = "d", Mask = "m",
                     View = typeof(ThingView), Serialized = typeof(SecJson))]
                 public Task<Outcome<Thing>> Mutate(Guid tenantId) => Act.Run();
             }
             """));
 
-        var reported = built.Diagnostics.Where(d => d.Id == "APILITE035").Select(d => d.GetMessage()).ToList();
-        Assert.Equal(2, reported.Count);
-        Assert.Contains(reported, m => m.Contains("t.member", StringComparison.Ordinal)
-            && m.Contains("TenantArg", StringComparison.Ordinal));
-        Assert.Contains(reported, m => m.Contains("t.mutate", StringComparison.Ordinal)
-            && m.Contains("ScopeArg", StringComparison.Ordinal));
+        var reported = built.Diagnostics.Where(d => d.Id == "APILITE035").Select(d => d.GetMessage()).Order().ToArray();
+        Assert.Equal(
+            [
+                "Sec.T.Member ([McpTool(\"t.member\")]): " + string.Format(Reason, "tenantId"),
+                "Sec.T.Mutate ([McpTool(\"t.mutate\")]): " + string.Format(Reason, "scopeId"),
+            ],
+            reported);
+        Assert.DoesNotContain("t.member", built.Tools, StringComparison.Ordinal);
+        Assert.DoesNotContain("t.mutate", built.Tools, StringComparison.Ordinal);
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27][QA-R1] a role gate on a tenant or scope argument that is a text, or an "
-        + "optional Guid, is APILITE035: the gate asks about a required Guid")]
+    [Fact(DisplayName = "[SEC][APIL-27][QA-R1] a gate on a tenant or scope argument that is a text, or an optional "
+        + "id, is APILITE035: the gate asks about a required id typed as the host declared it")]
     public void A_role_gate_on_a_loose_id_argument_is_reported()
     {
-        var built = Compile(Variant("""
+        var built = Compile(DeclaredVariant("""
             [Authorize]
             public class T
             {
-                [RequireTenantMember]
-                [McpTenancy(McpTenancyClass.Bound, TenantArg = "tenantId")]
+                [SecMember]
+                [McpAccess(McpAccessClass.Bound, Model = "tenantId", Arg = "tenantId")]
                 [McpTool("t.text", Description = "d", Mask = "m",
                     View = typeof(ThingView), Serialized = typeof(SecJson))]
                 public Task<Outcome<Thing>> Text(string tenantId) => Act.Run();
 
-                [RequireTenantOwner]
-                [McpTenancy(McpTenancyClass.Bound, TenantArg = "tenantId", AbsentReason = "fixture")]
+                [SecOwner]
+                [McpAccess(McpAccessClass.Bound, Model = "tenantId", Arg = "tenantId", AbsentReason = "fixture")]
                 [McpTool("t.optional", Description = "d", Mask = "m",
                     View = typeof(ThingView), Serialized = typeof(SecJson))]
                 public Task<Outcome<Thing>> Optional(Guid? tenantId = null) => Act.Run();
 
-                [RequireScopeMutate]
-                [McpTenancy(McpTenancyClass.Bound, ScopeArg = "scopeId")]
+                [SecScopeMutate]
+                [McpAccess(McpAccessClass.Bound, Model = "scopeId", Arg = "scopeId")]
                 [McpTool("t.scopetext", Description = "d", Mask = "m",
                     View = typeof(ThingView), Serialized = typeof(SecJson))]
                 public Task<Outcome<Thing>> ScopeText(string scopeId) => Act.Run();
 
-                [RequireScopeMutate]
-                [McpTenancy(McpTenancyClass.Bound, ScopeArg = "scopeId", AbsentReason = "fixture")]
+                [SecScopeMutate]
+                [McpAccess(McpAccessClass.Bound, Model = "scopeId", Arg = "scopeId", AbsentReason = "fixture")]
                 [McpTool("t.scopeoptional", Description = "d", Mask = "m",
                     View = typeof(ThingView), Serialized = typeof(SecJson))]
                 public Task<Outcome<Thing>> ScopeOptional(Guid? scopeId = null) => Act.Run();
             }
             """));
 
-        var reported = built.Diagnostics.Where(d => d.Id == "APILITE035").Select(d => d.GetMessage()).ToList();
-        var errors = built.Diagnostics.Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error);
-        Assert.True(reported.Count == 4, string.Join(" | ", errors.Select(d => d.ToString())));
-        foreach (var (tool, argument) in new[]
-                 { ("t.text", "TenantArg 'tenantId'"), ("t.optional", "TenantArg 'tenantId'"),
-                   ("t.scopetext", "ScopeArg 'scopeId'"), ("t.scopeoptional", "ScopeArg 'scopeId'") })
-            Assert.Contains(reported, m => m.Contains("\"" + tool + "\"", StringComparison.Ordinal)
-                && m.Contains(argument + " must be a required Guid", StringComparison.Ordinal));
+        var reported = built.Diagnostics.Where(d => d.Id == "APILITE035").Select(d => d.GetMessage()).Order().ToArray();
+        string Loose(string method, string tool, string model) =>
+            $"Sec.T.{method} ([McpTool(\"{tool}\")]): argument '{model}' of model '{model}' must be a required "
+            + "argument typed as the host declared it (System.Guid)";
+        Assert.Equal(
+            new[]
+            {
+                Loose("Optional", "t.optional", "tenantId"), Loose("ScopeOptional", "t.scopeoptional", "scopeId"),
+                Loose("ScopeText", "t.scopetext", "scopeId"), Loose("Text", "t.text", "tenantId"),
+            }.Order(StringComparer.Ordinal),
+            reported.Order(StringComparer.Ordinal));
     }
 }

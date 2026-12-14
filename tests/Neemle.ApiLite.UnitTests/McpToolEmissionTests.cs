@@ -33,7 +33,7 @@ public sealed class McpToolEmissionTests
     [Fact(DisplayName = "a mask that echoes an argument writes it through the one runtime helper, among its text")]
     public void An_echoing_mask_is_written_through_the_helper()
     {
-        var text = Generated(Source(Named(("Mask", "\"No {title} here\"")), "Guid? id, string? title"));
+        var text = Generated(NoModel(Source(Named(("Mask", "\"No {title} here\"")), "Guid? id, string? title")));
 
         Assert.Contains("global::Neemle.ApiLite.McpArgs.Echo(__k1)", text);
         Assert.Contains("\"No \" + global::Neemle.ApiLite.McpArgs.Echo(__k1) + \" here\"", text);
@@ -45,9 +45,9 @@ public sealed class McpToolEmissionTests
                         + "mask as the action wrote them")]
     public void Published_and_entry_refusals_pass_through()
     {
-        var text = Generated(Source(
+        var text = Generated(NoModel(Source(
             Named(("EntryMask", "\"Entry denied\""), ("PublishedRefusals", "new[] { \"why\" }")), "Guid id",
-            body: Refusing, asynchronous: "async "));
+            body: Refusing, asynchronous: "async ")));
 
         Assert.Contains("__e.Message is \"Entry denied\" or \"why\"", text);
         Assert.Contains("BuildToolErrorEnvelope(__e.Kind, __e.Message)", text);
@@ -56,11 +56,11 @@ public sealed class McpToolEmissionTests
     [Fact(DisplayName = "a denied caller is recorded with the entity, operation, tenant and declared facts")]
     public void A_denial_is_recorded()
     {
-        var text = Generated(Source(
+        var text = Generated(NoModel(Source(
             Named(
                 ("AuditDenial", "\"thing read\""), ("DenialTenant", "\"id\""),
                 ("DenialFacts", "new[] { \"key = title\" }")),
-            "Guid id, string? title", host: Denial + DenialMember));
+            "Guid id, string? title", host: Denial + DenialMember)));
 
         Assert.Contains("AuditDenial(__pat, __uid, __b0, \"thing\", \"read\", [(\"key\", __k1)])", text);
         Assert.Contains("__outcome.Error is { Kind: global::Neemle.ApiLite.OutcomeErrorKind.Forbidden }", text);
@@ -69,9 +69,9 @@ public sealed class McpToolEmissionTests
     [Fact(DisplayName = "a denial with no fact is recorded with an empty collection")]
     public void A_denial_with_no_fact_has_none()
     {
-        var text = Generated(Source(
+        var text = Generated(NoModel(Source(
             Named(("AuditDenial", "\"thing read\""), ("DenialTenant", "\"id\"")), "Guid id",
-            host: Denial + DenialMember));
+            host: Denial + DenialMember)));
 
         Assert.Contains("AuditDenial(__pat, __uid, __b0, \"thing\", \"read\", [])", text);
     }
@@ -79,7 +79,7 @@ public sealed class McpToolEmissionTests
     [Fact(DisplayName = "a write stamps the request log and then records its audit row, both from the OK value")]
     public void A_write_stamps_then_audits()
     {
-        var text = Generated(Source(Named(("StampFrom", "\".\""), ("Audit", "\"thing read\"")), "Guid id"));
+        var text = Generated(NoModel(Source(Named(("StampFrom", "\".\""), ("Audit", "\"thing read\"")), "Guid id")));
 
         Assert.Contains("Stamp(__v.TenantId, __v.ScopeId)", text);
         Assert.Contains("await Audit(__pat, __v.TenantId, __v.ScopeId, \"thing\", __v.Id, \"read\")", text);
@@ -89,7 +89,7 @@ public sealed class McpToolEmissionTests
     public void An_actor_is_entered()
     {
         var text = Generated(
-            Source(Named(), "Guid id"), ("ApiLiteActorEnter", "global::Fixture.Actor.EnterUser"));
+            NoModel(Source(Named(), "Guid id")), ("ApiLiteActorEnter", "global::Fixture.Actor.EnterUser"));
 
         Assert.Contains("using var __actor = global::Fixture.Actor.EnterUser(__uid)", text);
     }
@@ -97,11 +97,11 @@ public sealed class McpToolEmissionTests
     [Fact(DisplayName = "a group of spellings is published with the first of them as its anchor")]
     public void A_group_is_anchored()
     {
-        var text = Generated(Source(
+        var text = Generated(NoModel(Source(
             Named(
                 ("Arguments", "new[] { \"title = title | label\" }"),
                 ("RequiredGroups", "new[] { \"title | label\" }")),
-            "Guid id, string? title"));
+            "Guid id, string? title")));
 
         Assert.Contains("GroupRequired: true", text);
     }
@@ -109,11 +109,11 @@ public sealed class McpToolEmissionTests
     [Fact(DisplayName = "an alias publishes its own sentence and the parameter's [ApiParam] the other spelling's")]
     public void An_alias_publishes_its_own_sentence()
     {
-        var text = Generated(Source(
+        var text = Generated(NoModel(Source(
             Named(
                 ("Arguments", "new[] { \"title = title | label\" }"),
                 ("AliasHints", "new[] { \"label = the old name\" }")),
-            "Guid id, [ApiParam(\"the title\")] string? title"));
+            "Guid id, [ApiParam(\"the title\")] string? title")));
 
         Assert.Contains("\"the title\"", text);
         Assert.Contains("\"the old name\"", text);
@@ -122,7 +122,7 @@ public sealed class McpToolEmissionTests
     [Fact(DisplayName = "an unreadable id is refused in the tool's own words, in the text and in the envelope")]
     public void A_malformed_literal_is_the_refusal()
     {
-        var text = Generated(Source(Named(("Malformed", "new[] { \"id = That id is not a UUID\" }")), "Guid id"));
+        var text = Generated(NoModel(Source(Named(("Malformed", "new[] { \"id = That id is not a UUID\" }")), "Guid id")));
 
         Assert.Equal(2, text.Split("\"That id is not a UUID\"").Length - 1);
     }
@@ -130,10 +130,10 @@ public sealed class McpToolEmissionTests
     [Fact(DisplayName = "each parameter type is read through the one runtime helper that reads it")]
     public void Each_type_has_its_helper()
     {
-        var text = Generated(Source(
+        var text = Generated(NoModel(Source(
             Named(),
             "int? n, double? d, bool? b, System.Collections.Generic.IReadOnlyList<string>? tags, "
-            + "System.Collections.Generic.List<Guid>? ids, DateTime? when, string name, int count"));
+            + "System.Collections.Generic.List<Guid>? ids, DateTime? when, string name, int count")));
 
         foreach (var helper in new[]
                  { "IntN(", "DblN(", "BoolN(", "TryStrSet(", "TryGuidSetIgnoringUnreadable(", "TryDate(" })
@@ -157,9 +157,9 @@ public sealed class McpToolEmissionTests
         "{ Func<int> f = () => { return 1; }; return Neemle.ApiLite.Outcome<Thing>.NotFound(\"gone\"); }", "gone")]
     public void A_published_refusal_the_body_can_answer_with_is_accepted(string body, string published)
     {
-        Generated(Source(
+        Generated(NoModel(Source(
             Named(("PublishedRefusals", $"new[] {{ \"{published}\" }}")), "Guid id", body: body,
-            asynchronous: "async "));
+            asynchronous: "async ")));
     }
 
     [Theory(DisplayName = "a published refusal the body cannot answer with is refused, whatever else it answers with")]
@@ -169,8 +169,8 @@ public sealed class McpToolEmissionTests
         + "Neemle.ApiLite.Outcome<Thing>.Forbidden(\"b\"); }")]
     public void A_published_refusal_the_body_cannot_answer_with_is_refused(string body)
     {
-        var reported = Assert.Single(Run(Source(
-            Named(("PublishedRefusals", "new[] { \"unreachable\" }")), "Guid id", body: body, asynchronous: "async ")));
+        var reported = Assert.Single(Run(NoModel(Source(
+            Named(("PublishedRefusals", "new[] { \"unreachable\" }")), "Guid id", body: body, asynchronous: "async "))));
 
         Assert.Equal("APILITE007", reported.Id);
         Assert.Contains("which this action cannot answer with", reported.GetMessage(), StringComparison.Ordinal);
@@ -179,7 +179,7 @@ public sealed class McpToolEmissionTests
     [Fact(DisplayName = "a body shape with a rule is checked by its generated validator before the action is called")]
     public void A_body_with_rules_is_validated()
     {
-        var text = Generated(Source(Named(), "Guid id, Checked body"));
+        var text = Generated(NoModel(Source(Named(), "Guid id, Checked body")));
 
         Assert.Contains("global::Neemle.ApiLite.Validation.GeneratedValidation.Validate(__body", text);
         Assert.Contains("__verr", text);
@@ -199,6 +199,6 @@ public sealed class McpToolEmissionTests
             };
             """;
 
-        Generated(Source(Named(), "Guid id", tools: Tools));
+        Generated(NoModel(Source(Named(), "Guid id", tools: Tools)));
     }
 }

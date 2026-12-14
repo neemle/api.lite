@@ -102,7 +102,7 @@ public sealed class ModelAuditConditionTests
             "x/{tenantId}", NeedsAHook);
         Refused(Reasons(ModelRestHosts.LeaseVibe, "x", ""), "x", NeedsAHook);
         Refused(
-            Reasons(ModelRestHosts.LeaseVibe, "x/{tenantId}", "Guid tenantId", "(SkipTenantResolution = true)"),
+            Reasons(ModelRestHosts.LeaseVibe, "x/{tenantId}", "Guid tenantId", "(SkipResourceGates = true)"),
             "x/{tenantId}", NeedsAHook + "; the controller skips resource gates, so no model hook runs for it");
     }
 }

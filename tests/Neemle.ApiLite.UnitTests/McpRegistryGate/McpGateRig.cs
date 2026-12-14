@@ -24,8 +24,8 @@ internal sealed class McpGateRig
         var services = new ServiceCollection();
         if (authorizer) services.AddSingleton<IAuthorizer, Static.Authorizer>();
         if (stage) services.AddSingleton<IAdmissionStage, Static.Stage>();
-        services.AddSingleton<IPermissionDenialAudit, Static.Audit>();
-        services.AddSingleton<ITenantAccess, Static.TenantAccessDouble>();
+        services.AddSingleton<Static.DeclaredAudit>();
+        services.AddSingleton<Static.DeclaredAccess>();
         services.AddSingleton<IMcpToolRegistry>(Registry);
         services.AddSingleton<IHttpContextAccessor>(new HttpContextAccessor { HttpContext = Http });
         provider = services.BuildServiceProvider();
@@ -49,7 +49,7 @@ internal sealed class McpGateRig
     internal string[] Listed()
     {
         using var request = JsonDocument.Parse("""{"jsonrpc":"2.0","id":1,"method":"tools/list"}""");
-        var wire = McpSecurityHarness.Fixture.Registration.Create(provider)
+        var wire = McpSecurityHarness.DeclaredFixture.Registration.Create(provider)
             .AnswerAsync("tools/list", request.RootElement.Clone(), "1", new McpCaller(null), provider,
                 new ApiLiteOptions())
             .GetAwaiter().GetResult();
@@ -67,7 +67,7 @@ internal sealed class McpGateRig
     internal string Raw(string tool, string? caller, string arguments = "{}")
     {
         using var request = JsonDocument.Parse(Frame.Replace("NAME", tool).Replace("ARGS", arguments));
-        return McpSecurityHarness.Fixture.Registration.Create(provider)
+        return McpSecurityHarness.DeclaredFixture.Registration.Create(provider)
             .AnswerAsync("tools/call", request.RootElement.Clone(), "2", new McpCaller(caller), provider,
                 new ApiLiteOptions())
             .GetAwaiter().GetResult();

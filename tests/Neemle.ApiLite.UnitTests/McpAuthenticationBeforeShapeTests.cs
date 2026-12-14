@@ -26,7 +26,7 @@ public sealed class McpAuthenticationBeforeShapeTests
         {
             Reset();
 
-            var answer = Call(tool, Bad, caller);
+            var answer = CallOn(DeclaredFixture, tool, Bad, caller);
 
             Assert.True(answer.IsError, answer.Wire);
             Assert.Equal("Unauthorized", answer.Text);
@@ -46,7 +46,7 @@ public sealed class McpAuthenticationBeforeShapeTests
     {
         Reset();
 
-        var answer = Call(tool, Bad, caller);
+        var answer = CallOn(DeclaredFixture, tool, Bad, caller);
 
         Assert.True(answer.IsError, answer.Wire);
         Assert.StartsWith("Unknown argument", answer.Text, StringComparison.Ordinal);
@@ -58,7 +58,7 @@ public sealed class McpAuthenticationBeforeShapeTests
         + "private in no way is not named")]
     public void The_generated_host_names_the_private_tools()
     {
-        var text = Fixture.RegistrationText;
+        var text = DeclaredFixture.RegistrationText;
 
         foreach (var tool in new[] { "mixed.auth", "mixed.perm", "mixed.current", "class.a", "tenant.perm" })
             Assert.Contains($"\"{tool}\"", text, StringComparison.Ordinal);

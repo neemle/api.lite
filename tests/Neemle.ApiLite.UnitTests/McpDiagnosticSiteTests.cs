@@ -11,7 +11,7 @@ namespace Neemle.ApiLite.Tests;
 public sealed class McpDiagnosticSiteTests
 {
     private static Diagnostic[] Errors(string tools) =>
-        [.. Compile(Variant(tools)).Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)];
+        [.. Compile(DeclaredVariant(tools)).Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)];
 
     private const string Tool = """
         [McpTool("t.x", Description = "d", Mask = "m", View = typeof(ThingView), Serialized = typeof(SecJson))]
@@ -19,9 +19,9 @@ public sealed class McpDiagnosticSiteTests
 
     [Theory(DisplayName = "[SEC][APIL-27][A06] two of the tenant-predicate attributes on an MCP-only tool are "
         + "APILITE021, pointing at the method")]
-    [InlineData("[RequireTenantOwner]", "[RequireTenantMember]")]
-    [InlineData("[RequireTenantOwner]", "[RequireTenantOwnerOrPermission(\"p\")]")]
-    [InlineData("[RequireTenantMember]", "[RequireTenantOwnerOrPermission(\"p\")]")]
+    [InlineData("[SecOwner]", "[SecMember]")]
+    [InlineData("[SecOwner]", "[SecOwnerOrPermission(\"p\")]")]
+    [InlineData("[SecMember]", "[SecOwnerOrPermission(\"p\")]")]
     public void Stacked_tenant_predicates_are_APILITE021(string first, string second)
     {
         var errors = Errors($$"""
@@ -30,7 +30,7 @@ public sealed class McpDiagnosticSiteTests
             {
                 {{first}}
                 {{second}}
-                [McpTenancy(McpTenancyClass.Bound, TenantArg = "tenantId")]
+                [McpAccess(McpAccessClass.Bound, Model = "tenantId", Arg = "tenantId")]
                 {{Tool}}
                 public Task<Outcome<Thing>> X(Guid tenantId) => Act.Run();
             }
@@ -49,8 +49,8 @@ public sealed class McpDiagnosticSiteTests
             [Authorize]
             public class T
             {
-                [RequireTenantOwner]
-                [McpTenancy(McpTenancyClass.Bound, TenantArg = "tenantId")]
+                [SecOwner]
+                [McpAccess(McpAccessClass.Bound, Model = "tenantId", Arg = "tenantId")]
                 {{Tool}}
                 public Task<Outcome<Thing>> X(Guid tenantId) => Act.Run();
             }
@@ -65,7 +65,7 @@ public sealed class McpDiagnosticSiteTests
             {
                 [RequirePermission("p")]
                 [AuditPermissionDenial("item", "write", EntityIdRouteParameter = "missing")]
-                [McpTenancy(McpTenancyClass.Bound, TenantArg = "tenantId")]
+                [McpAccess(McpAccessClass.Bound, Model = "tenantId", Arg = "tenantId")]
                 {{Tool}}
                 public Task<Outcome<Thing>> X(Guid tenantId) => Act.Run();
             }
@@ -74,8 +74,8 @@ public sealed class McpDiagnosticSiteTests
             [Authorize]
             public class T
             {
-                [RequireTenantOwner]
-                [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
+                [SecOwner]
+                [McpAccess(McpAccessClass.Unscoped, Reason = "fixture")]
                 {{Tool}}
                 public Task<Outcome<Thing>> X() => Act.Run();
             }

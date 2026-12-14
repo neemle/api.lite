@@ -39,7 +39,6 @@ public sealed class McpBodyValidationReportTests
             [System.Text.Json.Serialization.JsonSerializable(typeof(Thing))] public sealed class ThingJson { }
             public sealed class ReportController
             {
-                [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
                 [McpTool("report.one", Description = "d", Mask = "Thing not found or access denied",
                     View = typeof(ThingView), Serialized = typeof(ThingJson))]
                 public Task<Outcome<Thing>> One({{parameter}}) =>
@@ -49,9 +48,6 @@ public sealed class McpBodyValidationReportTests
             [McpToolHost]
             public partial class FixtureHost
             {
-                public Task<string?> AdmitTenancy(IServiceProvider sp, string rpcId, Guid userId, McpTenancyClass scope,
-                    string? tenantArg, string? scopeArg, string? kind, string? idValue) =>
-                    Task.FromResult<string?>(null);
                 public FixtureHost() { }
                 public Task Audit(
                     Pat pat, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
@@ -69,7 +65,6 @@ public sealed class McpBodyValidationReportTests
     private sealed record Built(Diagnostic[] Reports, string Text, string Source);
 
     private const string SecondTool = """
-        [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
         [McpTool("report.two", Description = "d", Mask = "Thing not found or access denied",
             View = typeof(ThingView), Serialized = typeof(ThingJson))]
         public Task<Outcome<Thing>> Two(Mixed other) =>

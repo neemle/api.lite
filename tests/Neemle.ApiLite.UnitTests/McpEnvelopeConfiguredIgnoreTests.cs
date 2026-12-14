@@ -138,16 +138,12 @@ public sealed class McpEnvelopeConfiguredIgnoreTests
             public static class EnvView { public static string Render(Env env) => "ok"; }
             public sealed class EnvController
             {
-                [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
                 [McpTool("env.one", Description = "d", Mask = "not found", View = typeof(EnvView))]
                 public Task<Outcome<Env>> One() => Task.FromResult(Outcome<Env>.Ok(new Env()));
             }
             [McpToolHost]
             public partial class FixtureHost
             {
-                public Task<string?> AdmitTenancy(IServiceProvider sp, string rpcId, Guid userId, McpTenancyClass scope,
-                    string? tenantArg, string? scopeArg, string? kind, string? idValue) =>
-                    Task.FromResult<string?>(null);
                 public FixtureHost() { }
                 public Task Audit(
                     Pat pat, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>

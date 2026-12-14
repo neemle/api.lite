@@ -254,17 +254,6 @@ public sealed class VocabularyPlaceholderTests
 
         namespace Neemle.ApiLite
         {
-            public enum McpTenancyClass { Bound, Resolved, TenantFree }
-
-            [AttributeUsage(AttributeTargets.Method)]
-            public sealed class McpTenancyAttribute(McpTenancyClass scope) : Attribute
-            {
-                public McpTenancyClass Scope { get; } = scope;
-                public string Kind { get; set; } = "";
-                public string IdArg { get; set; } = "";
-                public string Reason { get; set; } = "";
-            }
-
             [AttributeUsage(AttributeTargets.Class)]
             public sealed class McpToolHostAttribute : Attribute { }
 
@@ -370,7 +359,6 @@ public sealed class VocabularyPlaceholderTests
 
                 public ThingStore Store { get; }
 
-                [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
                 [McpTool("thing.read",
                     Description = "Read one thing",
                     Mask = "Thing not found or access denied",
@@ -387,9 +375,6 @@ public sealed class VocabularyPlaceholderTests
             [McpToolHost]
             public partial class FixtureHost
             {
-                public System.Threading.Tasks.Task<string?> AdmitTenancy(System.IServiceProvider sp, string rpcId, System.Guid userId, Neemle.ApiLite.McpTenancyClass scope, string? tenantArg, string? scopeArg, string? kind, string? idValue) =>
-                    System.Threading.Tasks.Task.FromResult<string?>(null);
-
                 public FixtureHost() { }
 
                 public Task Audit(

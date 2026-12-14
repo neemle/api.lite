@@ -15,7 +15,7 @@ public sealed class McpRegistrationNamedArgumentsAttackTests
 private static Diagnostic[] CompileRegistration(
 string arguments)
 {
-var source = Variant(
+var source = DeclaredVariant(
 $$"""
 public static class RegistrationConsumer
 {

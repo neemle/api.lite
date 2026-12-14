@@ -24,7 +24,7 @@ public sealed class ApiGeneratorShapeTests
                 public ApiControllerAttribute() { }
                 public ApiControllerAttribute(object prefix) { }
                 public object? Versioned { get; set; }
-                public object? SkipTenantResolution { get; set; }
+                public object? SkipResourceGates { get; set; }
             }
             public sealed class ApiRoutePrefixAttribute : Attribute
             {
@@ -129,12 +129,12 @@ public sealed class ApiGeneratorShapeTests
         Assert.Equal((false, "", ""), ApiGenerator.ReadRoutePrefix(Type(compilation, "S.Worded")));
         Assert.Equal((false, "", ""), ApiGenerator.ReadRoutePrefix(Type(compilation, "S.Plain")));
         Assert.True(ApiGenerator.ReadRoutePrefix(Type(compilation, "S.Versioned")).OptIn);
-        Assert.False(ApiGenerator.HasSkipTenantResolution(Type(compilation, "S.Versioned")));
+        Assert.False(ApiGenerator.HasSkipResourceGates(Type(compilation, "S.Versioned")));
         Assert.Equal("v", ApiGenerator.ReadRoutePrefix(Type(compilation, "S.Prefixed")).CtrlPrefix);
     }
 
     [Fact(DisplayName = "the assembly's route prefix is the default for a prefix that is missing or is no string, and "
-                        + "the written one otherwise; a class with no [ApiController] skips no tenant resolution")]
+                        + "the written one otherwise; a class with no [ApiController] skips no resource gates")]
     public void The_global_prefix_falls_back_to_the_default()
     {
         string Global(string assemblyAttribute) => ApiGenerator.ReadRoutePrefix(Type(
@@ -145,21 +145,21 @@ public sealed class ApiGeneratorShapeTests
         Assert.Equal(ApiRoutePrefixDefault.Value, Global("[assembly: Neemle.ApiLite.ApiRoutePrefix]"));
         Assert.Equal(ApiRoutePrefixDefault.Value, Global("[assembly: Neemle.ApiLite.ApiRoutePrefix(5)]"));
         Assert.Equal("edge", Global("[assembly: Neemle.ApiLite.ApiRoutePrefix(\"edge\")]"));
-        Assert.False(ApiGenerator.HasSkipTenantResolution(Type(Compile("public sealed class Plain { }"), "Plain")));
+        Assert.False(ApiGenerator.HasSkipResourceGates(Type(Compile("public sealed class Plain { }"), "Plain")));
     }
 
-    [Fact(DisplayName = "SkipTenantResolution is read only when it is the boolean true")]
+    [Fact(DisplayName = "SkipResourceGates is read only when it is the boolean true")]
     public void Skipping_is_a_true_boolean()
     {
         var compilation = Compile("""
-            [Neemle.ApiLite.ApiController(SkipTenantResolution = "yes")] public sealed class Text { }
-            [Neemle.ApiLite.ApiController(SkipTenantResolution = false)] public sealed class No { }
-            [Neemle.ApiLite.ApiController(SkipTenantResolution = true)] public sealed class Yes { }
+            [Neemle.ApiLite.ApiController(SkipResourceGates = "yes")] public sealed class Text { }
+            [Neemle.ApiLite.ApiController(SkipResourceGates = false)] public sealed class No { }
+            [Neemle.ApiLite.ApiController(SkipResourceGates = true)] public sealed class Yes { }
             """);
 
-        Assert.False(ApiGenerator.HasSkipTenantResolution(Type(compilation, "Text")));
-        Assert.False(ApiGenerator.HasSkipTenantResolution(Type(compilation, "No")));
-        Assert.True(ApiGenerator.HasSkipTenantResolution(Type(compilation, "Yes")));
+        Assert.False(ApiGenerator.HasSkipResourceGates(Type(compilation, "Text")));
+        Assert.False(ApiGenerator.HasSkipResourceGates(Type(compilation, "No")));
+        Assert.True(ApiGenerator.HasSkipResourceGates(Type(compilation, "Yes")));
         Assert.False(ApiGenerator.ReadRoutePrefix(Type(compilation, "Yes")).OptIn);
     }
 

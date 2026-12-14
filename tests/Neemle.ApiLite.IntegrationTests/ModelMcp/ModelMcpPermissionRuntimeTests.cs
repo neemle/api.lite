@@ -74,7 +74,7 @@ public sealed class ModelMcpPermissionRuntimeTests
 
         public sealed class RtAuthorizer : IAuthorizer
         {
-            public Task<bool> HasPermissionAsync(string userId, string permission, Guid? tenantId) =>
+            public Task<bool> HasPermissionAsync(string userId, string permission) =>
                 Task.FromResult(true);
         }
 

@@ -15,7 +15,7 @@ public class ActorScopeEmissionTests
 {
     private const string Helper = "global::Fixture.Actor.EnterUser";
 
-    private const string Bound = "[McpTenancy(McpTenancyClass.Bound, ScopeArg = \"scopeId\")]";
+    private const string Bound = "[McpAccess(McpAccessClass.Bound, Model = \"scopeId\", Arg = \"scopeId\")]";
 
     private const string ActorSource = """
 
@@ -233,22 +233,41 @@ public class ActorScopeEmissionTests
         using System.Threading.Tasks;
         using Neemle.ApiLite;
 
+        [assembly: Neemle.ApiLite.Declarations.ApiLiteModel("scopeId", typeof(System.Guid), typeof(ActorScope.ScopeAccess),
+            Reach = nameof(ActorScope.ScopeAccess.Reach))]
+
+        namespace Neemle.ApiLite.Declarations
+        {
+            [AttributeUsage(AttributeTargets.Assembly, AllowMultiple = true)]
+            public sealed class ApiLiteModelAttribute(string token, Type id, Type service) : Attribute
+            {
+                public string Token { get; } = token;
+                public Type Id { get; } = id;
+                public Type Service { get; } = service;
+                public string? Reach { get; set; }
+                public string? Parent { get; set; }
+                public string? ParentOf { get; set; }
+                public string? Permission { get; set; }
+                public string? Resolve { get; set; }
+            }
+        }
+
         namespace Neemle.ApiLite
         {
             [AttributeUsage(AttributeTargets.Class)]
             public sealed class McpToolHostAttribute : Attribute { }
 
-            public enum McpTenancyClass { Bound, Resolved, TenantFree }
+            public enum McpAccessClass { Bound, Resolved, Unscoped }
 
             [AttributeUsage(AttributeTargets.Method, AllowMultiple = true)]
-            public sealed class McpTenancyAttribute(McpTenancyClass scope) : Attribute
+            public sealed class McpAccessAttribute(McpAccessClass access) : Attribute
             {
-                public McpTenancyClass Scope { get; } = scope;
+                public McpAccessClass Access { get; } = access;
+                public string Model { get; set; } = "";
+                public string Arg { get; set; } = "";
                 public string Kind { get; set; } = "";
                 public string IdArg { get; set; } = "";
                 public string Reason { get; set; } = "";
-                public string TenantArg { get; set; } = "";
-                public string ScopeArg { get; set; } = "";
                 public string AbsentReason { get; set; } = "";
             }
 
@@ -339,6 +358,11 @@ public class ActorScopeEmissionTests
             [System.Text.Json.Serialization.JsonSerializable(typeof(Thing))]
             public sealed class ThingJson { }
 
+            public sealed class ScopeAccess
+            {
+                public Task<bool> Reach(Guid caller, Guid id) => Task.FromResult(true);
+            }
+
             public sealed class ThingController
             {
                 {SCOPE}
@@ -354,9 +378,6 @@ public class ActorScopeEmissionTests
             [McpToolHost]
             public partial class FixtureHost
             {
-                public System.Threading.Tasks.Task<string?> AdmitTenancy(System.IServiceProvider sp, string rpcId, System.Guid userId, Neemle.ApiLite.McpTenancyClass scope, string? tenantArg, string? scopeArg, string? kind, string? idValue) =>
-                    System.Threading.Tasks.Task.FromResult<string?>(null);
-
                 public FixtureHost() { }
 
                 public Task Audit(

@@ -135,26 +135,46 @@ public sealed class SecAuthorizationBuildGuardTests
         + "View = typeof(V))] [Get(\"{id}\")] public Task<Outcome<Row>> Get(string id) => "
         + "Task.FromResult(Outcome<Row>.Ok(new Row(id)));";
 
-    public static TheoryData<string, string> McpMisuse => new()
+    private const string Where = "Sg.C.Get ([McpTool(\"thing.get\")]): ";
+
+    // The one model every declaring source below declares: it asks Reach and can turn a (kind, id) pair into its own id.
+    private static string Declared(string access) =>
+        Usings + "using Neemle.ApiLite.Declarations;\n"
+        + "[assembly: ApiLiteModel(\"tenantId\", typeof(Guid), typeof(Sg.Access), Reach = nameof(Sg.Access.Can), "
+        + "Resolve = nameof(Sg.Access.Resolve))]\nnamespace Sg; public sealed class Access { public Task<bool> Can("
+        + "Guid caller, Guid id) => Task.FromResult(true); public Task<Guid?> Resolve(string kind, string idValue) "
+        + "=> Task.FromResult<Guid?>(null); } [ApiController(\"c\")] public class C { " + access + Tool + " } " + Host;
+
+    public static TheoryData<string, string, string> McpMisuse => new()
     {
-        { "APILITE023", "[McpTenancy(McpTenancyClass.Resolved, Kind = \"not-a-kind\", IdArg = \"id\")]" },
-        { "APILITE025", "[McpTenancy(McpTenancyClass.TenantFree)]" },
-        { "APILITE024", "[McpTenancy(McpTenancyClass.Resolved, Kind = ResolvableKinds.Parcel, IdArg = \"missing\")]" },
+        {
+            "APILITE023", "[McpAccess(McpAccessClass.Resolved, Model = \"tenantId\", Kind = \"not-a-kind\", IdArg = \"id\")]",
+            Where + "Resolved kind 'not-a-kind' is not in ResolvableKinds ("
+        },
+        {
+            "APILITE025", "[McpAccess(McpAccessClass.Unscoped)]",
+            Where + "an unscoped declaration needs a non-blank Reason stating why no model applies"
+        },
+        {
+            "APILITE024",
+            "[McpAccess(McpAccessClass.Resolved, Model = \"tenantId\", Kind = ResolvableKinds.Parcel, IdArg = \"missing\")]",
+            Where + "Resolved IdArg 'missing' is not a declared argument. Declared: id."
+        },
     };
 
-    [Theory(DisplayName = "[SEC][UC-010] an MCP tool with an unknown resolved kind, a tenant-free "
-                          + "tool with no reason or a resolved tool naming no argument is a build ERROR and no tool "
-                          + "is emitted")]
+    [Theory(DisplayName = "[SEC][UC-010] an MCP tool with an unknown resolved kind, an unscoped "
+                          + "tool with no reason or a resolved tool naming no argument is a build ERROR with the "
+                          + "published text and no tool is emitted")]
     [MemberData(nameof(McpMisuse))]
-    public void An_unclassified_mcp_tool_is_a_build_error_and_emits_nothing(string id, string tenancy)
+    public void An_unclassified_mcp_tool_is_a_build_error_and_emits_nothing(string id, string access, string message)
     {
-        var source = Usings + "namespace Sg; [ApiController(\"c\")] public class C { " + tenancy + Tool + " } " + Host;
         var run = GeneratorCompileHarness.Run(
-            GeneratorCompileHarness.Compile("SecGuardMcp", source, GeneratorCompileHarness.PlatformReferences()),
+            GeneratorCompileHarness.Compile("SecGuardMcp", Declared(access), GeneratorCompileHarness.PlatformReferences()),
             new McpToolGenerator());
 
         var reported = Assert.Single(run.Diagnostics, d => d.Id == id);
         Assert.Equal(DiagnosticSeverity.Error, reported.Severity);
+        Assert.StartsWith(message, reported.GetMessage(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
         Assert.DoesNotContain("thing.get", run.Text("ApiLite.McpTools.g.cs"), StringComparison.Ordinal);
     }
 
@@ -176,15 +196,13 @@ public sealed class SecAuthorizationBuildGuardTests
         Assert.DoesNotContain("thing.get", run.Text("ApiLite.McpTools.g.cs"), StringComparison.Ordinal);
     }
 
-    [Fact(DisplayName = "[SEC][UC-010] a tool that declares its tenancy and a reason is emitted, so the refusals above "
+    [Fact(DisplayName = "[SEC][UC-010] a tool that declares its access and a reason is emitted, so the refusals above "
                         + "are the classification and not a fixture that emits nothing")]
     public void A_classified_mcp_tool_is_emitted()
     {
-        var tenancy = "[McpTenancy(McpTenancyClass.TenantFree, Reason = \"fixture\")]";
-        var source = Usings + "namespace Sg; [ApiController(\"c\")] public class C { " + tenancy + Tool + " } " + Host;
-
+        var access = "[McpAccess(McpAccessClass.Unscoped, Reason = \"fixture\")]";
         var run = GeneratorCompileHarness.Run(
-            GeneratorCompileHarness.Compile("SecGuardOk", source, GeneratorCompileHarness.PlatformReferences()),
+            GeneratorCompileHarness.Compile("SecGuardOk", Declared(access), GeneratorCompileHarness.PlatformReferences()),
             new McpToolGenerator());
 
         var said = string.Join(" | ", run.Diagnostics.Select(d => d.Id + ": " + d.GetMessage()));

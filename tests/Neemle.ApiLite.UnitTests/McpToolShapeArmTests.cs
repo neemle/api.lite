@@ -60,9 +60,9 @@ public sealed class McpToolShapeArmTests
         """;
 
     private static string Build(string named, string parameters) =>
-        Source(
+        NoModel(Source(
                 named, parameters,
-                args: ArgsBlock.Replace("public static string Echo(", Readers, StringComparison.Ordinal))
+                args: ArgsBlock.Replace("public static string Echo(", Readers, StringComparison.Ordinal)))
             .Replace("public enum OutcomeErrorKind { Validation, Forbidden, NotFound, Conflict }", Stubs,
                 StringComparison.Ordinal)
             .Replace("public sealed record Patch(", Records + "\n            public sealed record Patch(",

@@ -44,7 +44,6 @@ public sealed class RegistrationSeamTests
                 Store store, System.Collections.Generic.IEnumerable<Store> all,
                 Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<(Guid? A, string? B)>> stamp)
             {
-                [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
                 [McpTool("things.get", Description = "read one thing", Mask = "Thing not found",
                     View = typeof(ThingView), Serialized = typeof(SeamJson))]
                 [Get("{id}")]
@@ -140,20 +139,5 @@ public sealed class RegistrationSeamTests
         Assert.Contains("seen " + Guid.Empty, await host.AnswerAsync("tools/call", call.RootElement, "2", new McpCaller(null), services, options), StringComparison.Ordinal);
     }
 
-    [Fact(DisplayName = "a Bound or Resolved tool is refused by the default McpHost until the host admits tenants")]
-    public async Task The_default_host_refuses_tenant_free_tools()
-    {
-        var refusal = await new Refusing().Admit(McpTenancyClass.Bound);
-        Assert.NotNull(refusal);
-        Assert.Contains("AdmitTenancy", refusal, StringComparison.Ordinal);
-        Assert.Null(await new Refusing().Admit(McpTenancyClass.TenantFree));
-    }
-
     private sealed class Seam;
-
-    private sealed class Refusing : McpHost
-    {
-        public Task<string?> Admit(McpTenancyClass scope) =>
-            AdmitTenancy(new ServiceCollection().BuildServiceProvider(), "1", Guid.Empty, scope, null, null, null, null);
-    }
 }

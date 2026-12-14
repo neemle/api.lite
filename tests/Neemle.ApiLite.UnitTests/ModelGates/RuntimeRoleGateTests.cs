@@ -106,26 +106,25 @@ public sealed class RuntimeRoleGateTests
         Assert.DoesNotContain("ITenantAccess", text);
     }
 
-    [Theory(DisplayName = "with both route tokens off, or both configured to one name, an inert tenant role gate is "
-                          + "refused as a gate of a root model and the scope gate as a gate of a child model")]
-    [InlineData("none", "[RequireTenantOwner]", "APILITE020")]
-    [InlineData("none", "[RequireTenantMember]", "APILITE020")]
-    [InlineData("none", "[RequireTenantOwnerOrPermission(\"k.x\")]", "APILITE020")]
-    [InlineData("none", "[RequireScopeMutate]", "APILITE004")]
+    private const string OtherName = """
+        [assembly: ApiLiteModel("id", typeof(Guid), typeof(GateAccess), Reach = nameof(GateAccess.OrgReach))]
+
+        """;
+
+    [Theory(DisplayName = "a tenant role gate on a route whose token is no declared token, on a host that declares "
+                          + "other models or a model of another name, is refused as a gate of a root model and the "
+                          + "scope gate as a gate of a child model")]
+    [InlineData("other", "[RequireTenantOwner]", "APILITE020")]
+    [InlineData("other", "[RequireTenantMember]", "APILITE020")]
+    [InlineData("other", "[RequireTenantOwnerOrPermission(\"k.x\")]", "APILITE020")]
+    [InlineData("other", "[RequireScopeMutate]", "APILITE004")]
     [InlineData("id", "[RequireTenantOwner]", "APILITE020")]
     [InlineData("id", "[RequireTenantMember]", "APILITE020")]
     [InlineData("id", "[RequireTenantOwnerOrPermission(\"k.x\")]", "APILITE020")]
     [InlineData("id", "[RequireScopeMutate]", "APILITE004")]
-    public void Two_models_under_one_token_leave_the_attribute_to_say_its_kind(string both, string gate, string id)
+    public void An_undeclared_token_leaves_the_attribute_to_say_its_kind(string declared, string gate, string id)
     {
-        var properties = new BuildProperties(new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            ["build_property.ApiLiteTenantRouteToken"] = both,
-            ["build_property.ApiLiteScopeRouteToken"] = both,
-        });
-
-        var run = GeneratorCompileHarness.Run(
-            GateHost.Compile(Member(gate, "tenantId"), "", ""), properties, new ApiGenerator());
+        var run = GateHost.Run(Member(gate, "tenantId"), "", declared == "other" ? GateHost.Models : OtherName);
 
         Assert.Equal(id, Assert.Single(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error).Id);
     }

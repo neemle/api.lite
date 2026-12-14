@@ -47,25 +47,25 @@ public sealed class McpGateParityTests
         rig.Registry.Add(McpGateRig.Entry("rt.tool", AccessOf(kind)));
         var tool = runtime ? "rt.tool" : "mixed." + kind;
         var answer = rig.Call(tool, caller);
-        var order = Static.Order.Where(x => x != "tenancy").ToArray();
+        var order = Static.Order.ToArray();
         return new Observed(answer, order, [.. Static.Asked], Static.Ran, rig.Http.Response.StatusCode);
     }
 
     [Theory(DisplayName = "[SEC][UC-047] a runtime entry and a generated tool of the same access answer the same "
                           + "through the same authorizer and admission stage, and the handler runs only when the "
                           + "generated action does")]
-    [InlineData("public", null, true, "admit", "ran", 1)]
-    [InlineData("public", null, true, "silent", "Forbidden", 0)]
-    [InlineData("auth", null, true, "admit", "Unauthorized", 0)]
-    [InlineData("auth", McpGateRig.User, true, "admit", "ran", 1)]
-    [InlineData("auth", McpGateRig.User, true, "answers", "", 0)]
-    [InlineData("perm", null, true, "admit", "Unauthorized", 0)]
-    [InlineData("perm", McpGateRig.User, true, "admit", "ran", 1)]
-    [InlineData("perm", McpGateRig.User, false, "admit", "Forbidden", 0)]
-    [InlineData("perm", McpGateRig.User, true, "silent", "Forbidden", 0)]
-    [InlineData("perm", McpGateRig.User, true, "answers", "", 0)]
+    [InlineData("public", null, true, "admit", "ran", 1, "stage,action")]
+    [InlineData("public", null, true, "silent", "Forbidden", 0, "stage")]
+    [InlineData("auth", null, true, "admit", "Unauthorized", 0, "")]
+    [InlineData("auth", McpGateRig.User, true, "admit", "ran", 1, "stage,action")]
+    [InlineData("auth", McpGateRig.User, true, "answers", "", 0, "stage")]
+    [InlineData("perm", null, true, "admit", "Unauthorized", 0, "")]
+    [InlineData("perm", McpGateRig.User, true, "admit", "ran", 1, "stage,permission,action")]
+    [InlineData("perm", McpGateRig.User, false, "admit", "Forbidden", 0, "stage,permission")]
+    [InlineData("perm", McpGateRig.User, true, "silent", "Forbidden", 0, "stage")]
+    [InlineData("perm", McpGateRig.User, true, "answers", "", 0, "stage")]
     public void The_two_surfaces_answer_alike(
-        string kind, string? caller, bool grant, string stage, string text, int ran)
+        string kind, string? caller, bool grant, string stage, string text, int ran, string order)
     {
         var generated = Observe(false, kind, caller, stage, grant);
         var runtime = Observe(true, kind, caller, stage, grant);
@@ -73,6 +73,8 @@ public sealed class McpGateParityTests
         Assert.Equal(generated.Summary, runtime.Summary);
         Assert.Equal(text, runtime.Answer.Text);
         Assert.Equal(ran, runtime.Ran);
+        Assert.Equal(order, string.Join(",", generated.Order));
+        Assert.Equal(order, string.Join(",", runtime.Order));
         if (text is "Unauthorized" or "Forbidden")
             Assert.Equal(generated.Answer.Wire, runtime.Answer.Wire);
     }
@@ -99,7 +101,7 @@ public sealed class McpGateParityTests
         var generatedRig = new McpGateRig();
         Static.DeniedTenants.Add(Bound);
         var generated = generatedRig.Call("access.tenant", McpGateRig.User, $$"""{"tenantId":"{{Bound}}"}""");
-        var generatedOrder = Static.Order.Where(x => x != "tenancy").ToArray();
+        var generatedOrder = Static.Order.ToArray();
         var runtimeRig = new McpGateRig();
         runtimeRig.Registry.Add(McpGateRig.Entry("rt.tool", McpToolAccess.Permission(McpGateRig.Needed), call =>
         {

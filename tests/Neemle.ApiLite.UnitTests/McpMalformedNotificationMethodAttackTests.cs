@@ -29,12 +29,12 @@ Reset();
 using var provider = new ServiceCollection()
 .AddLogging()
 .AddSingleton<IAuthorizer, Authorizer>()
-.AddSingleton<IPermissionDenialAudit, Audit>()
-.AddSingleton<ITenantAccess, TenantAccessDouble>()
+.AddSingleton<DeclaredAudit>()
+.AddSingleton<DeclaredAccess>()
 .AddSingleton<IAdmissionStage, Stage>()
 .BuildServiceProvider();
 
-var host = Fixture.Registration.Create(provider);
+var host = DeclaredFixture.Registration.Create(provider);
 
 var ctx = new DefaultHttpContext
 {

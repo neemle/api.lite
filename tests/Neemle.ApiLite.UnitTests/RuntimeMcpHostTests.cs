@@ -28,9 +28,6 @@ public sealed class RuntimeMcpHostTests
 
         internal Task BaseAudit() => base.Audit(new McpCaller(null), Guid.Empty, Guid.Empty, "e", Guid.Empty, "a");
 
-        internal Task<string?> BaseAdmit(McpTenancyClass scope) =>
-            base.AdmitTenancy(null!, "1", Guid.Empty, scope, null, null, null, null);
-
         internal IReadOnlyList<McpToolSpec> BaseCatalogue => base.Catalogue;
 
         internal IReadOnlyDictionary<string, string> BaseSchemas => base.OutputSchemas;
@@ -52,7 +49,7 @@ public sealed class RuntimeMcpHostTests
     private static Task<string> Answer(Host host, string? method, string request, McpCaller? caller = null) =>
         host.AnswerAsync(method, Json(request), "1", caller ?? new McpCaller(null), null!, new ApiLiteOptions());
 
-    [Fact(DisplayName = "a host with no catalogue publishes none, admits tenant-free tools only, dispatches nothing")]
+    [Fact(DisplayName = "a host with no catalogue publishes none and dispatches nothing")]
     public async Task The_base_host_is_empty()
     {
         var host = new Host();
@@ -61,11 +58,6 @@ public sealed class RuntimeMcpHostTests
         Assert.Empty(host.BaseSchemas);
         Assert.Null(host.BaseDispatch("t"));
         await host.BaseAudit();
-        Assert.Null(await host.BaseAdmit(McpTenancyClass.TenantFree));
-        var refusal = await host.BaseAdmit(McpTenancyClass.Bound);
-        Assert.Contains("[McpTenancy(Bound)]", refusal);
-        Assert.Contains("RuntimeMcpHostTests\\u002BHost", refusal);
-        Assert.Contains("\"isError\":true", refusal);
     }
 
     [Fact(DisplayName = "initialize names the server and the version, with the instructions only when set")]

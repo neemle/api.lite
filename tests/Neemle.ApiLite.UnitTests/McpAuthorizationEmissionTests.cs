@@ -12,7 +12,7 @@ public sealed class McpAuthorizationEmissionTests
         @"if \(__uid == [^{)]*Guid\.Empty\) \{ return [^;]*""Unauthorized""[^;]*; \}\s?",
         RegexOptions.CultureInvariant);
 
-    private static string Wrapper(string method) => McpSecurityHarness.Wrapper(Fixture.Tools, method);
+    private static string Wrapper(string method) => McpSecurityHarness.Wrapper(DeclaredFixture.Tools, method);
 
     [Fact(DisplayName = "[SEC][APIL-27] a public tool's wrapper has no authentication refusal, no authorizer "
         + "lookup and no permission question")]
@@ -47,16 +47,16 @@ public sealed class McpAuthorizationEmissionTests
     }
 
     [Fact(DisplayName = "[SEC][APIL-27] the statements of a tenant-bound permission tool are in the order "
-        + "authentication, tenancy admission, stage, permission, action")]
+        + "authentication, model access, stage, permission, action")]
     public void The_statements_are_in_the_stated_order()
     {
         var wrapper = Wrapper("TenantPermTool");
         var positions = new[]
         {
             wrapper.IndexOf("Guid.Empty", StringComparison.Ordinal),
-            wrapper.IndexOf("await AdmitTenancy(", StringComparison.Ordinal),
+            wrapper.IndexOf(".CanAccessTenant(", StringComparison.Ordinal),
             wrapper.IndexOf(".AdmitAsync(", StringComparison.Ordinal),
-            wrapper.IndexOf(".AskAsync(", StringComparison.Ordinal),
+            wrapper.IndexOf(".HasPermissionAsync(", StringComparison.Ordinal),
             wrapper.IndexOf("var __outcome", StringComparison.Ordinal),
         };
 
@@ -88,15 +88,18 @@ public sealed class McpAuthorizationEmissionTests
         Assert.True(stage >= 0 && stage < guard && guard < context, wrapper);
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27][F18] the user text is built once, however many tenants are asked")]
-    public void The_user_text_is_one_local()
+    [Fact(DisplayName = "[SEC][APIL-27][F18] each asked tenant is a block of its own: the user text is built from the "
+        + "pattern's user id and the second question is skipped for a repeated tenant")]
+    public void The_user_text_is_built_per_asked_tenant()
     {
         var wrapper = Wrapper("TenantTwoTool");
 
-        Assert.Equal(1, Regex.Count(wrapper, @"var __user ="));
-        Assert.Equal(1, Regex.Count(wrapper, @"AskAsync\(\s*__authorizer, __user,"));
-        Assert.Matches(@"\{\s*__tenant0,\s*__tenant1\s*\}", wrapper);
-        Assert.Contains("__pat.UserId ??", wrapper, StringComparison.Ordinal);
+        // The declared form asks one question per tenant, each in its own block with the user text of the caller.
+        Assert.Equal(2, Regex.Count(wrapper, @"var __user = __pat\.UserId \?\? __uid\.ToString\(\);"));
+        Assert.Equal(2, Regex.Count(wrapper, @"__authorizer\.HasPermissionAsync\(__user, ""items\.write"", __m\d\)"));
+        Assert.Matches(@"HasPermissionAsync\(__user, ""items\.write"", __m0\)", wrapper);
+        Assert.Matches(@"__m1 != __m0", wrapper);
+        Assert.Matches(@"HasPermissionAsync\(__user, ""items\.write"", __m1\)", wrapper);
     }
 
     [Fact(DisplayName = "[SEC][APIL-27] the permission question carries the user as text, the permission "
@@ -105,8 +108,8 @@ public sealed class McpAuthorizationEmissionTests
     {
         var wrapper = Wrapper("TenantPermTool");
 
-        Assert.Matches(@"AskAsync\(\s*__authorizer, __user, ""items\.write"",[^;]*\{\s*__tenant0\s*\}", wrapper);
-        Assert.Contains("McpPermission.TryTenantOf(", wrapper, StringComparison.Ordinal);
+        Assert.Matches(@"__authorizer\.HasPermissionAsync\(__user, ""items\.write"", __m0\)", wrapper);
+        Assert.Contains("global::System.Guid.TryParse(__t0, out var __v0)", wrapper, StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "[SEC][APIL-27] a tool with no tenant argument names no candidate tenant; the runtime "
@@ -115,8 +118,8 @@ public sealed class McpAuthorizationEmissionTests
     {
         var wrapper = Wrapper("MixedPermTool");
 
-        Assert.Matches(@"AskAsync\(\s*__authorizer, __user, ""items\.write"",[^;]*\{\s*\}", wrapper);
-        Assert.DoesNotContain("__tenant", wrapper, StringComparison.Ordinal);
+        Assert.Matches(@"__authorizer\.HasPermissionAsync\(__user, ""items\.write"", null\)", wrapper);
+        Assert.DoesNotContain("__m0", wrapper, StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "[SEC][APIL-27] the denial row is filed only where it is declared, on the denial "
@@ -126,21 +129,21 @@ public sealed class McpAuthorizationEmissionTests
         var declared = Wrapper("TenantDeniedTool");
         var undeclared = Wrapper("TenantPermTool");
 
-        var row = declared.IndexOf("RecordAsync(", StringComparison.Ordinal);
-        Assert.True(row > declared.IndexOf(".AskAsync(", StringComparison.Ordinal));
+        var row = declared.IndexOf(".Record(", StringComparison.Ordinal);
+        Assert.True(row > declared.IndexOf(".HasPermissionAsync(", StringComparison.Ordinal));
         Assert.True(row < declared.IndexOf("\"Forbidden\"", row, StringComparison.Ordinal));
-        Assert.DoesNotContain("RecordAsync", undeclared, StringComparison.Ordinal);
+        Assert.DoesNotContain(".Record(", undeclared, StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "[SEC][APIL-27][R2-F07] a [RequirePermission] whose argument is not a string still makes "
         + "the tool private and asks the (empty) permission, rather than becoming no gate")]
     public void A_null_permission_is_still_a_gate()
     {
-        var built = Compile(Variant("""
+        var built = Compile(DeclaredVariant("""
             public class T
             {
                 [RequirePermission(null!)]
-                [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
+                [McpAccess(McpAccessClass.Unscoped, Reason = "fixture")]
                 [McpTool("t.null", Description = "d", Mask = "m",
                     View = typeof(ThingView), Serialized = typeof(SecJson))]
                 public Task<Outcome<Thing>> Null() => Act.Run();
@@ -149,6 +152,6 @@ public sealed class McpAuthorizationEmissionTests
 
         var wrapper = McpSecurityHarness.Wrapper(built.Tools, "TNullTool");
         Assert.Contains("\"Unauthorized\"", wrapper, StringComparison.Ordinal);
-        Assert.Matches(@"AskAsync\(\s*__authorizer, __user, """"", wrapper);
+        Assert.Matches(@"__authorizer\.HasPermissionAsync\(__user, """", null\)", wrapper);
     }
 }

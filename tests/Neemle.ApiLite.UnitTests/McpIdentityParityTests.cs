@@ -48,7 +48,7 @@ public sealed class McpIdentityParityTests
         await InvokeAsync(EndpointFor(assembly, "/api/v1/who/x", provider, expectedCount: 1), provider,
             new Dictionary<string, string>());
 
-        McpSecurityHarness.Call("mixed.perm", "{}", Upper);
+        McpSecurityHarness.CallOn(McpSecurityHarness.DeclaredFixture, "mixed.perm", "{}", Upper);
 
         var rest = Assert.Single(authorizer.Calls).UserId;
         Assert.Equal(Upper, rest);
@@ -60,8 +60,9 @@ public sealed class McpIdentityParityTests
     public void An_absent_optional_tenant_asks_with_null()
     {
         McpSecurityFixtures.Reset();
-        McpSecurityHarness.Call("tenant.optional", "{}", Upper);
-        McpSecurityHarness.Call("tenant.optional", $$"""{"tenantId":"{{Tenant}}"}""", Upper);
+        McpSecurityHarness.CallOn(McpSecurityHarness.DeclaredFixture, "tenant.optional", "{}", Upper);
+        McpSecurityHarness.CallOn(
+            McpSecurityHarness.DeclaredFixture, "tenant.optional", $$"""{"tenantId":"{{Tenant}}"}""", Upper);
 
         Assert.Equal([$"{Upper}|items.write|", $"{Upper}|items.write|{Tenant}"], McpSecurityFixtures.Asked);
     }

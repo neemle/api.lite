@@ -25,7 +25,7 @@ public sealed class McpAdmissionStageTests
         var body = new MemoryStream();
         http.Response.Body = body;
         StageAnswer = ctx => { stage?.Invoke(ctx); return false; };
-        var answer = Call(tool, arguments, caller, new Setup(http));
+        var answer = CallOn(DeclaredFixture, tool, arguments, caller, new Setup(http));
         Assert.Equal(0, McpSecurityFixtures.Ran);
         return (answer, http, body);
     }
@@ -41,7 +41,7 @@ public sealed class McpAdmissionStageTests
         Assert.Equal("forbidden", answer.Kind);
         Assert.Equal(0, McpSecurityFixtures.Ran);
         Assert.Empty(Asked);
-        Assert.Equal(["tenancy", "stage"], Order);
+        Assert.Equal(["stage"], Order);
     }
 
     [Fact(DisplayName = "[SEC][APIL-27][OQ-013] a masked tool shows 'Forbidden' for a stage refusal, never "
@@ -76,7 +76,7 @@ public sealed class McpAdmissionStageTests
         http.Features.Set<IHttpResponseFeature>(new Started());
         StageAnswer = _ => false;
 
-        var answer = Call("open.ping", "{}", null, new Setup(http));
+        var answer = CallOn(DeclaredFixture, "open.ping", "{}", null, new Setup(http));
 
         Assert.Equal("", answer.Wire);
         Assert.Equal(0, McpSecurityFixtures.Ran);
@@ -117,7 +117,7 @@ public sealed class McpAdmissionStageTests
         Reset();
         StageAnswer = ctx => { ctx.Response.StatusCode = 429; return false; };
 
-        var answer = Call("open.ping", "{}", null);
+        var answer = CallOn(DeclaredFixture, "open.ping", "{}", null);
 
         Assert.Equal("Forbidden", answer.Text);
         Assert.Equal(0, McpSecurityFixtures.Ran);
@@ -128,13 +128,13 @@ public sealed class McpAdmissionStageTests
     public void An_admitting_stage_runs_the_tool()
     {
         Reset();
-        var withStage = Call("open.ping", "{}", null, new Setup(new DefaultHttpContext()));
-        var withoutStage = Call("open.ping", "{}", null, new Setup(Stage: false));
+        var withStage = CallOn(DeclaredFixture, "open.ping", "{}", null, new Setup(new DefaultHttpContext()));
+        var withoutStage = CallOn(DeclaredFixture, "open.ping", "{}", null, new Setup(Stage: false));
 
         Assert.False(withStage.IsError, withStage.Wire);
         Assert.False(withoutStage.IsError, withoutStage.Wire);
         Assert.Equal(2, McpSecurityFixtures.Ran);
-        Assert.Equal(["tenancy", "stage", "action", "tenancy", "action"], Order);
+        Assert.Equal(["stage", "action", "action"], Order);
     }
 
     [Fact(DisplayName = "[SEC][APIL-27][OQ-013] authentication is answered before the stage: an anonymous "
@@ -147,19 +147,22 @@ public sealed class McpAdmissionStageTests
         Assert.Empty(Order);
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27][OQ-013] the tenancy admission is answered before the stage, the "
+    [Fact(DisplayName = "[SEC][APIL-27][OQ-013] the model access is answered before the stage, the "
         + "stage before the permission")]
     public void The_stage_sits_between_tenancy_and_permission()
     {
         Reset();
-        TenancyRefusal = "tenant not admitted";
-        var first = Call("tenant.perm", $$"""{"tenantId":"{{TenantA}}"}""", User.ToString());
-        Assert.Equal("tenant not admitted", first.Text);
-        Assert.Equal(["tenancy"], Order);
+        CanTenant = false;
+        var first = CallOn(DeclaredFixture, "tenant.perm", $$"""{"tenantId":"{{TenantA}}"}""", User.ToString());
+        Assert.Equal("Forbidden", first.Text);
+        Assert.Equal(["access"], Order);
+        Assert.Equal([$"CanAccessTenant|{User}|{TenantA}"], Access);
+        Assert.Empty(Asked);
 
         var (second, _, _) = Refused("tenant.perm", null, User.ToString(), $$"""{"tenantId":"{{TenantA}}"}""");
         Assert.Equal("Forbidden", second.Text);
-        Assert.Equal(["tenancy", "access", "stage"], Order);
+        Assert.Equal(["access", "stage"], Order);
+        Assert.Equal([$"CanAccessTenant|{User}|{TenantA}"], Access);
     }
 
     [Fact(DisplayName = "[SEC][APIL-27][OQ-013] tools/list and initialize do not run the stage; only a tool call does")]
@@ -167,7 +170,7 @@ public sealed class McpAdmissionStageTests
     {
         Reset();
         var services = new ServiceCollection().AddSingleton<IAdmissionStage, Stage>().BuildServiceProvider();
-        var host = Fixture.Registration.Create(services);
+        var host = DeclaredFixture.Registration.Create(services);
         foreach (var method in new[] { "tools/list", "initialize", "ping" })
         {
             using var request = JsonDocument.Parse($$"""{"jsonrpc":"2.0","id":1,"method":"{{method}}"}""");

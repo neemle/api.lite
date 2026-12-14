@@ -41,7 +41,7 @@ public sealed class McpToolDeclarationArmTests
     [Fact(DisplayName = "a context that registers an array or another type is no context for the type")]
     public void A_context_registering_something_else_is_refused()
     {
-        var source = Source(Named()).Replace(
+        var source = NoModel(Source(Named())).Replace(
             Registered,
             "[System.Obsolete][System.Text.Json.Serialization.JsonSerializable(typeof(Thing[]))]"
             + "[System.Text.Json.Serialization.JsonSerializable(typeof(Payload))]",
@@ -53,7 +53,7 @@ public sealed class McpToolDeclarationArmTests
     [Fact(DisplayName = "a registration attribute that carries no type is no registration")]
     public void A_registration_without_a_type_is_refused()
     {
-        var source = Source(Named())
+        var source = NoModel(Source(Named()))
             .Replace("namespace Neemle.JsonLite", Lookalike + "namespace Neemle.JsonLite", StringComparison.Ordinal)
             .Replace(
             Registered, "[System.Text.Json.Serialization.JsonSerializable]", StringComparison.Ordinal);
@@ -72,9 +72,9 @@ public sealed class McpToolDeclarationArmTests
             """;
 
         var text = Generated(
-            Source(
+            NoModel(Source(
                 Named(("View", "typeof(EnvView)"), ("Serialized", "typeof(EnvJson)")), "Guid id",
-                "Neemle.ApiLite.Outcome<EnvBody>", second: Envelope),
+                "Neemle.ApiLite.Outcome<EnvBody>", second: Envelope)),
             ("ApiLiteJson", Stj));
 
         Assert.Contains("EnvJson.Default.EnvInfo", text, StringComparison.Ordinal);
@@ -89,9 +89,9 @@ public sealed class McpToolDeclarationArmTests
         """;
 
     private static string WithStrict(string parameters) =>
-        Source(
+        NoModel(Source(
                 Named(), parameters,
-                args: ArgsBlock.Replace("public static string Echo(", StrictReaders, StringComparison.Ordinal))
+                args: ArgsBlock.Replace("public static string Echo(", StrictReaders, StringComparison.Ordinal)))
             .Replace(
                 "public enum OutcomeErrorKind",
                 "public readonly struct StrictNumeric<T> { }\n public enum OutcomeErrorKind",
@@ -112,10 +112,10 @@ public sealed class McpToolDeclarationArmTests
     [Fact(DisplayName = "a denial row declared with a null entity beside a real one still answers for the real one")]
     public void A_null_denial_entity_is_skipped()
     {
-        var text = Generated(Source(
+        var text = Generated(NoModel(Source(
             Named(("AuditDenial", "\"thing read\""), ("DenialTenant", "\"id\"")), "Guid id",
             host: "[McpDenialRows(null, \"thing\")] public void AuditDenial(object token, Guid tenantId, "
-                + "string entity) { }"));
+                + "string entity) { }")));
 
         Assert.Contains("AuditDenial(__pat, __uid, __b0, \"thing\", \"read\", [])", text, StringComparison.Ordinal);
     }
@@ -123,7 +123,7 @@ public sealed class McpToolDeclarationArmTests
     [Fact(DisplayName = "an alias under a dotted slot of a parameter that is no shape is read as that parameter's")]
     public void A_dotted_alias_slot_names_its_parameter()
     {
-        Assert.Empty(Run(Source(Named(("Arguments", "new[] { \"id.sub = other\" }")), "Guid id")));
+        Assert.Empty(Run(NoModel(Source(Named(("Arguments", "new[] { \"id.sub = other\" }")), "Guid id"))));
     }
 
     [Theory(DisplayName = "an action whose return type is no Task of an Outcome is refused, whatever it is instead")]
@@ -133,6 +133,6 @@ public sealed class McpToolDeclarationArmTests
     [InlineData("Task<System.Collections.Generic.Dictionary<string, int>>")]
     public void A_return_type_that_is_no_outcome_is_refused(string returnType)
     {
-        Refused(Source(Named(), "Guid id", returnType: returnType), "does not return Task<Outcome<T>>");
+        Refused(NoModel(Source(Named(), "Guid id", returnType: returnType)), "does not return Task<Outcome<T>>");
     }
 }

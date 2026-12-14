@@ -93,7 +93,6 @@ public class FieldsController(FieldRegistry registry)
     [Post("")]
     public Task<Outcome<FieldDef>> Define(FieldDef body) => Task.FromResult(registry.Define(body));
 
-    [McpTenancy(McpTenancyClass.TenantFree, Reason = "the demo has no tenants")]
     [McpTool("fields.list", Description = "List the fields an item may carry, with the type of each.",
         Mask = "Fields are unavailable", View = typeof(FieldView))]
     [Get("")]

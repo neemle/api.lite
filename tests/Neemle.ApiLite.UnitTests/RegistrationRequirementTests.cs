@@ -1,47 +1,53 @@
-using Neemle.ApiLite.Generator;
+using System.Text.RegularExpressions;
+using Microsoft.CodeAnalysis;
 using Xunit;
 
 namespace Neemle.ApiLite.Tests;
 
 // APIL-178 (Generator, unit stage): the services an MCP host registration names for a tool, by what the tool declares.
-// A tenant or scope argument that is named asks ITenantAccess; one left empty names nothing, so it asks nothing.
+// A tool that declares a model asks that model's host service; a tool that declares none, or declares itself Unscoped,
+// asks only the authenticator. The set is read off the generated registration and compared whole.
 [Trait("Layer", "Unit")]
 public sealed class RegistrationRequirementTests
 {
-    private static string Registration(string tenancy)
+    // The `typeof(...)` services of the registration, sorted, joined; the generic and nested forms do not occur here.
+    private static string Services(ModelMcpRun.Built built) =>
+        string.Join(",", Regex.Matches(built.RegistrationText, @"typeof\(\s*global::([\w.]+)\s*\)", RegexOptions.None,
+                TimeSpan.FromSeconds(10))
+            .Select(m => m.Groups[1].Value).Distinct().Order(StringComparer.Ordinal));
+
+    private static ModelMcpRun.Built Build(bool declaring, string access)
     {
-        var source = $$"""
-            using System;
-            using System.Threading.Tasks;
-            using Neemle.ApiLite;
-            public sealed class Tooling
+        var tools = $$"""
+            public class Tooling
             {
                 [Authorize]
-                {{tenancy}}
-                [McpTool("t", Description = "d")]
-                public Task Go(Guid tenantId) => Task.CompletedTask;
+                {{access}}
+                [McpTool("t", Description = "d", Mask = "Masked", {{ModelMcpRun.Tool}})]
+                public Task<Outcome<Thing>> Go(Guid tenantId) => Act.Run();
             }
-            [McpToolHost] public partial class Host : McpHost;
             """;
-        var run = GeneratorCompileHarness.Run(
-            GeneratorCompileHarness.Compile("Req", source, GeneratorCompileHarness.ShippedReferences()),
-            new RegistrationGenerator());
-        Assert.All(run.Result.Results, r => Assert.Null(r.Exception));
-        return GeneratorCompileHarness.Flat(run.Text(RegistrationGenerator.McpHint));
+        return ModelMcpRun.Compile(declaring ? ModelMcpHosts.Source(tools) : ModelMcpRun.Free(tools));
     }
 
-    [Theory(DisplayName = "an authenticated tool that names a tenant or a scope asks the tenant access, and one that "
-                          + "names none, an empty name or a null name asks only the authenticator")]
-    [InlineData("[McpTenancy(McpTenancyClass.Bound, TenantArg = \"tenantId\")]", true)]
-    [InlineData("[McpTenancy(McpTenancyClass.Bound, ScopeArg = \"tenantId\")]", true)]
-    [InlineData("[McpTenancy(McpTenancyClass.Bound, TenantArg = \"\")]", false)]
-    [InlineData("[McpTenancy(McpTenancyClass.Bound, TenantArg = null)]", false)]
-    [InlineData("[McpTenancy(McpTenancyClass.TenantFree, Reason = \"nothing to ask\")]", false)]
-    public void A_named_tenant_or_scope_asks_the_tenant_access(string tenancy, bool asks)
+    [Theory(DisplayName = "an authenticated tool that declares a model asks that model's service and the authenticator, "
+                          + "and one that declares none, is unscoped or sits on a host that declares no model asks "
+                          + "only the authenticator")]
+    [InlineData(true, "[McpAccess(McpAccessClass.Bound, Model = \"tenantId\", Arg = \"tenantId\")]",
+        "MmAccess,Neemle.ApiLite.IAuthenticator", "")]
+    [InlineData(true, "[McpAccess(McpAccessClass.Bound, Model = \"scopeId\", Arg = \"tenantId\")]",
+        "MmAccess,Neemle.ApiLite.IAuthenticator", "")]
+    [InlineData(true, "", "Neemle.ApiLite.IAuthenticator", "APILITE022")]
+    [InlineData(false, "", "Neemle.ApiLite.IAuthenticator", "")]
+    [InlineData(true, "[McpAccess(McpAccessClass.Unscoped, Reason = \"nothing to ask\")]",
+        "Neemle.ApiLite.IAuthenticator", "")]
+    public void A_declared_model_asks_its_service(bool declaring, string access, string services, string refused)
     {
-        var text = Registration(tenancy);
+        var built = Build(declaring, access);
 
-        Assert.Contains("typeof(global::Neemle.ApiLite.IAuthenticator)", text, StringComparison.Ordinal);
-        Assert.Equal(asks, text.Contains("typeof(global::Neemle.ApiLite.ITenantAccess)", StringComparison.Ordinal));
+        Assert.Equal(services, Services(built));
+        Assert.Equal(
+            refused, string.Join(",", built.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Id)));
+        Assert.DoesNotContain("ITenantAccess", built.RegistrationText, StringComparison.Ordinal);
     }
 }

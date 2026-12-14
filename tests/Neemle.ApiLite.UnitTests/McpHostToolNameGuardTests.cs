@@ -18,7 +18,7 @@ public sealed class McpHostToolNameGuardTests
         Reset();
         var provider = new ServiceCollection().BuildServiceProvider();
         using var document = JsonDocument.Parse(request);
-        var wire = Fixture.Registration.Create(provider)
+        var wire = DeclaredFixture.Registration.Create(provider)
             .AnswerAsync(
                 "tools/call", document.RootElement.Clone(), "9", new McpCaller(null), provider, new ApiLiteOptions())
             .GetAwaiter().GetResult();

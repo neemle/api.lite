@@ -124,7 +124,7 @@ internal static class EndpointRuntimeHarness
 
     internal sealed class StubAuthorizer(bool granted) : IAuthorizer
     {
-        public Task<bool> HasPermissionAsync(string userId, string permission, Guid? tenantId) => Task.FromResult(granted);
+        public Task<bool> HasPermissionAsync(string userId, string permission) => Task.FromResult(granted);
     }
 
     internal sealed class RecordingAuthorizer(bool granted) : IAuthorizer

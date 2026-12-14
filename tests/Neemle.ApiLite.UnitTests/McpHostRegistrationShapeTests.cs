@@ -31,7 +31,7 @@ public sealed class McpHostRegistrationShapeTests
 
         public class T
         {
-            [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
+            [McpAccess(McpAccessClass.Unscoped, Reason = "fixture")]
             [McpTool("t.open", Description = "d", Mask = "m", View = typeof(ThingView), Serialized = typeof(SecJson))]
             public Task<Outcome<Thing>> Open() => Act.Run();
         }
@@ -40,7 +40,7 @@ public sealed class McpHostRegistrationShapeTests
     private static string Registration(string? stage)
     {
         var compilation = GeneratorCompileHarness.Compile(
-            "Sec" + Guid.NewGuid().ToString("N"), Variant(Stage),
+            "Sec" + Guid.NewGuid().ToString("N"), DeclaredVariant(Stage),
             GeneratorCompileHarness.PlatformReferencesWith(
                 new[] { "Neemle.ApiLite.Runtime.dll", "Neemle.ApiLite.UnitTests.dll" }
                     .Select(f => Path.Combine(AppContext.BaseDirectory, f))), uniqueName: false);

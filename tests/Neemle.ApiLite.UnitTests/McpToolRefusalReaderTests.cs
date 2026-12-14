@@ -53,17 +53,17 @@ public sealed class McpToolRefusalReaderTests
     [MemberData(nameof(Unreadable_bodies))]
     public void An_unreadable_body_accepts_an_entry_nothing_spells(string label, string body)
     {
-        Assert.Empty(Run(Source(
-            Named(("PublishedRefusals", "new[] { \"anything\" }")), body: body, asynchronous: "async ")));
+        Assert.Empty(Run(NoModel(Source(
+            Named(("PublishedRefusals", "new[] { \"anything\" }")), body: body, asynchronous: "async "))));
         Assert.NotEmpty(label);
     }
 
     [Fact(DisplayName = "a refusal built with two arguments is no refusal the reader knows, so the check stands down")]
     public void A_two_argument_refusal_is_not_followed()
     {
-        var source = Source(
+        var source = NoModel(Source(
             Named(("PublishedRefusals", "new[] { \"anything\" }")),
-            body: $"{{ return {NotFound}(\"a\", \"b\"); }}", asynchronous: "async ")
+            body: $"{{ return {NotFound}(\"a\", \"b\"); }}", asynchronous: "async "))
             .Replace(
                 "public static Outcome<T> NotFound(string message) => new();",
                 "public static Outcome<T> NotFound(string message) => new();\n"
@@ -76,9 +76,9 @@ public sealed class McpToolRefusalReaderTests
     [Fact(DisplayName = "a return inside a local function is the function's and does not end the reading")]
     public void A_local_function_return_is_not_the_actions()
     {
-        var reported = Assert.Single(Run(Source(
+        var reported = Assert.Single(Run(NoModel(Source(
             Named(("PublishedRefusals", "new[] { \"unreachable\" }")),
-            body: $"{{ string Local() {{ return \"x\"; }} return {NotFound}(\"gone\"); }}", asynchronous: "async ")));
+            body: $"{{ string Local() {{ return \"x\"; }} return {NotFound}(\"gone\"); }}", asynchronous: "async "))));
 
         Assert.Equal("APILITE007", reported.Id);
         Assert.Contains("which this action cannot answer with", reported.GetMessage(), StringComparison.Ordinal);
@@ -87,13 +87,13 @@ public sealed class McpToolRefusalReaderTests
     [Fact(DisplayName = "an EntryMask that opens a placeholder it never closes is its own bytes, not a refusal")]
     public void An_unclosed_entry_mask_is_a_literal()
     {
-        Assert.Empty(Run(Source(Named(("EntryMask", "\"entry {id\"")), "Guid id")));
+        Assert.Empty(Run(NoModel(Source(Named(("EntryMask", "\"entry {id\"")), "Guid id"))));
     }
 
     [Fact(DisplayName = "a Mask that opens with its placeholder is written with the echo first and no empty text")]
     public void A_mask_may_open_with_its_placeholder()
     {
-        var source = Source(Named(("Mask", "\"{title} not found\"")), "Guid? id, string? title");
+        var source = NoModel(Source(Named(("Mask", "\"{title} not found\"")), "Guid? id, string? title"));
         var compilation = GeneratorCompileHarness.Compile(
             "McpMaskFirst", source, GeneratorCompileHarness.FrameworkReferences());
         Assert.Empty(compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));

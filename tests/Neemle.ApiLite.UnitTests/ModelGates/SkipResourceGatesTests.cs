@@ -14,13 +14,11 @@ public sealed class SkipResourceGatesTests
         {
             public sealed class ApiControllerAttribute(string prefix = "") : Attribute
             {
-                public bool SkipTenantResolution { get; set; }
                 public bool SkipResourceGates { get; set; }
                 public bool SkipSomethingElse { get; set; }
             }
         }
         [Neemle.ApiLite.ApiController(SkipResourceGates = true)] public sealed class Neutral { public void A() { } }
-        [Neemle.ApiLite.ApiController(SkipTenantResolution = true)] public sealed class Old { public void A() { } }
         [Neemle.ApiLite.ApiController(SkipResourceGates = false, SkipSomethingElse = true)]
         public sealed class Unrelated { public void A() { } }
         [Neemle.ApiLite.ApiController] public sealed class Bare { public void A() { } }
@@ -36,12 +34,11 @@ public sealed class SkipResourceGatesTests
             Host.GetTypeByMetadataName(type)!.GetMembers("A").OfType<IMethodSymbol>().Single(),
             ModelDeclarations.Empty).SkipResourceGates;
 
-    [Fact(DisplayName = "a controller skips resource gates by SkipResourceGates and, until the runtime attribute is "
-                        + "renamed, by SkipTenantResolution; no other member and no other controller does")]
-    public void The_skip_flag_is_read_under_both_spellings()
+    [Fact(DisplayName = "a controller skips resource gates by SkipResourceGates; no other member and no other "
+                        + "controller does")]
+    public void The_skip_flag_is_read_from_its_spelling()
     {
         Assert.True(Skips("Neutral"));
-        Assert.True(Skips("Old"));
         Assert.False(Skips("Unrelated"));
         Assert.False(Skips("Bare"));
         Assert.False(Skips("Unmarked"));
@@ -63,7 +60,7 @@ public sealed class SkipResourceGatesTests
                 compilation.GetTypeByMetadataName("C")!, ModelDeclarations.Read(compilation));
         }
 
-        var skipping = Read("(SkipTenantResolution = true)").Actions;
+        var skipping = Read("(SkipResourceGates = true)").Actions;
         var running = Read("").Actions;
 
         Assert.All(skipping, a => Assert.Empty(a.HookTokens));
