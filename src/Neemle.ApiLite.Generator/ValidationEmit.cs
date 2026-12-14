@@ -137,8 +137,33 @@ internal static class ValidationEmit
         }
     }
 
-    private static IEnumerable<CsStatement> Checks(ValidationRule rule) =>
-        Guarded(rule, p => Check(rule, p));
+    private static IEnumerable<CsStatement> Checks(ValidationRule rule, List<EquatableArray<string>> sets) =>
+        Guarded(rule, p => rule.Kind == ValidationKinds.OneOfKind ? CheckSet(rule, p, sets) : Check(rule, p));
+
+    private static string SetName(int index) => "OneOf" + index.ToString(CultureInfo.InvariantCulture);
+
+    private static CsExpression OutsideSet(CsExpression p, string set) => Cs.Binary(
+        CsOperator.AndAlso,
+        CsEmit.IsHeld(p),
+        Cs.Unary(CsOperator.Not, CsEmit.TypeReference("global::Neemle.ApiLite.ApiParamChecks")
+            .Member("InSet").Call(p, Cs.Id(set))));
+
+    private static CsExpression ArrayOf(IEnumerable<string> values) =>
+        new CsExpression(ExpressionKind.Array, "", Values<CsExpression>.Empty)
+        {
+            Initializer = new CsExpression(
+                ExpressionKind.Initializer, "",
+                new Values<CsExpression>(values.Select(v => (CsExpression)Cs.Literal(v)).ToArray())),
+        };
+
+    private static IEnumerable<CsStatement> CheckSet(
+        ValidationRule rule, CsExpression p, List<EquatableArray<string>> sets)
+    {
+        if (rule.Args.Count > 0)
+            yield return Refuse(
+                OutsideSet(p, SetName(sets.IndexOf(rule.Args))),
+                rule, new TemplateValues { Name = rule.Member, Values = rule.Args });
+    }
 
     private static IEnumerable<CsStatement> Check(ValidationRule rule, CsExpression p)
     {
@@ -177,9 +202,15 @@ internal static class ValidationEmit
     internal static string Render((string TypeFull, ValidationRule[] Rules)[] types)
     {
         var cls = CsEmit.Document("Neemle.ApiLite.Validation").Class("GeneratedValidation").Internal().Static();
+        var sets = types.SelectMany(t => t.Rules)
+            .Where(rule => rule.Kind == ValidationKinds.OneOfKind && rule.Args.Count > 0)
+            .Select(rule => rule.Args).Distinct().ToList();
+        for (var i = 0; i < sets.Count; i++)
+            cls = cls.Field(Cs.Array(Cs.Type<string>(), 1), SetName(i)).Private().Static().ReadOnly()
+                .Initialize(ArrayOf(sets[i])).End();
         foreach (var t in types)
         {
-            var statements = t.Rules.SelectMany(Checks).ToList();
+            var statements = t.Rules.SelectMany(rule => Checks(rule, sets)).ToList();
             statements.Add(Cs.Return(Cs.Literal(null)));
             cls = cls.Method(Cs.Nullable(Cs.Type<string>()), "Validate").Public().Static()
                 .Parameter(Cs.Type("global::" + t.TypeFull), "d").Body(statements.ToArray()).End();
