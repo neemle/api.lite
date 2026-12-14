@@ -89,7 +89,7 @@ internal static class ValidationKinds
 
     internal static readonly ValidationKind Pattern = new(
         Namespace + "PatternAttribute", PatternKind, "pattern", "{Name} is not in the expected format", true,
-        IsString, (_, attribute) => [PatternText(attribute) ?? ""])
+        IsString, (_, attribute) => [PatternText(attribute)!])
     {
         Allowed = TemplatePlaceholder.Name | TemplatePlaceholder.Field | TemplatePlaceholder.Pattern,
         AcceptedTypes = "string",
@@ -97,7 +97,6 @@ internal static class ValidationKinds
         SchemaFidelity = "approximate",
         BoundProblem = (_, attribute) =>
             PatternCheck.TryBuild(PatternText(attribute), out var reason) ? null : reason,
-        ArgumentRefusal = ValidationGenerator.PatternRefused,
     };
 
     internal static readonly IReadOnlyList<ValidationKind> All =
@@ -116,7 +115,7 @@ internal static class ValidationKinds
         .ToString(CultureInfo.InvariantCulture);
 
     private static string? PatternText(AttributeData attribute) =>
-        attribute.ConstructorArguments is [{ Kind: TypedConstantKind.Primitive, Value: string text }, ..]
+        attribute.ConstructorArguments.FirstOrDefault() is { Kind: TypedConstantKind.Primitive, Value: string text }
             ? text
             : null;
 

@@ -17,7 +17,7 @@ internal static class ValidationRules
             .Select(applied => applied.Kind.Rule(property, applied.Attribute))];
 
     private static bool Unusable(ValidationKind kind, IPropertySymbol property, AttributeData attribute) =>
-        kind.ArgumentRefusal is not null && kind.BoundProblem!(property.Type, attribute) is not null;
+        kind == ValidationKinds.Pattern && kind.BoundProblem!(property.Type, attribute) is not null;
 
     // The attributes of the registry on the property (and, when it inherits, on what it overrides) that the registry
     // reads on a member of the property's type.

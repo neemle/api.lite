@@ -109,6 +109,19 @@ public sealed class ValidationPatternDiagnosticTests
     [InlineData("null!")]
     public void An_empty_pattern(string argument) => AssertRefused(argument, "pattern is empty");
 
+    [Theory(DisplayName = "[SEC][UC-028] an attribute that does not compile writes no rule and does not stop the "
+        + "generator")]
+    [InlineData("[Pattern]")]
+    [InlineData("[Pattern(new[] { \"a\" })]")]
+    [InlineData("[Pattern(Missing)]")]
+    public void An_attribute_that_does_not_compile(string attribute)
+    {
+        var run = Generate($"public sealed class Body {{ {attribute} public string? V {{ get; set; }} }}");
+
+        Assert.Equal(Id, Assert.Single(run.Diagnostics).Id);
+        Assert.Equal("", run.Text(Validators));
+    }
+
     [Fact(DisplayName = "[SEC][UC-028] a pattern of 1000 characters is taken")]
     public void A_thousand_characters_are_taken() =>
         Assert.Empty(Generate(Body(Literal(new string('a', 1000)))).Diagnostics);

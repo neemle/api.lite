@@ -70,7 +70,7 @@ public sealed partial class ValidationGenerator
                 property.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat), why, place)
             {
                 OfArguments = true,
-                Descriptor = applied.Kind.ArgumentRefusal,
+                OfPattern = applied.Kind == ValidationKinds.Pattern,
             }
             : null;
 
@@ -157,9 +157,9 @@ public sealed partial class ValidationGenerator
                 template.Problem.Part, template.Problem.Why));
     }
 
-    internal static Diagnostic Describe(RefusedRule refused) => refused.Descriptor is { } descriptor
+    internal static Diagnostic Describe(RefusedRule refused) => refused.OfPattern
         ? Diagnostic.Create(
-            descriptor, refused.Place.Where(), refused.Attribute, refused.Property, refused.Accepted)
+            PatternRefused, refused.Place.Where(), refused.Attribute, refused.Property, refused.Accepted)
         : Diagnostic.Create(
             TypeNotTaken, refused.Place.Where(), refused.Attribute, refused.Property, refused.Type, refused.Accepted,
             refused.OfArguments ? ArgumentAdvice : TypeAdvice);
@@ -173,7 +173,7 @@ public sealed partial class ValidationGenerator
     {
         internal bool OfArguments { get; init; }
 
-        internal DiagnosticDescriptor? Descriptor { get; init; }
+        internal bool OfPattern { get; init; }
     }
 
     internal sealed record ParameterRule(
