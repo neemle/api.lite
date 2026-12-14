@@ -146,11 +146,13 @@ public sealed class ValidationParameterAttributeTests
             {
                 public Explicit([Required] string a) { }
                 public void Act([Required] string b) { }
+                [MaxLength(3)] public string? Read { get; set; }
             }
             public sealed record Plain([System.ComponentModel.Description("a")] string A, string B, string C);
             """);
 
         Assert.Empty(run.Diagnostics);
+        Assert.Contains("d.Read", run.Text(Validators), Ordinal);
     }
 
     [Fact(DisplayName = "[SEC][UC-025] a REST body with a parameter attribute is reported")]
