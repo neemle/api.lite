@@ -7,6 +7,10 @@
     <JsonLiteEmbedded Condition="'$(JsonLiteEmbedded)' == '' And '$(ApiLiteRuntimeOnly)' != 'true'">true</JsonLiteEmbedded>
   </PropertyGroup>
 
+  <PropertyGroup>
+    <WarningsAsErrors Condition="'$(ApiLiteAllowGeneratorFailure)' != 'true'">$(WarningsAsErrors);CS8785</WarningsAsErrors>
+  </PropertyGroup>
+
   <!-- Opt-in pre-compile: with ApiLitePreCompile=true the generators run out of the compiler (tools/runner of this
        package), write their output where the compiler would have written it and add those files to @(Compile). The
        package's assembly stays in @(Analyzer): ApiLitePreCompile is a compiler-visible property (Neemle.ApiLite.props),

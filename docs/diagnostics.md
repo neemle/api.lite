@@ -214,6 +214,15 @@ These places are not read, and nothing reports them:
 5. `[Authorize]` on a base class: it is not inherited, on a REST endpoint or on a tool.
 6. `SkipResourceGates` removes the default question on MCP as on REST: it is an explicit opt-out.
 
+## CS8785: a generator that failed
+
+The compiler reports a source generator that stops with an exception as the warning CS8785 and goes on without its
+output and without its diagnostics, so a refusal of this library would disappear with them. The package therefore adds
+CS8785 to `WarningsAsErrors`. The compiler cannot limit that to one generator: the failure of another generator of your
+project fails the build as well. `<ApiLiteAllowGeneratorFailure>true</ApiLiteAllowGeneratorFailure>` leaves CS8785 a
+warning. Fix the failing generator, or remove it, rather than setting it. The pre-compile runner needs no property: it
+fails on a failing generator (`PRECOMPILE001`).
+
 ## APILITE019: permissions that need no tenant
 
 A permission named in `[RequirePermission]` is tenant-scoped: its check needs a tenant (or scope) the generated hook has
