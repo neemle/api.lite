@@ -29,8 +29,9 @@ The generators read attributes from the runtime assembly (`Neemle.ApiLite.Runtim
 | `[WireIgnore]` | property or field | the member is left out of the JSON object the codecs write: always (the default), or under the `Condition` (`WhenWritingDefault`, `WhenWritingNull`). The schema of an envelope does not require a member left out under a condition and does not describe one left out always. |
 
 Request-body DTOs may use the validation attributes of `Neemle.ApiLite.Validation` (`Required`, `Email`, `MaxLength`,
-`MinLength`, `Minimum`, `Maximum`, `OneOf`) on their properties. Which bodies those rules are checked on is stated in
-[Which body types are validated](#which-body-types-are-validated). `[Email]` is a presence check, not address
+`MinLength`, `Minimum`, `Maximum`, `OneOf`) on their properties. On a primary-constructor parameter one of them checks
+nothing and is `APILITE049`: a record writes `[property: Required]`. Which bodies those rules are checked on is stated
+in [Which body types are validated](#which-body-types-are-validated). `[Email]` is a presence check, not address
 validation: the generated validator refuses a string that does not contain `@` and accepts every other string, so a
 host that needs a real address checks it itself.
 
@@ -136,7 +137,8 @@ exactly, between two integers.
 `ApiParamChecks.InSet` compares it (the value trimmed, ordinal ignore case), and refuse any other with
 `{Name} must be one of: {Values}`, the values joined with `, `. A null passes (`[Required]` refuses it); the empty
 string is checked like any other. The vocabulary is read as `[ApiParam(ValuesFrom = ...)]` reads it: an enum, whose
-member names are the set. A set with no value, or a vocabulary `ValuesFrom` would refuse, is `APILITE042`.
+member names are the set. A set with no value, or a vocabulary `ValuesFrom` would refuse, is `APILITE042`, and so is
+`[OneOf]` on a member of any other type than `string` (an `Optional<string>` is taken).
 
 Four warnings are about a body that is not checked completely. `APILITE030` is a validation rule the generators saw but
 could not emit a validator for. `APILITE033` is a rule on a member an MCP tool never sets. `APILITE031` is a public

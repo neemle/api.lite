@@ -30,6 +30,10 @@ public sealed class ValidationOneOfTests
 
     private const string Validators = "Neemle.ApiLite.Validation.GeneratedValidation";
 
+    private const string ArgumentAdvice = "Change what the attribute is written with, or remove the attribute.";
+
+    private const string TypeAdvice = "Give the member a type the attribute takes, or remove the attribute.";
+
     private static readonly string[] Pair = ["A", "B"];
 
     private static GeneratorCompileHarness.Outcome Generate(string declarations)
@@ -213,9 +217,44 @@ public sealed class ValidationOneOfTests
         Assert.Contains("[OneOf]", diagnostic.GetMessage(), Ordinal);
         Assert.Contains("'V'", diagnostic.GetMessage(), Ordinal);
         Assert.Contains(reason, diagnostic.GetMessage(), Ordinal);
+        Assert.EndsWith(ArgumentAdvice, diagnostic.GetMessage(), Ordinal);
+        Assert.DoesNotContain("Give the member a type", diagnostic.GetMessage(), Ordinal);
         var generated = GeneratorCompileHarness.Flat(run.Text("ApiLite.Validators.g.cs"));
         Assert.DoesNotContain("d.V", generated, Ordinal);
         Assert.Contains("InSet(d.W, OneOf0)", generated, Ordinal);
+    }
+
+    [Theory(DisplayName = "a refused bound advises a change of what is written, not of the member's type")]
+    [InlineData("[Maximum(300)]", "a bound inside the range of byte")]
+    [InlineData("[Minimum(9), Maximum(1)]", "bounds that leave a number to accept")]
+    [InlineData("[Minimum(double.NaN)]", "a bound that is not NaN or an infinity")]
+    public void A_refused_bound_advises_the_written_values(string attributes, string reason)
+    {
+        var type = attributes.Contains("NaN", Ordinal) ? "double" : "byte";
+
+        var run = Generate($$"""public sealed class Body { {{attributes}} public {{type}} V { get; set; } }""");
+
+        var message = Assert.Single(run.Diagnostics).GetMessage();
+        Assert.Contains("it takes " + reason, message, Ordinal);
+        Assert.EndsWith(ArgumentAdvice, message, Ordinal);
+        Assert.DoesNotContain("Give the member a type", message, Ordinal);
+    }
+
+    [Fact(DisplayName = "[SEC][UC-025] the validator of an inline set and a vocabulary uses no reflection and no "
+            + "boxing")]
+    public void The_validator_is_straight_line_code()
+    {
+        var (_, generated) = Build("""
+            public sealed class Body
+            {
+                [OneOf("a", "b", "c")] public string? Inline { get; set; }
+                [OneOf(typeof(Phase))] public Optional<string> Named { get; set; }
+            }
+            """);
+
+        foreach (var text in new[] { "typeof(", "System.Reflection", "dynamic", "(object)" })
+            Assert.DoesNotContain(text, generated, Ordinal);
+        Assert.Contains("InSet(d.Named.Value", generated, Ordinal);
     }
 
     [Theory(DisplayName = "[SEC][UC-025] [OneOf] takes a string only: on any other member it is one Error and no rule")]
@@ -236,6 +275,7 @@ public sealed class ValidationOneOfTests
         Assert.Equal("APILITE042", diagnostic.Id);
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
         Assert.Contains("it takes string", diagnostic.GetMessage(), Ordinal);
+        Assert.EndsWith(TypeAdvice, diagnostic.GetMessage(), Ordinal);
         Assert.Equal("", run.Text("ApiLite.Validators.g.cs"));
     }
 
@@ -259,25 +299,37 @@ public sealed class ValidationOneOfTests
 
     private static readonly string[] Braces = ["{Name}", "{{", "}"];
 
-    [Theory(DisplayName = "[SEC][UC-025] a value that looks like a placeholder is rendered as it is and never expanded again")]
+    [Theory(DisplayName = "[SEC][UC-025] a value that looks like a placeholder is rendered as it is and never "
+              + "expanded again")]
     [InlineData("", "V must be one of: {Name}, {{, }")]
     [InlineData(", ErrorMessage = \"{Name}|{Values}|{Field}\"", "V|{Name}, {{, }|v")]
     [InlineData(", ErrorMessage = \"{{{Values}}}\"", "{{Name}, {{, }}")]
     public void Values_are_rendered_literally(string named, string expected)
     {
         var (assembly, _) = Build(
-            $$$"""public sealed class Body { [OneOf(new[] { "{Name}", "{{", "}" }{{{named}}})] public string? V { get; set; } }""");
+            $$$"""
+            public sealed class Body
+            {
+                [OneOf(new[] { "{Name}", "{{", "}" }{{{named}}})] public string? V { get; set; }
+            }
+            """);
 
         Assert.Equal(expected, Validate(assembly, "Body", "other"));
         Assert.Equal(Braces, Held(Assert.Single(Sets(assembly))));
         foreach (var value in Braces) Assert.Null(Validate(assembly, "Body", value));
     }
 
-    [Fact(DisplayName = "[SEC][UC-025] quotes, backslashes, line breaks and a lone surrogate survive the emitted literals")]
+    [Fact(DisplayName = "[SEC][UC-025] quotes, backslashes, line breaks and a lone surrogate survive the emitted "
+            + "literals")]
     public void Hostile_values_survive_the_literals()
     {
         var (assembly, _) = Build(
-            """public sealed class Body { [OneOf("a\"b", "c\\d", "e\r\n\u2028f", "\uD800")] public string? V { get; set; } }""");
+            """
+            public sealed class Body
+            {
+                [OneOf("a\"b", "c\\d", "e\r\n\u2028f", "\uD800")] public string? V { get; set; }
+            }
+            """);
 
         string[] declared = ["a\"b", "c\\d", "e\r\n\u2028f", "\uD800"];
         Assert.Equal(declared, Held(Assert.Single(Sets(assembly))));
@@ -299,7 +351,8 @@ public sealed class ValidationOneOfTests
             GeneratorCompileHarness.PlatformReferences());
         var body = compilation.GetTypeByMetadataName("Probe.Body")!;
 
-        var rules = body.GetMembers().OfType<IPropertySymbol>().SelectMany(p => ValidationRules.Read(p, true)).ToArray();
+        var rules = body.GetMembers().OfType<IPropertySymbol>()
+            .SelectMany(p => ValidationRules.Read(p, true)).ToArray();
 
         Assert.Equal(["oneOf", "color"], rules.Select(r => r.Code));
         Assert.Equal(["{Name} must be one of: {Values}", "no"], rules.Select(r => r.Template));
@@ -360,7 +413,8 @@ public sealed class ValidationOneOfTests
         Assert.Equal("APILITE006", Assert.Single(run.Diagnostics).Id);
     }
 
-    [Fact(DisplayName = "the registry row of [OneOf]: name, token, code, template, strictness, placeholders and keyword")]
+    [Fact(DisplayName = "the registry row of [OneOf]: name, token, code, template, strictness, placeholders and "
+            + "keyword")]
     public void The_registry_row()
     {
         var row = ValidationKinds.OneOf;
@@ -377,7 +431,8 @@ public sealed class ValidationOneOfTests
         Assert.True(row.SeesInner);
     }
 
-    [Fact(DisplayName = "[OneOf] is a public attribute on a property or a parameter, with a set and a vocabulary constructor")]
+    [Fact(DisplayName = "[OneOf] is a public attribute on a property or a parameter, with a set and a vocabulary "
+            + "constructor")]
     public void The_attribute_surface()
     {
         var type = typeof(OneOfAttribute);

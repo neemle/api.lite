@@ -54,7 +54,8 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
         || t.Members.OfType<PropertyDeclarationSyntax>().Any(p => p.AttributeLists.Count > 0)
         || t.Members.OfType<IndexerDeclarationSyntax>().Any(p => p.AttributeLists.Count > 0);
 
-    private static ValidatedType? Read(INamedTypeSymbol t, IAssemblySymbol assembly, IReadOnlyList<ValidationKind> kinds)
+    private static ValidatedType? Read(
+        INamedTypeSymbol t, IAssemblySymbol assembly, IReadOnlyList<ValidationKind> kinds)
     {
         if (!InSource(t, assembly)) return null;
         // A type no overload is written for (generic, or nested in a generic type) has no rules in its model, but its
@@ -63,11 +64,15 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
         var skipped = SkippedRules(t, kinds);
         var bad = BadTemplates(t, assembly, kinds);
         var refused = Refusals(t, assembly, kinds);
-        return rules.Count == 0 && skipped.Count == 0 && bad.Count == 0 && refused.Count == 0
+        var parameters = OnParameters(t, kinds);
+        return rules.Count == 0 && skipped.Count == 0 && bad.Count == 0 && refused.Count == 0 && parameters.Count == 0
             ? null
             : new ValidatedType(
                 t.ToDisplayString(), rules.ToImmutableArray(), skipped.ToImmutableArray(), bad.ToImmutableArray(),
-                refused.ToImmutableArray());
+                refused.ToImmutableArray())
+            {
+                Parameters = parameters.ToImmutableArray(),
+            };
     }
 
     // An overload is written only for a type declared in this compilation's source (GeneratedValidation is internal, so
@@ -164,6 +169,7 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
         ReportSkipped(spc, distinct.SelectMany(m => m.Skipped));
         ReportBadTemplates(spc, distinct.SelectMany(m => m.Bad));
         ReportRefusals(spc, distinct.SelectMany(m => m.Refused));
+        ReportParameters(spc, models.Where(m => m is not null).SelectMany(m => m!.Parameters).Distinct());
         distinct = [.. distinct.Where(m => m.Rules.Count > 0)];
         if (distinct.Length == 0) return;
 
@@ -173,5 +179,8 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
 
     private sealed record ValidatedType(
         string TypeFull, EquatableArray<ValidationRule> Rules, EquatableArray<SkippedRule> Skipped,
-        EquatableArray<BadTemplate> Bad, EquatableArray<RefusedRule> Refused);
+        EquatableArray<BadTemplate> Bad, EquatableArray<RefusedRule> Refused)
+    {
+        internal EquatableArray<ParameterRule> Parameters { get; init; }
+    }
 }

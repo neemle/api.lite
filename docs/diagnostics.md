@@ -45,6 +45,7 @@ that file; the numbers follow the history of the package, and `APILITE008` is no
 | `APILITE040` | Error | A declared model route token on an action that authenticates nobody |
 | `APILITE041` | Error | A validation attribute's ErrorMessage is not a valid template for its kind (an unknown placeholder or one the kind does not take, an unbalanced brace, empty braces, a format specifier, or a text that is empty or only white space) or its Code does not match `^[A-Za-z][A-Za-z0-9_.-]*$`, so the rule is not emitted |
 | `APILITE042` | Error | A validation attribute of a strict kind is on a member of a type it does not take (a numeric bound on a string, for instance), so the rule is not emitted; an attribute of the four existing kinds on a type it does not take is still ignored without a report |
+| `APILITE049` | Error | A parameter of a primary constructor carries a Neemle.ApiLite.Validation attribute, which nothing reads there, because the validator reads the attributes of properties only; on a record write [property: X(...)], on a class or a struct put the attribute on a property |
 | `APILITE050` | Error | A class carrying [ApiController] declares no public instance constructor (a private, protected or internal constructor only, or a static class), so the generated endpoints cannot construct it and none of its actions is mapped |
 | `APILITE054` | Error | A model or a gate is declared more than once with [assembly: ApiLiteModel] or [assembly: ApiLiteGate], so every declaration of it is dropped and no gate is emitted from it |
 | `APILITE055` | Error | A model token is blank, is not an identifier, or is shared by two different models, so every model with that token is dropped |
@@ -116,6 +117,16 @@ one value, no member), is one error with the reason in place of the accepted typ
 `[Required]`, `[Email]`, `[MinLength]` and
 `[MaxLength]` are not: one of them on a member of a type it does not take is ignored, as it always was, and reports
 nothing. Give the member a type the attribute takes, or remove the attribute.
+
+## APILITE049: a validation attribute on a primary-constructor parameter
+
+The validator reads the attributes of properties only. In `record Body([Required] string Name)` the attribute lands on
+the parameter of the constructor, not on the property the record makes of it, so nothing would check `Name`. Each
+validation attribute on a parameter of a primary constructor (of a record, a record struct, a class or a struct declared
+in this project) is therefore one error at the attribute, naming the parameter and the type, whether or not the type is
+a request body. On a record write the target, `record Body([property: Required] string Name)`; a class or a struct makes
+no property of a parameter, so declare the property and put the attribute on it. The parameters of an explicit
+constructor and of a method are not reported here (`APILITE006` reports one on an action parameter).
 
 ## APILITE040: a tenant or scope route that authenticates nobody
 
