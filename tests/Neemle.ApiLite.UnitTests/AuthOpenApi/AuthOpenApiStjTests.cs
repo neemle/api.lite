@@ -92,6 +92,9 @@ public sealed class AuthOpenApiStjTests
     [InlineData("[JsonSourceGenerationOptions(UseStringEnumConverter = true)]", "ProductName", "Color", true)]
     [InlineData("[JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]", "productName", "color", false)]
     [InlineData(
+        "[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.Unspecified)]",
+        "ProductName", "Color", false)]
+    [InlineData(
         "[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]",
         "productName", "color", false)]
     [InlineData(
