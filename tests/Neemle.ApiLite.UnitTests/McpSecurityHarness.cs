@@ -189,7 +189,6 @@ internal static class McpSecurityHarness
 
             public class RoleWithoutAuthorize
             {
-                [SecOwner]
                 [McpAccess(McpAccessClass.Bound, Model = "tenantId", Arg = "tenantId")]
                 [McpTool("role.noauth", Description = "no authenticate", Mask = "Masked answer",
                     View = typeof(ThingView), Serialized = typeof(SecJson))]
