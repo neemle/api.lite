@@ -205,7 +205,8 @@ public sealed class ValidationOneOfBodyTests
         Assert.Equal("painted", Text(result));
     }
 
-    [Theory(DisplayName = "[SEC][UC-025] an MCP body outside the set is a tool error with the default or the custom text")]
+    [Theory(DisplayName = "[SEC][UC-025] an MCP body outside the set is a tool error with the default or the custom "
+                          + "text")]
     [InlineData("""{"color":"black"}""", "Color must be one of: red, green, blue")]
     [InlineData("""{"color":""}""", "Color must be one of: red, green, blue")]
     [InlineData("""{"color":"red","phase":"deleted"}""", "phase takes open, closed, archived")]

@@ -12,7 +12,8 @@ public sealed class ValidationOneOfTests
 {
     private const string SourcePath = "/proj/Probe.cs";
 
-    private const string Usings = "using System;\nusing Neemle.ApiLite;\nusing Neemle.ApiLite.Validation;\nnamespace Probe;\n";
+    private const string Usings =
+        "using System;\nusing Neemle.ApiLite;\nusing Neemle.ApiLite.Validation;\nnamespace Probe;\n";
 
     private const string Vocabularies = """
         public enum Phase { open, closed, archived }
@@ -20,9 +21,14 @@ public sealed class ValidationOneOfTests
         public enum Blank { }
         [Flags] public enum Bits { one = 1, two = 2, four = 4 }
         public enum Alias { medium = 1, normal = 1, high = 2 }
-        public static class Words { public const string A = "a"; public const string B = "b"; public const string C = "c"; }
+        public static class Words
+        {
+            public const string A = "a", B = "b", C = "c";
+        }
 
         """;
+
+    private const string Validators = "Neemle.ApiLite.Validation.GeneratedValidation";
 
     private static readonly string[] Pair = ["A", "B"];
 
@@ -48,12 +54,12 @@ public sealed class ValidationOneOfTests
         var type = assembly.GetType("Probe." + typeName)!;
         var body = Activator.CreateInstance(type)!;
         type.GetProperty("V")!.SetValue(body, value);
-        var validate = assembly.GetType("Neemle.ApiLite.Validation.GeneratedValidation")!.GetMethod("Validate", [type])!;
+        var validate = assembly.GetType(Validators)!.GetMethod("Validate", [type])!;
         return (string?)validate.Invoke(null, [body]);
     }
 
     private static FieldInfo[] Sets(Assembly assembly) => assembly
-        .GetType("Neemle.ApiLite.Validation.GeneratedValidation")!
+        .GetType(Validators)!
         .GetFields(BindingFlags.NonPublic | BindingFlags.Static)
         .OrderBy(f => f.Name, StringComparer.Ordinal)
         .ToArray();
@@ -63,7 +69,8 @@ public sealed class ValidationOneOfTests
     private static readonly Lazy<(Assembly Assembly, string Generated)> Inline = new(() => Build(
         """public sealed class Body { [OneOf("A", "B")] public string? V { get; set; } }"""));
 
-    [Theory(DisplayName = "[UC-025] the emitted check agrees with ApiParamChecks.InSet on every value: trim and ordinal ignore case")]
+    [Theory(DisplayName = "[UC-025] the emitted check agrees with ApiParamChecks.InSet on every value: "
+                          + "trim and ordinal ignore case")]
     [InlineData("")]
     [InlineData(" ")]
     [InlineData("A")]
@@ -89,7 +96,8 @@ public sealed class ValidationOneOfTests
         Assert.Null(Validate(Inline.Value.Assembly, "Body", null));
     }
 
-    [Fact(DisplayName = "the set is one static readonly array field handed to ApiParamChecks.InSet: nothing is allocated per call")]
+    [Fact(DisplayName = "the set is one static readonly array field handed to ApiParamChecks.InSet: "
+                        + "nothing is allocated per call")]
     public void The_set_is_a_static_readonly_field()
     {
         var field = Assert.Single(Sets(Inline.Value.Assembly));
@@ -147,7 +155,8 @@ public sealed class ValidationOneOfTests
     [InlineData("", false)]
     public void A_vocabulary_type_is_its_member_names(string value, bool accepted)
     {
-        var (assembly, _) = Build("""public sealed class Body { [OneOf(typeof(Phase))] public string? V { get; set; } }""");
+        var (assembly, _) = Build(
+            """public sealed class Body { [OneOf(typeof(Phase))] public string? V { get; set; } }""");
 
         Assert.Equal(["open", "closed", "archived"], Held(Assert.Single(Sets(assembly))));
         Assert.Equal(accepted ? null : "V must be one of: open, closed, archived", Validate(assembly, "Body", value));
@@ -156,7 +165,8 @@ public sealed class ValidationOneOfTests
     [Fact(DisplayName = "the vocabulary is ordered as [ApiParam] ValuesFrom orders it: by the value of the member")]
     public void A_vocabulary_is_ordered_by_value()
     {
-        var (assembly, _) = Build("""public sealed class Body { [OneOf(typeof(Rank))] public string? V { get; set; } }""");
+        var (assembly, _) = Build(
+            """public sealed class Body { [OneOf(typeof(Rank))] public string? V { get; set; } }""");
 
         Assert.Equal("V must be one of: alpha, mike, zulu", Validate(assembly, "Body", "none"));
     }
@@ -170,7 +180,8 @@ public sealed class ValidationOneOfTests
         Assert.Equal(["a", "", "c"], Held(Assert.Single(Sets(assembly))));
     }
 
-    [Theory(DisplayName = "[SEC][UC-025] a set with no value and a vocabulary ValuesFrom refuses is one Error, and no check is written")]
+    [Theory(DisplayName = "[SEC][UC-025] a set with no value and a vocabulary ValuesFrom refuses is one Error, "
+                          + "and no check is written")]
     [InlineData("OneOf", "a set that holds at least one value")]
     [InlineData("OneOf()", "a set that holds at least one value")]
     [InlineData("OneOf(new string[0])", "a set that holds at least one value")]
@@ -228,20 +239,21 @@ public sealed class ValidationOneOfTests
         Assert.Equal("", run.Text("ApiLite.Validators.g.cs"));
     }
 
-    [Theory(DisplayName = "[UC-025] on an Optional<string> an absent and a null value skip the rule, a present one is checked")]
+    [Theory(DisplayName = "[UC-025] on an Optional<string> an absent and a null value skip the rule, "
+                          + "a present one is checked")]
     [InlineData(false, null, true)]
     [InlineData(true, null, true)]
     [InlineData(true, " B ", true)]
-    [InlineData(true, "c", false)]
+    [InlineData(true, "d", false)]
     [InlineData(true, "", false)]
     public void An_optional_string_is_checked_when_present(bool present, string? value, bool accepted)
     {
         var (assembly, generated) = Build(
-            """public sealed class Body { [OneOf("A", "B")] public Optional<string> V { get; set; } }""");
+            """public sealed class Body { [OneOf("A", "B", "C")] public Optional<string> V { get; set; } }""");
 
         var held = present ? Optional<string>.Of(value) : Optional<string>.Absent;
 
-        Assert.Equal(accepted ? null : "V must be one of: A, B", Validate(assembly, "Body", held));
+        Assert.Equal(accepted ? null : "V must be one of: A, B, C", Validate(assembly, "Body", held));
         Assert.Contains("d.V.IsPresent", generated, Ordinal);
     }
 
@@ -315,7 +327,12 @@ public sealed class ValidationOneOfTests
     public void A_placeholder_of_another_kind_is_refused(string placeholder)
     {
         var run = Generate(
-            $$"""public sealed class Body { [OneOf("a", ErrorMessage = "{{placeholder}}")] public string? V { get; set; } }""");
+            $$"""
+            public sealed class Body
+            {
+                [OneOf("a", "b", "c", ErrorMessage = "{{placeholder}}")] public string? V { get; set; }
+            }
+            """);
 
         var diagnostic = Assert.Single(run.Diagnostics);
         Assert.Equal("APILITE041", diagnostic.Id);
