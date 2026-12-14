@@ -151,20 +151,21 @@ public sealed class ToolsCallGoldenTests
         Assert.Equal("", reply.Body);
     }
 
-    [Fact(DisplayName = "[APIL-163] only tools/call is registered here: a modern tools/list is still the era router's "
+    [Fact(DisplayName = "[APIL-163] an unregistered modern method, resources/list, is still the era router's "
                         + "404 -32601")]
-    public async Task Tools_list_stays_unregistered()
+    public async Task Other_methods_stay_unregistered()
     {
         await using var rig = await ToolsCallRig.StartAsync(LegacyPinHost.Registration);
-        using var request = ToolsCallRig.Legacy("""{"jsonrpc":"2.0","id":9,"method":"tools/list"}""");
+        using var request = ToolsCallRig.Legacy("""{"jsonrpc":"2.0","id":9,"method":"resources/list"}""");
         request.Headers.Add("MCP-Protocol-Version", ToolsCallRig.ModernVersion);
-        request.Headers.Add("Mcp-Method", "tools/list");
+        request.Headers.Add("Mcp-Method", "resources/list");
 
         var reply = await rig.SendAsync(request);
 
         Assert.Equal(404, reply.Status);
         GoldenJson.AssertByteExact(
-            """{"jsonrpc":"2.0","id":9,"error":{"code":-32601,"message":"Method not found: tools/list"}}""", reply.Body);
+            """{"jsonrpc":"2.0","id":9,"error":{"code":-32601,"message":"Method not found: resources/list"}}""",
+            reply.Body);
     }
 
     [Fact(DisplayName = "[APIL-163] a modern tools/call parses the request body once")]

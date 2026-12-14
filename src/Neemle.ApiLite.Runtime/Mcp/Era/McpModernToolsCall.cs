@@ -20,7 +20,7 @@ internal static class McpModernToolsCall
     internal static async Task<IResult> HandleAsync(McpModernCall call)
     {
         var services = call.Http.RequestServices;
-        var host = services.GetRequiredService<McpBaseCatalogue>().Host?.Create(services) ?? new NoHost();
+        var host = services.GetRequiredService<McpBaseCatalogue>().Create(services);
         var answer = await host.Call(call.Root, call.Id, call.Caller, services, UnknownTool);
         // An empty answer means something else (an admission stage) already answered the HTTP response: write nothing.
         return answer.Length == 0
@@ -81,7 +81,4 @@ internal static class McpModernToolsCall
 
         return null;
     }
-
-    // The host of an endpoint that was never bound to one: it declares nothing, so every tool is unknown.
-    private sealed class NoHost : McpHost;
 }

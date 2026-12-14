@@ -250,8 +250,8 @@ public sealed class EraRouterTests
         Assert.False(table.TryGet("", out _));
     }
 
-    [Fact(DisplayName = "[APIL-82] AddApiLite registers the modern method table (tools/call, no tools/list), and a table the "
-                        + "host registered first is the one used")]
+    [Fact(DisplayName = "[APIL-82] AddApiLite registers the modern method table (tools/list, no initialize), and a "
+                        + "table the host registered first is the one used")]
     public void The_services_register_the_method_table_and_keep_the_hosts()
     {
         var own = new McpModernMethodTable(new Dictionary<string, McpModernHandler>());
@@ -259,7 +259,8 @@ public sealed class EraRouterTests
         using var defaults = new ServiceCollection().AddApiLite().BuildServiceProvider();
         using var replaced = new ServiceCollection().AddSingleton(own).AddApiLite().BuildServiceProvider();
 
-        Assert.False(defaults.GetRequiredService<McpModernMethodTable>().TryGet("tools/list", out _));
+        Assert.True(defaults.GetRequiredService<McpModernMethodTable>().TryGet("tools/list", out _));
+        Assert.False(defaults.GetRequiredService<McpModernMethodTable>().TryGet("initialize", out _));
         Assert.Same(own, replaced.GetRequiredService<McpModernMethodTable>());
     }
 
