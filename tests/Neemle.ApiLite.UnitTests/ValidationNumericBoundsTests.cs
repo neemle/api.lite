@@ -475,6 +475,8 @@ public sealed class ValidationNumericBoundsTests
         { "[Minimum(10)] [Maximum(5)]", "Clearable<int>", Pair("10", "", "5", "") },
         { "[Minimum(10)] [Maximum(5)]", "ulong", Pair("10", "", "5", "") },
         { "[Minimum(9007199254740993)] [Maximum(9007199254740992)]", "long", Pair("9007199254740993", "", "9007199254740992", "") },
+        { "[Minimum(9007199254740993)] [Maximum(9007199254740992)]", "decimal", Pair("9007199254740993", "", "9007199254740992", "") },
+        { "[Minimum(9007199254740993)] [Maximum(9007199254740992)]", "ulong", Pair("9007199254740993", "", "9007199254740992", "") },
         // The order the attributes are written in is no matter: the report is at the [Maximum].
         { "[Maximum(5)] [Minimum(10)]", "int", Pair("10", "", "5", "") },
     };
@@ -517,6 +519,7 @@ public sealed class ValidationNumericBoundsTests
         { "[Minimum(long.MinValue)] [Maximum(long.MaxValue)]", "long" },
         // A float or a double compares as a double: two long bounds that are one double are equal, not above.
         { "[Minimum(9007199254740993)] [Maximum(9007199254740992)]", "double" },
+        { "[Minimum(9007199254740993)] [Maximum(9007199254740992)]", "float" },
         { "[Minimum(1E+30)] [Maximum(1E+30)]", "double" },
         { "[Minimum(1)]", "int" },
         { "[Maximum(1)]", "int" },
