@@ -11,7 +11,7 @@ internal static class McpModernToolsList
     internal static async Task<IResult> HandleAsync(McpModernCall call)
     {
         var services = call.Http.RequestServices;
-        var listed = await McpDiscoveryResult.Host(services).AnswerAsync(
+        var listed = await services.GetRequiredService<McpBaseCatalogue>().Create(services).AnswerAsync(
             "tools/list", call.Root, call.Id, call.Caller, services, services.GetRequiredService<ApiLiteOptions>());
         using var legacy = JsonDocument.Parse(listed, AnyDepth);
         var tools = legacy.RootElement.GetProperty("result").GetProperty("tools").EnumerateArray()

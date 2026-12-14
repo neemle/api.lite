@@ -11,9 +11,6 @@ internal static class McpDiscoveryResult
 
     private const string CacheScope = "public";
 
-    internal static McpHost Host(IServiceProvider services) =>
-        services.GetRequiredService<McpBaseCatalogue>().Host?.Create(services) ?? new NoHost();
-
     internal static bool HasRegistry(IServiceProvider services) => services.GetService<IMcpToolRegistry>() is not null;
 
     internal static IResult Answer(McpModernCall call, Action<Utf8JsonWriter> members)
@@ -50,6 +47,4 @@ internal static class McpDiscoveryResult
         writer.WriteEndObject();
         writer.WriteEndObject();
     }
-
-    private sealed class NoHost : McpHost;
 }

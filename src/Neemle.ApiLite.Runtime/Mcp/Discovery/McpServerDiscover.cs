@@ -11,7 +11,7 @@ internal static class McpServerDiscover
         var services = call.Http.RequestServices;
         var options = services.GetRequiredService<ApiLiteOptions>();
         var tools = McpDiscoveryResult.HasRegistry(services)
-            || McpDiscoveryResult.Host(services).BaseTools.Count > 0;
+            || services.GetRequiredService<McpBaseCatalogue>().Create(services).BaseTools.Count > 0;
         return Task.FromResult(McpDiscoveryResult.Answer(call, writer =>
         {
             WriteVersions(writer, options.Mcp.Eras);
