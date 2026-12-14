@@ -9,6 +9,7 @@ internal static class McpEndpoint
 {
     internal static void Map(IEndpointRouteBuilder app, ApiLiteMcpHostRegistration host, ApiLiteOptions options)
     {
+        McpResourceUrls.CheckStartUp(options);
         app.ServiceProvider.GetRequiredService<McpBaseCatalogue>().Bind(host);
         var methods = app.ServiceProvider.GetRequiredService<McpModernMethodTable>();
         // The surface list is read once, here; the step runs the providers before the router, which then asks Authenticate.
