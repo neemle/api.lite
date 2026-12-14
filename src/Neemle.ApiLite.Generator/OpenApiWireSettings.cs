@@ -15,7 +15,7 @@ internal sealed record OpenApiWireSettings(
 {
     private const string ContextOptions = "System.Text.Json.Serialization.JsonSourceGenerationOptionsAttribute";
     private const string TypedConverter = "System.Text.Json.Serialization.JsonConverter<T>";
-    private const string NumberConverter = "System.Text.Json.Serialization.JsonNumberEnumConverter<TEnum>";
+    internal const string NumberConverter = "System.Text.Json.Serialization.JsonNumberEnumConverter<TEnum>";
     private const string Factory = "System.Text.Json.Serialization.JsonConverterFactory";
     internal const string AnyEnum = "*";
 

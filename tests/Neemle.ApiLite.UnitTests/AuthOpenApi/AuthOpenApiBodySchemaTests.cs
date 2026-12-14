@@ -180,6 +180,8 @@ public sealed class AuthOpenApiBodySchemaTests
     [InlineData("System.Collections.Generic.List<Shapes.Size>", "", Texts)]
     [InlineData("int", "[System.Text.Json.Serialization.JsonConverter(typeof(object))]", Any)]
     [InlineData("int", "[System.Text.Json.Serialization.JsonConverter(null)]", Any)]
+    [InlineData("Shapes.Color", "[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json."
+                                + "Serialization.JsonNumberEnumConverter<Shapes.Tone>))]", Any)]
     public void An_enum_member_follows_the_codec(string type, string attribute, string expected) =>
         Assert.Equal(expected, Property(type, attribute));
 

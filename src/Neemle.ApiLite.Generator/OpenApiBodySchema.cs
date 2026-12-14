@@ -40,8 +40,8 @@ internal sealed class OpenApiBodySchema(OpenApiWireSettings wire)
         var read = Opened(type);
         var target = McpEnvelopeSchema.Unwrap(read).Target;
         if (IsAnyJson(target)) return "";
-        if (IsFieldObject(target)) return Typed("object");
-        if (Stated(read, target, member) is { } stated) return stated;
+        if (IsFieldObject(target)) return wire.SystemTextJson ? "" : Typed("object");
+        if ((Stated(read, target, member) ?? Unopened(target)) is { } stated) return stated;
         if (Scalar(target) is { } scalar) return Typed(scalar);
         return depth < MaxDepth && Collection(target, depth) is { } collection ? collection : Reference(target, depth);
     }
@@ -124,6 +124,13 @@ internal sealed class OpenApiBodySchema(OpenApiWireSettings wire)
         || type.OriginalDefinition.ToDisplayString()
             is McpEnvelopeSchema.JsonLiteValueType or "System.Text.Json.JsonElement";
 
+    private static string? Unopened(ITypeSymbol type) => type.OriginalDefinition.ToDisplayString() switch
+    {
+        "Neemle.ApiLite.Clearable<T>" or "Neemle.ApiLite.StrictNumeric<T>" => Typed("object"),
+        "Neemle.ApiLite.McpFragmentValue<T>" => "",
+        _ => null,
+    };
+
     private static bool IsFieldObject(ITypeSymbol type) =>
         type.OriginalDefinition.ToDisplayString()
             is McpEnvelopeSchema.ConfiguredFieldMapType or "Neemle.ApiLite.FieldObjectValue";
@@ -149,6 +156,13 @@ internal sealed class OpenApiBodySchema(OpenApiWireSettings wire)
     private static bool Converted(IEnumerable<AttributeData> attributes) =>
         attributes.Any(a => a.ClassName() == Converter && !IsStringConverter(a));
 
+    private static bool Numbers(ITypeSymbol type, IEnumerable<AttributeData> attributes) =>
+        attributes.Any(a => a.ClassName() == Converter
+            && a.ConstructorArguments.FirstOrDefault().Value
+                is INamedTypeSymbol { TypeArguments: [var numbered] } converter
+            && converter.OriginalDefinition.ToDisplayString() == OpenApiWireSettings.NumberConverter
+            && SymbolEqualityComparer.Default.Equals(numbered, type));
+
     private bool Marked(IEnumerable<AttributeData> attributes) =>
         attributes.Any(a => IsStringConverter(a) || wire.StringEnumAttributes.Contains(a.ClassName() ?? ""));
 
@@ -159,12 +173,21 @@ internal sealed class OpenApiBodySchema(OpenApiWireSettings wire)
     private string? Stated(ITypeSymbol read, ITypeSymbol target, ISymbol? member)
     {
         var declared = Attributes(member);
-        if (Converted(declared)) return "";
+        if (Converted(declared))
+            return Numbers(McpEnvelopeSchema.Unwrap(TypeOf(member!)).Target, declared) ? Typed("integer") : "";
         if (MarkedEnum(member, declared)) return Typed("string");
         if (Listed(read) is { } form) return form.Length == 0 ? "" : Typed(form);
-        if (Converted(target.GetAttributes())) return "";
-        if (target.TypeKind != TypeKind.Enum) return null;
-        return Typed(wire.Shape.StringEnums || Marked(target.GetAttributes()) ? "string" : "integer");
+        return OfType(target);
+    }
+
+    private string? OfType(ITypeSymbol type)
+    {
+        var own = type.GetAttributes();
+        var numbered = Numbers(type, own);
+        if (Converted(own) && !numbered) return "";
+        if (type.TypeKind != TypeKind.Enum) return null;
+        var names = wire.Shape.StringEnums || Marked(own);
+        return Typed(names && !(numbered && wire.SystemTextJson) ? "string" : "integer");
     }
 
     private static string? Scalar(ITypeSymbol type) => type switch

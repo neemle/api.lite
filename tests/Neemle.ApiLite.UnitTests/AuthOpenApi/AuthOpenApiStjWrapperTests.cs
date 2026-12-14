@@ -104,6 +104,30 @@ public sealed class AuthOpenApiStjWrapperTests
             """Note={"type":"string"},Count={"type":"integer"},Hue={"type":"integer"}""", Members(assembly));
     }
 
+    private const string Counting = """
+        public class Counting : JsonConverterFactory
+        {
+            public override bool CanConvert(Type type) => type == typeof(Color);
+            public override JsonConverter CreateConverter(Type type, JsonSerializerOptions options) =>
+                new JsonNumberEnumConverter<Color>().CreateConverter(type, options);
+        }
+
+        """;
+
+    [Theory(DisplayName = "[UC-030] [APIL-131 AC1] under stj a factory of the application takes no part in the "
+                          + "order of the converters")]
+    [InlineData("Opening JsonStringEnumConverter", "\"DarkGreen\"", 200)]
+    [InlineData("Opening Counting JsonStringEnumConverter", "\"DarkGreen\"", 400)]
+    public async Task A_factory_of_the_application_takes_no_part_in_the_order(
+        string converters, string color, int status)
+    {
+        var assembly = Built(Application(Options(converters), Types + Counting, Read));
+
+        Assert.Equal(status, (await Answered(assembly, Plain.Replace("\"Hue\":1", "\"Hue\":" + color))).Status);
+        Assert.Equal(
+            """Note={"type":"string"},Count={"type":"integer"},Hue={"type":"string"}""", Members(assembly));
+    }
+
     [Theory(DisplayName = "[UC-030] [APIL-131 AC1] under stj an Optional a listed converter handles claims no shape")]
     [InlineData("Spelled", """{"Note":{"IsPresent":true,"Value":"n"},"Count":"7"}""")]
     [InlineData("Spelled Opening", """{"Note":"n","Count":"7"}""")]
@@ -128,6 +152,6 @@ public sealed class AuthOpenApiStjWrapperTests
 
         Assert.Equal("read", await Posted(assembly, """{"Level":{}}"""));
         Assert.Equal(400, (await Answered(assembly, """{"Level":5}""")).Status);
-        Assert.StartsWith("Level={\"type\":\"object\",", Members(assembly));
+        Assert.Equal("Level={\"type\":\"object\"}", Listed(assembly));
     }
 }

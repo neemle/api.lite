@@ -197,24 +197,30 @@ reads (a name attribute, else the `JsonLiteNaming` form), without the members an
 `[Validation.Required]` members are listed in `required`. An array or collection is `array` with `items`, and a
 dictionary is `object` with `additionalProperties`; such a body is written in `requestBody` itself. An enum is `string`
 where the codec writes names (`JsonLiteEnumStyle=String`, a string-enum attribute or converter) and `integer`
-elsewhere. An interface, a type with a custom converter, any-JSON values, other types of the `System` and `Microsoft`
-namespaces and anything more than 32 levels deep are `{}`. No `nullable`, `format`, enum value list or validation
+elsewhere; a `JsonNumberEnumConverter<TEnum>` on the enum changes neither. An interface, a type with a custom
+converter, any-JSON values, other types of the `System` and `Microsoft` namespaces and anything more than 32 levels
+deep are `{}`. No `nullable`, `format`, enum value list or validation
 keyword is written for a member.
 
 Under `ApiLiteJson=stj` the names and enum form follow the `[JsonSourceGenerationOptions]` of the application's
 `JsonSerializerContext`: `PropertyNamingPolicy`, else camel case for `JsonSerializerDefaults.Web`, else the declared
 names; `UseStringEnumConverter` makes every enum a `string`. Without a context the names are camel case. Public fields
 are members when they carry `[JsonInclude]` or the context sets `IncludeFields`, and a `[JsonExtensionData]` member is
-left out. Converters apply in the order of System.Text.Json: a `[JsonConverter]` on the member, then the first of the
-context's `Converters` that handles the type, then a `[JsonConverter]` on the type, then `UseStringEnumConverter`. A
-converter that derives from `JsonConverter<T>` makes `T` `{}`; `JsonStringEnumConverter` makes every enum a `string`,
-`JsonStringEnumConverter<TEnum>` makes `TEnum` a `string` and `JsonNumberEnumConverter<TEnum>` makes it an `integer`.
-A listed converter of `T` also reads `T?` unless one of `T?` is listed, and a converter of `T?` does not read `T`.
-`Optional<T>`, `Clearable<T>` and `StrictNumeric<T>` are read as a `T` only by a converter of your own: they are
-documented as the objects System.Text.Json reads without one (`Optional<T>` with `IsPresent` and `Value`), and as `T`
-when `Converters` lists a `JsonConverterFactory` of your own, which is taken to be theirs. What such a factory
-converts, and a converter added to the options at run time, are not known at build time: any other type is documented
-from its declaration.
+left out. A `JsonConverterFactory` of your own apart, converters apply in the order of System.Text.Json: a
+`[JsonConverter]` on the member, then the first of the context's `Converters` that handles the type, then a
+`[JsonConverter]` on the type, then `UseStringEnumConverter`. A converter that derives from `JsonConverter<T>` makes
+`T` `{}`; `JsonStringEnumConverter` makes every enum a `string`, `JsonStringEnumConverter<TEnum>` makes `TEnum` a
+`string` and `JsonNumberEnumConverter<TEnum>`, listed or as an attribute, makes it an `integer`. A listed converter of
+`T` also reads `T?` unless one of `T?` is listed, and a converter of `T?` does not read `T`.
+
+What a factory of your own converts is not known at build time, so it takes no part in that order: it is taken to
+convert `Optional<T>`, `Clearable<T>` and `StrictNumeric<T>`, and an enum that it converts is still documented from the
+converters, attributes and option around it. With such a factory those three are documented as `T`. Without one,
+`Optional<T>` is the object with `IsPresent` and `Value` that System.Text.Json reads, and `Clearable<T>` and
+`StrictNumeric<T>` are `object` with no member, because the server keeps nothing that is sent in them.
+`ConfiguredFieldMap` and `FieldObjectValue` are `{}`, and so is `McpFragmentValue<T>` without such a factory:
+System.Text.Json reads no value of them without a converter. A converter added to the options at run time is not known
+at build time either: any other type is documented from its declaration.
 
 **Paths.** `MapApiLite()` and `Merge` join the path items of one path into one: an item that repeats a method or another
 member of that path, or carries `parameters`, `servers` or `$ref`, is written under `<path>#2`, `#3` and so on. Two
