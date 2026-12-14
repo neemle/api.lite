@@ -111,7 +111,7 @@ public sealed class AuthOpenApiPathKeyTests
     }
 
     [Fact(DisplayName = "[UC-030] [APIL-131 AC1] routes that would put two operations of one method under one path "
-                        + "keep their keys as written, so no operation is lost")]
+                        + "are numbered, so no operation is lost")]
     public void A_collision_keeps_the_written_keys()
     {
         var (_, document) = Generate(
@@ -119,7 +119,23 @@ public sealed class AuthOpenApiPathKeyTests
             ("Get", "items/{id:int}"), ("Get", "items/{id:alpha}"), ("Delete", "items/{id:alpha}"),
             ("Get", "other/{x?}"));
 
-        Assert.Equal(
-            [("items/{id:int}", "get"), ("items/{id:alpha}", "get,delete"), ("/other/{x}", "get")], Paths(document));
+        Assert.Equal([("/items/{id}", "get"), ("/items/{id}#2", "get,delete"), ("/other/{x}", "get")], Paths(document));
+        Assert.Empty(OpenApiValidator.Validate(document).Findings);
+    }
+
+    [Theory(DisplayName = "[UC-030] [APIL-131 AC1] the operations of one written route join the first item of their "
+                          + "path that lacks their methods, and a number skips a key a route writes")]
+    [InlineData(
+        "Get:items/{id:int} Get:items/{id:alpha} Delete:items/{id:guid}",
+        "/items/{id}=get,delete /items/{id}#2=get")]
+    [InlineData("Get:items Get:items", "/items=get /items#2=get")]
+    [InlineData("Get:a#2 Get:a Get:/a", "/a#2=get /a=get /a#3=get")]
+    [InlineData("Get:items/{} Delete:items/{id}", "/items/{}=get,delete")]
+    public void Items_take_the_first_free_place(string actions, string expected)
+    {
+        var (_, document) = Generate(
+            "", [.. actions.Split(' ').Select(a => a.Split(':', 2)).Select(a => (a[0], a[1]))]);
+
+        Assert.Equal(expected, string.Join(" ", Paths(document).Select(p => p.Key + "=" + p.Methods)));
     }
 }

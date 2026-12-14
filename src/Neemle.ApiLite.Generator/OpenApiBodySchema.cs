@@ -1,0 +1,187 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
+using Microsoft.CodeAnalysis;
+
+namespace Neemle.ApiLite.Generator;
+
+internal sealed class OpenApiBodySchema(OpenApiWireSettings wire)
+{
+    private const int MaxDepth = 32;
+    private const string Converter = "System.Text.Json.Serialization.JsonConverterAttribute";
+    private const string StringConverter = "System.Text.Json.Serialization.JsonStringEnumConverter";
+
+    private static readonly string[] Wrappers =
+    [
+        "Neemle.ApiLite.Optional<T>", "Neemle.ApiLite.Clearable<T>", "Neemle.ApiLite.StrictNumeric<T>",
+        "Neemle.ApiLite.McpFragmentValue<T>",
+    ];
+
+    private readonly SeenMembersCache cache = new(wire.Ignore.PerDeclaration);
+    private readonly HashSet<string> found = new(StringComparer.Ordinal);
+    private readonly HashSet<string> bodies = new(StringComparer.Ordinal);
+    private readonly List<(INamedTypeSymbol Type, int Depth)> types = [];
+
+    internal IReadOnlyList<(INamedTypeSymbol Type, int Depth)> Types => types;
+
+    internal IReadOnlyCollection<string> Bodies => bodies;
+
+    internal static string Identity(ITypeSymbol type) =>
+        type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+
+    internal string Of(ITypeSymbol type, int depth, IPropertySymbol? member = null)
+    {
+        var target = Unwrapped(type);
+        if (IsAnyJson(target)) return "";
+        if (IsFieldObject(target)) return Typed("object");
+        var declared = Attributes(member);
+        if (Converted(declared) || Converted(target.GetAttributes())) return "";
+        if (target.TypeKind == TypeKind.Enum)
+            return Typed(Written(target, member, declared) ? "string" : "integer");
+        if (Scalar(target) is { } scalar) return Typed(scalar);
+        return depth < MaxDepth && Collection(target, depth) is { } collection ? collection : Reference(target, depth);
+    }
+
+    internal IEnumerable<IPropertySymbol> Members(INamedTypeSymbol type)
+    {
+        var chain = new Stack<INamedTypeSymbol>();
+        for (var current = type; current is not null; current = current.BaseType) chain.Push(current);
+        var members = new List<IPropertySymbol>();
+        var at = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var property in chain.SelectMany(t => t.GetMembers().OfType<IPropertySymbol>()))
+        {
+            var known = at.TryGetValue(property.Name, out var index);
+            if (known && property.IsOverride) members[index] = property;
+            else if (!WireMembers.IsRequestMember(property)) continue;
+            else if (known) members[index] = property;
+            else
+            {
+                at.Add(property.Name, members.Count);
+                members.Add(property);
+            }
+        }
+
+        return members;
+    }
+
+    internal string? Name(IPropertySymbol property)
+    {
+        if (WireMembers.Ignore(property, wire.Ignore, cache) == IgnoreKind.Always) return null;
+        var source = WireMembers.NameSource(property, cache);
+        var attributes = source.GetAttributes();
+        var named = wire.NameAttributes
+            .SelectMany(name => attributes.Where(a => a.ClassName() == name))
+            .Select(a => a.ConstructorArguments.FirstOrDefault().Value as string)
+            .FirstOrDefault(text => text is not null);
+        return named ?? (wire.AsDeclared ? source.Name : JsonNamingPolicy.CamelCase.ConvertName(source.Name));
+    }
+
+    private static ITypeSymbol Unwrapped(ITypeSymbol type)
+    {
+        var target = McpEnvelopeSchema.Unwrap(type).Target;
+        return target is INamedTypeSymbol { TypeArguments.Length: 1 } wrapper
+            && Wrappers.Contains(wrapper.OriginalDefinition.ToDisplayString())
+                ? Unwrapped(wrapper.TypeArguments[0])
+                : target;
+    }
+
+    private static bool IsAnyJson(ITypeSymbol type) =>
+        type.SpecialType == SpecialType.System_Object
+        || type.OriginalDefinition.ToDisplayString()
+            is McpEnvelopeSchema.JsonLiteValueType or "System.Text.Json.JsonElement";
+
+    private static bool IsFieldObject(ITypeSymbol type) =>
+        type.OriginalDefinition.ToDisplayString()
+            is McpEnvelopeSchema.ConfiguredFieldMapType or "Neemle.ApiLite.FieldObjectValue";
+
+    private IReadOnlyList<AttributeData> Attributes(IPropertySymbol? member)
+    {
+        var attributes = new List<AttributeData>();
+        for (var current = member; current is not null; current = current.OverriddenProperty)
+        {
+            attributes.AddRange(current.GetAttributes());
+            if (cache.PerDeclaration) break;
+        }
+
+        return attributes;
+    }
+
+    private static bool IsStringConverter(AttributeData attribute) =>
+        attribute.ClassName() == Converter
+        && attribute.ConstructorArguments.FirstOrDefault().Value is INamedTypeSymbol converter
+        && converter.OriginalDefinition.ToDisplayString()
+            is StringConverter or StringConverter + "<TEnum>";
+
+    private static bool Converted(IEnumerable<AttributeData> attributes) =>
+        attributes.Any(a => a.ClassName() == Converter && !IsStringConverter(a));
+
+    private bool Marked(IEnumerable<AttributeData> attributes) =>
+        attributes.Any(a => IsStringConverter(a) || wire.StringEnumAttributes.Contains(a.ClassName() ?? ""));
+
+    private bool Written(ITypeSymbol target, IPropertySymbol? member, IReadOnlyList<AttributeData> declared) =>
+        wire.StringEnums || Marked(target.GetAttributes())
+        || (member is not null && McpEnvelopeSchema.Unwrap(member.Type).Target.TypeKind == TypeKind.Enum
+            && Marked(declared));
+
+    private static string? Scalar(ITypeSymbol type) => type switch
+    {
+        IArrayTypeSymbol { ElementType.SpecialType: SpecialType.System_Byte } => "string",
+        _ => type.SpecialType switch
+        {
+            SpecialType.System_Boolean => "boolean",
+            >= SpecialType.System_SByte and <= SpecialType.System_UInt64 => "integer",
+            SpecialType.System_Decimal or SpecialType.System_Single or SpecialType.System_Double => "number",
+            SpecialType.System_String or SpecialType.System_Char or SpecialType.System_DateTime => "string",
+            _ => type.OriginalDefinition.ToDisplayString()
+                is "System.Guid" or "System.DateTimeOffset" or "System.DateOnly" or "System.TimeOnly"
+                    or "System.TimeSpan" or "System.Uri"
+                        ? "string"
+                        : null,
+        },
+    };
+
+    private string? Collection(ITypeSymbol type, int depth)
+    {
+        if (DictionaryValue(type) is { } value)
+            return Typed("object") + ",\"additionalProperties\":{" + Of(value, depth + 1) + "}";
+        return Item(type) is { } item ? Typed("array") + ",\"items\":{" + Of(item, depth + 1) + "}" : null;
+    }
+
+    private static IEnumerable<INamedTypeSymbol> Contracts(ITypeSymbol type) =>
+        type is INamedTypeSymbol named ? named.AllInterfaces.Concat([named]) : type.AllInterfaces;
+
+    private static ITypeSymbol? DictionaryValue(ITypeSymbol type) => Contracts(type)
+        .FirstOrDefault(i => i.TypeArguments is [{ SpecialType: SpecialType.System_String }, _]
+            && i.OriginalDefinition.ToDisplayString()
+                is "System.Collections.Generic.IReadOnlyDictionary<TKey, TValue>"
+                    or "System.Collections.Generic.IDictionary<TKey, TValue>")
+        ?.TypeArguments[1];
+
+    private static ITypeSymbol? Item(ITypeSymbol type) =>
+        type is IArrayTypeSymbol array
+            ? array.ElementType
+            : Contracts(type)
+                .FirstOrDefault(i => i.OriginalDefinition.SpecialType
+                    == SpecialType.System_Collections_Generic_IEnumerable_T)
+                ?.TypeArguments[0];
+
+    private string Reference(ITypeSymbol type, int depth)
+    {
+        if (type is not INamedTypeSymbol { TypeKind: TypeKind.Class or TypeKind.Struct } named
+            || named.ContainingNamespace.ToDisplayString().Split('.')[0] is "System" or "Microsoft")
+            return "";
+        var id = Identity(named);
+        if (!found.Contains(id))
+        {
+            if (depth >= MaxDepth) return "";
+            found.Add(id);
+            types.Add((named, depth));
+        }
+
+        if (depth == 0) bodies.Add(id);
+        return "\"$ref\":\"#/components/schemas/\u0001" + id + "\u0001\"";
+    }
+
+    private static string Typed(string type) => "\"type\":\"" + type + "\"";
+}

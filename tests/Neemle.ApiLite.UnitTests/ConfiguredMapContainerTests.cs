@@ -239,9 +239,8 @@ public sealed class ConfiguredMapContainerTests
             "public sealed class Inner { public string? Only { get; set; } }"));
 
         Assert.Equal(
-            """
-            "Payload":{"type":"object","properties":{"inner":{"type":"string"}}}
-            """,
+            "\"Payload\":{\"type\":\"object\",\"properties\":{\"inner\":{\"$ref\":\"#/components/schemas/Inner\"}}},"
+            + "\"Inner\":{\"type\":\"object\",\"properties\":{\"only\":{\"type\":\"string\"}}}",
             Constant(generated, "Schemas"));
     }
 

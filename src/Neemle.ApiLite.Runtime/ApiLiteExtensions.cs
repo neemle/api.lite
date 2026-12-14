@@ -122,21 +122,24 @@ public static class ApiLiteExtensions
             : ", or add an IAuthenticationProvider with " + string.Join(" or ", surfaces.Select(s => $"options.Auth.{s}.Use(provider)"));
     }
 
-    internal static string OpenApiDocument(ApiLiteOptions options, IReadOnlyList<ApiLiteModule> modules) =>
-        "{\"openapi\":\"3.0.3\",\"info\":{\"title\":\"" + McpWire.J(options.Title) + "\",\"version\":\""
-            + McpWire.J(options.Version) + "\"},\"paths\":{" + RestPaths(options, modules)
+    internal static string OpenApiDocument(ApiLiteOptions options, IReadOnlyList<ApiLiteModule> modules)
+    {
+        var (paths, schemas) = SchemaNameMerge.Apply(modules);
+        return "{\"openapi\":\"3.0.3\",\"info\":{\"title\":\"" + McpWire.J(options.Title) + "\",\"version\":\""
+            + McpWire.J(options.Version) + "\"},\"paths\":{" + RestPaths(options, paths)
             + "},\"components\":{" + RestSecurityJson.SchemesMember(options.Auth.Rest.Providers)
-            + "\"schemas\":{" + Joined(modules.Select(m => m.OpenApiSchemas)) + "}}}";
+            + "\"schemas\":{" + Joined(schemas) + "}}}";
+    }
 
     private static string ServedDocument(ApiLiteOptions options, IReadOnlyList<ApiLiteModule> modules)
     {
-        SecurityDeclarationCheck.Require(RestPaths(options, modules), options.Auth.Rest.Providers);
+        SecurityDeclarationCheck.Require(
+            RestPaths(options, SchemaNameMerge.Apply(modules).Paths), options.Auth.Rest.Providers);
         return OpenApiDocument(options, modules);
     }
 
-    private static string RestPaths(ApiLiteOptions options, IReadOnlyList<ApiLiteModule> modules) =>
-        SecuritySubstitution.Apply(
-            PathItemMerge.Apply(Joined(modules.Select(m => m.OpenApiPaths))), options.Auth.Rest.Providers);
+    private static string RestPaths(ApiLiteOptions options, IReadOnlyList<string> paths) =>
+        SecuritySubstitution.Apply(PathItemMerge.Apply(Joined(paths)), options.Auth.Rest.Providers);
 
     private static string Joined(IEnumerable<string> parts) => string.Join(",", parts.Where(p => p.Length > 0));
 }

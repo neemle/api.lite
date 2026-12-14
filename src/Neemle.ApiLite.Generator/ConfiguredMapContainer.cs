@@ -135,6 +135,8 @@ internal static class ConfiguredMapContainer
         return true;
     }
 
+    private const int MaxDepth = 32;
+
     internal static bool Reachable(INamedTypeSymbol body, out string refusal)
     {
         refusal = "";
@@ -144,7 +146,7 @@ internal static class ConfiguredMapContainer
     private static bool Buried(
         INamedTypeSymbol type, string path, int depth, List<INamedTypeSymbol> seen, ref string refusal)
     {
-        if (seen.Any(x => SymbolEqualityComparer.Default.Equals(x, type))) return true;
+        if (depth >= MaxDepth || seen.Any(x => SymbolEqualityComparer.Default.Equals(x, type))) return true;
         seen.Add(type);
 
         foreach (var p in type.GetMembers().OfType<IPropertySymbol>())
@@ -155,11 +157,11 @@ internal static class ConfiguredMapContainer
             if (depth > 0 && Marks(p) is not null)
             {
                 refusal = $"'{where}' carries [McpConfiguredMap] below the top level of a request-body shape. "
-                    + "The OpenAPI walk describes a body type's OWN properties and descends into none of them, "
-                    + "so a nested record is emitted in this fragment as a plain string. A marked container "
-                    + "below the top level would therefore be DECLARED by the MCP schema and emitted as a "
-                    + "string here — no container node, no injection point, no refusal — so one declaration "
-                    + "would publish two different contracts with nothing able to say so. Put the container on "
+                    + "The OpenAPI walk writes a configured-map container on a body type's OWN members only: a member "
+                    + "of a nested type is written from its declared type. A marked container below the top level "
+                    + "would therefore be DECLARED by the MCP schema and published here as a plain map, with no "
+                    + "container node, no injection point and no refusal, so one declaration would publish two "
+                    + "different contracts with nothing able to say so. Put the container on "
                     + "the body shape itself, or flatten the type that carries it";
                 return false;
             }
@@ -172,9 +174,9 @@ internal static class ConfiguredMapContainer
     }
 
     internal const string DepthLimit =
-        "the depth walk descends only into nested types DECLARED IN SOURCE, so a marked container inside "
-        + "a nested type that comes from a referenced assembly is not seen and the disagreement it would "
-        + "publish is not refused";
+        "the depth walk descends only into nested types DECLARED IN SOURCE, to 32 levels, so a marked container "
+        + "inside a nested type that comes from a referenced assembly, or lies deeper, is not seen and the "
+        + "disagreement it would publish is not refused";
 
     private static bool Descendable(INamedTypeSymbol nested) => nested.DeclaringSyntaxReferences.Length > 0;
 

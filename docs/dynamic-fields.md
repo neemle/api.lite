@@ -153,7 +153,7 @@ quoted from `demo/DemoCheck.cs`.
   property that is not a string-keyed map; the map's values are not scalars (or not a flat string array, when
   `AllowsStringArrayValues` opts in); the property also carries `[McpSchemaProse]` or `[McpSchemaFragment]`, which
   would state a second description for the same schema node; or the container sits below the top level of a body
-  type, where the OpenAPI walk does not descend. Every walk asks the same questions, so a declaration refused on one
+  type, where the OpenAPI walk writes no container. Every walk asks the same questions, so a declaration refused on one
   surface is refused on all of them.
 - **APILITE007** also refuses, on an MCP tool's body, a marked member that is not nullable (a caller that sets no field
   sends nothing) and a marked member that also carries `[ApiParam]` (the marker already publishes the description).

@@ -81,13 +81,38 @@ public sealed class AuthOpenApiComposedPathTests
 
     [Fact(DisplayName = "[UC-030] [APIL-131 AC8] a member that two fragments both hold and that is no path is joined "
                         + "byte for byte")]
-    public void A_repeated_schema_changes_nothing()
-    {
-        const string Schema = """
-            "Thing" : {"type":"object"}
-            """;
+    public void A_repeated_schema_changes_nothing() => JoinedAsWritten(
+        """
+        "Thing" : {"type":"object"}
+        """,
+        """
+        "Thing" : {"type":"string"}
+        """);
 
-        JoinedAsWritten(Schema, Schema);
+    [Fact(DisplayName = "[UC-030] [APIL-131 AC8] a member that is no path and is stated twice with one value is "
+                        + "written once, and another value of its name is kept")]
+    public void A_repeated_value_is_written_once() => Assert.Equal(
+        """
+        "Thing":{"type":"object"},"Thing":{"type":"string"},"Other":{}
+        """,
+        OpenApiDocument.Merge(["""
+            "Thing":{"type":"object"},"Thing":{"type":"string"}
+            """, """
+            "Thing":{"type":"object"},"Other":{}
+            """]));
+
+    [Fact(DisplayName = "[UC-030] [APIL-131 AC8] merging many repeated paths allocates in proportion to the text")]
+    public void A_large_merge_stays_small()
+    {
+        var get = string.Join(",", Enumerable.Range(0, 5000).Select(i => "\"/p" + i + "\":{\"get\":{}}"));
+        var post = get.Replace("get", "post", StringComparison.Ordinal);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        var merged = OpenApiDocument.Merge([get, post]);
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.EndsWith("\"/p4999\":{\"get\":{},\"post\":{}}", merged, StringComparison.Ordinal);
+        Assert.InRange(allocated, 0, 100_000_000);
     }
 
     [Fact(DisplayName = "[UC-030] [APIL-131 AC8] a single fragment is returned as given")]

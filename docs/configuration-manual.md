@@ -187,11 +187,34 @@ Four defaults decide who is let in, and none of them adds a check of its own:
 `MapApiLite()` serves one OpenAPI `3.0.3` document at `OpenApiPath`, assembled from every generated module's fragments,
 with `Title` and `Version` as its `info`. An application that composes its own document uses `OpenApiDocument.Compose`
 (an `OpenApiInfo` and the security schemes around merged paths and schemas), `Merge`, `ConfiguredMapPoints` and
-`ExpandConfiguredMaps`. `MapApiLite()` and `Merge` join the path items of one path into one: an item that repeats a
-method or another member of that path, or carries `parameters`, `servers` or `$ref`, is written under `<path>#2`,
-`#3` and so on. Paths fragments must be joined with `Merge`; a hand concatenation can repeat a key. The only settings
-that change what the generator writes are the build properties and attributes above: `[ApiParam]`, the route prefix, the
-route tokens, the JSON path and the configured-map prose.
+`ExpandConfiguredMaps`. The settings that change what the generator writes are the build properties and attributes
+above (`[ApiParam]`, the route prefix, the route tokens, the JSON path, the configured-map prose) and the naming, enum
+and ignore settings of the codec.
+
+**Body schemas.** A request body is documented as the server reads it. An object is a reference to a component that
+lists the members with a public declaration and a getter, of the type and its base types, under the names the codec
+reads (a name attribute, else the `JsonLiteNaming` form; camel case under `stj`), without the members an ignore
+attribute leaves out. `[Validation.Required]` members are listed in `required`. An array or collection is `array` with
+`items`, and a dictionary with string keys is `object` with `additionalProperties`; such a body is written in
+`requestBody` itself. An enum is `string` where the codec writes names (`JsonLiteEnumStyle=String`, a string-enum
+attribute or converter) and `integer` elsewhere. An interface, a type with a custom converter, any-JSON values, other
+types of the `System` and `Microsoft` namespaces and anything more than 32 levels deep are `{}`. No `nullable`,
+`format`, enum value list or validation keyword is written for a member.
+
+**Paths.** `MapApiLite()` and `Merge` join the path items of one path into one: an item that repeats a method or another
+member of that path, or carries `parameters`, `servers` or `$ref`, is written under `<path>#2`, `#3` and so on. Two
+keys are one path when they differ only in parameter names (`pets/{id}` and `pets/{name}`): the key written first is
+used, and the `path` parameters of an item that arrives under other names take the names of that key, by position. The
+generator applies the same rules within one assembly, so two actions with one method on one path are both documented,
+the later one under `<path>#2`. Paths fragments must be joined with `Merge`; a hand concatenation can repeat a key.
+
+**Schema names.** A body type is published under its simple name. Types of one assembly that share a simple name are
+ordered by their full name, body types before the types nested in them: the first keeps the name, the others are
+published as `Name_2`, `Name_3`, skipping a name that a type of the assembly has. When two assemblies state one name,
+`MapApiLite()` writes schemas once that are identical down to the types they refer to, and publishes a differing one
+under the next free `Name_2`, `Name_3`, in registration order, with the references of its assembly rewritten. `Merge`
+writes a member that is no path and is stated again with the same value once, but it never renames: a host that composes
+its own document from several assemblies gives differing body types different names.
 
 ## MCP
 
