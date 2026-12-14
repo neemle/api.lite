@@ -187,8 +187,11 @@ Four defaults decide who is let in, and none of them adds a check of its own:
 `MapApiLite()` serves one OpenAPI `3.0.3` document at `OpenApiPath`, assembled from every generated module's fragments,
 with `Title` and `Version` as its `info`. An application that composes its own document uses `OpenApiDocument.Compose`
 (an `OpenApiInfo` and the security schemes around merged paths and schemas), `Merge`, `ConfiguredMapPoints` and
-`ExpandConfiguredMaps`. The only settings that change what the generator writes are the build properties and
-attributes above: `[ApiParam]`, the route prefix, the route tokens, the JSON path and the configured-map prose.
+`ExpandConfiguredMaps`. `MapApiLite()` and `Merge` join the path items of one path into one: an item that repeats a
+method or another member of that path, or carries `parameters`, `servers` or `$ref`, is written under `<path>#2`,
+`#3` and so on. Paths fragments must be joined with `Merge`; a hand concatenation can repeat a key. The only settings
+that change what the generator writes are the build properties and attributes above: `[ApiParam]`, the route prefix, the
+route tokens, the JSON path and the configured-map prose.
 
 ## MCP
 

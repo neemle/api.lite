@@ -7,14 +7,37 @@ internal static class PathItemMerge
 {
     private static readonly string[] WholeItemMembers = ["parameters", "servers", "$ref"];
 
+    internal static string Join(string fragments)
+    {
+        try
+        {
+            return RepeatsPath(fragments) ? Apply(fragments) : fragments;
+        }
+        catch (Exception e) when (e is JsonException or InvalidOperationException)
+        {
+            return fragments;
+        }
+    }
+
     internal static string Apply(string paths)
     {
-        var options = new JsonDocumentOptions { MaxDepth = int.MaxValue };
-        using var document = JsonDocument.Parse(Encoding.UTF8.GetBytes("{" + paths + "}"), options);
+        using var document = Parsed(paths);
         var items = document.RootElement.EnumerateObject().ToArray();
         var keys = items.Select(i => i.Name).ToHashSet(StringComparer.Ordinal);
         return keys.Count == items.Length ? paths : Written(Slots(items), keys);
     }
+
+    private static bool RepeatsPath(string fragments)
+    {
+        using var document = Parsed(fragments);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        return document.RootElement.EnumerateObject()
+            .Select(member => member.Name)
+            .Any(name => name.StartsWith('/') && !seen.Add(name));
+    }
+
+    private static JsonDocument Parsed(string members) => JsonDocument.Parse(
+        Encoding.UTF8.GetBytes("{" + members + "}"), new JsonDocumentOptions { MaxDepth = int.MaxValue });
 
     private static List<(string Path, List<JsonElement> Items)> Slots(IReadOnlyList<JsonProperty> items)
     {

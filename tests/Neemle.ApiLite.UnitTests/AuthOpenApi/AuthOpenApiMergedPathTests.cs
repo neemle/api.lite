@@ -16,7 +16,7 @@ public sealed class AuthOpenApiMergedPathTests
 {
     private const string Get = """{"get":{}}""";
 
-    private static void Register(string controller, string prefix, string verb, string route)
+    internal static void Register(string controller, string prefix, string verb, string route)
     {
         var source = "using System.Threading.Tasks; using Microsoft.AspNetCore.Http; namespace Merged" + controller
             + "; [Neemle.ApiLite.ApiController(\"" + prefix + "\")] public class " + controller + " { [Neemle.ApiLite."
@@ -49,7 +49,7 @@ public sealed class AuthOpenApiMergedPathTests
         return served;
     }
 
-    private static (string Key, string Operations)[] Operations(string document)
+    internal static (string Key, string Operations)[] Operations(string document)
     {
         using var parsed = JsonDocument.Parse(document);
         return
@@ -131,6 +131,16 @@ public sealed class AuthOpenApiMergedPathTests
 
         ServedPaths("\"/a\":" + Get + ",\"/a\":" + bound, "\"/a\":" + Get + ",\"/a#2\":" + bound);
         ServedPaths("\"/a\":" + bound + ",\"/a\":" + Get, "\"/a\":" + bound + ",\"/a#2\":" + Get);
+    }
+
+    [Fact(DisplayName = "[UC-030] [APIL-131 AC8] path items that share a member other than a method are not "
+                        + "merged")]
+    public void A_shared_member_that_is_no_method_keeps_them_apart()
+    {
+        const string First = """{"summary":"first","get":{}}""";
+        const string Second = """{"summary":"second","post":{}}""";
+
+        ServedPaths("\"/a\":" + First + ",\"/a\":" + Second, "\"/a\":" + First + ",\"/a#2\":" + Second);
     }
 
     [Fact(DisplayName = "[UC-030] [APIL-131 AC1] a numbered key skips a key that a fragment already holds")]

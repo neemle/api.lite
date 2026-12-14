@@ -26,9 +26,8 @@ public sealed record ConfiguredMapVariant(string Title, IReadOnlyList<Configured
 public sealed record ConfiguredMapExpansion(string Description, IReadOnlyList<ConfiguredMapVariant> Variants);
 
 // The OpenAPI document built from the fragments the generator publishes per assembly (Paths, Schemas,
-// ConfiguredMaps). The fragments are kept byte for byte; only an expanded container is written anew. MapApiLite serves
-// the document of every registered assembly unexpanded; an application serving one of its own (expanded per caller,
-// or stating security schemes) builds it with these members.
+// ConfiguredMaps). MapApiLite serves the document of every registered assembly unexpanded; an application serving one
+// of its own (expanded per caller, or stating security schemes) builds it with these members.
 public static class OpenApiDocument
 {
     public static string Compose(
@@ -44,16 +43,15 @@ public static class OpenApiDocument
             + "\"schemas\":{" + schemas + "}}}";
     }
 
-    // The fragments of several assemblies as one: the non-empty ones, comma-joined.
     public static string Merge(IReadOnlyList<string> fragments)
     {
-        ArgumentNullException.ThrowIfNull(fragments);
-        return string.Join(",", fragments.Where(s => s.Length > 0));
+        var joined = Joined(fragments);
+        return fragments.Count(s => s.Length > 0) < 2 ? joined : PathItemMerge.Join(joined);
     }
 
     public static IReadOnlyList<ConfiguredMapPoint> ConfiguredMapPoints(IReadOnlyList<string> configuredMapFragments)
     {
-        var merged = Merge(configuredMapFragments);
+        var merged = Joined(configuredMapFragments);
         if (merged.Length == 0) return [];
 
         var points = new List<ConfiguredMapPoint>();
@@ -86,6 +84,12 @@ public static class OpenApiDocument
             sb.Append(containers.Count == 0 ? schema.Value.GetRawText() : ExpandSchema(schema.Value, containers, expansion));
         }
         return sb.ToString();
+    }
+
+    private static string Joined(IReadOnlyList<string> fragments)
+    {
+        ArgumentNullException.ThrowIfNull(fragments);
+        return string.Join(",", fragments.Where(s => s.Length > 0));
     }
 
     private static string ExpandSchema(JsonElement schema, List<string> containers, ConfiguredMapExpansion expansion)
