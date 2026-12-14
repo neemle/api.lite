@@ -6,9 +6,10 @@ using Microsoft.CodeAnalysis;
 namespace Neemle.ApiLite.Generator;
 
 // What [Minimum] and [Maximum] (APIL-95, APIL-72 L08) read from a member and from the bound, and the shape of the
-// comparison the validator is given. A rule's Args are [shape, nullable, literal, text]: how the member is compared,
-// whether its subject is a Nullable (so a null passes by the lifted comparison), the bound as C# text of the type it is
-// compared in, and the bound as the message writes it ({Min}, {Max}).
+// comparison the validator is given. A rule's Args are [shape, nullable, literal, text, exclusive]: how the member is
+// compared, whether its subject is a Nullable (so a null passes by the lifted comparison), the bound as C# text of the
+// type it is compared in, the bound as the message writes it ({Min}, {Max}), and "exclusive" when the attribute was
+// written with Exclusive = true (the bound itself is refused), else "".
 internal static class NumericBounds
 {
     // The member is compared as a long (every integral type but ulong), as a ulong, as a decimal, or as a double.
@@ -18,6 +19,10 @@ internal static class NumericBounds
     internal const string ShapeDouble = "double";
 
     internal const string Nullable = "nullable";
+
+    internal const string Exclusive = "exclusive";
+
+    internal const string ExclusiveName = "Exclusive";
 
     internal const string AcceptedTypes =
         "byte, sbyte, short, ushort, int, uint, long, ulong, float, double and decimal, and the nullable of each";
@@ -38,30 +43,115 @@ internal static class NumericBounds
         var nullable = type.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T;
         var inner = nullable ? ((INamedTypeSymbol)type).TypeArguments[0] : type;
         var flag = nullable ? Nullable : "";
-        return attribute.ConstructorArguments.FirstOrDefault().Value switch
+        var bound = attribute.ConstructorArguments.FirstOrDefault().Value switch
         {
             double real => Real(inner, flag, real),
             long whole => Whole(inner, flag, whole),
             _ => Whole(inner, flag, 0),
         };
+        return [.. bound, IsExclusive(attribute) ? Exclusive : ""];
     }
 
-    // A bound written with the (double) constructor that the member cannot be compared with, as the reason (APILITE042):
-    // NaN and the infinities are no bound for any number, and a finite one is no bound for a member compared in decimal
-    // (an integral type or decimal) when decimal cannot hold it, outside its range or with more digits than it keeps.
-    // A float or a double member compares as a double and takes any finite bound; a bound of the (long) constructor is
-    // exact in every type.
+    internal static bool IsExclusive(AttributeData attribute) => ValidationKind.NamedFlag(attribute, ExclusiveName);
+
+    // What is wrong with the bound the attribute was written with, for a member of this type, as the reason (APILITE042),
+    // or null when nothing is. The reasons are tried in turn and the first is the one reported, so a bound is reported
+    // once: a (double) bound that the member cannot be compared with (APIL-95), then a whole-number bound outside the
+    // range of an integral member (APIL-97).
     internal static string? Problem(ITypeSymbol type, AttributeData attribute)
     {
-        if (attribute.ConstructorArguments.FirstOrDefault().Value is not double real) return null;
-        if (!double.IsFinite(real)) return "a bound that is not NaN or an infinity";
+        var inner = Inner(type);
+        var bound = Bound(attribute);
+        return NotComparable(inner, bound) ?? OutOfRange(inner, bound);
+    }
+
+    // The bound the attribute was written with: a double or a long. An attribute the compiler could not bind has none,
+    // and reads as a bound of 0 (as Args reads it).
+    private static object Bound(AttributeData attribute) =>
+        attribute.ConstructorArguments.FirstOrDefault().Value is double or long
+            ? attribute.ConstructorArguments.First().Value! : 0L;
+
+    // The type of the number a member holds: the member's own, the one inside a Nullable, the one inside an Optional or a
+    // Clearable (and the one inside the Nullable they hold).
+    private static ITypeSymbol Inner(ITypeSymbol type)
+    {
         var held = ValidationKind.Wrapped(type)?.Type ?? type;
-        var inner = held.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T
+        return held.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T
             ? ((INamedTypeSymbol)held).TypeArguments[0] : held;
+    }
+
+    // A bound written with the (double) constructor that the member cannot be compared with: NaN and the infinities are
+    // no bound for any number, and a finite one is no bound for a member compared in decimal (an integral type or
+    // decimal) when decimal cannot hold it, outside its range or with more digits than it keeps. A float or a double
+    // member compares as a double and takes any finite bound; a bound of the (long) constructor is exact in every type.
+    private static string? NotComparable(ITypeSymbol inner, object bound)
+    {
+        if (bound is not double real) return null;
+        if (!double.IsFinite(real)) return "a bound that is not NaN or an infinity";
         if (inner.SpecialType is SpecialType.System_Single or SpecialType.System_Double) return null;
         var text = EndpointEmit.Digits(real);
         return DecimalLiteral(text) is null ? $"a bound that decimal holds exactly ({text} is not one)" : null;
     }
+
+    // A whole-number bound outside the range of an integral member: Maximum(300) on a byte, Minimum(-1) on a uint, any
+    // negative bound on a ulong. The member's own limits are the only ones: a float, a double and a decimal take every
+    // bound that is a number, and a bound with a fraction is never reported (it compares exactly in decimal, between two
+    // integers). The report is the bound as the message writes it.
+    private static string? OutOfRange(ITypeSymbol inner, object bound)
+    {
+        if (Limits(inner.SpecialType) is not var (low, high)) return null;
+        var number = AsDecimal(bound);
+        return number == decimal.Truncate(number) && (number < low || number > high)
+            ? $"a bound inside the range of {inner.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)} "
+              + $"({low.ToString(CultureInfo.InvariantCulture)} to {high.ToString(CultureInfo.InvariantCulture)}; "
+              + $"{BoundDigits(bound)} is not)"
+            : null;
+    }
+
+    // The limits of an integral type (decimal holds each exactly), or null for any other.
+    private static (decimal Low, decimal High)? Limits(SpecialType type) => type switch
+    {
+        SpecialType.System_Byte => (byte.MinValue, byte.MaxValue),
+        SpecialType.System_SByte => (sbyte.MinValue, sbyte.MaxValue),
+        SpecialType.System_Int16 => (short.MinValue, short.MaxValue),
+        SpecialType.System_UInt16 => (ushort.MinValue, ushort.MaxValue),
+        SpecialType.System_Int32 => (int.MinValue, int.MaxValue),
+        SpecialType.System_UInt32 => (uint.MinValue, uint.MaxValue),
+        SpecialType.System_Int64 => (long.MinValue, long.MaxValue),
+        SpecialType.System_UInt64 => (ulong.MinValue, ulong.MaxValue),
+        _ => null,
+    };
+
+    private static string BoundDigits(object bound) => bound is double real ? EndpointEmit.Digits(real) : Whole((long)bound);
+
+    // The two bounds of one member that no number can meet, as the reason (APILITE042), or null when one can: the minimum
+    // is above the maximum, or equal to it with either of them exclusive (APIL-97). The member compares as a double when
+    // it is a float or a double (a bound is the double it is compared as), and in decimal for any other type, where a
+    // bound that passed Problem is held exactly. The caller has judged each bound with Problem and passes only bounds
+    // that have none.
+    internal static string? Contradiction(ITypeSymbol type, AttributeData minimum, AttributeData maximum)
+    {
+        var low = Bound(minimum);
+        var high = Bound(maximum);
+        var exclusive = IsExclusive(minimum) || IsExclusive(maximum);
+        var order = Inner(type).SpecialType is SpecialType.System_Single or SpecialType.System_Double
+            ? AsDouble(low).CompareTo(AsDouble(high))
+            : AsDecimal(low).CompareTo(AsDecimal(high));
+        return order > 0 || (order == 0 && exclusive)
+            ? $"bounds that leave a number to accept (the minimum {BoundDigits(low)}{Marked(minimum)} "
+              + $"and the maximum {BoundDigits(high)}{Marked(maximum)} leave none)"
+            : null;
+    }
+
+    private static string Marked(AttributeData attribute) => IsExclusive(attribute) ? " (exclusive)" : "";
+
+    private static double AsDouble(object bound) => bound is double real ? real : (long)bound;
+
+    // The bound as the decimal it is compared as: a (long) bound is exact, and a (double) bound is read through the digits
+    // of its shortest text, which decimal holds for every bound that has no Problem (the caller's precondition).
+    private static decimal AsDecimal(object bound) => bound is double real
+        ? decimal.Parse(DecimalLiteral(EndpointEmit.Digits(real))!.TrimEnd('m'), NumberStyles.Float, CultureInfo.InvariantCulture)
+        : (long)bound;
 
     private static string Whole(long value) => value.ToString(CultureInfo.InvariantCulture);
 

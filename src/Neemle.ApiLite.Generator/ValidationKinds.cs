@@ -48,8 +48,9 @@ internal static class ValidationKinds
         Allowed = TemplatePlaceholder.Name | TemplatePlaceholder.Field | TemplatePlaceholder.Max,
     };
 
-    // The first strict kinds (APIL-95): a number, and the nullable of one. The bounds are inclusive and read in the
-    // member's own type (NumericBounds); the schema keywords are registered, and published by nothing yet (L20).
+    // The first strict kinds (APIL-95): a number, and the nullable of one. The bounds are inclusive, or exclusive when the
+    // attribute says so (APIL-97), and read in the member's own type (NumericBounds); the schema keywords are registered,
+    // and published by nothing yet (L20).
     internal static readonly ValidationKind Minimum = new(
         Namespace + "MinimumAttribute", MinimumKind, "minimum", "{Name} must be at least {Min}", true,
         NumericBounds.Accepts, NumericBounds.Args)
@@ -57,6 +58,8 @@ internal static class ValidationKinds
         Allowed = TemplatePlaceholder.Name | TemplatePlaceholder.Field | TemplatePlaceholder.Min,
         AcceptedTypes = NumericBounds.AcceptedTypes,
         SchemaKeyword = "minimum",
+        ExclusiveSchemaKeyword = "exclusiveMinimum",
+        ExclusiveTemplate = "{Name} must be greater than {Min}",
         BoundProblem = NumericBounds.Problem,
     };
 
@@ -67,6 +70,8 @@ internal static class ValidationKinds
         Allowed = TemplatePlaceholder.Name | TemplatePlaceholder.Field | TemplatePlaceholder.Max,
         AcceptedTypes = NumericBounds.AcceptedTypes,
         SchemaKeyword = "maximum",
+        ExclusiveSchemaKeyword = "exclusiveMaximum",
+        ExclusiveTemplate = "{Name} must be less than {Max}",
         BoundProblem = NumericBounds.Problem,
     };
 

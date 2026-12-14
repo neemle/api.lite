@@ -18,11 +18,12 @@ public sealed class DeclarationAttributeSurfaceTests
         [.. typeof(ApiLiteModelAttribute).Assembly.GetTypes().Where(t => t.Namespace == Namespace)
             .OrderBy(t => t.Name, StringComparer.Ordinal)];
 
-    [Fact(DisplayName = "the declaration namespace of the runtime holds exactly the four attributes")]
-    public void The_namespace_holds_exactly_the_four_attributes()
+    [Fact(DisplayName = "the declaration namespace of the runtime holds exactly the five attributes")]
+    public void The_namespace_holds_exactly_the_five_attributes()
     {
         Assert.Equal(
-            ["ApiLiteDenialAuditAttribute", "ApiLiteFactsAttribute", "ApiLiteGateAttribute", "ApiLiteModelAttribute"],
+            ["ApiLiteDenialAuditAttribute", "ApiLiteFactsAttribute", "ApiLiteGateAttribute", "ApiLiteModelAttribute",
+                "ApiLiteWriteAuditAttribute"],
             Declared().Select(t => t.Name));
     }
 
@@ -52,6 +53,7 @@ public sealed class DeclarationAttributeSurfaceTests
         Assert.True(usages["ApiLiteGateAttribute"].AllowMultiple);
         Assert.False(usages["ApiLiteFactsAttribute"].AllowMultiple);
         Assert.False(usages["ApiLiteDenialAuditAttribute"].AllowMultiple);
+        Assert.False(usages["ApiLiteWriteAuditAttribute"].AllowMultiple);
     }
 
     [Fact(DisplayName = "the declaration attributes hand back what they were declared with")]
@@ -65,6 +67,7 @@ public sealed class DeclarationAttributeSurfaceTests
         var gate = new ApiLiteGateAttribute(typeof(ObsoleteAttribute)) { Model = "orgId", Method = "m" };
         var facts = new ApiLiteFactsAttribute(typeof(Uri));
         var audit = new ApiLiteDenialAuditAttribute(typeof(Version), "Record");
+        var write = new ApiLiteWriteAuditAttribute(typeof(Version), "Record");
 
         Assert.Equal(("orgId", typeof(Guid), typeof(string)), (model.Token, model.Id, model.Service));
         Assert.Equal(
@@ -77,6 +80,7 @@ public sealed class DeclarationAttributeSurfaceTests
         Assert.Equal((typeof(ObsoleteAttribute), "orgId", "m"), (gate.HostAttribute, gate.Model, gate.Method));
         Assert.Equal(typeof(Uri), facts.Facts);
         Assert.Equal((typeof(Version), "Record"), (audit.Service, audit.Method));
+        Assert.Equal((typeof(Version), "Record"), (write.Service, write.Method));
     }
 
     [Fact(DisplayName = "no new file or release row of the declaration channel names a forbidden word")]
@@ -99,5 +103,5 @@ public sealed class DeclarationAttributeSurfaceTests
 
     private static IEnumerable<string> Rows() =>
         File.ReadAllLines(LibraryTree.Path("src", "Neemle.ApiLite.Generator", "AnalyzerReleases.Unshipped.md"))
-            .Where(l => Regex.IsMatch(l, "^APILITE0(5[4-9]|60) "));
+            .Where(l => Regex.IsMatch(l, "^APILITE0(5[4-9]|6[01]) "));
 }

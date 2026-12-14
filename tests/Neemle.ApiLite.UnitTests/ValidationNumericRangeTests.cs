@@ -34,7 +34,9 @@ public sealed class ValidationNumericRangeTests
     };
 
     // One row: the member's type, the attribute as written, the value the member holds, and the answer (null: accepted).
-    public sealed record Row(string Type, string Attribute, string Value, string? Answer)
+    // Reported marks a whole-number bound outside the range of an integral member (APIL-97, L09): it is one APILITE042
+    // Error at the attribute, and the rule is still written and still evaluates exactly (report-only).
+    public sealed record Row(string Type, string Attribute, string Value, string? Answer, bool Reported = false)
     {
         public override string ToString() => $"{Type} [{Attribute}] = {Value} -> {Answer ?? "accepted"}";
     }
@@ -75,10 +77,11 @@ public sealed class ValidationNumericRangeTests
             foreach (var bound in bounds.Where(b => b >= long.MinValue && b <= long.MaxValue))
                 foreach (var value in values.Where(v => v >= low && v <= high))
                 {
+                    var reported = bound < low || bound > high;
                     yield return new Row(type, $"Minimum({Literal(bound)})", Make(type, value),
-                        value < bound ? Text("Minimum", Digits(bound)) : null);
+                        value < bound ? Text("Minimum", Digits(bound)) : null, reported);
                     yield return new Row(type, $"Maximum({Literal(bound)})", Make(type, value),
-                        value > bound ? Text("Maximum", Digits(bound)) : null);
+                        value > bound ? Text("Maximum", Digits(bound)) : null, reported);
                 }
         }
     }
@@ -145,7 +148,7 @@ public sealed class ValidationNumericRangeTests
         yield return new Row("decimal", "Maximum(1E-28)", "0.0000000000000000000000000002m", Text("Maximum", "1E-28"));
         yield return new Row("int", "Minimum(123.45678901234567)", "123", Text("Minimum", "123.45678901234567"));
         yield return new Row("int", "Minimum(123.45678901234567)", "124", null);
-        yield return new Row("long", "Minimum(7.313342809416E+19)", "long.MaxValue", Text("Minimum", "7.313342809416E+19"));
+        yield return new Row("long", "Minimum(7.313342809416E+19)", "long.MaxValue", Text("Minimum", "7.313342809416E+19"), true);
 
         // The limits of the three types.
         yield return new Row("float", "Minimum(float.MinValue)", "float.MinValue", null);
@@ -168,7 +171,7 @@ public sealed class ValidationNumericRangeTests
         yield return new Row("int", "Maximum(1.5)", "2", Text("Maximum", "1.5"));
         yield return new Row("long", "Minimum(9.223372036854775E+18)", "long.MaxValue", null);
         yield return new Row("long", "Maximum(9.223372036854775E+18)", "long.MaxValue", Text("Maximum", "9.223372036854775E+18"));
-        yield return new Row("ulong", "Maximum(1.8446744073709552E+19)", "ulong.MaxValue", null);
+        yield return new Row("ulong", "Maximum(1.8446744073709552E+19)", "ulong.MaxValue", null, true);
         yield return new Row("byte", "Minimum(-0.5)", "0", null);
         yield return new Row("byte", "Maximum(-0.5)", "0", Text("Maximum", "-0.5"));
 
@@ -216,10 +219,10 @@ public sealed class ValidationNumericRangeTests
         yield return new Row("int?", "Required, Maximum(5)", "null", "V is required");
         yield return new Row("int?", "Required, Minimum(5)", "(int?)4", Text("Minimum", "5"));
 
-        yield return new Row("ulong?", "Minimum(-1)", "null", null);
-        yield return new Row("ulong?", "Minimum(-1)", "0UL", null);
-        yield return new Row("ulong?", "Maximum(-1)", "null", null);
-        yield return new Row("ulong?", "Maximum(-1)", "0UL", Text("Maximum", "-1"));
+        yield return new Row("ulong?", "Minimum(-1)", "null", null, true);
+        yield return new Row("ulong?", "Minimum(-1)", "0UL", null, true);
+        yield return new Row("ulong?", "Maximum(-1)", "null", null, true);
+        yield return new Row("ulong?", "Maximum(-1)", "0UL", Text("Maximum", "-1"), true);
         yield return new Row("long?", "Minimum(long.MaxValue)", "long.MaxValue - 1", Text("Minimum", "9223372036854775807"));
     }
 
@@ -242,7 +245,7 @@ public sealed class ValidationNumericRangeTests
         yield return new Row("Optional<double?>", "Maximum(0)", "Optional<double?>.Of(double.PositiveInfinity)", Text("Maximum", "0"));
         yield return new Row("Optional<double?>", "Maximum(0)", "Optional<double?>.Of(null)", null);
         yield return new Row("Optional<decimal>", "Minimum(0.1)", "Optional<decimal>.Of(0.09m)", Text("Minimum", "0.1"));
-        yield return new Row("Optional<ulong>", "Maximum(-1)", "Optional<ulong>.Of(0UL)", Text("Maximum", "-1"));
+        yield return new Row("Optional<ulong>", "Maximum(-1)", "Optional<ulong>.Of(0UL)", Text("Maximum", "-1"), true);
         yield return new Row("Clearable<int>", "Minimum(5)", "Clearable<int>.Unchanged", null);
         yield return new Row("Clearable<int>", "Minimum(5)", "Clearable<int>.Cleared", null);
         yield return new Row("Clearable<int>", "Minimum(5)", "Clearable<int>.Of(4)", Text("Minimum", "5"));
@@ -327,7 +330,14 @@ public sealed class ValidationNumericRangeTests
         var diagnostics = outcome.Output.GetDiagnostics().Where(d => d.Location.SourceTree == generated && d.Severity != DiagnosticSeverity.Hidden);
 
         Assert.Empty(diagnostics);
-        Assert.Empty(outcome.Diagnostics);
+        // The one report of the matrix is the bound outside the range of its member (APIL-97): once for each such row, and
+        // nothing else, so that what is written for the bound is still clean to compile.
+        Assert.Equal(AllRows.Value.Count(r => r.Reported), outcome.Diagnostics.Length);
+        Assert.All(outcome.Diagnostics, d =>
+        {
+            Assert.Equal("APILITE042", d.Id);
+            Assert.Contains("a bound inside the range of", d.GetMessage(), StringComparison.Ordinal);
+        });
     }
 
     [Fact(DisplayName = "an integral bound is written as an integer of the compared type: no double round trip")]
