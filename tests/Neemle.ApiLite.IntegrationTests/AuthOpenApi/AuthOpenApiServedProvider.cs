@@ -2,7 +2,8 @@ using Microsoft.AspNetCore.Http;
 
 namespace Neemle.ApiLite.Tests;
 
-internal sealed class AuthOpenApiServedProvider(string name, OpenApiSecuritySchemeObject scheme) : IAuthenticationProvider
+internal sealed class AuthOpenApiServedProvider(string name, OpenApiSecuritySchemeObject scheme)
+    : IAuthenticationProvider
 {
     public string Name { get; } = name;
 

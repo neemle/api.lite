@@ -58,6 +58,30 @@ public sealed class AuthOpenApiStartupTests
             o => o.Auth.Mcp.Use(Bearer("bearer")),
             "- get /a names the security scheme 'bearer'");
 
+    [Theory(DisplayName = "[SEC][UC-030] [APIL-131 AC4] an undeclared name in a later module only is refused")]
+    [InlineData("p", "ghost")]
+    [InlineData("p", "ghost", "p")]
+    [InlineData("p", "p", "ghost")]
+    public void Every_module_is_checked(params string[] schemes)
+    {
+        Isolated(() =>
+        {
+            for (var i = 0; i < schemes.Length; i++)
+            {
+                var paths = Operation("/" + i, "[{\"" + schemes[i] + "\":[]}]");
+                ApiLiteRegistry.Register(new ApiLiteModule("AuthOpenApi" + i, _ => { }, paths, "", []));
+            }
+
+            var routes = Build(o => o.Auth.Rest.Use(Bearer("p")));
+
+            var thrown = Assert.Throws<InvalidOperationException>(() => routes.MapApiLite());
+
+            var offender = Array.IndexOf(schemes, "ghost");
+            Assert.Equal(Head + "- get /" + offender + " names the security scheme 'ghost'", thrown.Message);
+            Assert.Empty(routes.DataSources);
+        });
+    }
+
     [Fact(DisplayName = "[UC-030] [APIL-131 AC4] operations naming declared schemes, or none, start")]
     public void Declared_names_start()
     {

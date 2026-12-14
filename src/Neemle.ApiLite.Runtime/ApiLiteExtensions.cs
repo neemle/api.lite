@@ -130,11 +130,7 @@ public static class ApiLiteExtensions
 
     private static string ServedDocument(ApiLiteOptions options, IReadOnlyList<ApiLiteModule> modules)
     {
-        var undeclared = SecurityDeclarationCheck.Refusals(RestPaths(options, modules), options.Auth.Rest.Providers);
-        if (undeclared.Count > 0)
-            throw new InvalidOperationException(
-                "Neemle.ApiLite: the OpenAPI document names security schemes that no REST provider declares:\n"
-                + string.Join("\n", undeclared.Select(u => "- " + u)));
+        SecurityDeclarationCheck.Require(RestPaths(options, modules), options.Auth.Rest.Providers);
         return OpenApiDocument(options, modules);
     }
 
