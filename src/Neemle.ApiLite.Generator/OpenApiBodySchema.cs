@@ -152,13 +152,15 @@ internal sealed class OpenApiBodySchema(OpenApiWireSettings wire)
     private bool Marked(IEnumerable<AttributeData> attributes) =>
         attributes.Any(a => IsStringConverter(a) || wire.StringEnumAttributes.Contains(a.ClassName() ?? ""));
 
+    private bool MarkedEnum(ISymbol? member, IReadOnlyList<AttributeData> declared) =>
+        member is not null && McpEnvelopeSchema.Unwrap(TypeOf(member)).Target.TypeKind == TypeKind.Enum
+        && Marked(declared);
+
     private string? Stated(ITypeSymbol read, ITypeSymbol target, ISymbol? member)
     {
         var declared = Attributes(member);
         if (Converted(declared)) return "";
-        if (member is not null && McpEnvelopeSchema.Unwrap(TypeOf(member)).Target.TypeKind == TypeKind.Enum
-            && Marked(declared))
-            return Typed("string");
+        if (MarkedEnum(member, declared)) return Typed("string");
         if (Listed(read) is { } form) return form.Length == 0 ? "" : Typed(form);
         if (Converted(target.GetAttributes())) return "";
         if (target.TypeKind != TypeKind.Enum) return null;
