@@ -14,7 +14,7 @@ namespace Neemle.ApiLite.Tests;
 [Trait("Layer", "Unit")]
 public sealed class AuthOpenApiStjTests
 {
-    private const string Usings = """
+    internal const string Usings = """
         using System;
         using System.Collections.Generic;
         using System.Linq;
@@ -40,13 +40,13 @@ public sealed class AuthOpenApiStjTests
         return (IIncrementalGenerator)Activator.CreateInstance(type)!;
     }
 
-    private static string Application(string options, string types, string read) =>
+    internal static string Application(string options, string types, string read) =>
         Usings + "namespace S {" + types + options
         + " [JsonSerializable(typeof(Body))] public partial class Wire : JsonSerializerContext { }"
         + " [Neemle.ApiLite.ApiController(\"\")] public class C { [Neemle.ApiLite.Post(\"a\")] "
         + "public Task<IResult> Run(Body body) => Task.FromResult(Results.Text(" + read + ")); } }";
 
-    private static Assembly Built(string source)
+    internal static Assembly Built(string source)
     {
         var compilation = GeneratorCompileHarness.Compile(
             "Stj", source, GeneratorCompileHarness.PlatformReferences(), nullable: false);
@@ -55,7 +55,7 @@ public sealed class AuthOpenApiStjTests
         return GeneratorCompileHarness.EmitAndLoad(run);
     }
 
-    private static string Listed(Assembly assembly)
+    internal static string Listed(Assembly assembly)
     {
         var document = SecOpenApi.Document(assembly);
         Assert.Empty(OpenApiValidator.Validate(document).Findings);
@@ -64,7 +64,7 @@ public sealed class AuthOpenApiStjTests
             .Select(m => m.Name + "=" + m.Value.GetRawText()));
     }
 
-    private static async Task<string> Posted(Assembly assembly, string body)
+    internal static async Task<string> Posted(Assembly assembly, string body)
     {
         var services = EndpointRuntimeHarness.BaseServices(null).BuildServiceProvider();
         var endpoint = Assert.Single(EndpointRuntimeHarness.Endpoints(assembly, services));
@@ -113,6 +113,13 @@ public sealed class AuthOpenApiStjTests
         "[JsonSourceGenerationOptions(JsonSerializerDefaults.Web, "
         + "PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower)]",
         "product_name", "color", false)]
+    [InlineData(
+        "[JsonSourceGenerationOptions(Converters = new[] { typeof(JsonStringEnumConverter<Color>) })]",
+        "ProductName", "Color", true)]
+    [InlineData(
+        "[JsonSourceGenerationOptions(Converters = [typeof(JsonStringEnumConverter)])]", "ProductName", "Color", true)]
+    [InlineData(
+        "[JsonSourceGenerationOptions(Converters = new System.Type[0])]", "ProductName", "Color", false)]
     public async Task The_context_names_the_members(string options, string name, string color, bool strings)
     {
         var assembly = Built(Application(options, Product, "body.ProductName + \"|\" + body.Color"));
@@ -128,6 +135,20 @@ public sealed class AuthOpenApiStjTests
     {
         var source = "namespace S { public class Body { public string ProductName { get; set; } } public abstract "
             + "class Wire<T> : System.Text.Json.Serialization.JsonSerializerContext { protected Wire() : base(null) "
+            + "{ } } }" + Controller(("a", "S.Body"));
+
+        var document = Document(source, Stj);
+
+        Assert.Equal(
+            """{"type":"object","properties":{"ProductName":{"type":"string"}}}""", Component(document, "Body"));
+    }
+
+    [Fact(DisplayName = "[UC-030] [APIL-131 AC1] under stj a null list of converters is no failure of this generator")]
+    public void A_null_list_of_converters_is_read_as_none()
+    {
+        var source = "namespace S { public class Body { public string ProductName { get; set; } } "
+            + "[System.Text.Json.Serialization.JsonSourceGenerationOptions(Converters = null)] public abstract "
+            + "class Wire : System.Text.Json.Serialization.JsonSerializerContext { protected Wire() : base(null) "
             + "{ } } }" + Controller(("a", "S.Body"));
 
         var document = Document(source, Stj);
@@ -183,6 +204,17 @@ public sealed class AuthOpenApiStjTests
             + "public string Marked; public string Sku { get; set; } } }" + Controller(("a", "S.Body")));
 
         Assert.Equal("""{"type":"object","properties":{"sku":{"type":"string"}}}""", Component(document, "Body"));
+    }
+
+    [Fact(DisplayName = "[UC-030] [APIL-131 AC1] under the default path a declared context changes no name")]
+    public void A_declared_context_changes_no_name_of_the_default_path()
+    {
+        var document = Document("namespace S { public class Body { public string ProductName { get; set; } } "
+            + "public abstract class Wire : System.Text.Json.Serialization.JsonSerializerContext { protected Wire() "
+            + ": base(null) { } } }" + Controller(("a", "S.Body")));
+
+        Assert.Equal(
+            """{"type":"object","properties":{"productName":{"type":"string"}}}""", Component(document, "Body"));
     }
 
     [Fact(DisplayName = "[UC-030] [APIL-131 AC1] under stj a dictionary of any key type is an object")]

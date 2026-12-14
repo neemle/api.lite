@@ -10,7 +10,7 @@ internal sealed class OpenApiBodySchema(OpenApiWireSettings wire)
 {
     private const int MaxDepth = 32;
     private const string Converter = "System.Text.Json.Serialization.JsonConverterAttribute";
-    private const string StringConverter = "System.Text.Json.Serialization.JsonStringEnumConverter";
+    internal const string StringConverter = "System.Text.Json.Serialization.JsonStringEnumConverter";
     private const string Included = "System.Text.Json.Serialization.JsonIncludeAttribute";
     private const string ExtensionData = "System.Text.Json.Serialization.JsonExtensionDataAttribute";
 
@@ -41,7 +41,7 @@ internal sealed class OpenApiBodySchema(OpenApiWireSettings wire)
         if (IsAnyJson(target)) return "";
         if (IsFieldObject(target)) return Typed("object");
         var declared = Attributes(member);
-        if (Converted(declared) || Converted(target.GetAttributes())) return "";
+        if (ReadByConverter(target, declared)) return "";
         if (target.TypeKind == TypeKind.Enum)
             return Typed(Written(target, member, declared) ? "string" : "integer");
         if (Scalar(target) is { } scalar) return Typed(scalar);
@@ -141,11 +141,16 @@ internal sealed class OpenApiBodySchema(OpenApiWireSettings wire)
     private static bool Converted(IEnumerable<AttributeData> attributes) =>
         attributes.Any(a => a.ClassName() == Converter && !IsStringConverter(a));
 
+    private bool ReadByConverter(ITypeSymbol target, IReadOnlyList<AttributeData> declared) =>
+        wire.Shape.ConvertedTypes.Contains(Identity(target))
+        || Converted(declared) || Converted(target.GetAttributes());
+
     private bool Marked(IEnumerable<AttributeData> attributes) =>
         attributes.Any(a => IsStringConverter(a) || wire.StringEnumAttributes.Contains(a.ClassName() ?? ""));
 
     private bool Written(ITypeSymbol target, ISymbol? member, IReadOnlyList<AttributeData> declared) =>
-        wire.Shape.StringEnums || Marked(target.GetAttributes())
+        wire.Shape.StringEnums || wire.Shape.StringEnumTypes.Contains(Identity(target))
+        || Marked(target.GetAttributes())
         || (member is not null && McpEnvelopeSchema.Unwrap(TypeOf(member)).Target.TypeKind == TypeKind.Enum
             && Marked(declared));
 

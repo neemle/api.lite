@@ -205,7 +205,10 @@ Under `ApiLiteJson=stj` the names and enum form follow the `[JsonSourceGeneratio
 `JsonSerializerContext`: `PropertyNamingPolicy`, else camel case for `JsonSerializerDefaults.Web`, else the declared
 names; `UseStringEnumConverter` makes every enum a `string`. Without a context the names are camel case. Public fields
 are members when they carry `[JsonInclude]` or the context sets `IncludeFields`, and a `[JsonExtensionData]` member is
-left out.
+left out. Of the context's `Converters`, a type that derives from `JsonConverter<T>` makes `T` `{}`, and
+`JsonStringEnumConverter` or `JsonStringEnumConverter<TEnum>` makes all enums or `TEnum` a `string`. What a
+`JsonConverterFactory` of your own converts, and a converter added to the options at run time, are not known at build
+time: such a type is documented from its declaration.
 
 **Paths.** `MapApiLite()` and `Merge` join the path items of one path into one: an item that repeats a method or another
 member of that path, or carries `parameters`, `servers` or `$ref`, is written under `<path>#2`, `#3` and so on. Two
