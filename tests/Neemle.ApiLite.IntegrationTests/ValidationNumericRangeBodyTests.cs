@@ -144,7 +144,7 @@ public sealed class ValidationNumericRangeBodyTests
                 [property: Minimum(1), Maximum(9, ErrorMessage = "{Field} is above {Max}")] Clearable<int> Level,
                 [property: Minimum(0.5), Maximum(1.5)] double? Ratio,
                 [property: Minimum(10, ErrorMessage = "{Name} needs {Min}")] int Plain,
-                [property: Maximum(long.MaxValue)] int Big);
+                [property: Maximum(int.MaxValue)] int Big);
 
             public sealed class Thing
             {

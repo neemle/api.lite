@@ -165,6 +165,11 @@ public sealed class ValidationNumericDiagnosticTests
 
     private const string NotDecimal = "a bound that decimal holds exactly";
 
+    private const string TooBigForLong =
+        "a bound inside the range of long (-9223372036854775808 to 9223372036854775807; 7.313342809416E+19 is not)";
+
+    private const string NotInRange = "a bound inside the range of int (-2147483648 to 2147483647; 9223372036854775807 is not)";
+
     public static TheoryData<string, string, string> BadBounds() => new()
     {
         { "Minimum(double.NaN)", "decimal", NotFinite },
@@ -183,6 +188,10 @@ public sealed class ValidationNumericDiagnosticTests
         // 16 digits at a scale of 29: decimal keeps 28, so the parse drops the last digit and the emit would be inexact.
         { "Minimum(5.751071823116781E-14)", "decimal", NotDecimal },
         { "Maximum(1E-29)", "decimal", NotDecimal },
+        // A whole-number bound outside the range of the member (APIL-97, L09): was a sound bound that always accepts.
+        { "Maximum(long.MaxValue)", "int", NotInRange },
+        // A double that decimal holds in the digits of its shortest text, whole, and beyond the range of a long.
+        { "Minimum(7.313342809416E+19)", "long", TooBigForLong },
     };
 
     [Theory(DisplayName = "[SEC][UC-025][UC-028] a bound a number cannot be compared with is one APILITE042 Error at the attribute, with the reason")]
@@ -211,14 +220,16 @@ public sealed class ValidationNumericDiagnosticTests
         { "Maximum(1E+30)", "Optional<double>" },
         { "Minimum(1E+20)", "decimal" },
         { "Minimum(5)", "decimal" },
-        { "Maximum(long.MaxValue)", "int" },
+        { "Maximum(long.MaxValue)", "long" },
+        { "Maximum(long.MaxValue)", "decimal" },
+        { "Maximum(long.MaxValue)", "float" },
         { "Minimum(1E-28)", "decimal?" },
         { "Maximum(0.30000000000000004)", "Clearable<decimal>" },
         // A double that decimal holds in the digits of its shortest text, whatever the cast of the decimal back says.
         { "Minimum(123.45678901234567)", "int" },
         { "Minimum(100.00000000000001)", "decimal" },
         { "Maximum(97065999.96313791)", "decimal" },
-        { "Minimum(7.313342809416E+19)", "long" },
+        { "Minimum(7.313342809416E+19)", "decimal" },
         { "Maximum(1E-23)", "decimal" },
         { "Maximum(1E-28)", "decimal" },
         { "Minimum(-0.0)", "decimal" },

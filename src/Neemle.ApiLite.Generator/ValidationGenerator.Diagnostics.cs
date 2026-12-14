@@ -45,6 +45,10 @@ public sealed partial class ValidationGenerator
                     (kind, declared) => !ValidationRules.ContainsTypeParameter(declared.OriginalDefinition.Type),
                     BoundRefused)
                 .OfType<RefusedRule>())
+            .Concat(Scan(
+                    t, assembly, kinds, ValidationRules.Applied,
+                    (kind, declared) => PairReportedWhere(declared), PairRefused)
+                .OfType<RefusedRule>())
             .Distinct()];
 
     // An attribute of a kind that takes the member's type but not the bound it was written with (APIL-95, AC9): reported
@@ -55,6 +59,35 @@ public sealed partial class ValidationGenerator
                 AttributeName(applied), member,
                 property.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat), why, place)
             : null;
+
+    // A [Maximum] that no number can meet with a [Minimum] of the same member (APIL-97): the minimum is above it, or equal
+    // to it with either exclusive. The pair is the attributes of the effective member, so a [Minimum] on a virtual member
+    // and a [Maximum] on its override are one pair; it is reported once, at the [Maximum] (as a bound is, where it is
+    // declared, or at the type that inherits it when the declaring type does not report it itself, PairReportedWhere).
+    private static RefusedRule? PairRefused(Applied applied, IPropertySymbol property, string member, Place place) =>
+        PairProblem(applied, property) is { } why
+            ? new RefusedRule(
+                AttributeName(applied), member,
+                property.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat), why, place)
+            : null;
+
+    // Why the [Maximum] contradicts a [Minimum] of the property, or null. A bound that has a problem of its own is already
+    // reported (BoundRefused) and is no part of a pair: a bound is never reported twice.
+    private static string? PairProblem(Applied maximum, IPropertySymbol property) =>
+        maximum.Kind == ValidationKinds.Maximum
+        && ValidationKinds.Maximum.BoundProblem!(property.Type, maximum.Attribute) is null
+            ? ValidationRules.Applied(property, true, [ValidationKinds.Minimum])
+                .Where(minimum => ValidationKinds.Minimum.BoundProblem!(property.Type, minimum.Attribute) is null)
+                .Select(minimum => NumericBounds.Contradiction(property.Type, minimum.Attribute, maximum.Attribute))
+                .FirstOrDefault(why => why is not null)
+            : null;
+
+    // Whether the declaration itself reports a pair: a property of a type in this compilation, with a [Maximum] of its own
+    // that contradicts a [Minimum] it has or inherits, and no type parameter (judged at the closed type that inherits it).
+    private static bool PairReportedWhere(IPropertySymbol declared) =>
+        !ValidationRules.ContainsTypeParameter(declared.OriginalDefinition.Type)
+        && ValidationRules.Applied(declared, false, [ValidationKinds.Maximum])
+            .Any(maximum => PairProblem(maximum, declared) is not null);
 
     // One finding for each attribute `read` picks, at the place it is reported. A property the type declares is read
     // with its own attributes and reported at the attribute. A property read with the attributes it overrides is
