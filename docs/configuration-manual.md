@@ -151,6 +151,13 @@ A constraint the parameter's type cannot honour is `APILITE012`. `[AuditPermissi
 - `Version` (`1.0.0`): the OpenAPI `info.version` and the `version` of the MCP `serverInfo`.
 - `OpenApiPath` (`/openapi.json`): where `GET` serves the document.
 - `McpPath` (`/mcp`): where `POST` serves MCP, when an MCP host is registered.
+- `PublicBaseUrl` (none): the externally visible base URL, with any prefix a reverse proxy or path base puts in front of
+  `McpPath` (do not repeat that prefix in `McpPath`); it is never taken from request headers. It is required when an MCP
+  provider is marked `AsResourceServer()`, is `oauth2` or `openIdConnect`, or has `ResourceMetadata`. `MapApiLite()`
+  then refuses to start when it is missing, is not an absolute `https` URL (`http` is taken for `localhost`, `127.0.0.1`
+  and `[::1]`), carries userinfo, a query or a fragment, or has a non-ASCII host, and when its path or `McpPath` has a
+  character outside `A-Z a-z 0-9 - . _ ~` in a segment, an empty inner segment, or (`McpPath` only) a `.` or `..`
+  segment or a leading `~`.
 - `McpServerName` (`api`): the MCP `serverInfo.name`.
 - `McpInstructions` (none): the MCP `instructions`; left out of `initialize` while it is null.
 

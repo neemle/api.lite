@@ -10,6 +10,8 @@ public sealed class ApiLiteOptions
 
     public string McpPath { get; set; } = "/mcp";
 
+    public string? PublicBaseUrl { get; set; }
+
     public string McpServerName { get; set; } = "api";
 
     public string? McpInstructions { get; set; }
