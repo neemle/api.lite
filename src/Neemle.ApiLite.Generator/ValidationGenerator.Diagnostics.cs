@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Text;
 using Applied = (Neemle.ApiLite.Generator.ValidationKind Kind, Microsoft.CodeAnalysis.AttributeData Attribute,
     Microsoft.CodeAnalysis.IPropertySymbol Declared);
@@ -26,31 +25,6 @@ public sealed partial class ValidationGenerator
     private const string TypeAdvice = "Give the member a type the attribute takes, or remove the attribute";
 
     private const string ArgumentAdvice = "Change what the attribute is written with, or remove the attribute";
-
-    internal static readonly DiagnosticDescriptor AttributeOnParameter = new(
-        "APILITE049", "A validation attribute is on a primary-constructor parameter, where nothing reads it",
-        "The [{0}] on parameter '{1}' of '{2}' checks nothing: the validator reads the attributes of properties only. "
-        + "On a record, write [property: {0}(...)]; on a class or a struct, put the attribute on a property.",
-        "ApiLite", DiagnosticSeverity.Error, true);
-
-    private static List<ParameterRule> OnParameters(INamedTypeSymbol t, IReadOnlyList<ValidationKind> kinds) =>
-        [.. PrimaryParameters(t).SelectMany(parameter => parameter.GetAttributes()
-            .Where(attribute => kinds.Any(kind => kind.MetadataName == attribute.ClassName()))
-            .Select(attribute => new ParameterRule(
-                AttributeName(attribute), parameter.Name,
-                t.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat),
-                Place.Of(attribute.ApplicationSyntaxReference))))];
-
-    private static IEnumerable<IParameterSymbol> PrimaryParameters(INamedTypeSymbol t) => t.InstanceConstructors
-        .Where(constructor => constructor.DeclaringSyntaxReferences.Any(r => r.GetSyntax() is TypeDeclarationSyntax))
-        .SelectMany(constructor => constructor.Parameters);
-
-    private static void ReportParameters(SourceProductionContext spc, IEnumerable<ParameterRule> parameters)
-    {
-        foreach (var rule in parameters)
-            spc.ReportDiagnostic(Diagnostic.Create(
-                AttributeOnParameter, rule.Place.Where(), rule.Attribute, rule.Parameter, rule.Type));
-    }
 
     private static List<BadTemplate> BadTemplates(
         INamedTypeSymbol t, IAssemblySymbol assembly, IReadOnlyList<ValidationKind> kinds) =>
@@ -155,8 +129,9 @@ public sealed partial class ValidationGenerator
             property.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat),
             applied.Kind.AcceptedTypes, place);
 
-    private static string AttributeName(AttributeData attribute) =>
-        attribute.AttributeClass!.Name.Replace("Attribute", "");
+    private static string AttributeName(AttributeData attribute) => AttributeName(attribute.AttributeClass!);
+
+    internal static string AttributeName(INamedTypeSymbol attribute) => attribute.Name.Replace("Attribute", "");
 
     private static bool ReportedWhereDeclared(
         Applied applied, IAssemblySymbol assembly, Func<ValidationKind, IPropertySymbol, bool> declaredHere) =>
@@ -188,7 +163,8 @@ public sealed partial class ValidationGenerator
         internal bool OfArguments { get; init; }
     }
 
-    internal sealed record ParameterRule(string Attribute, string Parameter, string Type, Place Place);
+    internal sealed record ParameterRule(
+        string Attribute, string Parameter, string Type, string Advice, Place Place);
 
     internal sealed record BadTemplate(string Attribute, string Property, TextProblem Problem, Place Place);
 

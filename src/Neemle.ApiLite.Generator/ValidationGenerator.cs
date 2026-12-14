@@ -29,9 +29,6 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         var registry = kinds;
-        // A rule needs a validation attribute on a property or on a primary-constructor parameter of the type, or one
-        // inherited from a base type (which needs a base list: an override of a base member needs one too). A type with
-        // none of the three has no rule, so the syntactic test only narrows the nodes the read stage visits.
         var types = context.SyntaxProvider.CreateSyntaxProvider(
                 static (n, _) => n is TypeDeclarationSyntax t && MayHaveRules(t),
                 static (ctx, _) => (TypeDeclarationSyntax)ctx.Node)
@@ -40,7 +37,7 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
             // value carries an IAssemblySymbol.
             .ReadNodesUnlessStoodDown(context.Flag(), context.CompilationProvider, (c, node, cancellation) =>
                 c.ReadDeclared<INamedTypeSymbol, ValidatedType?>(
-                    node, cancellation, t => Read(t, t.ContainingAssembly!, registry)))
+                    node, cancellation, t => ReadDeclaration(c, t, registry)))
             .WithTrackingName(ReadStep)
             .Where(static x => x is not null)
             .Collect();
@@ -50,9 +47,25 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
 
     private static bool MayHaveRules(TypeDeclarationSyntax t) =>
         t.BaseList is not null
-        || t.ParameterList?.Parameters.Any(p => p.AttributeLists.Count > 0) == true
+        || HasAttributedParameter(t.ParameterList)
+        || t.Members.OfType<ConstructorDeclarationSyntax>().Any(c => HasAttributedParameter(c.ParameterList))
         || t.Members.OfType<PropertyDeclarationSyntax>().Any(p => p.AttributeLists.Count > 0)
         || t.Members.OfType<IndexerDeclarationSyntax>().Any(p => p.AttributeLists.Count > 0);
+
+    private static bool HasAttributedParameter(ParameterListSyntax? list) =>
+        list?.Parameters.Any(p => p.AttributeLists.Count > 0) == true;
+
+    private static ValidatedType? ReadDeclaration(
+        Compilation compilation, INamedTypeSymbol t, IReadOnlyList<ValidationKind> kinds)
+    {
+        var read = Read(t, t.ContainingAssembly!, kinds);
+        var parameters = ConstructorParameterRules.Read(compilation, t, kinds).ToImmutableArray();
+        if (parameters.Length == 0) return read;
+        read ??= new ValidatedType(
+            t.ToDisplayString(), ImmutableArray<ValidationRule>.Empty, ImmutableArray<SkippedRule>.Empty,
+            ImmutableArray<BadTemplate>.Empty, ImmutableArray<RefusedRule>.Empty);
+        return read with { Parameters = parameters };
+    }
 
     private static ValidatedType? Read(
         INamedTypeSymbol t, IAssemblySymbol assembly, IReadOnlyList<ValidationKind> kinds)
@@ -64,15 +77,11 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
         var skipped = SkippedRules(t, kinds);
         var bad = BadTemplates(t, assembly, kinds);
         var refused = Refusals(t, assembly, kinds);
-        var parameters = OnParameters(t, kinds);
-        return rules.Count == 0 && skipped.Count == 0 && bad.Count == 0 && refused.Count == 0 && parameters.Count == 0
+        return rules.Count == 0 && skipped.Count == 0 && bad.Count == 0 && refused.Count == 0
             ? null
             : new ValidatedType(
                 t.ToDisplayString(), rules.ToImmutableArray(), skipped.ToImmutableArray(), bad.ToImmutableArray(),
-                refused.ToImmutableArray())
-            {
-                Parameters = parameters.ToImmutableArray(),
-            };
+                refused.ToImmutableArray());
     }
 
     // An overload is written only for a type declared in this compilation's source (GeneratedValidation is internal, so
@@ -169,7 +178,8 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
         ReportSkipped(spc, distinct.SelectMany(m => m.Skipped));
         ReportBadTemplates(spc, distinct.SelectMany(m => m.Bad));
         ReportRefusals(spc, distinct.SelectMany(m => m.Refused));
-        ReportParameters(spc, models.Where(m => m is not null).SelectMany(m => m!.Parameters).Distinct());
+        ConstructorParameterRules.Report(
+            spc, models.Where(m => m is not null).SelectMany(m => m!.Parameters).Distinct());
         distinct = [.. distinct.Where(m => m.Rules.Count > 0)];
         if (distinct.Length == 0) return;
 

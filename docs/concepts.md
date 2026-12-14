@@ -29,11 +29,11 @@ The generators read attributes from the runtime assembly (`Neemle.ApiLite.Runtim
 | `[WireIgnore]` | property or field | the member is left out of the JSON object the codecs write: always (the default), or under the `Condition` (`WhenWritingDefault`, `WhenWritingNull`). The schema of an envelope does not require a member left out under a condition and does not describe one left out always. |
 
 Request-body DTOs may use the validation attributes of `Neemle.ApiLite.Validation` (`Required`, `Email`, `MaxLength`,
-`MinLength`, `Minimum`, `Maximum`, `OneOf`) on their properties. On a primary-constructor parameter one of them checks
-nothing and is `APILITE049`: a record writes `[property: Required]`. Which bodies those rules are checked on is stated
-in [Which body types are validated](#which-body-types-are-validated). `[Email]` is a presence check, not address
-validation: the generated validator refuses a string that does not contain `@` and accepts every other string, so a
-host that needs a real address checks it itself.
+`MinLength`, `Minimum`, `Maximum`, `OneOf`) on their properties. On a constructor parameter one of them checks
+nothing and is `APILITE049`: a record that makes a property of the parameter writes `[property: Required]`. Which bodies
+those rules are checked on is stated in [Which body types are validated](#which-body-types-are-validated). `[Email]` is
+a presence check, not address validation: the generated validator refuses a string that does not contain `@` and accepts
+every other string, so a host that needs a real address checks it itself.
 
 ## Routes, tenants and scopes
 
