@@ -24,7 +24,8 @@ public sealed class ValidationPatternBodyTests
         public sealed record Order(
             [property: Pattern("^[A-Z]{3}-\\d{4}$")] string? Code = null,
             [property: Pattern("\\A[a-z]+\\z", ErrorMessage = "{Field} must match {Pattern}")] string? Sku = null,
-            [property: Pattern("^[a-z]+$")] Optional<string> Note = default);
+            [property: Pattern("^[a-z]+$")] Optional<string> Note = default,
+            [property: MaxLength(5000)] string? Remark = null);
 
         public sealed record Seen(string Result);
 
@@ -93,6 +94,32 @@ public sealed class ValidationPatternBodyTests
         Assert.Equal(message, error.RootElement.GetProperty("error").GetString());
     }
 
+    private static string Long(string member, int length) => $"\"{member}\":\"{new string('a', length)}\"";
+
+    [Theory(DisplayName = "[UC-025] a pattern value of 1000 characters and a longer value under [MaxLength] alone "
+        + "reach the action")]
+    [InlineData("note", 1000)]
+    [InlineData("sku", 1000)]
+    [InlineData("remark", 2000)]
+    public async Task A_long_value_within_its_rules_reaches_the_action(string member, int length)
+    {
+        var answer = await Post("{" + Long(member, length) + "}");
+
+        Assert.Equal(200, answer.StatusCode);
+    }
+
+    [Theory(DisplayName = "[SEC][UC-025] a matching value of 1001 characters is a 400 with the text of a non-match")]
+    [InlineData("note", "Note is not in the expected format")]
+    [InlineData("sku", "sku must match \\A[a-z]+\\z")]
+    public async Task A_value_over_the_limit_is_refused(string member, string message)
+    {
+        var answer = await Post("{" + Long(member, 1001) + "}");
+
+        Assert.Equal(400, answer.StatusCode);
+        using var error = JsonDocument.Parse(answer.Text);
+        Assert.Equal(message, error.RootElement.GetProperty("error").GetString());
+    }
+
     private static readonly Guid Caller = Guid.Parse("44444444-4444-4444-4444-444444444444");
 
     private const string McpSource = """
@@ -105,7 +132,8 @@ public sealed class ValidationPatternBodyTests
         {
             public sealed record Order(
                 [property: Pattern("^[A-Z]{3}$")] string Code,
-                [property: Pattern("^[a-z]+$", ErrorMessage = "{Field} must match {Pattern}")] string? Sku);
+                [property: Pattern("^[a-z]+$", ErrorMessage = "{Field} must match {Pattern}")] string? Sku,
+                [property: MaxLength(5000)] string? Remark = null);
 
             public sealed class Thing
             {
@@ -201,5 +229,26 @@ public sealed class ValidationPatternBodyTests
         Assert.True(result.TryGetProperty("isError", out var flag) && flag.GetBoolean(), $"got: {result}");
         Assert.Contains(message, Text(result), Ordinal);
         Assert.DoesNotContain("ordered", Text(result), Ordinal);
+    }
+
+    [Theory(DisplayName = "[UC-025] an MCP pattern value of 1000 characters and a longer one under [MaxLength] alone "
+        + "run the action")]
+    [InlineData("sku", 1000)]
+    [InlineData("remark", 2000)]
+    public void Mcp_a_long_value_within_its_rules_runs_the_action(string member, int length)
+    {
+        var result = Call("{\"code\":\"ABC\"," + Long(member, length) + "}");
+
+        Assert.False(result.TryGetProperty("isError", out _), $"expected an OK answer, got: {result}");
+        Assert.Equal("ordered", Text(result));
+    }
+
+    [Fact(DisplayName = "[SEC][UC-025] an MCP matching value of 1001 characters is the tool error of a non-match")]
+    public void Mcp_a_value_over_the_limit_is_refused()
+    {
+        var result = Call("{\"code\":\"ABC\"," + Long("sku", 1001) + "}");
+
+        Assert.True(result.TryGetProperty("isError", out var flag) && flag.GetBoolean(), $"got: {result}");
+        Assert.Contains("sku must match ^[a-z]+$", Text(result), Ordinal);
     }
 }

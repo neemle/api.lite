@@ -149,11 +149,13 @@ line feed), and `.` and a character class count UTF-16 code units, so a characte
 is two. A null and an empty string are not tested (`[Required]` refuses them); on an `Optional<string>` the rule runs
 only when the member holds a value. The expression is built once for each distinct pattern, with the NonBacktracking
 engine and `CultureInvariant`, so the request's culture does not change what matches and the time of a match grows
-linearly with the length of the value, which the body limits of the host bound. A match that runs longer than 250
-milliseconds counts as a failed match and is answered with the rule's message: a very long value (tens of millions of
-characters, or a smaller one on a loaded host) can be refused although it matches, so not every matching value is
-promised to pass. A pattern the engine cannot build is `APILITE043`, and `[Pattern]` on a member of any other type than
-`string` is `APILITE042`.
+linearly with the length of the value. `[Pattern]` checks a value of at most 1000 characters (UTF-16 code units). A
+longer value is refused with the rule's message and code, and the expression is not run on it, so do not put
+`[Pattern]` on a member whose values may be longer; `[MinLength]` and `[MaxLength]` check a value of any length. A match
+that runs longer than 250 milliseconds counts as a failed match and is answered with the rule's message. The limit is
+checked at intervals, so a match can run past it, and on a loaded host a value can be refused although it matches: not
+every matching value is promised to pass. A pattern the engine cannot build is `APILITE043`, and `[Pattern]` on a member
+of any other type than `string` is `APILITE042`.
 
 Four warnings are about a body that is not checked completely. `APILITE030` is a validation rule the generators saw but
 could not emit a validator for. `APILITE033` is a rule on a member an MCP tool never sets. `APILITE031` is a public
