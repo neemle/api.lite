@@ -50,13 +50,18 @@ internal static class ConstructorParameterRules
             yield return (attribute.AttributeClass,
                 ValidationGenerator.Place.Of(attribute.ApplicationSyntaxReference));
         if (ignoredIn is null) yield break;
-        var model = compilation.GetSemanticModel(ignoredIn.SyntaxTree);
-        foreach (var attribute in ignoredIn.AttributeLists
-            .Where(list => list.Target?.Identifier.ValueText is "property" or "field")
-            .SelectMany(list => list.Attributes))
-            yield return (model.GetTypeInfo(attribute).Type as INamedTypeSymbol,
-                ValidationGenerator.Place.Of(attribute.GetLocation()));
+        foreach (var (type, attribute) in IgnoredTargets(compilation, ignoredIn))
+            yield return (type, ValidationGenerator.Place.Of(attribute.GetLocation()));
     }
+
+    internal static IEnumerable<(INamedTypeSymbol? Class, AttributeSyntax Written)> IgnoredTargets(
+        Compilation compilation, ParameterSyntax parameter) =>
+        parameter.AttributeLists
+            .Where(list => list.Target?.Identifier.ValueText is "property" or "field")
+            .SelectMany(list => list.Attributes)
+            .Select(attribute => (
+                compilation.GetSemanticModel(attribute.SyntaxTree).GetTypeInfo(attribute).Type as INamedTypeSymbol,
+                attribute));
 
     internal static void Report(SourceProductionContext spc, IEnumerable<ValidationGenerator.ParameterRule> rules)
     {

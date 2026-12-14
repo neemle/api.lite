@@ -134,7 +134,10 @@ target there with the warning CS0657, so an attribute written with one is report
 property that holds the value, or remove it.
 
 The parameters of a method are not reported here: `APILITE006` reports one on a parameter of a REST action or of an
-`[McpTool]` method, and a parameter of any other method is no input the library reads.
+`[McpTool]` method, and a parameter of any other method is no input the library reads. There `APILITE006` reports an
+ignored `property:` or `field:` target as well. A tool of a referenced library is reported at the host (the project that
+declares `[McpToolHost]`), without a source position. An ignored target is not stored in a binary, so the host cannot
+see one on a tool of a referenced library.
 
 ## APILITE040: a tenant or scope route that authenticates nobody
 

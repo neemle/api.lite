@@ -119,7 +119,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
             var ps = m.Parameters.Select(p =>
             {
                 var t = p.Type.ToDisplayString();
-                var inert = HasInertParameterValidation(p);
+                var inert = InertToolParameters.IsInert(p);
                 var doc = ApiParams.Read(p);
                 // The role is what ParameterRoles says: the one classification the OpenAPI generator, the parameter
                 // documentation check and JsonRoots (so the body graph) read too.
