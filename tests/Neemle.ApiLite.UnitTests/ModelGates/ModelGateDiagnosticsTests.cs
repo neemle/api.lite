@@ -191,6 +191,9 @@ public sealed class ModelGateDiagnosticsTests
 
         var run = GateHost.Run(Member(Hook + Audit, route), "", declarations);
 
-        Assert.Equal(refused, GateHost.Reported(run, "APILITE018").Length);
+        var reported = GateHost.Reported(run, "APILITE018");
+        Assert.Equal(refused, reported.Length);
+        Assert.All(reported, d => Assert.Contains(
+            "of a model that has no parent", d.GetMessage(), StringComparison.Ordinal));
     }
 }

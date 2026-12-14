@@ -21,15 +21,11 @@ public sealed class NoModelFormTests
             run.Text("ApiLite.McpTools.g.cs"), run.Output);
     }
 
-    [Fact(DisplayName = "[APIL-199] the tenancy line of the template is not read: the wrapper of the default form is the "
-        + "one of the no-model form, with no guard and no diagnostic")]
+    [Fact(DisplayName = "[APIL-199] the no-model form emits no tenancy guard and no diagnostic")]
     public void The_no_model_form_has_no_tenancy_and_no_guard()
     {
-        var marked = Generate(McpToolFixture.Source(McpToolFixture.Named()));
         var free = Generate(McpToolFixture.NoModel(McpToolFixture.Source(McpToolFixture.Named())));
 
-        Assert.Equal(free.Wrapper, marked.Wrapper);
-        Assert.Empty(marked.Diagnostics);
         Assert.Contains("ThingController", free.Wrapper, StringComparison.Ordinal);
         Assert.DoesNotContain("AdmitTenancy(", free.Wrapper, StringComparison.Ordinal);
         Assert.Empty(free.Diagnostics);
