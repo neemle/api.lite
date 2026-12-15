@@ -16,37 +16,66 @@ internal static class InterfaceRules
         INamedTypeSymbol type, IAssemblySymbol assembly, IReadOnlyList<ValidationKind> kinds, bool once)
     {
         if (type.TypeKind is not (TypeKind.Class or TypeKind.Struct) || type.IsAbstract) return [];
-        var read = ValidationGenerator.RuleProperties(type).ToList();
         return type.AllInterfaces.SelectMany(i => i.GetMembers().OfType<IPropertySymbol>())
             .Where(declared => !declared.IsStatic)
-            .Select(declared => new Found(
-                declared, type.FindImplementationForInterfaceMember(declared), Owed(declared, assembly, kinds)))
-            .Where(found => !Restated(found, read, kinds)
-                && !(once && ReportedByABase(type, assembly, kinds, found)))
-            .Select(found => (found.Declared, found.Implementation));
+            .Select(declared => (Declared: declared, View: Viewed(type, declared, assembly, kinds)))
+            .Where(found => found.View.Unstated.Count > 0
+                && !(once && ReportedByABase(type, assembly, kinds, found.Declared, found.View)))
+            .Select(found => (found.Declared, found.View.Implementation));
     }
 
-    private sealed record Found(IPropertySymbol Declared, ISymbol? Implementation, List<string> Owed);
+    private sealed record View(ISymbol? Implementation, List<string> Unstated);
+
+    private static View Viewed(
+        INamedTypeSymbol type, IPropertySymbol declared, IAssemblySymbol assembly, IReadOnlyList<ValidationKind> kinds)
+    {
+        var owed = Owed(declared, assembly, kinds);
+        var implementation = type.FindImplementationForInterfaceMember(declared);
+        if (owed.Count == 0 || implementation is not IPropertySymbol held
+            || held.ContainingType.TypeKind == TypeKind.Interface)
+            return new View(implementation, owed);
+        var holder = ValidationGenerator.RuleProperties(type).FirstOrDefault(property => property.Name == held.Name)
+            ?? held;
+        var stated = ValidationRules.Declaring(holder, true, kinds).Select(rule => Signature(rule.Attribute));
+        return new View(implementation, [.. owed.Except(stated)]);
+    }
 
     private static bool ReportedByABase(
-        INamedTypeSymbol type, IAssemblySymbol assembly, IReadOnlyList<ValidationKind> kinds, Found found)
+        INamedTypeSymbol type, IAssemblySymbol assembly, IReadOnlyList<ValidationKind> kinds,
+        IPropertySymbol declared, View heir)
     {
-        for (var x = type.BaseType; x is not null; x = x.BaseType)
-            if (IsScanned(x, assembly)
-                && SymbolEqualityComparer.Default.Equals(
-                    x.FindImplementationForInterfaceMember(found.Declared), found.Implementation)
-                && JudgedAlike(x, assembly, kinds, found))
+        foreach (var x in Bases(type))
+            if (IsScanned(x, assembly) && Covers(x, assembly, kinds, declared, heir))
                 return true;
         return false;
     }
 
-    private static bool JudgedAlike(
-        INamedTypeSymbol x, IAssemblySymbol assembly, IReadOnlyList<ValidationKind> kinds, Found found) =>
-        !x.IsGenericType || x.OriginalDefinition.AllInterfaces
+    private static bool Covers(
+        INamedTypeSymbol x, IAssemblySymbol assembly, IReadOnlyList<ValidationKind> kinds,
+        IPropertySymbol declared, View heir)
+    {
+        foreach (var open in SeenFrom(x, declared))
+        {
+            var view = Viewed(x.OriginalDefinition, open, assembly, kinds);
+            if (Same(view.Implementation, heir.Implementation) && heir.Unstated.All(view.Unstated.Contains))
+                return true;
+        }
+        return false;
+    }
+
+    private static IEnumerable<INamedTypeSymbol> Bases(INamedTypeSymbol type)
+    {
+        for (var x = type.BaseType; x is not null; x = x.BaseType) yield return x;
+    }
+
+    private static IEnumerable<IPropertySymbol> SeenFrom(INamedTypeSymbol x, IPropertySymbol declared) =>
+        x.OriginalDefinition.AllInterfaces
             .Where(i => SymbolEqualityComparer.Default.Equals(
-                i.OriginalDefinition, found.Declared.ContainingType.OriginalDefinition))
-            .SelectMany(i => i.GetMembers(found.Declared.Name).OfType<IPropertySymbol>())
-            .Any(open => found.Owed.All(Owed(open, assembly, kinds).Contains));
+                i.OriginalDefinition, declared.ContainingType.OriginalDefinition))
+            .SelectMany(i => i.GetMembers(declared.Name).OfType<IPropertySymbol>());
+
+    private static bool Same(ISymbol? one, ISymbol? other) =>
+        SymbolEqualityComparer.Default.Equals(one?.OriginalDefinition, other?.OriginalDefinition);
 
     private static bool IsScanned(INamedTypeSymbol type, IAssemblySymbol assembly) =>
         !type.IsAbstract && SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, assembly);
@@ -56,18 +85,6 @@ internal static class InterfaceRules
         [.. ValidationRules.Declaring(declared, false, kinds)
             .Where(rule => !ValidationGenerator.Diagnosed(declared, rule.Kind, assembly))
             .Select(rule => Signature(rule.Attribute))];
-
-    private static bool Restated(Found found, List<IPropertySymbol> read, IReadOnlyList<ValidationKind> kinds)
-    {
-        if (found.Owed.Count == 0) return true;
-        if (found.Implementation is not IPropertySymbol held || held.ContainingType.TypeKind == TypeKind.Interface)
-            return false;
-        var holder = read.FirstOrDefault(
-            property => ValidationGenerator.Chain(property).Contains(held, SymbolEqualityComparer.Default)) ?? held;
-        var stated = new HashSet<string>(
-            ValidationRules.Applied(holder, true, kinds).Select(rule => Signature(rule.Attribute)));
-        return found.Owed.All(stated.Contains);
-    }
 
     private static string Signature(AttributeData attribute) =>
         attribute.ClassName()

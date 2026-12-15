@@ -163,6 +163,7 @@ public sealed class ValidationInterfaceTests
                 + "public partial class Base { }", "Base")]
     [InlineData("public interface IMore : INamed { } public class Base : IMore { public string? Name { get; set; } } "
                 + "public class Heir : Base, INamed { }", "Base")]
+    [InlineData("public class Base : INamed { } public class Heir : Base { }", "Base")]
     public void An_unread_interface_rule_is_reported_once_where_it_first_is(string declarations, string where)
     {
         var outcome = Generate(Named + declarations);

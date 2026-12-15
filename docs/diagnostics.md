@@ -69,7 +69,8 @@ not emitted, and the other rules of the type are written as usual. A rule the va
 checked the same way: a bad attribute declared in source on a base class is reported where it is declared; one that is
 not (a base closed from a generic declaration, or a base declared in a referenced assembly) is reported at each derived
 type that inherits it, naming the base member. An attribute written in this project is not reported again by a type
-that only inherits the property from a base of this project that declares it. `[Required]` on a collection that only an
+that only inherits the property from a base of this project that declares it, or that overrides it without a validation
+attribute of its own. `[Required]` on a collection that only an
 override gives a size rule is reported once, at the `[Required]` attribute, however many types inherit it.
 
 A template is refused when it has:

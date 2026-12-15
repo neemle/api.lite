@@ -136,7 +136,8 @@ exact type of the body parameter:
   so a value that only a non-public `[JsonConstructor]` binds to a hidden property is not reported.
 - A rule written on a property of an interface is not read by the validator of a type that implements the interface.
   `APILITE032` reports it at the implementing type, naming the interface member, unless the property the validator reads
-  there states the same attribute with the same arguments (the `Exclusive` flag included). A default implementation in an
+  there states the same attribute with the same arguments (the `Exclusive` flag included); a property that hides the
+  implementing one with `new` is the property the validator reads, so it is the one that has to state the rule. A default implementation in an
   interface is never read. It is reported once, at the first type of this project that leaves it unread, and not again
   by the types that inherit it; a rule that a generic base could not judge while open (`[Required]` on a `T` of the
   interface) is judged and reported at the type that closes the base. A type whose base leaves an interface rule unread

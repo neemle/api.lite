@@ -65,6 +65,9 @@ internal static class ValidationRules
         : IsSized(property) ? ValidationKinds.RequiredItems
         : ValidationKinds.Required;
 
+    internal static bool States(IPropertySymbol property, IReadOnlyList<ValidationKind> kinds) =>
+        property.GetAttributes().Any(attribute => kinds.Any(kind => kind.MetadataName == attribute.ClassName()));
+
     internal static bool IsSized(IPropertySymbol property) =>
         ItemCounts.Accepts(property.Type) && Attributes(property, true)
             .Any(found => ValidationKinds.IsSizeAttribute(found.Attribute.ClassName()));

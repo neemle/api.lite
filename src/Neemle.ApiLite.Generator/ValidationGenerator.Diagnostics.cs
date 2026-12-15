@@ -122,7 +122,7 @@ public sealed partial class ValidationGenerator
         var place = Place.Of(t.Locations.FirstOrDefault(location => location.IsInSource));
         var inherited = RuleProperties(t).SelectMany(property => read(property, true, kinds)
             .Where(applied => !ReportedWhereDeclared(applied, assembly, declaredHere)
-                && !ReportedByTheBase(applied, property, t, assembly))
+                && !ReportedByTheBase(applied, property, t, assembly, kinds))
             .Select(applied => ActivatedBelow(applied, assembly)
                 ? make(applied, property, Member(applied.Declared.OriginalDefinition), Written(applied.Attribute))
                 : make(applied, property, Member(applied.Declared), place)));
@@ -130,11 +130,19 @@ public sealed partial class ValidationGenerator
     }
 
     private static bool ReportedByTheBase(
-        Applied applied, IPropertySymbol property, INamedTypeSymbol t, IAssemblySymbol assembly) =>
-        !SymbolEqualityComparer.Default.Equals(property.ContainingType, t)
-        && !ValidationRules.ContainsTypeParameter(property.OriginalDefinition.Type)
-        && InSource(property.ContainingType.OriginalDefinition, assembly)
-        && InSource(applied.Declared.ContainingType.OriginalDefinition, assembly);
+        Applied applied, IPropertySymbol property, INamedTypeSymbol t, IAssemblySymbol assembly,
+        IReadOnlyList<ValidationKind> kinds) =>
+        InSource(applied.Declared.ContainingType.OriginalDefinition, assembly)
+        && Above(property, t, kinds) is { } above
+        && !ValidationRules.ContainsTypeParameter(above.OriginalDefinition.Type)
+        && InSource(above.ContainingType.OriginalDefinition, assembly);
+
+    private static IPropertySymbol? Above(
+        IPropertySymbol property, INamedTypeSymbol t, IReadOnlyList<ValidationKind> kinds) =>
+        !SymbolEqualityComparer.Default.Equals(property.ContainingType, t) ? property
+        : ValidationRules.States(property, kinds)
+            || !SymbolEqualityComparer.Default.Equals(property.Type, property.OverriddenProperty!.Type) ? null
+        : property.OverriddenProperty;
 
     private static Place Written(AttributeData attribute) => Place.Of(attribute.ApplicationSyntaxReference);
 
