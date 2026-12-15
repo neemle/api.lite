@@ -136,8 +136,12 @@ exact type of the body parameter:
   so a value that only a non-public `[JsonConstructor]` binds to a hidden property is not reported.
 - A rule written on a property of an interface is not read by the validator of a type that implements the interface.
   `APILITE032` reports it at the implementing type, naming the interface member, unless the property the validator reads
-  there states the same attribute with the same arguments. A default implementation in an interface is never read. An
-  interface that is itself the declared body type is validated by its own properties.
+  there states the same attribute with the same arguments (the `Exclusive` flag included). A default implementation in an
+  interface is never read. It is reported once, at the first type of this project that leaves it unread, and not again
+  by the types that inherit it; a rule that a generic base could not judge while open (`[Required]` on a `T` of the
+  interface) is judged and reported at the type that closes the base. A type whose base leaves an interface rule unread
+  counts as having rules for `APILITE030`. An interface that is itself the declared body type is validated by its own
+  properties.
 - A body declared as an array is not validated, and neither the array nor its element type is reported: the rules of the
   element type are not applied to the elements.
 - An MCP tool that takes a body shape (a positional record or class bound member by member from the tool's arguments) is

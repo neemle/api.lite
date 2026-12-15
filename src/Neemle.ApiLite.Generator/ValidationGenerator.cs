@@ -130,7 +130,7 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
             .Concat(Unreadable(type))
             .Concat(Displaced(type, codec))
             .Any(property => ValidationRules.Declares(property, true, kinds))
-        || InterfaceRules.Unread(type, type.ContainingAssembly, kinds).Any();
+        || InterfaceRules.Unread(type, type.ContainingAssembly, kinds, false).Any();
 
     private static IEnumerable<IPropertySymbol> Unreadable(INamedTypeSymbol type)
     {

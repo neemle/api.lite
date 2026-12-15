@@ -44,7 +44,7 @@ public sealed partial class ValidationGenerator
             .. Displaced(t, codec)
                 .Where(p => !Diagnosed(p, assembly, kinds))
                 .Select(p => AtHeir(p, t, IsHidden)),
-            .. InterfaceRules.Unread(t, assembly, kinds).Select(found => AtImplementer(found, t)),
+            .. InterfaceRules.Unread(t, assembly, kinds, true).Select(found => AtImplementer(found, t)),
         ];
     }
 
