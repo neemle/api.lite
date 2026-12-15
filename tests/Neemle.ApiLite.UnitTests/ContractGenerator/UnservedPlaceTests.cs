@@ -53,6 +53,17 @@ public sealed class UnservedPlaceTests
         Assert.Equal(carrier.Length == 0 ? [] : [carrier], errors.Select(e => e.Split(' ', ':')[2]));
     }
 
+    [Fact(DisplayName = "[APIL-199] the [McpAccess] of a referenced action that is also a tool is left to the "
+        + "project that serves the tool")]
+    public void A_referenced_action_that_is_also_a_tool_is_not_reported_without_a_host()
+    {
+        var shop = Declaring("Shop", PlacementRun.Model + "public class C { } " + Api + "public class T { "
+            + Tool + "[McpAccess(McpAccessClass.Bound, Model = \"tenantId\", Arg = \"tenantId\")] " + Served
+            + "public Task<Outcome<Thing>> Run(Guid tenantId) => " + Done + "; }");
+
+        Clean(PlacementRun.Build("Host", "", shop));
+    }
+
     [Fact(DisplayName = "[APIL-199] a referenced inert deriving class of an authorized action is not reported")]
     public void A_referenced_inert_class_of_an_authorized_base_is_silent()
     {
