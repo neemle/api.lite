@@ -47,6 +47,11 @@ internal static class ApiPipeline
         });
     }
 
+    private const string ControllerAttribute = "Neemle.ApiLite.ApiControllerAttribute";
+
+    internal static bool IsEmitted(INamedTypeSymbol type) =>
+        type is { TypeKind: TypeKind.Class, IsRecord: false } && ApiGenerator.HasAttr(type, ControllerAttribute);
+
     // APILITE050: the controllers the generated endpoints cannot construct, each reported on its class.
     internal static readonly DiagnosticDescriptor UnconstructibleController = new(
         "APILITE050", "A controller has no public constructor",

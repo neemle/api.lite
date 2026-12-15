@@ -9,7 +9,14 @@ public sealed class UnaskedGateMembersTests
 {
     private const string Read = "and a gate is read from the action or tool method only; put it on that method";
 
-    private const string Overridden = "it is on an overridden or implemented method, " + Read;
+    private const string Unanswered = "the served method carries no gate of its own; put one on it, or remove "
+        + "this one";
+
+    private const string Replace = "; or, if this method is meant to be public, declare it with 'new' instead of "
+        + "'override'";
+
+    private const string ParameterBesideOwn = "it is on a parameter or return value, and a gate is read from the "
+        + "action or tool method only, which carries its own; remove it";
 
     private const string Parameter = "it is on a parameter or return value, " + Read;
 
@@ -108,40 +115,46 @@ public sealed class UnaskedGateMembersTests
         + "that the action or tool method does not carry")]
     [InlineData("public class B { [MmOwner] public virtual Task Run(Guid tenantId) => Task.CompletedTask; } "
         + "[ApiController(\"a\")] public class A : B { " + Verb + "public override Task Run(Guid tenantId) => "
-        + "Task.CompletedTask; }", "A.Run", "MmOwner")]
+        + "Task.CompletedTask; }", "A.Run", "MmOwner", Unanswered + Replace)]
     [InlineData("public class R { [MmOwner] public virtual Task Run() => Task.CompletedTask; } public class M : R { "
         + "public override Task Run() => Task.CompletedTask; } public class A : M { [McpTool(\"g.t\")] public "
-        + "override Task Run() => Task.CompletedTask; }", "A.Run", "MmOwner")]
+        + "override Task Run() => Task.CompletedTask; }", "A.Run", "MmOwner", Unanswered + Replace)]
     [InlineData("public class B<T> { [MmOwner] public virtual Task Run(T id) => Task.CompletedTask; } public class "
         + "A : B<Guid> { [McpTool(\"g.t\")] public override Task Run(Guid id) => Task.CompletedTask; }", "A.Run",
-        "MmOwner")]
+        "MmOwner", Unanswered + Replace)]
     [InlineData("public interface IRuns { [MmOwner] Task Run(); } public class A : IRuns { [McpTool(\"g.t\")] "
-        + "public Task Run() => Task.CompletedTask; }", "A.Run", "MmOwner")]
+        + "public Task Run() => Task.CompletedTask; }", "A.Run", "MmOwner", Unanswered)]
     [InlineData("public interface IRuns { [MmOwner] Task Run(); } public class A : IRuns { [McpTool(\"g.t\")] Task "
-        + "IRuns.Run() => Task.CompletedTask; }", "A.IRuns.Run", "MmOwner")]
+        + "IRuns.Run() => Task.CompletedTask; }", "A.IRuns.Run", "MmOwner", Unanswered)]
     [InlineData("public interface IRoot { [MmOwner] Task Run(); } public interface IRuns : IRoot { } public class "
-        + "A : IRuns { [McpTool(\"g.t\")] public Task Run() => Task.CompletedTask; }", "A.Run", "MmOwner")]
+        + "A : IRuns { [McpTool(\"g.t\")] public Task Run() => Task.CompletedTask; }", "A.Run", "MmOwner", Unanswered)]
     [InlineData("public interface IRuns { [MmOwner] Task Run(); } public class B : IRuns { public virtual Task Run() "
         + "=> Task.CompletedTask; } public class A : B { [McpTool(\"g.t\")] public override Task Run() => "
-        + "Task.CompletedTask; }", "A.Run", "MmOwner")]
+        + "Task.CompletedTask; }", "A.Run", "MmOwner", Unanswered)]
     [InlineData("public interface IRuns<T> { [MmOwner] Task Run(T id); } [ApiController(\"a\")] public class A : "
-        + "IRuns<Guid> { " + Verb + "public Task Run(Guid tenantId) => Task.CompletedTask; }", "A.Run", "MmOwner")]
-    [InlineData("public class B { [MmKeyed(\"k\")] public virtual Task Run() => Task.CompletedTask; } public class "
-        + "A : B { [Authorize] [McpTool(\"g.t\")] [MmKeyed(\"other\")] public override Task Run() => "
-        + "Task.CompletedTask; }", "A.Run", "MmKeyed")]
-    [InlineData("public class B { [MmOwner] public virtual Task Run() => Task.CompletedTask; } public class A : B "
-        + "{ [Authorize] [McpTool(\"g.t\")] [MmEdit] public override Task Run() => Task.CompletedTask; }", "A.Run",
-        "MmOwner")]
+        + "IRuns<Guid> { " + Verb + "public Task Run(Guid tenantId) => Task.CompletedTask; }", "A.Run", "MmOwner",
+        Unanswered)]
     [InlineData("public interface IRuns { [MmOwner] Task Run(); } public class B : IRuns { [MmOwner] public virtual "
         + "Task Run() => Task.CompletedTask; } public class A : B { [McpTool(\"g.t\")] public override Task Run() => "
-        + "Task.CompletedTask; }", "A.Run", "MmOwner")]
-    public void A_gate_of_an_overridden_or_implemented_method_is_reported(string classes, string carrier, string gate)
+        + "Task.CompletedTask; }", "A.Run", "MmOwner", Unanswered)]
+    public void A_gate_of_an_overridden_or_implemented_method_is_reported(
+        string classes, string carrier, string gate, string why)
     {
         var diagnostic = Assert.Single(Reported(Compile(Source(classes))));
 
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
-        Assert.Equal(Never(carrier, gate, Overridden), Message(diagnostic));
+        Assert.Equal(Never(carrier, gate, why), Message(diagnostic));
     }
+
+    [Theory(DisplayName = "[APIL-199] an override that states another gate or argument of its own "
+        + "replaces the gate behind it")]
+    [InlineData("public class B { [MmKeyed(\"k\")] public virtual Task Run() => Task.CompletedTask; } public class "
+        + "A : B { [Authorize] [McpTool(\"g.t\")] [MmKeyed(\"other\")] public override Task Run() => "
+        + "Task.CompletedTask; }")]
+    [InlineData("public class B { [MmOwner] public virtual Task Run() => Task.CompletedTask; } public class A : B "
+        + "{ [Authorize] [McpTool(\"g.t\")] [MmEdit] public override Task Run() => Task.CompletedTask; }")]
+    public void An_override_with_another_gate_is_not_reported(string classes) =>
+        Assert.Empty(Reported(Compile(Source(classes))));
 
     [Theory(DisplayName = "[APIL-199] a gate the action or tool method carries itself is not reported for the method "
         + "behind it")]
@@ -159,20 +172,21 @@ public sealed class UnaskedGateMembersTests
     [Theory(DisplayName = "[SEC][APIL-199] APILITE063 refuses a declared gate on a parameter or the return value of "
         + "an action or tool, and of the method behind it")]
     [InlineData("[ApiController(\"a\")] public class A { " + Verb
-        + "public Task Run([MmOwner] Guid tenantId) => Task.CompletedTask; }", "A.Run")]
+        + "public Task Run([MmOwner] Guid tenantId) => Task.CompletedTask; }", "A.Run", Parameter)]
     [InlineData("public class A { [Authorize] [McpTool(\"g.t\")] [MmOwner] public Task Run([MmOwner] Guid tenantId) "
-        + "=> Task.CompletedTask; }", "A.Run")]
+        + "=> Task.CompletedTask; }", "A.Run", ParameterBesideOwn)]
     [InlineData("public class A { [McpTool(\"g.t\")] [return: MmOwner] public Task Run() => Task.CompletedTask; }",
-        "A.Run")]
+        "A.Run", Parameter)]
     [InlineData("public class B { public virtual Task Run([MmOwner] Guid id) => Task.CompletedTask; } public class "
-        + "A : B { [McpTool(\"g.t\")] public override Task Run(Guid id) => Task.CompletedTask; }", "A.Run")]
+        + "A : B { [McpTool(\"g.t\")] public override Task Run(Guid id) => Task.CompletedTask; }", "A.Run",
+        Unanswered + Replace)]
     [InlineData("public interface IRuns { Task Run([MmOwner] Guid id); } public class A : IRuns { "
-        + "[McpTool(\"g.t\")] public Task Run(Guid id) => Task.CompletedTask; }", "A.Run")]
-    public void A_gate_on_a_parameter_is_reported(string classes, string carrier)
+        + "[McpTool(\"g.t\")] public Task Run(Guid id) => Task.CompletedTask; }", "A.Run", Unanswered)]
+    public void A_gate_on_a_parameter_is_reported(string classes, string carrier, string why)
     {
         var diagnostic = Assert.Single(Reported(Compile(Source(classes))));
 
-        Assert.Equal(Never(carrier, "MmOwner", Parameter), Message(diagnostic));
+        Assert.Equal(Never(carrier, "MmOwner", why), Message(diagnostic));
     }
 
     [Fact(DisplayName = "[SEC][APIL-199] APILITE063 refuses a declared gate on the assembly of the compilation, at "

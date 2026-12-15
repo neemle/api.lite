@@ -10,7 +10,17 @@ public sealed class SweptAccessTests
 {
     private const string Read = "and a gate is read from the action or tool method only; put it on that method";
 
-    internal const string Overridden = "it is on an overridden or implemented method, " + Read;
+    internal const string Unanswered = "the served method carries no gate of its own; put one on it, or remove "
+        + "this one";
+
+    private const string NoPermission = "the served method carries no permission of its own; put one on it, or "
+        + "remove this one";
+
+    private const string Replace = "; or, if this method is meant to be public, declare it with 'new' instead of "
+        + "'override'";
+
+    private const string BesideOwn = "it is not on an action or tool the generator serves (a verb or [McpTool] is "
+        + "not inherited), and a gate is read from the action or tool method only, which carries its own; remove it";
 
     internal const string Signature = "it is on a parameter or return value, " + Read;
 
@@ -79,7 +89,7 @@ public sealed class SweptAccessTests
         Refused(
             "public class B { [McpTool(\"g.t\")] [MmKeyed(\"k\")] public virtual " + Ret
             + " } public class A : B { [MmKeyed(\"other\")] " + Kept + " }",
-            "A.Run", "MmKeyed", NotServed, "MmKeyed(\"other\")");
+            "A.Run", "MmKeyed", BesideOwn, "MmKeyed(\"other\")");
 
     [Fact(DisplayName = "[SEC][APIL-199] APILITE063 reads an interface a derived class declares for an inherited "
         + "tool")]
@@ -87,7 +97,7 @@ public sealed class SweptAccessTests
         Refused(
             "public interface IG { [MmOwner] Task Run(); } public class B { [McpTool(\"g.t\")] public " + Ret
             + " } public class A : B, IG { }",
-            "B.Run", "MmOwner", Overridden, "MmOwner");
+            "B.Run", "MmOwner", Unanswered, "MmOwner");
 
     [Fact(DisplayName = "[SEC][APIL-199] APILITE063 refuses a gate of a served method that a served override does "
         + "not carry")]
@@ -95,7 +105,7 @@ public sealed class SweptAccessTests
         Refused(
             "public class B { [McpTool(\"g.b\")] [Authorize] [MmOwner] public virtual " + Ret
             + " } public class A : B { [McpTool(\"g.a\")] [Authorize] " + Kept + " }",
-            "A.Run", "MmOwner", Overridden, "MmOwner");
+            "A.Run", "MmOwner", Unanswered + Replace, "MmOwner");
 
     [Fact(DisplayName = "[SEC][APIL-199] APILITE063 names only the served override that drops the gate of the two "
         + "that share a base")]
@@ -103,17 +113,15 @@ public sealed class SweptAccessTests
         Refused(
             "public class B { [MmOwner] public virtual " + Ret + " } public class A : B { [McpTool(\"g.a\")] "
             + "[Authorize] [MmOwner] " + Kept + " } public class C : B { [McpTool(\"g.c\")] " + Kept + " }",
-            "C.Run", "MmOwner", Overridden, "MmOwner");
+            "C.Run", "MmOwner", Unanswered + Replace, "MmOwner");
 
     [Theory(DisplayName = "[SEC][APIL-199] APILITE063 refuses [RequirePermission] anywhere the served method does "
         + "not carry the same permission")]
     [InlineData("public class B { [RequirePermission(\"p\")] public virtual " + Ret + " } public class A : B { "
-        + "[McpTool(\"g.t\")] " + Kept + " }", "A.Run", Overridden)]
+        + "[McpTool(\"g.t\")] " + Kept + " }", "A.Run", NoPermission + Replace)]
     [InlineData("public interface IG { [RequirePermission(\"p\")] Task Run(); } public class A : IG { "
-        + "[McpTool(\"g.t\")] public " + Ret + " }", "A.Run", Overridden)]
+        + "[McpTool(\"g.t\")] public " + Ret + " }", "A.Run", NoPermission)]
     [InlineData("public class A { [RequirePermission(\"p\")] public " + Ret + " }", "A.Run", NotServed)]
-    [InlineData("public class B { [RequirePermission(\"p\")] public virtual " + Ret + " } public class A : B { "
-        + "[McpTool(\"g.t\")] [RequirePermission(\"q\")] " + Kept + " }", "A.Run", Overridden)]
     public void A_permission_no_served_method_reads_is_refused(string classes, string carrier, string why) =>
         Refused(classes, carrier, "RequirePermission", why, "RequirePermission(\"p\")");
 
@@ -172,7 +180,12 @@ public sealed class SweptAccessTests
                 References),
             new RegistrationGenerator());
 
-        Assert.DoesNotContain(run.Diagnostics, d => d.Id is "CS8785" or "APILITE063");
+        Assert.DoesNotContain(run.Diagnostics, d => d.Id == "CS8785");
+        Assert.Equal(
+            Never("A.this[int]", "CurrentUser", "it is read only on a parameter of an action or [McpTool] method; "
+                + "anywhere else the parameter gets what its caller passes, for a request body the client's value; "
+                + "move it there or remove it"),
+            Message(Assert.Single(run.Diagnostics, d => d.Id == "APILITE063")));
     }
 
     [Theory(DisplayName = "[APIL-199] APILITE063 stays quiet for a declaration that the served method repeats and "

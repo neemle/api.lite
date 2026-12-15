@@ -1,0 +1,231 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Linq;
+using System.Threading;
+using Microsoft.CodeAnalysis;
+
+namespace Neemle.ApiLite.Generator;
+
+internal static partial class UnaskedGate
+{
+    private enum Kind { None, Identity, Access, Permission, Gate }
+
+    private sealed partial class Search(AccessScope scope)
+    {
+        private readonly ServedIndex _served = new(scope.Compilation, scope.Calls);
+        private readonly ImmutableArray<Finding>.Builder _found = ImmutableArray.CreateBuilder<Finding>();
+        private readonly HashSet<(string, string, string)> _reported = [];
+        private readonly Dictionary<INamedTypeSymbol, Kind> _kinds = new(SymbolEqualityComparer.Default);
+
+        internal EquatableArray<Finding> Run(CancellationToken cancellation)
+        {
+            Sweep(cancellation);
+            Walk(cancellation);
+            return _found.ToImmutable();
+        }
+
+        private Kind KindOf(INamedTypeSymbol type)
+        {
+            if (_kinds.TryGetValue(type, out var kind)) return kind;
+            return _kinds[type] = type.ToDisplayString() switch
+            {
+                ActionSecurity.AuthorizeAttribute or ParameterRoles.CurrentUserAttribute
+                    or ParameterRoles.CurrentPatAttribute => Kind.Identity,
+                McpToolGenerator.AccessAttribute => Kind.Access,
+                ActionSecurity.PermissionAttribute => Kind.Permission,
+                _ => scope.Family.Match(type) is null ? Kind.None : Kind.Gate,
+            };
+        }
+
+        private void Judge(Use use)
+        {
+            switch (KindOf(use.Class))
+            {
+                case Kind.Identity:
+                    Identity(use);
+                    break;
+                case Kind.Access:
+                    Access(use);
+                    break;
+                case Kind.Permission:
+                    Placed(use, "");
+                    break;
+                case Kind.Gate:
+                    Placed(use, Derivation(use.Class));
+                    break;
+            }
+        }
+
+        private string Derivation(INamedTypeSymbol type)
+        {
+            var declared = scope.Family.Match(type)!;
+            if (SymbolEqualityComparer.Default.Equals(declared, type)) return "";
+            var gate = GateDiagnostics.Display(SymbolNames.MetadataName(declared));
+            return "it derives from the gate attribute [" + gate + "], and a gate is matched by its exact class; "
+                + "declare it with [assembly: ApiLiteGate] or apply [" + gate + "]";
+        }
+
+        private void Placed(Use use, string derived)
+        {
+            foreach (var (carrier, why, remedy) in Places(use))
+                if (derived.Length == 0) Add(carrier, use, why, remedy);
+                else Add(carrier, use, derived);
+        }
+
+        private IEnumerable<(ISymbol Carrier, string Why, string Remedy)> Places(Use use) => use.Place switch
+        {
+            Place.Method => OnMethod(use, (IMethodSymbol)use.Target),
+            Place.Signature => OnSignature(use),
+            Place.Type => [(use.Target, OnAType, "")],
+            Place.Assembly => [(use.Target, OnTheAssembly, "")],
+            Place.Module => [(use.Target, OnTheModule, "")],
+            _ => [(use.Target, NotServed, "")],
+        };
+
+        private IEnumerable<(ISymbol, string, string)> OnMethod(Use use, IMethodSymbol method)
+        {
+            var calls = _served.Of(method);
+            foreach (var call in calls.Where(c => !Honours(c, use.Class)))
+                yield return (method, Undeclared(call, use.Class), "");
+            var around = _served.Around(method);
+            foreach (var unanswered in Unanswered(around, use.Class, method))
+                yield return unanswered;
+            if (calls.Count > 0) yield break;
+            foreach (var relation in around.Where(r => !r.Behind && !Same(r.Call.Method, use)))
+                yield return (method, Answered(relation.Call, use.Class) ? NotServedBesideOwn : NotServed, "");
+            if (around.Count == 0) yield return (method, NotServed, "");
+        }
+
+        private IEnumerable<(ISymbol, string, string)> OnSignature(Use use)
+        {
+            if ((use.Target as IMethodSymbol ?? use.Target.ContainingSymbol as IMethodSymbol) is not { } method)
+            {
+                yield return (use.Target.ContainingSymbol, OnASignature, "");
+                yield break;
+            }
+
+            var calls = _served.Of(method);
+            var around = _served.Around(method);
+            if (calls.Count > 0 || around.Count == 0)
+                yield return (method, calls.Any(c => Answered(c, use.Class)) ? OnASignatureOfOwn : OnASignature, "");
+            foreach (var unanswered in Unanswered(around, use.Class, method))
+                yield return unanswered;
+            if (calls.Count > 0) yield break;
+            foreach (var relation in around.Where(r => !r.Behind && !Same(r.Call.Method, use)))
+                yield return (method, Answered(relation.Call, use.Class) ? OnASignatureOfOwn : OnASignature, "");
+        }
+
+        private IEnumerable<(ISymbol, string, string)> Unanswered(
+            IReadOnlyList<ServedIndex.Relation> around, INamedTypeSymbol behind, IMethodSymbol declaration)
+        {
+            var kind = IsPermission(behind) ? "permission" : "gate";
+            foreach (var relation in around.Where(r => r.Behind && !Answered(r.Call, behind)))
+                yield return (
+                    relation.Call.Method,
+                    "the served method carries no " + kind + " of its own; put one on it, or remove this one",
+                    Replaceable(declaration, relation.Call.Method) ? New : "");
+        }
+
+        private static bool IsPermission(INamedTypeSymbol type) =>
+            type.ToDisplayString() == ActionSecurity.PermissionAttribute;
+
+        private static bool Honours(ServedCall call, INamedTypeSymbol type) =>
+            IsPermission(type) || call.Declared.Contains(GateFamily.Gate.Of(type));
+
+        private static bool Answered(ServedCall call, INamedTypeSymbol behind) =>
+            ActionSecurity.Honoured(call.Method).Any(own => own.AttributeClass is { } type
+                && IsPermission(type) == IsPermission(behind)
+                && (IsPermission(type) || call.Declared.Contains(GateFamily.Gate.Of(type))));
+
+        private string Undeclared(ServedCall call, INamedTypeSymbol type) =>
+            call.Rest && !scope.IsOwn(call.Method)
+                ? "assembly " + call.Method.ContainingAssembly.Name + " generates the endpoint and does not declare "
+                    + "it with [assembly: ApiLiteGate]; declare the model and the gate there"
+                : "assembly " + scope.Family.Declarer(type) + " declares it with [assembly: ApiLiteGate] but this "
+                    + "project, which generates the call, does not; declare the model and the gate here";
+
+        private static bool Replaceable(IMethodSymbol declaration, IMethodSymbol served)
+        {
+            if (declaration.IsAbstract) return false;
+            for (var at = served.OverriddenMethod; at is not null; at = at.OverriddenMethod)
+                if (SymbolEqualityComparer.Default.Equals(at.OriginalDefinition, declaration.OriginalDefinition))
+                    return true;
+            return false;
+        }
+
+        private static bool Same(IMethodSymbol method, Use use) => ActionSecurity.Honoured(method).Any(own =>
+            SymbolEqualityComparer.Default.Equals(own.AttributeClass, use.Class)
+            && own.ConstructorArguments.SequenceEqual(use.Data!.ConstructorArguments)
+            && own.NamedArguments.SequenceEqual(use.Data.NamedArguments));
+
+        private void Access(Use use)
+        {
+            if (use is not { Target: IMethodSymbol method, Data: { } data } || !Restricts(data)) return;
+            if (_served.Of(method).Any(c => !c.Rest)) return;
+            var tools = _served.Around(method).Where(r => !r.Call.Rest).ToList();
+            if (tools.Count > 0) AccessAround(use, method, tools);
+            else if (!ApiGenerator.HasAttr(method, McpToolGenerator.ToolAttribute)) Add(method, use, ToolAccessOnly);
+        }
+
+        private void AccessAround(Use use, IMethodSymbol method, IReadOnlyList<ServedIndex.Relation> tools)
+        {
+            foreach (var relation in tools.Where(r => r.Behind && !Classified(r.Call.Method)))
+                Add(relation.Call.Method, use, NoOwnAccess);
+            foreach (var relation in tools.Where(r => !r.Behind && !Same(r.Call.Method, use)))
+                Add(method, use, AccessBelow);
+        }
+
+        private static bool Restricts(AttributeData access) =>
+            McpToolGenerator.ScopeClassName(access) is McpToolGenerator.BoundClass or McpToolGenerator.ResolvedClass;
+
+        private static bool Classified(IMethodSymbol method) =>
+            ApiGenerator.HasAttr(method, McpToolGenerator.AccessAttribute);
+
+        private void Identity(Use use)
+        {
+            if (use.Class.ToDisplayString() != ActionSecurity.AuthorizeAttribute) OnCurrentValue(use);
+            else if (use.Target is INamedTypeSymbol type) OnDerivingType(type, use);
+            else if (use.Target is IMethodSymbol method) Missing(method, use, served => !Authenticated(served));
+        }
+
+        private void OnCurrentValue(Use use)
+        {
+            if (use.Target is not IParameterSymbol parameter) return;
+            if (parameter.ContainingSymbol is IMethodSymbol method
+                && (_served.Of(method).Count > 0 || _served.Around(method).Count > 0))
+                Missing(method, use, served => !served.Parameters[parameter.Ordinal].GetAttributes()
+                    .Any(own => SymbolEqualityComparer.Default.Equals(own.AttributeClass, use.Class)));
+            else
+                Add(parameter.ContainingSymbol, use, CallerValue);
+        }
+
+        private void Missing(IMethodSymbol method, Use use, Func<IMethodSymbol, bool> lacks)
+        {
+            var served = _served.Of(method).Count > 0;
+            foreach (var relation in _served.Around(method).Where(r => (!served || r.Behind) && lacks(r.Call.Method)))
+                Add(relation.Call.Method, use, Uncarried, Remedy(use, method, relation));
+        }
+
+        private static string Remedy(Use use, IMethodSymbol declaration, ServedIndex.Relation relation)
+        {
+            if (!relation.Behind || use.Class.ToDisplayString() != ActionSecurity.AuthorizeAttribute) return "";
+            return Replaceable(declaration, relation.Call.Method) ? New : Contract;
+        }
+
+        private void OnDerivingType(INamedTypeSymbol type, Use use)
+        {
+            foreach (var call in _served.InheritedBy(type).Where(c => !Authenticated(c.Method)))
+                Add(call.Method, use, Uncarried);
+        }
+
+        private static bool Authenticated(IMethodSymbol method) => ActionSecurity.Of(method).Authorize;
+
+        private void Add(ISymbol carrier, Use use, string why, string remedy = "")
+        {
+            var name = scope.Name(carrier);
+            var gate = GateDiagnostics.Display(SymbolNames.MetadataName(use.Class));
+            if (_reported.Add((name, gate, why))) _found.Add(new Finding(name, gate, why + remedy, use.Site));
+        }
+    }
+}

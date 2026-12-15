@@ -2377,7 +2377,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 .Select(f => (string)f.ConstantValue!)
                 .ToImmutableHashSet(System.StringComparer.Ordinal);
 
-    private static string ScopeClassName(AttributeData declared) =>
+    internal static string ScopeClassName(AttributeData declared) =>
         declared.ConstructorArguments.Length == 1
         && declared.ConstructorArguments[0] is { Type: INamedTypeSymbol type, Value: { } value }
             ? type.GetMembers().OfType<IFieldSymbol>()

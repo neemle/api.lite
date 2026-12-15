@@ -80,7 +80,8 @@ public sealed class UnaskedGateLibraryTests
         "WideGate", Derived)]
     [InlineData("public class Root { [LibGate] public virtual Task Run() => Task.CompletedTask; } public class Tools "
         + ": Root { [McpTool(\"l.run\")] public override Task Run() => Task.CompletedTask; }", "LibGate",
-        "it is on an overridden or implemented method, " + Read)]
+        "the served method carries no gate of its own; put one on it, or remove this one; or, if this method is "
+        + "meant to be public, declare it with 'new' instead of 'override'")]
     [InlineData("public class Tools { [McpTool(\"l.run\")] public Task Run([LibGate] int id) => Task.CompletedTask; }",
         "LibGate", "it is on a parameter or return value, " + Read)]
     public void A_gate_around_a_referenced_tool_is_reported(string types, string gate, string why)

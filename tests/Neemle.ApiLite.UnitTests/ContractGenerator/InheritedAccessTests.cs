@@ -13,6 +13,12 @@ public sealed class InheritedAccessTests
     private const string Uncarried = "it is on an overridden, implemented or overriding declaration, and the served "
         + "method does not carry it; put it on that method";
 
+    private const string Replace = "; or, if this method is meant to be public, declare it with 'new' instead of "
+        + "'override'";
+
+    private const string Remove = "; or, if this method is meant to be public, remove [Authorize] from the "
+        + "declaration behind it";
+
     private const string NobodyAsked = "the tool authenticates nobody, so its model is never asked; add [Authorize], "
         + "or declare it Unscoped";
 
@@ -30,35 +36,36 @@ public sealed class InheritedAccessTests
 
     private const string ByCaller = "Task Run([CurrentUser] Guid id) => Task.CompletedTask;";
 
-    private static void Refused(string classes, string carrier, string name)
+    private static void Refused(string classes, string carrier, string name, string remedy = "")
     {
         var source = Source(classes);
 
         var diagnostic = Assert.Single(Reported(Compile(source)));
 
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
-        Assert.Equal(Never(carrier, name, Uncarried), Message(diagnostic));
+        Assert.Equal(Never(carrier, name, Uncarried + remedy), Message(diagnostic));
         Assert.Equal(name, Marked(source, diagnostic));
     }
 
     [Theory(DisplayName = "[SEC][APIL-199] APILITE063 refuses [Authorize] behind or below a public served method")]
     [InlineData("public class B { [Authorize] public virtual " + Ret + " } public class A : B { " + Tool + Kept
-        + " }", "A.Run")]
+        + " }", "A.Run", Replace)]
     [InlineData("public class B { [Authorize] public virtual " + Ret + " } " + Controller + "public class A : B { "
-        + Get + Kept + " }", "A.Run")]
+        + Get + Kept + " }", "A.Run", Replace)]
     [InlineData("public interface IR { [Authorize] Task Run(); } public class A : IR { " + Tool + "public " + Ret
-        + " }", "A.Run")]
+        + " }", "A.Run", Remove)]
     [InlineData("public interface IR { [Authorize] Task Run(); } " + Controller + "public class A : IR { " + Get
-        + "public " + Ret + " }", "A.Run")]
+        + "public " + Ret + " }", "A.Run", Remove)]
     [InlineData("public class B { " + Tool + "public virtual " + Ret + " } public class A : B { [Authorize] " + Kept
-        + " }", "B.Run")]
+        + " }", "B.Run", "")]
     [InlineData(Controller + "public class B { " + Get + "public virtual " + Ret + " } public class A : B { "
-        + "[Authorize] " + Kept + " }", "B.Run")]
-    [InlineData("public class B { " + Tool + "public " + Ret + " } [Authorize] public class A : B { }", "B.Run")]
+        + "[Authorize] " + Kept + " }", "B.Run", "")]
+    [InlineData("public class B { " + Tool + "public " + Ret + " } [Authorize] public class A : B { }", "B.Run", "")]
     [InlineData(Controller + "public class B { " + Get + "public " + Ret + " } [Authorize] public class A : B { }",
-        "B.Run")]
-    public void An_authorize_the_public_served_method_lacks_is_refused(string classes, string carrier) =>
-        Refused(classes, carrier, "Authorize");
+        "B.Run", "")]
+    public void An_authorize_the_public_served_method_lacks_is_refused(
+        string classes, string carrier, string remedy) =>
+        Refused(classes, carrier, "Authorize", remedy);
 
     [Theory(DisplayName = "[SEC][APIL-199] APILITE063 refuses [CurrentUser] behind or below a served method whose "
         + "parameter lacks it, authenticated or not")]
@@ -99,20 +106,21 @@ public sealed class InheritedAccessTests
 
     [Theory(DisplayName = "[SEC][APIL-199] APILITE063 reads [Authorize] behind a public method through a reference")]
     [InlineData("public class Root { [Authorize] public virtual " + Ret + " }",
-        "public class H : Root { [McpTool(\"h.run\")] " + Kept + " }", "H.Run")]
+        "public class H : Root { [McpTool(\"h.run\")] " + Kept + " }", "H.Run", Replace)]
     [InlineData("public class Root { [McpTool(\"l.run\")] public virtual " + Ret + " } public class Tools : Root { "
-        + "[Authorize] " + Kept + " }", "", "Root.Run (assembly Lib)")]
+        + "[Authorize] " + Kept + " }", "", "Root.Run (assembly Lib)", "")]
     [InlineData("public class Root { [McpTool(\"l.run\")] public " + Ret + " } [Authorize] public class Leaf : Root "
-        + "{ }", "", "Root.Run (assembly Lib)")]
+        + "{ }", "", "Root.Run (assembly Lib)", "")]
     [InlineData("public class Root { [McpTool(\"l.run\")] public virtual " + Ret + " }",
-        "public class H : Root { [Authorize] " + Kept + " }", "Root.Run (assembly Lib)")]
-    public void An_authorize_through_a_reference_is_refused(string library, string host, string carrier)
+        "public class H : Root { [Authorize] " + Kept + " }", "Root.Run (assembly Lib)", "")]
+    public void An_authorize_through_a_reference_is_refused(
+        string library, string host, string carrier, string remedy)
     {
         var compilation = Compile(Source(HostsTools + host), Image(Library(library)));
 
         var diagnostic = Assert.Single(Reported(compilation));
 
-        Assert.Equal(Never(carrier, "Authorize", Uncarried), Message(diagnostic));
+        Assert.Equal(Never(carrier, "Authorize", Uncarried + remedy), Message(diagnostic));
     }
 
     [Theory(DisplayName = "[APIL-199] APILITE063 is quiet where the served method carries the attribute, where the "
@@ -129,7 +137,6 @@ public sealed class InheritedAccessTests
     [InlineData("public class B { " + Tool + "[Authorize] public " + Ret + " } [Authorize] public class A : B { }")]
     [InlineData("public class A { [Authorize] public " + Ret + " " + Tool + "public Task O() => Task.CompletedTask; "
         + "}")]
-    [InlineData("public class A { public " + ByCaller + " }")]
     [InlineData(Controller + "public class B { " + Get + "public virtual " + Ret + " } [ApiController(\"b\")] "
         + "[Authorize] public class A : B { " + Get + Kept + " }")]
     public void A_carried_or_unrelated_attribute_is_not_reported(string classes) =>

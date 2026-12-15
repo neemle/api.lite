@@ -18,8 +18,16 @@ public sealed class ServedLibraryTests
     private const string OnTheModule = "it is on the module, and a gate is read from the action or tool method only; "
         + "put it on that method";
 
-    private const string ToolUndeclared = "its assembly declares it with [assembly: ApiLiteGate] but this project, "
-        + "which generates the tool, does not; declare it here";
+    private const string ToolUndeclared = "assembly Lib declares it with [assembly: ApiLiteGate] but this project, "
+        + "which generates the call, does not; declare the model and the gate here";
+
+    private const string NoGate = "the served method carries no gate of its own; put one on it, or remove this one";
+
+    private const string NoPermission = "the served method carries no permission of its own; put one on it, or "
+        + "remove this one";
+
+    private const string Replace = "; or, if this method is meant to be public, declare it with 'new' instead of "
+        + "'override'";
 
     private const string ActionUndeclared = "assembly Lib generates the endpoint and does not declare it with "
         + "[assembly: ApiLiteGate]; declare the model and the gate there";
@@ -80,17 +88,17 @@ public sealed class ServedLibraryTests
     [InlineData("public class Tools { [LibGate] public Tools() { } " + Tool + " }", "",
         "Tools.Tools() (assembly Lib)", "LibGate", NotServed)]
     [InlineData("public interface IRuns { [LibGate] Task Run(); } public class Tools : IRuns { " + Tool + " }", "",
-        "Tools.Run (assembly Lib)", "LibGate", Overridden)]
+        "Tools.Run (assembly Lib)", "LibGate", NoGate)]
     [InlineData("public class Root { " + VirtualTool + " } public class Tools : Root { [LibGate] " + Kept + " }", "",
         "Tools.Run (assembly Lib)", "LibGate", NotServed)]
     [InlineData("public class Root { [RequirePermission(\"p\")] public virtual " + Ret + " } public class Tools : "
         + "Root { [McpTool(\"l.run\")] " + Kept + " }", "", "Tools.Run (assembly Lib)", "RequirePermission",
-        Overridden)]
+        NoPermission + Replace)]
     [InlineData("public interface IRuns { Task Run([LibGate] int id); } public class Tools : IRuns { "
         + "[McpTool(\"l.run\")] public Task Run(int id) => Task.CompletedTask; }", "", "Tools.Run (assembly Lib)",
-        "LibGate", Signature)]
+        "LibGate", NoGate)]
     [InlineData("public interface IRuns { [LibGate] Task Run(); } public class Root { " + Tool + " } public class "
-        + "Leaf : Root, IRuns { }", "", "Root.Run (assembly Lib)", "LibGate", Overridden)]
+        + "Leaf : Root, IRuns { }", "", "Root.Run (assembly Lib)", "LibGate", NoGate)]
     [InlineData("[LibGate] public interface IOwnerOnly { } public class Tools : IOwnerOnly { " + Tool + " }", "",
         "IOwnerOnly (assembly Lib)", "LibGate", OnAType)]
     [InlineData("[LibGate] public interface IOwnerOnly { } public class Root { " + Tool + " } public class Leaf : "
@@ -121,9 +129,10 @@ public sealed class ServedLibraryTests
         "public class H : IOwnerOnly { [McpTool(\"h.run\")] public " + Ret + " }", "IOwnerOnly (assembly Lib)",
         "LibGate", OnAType)]
     [InlineData("public class LibBase { [LibGate] public virtual " + Ret + " }",
-        "public class H : LibBase { [McpTool(\"h.run\")] " + Kept + " }", "H.Run", "LibGate", Overridden)]
+        "public class H : LibBase { [McpTool(\"h.run\")] " + Kept + " }", "H.Run", "LibGate", NoGate + Replace)]
     [InlineData("public class LibBase { [RequirePermission(\"p\")] public virtual " + Ret + " }",
-        "public class H : LibBase { [McpTool(\"h.run\")] " + Kept + " }", "H.Run", "RequirePermission", Overridden)]
+        "public class H : LibBase { [McpTool(\"h.run\")] " + Kept + " }", "H.Run", "RequirePermission",
+        NoPermission + Replace)]
     public void A_gate_behind_an_own_served_method_is_refused(
         string types, string host, string carrier, string gate, string why) =>
         Unlocated(Refused(types, host, LibraryGate), carrier, gate, why);
@@ -141,7 +150,7 @@ public sealed class ServedLibraryTests
     [InlineData("public class Outer { [ApiController(\"a\")] public class Api { " + Verb + "[LibGate] public " + Ret
         + " } }", "Outer.Api.Run (assembly Lib)", ActionUndeclared)]
     [InlineData("public class Root { [LibGate] public virtual " + Ret + " } [ApiController(\"a\")] public class Api "
-        + ": Root { " + Verb + Kept + " }", "Api.Run (assembly Lib)", Overridden)]
+        + ": Root { " + Verb + Kept + " }", "Api.Run (assembly Lib)", NoGate + Replace)]
     [InlineData("[LibGate] [ApiController(\"a\")] public class Api { " + Verb + "public " + Ret + " }",
         "Api (assembly Lib)", OnAType)]
     public void A_gate_around_a_referenced_action_is_refused(string types, string carrier, string why) =>

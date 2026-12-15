@@ -9,56 +9,100 @@ namespace Neemle.ApiLite.Generator;
 
 internal static class UndeclaredLibraryModel
 {
-    private const string Controller = "Neemle.ApiLite.ApiControllerAttribute";
-
     internal static readonly DiagnosticDescriptor NeverAsked = new(
-        "APILITE064", "A referenced endpoint names a model that its assembly does not declare",
-        "{0} (assembly {1}): route '{2}' names '{3}', a model this project declares, but assembly {1} generates the "
-            + "endpoint without it, so its caller is never asked about that model; declare the model in {1} with "
-            + "[assembly: ApiLiteModel]",
-        "ApiLite", DiagnosticSeverity.Error, isEnabledByDefault: true);
+        "APILITE064", "A served call names a model that the project generating it does not declare",
+        "{0}", "ApiLite", DiagnosticSeverity.Error, isEnabledByDefault: true);
 
-    private sealed record Finding(string Action, string Assembly, string Route, string Token);
+    private const string Never = ", so its caller is never asked about that model; ";
 
-    internal static void Register(
-        IncrementalGeneratorInitializationContext context, IncrementalValueProvider<bool> standDown,
-        IncrementalValueProvider<ModelDeclarations> declarations) =>
-        context.RegisterApiLiteOutput(
-            context.CompilationProvider.Combine(declarations).ReadUnlessStoodDown(
-                standDown, static (pair, cancellation) => Find(pair.Left, pair.Right, cancellation),
-                EquatableArray<Finding>.Empty),
-            Report);
+    private const string Here = " but this project, which generates the call, does not" + Never
+        + "declare the model here with [assembly: ApiLiteModel]";
 
-    private static void Report(SourceProductionContext spc, EquatableArray<Finding> findings)
+    internal static void Report(SourceProductionContext spc, EquatableArray<string> findings)
     {
         foreach (var finding in findings)
-            spc.ReportDiagnostic(Diagnostic.Create(
-                NeverAsked, null, finding.Action, finding.Assembly, finding.Route, finding.Token));
+            spc.ReportDiagnostic(Diagnostic.Create(NeverAsked, null, finding));
     }
 
-    private static EquatableArray<Finding> Find(
-        Compilation compilation, ModelDeclarations declarations, CancellationToken cancellation)
+    internal static EquatableArray<string> Find(AccessScope scope, CancellationToken cancellation)
     {
-        if (declarations.Models.Length == 0) return EquatableArray<Finding>.Empty;
-        var tokens = new HashSet<string>(declarations.Models.Select(m => m.Token), StringComparer.OrdinalIgnoreCase);
-        cancellation.ThrowIfCancellationRequested();
-        return McpToolGenerator.Scanned(compilation)
-            .Where(a => !UnaskedGate.IsOwn(compilation, a))
-            .SelectMany(a => Unasked(a, tokens))
-            .ToImmutableArray();
+        var search = new Search(scope);
+        foreach (var call in scope.Calls)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            if (call.Rest) search.Route(call);
+            else if (scope.Hosts) search.Tool(call.Method);
+        }
+
+        return search.Found.Distinct().ToImmutableArray();
     }
 
-    private static IEnumerable<Finding> Unasked(IAssemblySymbol assembly, HashSet<string> host)
+    private sealed class Search(AccessScope scope)
     {
-        var declared = new HashSet<string?>(
-            assembly.GetAttributes().Where(a => a.ClassName() == DeclarationAttributes.Model).Select(a => a.Text(0)),
-            StringComparer.OrdinalIgnoreCase);
-        var hooked = RemovedAuthorizerMember.Types(assembly.GlobalNamespace)
-            .Where(t => ApiGenerator.HasAttr(t, Controller) && !ApiGenerator.HasSkipResourceGates(t));
-        foreach (var action in hooked.SelectMany(ApiGenerator.VerbActions))
-        foreach (var token in action.Tokens.Where(t => host.Contains(t) && !declared.Contains(t)).OrderBy(t => t))
-            yield return new Finding(
-                action.Method.ContainingType.ToDisplayString() + "." + action.Method.Name, assembly.Name,
-                action.Route, token);
+        private readonly Dictionary<IAssemblySymbol, ImmutableDictionary<string, string>> _declared =
+            new(SymbolEqualityComparer.Default);
+
+        private Dictionary<string, (string Token, string Assembly)>? _referenced;
+
+        internal List<string> Found { get; } = [];
+
+        private ImmutableDictionary<string, string> Own => Declared(scope.Compilation.Assembly);
+
+        private Dictionary<string, (string Token, string Assembly)> Referenced => _referenced ??= scope.Referenced
+            .OrderBy(a => a.Name, StringComparer.Ordinal)
+            .SelectMany(a => Declared(a).Values.Select(token => (Token: token, Assembly: a.Name)))
+            .GroupBy(x => x.Token, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+        private ImmutableDictionary<string, string> Declared(IAssemblySymbol assembly)
+        {
+            if (!_declared.TryGetValue(assembly, out var tokens))
+                _declared[assembly] = tokens = assembly.GetAttributes()
+                    .Where(a => a.ClassName() == DeclarationAttributes.Model)
+                    .Select(a => a.Text(0))
+                    .OfType<string>()
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToImmutableDictionary(t => t, t => t, StringComparer.OrdinalIgnoreCase);
+            return tokens;
+        }
+
+        internal void Route(ServedCall call)
+        {
+            if (ApiGenerator.HasSkipResourceGates(call.Method.ContainingType)) return;
+            var assembly = call.Method.ContainingAssembly;
+            var declared = Declared(assembly);
+            foreach (var token in call.Tokens!.Where(t => !declared.ContainsKey(t)).OrderBy(t => t))
+            {
+                var names = $"{scope.Name(call.Method)}: route '{call.Route}' names '{token}', a model ";
+                if (!scope.IsOwn(assembly)) Theirs(names, token, assembly.Name);
+                else if (Referenced.TryGetValue(token, out var by))
+                    Found.Add(names + $"assembly {by.Assembly} declares," + Here + ", or set SkipResourceGates");
+            }
+        }
+
+        private void Theirs(string names, string token, string emitter)
+        {
+            var by = Own.ContainsKey(token) ? "this project declares"
+                : Referenced.TryGetValue(token, out var declarer) ? $"assembly {declarer.Assembly} declares"
+                : null;
+            if (by is not null)
+                Found.Add(names + $"{by}, but assembly {emitter} generates the endpoint without it" + Never
+                    + $"declare the model in {emitter} with [assembly: ApiLiteModel]");
+        }
+
+        internal void Tool(IMethodSymbol tool)
+        {
+            if (Referenced.Count == 0 || IsUnscoped(tool)) return;
+            foreach (var (path, argument) in ToolArguments.Of(tool))
+                if (!Own.ContainsKey(argument) && Referenced.TryGetValue(argument, out var by))
+                    Found.Add(
+                        $"{scope.Name(tool)}: parameter '{path}' names '{by.Token}', a model assembly {by.Assembly} "
+                        + "declares," + Here
+                        + ", or mark the tool [McpAccess(McpAccessClass.Unscoped, Reason = ...)]");
+        }
+
+        private static bool IsUnscoped(IMethodSymbol tool) => tool.GetAttributes()
+            .Where(a => a.ClassName() == McpToolGenerator.AccessAttribute)
+            .Any(a => McpToolGenerator.ScopeClassName(a) == McpToolGenerator.UnscopedClass);
     }
 }

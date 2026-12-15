@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using System.Threading;
 using Microsoft.CodeAnalysis;
@@ -9,18 +11,20 @@ internal static partial class UnaskedGate
 {
     private sealed partial class Search
     {
+        private readonly Dictionary<(ISymbol, bool), ImmutableArray<AttributeData>> _written = [];
+
         private void Sweep(CancellationToken cancellation)
         {
-            foreach (var tree in _compilation.SyntaxTrees)
+            foreach (var tree in scope.Compilation.SyntaxTrees)
             {
                 cancellation.ThrowIfCancellationRequested();
                 var written = tree.GetRoot(cancellation).DescendantNodes().OfType<AttributeSyntax>().ToList();
                 if (written.Count == 0) continue;
-                var model = _compilation.GetSemanticModel(tree);
+                var model = scope.Compilation.GetSemanticModel(tree);
                 foreach (var node in written)
-                    if (model.GetTypeInfo(node, cancellation).Type is INamedTypeSymbol type
+                    if (model.GetTypeInfo(node, cancellation).Type is INamedTypeSymbol type && KindOf(type) != Kind.None
                         && Written(model, node, type) is { } use)
-                        Judge(use, null);
+                        Judge(use);
             }
         }
 
@@ -35,23 +39,28 @@ internal static partial class UnaskedGate
             return new Use(type, target, data is null ? Place.Other : place, data, site);
         }
 
-        private static AttributeData? Data(AttributeSyntax node, ISymbol target, Place place)
+        private AttributeData? Data(AttributeSyntax node, ISymbol target, Place place)
         {
-            var written = place == Place.Signature && target is IMethodSymbol method
-                ? method.GetReturnTypeAttributes()
-                : target.GetAttributes();
-            return written.FirstOrDefault(a => a.ApplicationSyntaxReference!.GetSyntax() == node);
+            var returned = place == Place.Signature && target is IMethodSymbol;
+            if (!_written.TryGetValue((target, returned), out var attributes))
+                _written[(target, returned)] = attributes = returned
+                    ? ((IMethodSymbol)target).GetReturnTypeAttributes()
+                    : target.GetAttributes();
+            return attributes.FirstOrDefault(a => a.ApplicationSyntaxReference!.Span == node.Span
+                && a.ApplicationSyntaxReference.SyntaxTree == node.SyntaxTree);
         }
 
         private (ISymbol? Target, Place Place) Target(SemanticModel model, AttributeListSyntax list)
         {
             var named = list.Target?.Identifier.ValueText;
-            if (named == "assembly") return (_compilation.Assembly, Place.Assembly);
-            if (named == "module") return (_compilation.SourceModule, Place.Module);
+            if (named == "assembly") return (scope.Compilation.Assembly, Place.Assembly);
+            if (named == "module") return (scope.Compilation.SourceModule, Place.Module);
             var declared = Declared(model, list.Parent!);
             var returned = named == "return";
             return declared switch
             {
+                IMethodSymbol { Parameters.Length: > 0 } method when named == "param" =>
+                    (method.Parameters[method.Parameters.Length - 1], Place.Signature),
                 IMethodSymbol method => (Definition(method), returned ? Place.Signature : Place.Method),
                 IParameterSymbol { ContainingSymbol: IMethodSymbol method } parameter =>
                     (Definition(method).Parameters[parameter.Ordinal], Place.Signature),
