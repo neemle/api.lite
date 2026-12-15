@@ -137,6 +137,9 @@ public sealed class UnreadPlacementTests
         + "binds")]
     [InlineData("[LibGate] public sealed record Body(string Name);", "Body (assembly Lib)")]
     [InlineData("public sealed record Body([LibGate] string Name);", "Body.Body(string) (assembly Lib)")]
+    [InlineData("public sealed record Body([property: LibGate] string Name);", "Body.Name (assembly Lib)")]
+    [InlineData("[LibGate] public interface IOwned { } public sealed record Body(string Name) : IOwned;",
+        "IOwned (assembly Lib)")]
     public void A_gate_on_a_bound_body_of_a_reference_is_refused(string body, string carrier)
     {
         var library = Named("Lib", Declaration + body);

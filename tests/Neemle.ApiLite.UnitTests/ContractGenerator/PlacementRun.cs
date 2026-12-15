@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
 using System.Text.Json;
+using Microsoft.AspNetCore.Http;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.Extensions.DependencyInjection;
@@ -96,7 +97,9 @@ internal static class PlacementRun
     internal static Unit Build(string name, string source, params Unit[] references) =>
         Emit(name, Usings + source, [Kit, .. references]);
 
-    private static Unit Emit(string name, string source, Unit[] references)
+    internal static Unit Library(string name, string source) => Emit(name, Usings + source, [Kit], generate: false);
+
+    private static Unit Emit(string name, string source, Unit[] references, bool generate = true)
     {
         var assembly = name + "_" + Guid.NewGuid().ToString("N");
         var platform = GeneratorCompileHarness.PlatformReferencesWith(
@@ -105,12 +108,7 @@ internal static class PlacementRun
             .Select(r => r.Reference);
         var compilation = GeneratorCompileHarness.Compile(
             assembly, [GeneratorCompileHarness.Parse(source)], [.. platform, .. closure]);
-        var code = GeneratorCompileHarness.Run(
-            compilation, new ApiGenerator(), new McpToolGenerator(), new JsonCodecGenerator());
-        var checks = GeneratorCompileHarness.Run(compilation, new RegistrationGenerator());
-        var output = code.Output.AddSyntaxTrees(checks.Output.SyntaxTrees.Where(
-            t => t.FilePath.EndsWith(RegistrationGenerator.McpHint, StringComparison.Ordinal)));
-        var errors = Errors([.. code.Diagnostics, .. checks.Diagnostics]);
+        var (output, errors) = generate ? Generated(compilation) : (compilation, []);
         using var image = new MemoryStream();
         if (errors.Length == 0)
         {
@@ -123,6 +121,16 @@ internal static class PlacementRun
         }
 
         return new Unit(assembly, image.ToArray(), errors, references);
+    }
+
+    private static (Compilation Output, string[] Errors) Generated(CSharpCompilation compilation)
+    {
+        var code = GeneratorCompileHarness.Run(
+            compilation, new ApiGenerator(), new McpToolGenerator(), new JsonCodecGenerator());
+        var checks = GeneratorCompileHarness.Run(compilation, new RegistrationGenerator());
+        var output = code.Output.AddSyntaxTrees(checks.Output.SyntaxTrees.Where(
+            t => t.FilePath.EndsWith(RegistrationGenerator.McpHint, StringComparison.Ordinal)));
+        return (output, Errors([.. code.Diagnostics, .. checks.Diagnostics]));
     }
 
     private static string[] Errors(IEnumerable<Diagnostic> diagnostics) =>
@@ -161,7 +169,8 @@ internal static class PlacementRun
             return services.BuildServiceProvider();
         }
 
-        internal async Task<(int Status, string Text)> RestAsync(Unit endpoints, string route, string? userId)
+        internal async Task<(int Status, string Text)> RestAsync(
+            Unit endpoints, string route, string? userId, string query = "", string? body = null)
         {
             using var provider = Services(userId);
             var endpoint = Assert.Single(
@@ -169,9 +178,17 @@ internal static class PlacementRun
                 e => e.RoutePattern.RawText!.EndsWith(route, StringComparison.Ordinal));
             var values = new Dictionary<string, string>(StringComparer.Ordinal)
             {
-                ["tenantId"] = Guid.Empty.ToString(),
+                ["tenantId"] = "00000000-0000-0000-0000-0000000000a1",
             };
-            var answer = await EndpointRuntimeHarness.InvokeAsync(endpoint, provider, values);
+            var answer = await EndpointRuntimeHarness.InvokeAsync(endpoint, provider, values, context =>
+            {
+                context.Request.QueryString = new QueryString(query);
+                if (body is null) return;
+                context.Request.Method = "POST";
+                context.Request.ContentType = "application/json";
+                context.Request.Body = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(body));
+                context.Request.ContentLength = context.Request.Body.Length;
+            });
             return (answer.StatusCode, answer.Text);
         }
 

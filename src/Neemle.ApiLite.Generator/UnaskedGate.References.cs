@@ -11,6 +11,7 @@ internal static partial class UnaskedGate
     private sealed partial class Search
     {
         private readonly HashSet<ISymbol> _read = new(SymbolEqualityComparer.Default);
+        private readonly HashSet<ISymbol> _bodies = new(SymbolEqualityComparer.Default);
 
         private void Walk(CancellationToken cancellation)
         {
@@ -77,24 +78,30 @@ internal static partial class UnaskedGate
             if (type is not INamedTypeSymbol named) return [];
             var arguments = named.TypeArguments.AsEnumerable();
             var definition = named.OriginalDefinition;
-            if (!IsBound(definition) || !_read.Add(definition)) return arguments;
+            if (!IsBound(definition) || !_bodies.Add(definition)) return arguments;
             if (!scope.IsOwn(definition)) Members(definition);
             return arguments
                 .Concat(definition.InstanceConstructors.SelectMany(c => c.Parameters).Select(p => p.Type))
-                .Concat(definition.GetMembers().OfType<IPropertySymbol>().Where(p => !p.IsStatic).Select(p => p.Type))
+                .Concat(Properties(definition).Select(p => p.Type))
+                .Concat(definition.AllInterfaces)
                 .Concat(definition.BaseType is { } below ? [below] : System.Array.Empty<ITypeSymbol>());
         }
+
+        private static IEnumerable<IPropertySymbol> Properties(INamedTypeSymbol type) =>
+            type.GetMembers().OfType<IPropertySymbol>().Where(p => !p.IsStatic);
 
         private bool IsBound(INamedTypeSymbol type) => type.ContainingAssembly is { } assembly
             && (scope.IsOwn(assembly) || scope.Referenced.Contains(assembly, SymbolEqualityComparer.Default));
 
         private void Members(INamedTypeSymbol type)
         {
-            Each(type.GetAttributes(), type, Place.Type);
+            if (Unread(type)) Each(type.GetAttributes(), type, Place.Type);
             foreach (var ctor in type.InstanceConstructors.Where(Unread)) Parameters(ctor);
-            foreach (var setter in type.GetMembers().OfType<IPropertySymbol>().Select(p => p.SetMethod))
-                if (setter is not null && Unread(setter))
-                    Parameters(setter);
+            foreach (var property in Properties(type).Where(Unread))
+            {
+                Each(property.GetAttributes(), property, Place.Other);
+                if (property.SetMethod is { } setter) Parameters(setter);
+            }
         }
 
         private void Each(ImmutableArray<AttributeData> attributes, ISymbol target, Place place)
