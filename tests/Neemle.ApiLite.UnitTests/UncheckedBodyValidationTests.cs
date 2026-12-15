@@ -286,6 +286,260 @@ public sealed class UncheckedBodyValidationTests
     public void A_referenced_body_without_attributes_reports_nothing() =>
         Assert.Empty(Reports(Generate("Contracts.Bare", extra: Contracts())));
 
+    private const string UnusableRules = """
+        using Neemle.ApiLite.Validation;
+
+        namespace Unusable;
+
+        public sealed record BadPattern([property: Pattern("(?=a)")] string V);
+        public sealed record BadText([property: Required(ErrorMessage = "{Nope}")] string V);
+        public sealed class PrivateGetter
+        {
+            [Pattern("(?=a)")] public string? V { private get; set; }
+        }
+        """;
+
+    private static MetadataReference Unusable()
+    {
+        var compilation = GeneratorCompileHarness.Compile("UncheckedUnusable", UnusableRules, References());
+        using var image = new MemoryStream();
+        var emitted = compilation.Emit(image);
+        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
+        return MetadataReference.CreateFromImage(image.ToArray());
+    }
+
+    [Theory(DisplayName = "[SEC] a referenced body whose only rule the validator cannot use reports APILITE030 once")]
+    [InlineData("Unusable.BadPattern")]
+    [InlineData("Unusable.BadText")]
+    [InlineData("Unusable.PrivateGetter")]
+    public void A_referenced_body_with_an_unusable_rule_reports(string bodyType)
+    {
+        var report = Assert.Single(Reports(Generate(bodyType, extra: Unusable())));
+
+        Assert.Contains($"has type '{bodyType}'", report.GetMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "[SEC] an MCP tool body from a referenced assembly with a refused pattern reports APILITE030")]
+    public void A_referenced_tool_body_with_a_refused_pattern_reports()
+    {
+        const string source = """
+            using System;
+            using System.Threading.Tasks;
+            using Neemle.ApiLite;
+
+            namespace Probe;
+
+            public sealed class Thing { public string Seen { get; set; } = ""; }
+            public static class ThingView { public static string Render(Thing thing) => thing.Seen; }
+            [System.Text.Json.Serialization.JsonSerializable(typeof(Thing))] public sealed class ThingJson { }
+
+            public sealed class ProbeTools
+            {
+                [McpTool("probe.create", Description = "d", Mask = "Thing not found or access denied",
+                    View = typeof(ThingView), Serialized = typeof(ThingJson))]
+                public Task<Outcome<Thing>> Create(Unusable.BadPattern body) =>
+                    Task.FromResult(Outcome<Thing>.Ok(new Thing { Seen = body.V }));
+            }
+
+            [McpToolHost]
+            public partial class ProbeHost
+            {
+                public ProbeHost() { }
+
+                public Task Audit(
+                    object pat, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
+                    Task.CompletedTask;
+            }
+            """;
+        var compilation = GeneratorCompileHarness.Compile(
+            "UncheckedTool", source, [.. GeneratorCompileHarness.ShippedReferences(), Unusable()]);
+
+        var run = GeneratorCompileHarness.Run(compilation, new McpToolGenerator(), new ValidationGenerator());
+
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Contains("has type 'Unusable.BadPattern'", Assert.Single(Reports(run)).GetMessage(),
+            StringComparison.Ordinal);
+    }
+
+    // Section 803 provenance: APIL-102, FULL, round 2.
+    [Fact(DisplayName = "[SEC] a referenced body whose unreadable rule is inherited reports APILITE030")]
+    public void Referenced_body_with_inherited_unreadable_rule_reports()
+    {
+        const string source = """
+            using Neemle.ApiLite.Validation;
+            namespace Contracts;
+            public class BaseRequest
+            {
+                [Pattern("^[A-Z]+$")]
+                public string? Code { private get; set; }
+            }
+            public sealed class CreateRequest : BaseRequest { }
+            """;
+
+        var contracts = GeneratorCompileHarness.Compile(
+            "InheritedContracts", source, References());
+        using var image = new MemoryStream();
+        var emitted = contracts.Emit(image);
+        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
+
+        var reference = MetadataReference.CreateFromImage(image.ToArray());
+        Assert.Single(Reports(Generate("Contracts.CreateRequest", extra: reference)));
+    }
+
+    private const string LibrarySource = """
+        using Neemle.ApiLite.Validation;
+
+        namespace Library;
+
+        public class ReferencedBase { [Required] public string? Code { private get; set; } }
+        public class MiddleBase : ReferencedBase { }
+        public class EveryKindBase
+        {
+            [Required] public string? Needed { private get; set; }
+            [Email] public string? Mail { private get; set; }
+            [MinLength(2)] public string? Short { private get; set; }
+            [MaxLength(2)] public string? Long { private get; set; }
+            [Minimum(1)] public int Low { private get; set; }
+            [Maximum(9)] public int High { private get; set; }
+            [OneOf("a")] public string? Choice { private get; set; }
+            [Pattern("^a$")] public string? Shape { private get; set; }
+        }
+        public class ShapesBase
+        {
+            [Required] public string? SetOnly { set { } }
+            [Required] public string? Guarded { protected get; set; }
+            [Required] public static string? Shared { get; set; }
+            [Pattern("(?=a)")] public string? Refused { private get; set; }
+            [Required] public string? this[int index] { set { } }
+        }
+        public class GenericBase<T> { [Required] public T? Value { private get; set; } }
+        public class VirtualBase { [Required] protected virtual string? Code { get; set; } }
+        public class OverridingBase : VirtualBase { protected override string? Code { get; set; } }
+        public class ReadableBase { [Required] public string? Code { get; set; } }
+        public class UnruledBase
+        {
+            public string? Code { private get; set; }
+            [Email] public int Number { private get; set; }
+        }
+        """;
+
+    private static GeneratorCompileHarness.Outcome Inheriting(string declarations)
+    {
+        var library = GeneratorCompileHarness.Compile("InheritedLibrary", LibrarySource, References());
+        using var image = new MemoryStream();
+        var emitted = library.Emit(image);
+        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
+        var source = $$"""
+            using System.Threading.Tasks;
+            using Library;
+            using Microsoft.AspNetCore.Http;
+            using Neemle.ApiLite;
+            using Neemle.ApiLite.Validation;
+            namespace Probe;
+            {{declarations}}
+            [ApiController("probe")]
+            public sealed class ProbeController
+            {
+                [Post("")]
+                public Task<IResult> Create(HostRequest body) => Task.FromResult<IResult>(Results.NoContent());
+            }
+            """;
+        var compilation = GeneratorCompileHarness.Compile(
+            "InheritingHost",
+            [GeneratorCompileHarness.Parse(source, null, SourcePath)],
+            [.. References(), MetadataReference.CreateFromImage(image.ToArray())]);
+        return GeneratorCompileHarness.Run(compilation, new ApiGenerator(), new ValidationGenerator());
+    }
+
+    [Theory(DisplayName = "[SEC] an unreadable rule inherited from a referenced base is APILITE032, and only that")]
+    [InlineData("public sealed class HostRequest : ReferencedBase { }", "ReferencedBase.Code")]
+    [InlineData("public sealed class HostRequest : ReferencedBase { [Required] public string? Name { get; set; } }",
+        "ReferencedBase.Code")]
+    [InlineData("public sealed class HostRequest : MiddleBase { }", "ReferencedBase.Code")]
+    [InlineData("public class HostMiddle : ReferencedBase { }\npublic sealed class HostRequest : HostMiddle { }",
+        "ReferencedBase.Code,ReferencedBase.Code")]
+    [InlineData("public sealed class HostRequest : EveryKindBase { }",
+        "EveryKindBase.Choice,EveryKindBase.High,EveryKindBase.Long,EveryKindBase.Low,EveryKindBase.Mail,"
+        + "EveryKindBase.Needed,EveryKindBase.Shape,EveryKindBase.Short")]
+    [InlineData("public sealed class HostRequest : ShapesBase { }",
+        "ShapesBase.Guarded,ShapesBase.Refused,ShapesBase.SetOnly,ShapesBase.Shared,"
+        + "ShapesBase.this[]")]
+    [InlineData("public sealed class HostRequest : GenericBase<string> { }", "GenericBase<string>.Value")]
+    [InlineData("public sealed class HostRequest : OverridingBase { }", "OverridingBase.Code")]
+    [InlineData("public sealed class HostRequest : VirtualBase { protected override string? Code "
+        + "{ get; set; } }", "Code")]
+    [InlineData("public sealed class HostRequest : ReadableBase { }", "")]
+    [InlineData("public sealed class HostRequest : UnruledBase { }", "")]
+    [InlineData("public sealed class HostRequest : ReferencedBase { public new string? Code { get; set; } }", "")]
+    public void An_inherited_unreadable_rule_of_a_referenced_base_reports(string declarations, string members)
+    {
+        var run = Inheriting(declarations);
+
+        Assert.All(run.Diagnostics, d => Assert.Equal("APILITE032", d.Id));
+        Assert.Equal(
+            members.Split(',', StringSplitOptions.RemoveEmptyEntries),
+            run.Diagnostics.Select(d => d.GetMessage().Split('\'')[1]).Order(StringComparer.Ordinal));
+    }
+
+    [Theory(DisplayName = "an inherited skip is at the inheriting type, a source base's at its own declaration")]
+    [InlineData("public sealed class HostRequest : ReferencedBase { }", "class HostRequest",
+        "it has no getter this assembly can see")]
+    [InlineData("public class HostBase\n{\n    [Required] public string? Code { private get; set; }\n}\n"
+        + "public sealed class HostRequest : HostBase { }", "[Required]", "its getter is not public or internal")]
+    public void An_inherited_skip_is_placed_where_the_host_declares_it(
+        string declarations, string marker, string reason)
+    {
+        var run = Inheriting(declarations);
+
+        var report = Assert.Single(run.Diagnostics);
+        var lines = run.Output.SyntaxTrees.First(t => t.FilePath == SourcePath).ToString().Split('\n');
+        Assert.Equal("APILITE032", report.Id);
+        Assert.Contains($"not checked: {reason}.", report.GetMessage(), StringComparison.Ordinal);
+        Assert.Contains(marker, lines[report.Location.GetLineSpan().StartLinePosition.Line], StringComparison.Ordinal);
+    }
+
+    private static string[] Requested(string declaration, string bodyType)
+    {
+        var source = $$"""
+            using System.Threading.Tasks;
+            using Microsoft.AspNetCore.Http;
+            using Neemle.ApiLite;
+            using Neemle.ApiLite.Validation;
+
+            namespace Probe;
+
+            {{declaration}}
+
+            [ApiController("probe")]
+            public sealed class ProbeController
+            {
+                [Post("")]
+                public Task<IResult> Create({{bodyType}} body) => Task.FromResult<IResult>(Results.NoContent());
+            }
+            """;
+        var compilation = GeneratorCompileHarness.Compile("UncheckedRequest", source, References());
+        var run = GeneratorCompileHarness.Run(compilation, new ApiGenerator(), new ValidationGenerator());
+        return [.. run.Diagnostics.Select(d => d.Id).Order(StringComparer.Ordinal)];
+    }
+
+    [Theory(DisplayName = "[SEC] a generic body with a [Pattern] on T reports the unchecked body, and a refused "
+        + "pattern too")]
+    [InlineData("(?=a)", "string", "APILITE030,APILITE043")]
+    [InlineData("^a+$", "string", "APILITE030")]
+    [InlineData("^a+$", "int", "APILITE030")]
+    public void A_generic_body_with_a_pattern_on_the_type_parameter(string pattern, string closedAt, string ids) =>
+        Assert.Equal(
+            ids.Split(','),
+            Requested(
+                $"public sealed class Box<T> {{ [Pattern(\"{pattern}\")] public T? V {{ get; set; }} }}",
+                $"Box<{closedAt}>"));
+
+    [Fact(DisplayName = "a body with a validator-less refused pattern of its own project reports the error alone")]
+    public void An_own_body_with_a_refused_pattern_gets_no_warning() =>
+        Assert.Equal(
+            ["APILITE043"],
+            Requested("public sealed class Own { [Pattern(\"(?=a)\")] public string? V { get; set; } }", "Own"));
+
     [Fact(DisplayName = "APILITE030 is a Warning, in the ApiLite category, enabled by default, with no help link")]
     public void The_descriptor_is_a_default_warning()
     {
@@ -307,8 +561,9 @@ public sealed class UncheckedBodyValidationTests
             Assert.Single(rows, l => l.StartsWith(id + " |", StringComparison.Ordinal));
         Assert.Equal(
             "APILITE030 | ApiLite | Warning | A request body's type has Neemle.ApiLite.Validation rules but gets no "
-            + "generated validator (declared in a referenced assembly, generic, or nested in a generic type), so the "
-            + "endpoint accepts it unchecked",
+            + "generated validator (declared in a referenced assembly, generic, private, protected, file-local or "
+            + "obsolete as an error, or nested in a generic type or in such a type), so the endpoint accepts it "
+            + "unchecked",
             rows.Single(l => l.StartsWith("APILITE030 |", StringComparison.Ordinal)));
         Assert.DoesNotContain(
             File.ReadAllLines(LibraryTree.Path("src", generator, "AnalyzerReleases.Shipped.md")),

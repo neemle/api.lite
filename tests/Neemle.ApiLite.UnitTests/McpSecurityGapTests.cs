@@ -79,21 +79,20 @@ public sealed class McpSecurityGapTests
         """;
 
     private static string Wrapped(string host) =>
-        GeneratorCompileHarness.Flat(Compile(DeclaredVariant(Permitted).Replace(
+        GeneratorCompileHarness.Flat(Compile(DeclaredPlainVariant(Permitted).Replace(
             "public partial class SecMcp : McpHost;",
             "public partial class SecMcp : McpHost\n{\n" + host + "\n}", StringComparison.Ordinal)).Tools);
 
-    [Fact(DisplayName = "a permission is asked for the user as the authenticator spelt it when the host carries the "
-                        + "caller as an McpCaller, and for the Guid's own spelling when it does not")]
-    public void The_user_asked_about_is_the_callers_own_spelling_when_there_is_one()
+    [Fact(DisplayName = "[APIL-199] a permission is asked for the user as the authenticator spelt it, whatever member "
+                        + "the host declares")]
+    public void The_user_asked_about_is_the_callers_own_spelling()
     {
-        var caller = Wrapped("");
+        var plain = Wrapped("");
         var other = Wrapped(
             "private Task Audit(string pat, Guid tenantId, Guid scopeId, string entityType, Guid entityId, "
             + "string action) => Task.CompletedTask;");
 
-        Assert.Contains("__pat.UserId ?? __uid.ToString()", caller, StringComparison.Ordinal);
-        Assert.DoesNotContain("__pat.UserId", other, StringComparison.Ordinal);
-        Assert.Contains("__user = __uid.ToString()", other, StringComparison.Ordinal);
+        Assert.Contains("__pat.UserId ?? __uid.ToString()", plain, StringComparison.Ordinal);
+        Assert.Contains("__pat.UserId ?? __uid.ToString()", other, StringComparison.Ordinal);
     }
 }

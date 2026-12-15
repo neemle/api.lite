@@ -10,7 +10,7 @@ internal static class GateDiagnostics
 {
     internal static void Report(
         SourceProductionContext spc, ApiGenerator.Action action, ImmutableArray<string> exemptPermissions,
-        ModelDeclarations declarations)
+        bool hostDeclaresModels)
     {
         var tokens = action.HookTokens;
         if (tokens.Length > 1)
@@ -20,7 +20,7 @@ internal static class GateDiagnostics
             spc.ReportDiagnostic(Diagnostic.Create(
                 ApiGenerator.ModelRouteNotAuthenticated, null, action.Name, action.Route));
 
-        if (action.Permission is { } permission
+        if (hostDeclaresModels && action.Permission is { } permission
             && !exemptPermissions.Contains(permission, StringComparer.Ordinal) && !action.ModelHookRuns)
             spc.ReportDiagnostic(Diagnostic.Create(
                 ApiGenerator.PermissionWithoutModel, null, action.Name, action.Route, permission));
@@ -29,26 +29,24 @@ internal static class GateDiagnostics
             spc.ReportDiagnostic(Diagnostic.Create(
                 ApiGenerator.BothTenantPredicateAttributes, null, action.Name, action.Route));
 
-        ReportInert(spc, action, declarations, action.Gates.Where(g => g.ModelHasParent), ApiGenerator.InertChildModelGate);
-        ReportInert(spc, action, declarations, action.Gates.Where(g => !g.ModelHasParent), ApiGenerator.InertRootModelGate);
+        ReportInert(spc, action, action.Gates.Where(g => g.ModelHasParent), ApiGenerator.InertChildModelGate);
+        ReportInert(spc, action, action.Gates.Where(g => !g.ModelHasParent), ApiGenerator.InertRootModelGate);
     }
 
     private static void ReportInert(
-        SourceProductionContext spc, ApiGenerator.Action action, ModelDeclarations declarations,
-        IEnumerable<GateUse> gates, DiagnosticDescriptor descriptor)
+        SourceProductionContext spc, ApiGenerator.Action action, IEnumerable<GateUse> gates,
+        DiagnosticDescriptor descriptor)
     {
-        var inert = gates.FirstOrDefault(g => !Runs(action, declarations, g));
+        var inert = gates.FirstOrDefault(g => !Runs(action, g));
         if (inert is not null)
             spc.ReportDiagnostic(Diagnostic.Create(
                 descriptor, null, action.Name, action.Route, "[" + Display(inert.Attribute) + "]"));
     }
 
-    private static bool Runs(ApiGenerator.Action action, ModelDeclarations declarations, GateUse gate) =>
-        action.ModelHookRuns && action.HookTokens.Contains(gate.Model, StringComparer.OrdinalIgnoreCase)
-        && (!ModelHooks.RuntimeGate(declarations, gate)
-            || (LegacyDeclarations.GatesChildModel(gate.Attribute) ? action.HasScopeToken : action.HasTenantToken));
+    private static bool Runs(ApiGenerator.Action action, GateUse gate) =>
+        action.ModelHookRuns && action.HookTokens.Contains(gate.Model, StringComparer.OrdinalIgnoreCase);
 
-    private static string Display(string metadataName)
+    internal static string Display(string metadataName)
     {
         var simple = metadataName.Substring(metadataName.LastIndexOfAny(['.', '+']) + 1);
         return simple.EndsWith("Attribute", StringComparison.Ordinal) ? simple[..^"Attribute".Length] : simple;

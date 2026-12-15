@@ -19,6 +19,11 @@ public sealed class ModelAuditConditionTests
 
         """;
 
+    private const string UnaskedRoot = """
+        [assembly: ApiLiteModel("scopeId", typeof(Guid), typeof(LvAccess))]
+
+        """;
+
     private const string RootText = """
         [assembly: ApiLiteModel("orgId", typeof(string), typeof(OrgAccess), Reach = nameof(OrgAccess.OrgReach))]
 
@@ -33,13 +38,8 @@ public sealed class ModelAuditConditionTests
         "the declaration requires [RequirePermission] and an authenticated action whose route names a declared "
         + "model route token of a model that has no parent";
 
-    private const string Scope =
-        "the route names a model token whose hook leaves no id the runtime audit record can carry; declare "
-        + "[assembly: ApiLiteDenialAudit], which binds the ids it needs by name";
-
-    private const string Text =
-        "the id of the model that has no parent is not a Guid, which the runtime audit record carries; declare "
-        + "[assembly: ApiLiteDenialAudit], which binds the ids it needs by name";
+    private const string NoService =
+        "the host declares no [assembly: ApiLiteDenialAudit] service to file the row with";
 
     private static string[] Reasons(
         string declarations, string route, string parameter, string attributes = "", string audit = Audit)
@@ -59,19 +59,20 @@ public sealed class ModelAuditConditionTests
         Assert.Equal([Message(reason).Replace("ROUTE", route)], reasons);
 
     [Fact(DisplayName = "APILITE018: with no audit service declared, the configured root token and a root token "
-                        + "that is no configured token are not refused")]
-    public void A_root_token_without_a_declared_audit_is_accepted()
+                        + "that is no configured token are refused for the missing service")]
+    public void A_root_token_without_a_declared_audit_is_refused()
     {
-        Assert.Empty(Reasons(Plain, "x/{tenantId}", "Guid tenantId"));
-        Assert.Empty(Reasons(RootOrg + ModelRestHosts.LeaseVibeFacts, "x/{orgId}", "Guid orgId"));
+        Refused(Reasons(Plain, "x/{tenantId}", "Guid tenantId"), "x/{tenantId}", NoService);
+        Refused(
+            Reasons(RootOrg + ModelRestHosts.LeaseVibeFacts, "x/{orgId}", "Guid orgId"), "x/{orgId}", NoService);
     }
 
     [Fact(DisplayName = "APILITE018: with no audit service declared, a route that carries only the child token, or "
-                        + "the configured second token declared as a root, is refused with a reason that says so")]
-    public void A_child_or_second_token_without_a_declared_audit_is_refused()
+                        + "the token of a root model that asks nothing, is refused with a reason that says so")]
+    public void A_child_or_unasked_root_token_without_a_declared_audit_is_refused()
     {
         Refused(Reasons(Plain, "x/{scopeId}", "Guid scopeId"), "x/{scopeId}", NeedsAHook);
-        Refused(Reasons(RootScope, "x/{scopeId}", "Guid scopeId"), "x/{scopeId}", Scope);
+        Refused(Reasons(UnaskedRoot, "x/{scopeId}", "Guid scopeId"), "x/{scopeId}", NoService);
     }
 
     [Fact(DisplayName = "APILITE018: with an audit service declared, any declared token of an authenticated action "
@@ -81,13 +82,14 @@ public sealed class ModelAuditConditionTests
         Assert.Empty(Reasons(ModelRestHosts.LeaseVibe, "x/{tenantId}", "Guid tenantId"));
         Assert.Empty(Reasons(ModelRestHosts.LeaseVibe, "x/{scopeId}", "Guid scopeId"));
         Assert.Empty(Reasons(RootScope + ScopeAudit, "x/{scopeId}", "Guid scopeId"));
+        Assert.Empty(Reasons(UnaskedRoot + ScopeAudit, "x/{scopeId}", "Guid scopeId"));
     }
 
     [Fact(DisplayName = "APILITE018: with no audit service declared, a root model whose id is not a Guid is refused; "
                         + "with one declared it is not")]
     public void A_text_id_needs_a_declared_audit()
     {
-        Refused(Reasons(RootText, "x/{orgId}", "string orgId"), "x/{orgId}", Text);
+        Refused(Reasons(RootText, "x/{orgId}", "string orgId"), "x/{orgId}", NoService);
         Assert.Empty(Reasons(
             RootText + "[assembly: ApiLiteDenialAudit(typeof(TextAudit), nameof(TextAudit.Record))]\n",
             "x/{orgId}", "string orgId", audit: Audit));

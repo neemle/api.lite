@@ -11,7 +11,7 @@ public sealed class McpToolAttribute(string tool) : System.Attribute
     public string EntryMask { get; set; } = "";
     public string[] PublishedRefusals { get; set; } = [];
     public string AuditDenial { get; set; } = "";
-    public string DenialTenant { get; set; } = "";
+    public string DenialArg { get; set; } = "";
     public string[] DenialFacts { get; set; } = [];
     public System.Type? View { get; set; }
     public System.Type? Serialized { get; set; }

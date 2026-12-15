@@ -29,7 +29,9 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
     {
         var standDown = context.Flag();
         var bindings = context.AnalyzerConfigOptionsProvider.Select(static (o, _) => ApiLiteBindings.From(o.GlobalOptions));
-        var declarations = ApiPipeline.EffectiveDeclarations(context, standDown, bindings);
+        var declarations = DeclarationProvider.Read(context, standDown);
+        RemovedAuthorizerMember.Register(context, standDown);
+        UnaskedGate.Register(context, standDown, declarations);
         var controllers = context.SyntaxProvider
             .ForAttributeWithMetadataName("Neemle.ApiLite.ApiControllerAttribute",
                 static (n, _) => n is ClassDeclarationSyntax,
@@ -79,9 +81,8 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
                 types[key] = ToCs(type);
                 needs.Add((key, c.Type + " (constructor)"));
             }
-            foreach (var declared in c.Actions)
+            foreach (var a in c.Actions)
             {
-                var a = declared.Resolve(b);
                 var site = c.Type + "." + a.Name;
                 needs.Add((b.AdmissionStage, site));
                 if (!a.Authorize) continue;
@@ -89,15 +90,10 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
                 var plan = ModelHooks.Plan(a, declarations);
                 if (plan is not null)
                     needs.AddRange(plan.Services(a.Permission is not null).Select(service => (ModelHooks.Plain(service), site)));
-                if ((a.HasTenantToken && !ModelHooks.Hooks(plan, b.TenantRouteToken))
-                    || (a.HasScopeToken && !ModelHooks.Hooks(plan, b.ScopeRouteToken)))
-                    needs.Add((b.TenantAccess, site));
                 if (a.Permission is null) continue;
                 if (plan?.Root.Methods.Permission is null) needs.Add(("Neemle.ApiLite.IAuthorizer", site));
-                if (!a.PermissionDenialAudits.IsDefaultOrEmpty)
-                    needs.Add((plan?.Audit is { } audit
-                        ? ModelHooks.Plain(audit.Service)
-                        : "Neemle.ApiLite.IPermissionDenialAudit", site));
+                if (!a.PermissionDenialAudits.IsDefaultOrEmpty && plan?.Audit is { } audit)
+                    needs.Add((ModelHooks.Plain(audit.Service), site));
             }
         }
 
@@ -137,8 +133,6 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
         if (hostNames.Length != 1 || c.GetTypeByMetadataName(hostNames[0]) is not { } host) return;
         if (host.ContainingType is not null || host.IsGenericType || !DerivesFrom(host, McpHostBase)) return;
         if (b.McpToolSpec != ApiLiteBindings.Default.McpToolSpec) return;
-        if (host.ThroughBases("Audit").OfType<IMethodSymbol>().FirstOrDefault(m => m.Parameters.Length > 0) is not { } audit
-            || audit.Parameters[0].Type.ToDisplayString() != McpCaller) return;
         if (!AnyTool(c)) return;
         if (!host.InstanceConstructors.Any(x => x.DeclaredAccessibility == Accessibility.Public && x.Parameters.Length == 0)) return;
 
@@ -230,7 +224,7 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
             .Any(types => types.SequenceEqual(SixParameterDispatch) || types.SequenceEqual(SevenParameterDispatch));
 
     // The services a private MCP tool needs that no default supplies, named by the tool, grouped by service: the same
-    // services (IAuthenticator, IAuthorizer, IPermissionDenialAudit) the REST endpoints with the same attributes need.
+    // services (IAuthenticator, IAuthorizer, the declared audit) the REST endpoints with the same attributes need.
     private static List<CsExpression> McpRequirements(Compilation c, ApiLiteBindings b, ModelDeclarations declarations)
     {
         var needs = new List<(string Service, string Site)>();
@@ -242,15 +236,13 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
             // REST refuses to start. The default stage is registered by AddApiLite, so it asks nothing of the host.
             if (b.AdmissionStage != ApiLiteBindings.Default.AdmissionStage) needs.Add((b.AdmissionStage, site));
             if (security.Authorize) needs.Add(("Neemle.ApiLite.IAuthenticator", site));
-            if (NeedsTenantAccess(tool, security)) needs.Add((b.TenantAccess, site));
-            if (!declarations.Bridged)
-                needs.AddRange(McpToolGenerator.DeclaredServices(tool, security, declarations)
-                    .Select(service => (ModelHooks.Plain(service), site)));
-            if (security.Permission is not null
-                && (declarations.Bridged || McpToolGenerator.AsksPlainQuestion(tool, declarations)))
+            needs.AddRange(McpToolGenerator.DeclaredServices(tool, security, declarations)
+                .Select(service => (ModelHooks.Plain(service), site)));
+            if (security.Permission is not null && McpToolGenerator.AsksPlainQuestion(tool, declarations))
                 needs.Add(("Neemle.ApiLite.IAuthorizer", site));
-            if (security.Permission is not null && !security.DenialAudits.IsDefaultOrEmpty)
-                needs.Add((McpAuditService(declarations), site));
+            if (security.Permission is not null && !security.DenialAudits.IsDefaultOrEmpty
+                && declarations.Audit is { } audit)
+                needs.Add((ModelHooks.Plain(audit.Service), site));
             if (McpToolGenerator.WriteAuditService(tool, declarations) is { } written) needs.Add((written, site));
         }
         return needs.GroupBy(n => n.Service, System.StringComparer.Ordinal)
@@ -260,30 +252,9 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
             .ToList();
     }
 
-    private static string McpAuditService(ModelDeclarations declarations) =>
-        declarations.Bridged || declarations.Audit is not { } audit
-            ? "Neemle.ApiLite.IPermissionDenialAudit"
-            : ModelHooks.Plain(audit.Service);
-
     private static string? ToolName(IMethodSymbol tool) =>
         tool.GetAttributes().First(x => x.ClassName() == McpToolGenerator.ToolAttribute)
             .ConstructorArguments.FirstOrDefault().Value as string;
-
-    // The tool asks ITenantAccess when it is authenticated and declares a tenant or a scope (the default question, or
-    // the role attribute that replaces it), or asks a permission about the tenant of a scope it declares.
-    private static bool NeedsTenantAccess(IMethodSymbol tool, ActionSecurity.Security security)
-    {
-        if (!security.Authorize) return false;
-        var roles = McpToolGenerator.RoleGates.Of(security);
-        var tenant = Declares(tool, "TenantArg");
-        var scope = Declares(tool, "ScopeArg");
-        return (roles.TenantRole && tenant) || (roles.ScopeMutate && scope)
-            || (roles.Default && (tenant || scope)) || (security.Permission is not null && scope);
-    }
-
-    private static bool Declares(IMethodSymbol tool, string argument) =>
-        tool.GetAttributes().Any(a => a.ClassName() == McpToolGenerator.ScopeAttribute
-            && a.NamedArguments.Any(n => n.Key == argument && n.Value.Value is string { Length: > 0 }));
 
     private static bool DerivesFrom(INamedTypeSymbol type, string baseName)
     {

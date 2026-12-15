@@ -136,13 +136,13 @@ public sealed class ModelMcpRootPermissionTests
         Assert.Equal([Root(A), Root(B)], Asked(session));
     }
 
-    [Fact(DisplayName = "a root with no declared Permission method is asked of the plain authorizer: with its id "
-        + "when it is a Guid, with none otherwise")]
+    [Fact(DisplayName = "[APIL-199] a root with no declared Permission method is asked of the plain authorizer with no "
+        + "id, whatever its id type")]
     public void A_root_without_a_permission_method_asks_the_authorizer()
     {
         var session = Start();
         session.Call("p.note", Arg("noteId", N));
-        Assert.Equal([Plain(N)], Asked(session));
+        Assert.Equal([Plain()], Asked(session));
 
         session = Start();
         session.Call("p.org", Arg("orgId", "acme"));

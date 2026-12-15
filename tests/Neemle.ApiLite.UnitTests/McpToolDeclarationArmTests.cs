@@ -113,7 +113,7 @@ public sealed class McpToolDeclarationArmTests
     public void A_null_denial_entity_is_skipped()
     {
         var text = Generated(NoModel(Source(
-            Named(("AuditDenial", "\"thing read\""), ("DenialTenant", "\"id\"")), "Guid id",
+            Named(("AuditDenial", "\"thing read\""), ("DenialArg", "\"id\"")), "Guid id",
             host: "[McpDenialRows(null, \"thing\")] public void AuditDenial(object token, Guid tenantId, "
                 + "string entity) { }")));
 

@@ -64,6 +64,7 @@ public sealed class McpIdentityParityTests
         McpSecurityHarness.CallOn(
             McpSecurityHarness.DeclaredFixture, "tenant.optional", $$"""{"tenantId":"{{Tenant}}"}""", Upper);
 
-        Assert.Equal([$"{Upper}|items.write|", $"{Upper}|items.write|{Tenant}"], McpSecurityFixtures.Asked);
+        Assert.Equal(
+            [$"{Upper}|items.write|", $"{Upper.ToLowerInvariant()}|items.write|{Tenant}"], McpSecurityFixtures.Asked);
     }
 }

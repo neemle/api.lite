@@ -42,19 +42,6 @@ public sealed class SchemaComparerAndProseTests
         Assert.False(comparer.Equals(null, Of("Plain")));
     }
 
-    [Theory(DisplayName = "a stamp member is the route token with its first letter in capitals, and nothing for an "
-                          + "empty token")]
-    [InlineData("tenantId", "TenantId")]
-    [InlineData("", "")]
-    [InlineData("x", "X")]
-    public void A_stamp_member_is_the_token_in_capitals(string token, string member)
-    {
-        var bindings = new ApiLiteBindings { TenantRouteToken = token, ScopeRouteToken = token };
-
-        Assert.Equal(member, bindings.TenantStampMember);
-        Assert.Equal(member, bindings.ScopeStampMember);
-    }
-
     private static CSharpCompilationHolder Library(string assemblyAttributes) => new(assemblyAttributes);
 
     private sealed class CSharpCompilationHolder

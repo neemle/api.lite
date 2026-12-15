@@ -11,7 +11,7 @@ internal sealed record ValidationKind(
     string Template,
     bool Strict,
     Func<ITypeSymbol, bool> Accepts,
-    Func<ITypeSymbol, AttributeData, EquatableArray<string>> ArgsOf)
+    Func<ITypeSymbol, AttributeData, EquatableArray<string>>? ArgsOf)
 {
     internal const string ErrorMessageName = "ErrorMessage";
     internal const string CodeName = "Code";
@@ -47,6 +47,19 @@ internal sealed record ValidationKind(
         return openApiVersion.StartsWith("3.0", StringComparison.Ordinal)
             ? $"{inclusive},\"{ExclusiveSchemaKeyword}\":true"
             : $"\"{ExclusiveSchemaKeyword}\":{bound}";
+    }
+
+    internal string? SchemaFidelity { get; init; }
+
+    internal bool ReportOnly { get; init; }
+
+    internal static int IntArgument(AttributeData attribute) =>
+        attribute.ConstructorArguments is [{ Kind: TypedConstantKind.Primitive, Value: int value }, ..] ? value : 0;
+
+    internal (ValidationKind Lower, Func<ITypeSymbol, AttributeData, AttributeData, string?> Contradiction)? Pair
+    {
+        get;
+        init;
     }
 
     // What is wrong with the bound the attribute was written with, for a member of this type, or null when nothing is
@@ -89,17 +102,26 @@ internal sealed record ValidationKind(
             _ => null,
         } : null;
 
-    // The reader's one decision about where the value is, for an attribute of a member the kind takes (Takes): the rule
-    // is plain when the kind takes the member's own type, and else it reads through the wrapper, and is given the type
-    // inside it.
-    internal ValidationRule Rule(IPropertySymbol property, AttributeData attribute)
+    internal ValidationRule Rule(IPropertySymbol property, ValidationSite site) => new(
+        Kind, property.Name, Casing.Camel(property.Name),
+        Resolve is { } resolve ? resolve(site).Args : ArgsOf!(site.Type, site.Attribute),
+        Named(site.Attribute, ErrorMessageName) ?? TemplateOf(site.Attribute),
+        Named(site.Attribute, CodeName) ?? Code, Reads(property.Type).Presence);
+
+    private (ValidationPresence Presence, ITypeSymbol Type) Reads(ITypeSymbol type)
     {
-        var (presence, type) = TakesBare(property.Type) ? (ValidationPresence.Plain, property.Type)
-            : Inner(property.Type)!.Value;
-        return new ValidationRule(
-            Kind, property.Name, Casing.Camel(property.Name), ArgsOf(type, attribute),
-            Named(attribute, ErrorMessageName) ?? TemplateOf(attribute), Named(attribute, CodeName) ?? Code, presence);
+        if (PreferInner && Inner(type) is { } wrapped) return wrapped;
+        return TakesBare(type) ? (ValidationPresence.Plain, type) : Inner(type)!.Value;
     }
+
+    internal ITypeSymbol ValueTypeOf(ITypeSymbol type) => Takes(type) ? Reads(type).Type : type;
+
+    internal string? Problem(ValidationSite site) =>
+        BoundProblem?.Invoke(site.Type, site.Attribute) ?? Resolve?.Invoke(site).Problem;
+
+    internal Func<ValidationSite, MethodResolution>? Resolve { get; init; }
+
+    internal bool PreferInner { get; init; }
 
     // The default text of the rule for this attribute: the exclusive one when the attribute is written with Exclusive = true
     // and the kind has one.

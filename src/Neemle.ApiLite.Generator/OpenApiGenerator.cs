@@ -102,34 +102,35 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
             ops.Add(new Op(verb, route, $"{s.Name}_{m.Name}", s.Name, auth, routeParams, bodySchema, queryParams.ToImmutableArray()));
         }
         var schemas = new List<Schema>();
-        for (var i = 0; i < body.Types.Count; i++) schemas.Add(ReadSchema(body, body.Types[i]));
+        for (var i = 0; i < body.Types.Count; i++) schemas.Add(ReadSchema(body, body.Types[i], s.ContainingAssembly));
         return new ControllerDoc(ops.ToImmutableArray(), schemas.ToImmutableArray(), body.Bodies.ToImmutableArray());
     }
 
-    private static Schema ReadSchema(OpenApiBodySchema body, (INamedTypeSymbol Type, int Depth) found)
+    private static Schema ReadSchema(
+        OpenApiBodySchema body, (INamedTypeSymbol Type, int Depth) found, IAssemblySymbol host)
     {
         var (t, depth) = found;
         var props = new List<SchemaProp>();
         var containers = new List<string>();
         var refusals = new List<string>();
         var id = OpenApiBodySchema.Identity(t);
-        if (body.Bodies.Contains(id) && !ConfiguredMapContainer.Reachable(t, out var buried)) refusals.Add(buried);
+        if (body.Bodies.Contains(id) && !ConfiguredMapContainer.Reachable(t, out var buried))
+            refusals.Add(Told(buried, t.ContainingAssembly, host));
         foreach (var member in body.Members(t))
         {
             if (body.Name(member) is not { } name) continue;
             var required = HasAttr(member, "Neemle.ApiLite.Validation.RequiredAttribute");
             if (member is IPropertySymbol property && ConfiguredMapContainer.Marks(property) is { } shaped)
             {
-                var where = $"{t.Name}.{name}";
-                if (ConfiguredMapContainer.Alone(shaped, where, out var refusal)
-                    && ConfiguredMapContainer.Declarable(shaped, where, out refusal))
+                var refused = Refused(shaped, $"{t.Name}.{name}", member.ContainingAssembly, host);
+                if (refused is null)
                 {
                     containers.Add(name);
                     props.Add(new SchemaProp(name, "", required, ConfiguredMapContainer.Split(shaped, false)));
                     continue;
                 }
 
-                refusals.Add(refusal);
+                refusals.Add(refused);
             }
 
             props.Add(new SchemaProp(name, body.Of(OpenApiBodySchema.TypeOf(member), depth + 1, member), required));
@@ -137,6 +138,21 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
         return new Schema(
             id, t.Name, props.ToImmutableArray(), containers.ToImmutableArray(), refusals.ToImmutableArray());
     }
+
+    private static string? Refused(
+        ConfiguredMapContainer.Verdict shaped, string where, IAssemblySymbol holder, IAssemblySymbol host)
+    {
+        var named = IsLibrary(holder, host) ? where + " (assembly " + holder.Name + ")" : where;
+        if (ConfiguredMapContainer.Alone(shaped, named, out var refusal)
+            && ConfiguredMapContainer.Declarable(shaped, named, out refusal)) return null;
+        return Told(refusal, holder, host);
+    }
+
+    private static bool IsLibrary(IAssemblySymbol holder, IAssemblySymbol host) =>
+        !SymbolEqualityComparer.Default.Equals(holder, host);
+
+    private static string Told(string refusal, IAssemblySymbol holder, IAssemblySymbol host) =>
+        IsLibrary(holder, host) ? refusal.TrimEnd(' ', '.') + "; " + ReferenceRemedy.Text : refusal;
 
     private static void Refuse(SourceProductionContext spc, Schema[] schemas, HashSet<string> bodies)
     {

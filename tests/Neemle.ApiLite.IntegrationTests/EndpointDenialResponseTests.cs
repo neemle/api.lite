@@ -58,7 +58,8 @@ public class EndpointDenialResponseTests
         }
         """;
 
-    private static readonly Lazy<Built> Generated = new(() => Build("DenialHarness", HarnessSource));
+    private static readonly Lazy<Built> Generated =
+        new(() => Build("DenialHarness", HarnessSource, declarations: TenantDeclarations.Access));
     private static readonly Lazy<Assembly> Loaded = new(() => Generated.Value.Load());
 
     [Theory]
@@ -120,7 +121,7 @@ public class EndpointDenialResponseTests
     [Fact]
     public void Generator_emits_the_endpoint_assembly_with_no_errors()
     {
-        var built = Build("DenialHarness", HarnessSource);
+        var built = Build("DenialHarness", HarnessSource, declarations: TenantDeclarations.Access);
 
         AssertNoErrors("generator", built.GeneratorDiagnostics);
         AssertNoErrors("emit", built.EmitDiagnostics);

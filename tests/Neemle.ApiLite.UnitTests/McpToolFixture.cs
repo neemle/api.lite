@@ -47,21 +47,12 @@ internal static class McpToolFixture
             .Replace("{TOOL}", tool, StringComparison.Ordinal)
             .Replace("{HOST}", host, StringComparison.Ordinal);
 
-    // The no-model form (APIL-192) of a source Source() built: the host declares no model and the tool carries no
-    // [McpTenancy], so the generator takes the Free form (the Legacy form needs the attribute on the tool). The one line
-    // of the template that holds it is removed; declarations, when given, is inserted after the template's using lines:
-    // it holds assembly attributes (and the using directives they need), which must precede every type. Source() itself
-    // is unchanged, so every existing caller keeps its text.
     internal static string NoModel(string source, string declarations = "")
     {
-        const string tenancy = "        [McpTenancy(McpTenancyClass.TenantFree, Reason = \"fixture\")]\n";
         const string usings = "using Neemle.ApiLite;\n";
-        var at = source.IndexOf(tenancy, StringComparison.Ordinal);
-        Assert.True(at >= 0, "the template's [McpTenancy] line is not in the source");
-        var without = source.Remove(at, tenancy.Length);
-        var after = without.IndexOf(usings, StringComparison.Ordinal);
+        var after = source.IndexOf(usings, StringComparison.Ordinal);
         Assert.True(after >= 0, "the template's using lines are not in the source");
-        return without.Insert(after + usings.Length, declarations);
+        return source.Insert(after + usings.Length, declarations);
     }
 
     internal static Diagnostic[] Run(string source, params (string Key, string Value)[] properties)
@@ -162,10 +153,6 @@ internal static class McpToolFixture
         """;
 
     internal const string CoreBlock = """
-                public Task<string?> AdmitTenancy(
-                    IServiceProvider sp, string rpcId, Guid userId, McpTenancyClass scope, string? tenantArg,
-                    string? scopeArg, string? kind, string? idValue) => Task.FromResult<string?>(null);
-
                 public FixtureHost() { }
 
                 public Task Audit(
@@ -189,15 +176,6 @@ internal static class McpToolFixture
 
         namespace Neemle.ApiLite
         {
-            public enum McpTenancyClass { Bound, Resolved, TenantFree }
-
-            [AttributeUsage(AttributeTargets.Method)]
-            public sealed class McpTenancyAttribute(McpTenancyClass scope) : Attribute
-            {
-                public McpTenancyClass Scope { get; } = scope;
-                public string Reason { get; set; } = "";
-            }
-
             [AttributeUsage(AttributeTargets.Class)]
             public sealed class McpToolHostAttribute : Attribute { }
 
@@ -225,7 +203,7 @@ internal static class McpToolFixture
                 public string[] RequiredGroups { get; set; } = new string[0];
                 public string[] Malformed { get; set; } = new string[0];
                 public string AuditDenial { get; set; } = "";
-                public string DenialTenant { get; set; } = "";
+                public string DenialArg { get; set; } = "";
                 public string[] DenialFacts { get; set; } = new string[0];
             }
 
@@ -302,7 +280,6 @@ internal static class McpToolFixture
             public sealed class ThingController
             {
                 {CTOR}
-                [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
                 [McpTool("{TOOL}"{NAMED})]
                 public {ASYNC}{RETTYPE} Read([CurrentUser] Guid userId, {PARAMS}) {BODY}
             }

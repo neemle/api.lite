@@ -57,27 +57,29 @@ public class ApiGeneratorSkipResourceGatesTests
         var classDecl = tree.GetRoot().DescendantNodes().OfType<ClassDeclarationSyntax>()
             .Single(c => c.Identifier.Text == name);
         var symbol = (INamedTypeSymbol)model.GetDeclaredSymbol(classDecl)!;
-        return ApiGenerator.ReadController(symbol);
+        return ApiGenerator.ReadController(symbol, ModelDeclarations.Empty with
+        {
+            Models = [new("tenantId", "global::System.Guid", "global::S", null, new(null, null, null, null))],
+        });
     }
 
     [Fact]
     public void SkipResourceGates_true_suppresses_HasTenantToken_even_though_the_route_carries_the_token()
     {
         var controller = ReadFakeController("FakeSuperAdminController");
-        var action = controller.Actions.Single(a => a.Name == "SetPlan").Resolve(ApiLiteBindings.Default);
+        var action = controller.Actions.Single(a => a.Name == "SetPlan");
 
         Assert.Contains("{tenantId}", action.Route);
-        Assert.False(action.HasTenantToken);
-        Assert.False(action.HasScopeToken);
+        Assert.Empty(action.HookTokens);
     }
 
     [Fact]
     public void SkipResourceGates_absent_leaves_ordinary_token_detection_unchanged()
     {
         var controller = ReadFakeController("FakeOrdinaryController");
-        var action = controller.Actions.Single(a => a.Name == "ActionWithTenantIdToken").Resolve(ApiLiteBindings.Default);
+        var action = controller.Actions.Single(a => a.Name == "ActionWithTenantIdToken");
 
-        Assert.True(action.HasTenantToken);
+        Assert.Equal(["tenantId"], action.HookTokens);
     }
 
     [Fact]

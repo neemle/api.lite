@@ -102,7 +102,6 @@ public sealed class ValidationOneOfBodyTests
     }
 
     private static readonly Guid Caller = Guid.Parse("44444444-4444-4444-4444-444444444444");
-    private static readonly Guid TokenId = Guid.Parse("55555555-5555-5555-5555-555555555555");
 
     private const string McpSource = """
         using System;
@@ -133,7 +132,6 @@ public sealed class ValidationOneOfBodyTests
 
             public sealed class ThingController
             {
-                [McpTenancy(McpTenancyClass.TenantFree, Reason = "fixture")]
                 [McpTool("paint.set", Description = "set a paint", Mask = "Thing not found or access denied",
                     View = typeof(ThingView), Serialized = typeof(ThingJson))]
                 public Task<Outcome<Thing>> Set(Paint body) =>
@@ -143,17 +141,9 @@ public sealed class ValidationOneOfBodyTests
             [McpToolHost]
             public partial class FixtureHost
             {
-                public Task<string?> AdmitTenancy(IServiceProvider sp, string rpcId, Guid userId, McpTenancyClass scope,
-                    string? tenantArg, string? scopeArg, string? kind, string? idValue) =>
-                    Task.FromResult<string?>(null);
-
                 public FixtureHost() { }
 
-                public Task Audit(
-                    Pat pat, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
-                    Task.CompletedTask;
-
-                public Task<string>? Run(string name, IServiceProvider scope, Pat pat, string id, Guid userId,
+                public Task<string>? Run(string name, IServiceProvider scope, McpCaller pat, string id, Guid userId,
                     System.Text.Json.JsonElement arguments) => GeneratedTool(name, scope, pat, id, userId, arguments);
 
                 private sealed record Arg(
@@ -182,7 +172,7 @@ public sealed class ValidationOneOfBodyTests
     private static JsonElement Call(string argumentsJson)
     {
         using var arguments = JsonDocument.Parse(argumentsJson);
-        var pat = new Pat { Id = TokenId, UserId = Caller, Name = "the calling token" };
+        var pat = new McpCaller(Caller.ToString());
         var host = Activator.CreateInstance(Host.Value)!;
         var run = Host.Value.GetMethod("Run", BindingFlags.Public | BindingFlags.Instance)!;
         var invoked = run.Invoke(host, ["paint.set", null, pat, "1", Caller, arguments.RootElement]);

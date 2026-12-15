@@ -83,7 +83,9 @@ public sealed class PermissionDenialAuditRuntimeTests
         Assert.Empty(observation.Body!.ToArray());
     }
 
-    private static readonly Lazy<Assembly> Loaded = new(() => Build("AuditRuntimeHarness", HarnessSource).Load());
+    private static readonly Lazy<Assembly> Loaded = new(() =>
+        Build("AuditRuntimeHarness", HarnessSource,
+            declarations: TenantDeclarations.Access + TenantDeclarations.DenialAudit).Load());
 
     private static async Task<Run> Invoke(
         string route, bool authenticated, bool tenantGranted, bool permissionGranted,
@@ -137,11 +139,10 @@ public sealed class PermissionDenialAuditRuntimeTests
 
     private sealed class TracingAuthorizer(List<string> trace, bool granted) : IAuthorizer
     {
-        public Task<bool> HasPermissionAsync(string userId, string permission, Guid? tenantId)
+        public Task<bool> HasPermissionAsync(string userId, string permission)
         {
             trace.Add("permission");
             Assert.Equal("automation.manage_tenant", permission);
-            Assert.Equal(TenantId, tenantId);
             return Task.FromResult(granted);
         }
     }
@@ -165,6 +166,7 @@ public sealed class PermissionDenialAuditRuntimeTests
         public Task<bool> CanAccessTenant(Guid userId, Guid tenantId)
         {
             trace.Add("tenant");
+            Assert.Equal(TenantId, tenantId);
             return Task.FromResult(granted);
         }
 

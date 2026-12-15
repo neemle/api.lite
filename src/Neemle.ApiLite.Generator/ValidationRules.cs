@@ -10,16 +10,38 @@ internal static class ValidationRules
         Read(property, inherits, ValidationKinds.All);
 
     internal static IReadOnlyList<ValidationRule> Read(
-        IPropertySymbol property, bool inherits, IReadOnlyList<ValidationKind> kinds) =>
+        IPropertySymbol property, bool inherits, IReadOnlyList<ValidationKind> kinds, IAssemblySymbol? from = null) =>
         [.. Applied(property, inherits, kinds)
-            .Where(applied => ValidationTexts.Check(applied.Kind, applied.Attribute) is null)
-            .Select(applied => applied.Kind.Rule(property, applied.Attribute))];
+            .Select(applied => (applied.Kind, Site: Site(applied, property.Type, from)))
+            .Where(read => Usable(read.Kind, read.Site))
+            .Select(read => read.Kind.Rule(property, read.Site))];
+
+    internal static ValidationSite Site(
+        (ValidationKind Kind, AttributeData Attribute, IPropertySymbol Declared) applied, ITypeSymbol type,
+        IAssemblySymbol? from) =>
+        new(applied.Declared, applied.Kind.ValueTypeOf(type), applied.Attribute,
+            from ?? applied.Declared.ContainingAssembly);
+
+    private static bool Usable(ValidationKind kind, ValidationSite site) =>
+        ValidationTexts.Check(kind, site.Attribute) is null && (kind.ReportOnly || kind.Problem(site) is null);
 
     // The attributes of the registry on the property (and, when it inherits, on what it overrides) that the registry
     // reads on a member of the property's type.
     internal static IEnumerable<(ValidationKind Kind, AttributeData Attribute, IPropertySymbol Declared)> Applied(
         IPropertySymbol property, bool inherits, IReadOnlyList<ValidationKind> kinds) =>
         Matched(property, inherits, kinds).Where(matched => matched.Kind.Takes(property.Type));
+
+    internal static IEnumerable<(ValidationKind Kind, AttributeData Attribute, IPropertySymbol Declared)> Judged(
+        IPropertySymbol property, bool inherits, IReadOnlyList<ValidationKind> kinds) =>
+        Matched(property, inherits, kinds).Where(matched => matched.Kind.Takes(property.Type)
+            || (matched.Kind == ValidationKinds.Pattern && ContainsTypeParameter(property.Type)));
+
+    internal static bool Declares(IPropertySymbol property, bool inherits, IReadOnlyList<ValidationKind> kinds) =>
+        Declaring(property, inherits, kinds).Any();
+
+    internal static IEnumerable<(ValidationKind Kind, AttributeData Attribute, IPropertySymbol Declared)> Declaring(
+        IPropertySymbol property, bool inherits, IReadOnlyList<ValidationKind> kinds) =>
+        Matched(property, inherits, kinds).Where(matched => matched.Kind.Strict || matched.Kind.Takes(property.Type));
 
     // The type gate: the attributes of a strict kind that does not take the property's type. Such an attribute makes no
     // rule and is reported (APILITE042); an attribute of a kind that is not strict on a type it does not take is no
@@ -41,8 +63,20 @@ internal static class ValidationRules
     {
         foreach (var (declared, attribute) in Attributes(property, inherits))
             if (kinds.FirstOrDefault(kind => kind.MetadataName == attribute.ClassName()) is { } kind)
-                yield return (kind, attribute, declared);
+                yield return (Judging(kind, property), attribute, declared);
     }
+
+    private static ValidationKind Judging(ValidationKind kind, IPropertySymbol property) =>
+        kind.MetadataName != ValidationKinds.Required.MetadataName ? kind
+        : IsSized(property) ? ValidationKinds.RequiredItems
+        : ValidationKinds.Required;
+
+    internal static bool States(IPropertySymbol property, IReadOnlyList<ValidationKind> kinds) =>
+        property.GetAttributes().Any(attribute => kinds.Any(kind => kind.MetadataName == attribute.ClassName()));
+
+    internal static bool IsSized(IPropertySymbol property) =>
+        ItemCounts.Accepts(property.Type) && Attributes(property, true)
+            .Any(found => ValidationKinds.IsSizeAttribute(found.Attribute.ClassName()));
 
     private static IEnumerable<(IPropertySymbol Declared, AttributeData Attribute)> Attributes(
         IPropertySymbol property, bool inherits)

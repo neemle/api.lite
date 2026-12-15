@@ -19,6 +19,10 @@ internal static class ValidationKinds
     internal const string MinimumKind = "minimum";
     internal const string MaximumKind = "maximum";
     internal const string OneOfKind = "oneOf";
+    internal const string PatternKind = "pattern";
+    internal const string MinItemsKind = "minItems";
+    internal const string MaxItemsKind = "maxItems";
+    internal const string CheckKind = "check";
 
     private const string Namespace = "Neemle.ApiLite.Validation.";
 
@@ -29,6 +33,12 @@ internal static class ValidationKinds
         // [Required] on an Optional<T> or a Clearable<T> adds no rule, as before OQ-018 (APIL-113): absent is what the
         // wrapper is for.
         SeesInner = false,
+    };
+
+    internal static readonly ValidationKind RequiredItems = Required with
+    {
+        Accepts = ItemCounts.Accepts,
+        ArgsOf = (_, _) => [ShapeNullOnly],
     };
 
     internal static readonly ValidationKind Email = new(
@@ -62,6 +72,7 @@ internal static class ValidationKinds
         ExclusiveSchemaKeyword = "exclusiveMinimum",
         ExclusiveTemplate = "{Name} must be greater than {Min}",
         BoundProblem = NumericBounds.Problem,
+        ReportOnly = true,
     };
 
     internal static readonly ValidationKind Maximum = new(
@@ -74,6 +85,8 @@ internal static class ValidationKinds
         ExclusiveSchemaKeyword = "exclusiveMaximum",
         ExclusiveTemplate = "{Name} must be less than {Max}",
         BoundProblem = NumericBounds.Problem,
+        Pair = (Minimum, NumericBounds.Contradiction),
+        ReportOnly = true,
     };
 
     internal static readonly ValidationKind OneOf = new(
@@ -86,8 +99,54 @@ internal static class ValidationKinds
         BoundProblem = (_, attribute) => OneOfSet.Problem(attribute),
     };
 
+    internal static readonly ValidationKind Pattern = new(
+        Namespace + "PatternAttribute", PatternKind, "pattern", "{Name} is not in the expected format", true,
+        IsString, (_, attribute) => [PatternText(attribute)!])
+    {
+        Allowed = TemplatePlaceholder.Name | TemplatePlaceholder.Field | TemplatePlaceholder.Pattern,
+        AcceptedTypes = "string",
+        SchemaKeyword = "pattern",
+        SchemaFidelity = "approximate",
+        BoundProblem = (_, attribute) =>
+            PatternCheck.TryBuild(PatternText(attribute), out var reason) ? null : reason,
+    };
+
+    internal static readonly ValidationKind MinItems = new(
+        Namespace + "MinItemsAttribute", MinItemsKind, "minItems", "{Name} must have at least {Min} items", true,
+        ItemCounts.Accepts, ItemCounts.Args)
+    {
+        Allowed = TemplatePlaceholder.Name | TemplatePlaceholder.Field | TemplatePlaceholder.Min,
+        AcceptedTypes = ItemCounts.AcceptedTypes,
+        SchemaKeyword = "minItems",
+        BoundProblem = (_, attribute) => ItemCounts.Problem(attribute),
+    };
+
+    internal static readonly ValidationKind MaxItems = new(
+        Namespace + "MaxItemsAttribute", MaxItemsKind, "maxItems", "{Name} must have at most {Max} items", true,
+        ItemCounts.Accepts, ItemCounts.Args)
+    {
+        Allowed = TemplatePlaceholder.Name | TemplatePlaceholder.Field | TemplatePlaceholder.Max,
+        AcceptedTypes = ItemCounts.AcceptedTypes,
+        SchemaKeyword = "maxItems",
+        BoundProblem = (_, attribute) => ItemCounts.Problem(attribute),
+        Pair = (MinItems, (_, minimum, maximum) => ItemCounts.Contradiction(minimum, maximum)),
+    };
+
+    internal static readonly ValidationKind Check = new(
+        Namespace + "CheckAttribute", CheckKind, "check", "{Name} is not valid", true, _ => true, null)
+    {
+        AcceptedTypes = "a member of any type",
+        PreferInner = true,
+        Resolve = CheckMethods.Resolve,
+    };
+
     internal static readonly IReadOnlyList<ValidationKind> All =
-        [Required, Email, MinLength, MaxLength, Minimum, Maximum, OneOf];
+        [Required, Email, MinLength, MaxLength, Minimum, Maximum, OneOf, Pattern, MinItems, MaxItems, Check];
+
+    internal static readonly IReadOnlyList<ValidationKind> Paired = [.. All.Where(kind => kind.Pair is not null)];
+
+    internal static bool IsSizeAttribute(string? metadataName) =>
+        metadataName == MinItems.MetadataName || metadataName == MaxItems.MetadataName;
 
     internal static TemplatePlaceholder AllowedOf(string kind) =>
         All.Single(entry => entry.Kind == kind).Allowed;
@@ -98,8 +157,12 @@ internal static class ValidationKinds
     private static bool IsString(ITypeSymbol type) => type.SpecialType == SpecialType.System_String;
 
     private static string Bound(AttributeData attribute) =>
-        (attribute.ConstructorArguments is [{ Kind: TypedConstantKind.Primitive, Value: int bound }, ..] ? bound : 0)
-        .ToString(CultureInfo.InvariantCulture);
+        ValidationKind.IntArgument(attribute).ToString(CultureInfo.InvariantCulture);
+
+    private static string? PatternText(AttributeData attribute) =>
+        attribute.ConstructorArguments.FirstOrDefault() is { Kind: TypedConstantKind.Primitive, Value: string text }
+            ? text
+            : null;
 
     private static string? RequiredShape(ITypeSymbol type)
     {

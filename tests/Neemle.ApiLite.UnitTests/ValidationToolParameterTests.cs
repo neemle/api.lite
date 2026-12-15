@@ -259,14 +259,15 @@ public sealed class ValidationToolParameterTests
 
     private static string Offending => Method(Tool, "[MaxLength(2)] string q");
 
-    private static void AssertReferenced(Diagnostic diagnostic)
+    private static void AssertReferenced(Diagnostic diagnostic, string assembly)
     {
         Assert.Equal(Id, diagnostic.Id);
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
         Assert.Equal(Location.None, diagnostic.Location);
         Assert.StartsWith(
-            $"Parameter 'q' of action 'Probe.Tools.Set' (route '{ToolRoute}') carries", diagnostic.GetMessage(),
-            Ordinal);
+            $"Parameter 'q' of action 'Probe.Tools.Set (assembly {assembly})' (route '{ToolRoute}') carries",
+            diagnostic.GetMessage(), Ordinal);
+        Assert.EndsWith("; fix that assembly or remove the reference", diagnostic.GetMessage(), Ordinal);
     }
 
     [Theory(DisplayName = "[SEC][UC-025] a tool of a referenced library is reported at the host, once and without a "
@@ -283,7 +284,7 @@ public sealed class ValidationToolParameterTests
 
         Assert.Null(Assert.Single(run.Result.Results, r => r.Generator.GetGeneratorType() == typeof(ApiGenerator))
             .Exception);
-        AssertReferenced(Assert.Single(run.Diagnostics));
+        AssertReferenced(Assert.Single(run.Diagnostics), library.AssemblyName!);
     }
 
     [Fact(DisplayName = "[SEC][UC-025] a compilation without [McpToolHost] does not report the tools it references")]
@@ -307,10 +308,12 @@ public sealed class ValidationToolParameterTests
             }
             """;
 
-        var run = Consume(Host + own, Image(Library(Offending)));
+        var library = Library(Offending);
+
+        var run = Consume(Host + own, Image(library));
 
         Assert.Equal(2, run.Diagnostics.Length);
-        AssertReferenced(Assert.Single(run.Diagnostics, d => d.Location == Location.None));
+        AssertReferenced(Assert.Single(run.Diagnostics, d => d.Location == Location.None), library.AssemblyName!);
         var local = Assert.Single(run.Diagnostics, d => d.Location != Location.None);
         Assert.Equal("mine", TextAt(local));
         Assert.StartsWith(

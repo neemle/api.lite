@@ -16,7 +16,6 @@ namespace Neemle.ApiLite.Tests;
 public class ArrayOfBodyShapeBinderTests
 {
     private static readonly Guid Caller = Guid.Parse("44444444-4444-4444-4444-444444444444");
-    private static readonly Guid TokenId = Guid.Parse("55555555-5555-5555-5555-555555555555");
 
     [Fact(DisplayName = "AC1 an array whose element is a positional record publishes ONE argument, of type array, "
                         + "that does NOT accept a bare string — its members are not arguments of their own")]
@@ -222,7 +221,7 @@ public class ArrayOfBodyShapeBinderTests
     private static string Call(string argumentsJson)
     {
         using var doc = JsonDocument.Parse(argumentsJson);
-        var pat = new Pat { Id = TokenId, UserId = Caller, Name = "the calling token" };
+        var pat = new McpCaller(Caller.ToString());
         var host = Activator.CreateInstance(Compiled.Value)!;
         var run = Compiled.Value.GetMethod("Run", BindingFlags.Public | BindingFlags.Instance)!;
 
@@ -381,11 +380,11 @@ public class ArrayOfBodyShapeBinderTests
                 public FixtureHost() { }
 
                 public Task Audit(
-                    Pat pat, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
+                    McpCaller pat, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
                     Task.CompletedTask;
 
                 public Task<string>? Run(
-                    string name, IServiceProvider scope, Pat pat, string id, Guid userId,
+                    string name, IServiceProvider scope, McpCaller pat, string id, Guid userId,
                     System.Text.Json.JsonElement arguments) =>
                     GeneratedTool(name, scope, pat, id, userId, arguments);
 

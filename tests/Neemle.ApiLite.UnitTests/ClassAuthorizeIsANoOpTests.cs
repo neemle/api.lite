@@ -192,7 +192,8 @@ public sealed class ClassAuthorizeIsANoOpTests
     {
         var compilation = CSharpCompilation.Create(
             "FxAuthorizeProbe",
-            [CSharpSyntaxTree.ParseText(source)],
+            [CSharpSyntaxTree.ParseText(source.Replace(
+                "namespace FxProbe;", TenantDeclarations.Access + "namespace FxProbe;", StringComparison.Ordinal))],
             References,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 

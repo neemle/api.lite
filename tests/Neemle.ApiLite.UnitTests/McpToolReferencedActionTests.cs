@@ -96,6 +96,19 @@ public sealed class McpToolReferencedActionTests
         Assert.Equal("APILITE007", reported.Id);
     }
 
+    [Theory(DisplayName = "[SEC][APIL-199] D2 a checked body of an action in a referenced assembly names the assembly "
+                          + "and ends with the library remedy")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_referenced_action_with_a_checked_body_names_its_assembly(bool compilationReference)
+    {
+        var run = RunThree(compilationReference, "Checked body");
+
+        var message = Assert.Single(run.Diagnostics, d => d.Id == "APILITE030").GetMessage();
+        Assert.Contains("of action 'Read (assembly McpRefLibrary_", message, StringComparison.Ordinal);
+        Assert.EndsWith("; fix that assembly or remove the reference", message, StringComparison.Ordinal);
+    }
+
     [Theory(DisplayName = "a checked body of an action in a referenced assembly is reported as unchecked, with no "
                           + "place: the compilation holds none of its declaration")]
     [InlineData(false)]

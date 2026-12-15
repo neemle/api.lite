@@ -11,7 +11,7 @@ public sealed partial class McpToolGenerator
     // The service of the [assembly: ApiLiteWriteAudit] declaration, when this tool of a declaring host records the
     // success of its write through it (it names Audit); the startup requirement of that service.
     internal static string? WriteAuditService(IMethodSymbol tool, ModelDeclarations declarations) =>
-        !declarations.Bridged && declarations.WriteAudit is { } audit
+        declarations.WriteAudit is { } audit
         && (Named(tool.GetAttributes().First(x => x.ClassName() == ToolAttribute), "Audit") as string ?? "")
             .Trim().Length > 0
             ? ModelHooks.Plain(audit.Service)
@@ -21,7 +21,7 @@ public sealed partial class McpToolGenerator
     // caller, the two words of Audit, the Id of the row StampFrom lands on and, for a model token, the property of that
     // row named after it. Null after reporting why the tool cannot be emitted.
     private static CsStatement? WriteAuditCall(
-        SourceProductionContext spc, string where, ModelDeclarations declarations, CsExpression? row,
+        SourceProductionContext spc, ToolSite where, ModelDeclarations declarations, CsExpression? row,
         ITypeSymbol target, string entityType, string action)
     {
         if (row is null)
@@ -68,7 +68,7 @@ public sealed partial class McpToolGenerator
     }
 
     private static CsExpression? ModelId(
-        SourceProductionContext spc, string where, ModelDeclaration model, CsExpression row, ITypeSymbol target)
+        SourceProductionContext spc, ToolSite where, ModelDeclaration model, CsExpression row, ITypeSymbol target)
     {
         var name = DeclaredTypes.Pascal(model.Token);
         if (Member(target, name) is { } member && DeclaredTypes.Qualified(member.Type) == model.IdType)

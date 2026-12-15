@@ -16,14 +16,19 @@ public sealed class ModelMcpGateRulesTests
         "[Authorize]\npublic class T\n{\n" + attributes + "\n[McpTool(\"t.x\", Description = \"d\", Mask = \"Masked\", "
         + ModelMcpRun.Tool + ")]\npublic Task<Outcome<Thing>> X(" + parameters + ") => Act.Run();\n}\n";
 
+    private const string RoleGates = """
+        [assembly: ApiLiteGate(typeof(Neemle.ApiLite.RequireTenantOwnerAttribute), Model = "tenantId",
+            Method = nameof(MmAccess.TenantOwner))]
+        [assembly: ApiLiteGate(typeof(Neemle.ApiLite.RequireTenantMemberAttribute), Model = "tenantId",
+            Method = nameof(MmAccess.TenantOwner))]
+
+        """;
+
     private static ModelMcpRun.Built Compile(string attributes, string parameters = "Guid id") =>
         ModelMcpRun.Compile(ModelMcpHosts.Source(Tool(attributes, parameters)));
 
     [Theory(DisplayName = "APILITE035: a gate that cannot be asked as REST asks it is refused, naming the reason, in "
         + "neutral words")]
-    [InlineData("[RequireTenantOwner]" + Tenant, "Guid id",
-        "the role attribute 'RequireTenantOwnerAttribute' is no gate the host declared: declare it with [assembly: "
-        + "ApiLiteGate] on one of its models, or remove it")]
     [InlineData("[MmEdit]" + Tenant, "Guid id",
         "the gate of model 'projectId' has no id to ask about: the tool declares no required argument of that "
         + "model, typed as the host declared it")]
@@ -98,7 +103,8 @@ public sealed class ModelMcpGateRulesTests
     [InlineData("[RequireTenantOwner][RequireTenantMember]")]
     public void More_than_one_gate_is_refused(string gates)
     {
-        var built = Compile(gates + Tenant);
+        var built = ModelMcpRun.Compile(ModelMcpRun.Source(
+            Tool(gates + Tenant), ModelMcpHosts.Models + RoleGates, ModelMcpHosts.Types));
 
         Assert.StartsWith(
             "Action 'Mm.T.X ([McpTool(\"t.x\")])' (route 'MCP') carries more than one gate attribute.",

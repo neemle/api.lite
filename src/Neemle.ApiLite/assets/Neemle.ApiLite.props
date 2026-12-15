@@ -11,9 +11,7 @@
   <ItemGroup>
     <CompilerVisibleProperty Include="ApiLiteJson" />
     <CompilerVisibleProperty Include="ApiLiteApiHelpers" />
-    <CompilerVisibleProperty Include="ApiLiteTenantAccess" />
     <CompilerVisibleProperty Include="ApiLiteAdmissionStage" />
-    <CompilerVisibleProperty Include="ApiLiteRequestFacts" />
     <CompilerVisibleProperty Include="ApiLiteOutcome" />
     <CompilerVisibleProperty Include="ApiLiteMcpWire" />
     <CompilerVisibleProperty Include="ApiLiteMcpArgs" />
@@ -26,8 +24,6 @@
     <CompilerVisibleProperty Include="ApiLiteOutcomeErrorKind" />
     <CompilerVisibleProperty Include="ApiLiteActorEnter" />
     <CompilerVisibleProperty Include="ApiLiteUniqueViolationCatch" />
-    <CompilerVisibleProperty Include="ApiLiteTenantRouteToken" />
-    <CompilerVisibleProperty Include="ApiLiteScopeRouteToken" />
     <CompilerVisibleProperty Include="ApiLitePreCompile" />
   </ItemGroup>
 

@@ -44,8 +44,9 @@ public sealed class RegistrationDeclarationTests
     [InlineData("orgId", "orgId", false)]
     public void A_declaring_host_requires_what_its_endpoints_ask(string declared, string routed, bool asks)
     {
-        var (endpoints, registration) = Generated(
-            routed, "[assembly: ApiLiteModel(\"" + declared + "\", typeof(Guid), typeof(GateAccess))]\n");
+        var (endpoints, registration) = Generated(routed, asks
+            ? TenantDeclarations.Access
+            : "[assembly: ApiLiteModel(\"" + declared + "\", typeof(Guid), typeof(GateAccess))]\n");
 
         Assert.Equal(asks, endpoints.Contains("CanAccess", StringComparison.Ordinal));
         Assert.Equal(asks, registration.Contains("ITenantAccess", StringComparison.Ordinal));

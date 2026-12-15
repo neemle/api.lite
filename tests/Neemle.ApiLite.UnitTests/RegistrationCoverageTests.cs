@@ -81,7 +81,10 @@ public sealed class RegistrationCoverageTests
                         + "the authorizer, the tenant access and the audit")]
     public void An_audited_permission_needs_the_audit()
     {
-        var text = Text(Controllers, RegistrationGenerator.Hint);
+        var declarations = TenantDeclarations.Access + TenantDeclarations.DenialAudit;
+        var text = Text(
+            Controllers.Replace("namespace C\n", declarations + "namespace C\n", StringComparison.Ordinal),
+            RegistrationGenerator.Hint);
 
         foreach (var service in new[] { "IAuthenticator", "IAuthorizer", "ITenantAccess", "IPermissionDenialAudit" })
             Assert.Contains($"typeof(global::Neemle.ApiLite.{service})", text);
@@ -101,12 +104,14 @@ public sealed class RegistrationCoverageTests
     private static string Host(string declaration, string tools = Tools, params string[] properties) =>
         Text("using Neemle.ApiLite;\n" + tools + "\n" + declaration, RegistrationGenerator.McpHint, null, properties);
 
-    [Theory(DisplayName = "a host that is a plain, public, parameterless class of McpHost with the audit it knows is "
-                          + "registered, in the global namespace or in one")]
+    [Theory(DisplayName = "a host that is a plain, public, parameterless class of McpHost is registered, in the global "
+                          + "namespace or in one, whatever Audit member it declares")]
     [InlineData("[McpToolHost] public partial class Host : McpHost;")]
     [InlineData("namespace Deep.Hosts { [McpToolHost] public partial class Host : McpHost; }")]
     [InlineData("[McpToolHost] public partial class Host : McpHost { public Host() { } }")]
     [InlineData("public class Middle : McpHost { } [McpToolHost] public partial class Host : Middle;")]
+    [InlineData("[McpToolHost] public partial class Host : McpHost { public new void Audit(int other) { } }")]
+    [InlineData("[McpToolHost] public partial class Host : McpHost { public new void Audit() { } }")]
     public void A_host_is_registered(string declaration)
     {
         var text = Host(declaration);
@@ -117,13 +122,11 @@ public sealed class RegistrationCoverageTests
             declaration.Contains("namespace", StringComparison.Ordinal), text.Contains("namespace Deep.Hosts"));
     }
 
-    [Theory(DisplayName = "a host is not registered when it is nested, generic, not a McpHost, hides its audit with "
-                          + "another one, has no public constructor of no parameters, or is not the only host")]
+    [Theory(DisplayName = "a host is not registered when it is nested, generic, not a McpHost, has no public "
+                          + "constructor of no parameters, or is not the only host")]
     [InlineData("public class Outer { [McpToolHost] public partial class Host : McpHost; }")]
     [InlineData("[McpToolHost] public partial class Host<T> : McpHost;")]
     [InlineData("[McpToolHost] public partial class Host { }")]
-    [InlineData("[McpToolHost] public partial class Host : McpHost { public new void Audit(int other) { } }")]
-    [InlineData("[McpToolHost] public partial class Host : McpHost { public new void Audit() { } }")]
     [InlineData("[McpToolHost] public partial class Host : McpHost { private Host() { } }")]
     [InlineData("[McpToolHost] public partial class Host : McpHost { public Host(int x) { } }")]
     [InlineData(

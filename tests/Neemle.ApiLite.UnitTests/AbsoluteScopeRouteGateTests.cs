@@ -9,7 +9,7 @@ namespace Neemle.ApiLite.Tests;
 
 public sealed class AbsoluteScopeRouteGateTests
 {
-    private const string GateCall = "__access.CanAccessScope(";
+    private const string GateCall = "__scopeIdAccess.CanAccessScope(";
     private const string Construction = "new global::AbsoluteRouteProbe.ProbeController()";
 
     [Fact(DisplayName = "a ROOT-LEVEL absolute route carrying {scopeId} still emits the generated CanAccessScope "
@@ -74,7 +74,11 @@ public sealed class AbsoluteScopeRouteGateTests
 
         var compilation = CSharpCompilation.Create(
             "AbsoluteRouteProbe_" + Guid.NewGuid().ToString("N"),
-            [CSharpSyntaxTree.ParseText(source, new CSharpParseOptions(LanguageVersion.Latest))],
+            [CSharpSyntaxTree.ParseText(
+                source.Replace(
+                    "namespace AbsoluteRouteProbe;", TenantDeclarations.Access + "namespace AbsoluteRouteProbe;",
+                    StringComparison.Ordinal),
+                new CSharpParseOptions(LanguageVersion.Latest))],
             GeneratorCompileHarness.LoadedAssemblyReferences(),
             new CSharpCompilationOptions(
                 OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));

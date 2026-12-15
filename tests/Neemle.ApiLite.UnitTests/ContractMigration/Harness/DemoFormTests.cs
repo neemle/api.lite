@@ -22,11 +22,7 @@ public sealed class DemoFormTests
 
     private const string ToolsListGolden = "794acf0e28bded54a3ad1ef74c7b125320151b48720d8257df2bb00ddd3468f3";
 
-    // The wrapper of the form the demo is in now (the host declares no model: Free), and the one it was in before the five
-    // [McpTenancy] lines went (Legacy: one admission guard per tool).
     private const string McpToolsGolden = "adc43ed9631c001a8335edf3fdd3c4004392b4609c754160c7bdf95eaa12a4ae";
-
-    private const string McpToolsBefore = "45ae95b37f0cf9b6f3200db8ed43517e305f6062982cc01ff6dcacf359fd39c8";
 
     private const string TenancyLine = "    [McpTenancy(McpTenancyClass.TenantFree, Reason = \"the demo has no tenants\")]\n";
 
@@ -67,9 +63,9 @@ public sealed class DemoFormTests
         Assert.DoesNotContain(AdmissionGuard, wrapper, StringComparison.Ordinal);
     }
 
-    [Fact(DisplayName = "with the five [McpTenancy] lines put back the demo generates exactly the sources it did "
-        + "before: the wrapper then holds one Legacy admission guard per tool and nothing else differs")]
-    public void The_five_lines_account_for_the_whole_difference()
+    [Fact(DisplayName = "[APIL-199] with the five [McpTenancy] lines put back the demo generates the goldens: no "
+        + "generator reads the attribute")]
+    public void The_five_tenancy_lines_change_nothing()
     {
         var sources = new[] { "demo/Items.cs", "demo/Fields.cs", "demo/Auth.cs" }
             .Select(f => (f, DemoBuild.Source(f).Replace(
@@ -78,8 +74,7 @@ public sealed class DemoFormTests
 
         var generated = DemoBuild.Generated(DemoBuild.Generate(sources));
 
-        Assert.Equal(McpToolsBefore, DemoBuild.Hash(generated["ApiLite.McpTools.g.cs"]));
-        Assert.Equal(5, generated["ApiLite.McpTools.g.cs"].Split(AdmissionGuard).Length - 1);
+        Assert.Equal(McpToolsGolden, DemoBuild.Hash(generated["ApiLite.McpTools.g.cs"]));
         foreach (var row in Unchanged)
             Assert.Equal((string)row[1], DemoBuild.Hash(generated[(string)row[0]]));
     }

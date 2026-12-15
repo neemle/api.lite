@@ -34,18 +34,6 @@ public abstract class McpHost
         string name, IServiceProvider services, McpCaller caller, string id, Guid userId, JsonElement arguments,
         CancellationToken cancellationToken) => Dispatch(name, services, caller, id, userId, arguments);
 
-    protected virtual Task Audit(
-        McpCaller caller, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) => Task.CompletedTask;
-
-    protected virtual Task<string?> AdmitTenancy(
-        IServiceProvider services, string rpcId, Guid userId, McpTenancyClass scope,
-        string? tenantArg, string? scopeArg, string? kind, string? idValue) =>
-        Task.FromResult(scope == McpTenancyClass.TenantFree
-            ? null
-            : McpWire.ToolError(rpcId,
-                $"this tool is declared [McpTenancy({scope})] and {GetType().FullName} admits no tenancy: "
-                + "override AdmitTenancy in the host class to decide which tenants and scopes a caller may reach"));
-
     // True for a tool that needs a caller who is a user: a call without one is refused 'Unauthorized' before the
     // arguments are read, so an anonymous caller learns nothing from an argument error. The generated host overrides
     // this from the tools' [Authorize] and [RequirePermission]; the tool's wrapper refuses an anonymous caller too.

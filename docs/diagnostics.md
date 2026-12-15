@@ -9,11 +9,11 @@ that file; the numbers follow the history of the package, and `APILITE008` is no
 | Id | Severity | What it reports |
 | --- | --- | --- |
 | `APILITE001` | Warning | With ApiLiteJson=stj only: a request-body DTO has no JsonSerializerContext for AOT-safe deserialization |
-| `APILITE002` | Error | A route names more than one declared model route token, which the generated model gate hook does not support (one declared token per route); a controller that skips resource gates runs no model gate, so it is never reported for it |
+| `APILITE002` | Error | A route names more than one declared model route token; a route is asked about one model, so keep the one it is about and rename every other route parameter to a name no model declares; a controller that skips resource gates runs no model gate, so it is never reported for it |
 | `APILITE003` | Warning | An action route begins with a leading slash on a controller that uses a route prefix (an [ApiController] prefix or Versioned = true), where the slash is dropped when the route is joined to the prefix, so the route is not the absolute path it appears to be |
 | `APILITE004` | Error | An action carries the gate attribute of a model that has a parent where the generated model gate does not run, so no gate is emitted at all |
 | `APILITE005` | Error | With ApiLiteJson=stj only: an action returns Task<Outcome<T>> in an assembly with no JsonSerializerContext, so the generator cannot serialize T on the OK path |
-| `APILITE006` | Error | An action parameter carries a Neemle.ApiLite.Validation attribute ([Required], [MinLength], [MaxLength] or [Email]), which compiles on a parameter but is read by nothing there; put it on a property of a request body type the generated validator covers (see concepts.md, Which body types are validated; the validator reads [Required] on a string, Guid, DateTime, DateTimeOffset or numeric property or a nullable of one of those, and the other three on a string), or validate in the action |
+| `APILITE006` | Error | An action parameter carries a Neemle.ApiLite.Validation attribute, which compiles on a parameter but is read by nothing there; put it on a property of a request body type the generated validator covers (see concepts.md, Which body types are validated, for the property types each attribute checks), or validate in the action |
 | `APILITE007` | Error | An [McpTool] declaration cannot be turned into an MCP wrapper |
 | `APILITE009` | Error | A generated MCP wrapper binds an argument the MCP catalogue does not declare or declares with a different JSON type, drops one it declares REQUIRED, leaves a declared argument unbound so a caller's value is silently discarded, names a tool the catalogue does not carry, or the catalogue itself cannot be read |
 | `APILITE010` | Error | Two [McpTool] declarations claim the same tool name, so which composition the tool reaches would depend on declaration order |
@@ -24,11 +24,11 @@ that file; the numbers follow the history of the package, and `APILITE008` is no
 | `APILITE015` | Error | An [McpTool] declares AuditDenial for an entity type the host declares no denial-row shape for, so a DENIED caller would reach a hook with no arm for that entity and be answered as though the request had been malformed |
 | `APILITE016` | Error | A verb-carrying action declares a non-nullable [CurrentPat] parameter, which the REST pipeline has no token to bind, so the generator would hand it null against its declared type |
 | `APILITE017` | Error | A property carries [McpConfiguredMap] where no configured-map container can be declared, because it is not a string-keyed map of scalars or because a second attribute states the same schema node |
-| `APILITE018` | Error | An [AuditPermissionDenial] declaration is not emitted because the action declares it more than once, has no [RequirePermission] or no declared model route token of a model that has no parent on an authenticated action, gives a blank entity type or attempted text, or names an EntityIdRouteParameter that is not exactly one Guid route parameter |
-| `APILITE019` | Error | A [RequirePermission] action that needs a model id has no authenticated model gate running for it, so its permission check would always deny; a permission listed in the assembly metadata Neemle.ApiLite.ModelFreePermissions.v1 needs no model id and is exempt |
+| `APILITE018` | Error | An [AuditPermissionDenial] declaration is not emitted because the action declares it more than once, has no [RequirePermission] or no declared model route token of a model that has no parent on an authenticated action, gives a blank entity type or attempted text, or names an EntityIdRouteParameter that is not exactly one Guid route parameter, or the host declares no [assembly: ApiLiteDenialAudit] service to file the row with |
+| `APILITE019` | Error | A [RequirePermission] action of a host that declares a model has no authenticated model gate running for it, and the permission is not listed in assembly metadata Neemle.ApiLite.ModelFreePermissions.v1; a host that declares no model is never reported |
 | `APILITE020` | Error | An action carries the gate attribute of a model that has no parent where the generated model gate does not run, so no gate is emitted at all |
 | `APILITE021` | Error | An action, or an [McpTool], carries more than one gate attribute, which would require composing questions the generated gate only ever substitutes one of |
-| `APILITE022` | Error | An [McpTool] carries no access declaration in a host that declares at least one model (no [McpAccess]) or that writes [McpTenancy] on another tool, so no access class is known for it; a host that declares no model needs none |
+| `APILITE022` | Error | An [McpTool] carries no access declaration in a host that declares at least one model (no [McpAccess]), so no access class is known for it; a host that declares no model needs none |
 | `APILITE023` | Error | A Resolved [McpAccess] names a kind the resolvable kinds do not cover |
 | `APILITE024` | Error | A Resolved [McpAccess] IdArg names no argument the tool declares |
 | `APILITE025` | Error | An Unscoped [McpAccess] declares no Reason |
@@ -36,43 +36,53 @@ that file; the numbers follow the history of the package, and `APILITE008` is no
 | `APILITE027` | Error | A Bound [McpAccess] Arg names no argument the tool declares |
 | `APILITE028` | Error | An [McpTool] publishes every model argument optional and declares no AbsentReason |
 | `APILITE029` | Error | The ApiLiteJson build property names neither jsonlite nor stj |
-| `APILITE030` | Warning | A request body's type has Neemle.ApiLite.Validation rules but gets no generated validator (declared in a referenced assembly, generic, or nested in a generic type), so the endpoint accepts it unchecked |
+| `APILITE030` | Warning | A request body's type has Neemle.ApiLite.Validation rules but gets no generated validator (declared in a referenced assembly, generic, private, protected, file-local or obsolete as an error, or nested in a generic type or in such a type), so the endpoint accepts it unchecked |
 | `APILITE031` | Warning | A public property of a type the ApiLite generators read is one they never saw, because another generator added it after they read the type, so the generated JSON codec, OpenAPI and MCP schemas and validators leave it out |
-| `APILITE032` | Warning | A validation rule is on a property the generated validator cannot read (static, an indexer, no getter, or a getter that is not public or internal), so the rule is not checked and the property's value is accepted unchecked |
+| `APILITE032` | Warning | A validation rule is on a property the generated validator cannot read (static, an indexer, obsolete as an error, no getter, a getter that is not public or internal or that is internal to another assembly, a property that a member of the same name hides without taking its place in the request body, or a property of an implemented interface whose rule the implementing property does not state), so the rule is not checked and the property's value is accepted unchecked |
 | `APILITE033` | Warning | A validation rule is on a member an MCP tool never sets (the tool binds the positional members of a body shape and no other), so the tool does not call the type's validator and none of the rules of that shape is checked |
 | `APILITE034` | Error | An [AuditPermissionDenial] on an [McpTool] cannot be filed as the REST endpoint files it: it is not the only declaration, the tool has no [RequirePermission], its entity type or attempted text is blank, the entity id names no required Guid argument, or the tool declares no required argument of a declared model, typed as the host declared it |
-| `APILITE035` | Error | A model gate on an [McpTool] (a host gate, a runtime role attribute, or a permission on a tool whose model has a parent) cannot be asked as the REST endpoint asks it: the tool declares no required argument of the declared model, typed as the host declared it, or the role attribute is no gate the host declared |
+| `APILITE035` | Error | A model gate on an [McpTool] (a host gate, or a permission on a tool whose model has a parent) cannot be asked as the REST endpoint asks it: the tool declares no required argument of the declared model, typed as the host declared it |
 | `APILITE040` | Error | A declared model route token on an action that authenticates nobody |
 | `APILITE041` | Error | A validation attribute's ErrorMessage is not a valid template for its kind (an unknown placeholder or one the kind does not take, an unbalanced brace, empty braces, a format specifier, or a text that is empty or only white space) or its Code does not match `^[A-Za-z][A-Za-z0-9_.-]*$`, so the rule is not emitted |
 | `APILITE042` | Error | A validation attribute of a strict kind is on a member of a type it does not take (a numeric bound on a string, for instance), so the rule is not emitted; an attribute of the four existing kinds on a type it does not take is still ignored without a report |
+| `APILITE043` | Error | A [Pattern] holds a pattern that is null or empty, longer than 1000 characters, or one the .NET NonBacktracking engine does not build (a syntax error, a backreference, a lookahead, a lookbehind, an atomic group, an automaton that is too large, or a compiler host without the engine), so the rule is not emitted |
+| `APILITE044` | Error | A [Check] names a method the build cannot resolve for a call (not found, not unique, not static or a static abstract or virtual member, not `static bool M(T)` or `static string? M(T)`, a parameter that does not take the member's type, declared in a generic type, not accessible from the generated code, a method of a referenced assembly that is not public, a method written by a source generator, which this one cannot see and which must be declared in source, or ErrorMessage given with the string? form, which owns the text), so the rule is not emitted. The build only resolves the method today: the call that checks a request with it arrives with a later change. The rule that messages never interpolate request values binds the generated and template messages only: the text a string? method returns is trusted application text, so it must not return request data, and the bool form is the recommended one |
 | `APILITE049` | Error | A constructor parameter carries a Neemle.ApiLite.Validation attribute, which nothing reads there, because the validator reads the attributes of properties only; on a record that makes a property of the parameter write [property: X(...)], otherwise put the attribute on the property that holds the value, or remove it |
 | `APILITE050` | Error | A class carrying [ApiController] declares no public instance constructor (a private, protected or internal constructor only, or a static class), so the generated endpoints cannot construct it and none of its actions is mapped |
 | `APILITE054` | Error | A model or a gate is declared more than once with [assembly: ApiLiteModel] or [assembly: ApiLiteGate], so every declaration of it is dropped and no gate is emitted from it |
 | `APILITE055` | Error | A model token is blank, is not an identifier, or is shared by two different models, so every model with that token is dropped |
-| `APILITE056` | Error | A host method named by [assembly: ApiLiteModel] (Reach, ParentOf, Permission, Resolve) or by [assembly: ApiLiteGate] (Method) is missing or does not have its expected signature, or the Parent, ParentOf and Permission members of a model do not agree, so the declaration is dropped and no gate is emitted from it |
+| `APILITE056` | Error | A host method named by [assembly: ApiLiteModel] (Reach, ParentOf, Permission, Resolve) or by [assembly: ApiLiteGate] (Method) is missing or does not have its expected signature, or the attribute of a gate is a generic class, or the Parent, ParentOf and Permission members of a model do not agree, so the declaration is dropped and no gate is emitted from it |
 | `APILITE057` | Error | A Parent of a model or a Model of a gate names a model that no [assembly: ApiLiteModel] declares, so the declaration is dropped |
 | `APILITE058` | Error | The Parent declarations of some models form a cycle, so none of these models has a root and they are dropped |
 | `APILITE059` | Error | The facts type of [assembly: ApiLiteFacts] has no accessible static Of(HttpContext) that returns it, or lacks a settable member named after the token of a declared model, with its first letter in upper case, of the model's id type made nullable, so the facts declaration is dropped |
 | `APILITE060` | Error | The method of [assembly: ApiLiteDenialAudit] is missing, is not an accessible instance method that returns Task, has a parameter that is none of actor, entityType, entityId, attempted or a model token, has the wrong type for its name, or lacks one of actor, entityType, entityId and attempted, so the declaration is dropped |
 | `APILITE061` | Error | The method of [assembly: ApiLiteWriteAudit] is missing, is not an accessible instance method that returns Task, has a parameter that is none of actor, entityType, entityId, action or a model token, has the wrong type for its name, or lacks one of actor, entityType, entityId and action, so the declaration is dropped |
+| `APILITE062` | Error | A class that implements IAuthorizer also has a public HasPermissionAsync(string, string, Guid?), declared or inherited: ApiLite asks only the two-parameter member and never calls that one itself |
+| `APILITE063` | Error | An access attribute is written where nothing reads it, so a call would be served without it: a gate that any assembly declares, a class derived from one, or [RequirePermission] that the served action or [McpTool] method neither carries nor answers (in a referenced assembly, on a declaration a served call passes through); a declared gate or a Bound or Resolved [McpAccess] on a tool that authenticates nobody; a Bound or Resolved [McpAccess] where no tool reads it; [Authorize] behind or below a served method that does not carry it, on a method no served call reads, on a class whose actions and tools do not read it, or on a type an unauthenticated call binds from the request; or [CurrentUser] or [CurrentPat] on a parameter where it is not read, or [CurrentPat] on a parameter that also carries [CurrentUser] |
+| `APILITE064` | Error | A served call names, in its route or in the arguments of its tool, a model that the project generating the call does not declare and another assembly does, so its caller is never asked about that model; a controller that skips resource gates, a referenced controller no generator emitted an endpoint for and a tool marked Unscoped with a Reason are not reported |
+| `APILITE065` | Error | A gate attribute is written with a named argument, or with a constructor argument other than one string, which never reaches the gate method; caller information, an optional argument at its default and an empty params array are not reported |
 
 ## APILITE041: an ErrorMessage or a Code a validation attribute cannot use
 
-`[Required]`, `[Email]`, `[MinLength]`, `[MaxLength]`, `[Minimum]`, `[Maximum]` and `[OneOf]` take an `ErrorMessage` and
-a `Code`. The message is read as a template at build time and written into the generated validator as a literal, so a
-template that cannot be read is refused at the attribute instead of being replaced by the default text of the kind. One
-error is reported for each attribute that has a problem, at the attribute, naming the property and the offending token;
+`[Required]`, `[Email]`, `[MinLength]`, `[MaxLength]`, `[Minimum]`, `[Maximum]`, `[OneOf]`, `[Pattern]`, `[MinItems]`
+and `[MaxItems]` take an `ErrorMessage` and a `Code`. The message is read as a template at build time and written into
+the generated validator as a
+literal, so a template that cannot be read is refused at the attribute instead of being replaced by the default text of
+the kind. One error is reported for each attribute that has a problem, at the attribute, naming the property and the offending token;
 when both the `ErrorMessage` and the `Code` are bad, the `ErrorMessage` is the one named. The rule of that attribute is
 not emitted, and the other rules of the type are written as usual. A rule the validator reads from a base type is
 checked the same way: a bad attribute declared in source on a base class is reported where it is declared; one that is
 not (a base closed from a generic declaration, or a base declared in a referenced assembly) is reported at each derived
-type that inherits it, naming the base member.
+type that inherits it, naming the base member. An attribute written in this project is not reported again by a type
+that only inherits the property from a base of this project that declares it, or that overrides it without a validation
+attribute of its own. `[Required]` on a collection that only an
+override gives a size rule is reported once, at the `[Required]` attribute, however many types inherit it.
 
 A template is refused when it has:
 
-- a placeholder the attribute does not take: `{Name}` and `{Field}` are taken by every one of the seven, `{Min}` also by
-  `[MinLength]` and `[Minimum]`, `{Max}` also by `[MaxLength]` and `[Maximum]` and `{Values}` also by `[OneOf]`;
-  `{Value}`, `{name}` and `{0}` are none of them;
+- a placeholder the attribute does not take: `{Name}` and `{Field}` are taken by every one of the ten, `{Min}` also by
+  `[MinLength]`, `[Minimum]` and `[MinItems]`, `{Max}` also by `[MaxLength]`, `[Maximum]` and `[MaxItems]`, `{Values}`
+  also by `[OneOf]` and `{Pattern}` also by `[Pattern]`; `{Value}`, `{name}` and `{0}` are none of them;
 - a brace with no partner (`{Name`, `no}`); write `{{` and `}}` for a literal brace;
 - empty braces (`{}`);
 - a format specifier (`{Name:x}`);
@@ -89,8 +99,10 @@ type of the member it is written on. An attribute on a type it does not take is 
 dropped without a word: one error is reported for each such attribute, naming the attribute, the property, the type of
 the member and the types the attribute takes, and the rule of that attribute is not emitted. The other rules of the type
 are written as usual. A member of `Nullable<T>` is checked as `T`, since a value that is not there has nothing to
-check. A member whose type is an open type parameter (`T`, `T[]`, `List<T>`) is checked at the closed type that inherits
-it, not at the generic declaration.
+check. A member whose type is an open type parameter (`T`, `T[]`, `List<T>`) has its type checked at the closed type
+that inherits it, not at the generic declaration. A bound the attribute cannot use whatever the type is, such as a
+negative size bound on a `T[]` or a `List<T>`, which `[MinItems]` and `[MaxItems]` take, is reported at the generic
+declaration.
 A rule read from a base type is checked the same way: a refusal of an attribute declared in source on a base class is
 reported where it is declared; one that is not (a base closed from a generic declaration, or a base declared in a
 referenced assembly) is reported at each derived type that inherits it, naming the base member.
@@ -110,9 +122,15 @@ that is above the `[Maximum]` of the same member, or equal to it when either has
 accept and is reported once, at the `[Maximum]`, naming both bounds; two inclusive bounds at equal values are one number
 and are accepted. Both reports leave the rule written as it was, and the error fails the build.
 
-`[Minimum]` and `[Maximum]` are checked this way (they take `byte`, `sbyte`, `short`, `ushort`, `int`, `uint`, `long`,
-`ulong`, `float`, `double` and `decimal`, and the nullable of each), and so is `[OneOf]` (it takes `string`). A set of
-`[OneOf]` with no value, and a vocabulary `[ApiParam]` `ValuesFrom` would refuse (not an enum, `[Flags]`, two names for
+A size bound is checked too: a negative bound of `[MinItems]` or `[MaxItems]` is one error with the reason in place of
+the accepted types, and no check is written for it. A `[MinItems]` above the `[MaxItems]` of the same member is reported
+once, at the `[MaxItems]`, and both rules stay written. Equal size bounds are accepted.
+
+`[MinItems]` and `[MaxItems]` are checked this way (each takes `T[]`, `List<T>`, `IReadOnlyList<T>` and
+`IReadOnlyCollection<T>`). `[Minimum]` and `[Maximum]` are checked this way (they take `byte`, `sbyte`, `short`,
+`ushort`, `int`, `uint`, `long`, `ulong`, `float`, `double` and `decimal`, and the nullable of each), and so are
+`[OneOf]` and `[Pattern]` (each takes
+`string`). A set of `[OneOf]` with no value, and a vocabulary `[ApiParam]` `ValuesFrom` would refuse (not an enum, `[Flags]`, two names for
 one value, no member), is one error with the reason in place of the accepted types, and no check is written for it.
 `[Required]`, `[Email]`, `[MinLength]` and
 `[MaxLength]` are not: one of them on a member of a type it does not take is ignored, as it always was, and reports
@@ -169,6 +187,138 @@ route parameters, the entity id of an audit and the OpenAPI path parameters):
 a route that relies on its base class for authentication is the error. An action that opts out of tenant resolution
 (`SkipTenantResolution`) turns the hooks off on purpose and is outside this check.
 
+## APILITE063, APILITE064 and APILITE065: an access attribute that is not read
+
+A gate is not looked up at run time. The generator reads it once, from the attributes of the served action or
+`[McpTool]` method, with what the project that generates the call declares: for a REST endpoint the assembly of the
+controller, for a tool the project that declares `[McpToolHost]`. An attribute is a gate when this project, or any
+referenced assembly that references the runtime, declares its class with `[assembly: ApiLiteGate]`. A model token is
+known the same way, from `[assembly: ApiLiteModel]`. The generating project either honours what is written or the build
+fails.
+
+APILITE063 reports:
+
+- a declared gate or `[RequirePermission]` that is not on the served method: on a type, a constructor, an accessor, a
+  field, a lambda, a local function, a parameter, a return value, the assembly or module, a `new` method, an explicit
+  interface implementation, or under an alias of the class;
+- a gate on a served method that the project generating the call does not declare, though another assembly does:
+  declare the model and the gate in the project the message names. A project with no `[McpToolHost]` is not asked to
+  declare it for its own tools: the host that serves them is;
+- a class derived from a declared gate and not declared itself;
+- a gate or permission on a declaration behind a served method (one it overrides or implements, its parameters and
+  return value included) that the served method does not answer. A gate is answered by any gate of its own that the
+  generating project declares, whatever the class and argument, and `[RequirePermission]` by a `[RequirePermission]` of
+  its own. A gate does not answer a permission, nor a permission a gate;
+- a gate or permission on an override below a served method that is not served itself: nothing runs it, so it is the
+  same class with the same argument as the served method carries, or it goes;
+- a declared gate or a `Bound` or `Resolved` `[McpAccess]` on a tool that authenticates nobody;
+- a `Bound` or `Resolved` `[McpAccess]` on a method that is no tool, behind a served tool that carries no `[McpAccess]`,
+  or below a served tool that carries another. The `[McpAccess]` of the served method, of any class, replaces every
+  `[McpAccess]` behind it, one of two `Bound` entries included;
+- `[Authorize]` on a declaration behind or below a served method that does not carry it, including on a class deriving
+  from the class of a public tool or action that it does not override. To serve a public override of an authorized
+  method on purpose, declare it with `new`; behind an abstract method or an interface, remove `[Authorize]` from that
+  declaration;
+- `[Authorize]` on a method, lambda or local function of this project that is neither served nor behind or below a served
+  method, such as one mapped by hand: ApiLite protects no call of it;
+- `[Authorize]` on a class that its actions and tools do not read. `[Authorize]` on a class covers only the actions and
+  tools that class declares. Where no unauthenticated call binds the type, it is silent on a class that declares one, on
+  a class that a deriving class with one reads, and on an abstract class. A deriving class that declares none is
+  reported on itself, because a verb or `[McpTool]` is not inherited;
+- `[Authorize]` on a type, or on a base type of it, that an unauthenticated call binds from the request: it is read from
+  the action or tool method and its class only, so the call would run for anybody. This holds for an abstract class and
+  for a class that declares its own actions too. Put `[Authorize]` on the action that binds it. Removing it from the
+  type is offered only where the type serves no action or tool of its own;
+- an access attribute on the route of a record `[ApiController]`: the routes of a record are not mapped, so declare it
+  as a class. A record method that is also an `[McpTool]` is served as a tool and is judged like any other tool;
+- `[CurrentUser]` or `[CurrentPat]` on a declaration behind or below a served method whose parameter lacks it, and on a
+  parameter of anything else: there the parameter gets what its caller passes, for a request body the client's value;
+- `[CurrentPat]` on a parameter that also carries `[CurrentUser]`: `[CurrentUser]` takes precedence and `[CurrentPat]`
+  is never read. Remove one of them.
+
+In a referenced assembly only the declarations a served call passes through are read: the tool or action method with
+its parameters and return value, the methods behind and below it, the attributes of its type, of the base and derived
+types and of their interfaces, the constructors of its type with their parameters, the assembly and module attributes
+of the assemblies of those types, and the types its parameters bind from the request, with their attributes,
+constructors and their parameters, properties with their accessors, base types and interfaces. Other members of a
+served type are not passed through and are not read. No position is given, because the attribute is not written in your
+project.
+
+APILITE064 reports a served call that names a model another assembly declares and the generating project does not: a
+route token of a controller, or the name of a tool argument (a parameter, a member of its body, or an alias). The
+endpoint or the tool is generated without the model, so nobody is asked about it. A referenced controller is reported
+only when its assembly carries the endpoints the generator writes. Follow the remedy of the message:
+
+- A route is asked about one model. When the route also names a model the generating project declares, rename the other
+  route parameter and the action parameter bound from it (the URL does not change), and check access to it in the
+  action. ApiLite asks nothing about a renamed value. APILITE002 asks for the same when one project declares both.
+- When the route names no model of the generating project, declare the model there, or rename the parameter if it is not
+  that model. Where another route of the project names the same token next to a declared one, rename it on that route
+  before declaring the model. A public route that names a declared model also needs `[Authorize]` (`APILITE040`).
+- `SkipResourceGates` is offered only where the controller has no other action that names a declared model, no tool with
+  a `Bound` or `Resolved` `[McpAccess]`, because it removes every default question of the class, and no permission that
+  needs a model (`APILITE019`).
+- A tool that asks no model yet needs `[Authorize]` before a `Bound` `[McpAccess]` can ask anything; a public one can
+  be marked `Unscoped` with a `Reason` instead.
+- A tool is asked about each model its `[McpAccess]` entries name. Declaring the model ends the error; add a `Bound`
+  `[McpAccess]` to have the caller asked about it, or mark a tool that names no `Bound` model
+  `[McpAccess(McpAccessClass.Unscoped, Reason = ...)]`.
+
+APILITE065 reports an argument of a gate that never reaches the gate method: the generated call passes one string
+constructor argument of the attribute and nothing else. A caller-information argument, an optional argument left at its
+default and an empty `params` array carry nothing and are not reported. A generic gate attribute class is APILITE056,
+because its type arguments never reach the gate method either.
+
+A remedy names everything the call then needs, such as `[Authorize]` beside a declaration on a public route or tool.
+Removing an attribute is not offered where the declaration it is on is served itself and would lose that check.
+`APILITE022` likewise offers only the access classes that build for the tool: a public tool is marked `Unscoped` with a
+`Reason` or given `[Authorize]`, and a tool that carries a gate is `Bound` or `Resolved`.
+
+A route is asked about one model and an action carries one gate. Where an action's route already names another declared
+model, or the action carries a second gate, the message does not add a model to that route: it offers removing the gate,
+or declaring it and putting it on an action of its own, and names any parameter to rename and any `[Authorize]` to add
+on the way. A method that is also an `[McpTool]` moves the tool, with the gate, to a method of its own. On a controller
+with `SkipResourceGates` the message also says to remove it.
+
+Put the attribute on the served method. For a library, fix the library, add the declaration the message names, or stop
+serving the tool or controller (drop the reference or the gate declaration). A class that one reference declares a gate
+and another uses for a different purpose is refused as well: declare it, or stop serving that tool or controller.
+`NoWarn` also silences your own mistakes and is the last resort.
+
+These places are not read, and nothing reports them:
+
+1. A referenced assembly outside the declarations listed above: no served call passes through it, and you cannot change
+   it. A project with no `[McpToolHost]` serves no referenced tool.
+2. Private and internal members of a referenced assembly: the compiler does not import them.
+3. The output of other source generators, and attributes woven in after compilation: a generator cannot see them.
+4. A host's own `Dispatch` override: it is host code and may wrap the generated dispatcher, so ApiLite cannot prove what
+   it calls. An attribute written in your project is still reported.
+5. `[Authorize]` on a base class: it is not inherited, on a REST endpoint or on a tool. An abstract class, and a base
+   class whose deriving class declares the actions, is silent unless an unauthenticated call binds it.
+6. `SkipResourceGates` removes the default question on MCP as on REST: it is an explicit opt-out.
+7. An attribute class that no assembly declares with `[assembly: ApiLiteGate]`: it is not a gate.
+8. A route is asked about the one model it names, and a tool about the models its `[McpAccess]` entries name; another
+   argument or body member that names a declared model is not checked, check it in your code.
+9. A declaration in an assembly this project does not reference at compile time (`PrivateAssets`, or a tool library
+   referenced without it): add the reference.
+10. An overridable method that a served method replaces with `new`: `new` states that the served method starts afresh.
+11. A tool argument type is read for APILITE064 down to 64 levels and 50000 member paths, and a model named on several
+    paths of one tool is reported once for the tool. The schema walk refuses a type nested deeper than 64 levels
+    (APILITE007); no other check refuses a type for its width.
+
+`[assembly: ApiLiteWriteAudit]`, `[assembly: ApiLiteDenialAudit]` and `[assembly: ApiLiteFacts]` are read per assembly:
+one of a referenced assembly does not apply to the calls this project generates, and that is not reported. These three
+diagnostics are computed from the whole compilation, so an IDE computes them again after each edit.
+
+## CS8785: a generator that failed
+
+The compiler reports a source generator that stops with an exception as the warning CS8785 and goes on without its
+output and without its diagnostics, so a refusal of this library would disappear with them. The package therefore adds
+CS8785 to `WarningsAsErrors`. The compiler cannot limit that to one generator: the failure of another generator of your
+project fails the build as well. `<ApiLiteAllowGeneratorFailure>true</ApiLiteAllowGeneratorFailure>` leaves CS8785 a
+warning. Fix the failing generator, or remove it, rather than setting it. The pre-compile runner needs no property: it
+fails on a failing generator (`PRECOMPILE001`).
+
 ## APILITE019: permissions that need no tenant
 
 A permission named in `[RequirePermission]` is tenant-scoped: its check needs a tenant (or scope) the generated hook has
@@ -190,10 +340,16 @@ These are warnings about a type the generators read whose generated artifacts do
 different things and never the same member:
 
 - **APILITE030**: the generators saw a validation rule on the body type (`[Required]`, `[MinLength]`, `[MaxLength]`,
-  `[Email]`, `[Minimum]` or `[Maximum]` on a property of the type or of a base type) but cannot write a validator for the type, so the endpoint
-  accepts the body unchecked. That is the case for a type declared in a referenced assembly, a generic type, and a type
-  nested in a generic type. It is reported at the body parameter of the action, once for each route the action has.
-  On an MCP tool it is reported at the parameter of a body shape that gets no validator too.
+  `[Email]`, `[Minimum]`, `[Maximum]`, `[OneOf]`, `[Pattern]`, `[MinItems]` or `[MaxItems]` on a property of the type or
+  of a base type, or on a property of an interface it implements) but cannot write a validator for the type, so the
+  endpoint accepts the body unchecked. That is the case for a type declared in a referenced assembly, a generic type, a
+  type the generated code cannot name (private, protected, file-local or obsolete as an error), and a type nested in a
+  generic type or in such a type. A `protected internal` or `internal` type is validated. It is reported at the body
+  parameter of the action, once for each route the action has. On an MCP tool it is reported at the parameter of a body shape that gets
+  no validator too. A rule whose argument or member type the validator cannot use counts as a rule: a refused pattern,
+  an invalid `ErrorMessage` or `Code`, or `[Minimum]`, `[Maximum]`, `[OneOf]`, `[Pattern]`, `[MinItems]` or
+  `[MaxItems]` on a member of a type it does not take. `[Required]`, `[Email]`, `[MinLength]` or `[MaxLength]` on a type
+  it does not take is no rule.
 - **APILITE033**: an MCP tool whose body shape has a validator but a rule on a member the tool never sets (the tool
   binds the positional members of the shape from its arguments and no other). The validator would read a value
   nothing sets and refuse every call, so the tool does not call it, and none of the rules of that shape is checked,
@@ -214,7 +370,8 @@ enforced, APILITE031 about a member that the generated code does not know. APILI
 and is never given with APILITE030 for the same parameter.
 
 **Fixing APILITE030.** Validate the body in the action and suppress the warning, or declare the type in the project as a
-type that is not generic and that no generic type encloses, so that a validator is generated for it.
+type that is not generic and that no generic type encloses, public or internal and not obsolete as an error, as is
+every type around it, so that a validator is generated for it.
 
 **Suppressing APILITE030.** In the default build the compiler applies `#pragma warning disable APILITE030` around the
 action and an `.editorconfig` entry `dotnet_diagnostic.APILITE030.severity = none`. With `ApiLitePreCompile=true` (see
@@ -235,3 +392,51 @@ that property is passed to the compiler task alone, which is why it does promote
 default build. `#pragma warning disable` and an `.editorconfig` severity do not apply to it, as said above. Fixing its
 cause, as above, removes it in every mode. APILITE031 is reported by an analyzer that stays in the compiler in every
 mode, so its `#pragma` and `.editorconfig` apply in all of them.
+
+## APILITE043: a Pattern the validator cannot use
+
+`[Pattern(regex)]` is checked at build time by building the regular expression with the options and the match timeout
+the generated validator builds it with: the .NET NonBacktracking engine with `CultureInvariant`. A pattern that is
+refused is one error at the attribute, naming the property and the reason, and its rule is not emitted, so a pattern
+the engine does not take never reaches run time as a failed type initializer. The reason is the engine's own message;
+a control character or a line separator in it is written as `\uXXXX`.
+
+A pattern is refused when it is null or empty (`pattern is empty`; a pattern of white space is a pattern and is taken),
+when it is longer than 1000 characters, when it is not a regular expression, and when it uses what the engine has no
+automaton for: a backreference, a lookahead or lookbehind, an atomic group, a conditional, a balancing group or `\G`.
+The engine also refuses a pattern whose automaton is too large, which a short pattern can be: `^.{0,5000}$` is
+refused and `^.{0,1000}$` is taken. On a compiler host without the engine every pattern is refused: there is no
+fallback that checks the syntax only. Change the pattern, or remove the attribute and check the value with code.
+
+On a member whose type holds a type parameter (`T`, `T[]`, `List<T>`) the error is reported at the declaration, also
+when no type closes it. Suppressing `APILITE043` with `NoWarn` builds the application without that rule, so the rule
+does not check the value.
+
+## APILITE044: a Check the build cannot resolve
+
+`[Check(nameof(Method))]` names a static method on the type that declares the member, and `[Check(typeof(Holder),
+nameof(Method))]` names one on another type. The build finds the method, and the rule carries its holder, its name and
+its form. The attribute is refused, with one error at the attribute naming the member and the reason, and its rule is
+not emitted, when the method is:
+
+- not found (the holder and its base classes, up to 256 types, declare no method of that name; a method written by
+  another source generator is not visible to this one, so it must be declared in source; a method of a referenced
+  assembly is read through that assembly's public members only; a name with a `.` in it is not a method name, write
+  `Check(typeof(Holder), nameof(Holder.Method))`), or not unique (two methods of the name, an overload or a `ref`
+  variant included), or an instance method, or a static abstract or static virtual member of an interface;
+- not `static bool M(T)` or `static string? M(T)`: another return type, another number of parameters, a generic method, or
+  a `ref`, `out` or `in` parameter;
+- taking a parameter that does not accept the member's value: the parameter is the member's type, a base class or an
+  interface of it, `object`, or the `Nullable` of a value type the member is. The value is the member's own, or the one
+  inside an `Optional<T>` or a `Clearable<T>`. On a member whose type holds a type parameter it is judged at the closed
+  type that inherits it;
+- declared in a generic type, or on a holder that is generic, or not accessible from the generated code (private,
+  protected, file-local, obsolete as an error, nested in such a type, or internal to another assembly that grants no
+  access);
+- a `string?` method written with `ErrorMessage`: the method returns the text, so it owns the message.
+
+The build only resolves the method today: the call that checks a request with it arrives with a later change, and until
+then the generated validator does not call it. The rule that messages never interpolate request values binds the
+generated and template messages only: the text a `string?` method returns is trusted application text, so returning
+request data discloses it. The `bool` form is the recommended one. Suppressing `APILITE044` with `NoWarn` builds the
+application without that rule.

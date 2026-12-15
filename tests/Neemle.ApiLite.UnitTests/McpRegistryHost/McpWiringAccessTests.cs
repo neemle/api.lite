@@ -107,7 +107,7 @@ public sealed class McpWiringAccessTests
         Assert.Equal(
             granted ? ["closed_auth", "closed_permission", "closed_gate"] : ["closed_auth", "closed_gate"],
             recorder.Reached);
-        Assert.Equal([(Caller, "things.read", (Guid?)null)], authorizer.Calls);
+        Assert.Equal([(Caller, "things.read")], authorizer.Calls);
     }
 
     [Fact(DisplayName = "[SEC][UC-047] a protected entry is refused before its arguments are read, so a refusal says "

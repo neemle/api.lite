@@ -22,9 +22,11 @@ public sealed class ModelGateDiagnosticsTests
         var reported = Assert.Single(GateHost.Reported(run, "APILITE002"));
         Assert.Equal("Route names more than one declared model route token", reported.Descriptor.Title.ToString());
         Assert.Equal(
-            "Route 'x/{orgId}/y/{projectId}' names more than one declared model route token; the generated model "
-            + "gate hook assumes exactly one or none — add an explicit reconciliation branch before a route may "
-            + "name several",
+            "Route 'x/{orgId}/y/{projectId}' names more than one declared model route token; a route is asked about "
+            + "one model. Keep the one this route is about (a child model rather than its parent, which is found "
+            + "through ParentOf) and rename every other route parameter, with the action parameter bound from it, to "
+            + "a name no model declares; ApiLite asks nothing about a renamed value, so check it in the action. An "
+            + "[McpAccess] that names a renamed parameter keeps its Model and takes the new name as its Arg or IdArg.",
             reported.GetMessage());
     }
 
@@ -131,8 +133,8 @@ public sealed class ModelGateDiagnosticsTests
         Assert.Equal(
             "Action 'A' (route 'x') requires permission 'p', but no declared model gate runs for it: the route "
             + "names no declared model route token, or the action is not authenticated, or the controller skips "
-            + "resource gates. The permission is treated as model-bound, so the runtime authorizer would always "
-            + "deny it without a validated model id.",
+            + "resource gates. In a host that declares models a permission is treated as model-bound unless "
+            + "assembly metadata Neemle.ApiLite.ModelFreePermissions.v1 lists it.",
             reported);
         Assert.Empty(Messages(Member("[RequirePermission(\"p\")]", "x/{orgId}"), "APILITE019"));
         Assert.Empty(Messages(Member("[RequirePermission(\"p\")]", "x/{projectId}"), "APILITE019"));
@@ -172,21 +174,28 @@ public sealed class ModelGateDiagnosticsTests
             + "so an ambiguous or provenance-free declaration is refused instead of compiling without the "
             + "promised audit.",
             reported);
-        Assert.Empty(Messages(Member(Hook + Audit, "x/{orgId}"), "APILITE018"));
+        Assert.Empty(GateHost.Reported(
+            GateHost.Run(Member(Hook + Audit, "x/{orgId}"), "", GateHost.Declarations + GateHost.DenialAudit),
+            "APILITE018"));
         Assert.Single(Messages(Member(Hook + Audit, "x/{projectId}"), "APILITE018"));
         Assert.Single(Messages(Member(Hook + Audit, "x/{other}"), "APILITE018"));
         Assert.Single(Messages(Member(Hook + Audit, "x/{orgId}"), "APILITE018", "(SkipResourceGates = true)"));
     }
 
-    [Theory(DisplayName = "APILITE018: a host with no declaration keeps the earlier condition: a denial audit on a "
-                          + "route that carries only the child token is refused, on the root token it is not")]
+    [Theory(DisplayName = "[APIL-199] APILITE018: over models of the runtime tenant access a denial audit on a route "
+                          + "that carries only the child token is refused, on the root token it is not")]
     [InlineData("s/{scopeId}", 1)]
     [InlineData("t/{tenantId}", 0)]
     [InlineData("x", 1)]
-    public void An_undeclaring_host_audits_only_on_the_root_token(string route, int refused)
+    public void A_runtime_access_host_audits_only_on_the_root_token(string route, int refused)
     {
-        var run = GateHost.Run(Member(Hook + Audit, route), "", "");
+        var declarations = TenantDeclarations.Access + (refused == 0 ? TenantDeclarations.DenialAudit : "");
 
-        Assert.Equal(refused, GateHost.Reported(run, "APILITE018").Length);
+        var run = GateHost.Run(Member(Hook + Audit, route), "", declarations);
+
+        var reported = GateHost.Reported(run, "APILITE018");
+        Assert.Equal(refused, reported.Length);
+        Assert.All(reported, d => Assert.Contains(
+            "of a model that has no parent", d.GetMessage(), StringComparison.Ordinal));
     }
 }

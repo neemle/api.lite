@@ -44,6 +44,7 @@ public sealed class RegistrationSeamTests
                 Store store, System.Collections.Generic.IEnumerable<Store> all,
                 Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<(Guid? A, string? B)>> stamp)
             {
+                [McpAccess(McpAccessClass.Unscoped, Reason = "fixture")]
                 [McpTool("things.get", Description = "read one thing", Mask = "Thing not found",
                     View = typeof(ThingView), Serialized = typeof(SeamJson))]
                 [Get("{id}")]
@@ -71,7 +72,11 @@ public sealed class RegistrationSeamTests
         var references = GeneratorCompileHarness.PlatformReferencesWith(
             new[] { "Neemle.ApiLite.Runtime.dll", "Neemle.ApiLite.Tests.dll" }.Select(f => Path.Combine(AppContext.BaseDirectory, f)));
         var run = GeneratorCompileHarness.Run(
-            GeneratorCompileHarness.Compile(name, Source, references, uniqueName: false),
+            GeneratorCompileHarness.Compile(
+                name,
+                Source.Replace(
+                    "namespace Seam", TenantDeclarations.Access + "namespace Seam", StringComparison.Ordinal),
+                references, uniqueName: false),
             new ApiGenerator(), new OpenApiGenerator(), new McpToolGenerator(), new RegistrationGenerator());
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         return (GeneratorCompileHarness.EmitAndLoad(run), run.Text(RegistrationGenerator.Hint), run.Text(RegistrationGenerator.McpHint));

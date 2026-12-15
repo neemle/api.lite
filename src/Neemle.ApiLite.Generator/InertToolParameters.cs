@@ -82,8 +82,8 @@ internal static class InertToolParameters
         context.RegisterApiLiteOutput(found, static (spc, parameters) =>
         {
             foreach (var p in parameters)
-                spc.ReportDiagnostic(Diagnostic.Create(
-                    ApiGenerator.InertParameterValidation, Location.None, p.Parameter, p.Method, p.Route));
+                spc.ReportDiagnostic(ReferenceRemedy.Create(
+                    ApiGenerator.InertParameterValidation, Location.None, true, p.Parameter, p.Method, p.Route));
         });
     }
 
@@ -95,7 +95,8 @@ internal static class InertToolParameters
 
     private static IEnumerable<Referenced> ParametersOf(IMethodSymbol method)
     {
-        var name = method.ContainingType.ToDisplayString() + "." + method.Name;
+        var name = ReferenceRemedy.Of(
+            method.ContainingType.ToDisplayString() + "." + method.Name, method.ContainingAssembly);
         var route = Route(method);
         return method.Parameters.Where(ApiGenerator.HasInertParameterValidation)
             .Select(p => new Referenced(p.Name, name, route));

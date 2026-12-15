@@ -21,11 +21,11 @@ public sealed class ChainMcpToolsTests
             {
                 foreach (var provider in providers) o.Auth.Mcp.Use(provider);
             },
-            rest: false, mcpHost: McpSecurityHarness.Fixture.Registration,
+            rest: false, mcpHost: McpSecurityHarness.DeclaredFixture.Registration,
             configureServices: s => s
                 .AddSingleton<IAuthorizer, McpSecurityFixtures.Authorizer>()
-                .AddSingleton<IPermissionDenialAudit, McpSecurityFixtures.Audit>()
-                .AddSingleton<ITenantAccess, McpSecurityFixtures.TenantAccessDouble>()
+                .AddSingleton<McpSecurityFixtures.DeclaredAccess>()
+                .AddSingleton<McpSecurityFixtures.DeclaredAudit>()
                 .AddSingleton<IAdmissionStage, McpSecurityFixtures.Stage>());
         var body = "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"" + tool + "\",\"arguments\":{}}}";
 
@@ -55,7 +55,7 @@ public sealed class ChainMcpToolsTests
     public void A_protected_tool_is_refused_to_the_anonymous_caller(string tool)
     {
         var (answer, status) = Call(tool, Fake());
-        var baseline = McpSecurityHarness.Call(tool, "{}", caller: null);
+        var baseline = McpSecurityHarness.CallOn(McpSecurityHarness.DeclaredFixture, tool, "{}", caller: null);
 
         Assert.Equal(200, status);
         Assert.True(answer.IsError);

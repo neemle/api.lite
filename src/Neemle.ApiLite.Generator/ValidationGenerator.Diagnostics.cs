@@ -19,18 +19,35 @@ public sealed partial class ValidationGenerator
 
     internal static readonly DiagnosticDescriptor TypeNotTaken = new(
         "APILITE042", "A validation attribute is on a member of a type it does not take",
-        "The [{0}] on '{1}' cannot check a member of type '{2}': it takes {3}. The rule is not emitted. {4}.",
+        "The [{0}] on '{1}' cannot check a member of type '{2}': it takes {3}. {4}.",
+        "ApiLite", DiagnosticSeverity.Error, true);
+
+    internal static readonly DiagnosticDescriptor PatternRefused = new(
+        "APILITE043", "A [Pattern] holds a pattern the validator cannot use",
+        "The [{0}] on '{1}' holds a pattern the validator cannot use ({2}). The rule is not emitted. A pattern is "
+        + "not empty, holds at most " + PatternCheck.MaxLength + " characters and is one the .NET NonBacktracking "
+        + "engine builds.",
+        "ApiLite", DiagnosticSeverity.Error, true);
+
+    internal static readonly DiagnosticDescriptor CheckRefused = new(
+        "APILITE044", "A [Check] names a method that cannot be resolved",
+        "The [{0}] on '{1}' names a method that cannot be resolved for a call. {2} The rule is not emitted.",
         "ApiLite", DiagnosticSeverity.Error, true);
 
     private const string TypeAdvice = "Give the member a type the attribute takes, or remove the attribute";
 
     private const string ArgumentAdvice = "Change what the attribute is written with, or remove the attribute";
 
+    private const string Omitted = "The rule is not emitted. ";
+
     private static List<BadTemplate> BadTemplates(
         INamedTypeSymbol t, IAssemblySymbol assembly, IReadOnlyList<ValidationKind> kinds) =>
         [.. Scan(
             t, assembly, kinds, ValidationRules.Applied,
-            (kind, declared) => kind.Takes(declared.OriginalDefinition.Type), Bad)
+            applied => applied.Kind.Takes(applied.Declared.OriginalDefinition.Type)
+                && (applied.Kind != ValidationKinds.RequiredItems
+                    || ValidationRules.IsSized(applied.Declared.OriginalDefinition)),
+            Bad)
             .OfType<BadTemplate>().Distinct()];
 
     // The attributes of a strict kind on a member of a type it does not take (APILITE042), found the way a bad text is.
@@ -41,35 +58,45 @@ public sealed partial class ValidationGenerator
         INamedTypeSymbol t, IAssemblySymbol assembly, IReadOnlyList<ValidationKind> kinds) =>
         [.. Scan(
             t, assembly, kinds, ValidationRules.Refused,
-            (kind, declared) => !kind.Takes(declared.OriginalDefinition.Type)
-                && !ValidationRules.ContainsTypeParameter(declared.OriginalDefinition.Type), Refused)
+            applied => !applied.Kind.Takes(applied.Declared.OriginalDefinition.Type)
+                && !ValidationRules.ContainsTypeParameter(applied.Declared.OriginalDefinition.Type), Refused)
             .Concat(Scan(
-                    t, assembly, kinds, ValidationRules.Applied,
-                    (kind, declared) => !ValidationRules.ContainsTypeParameter(declared.OriginalDefinition.Type),
-                    BoundRefused)
+                    t, assembly, kinds, ValidationRules.Judged,
+                    applied => JudgedWhereDeclared(applied, assembly),
+                    (applied, property, member, place) => BoundRefused(applied, property, member, place, assembly))
                 .OfType<RefusedRule>())
             .Concat(Scan(
                     t, assembly, kinds, ValidationRules.Applied,
-                    (kind, declared) => PairReportedWhere(declared), PairRefused)
+                    applied => PairReportedWhere(applied.Declared), PairRefused)
                 .OfType<RefusedRule>())
             .Distinct()];
 
     // An attribute of a kind that takes the member's type but not the bound it was written with (APIL-95, AC9): reported
     // as a type that is not taken is, the reason where the accepted types are.
-    private static RefusedRule? BoundRefused(Applied applied, IPropertySymbol property, string member, Place place) =>
-        applied.Kind.BoundProblem?.Invoke(property.Type, applied.Attribute) is { } why
+    private static bool JudgedWhereDeclared(Applied applied, IAssemblySymbol assembly)
+    {
+        var type = applied.Declared.OriginalDefinition.Type;
+        if (applied.Kind == ValidationKinds.Check)
+            return !ValidationRules.ContainsTypeParameter(type)
+                || applied.Kind.Problem(ValidationRules.Site(applied, type, assembly)) is not null;
+        return applied.Kind == ValidationKinds.Pattern || applied.Kind.Takes(type)
+            || !ValidationRules.ContainsTypeParameter(type);
+    }
+
+    private static RefusedRule? BoundRefused(
+        Applied applied, IPropertySymbol property, string member, Place place, IAssemblySymbol assembly) =>
+        applied.Kind.Problem(ValidationRules.Site(applied, property.Type, assembly)) is { } why
             ? new RefusedRule(
                 AttributeName(applied.Attribute), member,
                 property.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat), why, place)
             {
                 OfArguments = true,
+                OfPattern = applied.Kind == ValidationKinds.Pattern,
+                OfCheck = applied.Kind == ValidationKinds.Check,
+                Written = applied.Kind.ReportOnly,
             }
             : null;
 
-    // A [Maximum] that no number can meet with a [Minimum] of the same member (APIL-97): the minimum is above it, or equal
-    // to it with either exclusive. The pair is the attributes of the effective member, so a [Minimum] on a virtual member
-    // and a [Maximum] on its override are one pair; it is reported once, at the [Maximum] (as a bound is, where it is
-    // declared, or at the type that inherits it when the declaring type does not report it itself, PairReportedWhere).
     private static RefusedRule? PairRefused(Applied applied, IPropertySymbol property, string member, Place place) =>
         PairProblem(applied, property) is { } why
             ? new RefusedRule(
@@ -77,26 +104,22 @@ public sealed partial class ValidationGenerator
                 property.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat), why, place)
             {
                 OfArguments = true,
+                Written = true,
             }
             : null;
 
-    // Why the [Maximum] contradicts a [Minimum] of the property, or null. A bound that has a problem of its own is already
-    // reported (BoundRefused) and is no part of a pair: a bound is never reported twice.
-    private static string? PairProblem(Applied maximum, IPropertySymbol property) =>
-        maximum.Kind == ValidationKinds.Maximum
-        && ValidationKinds.Maximum.BoundProblem!(property.Type, maximum.Attribute) is null
-            ? ValidationRules.Applied(property, true, [ValidationKinds.Minimum])
-                .Where(minimum => ValidationKinds.Minimum.BoundProblem!(property.Type, minimum.Attribute) is null)
-                .Select(minimum => NumericBounds.Contradiction(property.Type, minimum.Attribute, maximum.Attribute))
+    private static string? PairProblem(Applied upper, IPropertySymbol property) =>
+        upper.Kind.Pair is { Lower: var lower, Contradiction: var contradiction }
+        && upper.Kind.BoundProblem!(property.Type, upper.Attribute) is null
+            ? ValidationRules.Applied(property, true, [lower])
+                .Where(found => lower.BoundProblem!(property.Type, found.Attribute) is null)
+                .Select(found => contradiction(property.Type, found.Attribute, upper.Attribute))
                 .FirstOrDefault(why => why is not null)
             : null;
 
-    // Whether the declaration itself reports a pair: a property of a type in this compilation, with a [Maximum] of its own
-    // that contradicts a [Minimum] it has or inherits, and no type parameter (judged at the closed type that inherits it).
     private static bool PairReportedWhere(IPropertySymbol declared) =>
-        !ValidationRules.ContainsTypeParameter(declared.OriginalDefinition.Type)
-        && ValidationRules.Applied(declared, false, [ValidationKinds.Maximum])
-            .Any(maximum => PairProblem(maximum, declared) is not null);
+        ValidationRules.Applied(declared.OriginalDefinition, false, ValidationKinds.Paired)
+            .Any(upper => PairProblem(upper, declared.OriginalDefinition) is not null);
 
     // One finding for each attribute `read` picks, at the place it is reported. A property the type declares is read
     // with its own attributes and reported at the attribute. A property read with the attributes it overrides is
@@ -106,7 +129,7 @@ public sealed partial class ValidationGenerator
     private static IEnumerable<TFinding> Scan<TFinding>(
         INamedTypeSymbol t, IAssemblySymbol assembly, IReadOnlyList<ValidationKind> kinds,
         Func<IPropertySymbol, bool, IReadOnlyList<ValidationKind>, IEnumerable<Applied>> read,
-        Func<ValidationKind, IPropertySymbol, bool> declaredHere,
+        Func<Applied, bool> declaredHere,
         Func<Applied, IPropertySymbol, string, Place, TFinding> make)
     {
         var own = t.GetMembers().OfType<IPropertySymbol>().SelectMany(property => read(property, false, kinds)
@@ -114,10 +137,34 @@ public sealed partial class ValidationGenerator
                 applied, property, applied.Declared.Name, Place.Of(applied.Attribute.ApplicationSyntaxReference))));
         var place = Place.Of(t.Locations.FirstOrDefault(location => location.IsInSource));
         var inherited = RuleProperties(t).SelectMany(property => read(property, true, kinds)
-            .Where(applied => !ReportedWhereDeclared(applied, assembly, declaredHere))
-            .Select(applied => make(applied, property, Member(applied.Declared), place)));
+            .Where(applied => !ReportedWhereDeclared(applied, assembly, declaredHere)
+                && !ReportedByTheBase(applied, property, t, assembly, kinds))
+            .Select(applied => ActivatedBelow(applied, assembly)
+                ? make(applied, property, Member(applied.Declared.OriginalDefinition), Written(applied.Attribute))
+                : make(applied, property, Member(applied.Declared), place)));
         return own.Concat(inherited);
     }
+
+    private static bool ReportedByTheBase(
+        Applied applied, IPropertySymbol property, INamedTypeSymbol t, IAssemblySymbol assembly,
+        IReadOnlyList<ValidationKind> kinds) =>
+        InSource(applied.Declared.ContainingType.OriginalDefinition, assembly)
+        && Above(property, t, kinds) is { } above
+        && !ValidationRules.ContainsTypeParameter(above.OriginalDefinition.Type)
+        && InSource(above.ContainingType.OriginalDefinition, assembly);
+
+    private static IPropertySymbol? Above(
+        IPropertySymbol property, INamedTypeSymbol t, IReadOnlyList<ValidationKind> kinds) =>
+        !SymbolEqualityComparer.Default.Equals(property.ContainingType, t) ? property
+        : ValidationRules.States(property, kinds)
+            || !SymbolEqualityComparer.Default.Equals(property.Type, property.OverriddenProperty!.Type) ? null
+        : property.OverriddenProperty;
+
+    private static Place Written(AttributeData attribute) => Place.Of(attribute.ApplicationSyntaxReference);
+
+    private static bool ActivatedBelow(Applied applied, IAssemblySymbol assembly) =>
+        applied.Kind == ValidationKinds.RequiredItems
+        && InSource(applied.Declared.ContainingType.OriginalDefinition, assembly);
 
     private static BadTemplate? Bad(Applied applied, IPropertySymbol property, string member, Place place) =>
         ValidationTexts.Check(applied.Kind, applied.Attribute) is { } problem
@@ -134,9 +181,8 @@ public sealed partial class ValidationGenerator
     internal static string AttributeName(INamedTypeSymbol attribute) => attribute.Name.Replace("Attribute", "");
 
     private static bool ReportedWhereDeclared(
-        Applied applied, IAssemblySymbol assembly, Func<ValidationKind, IPropertySymbol, bool> declaredHere) =>
-        InSource(applied.Declared.ContainingType.OriginalDefinition, assembly)
-        && declaredHere(applied.Kind, applied.Declared);
+        Applied applied, IAssemblySymbol assembly, Func<Applied, bool> declaredHere) =>
+        InSource(applied.Declared.ContainingType.OriginalDefinition, assembly) && declaredHere(applied);
 
     private static string Member(IPropertySymbol declared) =>
         declared.ContainingType.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat) + "." + declared.Name;
@@ -149,9 +195,18 @@ public sealed partial class ValidationGenerator
                 template.Problem.Part, template.Problem.Why));
     }
 
-    internal static Diagnostic Describe(RefusedRule refused) => Diagnostic.Create(
-        TypeNotTaken, refused.Place.Where(), refused.Attribute, refused.Property, refused.Type, refused.Accepted,
-        refused.OfArguments ? ArgumentAdvice : TypeAdvice);
+    internal static Diagnostic Describe(RefusedRule refused) => refused.OfCheck
+        ? Diagnostic.Create(
+            CheckRefused, refused.Place.Where(), refused.Attribute, refused.Property, refused.Accepted)
+        : refused.OfPattern
+        ? Diagnostic.Create(
+            PatternRefused, refused.Place.Where(), refused.Attribute, refused.Property, refused.Accepted)
+        : Diagnostic.Create(
+            TypeNotTaken, refused.Place.Where(), refused.Attribute, refused.Property, refused.Type, refused.Accepted,
+            Advice(refused));
+
+    private static string Advice(RefusedRule refused) =>
+        (refused.Written ? "" : Omitted) + (refused.OfArguments ? ArgumentAdvice : TypeAdvice);
 
     private static void ReportRefusals(SourceProductionContext spc, IEnumerable<RefusedRule> refused)
     {
@@ -161,6 +216,12 @@ public sealed partial class ValidationGenerator
     internal sealed record RefusedRule(string Attribute, string Property, string Type, string Accepted, Place Place)
     {
         internal bool OfArguments { get; init; }
+
+        internal bool OfPattern { get; init; }
+
+        internal bool OfCheck { get; init; }
+
+        internal bool Written { get; init; }
     }
 
     internal sealed record ParameterRule(

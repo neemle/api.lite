@@ -130,16 +130,13 @@ public sealed class EndpointEmitCoverageTests
         Assert.Contains("var p = __q_p;", requiredText);
     }
 
-    [Theory(DisplayName = "a route value is the tenant or scope the hook stamped, a guid parsed, an optional guid "
-                          + "tried, or the text of the route")]
-    [InlineData("tenantId", "System.Guid", true, false, "TenantId")]
-    [InlineData("tenantId", "System.Guid", false, false, "Guid.Parse")]
-    [InlineData("scopeId", "System.Guid", false, true, "ScopeId")]
-    [InlineData("scopeId", "System.Guid", false, false, "Guid.Parse")]
-    [InlineData("other", "System.Guid?", true, true, "TryParse")]
-    [InlineData("plain", "string", true, true, "ctx.Request.RouteValues")]
-    public void A_route_value_is_read_by_its_type(string name, string type, bool tenant, bool scope, string expected) =>
-        Assert.Contains(expected, Value(EndpointEmit.RouteParam(ApiLiteBindings.Default, name, type, tenant, scope)));
+    [Theory(DisplayName = "a route value is a guid parsed, an optional guid tried, or the text of the route")]
+    [InlineData("tenantId", "System.Guid", "Guid.Parse")]
+    [InlineData("scopeId", "System.Guid", "Guid.Parse")]
+    [InlineData("other", "System.Guid?", "TryParse")]
+    [InlineData("plain", "string", "ctx.Request.RouteValues")]
+    public void A_route_value_is_read_by_its_type(string name, string type, string expected) =>
+        Assert.Contains(expected, Value(EndpointEmit.RouteParam(name, type)));
 
     [Theory(DisplayName = "a display string of a type is read as the type it spells, and one it cannot read is kept "
                           + "whole under the global namespace")]

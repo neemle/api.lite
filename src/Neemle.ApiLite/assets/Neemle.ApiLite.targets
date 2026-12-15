@@ -7,6 +7,11 @@
     <JsonLiteEmbedded Condition="'$(JsonLiteEmbedded)' == '' And '$(ApiLiteRuntimeOnly)' != 'true'">true</JsonLiteEmbedded>
   </PropertyGroup>
 
+  <PropertyGroup>
+    <WarningsAsErrors
+      Condition="'$(ApiLiteAllowGeneratorFailure)' != 'true'">$(WarningsAsErrors);CS8785</WarningsAsErrors>
+  </PropertyGroup>
+
   <!-- Opt-in pre-compile: with ApiLitePreCompile=true the generators run out of the compiler (tools/runner of this
        package), write their output where the compiler would have written it and add those files to @(Compile). The
        package's assembly stays in @(Analyzer): ApiLitePreCompile is a compiler-visible property (Neemle.ApiLite.props),
@@ -100,9 +105,7 @@
     </RemoveDuplicates>
     <ItemGroup>
       <_ApiLiteOption Include="ApiLiteApiHelpers=$([MSBuild]::Escape('$(ApiLiteApiHelpers)'))" />
-      <_ApiLiteOption Include="ApiLiteTenantAccess=$([MSBuild]::Escape('$(ApiLiteTenantAccess)'))" />
       <_ApiLiteOption Include="ApiLiteAdmissionStage=$([MSBuild]::Escape('$(ApiLiteAdmissionStage)'))" />
-      <_ApiLiteOption Include="ApiLiteRequestFacts=$([MSBuild]::Escape('$(ApiLiteRequestFacts)'))" />
       <_ApiLiteOption Include="ApiLiteOutcome=$([MSBuild]::Escape('$(ApiLiteOutcome)'))" />
       <_ApiLiteOption Include="ApiLiteMcpWire=$([MSBuild]::Escape('$(ApiLiteMcpWire)'))" />
       <_ApiLiteOption Include="ApiLiteMcpArgs=$([MSBuild]::Escape('$(ApiLiteMcpArgs)'))" />
@@ -115,8 +118,6 @@
       <_ApiLiteOption Include="ApiLiteOutcomeErrorKind=$([MSBuild]::Escape('$(ApiLiteOutcomeErrorKind)'))" />
       <_ApiLiteOption Include="ApiLiteActorEnter=$([MSBuild]::Escape('$(ApiLiteActorEnter)'))" />
       <_ApiLiteOption Include="ApiLiteUniqueViolationCatch=$([MSBuild]::Escape('$(ApiLiteUniqueViolationCatch)'))" />
-      <_ApiLiteOption Include="ApiLiteTenantRouteToken=$([MSBuild]::Escape('$(ApiLiteTenantRouteToken)'))" />
-      <_ApiLiteOption Include="ApiLiteScopeRouteToken=$([MSBuild]::Escape('$(ApiLiteScopeRouteToken)'))" />
       <_ApiLiteOption Include="ApiLiteJson=$([MSBuild]::Escape('$(ApiLiteJson)'))" />
       <_ApiLiteOption Include="JsonLiteRootAttributes=$([MSBuild]::Escape('$(JsonLiteRootAttributes)'))" />
       <_ApiLiteOption Include="JsonLiteNaming=$([MSBuild]::Escape('$(JsonLiteNaming)'))" />

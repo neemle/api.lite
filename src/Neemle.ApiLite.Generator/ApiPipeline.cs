@@ -15,12 +15,6 @@ internal static class ApiPipeline
     internal const string AsmTokenStep = "ApiLiteApiAsmToken";
     internal const string ModelFreeStep = "ApiLiteApiModelFree";
 
-    internal static IncrementalValueProvider<ModelDeclarations> EffectiveDeclarations(
-        IncrementalGeneratorInitializationContext context, IncrementalValueProvider<bool> standDown,
-        IncrementalValueProvider<ApiLiteBindings> bindings) =>
-        DeclarationProvider.Read(context, standDown).Combine(bindings)
-            .Select(static (pair, _) => LegacyDeclarations.Effective(pair.Left, pair.Right));
-
     // One read of each controller: the endpoint model and, beside it, the bodies whose validation attributes no
     // generated validator checks. The second carries real source locations (a #pragma and an .editorconfig act
     // through a location's syntax tree), so it feeds its own output and never the endpoint emission.
@@ -31,10 +25,11 @@ internal static class ApiPipeline
             .ForAttributeWithMetadataName("Neemle.ApiLite.ApiControllerAttribute",
                 static (n, _) => n is ClassDeclarationSyntax,
                 static (ctx, _) => (ClassDeclarationSyntax)ctx.TargetNode)
-            .Combine(declarations)
+            .Combine(declarations.Combine(context.AnalyzerConfigOptionsProvider.Select(
+                static (o, _) => ApiLiteBindings.From(o.GlobalOptions).IgnoreNames)))
             .ReadNodesUnlessStoodDown(standDown, context.CompilationProvider, static (c, pair, cancellation) =>
-                c.ReadDeclared<INamedTypeSymbol, ApiGenerator.ControllerRead>(
-                    pair.Left, cancellation, s => ApiGenerator.ReadControllerAndUncheckedBodies(s, pair.Right)))
+                c.ReadDeclared<INamedTypeSymbol, ApiGenerator.ControllerRead>(pair.Left, cancellation,
+                    s => ApiGenerator.ReadControllerAndUncheckedBodies(s, pair.Right.Left, pair.Right.Right)))
             .WithTrackingName(ApiGenerator.ReadStep)
             .Where(static x => x is not null)
             .Select(static (x, _) => x!);
@@ -52,6 +47,11 @@ internal static class ApiPipeline
                     ApiGenerator.UncheckedBodyValidation, b.Where, b.Parameter, b.Action, b.Route, b.Type, b.Reason));
         });
     }
+
+    internal const string ControllerAttribute = "Neemle.ApiLite.ApiControllerAttribute";
+
+    internal static bool IsEmitted(INamedTypeSymbol type) =>
+        type is { TypeKind: TypeKind.Class, IsRecord: false } && ApiGenerator.HasAttr(type, ControllerAttribute);
 
     // APILITE050: the controllers the generated endpoints cannot construct, each reported on its class.
     internal static readonly DiagnosticDescriptor UnconstructibleController = new(

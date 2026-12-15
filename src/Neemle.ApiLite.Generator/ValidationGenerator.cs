@@ -29,15 +29,18 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         var registry = kinds;
+        var codec = context.AnalyzerConfigOptionsProvider.Select(
+            static (o, _) => ApiLiteBindings.From(o.GlobalOptions).IgnoreNames);
         var types = context.SyntaxProvider.CreateSyntaxProvider(
                 static (n, _) => n is TypeDeclarationSyntax t && MayHaveRules(t),
                 static (ctx, _) => (TypeDeclarationSyntax)ctx.Node)
+            .Combine(codec)
             // A symbol this stage reads is declared in the compilation being generated, so its containing assembly is
             // that compilation's assembly: the assembly is worked out here, inside the gated read, and no pipeline
             // value carries an IAssemblySymbol.
-            .ReadNodesUnlessStoodDown(context.Flag(), context.CompilationProvider, (c, node, cancellation) =>
+            .ReadNodesUnlessStoodDown(context.Flag(), context.CompilationProvider, (c, pair, cancellation) =>
                 c.ReadDeclared<INamedTypeSymbol, ValidatedType?>(
-                    node, cancellation, t => ReadDeclaration(c, t, registry)))
+                    pair.Left, cancellation, t => ReadDeclaration(c, t, registry, pair.Right)))
             .WithTrackingName(ReadStep)
             .Where(static x => x is not null)
             .Collect();
@@ -56,25 +59,25 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
         list?.Parameters.Any(p => p.AttributeLists.Count > 0) == true;
 
     private static ValidatedType? ReadDeclaration(
-        Compilation compilation, INamedTypeSymbol t, IReadOnlyList<ValidationKind> kinds)
+        Compilation compilation, INamedTypeSymbol t, IReadOnlyList<ValidationKind> kinds, WireIgnore codec)
     {
-        var read = Read(t, t.ContainingAssembly!, kinds);
+        var read = Read(t, t.ContainingAssembly!, kinds, codec);
         var parameters = ConstructorParameterRules.Read(compilation, t, kinds).ToImmutableArray();
-        if (parameters.Length == 0) return read;
+        if (read is null && parameters.Length == 0) return null;
         read ??= new ValidatedType(
             t.ToDisplayString(), ImmutableArray<ValidationRule>.Empty, ImmutableArray<SkippedRule>.Empty,
             ImmutableArray<BadTemplate>.Empty, ImmutableArray<RefusedRule>.Empty);
-        return read with { Parameters = parameters };
+        return read with { Parameters = parameters, Scope = ValidatorAccess.FileScope(t) };
     }
 
     private static ValidatedType? Read(
-        INamedTypeSymbol t, IAssemblySymbol assembly, IReadOnlyList<ValidationKind> kinds)
+        INamedTypeSymbol t, IAssemblySymbol assembly, IReadOnlyList<ValidationKind> kinds, WireIgnore codec)
     {
         if (!InSource(t, assembly)) return null;
         // A type no overload is written for (generic, or nested in a generic type) has no rules in its model, but its
         // skipped rules are still reported, where they are declared.
         var rules = Emittable(t, assembly) ? RuleSet(t, kinds) : [];
-        var skipped = SkippedRules(t, kinds);
+        var skipped = SkippedRules(t, assembly, kinds, codec);
         var bad = BadTemplates(t, assembly, kinds);
         var refused = Refusals(t, assembly, kinds);
         return rules.Count == 0 && skipped.Count == 0 && bad.Count == 0 && refused.Count == 0
@@ -89,13 +92,8 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
     // Payload<Guid> still names the open Payload<T> declaration, and a non-generic Validate parameter cannot name an
     // open type parameter. A type from a project reference has source locations too, so the containing assembly is
     // what says the type is this compilation's own.
-    private static bool Emittable(INamedTypeSymbol t, IAssemblySymbol assembly)
-    {
-        if (!InSource(t, assembly)) return false;
-        for (var x = t; x is not null; x = x.ContainingType)
-            if (x.IsGenericType) return false;
-        return true;
-    }
+    private static bool Emittable(INamedTypeSymbol t, IAssemblySymbol assembly) =>
+        NoValidatorReason(t, assembly) is null;
 
     // Declared in this compilation: the containing assembly is its own and the declaration is in source.
     private static bool InSource(INamedTypeSymbol t, IAssemblySymbol assembly) =>
@@ -110,19 +108,37 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
     // it holds counts here as it does there (a test injects one).
     internal static bool HasValidator(
         INamedTypeSymbol type, IAssemblySymbol assembly, IReadOnlyList<ValidationKind> kinds) =>
-        Read(type, assembly, kinds) is { Rules.Count: > 0 };
+        Read(type, assembly, kinds, WireIgnore.Default) is { Rules.Count: > 0 };
 
     // The same for a symbol known to be declared in the compilation being generated (its containing assembly is that
     // compilation's): the form the unit tests of this predicate use. Generator code passes the compilation's assembly.
     internal static bool HasValidator(INamedTypeSymbol type) => HasValidator(type, type.ContainingAssembly);
 
-    // The type has at least one effective rule, whether or not an overload can be written for it: the question
+    // The type declares at least one rule, whether or not an overload can be written for it: the question
     // "is the type's validation attribute doing anything" that Read cannot answer for a type it refuses.
     // A rule on a property the validator cannot read counts: it is a rule that is not checked.
     internal static bool HasRules(INamedTypeSymbol type) => HasRules(type, ValidationKinds.All);
 
     internal static bool HasRules(INamedTypeSymbol type, IReadOnlyList<ValidationKind> kinds) =>
-        RuleSet(type, kinds).Count > 0 || SkippedRules(type, kinds).Count > 0;
+        HasRules(type, kinds, WireIgnore.Default);
+
+    internal static bool HasRules(INamedTypeSymbol type, WireIgnore codec) =>
+        HasRules(type, ValidationKinds.All, codec);
+
+    private static bool HasRules(INamedTypeSymbol type, IReadOnlyList<ValidationKind> kinds, WireIgnore codec) =>
+        RuleProperties(type)
+            .Concat(Unreadable(type))
+            .Concat(Displaced(type, codec))
+            .Any(property => ValidationRules.Declares(property, true, kinds))
+        || InterfaceRules.Unread(type, type.ContainingAssembly, kinds, false).Any();
+
+    private static IEnumerable<IPropertySymbol> Unreadable(INamedTypeSymbol type)
+    {
+        for (var x = type; x is not null; x = x.BaseType)
+            foreach (var property in x.GetMembers().OfType<IPropertySymbol>())
+                if (!Readable(property, type))
+                    yield return property;
+    }
 
     // The same for a symbol known to be declared in the compilation being generated; generator code passes the
     // compilation's assembly.
@@ -135,49 +151,65 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
     // locations but another assembly, so it is a referenced type.
     internal static string? NoValidatorReason(INamedTypeSymbol type, IAssemblySymbol assembly)
     {
-        if (Emittable(type, assembly)) return null;
         if (!InSource(type, assembly)) return "it is declared in a referenced assembly";
-        return type.Arity > 0 ? "it is generic" : "it is nested in a generic type";
+        if (type.Arity > 0) return "it is generic";
+        return type.IsGenericType ? "it is nested in a generic type" : ValidatorAccess.Unnameable(type);
     }
 
     private static List<ValidationRule> RuleSet(INamedTypeSymbol t, IReadOnlyList<ValidationKind> kinds) =>
-        RuleProperties(t).SelectMany(p => ValidationRules.Read(p, true, kinds)).Distinct().ToList();
+        RuleProperties(t).SelectMany(p => ValidationRules.Read(p, true, kinds, t.ContainingAssembly))
+            .Distinct().ToList();
 
-    private static IEnumerable<IPropertySymbol> RuleProperties(INamedTypeSymbol t)
+    internal static IEnumerable<IPropertySymbol> RuleProperties(INamedTypeSymbol t) =>
+        EffectiveProperties(t).Where(p => Readable(p, t));
+
+    private static IEnumerable<IPropertySymbol> EffectiveProperties(INamedTypeSymbol t)
     {
         var hidden = new HashSet<string>(System.StringComparer.Ordinal);
         for (var x = t; x is not null; x = x.BaseType)
         {
             var own = SymbolEqualityComparer.Default.Equals(x, t);
             foreach (var p in x.GetMembers().OfType<IPropertySymbol>())
-                if (Readable(p, t) && (own || !hidden.Contains(p.Name)))
+                if (own || p.IsIndexer || !hidden.Contains(p.Name))
                     yield return p;
-            hidden.UnionWith(x.GetMembers().Where(m => Visible(m, t)).Select(m => m.Name));
+            hidden.UnionWith(x.GetMembers()
+                .Where(m => Visible(m, t) && m is not INamedTypeSymbol { Arity: > 0 })
+                .Select(m => m.Name));
         }
     }
 
     // A member the generated validator, which stands outside the type, finds when it looks up d.Name: public, or
-    // internal in the assembly of the type (the validator is written into that assembly).
+    // internal in the assembly of the type (the validator is written into that assembly) or in one that grants it
+    // InternalsVisibleTo.
     private static bool Visible(ISymbol m, INamedTypeSymbol t) =>
         m.DeclaredAccessibility == Accessibility.Public
         || (m.DeclaredAccessibility is Accessibility.Internal or Accessibility.ProtectedOrInternal
-            && SymbolEqualityComparer.Default.Equals(m.ContainingAssembly, t.ContainingAssembly));
+            && (SymbolEqualityComparer.Default.Equals(m.ContainingAssembly, t.ContainingAssembly)
+                || m.ContainingAssembly.GivesAccessTo(t.ContainingAssembly)));
 
     private static bool Readable(IPropertySymbol p, INamedTypeSymbol t)
     {
-        if (p.IsStatic || p.IsIndexer || p.GetMethod is not { } get) return false;
+        if (p.IsStatic || p.IsIndexer || ValidatorAccess.ObsoleteProperty(p) || Getter(p) is not { } get) return false;
         return get.DeclaredAccessibility == Accessibility.Public
             || (get.DeclaredAccessibility is Accessibility.Internal or Accessibility.ProtectedOrInternal
-                && SymbolEqualityComparer.Default.Equals(p.ContainingAssembly, t.ContainingAssembly));
+                && SymbolEqualityComparer.Default.Equals(get.ContainingAssembly, t.ContainingAssembly));
+    }
+
+    private static IMethodSymbol? Getter(IPropertySymbol p) =>
+        Chain(p).Select(declared => declared.GetMethod).FirstOrDefault(get => get is not null);
+
+    internal static IEnumerable<IPropertySymbol> Chain(IPropertySymbol p)
+    {
+        for (var x = p; x is not null; x = x.OverriddenProperty) yield return x;
     }
 
     private static void Emit(SourceProductionContext spc, ImmutableArray<ValidatedType?> models)
     {
         var distinct = models.Where(m => m is not null).Select(m => m!)
-            .GroupBy(m => m.TypeFull).Select(g => g.First()).ToArray();
-        ReportSkipped(spc, distinct.SelectMany(m => m.Skipped));
-        ReportBadTemplates(spc, distinct.SelectMany(m => m.Bad));
-        ReportRefusals(spc, distinct.SelectMany(m => m.Refused));
+            .GroupBy(m => (m.TypeFull, m.Scope)).Select(g => g.First()).ToArray();
+        ReportSkipped(spc, distinct.SelectMany(m => m.Skipped).Distinct());
+        ReportBadTemplates(spc, distinct.SelectMany(m => m.Bad).Distinct());
+        ReportRefusals(spc, distinct.SelectMany(m => m.Refused).Distinct());
         ConstructorParameterRules.Report(
             spc, models.Where(m => m is not null).SelectMany(m => m!.Parameters).Distinct());
         distinct = [.. distinct.Where(m => m.Rules.Count > 0)];
@@ -192,5 +224,7 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
         EquatableArray<BadTemplate> Bad, EquatableArray<RefusedRule> Refused)
     {
         internal EquatableArray<ParameterRule> Parameters { get; init; }
+
+        internal string Scope { get; init; } = "";
     }
 }
