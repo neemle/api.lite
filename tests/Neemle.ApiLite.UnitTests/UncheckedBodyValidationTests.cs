@@ -561,8 +561,9 @@ public sealed class UncheckedBodyValidationTests
             Assert.Single(rows, l => l.StartsWith(id + " |", StringComparison.Ordinal));
         Assert.Equal(
             "APILITE030 | ApiLite | Warning | A request body's type has Neemle.ApiLite.Validation rules but gets no "
-            + "generated validator (declared in a referenced assembly, generic, or nested in a generic type), so the "
-            + "endpoint accepts it unchecked",
+            + "generated validator (declared in a referenced assembly, generic, private, protected, file-local or "
+            + "obsolete as an error, or nested in a generic type or in such a type), so the endpoint accepts it "
+            + "unchecked",
             rows.Single(l => l.StartsWith("APILITE030 |", StringComparison.Ordinal)));
         Assert.DoesNotContain(
             File.ReadAllLines(LibraryTree.Path("src", generator, "AnalyzerReleases.Shipped.md")),

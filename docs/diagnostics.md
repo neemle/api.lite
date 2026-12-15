@@ -13,7 +13,7 @@ that file; the numbers follow the history of the package, and `APILITE008` is no
 | `APILITE003` | Warning | An action route begins with a leading slash on a controller that uses a route prefix (an [ApiController] prefix or Versioned = true), where the slash is dropped when the route is joined to the prefix, so the route is not the absolute path it appears to be |
 | `APILITE004` | Error | An action carries the gate attribute of a model that has a parent where the generated model gate does not run, so no gate is emitted at all |
 | `APILITE005` | Error | With ApiLiteJson=stj only: an action returns Task<Outcome<T>> in an assembly with no JsonSerializerContext, so the generator cannot serialize T on the OK path |
-| `APILITE006` | Error | An action parameter carries a Neemle.ApiLite.Validation attribute ([Required], [MinLength], [MaxLength] or [Email]), which compiles on a parameter but is read by nothing there; put it on a property of a request body type the generated validator covers (see concepts.md, Which body types are validated; the validator reads [Required] on a string, Guid, DateTime, DateTimeOffset or numeric property or a nullable of one of those, and the other three on a string), or validate in the action |
+| `APILITE006` | Error | An action parameter carries a Neemle.ApiLite.Validation attribute, which compiles on a parameter but is read by nothing there; put it on a property of a request body type the generated validator covers (see concepts.md, Which body types are validated, for the property types each attribute checks), or validate in the action |
 | `APILITE007` | Error | An [McpTool] declaration cannot be turned into an MCP wrapper |
 | `APILITE009` | Error | A generated MCP wrapper binds an argument the MCP catalogue does not declare or declares with a different JSON type, drops one it declares REQUIRED, leaves a declared argument unbound so a caller's value is silently discarded, names a tool the catalogue does not carry, or the catalogue itself cannot be read |
 | `APILITE010` | Error | Two [McpTool] declarations claim the same tool name, so which composition the tool reaches would depend on declaration order |
@@ -36,9 +36,9 @@ that file; the numbers follow the history of the package, and `APILITE008` is no
 | `APILITE027` | Error | A Bound [McpAccess] Arg names no argument the tool declares |
 | `APILITE028` | Error | An [McpTool] publishes every model argument optional and declares no AbsentReason |
 | `APILITE029` | Error | The ApiLiteJson build property names neither jsonlite nor stj |
-| `APILITE030` | Warning | A request body's type has Neemle.ApiLite.Validation rules but gets no generated validator (declared in a referenced assembly, generic, or nested in a generic type), so the endpoint accepts it unchecked |
+| `APILITE030` | Warning | A request body's type has Neemle.ApiLite.Validation rules but gets no generated validator (declared in a referenced assembly, generic, private, protected, file-local or obsolete as an error, or nested in a generic type or in such a type), so the endpoint accepts it unchecked |
 | `APILITE031` | Warning | A public property of a type the ApiLite generators read is one they never saw, because another generator added it after they read the type, so the generated JSON codec, OpenAPI and MCP schemas and validators leave it out |
-| `APILITE032` | Warning | A validation rule is on a property the generated validator cannot read (static, an indexer, no getter, a getter that is not public or internal or that is internal to another assembly, or a property that a member of the same name hides without taking its place in the request body), so the rule is not checked and the property's value is accepted unchecked |
+| `APILITE032` | Warning | A validation rule is on a property the generated validator cannot read (static, an indexer, obsolete as an error, no getter, a getter that is not public or internal or that is internal to another assembly, a property that a member of the same name hides without taking its place in the request body, or a property of an implemented interface whose rule the implementing property does not state), so the rule is not checked and the property's value is accepted unchecked |
 | `APILITE033` | Warning | A validation rule is on a member an MCP tool never sets (the tool binds the positional members of a body shape and no other), so the tool does not call the type's validator and none of the rules of that shape is checked |
 | `APILITE034` | Error | An [AuditPermissionDenial] on an [McpTool] cannot be filed as the REST endpoint files it: it is not the only declaration, the tool has no [RequirePermission], its entity type or attempted text is blank, the entity id names no required Guid argument, or the tool declares no required argument of a declared model, typed as the host declared it |
 | `APILITE035` | Error | A model gate on an [McpTool] (a host gate, or a permission on a tool whose model has a parent) cannot be asked as the REST endpoint asks it: the tool declares no required argument of the declared model, typed as the host declared it |
@@ -63,21 +63,25 @@ that file; the numbers follow the history of the package, and `APILITE008` is no
 
 ## APILITE041: an ErrorMessage or a Code a validation attribute cannot use
 
-`[Required]`, `[Email]`, `[MinLength]`, `[MaxLength]`, `[Minimum]`, `[Maximum]`, `[OneOf]` and `[Pattern]` take an
-`ErrorMessage` and a `Code`. The message is read as a template at build time and written into the generated validator as
-a literal, so a template that cannot be read is refused at the attribute instead of being replaced by the default text of
+`[Required]`, `[Email]`, `[MinLength]`, `[MaxLength]`, `[Minimum]`, `[Maximum]`, `[OneOf]`, `[Pattern]`, `[MinItems]`
+and `[MaxItems]` take an `ErrorMessage` and a `Code`. The message is read as a template at build time and written into
+the generated validator as a
+literal, so a template that cannot be read is refused at the attribute instead of being replaced by the default text of
 the kind. One error is reported for each attribute that has a problem, at the attribute, naming the property and the offending token;
 when both the `ErrorMessage` and the `Code` are bad, the `ErrorMessage` is the one named. The rule of that attribute is
 not emitted, and the other rules of the type are written as usual. A rule the validator reads from a base type is
 checked the same way: a bad attribute declared in source on a base class is reported where it is declared; one that is
 not (a base closed from a generic declaration, or a base declared in a referenced assembly) is reported at each derived
-type that inherits it, naming the base member.
+type that inherits it, naming the base member. An attribute written in this project is not reported again by a type
+that only inherits the property from a base of this project that declares it, or that overrides it without a validation
+attribute of its own. `[Required]` on a collection that only an
+override gives a size rule is reported once, at the `[Required]` attribute, however many types inherit it.
 
 A template is refused when it has:
 
-- a placeholder the attribute does not take: `{Name}` and `{Field}` are taken by every one of the eight, `{Min}` also by
-  `[MinLength]` and `[Minimum]`, `{Max}` also by `[MaxLength]` and `[Maximum]`, `{Values}` also by `[OneOf]` and
-  `{Pattern}` also by `[Pattern]`; `{Value}`, `{name}` and `{0}` are none of them;
+- a placeholder the attribute does not take: `{Name}` and `{Field}` are taken by every one of the ten, `{Min}` also by
+  `[MinLength]`, `[Minimum]` and `[MinItems]`, `{Max}` also by `[MaxLength]`, `[Maximum]` and `[MaxItems]`, `{Values}`
+  also by `[OneOf]` and `{Pattern}` also by `[Pattern]`; `{Value}`, `{name}` and `{0}` are none of them;
 - a brace with no partner (`{Name`, `no}`); write `{{` and `}}` for a literal brace;
 - empty braces (`{}`);
 - a format specifier (`{Name:x}`);
@@ -94,8 +98,10 @@ type of the member it is written on. An attribute on a type it does not take is 
 dropped without a word: one error is reported for each such attribute, naming the attribute, the property, the type of
 the member and the types the attribute takes, and the rule of that attribute is not emitted. The other rules of the type
 are written as usual. A member of `Nullable<T>` is checked as `T`, since a value that is not there has nothing to
-check. A member whose type is an open type parameter (`T`, `T[]`, `List<T>`) is checked at the closed type that inherits
-it, not at the generic declaration.
+check. A member whose type is an open type parameter (`T`, `T[]`, `List<T>`) has its type checked at the closed type
+that inherits it, not at the generic declaration. A bound the attribute cannot use whatever the type is, such as a
+negative size bound on a `T[]` or a `List<T>`, which `[MinItems]` and `[MaxItems]` take, is reported at the generic
+declaration.
 A rule read from a base type is checked the same way: a refusal of an attribute declared in source on a base class is
 reported where it is declared; one that is not (a base closed from a generic declaration, or a base declared in a
 referenced assembly) is reported at each derived type that inherits it, naming the base member.
@@ -115,8 +121,14 @@ that is above the `[Maximum]` of the same member, or equal to it when either has
 accept and is reported once, at the `[Maximum]`, naming both bounds; two inclusive bounds at equal values are one number
 and are accepted. Both reports leave the rule written as it was, and the error fails the build.
 
-`[Minimum]` and `[Maximum]` are checked this way (they take `byte`, `sbyte`, `short`, `ushort`, `int`, `uint`, `long`,
-`ulong`, `float`, `double` and `decimal`, and the nullable of each), and so are `[OneOf]` and `[Pattern]` (each takes
+A size bound is checked too: a negative bound of `[MinItems]` or `[MaxItems]` is one error with the reason in place of
+the accepted types, and no check is written for it. A `[MinItems]` above the `[MaxItems]` of the same member is reported
+once, at the `[MaxItems]`, and both rules stay written. Equal size bounds are accepted.
+
+`[MinItems]` and `[MaxItems]` are checked this way (each takes `T[]`, `List<T>`, `IReadOnlyList<T>` and
+`IReadOnlyCollection<T>`). `[Minimum]` and `[Maximum]` are checked this way (they take `byte`, `sbyte`, `short`,
+`ushort`, `int`, `uint`, `long`, `ulong`, `float`, `double` and `decimal`, and the nullable of each), and so are
+`[OneOf]` and `[Pattern]` (each takes
 `string`). A set of `[OneOf]` with no value, and a vocabulary `[ApiParam]` `ValuesFrom` would refuse (not an enum, `[Flags]`, two names for
 one value, no member), is one error with the reason in place of the accepted types, and no check is written for it.
 `[Required]`, `[Email]`, `[MinLength]` and
@@ -327,13 +339,16 @@ These are warnings about a type the generators read whose generated artifacts do
 different things and never the same member:
 
 - **APILITE030**: the generators saw a validation rule on the body type (`[Required]`, `[MinLength]`, `[MaxLength]`,
-  `[Email]`, `[Minimum]`, `[Maximum]`, `[OneOf]` or `[Pattern]` on a property of the type or of a base type) but cannot
-  write a validator for the type, so the endpoint accepts the body unchecked. That is the case for a type declared in a
-  referenced assembly, a generic type, and a type nested in a generic type. It is reported at the body parameter of the
-  action, once for each route the action has. On an MCP tool it is reported at the parameter of a body shape that gets
+  `[Email]`, `[Minimum]`, `[Maximum]`, `[OneOf]`, `[Pattern]`, `[MinItems]` or `[MaxItems]` on a property of the type or
+  of a base type, or on a property of an interface it implements) but cannot write a validator for the type, so the
+  endpoint accepts the body unchecked. That is the case for a type declared in a referenced assembly, a generic type, a
+  type the generated code cannot name (private, protected, file-local or obsolete as an error), and a type nested in a
+  generic type or in such a type. A `protected internal` or `internal` type is validated. It is reported at the body
+  parameter of the action, once for each route the action has. On an MCP tool it is reported at the parameter of a body shape that gets
   no validator too. A rule whose argument or member type the validator cannot use counts as a rule: a refused pattern,
-  an invalid `ErrorMessage` or `Code`, or `[Minimum]`, `[Maximum]`, `[OneOf]` or `[Pattern]` on a member of a type it
-  does not take. `[Required]`, `[Email]`, `[MinLength]` or `[MaxLength]` on a type it does not take is no rule.
+  an invalid `ErrorMessage` or `Code`, or `[Minimum]`, `[Maximum]`, `[OneOf]`, `[Pattern]`, `[MinItems]` or
+  `[MaxItems]` on a member of a type it does not take. `[Required]`, `[Email]`, `[MinLength]` or `[MaxLength]` on a type
+  it does not take is no rule.
 - **APILITE033**: an MCP tool whose body shape has a validator but a rule on a member the tool never sets (the tool
   binds the positional members of the shape from its arguments and no other). The validator would read a value
   nothing sets and refuse every call, so the tool does not call it, and none of the rules of that shape is checked,
@@ -354,7 +369,8 @@ enforced, APILITE031 about a member that the generated code does not know. APILI
 and is never given with APILITE030 for the same parameter.
 
 **Fixing APILITE030.** Validate the body in the action and suppress the warning, or declare the type in the project as a
-type that is not generic and that no generic type encloses, so that a validator is generated for it.
+type that is not generic and that no generic type encloses, public or internal and not obsolete as an error, as is
+every type around it, so that a validator is generated for it.
 
 **Suppressing APILITE030.** In the default build the compiler applies `#pragma warning disable APILITE030` around the
 action and an `.editorconfig` entry `dotnet_diagnostic.APILITE030.severity = none`. With `ApiLitePreCompile=true` (see
