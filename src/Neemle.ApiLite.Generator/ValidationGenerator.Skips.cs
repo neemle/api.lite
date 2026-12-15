@@ -1,15 +1,18 @@
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Text;
 
 namespace Neemle.ApiLite.Generator;
 
-// APIL-39: a property of the type itself that carries a validation rule but that the generated validator cannot read as
-// d.Name (static, an indexer, no getter, a getter that is private or protected) is not given a rule, since the code the
-// rule would write does not compile. It is reported where it is declared, so the rule is not lost silently.
 public sealed partial class ValidationGenerator
 {
+    private const string IsHidden = "it is hidden by a member of the same name";
+
+    private static readonly ImmutableArray<string> NameAttributes =
+        ["Neemle.JsonLite.JsonLiteNameAttribute", "System.Text.Json.Serialization.JsonPropertyNameAttribute"];
+
     internal static readonly DiagnosticDescriptor RuleOnUnreadableProperty = new(
         "APILITE032", "A validation rule is on a property the generated validator cannot read",
         "The {0} of '{1}' carries Neemle.ApiLite.Validation rules that are not checked: {2}. The generated "
@@ -17,23 +20,117 @@ public sealed partial class ValidationGenerator
         + "getter, or an internal one in this assembly, and a value of this one is accepted unchecked. {3}.",
         "ApiLite", DiagnosticSeverity.Warning, true);
 
-    // The own properties with a rule the validator would have written and cannot: the rules AddRules finds on them are
-    // the rules lost, so a property whose attributes make no rule is not reported. The place is carried as the file,
-    // the span and its line positions, values that compare equal run to run, and not as a Location, which holds the
-    // syntax tree of one compilation and would make every edit of the file a change of the model.
-    private static List<SkippedRule> SkippedRules(INamedTypeSymbol t, IReadOnlyList<ValidationKind> kinds) =>
-        [.. t.GetMembers().OfType<IPropertySymbol>()
-            .Where(p => !Readable(p, t) && Lost(p, kinds))
-            .Select(p => Skipped(p, t))];
+    private static List<SkippedRule> SkippedRules(
+        INamedTypeSymbol t, IAssemblySymbol assembly, IReadOnlyList<ValidationKind> kinds, WireIgnore codec)
+    {
+        var members = EffectiveProperties(t).ToList();
+        var overridden = new HashSet<ISymbol>(
+            members.Select(p => p.OverriddenProperty).OfType<IPropertySymbol>(), SymbolEqualityComparer.Default);
+        return
+        [
+            .. members
+                .Where(p => !overridden.Contains(p) && !Readable(p, t))
+                .Select(p => SymbolEqualityComparer.Default.Equals(p.ContainingType, t)
+                    ? OwnSkip(p, t, kinds)
+                    : InheritedSkip(p, t, assembly, kinds))
+                .OfType<SkippedRule>(),
+            .. Displaced(t, codec)
+                .Where(p => !Diagnosed(p, assembly, kinds))
+                .Select(p => AtHeir(p, t, IsHidden)),
+        ];
+    }
+
+    private static SkippedRule? OwnSkip(
+        IPropertySymbol p, INamedTypeSymbol t, IReadOnlyList<ValidationKind> kinds) =>
+        ReportsItself(p, kinds) ? Skipped(p, t) : null;
+
+    private static SkippedRule? InheritedSkip(
+        IPropertySymbol p, INamedTypeSymbol t, IAssemblySymbol assembly, IReadOnlyList<ValidationKind> kinds)
+    {
+        if (InSource(p.ContainingType.OriginalDefinition, assembly) && ReportsItself(p.OriginalDefinition, kinds))
+            return null;
+        return Diagnosed(p, assembly, kinds)
+            ? null
+            : AtHeir(p, t, Why(p, t.ContainingAssembly)) with { External = External(p, t.ContainingAssembly) };
+    }
+
+    private static SkippedRule AtHeir(IPropertySymbol p, INamedTypeSymbol t, string why)
+    {
+        var place = Place.Of(t.Locations.First(location => location.IsInSource));
+        return new SkippedRule(
+            Member(p), t.ToDisplayString(), why, place.Path, place.Start, place.Length, place.StartLine,
+            place.StartColumn, place.EndLine, place.EndColumn);
+    }
+
+    private static IEnumerable<IPropertySymbol> Displaced(INamedTypeSymbol t, WireIgnore codec)
+    {
+        var read = new HashSet<ISymbol>(EffectiveProperties(t), SymbolEqualityComparer.Default);
+        var above = new List<IPropertySymbol>();
+        var cache = new SeenMembersCache(codec.PerDeclaration);
+        for (var x = t; x is not null; x = x.BaseType)
+            foreach (var p in x.GetMembers().OfType<IPropertySymbol>())
+            {
+                if (!read.Contains(p) && Fillable(p, t) && !above.Any(higher => Replaces(higher, p, codec, cache)))
+                    yield return p;
+                above.Add(p);
+            }
+    }
+
+    private static bool Fillable(IPropertySymbol p, INamedTypeSymbol t) =>
+        p is { IsStatic: false, DeclaredAccessibility: Accessibility.Public }
+        && (Chain(p).Any(d => d.SetMethod is { DeclaredAccessibility: Accessibility.Public })
+            || p.GetAttributes().Any(a => a.ClassName() == "System.Text.Json.Serialization.JsonIncludeAttribute")
+            || t.InstanceConstructors.Any(c => c.DeclaredAccessibility == Accessibility.Public
+                && c.Parameters.Any(q => string.Equals(q.Name, p.Name, System.StringComparison.OrdinalIgnoreCase))));
+
+    private static bool Replaces(IPropertySymbol higher, IPropertySymbol p, WireIgnore codec, SeenMembersCache cache) =>
+        higher.Name == p.Name
+        && (Chain(higher).Contains(p, SymbolEqualityComparer.Default)
+            || (higher is { IsStatic: false, DeclaredAccessibility: Accessibility.Public }
+                && WireMembers.Ignore(
+                    higher, codec.PerDeclaration ? [WireMembers.DefaultIgnoreNames[1]] : codec, cache)
+                != IgnoreKind.Always
+                && WireName(higher, codec, cache) == WireName(p, codec, cache)));
+
+    private static string? WireName(IPropertySymbol p, WireIgnore codec, SeenMembersCache cache) =>
+        WireMembers.First(
+                WireMembers.NameSource(p, cache), [.. NameAttributes.Skip(codec.PerDeclaration ? 1 : 0)], cache)
+            ?.ConstructorArguments.FirstOrDefault().Value as string
+        ?? (codec.PerDeclaration ? null : Casing.Camel(p.Name));
+
+    private static bool ReportsItself(IPropertySymbol p, IReadOnlyList<ValidationKind> kinds) =>
+        Lost(p, kinds)
+        || ValidationRules.Declaring(p, true, kinds)
+            .Any(rule => Foreign(rule.Declared, p.ContainingAssembly));
+
+    private static bool Diagnosed(IPropertySymbol p, IAssemblySymbol assembly, IReadOnlyList<ValidationKind> kinds) =>
+        ValidationRules.Declaring(p, true, kinds).All(rule => Diagnosed(rule.Declared, rule.Kind, assembly));
+
+    private static bool Diagnosed(IPropertySymbol declared, ValidationKind kind, IAssemblySymbol assembly)
+    {
+        if (!InSource(declared.ContainingType.OriginalDefinition, assembly)) return false;
+        var written = declared.OriginalDefinition;
+        return ValidationRules.Refused(written, false, [kind]).Any()
+            || ValidationRules.Judged(written, false, [kind])
+                .Any(rule => kind.BoundProblem?.Invoke(written.Type, rule.Attribute) is not null)
+            || ValidationRules.Applied(written, false, [kind])
+                .Any(rule => ValidationTexts.Check(kind, rule.Attribute) is not null);
+    }
 
     internal static SkippedRule Skipped(IPropertySymbol p, INamedTypeSymbol t)
     {
+        var why = Why(p, t.ContainingAssembly);
+        var external = External(p, t.ContainingAssembly);
         var where = p.Locations.FirstOrDefault(l => l.IsInSource);
-        if (where is null) return new SkippedRule(p.Name, t.ToDisplayString(), Why(p), "", 0, 0, 0, 0, 0, 0);
+        if (where is null)
+            return new SkippedRule(p.Name, t.ToDisplayString(), why, "", 0, 0, 0, 0, 0, 0) { External = external };
         var lines = where.GetLineSpan().Span;
         return new SkippedRule(
-            p.Name, t.ToDisplayString(), Why(p), where.SourceTree!.FilePath, where.SourceSpan.Start,
-            where.SourceSpan.Length, lines.Start.Line, lines.Start.Character, lines.End.Line, lines.End.Character);
+            p.Name, t.ToDisplayString(), why, where.SourceTree!.FilePath, where.SourceSpan.Start,
+            where.SourceSpan.Length, lines.Start.Line, lines.Start.Character, lines.End.Line, lines.End.Character)
+        {
+            External = external,
+        };
     }
 
     internal static IEnumerable<string> RuledProperties(INamedTypeSymbol type) =>
@@ -45,18 +142,29 @@ public sealed partial class ValidationGenerator
     private static bool Lost(IPropertySymbol p, IReadOnlyList<ValidationKind> kinds) =>
         ValidationRules.Read(p, true, kinds).Count > 0;
 
-    private static string Why(IPropertySymbol p) =>
-        p.IsStatic ? "it is static"
-        : p.IsIndexer ? "it is an indexer"
-        : p.GetMethod is null ? "it has no getter"
-        : "its getter is not public or internal";
+    private static bool Foreign(ISymbol symbol, IAssemblySymbol assembly) =>
+        !SymbolEqualityComparer.Default.Equals(symbol.ContainingAssembly, assembly);
 
-    // What to do about it depends on why the property cannot be read: a getter is no help to a static property or an
-    // indexer.
-    private static string Advice(string why) => why switch
+    private static bool External(IPropertySymbol p, IAssemblySymbol assembly) =>
+        Chain(p).Any(declared => Foreign(declared, assembly));
+
+    private static string Why(IPropertySymbol p, IAssemblySymbol assembly)
     {
+        if (p.IsStatic) return "it is static";
+        if (p.IsIndexer) return "it is an indexer";
+        if (Getter(p) is not { } get)
+            return External(p, assembly) ? "it has no getter this assembly can see" : "it has no getter";
+        return get.DeclaredAccessibility is Accessibility.Internal or Accessibility.ProtectedOrInternal
+            ? "its getter is internal to another assembly"
+            : "its getter is not public or internal";
+    }
+
+    private static string Advice(string why, bool external) => why switch
+    {
+        IsHidden => "Rename the member that hides it, or check the value in the action",
         "it is static" => "Make it an instance property, or check the value in the action",
         "it is an indexer" => "Put the rule on a property the validator can read, or check the value in the action",
+        _ when external => "Give the property a public getter, or check the value in the action",
         _ => "Give the property a public or internal getter, or check the value in the action",
     };
 
@@ -65,16 +173,15 @@ public sealed partial class ValidationGenerator
         foreach (var s in skipped)
             spc.ReportDiagnostic(Diagnostic.Create(
                 RuleOnUnreadableProperty, s.Where(), s.Property == "this[]" ? "indexer" : $"property '{s.Property}'",
-                s.Type, s.Why, Advice(s.Why)));
+                s.Type, s.Why, Advice(s.Why, s.External)));
     }
 
-    // Numbers and text only, so the model compares by value: the place is the file, the span (start and length) and the
-    // line positions of its two ends.
     internal sealed record SkippedRule(
         string Property, string Type, string Why, string Path, int Start, int Length,
         int StartLine, int StartColumn, int EndLine, int EndColumn)
     {
-        // A property with no source location has an empty span; a file path may be empty (a tree parsed without one).
+        internal bool External { get; init; }
+
         internal Location Where() => Length == 0
             ? Location.None
             : Location.Create(

@@ -19,6 +19,7 @@ internal static class ValidationKinds
     internal const string MinimumKind = "minimum";
     internal const string MaximumKind = "maximum";
     internal const string OneOfKind = "oneOf";
+    internal const string PatternKind = "pattern";
 
     private const string Namespace = "Neemle.ApiLite.Validation.";
 
@@ -86,8 +87,20 @@ internal static class ValidationKinds
         BoundProblem = (_, attribute) => OneOfSet.Problem(attribute),
     };
 
+    internal static readonly ValidationKind Pattern = new(
+        Namespace + "PatternAttribute", PatternKind, "pattern", "{Name} is not in the expected format", true,
+        IsString, (_, attribute) => [PatternText(attribute)!])
+    {
+        Allowed = TemplatePlaceholder.Name | TemplatePlaceholder.Field | TemplatePlaceholder.Pattern,
+        AcceptedTypes = "string",
+        SchemaKeyword = "pattern",
+        SchemaFidelity = "approximate",
+        BoundProblem = (_, attribute) =>
+            PatternCheck.TryBuild(PatternText(attribute), out var reason) ? null : reason,
+    };
+
     internal static readonly IReadOnlyList<ValidationKind> All =
-        [Required, Email, MinLength, MaxLength, Minimum, Maximum, OneOf];
+        [Required, Email, MinLength, MaxLength, Minimum, Maximum, OneOf, Pattern];
 
     internal static TemplatePlaceholder AllowedOf(string kind) =>
         All.Single(entry => entry.Kind == kind).Allowed;
@@ -100,6 +113,11 @@ internal static class ValidationKinds
     private static string Bound(AttributeData attribute) =>
         (attribute.ConstructorArguments is [{ Kind: TypedConstantKind.Primitive, Value: int bound }, ..] ? bound : 0)
         .ToString(CultureInfo.InvariantCulture);
+
+    private static string? PatternText(AttributeData attribute) =>
+        attribute.ConstructorArguments.FirstOrDefault() is { Kind: TypedConstantKind.Primitive, Value: string text }
+            ? text
+            : null;
 
     private static string? RequiredShape(ITypeSymbol type)
     {

@@ -18,6 +18,14 @@ internal static class McpListenFrames
         writer.WriteEndObject();
     });
 
+    internal static ReadOnlyMemory<byte> ToolsListChanged(string id) => Message(writer =>
+    {
+        writer.WriteString("method", "notifications/tools/list_changed");
+        writer.WriteStartObject("params");
+        WriteMeta(writer, id);
+        writer.WriteEndObject();
+    });
+
     internal static ReadOnlyMemory<byte> Completed(string id) => Message(writer =>
     {
         writer.WritePropertyName("id");

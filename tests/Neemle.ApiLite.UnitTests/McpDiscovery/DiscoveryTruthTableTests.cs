@@ -30,9 +30,9 @@ public sealed class DiscoveryTruthTableTests
 
     [Theory(DisplayName = "[UC-040][UC-042] [APIL-93 AC4 AC5] over {registry, tools, signal}: the tools capability is "
                           + "there iff a registry or a tool is, and ttlMs is 0 only for a registry with no signal")]
-    [InlineData(true, true, true, """{"tools":{}}""", 60000)]
+    [InlineData(true, true, true, """{"tools":{"listChanged":true}}""", 60000)]
     [InlineData(true, true, false, """{"tools":{}}""", 0)]
-    [InlineData(true, false, true, """{"tools":{}}""", 60000)]
+    [InlineData(true, false, true, """{"tools":{"listChanged":true}}""", 60000)]
     [InlineData(true, false, false, """{"tools":{}}""", 0)]
     [InlineData(false, true, true, """{"tools":{}}""", 60000)]
     [InlineData(false, true, false, """{"tools":{}}""", 60000)]

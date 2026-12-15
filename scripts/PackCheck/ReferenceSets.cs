@@ -23,7 +23,7 @@ internal static class ReferenceSets
         "Microsoft.Extensions.Primitives", "Microsoft.Net.Http.Headers",
         "Neemle.JsonLite.Runtime", "System.Collections", "System.Collections.Immutable", "System.ComponentModel", "System.Linq", "System.Memory", "System.Runtime",
         "System.Runtime.InteropServices", "System.Security.Cryptography", "System.Text.Encoding.Extensions",
-        "System.Text.Encodings.Web", "System.Text.Json", "System.Threading",
+        "System.Text.Encodings.Web", "System.Text.Json", "System.Text.RegularExpressions", "System.Threading",
     ];
 
     static readonly string[] CodeGenerationPackages =

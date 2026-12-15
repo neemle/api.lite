@@ -38,13 +38,14 @@ that file; the numbers follow the history of the package, and `APILITE008` is no
 | `APILITE029` | Error | The ApiLiteJson build property names neither jsonlite nor stj |
 | `APILITE030` | Warning | A request body's type has Neemle.ApiLite.Validation rules but gets no generated validator (declared in a referenced assembly, generic, or nested in a generic type), so the endpoint accepts it unchecked |
 | `APILITE031` | Warning | A public property of a type the ApiLite generators read is one they never saw, because another generator added it after they read the type, so the generated JSON codec, OpenAPI and MCP schemas and validators leave it out |
-| `APILITE032` | Warning | A validation rule is on a property the generated validator cannot read (static, an indexer, no getter, or a getter that is not public or internal), so the rule is not checked and the property's value is accepted unchecked |
+| `APILITE032` | Warning | A validation rule is on a property the generated validator cannot read (static, an indexer, no getter, a getter that is not public or internal or that is internal to another assembly, or a property that a member of the same name hides without taking its place in the request body), so the rule is not checked and the property's value is accepted unchecked |
 | `APILITE033` | Warning | A validation rule is on a member an MCP tool never sets (the tool binds the positional members of a body shape and no other), so the tool does not call the type's validator and none of the rules of that shape is checked |
 | `APILITE034` | Error | An [AuditPermissionDenial] on an [McpTool] cannot be filed as the REST endpoint files it: it is not the only declaration, the tool has no [RequirePermission], its entity type or attempted text is blank, the entity id names no required Guid argument, or the tool declares no required argument of a declared model, typed as the host declared it |
 | `APILITE035` | Error | A model gate on an [McpTool] (a host gate, or a permission on a tool whose model has a parent) cannot be asked as the REST endpoint asks it: the tool declares no required argument of the declared model, typed as the host declared it |
 | `APILITE040` | Error | A declared model route token on an action that authenticates nobody |
 | `APILITE041` | Error | A validation attribute's ErrorMessage is not a valid template for its kind (an unknown placeholder or one the kind does not take, an unbalanced brace, empty braces, a format specifier, or a text that is empty or only white space) or its Code does not match `^[A-Za-z][A-Za-z0-9_.-]*$`, so the rule is not emitted |
 | `APILITE042` | Error | A validation attribute of a strict kind is on a member of a type it does not take (a numeric bound on a string, for instance), so the rule is not emitted; an attribute of the four existing kinds on a type it does not take is still ignored without a report |
+| `APILITE043` | Error | A [Pattern] holds a pattern that is null or empty, longer than 1000 characters, or one the .NET NonBacktracking engine does not build (a syntax error, a backreference, a lookahead, a lookbehind, an atomic group, an automaton that is too large, or a compiler host without the engine), so the rule is not emitted |
 | `APILITE049` | Error | A constructor parameter carries a Neemle.ApiLite.Validation attribute, which nothing reads there, because the validator reads the attributes of properties only; on a record that makes a property of the parameter write [property: X(...)], otherwise put the attribute on the property that holds the value, or remove it |
 | `APILITE050` | Error | A class carrying [ApiController] declares no public instance constructor (a private, protected or internal constructor only, or a static class), so the generated endpoints cannot construct it and none of its actions is mapped |
 | `APILITE054` | Error | A model or a gate is declared more than once with [assembly: ApiLiteModel] or [assembly: ApiLiteGate], so every declaration of it is dropped and no gate is emitted from it |
@@ -62,10 +63,10 @@ that file; the numbers follow the history of the package, and `APILITE008` is no
 
 ## APILITE041: an ErrorMessage or a Code a validation attribute cannot use
 
-`[Required]`, `[Email]`, `[MinLength]`, `[MaxLength]`, `[Minimum]`, `[Maximum]` and `[OneOf]` take an `ErrorMessage` and
-a `Code`. The message is read as a template at build time and written into the generated validator as a literal, so a
-template that cannot be read is refused at the attribute instead of being replaced by the default text of the kind. One
-error is reported for each attribute that has a problem, at the attribute, naming the property and the offending token;
+`[Required]`, `[Email]`, `[MinLength]`, `[MaxLength]`, `[Minimum]`, `[Maximum]`, `[OneOf]` and `[Pattern]` take an
+`ErrorMessage` and a `Code`. The message is read as a template at build time and written into the generated validator as
+a literal, so a template that cannot be read is refused at the attribute instead of being replaced by the default text of
+the kind. One error is reported for each attribute that has a problem, at the attribute, naming the property and the offending token;
 when both the `ErrorMessage` and the `Code` are bad, the `ErrorMessage` is the one named. The rule of that attribute is
 not emitted, and the other rules of the type are written as usual. A rule the validator reads from a base type is
 checked the same way: a bad attribute declared in source on a base class is reported where it is declared; one that is
@@ -74,9 +75,9 @@ type that inherits it, naming the base member.
 
 A template is refused when it has:
 
-- a placeholder the attribute does not take: `{Name}` and `{Field}` are taken by every one of the seven, `{Min}` also by
-  `[MinLength]` and `[Minimum]`, `{Max}` also by `[MaxLength]` and `[Maximum]` and `{Values}` also by `[OneOf]`;
-  `{Value}`, `{name}` and `{0}` are none of them;
+- a placeholder the attribute does not take: `{Name}` and `{Field}` are taken by every one of the eight, `{Min}` also by
+  `[MinLength]` and `[Minimum]`, `{Max}` also by `[MaxLength]` and `[Maximum]`, `{Values}` also by `[OneOf]` and
+  `{Pattern}` also by `[Pattern]`; `{Value}`, `{name}` and `{0}` are none of them;
 - a brace with no partner (`{Name`, `no}`); write `{{` and `}}` for a literal brace;
 - empty braces (`{}`);
 - a format specifier (`{Name:x}`);
@@ -115,8 +116,8 @@ accept and is reported once, at the `[Maximum]`, naming both bounds; two inclusi
 and are accepted. Both reports leave the rule written as it was, and the error fails the build.
 
 `[Minimum]` and `[Maximum]` are checked this way (they take `byte`, `sbyte`, `short`, `ushort`, `int`, `uint`, `long`,
-`ulong`, `float`, `double` and `decimal`, and the nullable of each), and so is `[OneOf]` (it takes `string`). A set of
-`[OneOf]` with no value, and a vocabulary `[ApiParam]` `ValuesFrom` would refuse (not an enum, `[Flags]`, two names for
+`ulong`, `float`, `double` and `decimal`, and the nullable of each), and so are `[OneOf]` and `[Pattern]` (each takes
+`string`). A set of `[OneOf]` with no value, and a vocabulary `[ApiParam]` `ValuesFrom` would refuse (not an enum, `[Flags]`, two names for
 one value, no member), is one error with the reason in place of the accepted types, and no check is written for it.
 `[Required]`, `[Email]`, `[MinLength]` and
 `[MaxLength]` are not: one of them on a member of a type it does not take is ignored, as it always was, and reports
@@ -275,10 +276,13 @@ These are warnings about a type the generators read whose generated artifacts do
 different things and never the same member:
 
 - **APILITE030**: the generators saw a validation rule on the body type (`[Required]`, `[MinLength]`, `[MaxLength]`,
-  `[Email]`, `[Minimum]` or `[Maximum]` on a property of the type or of a base type) but cannot write a validator for the type, so the endpoint
-  accepts the body unchecked. That is the case for a type declared in a referenced assembly, a generic type, and a type
-  nested in a generic type. It is reported at the body parameter of the action, once for each route the action has.
-  On an MCP tool it is reported at the parameter of a body shape that gets no validator too.
+  `[Email]`, `[Minimum]`, `[Maximum]`, `[OneOf]` or `[Pattern]` on a property of the type or of a base type) but cannot
+  write a validator for the type, so the endpoint accepts the body unchecked. That is the case for a type declared in a
+  referenced assembly, a generic type, and a type nested in a generic type. It is reported at the body parameter of the
+  action, once for each route the action has. On an MCP tool it is reported at the parameter of a body shape that gets
+  no validator too. A rule whose argument or member type the validator cannot use counts as a rule: a refused pattern,
+  an invalid `ErrorMessage` or `Code`, or `[Minimum]`, `[Maximum]`, `[OneOf]` or `[Pattern]` on a member of a type it
+  does not take. `[Required]`, `[Email]`, `[MinLength]` or `[MaxLength]` on a type it does not take is no rule.
 - **APILITE033**: an MCP tool whose body shape has a validator but a rule on a member the tool never sets (the tool
   binds the positional members of the shape from its arguments and no other). The validator would read a value
   nothing sets and refuse every call, so the tool does not call it, and none of the rules of that shape is checked,
@@ -320,3 +324,22 @@ that property is passed to the compiler task alone, which is why it does promote
 default build. `#pragma warning disable` and an `.editorconfig` severity do not apply to it, as said above. Fixing its
 cause, as above, removes it in every mode. APILITE031 is reported by an analyzer that stays in the compiler in every
 mode, so its `#pragma` and `.editorconfig` apply in all of them.
+
+## APILITE043: a Pattern the validator cannot use
+
+`[Pattern(regex)]` is checked at build time by building the regular expression with the options and the match timeout
+the generated validator builds it with: the .NET NonBacktracking engine with `CultureInvariant`. A pattern that is
+refused is one error at the attribute, naming the property and the reason, and its rule is not emitted, so a pattern
+the engine does not take never reaches run time as a failed type initializer. The reason is the engine's own message;
+a control character or a line separator in it is written as `\uXXXX`.
+
+A pattern is refused when it is null or empty (`pattern is empty`; a pattern of white space is a pattern and is taken),
+when it is longer than 1000 characters, when it is not a regular expression, and when it uses what the engine has no
+automaton for: a backreference, a lookahead or lookbehind, an atomic group, a conditional, a balancing group or `\G`.
+The engine also refuses a pattern whose automaton is too large, which a short pattern can be: `^.{0,5000}$` is
+refused and `^.{0,1000}$` is taken. On a compiler host without the engine every pattern is refused: there is no
+fallback that checks the syntax only. Change the pattern, or remove the attribute and check the value with code.
+
+On a member whose type holds a type parameter (`T`, `T[]`, `List<T>`) the error is reported at the declaration, also
+when no type closes it. Suppressing `APILITE043` with `NoWarn` builds the application without that rule, so the rule
+does not check the value.

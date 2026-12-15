@@ -4,6 +4,8 @@ internal sealed class McpListenSubscription(string id, McpCaller caller, bool to
 {
     private readonly Queue<ReadOnlyMemory<byte>> pending = new();
 
+    private readonly ReadOnlyMemory<byte> changed = McpListenFrames.ToolsListChanged(id);
+
     private readonly SemaphoreSlim ready = new(0);
 
     private readonly CancellationTokenSource dropping = new();
@@ -34,6 +36,15 @@ internal sealed class McpListenSubscription(string id, McpCaller caller, bool to
 
             _ = dropping.CancelAsync();
             return false;
+        }
+    }
+
+    internal void NotifyToolsChanged()
+    {
+        if (!toolsListChanged) return;
+        lock (pending)
+        {
+            if (!pending.Contains(changed)) Send(changed);
         }
     }
 

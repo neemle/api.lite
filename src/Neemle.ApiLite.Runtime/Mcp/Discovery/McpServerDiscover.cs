@@ -15,10 +15,13 @@ internal static class McpServerDiscover
         return Task.FromResult(McpDiscoveryResult.Answer(call, writer =>
         {
             WriteVersions(writer, options.Mcp.Eras);
-            WriteCapabilities(writer, tools);
+            WriteCapabilities(writer, tools, ListChanged(services, options.Mcp));
             if (options.McpInstructions is { } instructions) writer.WriteString("instructions", instructions);
         }));
     }
+
+    private static bool ListChanged(IServiceProvider services, McpOptions options) =>
+        options.Eras != McpEras.Legacy && McpDiscoveryResult.SendsListChanged(services);
 
     private static void WriteVersions(Utf8JsonWriter writer, McpEras eras)
     {
@@ -27,12 +30,13 @@ internal static class McpServerDiscover
         writer.WriteEndArray();
     }
 
-    private static void WriteCapabilities(Utf8JsonWriter writer, bool tools)
+    private static void WriteCapabilities(Utf8JsonWriter writer, bool tools, bool listChanged)
     {
         writer.WriteStartObject("capabilities");
         if (tools)
         {
             writer.WriteStartObject("tools");
+            if (listChanged) writer.WriteBoolean("listChanged", true);
             writer.WriteEndObject();
         }
 

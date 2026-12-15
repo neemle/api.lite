@@ -29,6 +29,8 @@ internal sealed class McpListenRig
             .AddSingleton(options)
             .AddSingleton(Budget)
             .AddSingleton(Registry)
+            .AddSingleton<IMcpToolRegistry>(new InMemoryMcpToolRegistry(() => []))
+            .AddSingleton<IMcpChangeSignal>(new InMemoryMcpChangeSignal())
             .BuildServiceProvider();
     }
 

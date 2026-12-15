@@ -16,7 +16,8 @@ internal static class McpServices
         services.TryAddSingleton(provider => new McpStreamBudget(
             provider.GetRequiredService<ApiLiteOptions>().Mcp.MaxStreams));
         services.TryAddSingleton(provider => new McpListenRegistry(
-            provider.GetService<IHostApplicationLifetime>()?.ApplicationStopping ?? default));
+            provider.GetService<IHostApplicationLifetime>()?.ApplicationStopping ?? default,
+            provider.GetService<IMcpChangeSignal>()));
         services.TryAddSingleton(_ => new McpModernMethodTable(new Dictionary<string, McpModernHandler>(StringComparer.Ordinal)
         {
             ["server/discover"] = McpServerDiscover.HandleAsync,

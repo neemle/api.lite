@@ -22,6 +22,13 @@ public sealed partial class ValidationGenerator
         "The [{0}] on '{1}' cannot check a member of type '{2}': it takes {3}. The rule is not emitted. {4}.",
         "ApiLite", DiagnosticSeverity.Error, true);
 
+    internal static readonly DiagnosticDescriptor PatternRefused = new(
+        "APILITE043", "A [Pattern] holds a pattern the validator cannot use",
+        "The [{0}] on '{1}' holds a pattern the validator cannot use ({2}). The rule is not emitted. A pattern is "
+        + "not empty, holds at most " + PatternCheck.MaxLength + " characters and is one the .NET NonBacktracking "
+        + "engine builds.",
+        "ApiLite", DiagnosticSeverity.Error, true);
+
     private const string TypeAdvice = "Give the member a type the attribute takes, or remove the attribute";
 
     private const string ArgumentAdvice = "Change what the attribute is written with, or remove the attribute";
@@ -44,8 +51,9 @@ public sealed partial class ValidationGenerator
             (kind, declared) => !kind.Takes(declared.OriginalDefinition.Type)
                 && !ValidationRules.ContainsTypeParameter(declared.OriginalDefinition.Type), Refused)
             .Concat(Scan(
-                    t, assembly, kinds, ValidationRules.Applied,
-                    (kind, declared) => !ValidationRules.ContainsTypeParameter(declared.OriginalDefinition.Type),
+                    t, assembly, kinds, ValidationRules.Judged,
+                    (kind, declared) => kind == ValidationKinds.Pattern
+                        || !ValidationRules.ContainsTypeParameter(declared.OriginalDefinition.Type),
                     BoundRefused)
                 .OfType<RefusedRule>())
             .Concat(Scan(
@@ -63,6 +71,7 @@ public sealed partial class ValidationGenerator
                 property.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat), why, place)
             {
                 OfArguments = true,
+                OfPattern = applied.Kind == ValidationKinds.Pattern,
             }
             : null;
 
@@ -149,9 +158,12 @@ public sealed partial class ValidationGenerator
                 template.Problem.Part, template.Problem.Why));
     }
 
-    internal static Diagnostic Describe(RefusedRule refused) => Diagnostic.Create(
-        TypeNotTaken, refused.Place.Where(), refused.Attribute, refused.Property, refused.Type, refused.Accepted,
-        refused.OfArguments ? ArgumentAdvice : TypeAdvice);
+    internal static Diagnostic Describe(RefusedRule refused) => refused.OfPattern
+        ? Diagnostic.Create(
+            PatternRefused, refused.Place.Where(), refused.Attribute, refused.Property, refused.Accepted)
+        : Diagnostic.Create(
+            TypeNotTaken, refused.Place.Where(), refused.Attribute, refused.Property, refused.Type, refused.Accepted,
+            refused.OfArguments ? ArgumentAdvice : TypeAdvice);
 
     private static void ReportRefusals(SourceProductionContext spc, IEnumerable<RefusedRule> refused)
     {
@@ -161,6 +173,8 @@ public sealed partial class ValidationGenerator
     internal sealed record RefusedRule(string Attribute, string Property, string Type, string Accepted, Place Place)
     {
         internal bool OfArguments { get; init; }
+
+        internal bool OfPattern { get; init; }
     }
 
     internal sealed record ParameterRule(

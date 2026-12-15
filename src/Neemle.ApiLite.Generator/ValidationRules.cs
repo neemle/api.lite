@@ -12,14 +12,30 @@ internal static class ValidationRules
     internal static IReadOnlyList<ValidationRule> Read(
         IPropertySymbol property, bool inherits, IReadOnlyList<ValidationKind> kinds) =>
         [.. Applied(property, inherits, kinds)
-            .Where(applied => ValidationTexts.Check(applied.Kind, applied.Attribute) is null)
+            .Where(applied => ValidationTexts.Check(applied.Kind, applied.Attribute) is null
+                && !Unusable(applied.Kind, property, applied.Attribute))
             .Select(applied => applied.Kind.Rule(property, applied.Attribute))];
+
+    private static bool Unusable(ValidationKind kind, IPropertySymbol property, AttributeData attribute) =>
+        kind == ValidationKinds.Pattern && kind.BoundProblem!(property.Type, attribute) is not null;
 
     // The attributes of the registry on the property (and, when it inherits, on what it overrides) that the registry
     // reads on a member of the property's type.
     internal static IEnumerable<(ValidationKind Kind, AttributeData Attribute, IPropertySymbol Declared)> Applied(
         IPropertySymbol property, bool inherits, IReadOnlyList<ValidationKind> kinds) =>
         Matched(property, inherits, kinds).Where(matched => matched.Kind.Takes(property.Type));
+
+    internal static IEnumerable<(ValidationKind Kind, AttributeData Attribute, IPropertySymbol Declared)> Judged(
+        IPropertySymbol property, bool inherits, IReadOnlyList<ValidationKind> kinds) =>
+        Matched(property, inherits, kinds).Where(matched => matched.Kind.Takes(property.Type)
+            || (matched.Kind == ValidationKinds.Pattern && ContainsTypeParameter(property.Type)));
+
+    internal static bool Declares(IPropertySymbol property, bool inherits, IReadOnlyList<ValidationKind> kinds) =>
+        Declaring(property, inherits, kinds).Any();
+
+    internal static IEnumerable<(ValidationKind Kind, AttributeData Attribute, IPropertySymbol Declared)> Declaring(
+        IPropertySymbol property, bool inherits, IReadOnlyList<ValidationKind> kinds) =>
+        Matched(property, inherits, kinds).Where(matched => matched.Kind.Strict || matched.Kind.Takes(property.Type));
 
     // The type gate: the attributes of a strict kind that does not take the property's type. Such an attribute makes no
     // rule and is reported (APILITE042); an attribute of a kind that is not strict on a type it does not take is no

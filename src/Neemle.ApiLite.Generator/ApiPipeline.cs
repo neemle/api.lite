@@ -25,10 +25,11 @@ internal static class ApiPipeline
             .ForAttributeWithMetadataName("Neemle.ApiLite.ApiControllerAttribute",
                 static (n, _) => n is ClassDeclarationSyntax,
                 static (ctx, _) => (ClassDeclarationSyntax)ctx.TargetNode)
-            .Combine(declarations)
+            .Combine(declarations.Combine(context.AnalyzerConfigOptionsProvider.Select(
+                static (o, _) => ApiLiteBindings.From(o.GlobalOptions).IgnoreNames)))
             .ReadNodesUnlessStoodDown(standDown, context.CompilationProvider, static (c, pair, cancellation) =>
-                c.ReadDeclared<INamedTypeSymbol, ApiGenerator.ControllerRead>(
-                    pair.Left, cancellation, s => ApiGenerator.ReadControllerAndUncheckedBodies(s, pair.Right)))
+                c.ReadDeclared<INamedTypeSymbol, ApiGenerator.ControllerRead>(pair.Left, cancellation,
+                    s => ApiGenerator.ReadControllerAndUncheckedBodies(s, pair.Right.Left, pair.Right.Right)))
             .WithTrackingName(ApiGenerator.ReadStep)
             .Where(static x => x is not null)
             .Select(static (x, _) => x!);
