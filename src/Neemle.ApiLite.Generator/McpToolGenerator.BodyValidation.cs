@@ -92,11 +92,11 @@ public sealed partial class McpToolGenerator
 
     private static INamedTypeSymbol? Declarer(INamedTypeSymbol shape, string name, Compilation compilation)
     {
-        for (var at = shape; at is not null; at = at.BaseType)
-            if (at.GetMembers(name).OfType<IPropertySymbol>().Any()
-                && !SymbolEqualityComparer.Default.Equals(at.ContainingAssembly, compilation.Assembly))
-                return at;
-        return null;
+        var property = ValidationGenerator.RuleProperties(shape).First(p => p.Name == name);
+        var declaring = ValidationRules.Declaring(property, true, ValidationKinds.All).First().Declared.ContainingType;
+        return SymbolEqualityComparer.Default.Equals(declaring.ContainingAssembly, compilation.Assembly)
+            ? null
+            : declaring;
     }
 
     // The arguments of the APILITE033 text: the parameter, the route, the type, the members a rule is on and the loose

@@ -16,6 +16,8 @@ public sealed class McpBodyValidationReportTests
         {
             public sealed record Item([property: Neemle.ApiLite.Validation.Required] string Name);
             public class LibBase { [Neemle.ApiLite.Validation.Required] public string? Note { get; init; } }
+            public class LibUnruled { public string? Note { get; init; } }
+            public class LibUnruledVirtual { public virtual string? Note { get; init; } }
             public class LibVirtual { [Neemle.ApiLite.Validation.Required] public virtual string? Note { get; init; } }
         }
         """;
@@ -32,6 +34,24 @@ public sealed class McpBodyValidationReportTests
             public sealed record Boxed<T>([property: Required] string Name);
             public sealed record Plain(string? Title);
             public sealed record Based(string Title) : Contracts.LibBase;
+            public sealed record ShadowRuled(string Title) : Contracts.LibUnruled
+            {
+                [Required] public new string? Note { get; init; }
+            }
+            public sealed record OverrideRuled(string Title) : Contracts.LibUnruledVirtual
+            {
+                [Required] public override string? Note { get; init; }
+            }
+            public sealed record HiddenNew(string Title) : Contracts.LibBase
+            {
+                [Required] public new string? Note { get; init; }
+            }
+            public class OwnMid : Contracts.LibBase { [Required] public new string? Note { get; init; } }
+            public sealed record Redeclared(string Title) : OwnMid;
+            public sealed record BothRuled(string Title) : Contracts.LibVirtual
+            {
+                [Required] public override string? Note { get; init; }
+            }
             public sealed record Overrides(string Title) : Contracts.LibVirtual
             {
                 public override string? Note { get; init; }
@@ -146,6 +166,23 @@ public sealed class McpBodyValidationReportTests
 
         Assert.Contains("'Note' is inherited from 'Contracts.LibVirtual' (assembly McpReportContracts_",
             report.GetMessage(), StringComparison.Ordinal);
+    }
+
+    [Theory(DisplayName = "[SEC][APIL-199] a rule on an own declaration is never blamed on a referenced base: the "
+                          + "first declaration in the chain that carries a rule decides")]
+    [InlineData("ShadowRuled body")]
+    [InlineData("OverrideRuled body")]
+    [InlineData("HiddenNew body")]
+    [InlineData("Redeclared body")]
+    [InlineData("BothRuled body")]
+    public void An_own_rule_is_not_blamed_on_a_referenced_base(string parameter)
+    {
+        var report = Assert.Single(Generate(parameter, referenced: true).Reports);
+
+        Assert.Equal("APILITE033", report.Id);
+        Assert.Contains("'Note' is a member the tool never sets", report.GetMessage(), StringComparison.Ordinal);
+        Assert.DoesNotContain("inherited from", report.GetMessage(), StringComparison.Ordinal);
+        Assert.DoesNotContain("fix assembly", report.GetMessage(), StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "[SEC][APIL-199] rules inherited from two referenced assemblies name both, in order")]
