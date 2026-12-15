@@ -152,6 +152,8 @@ internal static class ValidationEmit
                 rule, p, CsOperator.LessThan, new TemplateValues { Name = rule.Member, Min = Bound(rule) }),
             ValidationKinds.MaxItemsKind => CheckSize(
                 rule, p, CsOperator.GreaterThan, new TemplateValues { Name = rule.Member, Max = Bound(rule) }),
+            ValidationKinds.CheckKind => CheckEmit.Call(
+                rule, p, Message(rule, new TemplateValues { Name = rule.Member })),
             _ => Check(rule, p),
         });
 
