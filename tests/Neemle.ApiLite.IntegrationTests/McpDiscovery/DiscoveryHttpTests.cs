@@ -39,7 +39,7 @@ public sealed class DiscoveryHttpTests : IAsyncLifetime
 
     private const string Discovered =
         """{"jsonrpc":"2.0","id":1,"result":{"resultType":"complete","supportedVersions":["2026-07-28","2025-"""
-        + """06-18"],"capabilities":{"tools":{}},"ttlMs":60000,"cacheScope":"public","_meta":{"io."""
+        + """06-18"],"capabilities":{"tools":{"listChanged":true}},"ttlMs":60000,"cacheScope":"public","_meta":{"io."""
         + """modelcontextprotocol/serverInfo":{"name":"parcels","version":"4.5.6"}}}}""";
 
     private static readonly Lazy<ApiLiteMcpHostRegistration> Built = new(Build);

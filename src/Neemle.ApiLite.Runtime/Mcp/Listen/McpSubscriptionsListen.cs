@@ -18,8 +18,9 @@ internal static class McpSubscriptionsListen
                 StatusCodes.Status400BadRequest, McpWire.RpcError("null", -32600, "Invalid Request")));
         var services = call.Http.RequestServices;
         var options = services.GetRequiredService<ApiLiteOptions>().Mcp;
+        var listChanged = McpDiscoveryResult.SendsListChanged(services) && WantsToolsListChanged(call.Root);
         var subscription = new McpListenSubscription(
-            call.Id, call.Caller, WantsToolsListChanged(call.Root), options.StreamQueueFrames);
+            call.Id, call.Caller, listChanged, options.StreamQueueFrames);
         return Task.FromResult(McpEraResult.Stream(new McpListenBody(
             options, services.GetRequiredService<McpStreamBudget>(),
             services.GetRequiredService<McpListenRegistry>(), subscription)));

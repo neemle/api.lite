@@ -7,7 +7,7 @@ public sealed class DiscoverGoldenTests
 {
     private const string Golden =
         """{"jsonrpc":"2.0","id":1,"result":{"resultType":"complete","supportedVersions":["2026-07-28","2025-"""
-        + """06-18"],"capabilities":{"tools":{}},"ttlMs":60000,"cacheScope":"public","_meta":{"io."""
+        + """06-18"],"capabilities":{"tools":{"listChanged":true}},"ttlMs":60000,"cacheScope":"public","_meta":{"io."""
         + """modelcontextprotocol/serverInfo":{"name":"pin-server","version":"1.2.3"}}}}""";
 
     private static ApiLiteMcpHostRegistration Fixture => DiscoveryFixtureHost.Registration(DiscoveryFixtureHost.Three);
