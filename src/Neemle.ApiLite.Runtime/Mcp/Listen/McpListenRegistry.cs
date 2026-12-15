@@ -1,14 +1,22 @@
+using Microsoft.Extensions.Logging;
+
 namespace Neemle.ApiLite;
 
 internal sealed class McpListenRegistry : IDisposable
 {
     private readonly object gate = new();
 
+    private readonly object subscribing = new();
+
     private readonly HashSet<McpListenSubscription> open = [];
 
     private readonly CancellationToken stopping;
 
-    private readonly IDisposable? signalled;
+    private readonly ILogger? log;
+
+    private IMcpChangeSignal? toSubscribe;
+
+    private IDisposable? signalled;
 
     private TaskCompletionSource<McpListenSubscription> added = Announcement();
 
@@ -16,10 +24,13 @@ internal sealed class McpListenRegistry : IDisposable
 
     private int dropped;
 
-    internal McpListenRegistry(CancellationToken stopping = default, IMcpChangeSignal? signal = null)
+    internal McpListenRegistry(
+        CancellationToken stopping = default, IMcpChangeSignal? signal = null, ILogger? log = null)
     {
         this.stopping = stopping;
-        signalled = signal?.Subscribe(OnSignal);
+        this.log = log;
+        toSubscribe = signal;
+        Subscribe();
     }
 
     internal CancellationToken Stopping => stopping;
@@ -47,6 +58,26 @@ internal sealed class McpListenRegistry : IDisposable
         get
         {
             lock (gate) return added.Task;
+        }
+    }
+
+    internal bool Subscribe()
+    {
+        lock (subscribing)
+        {
+            if (toSubscribe is null) return true;
+            try
+            {
+                signalled = toSubscribe.Subscribe(OnSignal);
+                toSubscribe = null;
+            }
+            catch (Exception refusal)
+            {
+                log?.LogWarning(refusal, "Neemle.ApiLite: the MCP change signal refused the subscription; "
+                    + "tools.listChanged is not offered until it accepts");
+            }
+
+            return toSubscribe is null;
         }
     }
 
