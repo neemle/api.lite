@@ -71,6 +71,7 @@ internal static class ValidationKinds
         ExclusiveSchemaKeyword = "exclusiveMinimum",
         ExclusiveTemplate = "{Name} must be greater than {Min}",
         BoundProblem = NumericBounds.Problem,
+        ReportOnly = true,
     };
 
     internal static readonly ValidationKind Maximum = new(
@@ -84,6 +85,7 @@ internal static class ValidationKinds
         ExclusiveTemplate = "{Name} must be less than {Max}",
         BoundProblem = NumericBounds.Problem,
         Pair = (Minimum, NumericBounds.Contradiction),
+        ReportOnly = true,
     };
 
     internal static readonly ValidationKind OneOf = new(
@@ -132,7 +134,7 @@ internal static class ValidationKinds
     internal static readonly IReadOnlyList<ValidationKind> All =
         [Required, Email, MinLength, MaxLength, Minimum, Maximum, OneOf, Pattern, MinItems, MaxItems];
 
-    internal static readonly IReadOnlyList<ValidationKind> Paired = [Maximum, MaxItems];
+    internal static readonly IReadOnlyList<ValidationKind> Paired = [.. All.Where(kind => kind.Pair is not null)];
 
     internal static bool IsSizeAttribute(string? metadataName) =>
         metadataName == MinItems.MetadataName || metadataName == MaxItems.MetadataName;
@@ -146,8 +148,7 @@ internal static class ValidationKinds
     private static bool IsString(ITypeSymbol type) => type.SpecialType == SpecialType.System_String;
 
     private static string Bound(AttributeData attribute) =>
-        (attribute.ConstructorArguments is [{ Kind: TypedConstantKind.Primitive, Value: int bound }, ..] ? bound : 0)
-        .ToString(CultureInfo.InvariantCulture);
+        ValidationKind.IntArgument(attribute).ToString(CultureInfo.InvariantCulture);
 
     private static string? PatternText(AttributeData attribute) =>
         attribute.ConstructorArguments.FirstOrDefault() is { Kind: TypedConstantKind.Primitive, Value: string text }

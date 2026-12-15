@@ -96,15 +96,18 @@ on a **REST** body and on the body shape of an **MCP** tool, and only where the 
 exact type of the body parameter:
 
 - A validator is generated for a type declared in the project's source that has at least one rule (a type whose
-  attributes are only other pairs has none) and is neither generic nor nested in a generic type. A derived type is
+  attributes are only other pairs has none), is neither generic nor nested in a generic type, and can be named by the
+  generated code: it and every type around it is public, internal or protected internal, and is not obsolete as an error
+  (`[Obsolete(message, true)]`). A derived type is
   checked against its own rules and those of its base types. The endpoint calls the validator before the action and
   answers `400` with `{"error": "<message>"}` when it refuses; a body declared `Payload?` (a nullable struct) is checked
   as `Payload`.
-- A body type declared in a referenced assembly, a generic type and a type nested in a generic type get no validator, so
-  the endpoint accepts them unchecked; when such a type has rules, `APILITE030` reports it at the body parameter, once
+- A body type declared in a referenced assembly, a generic type, a type the generated code cannot name and a type nested
+  in a generic type get no validator, so the endpoint accepts them unchecked; when such a type has rules, `APILITE030` reports it at the body parameter, once
   for each route of the action. A type with no rule is not reported.
 - A property of the type itself that carries a rule but that the generated validator cannot read (a static property, an
-  indexer, a property with no getter or with a private or protected getter) is given no rule, because the code the rule
+  indexer, a property that is obsolete as an error, a property with no getter or with a private or protected getter) is
+  given no rule, because the code the rule
   would need does not compile; `APILITE032` reports it at the property, and its value is accepted unchecked. The
   warning is located by file and span, so `NoWarn` reaches it and `#pragma warning disable` does not. A type that
   could get a validator and whose only rule is on such a property is reported with `APILITE032` alone, as on REST, and
@@ -131,7 +134,10 @@ exact type of the body parameter:
   fills: a base property that is itself `[JsonIgnore]`, a constructor parameter the serializer does not use, or under
   `stj` a name attribute that spells the name the context's policy would write anyway. Only public constructors count,
   so a value that only a non-public `[JsonConstructor]` binds to a hidden property is not reported.
-- A rule written on an interface member is not read.
+- A rule written on a property of an interface is not read by the validator of a type that implements the interface.
+  `APILITE032` reports it at the implementing type, naming the interface member, unless the property the validator reads
+  there states the same attribute with the same arguments. A default implementation in an interface is never read. An
+  interface that is itself the declared body type is validated by its own properties.
 - A body declared as an array is not validated, and neither the array nor its element type is reported: the rules of the
   element type are not applied to the elements.
 - An MCP tool that takes a body shape (a positional record or class bound member by member from the tool's arguments) is

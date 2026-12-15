@@ -51,6 +51,11 @@ internal sealed record ValidationKind(
 
     internal string? SchemaFidelity { get; init; }
 
+    internal bool ReportOnly { get; init; }
+
+    internal static int IntArgument(AttributeData attribute) =>
+        attribute.ConstructorArguments is [{ Kind: TypedConstantKind.Primitive, Value: int value }, ..] ? value : 0;
+
     internal (ValidationKind Lower, Func<ITypeSymbol, AttributeData, AttributeData, string?> Contradiction)? Pair
     {
         get;

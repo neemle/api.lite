@@ -17,7 +17,7 @@ internal static class ValidationRules
             .Select(applied => applied.Kind.Rule(property, applied.Attribute))];
 
     private static bool Unusable(ValidationKind kind, IPropertySymbol property, AttributeData attribute) =>
-        kind == ValidationKinds.Pattern && kind.BoundProblem!(property.Type, attribute) is not null;
+        !kind.ReportOnly && kind.BoundProblem?.Invoke(property.Type, attribute) is not null;
 
     // The attributes of the registry on the property (and, when it inherits, on what it overrides) that the registry
     // reads on a member of the property's type.
@@ -57,16 +57,16 @@ internal static class ValidationRules
     {
         foreach (var (declared, attribute) in Attributes(property, inherits))
             if (kinds.FirstOrDefault(kind => kind.MetadataName == attribute.ClassName()) is { } kind)
-                yield return (Judging(kind, property, inherits), attribute, declared);
+                yield return (Judging(kind, property), attribute, declared);
     }
 
-    private static ValidationKind Judging(ValidationKind kind, IPropertySymbol property, bool inherits) =>
+    private static ValidationKind Judging(ValidationKind kind, IPropertySymbol property) =>
         kind.MetadataName != ValidationKinds.Required.MetadataName ? kind
-        : IsSized(property, inherits) ? ValidationKinds.RequiredItems
+        : IsSized(property) ? ValidationKinds.RequiredItems
         : ValidationKinds.Required;
 
-    internal static bool IsSized(IPropertySymbol property, bool inherits) =>
-        ItemCounts.Accepts(property.Type) && Attributes(property, inherits)
+    internal static bool IsSized(IPropertySymbol property) =>
+        ItemCounts.Accepts(property.Type) && Attributes(property, true)
             .Any(found => ValidationKinds.IsSizeAttribute(found.Attribute.ClassName()));
 
     private static IEnumerable<(IPropertySymbol Declared, AttributeData Attribute)> Attributes(

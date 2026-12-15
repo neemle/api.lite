@@ -41,8 +41,7 @@ internal static class ItemCounts
         _ => null,
     };
 
-    private static int Bound(AttributeData attribute) =>
-        attribute.ConstructorArguments is [{ Kind: TypedConstantKind.Primitive, Value: int bound }, ..] ? bound : 0;
+    private static int Bound(AttributeData attribute) => ValidationKind.IntArgument(attribute);
 
     private static string Text(int bound) => bound.ToString(CultureInfo.InvariantCulture);
 }

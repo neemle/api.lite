@@ -13,6 +13,13 @@ public sealed partial class ValidationGenerator
     private static readonly ImmutableArray<string> NameAttributes =
         ["Neemle.JsonLite.JsonLiteNameAttribute", "System.Text.Json.Serialization.JsonPropertyNameAttribute"];
 
+    private static readonly DiagnosticDescriptor RuleOnInterfaceProperty = new(
+        "APILITE032", "A validation rule is on a property the generated validator cannot read",
+        "The property '{0}' carries Neemle.ApiLite.Validation rules that are not checked on '{1}': the validator "
+        + "reads the attributes of a type's own and inherited properties, not those of an interface it implements. "
+        + "{2}.",
+        "ApiLite", DiagnosticSeverity.Warning, true);
+
     internal static readonly DiagnosticDescriptor RuleOnUnreadableProperty = new(
         "APILITE032", "A validation rule is on a property the generated validator cannot read",
         "The {0} of '{1}' carries Neemle.ApiLite.Validation rules that are not checked: {2}. The generated "
@@ -37,8 +44,13 @@ public sealed partial class ValidationGenerator
             .. Displaced(t, codec)
                 .Where(p => !Diagnosed(p, assembly, kinds))
                 .Select(p => AtHeir(p, t, IsHidden)),
+            .. InterfaceRules.Unread(t, assembly, kinds).Select(found => AtImplementer(found, t)),
         ];
     }
+
+    private static SkippedRule AtImplementer(
+        (IPropertySymbol Declared, ISymbol? Implementation) found, INamedTypeSymbol t) =>
+        AtHeir(found.Declared, t, InterfaceRules.Why) with { OfInterface = true };
 
     private static SkippedRule? OwnSkip(
         IPropertySymbol p, INamedTypeSymbol t, IReadOnlyList<ValidationKind> kinds) =>
@@ -106,7 +118,7 @@ public sealed partial class ValidationGenerator
     private static bool Diagnosed(IPropertySymbol p, IAssemblySymbol assembly, IReadOnlyList<ValidationKind> kinds) =>
         ValidationRules.Declaring(p, true, kinds).All(rule => Diagnosed(rule.Declared, rule.Kind, assembly));
 
-    private static bool Diagnosed(IPropertySymbol declared, ValidationKind kind, IAssemblySymbol assembly)
+    internal static bool Diagnosed(IPropertySymbol declared, ValidationKind kind, IAssemblySymbol assembly)
     {
         if (!InSource(declared.ContainingType.OriginalDefinition, assembly)) return false;
         var written = declared.OriginalDefinition;
@@ -152,6 +164,7 @@ public sealed partial class ValidationGenerator
     {
         if (p.IsStatic) return "it is static";
         if (p.IsIndexer) return "it is an indexer";
+        if (ValidatorAccess.ObsoleteProperty(p)) return ValidatorAccess.ObsoleteMember;
         if (Getter(p) is not { } get)
             return External(p, assembly) ? "it has no getter this assembly can see" : "it has no getter";
         return get.DeclaredAccessibility is Accessibility.Internal or Accessibility.ProtectedOrInternal
@@ -164,23 +177,30 @@ public sealed partial class ValidationGenerator
         IsHidden => "Rename the member that hides it, or check the value in the action",
         "it is static" => "Make it an instance property, or check the value in the action",
         "it is an indexer" => "Put the rule on a property the validator can read, or check the value in the action",
+        ValidatorAccess.ObsoleteMember => "Take the error flag off its [Obsolete], or check the value in the action",
         _ when external => "Give the property a public getter, or check the value in the action",
         _ => "Give the property a public or internal getter, or check the value in the action",
     };
 
     private static void ReportSkipped(SourceProductionContext spc, IEnumerable<SkippedRule> skipped)
     {
-        foreach (var s in skipped)
-            spc.ReportDiagnostic(Diagnostic.Create(
-                RuleOnUnreadableProperty, s.Where(), s.Property == "this[]" ? "indexer" : $"property '{s.Property}'",
-                s.Type, s.Why, Advice(s.Why, s.External)));
+        foreach (var s in skipped) spc.ReportDiagnostic(Describe(s));
     }
+
+    private static Diagnostic Describe(SkippedRule s) => s.OfInterface
+        ? Diagnostic.Create(
+            RuleOnInterfaceProperty, s.Where(), s.Property, s.Type, InterfaceRules.Advice)
+        : Diagnostic.Create(
+            RuleOnUnreadableProperty, s.Where(), s.Property == "this[]" ? "indexer" : $"property '{s.Property}'",
+            s.Type, s.Why, Advice(s.Why, s.External));
 
     internal sealed record SkippedRule(
         string Property, string Type, string Why, string Path, int Start, int Length,
         int StartLine, int StartColumn, int EndLine, int EndColumn)
     {
         internal bool External { get; init; }
+
+        internal bool OfInterface { get; init; }
 
         internal Location Where() => Length == 0
             ? Location.None

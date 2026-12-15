@@ -19,7 +19,7 @@ public sealed partial class ValidationGenerator
 
     internal static readonly DiagnosticDescriptor TypeNotTaken = new(
         "APILITE042", "A validation attribute is on a member of a type it does not take",
-        "The [{0}] on '{1}' cannot check a member of type '{2}': it takes {3}. The rule is not emitted. {4}.",
+        "The [{0}] on '{1}' cannot check a member of type '{2}': it takes {3}. {4}.",
         "ApiLite", DiagnosticSeverity.Error, true);
 
     internal static readonly DiagnosticDescriptor PatternRefused = new(
@@ -33,13 +33,14 @@ public sealed partial class ValidationGenerator
 
     private const string ArgumentAdvice = "Change what the attribute is written with, or remove the attribute";
 
+    private const string Omitted = "The rule is not emitted. ";
+
     private static List<BadTemplate> BadTemplates(
         INamedTypeSymbol t, IAssemblySymbol assembly, IReadOnlyList<ValidationKind> kinds) =>
         [.. Scan(
             t, assembly, kinds, ValidationRules.Applied,
             (kind, declared) => kind.Takes(declared.OriginalDefinition.Type)
-                && (kind != ValidationKinds.RequiredItems
-                    || ValidationRules.IsSized(declared.OriginalDefinition, false)),
+                && (kind != ValidationKinds.RequiredItems || ValidationRules.IsSized(declared.OriginalDefinition)),
             Bad)
             .OfType<BadTemplate>().Distinct()];
 
@@ -76,6 +77,7 @@ public sealed partial class ValidationGenerator
             {
                 OfArguments = true,
                 OfPattern = applied.Kind == ValidationKinds.Pattern,
+                Written = applied.Kind.ReportOnly,
             }
             : null;
 
@@ -86,6 +88,7 @@ public sealed partial class ValidationGenerator
                 property.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat), why, place)
             {
                 OfArguments = true,
+                Written = true,
             }
             : null;
 
@@ -118,10 +121,26 @@ public sealed partial class ValidationGenerator
                 applied, property, applied.Declared.Name, Place.Of(applied.Attribute.ApplicationSyntaxReference))));
         var place = Place.Of(t.Locations.FirstOrDefault(location => location.IsInSource));
         var inherited = RuleProperties(t).SelectMany(property => read(property, true, kinds)
-            .Where(applied => !ReportedWhereDeclared(applied, assembly, declaredHere))
-            .Select(applied => make(applied, property, Member(applied.Declared), place)));
+            .Where(applied => !ReportedWhereDeclared(applied, assembly, declaredHere)
+                && !ReportedByTheBase(applied, property, t, assembly))
+            .Select(applied => ActivatedBelow(applied, assembly)
+                ? make(applied, property, Member(applied.Declared.OriginalDefinition), Written(applied.Attribute))
+                : make(applied, property, Member(applied.Declared), place)));
         return own.Concat(inherited);
     }
+
+    private static bool ReportedByTheBase(
+        Applied applied, IPropertySymbol property, INamedTypeSymbol t, IAssemblySymbol assembly) =>
+        !SymbolEqualityComparer.Default.Equals(property.ContainingType, t)
+        && !ValidationRules.ContainsTypeParameter(property.OriginalDefinition.Type)
+        && InSource(property.ContainingType.OriginalDefinition, assembly)
+        && InSource(applied.Declared.ContainingType.OriginalDefinition, assembly);
+
+    private static Place Written(AttributeData attribute) => Place.Of(attribute.ApplicationSyntaxReference);
+
+    private static bool ActivatedBelow(Applied applied, IAssemblySymbol assembly) =>
+        applied.Kind == ValidationKinds.RequiredItems
+        && InSource(applied.Declared.ContainingType.OriginalDefinition, assembly);
 
     private static BadTemplate? Bad(Applied applied, IPropertySymbol property, string member, Place place) =>
         ValidationTexts.Check(applied.Kind, applied.Attribute) is { } problem
@@ -158,7 +177,10 @@ public sealed partial class ValidationGenerator
             PatternRefused, refused.Place.Where(), refused.Attribute, refused.Property, refused.Accepted)
         : Diagnostic.Create(
             TypeNotTaken, refused.Place.Where(), refused.Attribute, refused.Property, refused.Type, refused.Accepted,
-            refused.OfArguments ? ArgumentAdvice : TypeAdvice);
+            Advice(refused));
+
+    private static string Advice(RefusedRule refused) =>
+        (refused.Written ? "" : Omitted) + (refused.OfArguments ? ArgumentAdvice : TypeAdvice);
 
     private static void ReportRefusals(SourceProductionContext spc, IEnumerable<RefusedRule> refused)
     {
@@ -170,6 +192,8 @@ public sealed partial class ValidationGenerator
         internal bool OfArguments { get; init; }
 
         internal bool OfPattern { get; init; }
+
+        internal bool Written { get; init; }
     }
 
     internal sealed record ParameterRule(

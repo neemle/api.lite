@@ -214,10 +214,9 @@ internal static class ValidationEmit
     private static IEnumerable<CsStatement> CheckSet(
         ValidationRule rule, CsExpression p, List<EquatableArray<string>> sets)
     {
-        if (rule.Args.Count > 0)
-            yield return Refuse(
-                OutsideSet(p, SetName(sets.IndexOf(rule.Args))),
-                rule, new TemplateValues { Name = rule.Member, Values = rule.Args });
+        yield return Refuse(
+            OutsideSet(p, SetName(sets.IndexOf(rule.Args))),
+            rule, new TemplateValues { Name = rule.Member, Values = rule.Args });
     }
 
     private static IEnumerable<CsStatement> Check(ValidationRule rule, CsExpression p)

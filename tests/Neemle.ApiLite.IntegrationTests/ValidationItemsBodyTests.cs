@@ -123,7 +123,8 @@ public sealed class ValidationItemsBodyTests
         {
             public sealed record Paint(
                 [property: MinItems(2), MaxItems(3)] IReadOnlyList<string> Colors,
-                [property: MaxItems(1)] List<string>? Tags);
+                [property: MaxItems(1)] List<string>? Tags,
+                [property: MinItems(2), MaxItems(3)] IReadOnlyList<Guid>? Ids);
 
             public sealed class Thing
             {
@@ -224,6 +225,23 @@ public sealed class ValidationItemsBodyTests
         Assert.True(result.TryGetProperty("isError", out var flag) && flag.GetBoolean(), $"got: {result}");
         Assert.Contains(message, Text(result), Ordinal);
         Assert.DoesNotContain("painted", Text(result), Ordinal);
+    }
+
+    private const string One = "\"11111111-1111-1111-1111-111111111111\"";
+    private const string Two = "\"22222222-2222-2222-2222-222222222222\"";
+    private const string Junk = "\"junk\",7,null";
+
+    [Theory(DisplayName = "[SEC][UC-025] a Guid set is counted after the binder dropped what it cannot read")]
+    [InlineData(One + "," + Junk, "Ids must have at least 2 items")]
+    [InlineData(One + "," + Two + "," + Junk, null)]
+    [InlineData(One + "," + Two + "," + One + "," + Junk, null)]
+    [InlineData(One + "," + Two + "," + One + "," + Two + "," + Junk, "Ids must have at most 3 items")]
+    public void Mcp_a_guid_set_is_counted_without_its_junk(string ids, string? message)
+    {
+        var result = Call("""{"colors":["a","b"],"ids":[""" + ids + "]}");
+
+        Assert.Equal(message is not null, result.TryGetProperty("isError", out var flag) && flag.GetBoolean());
+        Assert.Contains(message ?? "painted", Text(result), Ordinal);
     }
 
     [Fact(DisplayName = "[UC-025] the two attributes keep the ErrorMessage and Code they are given")]
