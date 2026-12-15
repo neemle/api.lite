@@ -55,7 +55,7 @@ internal static partial class UnaskedGate
     private const string Reference = "; " + Referenced;
 
     private static readonly string[] Answers =
-        [Referenced, "remove the reference to ", "declare the model and the gate", "[assembly: ApiLiteGate]"];
+        [Referenced, "remove the reference to "];
 
     private const string ToolAccessOnly = "only an [McpTool]'s [McpAccess] is read; put it on an [McpTool] method, "
         + "or remove it";

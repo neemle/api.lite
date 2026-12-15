@@ -21,7 +21,7 @@ public sealed class UngeneratedLibraryTests
         Refused(refused,
             $"APILITE063: C.X (assembly {shop.Name}): the gate attribute [Keep] is never asked: assembly "
                 + $"{shop.Name} generates the endpoint and does not declare it with [assembly: ApiLiteGate]; declare "
-                + "the model and the gate there",
+                + $"the model and the gate there, or remove the reference to {shop.Name}",
             $"APILITE064: C.X (assembly {shop.Name}): route '{Route}' names 'tenantId', a model this project "
                 + $"declares, but assembly {shop.Name} generates the endpoint without it, so its caller is never "
                 + $"asked about that model; declare the model in {shop.Name} with [assembly: ApiLiteModel], or "

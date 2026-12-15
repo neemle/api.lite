@@ -199,7 +199,7 @@ public sealed class GateRouteRemedyTests
 
         Refused(refused, $"APILITE063: C.Get (assembly {shop.Name}): the gate attribute [Keep] is never asked: "
             + $"assembly {shop.Name} generates the endpoint and does not declare it with [assembly: ApiLiteGate]; "
-            + Cannot(Held("userId"), Elsewhere("there")));
+            + Cannot(Held("userId"), Elsewhere("there")) + $", or remove the reference to {shop.Name}");
         var removed = Controller("C", "x", "{userId}", "", "Guid userId");
         var followed = Clean(PlacementRun.Build("Shop", Users + removed));
         await Rest(PlacementRun.Build("Host", Tenants, followed, rules), followed, route, 403, "other");
@@ -275,7 +275,8 @@ public sealed class GateRouteRemedyTests
         Assert.Contains($"APILITE063: C.Run (assembly {shop.Name}): the gate attribute [Keep] is never asked: "
             + $"assembly {shop.Name} generates the endpoint and does not declare it with [assembly: ApiLiteGate]; "
             + Cannot(Held("userId"), "declare the model and the gate there, serve the tool from a method of "
-            + "its own that keeps the gate, and remove it from this action"), refused.Errors);
+            + $"its own that keeps the gate, and remove it from this action, or remove the reference to {shop.Name}"),
+            refused.Errors);
         var split = "[ApiController(\"x\")] public class C { " + Signed + "[Get(\"{userId}\")] "
             + "public Task<Outcome<Thing>> Get(Guid userId) => " + Done + "; }\n"
             + "public class Tools { " + Tool + access + Signed + Gate

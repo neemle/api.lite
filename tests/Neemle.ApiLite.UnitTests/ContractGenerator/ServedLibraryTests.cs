@@ -23,7 +23,7 @@ public sealed class ServedLibraryTests
         + "which generates the call, does not; declare the model and the gate here";
 
     private const string PublicToolUndeclared = ToolUndeclared + " and give the tool [Authorize] and an [McpAccess] "
-        + "that asks about 'tenantId' (replacing an Unscoped one) in Lib";
+        + "that asks about 'tenantId' (replacing an Unscoped one) in Lib, or remove the reference to Lib";
 
     private const string NoGate = "the served method carries no gate of its own; put one on it, or remove this one";
 
@@ -36,7 +36,8 @@ public sealed class ServedLibraryTests
     private const string ActionUndeclared = "assembly Lib generates the endpoint and does not declare it with "
         + "[assembly: ApiLiteGate]; declare the model and the gate there";
 
-    private const string UnroutedUndeclared = ActionUndeclared + " and give the action a route that names 'tenantId'";
+    private const string UnroutedUndeclared = ActionUndeclared + " and give the action a route that names 'tenantId', "
+        + "or remove the reference to Lib";
 
     internal const string Reference = "; fix that assembly or remove the reference";
 

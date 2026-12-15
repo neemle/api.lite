@@ -111,7 +111,9 @@ public sealed class GateArgumentTests
 
         var diagnostic = Assert.Single(Of(Compile(Source(HostsTools, gates), tool), Id));
 
-        Assert.Equal(Dropped("Tools.Run (assembly Lib)", "Level"), Message(diagnostic));
+        Assert.Equal(
+            Dropped("Tools.Run (assembly Lib)", "Level") + "; fix that assembly or remove the reference",
+            Message(diagnostic));
         Assert.Equal(Location.None, diagnostic.Location);
         Assert.Empty(Of(Compile(Source(HostsTools, gates), action), Id));
     }

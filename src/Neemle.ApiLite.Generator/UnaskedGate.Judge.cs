@@ -75,7 +75,7 @@ internal static partial class UnaskedGate
         {
             foreach (var (carrier, why, remedy) in Places(use))
                 if (derived.Length == 0) Add(carrier, use, why, remedy);
-                else Add(carrier, use, derived);
+                else Add(carrier, use, derived, "", HostGenerates(carrier));
         }
 
         private IEnumerable<(ISymbol Carrier, string Why, string Remedy)> Places(Use use) => use.Place switch
@@ -227,15 +227,19 @@ internal static partial class UnaskedGate
 
         private static bool Authenticated(IMethodSymbol method) => ActionSecurity.Of(method).Authorize;
 
-        private void Add(ISymbol carrier, Use use, string why, string remedy = "")
+        private bool HostGenerates(ISymbol carrier) => scope.Calls
+            .Where(c => SymbolEqualityComparer.Default.Equals(c.Method.ContainingAssembly, carrier.ContainingAssembly))
+            .All(c => !c.Rest);
+
+        private void Add(ISymbol carrier, Use use, string why, string remedy = "", bool hostActs = false)
         {
             var name = scope.Name(carrier);
             var gate = GateDiagnostics.Display(SymbolNames.MetadataName(use.Class));
             if (_reported.Add((name, gate, why)))
-                _found.Add(new Finding(name, gate, Actionable(carrier, why + remedy), use.Site));
+                _found.Add(new Finding(name, gate, Actionable(carrier, why + remedy, hostActs), use.Site));
         }
 
-        private string Actionable(ISymbol carrier, string why) =>
-            scope.IsOwn(carrier) || Answers.Any(why.Contains) ? why : why + Reference;
+        private string Actionable(ISymbol carrier, string why, bool hostActs) =>
+            hostActs || scope.IsOwn(carrier) || Answers.Any(why.Contains) ? why : why + Reference;
     }
 }

@@ -21,7 +21,7 @@ public sealed partial class McpToolGenerator
     // caller, the two words of Audit, the Id of the row StampFrom lands on and, for a model token, the property of that
     // row named after it. Null after reporting why the tool cannot be emitted.
     private static CsStatement? WriteAuditCall(
-        SourceProductionContext spc, string where, ModelDeclarations declarations, CsExpression? row,
+        SourceProductionContext spc, ToolSite where, ModelDeclarations declarations, CsExpression? row,
         ITypeSymbol target, string entityType, string action)
     {
         if (row is null)
@@ -68,7 +68,7 @@ public sealed partial class McpToolGenerator
     }
 
     private static CsExpression? ModelId(
-        SourceProductionContext spc, string where, ModelDeclaration model, CsExpression row, ITypeSymbol target)
+        SourceProductionContext spc, ToolSite where, ModelDeclaration model, CsExpression row, ITypeSymbol target)
     {
         var name = DeclaredTypes.Pascal(model.Token);
         if (Member(target, name) is { } member && DeclaredTypes.Qualified(member.Type) == model.IdType)

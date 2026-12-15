@@ -23,10 +23,10 @@ public sealed partial class McpToolGenerator
     private const string HttpContextType = "Microsoft.AspNetCore.Http.HttpContext";
 
     // Where a refusal of the tool is reported: the generation context, the route text and the method's location.
-    private sealed record Reporter(SourceProductionContext Spc, string Where, Location? Site)
+    private sealed record Reporter(SourceProductionContext Spc, ToolSite Where, Location? Site)
     {
-        public void Report(DiagnosticDescriptor descriptor, string detail) =>
-            Spc.ReportDiagnostic(Diagnostic.Create(descriptor, Site, Where, detail));
+        public void Report(DiagnosticDescriptor descriptor, params object[] detail) =>
+            Where.Report(Spc, descriptor, Site, detail);
     }
 
     private sealed record SecurityInputs(

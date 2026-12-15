@@ -121,7 +121,7 @@ public sealed class FollowedRouteRemedyTests
 
         Assert.Contains($"APILITE063: C.X (assembly {shop.Name}): the gate attribute [Keep] is never asked: assembly "
             + $"{shop.Name} generates the endpoint and does not declare it with [assembly: ApiLiteGate]; declare the "
-            + "model and the gate there and give the action [Authorize]",
+            + $"model and the gate there and give the action [Authorize], or remove the reference to {shop.Name}",
             PlacementRun.Build("Host", Tenants, shop).Errors);
         var followed = Clean(PlacementRun.Build(
             "Shop", Tenants + Action("tenants/{tenantId}", "x", Signed + "[K.Keep] ", "Guid tenantId")));

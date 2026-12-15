@@ -144,8 +144,8 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         var ambiguous = false;
         foreach (var claimed in actions.GroupBy(Name, System.StringComparer.Ordinal).Where(g => g.Count() > 1))
         {
-            spc.ReportDiagnostic(Diagnostic.Create(ToolDeclaredTwice, null, claimed.Key,
-                string.Join(", ", claimed.Select(x => $"{x.ContainingType.ToDisplayString()}.{x.Name}")
+            spc.ReportDiagnostic(ReferenceRemedy.Create(ToolDeclaredTwice, null, claimed.Any(x => !IsOwn(x, c)),
+                claimed.Key, string.Join(", ", claimed.Select(x => $"{x.ContainingType.ToDisplayString()}.{x.Name}")
                     .OrderBy(x => x, System.StringComparer.Ordinal))));
             ambiguous = true;
         }
@@ -182,7 +182,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         var built = new Dictionary<string, Gen.Reader>(System.StringComparer.Ordinal);
         var attr = action.GetAttributes().First(x => x.ClassName() == ToolAttribute);
         var tool = attr.ConstructorArguments.Length > 0 ? attr.ConstructorArguments[0].Value as string ?? "" : "";
-        var where = $"{action.ContainingType.ToDisplayString()}.{action.Name} ([McpTool(\"{tool}\")])";
+        var where = ToolSite.Of(action, c, tool);
         if (tool.Length == 0)
         {
             Refuse(spc, where, "the tool name is empty, so no dispatch key exists");
@@ -1291,14 +1291,14 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         var absent = accesses.Select(x => x.AbsentReason).FirstOrDefault(x => x.Length > 0) ?? "";
         if (scopeArguments.Count > 0 && !carried && absent.Length == 0)
         {
-            spc.ReportDiagnostic(Diagnostic.Create(ScopeNotCarried, null, where, List(scopeArguments.Distinct())));
+            where.Report(spc, ScopeNotCarried, null, List(scopeArguments.Distinct()));
             return null;
         }
         if (carried && absent.Length > 0)
         {
-            spc.ReportDiagnostic(Diagnostic.Create(
-                ScopeShape, null, where,
-                "AbsentReason is declared, but a model argument is published required, so every call carries an id and there is no absent case to explain"));
+            where.Report(
+                spc, ScopeShape, null,
+                "AbsentReason is declared, but a model argument is published required, so every call carries an id and there is no absent case to explain");
             return null;
         }
 
@@ -1446,7 +1446,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
     private const string ObjectValuesArgument = "AllowsObjectValues";
 
     private static Binder? MapArgument(
-        SourceProductionContext spc, string where, string parameter, INamedTypeSymbol shape,
+        SourceProductionContext spc, ToolSite where, string parameter, INamedTypeSymbol shape,
         ConfiguredMapContainer.Verdict shaped, string prose)
     {
         var member = shaped.Property;
@@ -1500,7 +1500,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
     }
 
     private static MemberHint? MemberProse(
-        SourceProductionContext spc, string where, string parameter, INamedTypeSymbol shape, IPropertySymbol member)
+        SourceProductionContext spc, ToolSite where, string parameter, INamedTypeSymbol shape, IPropertySymbol member)
     {
         if (ApiParams.Read(member) is not { } prose) return new MemberHint(null);
         var at = $"parameter '{parameter}', on member '{member.Name}' of the body shape {shape.ToDisplayString()}";
@@ -1541,7 +1541,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
     }
 
     private bool Disagrees(
-        SourceProductionContext spc, string where, string register, string tool,
+        SourceProductionContext spc, ToolSite where, string register, string tool,
         Dictionary<string, Declared> declaredArgs, List<Bound> boundNames, Dictionary<string, string> malformed)
     {
         var disagreed = false;
@@ -1878,7 +1878,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
             Cs.Return(Cs.Literal(false)));
 
     private string? ShapeReader(
-        SourceProductionContext spc, string where, string slot, INamedTypeSymbol shape,
+        SourceProductionContext spc, ToolSite where, string slot, INamedTypeSymbol shape,
         Dictionary<string, Gen.Reader> built, List<string> walking)
     {
         var method = ReaderName(shape);
@@ -2247,8 +2247,9 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                          .Any(a => a.ClassName() == ApiParams.AttributeName))
                      .Except<IPropertySymbol>(published, SymbolEqualityComparer.Default)
                      .OrderBy(x => x.ToDisplayString(), System.StringComparer.Ordinal))
-            spc.ReportDiagnostic(Diagnostic.Create(
-                ProseNeverPublished, null, declared.ContainingType.ToDisplayString(), declared.Name));
+            spc.ReportDiagnostic(ReferenceRemedy.Create(
+                ProseNeverPublished, null, !IsOwn(declared, c), declared.ContainingType.ToDisplayString(),
+                declared.Name));
     }
 
     private static IEnumerable<IPropertySymbol> PropertiesIn(INamespaceSymbol ns)
@@ -2384,12 +2385,21 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 .FirstOrDefault(f => f.HasConstantValue && Equals(f.ConstantValue, value))?.Name ?? ""
             : "";
 
+    private static bool IsOwn(ISymbol symbol, Compilation c) =>
+        SymbolEqualityComparer.Default.Equals(symbol.ContainingAssembly, c.Assembly);
+
+    private static void Refuse(SourceProductionContext spc, ToolSite where, string reason) =>
+        where.Report(spc, ToolNotEmittable, null, reason);
+
     private static void Refuse(SourceProductionContext spc, string where, string reason) =>
         spc.ReportDiagnostic(Diagnostic.Create(ToolNotEmittable, null, where, reason));
 
     private static void NoDenialRow(
-        SourceProductionContext spc, string where, string tool, string entity, string host, string reason) =>
-        spc.ReportDiagnostic(Diagnostic.Create(NoDenialRowShape, null, where, tool, entity, host, reason));
+        SourceProductionContext spc, ToolSite where, string tool, string entity, string host, string reason) =>
+        where.Report(spc, NoDenialRowShape, null, tool, entity, host, reason);
+
+    private static void Disagree(SourceProductionContext spc, ToolSite where, string reason) =>
+        where.Report(spc, CatalogueDisagrees, null, reason);
 
     private static void Disagree(SourceProductionContext spc, string where, string reason) =>
         spc.ReportDiagnostic(Diagnostic.Create(CatalogueDisagrees, null, where, reason));

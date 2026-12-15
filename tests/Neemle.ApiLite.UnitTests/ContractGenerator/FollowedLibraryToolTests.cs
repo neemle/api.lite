@@ -76,7 +76,8 @@ public sealed class FollowedLibraryToolTests
         Assert.Contains($"APILITE063: Tools.Run (assembly {shop.Name}): the gate attribute [Keep] is never asked: "
             + $"assembly {shop.Name} declares it with [assembly: ApiLiteGate] but this project, which generates the "
             + "call, does not; declare the model and the gate here and give the tool [Authorize] and an [McpAccess] "
-            + $"that asks about 'tenantId' (replacing an Unscoped one) in {shop.Name}",
+            + $"that asks about 'tenantId' (replacing an Unscoped one) in {shop.Name}, or remove the reference to "
+            + shop.Name,
             PlacementRun.Build("Host", Hosting, shop).Errors);
         var followed = Clean(PlacementRun.Library("Shop", declared + tools.Replace("{0}", bound)));
         await Mcp(PlacementRun.Build("Host", declared + Hosting, followed), "{\"tenantId\":\"" + Id + "\"}",

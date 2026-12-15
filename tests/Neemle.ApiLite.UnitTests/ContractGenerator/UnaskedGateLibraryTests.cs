@@ -85,6 +85,18 @@ public sealed class UnaskedGateLibraryTests
         Assert.Equal(Location.None, diagnostic.Location);
     }
 
+    [Fact(DisplayName = "[SEC][APIL-199] D3 a derived gate on a referenced action is told the library remedy, since "
+        + "the host does not generate the call; on a referenced tool the host's declaration works")]
+    public void A_derived_gate_on_a_referenced_action_is_told_the_library_remedy()
+    {
+        const string action = "[ApiController(\"a\")] public class Api { [Authorize] [Get(\"x\")] [WideGate] "
+            + "public Task Run() => Task.CompletedTask; }";
+
+        var diagnostic = Assert.Single(Reported(Host(Image(Library(action)))));
+
+        Assert.Equal(Never("Api.Run", "WideGate", Derived + Reference), Message(diagnostic));
+    }
+
     [Theory(DisplayName = "[APIL-199] a referenced tool that carries its gate on the method, and a referenced type "
         + "with no tool in its chain, are not reported")]
     [InlineData("public class Tools { [Authorize] [LibGate] " + Run + " }")]

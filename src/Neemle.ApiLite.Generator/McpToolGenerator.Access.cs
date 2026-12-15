@@ -26,7 +26,7 @@ public sealed partial class McpToolGenerator
     private sealed record DeclaredPlan(IReadOnlyList<CsStatement> Resolves, IReadOnlyList<DeclaredUse> Uses);
 
     private static List<AccessUse>? ReadAccess(
-        SourceProductionContext spc, IMethodSymbol action, string where, ImmutableHashSet<string> covered,
+        SourceProductionContext spc, IMethodSymbol action, ToolSite where, ImmutableHashSet<string> covered,
         ModelDeclarations declarations)
     {
         var declared = action.GetAttributes().Where(x => x.ClassName() == AccessAttribute).ToList();
@@ -35,7 +35,7 @@ public sealed partial class McpToolGenerator
         if (declared.Count == 0)
         {
             var choices = Choices(ActionSecurity.Of(action, declarations));
-            spc.ReportDiagnostic(Diagnostic.Create(ScopeUnclassified, null, where, choices));
+            where.Report(spc, ScopeUnclassified, null, choices);
             return null;
         }
 
@@ -48,8 +48,7 @@ public sealed partial class McpToolGenerator
 
         if (uses.Count > 1 && uses.Any(x => x.Class == UnscopedClass))
         {
-            spc.ReportDiagnostic(Diagnostic.Create(
-                ScopeShape, null, where, "Unscoped stands alone: a tool that names a model is not unscoped"));
+            where.Report(spc, ScopeShape, null, "Unscoped stands alone: a tool that names a model is not unscoped");
             return null;
         }
 
@@ -72,14 +71,13 @@ public sealed partial class McpToolGenerator
         .Where(a => a.ClassName() == AccessAttribute && ScopeClassName(a) is BoundClass or ResolvedClass)
         .Select(a => $"{Named(a, "Model")}".Trim());
 
-    private static bool NamesAModel(SourceProductionContext spc, List<AttributeData> declared, string where)
+    private static bool NamesAModel(SourceProductionContext spc, List<AttributeData> declared, ToolSite where)
     {
         foreach (var access in declared)
         {
             if (ScopeClassName(access) is not (BoundClass or ResolvedClass)) continue;
             var model = (Named(access, "Model") as string ?? "").Trim();
-            spc.ReportDiagnostic(Diagnostic.Create(
-                ScopeShape, null, where, $"Model '{model}' is not a declared model (declared: none)"));
+            where.Report(spc, ScopeShape, null, $"Model '{model}' is not a declared model (declared: none)");
             return true;
         }
 
@@ -87,7 +85,7 @@ public sealed partial class McpToolGenerator
     }
 
     private static AccessUse? ReadUse(
-        SourceProductionContext spc, AttributeData declared, string where, ImmutableHashSet<string> covered,
+        SourceProductionContext spc, AttributeData declared, ToolSite where, ImmutableHashSet<string> covered,
         ModelDeclarations declarations)
     {
         string Member(string key) => (Named(declared, key) as string ?? "").Trim();
@@ -96,19 +94,19 @@ public sealed partial class McpToolGenerator
             Member("Reason"), Member("AbsentReason"));
         if (ShapeOf(use, declarations) is { } shape)
         {
-            spc.ReportDiagnostic(Diagnostic.Create(ScopeShape, null, where, shape));
+            where.Report(spc, ScopeShape, null, shape);
             return null;
         }
 
         if (use.Class == UnscopedClass && use.Reason.Length == 0)
         {
-            spc.ReportDiagnostic(Diagnostic.Create(TenancyTenantFreeNoReason, null, where));
+            where.Report(spc, TenancyTenantFreeNoReason, null);
             return null;
         }
 
         if (use.Class == ResolvedClass && !covered.Contains(use.Kind))
         {
-            spc.ReportDiagnostic(Diagnostic.Create(ScopeKindNotCovered, null, where, use.Kind, List(covered)));
+            where.Report(spc, ScopeKindNotCovered, null, use.Kind, List(covered));
             return null;
         }
 
@@ -144,7 +142,7 @@ public sealed partial class McpToolGenerator
     }
 
     private DeclaredPlan? PlanAccess(
-        SourceProductionContext spc, string where, IReadOnlyList<AccessUse> accesses, ModelDeclarations declarations,
+        SourceProductionContext spc, ToolSite where, IReadOnlyList<AccessUse> accesses, ModelDeclarations declarations,
         Dictionary<string, (string Expr, string Helper, bool Optional)> slots, List<Bound> boundNames,
         Func<string, CsExpression> text)
     {
@@ -158,8 +156,8 @@ public sealed partial class McpToolGenerator
             {
                 var names = List(boundNames.Select(x => x.Argument));
                 spc.ReportDiagnostic(resolved
-                    ? Diagnostic.Create(ScopeIdArgUndeclared, null, where, argument, names)
-                    : Diagnostic.Create(ScopeArgUndeclared, null, where, "Arg", argument, names));
+                    ? where.Create(ScopeIdArgUndeclared, null, argument, names)
+                    : where.Create(ScopeArgUndeclared, null, "Arg", argument, names));
                 return null;
             }
 
@@ -289,8 +287,7 @@ public sealed partial class McpToolGenerator
 
     private static CsStatement[]? NeverAsked(SecurityInputs input, string gate, string why)
     {
-        input.Reporter.Spc.ReportDiagnostic(Diagnostic.Create(
-            UnaskedGate.NeverAsked, input.Reporter.Site, input.Reporter.Where, gate, why));
+        input.Reporter.Report(UnaskedGate.NeverAsked, gate, why);
         return null;
     }
 

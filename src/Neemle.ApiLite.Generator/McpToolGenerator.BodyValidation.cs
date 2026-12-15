@@ -30,16 +30,17 @@ public sealed partial class McpToolGenerator
         var route = $"tools/call {tool}";
         if (ValidationGenerator.NoValidatorReason(shape, compilation.Assembly) is { } reason)
         {
-            notes.Add(Diagnostic.Create(
-                ApiGenerator.UncheckedBodyValidation, where, parameter.Name, parameter.ContainingSymbol.Name,
-                route, shape.ToDisplayString(), reason));
+            notes.Add(ReferenceRemedy.Create(
+                ApiGenerator.UncheckedBodyValidation, where, !IsOwn(parameter, compilation), parameter.Name,
+                parameter.ContainingSymbol.Name, route, shape.ToDisplayString(), reason));
             return built;
         }
         if (!ValidationGenerator.HasValidator(shape, compilation.Assembly)) return built;
         if (UnboundRules(shape) is { } loose)
         {
-            notes.Add(Diagnostic.Create(
-                UnboundBodyRule, where, UnboundArguments(parameter.Name, route, shape, loose)));
+            notes.Add(ReferenceRemedy.Create(
+                UnboundBodyRule, where, !IsOwn(parameter, compilation),
+                UnboundArguments(parameter.Name, route, shape, loose)));
             return built;
         }
         return CallValidator(index, built, checks);

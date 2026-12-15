@@ -14,13 +14,13 @@ internal static class GateArguments
             + "nothing else",
         "ApiLite", DiagnosticSeverity.Error, isEnabledByDefault: true);
 
-    internal sealed record Finding(string Carrier, string Gate, DeclarationLocation? Site);
+    internal sealed record Finding(string Carrier, string Gate, DeclarationLocation? Site, bool Referenced);
 
     internal static void Report(SourceProductionContext spc, EquatableArray<Finding> findings)
     {
         foreach (var finding in findings)
-            spc.ReportDiagnostic(Diagnostic.Create(
-                Dropped, finding.Site?.ToLocation(), finding.Carrier, finding.Gate));
+            spc.ReportDiagnostic(ReferenceRemedy.Create(
+                Dropped, finding.Site?.ToLocation(), finding.Referenced, finding.Carrier, finding.Gate));
     }
 
     internal static EquatableArray<Finding> Find(AccessScope scope, CancellationToken cancellation)
@@ -37,7 +37,8 @@ internal static class GateArguments
                 var gate = gates.FirstOrDefault(g => g.Attribute == attribute.MetadataClassName());
                 if (gate is null || Passed(gate, attribute)) continue;
                 var site = scope.IsOwn(call.Method) ? DeclarationLocation.Of(attribute) : null;
-                found.Add(new Finding(scope.Name(call.Method), GateDiagnostics.Display(gate.Attribute), site));
+                found.Add(new Finding(
+                    scope.Name(call.Method), GateDiagnostics.Display(gate.Attribute), site, !scope.IsOwn(call.Method)));
             }
         }
 

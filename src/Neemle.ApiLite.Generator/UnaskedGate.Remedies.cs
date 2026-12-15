@@ -9,8 +9,12 @@ internal static partial class UnaskedGate
 {
     private sealed partial class Search
     {
-        private string Undeclared(ServedCall call, INamedTypeSymbol type) =>
-            call.Rest && !scope.IsOwn(call.Method) ? There(call, type) : Here(call, type);
+        private string Undeclared(ServedCall call, INamedTypeSymbol type)
+        {
+            if (scope.IsOwn(call.Method)) return Here(call, type);
+            var assembly = call.Method.ContainingAssembly.Name;
+            return (call.Rest ? There(call, type) : Here(call, type)) + ", or remove the reference to " + assembly;
+        }
 
         private string There(ServedCall call, INamedTypeSymbol type) =>
             "assembly " + call.Method.ContainingAssembly.Name + " generates the endpoint and does not declare it with "
