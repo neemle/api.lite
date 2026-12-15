@@ -257,6 +257,12 @@ Removing an attribute is not offered where the declaration it is on is served it
 `APILITE022` likewise offers only the access classes that build for the tool: a public tool is marked `Unscoped` with a
 `Reason` or given `[Authorize]`, and a tool that carries a gate is `Bound` or `Resolved`.
 
+A route is asked about one model and an action carries one gate. Where an action's route already names another declared
+model, or the action carries a second gate, the message does not add a model to that route: it offers removing the gate,
+or declaring it and putting it on an action of its own, and names any parameter to rename and any `[Authorize]` to add
+on the way. A method that is also an `[McpTool]` moves the tool, with the gate, to a method of its own. On a controller
+with `SkipResourceGates` the message also says to remove it.
+
 Put the attribute on the served method. For a library, fix the library, add the declaration the message names, or stop
 serving the tool or controller (drop the reference or the gate declaration). A class that one reference declares a gate
 and another uses for a different purpose is refused as well: declare it, or stop serving that tool or controller.

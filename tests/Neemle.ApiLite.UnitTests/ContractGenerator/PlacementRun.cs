@@ -29,6 +29,12 @@ internal static class PlacementRun
             public Task<bool> Keep(Guid caller, Guid id) => Ask("keep", false);
             public Task<bool> Other(Guid caller, Guid id) => Ask("other", false);
 
+            public Task<Guid?> TenantOf(Guid id)
+            {
+                Log.Asked.Add("parent");
+                return Task.FromResult<Guid?>(id);
+            }
+
             private static Task<bool> Ask(string question, bool answer)
             {
                 Log.Asked.Add(question);
@@ -180,6 +186,8 @@ internal static class PlacementRun
             var values = new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 ["tenantId"] = "00000000-0000-0000-0000-0000000000a1",
+                ["orgKey"] = "00000000-0000-0000-0000-0000000000a1",
+                ["projectId"] = "00000000-0000-0000-0000-0000000000a1",
                 ["userId"] = "00000000-0000-0000-0000-0000000000a1",
                 ["memberId"] = "00000000-0000-0000-0000-0000000000a1",
                 ["roleId"] = "00000000-0000-0000-0000-0000000000a1",
