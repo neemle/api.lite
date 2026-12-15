@@ -47,7 +47,35 @@ public sealed class HiddenBaseRuleTests
 
     private const string Plain = $"public class Base {{ {Ruled} public string? Code {{ get; set; }} }}\n";
 
-    private static readonly Dictionary<string, (string Base, string Heir)> Shapes = new()
+    private const string CamelCase = "JsonNamingPolicy.CamelCase";
+
+    private const string SnakeCase = "JsonNamingPolicy.SnakeCaseLower";
+
+    private const string NoPolicy = "null";
+
+    private const string Tool = """
+        public sealed class Thing { public string Seen { get; set; } = ""; }
+        public static class ThingView { public static string Render(Thing thing) => thing.Seen; }
+        [JsonSerializable(typeof(Thing))] public sealed class ThingJson { }
+
+        public sealed class Tools
+        {
+            [McpTool("probe.create", Description = "d", Mask = "Thing not found or access denied",
+                View = typeof(ThingView), Serialized = typeof(ThingJson))]
+            public Task<Outcome<Thing>> Create(Payload body) =>
+                Task.FromResult(Outcome<Thing>.Ok(new Thing { Seen = body.Name }));
+        }
+
+        [McpToolHost]
+        public partial class ToolHost
+        {
+            public Task Audit(
+                object pat, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
+                Task.CompletedTask;
+        }
+        """;
+
+    private static readonly Dictionary<string, Shape> Shapes = new()
     {
         ["none"] = Heir(""),
         ["internal-property"] = Heir("internal new string? Code { get; set; }"),
@@ -99,6 +127,18 @@ public sealed class HiddenBaseRuleTests
             Host("internal new int Code = 0;")),
     };
 
+    private static readonly Dictionary<string, Shape> Namings = new()
+    {
+        ["no-policy"] = new(Plain, Host(Redeclare("Code", $"[{Named}(\"code\")]")))
+        { Policy = NoPolicy, Sent = """{"Code":"toolong"}""" },
+        ["snake-named-heir"] = new(Unnamed("UserName"), Host(Redeclare("UserName", $"[{Named}(\"userName\")]")))
+        { Policy = SnakeCase, Member = "UserName", Sent = """{"user_name":"toolong"}""" },
+        ["snake-named-base"] = new(BaseNamed("userName", "UserName"), Host(Redeclare("UserName")))
+        { Policy = SnakeCase, Member = "UserName", Sent = """{"userName":"toolong"}""" },
+        ["camel-acronym"] = new(Unnamed("IPAddress"), Host(Redeclare("IPAddress", $"[{Named}(\"iPAddress\")]")))
+        { Member = "IPAddress", Sent = """{"ipAddress":"toolong"}""" },
+    };
+
     [Theory(DisplayName = "[SEC] a base rule hidden by a member that does not take its place in the request "
         + "is reported")]
     [InlineData("internal-property", true, true, true)]
@@ -124,6 +164,7 @@ public sealed class HiddenBaseRuleTests
     [InlineData("middle-hidden", true, true, false)]
     [InlineData("override-hidden", true, true, true)]
     [InlineData("base-included-set", true, true, true)]
+    [InlineData("renamed-same", false, true, false)]
     public Task A_hidden_base_rule_is_reported(string shape, bool jsonlite, bool stj, bool arrives) =>
         Prove(shape, jsonlite, stj, arrives);
 
@@ -136,7 +177,6 @@ public sealed class HiddenBaseRuleTests
     [InlineData("ignored-writing")]
     [InlineData("ignored-reading")]
     [InlineData("wire-ignored-null")]
-    [InlineData("renamed-same")]
     [InlineData("get-only")]
     [InlineData("init")]
     [InlineData("base-named-same")]
@@ -148,6 +188,74 @@ public sealed class HiddenBaseRuleTests
     public Task A_replaced_or_unfilled_base_property_draws_nothing(string shape) =>
         Prove(shape, false, false, false);
 
+    [Theory(DisplayName = "[SEC] under stj a property with no name attribute does not compare equal to a name "
+        + "attribute, so the hidden rule is reported beside the value that arrives")]
+    [InlineData("no-policy", false)]
+    [InlineData("snake-named-heir", false)]
+    [InlineData("snake-named-base", false)]
+    [InlineData("camel-acronym", false)]
+    [InlineData("no-policy", true)]
+    public async Task A_name_the_stj_context_writes_is_not_guessed(string naming, bool wholeBodyReferenced)
+    {
+        var shape = Namings[naming];
+        if (wholeBodyReferenced) shape = shape with { Base = shape.Base + shape.Heir, Heir = "" };
+        foreach (var referenced in wholeBodyReferenced ? new[] { true } : [false, true])
+            foreach (var mode in new[] { "jsonlite", "stj" })
+            {
+                var row = await Send(shape, referenced, mode);
+                var stj = mode == "stj";
+                var report = wholeBodyReferenced ? "APILITE030" : "APILITE032";
+                var where = $"{naming} referenced={referenced} {mode}: {row.Status} {row.Text} "
+                    + string.Join(" | ", row.Reports.Select(d => d.ToString()));
+
+                Assert.True(string.Join(",", row.Reports.Select(d => d.Id)) == (stj ? report : ""), where);
+                Assert.True(row.Status == 200, where);
+                Assert.True(Result(row.Text) == (stj ? Arrived : "<null>"), where);
+            }
+    }
+
+    [Theory(DisplayName = "a hider with the base property's own name attribute, or neither with one, draws nothing "
+        + "under any naming policy")]
+    [InlineData("redeclared")]
+    [InlineData("base-named-same")]
+    public async Task The_same_stated_names_draw_nothing(string shape)
+    {
+        foreach (var policy in new[] { CamelCase, NoPolicy, SnakeCase })
+            foreach (var referenced in new[] { false, true })
+                foreach (var mode in new[] { "jsonlite", "stj" })
+                {
+                    var row = await Send(Shapes[shape] with { Policy = policy }, referenced, mode);
+
+                    Assert.Empty(row.Reports);
+                    Assert.Equal(200, row.Status);
+                    Assert.Equal("<null>", Result(row.Text));
+                }
+    }
+
+    [Theory(DisplayName = "[SEC] a referenced tool body with a hidden rule is reported as the codec in use names it")]
+    [InlineData("jsonlite", "")]
+    [InlineData("stj", "APILITE030")]
+    public void A_referenced_tool_body_follows_the_codec(string mode, string ids)
+    {
+        const string library = $"public record Base {{ {Ruled} public string? Code {{ get; init; }} }}\n"
+            + "public sealed record Payload(string Name) : Base\n"
+            + "{ [JsonPropertyName(\"code\")] public new string? Code { get; init; } }\n";
+        var image = MetadataReference.CreateFromImage(Library(library, false));
+        var compilation = GeneratorCompileHarness.Compile(
+            "HiddenTool", Usings + Tool, [.. GeneratorCompileHarness.ShippedReferences(), image]);
+        var properties = new BuildProperties(new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["build_property.ApiLiteJson"] = mode,
+        });
+
+        var run = GeneratorCompileHarness.Run(
+            compilation, properties, new McpToolGenerator(), new ValidationGenerator());
+
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(ids, string.Join(",", run.Diagnostics
+            .Where(d => d.Id.StartsWith("APILITE", StringComparison.Ordinal)).Select(d => d.Id)));
+    }
+
     [Theory(DisplayName = "[SEC] a base rule the validator still reads is checked under both codecs")]
     [InlineData("none")]
     [InlineData("private-new")]
@@ -155,7 +263,7 @@ public sealed class HiddenBaseRuleTests
     {
         foreach (var mode in new[] { "jsonlite", "stj" })
         {
-            var row = await Send(Shapes[shape].Base, Shapes[shape].Heir, false, mode);
+            var row = await Send(Shapes[shape], false, mode);
 
             Assert.Empty(row.Reports);
             Assert.Equal(400, row.Status);
@@ -173,7 +281,7 @@ public sealed class HiddenBaseRuleTests
     {
         foreach (var mode in new[] { "jsonlite", "stj" })
         {
-            var row = await Send(Plain + Middle(member), Host("", "Middle"), true, mode, friend);
+            var row = await Send((Plain + Middle(member), Host("", "Middle")), true, mode, friend);
 
             Assert.Equal(friend ? ["APILITE032"] : [], row.Reports.Select(d => d.Id));
             Assert.Equal(friend ? 200 : 400, row.Status);
@@ -190,7 +298,7 @@ public sealed class HiddenBaseRuleTests
         var heir = Host("public Host(string? code) : base(code) { } public new int Code = 0;");
         foreach (var referenced in new[] { false, true })
         {
-            var row = await Send(library, heir, referenced, "stj");
+            var row = await Send((library, heir), referenced, "stj");
 
             Assert.Equal(["APILITE032"], row.Reports.Select(d => d.Id));
             Assert.Equal(200, row.Status);
@@ -206,7 +314,7 @@ public sealed class HiddenBaseRuleTests
         var heir = Host("public Host() : base(null) { } public Host(int size) : base(null) { } "
             + "private Host(string code) : base(code) { } public new int Code = 0;");
         foreach (var referenced in new[] { false, true })
-            Assert.Empty(Generate(library, heir, referenced, "stj", true).Reports);
+            Assert.Empty(Generate((library, heir), referenced, "stj", true).Reports);
     }
 
     [Theory(DisplayName = "a hidden rule already reported as an error gets no second report")]
@@ -219,8 +327,8 @@ public sealed class HiddenBaseRuleTests
         var library = $"public class Base {{ {rules} public string? Code {{ get; set; }} }}\n";
         var heir = Host("internal new int Code = 0;");
 
-        var source = Generate(library, heir, false, "jsonlite", true).Reports;
-        var referenced = Generate(library, heir, true, "jsonlite", true).Reports;
+        var source = Generate((library, heir), false, "jsonlite", true).Reports;
+        var referenced = Generate((library, heir), true, "jsonlite", true).Reports;
 
         Assert.Equal(atSource.Split(','), source.Select(d => d.Id).Order(StringComparer.Ordinal));
         Assert.Equal(["APILITE032"], referenced.Select(d => d.Id));
@@ -231,18 +339,17 @@ public sealed class HiddenBaseRuleTests
     [InlineData("public new string? Code { get; set; }", "")]
     public void A_referenced_body_with_a_hidden_rule_has_rules(string member, string ids)
     {
-        var run = Generate(Plain + Host(member), "", true, "jsonlite", false);
+        var run = Generate((Plain + Host(member), ""), true, "jsonlite", false);
 
         Assert.Equal(ids, string.Join(",", run.Reports.Select(d => d.Id)));
     }
 
     private static async Task Prove(string shape, bool jsonlite, bool stj, bool arrives)
     {
-        var (library, heir) = Shapes[shape];
         foreach (var referenced in new[] { false, true })
             foreach (var mode in new[] { "jsonlite", "stj" })
             {
-                var row = await Send(library, heir, referenced, mode);
+                var row = await Send(Shapes[shape], referenced, mode);
                 var reported = mode == "stj" ? stj : jsonlite;
                 var where = $"{shape} referenced={referenced} {mode}";
                 var atHost = row.Reports.Where(d => At(d, "Host")).ToList();
@@ -285,8 +392,14 @@ public sealed class HiddenBaseRuleTests
     private static string Redeclaring(string attribute) =>
         Middle($"{attribute} public new string? Code {{ get; set; }}");
 
-    private static string BaseNamed(string name) =>
-        $"public class Base {{ {Ruled} [{Named}(\"{name}\")] public string? Code {{ get; set; }} }}\n";
+    private static string BaseNamed(string name, string member = "Code") =>
+        $"public class Base {{ {Ruled} [{Named}(\"{name}\")] public string? {member} {{ get; set; }} }}\n";
+
+    private static string Unnamed(string member) =>
+        $"public class Base {{ {Ruled} public string? {member} {{ get; set; }} }}\n";
+
+    private static string Redeclare(string member, string attribute = "") =>
+        $"{attribute} public new string? {member} {{ get; set; }}";
 
     private static string Settable(string accessors) =>
         $"public class Base {{ {Ruled} public string? Code {{ {accessors} }} }}\n";
@@ -294,10 +407,13 @@ public sealed class HiddenBaseRuleTests
     private static string Result(string text)
     {
         using var document = JsonDocument.Parse(text);
-        return document.RootElement.TryGetProperty("result", out var value) ? value.GetString()! : text;
+        return document.RootElement.EnumerateObject()
+            .Where(p => p.Name.Equals("result", StringComparison.OrdinalIgnoreCase))
+            .Select(p => p.Value.GetString())
+            .FirstOrDefault() ?? text;
     }
 
-    private static string Endpoint(bool stj) => """
+    private static string Endpoint(Shape shape, bool stj) => $$"""
         public sealed record Seen(string Result);
 
         [ApiController("p")]
@@ -305,17 +421,17 @@ public sealed class HiddenBaseRuleTests
         {
             [Post("one")]
             public Task<Outcome<Seen>> Create(Host body) =>
-                Task.FromResult(Outcome<Seen>.Ok(new Seen(((Base)body).Code ?? "<null>")));
+                Task.FromResult(Outcome<Seen>.Ok(new Seen(((Base)body).{{shape.Member}} ?? "<null>")));
         }
 
-        """ + (stj ? """
+        """ + (stj ? $$"""
         [JsonSerializable(typeof(Host))]
         [JsonSerializable(typeof(Seen))]
         public sealed class Context() : JsonSerializerContext(null)
         {
             private static readonly JsonSerializerOptions Wire = new()
             {
-                PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+                PropertyNamingPolicy = {{shape.Policy}},
                 TypeInfoResolver = new DefaultJsonTypeInfoResolver(),
             };
 
@@ -332,12 +448,13 @@ public sealed class HiddenBaseRuleTests
         """ : "");
 
     private static (List<Diagnostic> Reports, Compilation Output, byte[]? Library) Generate(
-        string library, string heir, bool referenced, string mode, bool friend)
+        Shape shape, bool referenced, string mode, bool friend)
     {
+        var (library, heir) = (shape.Base, shape.Heir);
         var references = GeneratorCompileHarness.PlatformReferences().ToList();
         var image = referenced ? Library(library, friend) : null;
         if (image is not null) references.Add(MetadataReference.CreateFromImage(image));
-        var source = Usings + (referenced ? "" : library) + heir + Endpoint(mode == "stj");
+        var source = Usings + (referenced ? "" : library) + heir + Endpoint(shape, mode == "stj");
         var properties = new BuildProperties(new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["build_property.ApiLiteJson"] = mode,
@@ -372,9 +489,9 @@ public sealed class HiddenBaseRuleTests
     }
 
     private static async Task<(List<Diagnostic> Reports, int Status, string Text)> Send(
-        string library, string heir, bool referenced, string mode, bool friend = true)
+        Shape shape, bool referenced, string mode, bool friend = true)
     {
-        var (reports, output, image) = Generate(library, heir, referenced, mode, friend);
+        var (reports, output, image) = Generate(shape, referenced, mode, friend);
         var assembly = Load(image, Image(output));
         var services = EndpointRuntimeHarness.BaseServices(null).BuildServiceProvider();
         var endpoint = EndpointRuntimeHarness.EndpointFor(assembly, "/api/v1/p/one", services, 1);
@@ -383,7 +500,7 @@ public sealed class HiddenBaseRuleTests
             {
                 context.Request.Method = "POST";
                 context.Request.ContentType = "application/json";
-                context.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes(Request));
+                context.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes(shape.Sent));
             });
         return (reports, answer.StatusCode, answer.Text);
     }
@@ -400,5 +517,16 @@ public sealed class HiddenBaseRuleTests
         var assembly = context.LoadFromStream(new MemoryStream(host));
         RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
         return assembly;
+    }
+
+    private sealed record Shape(string Base, string Heir)
+    {
+        public string Policy { get; init; } = CamelCase;
+
+        public string Member { get; init; } = "Code";
+
+        public string Sent { get; init; } = Request;
+
+        public static implicit operator Shape((string Base, string Heir) source) => new(source.Base, source.Heir);
     }
 }

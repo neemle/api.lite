@@ -177,7 +177,8 @@ public sealed class ApiGenerator : IIncrementalGenerator
         Controller? Controller, EquatableArray<UncheckedBody> UncheckedBodies,
         UnconstructibleController? Unconstructible = null);
 
-    internal static ControllerRead ReadControllerAndUncheckedBodies(INamedTypeSymbol s, ModelDeclarations declarations)
+    internal static ControllerRead ReadControllerAndUncheckedBodies(
+        INamedTypeSymbol s, ModelDeclarations declarations, WireIgnore codec)
     {
         if (PublicConstructor(s) is null)
             return new ControllerRead(
@@ -202,7 +203,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
                 if ((NullableUnderlying(parameter.Type) ?? parameter.Type) is not INamedTypeSymbol bodyType) continue;
                 // One report per parameter and route: a second verb on the same route says nothing new.
                 if (reported.Add((parameter, action.Route))
-                    && ValidationGenerator.HasRules(bodyType)
+                    && ValidationGenerator.HasRules(bodyType, codec)
                     && ValidationGenerator.NoValidatorReason(bodyType, s.ContainingAssembly) is { } reason)
                     // A parameter of a method declared in source has a location.
                     found.Add(new UncheckedBody(parameter.Locations[0],

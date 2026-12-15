@@ -125,9 +125,15 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
     internal static bool HasRules(INamedTypeSymbol type) => HasRules(type, ValidationKinds.All);
 
     internal static bool HasRules(INamedTypeSymbol type, IReadOnlyList<ValidationKind> kinds) =>
+        HasRules(type, kinds, WireIgnore.Default);
+
+    internal static bool HasRules(INamedTypeSymbol type, WireIgnore codec) =>
+        HasRules(type, ValidationKinds.All, codec);
+
+    private static bool HasRules(INamedTypeSymbol type, IReadOnlyList<ValidationKind> kinds, WireIgnore codec) =>
         RuleProperties(type)
             .Concat(Unreadable(type))
-            .Concat(Displaced(type, WireIgnore.Default))
+            .Concat(Displaced(type, codec))
             .Any(property => ValidationRules.Declares(property, true, kinds));
 
     private static IEnumerable<IPropertySymbol> Unreadable(INamedTypeSymbol type)

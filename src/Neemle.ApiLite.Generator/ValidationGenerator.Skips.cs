@@ -92,11 +92,11 @@ public sealed partial class ValidationGenerator
                 != IgnoreKind.Always
                 && WireName(higher, codec, cache) == WireName(p, codec, cache)));
 
-    private static string WireName(IPropertySymbol p, WireIgnore codec, SeenMembersCache cache) =>
+    private static string? WireName(IPropertySymbol p, WireIgnore codec, SeenMembersCache cache) =>
         WireMembers.First(
                 WireMembers.NameSource(p, cache), [.. NameAttributes.Skip(codec.PerDeclaration ? 1 : 0)], cache)
             ?.ConstructorArguments.FirstOrDefault().Value as string
-        ?? Casing.Camel(p.Name);
+        ?? (codec.PerDeclaration ? null : Casing.Camel(p.Name));
 
     private static bool ReportsItself(IPropertySymbol p, IReadOnlyList<ValidationKind> kinds) =>
         Lost(p, kinds)

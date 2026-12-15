@@ -118,11 +118,15 @@ exact type of the body parameter:
   constructor parameter of its name), unless a public instance property of that name takes its place in the request
   body. A property takes that place when it is not always ignored (`[JsonIgnore]`; on the `jsonlite` path also
   `[JsonLiteIgnore]`, `[WireIgnore]` and the `JsonLiteIgnoreAttributes` names) and has the same JSON name
-  (`[JsonPropertyName]`; on the `jsonlite` path also `[JsonLiteName]`; a property with neither is compared by its
-  camelCase name). No check is added for the base rule: the `jsonlite` codec does not fill a hidden property, so a
-  `[Required]` check would refuse every request. With `ApiLiteJson=stj` the request value can reach the hidden
-  property, and it is then accepted unchecked. A rule that already draws `APILITE041`, `APILITE042` or `APILITE043`
-  gets no second report.
+  (`[JsonPropertyName]`; on the `jsonlite` path also `[JsonLiteName]`). On the `jsonlite` path a property with neither
+  is compared by its camelCase name. On the `stj` path the generator does not read the context's naming policy, so both
+  properties must have no `[JsonPropertyName]` or the same one. No check is added for the base rule: the `jsonlite`
+  codec does not fill a hidden property, so a `[Required]` check would refuse every request. With `ApiLiteJson=stj` the
+  request value can reach the hidden property, and it is then accepted unchecked. A rule that already draws
+  `APILITE041`, `APILITE042` or `APILITE043` gets no second report. The warning can be drawn for a property nothing
+  fills: a base property that is itself `[JsonIgnore]`, a constructor parameter the serializer does not use, or under
+  `stj` a name attribute that spells the name the context's policy would write anyway. Only public constructors count,
+  so a value that only a non-public `[JsonConstructor]` binds to a hidden property is not reported.
 - A rule written on an interface member is not read.
 - A body declared as an array is not validated, and neither the array nor its element type is reported: the rules of the
   element type are not applied to the elements.
