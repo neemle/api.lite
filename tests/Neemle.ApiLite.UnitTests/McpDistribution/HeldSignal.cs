@@ -16,13 +16,15 @@ internal sealed class HeldSignal : IMcpChangeSignal
 
     internal int Asked => Volatile.Read(ref asked);
 
+    internal bool Fails { get; set; }
+
     public void Publish(McpSignalKind kind) => accepting.Publish(kind);
 
     public IDisposable Subscribe(Action<McpSignalKind> handler)
     {
         Interlocked.Increment(ref asked);
         Entered.Set();
-        if (!Release.Wait(Longest)) throw new TimeoutException("never released");
+        if (!Release.Wait(Longest) || Fails) throw new TimeoutException("not confirmed");
         return new Ending(accepting.Subscribe(handler), Ended);
     }
 

@@ -1,7 +1,6 @@
 namespace Neemle.ApiLite;
 
-internal sealed class McpSignalLink(
-    IMcpChangeSignal signal, Action<McpSignalKind> handler, McpSignalStatus status, TimeProvider time) : IDisposable
+internal sealed class McpSignalLink : IDisposable
 {
     private const int FreeRefusals = 2;
 
@@ -13,9 +12,17 @@ internal sealed class McpSignalLink(
 
     private readonly object gate = new();
 
+    private readonly IMcpChangeSignal signal;
+
+    private readonly Action<McpSignalKind> handler;
+
+    private readonly McpSignalStatus status;
+
+    private readonly TimeProvider time;
+
     private IDisposable? signalled;
 
-    private bool asking;
+    private Task<bool>? attempt;
 
     private bool accepted;
 
@@ -23,12 +30,28 @@ internal sealed class McpSignalLink(
 
     private int refusals;
 
+    private long askedAt;
+
     private long refusedAt;
 
-    internal bool Subscribe()
+    internal McpSignalLink(
+        IMcpChangeSignal signal, Action<McpSignalKind> handler, McpSignalStatus status, TimeProvider time)
     {
-        if (Start() is { } started) Task.WhenAny(started, Task.Delay(Patience, time)).Wait();
-        lock (gate) return accepted;
+        this.signal = signal;
+        this.handler = handler;
+        this.status = status;
+        this.time = time;
+        if (signal is not InMemoryMcpChangeSignal) return;
+        signalled = signal.Subscribe(handler);
+        accepted = true;
+    }
+
+    internal async Task<Task<bool>> AskAsync()
+    {
+        var (outcome, left) = Current();
+        if (!outcome.IsCompleted && left > TimeSpan.Zero)
+            await Task.WhenAny(outcome, Task.Delay(left, time)).ConfigureAwait(false);
+        return outcome;
     }
 
     public void Dispose()
@@ -43,16 +66,21 @@ internal sealed class McpSignalLink(
         held?.Dispose();
     }
 
-    private Task? Start()
+    private (Task<bool> Outcome, TimeSpan Left) Current()
     {
         lock (gate)
         {
-            if (accepted || asking || disposed || !Due()) return null;
-            asking = true;
-        }
+            if (!accepted && attempt is null && !disposed && Due())
+            {
+                askedAt = time.GetTimestamp();
+                attempt = Task.Factory.StartNew(
+                    Ask, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            }
 
-        return Task.Factory.StartNew(
-            Ask, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            return attempt is null
+                ? (Task.FromResult(accepted), TimeSpan.Zero)
+                : (attempt, Patience - time.GetElapsedTime(askedAt));
+        }
     }
 
     private bool Due() =>
@@ -61,15 +89,17 @@ internal sealed class McpSignalLink(
     private TimeSpan Pause() => TimeSpan.FromSeconds(
         Math.Min(LongestPause.TotalSeconds, Math.Pow(2, refusals - FreeRefusals)));
 
-    private void Ask()
+    private bool Ask()
     {
         try
         {
             Accept(signal.Subscribe(handler));
+            return true;
         }
         catch (Exception)
         {
             Refuse();
+            return false;
         }
     }
 
@@ -78,7 +108,7 @@ internal sealed class McpSignalLink(
         bool late;
         lock (gate)
         {
-            asking = false;
+            attempt = null;
             accepted = true;
             signalled = subscription;
             late = disposed;
@@ -92,7 +122,7 @@ internal sealed class McpSignalLink(
         status.Refused();
         lock (gate)
         {
-            asking = false;
+            attempt = null;
             refusals++;
             refusedAt = time.GetTimestamp();
         }

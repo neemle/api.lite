@@ -55,7 +55,9 @@ internal sealed class McpListenRegistry : IDisposable
     internal void Attach(IMcpChangeSignal signal, McpSignalStatus status, TimeProvider time) =>
         link = new McpSignalLink(signal, OnSignal, status, time);
 
-    internal bool Subscribe() => link?.Subscribe() ?? true;
+    internal Task<Task<bool>> AskAsync() => link?.AskAsync() ?? Task.FromResult(Task.FromResult(true));
+
+    internal bool Subscribe() => AskAsync().GetAwaiter().GetResult() is { IsCompleted: true, Result: true };
 
     internal Task Removal(McpListenSubscription subscription) => subscription.Removed;
 

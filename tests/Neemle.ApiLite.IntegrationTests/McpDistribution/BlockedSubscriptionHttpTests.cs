@@ -9,7 +9,7 @@ public sealed class BlockedSubscriptionHttpTests
     private const string NotDeclared = "\"capabilities\":{\"tools\":{}}";
 
     [Fact(DisplayName = "[SEC][UC-044] [APIL-100] over HTTP a subscription that does not return holds no discover: "
-                        + "a later one answers while the first still waits, and the first answers when its wait ends")]
+                        + "those arriving during the wait end with it, and a later one answers at once")]
     public async Task A_blocked_subscribe_answers_discover()
     {
         var signal = new BlockedSignal();
@@ -20,17 +20,18 @@ public sealed class BlockedSubscriptionHttpTests
         {
             var first = host.AnswerAsync("server/discover");
             Assert.True(signal.Entered.Wait(DistributedHost.Detector));
-
-            Assert.Contains(NotDeclared, await host.AnswerAsync("server/discover"), StringComparison.Ordinal);
-            Assert.False(first.IsCompleted);
+            var second = host.AnswerAsync("server/discover");
             using var detector = new CancellationTokenSource(DistributedHost.Detector);
-            while (!first.IsCompleted)
+            while (!first.IsCompleted || !second.IsCompleted)
             {
                 time.Advance(TimeSpan.FromSeconds(1));
                 await Task.Delay(1, detector.Token);
             }
 
-            Assert.Contains(NotDeclared, await first, StringComparison.Ordinal);
+            var later = await host.AnswerAsync("server/discover");
+
+            foreach (var answer in new[] { await first, await second, later })
+                Assert.Contains(NotDeclared, answer, StringComparison.Ordinal);
         }
         finally
         {

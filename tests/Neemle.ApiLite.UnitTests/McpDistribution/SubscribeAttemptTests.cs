@@ -12,8 +12,10 @@ public sealed class SubscribeAttemptTests
 
     private static readonly TimeSpan Tick = TimeSpan.FromTicks(1);
 
-    [Fact(DisplayName = "[SEC][UC-044] [APIL-100] while a subscription is in progress discover answers not offered "
-                        + "without waiting, one that never returns holds no discover, and a late one is offered")]
+    private static readonly TimeSpan Observed = TimeSpan.FromMilliseconds(300);
+
+    [Fact(DisplayName = "[SEC][UC-044] [APIL-100] a discover that arrives while a subscription is in progress waits "
+                        + "with it, one that never returns holds no discover, and a late one is offered")]
     public async Task A_subscribe_in_progress_queues_nobody()
     {
         var signal = new HeldSignal();
@@ -22,12 +24,12 @@ public sealed class SubscribeAttemptTests
         {
             var first = rig.DiscoverApart();
             Assert.True(signal.Entered.Wait(DistributionInstance.Detector));
-            var second = await rig.DiscoverApart().WaitAsync(DistributionInstance.Detector);
+            var second = rig.DiscoverApart();
+            Assert.NotSame(second, await Task.WhenAny(second, Task.Delay(Observed)));
 
-            Assert.Contains(SubscribeRig.NotDeclared, second, StringComparison.Ordinal);
-            Assert.False(first.IsCompleted);
-            Assert.Contains(
-                SubscribeRig.NotDeclared, await rig.AdvanceUntilAnsweredAsync(first), StringComparison.Ordinal);
+            foreach (var waiting in new[] { first, second })
+                Assert.Contains(
+                    SubscribeRig.NotDeclared, await rig.AdvanceUntilAnsweredAsync(waiting), StringComparison.Ordinal);
             Assert.Contains(
                 SubscribeRig.NotDeclared, await rig.DiscoverApart().WaitAsync(DistributionInstance.Detector),
                 StringComparison.Ordinal);
@@ -40,6 +42,63 @@ public sealed class SubscribeAttemptTests
 
         await rig.DiscoverUntilAsync(SubscribeRig.Declared);
         Assert.Equal(1, signal.Asked);
+    }
+
+    [Fact(DisplayName = "[SEC][UC-044] [APIL-100] discovers that arrive during a subscription are offered it when it "
+                        + "is accepted within the second")]
+    public async Task Requests_during_an_attempt_are_offered_it()
+    {
+        var signal = new HeldSignal();
+        using var rig = new SubscribeRig(signal);
+        var first = rig.DiscoverApart();
+        Assert.True(signal.Entered.Wait(DistributionInstance.Detector));
+        var second = rig.DiscoverApart();
+        await Task.WhenAny(second, Task.Delay(Observed));
+
+        signal.Release.Set();
+
+        foreach (var answer in new[] { first, second })
+            Assert.Contains(
+                SubscribeRig.Declared, await answer.WaitAsync(DistributionInstance.Detector), StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "[SEC][UC-044] [APIL-100] a not offered answer given while the subscription is still in "
+                        + "progress is not cacheable, and the offered one is")]
+    public async Task A_pending_answer_is_not_cached()
+    {
+        var signal = new HeldSignal();
+        using var rig = new SubscribeRig(signal);
+        try
+        {
+            var pending = await rig.AdvanceUntilAnsweredAsync(rig.DiscoverApart());
+
+            Assert.Contains(SubscribeRig.NotDeclared, pending, StringComparison.Ordinal);
+            Assert.Contains("\"ttlMs\":0,", pending, StringComparison.Ordinal);
+        }
+        finally
+        {
+            signal.Release.Set();
+        }
+
+        var offered = await rig.DiscoverUntilAsync(SubscribeRig.Declared);
+        Assert.Contains("\"ttlMs\":60000,", offered, StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "[UC-044] [APIL-100] a subscription still in progress after the wait reads as not subscribed")]
+    public async Task A_pending_subscription_is_not_subscribed()
+    {
+        var signal = new HeldSignal();
+        using var rig = new SubscribeRig(signal);
+        try
+        {
+            var asked = Task.Factory.StartNew(rig.Registry.Subscribe, TaskCreationOptions.LongRunning);
+
+            Assert.False(await rig.AdvanceUntilAnsweredAsync(asked));
+        }
+        finally
+        {
+            signal.Release.Set();
+        }
     }
 
     [Fact(DisplayName = "[UC-044] [APIL-100] a subscription accepted after the services were disposed is ended")]

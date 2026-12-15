@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Neemle.ApiLite.Tests;
@@ -42,10 +43,32 @@ internal sealed class SubscribeRig : IDisposable
         return Encoding.UTF8.GetString(response.ToArray());
     }
 
+    internal async Task<McpListenCall> ListenAsync()
+    {
+        var sink = new McpListenSink();
+        var lifetime = new McpListenLifetime();
+        var context = new DefaultHttpContext { RequestServices = services };
+        context.Features.Set<IHttpRequestLifetimeFeature>(lifetime);
+        context.Response.Body = sink;
+        context.Request.Headers.Accept = "text/event-stream";
+        using var request = JsonDocument.Parse($$"""{"jsonrpc":"2.0","id":1,"params":{{McpListenRig.ToolsFilter}}}""");
+        var call = new McpModernCall(
+            context, McpSubscriptionsListen.Method, "1", request.RootElement, new McpCaller(null));
+        var result = await McpSubscriptionsListen.HandleAsync(call);
+        return new McpListenCall(context, sink, lifetime, result.ExecuteAsync(context));
+    }
+
+    internal McpListenRegistry Registry => services.GetRequiredService<McpListenRegistry>();
+
+    internal IMcpToolRegistry Tools => services.GetRequiredService<IMcpToolRegistry>();
+
+    internal Task<McpListenCall> ListenApart() =>
+        Task.Factory.StartNew(ListenAsync, TaskCreationOptions.LongRunning).Unwrap();
+
     internal Task<string> DiscoverApart() =>
         Task.Factory.StartNew(DiscoverAsync, TaskCreationOptions.LongRunning).Unwrap();
 
-    internal async Task<string> AdvanceUntilAnsweredAsync(Task<string> pending)
+    internal async Task<T> AdvanceUntilAnsweredAsync<T>(Task<T> pending)
     {
         using var detector = new CancellationTokenSource(DistributionInstance.Detector);
         while (!pending.IsCompleted)
