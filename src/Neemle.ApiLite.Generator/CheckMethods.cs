@@ -118,7 +118,7 @@ internal static class CheckMethods
                 "Keep one method of that name, or give the others another name");
         if (!candidates[0].IsStatic)
             return new CheckRefusal($"'{written.Name}' is an instance method", "Make it static");
-        return candidates[0] is { IsAbstract: false, IsVirtual: false }
+        return !candidates[0].IsAbstract && !candidates[0].IsVirtual
             ? null
             : new CheckRefusal(
                 $"'{written.Name}' is a static abstract or static virtual member, which cannot be called by the "
