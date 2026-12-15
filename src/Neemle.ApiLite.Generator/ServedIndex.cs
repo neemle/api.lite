@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Neemle.ApiLite.Generator;
 
@@ -23,6 +25,7 @@ internal sealed class ServedIndex
 
     private readonly ILookup<ISymbol?, ServedCall> _serving;
     private readonly ILookup<ISymbol?, ServedCall> _servedIn;
+    private readonly ILookup<string, ServedCall> _named;
     private readonly ILookup<ISymbol?, Relation> _related;
 
     internal ServedIndex(Compilation compilation, IReadOnlyList<ServedCall> calls)
@@ -34,6 +37,7 @@ internal sealed class ServedIndex
         foreach (var method in types.SelectMany(t => t.GetMembers().OfType<IMethodSymbol>())) Overriding(method);
         _serving = calls.ToLookup(c => c.Method.OriginalDefinition, SymbolEqualityComparer.Default);
         _servedIn = calls.ToLookup(c => c.Method.ContainingType.OriginalDefinition, SymbolEqualityComparer.Default);
+        _named = calls.ToLookup(c => c.Method.Name, StringComparer.Ordinal);
         _related = calls
             .SelectMany(c => Linked(c.Method).Select(l => (l.Method, Relation: new Relation(c, l.Behind))))
             .ToLookup(x => x.Method.OriginalDefinition, x => x.Relation, SymbolEqualityComparer.Default);
@@ -42,6 +46,32 @@ internal sealed class ServedIndex
     internal IReadOnlyList<ServedCall> Of(IMethodSymbol method) => [.. _serving[method.OriginalDefinition]];
 
     internal IReadOnlyList<Relation> Around(IMethodSymbol method) => [.. _related[method.OriginalDefinition]];
+
+    internal bool ReplacedByNew(IMethodSymbol method) =>
+        (method.IsVirtual || method.IsOverride) && _named[method.Name].Any(c =>
+            DeclaredNew(c.Method) && SameParameters(c.Method, method)
+            && Below(c.Method.ContainingType, method.ContainingType));
+
+    private static bool DeclaredNew(IMethodSymbol method) => method.DeclaringSyntaxReferences
+        .Select(r => r.GetSyntax())
+        .OfType<MethodDeclarationSyntax>()
+        .Any(m => m.Modifiers.Any(SyntaxKind.NewKeyword));
+
+    private static bool SameParameters(IMethodSymbol left, IMethodSymbol right) =>
+        left.Parameters.Select(p => p.Type)
+            .SequenceEqual(right.Parameters.Select(p => p.Type), SymbolEqualityComparer.Default);
+
+    private static bool Below(INamedTypeSymbol type, INamedTypeSymbol above)
+    {
+        for (var at = type.BaseType; at is not null; at = at.BaseType)
+            if (Same(at, above))
+                return true;
+        return false;
+    }
+
+    internal bool Reads(INamedTypeSymbol type) => Declares(type) || Deriving(type).Any(Declares);
+
+    private bool Declares(INamedTypeSymbol type) => _servedIn[type.OriginalDefinition].Any();
 
     internal IEnumerable<ServedCall> InheritedBy(INamedTypeSymbol type)
     {

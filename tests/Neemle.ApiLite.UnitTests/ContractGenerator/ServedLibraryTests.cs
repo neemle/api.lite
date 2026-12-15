@@ -1,5 +1,6 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Neemle.ApiLite.Generator;
 using Xunit;
 using static Neemle.ApiLite.Tests.SweptAccessTests;
 using static Neemle.ApiLite.Tests.UnaskedGateTests;
@@ -68,10 +69,15 @@ public sealed class ServedLibraryTests
     internal static MetadataReference Image(CSharpCompilation library)
     {
         using var image = new MemoryStream();
-        var emitted = library.Emit(image);
+        var emitted = WithEndpoints(library).Emit(image);
         Assert.True(emitted.Success, string.Join(" | ", emitted.Diagnostics));
         return MetadataReference.CreateFromImage(image.ToArray());
     }
+
+    internal static CSharpCompilation WithEndpoints(CSharpCompilation library) => library.AddSyntaxTrees(
+        GeneratorCompileHarness.Parse(
+            "namespace Neemle.ApiLite.Generated { public static class "
+            + ApiGenerator.AsmToken(library) + "Endpoints; }"));
 
     private static Diagnostic Refused(string types, string host, string gates, string head = "") =>
         Assert.Single(Reported(Compile(Source(host, gates), Image(Library(types, head)))));

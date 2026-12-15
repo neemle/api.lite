@@ -97,7 +97,8 @@ internal static class PlacementRun
     internal static Unit Build(string name, string source, params Unit[] references) =>
         Emit(name, Usings + source, [Kit, .. references]);
 
-    internal static Unit Library(string name, string source) => Emit(name, Usings + source, [Kit], generate: false);
+    internal static Unit Library(string name, string source, params Unit[] references) =>
+        Emit(name, Usings + source, [Kit, .. references], generate: false);
 
     private static Unit Emit(string name, string source, Unit[] references, bool generate = true)
     {
@@ -179,6 +180,11 @@ internal static class PlacementRun
             var values = new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 ["tenantId"] = "00000000-0000-0000-0000-0000000000a1",
+                ["userId"] = "00000000-0000-0000-0000-0000000000a1",
+                ["memberId"] = "00000000-0000-0000-0000-0000000000a1",
+                ["roleId"] = "00000000-0000-0000-0000-0000000000a1",
+                ["group"] = "00000000-0000-0000-0000-0000000000a1",
+                ["grant"] = "00000000-0000-0000-0000-0000000000a1",
             };
             var answer = await EndpointRuntimeHarness.InvokeAsync(endpoint, provider, values, context =>
             {

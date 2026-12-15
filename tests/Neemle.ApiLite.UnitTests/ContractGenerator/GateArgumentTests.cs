@@ -146,7 +146,7 @@ public sealed class GateArgumentTests
         {
             var library = Library("[ApiController(\"a\")] public class Api { [Get(\"{tenantId}/x\")] public " + Ret
                 + " }");
-            Assert.True(library.Emit(Path.Combine(work, "Lib.dll")).Success);
+            Assert.True(ServedLibraryTests.WithEndpoints(library).Emit(Path.Combine(work, "Lib.dll")).Success);
             var classes = Attributes + Tool("[Level(3)]") + " public class B { [MmOwner] public B() { } }";
             var source = Source(classes, Extra);
             File.WriteAllText(Path.Combine(work, "S.cs"), source);

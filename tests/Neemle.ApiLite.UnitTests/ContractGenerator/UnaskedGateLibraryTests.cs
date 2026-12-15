@@ -2,6 +2,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Neemle.ApiLite.Generator;
 using Xunit;
+using static Neemle.ApiLite.Tests.ServedLibraryTests;
 using static Neemle.ApiLite.Tests.UnaskedGateTests;
 
 namespace Neemle.ApiLite.Tests;
@@ -39,14 +40,6 @@ public sealed class UnaskedGateLibraryTests
             "Lib", [GeneratorCompileHarness.Parse(ModelRestHosts.Usings + Gates + types)], References);
         Assert.Empty(library.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
         return library;
-    }
-
-    private static MetadataReference Image(CSharpCompilation library)
-    {
-        using var image = new MemoryStream();
-        var emitted = library.Emit(image);
-        Assert.True(emitted.Success, string.Join(" | ", emitted.Diagnostics));
-        return MetadataReference.CreateFromImage(image.ToArray());
     }
 
     private static CSharpCompilation Host(MetadataReference library) =>

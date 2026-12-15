@@ -55,9 +55,10 @@ public sealed class ApiGenerator : IIncrementalGenerator
         });
     }
 
-    internal static string AsmToken(Compilation c)
+    internal static string AsmToken(Compilation c) => AsmToken(c.AssemblyName ?? "App");
+
+    internal static string AsmToken(string name)
     {
-        var name = c.AssemblyName ?? "App";
         var letters = new string(name.Where(char.IsLetterOrDigit).ToArray());
         var s = letters.Length == 0 ? "App" : letters;
         if (char.IsDigit(s[0])) s = "_" + s;
@@ -634,8 +635,10 @@ public sealed class ApiGenerator : IIncrementalGenerator
 
     internal static readonly DiagnosticDescriptor MoreThanOneModelToken = new(
         "APILITE002", "Route names more than one declared model route token",
-        "Route '{0}' names more than one declared model route token; the generated model gate hook assumes " +
-        "exactly one or none — add an explicit reconciliation branch before a route may name several",
+        "Route '{0}' names more than one declared model route token; a route is asked about one model. Keep the one " +
+        "this route is about (a child model rather than its parent, which is found through ParentOf) and rename " +
+        "every other route parameter, with the action parameter bound from it, to a name no model declares; ApiLite " +
+        "asks nothing about a renamed value, so check it in the action.",
         "ApiLite", DiagnosticSeverity.Error, true);
 
     internal static readonly DiagnosticDescriptor InertChildModelGate = new(

@@ -60,12 +60,27 @@ public sealed class InheritedAccessTests
         + " }", "B.Run", "")]
     [InlineData(Controller + "public class B { " + Get + "public virtual " + Ret + " } public class A : B { "
         + "[Authorize] " + Kept + " }", "B.Run", "")]
-    [InlineData("public class B { " + Tool + "public " + Ret + " } [Authorize] public class A : B { }", "B.Run", "")]
-    [InlineData(Controller + "public class B { " + Get + "public " + Ret + " } [Authorize] public class A : B { }",
-        "B.Run", "")]
     public void An_authorize_the_public_served_method_lacks_is_refused(
         string classes, string carrier, string remedy) =>
         Refused(classes, carrier, "Authorize", remedy);
+
+    [Theory(DisplayName = "[SEC][APIL-199] APILITE063 refuses [Authorize] on a deriving class that declares nothing")]
+    [InlineData("public class B { " + Tool + "public " + Ret + " } [Authorize] public class A : B { }")]
+    [InlineData(Controller + "public class B { " + Get + "public " + Ret + " } [Authorize] public class A : B { }")]
+    public void An_authorize_on_an_inert_deriving_class_is_refused(string classes)
+    {
+        var source = Source(classes);
+
+        var diagnostic = Assert.Single(Reported(Compile(source)));
+
+        Assert.Equal(Never("A", "Authorize", Inert("A", "B.Run")), Message(diagnostic));
+        Assert.Equal("Authorize", Marked(source, diagnostic));
+    }
+
+    private static string Inert(string derived, string action) =>
+        $"{derived} declares no action or tool of its own, and a verb or [McpTool] is not inherited, so it protects "
+        + $"nothing and {action} stays public; remove it from {derived}, or declare on {derived} the action or tool it "
+        + "is to protect";
 
     [Theory(DisplayName = "[SEC][APIL-199] APILITE063 refuses [CurrentUser] behind or below a served method whose "
         + "parameter lacks it, authenticated or not")]
@@ -109,8 +124,6 @@ public sealed class InheritedAccessTests
         "public class H : Root { [McpTool(\"h.run\")] " + Kept + " }", "H.Run", Replace)]
     [InlineData("public class Root { [McpTool(\"l.run\")] public virtual " + Ret + " } public class Tools : Root { "
         + "[Authorize] " + Kept + " }", "", "Root.Run (assembly Lib)", "")]
-    [InlineData("public class Root { [McpTool(\"l.run\")] public " + Ret + " } [Authorize] public class Leaf : Root "
-        + "{ }", "", "Root.Run (assembly Lib)", "")]
     [InlineData("public class Root { [McpTool(\"l.run\")] public virtual " + Ret + " }",
         "public class H : Root { [Authorize] " + Kept + " }", "Root.Run (assembly Lib)", "")]
     public void An_authorize_through_a_reference_is_refused(
@@ -134,13 +147,40 @@ public sealed class InheritedAccessTests
     [InlineData("public class B { [Authorize] public virtual " + ById + " } public class A : B { " + Tool
         + "public override " + ByCaller + " }")]
     [InlineData("[Authorize] public class B { } public class A : B { " + Tool + "public " + Ret + " }")]
-    [InlineData("public class B { " + Tool + "[Authorize] public " + Ret + " } [Authorize] public class A : B { }")]
-    [InlineData("public class A { [Authorize] public " + Ret + " " + Tool + "public Task O() => Task.CompletedTask; "
-        + "}")]
     [InlineData(Controller + "public class B { " + Get + "public virtual " + Ret + " } [ApiController(\"b\")] "
         + "[Authorize] public class A : B { " + Get + Kept + " }")]
     public void A_carried_or_unrelated_attribute_is_not_reported(string classes) =>
         Assert.Empty(Reported(Compile(Source(classes))));
+
+    [Theory(DisplayName = "[SEC][APIL-199] APILITE063 refuses [Authorize] where it protects no served call")]
+    [InlineData("public class B { " + Tool + "[Authorize] public " + Ret + " } [Authorize] public class A : B { }",
+        "A", "class")]
+    [InlineData("public class A { [Authorize] public " + Ret + " " + Tool + "public Task O() => Task.CompletedTask; "
+        + "}", "A.Run", "method")]
+    public void An_authorize_no_served_call_reads_is_refused(string classes, string carrier, string what) =>
+        Assert.Equal(
+            [
+                Never(carrier, "Authorize", "it is not on an action or tool the generator serves, so ApiLite protects "
+                    + $"no call of this {what}; protect the mapping yourself, serve it as an [ApiController] action "
+                    + "with [Authorize], or put [Authorize] on the action or tool that calls it, and then remove this "
+                    + "one"),
+            ],
+            Reported(Compile(Source(classes))).Select(Message));
+
+    [Fact(DisplayName = "[SEC][APIL-199] APILITE063 refuses [Authorize] on an inert deriving class through a "
+        + "reference")]
+    public void An_inert_deriving_class_of_a_reference_is_refused()
+    {
+        var library = Image(Library(
+            "public class Root { [McpTool(\"l.run\")] public " + Ret + " } [Authorize] public class Leaf : Root { }"));
+
+        var diagnostic = Assert.Single(Reported(Compile(Source(HostsTools), library)));
+
+        Assert.Equal(
+            Never("Leaf (assembly Lib)", "Authorize", Inert("Leaf", "Root.Run (assembly Lib)")
+                + "; fix that assembly or remove the reference"),
+            Message(diagnostic));
+    }
 
     private static ModelMcpRun.Built Open(string attributes, string access, string parameter) =>
         ModelMcpRun.Compile(ModelMcpHosts.Source($$"""

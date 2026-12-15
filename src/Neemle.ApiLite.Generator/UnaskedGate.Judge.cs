@@ -17,9 +17,14 @@ internal static partial class UnaskedGate
         private readonly ImmutableArray<Finding>.Builder _found = ImmutableArray.CreateBuilder<Finding>();
         private readonly HashSet<(string, string, string)> _reported = [];
         private readonly Dictionary<INamedTypeSymbol, Kind> _kinds = new(SymbolEqualityComparer.Default);
+        private BoundTypes? _bound;
+        private CancellationToken _cancellation;
+
+        private BoundTypes Bound => _bound ??= new BoundTypes(scope, _cancellation);
 
         internal EquatableArray<Finding> Run(CancellationToken cancellation)
         {
+            _cancellation = cancellation;
             Sweep(cancellation);
             Walk(cancellation);
             return _found.ToImmutable();
@@ -85,6 +90,12 @@ internal static partial class UnaskedGate
 
         private IEnumerable<(ISymbol, string, string)> OnMethod(Use use, IMethodSymbol method)
         {
+            if (RecordAction(method)) return [(method, Unprotected("method"), "")];
+            return OnDeclaredMethod(use, method);
+        }
+
+        private IEnumerable<(ISymbol, string, string)> OnDeclaredMethod(Use use, IMethodSymbol method)
+        {
             var calls = _served.Of(method);
             foreach (var call in calls.Where(c => !Honours(c, use.Class)))
                 yield return (method, Undeclared(call, use.Class), "");
@@ -94,7 +105,7 @@ internal static partial class UnaskedGate
             if (calls.Count > 0) yield break;
             foreach (var relation in around.Where(r => !r.Behind && !Same(r.Call.Method, use)))
                 yield return (method, Answered(relation.Call, use.Class) ? NotServedBesideOwn : NotServed, "");
-            if (around.Count == 0) yield return (method, NotServed, "");
+            if (around.Count == 0 && !_served.ReplacedByNew(method)) yield return (method, NotServed, "");
         }
 
         private IEnumerable<(ISymbol, string, string)> OnSignature(Use use)
@@ -105,9 +116,15 @@ internal static partial class UnaskedGate
                 yield break;
             }
 
+            if (RecordAction(method))
+            {
+                yield return (method, Unprotected("method"), "");
+                yield break;
+            }
+
             var calls = _served.Of(method);
             var around = _served.Around(method);
-            if (calls.Count > 0 || around.Count == 0)
+            if (calls.Count > 0 || (around.Count == 0 && !_served.ReplacedByNew(method)))
                 yield return (method, calls.Any(c => Answered(c, use.Class)) ? OnASignatureOfOwn : OnASignature, "");
             foreach (var unanswered in Unanswered(around, use.Class, method))
                 yield return unanswered;
@@ -185,8 +202,8 @@ internal static partial class UnaskedGate
         private void Identity(Use use)
         {
             if (use.Class.ToDisplayString() != ActionSecurity.AuthorizeAttribute) OnCurrentValue(use);
-            else if (use.Target is INamedTypeSymbol type) OnDerivingType(type, use);
-            else if (use.Target is IMethodSymbol method) Missing(method, use, served => !Authenticated(served));
+            else if (use.Target is INamedTypeSymbol type) OnAuthorizedType(type, use);
+            else if (use.Target is IMethodSymbol method) OnAuthorizedMethod(method, use);
         }
 
         private void OnCurrentValue(Use use)
@@ -211,12 +228,6 @@ internal static partial class UnaskedGate
         {
             if (!relation.Behind || use.Class.ToDisplayString() != ActionSecurity.AuthorizeAttribute) return "";
             return Replaceable(declaration, relation.Call.Method) ? New : Contract;
-        }
-
-        private void OnDerivingType(INamedTypeSymbol type, Use use)
-        {
-            foreach (var call in _served.InheritedBy(type).Where(c => !Authenticated(c.Method)))
-                Add(call.Method, use, Uncarried);
         }
 
         private static bool Authenticated(IMethodSymbol method) => ActionSecurity.Of(method).Authorize;

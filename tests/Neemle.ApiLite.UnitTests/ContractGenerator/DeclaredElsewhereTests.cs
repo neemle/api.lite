@@ -99,15 +99,21 @@ public sealed class DeclaredElsewhereTests
 
     private const string Here = "declare the model here with [assembly: ApiLiteModel]";
 
-    private static string Unasked(string carrier, string place) =>
-        $"{carrier}: {place}, a model assembly Decl declares, but this project, which generates the call, does not, "
-        + "so its caller is never asked about that model; " + Here;
+    private const string Silent = " but this project, which generates the call, does not, so its caller is never "
+        + "asked about that model; ";
 
     private static string Rest(string carrier) =>
-        Unasked(carrier, "route '/api/v1/a/{tenantId}/x' names 'tenantId'") + ", or set SkipResourceGates";
+        $"{carrier}: route '/api/v1/a/{{tenantId}}/x' names 'tenantId', a model assembly Decl declares" + Silent + Here
+        + ", or, if 'tenantId' is not that model, rename the route parameter and the action parameter bound from it, "
+        + "or set SkipResourceGates";
+
+    private static string Unasked(string carrier, string parameter) =>
+        $"{carrier}: parameter '{parameter}' names 'tenantId', a model assembly Decl declares," + Silent;
 
     private static string Mcp(string carrier, string parameter) =>
-        Unasked(carrier, $"parameter '{parameter}' names 'tenantId'")
+        Unasked(carrier, parameter) + Here + " and give the tool " + (parameter.Split('.').Length > 2
+            ? "an [McpAccess]"
+            : "[McpAccess(McpAccessClass.Bound, Model = \"tenantId\", Arg = \"tenantId\")]")
         + ", or mark the tool [McpAccess(McpAccessClass.Unscoped, Reason = ...)]";
 
     [Fact(DisplayName = "[SEC][APIL-199] APILITE064 refuses an own route that names a model only a reference "
@@ -144,7 +150,11 @@ public sealed class DeclaredElsewhereTests
         var library = Named("Lib", "public class Tools { " + Tool + "public " + ById + " }");
 
         Assert.Equal(
-            [Mcp("Tools.Run (assembly Lib)", "tenantId")],
+            [
+                Unasked("Tools.Run (assembly Lib)", "tenantId") + "Lib must give the tool an [McpAccess] (Bound to "
+                + "'tenantId' to have it asked) and this project declare the model with [assembly: ApiLiteModel], or "
+                + "remove the reference to Lib",
+            ],
             Messages(Plain(HostsTools, library, Named("Decl", Model)), "APILITE064"));
     }
 
@@ -158,7 +168,8 @@ public sealed class DeclaredElsewhereTests
             [
                 "Api.Run (assembly Lib): route '/api/v1/a/{tenantId}/x' names 'tenantId', a model assembly Decl "
                 + "declares, but assembly Lib generates the endpoint without it, so its caller is never asked about "
-                + "that model; declare the model in Lib with [assembly: ApiLiteModel]",
+                + "that model; declare the model in Lib with [assembly: ApiLiteModel], or remove the reference to "
+                + "Lib",
             ],
             Messages(Plain("", library, Named("Decl", Model)), "APILITE064"));
     }

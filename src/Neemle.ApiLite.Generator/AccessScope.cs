@@ -14,7 +14,11 @@ internal sealed class AccessScope
         Family = new GateFamily(compilation, Referenced);
         Hosts = RemovedAuthorizerMember.Types(compilation.Assembly.GlobalNamespace)
             .Any(t => ApiGenerator.HasAttr(t, McpToolGenerator.HostAttribute));
-        Calls = [.. Actions(compilation.Assembly, Family.Own), .. Tools(), .. Referenced.SelectMany(Actions)];
+        Calls =
+        [
+            .. Actions(compilation.Assembly, Family.Own), .. Tools(),
+            .. Referenced.Where(Generated).SelectMany(Actions),
+        ];
     }
 
     internal Compilation Compilation { get; }
@@ -51,6 +55,9 @@ internal sealed class AccessScope
             method.ContainingType.ToDisplayString() + "." + method.Name,
         _ => symbol.ToDisplayString(),
     };
+
+    private static bool Generated(IAssemblySymbol assembly) => assembly.GetTypeByMetadataName(
+        CsEmit.GeneratedNamespace + "." + ApiGenerator.AsmToken(assembly.Name) + "Endpoints") is not null;
 
     private IEnumerable<ServedCall> Actions(IAssemblySymbol assembly) =>
         Actions(assembly, Family.DeclaredBy(assembly));

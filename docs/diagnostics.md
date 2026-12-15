@@ -9,7 +9,7 @@ that file; the numbers follow the history of the package, and `APILITE008` is no
 | Id | Severity | What it reports |
 | --- | --- | --- |
 | `APILITE001` | Warning | With ApiLiteJson=stj only: a request-body DTO has no JsonSerializerContext for AOT-safe deserialization |
-| `APILITE002` | Error | A route names more than one declared model route token, which the generated model gate hook does not support (one declared token per route); a controller that skips resource gates runs no model gate, so it is never reported for it |
+| `APILITE002` | Error | A route names more than one declared model route token; a route is asked about one model, so keep the one it is about and rename every other route parameter to a name no model declares; a controller that skips resource gates runs no model gate, so it is never reported for it |
 | `APILITE003` | Warning | An action route begins with a leading slash on a controller that uses a route prefix (an [ApiController] prefix or Versioned = true), where the slash is dropped when the route is joined to the prefix, so the route is not the absolute path it appears to be |
 | `APILITE004` | Error | An action carries the gate attribute of a model that has a parent where the generated model gate does not run, so no gate is emitted at all |
 | `APILITE005` | Error | With ApiLiteJson=stj only: an action returns Task<Outcome<T>> in an assembly with no JsonSerializerContext, so the generator cannot serialize T on the OK path |
@@ -57,8 +57,8 @@ that file; the numbers follow the history of the package, and `APILITE008` is no
 | `APILITE060` | Error | The method of [assembly: ApiLiteDenialAudit] is missing, is not an accessible instance method that returns Task, has a parameter that is none of actor, entityType, entityId, attempted or a model token, has the wrong type for its name, or lacks one of actor, entityType, entityId and attempted, so the declaration is dropped |
 | `APILITE061` | Error | The method of [assembly: ApiLiteWriteAudit] is missing, is not an accessible instance method that returns Task, has a parameter that is none of actor, entityType, entityId, action or a model token, has the wrong type for its name, or lacks one of actor, entityType, entityId and action, so the declaration is dropped |
 | `APILITE062` | Error | A class that implements IAuthorizer also has a public HasPermissionAsync(string, string, Guid?), declared or inherited: ApiLite asks only the two-parameter member and never calls that one itself |
-| `APILITE063` | Error | An access attribute is written where nothing reads it, so a call would be served without it: a gate that any assembly declares, a class derived from one, or [RequirePermission] that the served action or [McpTool] method neither carries nor answers (in a referenced assembly, on a declaration a served call passes through); a declared gate or a Bound or Resolved [McpAccess] on a tool that authenticates nobody; a Bound or Resolved [McpAccess] where no tool reads it; [Authorize] behind or below a served method that does not carry it; or [CurrentUser] or [CurrentPat] on a parameter where it is not read |
-| `APILITE064` | Error | A served call names, in its route or in the arguments of its tool, a model that the project generating the call does not declare and another assembly does, so its caller is never asked about that model; a controller that skips resource gates and a tool marked Unscoped are not reported |
+| `APILITE063` | Error | An access attribute is written where nothing reads it, so a call would be served without it: a gate that any assembly declares, a class derived from one, or [RequirePermission] that the served action or [McpTool] method neither carries nor answers (in a referenced assembly, on a declaration a served call passes through); a declared gate or a Bound or Resolved [McpAccess] on a tool that authenticates nobody; a Bound or Resolved [McpAccess] where no tool reads it; [Authorize] behind or below a served method that does not carry it, on a method no served call reads, on a class whose actions and tools do not read it, or on a type an unauthenticated call binds from the request; or [CurrentUser] or [CurrentPat] on a parameter where it is not read |
+| `APILITE064` | Error | A served call names, in its route or in the arguments of its tool, a model that the project generating the call does not declare and another assembly does, so its caller is never asked about that model; a controller that skips resource gates, a referenced controller no generator emitted an endpoint for and a tool marked Unscoped with a Reason are not reported |
 | `APILITE065` | Error | A gate attribute is written with a named argument, or with a constructor argument other than one string, which never reaches the gate method; caller information, an optional argument at its default and an empty params array are not reported |
 
 ## APILITE041: an ErrorMessage or a Code a validation attribute cannot use
@@ -199,12 +199,21 @@ APILITE063 reports:
 - a gate or permission on an override below a served method that is not served itself: nothing runs it, so it is the
   same class with the same argument as the served method carries, or it goes;
 - a declared gate or a `Bound` or `Resolved` `[McpAccess]` on a tool that authenticates nobody;
-- a `Bound` or `Resolved` `[McpAccess]` on a method that is no tool, behind a served tool that carries no `[McpAccess]`
-  (one of its own, of any class, replaces the one behind it), or below a served tool that carries another;
+- a `Bound` or `Resolved` `[McpAccess]` on a method that is no tool, behind a served tool that carries no `[McpAccess]`,
+  or below a served tool that carries another. The `[McpAccess]` of the served method, of any class, replaces every
+  `[McpAccess]` behind it, one of two `Bound` entries included;
 - `[Authorize]` on a declaration behind or below a served method that does not carry it, including on a class deriving
   from the class of a public tool or action that it does not override. To serve a public override of an authorized
   method on purpose, declare it with `new`; behind an abstract method or an interface, remove `[Authorize]` from that
   declaration;
+- `[Authorize]` on a method, lambda or local function of this project that is neither served nor behind or below a served
+  method, such as one mapped by hand: ApiLite protects no call of it;
+- `[Authorize]` on a class that its actions and tools do not read. `[Authorize]` on a class covers only the actions and
+  tools that class declares. It is silent on a class that declares one, on a class that a deriving class with one reads,
+  on an abstract class, and on a type that only authenticated calls bind from the request. A deriving class that
+  declares none is reported on itself, because a verb or `[McpTool]` is not inherited;
+- `[Authorize]` on a type, or on a base type of it, that an unauthenticated call binds from the request: it is read from
+  the action or tool method and its class only, so the call would run for anybody;
 - `[CurrentUser]` or `[CurrentPat]` on a declaration behind or below a served method whose parameter lacks it, and on a
   parameter of anything else: there the parameter gets what its caller passes, for a request body the client's value.
 
@@ -216,8 +225,20 @@ properties, base types and interfaces. No position is given, because the attribu
 
 APILITE064 reports a served call that names a model another assembly declares and the generating project does not: a
 route token of a controller, or the name of a tool argument (a parameter, a member of its body, or an alias). The
-endpoint or the tool is generated without the model, so nobody is asked about it. Declare the model where the message
-says, set `SkipResourceGates` on the controller, or mark the tool `[McpAccess(McpAccessClass.Unscoped, Reason = ...)]`.
+endpoint or the tool is generated without the model, so nobody is asked about it. A referenced controller is reported
+only when its assembly carries the endpoints the generator writes. Follow the remedy of the message:
+
+- A route is asked about one model. When the route also names a model the generating project declares, rename the other
+  route parameter and the action parameter bound from it (the URL does not change), and check access to it in the
+  action. ApiLite asks nothing about a renamed value. APILITE002 asks for the same when one project declares both.
+- When the route names no model of the generating project, declare the model there, or rename the parameter if it is not
+  that model. Where another route of the project names the same token next to a declared one, rename it on that route
+  before declaring the model.
+- `SkipResourceGates` is offered only where the controller has no other action that names a declared model and no tool
+  with a `Bound` or `Resolved` `[McpAccess]`, because it removes every default question of the class.
+- A tool is asked about each model its `[McpAccess]` entries name. Declaring the model ends the error; add a `Bound`
+  `[McpAccess]` to have the caller asked about it, or mark a tool that names no `Bound` model
+  `[McpAccess(McpAccessClass.Unscoped, Reason = ...)]`.
 
 APILITE065 reports an argument of a gate that never reaches the gate method: the generated call passes one string
 constructor argument of the attribute and nothing else. A caller-information argument, an optional argument left at its
@@ -237,10 +258,15 @@ These places are not read, and nothing reports them:
 3. The output of other source generators, and attributes woven in after compilation: a generator cannot see them.
 4. A host's own `Dispatch` override: it is host code and may wrap the generated dispatcher, so ApiLite cannot prove what
    it calls. An attribute written in your project is still reported.
-5. `[Authorize]` on a base class: it is not inherited, on a REST endpoint or on a tool.
+5. `[Authorize]` on a base class: it is not inherited, on a REST endpoint or on a tool. An abstract class, and a base
+   class whose deriving class declares the actions, is silent.
 6. `SkipResourceGates` removes the default question on MCP as on REST: it is an explicit opt-out.
 7. An attribute class that no assembly declares with `[assembly: ApiLiteGate]`: it is not a gate.
-8. `[Authorize]` on a declaration no served call passes through: nothing runs without it.
+8. A route is asked about the one model it names, and a tool about the models its `[McpAccess]` entries name; another
+   argument or body member that names a declared model is not checked, check it in your code.
+9. A declaration in an assembly this project does not reference at compile time (`PrivateAssets`, or a tool library
+   referenced without it): add the reference.
+10. An overridable method that a served method replaces with `new`: `new` states that the served method starts afresh.
 
 `[assembly: ApiLiteWriteAudit]`, `[assembly: ApiLiteDenialAudit]` and `[assembly: ApiLiteFacts]` are read per assembly:
 one of a referenced assembly does not apply to the calls this project generates, and that is not reported. These three

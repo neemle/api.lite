@@ -16,8 +16,6 @@ public sealed class PlacementMatrixTests
 
     private const string BaseClass = "[Authorize] on a base class is not inherited";
 
-    private const string UnservedAuthorize = "[Authorize] where no served call passes: nothing runs without it";
-
     private const string Unpassed = "a declaration of a reference that no served call passes through";
 
     private const string Replaced = "behind a served tool that declares its own [McpAccess], that one replaces it";
@@ -31,7 +29,6 @@ public sealed class PlacementMatrixTests
             Declarer: not Declarer.Library }
             => Unpassed,
         { Kind: Kind.Authorize, Spot: Spot.BaseType } => BaseClass,
-        { Kind: Kind.Authorize, Spot: Spot.Unrelated } => UnservedAuthorize,
         _ => null,
     };
 

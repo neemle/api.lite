@@ -8,14 +8,24 @@ namespace Neemle.ApiLite.Generator;
 
 internal static class ToolArguments
 {
-    internal static IEnumerable<(string Path, string Name)> Of(IMethodSymbol tool)
+    internal static IEnumerable<(string Path, string Name, string? Argument)> Of(IMethodSymbol tool)
     {
         var aliases = Aliases(tool);
-        var found = tool.Parameters
-            .Where(p => !IsSupplied(p))
-            .SelectMany(p => Under(p.Name, p.Name, p.Type, new HashSet<ISymbol>(SymbolEqualityComparer.Default)))
-            .ToList();
-        return found.Concat(found.SelectMany(x => aliases[x.Path].Select(alias => (alias, alias))));
+        var found = tool.Parameters.Where(p => !IsSupplied(p)).SelectMany(p => Spelled(p, aliases)).ToList();
+        return found.Concat(found.SelectMany(x => aliases[x.Path].Select(alias => (alias, alias, (string?)alias))));
+    }
+
+    private static IEnumerable<(string Path, string Name, string? Argument)> Spelled(
+        IParameterSymbol parameter, ILookup<string, string> aliases)
+    {
+        var walking = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
+        var bindsMembers = McpToolGenerator.ShapeSetElement(parameter.Type) is null;
+        foreach (var (path, name) in Under(parameter.Name, parameter.Name, parameter.Type, walking))
+        {
+            var depth = path.Count(c => c == '.');
+            var argument = depth == 0 ? parameter.Name : depth == 1 && bindsMembers ? Casing.Camel(name) : null;
+            yield return (path, name, argument is null ? null : aliases[path].FirstOrDefault() ?? argument);
+        }
     }
 
     private static bool IsSupplied(IParameterSymbol parameter) =>

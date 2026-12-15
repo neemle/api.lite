@@ -48,7 +48,7 @@ internal static class ApiPipeline
         });
     }
 
-    private const string ControllerAttribute = "Neemle.ApiLite.ApiControllerAttribute";
+    internal const string ControllerAttribute = "Neemle.ApiLite.ApiControllerAttribute";
 
     internal static bool IsEmitted(INamedTypeSymbol type) =>
         type is { TypeKind: TypeKind.Class, IsRecord: false } && ApiGenerator.HasAttr(type, ControllerAttribute);

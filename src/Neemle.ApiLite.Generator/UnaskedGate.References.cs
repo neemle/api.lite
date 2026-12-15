@@ -11,7 +11,6 @@ internal static partial class UnaskedGate
     private sealed partial class Search
     {
         private readonly HashSet<ISymbol> _read = new(SymbolEqualityComparer.Default);
-        private readonly HashSet<ISymbol> _bodies = new(SymbolEqualityComparer.Default);
 
         private void Walk(CancellationToken cancellation)
         {
@@ -22,8 +21,10 @@ internal static partial class UnaskedGate
                     if (Unread(declaration))
                         Declaration(declaration);
                 Surroundings(call.Method.ContainingType);
-                Bodies(call);
             }
+
+            foreach (var bound in Bound.Definitions.Where(d => !scope.IsOwn(d)))
+                Members(bound);
         }
 
         private bool Unread(ISymbol symbol) => !scope.IsOwn(symbol) && _read.Add(symbol);
@@ -59,45 +60,11 @@ internal static partial class UnaskedGate
                 Each(parameter.GetAttributes(), parameter, Place.Signature);
         }
 
-        private void Bodies(ServedCall call)
-        {
-            var queue = new Queue<ITypeSymbol>(
-                call.Method.Parameters.Where(p => !IsSupplied(p)).Select(p => p.Type));
-            while (queue.Count > 0)
-                foreach (var reached in Body(queue.Dequeue()))
-                    queue.Enqueue(reached);
-        }
-
-        private static bool IsSupplied(IParameterSymbol parameter) =>
-            ApiGenerator.HasAttr(parameter, ParameterRoles.CurrentUserAttribute)
-            || ApiGenerator.HasAttr(parameter, ParameterRoles.CurrentPatAttribute);
-
-        private IEnumerable<ITypeSymbol> Body(ITypeSymbol type)
-        {
-            if (type is IArrayTypeSymbol array) return [array.ElementType];
-            if (type is not INamedTypeSymbol named) return [];
-            var arguments = named.TypeArguments.AsEnumerable();
-            var definition = named.OriginalDefinition;
-            if (!IsBound(definition) || !_bodies.Add(definition)) return arguments;
-            if (!scope.IsOwn(definition)) Members(definition);
-            return arguments
-                .Concat(definition.InstanceConstructors.SelectMany(c => c.Parameters).Select(p => p.Type))
-                .Concat(Properties(definition).Select(p => p.Type))
-                .Concat(definition.AllInterfaces)
-                .Concat(definition.BaseType is { } below ? [below] : System.Array.Empty<ITypeSymbol>());
-        }
-
-        private static IEnumerable<IPropertySymbol> Properties(INamedTypeSymbol type) =>
-            type.GetMembers().OfType<IPropertySymbol>().Where(p => !p.IsStatic);
-
-        private bool IsBound(INamedTypeSymbol type) => scope.IsOwn(type)
-            || scope.Referenced.Contains(type.ContainingAssembly, SymbolEqualityComparer.Default);
-
         private void Members(INamedTypeSymbol type)
         {
             Each(type.GetAttributes(), type, Place.Type);
             foreach (var ctor in type.InstanceConstructors.Where(Unread)) Parameters(ctor);
-            foreach (var property in Properties(type).Where(Unread))
+            foreach (var property in BoundTypes.Properties(type).Where(Unread))
             {
                 Each(property.GetAttributes(), property, Place.Other);
                 if (property.SetMethod is { } setter) Parameters(setter);

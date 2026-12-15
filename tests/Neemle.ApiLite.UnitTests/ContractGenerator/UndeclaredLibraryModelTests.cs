@@ -36,7 +36,10 @@ public sealed class UndeclaredLibraryModelTests
     private static string Never(string action, string route, string token) =>
         $"{action} (assembly Lib): route '{route}' names '{token}', a model this project declares, but assembly Lib "
         + "generates the endpoint without it, so its caller is never asked about that model; declare the model in Lib "
-        + "with [assembly: ApiLiteModel]";
+        + "with [assembly: ApiLiteModel], or remove the reference to Lib";
+
+    private const string One = "; a route is asked about one model, so declare only the one this route is about and "
+        + "rename the others in Lib";
 
     [Theory(DisplayName = "[SEC][APIL-199] APILITE064 refuses a referenced action whose route names a model that only "
         + "this project declares")]
@@ -62,8 +65,8 @@ public sealed class UndeclaredLibraryModelTests
 
         Assert.Equal(
             [
-                Never("Api.Run", "/api/v1/a/{tenantId}/{scopeId}/{x}", "scopeId"),
-                Never("Api.Run", "/api/v1/a/{tenantId}/{scopeId}/{x}", "tenantId"),
+                Never("Api.Run", "/api/v1/a/{tenantId}/{scopeId}/{x}", "scopeId") + One,
+                Never("Api.Run", "/api/v1/a/{tenantId}/{scopeId}/{x}", "tenantId") + One,
             ],
             reported.Select(Message).Order(StringComparer.Ordinal));
     }

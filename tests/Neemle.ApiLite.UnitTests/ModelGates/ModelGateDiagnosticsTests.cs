@@ -22,9 +22,10 @@ public sealed class ModelGateDiagnosticsTests
         var reported = Assert.Single(GateHost.Reported(run, "APILITE002"));
         Assert.Equal("Route names more than one declared model route token", reported.Descriptor.Title.ToString());
         Assert.Equal(
-            "Route 'x/{orgId}/y/{projectId}' names more than one declared model route token; the generated model "
-            + "gate hook assumes exactly one or none — add an explicit reconciliation branch before a route may "
-            + "name several",
+            "Route 'x/{orgId}/y/{projectId}' names more than one declared model route token; a route is asked about "
+            + "one model. Keep the one this route is about (a child model rather than its parent, which is found "
+            + "through ParentOf) and rename every other route parameter, with the action parameter bound from it, to "
+            + "a name no model declares; ApiLite asks nothing about a renamed value, so check it in the action.",
             reported.GetMessage());
     }
 
