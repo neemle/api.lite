@@ -107,13 +107,16 @@ internal static class CheckMethods
     {
         var hidden = Hidden(holder, context.From);
         if (hidden is null) return null;
-        var remedy = ValidatorAccess.Unnameable(holder) is null
-            ? $"Have the assembly '{holder.ContainingAssembly.Name}' make the type public, or grant InternalsVisibleTo "
-              + "to this assembly"
-            : Attribute(context, "Name a type that is public or internal and not nested in a private one");
         return new CheckRefusal(
-            $"'{holder.ToDisplayString(Shown)}' cannot be named from the generated code: {hidden}", remedy);
+            $"'{holder.ToDisplayString(Shown)}' cannot be named from the generated code: {hidden}",
+            Hide(holder, Attribute(context, "Name a type that is public or internal and not nested in a private one")));
     }
+
+    private static string Hide(INamedTypeSymbol type, string remedy) =>
+        ValidatorAccess.Unnameable(type) is null
+            ? $"Have the assembly '{type.ContainingAssembly.Name}' make the type public, or grant InternalsVisibleTo "
+              + "to this assembly"
+            : remedy;
 
     private static bool Reachable(INamedTypeSymbol type, IAssemblySymbol from) =>
         ValidatorAccess.Enclosing(type).All(enclosing => Reaches(enclosing, from));
@@ -229,8 +232,12 @@ internal static class CheckMethods
         return Hidden(method.ContainingType, context.From) is { } hidden
             ? new CheckRefusal(
                 NotAccessible(method, $"it is in a type that cannot be named: {hidden}"),
-                "Move it to a type that is not private, protected or file-local, and name that type with "
-                + "Check(typeof(Type), nameof(Method))")
+                Hide(
+                    method.ContainingType,
+                    OfMethod(
+                        method, context,
+                        "Move it to a type that is not private, protected or file-local, and name that type with "
+                        + "Check(typeof(Type), nameof(Method))")))
             : null;
     }
 
