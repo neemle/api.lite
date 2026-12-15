@@ -147,6 +147,34 @@ public sealed class ValidationCheckHostileNameTests
         Assert.Contains("so it can only be fixed there", message, Ordinal);
     }
 
+    [Fact(DisplayName = "[SEC][UC-025] a method of that kind inherited by a holder of this assembly is refused with "
+                        + "the remedy of this assembly, and the remedy builds with the reference still present")]
+    public void An_inherited_hostile_name_is_refused_and_the_advised_remedy_builds()
+    {
+        var image = Image(module =>
+        {
+            var rules = Holder(module, "Lib.Rules");
+            Predicate(rules, "a b", true);
+            rules.CreateType();
+        });
+
+        var refused = Run(
+            "public class Mine : Lib.Rules { } "
+            + "public sealed class Body { [Check(typeof(Mine), \"a b\")] public string? V { get; set; } }",
+            image);
+        var remedied = Run(
+            "public static class Mine { public static bool Ok(string? v) => true; } "
+            + "public sealed class Body { [Check(typeof(Mine), nameof(Mine.Ok))] public string? V { get; set; } }",
+            image);
+
+        var message = Refused(refused).GetMessage();
+        Assert.Contains("the method name \"a b\" is not a C# identifier", message, Ordinal);
+        Assert.Contains("name it with Check(typeof(YourType), nameof(YourType.Method))", message, Ordinal);
+        Assert.Empty(remedied.Diagnostics);
+        Assert.Empty(remedied.Output.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
+        Assert.Contains("global::Probe.Mine.Ok(d.V!)", GeneratedText.Compact(remedied.Text(GeneratedFile)), Ordinal);
+    }
+
     [Fact(DisplayName = "[SEC][UC-025] a holder nested deeper than the limit of 256 names is refused, one inside it is "
                         + "called, and the walk stops at the limit")]
     public void A_deep_holder_is_refused_at_the_limit()
@@ -173,9 +201,10 @@ public sealed class ValidationCheckHostileNameTests
 
         Assert.Empty(accepted.Diagnostics);
         Assert.Contains("Validate(global::Probe.Body d)", GeneratedText.Compact(accepted.Text(GeneratedFile)), Ordinal);
-        Assert.Contains(
-            "is not named by C# identifiers (or is nested more than 256 levels deep)",
-            Refused(refused).GetMessage(), Ordinal);
+        var message = Refused(refused).GetMessage();
+        Assert.Contains("is not named by C# identifiers (or is nested more than 256 levels deep)", message, Ordinal);
+        Assert.Contains("n.n....\" is not named", message, Ordinal);
+        Assert.DoesNotContain(Space(100), message, Ordinal);
     }
 
     [Fact(DisplayName = "[UC-025] a name of the same image that is an identifier, a keyword included, resolves "

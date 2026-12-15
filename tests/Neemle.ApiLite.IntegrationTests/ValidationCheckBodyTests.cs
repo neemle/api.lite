@@ -3,10 +3,8 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
 using Neemle.ApiLite.Generator;
 using Xunit;
 using static Neemle.ApiLite.Tests.EndpointRuntimeHarness;
@@ -79,13 +77,13 @@ public sealed class ValidationCheckBodyTests : IClassFixture<ValidationCheckBody
 
     public sealed class Server : IAsyncLifetime
     {
-        private WebApplication? app;
+        private LoopbackMcpHost? host;
 
         internal Assembly Assembly { get; private set; } = null!;
 
         internal ApiLiteMcpHostRegistration Registration { get; private set; } = null!;
 
-        internal WebApplication App => app!;
+        internal IServiceProvider Services => host!.Services;
 
         internal HttpClient Client { get; private set; } = null!;
 
@@ -105,21 +103,31 @@ public sealed class ValidationCheckBodyTests : IClassFixture<ValidationCheckBody
             var module = ApiLiteRegistry.Modules.Single(m => m.Assembly == name);
             Registration = ApiLiteRegistry.McpHosts.Single(h => h.Assembly == name);
 
-            var builder = WebApplication.CreateBuilder(
-                new WebApplicationOptions { EnvironmentName = Environments.Production });
-            builder.Logging.ClearProviders();
-            builder.WebHost.UseUrls("http://127.0.0.1:0");
-            builder.Services.AddApiLite();
-            app = builder.Build();
-            Isolated(module, Registration, () => app.MapApiLite());
-            await app.StartAsync();
-            Client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()), Timeout = TimeSpan.FromSeconds(30) };
+            host = await InProduction(() => LoopbackMcpHost.StartAsync(
+                services => services.AddApiLite(),
+                app => Isolated(module, Registration, () => app.MapApiLite())));
+            Client = new HttpClient { BaseAddress = host.BaseAddress, Timeout = TimeSpan.FromSeconds(30) };
         }
 
         public async Task DisposeAsync()
         {
             Client?.Dispose();
-            if (app is not null) await app.DisposeAsync();
+            if (host is not null) await host.DisposeAsync();
+        }
+
+        private static async Task<LoopbackMcpHost> InProduction(Func<Task<LoopbackMcpHost>> start)
+        {
+            string[] names = ["ASPNETCORE_ENVIRONMENT", "DOTNET_ENVIRONMENT"];
+            var previous = names.Select(Environment.GetEnvironmentVariable).ToArray();
+            foreach (var name in names) Environment.SetEnvironmentVariable(name, Environments.Production);
+            try
+            {
+                return await start();
+            }
+            finally
+            {
+                for (var i = 0; i < names.Length; i++) Environment.SetEnvironmentVariable(names[i], previous[i]);
+            }
         }
 
         private static void Isolated(ApiLiteModule module, ApiLiteMcpHostRegistration host, Action action)
@@ -203,8 +211,26 @@ public sealed class ValidationCheckBodyTests : IClassFixture<ValidationCheckBody
         ["json fragment"] = "\",\"error\":\"x",
         ["emoji"] = "ok \uD83D\uDE00 done",
         ["empty"] = string.Empty,
+        ["lone high"] = "a\uD800b",
+        ["lone low at the end"] = "ab\uDC00",
         ["long"] = string.Concat(Enumerable.Repeat("ab\"\\\n\u0001x", 1700))[..10_000],
     };
+
+    private static string Replaced(string text)
+    {
+        var builder = new StringBuilder();
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
+            {
+                builder.Append(text[i]).Append(text[i + 1]);
+                i++;
+            }
+            else builder.Append(char.IsSurrogate(text[i]) ? '\uFFFD' : text[i]);
+        }
+
+        return builder.ToString();
+    }
 
     public static TheoryData<string> TextNames()
     {
@@ -217,7 +243,7 @@ public sealed class ValidationCheckBodyTests : IClassFixture<ValidationCheckBody
                         + "action once, each method called once")]
     public async Task A_valid_body_runs_the_action_once()
     {
-        Assert.True(server.App.Environment.IsProduction());
+        Assert.True(server.Services.GetRequiredService<IHostEnvironment>().IsProduction());
 
         var answer = await Rest("""{"name":"n","note":"fine","boom":"fine"}""");
 
@@ -253,8 +279,8 @@ public sealed class ValidationCheckBodyTests : IClassFixture<ValidationCheckBody
         using var document = JsonDocument.Parse(answer.Body);
         var member = Assert.Single(document.RootElement.EnumerateObject().ToArray());
         Assert.Equal("error", member.Name);
-        Assert.Equal(Texts[name], member.Value.GetString());
-        Assert.Equal(0, Count("Marker", "Calls"));
+        Assert.Equal(Replaced(Texts[name]), member.Value.GetString());
+        Assert.Equal((0, 2), (Count("Marker", "Calls"), Count("Rules", "Calls")));
     }
 
     [Theory(DisplayName = "[SEC][UC-025] the same text over the MCP tool is a tool error whose text is the returned "
@@ -267,8 +293,8 @@ public sealed class ValidationCheckBodyTests : IClassFixture<ValidationCheckBody
         var (isError, text) = Tool(await Mcp("""{"name":"n","note":"say","boom":"fine"}"""));
 
         Assert.True(isError);
-        Assert.Equal(Texts[name], text);
-        Assert.Equal(0, Count("Marker", "Calls"));
+        Assert.Equal(Replaced(Texts[name]), text);
+        Assert.Equal((0, 2), (Count("Marker", "Calls"), Count("Rules", "Calls")));
     }
 
     [Fact(DisplayName = "[UC-025] over MCP a false answer is the tool error with the default text, a valid body "
@@ -320,11 +346,11 @@ public sealed class ValidationCheckBodyTests : IClassFixture<ValidationCheckBody
             {"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"payload.create",
             "arguments":{"name":"n","boom":"explode"}}}
             """);
-        var host = server.Registration.Create(server.App.Services);
+        var host = server.Registration.Create(server.Services);
 
         var thrown = await Assert.ThrowsAsync<InvalidOperationException>(() => host.AnswerAsync(
-            "tools/call", document.RootElement, "7", new McpCaller(null), server.App.Services,
-            server.App.Services.GetRequiredService<ApiLiteOptions>()));
+            "tools/call", document.RootElement, "7", new McpCaller(null), server.Services,
+            server.Services.GetRequiredService<ApiLiteOptions>()));
 
         Assert.StartsWith(Marker, thrown.Message, StringComparison.Ordinal);
     }
