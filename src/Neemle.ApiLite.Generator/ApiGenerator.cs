@@ -714,8 +714,8 @@ public sealed class ApiGenerator : IIncrementalGenerator
 
     internal static readonly DiagnosticDescriptor InertParameterValidation = new(
         "APILITE006", "A Neemle.ApiLite.Validation attribute on an action parameter does nothing",
-        "Parameter '{0}' of action '{1}' (route '{2}') carries a Neemle.ApiLite.Validation attribute " +
-        "([Required]/[MinLength]/[MaxLength]/[Email]). Those attributes declare " +
+        "Parameter '{0}' of action '{1}' (route '{2}') carries a Neemle.ApiLite.Validation attribute. " +
+        "Those attributes declare " +
         "AttributeTargets.Parameter, so this COMPILES — but ValidationGenerator only ever iterates " +
         "IPropertySymbol, so no rule is generated and nothing is ever checked at runtime. The attribute " +
         "reads as a guarantee and is a no-op, which is worse than its absence. Move the value into a body " +
