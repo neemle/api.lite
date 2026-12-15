@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Neemle.CSharpComposer;
 using Neemle.CSharpComposer.Model;
 
@@ -8,6 +9,10 @@ namespace Neemle.ApiLite.Generator;
 
 internal static class ValidationEmit
 {
+    private const string RegexType = "global::System.Text.RegularExpressions.Regex";
+
+    private const string PatternHelper = "global::Neemle.ApiLite.ValidationPattern";
+
     private static CsStatement Refuse(CsExpression condition, ValidationRule rule, TemplateValues values) =>
         Cs.If(condition, Cs.Body(Cs.Return(Cs.Literal(Message(rule, values)))));
 
@@ -137,8 +142,47 @@ internal static class ValidationEmit
         }
     }
 
-    private static IEnumerable<CsStatement> Checks(ValidationRule rule, List<EquatableArray<string>> sets) =>
-        Guarded(rule, p => rule.Kind == ValidationKinds.OneOfKind ? CheckSet(rule, p, sets) : Check(rule, p));
+    private static IEnumerable<CsStatement> Checks(
+        ValidationRule rule, List<EquatableArray<string>> sets, List<string> patterns) =>
+        Guarded(rule, p => rule.Kind switch
+        {
+            ValidationKinds.OneOfKind => CheckSet(rule, p, sets),
+            ValidationKinds.PatternKind => CheckPattern(rule, p, patterns),
+            _ => Check(rule, p),
+        });
+
+    private static string PatternName(int index) => "Pattern" + index.ToString(CultureInfo.InvariantCulture);
+
+    private static CsExpression PatternTestsValue(CsExpression p) =>
+        Cs.Unary(CsOperator.Not, Str("IsNullOrEmpty", p));
+
+    private static IEnumerable<CsStatement> CheckPattern(
+        ValidationRule rule, CsExpression p, List<string> patterns)
+    {
+        if (rule.Args.Count == 0) yield break;
+        var regex = CsEmit.TypeReference(PatternName(patterns.IndexOf(rule.Args[0]))).Member("Value");
+        var matches = CsEmit.TypeReference(PatternHelper).Member("IsMatch").Call(regex, p);
+        yield return Refuse(
+            Cs.Binary(CsOperator.AndAlso, PatternTestsValue(p), Cs.Unary(CsOperator.Not, matches)),
+            rule, new TemplateValues { Name = rule.Member, Pattern = rule.Args[0] });
+    }
+
+    private static CsExpression EngineOptions() => System.Enum.GetValues(typeof(RegexOptions)).Cast<RegexOptions>()
+        .Where(flag => flag != RegexOptions.None && PatternCheck.Options.HasFlag(flag))
+        .Select(flag => CsEmit.TypeReference("global::System.Text.RegularExpressions.RegexOptions")
+            .Member(flag.ToString()))
+        .Aggregate((left, right) => Cs.Binary(CsOperator.BitwiseOr, left, right));
+
+    private static CsExpression NewRegex(string pattern)
+    {
+        var timeout = CsEmit.TypeReference("global::System.TimeSpan").Member("FromMilliseconds")
+            .Call(Cs.Literal(PatternCheck.TimeoutMilliseconds));
+        var arguments = new[] { Cs.Literal(pattern), EngineOptions(), timeout };
+        return new CsExpression(ExpressionKind.New, "", new Values<CsExpression>(arguments))
+        {
+            Type = Cs.Type(RegexType),
+        };
+    }
 
     private static string SetName(int index) => "OneOf" + index.ToString(CultureInfo.InvariantCulture);
 
@@ -208,9 +252,16 @@ internal static class ValidationEmit
         for (var i = 0; i < sets.Count; i++)
             cls = cls.Field(Cs.Array(Cs.Type<string>(), 1), SetName(i)).Private().Static().ReadOnly()
                 .Initialize(ArrayOf(sets[i])).End();
+        var patterns = types.SelectMany(t => t.Rules)
+            .Where(rule => rule.Kind == ValidationKinds.PatternKind && rule.Args.Count > 0)
+            .Select(rule => rule.Args[0]).Distinct().ToList();
+        for (var i = 0; i < patterns.Count; i++)
+            cls = cls.Class(PatternName(i)).Private().Static()
+                .Field(Cs.Type(RegexType), "Value").Internal().Static().ReadOnly()
+                .Initialize(NewRegex(patterns[i])).End().End();
         foreach (var t in types)
         {
-            var statements = t.Rules.SelectMany(rule => Checks(rule, sets)).ToList();
+            var statements = t.Rules.SelectMany(rule => Checks(rule, sets, patterns)).ToList();
             statements.Add(Cs.Return(Cs.Literal(null)));
             cls = cls.Method(Cs.Nullable(Cs.Type<string>()), "Validate").Public().Static()
                 .Parameter(Cs.Type("global::" + t.TypeFull), "d").Body(statements.ToArray()).End();

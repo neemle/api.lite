@@ -49,6 +49,8 @@ internal sealed record ValidationKind(
             : $"\"{ExclusiveSchemaKeyword}\":{bound}";
     }
 
+    internal string? SchemaFidelity { get; init; }
+
     // What is wrong with the bound the attribute was written with, for a member of this type, or null when nothing is
     // (APIL-95, AC9): a kind with a bound that a member's type cannot be compared with is refused the way a type it does
     // not take is (APILITE042), the reason in the place of the accepted types.

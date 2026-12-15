@@ -21,7 +21,7 @@ public sealed partial class McpToolGenerator
         List<Diagnostic> notes, Compilation compilation, IParameterSymbol parameter, string tool,
         INamedTypeSymbol shape, int index, CsExpression built, List<CsStatement> checks)
     {
-        if (!ValidationGenerator.HasRules(shape)) return built;
+        if (!ValidationGenerator.HasRules(shape, B.IgnoreNames)) return built;
         // A parameter of an action in a referenced assembly has no place in this compilation: a metadata reference
         // keeps none, and a compilation reference keeps one in a tree this compilation does not hold, which a
         // diagnostic may not name.

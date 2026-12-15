@@ -29,7 +29,7 @@ The generators read attributes from the runtime assembly (`Neemle.ApiLite.Runtim
 | `[WireIgnore]` | property or field | the member is left out of the JSON object the codecs write: always (the default), or under the `Condition` (`WhenWritingDefault`, `WhenWritingNull`). The schema of an envelope does not require a member left out under a condition and does not describe one left out always. |
 
 Request-body DTOs may use the validation attributes of `Neemle.ApiLite.Validation` (`Required`, `Email`, `MaxLength`,
-`MinLength`, `Minimum`, `Maximum`, `OneOf`) on their properties. On a constructor parameter one of them checks nothing
+`MinLength`, `Minimum`, `Maximum`, `OneOf`, `Pattern`) on their properties. On a constructor parameter one of them checks nothing
 and is `APILITE049`: a record that makes a property of the parameter writes `[property: Required]`. On a parameter of a
 REST action or of an `[McpTool]` method it is `APILITE006`, with an ignored `property:` or `field:` target too; a tool
 of a referenced library is reported at the host, without a source position. Which bodies those rules are checked on is
@@ -85,7 +85,7 @@ as absent (`Guid`, `DateTime`, `DateTimeOffset`, `Int16`, `Int32`, `Int64`, `UIn
 `SByte`, `Single`, `Double` and `Decimal`; not an enum, `bool`, `Half` or `Int128`), or on a nullable of such a type, or
 on a `bool?`, an enum with `?` or a `DateOnly?`, for which only null is absent (`false`, the first member of the enum
 and the default date are present); `[Required]` on an `Optional<T>` is a meaningless combination, adds no rule and is
-not reported; `[Email]`, `[MinLength]`, `[MaxLength]` and `[OneOf]` on a `string`; `[Minimum]` and `[Maximum]` on a
+not reported; `[Email]`, `[MinLength]`, `[MaxLength]`, `[OneOf]` and `[Pattern]` on a `string`; `[Minimum]` and `[Maximum]` on a
 `byte`, `sbyte`, `short`, `ushort`, `int`, `uint`, `long`, `ulong`, `float`, `double` or `decimal`, or the nullable
 of one of them (a member of any other type is `APILITE042`). Any other pair makes no rule. Rules are checked
 on a **REST** body and on the body shape of an **MCP** tool, and only where the project generates a validator for the
@@ -104,7 +104,30 @@ exact type of the body parameter:
   would need does not compile; `APILITE032` reports it at the property, and its value is accepted unchecked. The
   warning is located by file and span, so `NoWarn` reaches it and `#pragma warning disable` does not. A type that
   could get a validator and whose only rule is on such a property is reported with `APILITE032` alone, as on REST, and
-  gets no `APILITE030`.
+  gets no `APILITE030`. Such a property inherited from a base class declared in a referenced assembly is reported with
+  `APILITE032` at the inheriting type of this project, naming the base member; where a type of this project overrides
+  it, it is reported at the override, for every rule of the base, one the validator could not use included. An override
+  that declares only a setter is read through the getter it inherits. An internal getter of another assembly is not
+  read, with or without `InternalsVisibleTo`. A rule on a member typed by a type parameter is judged at the type that
+  closes the parameter, and `APILITE032` is reported there. A member the compiler does not import from a referenced
+  assembly (a private one, or a non-virtual internal one it is not granted) is not seen and not reported.
+- A member of the same name that the validator can see (a public one, or an internal one of this project or of an
+  assembly that grants it `InternalsVisibleTo`) hides a base property: the validator reads the hiding member by that
+  name, so the base property's rules are not checked. `APILITE032` reports this at the inheriting type, naming the base
+  member, when the base property is public and a request could fill it (a public setter or `init`, `[JsonInclude]`, or a
+  constructor parameter of its name), unless a public instance property of that name takes its place in the request
+  body. A property takes that place when it is not always ignored (`[JsonIgnore]`; on the `jsonlite` path also
+  `[JsonLiteIgnore]`, `[WireIgnore]` and the `JsonLiteIgnoreAttributes` names) and has the same JSON name
+  (`[JsonPropertyName]`; on the `jsonlite` path also `[JsonLiteName]`). On the `jsonlite` path a property with neither
+  is compared by its camelCase name. On the `stj` path the generator does not read the context's naming policy, so both
+  properties must have no `[JsonPropertyName]` or the same one. No check is added for the base rule: the `jsonlite`
+  codec does not fill a hidden property, so a `[Required]` check would refuse every request. With `ApiLiteJson=stj` the
+  request value can reach the hidden property, and it is then accepted unchecked. A rule that already draws
+  `APILITE041`, `APILITE042` or `APILITE043` gets no second report. The warning can be drawn for a property nothing
+  fills: a base property that is itself `[JsonIgnore]`, a constructor parameter the serializer does not use, or under
+  `stj` a name attribute that spells the name the context's policy would write anyway. Only public constructors count,
+  so a value that only a non-public `[JsonConstructor]` binds to a hidden property is not reported.
+- A rule written on an interface member is not read.
 - A body declared as an array is not validated, and neither the array nor its element type is reported: the rules of the
   element type are not applied to the elements.
 - An MCP tool that takes a body shape (a positional record or class bound member by member from the tool's arguments) is
@@ -142,15 +165,31 @@ string is checked like any other. The vocabulary is read as `[ApiParam(ValuesFro
 member names are the set. A set with no value, or a vocabulary `ValuesFrom` would refuse, is `APILITE042`, and so is
 `[OneOf]` on a member of any other type than `string` (an `Optional<string>` is taken).
 
+`[Pattern(regex)]` checks a `string` against a .NET regular expression and refuses one that does not match with
+`{Name} is not in the expected format`; `{Pattern}` is a placeholder of `ErrorMessage`. The match is `Regex.IsMatch` as
+.NET defines it: no anchors are added, so write `\A` and `\z` to match the whole value (`$` also matches before a final
+line feed), and `.` and a character class count UTF-16 code units, so a character outside the Basic Multilingual Plane
+is two. A null and an empty string are not tested (`[Required]` refuses them); on an `Optional<string>` the rule runs
+only when the member holds a value. The expression is built once for each distinct pattern, with the NonBacktracking
+engine and `CultureInvariant`, so the request's culture does not change what matches and the time of a match grows
+linearly with the length of the value. `[Pattern]` checks a value of at most 1000 characters (UTF-16 code units). A
+longer value is refused with the rule's message, as a value that does not match is, and the expression is not run on it,
+so do not put `[Pattern]` on a member whose values may be longer; `[MinLength]` and `[MaxLength]` check a value of any
+length. A match that runs longer than 250 milliseconds counts as a failed match and is answered with the rule's message.
+The limit is checked at intervals, so a match can run past it, and on a loaded host a value can be refused although it
+matches: not every matching value is promised to pass. A pattern the engine cannot build is `APILITE043`, and
+`[Pattern]` on a member of any other type than `string` is `APILITE042`.
+
 Four warnings are about a body that is not checked completely. `APILITE030` is a validation rule the generators saw but
 could not emit a validator for. `APILITE033` is a rule on a member an MCP tool never sets. `APILITE031` is a public
 property of a type the ApiLite generators read that they never saw, because another generator added it after they read
 the type, so the generated JSON codec, OpenAPI and MCP schemas and validators leave it out; the analyzer finds it by
 comparing the final symbols of the type with the generated manifest (`ApiLite.SeenMembers.g.cs`). `APILITE030` and
-`APILITE031` are disjoint. `APILITE032` is a rule on a property of the type itself that the validator cannot read; it
-can come with either. A body can have any of them, or none. How a member added by another generator is made visible,
-and where the warning stops, are on the page [Generators that work with the ApiLite generators](peer-generators.md);
-the ids are in [diagnostics](diagnostics.md).
+`APILITE031` are disjoint. `APILITE032` is a rule on a property that the validator cannot read, of the type itself or
+inherited from a referenced base class; it can come with either. A body can have any of them, or none. How a member
+added by another generator is made visible, and where the warning stops, are on the page
+[Generators that work with the ApiLite generators](peer-generators.md); the ids are in
+[diagnostics](diagnostics.md).
 
 ## The host contract
 

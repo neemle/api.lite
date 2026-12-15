@@ -146,9 +146,9 @@ public sealed class PrivateRequiredPropertyTests
         Assert.True(ValidationGenerator.HasRules(output.GetTypeByMetadataName("Wire.Payload`1")!));
     }
 
-    [Fact(DisplayName = "an override that declares only a setter loses the base rule and is reported, not dropped "
-                        + "silently")]
-    public void An_override_with_only_a_setter_reports_the_inherited_rule()
+    [Fact(DisplayName = "an override that declares only a setter keeps the base rule, checked through the getter it "
+                        + "inherits")]
+    public void An_override_with_only_a_setter_is_checked_by_the_inherited_rule()
     {
         const string source = """
             namespace Wire;
@@ -161,10 +161,14 @@ public sealed class PrivateRequiredPropertyTests
         var compilation = GeneratorCompileHarness.Compile(
             "PrivateRequiredOverride", source, GeneratorCompileHarness.ShippedReferences());
 
-        var (_, diagnostics, _) = GeneratorCompileHarness.Run(compilation, new ValidationGenerator());
+        var run = GeneratorCompileHarness.Run(compilation, new ValidationGenerator());
 
-        var reported = Assert.Single(diagnostics, d => d.Id == "APILITE032");
-        Assert.Contains("'Wire.Derived'", reported.GetMessage(), StringComparison.Ordinal);
+        Assert.Empty(run.Diagnostics);
+        var assembly = GeneratorCompileHarness.EmitAndLoad(run);
+        var derived = assembly.GetType("Wire.Derived")!;
+        var validate = assembly.GetType("Neemle.ApiLite.Validation.GeneratedValidation")!
+            .GetMethod("Validate", [derived])!;
+        Assert.Equal("Name is required", validate.Invoke(null, [Activator.CreateInstance(derived)]));
     }
 
     [Fact(DisplayName = "an edit elsewhere in the file of a type with a skipped rule is a cache hit of the read step")]
