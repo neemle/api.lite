@@ -20,6 +20,8 @@ internal static class ValidationKinds
     internal const string MaximumKind = "maximum";
     internal const string OneOfKind = "oneOf";
     internal const string PatternKind = "pattern";
+    internal const string MinItemsKind = "minItems";
+    internal const string MaxItemsKind = "maxItems";
 
     private const string Namespace = "Neemle.ApiLite.Validation.";
 
@@ -30,6 +32,12 @@ internal static class ValidationKinds
         // [Required] on an Optional<T> or a Clearable<T> adds no rule, as before OQ-018 (APIL-113): absent is what the
         // wrapper is for.
         SeesInner = false,
+    };
+
+    internal static readonly ValidationKind RequiredItems = Required with
+    {
+        Accepts = ItemCounts.Accepts,
+        ArgsOf = (_, _) => [ShapeNullOnly],
     };
 
     internal static readonly ValidationKind Email = new(
@@ -75,6 +83,7 @@ internal static class ValidationKinds
         ExclusiveSchemaKeyword = "exclusiveMaximum",
         ExclusiveTemplate = "{Name} must be less than {Max}",
         BoundProblem = NumericBounds.Problem,
+        Pair = (Minimum, NumericBounds.Contradiction),
     };
 
     internal static readonly ValidationKind OneOf = new(
@@ -99,8 +108,34 @@ internal static class ValidationKinds
             PatternCheck.TryBuild(PatternText(attribute), out var reason) ? null : reason,
     };
 
+    internal static readonly ValidationKind MinItems = new(
+        Namespace + "MinItemsAttribute", MinItemsKind, "minItems", "{Name} must have at least {Min} items", true,
+        ItemCounts.Accepts, ItemCounts.Args)
+    {
+        Allowed = TemplatePlaceholder.Name | TemplatePlaceholder.Field | TemplatePlaceholder.Min,
+        AcceptedTypes = ItemCounts.AcceptedTypes,
+        SchemaKeyword = "minItems",
+        BoundProblem = (_, attribute) => ItemCounts.Problem(attribute),
+    };
+
+    internal static readonly ValidationKind MaxItems = new(
+        Namespace + "MaxItemsAttribute", MaxItemsKind, "maxItems", "{Name} must have at most {Max} items", true,
+        ItemCounts.Accepts, ItemCounts.Args)
+    {
+        Allowed = TemplatePlaceholder.Name | TemplatePlaceholder.Field | TemplatePlaceholder.Max,
+        AcceptedTypes = ItemCounts.AcceptedTypes,
+        SchemaKeyword = "maxItems",
+        BoundProblem = (_, attribute) => ItemCounts.Problem(attribute),
+        Pair = (MinItems, (_, minimum, maximum) => ItemCounts.Contradiction(minimum, maximum)),
+    };
+
     internal static readonly IReadOnlyList<ValidationKind> All =
-        [Required, Email, MinLength, MaxLength, Minimum, Maximum, OneOf, Pattern];
+        [Required, Email, MinLength, MaxLength, Minimum, Maximum, OneOf, Pattern, MinItems, MaxItems];
+
+    internal static readonly IReadOnlyList<ValidationKind> Paired = [Maximum, MaxItems];
+
+    internal static bool IsSizeAttribute(string? metadataName) =>
+        metadataName == MinItems.MetadataName || metadataName == MaxItems.MetadataName;
 
     internal static TemplatePlaceholder AllowedOf(string kind) =>
         All.Single(entry => entry.Kind == kind).Allowed;

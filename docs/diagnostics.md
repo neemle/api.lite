@@ -59,9 +59,10 @@ that file; the numbers follow the history of the package, and `APILITE008` is no
 
 ## APILITE041: an ErrorMessage or a Code a validation attribute cannot use
 
-`[Required]`, `[Email]`, `[MinLength]`, `[MaxLength]`, `[Minimum]`, `[Maximum]`, `[OneOf]` and `[Pattern]` take an
-`ErrorMessage` and a `Code`. The message is read as a template at build time and written into the generated validator as
-a literal, so a template that cannot be read is refused at the attribute instead of being replaced by the default text of
+`[Required]`, `[Email]`, `[MinLength]`, `[MaxLength]`, `[Minimum]`, `[Maximum]`, `[OneOf]`, `[Pattern]`, `[MinItems]`
+and `[MaxItems]` take an `ErrorMessage` and a `Code`. The message is read as a template at build time and written into
+the generated validator as a
+literal, so a template that cannot be read is refused at the attribute instead of being replaced by the default text of
 the kind. One error is reported for each attribute that has a problem, at the attribute, naming the property and the offending token;
 when both the `ErrorMessage` and the `Code` are bad, the `ErrorMessage` is the one named. The rule of that attribute is
 not emitted, and the other rules of the type are written as usual. A rule the validator reads from a base type is
@@ -71,9 +72,9 @@ type that inherits it, naming the base member.
 
 A template is refused when it has:
 
-- a placeholder the attribute does not take: `{Name}` and `{Field}` are taken by every one of the eight, `{Min}` also by
-  `[MinLength]` and `[Minimum]`, `{Max}` also by `[MaxLength]` and `[Maximum]`, `{Values}` also by `[OneOf]` and
-  `{Pattern}` also by `[Pattern]`; `{Value}`, `{name}` and `{0}` are none of them;
+- a placeholder the attribute does not take: `{Name}` and `{Field}` are taken by every one of the ten, `{Min}` also by
+  `[MinLength]`, `[Minimum]` and `[MinItems]`, `{Max}` also by `[MaxLength]`, `[Maximum]` and `[MaxItems]`, `{Values}`
+  also by `[OneOf]` and `{Pattern}` also by `[Pattern]`; `{Value}`, `{name}` and `{0}` are none of them;
 - a brace with no partner (`{Name`, `no}`); write `{{` and `}}` for a literal brace;
 - empty braces (`{}`);
 - a format specifier (`{Name:x}`);
@@ -111,8 +112,14 @@ that is above the `[Maximum]` of the same member, or equal to it when either has
 accept and is reported once, at the `[Maximum]`, naming both bounds; two inclusive bounds at equal values are one number
 and are accepted. Both reports leave the rule written as it was, and the error fails the build.
 
-`[Minimum]` and `[Maximum]` are checked this way (they take `byte`, `sbyte`, `short`, `ushort`, `int`, `uint`, `long`,
-`ulong`, `float`, `double` and `decimal`, and the nullable of each), and so are `[OneOf]` and `[Pattern]` (each takes
+A size bound is checked too: a negative bound of `[MinItems]` or `[MaxItems]` is one error with the reason in place of
+the accepted types, and a `[MinItems]` above the `[MaxItems]` of the same member is reported once, at the `[MaxItems]`.
+Equal size bounds are accepted.
+
+`[MinItems]` and `[MaxItems]` are checked this way (each takes `T[]`, `List<T>`, `IReadOnlyList<T>` and
+`IReadOnlyCollection<T>`). `[Minimum]` and `[Maximum]` are checked this way (they take `byte`, `sbyte`, `short`,
+`ushort`, `int`, `uint`, `long`, `ulong`, `float`, `double` and `decimal`, and the nullable of each), and so are
+`[OneOf]` and `[Pattern]` (each takes
 `string`). A set of `[OneOf]` with no value, and a vocabulary `[ApiParam]` `ValuesFrom` would refuse (not an enum, `[Flags]`, two names for
 one value, no member), is one error with the reason in place of the accepted types, and no check is written for it.
 `[Required]`, `[Email]`, `[MinLength]` and
@@ -191,13 +198,15 @@ These are warnings about a type the generators read whose generated artifacts do
 different things and never the same member:
 
 - **APILITE030**: the generators saw a validation rule on the body type (`[Required]`, `[MinLength]`, `[MaxLength]`,
-  `[Email]`, `[Minimum]`, `[Maximum]`, `[OneOf]` or `[Pattern]` on a property of the type or of a base type) but cannot
-  write a validator for the type, so the endpoint accepts the body unchecked. That is the case for a type declared in a
+  `[Email]`, `[Minimum]`, `[Maximum]`, `[OneOf]`, `[Pattern]`, `[MinItems]` or `[MaxItems]` on a property of the type or
+  of a base type) but cannot write a validator for the type, so the endpoint accepts the body unchecked. That is the
+  case for a type declared in a
   referenced assembly, a generic type, and a type nested in a generic type. It is reported at the body parameter of the
   action, once for each route the action has. On an MCP tool it is reported at the parameter of a body shape that gets
   no validator too. A rule whose argument or member type the validator cannot use counts as a rule: a refused pattern,
-  an invalid `ErrorMessage` or `Code`, or `[Minimum]`, `[Maximum]`, `[OneOf]` or `[Pattern]` on a member of a type it
-  does not take. `[Required]`, `[Email]`, `[MinLength]` or `[MaxLength]` on a type it does not take is no rule.
+  an invalid `ErrorMessage` or `Code`, or `[Minimum]`, `[Maximum]`, `[OneOf]`, `[Pattern]`, `[MinItems]` or
+  `[MaxItems]` on a member of a type it does not take. `[Required]`, `[Email]`, `[MinLength]` or `[MaxLength]` on a type
+  it does not take is no rule.
 - **APILITE033**: an MCP tool whose body shape has a validator but a rule on a member the tool never sets (the tool
   binds the positional members of the shape from its arguments and no other). The validator would read a value
   nothing sets and refuse every call, so the tool does not call it, and none of the rules of that shape is checked,

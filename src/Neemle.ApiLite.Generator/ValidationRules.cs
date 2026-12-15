@@ -57,8 +57,17 @@ internal static class ValidationRules
     {
         foreach (var (declared, attribute) in Attributes(property, inherits))
             if (kinds.FirstOrDefault(kind => kind.MetadataName == attribute.ClassName()) is { } kind)
-                yield return (kind, attribute, declared);
+                yield return (Judging(kind, property, inherits), attribute, declared);
     }
+
+    private static ValidationKind Judging(ValidationKind kind, IPropertySymbol property, bool inherits) =>
+        kind.MetadataName != ValidationKinds.Required.MetadataName ? kind
+        : IsSized(property, inherits) ? ValidationKinds.RequiredItems
+        : ValidationKinds.Required;
+
+    internal static bool IsSized(IPropertySymbol property, bool inherits) =>
+        ItemCounts.Accepts(property.Type) && Attributes(property, inherits)
+            .Any(found => ValidationKinds.IsSizeAttribute(found.Attribute.ClassName()));
 
     private static IEnumerable<(IPropertySymbol Declared, AttributeData Attribute)> Attributes(
         IPropertySymbol property, bool inherits)

@@ -29,7 +29,8 @@ The generators read attributes from the runtime assembly (`Neemle.ApiLite.Runtim
 | `[WireIgnore]` | property or field | the member is left out of the JSON object the codecs write: always (the default), or under the `Condition` (`WhenWritingDefault`, `WhenWritingNull`). The schema of an envelope does not require a member left out under a condition and does not describe one left out always. |
 
 Request-body DTOs may use the validation attributes of `Neemle.ApiLite.Validation` (`Required`, `Email`, `MaxLength`,
-`MinLength`, `Minimum`, `Maximum`, `OneOf`, `Pattern`) on their properties. On a constructor parameter one of them checks nothing
+`MinLength`, `Minimum`, `Maximum`, `OneOf`, `Pattern`, `MinItems`, `MaxItems`) on their properties. On a constructor
+parameter one of them checks nothing
 and is `APILITE049`: a record that makes a property of the parameter writes `[property: Required]`. On a parameter of a
 REST action or of an `[McpTool]` method it is `APILITE006`, with an ignored `property:` or `field:` target too; a tool
 of a referenced library is reported at the host, without a source position. Which bodies those rules are checked on is
@@ -87,7 +88,10 @@ on a `bool?`, an enum with `?` or a `DateOnly?`, for which only null is absent (
 and the default date are present); `[Required]` on an `Optional<T>` is a meaningless combination, adds no rule and is
 not reported; `[Email]`, `[MinLength]`, `[MaxLength]`, `[OneOf]` and `[Pattern]` on a `string`; `[Minimum]` and `[Maximum]` on a
 `byte`, `sbyte`, `short`, `ushort`, `int`, `uint`, `long`, `ulong`, `float`, `double` or `decimal`, or the nullable
-of one of them (a member of any other type is `APILITE042`). Any other pair makes no rule. Rules are checked
+of one of them; `[MinItems]` and `[MaxItems]` on a `T[]`, `List<T>`, `IReadOnlyList<T>` or `IReadOnlyCollection<T>`
+(a member of any other type under `[OneOf]`, `[Pattern]`, `[Minimum]`, `[Maximum]`, `[MinItems]` or `[MaxItems]` is
+`APILITE042`); `[Required]` on a collection that also carries `[MinItems]` or `[MaxItems]`, for which only null is
+absent. Any other pair makes no rule. Rules are checked
 on a **REST** body and on the body shape of an **MCP** tool, and only where the project generates a validator for the
 exact type of the body parameter:
 
@@ -179,6 +183,18 @@ length. A match that runs longer than 250 milliseconds counts as a failed match 
 The limit is checked at intervals, so a match can run past it, and on a loaded host a value can be refused although it
 matches: not every matching value is promised to pass. A pattern the engine cannot build is `APILITE043`, and
 `[Pattern]` on a member of any other type than `string` is `APILITE042`.
+
+`[MinItems(n)]` and `[MaxItems(n)]` check how many elements a `T[]`, a `List<T>`, an `IReadOnlyList<T>` or an
+`IReadOnlyCollection<T>` holds (an `Optional<T>` of one is taken, and checked only when it holds a value) and refuse
+with `{Name} must have at least {Min} items` or `{Name} must have at most {Max} items`. The check reads `Length` or
+`Count` and walks nothing. A null passes; `[Required]` on the same member refuses it with its own text, and on a
+collection with neither of the two `[Required]` adds no rule, as before. Any other type is `APILITE042`, a `string`, a
+dictionary and an `IEnumerable<T>` included; so is a negative bound, and a `[MinItems]` above the `[MaxItems]` of the
+same member (equal bounds state one size). The check runs on the body after it has been read, so it does not limit how
+much of a request is read. An MCP body shape binds a `List<T>` or an `IReadOnlyList<T>` and no other of the four, and
+the size checked is that of the list the binder built: an empty set of strings is refused by the binder before the
+validator, a single string given for the set is one element, and an entry of a set of `Guid` that cannot be read is
+dropped and not counted.
 
 Four warnings are about a body that is not checked completely. `APILITE030` is a validation rule the generators saw but
 could not emit a validator for. `APILITE033` is a rule on a member an MCP tool never sets. `APILITE031` is a public

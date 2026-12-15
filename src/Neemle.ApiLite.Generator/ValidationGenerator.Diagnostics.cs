@@ -37,7 +37,10 @@ public sealed partial class ValidationGenerator
         INamedTypeSymbol t, IAssemblySymbol assembly, IReadOnlyList<ValidationKind> kinds) =>
         [.. Scan(
             t, assembly, kinds, ValidationRules.Applied,
-            (kind, declared) => kind.Takes(declared.OriginalDefinition.Type), Bad)
+            (kind, declared) => kind.Takes(declared.OriginalDefinition.Type)
+                && (kind != ValidationKinds.RequiredItems
+                    || ValidationRules.IsSized(declared.OriginalDefinition, false)),
+            Bad)
             .OfType<BadTemplate>().Distinct()];
 
     // The attributes of a strict kind on a member of a type it does not take (APILITE042), found the way a bad text is.
@@ -53,6 +56,7 @@ public sealed partial class ValidationGenerator
             .Concat(Scan(
                     t, assembly, kinds, ValidationRules.Judged,
                     (kind, declared) => kind == ValidationKinds.Pattern
+                        || kind.Takes(declared.OriginalDefinition.Type)
                         || !ValidationRules.ContainsTypeParameter(declared.OriginalDefinition.Type),
                     BoundRefused)
                 .OfType<RefusedRule>())
@@ -75,10 +79,6 @@ public sealed partial class ValidationGenerator
             }
             : null;
 
-    // A [Maximum] that no number can meet with a [Minimum] of the same member (APIL-97): the minimum is above it, or equal
-    // to it with either exclusive. The pair is the attributes of the effective member, so a [Minimum] on a virtual member
-    // and a [Maximum] on its override are one pair; it is reported once, at the [Maximum] (as a bound is, where it is
-    // declared, or at the type that inherits it when the declaring type does not report it itself, PairReportedWhere).
     private static RefusedRule? PairRefused(Applied applied, IPropertySymbol property, string member, Place place) =>
         PairProblem(applied, property) is { } why
             ? new RefusedRule(
@@ -89,23 +89,18 @@ public sealed partial class ValidationGenerator
             }
             : null;
 
-    // Why the [Maximum] contradicts a [Minimum] of the property, or null. A bound that has a problem of its own is already
-    // reported (BoundRefused) and is no part of a pair: a bound is never reported twice.
-    private static string? PairProblem(Applied maximum, IPropertySymbol property) =>
-        maximum.Kind == ValidationKinds.Maximum
-        && ValidationKinds.Maximum.BoundProblem!(property.Type, maximum.Attribute) is null
-            ? ValidationRules.Applied(property, true, [ValidationKinds.Minimum])
-                .Where(minimum => ValidationKinds.Minimum.BoundProblem!(property.Type, minimum.Attribute) is null)
-                .Select(minimum => NumericBounds.Contradiction(property.Type, minimum.Attribute, maximum.Attribute))
+    private static string? PairProblem(Applied upper, IPropertySymbol property) =>
+        upper.Kind.Pair is { Lower: var lower, Contradiction: var contradiction }
+        && upper.Kind.BoundProblem!(property.Type, upper.Attribute) is null
+            ? ValidationRules.Applied(property, true, [lower])
+                .Where(found => lower.BoundProblem!(property.Type, found.Attribute) is null)
+                .Select(found => contradiction(property.Type, found.Attribute, upper.Attribute))
                 .FirstOrDefault(why => why is not null)
             : null;
 
-    // Whether the declaration itself reports a pair: a property of a type in this compilation, with a [Maximum] of its own
-    // that contradicts a [Minimum] it has or inherits, and no type parameter (judged at the closed type that inherits it).
     private static bool PairReportedWhere(IPropertySymbol declared) =>
-        !ValidationRules.ContainsTypeParameter(declared.OriginalDefinition.Type)
-        && ValidationRules.Applied(declared, false, [ValidationKinds.Maximum])
-            .Any(maximum => PairProblem(maximum, declared) is not null);
+        ValidationRules.Applied(declared.OriginalDefinition, false, ValidationKinds.Paired)
+            .Any(upper => PairProblem(upper, declared.OriginalDefinition) is not null);
 
     // One finding for each attribute `read` picks, at the place it is reported. A property the type declares is read
     // with its own attributes and reported at the attribute. A property read with the attributes it overrides is
