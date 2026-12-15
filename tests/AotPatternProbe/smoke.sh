@@ -9,8 +9,11 @@ probe="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 readonly probe image="$1" name="apilite-aot-pattern-probe-$$" client="mcr.microsoft.com/dotnet/sdk:10.0"
 readonly rows="matching default-text custom-text value-of-1000 value-of-1001"
 
-trap 'docker rm -f "$name" > /dev/null 2>&1 || true' EXIT
-docker run --detach --pull never --no-healthcheck --name "$name" "$image" > /dev/null
+scratch="$(mktemp -d)"
+readonly scratch cidfile="$scratch/probe.cid"
+trap '[ ! -s "$cidfile" ] || docker rm -f "$(cat "$cidfile")" > /dev/null 2>&1 || true
+  rm -f "$cidfile" && rmdir "$scratch"' EXIT
+docker run --detach --cidfile "$cidfile" --pull never --no-healthcheck --name "$name" "$image" > /dev/null
 
 status=0
 report="$(docker run --rm -i --network "container:$name" "$client" bash -s < "$probe/requests.sh")" || status=1

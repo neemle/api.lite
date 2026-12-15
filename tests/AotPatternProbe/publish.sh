@@ -6,7 +6,8 @@ set -euo pipefail
 
 [ "$#" -eq 2 ] || { echo "usage: publish.sh <empty work folder> <image tag>" >&2; exit 2; }
 readonly tag="$2"
-docker image rm --force "$tag" > /dev/null 2>&1 || true
+removal="$(docker image rm --force "$tag" 2>&1)" || [[ $removal == *"No such image"* ]] ||
+  { echo "publish.sh: cannot remove the image tag $tag: $removal" >&2; exit 1; }
 probe="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo="$(cd "$probe/../.." && pwd)"
 work="$(cd "$1" && pwd)"
@@ -15,8 +16,9 @@ readonly probe repo work
 
 readonly context="$work/context" log="$work/publish.log" image_id="$work/image-id"
 mkdir -p "$context/demo"
-cp -R "$repo/src" "$repo/Directory.Build.props" "$repo/global.json" "$repo/nuget.config" "$repo/README.md" \
-  "$repo/LICENSE" "$repo/.dockerignore" "$context/"
+tar -C "$repo" --exclude=bin --exclude=obj --exclude=.dev-data --exclude=.dev-temp -cf - src | tar -C "$context" -xf -
+cp "$repo/Directory.Build.props" "$repo/global.json" "$repo/nuget.config" "$repo/README.md" "$repo/LICENSE" \
+  "$repo/.dockerignore" "$context/"
 cp "$repo/demo/Directory.Build.props" "$repo/demo/Directory.Build.targets" "$probe"/*.cs "$context/demo/"
 cp "$probe/AotPatternProbe.csproj.template" "$context/demo/ApiLiteDemo.csproj"
 
