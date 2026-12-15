@@ -44,13 +44,31 @@ internal sealed class AccessScope
             : name + " (assembly " + carrier.ContainingAssembly.Name + ")";
     }
 
-    private static string Bare(ISymbol symbol) => symbol switch
+    private static string Bare(ISymbol symbol)
+    {
+        var tail = "";
+        while (true)
+        {
+            switch (symbol)
+            {
+                case IMethodSymbol { MethodKind: MethodKind.AnonymousFunction } lambda:
+                    tail = " (lambda)" + tail;
+                    symbol = lambda.ContainingSymbol;
+                    continue;
+                case IMethodSymbol { MethodKind: MethodKind.LocalFunction } local:
+                    tail = "." + local.Name + tail;
+                    symbol = local.ContainingSymbol;
+                    continue;
+                default:
+                    return Named(symbol) + tail;
+            }
+        }
+    }
+
+    private static string Named(ISymbol symbol) => symbol switch
     {
         IAssemblySymbol assembly => assembly.Name,
         IModuleSymbol module => module.ContainingAssembly.Name,
-        IMethodSymbol { MethodKind: MethodKind.AnonymousFunction } lambda =>
-            Bare(lambda.ContainingSymbol) + " (lambda)",
-        IMethodSymbol { MethodKind: MethodKind.LocalFunction } local => Bare(local.ContainingSymbol) + "." + local.Name,
         IMethodSymbol { MethodKind: MethodKind.Ordinary or MethodKind.ExplicitInterfaceImplementation } method =>
             method.ContainingType.ToDisplayString() + "." + method.Name,
         _ => symbol.ToDisplayString(),

@@ -13,6 +13,9 @@ internal static partial class UnaskedGate
     internal const string NobodyAsked = "the tool authenticates nobody, so its model is never asked; add [Authorize], "
         + "or replace its [McpAccess] with " + Mark;
 
+    private const string Shadowed = "it is never read: [CurrentUser] on the same parameter takes precedence; remove "
+        + "one of them";
+
     private const string Read = "and a gate is read from the action or tool method only";
 
     private const string PutThere = ", " + Read + "; put it on that method";

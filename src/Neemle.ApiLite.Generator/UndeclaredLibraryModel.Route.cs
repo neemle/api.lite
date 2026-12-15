@@ -23,7 +23,7 @@ internal static partial class UndeclaredLibraryModel
                 var several = unasked.Count > 1;
                 Found.Add(names + (held is not null ? Beside(token, held, emitter)
                     : scope.IsOwn(emitter) ? Mine(call, token) + (several ? One : "")
-                    : Theirs(call) + (several ? One + " in " + emitter.Name : "")));
+                    : Theirs(call, token) + (several ? One + " in " + emitter.Name : "")));
             }
         }
 
@@ -49,12 +49,13 @@ internal static partial class UndeclaredLibraryModel
             + $", or, if '{token}' is not that model, rename the route parameter and the action parameter bound from it"
             + (Skippable(call.Method.ContainingType) ? ", or set SkipResourceGates" : "");
 
-        private static string Theirs(ServedCall call)
+        private string Theirs(ServedCall call, string token)
         {
-            var emitter = call.Method.ContainingAssembly.Name;
-            return $", but assembly {emitter} generates the endpoint without it" + Never
-                + $"declare the model in {emitter} with [assembly: ApiLiteModel]" + Signing(call.Method, " there")
-                + $", or remove the reference to {emitter}";
+            var emitter = call.Method.ContainingAssembly;
+            return $", but assembly {emitter.Name} generates the endpoint without it" + Never
+                + Renaming(emitter, token, " of " + emitter.Name)
+                + $"declare the model in {emitter.Name} with [assembly: ApiLiteModel]" + Signing(call.Method, " there")
+                + $", or remove the reference to {emitter.Name}";
         }
 
         private static string Signing(IMethodSymbol action, string where) =>

@@ -57,7 +57,7 @@ that file; the numbers follow the history of the package, and `APILITE008` is no
 | `APILITE060` | Error | The method of [assembly: ApiLiteDenialAudit] is missing, is not an accessible instance method that returns Task, has a parameter that is none of actor, entityType, entityId, attempted or a model token, has the wrong type for its name, or lacks one of actor, entityType, entityId and attempted, so the declaration is dropped |
 | `APILITE061` | Error | The method of [assembly: ApiLiteWriteAudit] is missing, is not an accessible instance method that returns Task, has a parameter that is none of actor, entityType, entityId, action or a model token, has the wrong type for its name, or lacks one of actor, entityType, entityId and action, so the declaration is dropped |
 | `APILITE062` | Error | A class that implements IAuthorizer also has a public HasPermissionAsync(string, string, Guid?), declared or inherited: ApiLite asks only the two-parameter member and never calls that one itself |
-| `APILITE063` | Error | An access attribute is written where nothing reads it, so a call would be served without it: a gate that any assembly declares, a class derived from one, or [RequirePermission] that the served action or [McpTool] method neither carries nor answers (in a referenced assembly, on a declaration a served call passes through); a declared gate or a Bound or Resolved [McpAccess] on a tool that authenticates nobody; a Bound or Resolved [McpAccess] where no tool reads it; [Authorize] behind or below a served method that does not carry it, on a method no served call reads, on a class whose actions and tools do not read it, or on a type an unauthenticated call binds from the request; or [CurrentUser] or [CurrentPat] on a parameter where it is not read |
+| `APILITE063` | Error | An access attribute is written where nothing reads it, so a call would be served without it: a gate that any assembly declares, a class derived from one, or [RequirePermission] that the served action or [McpTool] method neither carries nor answers (in a referenced assembly, on a declaration a served call passes through); a declared gate or a Bound or Resolved [McpAccess] on a tool that authenticates nobody; a Bound or Resolved [McpAccess] where no tool reads it; [Authorize] behind or below a served method that does not carry it, on a method no served call reads, on a class whose actions and tools do not read it, or on a type an unauthenticated call binds from the request; or [CurrentUser] or [CurrentPat] on a parameter where it is not read, or [CurrentPat] on a parameter that also carries [CurrentUser] |
 | `APILITE064` | Error | A served call names, in its route or in the arguments of its tool, a model that the project generating the call does not declare and another assembly does, so its caller is never asked about that model; a controller that skips resource gates, a referenced controller no generator emitted an endpoint for and a tool marked Unscoped with a Reason are not reported |
 | `APILITE065` | Error | A gate attribute is written with a named argument, or with a constructor argument other than one string, which never reaches the gate method; caller information, an optional argument at its default and an empty params array are not reported |
 
@@ -219,7 +219,9 @@ APILITE063 reports:
 - an access attribute on the route of a record `[ApiController]`: the routes of a record are not mapped, so declare it
   as a class. A record method that is also an `[McpTool]` is served as a tool and is judged like any other tool;
 - `[CurrentUser]` or `[CurrentPat]` on a declaration behind or below a served method whose parameter lacks it, and on a
-  parameter of anything else: there the parameter gets what its caller passes, for a request body the client's value.
+  parameter of anything else: there the parameter gets what its caller passes, for a request body the client's value;
+- `[CurrentPat]` on a parameter that also carries `[CurrentUser]`: `[CurrentUser]` takes precedence and `[CurrentPat]`
+  is never read. Remove one of them.
 
 In a referenced assembly only the declarations a served call passes through are read: the tool or action method with
 its parameters and return value, the methods behind and below it, the attributes of its type, of the base and derived
@@ -285,6 +287,8 @@ These places are not read, and nothing reports them:
 9. A declaration in an assembly this project does not reference at compile time (`PrivateAssets`, or a tool library
    referenced without it): add the reference.
 10. An overridable method that a served method replaces with `new`: `new` states that the served method starts afresh.
+11. A tool argument type nested more than 64 levels, or with more than 50000 member paths, is read no further for
+    APILITE064; the schema walk refuses the type (APILITE007).
 
 `[assembly: ApiLiteWriteAudit]`, `[assembly: ApiLiteDenialAudit]` and `[assembly: ApiLiteFacts]` are read per assembly:
 one of a referenced assembly does not apply to the calls this project generates, and that is not reported. These three

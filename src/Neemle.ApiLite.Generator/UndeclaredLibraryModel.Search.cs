@@ -14,7 +14,8 @@ internal static partial class UndeclaredLibraryModel
             new(SymbolEqualityComparer.Default);
 
         private Dictionary<string, (string Token, string Assembly)>? _referenced;
-        private Dictionary<string, (string Route, string Token)>? _blocked;
+        private readonly Dictionary<IAssemblySymbol, Dictionary<string, (string Route, string Token)>> _blocked =
+            new(SymbolEqualityComparer.Default);
 
         internal List<string> Found { get; } = [];
 
@@ -26,14 +27,20 @@ internal static partial class UndeclaredLibraryModel
             .GroupBy(x => x.Token, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
 
-        private Dictionary<string, (string Route, string Token)> Blocked => _blocked ??= scope.Calls
-            .Where(c => c.Rest && scope.IsOwn(c.Method) && !Skips(c))
-            .OrderBy(c => c.Route, StringComparer.Ordinal)
-            .SelectMany(c => c.Tokens!.Where(t => !Own.ContainsKey(t))
-                .Select(token => (Token: token, c.Route, Held: Held(c, Own))))
-            .Where(x => x.Held is not null)
-            .GroupBy(x => x.Token, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => (g.First().Route, g.First().Held!), StringComparer.OrdinalIgnoreCase);
+        private Dictionary<string, (string Route, string Token)> Blocked(IAssemblySymbol emitter)
+        {
+            if (_blocked.TryGetValue(emitter, out var found)) return found;
+            var declared = Declared(emitter);
+            return _blocked[emitter] = scope.Calls
+                .Where(c => c.Rest && SymbolEqualityComparer.Default.Equals(c.Method.ContainingAssembly, emitter)
+                    && !Skips(c))
+                .OrderBy(c => c.Route, StringComparer.Ordinal)
+                .SelectMany(c => c.Tokens!.Where(t => !declared.ContainsKey(t))
+                    .Select(token => (Token: token, c.Route, Held: Held(c, declared))))
+                .Where(x => x.Held is not null)
+                .GroupBy(x => x.Token, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => (g.First().Route, g.First().Held!), StringComparer.OrdinalIgnoreCase);
+        }
 
         private ImmutableDictionary<string, string> Declared(IAssemblySymbol assembly)
         {
@@ -53,8 +60,12 @@ internal static partial class UndeclaredLibraryModel
             call.Tokens!.Where(declared.ContainsKey).OrderBy(t => t, StringComparer.Ordinal).FirstOrDefault();
 
         private string Declare(string token, string where) =>
-            (Blocked.TryGetValue(token, out var held)
-                ? $"rename '{token}' in route '{held.Route}', which also names '{held.Token}', and then "
-                : "") + "declare the model" + where + " with [assembly: ApiLiteModel]";
+            Renaming(scope.Compilation.Assembly, token, "") + "declare the model" + where
+            + " with [assembly: ApiLiteModel]";
+
+        private string Renaming(IAssemblySymbol emitter, string token, string of) =>
+            Blocked(emitter).TryGetValue(token, out var held)
+                ? $"rename '{token}' in route '{held.Route}'{of}, which also names '{held.Token}', and then "
+                : "";
     }
 }

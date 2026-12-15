@@ -58,11 +58,23 @@ internal static class RemovedAuthorizerMember
             .Where(a => a.Name != carrier
                 && a.Modules.Any(m => m.ReferencedAssemblies.Any(r => r.Name == carrier))));
 
-    internal static IEnumerable<INamedTypeSymbol> Types(INamespaceSymbol ns) =>
-        ns.GetTypeMembers().SelectMany(WithNested).Concat(ns.GetNamespaceMembers().SelectMany(Types));
+    internal static IEnumerable<INamedTypeSymbol> Types(INamespaceSymbol ns)
+    {
+        var namespaces = new Stack<INamespaceSymbol>([ns]);
+        while (namespaces.Count > 0)
+        {
+            var at = namespaces.Pop();
+            var types = new Stack<INamedTypeSymbol>(at.GetTypeMembers().Reverse());
+            while (types.Count > 0)
+            {
+                var type = types.Pop();
+                yield return type;
+                foreach (var nested in type.GetTypeMembers().Reverse()) types.Push(nested);
+            }
 
-    private static IEnumerable<INamedTypeSymbol> WithNested(INamedTypeSymbol type) =>
-        new[] { type }.Concat(type.GetTypeMembers().SelectMany(WithNested));
+            foreach (var child in at.GetNamespaceMembers().Reverse()) namespaces.Push(child);
+        }
+    }
 
     private static IMethodSymbol? Unasked(INamedTypeSymbol type, INamedTypeSymbol authorizer)
     {

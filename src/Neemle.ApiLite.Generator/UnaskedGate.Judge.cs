@@ -203,6 +203,7 @@ internal static partial class UnaskedGate
         private void OnCurrentValue(Use use)
         {
             if (use.Target is not IParameterSymbol parameter) return;
+            if (ParameterRoles.Shadowed(parameter, use.Class)) Add(parameter.ContainingSymbol, use, Shadowed);
             if (parameter.ContainingSymbol is IMethodSymbol method
                 && (_served.Of(method).Count > 0 || _served.Around(method).Count > 0))
                 Missing(method, use, served => !served.Parameters[parameter.Ordinal].GetAttributes()

@@ -8,10 +8,13 @@ namespace Neemle.ApiLite.Generator;
 
 internal static class ToolArguments
 {
+    internal const int MaxEntries = 50_000;
+
     internal static IEnumerable<(string Path, string Name, string? Argument)> Of(IMethodSymbol tool)
     {
         var aliases = Aliases(tool);
-        var found = tool.Parameters.Where(p => !IsSupplied(p)).SelectMany(p => Spelled(p, aliases)).ToList();
+        var found = tool.Parameters.Where(p => !IsSupplied(p)).SelectMany(p => Spelled(p, aliases))
+            .Take(MaxEntries).ToList();
         return found.Concat(found.SelectMany(x => aliases[x.Path].Select(alias => (alias, alias, (string?)alias))));
     }
 
@@ -20,7 +23,7 @@ internal static class ToolArguments
     {
         var walking = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
         var bindsMembers = McpToolGenerator.ShapeSetElement(parameter.Type) is null;
-        foreach (var (path, name) in Under(parameter.Name, parameter.Name, parameter.Type, walking))
+        foreach (var (path, name) in Under(parameter.Name, parameter.Name, parameter.Type, walking, 0))
         {
             var depth = path.Count(c => c == '.');
             var argument = depth == 0 ? parameter.Name : depth == 1 && bindsMembers ? Casing.Camel(name) : null;
@@ -34,13 +37,13 @@ internal static class ToolArguments
         || ParameterRoles.IsRequestToken(parameter);
 
     private static IEnumerable<(string Path, string Name)> Under(
-        string path, string name, ITypeSymbol type, HashSet<ISymbol> walking)
+        string path, string name, ITypeSymbol type, HashSet<ISymbol> walking, int depth)
     {
         yield return (path, name);
-        var shape = McpToolGenerator.ShapeSetElement(type) ?? Shape(type);
+        var shape = depth < McpSchemaWalk.MaxDepth ? McpToolGenerator.ShapeSetElement(type) ?? Shape(type) : null;
         if (shape is null || !walking.Add(shape)) yield break;
         foreach (var member in McpToolGenerator.Positional(shape))
-        foreach (var argument in Under(path + "." + member.Name, member.Name, member.Type, walking))
+        foreach (var argument in Under(path + "." + member.Name, member.Name, member.Type, walking, depth + 1))
             yield return argument;
         walking.Remove(shape);
     }
