@@ -18,7 +18,7 @@ internal static class CheckMethods
 
     private static readonly SymbolDisplayFormat Full = SymbolDisplayFormat.FullyQualifiedFormat;
 
-    private sealed record WrittenCheck(INamedTypeSymbol? Holder, string? Name, bool Explicit, CheckRefusal? Refusal);
+    private sealed record WrittenCheck(INamedTypeSymbol? Holder, string? Name, CheckRefusal? Refusal);
 
     private sealed record Context(IAssemblySymbol From, string? WrittenIn);
 
@@ -47,24 +47,24 @@ internal static class CheckMethods
 
     private static WrittenCheck Written(ValidationSite site) => site.Attribute.ConstructorArguments switch
     {
-        [{ Value: string name }] => Named(site.Declared.ContainingType, name, false),
-        [{ Value: INamedTypeSymbol holder }, { Value: string name }] => Named(holder, name, true),
+        [{ Value: string name }] => Named(site.Declared.ContainingType, name),
+        [{ Value: INamedTypeSymbol holder }, { Value: string name }] => Named(holder, name),
         [_, { Value: string }] => Early(
             "the holder type is not a class, a struct or an interface that can be named",
             "Name the class, struct or interface that declares the method"),
         _ => Early("the attribute is not written with a method name", "Write [Check(nameof(Method))]"),
     };
 
-    private static WrittenCheck Named(INamedTypeSymbol holder, string written, bool explicitHolder)
+    private static WrittenCheck Named(INamedTypeSymbol holder, string written)
     {
         var name = written.StartsWith('@') ? written[1..] : written;
         return string.IsNullOrWhiteSpace(name)
             ? Early("the method name is empty", "Pass the method as nameof(Method), or its name in a string")
-            : new WrittenCheck(holder, name, explicitHolder, null);
+            : new WrittenCheck(holder, name, null);
     }
 
     private static WrittenCheck Early(string why, string remedy) =>
-        new(null, null, false, new CheckRefusal(why, remedy));
+        new(null, null, new CheckRefusal(why, remedy));
 
     private static string Elsewhere(Context context) =>
         $"The attribute is written in the referenced assembly '{context.WrittenIn}', so it can only be fixed there";
@@ -97,7 +97,7 @@ internal static class CheckMethods
                     context,
                     "Declare the method in a type that is not generic, and name it with "
                     + "Check(typeof(Holder), nameof(Method))"));
-        return written.Explicit ? Unreachable(holder, context) : null;
+        return Unreachable(holder, context);
     }
 
     private static string? Hidden(INamedTypeSymbol type, IAssemblySymbol from) =>
@@ -125,8 +125,7 @@ internal static class CheckMethods
     {
         Accessibility.Public => true,
         Accessibility.Internal or Accessibility.ProtectedOrInternal =>
-            SymbolEqualityComparer.Default.Equals(symbol.ContainingAssembly, from)
-            || symbol.ContainingAssembly.GivesAccessTo(from),
+            symbol.ContainingAssembly.GivesAccessTo(from),
         _ => false,
     };
 

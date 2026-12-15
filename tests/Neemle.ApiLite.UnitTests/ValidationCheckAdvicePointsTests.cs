@@ -25,6 +25,7 @@ public sealed class ValidationCheckAdvicePointsTests
             + "public class Holders { public static string? TextOwn(string? v) => null; "
             + "public static bool Param(int v) => true; "
             + "public static ref readonly bool RR(string? v) { throw null!; } }\n"
+            + "internal class HiddenOuter { public class Inner { public static bool Ok(string? v) => true; } }\n"
             + "public class Deep0 { public static bool Deep(string? v) => true; }\n");
         for (var i = 1; i < 300; i++) text.Append($"public class Deep{i} : Deep{i - 1} {{ }}\n");
         text.Append("public class RemoteAttrs {\n"
@@ -34,6 +35,7 @@ public sealed class ValidationCheckAdvicePointsTests
             + " [Check(typeof(Holders), \"TextOwn\", ErrorMessage = \"x\")] public string? E { get; set; }\n"
             + " [Check(typeof(Deep299), \"Nope\")] public string? D { get; set; }\n"
             + " [Check(typeof(Outer<int>.Inner), \"Ok\")] public string? N { get; set; }\n"
+            + " [Check(typeof(HiddenOuter.Inner), \"Ok\")] public string? H { get; set; }\n"
             + " [Check(typeof(DayOfWeek), \"Ok\")] public string? K { get; set; } }\n");
         return text.ToString();
     }
@@ -71,14 +73,20 @@ public sealed class ValidationCheckAdvicePointsTests
     {
         var messages = Run("public sealed class Heir : Lib.RemoteAttrs { }", referenced: true);
 
-        Assert.Equal(7, messages.Length);
-        Assert.All(messages, m => Assert.Contains(Elsewhere, m, Ordinal));
+        Assert.Equal(8, messages.Length);
+        Assert.All(
+            messages.Where(m => !m.Contains("internal to another assembly", Ordinal)),
+            m => Assert.Contains(Elsewhere, m, Ordinal));
         Assert.Single(messages, m => m.Contains("is declared in the generic type 'Shared<int>'", Ordinal));
         Assert.Equal(2, messages.Count(m => m.Contains("a method name holds no '.'", Ordinal)));
         Assert.Single(
             messages, m => m.Contains("ErrorMessage is set, but 'TextOwn' returns the text itself", Ordinal));
         Assert.Single(messages, m => m.Contains("deeper than that limit", Ordinal));
         Assert.Single(messages, m => m.Contains("is a generic type, or nested in one", Ordinal));
+        Assert.Single(
+            messages,
+            m => m.Contains("it is internal to another assembly", Ordinal)
+                 && m.Contains("Have the assembly 'PointsLib_", Ordinal));
         Assert.Single(messages, m => m.Contains("'DayOfWeek' is not a class, a struct or an interface", Ordinal));
         Assert.All(messages, m => Assert.DoesNotContain("declare a method of that form in source", m, Ordinal));
         Assert.All(messages, m => Assert.DoesNotContain("Make it public", m, Ordinal));
@@ -172,5 +180,17 @@ public sealed class ValidationCheckAdvicePointsTests
         var message = Only(Body("[Check(\"N.RulesC.Ok\")]"), referenced: false);
 
         Assert.Contains("Write Check(typeof(N.RulesC), nameof(N.RulesC.Ok))", message, Ordinal);
+    }
+
+    [Fact(DisplayName = "[UC-025] an object parameter accepts a member of an interface type")]
+    public void An_object_parameter_accepts_a_member_of_an_interface_type()
+    {
+        var messages = Run(
+            "public interface IThing { }\n"
+            + "public sealed class Body { [Check(nameof(M))] public IThing? V { get; set; } "
+            + "public static bool M(object? v) => true; }",
+            referenced: false);
+
+        Assert.Empty(messages);
     }
 }
