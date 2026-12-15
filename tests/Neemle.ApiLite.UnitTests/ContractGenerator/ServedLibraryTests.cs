@@ -125,7 +125,8 @@ public sealed class ServedLibraryTests
 
     [Theory(DisplayName = "[SEC][APIL-199] D3 a derived gate on the assembly of a reference tells the host to declare "
         + "it only where the host generates the calls")]
-    [InlineData("public class Tools { " + Tool + " }", "", "declare it with [assembly: ApiLiteGate] or apply [LibGate]")]
+    [InlineData("public class Tools { " + Tool + " }", "",
+        "declare it with [assembly: ApiLiteGate] or apply [LibGate]")]
     [InlineData("[ApiController(\"a\")] public class Api { " + Verb + "public " + Ret + " }", "",
         "assembly Lib must declare it with [assembly: ApiLiteGate] or apply [LibGate]" + Reference)]
     public void A_derived_gate_on_a_referenced_assembly(string types, string host, string how) =>
