@@ -22,6 +22,8 @@ public sealed class UncheckedBodyMatrixTests
 
     private const string Unseen = "it has no getter this assembly can see";
 
+    private const string Hidden = "it is hidden by a member of the same name";
+
     private const BindingFlags Declared =
         BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
 
@@ -112,16 +114,18 @@ public sealed class UncheckedBodyMatrixTests
 
     [Theory(DisplayName = "[SEC] a host member of the same name hides a base rule only when d.Name would bind to it")]
     [InlineData("[Required] public string? Code { get; set; }", "public class Code<T> { }", true, "")]
-    [InlineData("[Required] public string? Code { get; set; }", "public new void Code<T>() { }", false, "")]
+    [InlineData("[Required] public string? Code { get; set; }", "public new void Code<T>() { }", false,
+        "APILITE032", Hidden)]
     [InlineData("[Required] public string? this[int i] { set { } }",
         "public string this[string s] => s;", false, "APILITE032")]
     [InlineData("[Required] public string? this[int i] { set { } }", "", false, "APILITE032")]
-    public void A_hiding_member_of_another_signature(string declared, string member, bool refused, string ids)
+    public void A_hiding_member_of_another_signature(
+        string declared, string member, bool refused, string ids, string reason = Unseen)
     {
         var cell = new Cell(
             "name", $"public class Base {{ {declared} }}",
             $"public sealed class Host : Base {{ {member} }}",
-            ids.Split(',', StringSplitOptions.RemoveEmptyEntries), refused, Unseen);
+            ids.Split(',', StringSplitOptions.RemoveEmptyEntries), refused, reason);
 
         Prove(Origin.Referenced, "required", [cell]);
     }
@@ -360,8 +364,8 @@ public sealed class UncheckedBodyMatrixTests
         var wanted = string.Join(",", cell.Expected.Order(StringComparer.Ordinal));
         if (ids != wanted) yield return $"  {cell.Name}: reported '{ids}', wanted '{wanted}'";
         if (refused != cell.Refused) yield return $"  {cell.Name}: checked at run time is {refused}";
-        var advice = origin == Origin.Source
-            ? "Give the property a public or internal getter"
+        var advice = cell.Reason == Hidden ? "Rename the member that hides it"
+            : origin == Origin.Source ? "Give the property a public or internal getter"
             : "Give the property a public getter";
         foreach (var message in reports.Where(d => d.Id == "APILITE032").Select(d => d.GetMessage()))
         {

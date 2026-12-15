@@ -110,9 +110,20 @@ exact type of the body parameter:
   that declares only a setter is read through the getter it inherits. An internal getter of another assembly is not
   read, with or without `InternalsVisibleTo`. A rule on a member typed by a type parameter is judged at the type that
   closes the parameter, and `APILITE032` is reported there. A member the compiler does not import from a referenced
-  assembly (a private one, or a non-virtual internal one it is not granted) is not seen and not reported. The rules of
-  a base property that a member of the same name hides (a public one, or an internal one of this project) are neither
-  checked nor reported: the validator reads the hiding member by that name.
+  assembly (a private one, or a non-virtual internal one it is not granted) is not seen and not reported.
+- A member of the same name that the validator can see (a public one, or an internal one of this project or of an
+  assembly that grants it `InternalsVisibleTo`) hides a base property: the validator reads the hiding member by that
+  name, so the base property's rules are not checked. `APILITE032` reports this at the inheriting type, naming the base
+  member, when the base property is public and a request could fill it (a public setter or `init`, `[JsonInclude]`, or a
+  constructor parameter of its name), unless a public instance property of that name takes its place in the request
+  body. A property takes that place when it is not always ignored (`[JsonIgnore]`; on the `jsonlite` path also
+  `[JsonLiteIgnore]`, `[WireIgnore]` and the `JsonLiteIgnoreAttributes` names) and has the same JSON name
+  (`[JsonPropertyName]`; on the `jsonlite` path also `[JsonLiteName]`; a property with neither is compared by its
+  camelCase name). No check is added for the base rule: the `jsonlite` codec does not fill a hidden property, so a
+  `[Required]` check would refuse every request. With `ApiLiteJson=stj` the request value can reach the hidden
+  property, and it is then accepted unchecked. A rule that already draws `APILITE041`, `APILITE042` or `APILITE043`
+  gets no second report.
+- A rule written on an interface member is not read.
 - A body declared as an array is not validated, and neither the array nor its element type is reported: the rules of the
   element type are not applied to the elements.
 - An MCP tool that takes a body shape (a positional record or class bound member by member from the tool's arguments) is

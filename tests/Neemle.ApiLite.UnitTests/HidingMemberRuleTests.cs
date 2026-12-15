@@ -14,17 +14,18 @@ namespace Neemle.ApiLite.Tests;
 public sealed class HidingMemberRuleTests
 {
     [Theory]
-    [InlineData("private new int Name = 42;", true)]
-    [InlineData("private new int Name { get; set; }", true)]
-    [InlineData("protected new int Name = 42;", true)]
-    [InlineData("private protected new int Name = 42;", true)]
-    [InlineData("public new int Name { get; set; }", false)]
-    [InlineData("public new int Name = 42;", false)]
-    [InlineData("internal new int Name = 42;", false)]
-    [InlineData("public new static int Name = 42;", false)]
-    [InlineData("public new void Name() { }", false)]
-    [InlineData("public override string? Name { get; set; }", true)]
-    public void A_base_rule_holds_unless_the_derived_member_is_one_the_validator_sees(string member, bool rule)
+    [InlineData("private new int Name = 42;", true, 0)]
+    [InlineData("private new int Name { get; set; }", true, 0)]
+    [InlineData("protected new int Name = 42;", true, 0)]
+    [InlineData("private protected new int Name = 42;", true, 0)]
+    [InlineData("public new int Name { get; set; }", false, 0)]
+    [InlineData("public new int Name = 42;", false, 1)]
+    [InlineData("internal new int Name = 42;", false, 1)]
+    [InlineData("public new static int Name = 42;", false, 1)]
+    [InlineData("public new void Name() { }", false, 1)]
+    [InlineData("public override string? Name { get; set; }", true, 0)]
+    public void A_base_rule_holds_unless_the_derived_member_is_one_the_validator_sees(
+        string member, bool rule, int reports)
     {
         var verb = member.Contains("override", StringComparison.Ordinal) ? "virtual" : "";
         var compilation = GeneratorCompileHarness.Compile("HidingMember", $$"""
@@ -59,6 +60,7 @@ public sealed class HidingMemberRuleTests
         var overload = Overload(run.Text("ApiLite.Validators.g.cs"), "Probe.Payload");
         Assert.Equal(rule, overload.Contains("Name is required", StringComparison.Ordinal));
         Assert.Contains("Id is required", overload, StringComparison.Ordinal);
+        Assert.Equal(reports, run.Diagnostics.Count(d => d.Id == "APILITE032"));
     }
 
     // The overload for Payload alone: the Base type has a validator of its own that says "Name is required".
