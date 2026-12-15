@@ -147,7 +147,7 @@ public sealed class ValidationCheckRemedyTests
             "'Closed' is not accessible from the generated code (it is internal to another assembly)",
             message, Ordinal);
         Assert.Contains(
-            "have that assembly grant InternalsVisibleTo to this one, so that it is at least internal",
+            "grant InternalsVisibleTo to this one, or make it public there",
             message, Ordinal);
     }
 
