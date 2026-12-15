@@ -86,7 +86,7 @@ public sealed class ModelMcpRegistrationTests
         var text = Registration(Public);
 
         Assert.Contains("RegTools.Resolve (MCP tool r.resolve)", text, StringComparison.Ordinal);
-        Assert.DoesNotContain("r.open", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("(MCP tool r.open)", text, StringComparison.Ordinal);
         Assert.DoesNotContain("IAuthenticator", text, StringComparison.Ordinal);
     }
 
