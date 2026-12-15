@@ -14,12 +14,10 @@ internal static class RemovedAuthorizerMember
     internal static readonly DiagnosticDescriptor NeverCalled = new(
         "APILITE062", "ApiLite does not call a removed IAuthorizer member",
         "'{0}'{1} implements IAuthorizer and also has a public HasPermissionAsync(string, string, Guid?). ApiLite asks "
-            + "only HasPermissionAsync(userId, permission) and never calls this method itself. Move its check into "
-            + "the two-argument method or into a Permission method of [assembly: ApiLiteModel], then remove or rename "
-            + "it{2}.",
+            + "only HasPermissionAsync(userId, permission) and never calls this method itself. {2}.",
         "ApiLite", DiagnosticSeverity.Error, isEnabledByDefault: true);
 
-    internal sealed record Finding(string Type, string Assembly, DeclarationLocation? Site, string Tail);
+    internal sealed record Finding(string Type, string Assembly, DeclarationLocation? Site, string Remedy);
 
     internal static void Register(
         IncrementalGeneratorInitializationContext context, IncrementalValueProvider<bool> standDown) =>
@@ -30,7 +28,7 @@ internal static class RemovedAuthorizerMember
     {
         foreach (var finding in findings)
             spc.ReportDiagnostic(Diagnostic.Create(
-                NeverCalled, finding.Site?.ToLocation(), finding.Type, finding.Assembly, finding.Tail));
+                NeverCalled, finding.Site?.ToLocation(), finding.Type, finding.Assembly, finding.Remedy));
     }
 
     private static EquatableArray<Finding> Find(Compilation compilation, CancellationToken cancellation)
@@ -44,24 +42,29 @@ internal static class RemovedAuthorizerMember
             if (Unasked(type, authorizer) is { } method)
                 found.Add(new Finding(
                     type.ToDisplayString(), Named(compilation, type.ContainingAssembly),
-                    SiteOf(method) ?? SiteOf(type), Tail(compilation, type, method)));
+                    SiteOf(method) ?? SiteOf(type), Remedy(compilation, type, method)));
         }
 
         return found.ToImmutable();
     }
 
-    private static string Tail(Compilation compilation, INamedTypeSymbol type, IMethodSymbol method)
+    private const string Move = "move its check into the two-argument method or into a Permission method of "
+        + "[assembly: ApiLiteModel], then remove or rename it";
+
+    private static string Remedy(Compilation compilation, INamedTypeSymbol type, IMethodSymbol method)
     {
         var declaring = method.ContainingAssembly;
-        if (SymbolEqualityComparer.Default.Equals(declaring, compilation.Assembly)) return "";
+        if (SymbolEqualityComparer.Default.Equals(declaring, compilation.Assembly)) return Capital(Move);
         if (SymbolEqualityComparer.Default.Equals(declaring, type.ContainingAssembly))
-            return "; " + ReferenceRemedy.Text;
-        var inherited = "; it is inherited from '" + method.ContainingType.ToDisplayString() + "' (assembly "
-            + declaring.Name + "): ";
+            return Capital(Move) + "; " + ReferenceRemedy.Text;
+        var inherited = "Its check lives in '" + method.ContainingType.ToDisplayString() + "' (assembly "
+            + declaring.Name + "): fix assembly " + declaring.Name + " (" + Move + "), or ";
         return SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, compilation.Assembly)
-            ? inherited + "fix that assembly, or implement IAuthorizer on a class that does not inherit it"
-            : inherited + ReferenceRemedy.Text;
+            ? inherited + "implement IAuthorizer on a class that does not inherit it"
+            : inherited + "remove the reference to " + type.ContainingAssembly.Name;
     }
+
+    private static string Capital(string text) => char.ToUpperInvariant(text[0]) + text.Substring(1);
 
     private static string Named(Compilation compilation, IAssemblySymbol assembly) =>
         SymbolEqualityComparer.Default.Equals(assembly, compilation.Assembly) ? "" : $" (assembly {assembly.Name})";

@@ -39,8 +39,10 @@ public sealed partial class McpToolGenerator
         if (!ValidationGenerator.HasValidator(shape, compilation.Assembly)) return built;
         if (UnboundRules(shape) is { } loose)
         {
-            notes.Add(Diagnostic.Create(
-                UnboundBodyRule, where, UnboundArguments(parameter.Name, route, shape, loose)));
+            var arguments = UnboundArguments(parameter.Name, route, shape, loose);
+            notes.Add(InheritedFrom(shape, loose, compilation) is { } tail
+                ? ReferenceRemedy.Told(UnboundBodyRule, where, tail, arguments)
+                : Diagnostic.Create(UnboundBodyRule, where, arguments));
             return built;
         }
         return CallValidator(index, built, checks);
@@ -72,6 +74,26 @@ public sealed partial class McpToolGenerator
         var bound = new HashSet<string>(Positional(shape).Select(m => m.Name), System.StringComparer.Ordinal);
         var loose = ValidationGenerator.RuledProperties(shape).Where(n => !bound.Contains(n)).ToList();
         return loose.Count == 0 ? null : loose;
+    }
+
+    private static string? InheritedFrom(INamedTypeSymbol shape, List<string> loose, Compilation compilation)
+    {
+        var declared = loose
+            .Select(name => (Name: name, Type: Declarer(shape, name)))
+            .Where(x => !SymbolEqualityComparer.Default.Equals(x.Type.ContainingAssembly, compilation.Assembly))
+            .ToList();
+        if (declared.Count == 0) return null;
+        var assemblies = declared.Select(x => x.Type.ContainingAssembly.Name).Distinct().Order().ToList();
+        return "; " + string.Join(", ", declared.Select(x => $"'{x.Name}' is inherited from "
+            + $"'{x.Type.ToDisplayString()}' (assembly {x.Type.ContainingAssembly.Name})"))
+            + ": fix assembly " + string.Join(" and ", assemblies) + ", or use a body type that does not inherit it";
+    }
+
+    private static INamedTypeSymbol Declarer(INamedTypeSymbol shape, string name)
+    {
+        var at = shape;
+        while (!at.GetMembers(name).OfType<IPropertySymbol>().Any()) at = at.BaseType!;
+        return at;
     }
 
     // The arguments of the APILITE033 text: the parameter, the route, the type, the members a rule is on and the loose

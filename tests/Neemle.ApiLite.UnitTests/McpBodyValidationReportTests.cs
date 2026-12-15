@@ -15,6 +15,7 @@ public sealed class McpBodyValidationReportTests
         namespace Contracts
         {
             public sealed record Item([property: Neemle.ApiLite.Validation.Required] string Name);
+            public class LibBase { [Neemle.ApiLite.Validation.Required] public string? Note { get; init; } }
         }
         """;
 
@@ -29,6 +30,7 @@ public sealed class McpBodyValidationReportTests
             public sealed record Noted(string Title) { [Required] public string? Note { get; init; } }
             public sealed record Boxed<T>([property: Required] string Name);
             public sealed record Plain(string? Title);
+            public sealed record Based(string Title) : Contracts.LibBase;
             public sealed record Mixed([property: Required] string Title)
             {
                 [Required] public string? Note { get; init; }
@@ -113,6 +115,22 @@ public sealed class McpBodyValidationReportTests
         Assert.DoesNotContain("no validator is generated", message, StringComparison.Ordinal);
         Assert.DoesNotContain("non-generic", message, StringComparison.Ordinal);
         Assert.DoesNotContain("GeneratedValidation", built.Text, StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-199] a rule on a property inherited from a referenced base names that base and "
+                        + "its assembly and a remedy that builds; an own property does not")]
+    public void A_rule_inherited_from_a_referenced_base_names_its_assembly()
+    {
+        var inherited = Assert.Single(Generate("Based body", referenced: true).Reports);
+        var own = Assert.Single(Generate("Noted body").Reports);
+
+        Assert.Equal("APILITE033", inherited.Id);
+        Assert.Contains("'Note' is inherited from 'Contracts.LibBase' (assembly McpReportContracts_",
+            inherited.GetMessage(), StringComparison.Ordinal);
+        Assert.EndsWith("or use a body type that does not inherit it", inherited.GetMessage(),
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("inherited from", own.GetMessage(), StringComparison.Ordinal);
+        Assert.Empty(Generate("Plain body", referenced: true).Reports);
     }
 
     [Fact(DisplayName = "a generic shape with rules is reported at the parameter and gets no validator call")]

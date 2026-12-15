@@ -70,10 +70,12 @@ internal static partial class UnaskedGate
                 : GateDiagnostics.Display(SymbolNames.MetadataName(declared));
         }
 
+        private static string Matched(string gate) =>
+            "it derives from the gate attribute [" + gate + "], and a gate is matched by its exact class; ";
+
         private string Derived(ISymbol carrier, string gate)
         {
-            var matched = "it derives from the gate attribute [" + gate + "], and a gate is matched by its exact "
-                + "class; ";
+            var matched = Matched(gate);
             var declare = "with [assembly: ApiLiteGate] or apply [" + gate + "]";
             return HostActs(carrier)
                 ? matched + "declare it " + declare
@@ -84,7 +86,9 @@ internal static partial class UnaskedGate
         {
             foreach (var (carrier, why, remedy) in Places(use))
                 if (derived.Length == 0) Add(carrier, use, why, remedy);
-                else Add(carrier, use, Derived(carrier, derived), "", HostActs(carrier));
+                else if (use.Place == Place.Method && carrier is IMethodSymbol method && _served.Of(method).Count > 0)
+                    Add(carrier, use, Derived(carrier, derived), "", HostActs(carrier));
+                else Add(carrier, use, Matched(derived) + why, remedy);
         }
 
         private IEnumerable<(ISymbol Carrier, string Why, string Remedy)> Places(Use use) => use.Place switch

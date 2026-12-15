@@ -39,9 +39,9 @@ internal sealed class AccessScope
     internal string Name(ISymbol carrier)
     {
         var name = Bare(carrier);
-        return carrier is IAssemblySymbol or IModuleSymbol || IsOwn(carrier)
+        return IsOwn(carrier)
             ? name
-            : name + " (assembly " + carrier.ContainingAssembly.Name + ")";
+            : name + " (assembly " + (carrier as IAssemblySymbol ?? carrier.ContainingAssembly).Name + ")";
     }
 
     private static string Bare(ISymbol symbol)

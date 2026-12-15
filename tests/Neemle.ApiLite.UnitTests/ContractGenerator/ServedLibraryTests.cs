@@ -117,24 +117,24 @@ public sealed class ServedLibraryTests
         "IOwnerOnly (assembly Lib)", "LibGate", OnAType)]
     [InlineData("[LibGate] public interface IOwnerOnly { } public class Root { " + Tool + " } public class Leaf : "
         + "Root, IOwnerOnly { }", "", "IOwnerOnly (assembly Lib)", "LibGate", OnAType)]
-    [InlineData("public class Tools { " + Tool + " }", "[assembly: LibGate] ", "Lib", "LibGate", OnTheAssembly)]
-    [InlineData("public class Tools { " + Tool + " }", "[module: LibGate] ", "Lib", "LibGate", OnTheModule)]
+    [InlineData("public class Tools { " + Tool + " }", "[assembly: LibGate] ", "Lib (assembly Lib)", "LibGate",
+        OnTheAssembly)]
+    [InlineData("public class Tools { " + Tool + " }", "[module: LibGate] ", "Lib (assembly Lib)", "LibGate",
+        OnTheModule)]
     public void A_gate_a_served_tool_passes_through_is_refused(
         string types, string head, string carrier, string gate, string why) =>
         Unlocated(Refused(types, HostsTools, LibraryGate, head), carrier, gate, why + Reference);
 
-    [Theory(DisplayName = "[SEC][APIL-199] D3 a derived gate on the assembly of a reference tells the host to declare "
-        + "it only where the host generates the calls")]
-    [InlineData("public class Tools { " + Tool + " }", "",
-        "declare it with [assembly: ApiLiteGate] or apply [LibGate]")]
-    [InlineData("[ApiController(\"a\")] public class Api { " + Verb + "public " + Ret + " }", "",
-        "assembly Lib must declare it with [assembly: ApiLiteGate] or apply [LibGate]" + Reference)]
-    public void A_derived_gate_on_a_referenced_assembly(string types, string host, string how) =>
+    [Theory(DisplayName = "[SEC][APIL-199] D3 a derived gate on the assembly of a reference is told to put it on the "
+        + "methods, for a tool library and a REST library alike")]
+    [InlineData("public class Tools { " + Tool + " }", "")]
+    [InlineData("[ApiController(\"a\")] public class Api { " + Verb + "public " + Ret + " }", "")]
+    public void A_derived_gate_on_a_referenced_assembly(string types, string host) =>
         Unlocated(
             Refused("public sealed class WideAttribute : LibGateAttribute { } " + types, host + HostsTools,
                 LibraryGate, "[assembly: Wide] "),
-            "Lib", "Wide", "it derives from the gate attribute [LibGate], and a gate is matched by its exact class; "
-            + how);
+            "Lib (assembly Lib)", "Wide", "it derives from the gate attribute [LibGate], and a gate is matched by its "
+            + "exact class; " + OnTheAssembly + Reference);
 
     [Fact(DisplayName = "[SEC][APIL-199] APILITE063 refuses a gate a host puts on an override of a library tool, at "
         + "the attribute")]

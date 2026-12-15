@@ -20,8 +20,8 @@ public sealed class UnaskedGateLibraryTests
     private const string Derived = "it derives from the gate attribute [LibGate], and a gate is matched by its exact "
         + "class; declare it with [assembly: ApiLiteGate] or apply [LibGate]";
 
-    private const string DerivedByLibrary = "it derives from the gate attribute [LibGate], and a gate is matched by its "
-        + "exact class; assembly Lib must declare it with [assembly: ApiLiteGate] or apply [LibGate]";
+    private const string DerivedByLibrary = "it derives from the gate attribute [LibGate], and a gate is matched by "
+        + "its exact class; assembly Lib must declare it with [assembly: ApiLiteGate] or apply [LibGate]";
 
     private const string LibraryGate = """
         [assembly: ApiLiteGate(typeof(LibGateAttribute), Model = "tenantId", Method = nameof(MmAccess.TenantOwner))]
@@ -60,7 +60,9 @@ public sealed class UnaskedGateLibraryTests
         OnAType + Reference)]
     [InlineData("public class Root { " + Run + " } [LibGate] public class Leaf : Root { }", "Leaf", "LibGate",
         OnAType + Reference)]
-    [InlineData("[WideGate] public class Tools { " + Run + " }", "Tools", "WideGate", Derived)]
+    [InlineData("[WideGate] public class Tools { " + Run + " }", "Tools", "WideGate",
+        "it derives from the gate attribute [LibGate], and a gate is matched by its exact class; " + OnAType
+        + Reference)]
     public void A_gate_on_a_referenced_tool_type_is_reported(string types, string carrier, string gate, string why)
     {
         var diagnostic = Assert.Single(Reported(Host(Image(Library(types)))));
@@ -86,6 +88,20 @@ public sealed class UnaskedGateLibraryTests
 
         Assert.Equal(Never("Tools.Run", gate, why), Message(diagnostic));
         Assert.Equal(Location.None, diagnostic.Location);
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-199] D3 the advice for a derived gate on a referenced tool builds: on the method, "
+        + "declared by the host")]
+    public void A_derived_gate_on_the_method_of_a_referenced_tool_builds()
+    {
+        const string wide = "[assembly: ApiLiteGate(typeof(WideGateAttribute), Model = \"tenantId\", "
+            + "Method = nameof(MmAccess.TenantOwner))]\n";
+        var library = Image(Library("public class Tools { [Authorize] [WideGate] " + Run + " }"));
+
+        var host = Compile(
+            Source("[McpToolHost] public partial class LibHost : McpHost;", LibraryGate + wide), library);
+
+        Assert.Empty(Reported(host));
     }
 
     [Fact(DisplayName = "[SEC][APIL-199] D3 a derived gate on a referenced action is told the library remedy, since "

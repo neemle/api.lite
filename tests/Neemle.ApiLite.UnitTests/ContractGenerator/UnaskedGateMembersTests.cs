@@ -45,6 +45,18 @@ public sealed class UnaskedGateMembersTests
         $"it derives from the gate attribute [{gate}], and a gate is matched by its exact class; declare it with "
         + $"[assembly: ApiLiteGate] or apply [{gate}]";
 
+    private static string Matched(string gate) =>
+        $"it derives from the gate attribute [{gate}], and a gate is matched by its exact class; ";
+
+    private const string OnAType = "it is on a type, and a gate is read from a method only; put it on each action or "
+        + "tool, or remove it";
+
+    private const string OnTheAssembly = "it is on the assembly, and a gate is read from the action or tool method "
+        + "only; put it on that method";
+
+    private const string OnASignature = "it is on a parameter or return value, and a gate is read from the action or "
+        + "tool method only; put it on that method";
+
     private static string Never(string carrier, string gate, string why) =>
         $"{carrier}: the gate attribute [{gate}] is never asked: {why}";
 
@@ -67,10 +79,6 @@ public sealed class UnaskedGateMembersTests
     [InlineData("public class A { [Authorize] [McpTool(\"g.t\")] [LeafGate] " + Body + " }", "A.Run", "LeafGate")]
     [InlineData("public class A { [McpTool(\"g.t\")] [OpenGate] [MidGate] [Authorize] " + Body + " }", "A.Run",
         "MidGate")]
-    [InlineData("[MidGate] public class A { }", "A", "MidGate")]
-    [InlineData("[LeafGate] public class A { }", "A", "LeafGate")]
-    [InlineData("public class A { [McpTool(\"g.t\")] public Task Run([MidGate] Guid tenantId) => "
-        + "Task.CompletedTask; }", "A.Run", "MidGate")]
     [InlineData("public class B { [MidGate] public virtual Task Run() => Task.CompletedTask; } public class A : B "
         + "{ [McpTool(\"g.t\")] public override Task Run() => Task.CompletedTask; }", "A.Run", "MidGate")]
     public void A_derived_gate_is_reported(string classes, string carrier, string gate)
@@ -98,7 +106,7 @@ public sealed class UnaskedGateMembersTests
     [Fact(DisplayName = "[SEC][APIL-199] APILITE063 refuses a derived gate on a method of no action or tool")]
     public void A_derived_gate_on_an_unrelated_method_is_reported() =>
         Assert.Equal(
-            Never("A.Run", "MidGate", Derived("OpenGate")),
+            Never("A.Run", "MidGate", Matched("OpenGate") + NotServed),
             Message(Assert.Single(Extended("public class A { [MidGate] " + Body + " }"))));
 
     [Fact(DisplayName = "[SEC][APIL-199] APILITE063 refuses a derived gate on the assembly")]
@@ -108,8 +116,24 @@ public sealed class UnaskedGateMembersTests
 
         var diagnostic = Assert.Single(Reported(compilation));
 
-        Assert.Equal(Never(compilation.AssemblyName!, "MidGate", Derived("OpenGate")), Message(diagnostic));
+        Assert.Equal(
+            Never(compilation.AssemblyName!, "MidGate", Matched("OpenGate") + OnTheAssembly), Message(diagnostic));
     }
+
+    [Theory(DisplayName = "[SEC][APIL-199] APILITE063 tells a derived gate on a type to go on the methods, where it "
+        + "is then matched by its exact class")]
+    [InlineData("[MidGate] public class A { }", "MidGate")]
+    [InlineData("[LeafGate] public class A { }", "LeafGate")]
+    public void A_derived_gate_on_a_type_is_told_to_go_on_the_methods(string classes, string gate) =>
+        Assert.Equal(
+            Never("A", gate, Matched("OpenGate") + OnAType), Message(Assert.Single(Extended(classes))));
+
+    [Fact(DisplayName = "[SEC][APIL-199] APILITE063 tells a derived gate on a parameter to go on the method")]
+    public void A_derived_gate_on_a_parameter_is_told_to_go_on_the_method() =>
+        Assert.Equal(
+            Never("A.Run", "MidGate", Matched("OpenGate") + OnASignature),
+            Message(Assert.Single(Extended("public class A { [McpTool(\"g.t\")] public Task Run([MidGate] Guid "
+                + "tenantId) => Task.CompletedTask; }"))));
 
     [Theory(DisplayName = "[SEC][APIL-199] APILITE063 refuses a declared gate of an overridden or implemented method "
         + "that the action or tool method does not carry")]
