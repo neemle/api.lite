@@ -74,7 +74,8 @@ public sealed class RegistrationSeamTests
         var run = GeneratorCompileHarness.Run(
             GeneratorCompileHarness.Compile(
                 name,
-                Source.Replace("namespace Seam", TenantDeclarations.Access + "namespace Seam", StringComparison.Ordinal),
+                Source.Replace(
+                    "namespace Seam", TenantDeclarations.Access + "namespace Seam", StringComparison.Ordinal),
                 references, uniqueName: false),
             new ApiGenerator(), new OpenApiGenerator(), new McpToolGenerator(), new RegistrationGenerator());
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);

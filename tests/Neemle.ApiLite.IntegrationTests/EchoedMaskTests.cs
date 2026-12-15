@@ -461,7 +461,8 @@ public class EchoedMaskTests
                 public FixtureHost() { }
 
                 public Task Audit(
-                    Neemle.ApiLite.McpCaller pat, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
+                    Neemle.ApiLite.McpCaller pat, Guid tenantId, Guid scopeId, string entityType, Guid entityId,
+                    string action) =>
                     Task.CompletedTask;
 
                 public void Stamp(Guid tenantId, Guid scopeId) { }

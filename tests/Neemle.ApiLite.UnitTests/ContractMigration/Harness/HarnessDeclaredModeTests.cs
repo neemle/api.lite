@@ -4,8 +4,8 @@ using static Neemle.ApiLite.Tests.McpSecurityHarness;
 
 namespace Neemle.ApiLite.Tests;
 
-// APIL-192: the declared form of the MCP security helpers, written over declared models (tenantId, and scopeId under it)
-// and called through CallOn. These rows prove the declared form emits the model gates.
+// APIL-192: the declared form of the MCP security helpers, written over declared models (tenantId, and scopeId
+// under it) and called through CallOn. These rows prove the declared form emits the model gates.
 [Collection("McpSecurity")]
 [Trait("Layer", "Unit")]
 public sealed class HarnessDeclaredModeTests

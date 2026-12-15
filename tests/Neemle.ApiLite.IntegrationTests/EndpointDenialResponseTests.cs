@@ -58,7 +58,8 @@ public class EndpointDenialResponseTests
         }
         """;
 
-    private static readonly Lazy<Built> Generated = new(() => Build("DenialHarness", HarnessSource, declarations: TenantDeclarations.Access));
+    private static readonly Lazy<Built> Generated =
+        new(() => Build("DenialHarness", HarnessSource, declarations: TenantDeclarations.Access));
     private static readonly Lazy<Assembly> Loaded = new(() => Generated.Value.Load());
 
     [Theory]

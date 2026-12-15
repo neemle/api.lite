@@ -482,7 +482,8 @@ public sealed class McpTenantAccessTests
             Wrapper(run.Text("ApiLite.McpTools.g.cs"), method), @"\s+", "");
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27][R3-F13][R4-F01][R4-F09][APIL-199] generated text: the skip flag of a controller "
+    [Fact(DisplayName = "[SEC][APIL-27][R3-F13][R4-F01][R4-F09][APIL-199] generated text: the skip flag of a "
+        + "controller "
         + "removes the model's Reach question from the wrapper of its MCP tool, and the permission of a scope tool is "
         + "still asked for the scope's tenant")]
     public void The_skip_flag_removes_the_reach_question_from_the_generated_text()

@@ -84,7 +84,8 @@ public sealed class SecTenantIsolationTests
         }
         """;
 
-    private static readonly Lazy<Assembly> Loaded = new(() => Build("SecTenant", Source, declarations: TenantDeclarations.Owning).Load());
+    private static readonly Lazy<Assembly> Loaded =
+        new(() => Build("SecTenant", Source, declarations: TenantDeclarations.Owning).Load());
 
     public static TheoryData<string, string, string> Verbs => new()
     {

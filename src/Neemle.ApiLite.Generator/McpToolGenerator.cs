@@ -167,9 +167,9 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         if (tools.Count == 0) return;
 
         var code = Gen.Render(
-            host.ContainingNamespace.DeclaredName(), Keyword(host.DeclaredAccessibility), host.Name, McpCallerType, B, tools,
-            readers.OrderBy(x => x.Key, System.StringComparer.Ordinal).Select(x => x.Value).ToList(), entries, schemas,
-            c.GetTypeByMetadataName(McpArgumentsType) is not null);
+            host.ContainingNamespace.DeclaredName(), Keyword(host.DeclaredAccessibility), host.Name, McpCallerType, B,
+            tools, readers.OrderBy(x => x.Key, System.StringComparer.Ordinal).Select(x => x.Value).ToList(), entries,
+            schemas, c.GetTypeByMetadataName(McpArgumentsType) is not null);
         spc.AddSource("ApiLite.McpTools.g.cs", code);
     }
 
@@ -1297,9 +1297,9 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         }
         if (carried && absent.Length > 0)
         {
-            where.Report(
-                spc, ScopeShape, null,
-                "AbsentReason is declared, but a model argument is published required, so every call carries an id and there is no absent case to explain");
+            where.Report(spc, ScopeShape, null,
+                "AbsentReason is declared, but a model argument is published required, so every call carries an id "
+                + "and there is no absent case to explain");
             return null;
         }
 

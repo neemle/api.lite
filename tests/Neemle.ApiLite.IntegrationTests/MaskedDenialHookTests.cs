@@ -575,7 +575,8 @@ public class MaskedDenialHookTests
                 public static readonly System.Collections.Generic.List<string> DenialRows = new();
 
                 public Task Audit(
-                    Neemle.ApiLite.McpCaller pat, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
+                    Neemle.ApiLite.McpCaller pat, Guid tenantId, Guid scopeId, string entityType, Guid entityId,
+                    string action) =>
                     Task.CompletedTask;
 
         {DENIALROWS}

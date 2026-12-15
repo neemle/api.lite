@@ -14,6 +14,9 @@ public class TenantResolutionHookTests
     private static readonly Guid TenantId = Guid.Parse("33333333-3333-3333-3333-333333333333");
     private static readonly Guid OwningTenantId = Guid.Parse("44444444-4444-4444-4444-444444444444");
 
+    private const string TenantAccessLookup =
+        "var __tenantIdAccess = ctx.RequestServices.GetRequiredService<global::Neemle.ApiLite.ITenantAccess>();";
+
     private const string StageHead =
         "if (!await ctx.RequestServices.GetRequiredService<global::Neemle.ApiLite.IAdmissionStage>()"
         + ".AdmitAsync(ctx))";
@@ -56,7 +59,9 @@ public class TenantResolutionHookTests
         }
         """;
 
-    private static readonly Lazy<Assembly> Deposits = new(() => Build("TenantDepositHarness", DepositHarness, declarations: TenantDeclarations.Access).Load());
+    private static readonly Lazy<Assembly> Deposits =
+        new(() => Build(
+            "TenantDepositHarness", DepositHarness, declarations: TenantDeclarations.Access).Load());
 
     private static string RouteOf(TokenShape shape) => shape switch
     {
@@ -152,7 +157,7 @@ public class TenantResolutionHookTests
         var hookBlock = src[hookIdx..permissionIdx];
         if (token == "tenantId")
         {
-            Assert.Contains("var __tenantIdAccess = ctx.RequestServices.GetRequiredService<global::Neemle.ApiLite.ITenantAccess>();", hookBlock);
+            Assert.Contains(TenantAccessLookup, hookBlock);
             Assert.Contains(TenantCheck, hookBlock);
             Assert.Contains("global::Neemle.ApiLite.RequestFacts.Of(ctx).TenantId", hookBlock);
         }

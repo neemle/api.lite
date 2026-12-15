@@ -137,7 +137,8 @@ public class ApiLiteBindingsTests
     }
 
     private static readonly string EndpointsSource =
-        Fixture("Endpoints").Replace("namespace Alt\n", TenantDeclarations.Access + "namespace Alt\n", StringComparison.Ordinal);
+        Fixture("Endpoints").Replace(
+            "namespace Alt\n", TenantDeclarations.Access + "namespace Alt\n", StringComparison.Ordinal);
 
     private sealed class Options(Dictionary<string, string> values) : AnalyzerConfigOptions
     {

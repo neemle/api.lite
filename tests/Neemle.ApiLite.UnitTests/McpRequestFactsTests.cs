@@ -336,8 +336,8 @@ public sealed class McpRequestFactsTests
         Assert.Empty(seenUnparented);
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27][N2-1][APIL-199] generated text: a tool of a controller that skips resource gates "
-        + "stamps no facts and reads no scope tenant; a tool of any other controller stamps them")]
+    [Fact(DisplayName = "[SEC][APIL-27][N2-1][APIL-199] generated text: a tool of a controller that skips resource "
+        + "gates stamps no facts and reads no scope tenant; a tool of any other controller stamps them")]
     public void A_skipping_tool_is_stamped_with_nothing()
     {
         var run = RunAll(WithFacts(DeclaredVariant("""

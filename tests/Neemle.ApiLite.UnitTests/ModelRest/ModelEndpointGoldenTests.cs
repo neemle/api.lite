@@ -133,7 +133,8 @@ public sealed class ModelEndpointGoldenTests
     [Fact(DisplayName = "golden: an action that names no model is the same endpoint with and without a declaration")]
     public void A_plain_route_is_byte_equal_with_and_without_declarations()
     {
-        var undeclared = ModelRestRun.Endpoints("[Authorize] [Get(\"plain\")] public Task<IResult> P() => null!;", "", "");
+        var undeclared = ModelRestRun.Endpoints(
+            "[Authorize] [Get(\"plain\")] public Task<IResult> P() => null!;", "", "");
 
         Assert.Equal(Whole(undeclared, "plain"), Whole(Declared.Value, "plain"));
     }
@@ -157,7 +158,8 @@ public sealed class ModelEndpointGoldenTests
         int[] Order(string text) =>
         [
             text.IndexOf("Unauthorized()", StringComparison.Ordinal), text.IndexOf("Forbidden()", StringComparison.Ordinal),
-            text.IndexOf("IAdmissionStage", StringComparison.Ordinal), text.IndexOf("HasPermission", StringComparison.Ordinal) is var asked and >= 0
+            text.IndexOf("IAdmissionStage", StringComparison.Ordinal),
+            text.IndexOf("HasPermission", StringComparison.Ordinal) is var asked and >= 0
                 ? asked : text.IndexOf("TenantPermission", StringComparison.Ordinal),
             text.IndexOf("var __c = new", StringComparison.Ordinal),
         ];

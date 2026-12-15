@@ -41,7 +41,8 @@ public class TenantOwnerOrPermissionGateTests
         }
         """;
 
-    private static readonly Lazy<Built> Generated = new(() => Build("CompoundHarness", HarnessSource, declarations: TenantDeclarations.Owning));
+    private static readonly Lazy<Built> Generated =
+        new(() => Build("CompoundHarness", HarnessSource, declarations: TenantDeclarations.Owning));
     private static readonly Lazy<Assembly> Loaded = new(() => Generated.Value.Load());
 
     [Fact(DisplayName = "[RequireTenantOwnerOrPermission] admits the tenant owner alone — the permission disjunct is never consulted")]
@@ -218,7 +219,8 @@ public class TenantOwnerOrPermissionGateTests
     [MemberData(nameof(ConflictingPairShapes))]
     public void Compound_attribute_paired_with_another_predicate_reports_APILITE021(string source)
     {
-        var diagnostics = Build("CompoundConflict", source, declarations: TenantDeclarations.Owning).GeneratorDiagnostics;
+        var diagnostics =
+            Build("CompoundConflict", source, declarations: TenantDeclarations.Owning).GeneratorDiagnostics;
 
         var reported = diagnostics.Where(d => d.Id == "APILITE021").ToList();
         Assert.Single(reported);
@@ -229,7 +231,8 @@ public class TenantOwnerOrPermissionGateTests
     [Fact(DisplayName = "the legal compound shape reports no APILITE020/APILITE021")]
     public void The_legal_shape_reports_no_diagnostic()
     {
-        var diagnostics = Build("CompoundHarness", HarnessSource, declarations: TenantDeclarations.Owning).GeneratorDiagnostics;
+        var diagnostics =
+            Build("CompoundHarness", HarnessSource, declarations: TenantDeclarations.Owning).GeneratorDiagnostics;
 
         Assert.DoesNotContain(diagnostics, d => d.Id == "APILITE020");
         Assert.DoesNotContain(diagnostics, d => d.Id == "APILITE021");
@@ -246,7 +249,8 @@ public class TenantOwnerOrPermissionGateTests
             + "\"fixture.compound.manage\")";
 
         Assert.Equal(1, Count(emitted, compound));
-        Assert.Equal(1, Count(emitted, "await __tenantIdAccess.CanAccessTenant(global::System.Guid.Parse(__uid), __tenantId)"));
+        Assert.Equal(
+            1, Count(emitted, "await __tenantIdAccess.CanAccessTenant(global::System.Guid.Parse(__uid), __tenantId)"));
         Assert.Equal(2, Count(emitted, "global::Neemle.ApiLite.RequestFacts.Of(ctx).TenantId = __tenantId;"));
         Assert.DoesNotContain(compound + " || ", emitted);
     }

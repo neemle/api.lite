@@ -17,7 +17,8 @@ public sealed class RemovedContractTests
     ];
 
     private const string PermissionRoute =
-        "[Authorize] [RequirePermission(\"p\")] [Get(\"t/{tenantId}\")] public Task<IResult> T(Guid tenantId) => null!;";
+        "[Authorize] [RequirePermission(\"p\")] [Get(\"t/{tenantId}\")] "
+        + "public Task<IResult> T(Guid tenantId) => null!;";
 
     private const string Tool = "[McpTool(\"t.x\", Description = \"d\", Mask = \"m\", " + ModelMcpRun.Tool + ")]";
 
@@ -61,7 +62,8 @@ public sealed class RemovedContractTests
 
     [Fact(DisplayName = "[APIL-199] AC2: the scan passes a host's own declared members of the same words")]
     public void The_scan_passes_a_declared_member() =>
-        McpEmissionScan.Check("await __service.Audit(__uid); await AuditDenial(__a); global::Host.McpPermission.Ask();");
+        McpEmissionScan.Check(
+            "await __service.Audit(__uid); await AuditDenial(__a); global::Host.McpPermission.Ask();");
 
     private static int[] Arities(string generated) =>
     [
@@ -133,7 +135,8 @@ public sealed class RemovedContractTests
             StringComparison.Ordinal));
     }
 
-    private static GeneratorCompileHarness.Outcome Generate(CSharpCompilation compilation, BuildProperties properties) =>
+    private static GeneratorCompileHarness.Outcome Generate(
+        CSharpCompilation compilation, BuildProperties properties) =>
         GeneratorCompileHarness.Run(
             compilation, properties, new ApiGenerator(), new OpenApiGenerator(), new McpToolGenerator(),
             new RegistrationGenerator());

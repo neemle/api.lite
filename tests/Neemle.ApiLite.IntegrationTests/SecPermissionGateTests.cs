@@ -53,7 +53,8 @@ public sealed class SecPermissionGateTests
             .Load());
 
     [Fact(DisplayName = "[SEC][UC-006] a caller the authorizer refuses gets 403 and the action is not called, and the "
-                        + "authorizer is asked once about THAT user and THAT permission, after the access question of THAT tenant")]
+                        + "authorizer is asked once about THAT user and THAT permission, "
+                        + "after the access question of THAT tenant")]
     public async Task A_denied_permission_answers_403_and_the_authorizer_is_asked_precisely()
     {
         var run = new Run(granted: false);

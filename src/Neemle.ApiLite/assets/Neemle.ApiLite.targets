@@ -8,7 +8,8 @@
   </PropertyGroup>
 
   <PropertyGroup>
-    <WarningsAsErrors Condition="'$(ApiLiteAllowGeneratorFailure)' != 'true'">$(WarningsAsErrors);CS8785</WarningsAsErrors>
+    <WarningsAsErrors
+      Condition="'$(ApiLiteAllowGeneratorFailure)' != 'true'">$(WarningsAsErrors);CS8785</WarningsAsErrors>
   </PropertyGroup>
 
   <!-- Opt-in pre-compile: with ApiLitePreCompile=true the generators run out of the compiler (tools/runner of this

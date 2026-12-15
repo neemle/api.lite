@@ -77,7 +77,8 @@ public class ScopeGateStructureTests
 
     private static readonly Lazy<string> ArmCensus = new(() =>
     {
-        var built = EndpointRuntimeHarness.Build("GateArmCensus", ArmCensusSource, declarations: TenantDeclarations.Owning);
+        var built = EndpointRuntimeHarness.Build(
+            "GateArmCensus", ArmCensusSource, declarations: TenantDeclarations.Owning);
         EndpointRuntimeHarness.AssertNoErrors("generator", built.GeneratorDiagnostics);
         Assert.False(string.IsNullOrWhiteSpace(built.Source), "the endpoint generator emitted nothing");
         return built.Source;
@@ -414,7 +415,8 @@ public class ScopeGateStructureTests
 
     private static readonly Lazy<SyntaxTree> Emitted = new(() =>
     {
-        var built = EndpointRuntimeHarness.Build("GateStructureHarness", HarnessSource, declarations: TenantDeclarations.Owning);
+        var built = EndpointRuntimeHarness.Build(
+            "GateStructureHarness", HarnessSource, declarations: TenantDeclarations.Owning);
         var errors = built.GeneratorDiagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
         Assert.True(errors.Count == 0,
             "the generator reported errors, so the emitted tree examined here is not a real build's: "

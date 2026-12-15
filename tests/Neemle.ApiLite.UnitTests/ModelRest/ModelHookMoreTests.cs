@@ -9,8 +9,8 @@ public sealed class ModelHookMoreTests
     private static string Member(string attributes, string route, string parameters) =>
         "[Authorize]" + attributes + "[Get(\"" + route + "\")] public Task<IResult> A(" + parameters + ") => null!;";
 
-    [Fact(DisplayName = "a route that names two declared tokens is refused, the first binds from its hook and the second "
-                        + "is read from the route")]
+    [Fact(DisplayName = "a route that names two declared tokens is refused, the first binds from its hook and the "
+                        + "second is read from the route")]
     public void Two_declared_tokens_bind_only_the_first()
     {
         var run = ModelRestRun.Run(
