@@ -20,10 +20,13 @@ public sealed class PlacementMatrixTests
 
     private const string Unpassed = "a declaration of a reference that no served call passes through";
 
+    private const string Replaced = "behind a served tool that declares its own [McpAccess], that one replaces it";
+
     private static string? NotRead(PlacementCell cell) => cell switch
     {
+        { Surface: Surface.Mcp, Kind: Kind.Access, Spot: Spot.Virtual or Spot.Abstract or Spot.Interface } => Replaced,
         { Kind: Kind.Gate, Declarer: Declarer.Nobody } => UndeclaredClass,
-        { Home: Home.PlainLibrary, Spot: Spot.Unrelated, Kind: not Kind.Access } => Unpassed,
+        { Home: Home.PlainLibrary, Spot: Spot.Unrelated } => Unpassed,
         { Home: Home.Library or Home.PlainLibrary, Spot: Spot.Unrelated, Kind: Kind.Gate,
             Declarer: not Declarer.Library }
             => Unpassed,
@@ -155,7 +158,8 @@ public sealed class PlacementMatrixTests
     private static string Arguments(PlacementCell cell, bool supplied)
     {
         var arguments = new List<string>();
-        if (cell.Kind is Kind.Gate or Kind.Permission or Kind.Access) arguments.Add($"\"tenantId\":\"{Tenant}\"");
+        if (cell.Kind is Kind.Gate or Kind.Permission) arguments.Add($"\"tenantId\":\"{Tenant}\"");
+        else if (cell.Kind == Kind.Access) arguments.Add($"\"target\":\"{Tenant}\"");
         else if (cell.Kind == Kind.CurrentUser && supplied) arguments.Add($"\"userId\":\"{Supplied}\"");
         if (cell.Spot is Spot.BodyType or Spot.BodyProperty or Spot.BodyInterface) arguments.Add("\"name\":\"n\"");
         if (cell.Spot == Spot.BodyMember && (cell.Kind != Kind.CurrentUser || supplied))

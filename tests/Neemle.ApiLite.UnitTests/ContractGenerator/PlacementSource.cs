@@ -6,7 +6,9 @@ internal sealed class PlacementSource(PlacementCell cell)
 {
     internal const string Route = "{tenantId}/x";
 
-    private const string Bound = "[McpAccess(McpAccessClass.Bound, Model = \"tenantId\", Arg = \"tenantId\")] ";
+    private const string Bound = "[McpAccess(McpAccessClass.Bound, Model = \"tenantId\", Arg = \"target\")] ";
+
+    private const string Classified = "[McpAccess(McpAccessClass.Bound, Model = \"tenantId\", Arg = \"tenantId\")] ";
 
     private const string Unscoped = "[McpAccess(McpAccessClass.Unscoped, Reason = \"open\")] ";
 
@@ -19,7 +21,12 @@ internal sealed class PlacementSource(PlacementCell cell)
         _ => Bound,
     };
 
-    private bool Tenanted => cell.Kind is Kind.Gate or Kind.Permission or Kind.Access;
+    private string Named => cell.Kind switch
+    {
+        Kind.Gate or Kind.Permission => "Guid tenantId",
+        Kind.Access => "Guid target",
+        _ => "string? note",
+    };
 
     private bool Current => cell.Kind == Kind.CurrentUser;
 
@@ -34,7 +41,7 @@ internal sealed class PlacementSource(PlacementCell cell)
     private string OnParameter(Spot spot) => Current ? At(spot) : "";
 
     private string Parameters(Spot spot) =>
-        (Current ? OnParameter(spot) + "Guid userId" : Tenanted ? "Guid tenantId" : "string? note")
+        (Current ? OnParameter(spot) + "Guid userId" : Named)
         + (Body ? ", Body body" : "");
 
     private string ServedParameters => Parameters(Spot.Served);
@@ -103,8 +110,8 @@ internal sealed class PlacementSource(PlacementCell cell)
         {
             var access = cell.Kind switch
             {
-                Kind.Access => "",
-                Kind.Gate or Kind.Permission => Bound,
+                Kind.Access when cell.Spot == Spot.Served => "",
+                Kind.Gate or Kind.Permission => Classified,
                 _ => Unscoped,
             };
             return "[McpTool(\"a.x\", Description = \"d\", Mask = \"m\", View = typeof(View), "

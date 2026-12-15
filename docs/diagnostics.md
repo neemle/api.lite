@@ -198,8 +198,8 @@ APILITE063 reports:
 - a gate or permission on an override below a served method that is not served itself: nothing runs it, so it is the
   same class with the same argument as the served method carries, or it goes;
 - a declared gate or a `Bound` or `Resolved` `[McpAccess]` on a tool that authenticates nobody;
-- a `Bound` or `Resolved` `[McpAccess]` on a method that is no tool, behind a served tool that carries no `[McpAccess]`,
-  or below one that carries another;
+- a `Bound` or `Resolved` `[McpAccess]` on a method that is no tool, behind a served tool that carries no `[McpAccess]`
+  (one of its own, of any class, replaces the one behind it), or below a served tool that carries another;
 - `[Authorize]` on a declaration behind or below a served method that does not carry it, including on a class deriving
   from the class of a public tool or action that it does not override. To serve a public override of an authorized
   method on purpose, declare it with `new`; behind an abstract method or an interface, remove `[Authorize]` from that
