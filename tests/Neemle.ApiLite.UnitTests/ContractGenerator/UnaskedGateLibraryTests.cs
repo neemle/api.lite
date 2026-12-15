@@ -50,13 +50,13 @@ public sealed class UnaskedGateLibraryTests
 
     [Theory(DisplayName = "[SEC][APIL-199] APILITE063 reads the type gates of a referenced type that declares or "
         + "inherits an [McpTool], once for the type that carries it")]
-    [InlineData("[LibGate] public class Tools { " + Run + " }", "Tools", "LibGate", OnAType)]
+    [InlineData("[LibGate] public class Tools { " + Run + " }", "Tools", "LibGate", OnAType + Reference)]
     [InlineData("[LibGate] public class Tools { " + Run + " [McpTool(\"l.two\")] public Task Two() => "
-        + "Task.CompletedTask; }", "Tools", "LibGate", OnAType)]
+        + "Task.CompletedTask; }", "Tools", "LibGate", OnAType + Reference)]
     [InlineData("[LibGate] public class Root { } public class Tools : Root { " + Run + " }", "Root", "LibGate",
-        OnAType)]
+        OnAType + Reference)]
     [InlineData("public class Root { " + Run + " } [LibGate] public class Leaf : Root { }", "Leaf", "LibGate",
-        OnAType)]
+        OnAType + Reference)]
     [InlineData("[WideGate] public class Tools { " + Run + " }", "Tools", "WideGate", Derived)]
     public void A_gate_on_a_referenced_tool_type_is_reported(string types, string carrier, string gate, string why)
     {
@@ -74,9 +74,9 @@ public sealed class UnaskedGateLibraryTests
     [InlineData("public class Root { [LibGate] public virtual Task Run() => Task.CompletedTask; } public class Tools "
         + ": Root { [McpTool(\"l.run\")] public override Task Run() => Task.CompletedTask; }", "LibGate",
         "the served method carries no gate of its own; put one on it, or remove this one; or, if this method is "
-        + "meant to be public, declare it with 'new' instead of 'override'")]
+        + "meant to be public, declare it with 'new' instead of 'override'" + Reference)]
     [InlineData("public class Tools { [McpTool(\"l.run\")] public Task Run([LibGate] int id) => Task.CompletedTask; }",
-        "LibGate", "it is on a parameter or return value, " + Read)]
+        "LibGate", "it is on a parameter or return value, " + Read + Reference)]
     public void A_gate_around_a_referenced_tool_is_reported(string types, string gate, string why)
     {
         var diagnostic = Assert.Single(Reported(Host(Image(Library(types)))));

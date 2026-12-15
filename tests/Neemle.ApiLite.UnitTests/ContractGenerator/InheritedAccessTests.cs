@@ -123,9 +123,9 @@ public sealed class InheritedAccessTests
     [InlineData("public class Root { [Authorize] public virtual " + Ret + " }",
         "public class H : Root { [McpTool(\"h.run\")] " + Kept + " }", "H.Run", Replace)]
     [InlineData("public class Root { [McpTool(\"l.run\")] public virtual " + Ret + " } public class Tools : Root { "
-        + "[Authorize] " + Kept + " }", "", "Root.Run (assembly Lib)", "")]
+        + "[Authorize] " + Kept + " }", "", "Root.Run (assembly Lib)", Reference)]
     [InlineData("public class Root { [McpTool(\"l.run\")] public virtual " + Ret + " }",
-        "public class H : Root { [Authorize] " + Kept + " }", "Root.Run (assembly Lib)", "")]
+        "public class H : Root { [Authorize] " + Kept + " }", "Root.Run (assembly Lib)", Reference)]
     public void An_authorize_through_a_reference_is_refused(
         string library, string host, string carrier, string remedy)
     {

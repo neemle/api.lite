@@ -38,6 +38,8 @@ public sealed class ServedLibraryTests
 
     private const string UnroutedUndeclared = ActionUndeclared + " and give the action a route that names 'tenantId'";
 
+    internal const string Reference = "; fix that assembly or remove the reference";
+
     internal const string HostsTools = "[McpToolHost] public partial class LibHost : McpHost; ";
 
     internal const string LibraryGate = """
@@ -118,7 +120,7 @@ public sealed class ServedLibraryTests
     [InlineData("public class Tools { " + Tool + " }", "[module: LibGate] ", "Lib", "LibGate", OnTheModule)]
     public void A_gate_a_served_tool_passes_through_is_refused(
         string types, string head, string carrier, string gate, string why) =>
-        Unlocated(Refused(types, HostsTools, LibraryGate, head), carrier, gate, why);
+        Unlocated(Refused(types, HostsTools, LibraryGate, head), carrier, gate, why + Reference);
 
     [Fact(DisplayName = "[SEC][APIL-199] APILITE063 refuses a gate a host puts on an override of a library tool, at "
         + "the attribute")]
@@ -138,7 +140,7 @@ public sealed class ServedLibraryTests
         + "served method")]
     [InlineData("[LibGate] public interface IOwnerOnly { }",
         "public class H : IOwnerOnly { [McpTool(\"h.run\")] public " + Ret + " }", "IOwnerOnly (assembly Lib)",
-        "LibGate", OnAType)]
+        "LibGate", OnAType + Reference)]
     [InlineData("public class LibBase { [LibGate] public virtual " + Ret + " }",
         "public class H : LibBase { [McpTool(\"h.run\")] " + Kept + " }", "H.Run", "LibGate", NoGate + Replace)]
     [InlineData("public class LibBase { [RequirePermission(\"p\")] public virtual " + Ret + " }",
@@ -151,7 +153,7 @@ public sealed class ServedLibraryTests
     [Theory(DisplayName = "[SEC][APIL-199] APILITE063 refuses a gate on a referenced tool that only its own assembly "
         + "declares, since the host generates the tool")]
     [InlineData("public class Tools { [LibGate] " + Tool + " }", "Tools.Run (assembly Lib)", PublicToolUndeclared)]
-    [InlineData("[LibGate] public class Tools { " + Tool + " }", "Tools (assembly Lib)", OnAType)]
+    [InlineData("[LibGate] public class Tools { " + Tool + " }", "Tools (assembly Lib)", OnAType + Reference)]
     public void A_gate_only_the_library_declares_is_refused(string types, string carrier, string why) =>
         Unlocated(Refused(types, HostsTools, "", OwnDeclaration), carrier, "LibGate", why);
 
@@ -161,9 +163,9 @@ public sealed class ServedLibraryTests
     [InlineData("public class Outer { [ApiController(\"a\")] public class Api { " + Verb + "[LibGate] public " + Ret
         + " } }", "Outer.Api.Run (assembly Lib)", UnroutedUndeclared)]
     [InlineData("public class Root { [LibGate] public virtual " + Ret + " } [ApiController(\"a\")] public class Api "
-        + ": Root { " + Verb + Kept + " }", "Api.Run (assembly Lib)", NoGate + Replace)]
+        + ": Root { " + Verb + Kept + " }", "Api.Run (assembly Lib)", NoGate + Replace + Reference)]
     [InlineData("[LibGate] [ApiController(\"a\")] public class Api { " + Verb + "public " + Ret + " }",
-        "Api (assembly Lib)", OnAType)]
+        "Api (assembly Lib)", OnAType + Reference)]
     public void A_gate_around_a_referenced_action_is_refused(string types, string carrier, string why) =>
         Unlocated(Refused(types, "", LibraryGate), carrier, "LibGate", why);
 

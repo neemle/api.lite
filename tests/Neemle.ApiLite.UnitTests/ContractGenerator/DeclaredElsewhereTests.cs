@@ -253,6 +253,6 @@ public sealed class DeclaredElsewhereTests
 
         var reported = Messages(Compile(Source(HostsTools, declaration), first, second, third), "APILITE063");
 
-        Assert.Equal([Gate("Leaf.Run (assembly Third)", "LibGate", SweptAccessTests.NotServed)], reported);
+        Assert.Equal([Gate("Leaf.Run (assembly Third)", "LibGate", SweptAccessTests.NotServed + Reference)], reported);
     }
 }

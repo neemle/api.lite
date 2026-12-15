@@ -155,6 +155,20 @@ public sealed class RemovedAuthorizerMemberTests
         Assert.All(reported, d => Assert.Equal(Location.None, d.Location));
     }
 
+    [Fact(DisplayName = "[APIL-199] APILITE062 on the type of a reference tells the host to fix that assembly or "
+        + "remove the reference")]
+    public void A_referenced_authorizer_is_told_the_library_remedy()
+    {
+        var auth = Emitted(
+            Library("Auth", ["public class Old : IAuthorizer {" + Two + Three + "}"], Shipped), referenceOnly: false);
+
+        var diagnostic = Assert.Single(Reported("public class Uses { }", auth));
+
+        Assert.EndsWith(
+            "then remove or rename it; fix that assembly or remove the reference.", Message(diagnostic),
+            StringComparison.Ordinal);
+    }
+
     [Theory(DisplayName = "[APIL-199] a method that is not the removed public one, or a type that asks nothing of "
         + "IAuthorizer, is not reported")]
     [InlineData("public class A : IAuthorizer {" + Two

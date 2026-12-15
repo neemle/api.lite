@@ -98,7 +98,8 @@ public sealed class UnaskedGateTests
             MetadataReference.CreateFromImage(image.ToArray()))));
 
         Assert.Equal(
-            $"LibRoot (assembly {library.AssemblyName}): the gate attribute [LibGate] is never asked: {OnAType}",
+            $"LibRoot (assembly {library.AssemblyName}): the gate attribute [LibGate] is never asked: {OnAType}"
+            + ServedLibraryTests.Reference,
             Message(diagnostic));
         Assert.Equal(Location.None, diagnostic.Location);
     }

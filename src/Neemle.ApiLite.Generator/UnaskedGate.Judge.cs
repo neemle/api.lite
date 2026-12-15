@@ -208,7 +208,7 @@ internal static partial class UnaskedGate
                 && (_served.Of(method).Count > 0 || _served.Around(method).Count > 0))
                 Missing(method, use, served => !served.Parameters[parameter.Ordinal].GetAttributes()
                     .Any(own => SymbolEqualityComparer.Default.Equals(own.AttributeClass, use.Class)));
-            else
+            else if (!ParameterRoles.Doubled(parameter))
                 Add(parameter.ContainingSymbol, use, scope.IsOwn(parameter) ? CallerValue : CallerRead + Referenced);
         }
 
@@ -231,7 +231,11 @@ internal static partial class UnaskedGate
         {
             var name = scope.Name(carrier);
             var gate = GateDiagnostics.Display(SymbolNames.MetadataName(use.Class));
-            if (_reported.Add((name, gate, why))) _found.Add(new Finding(name, gate, why + remedy, use.Site));
+            if (_reported.Add((name, gate, why)))
+                _found.Add(new Finding(name, gate, Actionable(carrier, why + remedy), use.Site));
         }
+
+        private string Actionable(ISymbol carrier, string why) =>
+            scope.IsOwn(carrier) || Answers.Any(why.Contains) ? why : why + Reference;
     }
 }

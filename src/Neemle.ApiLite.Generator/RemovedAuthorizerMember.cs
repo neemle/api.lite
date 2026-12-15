@@ -16,7 +16,7 @@ internal static class RemovedAuthorizerMember
         "'{0}'{1} implements IAuthorizer and also has a public HasPermissionAsync(string, string, Guid?). ApiLite asks "
             + "only HasPermissionAsync(userId, permission) and never calls this method itself. Move its check into "
             + "the two-argument method or into a Permission method of [assembly: ApiLiteModel], then remove or rename "
-            + "it.",
+            + "it{2}.",
         "ApiLite", DiagnosticSeverity.Error, isEnabledByDefault: true);
 
     internal sealed record Finding(string Type, string Assembly, DeclarationLocation? Site);
@@ -30,7 +30,8 @@ internal static class RemovedAuthorizerMember
     {
         foreach (var finding in findings)
             spc.ReportDiagnostic(Diagnostic.Create(
-                NeverCalled, finding.Site?.ToLocation(), finding.Type, finding.Assembly));
+                NeverCalled, finding.Site?.ToLocation(), finding.Type, finding.Assembly,
+                finding.Assembly.Length == 0 ? "" : "; fix that assembly or remove the reference"));
     }
 
     private static EquatableArray<Finding> Find(Compilation compilation, CancellationToken cancellation)
