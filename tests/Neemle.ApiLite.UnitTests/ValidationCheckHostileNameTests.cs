@@ -264,6 +264,11 @@ public sealed class ValidationCheckHostileNameTests
             image);
 
         Assert.Empty(run.Diagnostics);
+        Assert.Equal("V is not valid", Validated(run, image));
+    }
+
+    private static string? Validated(GeneratorCompileHarness.Outcome run, byte[] image)
+    {
         var loaded = Assembly.Load(image);
         ResolveEventHandler resolve = (_, e) => e.Name!.StartsWith(loaded.GetName().Name!, Ordinal) ? loaded : null;
         AppDomain.CurrentDomain.AssemblyResolve += resolve;
@@ -271,11 +276,8 @@ public sealed class ValidationCheckHostileNameTests
         {
             var body = GeneratorCompileHarness.EmitAndLoad(run);
             var type = body.GetType("Probe.Body")!;
-            var instance = Activator.CreateInstance(type)!;
             var validation = body.GetType("Neemle.ApiLite.Validation.GeneratedValidation")!;
-            var validate = validation.GetMethod("Validate", [type])!;
-
-            Assert.Equal("V is not valid", validate.Invoke(null, [instance]));
+            return (string?)validation.GetMethod("Validate", [type])!.Invoke(null, [Activator.CreateInstance(type)!]);
         }
         finally
         {
