@@ -173,8 +173,16 @@ The first model is the tenant, the second a scope inside it. The declarations be
 `tests/Neemle.ApiLite.TestSupport/ModelRestHosts.cs`, which the test projects compile and run; its `LeaseVibeTypes`
 holds the service `LvAccess`, the four gate attribute classes, the facts type and the audit service they name.
 
+The five assembly declarations (`ApiLiteModel`, `ApiLiteGate`, `ApiLiteFacts`, `ApiLiteDenialAudit` and
+`ApiLiteWriteAudit`) are in the namespace `Neemle.ApiLite.Declarations`; `McpAccess`, `McpAccessClass` and every other
+attribute of the library are in `Neemle.ApiLite`. The package adds no implicit using, so each block that needs one shows
+it.
+
 <!-- quoted: tests/Neemle.ApiLite.TestSupport/ModelRestHosts.cs -->
 ```csharp
+using System;
+using Neemle.ApiLite.Declarations;
+
 [assembly: ApiLiteModel("tenantId", typeof(Guid), typeof(LvAccess), Reach = nameof(LvAccess.CanAccessTenant),
     Permission = nameof(LvAccess.TenantPermission))]
 [assembly: ApiLiteModel("scopeId", typeof(Guid), typeof(LvAccess), Reach = nameof(LvAccess.CanAccessScope),
@@ -200,6 +208,9 @@ code writes the ids it has asked about into it before the admission stage runs:
 
 <!-- quoted: tests/Neemle.ApiLite.TestSupport/ModelRestHosts.cs -->
 ```csharp
+using System;
+using Microsoft.AspNetCore.Http;
+
 public sealed class LvFacts
 {
     private static readonly object Key = new();
@@ -217,7 +228,9 @@ public sealed class LvFacts
 }
 ```
 
-The actions that name the tokens, quoted from `tests/Neemle.ApiLite.UnitTests/ModelRest/ModelEndpointGoldenTests.cs`:
+The actions that name the tokens, quoted from `tests/Neemle.ApiLite.UnitTests/ModelRest/ModelEndpointGoldenTests.cs`;
+they are members of a class marked `[ApiController]`, in a file with `using Neemle.ApiLite;` and
+`using Microsoft.AspNetCore.Http;`:
 
 <!-- quoted: tests/Neemle.ApiLite.UnitTests/ModelRest/ModelEndpointGoldenTests.cs -->
 ```csharp
@@ -243,6 +256,9 @@ runs them over REST.
 
 <!-- quoted: tests/Neemle.ApiLite.TestSupport/ModelRestHosts.cs -->
 ```csharp
+using System;
+using Neemle.ApiLite.Declarations;
+
 [assembly: ApiLiteModel("orgId", typeof(string), typeof(OrgAccess), Reach = nameof(OrgAccess.OrgReach),
     Permission = nameof(OrgAccess.OrgPermission))]
 [assembly: ApiLiteModel("projectId", typeof(int), typeof(OrgAccess), Reach = nameof(OrgAccess.ProjectReach),
@@ -256,6 +272,9 @@ runs them over REST.
 
 <!-- quoted: tests/Neemle.ApiLite.TestSupport/ModelRestHosts.cs -->
 ```csharp
+using System;
+using Microsoft.AspNetCore.Http;
+
 public sealed class OrgFacts
 {
     private static readonly object Key = new();
@@ -274,7 +293,8 @@ public sealed class OrgFacts
 }
 ```
 
-The actions of that host, quoted from the integration test, show how a route names its model:
+The actions of that host, quoted from the integration test (members of a class marked `[ApiController]`, with the same
+usings as above), show how a route names its model:
 
 <!-- quoted: tests/Neemle.ApiLite.IntegrationTests/ModelRest/ModelSecondHostRuntimeTests.cs -->
 ```csharp

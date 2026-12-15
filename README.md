@@ -19,6 +19,8 @@ is built from source into a local NuGet feed (`artifacts/`); it is not published
 ## A first look
 
 ```csharp
+using Neemle.ApiLite;
+
 [ApiController("items")]
 public class ItemsController(ItemStore store)
 {

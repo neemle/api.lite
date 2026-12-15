@@ -207,8 +207,8 @@ An application that serves its own endpoint declares a `[McpToolHost]` class tha
   `Structured`: a `View` method that returns a record written as the structured content. `Serialized`: the
   `JsonSerializerContext`, needed only with `ApiLiteJson=stj`.
 - `StampFrom` and `Audit` (`"<entityType> <action>"`): where the row the write produced is in the OK value (`"."` when
-  the OK value is that row), and the audit record of a write, filed through `[assembly: ApiLiteWriteAudit]`; each needs
-  the other.
+  the OK value is that row; it needs a public `Guid` property `Id`), and the audit record of a write, filed through
+  `[assembly: ApiLiteWriteAudit]`; each needs the other.
 - `AuditDenial` (`"<entityType> <operation>"`), `DenialArg` (the required `Guid` argument whose value the row carries)
   and `DenialFacts` (`"<key> = <parameter>"`): the audit row of a refused caller, built by the host class's
   `AuditDenial` member.

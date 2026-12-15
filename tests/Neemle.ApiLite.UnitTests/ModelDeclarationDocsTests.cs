@@ -101,8 +101,9 @@ public sealed class ModelDeclarationDocsTests
         return true;
     }
 
-    [Fact(DisplayName = "every block the migration page quotes is a run of lines of the file it names")]
-    public void Quoted_blocks_are_lines_of_their_files()
+    [Fact(DisplayName = "every block the migration page quotes is made of lines of the file it names, in the order "
+        + "quoted")]
+    public void Quoted_blocks_are_lines_of_their_files_in_order()
     {
         var blocks = QuotedBlocks();
 
@@ -115,19 +116,33 @@ public sealed class ModelDeclarationDocsTests
         Assert.Contains(blocks, b => b.Code.Contains("ApiLiteModel(\"orgId\"", StringComparison.Ordinal));
     }
 
+    private static GeneratorCompileHarness.Outcome RunAsPrinted(string declarations, string members, string types)
+    {
+        var controller = "[ApiController]\npublic sealed class C\n{\n    public C() { }\n" + members + "\n}\n";
+        var trees = new[]
+        {
+            GeneratorCompileHarness.Parse(declarations, null, "Declarations.cs"),
+            GeneratorCompileHarness.Parse(ModelRestHosts.Usings + types, null, "Types.cs"),
+            GeneratorCompileHarness.Parse(ModelRestHosts.Usings + controller, null, "Controller.cs"),
+        };
+        var compilation = GeneratorCompileHarness.Compile(
+            "Printed" + Guid.NewGuid().ToString("N"), trees, GeneratorCompileHarness.PlatformReferences());
+        return GeneratorCompileHarness.Run(compilation, new ApiGenerator());
+    }
+
     [Fact(DisplayName = "the worked host shaped like a tenant builds, and its generator reports nothing")]
     public void The_first_worked_host_builds()
     {
         var blocks = QuotedBlocks();
         var declarations = string.Join("\n", blocks
             .Where(b => b.File.EndsWith("ModelRestHosts.cs", StringComparison.Ordinal)
-                && b.Code.StartsWith("[assembly:", StringComparison.Ordinal)
+                && b.Code.Contains("[assembly:", StringComparison.Ordinal)
                 && !b.Code.Contains("orgId", StringComparison.Ordinal)
                 && !b.Code.Contains("OrgFacts", StringComparison.Ordinal))
             .Select(b => b.Code));
         var members = blocks.Single(b => b.File.EndsWith("ModelEndpointGoldenTests.cs", StringComparison.Ordinal)).Code;
 
-        var run = ModelRestRun.Run(members, declarations, ModelRestHosts.LeaseVibeTypes);
+        var run = RunAsPrinted(declarations, members, ModelRestHosts.LeaseVibeTypes);
 
         Assert.Contains("[assembly: ApiLiteModel(\"scopeId\"", declarations, StringComparison.Ordinal);
         Assert.Contains("ApiLiteDenialAudit", declarations, StringComparison.Ordinal);
@@ -142,13 +157,14 @@ public sealed class ModelDeclarationDocsTests
     public void The_second_worked_host_builds()
     {
         var blocks = QuotedBlocks();
-        var declarations = blocks.Single(b => b.Code.Contains("ApiLiteModel(\"orgId\"", StringComparison.Ordinal)).Code;
+        var declarations = blocks.Single(
+            b => b.Code.Contains("ApiLiteModel(\"orgId\"", StringComparison.Ordinal)).Code;
         var actions = blocks.Single(
             b => b.File.EndsWith("ModelSecondHostRuntimeTests.cs", StringComparison.Ordinal)).Code;
         var members = "private static Task<IResult> Seen(HttpContext ctx) =>\n"
             + "    Task.FromResult(Results.Text(\"seen\"));\n" + actions;
 
-        var run = ModelRestRun.Run(members, declarations, ModelRestHosts.SecondTypes);
+        var run = RunAsPrinted(declarations, members, ModelRestHosts.SecondTypes);
 
         Assert.Empty(run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
         Assert.Empty(run.Output.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
@@ -157,11 +173,22 @@ public sealed class ModelDeclarationDocsTests
         Assert.Contains("OrgOfProject", run.Text("ApiLite.Endpoints.g.cs"), StringComparison.Ordinal);
     }
 
+    [Fact(DisplayName = "each facts class the migration page quotes builds on its own, with the usings it shows")]
+    public void The_facts_blocks_build_as_printed()
+    {
+        var facts = QuotedBlocks().Where(b => b.Code.Contains("class LvFacts", StringComparison.Ordinal)
+            || b.Code.Contains("class OrgFacts", StringComparison.Ordinal)).ToList();
+
+        Assert.Equal(2, facts.Count);
+        foreach (var block in facts)
+        {
+            var compilation = GeneratorCompileHarness.Compile(
+                "Facts" + Guid.NewGuid().ToString("N"), block.Code, GeneratorCompileHarness.PlatformReferences());
+            Assert.Empty(compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
+        }
+    }
+
     private const string ReadmePrelude = """
-        using Neemle.ApiLite;
-
-        namespace ReadmeSample;
-
         public sealed record Item(Guid Id, string Name);
 
         public sealed class ItemStore
@@ -194,7 +221,7 @@ public sealed class ModelDeclarationDocsTests
             IsQuotedFrom(string.Join("\n", actionLines), Lines(Read("demo/Items.cs"))),
             "the action of the README sample is not a run of lines of demo/Items.cs");
 
-        var run = DemoBuild.Generate([("ReadmeSample.cs", ReadmePrelude + sample + "\n\n" + host)]);
+        var run = DemoBuild.Generate([("ReadmeSample.cs", sample + "\n\n" + ReadmePrelude + host)]);
 
         Assert.Empty(run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
         Assert.Empty(run.Output.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
