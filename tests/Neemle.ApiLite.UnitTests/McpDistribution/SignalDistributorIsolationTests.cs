@@ -126,4 +126,14 @@ public sealed class SignalDistributorIsolationTests
         Assert.True(stillSuppressed);
         await seen.Task.WaitAsync(DistributionInstance.Detector);
     }
+
+    [Fact(DisplayName = "[UC-044] [APIL-100] publishing with the execution context flow already suppressed throws "
+                        + "nothing")]
+    public void Publishing_with_flow_suppressed_does_not_throw()
+    {
+        var signal = new InMemoryMcpChangeSignal((_, _) => { }, new FixedRandomSource(1));
+
+        using (ExecutionContext.SuppressFlow())
+            Assert.Null(Record.Exception(() => signal.Publish(McpSignalKind.ToolsChanged)));
+    }
 }

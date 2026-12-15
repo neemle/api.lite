@@ -16,13 +16,7 @@ internal sealed class McpListenRegistry : IDisposable
 
     private int dropped;
 
-    internal McpListenRegistry(CancellationToken stopping = default, IMcpChangeSignal? signal = null)
-    {
-        this.stopping = stopping;
-        if (signal is null) return;
-        Attach(signal, new McpSignalStatus(), TimeProvider.System);
-        Subscribe();
-    }
+    internal McpListenRegistry(CancellationToken stopping = default) => this.stopping = stopping;
 
     internal CancellationToken Stopping => stopping;
 
@@ -56,8 +50,6 @@ internal sealed class McpListenRegistry : IDisposable
         link = new McpSignalLink(signal, OnSignal, status, time);
 
     internal Task<Task<bool>> AskAsync() => link?.AskAsync() ?? Task.FromResult(Task.FromResult(true));
-
-    internal bool Subscribe() => AskAsync().GetAwaiter().GetResult() is { IsCompleted: true, Result: true };
 
     internal Task Removal(McpListenSubscription subscription) => subscription.Removed;
 

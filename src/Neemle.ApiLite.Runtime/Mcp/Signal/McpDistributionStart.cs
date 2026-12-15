@@ -30,6 +30,6 @@ internal sealed class McpDistributionStart(IServiceProvider services) : IHostedL
                 "Neemle.ApiLite: an IMcpSignalDistributor is registered but would never be called, because "
                 + $"IMcpChangeSignal is not the one AddApiLite registers ({signal?.GetType().FullName ?? "none"}); "
                 + "remove one of the two registrations");
-        services.GetRequiredService<IMcpSignalDistributor>();
+        _ = services.GetRequiredService<McpDistributorSlot>().Value;
     }
 }

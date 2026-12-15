@@ -48,12 +48,14 @@ public sealed class RefusedSubscriptionTests
 
     [Fact(DisplayName = "[UC-044] [APIL-100] a refused subscription is reported as such, without an exception, and "
                         + "asked for again")]
-    public void A_refusal_is_reported_and_retried()
+    public async Task A_refusal_is_reported_and_retried()
     {
         var signal = new RefusingSignal();
-        using var registry = new McpListenRegistry(signal: signal);
+        using var registry = new McpListenRegistry();
+        registry.Attach(signal, new McpSignalStatus(), TimeProvider.System);
 
-        Assert.False(registry.Subscribe());
+        Assert.False(await await registry.AskAsync());
+        Assert.False(await await registry.AskAsync());
         Assert.Equal(2, signal.Asked);
     }
 

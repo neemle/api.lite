@@ -19,7 +19,9 @@ public sealed class BuiltInSubscriptionTests
         var threads = Enumerable.Range(0, Callers).Select(_ => new Thread(() =>
         {
             barrier.SignalAndWait(DistributionInstance.Detector);
-            if (!registry.Subscribe()) Interlocked.Increment(ref refused);
+            var asked = registry.AskAsync();
+            if (asked is not { IsCompletedSuccessfully: true, Result: { IsCompletedSuccessfully: true, Result: true } })
+                Interlocked.Increment(ref refused);
         })).ToList();
         threads.ForEach(x => x.Start());
         threads.ForEach(x => Assert.True(x.Join(DistributionInstance.Detector)));

@@ -91,9 +91,9 @@ public sealed class SubscribeAttemptTests
         using var rig = new SubscribeRig(signal);
         try
         {
-            var asked = Task.Factory.StartNew(rig.Registry.Subscribe, TaskCreationOptions.LongRunning);
+            var outcome = await rig.AdvanceUntilAnsweredAsync(rig.Registry.AskAsync());
 
-            Assert.False(await rig.AdvanceUntilAnsweredAsync(asked));
+            Assert.False(outcome.IsCompleted);
         }
         finally
         {
@@ -123,14 +123,16 @@ public sealed class SubscribeAttemptTests
     }
 
     [Fact(DisplayName = "[UC-044] [APIL-100] a disposed listen registry asks for the subscription no more")]
-    public void A_disposed_registry_asks_no_more()
+    public async Task A_disposed_registry_asks_no_more()
     {
         var signal = new RegisteringThenThrowingSignal();
-        var registry = new McpListenRegistry(signal: signal);
+        var registry = new McpListenRegistry();
+        registry.Attach(signal, new McpSignalStatus(), TimeProvider.System);
+        Assert.False(await await registry.AskAsync());
 
         registry.Dispose();
 
-        Assert.False(registry.Subscribe());
+        Assert.False(await await registry.AskAsync());
         Assert.Single(signal.Handlers);
     }
 

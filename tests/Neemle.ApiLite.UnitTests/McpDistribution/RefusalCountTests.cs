@@ -28,11 +28,14 @@ public sealed class RefusalCountTests
     }
 
     [Fact(DisplayName = "[UC-044] [APIL-100] a listen registry with no change signal has nothing to subscribe to")]
-    public void Without_a_signal_there_is_nothing_to_ask()
+    public async Task Without_a_signal_there_is_nothing_to_ask()
     {
         using var registry = new McpListenRegistry();
 
-        Assert.True(registry.Subscribe());
+        var outcome = await registry.AskAsync();
+
+        Assert.True(outcome.IsCompleted);
+        Assert.True(await outcome);
     }
 
     [Fact(DisplayName = "[SEC][UC-044] [APIL-100] the status carries the count and nothing else")]

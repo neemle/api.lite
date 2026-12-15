@@ -9,9 +9,9 @@ internal static class McpServices
     internal static void Add(IServiceCollection services)
     {
         services.TryAddSingleton(provider => new McpBaseCatalogue(provider));
-        // TryAdd: a signal the host registered is the one the registry publishes to.
         services.TryAddSingleton<IMcpChangeSignal>(Signal);
         services.TryAddSingleton(Receiver);
+        services.TryAddSingleton(provider => new McpDistributorSlot(provider));
         services.TryAddSingleton<IMcpToolRegistry>(Registry);
         services.TryAddSingleton(_ => new McpIndexCache());
         services.TryAddSingleton(provider => new McpStreamBudget(
@@ -32,7 +32,7 @@ internal static class McpServices
     {
         var registered = provider.GetRequiredService<IServiceProviderIsService>();
         Action<McpSignalKind, Guid>? remote = registered.IsService(typeof(IMcpSignalDistributor))
-            ? (kind, origin) => provider.GetRequiredService<IMcpSignalDistributor>().PublishRemote(kind, origin)
+            ? (kind, origin) => provider.GetRequiredService<McpDistributorSlot>().Value.PublishRemote(kind, origin)
             : null;
         return new InMemoryMcpChangeSignal(remote, McpInstanceIdSource.Shared);
     }
