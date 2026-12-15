@@ -8,6 +8,6 @@ public sealed class McpSignalReceiver
 
     public void Receive(McpSignalKind kind, Guid originInstanceId)
     {
-        if (originInstanceId != local.InstanceId) local.Deliver(kind);
+        if (Enum.IsDefined(kind) && originInstanceId != local.InstanceId) local.Deliver(kind);
     }
 }

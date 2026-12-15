@@ -4,15 +4,11 @@ internal sealed class McpListenRegistry : IDisposable
 {
     private readonly object gate = new();
 
-    private readonly object subscribing = new();
-
     private readonly HashSet<McpListenSubscription> open = [];
 
     private readonly CancellationToken stopping;
 
-    private IMcpChangeSignal? toSubscribe;
-
-    private IDisposable? signalled;
+    private McpSignalLink? link;
 
     private TaskCompletionSource<McpListenSubscription> added = Announcement();
 
@@ -23,7 +19,8 @@ internal sealed class McpListenRegistry : IDisposable
     internal McpListenRegistry(CancellationToken stopping = default, IMcpChangeSignal? signal = null)
     {
         this.stopping = stopping;
-        toSubscribe = signal;
+        if (signal is null) return;
+        Attach(signal, new McpSignalStatus(), TimeProvider.System);
         Subscribe();
     }
 
@@ -55,23 +52,10 @@ internal sealed class McpListenRegistry : IDisposable
         }
     }
 
-    internal bool Subscribe()
-    {
-        lock (subscribing)
-        {
-            if (toSubscribe is null) return true;
-            try
-            {
-                signalled = toSubscribe.Subscribe(OnSignal);
-                toSubscribe = null;
-                return true;
-            }
-            catch (Exception)
-            {
-                return false;
-            }
-        }
-    }
+    internal void Attach(IMcpChangeSignal signal, McpSignalStatus status, TimeProvider time) =>
+        link = new McpSignalLink(signal, OnSignal, status, time);
+
+    internal bool Subscribe() => link?.Subscribe() ?? true;
 
     internal Task Removal(McpListenSubscription subscription) => subscription.Removed;
 
@@ -98,7 +82,7 @@ internal sealed class McpListenRegistry : IDisposable
         subscription.MarkRemoved();
     }
 
-    public void Dispose() => signalled?.Dispose();
+    public void Dispose() => link?.Dispose();
 
     private void OnSignal(McpSignalKind kind)
     {

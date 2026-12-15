@@ -14,8 +14,9 @@ internal static class McpDiscoveryResult
     internal static bool HasRegistry(IServiceProvider services) => services.GetService<IMcpToolRegistry>() is not null;
 
     internal static bool SendsListChanged(IServiceProvider services) =>
-        HasRegistry(services) && services.GetService<IMcpChangeSignal>() is not null
-        && services.GetRequiredService<McpListenRegistry>().Subscribe();
+        services.GetService<IMcpChangeSignal>() is not null
+        && services.GetRequiredService<McpListenRegistry>().Subscribe()
+        && HasRegistry(services);
 
     internal static IResult Answer(McpModernCall call, Action<Utf8JsonWriter> members)
     {

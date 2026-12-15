@@ -18,6 +18,8 @@ public sealed class SignalForwardingTests
 
         a.Tools.Add(Tool("runtime.a"));
         a.Signal.Publish(DistributionInstance.Marker);
+        await bus.SentUntilMarkerAsync();
+        b.Signal.Publish(DistributionInstance.Marker);
 
         Assert.Equal([McpSignalKind.ToolsChanged], await b.HeardUntilMarkerAsync());
         Assert.Equal([McpSignalKind.ToolsChanged], await a.HeardUntilMarkerAsync());
@@ -36,8 +38,9 @@ public sealed class SignalForwardingTests
 
         a.Tools.Add(Tool("runtime.a"));
         a.Signal.Publish(DistributionInstance.Marker);
-        Assert.Equal([McpSignalKind.ToolsChanged], await b.HeardUntilMarkerAsync());
+        await toB.SentUntilMarkerAsync();
         b.Signal.Publish(DistributionInstance.Marker);
+        Assert.Equal([McpSignalKind.ToolsChanged], await b.HeardUntilMarkerAsync());
 
         Assert.Empty(await toA.SentUntilMarkerAsync());
     }

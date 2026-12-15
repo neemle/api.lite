@@ -16,9 +16,9 @@ internal static class McpServices
         services.TryAddSingleton(_ => new McpIndexCache());
         services.TryAddSingleton(provider => new McpStreamBudget(
             provider.GetRequiredService<ApiLiteOptions>().Mcp.MaxStreams));
-        services.TryAddSingleton(provider => new McpListenRegistry(
-            provider.GetService<IHostApplicationLifetime>()?.ApplicationStopping ?? default,
-            provider.GetService<IMcpChangeSignal>()));
+        services.TryAddSingleton(_ => new McpSignalStatus());
+        services.TryAddSingleton(Listeners);
+        services.AddHostedService(provider => new McpDistributionStart(provider));
         services.TryAddSingleton(_ => new McpModernMethodTable(new Dictionary<string, McpModernHandler>(StringComparer.Ordinal)
         {
             ["server/discover"] = McpServerDiscover.HandleAsync,
@@ -34,7 +34,18 @@ internal static class McpServices
         Action<McpSignalKind, Guid>? remote = registered.IsService(typeof(IMcpSignalDistributor))
             ? (kind, origin) => provider.GetRequiredService<IMcpSignalDistributor>().PublishRemote(kind, origin)
             : null;
-        return new InMemoryMcpChangeSignal(remote, McpRandomSource.Default);
+        return new InMemoryMcpChangeSignal(remote, McpInstanceIdSource.Shared);
+    }
+
+    private static McpListenRegistry Listeners(IServiceProvider provider)
+    {
+        var registry = new McpListenRegistry(
+            provider.GetService<IHostApplicationLifetime>()?.ApplicationStopping ?? default);
+        if (provider.GetService<IMcpChangeSignal>() is { } signal)
+            registry.Attach(
+                signal, provider.GetRequiredService<McpSignalStatus>(),
+                provider.GetRequiredService<ApiLiteOptions>().Mcp.TimeProvider);
+        return registry;
     }
 
     private static McpSignalReceiver Receiver(IServiceProvider provider)

@@ -23,7 +23,8 @@ internal sealed class DistributedHost : IAsyncDisposable
 
     internal McpSignalReceiver Receiver => host.Services.GetRequiredService<McpSignalReceiver>();
 
-    internal static async Task<DistributedHost> StartAsync(Action<IServiceCollection> register) =>
+    internal static async Task<DistributedHost> StartAsync(
+        Action<IServiceCollection> register, TimeProvider? time = null) =>
         new(await LoopbackMcpHost.StartAsync(
             services =>
             {
@@ -31,7 +32,7 @@ internal sealed class DistributedHost : IAsyncDisposable
                 services.AddApiLite(options =>
                 {
                     options.Mcp.Eras = McpEras.Both;
-                    options.Mcp.TimeProvider = new ManualTimeProvider();
+                    options.Mcp.TimeProvider = time ?? new ManualTimeProvider();
                 });
             },
             routes => McpEndpoint.Map(

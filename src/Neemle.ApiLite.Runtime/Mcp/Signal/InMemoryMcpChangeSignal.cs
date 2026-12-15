@@ -21,7 +21,7 @@ public sealed class InMemoryMcpChangeSignal : IMcpChangeSignal
     private long failed;
 
     public InMemoryMcpChangeSignal(int pendingLimit = DefaultPendingLimit)
-        : this(null, McpRandomSource.Default, pendingLimit)
+        : this(null, McpInstanceIdSource.Shared, pendingLimit)
     {
     }
 
@@ -35,6 +35,8 @@ public sealed class InMemoryMcpChangeSignal : IMcpChangeSignal
     }
 
     internal Guid InstanceId => origin.Value;
+
+    internal bool Distributes => outbound is not null;
 
     public int SubscriberCount => Volatile.Read(ref subscribers).Length;
 
