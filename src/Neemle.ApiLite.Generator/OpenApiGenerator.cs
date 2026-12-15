@@ -98,7 +98,7 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
                 if (bodySchema is null && p.Type is INamedTypeSymbol bt)
                 {
                     bodySchema = bt.Name;
-                    if (!schemas.Any(x => x.Name == bt.Name)) schemas.Add(ReadSchema(bt));
+                    if (!schemas.Any(x => x.Name == bt.Name)) schemas.Add(ReadSchema(bt, s.ContainingAssembly));
                 }
             }
             var routeParams = tokens
@@ -109,12 +109,15 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
         return new ControllerDoc(ops.ToImmutableArray(), schemas.ToImmutableArray());
     }
 
-    private static Schema ReadSchema(INamedTypeSymbol t)
+    private static Schema ReadSchema(INamedTypeSymbol t, IAssemblySymbol host)
     {
         var props = new List<SchemaProp>();
         var containers = new List<string>();
         var refusals = new List<string>();
-        if (!ConfiguredMapContainer.Reachable(t, out var buried)) refusals.Add(buried);
+        var library = !SymbolEqualityComparer.Default.Equals(t.ContainingAssembly, host);
+        var assembly = library ? " (assembly " + t.ContainingAssembly.Name + ")" : "";
+        string Told(string refusal) => library ? refusal.TrimEnd(' ', '.') + "; " + ReferenceRemedy.Text : refusal;
+        if (!ConfiguredMapContainer.Reachable(t, out var buried)) refusals.Add(Told(buried));
         foreach (var p in t.GetMembers().OfType<IPropertySymbol>())
         {
             if (!WireMembers.IsRequestMember(p)) continue;
@@ -125,15 +128,15 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
                 props.Add(new SchemaProp(name, OapiType(p.Type), required));
                 continue;
             }
-            var where = $"{t.Name}.{name}";
+            var where = $"{t.Name}.{name}{assembly}";
             if (!ConfiguredMapContainer.Alone(shaped, where, out var collision))
             {
-                refusals.Add(collision);
+                refusals.Add(Told(collision));
                 continue;
             }
             if (!ConfiguredMapContainer.Declarable(shaped, where, out var refusal))
             {
-                refusals.Add(refusal);
+                refusals.Add(Told(refusal));
                 continue;
             }
             containers.Add(name);

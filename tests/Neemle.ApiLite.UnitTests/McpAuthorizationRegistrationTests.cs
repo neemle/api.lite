@@ -10,7 +10,7 @@ namespace Neemle.ApiLite.Tests;
 public sealed class McpAuthorizationRegistrationTests
 {
     private static ApiLiteMcpHostRegistration Loaded(string tools) =>
-        Compile(DeclaredVariant(tools), loaded: true).Registration;
+        Compile(DeclaredPlainVariant(tools), loaded: true).Registration;
 
     // The services the declared form asks for (APIL-192): the model service of the two declared models and the denial
     // audit. They take the place of ITenantAccess and IPermissionDenialAudit, which the Legacy form asked for.
@@ -161,7 +161,7 @@ public sealed class McpAuthorizationRegistrationTests
                     View = typeof(ThingView), Serialized = typeof(SecJson))]
                 public Task<Outcome<Thing>> Scope(Guid scopeId) => Act.Run();
 
-                [McpAccess(McpAccessClass.Bound, Model = "tenantId", Arg = "tenantId")]
+                [McpAccess(McpAccessClass.Unscoped, Reason = "fixture")]
                 [McpTool("t.open", Description = "d", Mask = "m",
                     View = typeof(ThingView), Serialized = typeof(SecJson))]
                 public Task<Outcome<Thing>> Open(Guid tenantId) => Act.Run();

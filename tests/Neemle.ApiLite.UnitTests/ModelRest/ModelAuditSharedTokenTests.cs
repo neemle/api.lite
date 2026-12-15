@@ -17,21 +17,36 @@ public sealed class ModelAuditSharedTokenTests
 
         """;
 
+    private const string Declared = """
+        [assembly: ApiLiteDenialAudit(typeof(IdAudit), nameof(IdAudit.Record))]
+
+        """;
+
+    private const string AuditType = """
+
+        public sealed class IdAudit
+        {
+            public Task Record(Guid actor, Guid id, string entityType, Guid entityId, string attempted) =>
+                Task.CompletedTask;
+        }
+        """;
+
     private const string Action =
         "[Authorize][RequirePermission(\"p\")][AuditPermissionDenial(\"e\", \"a\")]"
         + "[Get(\"x/{id}\")] public Task A(Guid id) => Task.CompletedTask;";
 
     private static string[] Audit018(string declarations) =>
         [.. GeneratorCompileHarness.Run(
-                ModelRestRun.Compile(Action, declarations, ModelRestHosts.LeaseVibeTypes), new ApiGenerator())
+                ModelRestRun.Compile(Action, declarations, ModelRestHosts.LeaseVibeTypes + AuditType),
+                new ApiGenerator())
             .Diagnostics.Where(d => d.Id == "APILITE018").Select(d => d.GetMessage())];
 
     [Fact(DisplayName = "APILITE018: with a declared root model of the route's name, an authenticated action with a "
-                        + "permission and a denial audit is accepted with no audit service declared; with no model "
+                        + "permission and a denial audit is accepted with a declared audit service; with no model "
                         + "declared the same action is refused")]
     public void One_name_for_both_tokens_with_a_root_model_is_accepted()
     {
-        Assert.Empty(Audit018(Root));
+        Assert.Empty(Audit018(Root + Declared));
         Assert.NotEmpty(Audit018(""));
     }
 
@@ -39,6 +54,6 @@ public sealed class ModelAuditSharedTokenTests
                         + "accepted too")]
     public void The_tenant_token_alone_on_the_root_model_is_accepted()
     {
-        Assert.Empty(Audit018(Root + Other));
+        Assert.Empty(Audit018(Root + Other + Declared));
     }
 }

@@ -16,9 +16,7 @@ public class ApiLiteBindingsTests
     private static readonly (string Key, string Today)[] Defaults =
     [
         ("ApiHelpers", "Neemle.ApiLite.ApiHelpers"),
-        ("TenantAccess", "Neemle.ApiLite.ITenantAccess"),
         ("AdmissionStage", "Neemle.ApiLite.IAdmissionStage"),
-        ("RequestFacts", "Neemle.ApiLite.RequestFacts"),
         ("Outcome", "Neemle.ApiLite.Outcome<T>"),
         ("McpWire", "Neemle.ApiLite.McpWire"),
         ("McpArgs", "Neemle.ApiLite.McpArgs"),
@@ -31,8 +29,6 @@ public class ApiLiteBindingsTests
         ("OutcomeErrorKind", "Neemle.ApiLite.OutcomeErrorKind"),
         ("ActorEnter", ""),
         ("UniqueViolationCatch", ""),
-        ("TenantRouteToken", "tenantId"),
-        ("ScopeRouteToken", "scopeId"),
         ("Json", "jsonlite"),
     ];
 
@@ -140,7 +136,9 @@ public class ApiLiteBindingsTests
         }
     }
 
-    private static readonly string EndpointsSource = Fixture("Endpoints");
+    private static readonly string EndpointsSource =
+        Fixture("Endpoints").Replace(
+            "namespace Alt\n", TenantDeclarations.Access + "namespace Alt\n", StringComparison.Ordinal);
 
     private sealed class Options(Dictionary<string, string> values) : AnalyzerConfigOptions
     {
@@ -169,7 +167,8 @@ public class ApiLiteBindingsTests
             "Bnd", source, GeneratorCompileHarness.ShippedReferences(), uniqueName: false);
         var driver = CSharpGeneratorDriver.Create(
             new[] { generator.AsSourceGenerator() }, null, null, new Provider(new Options(options ?? new())));
-        driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);
+        var ran = driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);
+        McpEmissionScan.Check(ran.GetRunResult());
         var text = string.Concat(output.SyntaxTrees
             .Where(t => t.FilePath.EndsWith(hint, StringComparison.Ordinal))
             .Select(t => t.ToString()));
@@ -236,9 +235,7 @@ public class ApiLiteBindingsTests
     public static TheoryData<string, string, string> EndpointKeys => new()
     {
         { "ApiHelpers", "Neemle.ApiLite.ApiHelpers", "Alt.Helpers" },
-        { "TenantAccess", "Neemle.ApiLite.ITenantAccess", "Alt.Access" },
         { "AdmissionStage", "Neemle.ApiLite.IAdmissionStage", "Alt.Stage" },
-        { "RequestFacts", "Neemle.ApiLite.RequestFacts", "Alt.Facts" },
         { "ActorEnter", "SampleOrm.DbActor.EnterUser", "Alt.Actor.Enter" },
     };
 

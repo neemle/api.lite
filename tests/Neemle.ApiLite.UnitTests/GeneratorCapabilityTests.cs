@@ -17,7 +17,7 @@ public class GeneratorCapabilityTests
     {
         var body = Wrapper(Emit(Fixture()), "ThingUpdateTool");
 
-        Assert.Contains("global::Fx.Token __pat", body, StringComparison.Ordinal);
+        Assert.Contains("global::Neemle.ApiLite.McpCaller __pat", body, StringComparison.Ordinal);
         Assert.Contains(".Update(__uid, __pat, ", body, StringComparison.Ordinal);
     }
 
@@ -39,7 +39,7 @@ public class GeneratorCapabilityTests
 
         Assert.Contains("token", reported.GetMessage(), StringComparison.Ordinal);
         Assert.Contains("string", reported.GetMessage(), StringComparison.Ordinal);
-        Assert.Contains("Fx.Token", reported.GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("Neemle.ApiLite.McpCaller", reported.GetMessage(), StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "one parameter cannot be both the calling user and the calling token")]
@@ -177,7 +177,7 @@ public class GeneratorCapabilityTests
     private static readonly MetadataReference[] FrameworkOnly = GeneratorCompileHarness.FrameworkReferences(systemTextJson: false);
 
     private static string Fixture(
-        string pat = "[CurrentPat] Token token",
+        string pat = "[CurrentPat] McpCaller token",
         string batch = "Clearable<Guid> batchId",
         string points = "Clearable<int> estimate",
         string aliases = "") =>
@@ -218,6 +218,8 @@ public class GeneratorCapabilityTests
 
             [AttributeUsage(AttributeTargets.Parameter)]
             public sealed class CurrentPatAttribute : Attribute { }
+
+            public sealed class McpCaller { }
         }
 
         namespace System.Text.Json.Serialization

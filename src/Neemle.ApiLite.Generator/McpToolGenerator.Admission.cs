@@ -26,21 +26,18 @@ public sealed partial class McpToolGenerator
 
     private CsStatement? FactsLocal(SecurityInputs input)
     {
-        var type = input.Declared is null ? B.RequestFacts : input.Declarations.Facts?.Type;
-        if (type is null) return null;
-        var plain = input.Declared is null ? type : ModelHooks.Plain(type);
-        return Cs.Var("__facts", Gen.TypeRef(plain).Member("Of").Call(Cs.Id("__http")));
+        if (input.Declarations.Facts?.Type is not { } type) return null;
+        return Cs.Var("__facts", Gen.TypeRef(ModelHooks.Plain(type)).Member("Of").Call(Cs.Id("__http")));
     }
 
     private static List<FactsCandidate> FactsCandidates(SecurityInputs input)
     {
         if (!input.Security.Authorize) return [];
-        return input.Declared is { } plan ? DeclaredCandidates(input, plan) : LegacyCandidates(input);
-    }
-
-    private static List<FactsCandidate> DeclaredCandidates(SecurityInputs input, DeclaredPlan plan) =>
-        [.. plan.Uses.Select(use => new FactsCandidate(
+        var stamped = input.Declared.Uses.Where(
+            use => !input.Security.SkipResourceGates || Gated(input.Security, use.Model));
+        return [.. stamped.Select(use => new FactsCandidate(
             Gen.IsNot(Present(use), Cs.ConstantPattern(Cs.Literal(null))), DeclaredStamps(input, use)))];
+    }
 
     private static CsStatement[] DeclaredStamps(SecurityInputs input, DeclaredUse use)
     {
@@ -62,24 +59,6 @@ public sealed partial class McpToolGenerator
         };
     }
 
-    private static List<FactsCandidate> LegacyCandidates(SecurityInputs input)
-    {
-        var candidates = new List<FactsCandidate>();
-        for (var i = 0; input.Roles.AsksTenant && i < input.Arguments.Tenants.Count; i++)
-        {
-            var tenant = Cs.Id($"__tenant{i}");
-            candidates.Add(new FactsCandidate(tenant.Member("HasValue"), Stamp(tenant, null)));
-        }
-
-        for (var i = 0; input.Roles.AsksScope && i < input.Arguments.Scopes.Count; i++)
-        {
-            var scope = Cs.Id($"__scopeId{i}");
-            candidates.Add(new FactsCandidate(scope.Member("HasValue"), Stamp(Cs.Id($"__scopeTenant{i}"), scope)));
-        }
-
-        return candidates;
-    }
-
     private CsStatement[] Admit(IReadOnlyList<FactsCandidate> candidates, CsStatement? facts)
     {
         var admit = Guard(
@@ -95,10 +74,4 @@ public sealed partial class McpToolGenerator
         statements.Add(Guard(Gen.Not(Cs.Id("__stamped")), admit));
         return [.. statements];
     }
-
-    private static CsStatement[] Stamp(CsExpression tenant, CsExpression? scope) =>
-    [
-        Cs.Statement(Cs.Assign(Cs.Id("__facts").Member("TenantId"), tenant)),
-        Cs.Statement(Cs.Assign(Cs.Id("__facts").Member("ScopeId"), scope ?? Cs.Literal(null))),
-    ];
 }

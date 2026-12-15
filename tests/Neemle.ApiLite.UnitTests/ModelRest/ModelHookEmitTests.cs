@@ -109,7 +109,8 @@ public sealed class ModelHookEmitTests
             Member("[RequirePermission(\"p.read\")]", "x/{tenantId}", "Guid tenantId"), "x/{tenantId}",
             RootWithoutPermission + ModelRestHosts.LeaseVibeFacts);
 
-        Assert.Contains("IAuthorizer>().HasPermissionAsync(__uid, \"p.read\", __tenantId)", text);
+        Assert.Contains("IAuthorizer>().HasPermissionAsync(__uid, \"p.read\")", text);
+        Assert.Contains("CanAccessTenant(global::System.Guid.Parse(__uid), __tenantId)", text);
         Assert.DoesNotContain("TenantPermission", text);
     }
 
@@ -122,7 +123,7 @@ public sealed class ModelHookEmitTests
             ModelRestHosts.LeaseVibe
             + "[assembly: System.Reflection.AssemblyMetadata(\"Neemle.ApiLite.ModelFreePermissions.v1\", \"p.free\")]\n");
 
-        Assert.Contains("HasPermissionAsync(__uid, \"p.free\", null)", text);
+        Assert.Contains("HasPermissionAsync(__uid, \"p.free\")", text);
         Assert.DoesNotContain("RequestFacts", text);
     }
 
@@ -234,7 +235,7 @@ public sealed class ModelHookEmitTests
             Member("[RequirePermission(\"p.read\")]", "x/{orgId}", "string orgId"), "x/{orgId}",
             TextRootWithoutPermission, ModelRestHosts.SecondTypes);
 
-        Assert.Contains("IAuthorizer>().HasPermissionAsync(__uid, \"p.read\", null)", text);
+        Assert.Contains("IAuthorizer>().HasPermissionAsync(__uid, \"p.read\")", text);
     }
 
     private const string ChildWithoutReach = """
@@ -344,13 +345,13 @@ public sealed class ModelHookEmitTests
         Assert.DoesNotContain("IPermissionDenialAudit", text);
     }
 
-    [Fact(DisplayName = "registration requires the authorizer and the earlier audit service when the model declares "
-                        + "neither a Permission method nor an audit service")]
+    [Fact(DisplayName = "registration requires the authorizer and the declared audit service when the model declares "
+                        + "no Permission method")]
     public void Registration_falls_back_to_the_runtime_services()
     {
         var text = Registered(
             Member("[RequirePermission(\"p.read\")][AuditPermissionDenial(\"e\", \"a\")]", "x/{tenantId}", "Guid tenantId"),
-            RootWithoutPermission, ModelRestHosts.LeaseVibeTypes);
+            RootWithoutPermission + TenantDeclarations.DenialAudit, ModelRestHosts.LeaseVibeTypes);
 
         Assert.Contains("typeof(global::LvAccess)", text);
         Assert.Contains("typeof(global::Neemle.ApiLite.IAuthorizer)", text);

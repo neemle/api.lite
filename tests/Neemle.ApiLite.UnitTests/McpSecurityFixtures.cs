@@ -14,7 +14,6 @@ public static class McpSecurityFixtures
     public static int Ran;
     public static Func<string, string, Guid?, bool> Decide = (_, _, _) => true;
     public static Func<HttpContext, bool> StageAnswer = _ => true;
-    public static string? TenancyRefusal;
     public static readonly List<string> Access = [];
     public static Guid? Owner;
     public static Guid? ScopeTenant;
@@ -35,7 +34,6 @@ public static class McpSecurityFixtures
         Ran = 0;
         Decide = (_, _, _) => true;
         StageAnswer = _ => true;
-        TenancyRefusal = null;
         Access.Clear();
         Owner = null;
         ScopeTenant = null;
@@ -53,11 +51,11 @@ public static class McpSecurityFixtures
 
     public sealed class Authorizer : IAuthorizer
     {
-        public Task<bool> HasPermissionAsync(string userId, string permission, Guid? tenantId)
+        public Task<bool> HasPermissionAsync(string userId, string permission)
         {
             Order.Add("permission");
-            Asked.Add($"{userId}|{permission}|{tenantId}");
-            return Task.FromResult(Decide(userId, permission, tenantId));
+            Asked.Add($"{userId}|{permission}|");
+            return Task.FromResult(Decide(userId, permission, null));
         }
     }
 
@@ -115,6 +113,13 @@ public static class McpSecurityFixtures
 
         // No fixture tool is Resolved; the declaration is there for the shape of a LeaseVibe host.
         public Task<Guid?> TenantResolve(string kind, string idValue) => Ask($"TenantResolve|{kind}|{idValue}", (Guid?)null);
+
+        public Task<bool> TenantPermission(Guid caller, Guid id, string permission)
+        {
+            Order.Add("permission");
+            Asked.Add($"{caller}|{permission}|{id}");
+            return Task.FromResult(Decide(caller.ToString(), permission, id));
+        }
 
         public Task<bool> TenantOwner(Guid caller, Guid id) =>
             Ask($"TenantOwner|{id}", Owner is { } owner && owner == caller);

@@ -31,11 +31,12 @@ internal static class EndpointRuntimeHarness
 
     internal static MetadataReference[] References() => GeneratorCompileHarness.PlatformReferences();
 
-    internal static Built Build(string assemblyName, string source, BuildProperties? properties = null)
+    internal static Built Build(
+        string assemblyName, string source, BuildProperties? properties = null, string declarations = "")
     {
-        var tree = CSharpSyntaxTree.ParseText(source);
+        SyntaxTree[] trees = [CSharpSyntaxTree.ParseText(source), CSharpSyntaxTree.ParseText(declarations)];
         var compilation = CSharpCompilation.Create(
-            assemblyName + "_" + Guid.NewGuid().ToString("N"), [tree], References(),
+            assemblyName + "_" + Guid.NewGuid().ToString("N"), trees, References(),
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
         var driver = GeneratorCompileHarness.NewDriver(properties ?? BuildProperties.None, new ApiGenerator());
@@ -84,6 +85,7 @@ internal static class EndpointRuntimeHarness
         services.AddRouting();
         services.AddSingleton<IAdmissionStage, OpenAdmissionStage>();
         services.AddSingleton<IAuthenticator>(new StubAuthenticator(userId));
+        services.AddTransient<TenantAccessHost>();
         return services;
     }
 
@@ -129,11 +131,11 @@ internal static class EndpointRuntimeHarness
 
     internal sealed class RecordingAuthorizer(bool granted) : IAuthorizer
     {
-        public List<(string UserId, string Permission, Guid? TenantId)> Calls { get; } = [];
+        public List<(string UserId, string Permission)> Calls { get; } = [];
 
-        public Task<bool> HasPermissionAsync(string userId, string permission, Guid? tenantId)
+        public Task<bool> HasPermissionAsync(string userId, string permission)
         {
-            Calls.Add((userId, permission, tenantId));
+            Calls.Add((userId, permission));
             return Task.FromResult(granted);
         }
     }

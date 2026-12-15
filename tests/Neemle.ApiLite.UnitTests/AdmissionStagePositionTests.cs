@@ -150,7 +150,10 @@ public class AdmissionStagePositionTests
         var outcome = GeneratorCompileHarness.Run(
             GeneratorCompileHarness.Compile(
                 "StagePositionFixture_" + Guid.NewGuid().ToString("N"),
-                [GeneratorCompileHarness.Parse(Source), GeneratorCompileHarness.Parse(BoundTypes)],
+                [
+                    GeneratorCompileHarness.Parse(Source), GeneratorCompileHarness.Parse(BoundTypes),
+                    GeneratorCompileHarness.Parse(TenantDeclarations.Owning),
+                ],
                 GeneratorCompileHarness.PlatformReferences(), nullable: false),
             BuildProperties.WithActorAndUniqueCatch,
             new ApiGenerator());
@@ -187,6 +190,10 @@ public class AdmissionStagePositionTests
             if (predicate(statements[i])) return i;
         return -1;
     }
+
+    private static bool ReadsAHookId(StatementSyntax statement) => statement.DescendantTokens().Any(
+        t => t.ValueText.StartsWith("__tenantId", StringComparison.Ordinal)
+            || t.ValueText.StartsWith("__scopeId", StringComparison.Ordinal));
 
     private static bool Declares(StatementSyntax statement, string name) =>
         statement is LocalDeclarationStatementSyntax local
@@ -229,14 +236,19 @@ public class AdmissionStagePositionTests
         var uidAt = IndexWhere(statements, s => Declares(s, "__uid"));
         var unauthorizedAt = IndexWhere(
             statements, s => s is IfStatementSyntax { Condition: { } c } && c.ToString() == "__uid is null");
-        var hookBlocks = Enumerable.Range(0, statements.Count).Where(i => statements[i] is BlockSyntax).ToList();
+        var hooks = statements.Count(s => s is LocalDeclarationStatementSyntax local && local.Declaration.Variables.Any(
+            v => v.Identifier.Text.StartsWith("__", StringComparison.Ordinal)
+                && v.Identifier.Text.EndsWith("Access", StringComparison.Ordinal)));
         var permissionAt = IndexWhere(
             statements, s => s is IfStatementSyntax { Condition: { } c } && c.ToString().Contains("HasPermissionAsync"));
         var controllerAt = IndexWhere(statements, s => Declares(s, "__c"));
 
         Assert.Equal(shape.Authorized, uidAt >= 0);
         Assert.Equal(shape.Authorized, unauthorizedAt >= 0);
-        Assert.Equal(shape.HookBlocks, hookBlocks.Count);
+        Assert.Equal(shape.HookBlocks, hooks);
+        var hookAt = Enumerable.Range(0, statements.Count)
+            .Where(i => i != permissionAt && i < controllerAt && ReadsAHookId(statements[i])).ToList();
+        Assert.Equal(shape.HookBlocks > 0, hookAt.Count > 0);
         Assert.Equal(shape.Permission, permissionAt >= 0);
         Assert.True(controllerAt >= 0, "the controller construction statement was not found");
         Assert.True(stageAt < controllerAt, "the stage must precede the controller construction");
@@ -248,7 +260,7 @@ public class AdmissionStagePositionTests
         }
 
         Assert.True(stageAt > unauthorizedAt, "the stage must follow the authentication refusal");
-        Assert.All(hookBlocks, hook => Assert.True(stageAt > hook, "the stage must follow every tenant hook block"));
+        Assert.All(hookAt, hook => Assert.True(stageAt > hook, "the stage must follow every tenant hook statement"));
         if (shape.Permission) Assert.True(stageAt < permissionAt, "the stage must precede the permission gate");
     }
 }

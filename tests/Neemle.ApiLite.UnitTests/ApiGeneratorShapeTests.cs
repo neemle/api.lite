@@ -294,29 +294,4 @@ public sealed class ApiGeneratorShapeTests
         Assert.Equal("ListString", ApiGenerator.OutcomeOkTypeName(Returned("OfList")));
     }
 
-    [Fact(DisplayName = "an action with no route tokens recorded resolves to itself; one with empty token names has no "
-                        + "token even when the route carries one")]
-    public void Resolving_needs_recorded_tokens_and_named_ones()
-    {
-        var recorded = Read("""
-            namespace S
-            {
-                using L = Neemle.ApiLite;
-                public sealed class C
-                {
-                    public C() { }
-                    [L.Get("x/{tenantId}/{scopeId}")] public Task A() => Task.CompletedTask;
-                }
-            }
-            """).Actions.Single();
-        var bare = new ApiGenerator.Action("Get", "x", "x", false, "A", false, null, default, default, false, false);
-
-        Assert.Same(bare, bare.Resolve(ApiLiteBindings.Default));
-        var both = recorded.Resolve(ApiLiteBindings.Default);
-        Assert.True(both.HasTenantToken && both.HasScopeToken);
-        var none = recorded.Resolve(new ApiLiteBindings { TenantRouteToken = "", ScopeRouteToken = "" });
-        Assert.False(none.HasTenantToken || none.HasScopeToken);
-        var scopeOnly = recorded.Resolve(new ApiLiteBindings { TenantRouteToken = "" });
-        Assert.True(!scopeOnly.HasTenantToken && scopeOnly.HasScopeToken);
-    }
 }

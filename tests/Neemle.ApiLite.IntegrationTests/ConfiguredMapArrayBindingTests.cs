@@ -26,7 +26,6 @@ public class ConfiguredMapArrayBindingTests
 
     private static readonly Guid Caller = Guid.Parse("22222222-2222-2222-2222-222222222222");
 
-    private static readonly Guid TokenId = Guid.Parse("33333333-3333-3333-3333-333333333333");
 
     [Fact(DisplayName = "an opted-in container binds a flat string array through the GENERATED wrapper and "
                         + "hands the action a sequence, beside the scalars it always bound")]
@@ -213,7 +212,7 @@ public class ConfiguredMapArrayBindingTests
     {
         using var doc = JsonDocument.Parse(argumentsJson);
 
-        var pat = new Pat { Id = TokenId, UserId = Caller, Name = "the calling token" };
+        var pat = new McpCaller(Caller.ToString());
         var host = Activator.CreateInstance(compiled.Host)!;
         var run = compiled.Host.GetMethod("Run", BindingFlags.Public | BindingFlags.Instance)!;
 
@@ -343,11 +342,11 @@ public class ConfiguredMapArrayBindingTests
                 public FixtureHost() { }
 
                 public Task Audit(
-                    Pat pat, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
+                    McpCaller pat, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
                     Task.CompletedTask;
 
                 public Task<string>? Run(
-                    string name, IServiceProvider scope, Pat pat, string id, Guid userId,
+                    string name, IServiceProvider scope, McpCaller pat, string id, Guid userId,
                     System.Text.Json.JsonElement arguments) =>
                     GeneratedTool(name, scope, pat, id, userId, arguments);
 

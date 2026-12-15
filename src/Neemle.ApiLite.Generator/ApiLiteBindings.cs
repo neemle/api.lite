@@ -19,9 +19,7 @@ internal sealed record ApiLiteBindings
     internal static readonly ApiLiteBindings Default = new();
 
     public string ApiHelpers { get; init; } = "Neemle.ApiLite.ApiHelpers";
-    public string TenantAccess { get; init; } = "Neemle.ApiLite.ITenantAccess";
     public string AdmissionStage { get; init; } = "Neemle.ApiLite.IAdmissionStage";
-    public string RequestFacts { get; init; } = "Neemle.ApiLite.RequestFacts";
     public string Outcome { get; init; } = "Neemle.ApiLite.Outcome<T>";
     public string McpWire { get; init; } = "Neemle.ApiLite.McpWire";
     public string McpArgs { get; init; } = "Neemle.ApiLite.McpArgs";
@@ -34,8 +32,6 @@ internal sealed record ApiLiteBindings
     public string OutcomeErrorKind { get; init; } = "Neemle.ApiLite.OutcomeErrorKind";
     public string ActorEnter { get; init; } = "";
     public string UniqueViolationCatch { get; init; } = "";
-    public string TenantRouteToken { get; init; } = "tenantId";
-    public string ScopeRouteToken { get; init; } = "scopeId";
     public string Json { get; init; } = JsonLite;
     internal const string JsonLite = "jsonlite";
     internal const string JsonStj = "stj";
@@ -48,16 +44,11 @@ internal sealed record ApiLiteBindings
     public WireIgnore IgnoreNames { get; init; } = WireIgnore.Default;
 
     public bool UsesJsonLite => Json != JsonStj;
-    public string TenantStampMember => Pascal(TenantRouteToken);
-    public string ScopeStampMember => Pascal(ScopeRouteToken);
 
     private static WireIgnore IgnoreOf(string json, AnalyzerConfigOptions options) =>
         json == JsonStj
             ? new WireIgnore(WireMembers.DefaultIgnoreNames, true)
             : new WireIgnore(JsonCodecGenerator.EffectiveIgnoreNames(options), false);
-
-    private static string Pascal(string token) =>
-        token.Length == 0 ? token : char.ToUpperInvariant(token[0]) + token.Substring(1);
 
     public string WireRef => "global::" + McpWire;
 
@@ -85,9 +76,7 @@ internal sealed record ApiLiteBindings
         {
             PreCompile = preCompile,
             ApiHelpers = Read(nameof(ApiHelpers), Default.ApiHelpers),
-            TenantAccess = Read(nameof(TenantAccess), Default.TenantAccess),
             AdmissionStage = Read(nameof(AdmissionStage), Default.AdmissionStage),
-            RequestFacts = Read(nameof(RequestFacts), Default.RequestFacts),
             Outcome = Read(nameof(Outcome), Default.Outcome),
             McpWire = Read(nameof(McpWire), Default.McpWire),
             McpArgs = Read(nameof(McpArgs), Default.McpArgs),
@@ -100,8 +89,6 @@ internal sealed record ApiLiteBindings
             OutcomeErrorKind = Read(nameof(OutcomeErrorKind), Default.OutcomeErrorKind),
             ActorEnter = Optional(nameof(ActorEnter), Default.ActorEnter),
             UniqueViolationCatch = Optional(nameof(UniqueViolationCatch), Default.UniqueViolationCatch),
-            TenantRouteToken = Optional(nameof(TenantRouteToken), Default.TenantRouteToken),
-            ScopeRouteToken = Optional(nameof(ScopeRouteToken), Default.ScopeRouteToken),
             Json = json,
             IgnoreNames = IgnoreOf(json, options),
         };

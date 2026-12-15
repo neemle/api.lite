@@ -482,10 +482,11 @@ public sealed class McpTenantAccessTests
             Wrapper(run.Text("ApiLite.McpTools.g.cs"), method), @"\s+", "");
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27][R3-F13][R4-F01][R4-F09][APIL-198] generated text, the declared form: the "
-        + "skip flag of a controller does not remove the model's Reach question from the wrapper of its MCP tool "
-        + "(Legacy: it did), and the permission of a scope tool is still asked for the scope's tenant")]
-    public void The_skip_flag_does_not_remove_the_reach_question_from_the_generated_text()
+    [Fact(DisplayName = "[SEC][APIL-27][R3-F13][R4-F01][R4-F09][APIL-199] generated text: the skip flag of a "
+        + "controller "
+        + "removes the model's Reach question from the wrapper of its MCP tool, and the permission of a scope tool is "
+        + "still asked for the scope's tenant")]
+    public void The_skip_flag_removes_the_reach_question_from_the_generated_text()
     {
         var skip = SkipWrapper("TSkipTool");
         var scoped = SkipWrapper("TSkipscopeTool");
@@ -495,31 +496,22 @@ public sealed class McpTenantAccessTests
         // question, and the permission of a scope tool of a skip controller is still asked, for the scope's tenant.
         Assert.Contains(".CanAccessTenant(__uid,__m0.Value)", resolving, StringComparison.Ordinal);
         Assert.Contains(".ScopeTenantId(__m0.Value)", scoped, StringComparison.Ordinal);
-        Assert.Contains(".HasPermissionAsync(__user,\"items.write\",", scoped, StringComparison.Ordinal);
-
-        // SKIP-1: pins today's declared text; APIL-199 flips these lines to DoesNotContain (the Legacy rows asserted
-        // their absence: a skip controller has no default question on MCP, as on REST).
-        Assert.Contains(".CanAccessTenant(__uid,__m0.Value)", skip, StringComparison.Ordinal);
-        Assert.Contains(".CanAccessScope(__uid,__m0.Value)", scoped, StringComparison.Ordinal);
+        Assert.Contains(".TenantPermission(__uid,", scoped, StringComparison.Ordinal);
+        Assert.DoesNotContain(".CanAccessTenant(", skip, StringComparison.Ordinal);
+        Assert.DoesNotContain(".CanAccessScope(", scoped, StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "[SEC][APIL-27][QA-R1][APIL-198] generated text, the declared form: a tool of a controller "
-        + "that skips resource gates, with a permission and a tenant argument, asks the tenant's Reach question and "
-        + "the permission about that tenant")]
+        + "that skips resource gates, with a permission and a tenant argument, asks the permission about that tenant "
+        + "and no Reach question")]
     public void The_skip_flag_with_a_permission_still_asks_the_tenant_argument()
     {
         var wrapper = SkipWrapper("TSkippermTool");
 
         // What does not depend on the skip flag: the tenant argument is read and the permission is asked about it.
         Assert.Contains("McpArgs.GidN(__a,\"tenantId\")", wrapper, StringComparison.Ordinal);
-        Assert.Contains(".HasPermissionAsync(__user,\"items.write\",__m0)", wrapper, StringComparison.Ordinal);
-
-        // SKIP-1: pins today's declared text; APIL-199 flips these lines to DoesNotContain (the Legacy row asserted
-        // that the default question is absent).
-        Assert.Contains(".CanAccessTenant(__uid,__m0.Value)", wrapper, StringComparison.Ordinal);
-        Assert.True(
-            wrapper.IndexOf(".CanAccessTenant(", StringComparison.Ordinal)
-            < wrapper.IndexOf(".HasPermissionAsync(", StringComparison.Ordinal), wrapper);
+        Assert.Contains(".TenantPermission(__uid,__m0.Value,\"items.write\")", wrapper, StringComparison.Ordinal);
+        Assert.DoesNotContain(".CanAccessTenant(", wrapper, StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "[SEC][APIL-27][R4-F06] a scope whose tenant is the empty id, among several scopes, refuses "

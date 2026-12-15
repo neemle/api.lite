@@ -15,7 +15,6 @@ public class OptionalGuidBinderTests
 {
     private static readonly Guid Item = Guid.Parse("11111111-1111-1111-1111-111111111111");
     private static readonly Guid Caller = Guid.Parse("22222222-2222-2222-2222-222222222222");
-    private static readonly Guid TokenId = Guid.Parse("33333333-3333-3333-3333-333333333333");
     private static readonly Guid Batch = Guid.Parse("44444444-4444-4444-4444-444444444444");
 
     private const string Own = "batchId must be a GUID or an empty string to clear";
@@ -194,7 +193,7 @@ public class OptionalGuidBinderTests
         var compiled = Compiled.Value;
         using var doc = JsonDocument.Parse(argumentsJson);
 
-        var pat = new Pat { Id = TokenId, UserId = Caller, Name = "the calling token" };
+        var pat = new McpCaller(Caller.ToString());
         var host = Activator.CreateInstance(compiled.Host)!;
         var run = compiled.Host.GetMethod("Run", BindingFlags.Public | BindingFlags.Instance)!;
 
@@ -286,7 +285,7 @@ public class OptionalGuidBinderTests
                     Arguments = ["id = id"{ALIASES}]{MALFORMED})]
                 public Task<Outcome<Thing>> Update(
                     [CurrentUser] Guid userId,
-                    [CurrentPat] Pat pat,
+                    [CurrentPat] McpCaller pat,
                     Guid id,
                     Guid? batchId,
                     string? note)
@@ -304,11 +303,11 @@ public class OptionalGuidBinderTests
                 public FixtureHost() { }
 
                 public Task Audit(
-                    Pat pat, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
+                    McpCaller pat, Guid tenantId, Guid scopeId, string entityType, Guid entityId, string action) =>
                     Task.CompletedTask;
 
                 public Task<string>? Run(
-                    string name, IServiceProvider scope, Pat pat, string id, Guid userId,
+                    string name, IServiceProvider scope, McpCaller pat, string id, Guid userId,
                     System.Text.Json.JsonElement arguments) =>
                     GeneratedTool(name, scope, pat, id, userId, arguments);
 

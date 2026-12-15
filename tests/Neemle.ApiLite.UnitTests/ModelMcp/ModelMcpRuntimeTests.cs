@@ -1,3 +1,4 @@
+using Neemle.ApiLite.Generator;
 using Xunit;
 
 namespace Neemle.ApiLite.Tests;
@@ -120,7 +121,9 @@ public sealed class ModelMcpRuntimeTests
             [McpTool("m.orgperm", Description = "d", {MASK})]
             public Task<Outcome<Thing>> OrgPerm(string orgId) => Act.Run();
         }
+        """;
 
+    private const string Open = """
         public class OpenTools
         {
             [McpAccess(McpAccessClass.Bound, Model = "tenantId", Arg = "tenantId")]
@@ -423,17 +426,16 @@ public sealed class ModelMcpRuntimeTests
         Assert.Equal(1, session.Ran);
     }
 
-    [Fact(DisplayName = "a tool that authenticates nobody is asked no Reach, and a Resolve still runs")]
-    public void A_public_tool_asks_no_reach()
+    [Fact(DisplayName = "[SEC][APIL-199] a Bound or Resolved tool that authenticates nobody is refused and gets no "
+        + "wrapper, so no caller reaches it without Reach")]
+    public void A_public_tool_with_a_model_is_refused()
     {
-        var session = Start();
-        Assert.False(session.Call("m.public", Arg("tenantId", A), anonymous: true).IsError);
-        Assert.Empty(session.Calls);
+        var built = ModelMcpRun.Compile(ModelMcpHosts.Source(Open.Replace("{MASK}", Mask, StringComparison.Ordinal)));
 
-        session = Start();
-        session.Set("TenantResolved", null);
-        Refused(session.Call("m.publicresolved", Arg("id", A), anonymous: true));
-        Assert.Equal([$"TenantResolve:parcel:{A}"], session.Calls);
+        Assert.Equal(["APILITE063"], ModelMcpRun.Ids(built));
+        Assert.Equal(2, built.Diagnostics.Count(d => d.Id == "APILITE063"));
+        foreach (var tool in new[] { "m.public", "m.publicresolved" })
+            Assert.DoesNotContain(McpToolGenerator.MethodName(tool) + "(", built.Tools, StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "a call whose caller is no user is Unauthorized before any id is read")]
@@ -448,17 +450,19 @@ public sealed class ModelMcpRuntimeTests
         Assert.Empty(session.Calls);
     }
 
-    [Fact(DisplayName = "a permission is asked about the root of the chain: the id itself for a root model, the "
-        + "parent for a child")]
-    public void The_permission_is_asked_of_the_root()
+    [Fact(DisplayName = "[APIL-199] a permission of a root with no Permission member is the plain question, after the "
+        + "model's own access question")]
+    public void The_permission_of_a_root_without_a_member_is_plain()
     {
         var session = Start();
         Assert.False(session.Call("m.perm", Arg("tenantId", A)).IsError);
-        Assert.Equal([$"items.write|{A}"], session.Asked);
+        Assert.Equal(["items.write|"], session.Asked);
+        Assert.Contains($"CanAccessTenant:{A}", session.Calls);
 
         session = Start();
         Assert.False(session.Call("m.scopeperm", Arg("scopeId", A)).IsError);
-        Assert.Equal([$"items.write|{Parent}"], session.Asked);
+        Assert.Equal(["items.write|"], session.Asked);
+        Assert.Contains($"CanAccessScope:{A}", session.Calls);
 
         session = Start();
         Assert.False(session.Call("m.orgperm", Arg("orgId", "acme")).IsError);

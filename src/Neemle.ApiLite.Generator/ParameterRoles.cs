@@ -16,6 +16,12 @@ internal static class ParameterRoles
     internal const string HttpContextType = "Microsoft.AspNetCore.Http.HttpContext";
     internal const string CancellationTokenType = "System.Threading.CancellationToken";
 
+    internal static bool Shadowed(IParameterSymbol parameter, INamedTypeSymbol attribute) =>
+        attribute.ToDisplayString() == CurrentPatAttribute && Carries(parameter, CurrentUserAttribute);
+
+    internal static bool Doubled(IParameterSymbol parameter) =>
+        Carries(parameter, CurrentUserAttribute) && Carries(parameter, CurrentPatAttribute);
+
     internal static ParameterRole Of(IParameterSymbol parameter, IEnumerable<string> routeTokens)
     {
         if (Carries(parameter, CurrentUserAttribute)) return ParameterRole.Current;

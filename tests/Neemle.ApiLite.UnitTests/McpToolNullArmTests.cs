@@ -31,7 +31,7 @@ public sealed class McpToolNullArmTests
         { "a null Malformed entry", "Malformed" + NullEntry, "Guid id", "",
             "is not '<parameter> = <refusal literal>'" },
         { "a null DenialFacts entry",
-            "AuditDenial = \"thing read\", DenialTenant = \"id\", DenialFacts" + NullEntry, "Guid id",
+            "AuditDenial = \"thing read\", DenialArg = \"id\", DenialFacts" + NullEntry, "Guid id",
             Denial + DenialMember, "is not '<metadata key> = <parameter>'" },
         { "a Malformed slot dotted under a parameter that is no shape", "Malformed = new[] { \"id.sub = bad\" }",
             "Guid id", "", "no binding in this wrapper can ever return" },

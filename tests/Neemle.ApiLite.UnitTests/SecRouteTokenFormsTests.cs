@@ -93,6 +93,7 @@ public sealed class SecRouteTokenFormsTests
 
     private static GeneratorCompileHarness.Outcome Run(string name, string declaration) =>
         GeneratorCompileHarness.Run(
-            GeneratorCompileHarness.Compile(name, Usings + declaration, GeneratorCompileHarness.PlatformReferences()),
+            GeneratorCompileHarness.Compile(
+                name, Usings + TenantDeclarations.Access + declaration, GeneratorCompileHarness.PlatformReferences()),
             new ApiGenerator());
 }

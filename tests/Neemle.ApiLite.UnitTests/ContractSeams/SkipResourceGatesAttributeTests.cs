@@ -1,5 +1,5 @@
 // APIL-191 (T6b) AC1, the neutral spelling alone: the runtime attribute carries SkipResourceGates and the generator reads
-// it from the real attribute. These rows stay valid after APIL-184 removes SkipTenantResolution; they are NOT deleted there.
+// it from the real attribute.
 using System.Reflection;
 using Microsoft.CodeAnalysis;
 using Neemle.ApiLite.Generator;

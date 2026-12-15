@@ -135,9 +135,10 @@ public sealed class ActionSecurityTests
         ActionSecurity.Security Of(string type, string method) => ActionSecurity.Of(
             compilation.GetTypeByMetadataName(type)!.GetMembers(method).OfType<IMethodSymbol>().Single());
 
-        Assert.False(McpToolGenerator.RoleGates.Of(Of("Skipping", "A")).Default);
-        Assert.True(McpToolGenerator.RoleGates.Of(Of("Resolving", "A")).Default);
-        Assert.False(McpToolGenerator.RoleGates.Of(Of("Resolving", "Open")).Default);
+        static bool Asked(ActionSecurity.Security s) => s.Authorize && !s.SkipResourceGates;
+        Assert.False(Asked(Of("Skipping", "A")));
+        Assert.True(Asked(Of("Resolving", "A")));
+        Assert.False(Asked(Of("Resolving", "Open")));
         Assert.True(Of("Resolving", "NoKey").Authorize);
         Assert.Equal("", Of("Resolving", "NoKey").Permission);
     }

@@ -26,8 +26,6 @@ public sealed class RuntimeMcpHostTests
         internal Task<string>? BaseDispatch(string name) =>
             base.Dispatch(name, null!, new McpCaller(null), "1", Guid.Empty, default);
 
-        internal Task BaseAudit() => base.Audit(new McpCaller(null), Guid.Empty, Guid.Empty, "e", Guid.Empty, "a");
-
         internal IReadOnlyList<McpToolSpec> BaseCatalogue => base.Catalogue;
 
         internal IReadOnlyDictionary<string, string> BaseSchemas => base.OutputSchemas;
@@ -50,14 +48,13 @@ public sealed class RuntimeMcpHostTests
         host.AnswerAsync(method, Json(request), "1", caller ?? new McpCaller(null), null!, new ApiLiteOptions());
 
     [Fact(DisplayName = "a host with no catalogue publishes none and dispatches nothing")]
-    public async Task The_base_host_is_empty()
+    public void The_base_host_is_empty()
     {
         var host = new Host();
 
         Assert.Empty(host.BaseCatalogue);
         Assert.Empty(host.BaseSchemas);
         Assert.Null(host.BaseDispatch("t"));
-        await host.BaseAudit();
     }
 
     [Fact(DisplayName = "initialize names the server and the version, with the instructions only when set")]

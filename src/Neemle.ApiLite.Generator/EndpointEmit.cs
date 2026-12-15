@@ -12,12 +12,6 @@ internal sealed record EndpointAction(
     string Route,
     string Name,
     bool Authorize,
-    bool TenantHook,
-    bool ScopeHook,
-    bool RequireTenantOwner,
-    bool RequireTenantMember,
-    string? TenantOwnerOrPermissionKey,
-    bool RequireScopeMutate,
     string? Permission,
     EndpointDenialAudit? DenialAudit,
     string Controller,
@@ -28,8 +22,7 @@ internal sealed record EndpointAction(
     string? OkTypeName,
     string? OkJsonLiteType = null,
     bool OkStatus = false,
-    ModelHookPlan? Hook = null,
-    bool PlainPermission = false);
+    ModelHookPlan? Hook = null);
 
 internal sealed record EndpointDenialAudit(string EntityType, string Attempted, CsExpression EntityId);
 
@@ -86,8 +79,6 @@ internal static class EndpointEmit
             {
                 Resource = Cs.Var("__actor", Cs.RawExpression(b.ActorEnter).Call(UidGuid())),
             };
-        if (a.TenantHook) yield return TenantHook(b, a);
-        if (a.ScopeHook) yield return ScopeHook(b, a);
         if (a.Hook is { } hook)
             foreach (var statement in ModelHook(b, hook)) yield return statement;
     }
@@ -162,59 +153,14 @@ internal static class EndpointEmit
         }
     }
 
-    private static CsStatement TenantHook(ApiLiteBindings b, EndpointAction a)
-    {
-        var access = Cs.Id("__tenantAccess");
-        var id = Cs.Id("__tenantId");
-        CsExpression Owner() => Cs.Binary(CsOperator.NotEqual, access.Member("TenantOwner").Call(id).Await(), UidGuid());
-        CsExpression Not(string check, params CsExpression[] args) =>
-            Cs.Unary(CsOperator.Not, access.Member(check).Call(args).Await());
-
-        var denied = a.RequireTenantOwner ? Owner()
-            : a.RequireTenantMember ? Not("IsTenantMember", UidGuid(), id)
-            : a.TenantOwnerOrPermissionKey is { } key
-                ? Cs.Binary(CsOperator.AndAlso, Owner(), Not("HasPermission", UidGuid(), id, Cs.Literal(key)))
-                : Not("CanAccessTenant", UidGuid(), id);
-        return Cs.Block(
-            Cs.Var("__tenantId", GuidParse(RouteValue(b.TenantRouteToken))),
-            Cs.Var("__tenantAccess", Service(b.TenantAccess)),
-            Refuse(denied, Forbidden(b)),
-            Assign(Facts(b).Member("TenantId"), id));
-    }
-
-    private static CsStatement ScopeHook(ApiLiteBindings b, EndpointAction a)
-    {
-        var access = Cs.Id("__access");
-        var id = Cs.Id("__scopeId");
-        var check = a.RequireScopeMutate ? "CanMutateScope" : "CanAccessScope";
-        return Cs.Block(
-            Cs.Var("__scopeId", GuidParse(RouteValue(b.ScopeRouteToken))),
-            Cs.Var("__access", Service(b.TenantAccess)),
-            Refuse(Cs.Unary(CsOperator.Not, access.Member(check).Call(UidGuid(), id).Await()), Forbidden(b)),
-            Assign(Facts(b).Member("ScopeId"), id),
-            Cs.Var("__scopeTenant", access.Member("ScopeTenantId").Call(id).Await()),
-            Cs.If(Is(Cs.Id("__scopeTenant"), Bound("__scopeTenantV")),
-                Cs.Body(Assign(Facts(b).Member("TenantId"), Cs.Id("__scopeTenantV")))));
-    }
-
     private static CsStatement PermissionCheck(ApiLiteBindings b, EndpointAction a, string permission)
     {
         if (a.Hook is { } hook) return HookPermission(b, a, hook, permission);
-        var denied = new List<CsStatement>();
-        if (a.DenialAudit is { } audit)
-            denied.Add(Cs.Statement(Service("Neemle.ApiLite.IPermissionDenialAudit").Member("RecordAsync").Call(
-                New(Global("Neemle.ApiLite.PermissionDenialAudit"),
-                    UidGuid(),
-                    NotNull(Facts(b).Member("TenantId")).Member("Value"),
-                    Cs.Literal(null),
-                    Cs.Literal(audit.EntityType),
-                    audit.EntityId,
-                    Cs.Literal(audit.Attempted))).Await()));
-        denied.AddRange(Respond(Forbidden(b)));
-        var allowed = Service("Neemle.ApiLite.IAuthorizer").Member("HasPermissionAsync")
-            .Call(Uid, Cs.Literal(permission), a.PlainPermission ? Cs.Literal(null) : Facts(b).Member("TenantId")).Await();
-        return Cs.If(Cs.Unary(CsOperator.Not, allowed), Cs.Body(denied.ToArray()));
+        return Refuse(Cs.Unary(CsOperator.Not, PlainQuestion(permission)), Forbidden(b));
     }
+
+    private static CsExpression PlainQuestion(string permission) =>
+        Service("Neemle.ApiLite.IAuthorizer").Member("HasPermissionAsync").Call(Uid, Cs.Literal(permission)).Await();
 
     private static CsStatement HookPermission(
         ApiLiteBindings b, EndpointAction a, ModelHookPlan hook, string permission)
@@ -227,23 +173,14 @@ internal static class EndpointEmit
         denied.AddRange(Respond(Forbidden(b)));
         var allowed = root.Methods.Permission is { } method
             ? Service(ModelHooks.Plain(root.Service)).Member(method).Call(UidGuid(), ids[root.Token], Cs.Literal(permission)).Await()
-            : Service("Neemle.ApiLite.IAuthorizer").Member("HasPermissionAsync")
-                .Call(Uid, Cs.Literal(permission), ModelHooks.IsGuid(root.IdType) ? ids[root.Token] : Cs.Literal(null)).Await();
+            : PlainQuestion(permission);
         return Cs.If(Cs.Unary(CsOperator.Not, allowed), Cs.Body(denied.ToArray()));
     }
 
     private static CsExpression HookAudit(
         ModelHookPlan hook, Dictionary<string, CsExpression> ids, EndpointDenialAudit audit)
     {
-        if (hook.Audit is not { } declared)
-            return Service("Neemle.ApiLite.IPermissionDenialAudit").Member("RecordAsync").Call(
-                New(Global("Neemle.ApiLite.PermissionDenialAudit"),
-                    UidGuid(),
-                    ids[hook.Root.Token],
-                    Cs.Literal(null),
-                    Cs.Literal(audit.EntityType),
-                    audit.EntityId,
-                    Cs.Literal(audit.Attempted)));
+        var declared = hook.Audit!;
         var arguments = declared.Parameters.Select(p => p.Kind switch
         {
             AuditParameterKind.Actor => UidGuid(),
@@ -417,12 +354,8 @@ internal static class EndpointEmit
             yield return (Cs.Binary(CsOperator.GreaterThan, Cast(Cs.Type("double"), subject), Number(ma)), name + " must be at most " + Digits(ma));
     }
 
-    internal static CsExpression RouteParam(ApiLiteBindings b, string paramName, string typeFull, bool tenantHookRan, bool scopeHookRan)
+    internal static CsExpression RouteParam(string paramName, string typeFull)
     {
-        if (typeFull == "System.Guid" && Same(paramName, b.TenantRouteToken) && tenantHookRan)
-            return NotNull(Facts(b).Member("TenantId")).Member("Value");
-        if (typeFull == "System.Guid" && Same(paramName, b.ScopeRouteToken) && scopeHookRan)
-            return NotNull(Facts(b).Member("ScopeId")).Member("Value");
         var raw = RouteValue(paramName);
         if (typeFull == "System.Guid") return GuidParse(raw);
         if (typeFull == "System.Guid?") return TryParse("System.Guid", "__rt_" + paramName, raw);
@@ -473,10 +406,6 @@ internal static class EndpointEmit
             Cs.Id(variable),
             Cast(Cs.Nullable(GlobalType(type)), Cs.Literal(null)));
 
-    // A route value is matched ignoring case, so a parameter that names the tenant or scope token in other case is it.
-    private static bool Same(string name, string token) =>
-        string.Equals(name, token, System.StringComparison.OrdinalIgnoreCase);
-
     private static CsExpression RouteValue(string name) =>
         Cs.Binary(CsOperator.Coalesce,
             CsEmit.ConditionalMember(Index(Ctx.Member("Request").Member("RouteValues"), Cs.Literal(name)), "ToString").Call(),
@@ -485,8 +414,6 @@ internal static class EndpointEmit
     private static CsExpression UidGuid() => GuidParse(Uid);
 
     private static CsExpression GuidParse(CsExpression value) => Global("System.Guid").Member("Parse").Call(value);
-
-    private static CsExpression Facts(ApiLiteBindings b) => Global(b.RequestFacts).Member("Of").Call(Ctx);
 
     private static CsExpression Forbidden(ApiLiteBindings b) => Global(b.ApiHelpers).Member("Forbidden").Call();
 

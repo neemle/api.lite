@@ -16,10 +16,10 @@ public sealed class ModelEndpointGoldenTests
     private static readonly Lazy<string> Declared = new(() =>
         ModelRestRun.Endpoints(Members, ModelRestHosts.LeaseVibe, ModelRestHosts.LeaseVibeTypes));
 
-    private static readonly Lazy<string> Bridge = new(() =>
+    private static readonly Lazy<string> OverTenantAccess = new(() =>
         ModelRestRun.Endpoints(
             Members.Replace("[AuditPermissionDenial(\"e\", \"a\")]", "").Replace("[LvKeyed(\"billing\")]", "[RequireTenantMember]"),
-            "", ""));
+            TenantDeclarations.Access, ""));
 
     private static string Whole(string endpoints, string route)
     {
@@ -133,33 +133,38 @@ public sealed class ModelEndpointGoldenTests
     [Fact(DisplayName = "golden: an action that names no model is the same endpoint with and without a declaration")]
     public void A_plain_route_is_byte_equal_with_and_without_declarations()
     {
-        Assert.Equal(Whole(Bridge.Value, "plain"), Whole(Declared.Value, "plain"));
+        var undeclared = ModelRestRun.Endpoints(
+            "[Authorize] [Get(\"plain\")] public Task<IResult> P() => null!;", "", "");
+
+        Assert.Equal(Whole(undeclared, "plain"), Whole(Declared.Value, "plain"));
     }
 
     [Theory(DisplayName = "parity: the 401 block, the 403 block, the admission block and the order of the steps are "
-                          + "those a host with no declaration gets; only the calls to host members differ")]
+                          + "those a declaration over the runtime tenant access gets; only the calls to host members "
+                          + "differ")]
     [InlineData("t/{tenantId}")]
     [InlineData("s/{scopeId}")]
-    public void The_pipeline_is_the_one_the_bridge_emits(string route)
+    public void The_pipeline_is_the_same_over_every_declaration(string route)
     {
         var declared = Whole(Declared.Value, route);
-        var bridge = Whole(Bridge.Value, route);
+        var other = Whole(OverTenantAccess.Value, route);
 
         foreach (var part in new[] { Lines(Authenticate), Lines(Forbid), Lines(Admission) })
         {
             Assert.Contains(part, declared);
-            Assert.Contains(part, bridge);
+            Assert.Contains(part, other);
         }
 
         int[] Order(string text) =>
         [
             text.IndexOf("Unauthorized()", StringComparison.Ordinal), text.IndexOf("Forbidden()", StringComparison.Ordinal),
-            text.IndexOf("IAdmissionStage", StringComparison.Ordinal), text.IndexOf("HasPermission", StringComparison.Ordinal) is var bridged and >= 0
-                ? bridged : text.IndexOf("TenantPermission", StringComparison.Ordinal),
+            text.IndexOf("IAdmissionStage", StringComparison.Ordinal),
+            text.IndexOf("HasPermission", StringComparison.Ordinal) is var asked and >= 0
+                ? asked : text.IndexOf("TenantPermission", StringComparison.Ordinal),
             text.IndexOf("var __c = new", StringComparison.Ordinal),
         ];
-        Assert.Equal(Order(bridge).Select(i => i >= 0).ToArray(), Order(declared).Select(i => i >= 0).ToArray());
+        Assert.Equal(Order(other).Select(i => i >= 0).ToArray(), Order(declared).Select(i => i >= 0).ToArray());
         Assert.True(Order(declared).SequenceEqual(Order(declared).Order()));
-        Assert.True(Order(bridge).SequenceEqual(Order(bridge).Order()));
+        Assert.True(Order(other).SequenceEqual(Order(other).Order()));
     }
 }

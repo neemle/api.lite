@@ -114,9 +114,9 @@ internal static class ModelMcpPermissionHosts
 
         public sealed class PmAuthorizer : IAuthorizer
         {
-            public Task<bool> HasPermissionAsync(string userId, string permission, Guid? tenantId)
+            public Task<bool> HasPermissionAsync(string userId, string permission)
             {
-                PmLog.Entries.Add("authorizer:" + permission + ":" + tenantId);
+                PmLog.Entries.Add("authorizer:" + permission + ":");
                 return Task.FromResult(!PmLog.Denied.Contains("authorizer:" + permission));
             }
         }
@@ -287,7 +287,7 @@ internal static class ModelMcpPermissionHosts
 
         public class PmOpenTools
         {
-            [McpAccess(McpAccessClass.Bound, Model = "tenantId", Arg = "tenantId")]
+            [McpAccess(McpAccessClass.Unscoped, Reason = "fixture")]
             [McpTool("f.public", Description = "d", {MASK})]
             public Task<Outcome<Thing>> FPublic(Guid tenantId) => Act.Run();
         }

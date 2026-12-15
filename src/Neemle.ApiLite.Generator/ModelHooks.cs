@@ -35,16 +35,16 @@ internal static class ModelHooks
 
     internal static ModelHookPlan? Plan(ApiGenerator.Action action, ModelDeclarations declarations)
     {
-        if (declarations.Bridged || !action.ModelHookRuns) return null;
+        if (!action.ModelHookRuns) return null;
         var own = declarations.Find(action.HookTokens[0])!;
-        if (action.Gates.Any(g => RuntimeGate(declarations, g))) return null;
         var gate = action.Gates.FirstOrDefault(g => string.Equals(g.Model, own.Token, StringComparison.OrdinalIgnoreCase));
         var hostGate = gate is null
             ? null
             : declarations.Gates.First(g => g.Attribute == gate.Attribute && g.Model == gate.Model);
         var methods = own.Methods;
         var active = hostGate is not null || methods.Reach is not null || methods.ParentOf is not null
-            || methods.Permission is not null || declarations.Facts is not null || !IsGuid(own.IdType);
+            || methods.Permission is not null || declarations.Facts is not null || !IsGuid(own.IdType)
+            || (declarations.Audit is not null && !action.PermissionDenialAudits.IsDefaultOrEmpty);
         if (!active) return null;
         var chain = new List<ModelDeclaration> { own };
         while (chain[chain.Count - 1].Parent is { } parent) chain.Add(declarations.Find(parent)!);
@@ -52,9 +52,6 @@ internal static class ModelHooks
             chain, hostGate?.Method ?? methods.Reach, hostGate is { TakesArgument: true } ? gate!.Argument : null,
             declarations.Facts?.Type, declarations.Audit);
     }
-
-    internal static bool RuntimeGate(ModelDeclarations declarations, GateUse use) =>
-        declarations.Gates.Any(g => g.Attribute == use.Attribute && g.Model == use.Model && g.Method.Length == 0);
 
     internal static bool IsGuid(string idType) => idType == GuidType;
 
@@ -68,6 +65,6 @@ internal static class ModelHooks
 
     internal static string Plain(string type) => type.Substring("global::".Length);
 
-    internal static bool Hooks(ModelHookPlan? plan, string token) =>
-        plan is not null && string.Equals(plan.Own.Token, token, StringComparison.OrdinalIgnoreCase);
+    internal static bool Hooks(ModelHookPlan plan, string token) =>
+        string.Equals(plan.Own.Token, token, StringComparison.OrdinalIgnoreCase);
 }

@@ -41,7 +41,8 @@ public class TenantOwnerOrPermissionGateTests
         }
         """;
 
-    private static readonly Lazy<Built> Generated = new(() => Build("CompoundHarness", HarnessSource));
+    private static readonly Lazy<Built> Generated =
+        new(() => Build("CompoundHarness", HarnessSource, declarations: TenantDeclarations.Owning));
     private static readonly Lazy<Assembly> Loaded = new(() => Generated.Value.Load());
 
     [Fact(DisplayName = "[RequireTenantOwnerOrPermission] admits the tenant owner alone — the permission disjunct is never consulted")]
@@ -169,7 +170,7 @@ public class TenantOwnerOrPermissionGateTests
     [MemberData(nameof(InertShapes))]
     public void Inert_RequireTenantOwnerOrPermission_reports_APILITE020(string label, string source)
     {
-        var diagnostics = Build("CompoundInert", source).GeneratorDiagnostics;
+        var diagnostics = Build("CompoundInert", source, declarations: TenantDeclarations.Owning).GeneratorDiagnostics;
 
         var reported = diagnostics.Where(d => d.Id == "APILITE020").ToList();
         Assert.True(reported.Count == 1,
@@ -218,7 +219,8 @@ public class TenantOwnerOrPermissionGateTests
     [MemberData(nameof(ConflictingPairShapes))]
     public void Compound_attribute_paired_with_another_predicate_reports_APILITE021(string source)
     {
-        var diagnostics = Build("CompoundConflict", source).GeneratorDiagnostics;
+        var diagnostics =
+            Build("CompoundConflict", source, declarations: TenantDeclarations.Owning).GeneratorDiagnostics;
 
         var reported = diagnostics.Where(d => d.Id == "APILITE021").ToList();
         Assert.Single(reported);
@@ -229,7 +231,8 @@ public class TenantOwnerOrPermissionGateTests
     [Fact(DisplayName = "the legal compound shape reports no APILITE020/APILITE021")]
     public void The_legal_shape_reports_no_diagnostic()
     {
-        var diagnostics = Build("CompoundHarness", HarnessSource).GeneratorDiagnostics;
+        var diagnostics =
+            Build("CompoundHarness", HarnessSource, declarations: TenantDeclarations.Owning).GeneratorDiagnostics;
 
         Assert.DoesNotContain(diagnostics, d => d.Id == "APILITE020");
         Assert.DoesNotContain(diagnostics, d => d.Id == "APILITE021");
@@ -237,28 +240,19 @@ public class TenantOwnerOrPermissionGateTests
     }
 
     [Fact]
-    public void The_emitted_hook_carries_exactly_one_combined_predicate_and_the_stamp_survives_both_arms()
+    public void The_emitted_hook_carries_exactly_one_combined_predicate_and_the_stamp_survives_it()
     {
         _ = Loaded.Value;
         var emitted = Generated.Value.Source;
-        const string ownerHalf = "await __tenantAccess.TenantOwner(__tenantId) != global::System.Guid.Parse(__uid)";
-        const string permissionHalf =
-            "!await __tenantAccess.HasPermission(global::System.Guid.Parse(__uid), __tenantId, "
+        const string compound =
+            "await __tenantIdAccess.TenantOwnerOrPermission(global::System.Guid.Parse(__uid), __tenantId, "
             + "\"fixture.compound.manage\")";
 
-        Assert.Equal(1, Count(emitted, ownerHalf));
-        Assert.Equal(1, Count(emitted, permissionHalf));
-        // The permission half ends where the compound expression goes on (a closing parenthesis, ||, &&): not in a
-        // longer call chain that merely begins with it (the layout of the old text had a parenthesis to say so).
-        Assert.Equal(1, System.Text.RegularExpressions.Regex.Count(
-            emitted, System.Text.RegularExpressions.Regex.Escape(permissionHalf) + @"\s*(?:\)|\|\||&&)"));
-        var ownerIndex = emitted.IndexOf(ownerHalf, StringComparison.Ordinal);
-        var between = emitted.Substring(ownerIndex + ownerHalf.Length,
-            emitted.IndexOf(permissionHalf, StringComparison.Ordinal) - (ownerIndex + ownerHalf.Length));
-        Assert.Equal("&&", between.Trim());
-        Assert.Equal(1, Count(emitted, "await __tenantAccess.CanAccessTenant(global::System.Guid.Parse(__uid), __tenantId)"));
+        Assert.Equal(1, Count(emitted, compound));
+        Assert.Equal(
+            1, Count(emitted, "await __tenantIdAccess.CanAccessTenant(global::System.Guid.Parse(__uid), __tenantId)"));
         Assert.Equal(2, Count(emitted, "global::Neemle.ApiLite.RequestFacts.Of(ctx).TenantId = __tenantId;"));
-        Assert.DoesNotContain(permissionHalf + " || ", emitted);
+        Assert.DoesNotContain(compound + " || ", emitted);
     }
 
     private static int Count(string haystack, string needle)

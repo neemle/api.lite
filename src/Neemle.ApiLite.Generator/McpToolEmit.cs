@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Neemle.CSharpComposer;
@@ -166,13 +167,31 @@ internal static class McpToolEmit
     internal static CsPattern Properties(params CsPattern[] members) =>
         new CsPattern(PatternKind.Recursive) { HasProperties = true, Properties = members };
 
-    internal static CsPattern AnyOf(IEnumerable<CsPattern> patterns) => patterns.Aggregate(Cs.OrPattern);
+    private const int LinearOperands = 32;
+
+    internal static CsPattern AnyOf(IEnumerable<CsPattern> patterns)
+    {
+        var all = patterns.ToList();
+        return all.Count <= LinearOperands ? all.Aggregate(Cs.OrPattern) : Balanced(all, 0, all.Count, Cs.OrPattern);
+    }
+
+    private static T Balanced<T>(IReadOnlyList<T> operands, int from, int count, Func<T, T, T> join)
+    {
+        if (count == 1) return operands[from];
+        var half = count / 2;
+        return join(Balanced(operands, from, half, join), Balanced(operands, from + half, count - half, join));
+    }
 
     internal static CsExpression Sum(IEnumerable<CsExpression> parts) =>
         parts.Aggregate((left, right) => Cs.Binary(CsOperator.Add, left, right));
 
     internal static CsExpression FirstOf(IReadOnlyList<CsExpression> reads) =>
-        reads.Reverse().Aggregate((right, left) => Cs.Binary(CsOperator.Coalesce, left, right));
+        reads.Count <= LinearOperands
+            ? reads.Reverse().Aggregate((right, left) => Coalesce(left, right))
+            : Balanced(reads, 0, reads.Count, Coalesce);
+
+    private static CsExpression Coalesce(CsExpression left, CsExpression right) =>
+        Cs.Binary(CsOperator.Coalesce, left, right);
 
     internal static CsExpression Generic(CsExpression member, CsType argument) =>
         member with { TypeArguments = new Values<CsType>(new[] { argument }) };

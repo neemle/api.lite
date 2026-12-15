@@ -12,7 +12,7 @@ public sealed class McpAuthorizationEmissionTests
         @"if \(__uid == [^{)]*Guid\.Empty\) \{ return [^;]*""Unauthorized""[^;]*; \}\s?",
         RegexOptions.CultureInvariant);
 
-    private static string Wrapper(string method) => McpSecurityHarness.Wrapper(DeclaredFixture.Tools, method);
+    private static string Wrapper(string method) => McpSecurityHarness.Wrapper(DeclaredPlainFixture.Tools, method);
 
     [Fact(DisplayName = "[SEC][APIL-27] a public tool's wrapper has no authentication refusal, no authorizer "
         + "lookup and no permission question")]
@@ -96,29 +96,29 @@ public sealed class McpAuthorizationEmissionTests
 
         // The declared form asks one question per tenant, each in its own block with the user text of the caller.
         Assert.Equal(2, Regex.Count(wrapper, @"var __user = __pat\.UserId \?\? __uid\.ToString\(\);"));
-        Assert.Equal(2, Regex.Count(wrapper, @"__authorizer\.HasPermissionAsync\(__user, ""items\.write"", __m\d\)"));
-        Assert.Matches(@"HasPermissionAsync\(__user, ""items\.write"", __m0\)", wrapper);
+        Assert.Equal(2, Regex.Count(wrapper, @"__authorizer\.HasPermissionAsync\(__user, ""items\.write""\)"));
         Assert.Matches(@"__m1 != __m0", wrapper);
-        Assert.Matches(@"HasPermissionAsync\(__user, ""items\.write"", __m1\)", wrapper);
+        Assert.Equal(2, Regex.Count(wrapper, @"\.CanAccessTenant\("));
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27] the permission question carries the user as text, the permission "
-        + "literal and the parsed tenant argument")]
+    [Fact(DisplayName = "[SEC][APIL-27] the permission question carries the user as text and the permission literal, "
+        + "and the access question the parsed tenant argument")]
     public void The_permission_question_is_stated()
     {
         var wrapper = Wrapper("TenantPermTool");
 
-        Assert.Matches(@"__authorizer\.HasPermissionAsync\(__user, ""items\.write"", __m0\)", wrapper);
+        Assert.Matches(@"__authorizer\.HasPermissionAsync\(__user, ""items\.write""\)", wrapper);
+        Assert.Matches(@"\.CanAccessTenant\(__uid, __m0", wrapper);
         Assert.Contains("global::System.Guid.TryParse(__t0, out var __v0)", wrapper, StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "[SEC][APIL-27] a tool with no tenant argument names no candidate tenant; the runtime "
-        + "then asks with null")]
-    public void A_tenant_free_permission_tool_asks_with_null()
+        + "then asks with the user and the permission only")]
+    public void A_tenant_free_permission_tool_asks_with_two_arguments()
     {
         var wrapper = Wrapper("MixedPermTool");
 
-        Assert.Matches(@"__authorizer\.HasPermissionAsync\(__user, ""items\.write"", null\)", wrapper);
+        Assert.Matches(@"__authorizer\.HasPermissionAsync\(__user, ""items\.write""\)", wrapper);
         Assert.DoesNotContain("__m0", wrapper, StringComparison.Ordinal);
     }
 
@@ -139,7 +139,7 @@ public sealed class McpAuthorizationEmissionTests
         + "the tool private and asks the (empty) permission, rather than becoming no gate")]
     public void A_null_permission_is_still_a_gate()
     {
-        var built = Compile(DeclaredVariant("""
+        var built = Compile(DeclaredPlainVariant("""
             public class T
             {
                 [RequirePermission(null!)]
@@ -152,6 +152,6 @@ public sealed class McpAuthorizationEmissionTests
 
         var wrapper = McpSecurityHarness.Wrapper(built.Tools, "TNullTool");
         Assert.Contains("\"Unauthorized\"", wrapper, StringComparison.Ordinal);
-        Assert.Matches(@"__authorizer\.HasPermissionAsync\(__user, """", null\)", wrapper);
+        Assert.Matches(@"__authorizer\.HasPermissionAsync\(__user, """"\)", wrapper);
     }
 }

@@ -30,16 +30,19 @@ public sealed partial class McpToolGenerator
         var route = $"tools/call {tool}";
         if (ValidationGenerator.NoValidatorReason(shape, compilation.Assembly) is { } reason)
         {
-            notes.Add(Diagnostic.Create(
-                ApiGenerator.UncheckedBodyValidation, where, parameter.Name, parameter.ContainingSymbol.Name,
-                route, shape.ToDisplayString(), reason));
+            notes.Add(ReferenceRemedy.Create(
+                ApiGenerator.UncheckedBodyValidation, where, !IsOwn(parameter, compilation), parameter.Name,
+                Carrier(parameter.ContainingSymbol.Name, parameter, compilation), route, shape.ToDisplayString(),
+                reason));
             return built;
         }
         if (!ValidationGenerator.HasValidator(shape, compilation.Assembly)) return built;
         if (UnboundRules(shape) is { } loose)
         {
-            notes.Add(Diagnostic.Create(
-                UnboundBodyRule, where, UnboundArguments(parameter.Name, route, shape, loose)));
+            var arguments = UnboundArguments(parameter.Name, route, shape, loose);
+            notes.Add(InheritedFrom(shape, loose, compilation) is { } tail
+                ? ReferenceRemedy.Told(UnboundBodyRule, where, tail, arguments)
+                : Diagnostic.Create(UnboundBodyRule, where, arguments));
             return built;
         }
         return CallValidator(index, built, checks);
@@ -71,6 +74,29 @@ public sealed partial class McpToolGenerator
         var bound = new HashSet<string>(Positional(shape).Select(m => m.Name), System.StringComparer.Ordinal);
         var loose = ValidationGenerator.RuledProperties(shape).Where(n => !bound.Contains(n)).ToList();
         return loose.Count == 0 ? null : loose;
+    }
+
+    private static string? InheritedFrom(INamedTypeSymbol shape, List<string> loose, Compilation compilation)
+    {
+        var declared = loose
+            .Select(name => (Name: name, Type: Declarer(shape, name, compilation)))
+            .Where(x => x.Type is not null)
+            .ToList();
+        if (declared.Count == 0) return null;
+        var assemblies = declared.Select(x => x.Type!.ContainingAssembly.Name).Distinct()
+            .Order(System.StringComparer.Ordinal).ToList();
+        return "; " + string.Join(", ", declared.Select(x => $"'{x.Name}' is inherited from "
+            + $"'{x.Type!.ToDisplayString()}' (assembly {x.Type.ContainingAssembly.Name})"))
+            + ": fix assembly " + string.Join(" and ", assemblies) + ", or use a body type that does not inherit it";
+    }
+
+    private static INamedTypeSymbol? Declarer(INamedTypeSymbol shape, string name, Compilation compilation)
+    {
+        var property = ValidationGenerator.RuleProperties(shape).First(p => p.Name == name);
+        var declaring = ValidationRules.Declaring(property, true, ValidationKinds.All).First().Declared.ContainingType;
+        return SymbolEqualityComparer.Default.Equals(declaring.ContainingAssembly, compilation.Assembly)
+            ? null
+            : declaring;
     }
 
     // The arguments of the APILITE033 text: the parameter, the route, the type, the members a rule is on and the loose

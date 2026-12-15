@@ -1,3 +1,6 @@
+using System.Globalization;
+using Microsoft.CodeAnalysis;
+using Neemle.ApiLite.Generator;
 using Xunit;
 using static Neemle.ApiLite.Tests.McpSecurityFixtures;
 using static Neemle.ApiLite.Tests.McpSecurityHarness;
@@ -134,16 +137,25 @@ public sealed class McpRoleGateTests
         Assert.Empty(Access);
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27][F03] REST parity: a role attribute without [Authorize] gates "
-        + "nothing, on REST and on MCP")]
-    public void A_role_attribute_alone_is_not_a_gate()
+    [Fact(DisplayName = "[SEC][APIL-27][F03][APIL-199] MCP pin: a declared gate attribute on a tool that "
+        + "authenticates nobody is refused at build time, APILITE063, and the tool gets no wrapper")]
+    public void A_role_attribute_alone_is_refused()
     {
-        Reset();
-        var answer = CallOn(DeclaredFixture, "role.noauth", Tenant_, null);
+        var built = Compile(DeclaredVariant("""
+            public class RoleWithoutAuthorize
+            {
+                [SecOwner]
+                [McpAccess(McpAccessClass.Bound, Model = "tenantId", Arg = "tenantId")]
+                [McpTool("role.noauth", Description = "no authenticate", Mask = "Masked answer",
+                    View = typeof(ThingView), Serialized = typeof(SecJson))]
+                public Task<Outcome<Thing>> NoAuth(Guid tenantId) => Act.Run();
+            }
+            """));
 
-        Assert.False(answer.IsError, answer.Wire);
-        Assert.Empty(Access);
-        Assert.Equal(["stage", "action"], Order);
+        var refused = Assert.Single(built.Diagnostics, d => d.Id == "APILITE063");
+        Assert.Equal(DiagnosticSeverity.Error, refused.Severity);
+        Assert.Contains("[SecOwner]", refused.GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+        Assert.DoesNotContain(McpToolGenerator.MethodName("role.noauth") + "(", built.Tools, StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "[SEC][APIL-27][F03][APIL-198] REST pin: a declared gate attribute on an action that "
