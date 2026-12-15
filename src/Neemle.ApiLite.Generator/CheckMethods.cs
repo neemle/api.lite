@@ -254,7 +254,7 @@ internal static class CheckMethods
             ? new Fault(
                 $"it is in a type that cannot be named: {hidden}",
                 "Move it to a type that is not private, protected or file-local",
-                Fix.Public)
+                Fix.Edit)
             : null;
     }
 
