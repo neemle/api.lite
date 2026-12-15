@@ -14,6 +14,8 @@ internal static class McpToolEmit
 
     internal sealed record Schema(string Tool, string Json);
 
+    internal sealed record AccessRow(string Tool, bool Authorize, string? Permission, bool ResourceBound);
+
     private const string Task = "global::System.Threading.Tasks.Task";
     private const string JsonElement = "global::System.Text.Json.JsonElement";
     private const string ArgumentsType = "global::Neemle.ApiLite.McpArguments";
@@ -113,6 +115,21 @@ internal static class McpToolEmit
                 Cs.Id("__name"), Cs.Id("__sp"), Cs.Id("__pat"), Cs.Id("__id"), Cs.Id("__uid"), Cs.Id("__a").Member("Json"))).End();
 
         return cls.End().Render();
+    }
+
+    internal static CsExpression AccessTable(IEnumerable<AccessRow> rows)
+    {
+        var access = TypeOf("Neemle.ApiLite.McpGeneratedToolAccess");
+        var items = rows.GroupBy(r => r.Tool, StringComparer.Ordinal).Select(g => g.First())
+            .OrderBy(r => r.Tool, StringComparer.Ordinal)
+            .Select(r => Cs.Assign(ImplicitIndex(Cs.Literal(r.Tool)), New(
+                access, Cs.Literal(r.Authorize), Cs.Literal(r.Permission), Cs.Literal(r.ResourceBound))))
+            .ToArray();
+        var dictionary = Cs.Generic("global::System.Collections.Generic.Dictionary", Cs.Type<string>(), access);
+        return New(dictionary, TypeRef("System.StringComparer").Member("Ordinal")) with
+        {
+            Initializer = Initializer(items),
+        };
     }
 
     internal static CsExpression TypeRef(string display) => new CsExpression(ExpressionKind.TypeReference, "", Values<CsExpression>.Empty)

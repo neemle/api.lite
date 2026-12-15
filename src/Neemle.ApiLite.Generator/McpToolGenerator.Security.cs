@@ -76,6 +76,9 @@ public sealed partial class McpToolGenerator
                 Cs.Return(Refusal(UnauthorizedText)))]
             : [];
 
+    internal static Gen.AccessRow AccessRow(string tool, IMethodSymbol action, ActionSecurity.Security security) =>
+        new(tool, security.Authorize, security.Permission, security.Gates.Count > 0 || AsksAModel(action));
+
     private CsStatement[]? Reject(SecurityInputs input, string reason)
     {
         input.Reporter.Report(InvalidMcpRoleGate, reason);

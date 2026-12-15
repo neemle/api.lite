@@ -6,6 +6,8 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Neemle.CSharpComposer;
 using Neemle.CSharpComposer.Model;
 using Neemle.CSharpComposer.Rendering;
+using SecuredTools = System.Collections.Generic.List<
+    (Microsoft.CodeAnalysis.IMethodSymbol Tool, Neemle.ApiLite.Generator.ActionSecurity.Security Security)>;
 
 namespace Neemle.ApiLite.Generator;
 
@@ -136,31 +138,39 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
         if (!AnyTool(c)) return;
         if (!host.InstanceConstructors.Any(x => x.DeclaredAccessibility == Accessibility.Public && x.Parameters.Length == 0)) return;
 
+        var tools = new SecuredTools(
+            McpToolGenerator.Actions(c).Select(t => (Tool: t, Security: ActionSecurity.Of(t, declarations))));
         spc.AddSource(
-            McpHint, McpHostSource(host, McpRegistration(host, c, b, declarations), AuthenticatedTools(c, declarations)));
+            McpHint,
+            McpHostSource(
+                host, McpRegistration(host, c, b, declarations, tools), AuthenticatedTools(tools), ToolAccess(tools)));
     }
 
     private static CsExpression McpRegistration(
-        INamedTypeSymbol host, Compilation c, ApiLiteBindings b, ModelDeclarations declarations)
+        INamedTypeSymbol host, Compilation c, ApiLiteBindings b, ModelDeclarations declarations,
+        SecuredTools tools)
     {
         var create = Cs.Lambda(New("global::" + host.ToDisplayString()), Cs.LambdaParameter("services"))
             with { IsStatic = true };
         var registered = new List<CsExpression>
             { Cs.Literal(c.AssemblyName ?? "App"), Cs.Literal(host.ToDisplayString()), create };
-        var requirements = McpRequirements(c, b, declarations);
+        var requirements = McpRequirements(tools, b, declarations);
         if (requirements.Count > 0) registered.Add(McpToolEmit.ArrayOf(
             Cs.Type(Runtime + "ApiLiteRequirement"), requirements.ToArray()));
         return New(Runtime + "ApiLiteMcpHostRegistration", registered.ToArray());
     }
 
     // The tools whose callers must be users, as the condition the host asks before it reads a call's arguments.
-    private static CsExpression AuthenticatedTools(Compilation c, ModelDeclarations declarations)
+    private static CsExpression AuthenticatedTools(SecuredTools tools)
     {
-        var names = McpToolGenerator.Actions(c).Where(t => ActionSecurity.Of(t, declarations).Authorize)
-            .Select(ToolName).Distinct(System.StringComparer.Ordinal).OrderBy(n => n, System.StringComparer.Ordinal)
+        var names = tools.Where(t => t.Security.Authorize).Select(t => ToolName(t.Tool))
+            .Distinct(System.StringComparer.Ordinal).OrderBy(n => n, System.StringComparer.Ordinal)
             .Select(n => Cs.ConstantPattern(Cs.Literal(n!))).ToList();
         return names.Count == 0 ? Cs.Literal(false) : McpToolEmit.Is(Cs.Id("tool"), McpToolEmit.AnyOf(names));
     }
+
+    private static CsExpression ToolAccess(SecuredTools tools) =>
+        McpToolEmit.AccessTable(tools.Select(t => McpToolGenerator.AccessRow(ToolName(t.Tool)!, t.Tool, t.Security)));
 
     private static readonly CsType CatalogueType =
         Cs.Generic("global::System.Collections.Generic.IReadOnlyList", Cs.Type(Runtime + "McpToolSpec"));
@@ -171,7 +181,12 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
     private static readonly CsType DispatchType =
         Cs.Nullable(Cs.Generic("global::System.Threading.Tasks.Task", Cs.Type<string>()));
 
-    private static string McpHostSource(INamedTypeSymbol host, CsExpression registration, CsExpression authenticated)
+    private static readonly CsType AccessTableType = Cs.Generic(
+        "global::System.Collections.Generic.IReadOnlyDictionary", Cs.Type<string>(),
+        Cs.Type(Runtime + "McpGeneratedToolAccess"));
+
+    private static string McpHostSource(
+        INamedTypeSymbol host, CsExpression registration, CsExpression authenticated, CsExpression access)
     {
         var document = Cs.Document().Header(CsEmit.Header).Nullable(NullableMode.Enable);
         if (!host.ContainingNamespace.IsGlobalNamespace)
@@ -181,12 +196,16 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
             .Initialize(Cs.Id("GeneratedCatalogue").Call()).End()
             .Field(SchemasType, "ApiLiteOutputSchemas").Private().Static().ReadOnly()
             .Initialize(Cs.Id("GeneratedOutputSchemas").Call()).End()
+            .Field(AccessTableType, "ApiLiteToolAccess").Private().Static().ReadOnly()
+            .Initialize(access).End()
             .Method(Cs.Void, "ApiLiteRegister").Internal().Static().Attribute(Cs.Attribute(Cs.Type(ModuleInitializer)))
             .Body(Cs.Statement(CsEmit.TypeReference(Runtime + "ApiLiteRegistry").Member("RegisterMcpHost")
                 .Call(registration))).End()
             .Property(CatalogueType, "Catalogue").Protected().Override().Expression(Cs.Id("ApiLiteCatalogue")).End()
             .Property(SchemasType, "OutputSchemas").Protected().Override()
             .Expression(Cs.Id("ApiLiteOutputSchemas")).End()
+            .Property(AccessTableType, "ToolAccess").Protected().Override()
+            .Expression(Cs.Id("ApiLiteToolAccess")).End()
             .Method(Cs.Type<bool>(), "RequiresAuthentication").Protected().Override()
             .Parameter(Cs.Type<string>(), "tool").Expression(authenticated).End();
         // The override of the seven-parameter Dispatch (the one that carries the request's token) is the generator's
@@ -225,12 +244,13 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
 
     // The services a private MCP tool needs that no default supplies, named by the tool, grouped by service: the same
     // services (IAuthenticator, IAuthorizer, the declared audit) the REST endpoints with the same attributes need.
-    private static List<CsExpression> McpRequirements(Compilation c, ApiLiteBindings b, ModelDeclarations declarations)
+    private static List<CsExpression> McpRequirements(
+        SecuredTools tools, ApiLiteBindings b,
+        ModelDeclarations declarations)
     {
         var needs = new List<(string Service, string Site)>();
-        foreach (var tool in McpToolGenerator.Actions(c))
+        foreach (var (tool, security) in tools)
         {
-            var security = ActionSecurity.Of(tool, declarations);
             var site = $"{tool.ContainingType.Name}.{tool.Name} (MCP tool {ToolName(tool)})";
             // A stage the host binds itself is registered by the host, or the stage is silently skipped on MCP while
             // REST refuses to start. The default stage is registered by AddApiLite, so it asks nothing of the host.
