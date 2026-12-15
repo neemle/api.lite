@@ -7,12 +7,17 @@ set -euo pipefail
 [ "$#" -eq 1 ] || { echo "usage: smoke.sh <image tag>" >&2; exit 2; }
 probe="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 readonly probe image="$1" name="apilite-aot-pattern-probe-$$" client="mcr.microsoft.com/dotnet/sdk:10.0"
+readonly rows="matching default-text custom-text value-of-1000 value-of-1001"
 
 trap 'docker rm -f "$name" > /dev/null 2>&1 || true' EXIT
-docker run --detach --no-healthcheck --name "$name" "$image" > /dev/null
+docker run --detach --pull never --no-healthcheck --name "$name" "$image" > /dev/null
 
 status=0
-docker run --rm -i --network "container:$name" "$client" bash -s < "$probe/requests.sh" || status=1
+report="$(docker run --rm -i --network "container:$name" "$client" bash -s < "$probe/requests.sh")" || status=1
+echo "$report"
+for row in $rows; do
+  grep -qE "^ok \[SEC\]\[UC-025\] $row: " <<<"$report" || { echo "smoke.sh: row $row did not report ok"; status=1; }
+done
 
 logs="$(docker logs "$name" 2>&1)"
 broken="$(grep -cE 'TypeInitialization|^(fail|crit):|Unhandled' <<<"$logs" || true)"
