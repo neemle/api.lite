@@ -2401,9 +2401,6 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
     private static void Disagree(SourceProductionContext spc, ToolSite where, string reason) =>
         where.Report(spc, CatalogueDisagrees, null, reason);
 
-    private static void Disagree(SourceProductionContext spc, string where, string reason) =>
-        spc.ReportDiagnostic(Diagnostic.Create(CatalogueDisagrees, null, where, reason));
-
     private static readonly DiagnosticDescriptor ToolNotEmittable = new(
         "APILITE007", "An [McpTool] declaration cannot be turned into an MCP wrapper",
         "{0}: {1}",
