@@ -16,7 +16,7 @@ mkdir -p "$context/demo"
 cp -R "$repo/src" "$repo/Directory.Build.props" "$repo/global.json" "$repo/nuget.config" "$repo/README.md" \
   "$repo/LICENSE" "$repo/.dockerignore" "$context/"
 cp "$repo/demo/Directory.Build.props" "$repo/demo/Directory.Build.targets" "$probe"/*.cs "$context/demo/"
-cp "$probe/AotPatternProbe.csproj" "$context/demo/ApiLiteDemo.csproj"
+cp "$probe/AotPatternProbe.csproj.template" "$context/demo/ApiLiteDemo.csproj"
 
 build=(docker build --progress=plain --no-cache-filter build -f "$repo/docker/demo/Dockerfile" -t "$tag" "$context")
 echo "+ ${build[*]}" | tee "$log"

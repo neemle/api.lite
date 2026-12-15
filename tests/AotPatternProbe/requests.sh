@@ -11,8 +11,7 @@ failures=0
 # row <name> <request body> <status> [<response body>]
 row() {
   local answer status body verdict=ok
-  answer="$(curl -sS --max-time 20 --retry 30 --retry-delay 1 --retry-connrefused \
-    -H 'content-type: application/json' --data-binary "$2" -w '\n%{http_code}' "$url")"
+  answer="$(curl -sS --max-time 20 -H 'content-type: application/json' --data-binary "$2" -w '\n%{http_code}' "$url")"
   status="${answer##*$'\n'}"
   body="${answer%$'\n'*}"
   if [ "$status" != "$3" ] || { [ "$#" -eq 4 ] && [ "$body" != "$4" ]; }; then
@@ -24,6 +23,8 @@ row() {
 }
 
 letters() { printf "%$1s" '' | tr ' ' a; }
+
+curl -sS --max-time 5 --retry 30 --retry-delay 1 --retry-connrefused -o /dev/null http://127.0.0.1:8080/openapi.json
 
 row matching '{"code":"ABC-1234","reference":"abc-def"}' 200
 row default-text '{"code":"abc-12","reference":"abc-def"}' 400 "$code_text"
