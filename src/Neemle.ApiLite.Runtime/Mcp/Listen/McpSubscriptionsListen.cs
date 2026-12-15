@@ -8,22 +8,23 @@ internal static class McpSubscriptionsListen
 {
     internal const string Method = "subscriptions/listen";
 
-    internal static Task<IResult> HandleAsync(McpModernCall call)
+    internal static async Task<IResult> HandleAsync(McpModernCall call)
     {
         if (!McpSseAccept.Allows(call.Http.Request.Headers.Accept))
-            return Task.FromResult(
-                ApiHelpers.Error(StatusCodes.Status406NotAcceptable, McpSseBody.NotAcceptableText));
+            return ApiHelpers.Error(StatusCodes.Status406NotAcceptable, McpSseBody.NotAcceptableText);
         if (!McpStreamRequestId.Allows(call.Id))
-            return Task.FromResult(McpEraResult.Json(
-                StatusCodes.Status400BadRequest, McpWire.RpcError("null", -32600, "Invalid Request")));
+            return McpEraResult.Json(
+                StatusCodes.Status400BadRequest, McpWire.RpcError("null", -32600, "Invalid Request"));
         var services = call.Http.RequestServices;
         var options = services.GetRequiredService<ApiLiteOptions>().Mcp;
-        var listChanged = McpDiscoveryResult.SendsListChanged(services) && WantsToolsListChanged(call.Root);
+        var wanted = WantsToolsListChanged(call.Root);
+        var outcome = await McpDiscoveryResult.ListChangedAsync(services);
+        var possible = !outcome.IsCompleted || await outcome;
         var subscription = new McpListenSubscription(
-            call.Id, call.Caller, listChanged, options.StreamQueueFrames);
-        return Task.FromResult(McpEraResult.Stream(new McpListenBody(
+            call.Id, call.Caller, wanted && possible, options.StreamQueueFrames);
+        return McpEraResult.Stream(new McpListenBody(
             options, services.GetRequiredService<McpStreamBudget>(),
-            services.GetRequiredService<McpListenRegistry>(), subscription)));
+            services.GetRequiredService<McpListenRegistry>(), subscription, outcome));
     }
 
     private static bool WantsToolsListChanged(JsonElement root) =>

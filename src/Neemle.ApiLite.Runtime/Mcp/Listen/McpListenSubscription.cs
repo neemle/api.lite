@@ -16,7 +16,7 @@ internal sealed class McpListenSubscription(string id, McpCaller caller, bool to
 
     internal McpCaller Caller => caller;
 
-    internal bool ToolsListChanged => toolsListChanged;
+    internal bool ToolsListChanged { get; private set; } = toolsListChanged;
 
     internal CancellationToken Dropped => dropping.Token;
 
@@ -41,7 +41,7 @@ internal sealed class McpListenSubscription(string id, McpCaller caller, bool to
 
     internal void NotifyToolsChanged()
     {
-        if (!toolsListChanged) return;
+        if (!ToolsListChanged) return;
         lock (pending)
         {
             if (!pending.Contains(changed)) Send(changed);
@@ -53,6 +53,8 @@ internal sealed class McpListenSubscription(string id, McpCaller caller, bool to
         await ready.WaitAsync(token);
         lock (pending) return pending.Dequeue();
     }
+
+    internal void Decline() => ToolsListChanged = false;
 
     internal void MarkRemoved() => removed.TrySetResult();
 }
