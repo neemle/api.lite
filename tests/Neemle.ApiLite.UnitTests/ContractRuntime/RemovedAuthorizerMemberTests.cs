@@ -171,8 +171,9 @@ public sealed class RemovedAuthorizerMemberTests
         var diagnostic = Assert.Single(Reported(source, older));
 
         Assert.EndsWith(
-            "Its check lives in 'OldCheck' (assembly Older): fix assembly Older (move its check into the two-argument "
-            + "method or into a Permission method of [assembly: ApiLiteModel], then remove or rename it), or "
+            "Its check lives in 'OldCheck' (assembly Older): fix assembly Older (remove or rename the method, "
+            + "moving its check into the two-argument method or into a Permission method of "
+            + "[assembly: ApiLiteModel] if it has one), or "
             + "implement IAuthorizer on a class that does not inherit it.", Message(diagnostic),
             StringComparison.Ordinal);
         Assert.DoesNotContain("Move its check", Message(diagnostic), StringComparison.Ordinal);
@@ -193,9 +194,10 @@ public sealed class RemovedAuthorizerMemberTests
 
         Assert.StartsWith("'Leaf' (assembly Leaf) implements", Message(diagnostic), StringComparison.Ordinal);
         Assert.EndsWith(
-            "Its check lives in 'OldCheck' (assembly Older): fix assembly Older (move its check into the two-argument "
-            + "method or into a Permission method of [assembly: ApiLiteModel], then remove or rename it), or remove "
-            + "the reference to Leaf.", Message(diagnostic), StringComparison.Ordinal);
+            "Its check lives in 'OldCheck' (assembly Older): fix assembly Older (remove or rename the method, "
+            + "moving its check into the two-argument method or into a Permission method of "
+            + "[assembly: ApiLiteModel] if it has one), or remove the reference to Leaf.", Message(diagnostic),
+            StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "[APIL-199] APILITE062 on the type of a reference tells the host to fix that assembly or "

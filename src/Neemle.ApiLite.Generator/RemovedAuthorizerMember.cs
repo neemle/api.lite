@@ -51,6 +51,9 @@ internal static class RemovedAuthorizerMember
     private const string Move = "move its check into the two-argument method or into a Permission method of "
         + "[assembly: ApiLiteModel], then remove or rename it";
 
+    private const string Drop = "remove or rename the method, moving its check into the two-argument method or into a "
+        + "Permission method of [assembly: ApiLiteModel] if it has one";
+
     private static string Remedy(Compilation compilation, INamedTypeSymbol type, IMethodSymbol method)
     {
         var declaring = method.ContainingAssembly;
@@ -58,7 +61,7 @@ internal static class RemovedAuthorizerMember
         if (SymbolEqualityComparer.Default.Equals(declaring, type.ContainingAssembly))
             return Capital(Move) + "; " + ReferenceRemedy.Text;
         var inherited = "Its check lives in '" + method.ContainingType.ToDisplayString() + "' (assembly "
-            + declaring.Name + "): fix assembly " + declaring.Name + " (" + Move + "), or ";
+            + declaring.Name + "): fix assembly " + declaring.Name + " (" + Drop + "), or ";
         return SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, compilation.Assembly)
             ? inherited + "implement IAuthorizer on a class that does not inherit it"
             : inherited + "remove the reference to " + type.ContainingAssembly.Name;

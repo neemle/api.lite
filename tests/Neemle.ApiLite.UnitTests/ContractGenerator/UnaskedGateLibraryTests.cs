@@ -62,6 +62,7 @@ public sealed class UnaskedGateLibraryTests
         OnAType + Reference)]
     [InlineData("[WideGate] public class Tools { " + Run + " }", "Tools", "WideGate",
         "it derives from the gate attribute [LibGate], and a gate is matched by its exact class; " + OnAType
+        + "; on the method, put [LibGate], or declare [WideGate] with [assembly: ApiLiteGate] and put it there"
         + Reference)]
     public void A_gate_on_a_referenced_tool_type_is_reported(string types, string carrier, string gate, string why)
     {

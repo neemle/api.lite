@@ -22,8 +22,19 @@ public sealed class ReferenceMatrixTests
 
     private const string Return = "{C} public class X { {P} {A} public Task Run() => Task.CompletedTask; }";
 
+    private const string BehindOverride = "public class B { {A} public virtual Task Run() => Task.CompletedTask; } "
+        + "{C} public class X : B { {P} public override Task Run() => Task.CompletedTask; }";
+
+    private const string BehindAbstract = "public abstract class B { {A} public abstract Task Run(); } "
+        + "{C} public class X : B { {P} public override Task Run() => Task.CompletedTask; }";
+
+    private const string BehindInterface = "public interface I { {A} Task Run(); } "
+        + "{C} public class X : I { {P} public Task Run() => Task.CompletedTask; }";
+
     private const string OtherParameter =
         "{C} public class X { {S} public Task Other({A} Guid g) => Task.CompletedTask; }";
+
+    private static readonly string[] Attributes = ["[LibGate]", "[Wide]", "[RequirePermission(\"p\")]", "[Authorize]"];
 
     public static IEnumerable<object[]> Cells()
     {
@@ -46,6 +57,13 @@ public sealed class ReferenceMatrixTests
             ("current user on an unserved parameter", OtherParameter, "", "[CurrentUser]", false),
             ("authorize on an unserved method", Unserved, "", "[Authorize]", false),
         ];
+        (string Kind, string Shape)[] behinds =
+            [("override", BehindOverride), ("abstract", BehindAbstract), ("interface", BehindInterface)];
+        foreach (var rest in new[] { false, true })
+            foreach (var (kind, shape) in behinds)
+                foreach (var attribute in Attributes.Where(a => !rest || a != "[Authorize]"))
+                    yield return [
+                        (rest ? "REST " : "tool ") + attribute + " behind " + kind, rest, shape, "", attribute, true];
         foreach (var rest in new[] { false, true })
             foreach (var cell in cells)
                 yield return [(rest ? "REST " : "tool ") + cell.Id, rest, cell.Shape, cell.Head, cell.Attribute,

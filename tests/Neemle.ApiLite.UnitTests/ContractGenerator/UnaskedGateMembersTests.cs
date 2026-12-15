@@ -45,6 +45,9 @@ public sealed class UnaskedGateMembersTests
         $"it derives from the gate attribute [{gate}], and a gate is matched by its exact class; declare it with "
         + $"[assembly: ApiLiteGate] or apply [{gate}]";
 
+    private static string Moved(string declared, string written) =>
+        $"; on the method, put [{declared}], or declare [{written}] with [assembly: ApiLiteGate] and put it there";
+
     private static string Matched(string gate) =>
         $"it derives from the gate attribute [{gate}], and a gate is matched by its exact class; ";
 
@@ -79,8 +82,6 @@ public sealed class UnaskedGateMembersTests
     [InlineData("public class A { [Authorize] [McpTool(\"g.t\")] [LeafGate] " + Body + " }", "A.Run", "LeafGate")]
     [InlineData("public class A { [McpTool(\"g.t\")] [OpenGate] [MidGate] [Authorize] " + Body + " }", "A.Run",
         "MidGate")]
-    [InlineData("public class B { [MidGate] public virtual Task Run() => Task.CompletedTask; } public class A : B "
-        + "{ [McpTool(\"g.t\")] public override Task Run() => Task.CompletedTask; }", "A.Run", "MidGate")]
     public void A_derived_gate_is_reported(string classes, string carrier, string gate)
     {
         var diagnostic = Assert.Single(Extended(classes));
@@ -117,7 +118,10 @@ public sealed class UnaskedGateMembersTests
         var diagnostic = Assert.Single(Reported(compilation));
 
         Assert.Equal(
-            Never(compilation.AssemblyName!, "MidGate", Matched("OpenGate") + OnTheAssembly), Message(diagnostic));
+            Never(
+                compilation.AssemblyName!, "MidGate",
+                Matched("OpenGate") + OnTheAssembly + Moved("OpenGate", "MidGate")),
+            Message(diagnostic));
     }
 
     [Theory(DisplayName = "[SEC][APIL-199] APILITE063 tells a derived gate on a type to go on the methods, where it "
@@ -126,7 +130,17 @@ public sealed class UnaskedGateMembersTests
     [InlineData("[LeafGate] public class A { }", "LeafGate")]
     public void A_derived_gate_on_a_type_is_told_to_go_on_the_methods(string classes, string gate) =>
         Assert.Equal(
-            Never("A", gate, Matched("OpenGate") + OnAType), Message(Assert.Single(Extended(classes))));
+            Never("A", gate, Matched("OpenGate") + OnAType + Moved("OpenGate", gate)),
+            Message(Assert.Single(Extended(classes))));
+
+    [Fact(DisplayName = "[SEC][APIL-199] APILITE063 tells a derived gate behind a served method that the served "
+        + "method needs a gate of its own")]
+    public void A_derived_gate_behind_a_served_method_is_told_to_put_one_on_it() =>
+        Assert.Equal(
+            Never("A.Run", "MidGate", Matched("OpenGate") + Unanswered + Replace),
+            Message(Assert.Single(Extended("public class B { [MidGate] public virtual Task Run() => "
+                + "Task.CompletedTask; } public class A : B { [McpTool(\"g.t\")] public override Task Run() => "
+                + "Task.CompletedTask; }"))));
 
     [Fact(DisplayName = "[SEC][APIL-199] APILITE063 tells a derived gate on a parameter to go on the method")]
     public void A_derived_gate_on_a_parameter_is_told_to_go_on_the_method() =>

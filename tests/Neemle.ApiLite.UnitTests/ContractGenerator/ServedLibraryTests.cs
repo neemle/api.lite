@@ -134,7 +134,8 @@ public sealed class ServedLibraryTests
             Refused("public sealed class WideAttribute : LibGateAttribute { } " + types, host + HostsTools,
                 LibraryGate, "[assembly: Wide] "),
             "Lib (assembly Lib)", "Wide", "it derives from the gate attribute [LibGate], and a gate is matched by its "
-            + "exact class; " + OnTheAssembly + Reference);
+            + "exact class; " + OnTheAssembly + "; on the method, put [LibGate], or declare [Wide] with [assembly: "
+            + "ApiLiteGate] and put it there" + Reference);
 
     [Fact(DisplayName = "[SEC][APIL-199] APILITE063 refuses a gate a host puts on an override of a library tool, at "
         + "the attribute")]
@@ -192,6 +193,23 @@ public sealed class ServedLibraryTests
         LibraryGate)]
     public void A_gate_its_generator_declares_is_not_reported(string types, string host, string gates) =>
         Assert.Empty(Reported(Compile(Source(host, gates), Image(Library(types, OwnDeclaration)))));
+
+    [Theory(DisplayName = "[SEC][APIL-199] D1 the advice for a derived gate behind a served method builds: the exact "
+        + "gate on the served method, declared where the call is generated")]
+    [InlineData("public class B { [Wide] public virtual " + Ret + " } public class Tools : B { [Authorize] [LibGate] "
+        + "[McpTool(\"l.run\")] public override " + Ret + " }", HostsTools, LibraryGate)]
+    [InlineData("public abstract class B { [Wide] public abstract Task Run(); } public class Tools : B { [Authorize] "
+        + "[LibGate] [McpTool(\"l.run\")] public override " + Ret + " }", HostsTools, LibraryGate)]
+    [InlineData("public interface I { [Wide] Task Run(); } public class Tools : I { [Authorize] [LibGate] "
+        + "[McpTool(\"l.run\")] public " + Ret + " }", HostsTools, LibraryGate)]
+    [InlineData("public class B { [Wide] public virtual " + Ret + " } [ApiController(\"a\")] public class Api : B { "
+        + Verb + "[LibGate] public override " + Ret + " }", "", "")]
+    [InlineData("public interface I { [Wide] Task Run(); } [ApiController(\"a\")] public class Api : I { " + Verb
+        + "[LibGate] public " + Ret + " }", "", "")]
+    public void A_derived_gate_behind_a_served_method_builds_with_the_exact_gate(
+        string types, string host, string gates) => Assert.Empty(Reported(Compile(
+            Source(host, gates), Image(Library("public sealed class WideAttribute : LibGateAttribute { } " + types,
+                OwnDeclaration)))));
 
     [Theory(DisplayName = "[APIL-199] APILITE063 is quiet for a declaration of a referenced assembly that no served "
         + "call passes through")]

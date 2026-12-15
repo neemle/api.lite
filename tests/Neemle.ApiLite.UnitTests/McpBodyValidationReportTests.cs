@@ -16,6 +16,7 @@ public sealed class McpBodyValidationReportTests
         {
             public sealed record Item([property: Neemle.ApiLite.Validation.Required] string Name);
             public class LibBase { [Neemle.ApiLite.Validation.Required] public string? Note { get; init; } }
+            public class LibVirtual { [Neemle.ApiLite.Validation.Required] public virtual string? Note { get; init; } }
         }
         """;
 
@@ -31,6 +32,10 @@ public sealed class McpBodyValidationReportTests
             public sealed record Boxed<T>([property: Required] string Name);
             public sealed record Plain(string? Title);
             public sealed record Based(string Title) : Contracts.LibBase;
+            public sealed record Overrides(string Title) : Contracts.LibVirtual
+            {
+                public override string? Note { get; init; }
+            }
             public sealed record Mixed([property: Required] string Title)
             {
                 [Required] public string? Note { get; init; }
@@ -131,6 +136,39 @@ public sealed class McpBodyValidationReportTests
             StringComparison.Ordinal);
         Assert.DoesNotContain("inherited from", own.GetMessage(), StringComparison.Ordinal);
         Assert.Empty(Generate("Plain body", referenced: true).Reports);
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-199] a rule that stays in a referenced base while an own record overrides the "
+                        + "property still names that base")]
+    public void An_overridden_inherited_rule_still_names_the_base()
+    {
+        var report = Assert.Single(Generate("Overrides body", referenced: true).Reports);
+
+        Assert.Contains("'Note' is inherited from 'Contracts.LibVirtual' (assembly McpReportContracts_",
+            report.GetMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-199] rules inherited from two referenced assemblies name both, in order")]
+    public void Rules_inherited_from_two_assemblies_name_both()
+    {
+        const string deeper = "namespace Deeper { public class LibDeeper : Contracts.LibBase "
+            + "{ [Neemle.ApiLite.Validation.Required] public string? Other { get; init; } } }";
+        var first = GeneratorCompileHarness.Compile(
+            "McpReportAsmB", Contracts, GeneratorCompileHarness.ShippedReferences(), uniqueName: false);
+        var second = GeneratorCompileHarness.Compile(
+            "McpReportAsmA", deeper, [.. GeneratorCompileHarness.ShippedReferences(), first.ToMetadataReference()],
+            uniqueName: false);
+        var shape = "namespace FxTwo { public sealed record Twice(string Title) : Deeper.LibDeeper; }";
+        var compilation = GeneratorCompileHarness.Compile(
+            "McpTwo", Source("FxTwo.Twice body").Replace("namespace FxReport", shape + "\nnamespace FxReport"),
+            [.. GeneratorCompileHarness.ShippedReferences(), first.ToMetadataReference(),
+                second.ToMetadataReference()]);
+
+        var run = GeneratorCompileHarness.Run(compilation, new McpToolGenerator(), new ValidationGenerator());
+
+        var report = Assert.Single(run.Diagnostics, d => d.Id == "APILITE033").GetMessage();
+        Assert.EndsWith(": fix assembly McpReportAsmA and McpReportAsmB, or use a body type that does not inherit it",
+            report, StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "a generic shape with rules is reported at the parameter and gets no validator call")]

@@ -86,10 +86,18 @@ internal static partial class UnaskedGate
         {
             foreach (var (carrier, why, remedy) in Places(use))
                 if (derived.Length == 0) Add(carrier, use, why, remedy);
-                else if (use.Place == Place.Method && carrier is IMethodSymbol method && _served.Of(method).Count > 0)
-                    Add(carrier, use, Derived(carrier, derived), "", HostActs(carrier));
-                else Add(carrier, use, Matched(derived) + why, remedy);
+                else if (Itself(use, carrier)) Add(carrier, use, Derived(carrier, derived), "", HostActs(carrier));
+                else if (carrier is IMethodSymbol) Add(carrier, use, Matched(derived) + why, remedy);
+                else Add(carrier, use, Matched(derived) + why + Moved(use, derived), remedy);
         }
+
+        private bool Itself(Use use, ISymbol carrier) =>
+            use.Place == Place.Method && SymbolEqualityComparer.Default.Equals(carrier, use.Target)
+            && _served.Of((IMethodSymbol)carrier).Count > 0;
+
+        private static string Moved(Use use, string declared) =>
+            "; on the method, put [" + declared + "], or declare [" + GateDiagnostics.Display(
+                SymbolNames.MetadataName(use.Class)) + "] with [assembly: ApiLiteGate] and put it there";
 
         private IEnumerable<(ISymbol Carrier, string Why, string Remedy)> Places(Use use) => use.Place switch
         {
