@@ -1,7 +1,4 @@
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using Xunit;
 
 namespace Neemle.ApiLite.Tests;
@@ -12,16 +9,8 @@ public sealed class DistributorStartupTests
     private static Task<DistributedHost> OnAsync(SharedBus bus) => DistributedHost.StartAsync(
         services => services.AddSingleton(bus).AddSingleton<IMcpSignalDistributor, BusDistributor>());
 
-    private static async Task<InvalidOperationException> RefusedStartAsync(Action<IServiceCollection> register)
-    {
-        var builder = WebApplication.CreateBuilder();
-        builder.Logging.ClearProviders();
-        builder.WebHost.UseUrls("http://127.0.0.1:0");
-        register(builder.Services);
-        builder.Services.AddApiLite();
-        await using var app = builder.Build();
-        return await Assert.ThrowsAsync<InvalidOperationException>(() => app.StartAsync());
-    }
+    private static Task<InvalidOperationException> RefusedStartAsync(Action<IServiceCollection> register) =>
+        Assert.ThrowsAsync<InvalidOperationException>(() => DistributedHost.StartAsync(register));
 
     [Fact(DisplayName = "[SEC][UC-044] [APIL-100] an instance that never published receives: its adapter is built at "
                         + "start and its stream is told of a mutation on the other")]
