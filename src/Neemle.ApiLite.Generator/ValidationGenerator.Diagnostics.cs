@@ -30,8 +30,8 @@ public sealed partial class ValidationGenerator
         "ApiLite", DiagnosticSeverity.Error, true);
 
     internal static readonly DiagnosticDescriptor CheckRefused = new(
-        "APILITE044", "A [Check] names a method the validator cannot call",
-        "The [{0}] on '{1}' names a method the generated validator cannot call. {2} The rule is not emitted.",
+        "APILITE044", "A [Check] names a method that cannot be resolved",
+        "The [{0}] on '{1}' names a method that cannot be resolved for a call. {2} The rule is not emitted.",
         "ApiLite", DiagnosticSeverity.Error, true);
 
     private const string TypeAdvice = "Give the member a type the attribute takes, or remove the attribute";

@@ -23,6 +23,9 @@ public sealed class ValidationCheckResolveTests
             [GeneratorCompileHarness.Parse(Usings + declarations, path: SourcePath)],
             [.. GeneratorCompileHarness.PlatformReferences(), .. more]);
 
+    private static void AssertCompiles(string declarations, params MetadataReference[] more) =>
+        Assert.Empty(Build(declarations, more).GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
+
     private static GeneratorCompileHarness.Outcome Generate(string declarations) =>
         GeneratorCompileHarness.Run(Build(declarations), new ValidationGenerator());
 
@@ -47,7 +50,7 @@ public sealed class ValidationCheckResolveTests
         Assert.Equal(Id, diagnostic.Id);
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
         Assert.StartsWith(
-            "The [Check] on 'V' names a method the generated validator cannot call. ",
+            "The [Check] on 'V' names a method that cannot be resolved for a call. ",
             diagnostic.GetMessage(), Ordinal);
         Assert.Contains(reason, diagnostic.GetMessage(), Ordinal);
         Assert.EndsWith(" The rule is not emitted.", diagnostic.GetMessage(), Ordinal);
@@ -65,6 +68,7 @@ public sealed class ValidationCheckResolveTests
     [InlineData("[Check(nameof(M))]", "public static bool M(string v) => true;", "bool")]
     public void An_accepted_signature_resolves(string attribute, string method, string form)
     {
+        AssertCompiles(Body(attribute, method));
         var declarations = Body(attribute, method);
 
         var run = Generate(declarations);
@@ -144,6 +148,8 @@ public sealed class ValidationCheckResolveTests
         const string declarations = "public static class Rules { public static bool Ok(string? v) => true; }\n"
             + "public sealed class Body { [Check(typeof(Rules), nameof(Rules.Ok))] public string? V { get; set; } }";
 
+        AssertCompiles(declarations);
+
         var run = Generate(declarations);
 
         Assert.Empty(run.Diagnostics);
@@ -160,6 +166,8 @@ public sealed class ValidationCheckResolveTests
             + "public sealed class Body { [Check(typeof(Rules), nameof(Shared.Ok)), Check(typeof(Rules), \"Hid\")] "
             + "public string? V { get; set; } }";
 
+        AssertCompiles(declarations);
+
         Assert.Empty(Generate(declarations).Diagnostics);
         Assert.Equal(2, Rules(declarations).Length);
     }
@@ -167,8 +175,10 @@ public sealed class ValidationCheckResolveTests
     [Fact(DisplayName = "[UC-025] a Check on a record positional property resolves a method of the record")]
     public void A_record_positional_property_resolves()
     {
-        const string declarations = "public sealed record Body([property: Check(nameof(Ok))] string V)\n"
+        const string declarations = "public sealed record Body([property: Check(\"Ok\")] string V)\n"
             + "{ public static bool Ok(string v) => true; }";
+
+        AssertCompiles(declarations);
 
         Assert.Empty(Generate(declarations).Diagnostics);
         Assert.Equal(["global::Probe.Body", "Ok", "bool"], Assert.Single(Rules(declarations)).Args);
@@ -181,6 +191,8 @@ public sealed class ValidationCheckResolveTests
             + " [Check(nameof(Yes), ErrorMessage = \"{Name} is bad\", Code = \"x\")] public string? V { get; set; }"
             + " [Check(nameof(Text), Code = \"y\")] public string? W { get; set; }"
             + " public static bool Yes(string? v) => true; public static string? Text(string? v) => null; }";
+
+        AssertCompiles(declarations);
 
         var run = Generate(declarations);
         var rules = Rules(declarations);

@@ -21,6 +21,9 @@ public sealed class ValidationCheckLayoutTests
             [GeneratorCompileHarness.Parse(Usings + declarations, path: SourcePath)],
             [.. GeneratorCompileHarness.PlatformReferences(), .. more]);
 
+    private static void AssertCompiles(string declarations, params MetadataReference[] more) =>
+        Assert.Empty(Build(declarations, more).GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
+
     private static GeneratorCompileHarness.Outcome Generate(string declarations, params MetadataReference[] more) =>
         GeneratorCompileHarness.Run(Build(declarations, more), new ValidationGenerator());
 
@@ -45,6 +48,8 @@ public sealed class ValidationCheckLayoutTests
             + " [Check(nameof(Text))] public Optional<string> V { get; set; }"
             + " [Check(nameof(Number))] public Clearable<int> W { get; set; }"
             + " public static bool Text(string v) => true; public static bool Number(int v) => true; }";
+
+        AssertCompiles(declarations);
 
         var run = Generate(declarations);
         var rules = Rules(declarations, "Body");
@@ -88,6 +93,8 @@ public sealed class ValidationCheckLayoutTests
     {
         const string declarations = "public class Base { [Check(nameof(Ok))] public virtual string? V { get; set; } "
             + "public static bool Ok(string? v) => true; }\npublic sealed class Body : Base { }";
+
+        AssertCompiles(declarations);
 
         Assert.Empty(Generate(declarations).Diagnostics);
         Assert.Equal(["V"], Ruled(declarations, "Body"));
@@ -167,6 +174,8 @@ public sealed class ValidationCheckLayoutTests
             + "public interface IRows { [Check(typeof(Rules), \"Ok\")] string? V { get; set; } }\n"
             + "public sealed class Impl : IRows { [Check(typeof(Rules), \"Ok\")] public string? V { get; set; } }";
 
+        AssertCompiles(declarations);
+
         Assert.Empty(Generate(declarations).Diagnostics);
         Assert.Single(Rules(declarations, "Impl"));
     }
@@ -178,6 +187,8 @@ public sealed class ValidationCheckLayoutTests
             + "public interface IRules { static bool Ok(string? v) => true; }\n"
             + "public sealed class Body { [Check(typeof(SRules), \"Ok\"), Check(typeof(IRules), \"Ok\")] "
             + "public string? V { get; set; } }";
+
+        AssertCompiles(declarations);
 
         Assert.Empty(Generate(declarations).Diagnostics);
         Assert.Equal(2, Rules(declarations, "Body").Length);

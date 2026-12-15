@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 
 namespace Neemle.ApiLite.Generator;
 
@@ -10,6 +11,8 @@ internal static class CheckMethods
     internal const string TextForm = "text";
 
     private const string Forms = "'static bool M(T)' or 'static string? M(T)'";
+
+    private const string DeepNote = " (its chain of base classes is deeper than the limit the search stops at)";
 
     private static readonly SymbolDisplayFormat Shown = SymbolDisplayFormat.MinimallyQualifiedFormat;
 
@@ -23,14 +26,17 @@ internal static class CheckMethods
         var refusal = written.Refusal ?? HolderRefusal(written, site.From);
         if (refusal is not null) return MethodResolution.Refused(refusal);
         var candidates = Candidates(written.Holder!, written.Name!);
-        refusal = Lookup(written, candidates) ?? MethodRefusal(candidates[0], site);
+        refusal = Lookup(written, candidates, site.From) ?? MethodRefusal(candidates[0], site);
         return refusal is not null
             ? MethodResolution.Refused(refusal)
             : new MethodResolution(
                 null,
-                [written.Holder!.ToDisplayString(Full), written.Name!,
+                [written.Holder!.ToDisplayString(Full), Escaped(written.Name!),
                     candidates[0].ReturnType.SpecialType == SpecialType.System_Boolean ? BoolForm : TextForm]);
     }
+
+    private static string Escaped(string name) =>
+        SyntaxFacts.IsReservedKeyword(SyntaxFacts.GetKeywordKind(name)) ? "@" + name : name;
 
     private static WrittenCheck Written(ValidationSite site) => site.Attribute.ConstructorArguments switch
     {
@@ -97,24 +103,59 @@ internal static class CheckMethods
     private static List<IMethodSymbol> Candidates(INamedTypeSymbol holder, string name) =>
         [.. CheckParameter.Hierarchy(holder).SelectMany(type => type.GetMembers(name)).OfType<IMethodSymbol>()
             .Where(member => member.MethodKind == MethodKind.Ordinary)
-            .DistinctBy(method => string.Join(",", method.Parameters.Select(p => p.Type.ToDisplayString(Full))))];
+            .DistinctBy(method => string.Join(",", method.Parameters.Select(Identity)))];
 
-    private static CheckRefusal? Lookup(WrittenCheck written, List<IMethodSymbol> candidates)
+    private static string Identity(IParameterSymbol parameter) =>
+        parameter.RefKind + " " + parameter.Type.ToDisplayString(Full);
+
+    private static CheckRefusal? Lookup(WrittenCheck written, List<IMethodSymbol> candidates, IAssemblySymbol from)
     {
-        var holder = written.Holder!.ToDisplayString(Shown);
-        if (candidates.Count == 0)
-            return new CheckRefusal(
-                $"no method named '{written.Name}' is declared on '{holder}'",
-                "Declare " + Forms + $" named '{written.Name}' on '{holder}' in source: a method written by another "
-                + "source generator is not visible to this one, so it must be declared in source");
+        if (candidates.Count == 0) return NotFound(written, from);
         if (candidates.Count > 1)
             return new CheckRefusal(
                 $"'{written.Name}' names {candidates.Count} methods, and a call could pick another than the "
                 + "one meant",
                 "Keep one method of that name, or give the others another name");
-        return candidates[0].IsStatic
+        if (!candidates[0].IsStatic)
+            return new CheckRefusal($"'{written.Name}' is an instance method", "Make it static");
+        return candidates[0] is { IsAbstract: false, IsVirtual: false }
             ? null
-            : new CheckRefusal($"'{written.Name}' is an instance method", "Make it static");
+            : new CheckRefusal(
+                $"'{written.Name}' is a static abstract or static virtual member, which cannot be called by the "
+                + "name of its type",
+                "Declare a static method with a body, not abstract and not virtual, and name that");
+    }
+
+    private static CheckRefusal NotFound(WrittenCheck written, IAssemblySymbol from)
+    {
+        var holder = written.Holder!;
+        var name = written.Name!;
+        var shown = holder.ToDisplayString(Shown);
+        if (CheckParameter.Deeper(holder))
+            return new CheckRefusal(
+                $"no method named '{name}' was found on '{shown}' or within {CheckParameter.Limit} base types above "
+                + "it, and its chain of base classes is deeper than that limit",
+                "Name the type that declares the method with Check(typeof(Holder), nameof(Method))");
+        if (name.Contains('.'))
+            return Qualified(name, shown);
+        if (!SymbolEqualityComparer.Default.Equals(holder.ContainingAssembly, from))
+            return new CheckRefusal(
+                $"no method named '{name}' is visible on '{shown}', which is declared in the referenced assembly "
+                + $"'{holder.ContainingAssembly.Name}' and is read through its public members only",
+                $"Make '{name}' public in that assembly, or declare " + Forms + $" named '{name}' in source on a "
+                + "type of this assembly (a method written by another source generator is not visible either)");
+        return new CheckRefusal(
+            $"no method named '{name}' is declared on '{shown}'",
+            "Declare " + Forms + $" named '{name}' on '{shown}' in source: a method written by another "
+            + "source generator is not visible to this one, so it must be declared in source");
+    }
+
+    private static CheckRefusal Qualified(string name, string shown)
+    {
+        var cut = name.LastIndexOf('.');
+        return new CheckRefusal(
+            $"no method named '{name}' is declared on '{shown}': a method name holds no '.'",
+            $"Write Check(typeof({name[..cut]}), nameof({name})) to name a method of another type");
     }
 
     private static CheckRefusal? MethodRefusal(IMethodSymbol method, ValidationSite site) =>
@@ -172,13 +213,14 @@ internal static class CheckMethods
         var shown = member.ToDisplayString(Shown);
         return new CheckRefusal(
             $"the parameter of '{method.Name}' is '{parameter.ToDisplayString(Shown)}', which does not accept a value "
-            + $"of type '{shown}'",
+            + $"of type '{shown}'" + (CheckParameter.Deeper(member) ? DeepNote : ""),
             $"Declare the parameter as '{shown}', as a base class or an interface of it, or as object");
     }
 
     private static CheckRefusal? Message(IMethodSymbol method, AttributeData attribute) =>
         method.ReturnType.SpecialType == SpecialType.System_String
         && ValidationKind.Named(attribute, ValidationKind.ErrorMessageName) is not null
+        && ValidationTexts.Check(ValidationKinds.Check, attribute) is null
             ? new CheckRefusal(
                 $"ErrorMessage is set, but '{method.Name}' returns the text itself, so the method owns the message",
                 "Remove ErrorMessage, or return bool and keep it")

@@ -6,7 +6,7 @@ namespace Neemle.ApiLite.Generator;
 
 internal static class CheckParameter
 {
-    private const int Limit = 256;
+    internal const int Limit = 256;
 
     internal static bool Accepts(ITypeSymbol parameter, ITypeSymbol member)
     {
@@ -24,12 +24,14 @@ internal static class CheckParameter
             ? named.TypeArguments[0]
             : null;
 
-    private static IEnumerable<ITypeSymbol> Bases(ITypeSymbol type) => Hierarchy(type.BaseType);
+    private static IEnumerable<ITypeSymbol> Bases(ITypeSymbol type) => Hierarchy(type).Skip(1);
 
-    internal static IEnumerable<ITypeSymbol> Hierarchy(ITypeSymbol? type) => Chain(type).Take(Limit);
+    internal static IEnumerable<ITypeSymbol> Hierarchy(ITypeSymbol type) => Chain(type).Take(Limit);
 
-    private static IEnumerable<ITypeSymbol> Chain(ITypeSymbol? type)
+    internal static bool Deeper(ITypeSymbol type) => Chain(type).Skip(Limit).Any();
+
+    private static IEnumerable<ITypeSymbol> Chain(ITypeSymbol type)
     {
-        for (var x = type; x is not null; x = x.BaseType) yield return x;
+        for (ITypeSymbol? x = type; x is not null; x = x.BaseType) yield return x;
     }
 }
