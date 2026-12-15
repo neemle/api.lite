@@ -77,6 +77,9 @@ public sealed class ValidationCheckAdvicePointsTests
         Assert.All(
             messages.Where(m => !m.Contains("internal to another assembly", Ordinal)),
             m => Assert.Contains(Elsewhere, m, Ordinal));
+        Assert.All(
+            messages.Where(m => !m.Contains("internal to another assembly", Ordinal)),
+            m => Assert.Contains(", so it can only be fixed there", m, Ordinal));
         Assert.Single(messages, m => m.Contains("is declared in the generic type 'Shared<int>'", Ordinal));
         Assert.Equal(2, messages.Count(m => m.Contains("a method name holds no '.'", Ordinal)));
         Assert.Single(
@@ -171,6 +174,7 @@ public sealed class ValidationCheckAdvicePointsTests
 
         Assert.Contains("cannot be named from the generated code", message, Ordinal);
         Assert.Contains("written in the referenced assembly 'PointsPrivate_", message, Ordinal);
+        Assert.Contains(", so it can only be fixed there", message, Ordinal);
         Assert.DoesNotContain("Name a type that is public or internal", message, Ordinal);
     }
 
