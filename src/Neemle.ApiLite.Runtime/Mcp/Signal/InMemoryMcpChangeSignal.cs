@@ -15,6 +15,7 @@ public sealed class InMemoryMcpChangeSignal : IMcpChangeSignal
     private readonly object gate = new();
     private readonly int pendingLimit;
     private readonly Subscription? outbound;
+    private readonly Lazy<Guid> origin;
     private Subscription[] subscribers = [];
     private long dropped;
     private long failed;
@@ -29,11 +30,11 @@ public sealed class InMemoryMcpChangeSignal : IMcpChangeSignal
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(pendingLimit, 1);
         this.pendingLimit = pendingLimit;
-        InstanceId = NewInstanceId(random);
+        origin = new Lazy<Guid>(() => NewInstanceId(random));
         if (remote is not null) outbound = new Subscription(this, kind => remote(kind, InstanceId));
     }
 
-    internal Guid InstanceId { get; }
+    internal Guid InstanceId => origin.Value;
 
     public int SubscriberCount => Volatile.Read(ref subscribers).Length;
 

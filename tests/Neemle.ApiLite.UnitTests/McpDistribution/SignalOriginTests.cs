@@ -29,14 +29,29 @@ public sealed class SignalOriginTests
         var first = new FixedRandomSource(1);
         var second = new FixedRandomSource(101);
 
-        var one = new InMemoryMcpChangeSignal(null, first).InstanceId;
+        var signal = new InMemoryMcpChangeSignal(null, first);
+        var one = signal.InstanceId;
         var other = new InMemoryMcpChangeSignal(null, second).InstanceId;
 
         Assert.Equal(16, one.ToByteArray().Length);
         Assert.Equal(first.Bytes, one.ToByteArray());
         Assert.Equal(second.Bytes, other.ToByteArray());
+        Assert.Equal(one, signal.InstanceId);
         Assert.Equal([16], first.Asked);
         Assert.NotEqual(one, other);
+    }
+
+    [Fact(DisplayName = "[SEC][UC-044] [APIL-100 AC3] with no distributor, subscribing and publishing draw no random "
+                        + "bytes, so a host without a cryptography library keeps running")]
+    public void Without_distribution_no_random_bytes_are_drawn()
+    {
+        var source = new FixedRandomSource(1);
+        var signal = new InMemoryMcpChangeSignal(null, source);
+
+        using var subscription = signal.Subscribe(_ => { });
+        signal.Publish(McpSignalKind.ToolsChanged);
+
+        Assert.Empty(source.Asked);
     }
 
     [Fact(DisplayName = "[UC-044] [APIL-100 AC5] an instance built without a source, and the one AddApiLite registers, "
