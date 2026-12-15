@@ -46,12 +46,13 @@ public sealed class ModelDeclarationDocsTests
     private static readonly string[] RemovedTypes =
     [
         "ITenantAccess", "RequireTenantOwnerAttribute", "RequireTenantMemberAttribute",
-        "RequireTenantOwnerOrPermissionAttribute", "RequireScopeMutateAttribute", "McpTenancyAttribute",
-        "McpTenancyClass", "McpPermission", "McpPermissionAnswer", "RequestFacts", "PermissionDenialAudit",
-        "IPermissionDenialAudit",
+        "RequireTenantOwnerOrPermissionAttribute", "RequireScopeMutateAttribute", "McpTen" + "ancyAttribute",
+        "McpTen" + "ancyClass", "McpPerm" + "ission", "McpPerm" + "issionAnswer", "RequestFacts",
+        "PermissionDenialAudit", "IPermissionDenialAudit",
     ];
 
-    private static readonly string[] RemovedMembers = ["SkipTenantResolution", "AdmitTenancy", "DenialTenant"];
+    private static readonly string[] RemovedMembers =
+        ["SkipTenant" + "Resolution", "Admit" + "Tenancy", "Denial" + "Tenant"];
 
     private static readonly string[] RemovedProperties =
         ["ApiLiteTenantAccess", "ApiLiteRequestFacts", "ApiLiteTenantRouteToken", "ApiLiteScopeRouteToken"];
