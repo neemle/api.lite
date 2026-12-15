@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# APIL-151: runs the image publish.sh built and calls it with requests.sh, from a throwaway SDK container on its network.
-# Fails at a wrong answer, a stopped server or a type initializer exception in its log.
+# APIL-151: runs the image publish.sh built and calls it with requests.sh, from a throwaway SDK container on its
+# network. Fails at a wrong answer, a stopped server or a type initializer exception in its log.
 # usage: tests/AotPatternProbe/smoke.sh <image tag>
 set -euo pipefail
 
