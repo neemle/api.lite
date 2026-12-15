@@ -20,7 +20,7 @@ row() {
     failures=$((failures + 1))
   fi
   if [ "${#body}" -gt 120 ]; then body="${body:0:60}... (${#body} characters)"; fi
-  echo "$verdict $1: $status $body"
+  echo "$verdict [SEC][UC-025] $1: $status $body"
 }
 
 letters() { printf "%$1s" '' | tr ' ' a; }
