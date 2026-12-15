@@ -157,7 +157,7 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
     }
 
     private static List<ValidationRule> RuleSet(INamedTypeSymbol t, IReadOnlyList<ValidationKind> kinds) =>
-        RuleProperties(t).SelectMany(p => ValidationRules.Read(p, true, kinds)).Distinct().ToList();
+        RuleProperties(t).SelectMany(p => ValidationRules.Read(p, true, kinds, t.ContainingAssembly)).Distinct().ToList();
 
     internal static IEnumerable<IPropertySymbol> RuleProperties(INamedTypeSymbol t) =>
         EffectiveProperties(t).Where(p => Readable(p, t));

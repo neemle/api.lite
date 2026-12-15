@@ -54,12 +54,13 @@ public sealed partial class ValidationGenerator
 
     private static SkippedRule? OwnSkip(
         IPropertySymbol p, INamedTypeSymbol t, IReadOnlyList<ValidationKind> kinds) =>
-        ReportsItself(p, kinds) ? Skipped(p, t) : null;
+        ReportsItself(p, t.ContainingAssembly, kinds) ? Skipped(p, t) : null;
 
     private static SkippedRule? InheritedSkip(
         IPropertySymbol p, INamedTypeSymbol t, IAssemblySymbol assembly, IReadOnlyList<ValidationKind> kinds)
     {
-        if (InSource(p.ContainingType.OriginalDefinition, assembly) && ReportsItself(p.OriginalDefinition, kinds))
+        if (InSource(p.ContainingType.OriginalDefinition, assembly)
+            && ReportsItself(p.OriginalDefinition, assembly, kinds))
             return null;
         return Diagnosed(p, assembly, kinds)
             ? null
@@ -110,8 +111,8 @@ public sealed partial class ValidationGenerator
             ?.ConstructorArguments.FirstOrDefault().Value as string
         ?? (codec.PerDeclaration ? null : Casing.Camel(p.Name));
 
-    private static bool ReportsItself(IPropertySymbol p, IReadOnlyList<ValidationKind> kinds) =>
-        Lost(p, kinds)
+    private static bool ReportsItself(IPropertySymbol p, IAssemblySymbol from, IReadOnlyList<ValidationKind> kinds) =>
+        Lost(p, from, kinds)
         || ValidationRules.Declaring(p, true, kinds)
             .Any(rule => Foreign(rule.Declared, p.ContainingAssembly));
 
@@ -124,7 +125,7 @@ public sealed partial class ValidationGenerator
         var written = declared.OriginalDefinition;
         return ValidationRules.Refused(written, false, [kind]).Any()
             || ValidationRules.Judged(written, false, [kind])
-                .Any(rule => kind.BoundProblem?.Invoke(written.Type, rule.Attribute) is not null)
+                .Any(rule => kind.Problem(ValidationRules.Site(rule, written.Type, assembly)) is not null)
             || ValidationRules.Applied(written, false, [kind])
                 .Any(rule => ValidationTexts.Check(kind, rule.Attribute) is not null);
     }
@@ -151,8 +152,8 @@ public sealed partial class ValidationGenerator
     internal static IEnumerable<string> RuledProperties(INamedTypeSymbol type, IReadOnlyList<ValidationKind> kinds) =>
         RuleSet(type, kinds).Select(r => r.Member).Distinct(System.StringComparer.Ordinal);
 
-    private static bool Lost(IPropertySymbol p, IReadOnlyList<ValidationKind> kinds) =>
-        ValidationRules.Read(p, true, kinds).Count > 0;
+    private static bool Lost(IPropertySymbol p, IAssemblySymbol from, IReadOnlyList<ValidationKind> kinds) =>
+        ValidationRules.Read(p, true, kinds, from).Count > 0;
 
     private static bool Foreign(ISymbol symbol, IAssemblySymbol assembly) =>
         !SymbolEqualityComparer.Default.Equals(symbol.ContainingAssembly, assembly);

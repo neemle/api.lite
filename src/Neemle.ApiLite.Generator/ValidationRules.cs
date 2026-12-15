@@ -10,14 +10,20 @@ internal static class ValidationRules
         Read(property, inherits, ValidationKinds.All);
 
     internal static IReadOnlyList<ValidationRule> Read(
-        IPropertySymbol property, bool inherits, IReadOnlyList<ValidationKind> kinds) =>
+        IPropertySymbol property, bool inherits, IReadOnlyList<ValidationKind> kinds, IAssemblySymbol? from = null) =>
         [.. Applied(property, inherits, kinds)
-            .Where(applied => ValidationTexts.Check(applied.Kind, applied.Attribute) is null
-                && !Unusable(applied.Kind, property, applied.Attribute))
-            .Select(applied => applied.Kind.Rule(property, applied.Attribute))];
+            .Select(applied => (applied.Kind, Site: Site(applied, property.Type, from)))
+            .Where(read => Usable(read.Kind, read.Site))
+            .Select(read => read.Kind.Rule(property, read.Site))];
 
-    private static bool Unusable(ValidationKind kind, IPropertySymbol property, AttributeData attribute) =>
-        !kind.ReportOnly && kind.BoundProblem?.Invoke(property.Type, attribute) is not null;
+    internal static ValidationSite Site(
+        (ValidationKind Kind, AttributeData Attribute, IPropertySymbol Declared) applied, ITypeSymbol type,
+        IAssemblySymbol? from) =>
+        new(applied.Declared, applied.Kind.ValueTypeOf(type), applied.Attribute,
+            from ?? applied.Declared.ContainingAssembly);
+
+    private static bool Usable(ValidationKind kind, ValidationSite site) =>
+        ValidationTexts.Check(kind, site.Attribute) is null && (kind.ReportOnly || kind.Problem(site) is null);
 
     // The attributes of the registry on the property (and, when it inherits, on what it overrides) that the registry
     // reads on a member of the property's type.

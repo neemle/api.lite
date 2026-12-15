@@ -46,6 +46,7 @@ that file; the numbers follow the history of the package, and `APILITE008` is no
 | `APILITE041` | Error | A validation attribute's ErrorMessage is not a valid template for its kind (an unknown placeholder or one the kind does not take, an unbalanced brace, empty braces, a format specifier, or a text that is empty or only white space) or its Code does not match `^[A-Za-z][A-Za-z0-9_.-]*$`, so the rule is not emitted |
 | `APILITE042` | Error | A validation attribute of a strict kind is on a member of a type it does not take (a numeric bound on a string, for instance), so the rule is not emitted; an attribute of the four existing kinds on a type it does not take is still ignored without a report |
 | `APILITE043` | Error | A [Pattern] holds a pattern that is null or empty, longer than 1000 characters, or one the .NET NonBacktracking engine does not build (a syntax error, a backreference, a lookahead, a lookbehind, an atomic group, an automaton that is too large, or a compiler host without the engine), so the rule is not emitted |
+| `APILITE044` | Error | A [Check] names a method the generated validator cannot call (not found, not unique, not static, not `static bool M(T)` or `static string? M(T)`, a parameter that does not take the member's type, declared in a generic type, not accessible from the generated code, a method written by a source generator, which this one cannot see and which must be declared in source, or ErrorMessage given with the string? form, which owns the text), so the rule is not emitted. The rule that messages never interpolate request values binds the generated and template messages only: the text a string? method returns is trusted application text, emitted verbatim, so it must not return request data, and the bool form is the recommended one |
 | `APILITE049` | Error | A constructor parameter carries a Neemle.ApiLite.Validation attribute, which nothing reads there, because the validator reads the attributes of properties only; on a record that makes a property of the parameter write [property: X(...)], otherwise put the attribute on the property that holds the value, or remove it |
 | `APILITE050` | Error | A class carrying [ApiController] declares no public instance constructor (a private, protected or internal constructor only, or a static class), so the generated endpoints cannot construct it and none of its actions is mapped |
 | `APILITE054` | Error | A model or a gate is declared more than once with [assembly: ApiLiteModel] or [assembly: ApiLiteGate], so every declaration of it is dropped and no gate is emitted from it |
@@ -274,3 +275,29 @@ fallback that checks the syntax only. Change the pattern, or remove the attribut
 On a member whose type holds a type parameter (`T`, `T[]`, `List<T>`) the error is reported at the declaration, also
 when no type closes it. Suppressing `APILITE043` with `NoWarn` builds the application without that rule, so the rule
 does not check the value.
+
+## APILITE044: a Check the validator cannot call
+
+`[Check(nameof(Method))]` names a static method on the type that declares the member, and `[Check(typeof(Holder),
+nameof(Method))]` names one on another type. The method is found when the build runs, and the rule carries its holder,
+its name and its form. The attribute is refused, with one error at the attribute naming the member and the reason, and
+its rule is not emitted, when the method is:
+
+- not found (the holder and its base classes declare no method of that name; a method written by another source
+  generator is not visible to this one, so it must be declared in source), or not unique (two methods of the name, an
+  overload included), or an instance method;
+- not `static bool M(T)` or `static string? M(T)`: another return type, another number of parameters, a generic method, or
+  a `ref`, `out` or `in` parameter;
+- taking a parameter that does not accept the member's value: the parameter is the member's type, a base class or an
+  interface of it, `object`, or the `Nullable` of a value type the member is. The value is the member's own, or the one
+  inside an `Optional<T>` or a `Clearable<T>`. On a member whose type holds a type parameter it is judged at the closed
+  type that inherits it;
+- declared in a generic type, or on a holder that is generic, or not accessible from the generated code (private,
+  protected, file-local, obsolete as an error, nested in such a type, or internal to another assembly that grants no
+  access);
+- a `string?` method written with `ErrorMessage`: the method returns the text, so it owns the message.
+
+The rule that messages never interpolate request values binds the generated and template messages only: the text a
+`string?` method returns is trusted application text, so returning request data discloses it. The `bool` form is the
+recommended one. Suppressing `APILITE044` with `NoWarn` builds the application without that rule, so the rule does
+not check the value.
