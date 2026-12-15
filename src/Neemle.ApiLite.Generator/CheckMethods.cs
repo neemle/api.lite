@@ -13,6 +13,8 @@ internal static class CheckMethods
 
     private static readonly SymbolDisplayFormat Shown = SymbolDisplayFormat.MinimallyQualifiedFormat;
 
+    private static readonly SymbolDisplayFormat Full = SymbolDisplayFormat.FullyQualifiedFormat;
+
     private sealed record WrittenCheck(INamedTypeSymbol? Holder, string? Name, bool Explicit, CheckRefusal? Refusal);
 
     internal static MethodResolution Resolve(ValidationSite site)
@@ -26,7 +28,7 @@ internal static class CheckMethods
             ? MethodResolution.Refused(refusal)
             : new MethodResolution(
                 null,
-                [written.Holder!.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), written.Name!,
+                [written.Holder!.ToDisplayString(Full), written.Name!,
                     candidates[0].ReturnType.SpecialType == SpecialType.System_Boolean ? BoolForm : TextForm]);
     }
 
@@ -92,19 +94,10 @@ internal static class CheckMethods
         _ => false,
     };
 
-    private static List<IMethodSymbol> Candidates(INamedTypeSymbol holder, string name)
-    {
-        var found = new List<IMethodSymbol>();
-        foreach (var method in CheckParameter.Hierarchy(holder).SelectMany(type => type.GetMembers(name))
-            .OfType<IMethodSymbol>().Where(member => member.MethodKind == MethodKind.Ordinary))
-            if (!found.Any(known => SameParameters(known, method)))
-                found.Add(method);
-        return found;
-    }
-
-    private static bool SameParameters(IMethodSymbol left, IMethodSymbol right) =>
-        left.Parameters.Select(p => p.Type)
-            .SequenceEqual(right.Parameters.Select(p => p.Type), SymbolEqualityComparer.Default);
+    private static List<IMethodSymbol> Candidates(INamedTypeSymbol holder, string name) =>
+        [.. CheckParameter.Hierarchy(holder).SelectMany(type => type.GetMembers(name)).OfType<IMethodSymbol>()
+            .Where(member => member.MethodKind == MethodKind.Ordinary)
+            .DistinctBy(method => string.Join(",", method.Parameters.Select(p => p.Type.ToDisplayString(Full))))];
 
     private static CheckRefusal? Lookup(WrittenCheck written, List<IMethodSymbol> candidates)
     {
