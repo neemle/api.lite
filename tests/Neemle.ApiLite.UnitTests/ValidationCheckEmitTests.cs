@@ -68,6 +68,7 @@ public sealed class ValidationCheckEmitTests
         public sealed class Num { [Check(typeof(Rules), nameof(Rules.Held))] public int? V { get; set; } }
         public sealed class Opt { [Check(typeof(Rules), nameof(Rules.Held))] public Optional<string> V { get; set; } }
         public sealed class OptNum { [Check(typeof(Rules), nameof(Rules.Held))] public Optional<int?> V { get; set; } }
+        public sealed class OptInt { [Check(typeof(Rules), nameof(Rules.Held))] public Optional<int> V { get; set; } }
         public sealed class Clr { [Check(typeof(Rules), nameof(Rules.Held))] public Clearable<int> V { get; set; } }
         """;
 
@@ -84,6 +85,9 @@ public sealed class ValidationCheckEmitTests
         ("Opt", "null") => Optional<string>.Of(null),
         ("Opt", "invalid") => Optional<string>.Of("bad"),
         ("Opt", _) => Optional<string>.Of("ok"),
+        ("OptInt", "absent") => Optional<int>.Absent,
+        ("OptInt", "invalid") => Optional<int>.Of(-1),
+        ("OptInt", "valid") => Optional<int>.Of(5),
         ("OptNum", "absent") => Optional<int?>.Absent,
         ("OptNum", "null") => Optional<int?>.Of(null),
         ("OptNum", "invalid") => Optional<int?>.Of(-1),
@@ -107,6 +111,9 @@ public sealed class ValidationCheckEmitTests
     [InlineData("Opt", "null", false, null, null)]
     [InlineData("Opt", "invalid", true, "bad", "V is not valid")]
     [InlineData("Opt", "valid", true, "ok", null)]
+    [InlineData("OptInt", "absent", false, null, null)]
+    [InlineData("OptInt", "invalid", true, -1, "V is not valid")]
+    [InlineData("OptInt", "valid", true, 5, null)]
     [InlineData("OptNum", "absent", false, null, null)]
     [InlineData("OptNum", "null", false, null, null)]
     [InlineData("OptNum", "invalid", true, -1, "V is not valid")]

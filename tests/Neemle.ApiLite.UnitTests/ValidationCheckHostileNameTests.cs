@@ -36,10 +36,10 @@ public sealed class ValidationCheckHostileNameTests
         return type;
     }
 
-    private static void Predicate(TypeBuilder type, string name, bool answer)
+    private static void Predicate(TypeBuilder type, string name, bool answer, bool instance = false)
     {
-        const MethodAttributes Static = MethodAttributes.Public | MethodAttributes.Static;
-        var il = type.DefineMethod(name, Static, typeof(bool), [typeof(string)]).GetILGenerator();
+        var attributes = instance ? MethodAttributes.Public : MethodAttributes.Public | MethodAttributes.Static;
+        var il = type.DefineMethod(name, attributes, typeof(bool), [typeof(string)]).GetILGenerator();
         il.Emit(answer ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0);
         il.Emit(OpCodes.Ret);
     }
@@ -145,6 +145,46 @@ public sealed class ValidationCheckHostileNameTests
         Assert.Contains("is not named by C# identifiers", message, Ordinal);
         Assert.Contains("The attribute is written in the referenced assembly 'Hostile_", message, Ordinal);
         Assert.Contains("so it can only be fixed there", message, Ordinal);
+    }
+
+    [Fact(DisplayName = "[SEC][UC-025] a name that is no identifier is refused as one even when the method has another "
+                        + "fault, so the text of the name is escaped in the one message")]
+    public void The_spelling_is_judged_before_the_other_faults()
+    {
+        var image = Image(module =>
+        {
+            var rules = Holder(module, "Lib.Rules");
+            Predicate(rules, "a\nb", true, instance: true);
+            rules.CreateType();
+        });
+
+        var run = Run(
+            "public sealed class Body { [Check(typeof(Lib.Rules), \"a\\nb\")] public string? V { get; set; } }", image);
+
+        var message = Refused(run).GetMessage();
+        Assert.Contains("the method name \"a\\u000ab\" is not a C# identifier", message, Ordinal);
+        Assert.DoesNotContain("instance method", message, Ordinal);
+        Assert.DoesNotContain('\n', message);
+    }
+
+    [Fact(DisplayName = "[SEC][UC-025] a method name that is no identifier, written by a referenced assembly on its "
+                        + "own member, is refused with the remedy that it can only be fixed there")]
+    public void A_hostile_method_of_a_referenced_attribute_is_fixed_there()
+    {
+        var image = Image(module =>
+        {
+            var evil = Holder(module, "Lib.Evil");
+            Predicate(evil, "a b", true);
+            Property(evil, "a b");
+            evil.CreateType();
+        });
+
+        var run = Run("public sealed class Heir : Lib.Evil { }", image);
+
+        var message = Refused(run).GetMessage();
+        Assert.Contains("the method name \"a b\" is not a C# identifier", message, Ordinal);
+        Assert.Contains("The attribute is written in the referenced assembly 'Hostile_", message, Ordinal);
+        Assert.DoesNotContain("YourType", message, Ordinal);
     }
 
     [Fact(DisplayName = "[SEC][UC-025] a method of that kind inherited by a holder of this assembly is refused with "
