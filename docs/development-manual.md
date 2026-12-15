@@ -118,10 +118,14 @@ A test that starts a nested process (the package-cleanup tests run `dotnet msbui
 forwards the variable from the caller's environment into the container. The harness stops the whole process group on a
 timeout and does not retry.
 
-Two checks read the documentation, so a docs change can fail a stage. `DocsAgreementTests` (unit) requires every row of
-`AnalyzerReleases.Unshipped.md` to have a row of `docs/diagnostics.md` with the same id, severity and text, the
-"are warnings" sentence to list exactly the warning rows, and every relative link of `README.md` and `docs/*.md` to
-resolve to a file and, where it names one, a heading.
+Checks read the documentation, so a docs change can fail a stage. `DocsAgreementTests` (unit) requires every row of
+`AnalyzerReleases.Unshipped.md` to have a row of `docs/diagnostics.md` with the same id, severity and text, the "are
+warnings" sentence to list exactly the warning rows, and every relative link of `README.md` and `docs/*.md` to resolve
+to a file and, where it names one, a heading. `ModelDeclarationDocsTests` (unit) requires that only the migration page
+uses the words of the former access surface, that the migration page names every removed symbol and quotes only lines of
+the files it names, that its worked hosts and the sample of the README build and generate with no diagnostic, that the
+page of diagnostics has a row for each id of the model declarations that agrees with the release row and the descriptor,
+and that every repository path a page names in code font exists.
 
 ## Proving a change: the mutant
 

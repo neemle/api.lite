@@ -32,13 +32,10 @@ with no `ApiLite*` property compiles.
 
 - `ApiLiteApiHelpers`, default `Neemle.ApiLite.ApiHelpers`: the static class with `Unauthorized()`, `Forbidden()` and
   `ToResult<T>(Outcome<T>, Func<T?, IResult>)`.
-- `ApiLiteTenantAccess`, default `Neemle.ApiLite.ITenantAccess`: the access service the tenant and scope checks call.
 - `ApiLiteAdmissionStage`, default `Neemle.ApiLite.IAdmissionStage`: the admission stage; `AddApiLite()` registers
   `OpenAdmissionStage` for the default.
-- `ApiLiteRequestFacts`, default `Neemle.ApiLite.RequestFacts`: the per-request facts with `Of(HttpContext)`, `TenantId`
-  and `ScopeId`.
-- `ApiLiteResolvableKinds`, default `Neemle.ApiLite.ResolvableKinds`: a static class whose string constants are the
-  kinds `[McpTenancy(Resolved, Kind = ...)]` may name.
+- `ApiLiteResolvableKinds`, default `Neemle.ApiLite.ResolvableKinds`: a static class of the host whose string constants
+  are the kinds `[McpAccess(McpAccessClass.Resolved, Kind = ...)]` may name; the library ships none.
 - `ApiLiteOutcome`, default `Neemle.ApiLite.Outcome<T>`, and `ApiLiteOutcomeErrorKind`, default
   `Neemle.ApiLite.OutcomeErrorKind`: your own result type, the two together.
 - `ApiLiteClearable`, default `Neemle.ApiLite.Clearable<T>`, and `ApiLiteStrictNumeric`, default
@@ -48,19 +45,13 @@ with no `ApiLite*` property compiles.
   (`Neemle.ApiLite.McpToolSpec`) and `ApiLiteMcpToolArgumentSpec` (`Neemle.ApiLite.McpToolArgumentSpec`): the MCP
   writers, binders, checks and catalogue types.
 
-### Hooks and route tokens
+### Hooks
 
 - `ApiLiteActorEnter`, default none: the expression called with the user id when the data layer opens a per-user scope,
   for example `global::My.Db.EnterUser`.
 - `ApiLiteUniqueViolationCatch`, default none: a `catch (...) when (...)` clause; a duplicate it catches is answered
-  `409` with `{"error":"a record with these values already exists"}`.
-- `ApiLiteTenantRouteToken`, default `tenantId`: the route token whose value is the tenant id; a route carrying it runs
-  the generated tenant check.
-- `ApiLiteScopeRouteToken`, default `scopeId`: the same for the scope id.
-
-`none` is the value that means off. For the two hooks it is the default; for a route token it turns the check off. A
-value that is empty or blank is the default. A `StampFrom` value carries the tenant and scope ids as properties named
-after the two tokens with the first letter upper-cased (`TenantId` and `ScopeId` by default).
+  `409` with `{"error":"a record with these values already exists"}`. `none` is the value that means off, and it is the
+  default of both hooks. A value that is empty or blank is the default.
 
 ### JSON
 
@@ -114,19 +105,18 @@ The repository's own `Directory.Build.props` sets properties that are not for a 
 
 - `[assembly: ApiRoutePrefix("/internal/v2")]`: the global route prefix for every opted-in controller of the assembly;
   `/api/v1` when none is declared. A controller opts in with a non-empty `[ApiController]` prefix or `Versioned = true`.
-- `[assembly: AssemblyMetadata("Neemle.ApiLite.ModelFreePermissions.v1", "a\nb")]`: the permission names, separated
-  by a newline, that need no tenant and are exempt from `APILITE019`. Read from the project and its references and
-  honoured only when stated exactly once among them
-  ([diagnostics](diagnostics.md#apilite019-permissions-that-need-no-tenant)).
+- `[assembly: AssemblyMetadata("Neemle.ApiLite.ModelFreePermissions.v1", "a\nb")]`: the permission names, separated by a
+  newline, that need no model and are exempt from `APILITE019`. Read from the project and its references and honoured
+  only when stated exactly once among them ([diagnostics](diagnostics.md#apilite019-permissions-that-need-no-model)).
 - `[assembly: AssemblyMetadata("Neemle.ApiLite.McpMapProse", "...")]` and
   `[assembly: AssemblyMetadata("Neemle.ApiLite.OpenApiMapProse", "...")]`: the first sentence a `[McpConfiguredMap]`
   container publishes in the MCP schemas and in OpenAPI. The assembly's own value wins; otherwise the value stated by
   the referenced assemblies is used when exactly one distinct value is stated among them; otherwise the library's
   neutral sentence is published. A blank value counts as not stated. See [dynamic fields](dynamic-fields.md).
 
-`[ApiController]` takes `prefix` (default empty), `Versioned` (default `false`) and `SkipTenantResolution` (default
-`false`, which makes the generator ignore both route tokens on that controller). The verb attributes `[Get]`, `[Post]`,
-`[Put]` and `[Delete]` take the route.
+`[ApiController]` takes `prefix` (default empty), `Versioned` (default `false`) and `SkipResourceGates` (default
+`false`, which makes the generator run no model gate on that controller). The verb attributes `[Get]`, `[Post]`, `[Put]`
+and `[Delete]` take the route.
 
 `[ApiParam(description)]` on an action parameter or a body property takes these members. None is set by default, and a
 member left out states no constraint (`Single` is `false`, the type members are null, the text and number members are
@@ -162,9 +152,10 @@ A constraint the parameter's type cannot honour is `APILITE012`. `[AuditPermissi
 - `McpInstructions` (none): the MCP `instructions`; left out of `initialize` while it is null.
 
 The application registers what it needs, and `MapApiLite()` refuses to start naming any service an action or controller
-needs that is missing: `IAuthenticator` for an `[Authorize]` action, `ITenantAccess` on a route that carries the tenant
-or scope token, `IAuthorizer` for a permission check, `IPermissionDenialAudit` when an action audits denials, and every
-controller constructor dependency. The library ships none of the four interfaces.
+needs that is missing: `IAuthenticator` for an `[Authorize]` action, the service class of every model whose method a
+route or a tool calls, `IAuthorizer` for a permission check that no root `Permission` method answers, the service of
+`[assembly: ApiLiteDenialAudit]` when an action audits denials, the service of `[assembly: ApiLiteWriteAudit]` for a
+tool that names `Audit`, and every controller constructor dependency. The library ships none of these services.
 
 Four defaults decide who is let in, and none of them adds a check of its own:
 
@@ -172,23 +163,22 @@ Four defaults decide who is let in, and none of them adds a check of its own:
   registered and no action needs one, `POST McpPath` authenticates nobody: it answers every call, and the caller has no
   user id (the dispatcher receives an empty `Guid`). With one registered, every MCP call is authenticated with it and
   a call without a caller is answered `401`.
-- **`OpenAdmissionStage`.** The default `IAdmissionStage` returns `true` for every request. It runs after the scope
-  check and before the permission check, so with the default no request is refused at that point. Register your own
+- **`OpenAdmissionStage`.** The default `IAdmissionStage` returns `true` for every request. It runs after the model gate
+  and before the permission check, so with the default no request is refused at that point. Register your own
   `IAdmissionStage` to add a check there.
-- **`SkipTenantResolution = true`.** The generator recognises neither route token on that controller, so its routes run
-  neither the tenant check nor the scope check, whatever they carry; the action must authorize for itself.
-  `[RequireTenantOwner]`, `[RequireTenantMember]`, `[RequireTenantOwnerOrPermission]` and a tenant-scoped
-  `[RequirePermission]` are refused there (`APILITE020`, `APILITE019`).
-- **`McpHost.AdmitTenancy`.** It admits `TenantFree` tools only; a `Bound` or `Resolved` tool is refused until the host
-  class overrides it.
+- **`SkipResourceGates = true`.** The generator runs no model gate on that controller, so its routes ask no model
+  question, whatever they carry; the action must authorize for itself. A gate attribute and a permission that needs a
+  model are refused there (`APILITE004`, `APILITE020`, `APILITE019`).
+- **A host that declares no model.** Nothing is gated by a model: no route token is read, no MCP tool carries an access
+  declaration, and an action is as open as its `[Authorize]` and `[RequirePermission]` make it.
 
 ## OpenAPI
 
 `MapApiLite()` serves one OpenAPI `3.0.3` document at `OpenApiPath`, assembled from every generated module's fragments,
 with `Title` and `Version` as its `info`. An application that composes its own document uses `OpenApiDocument.Compose`
 (an `OpenApiInfo` and the security schemes around merged paths and schemas), `Merge`, `ConfiguredMapPoints` and
-`ExpandConfiguredMaps`. The only settings that change what the generator writes are the build properties and
-attributes above: `[ApiParam]`, the route prefix, the route tokens, the JSON path and the configured-map prose.
+`ExpandConfiguredMaps`. The only settings that change what the generator writes are the build properties and attributes
+above: `[ApiParam]`, the route prefix, the model declarations, the JSON path and the configured-map prose.
 
 ## MCP
 
@@ -197,10 +187,9 @@ public parameterless constructor (more than one host refuses to start). The prot
 constant `McpJsonRpc.ProtocolVersion` of the runtime; it is the wire version of the current source and may change.
 The host class decides:
 
-- `AdmitTenancy`: admits `TenantFree` tools only until the class overrides it; it decides which tenants and scopes a
-  caller may reach for `Bound` and `Resolved` tools.
-- `Audit`: always required, declared on the class or inherited from `McpHost`. `Stamp` and `AuditDenial` are declared
-  when a tool uses `StampFrom` or `AuditDenial`.
+- `AuditDenial`: declared when a tool uses `AuditDenial`, with `[McpDenialRows]` naming the entity types it builds a row
+  for. The host class declares nothing else: access to the models a tool names is decided by the declared models and
+  gates, and a success audit by `[assembly: ApiLiteWriteAudit]`.
 - `Catalogue`, `OutputSchemas` and `Dispatch`: overridden by the code the generator writes for the class. The generated
   `Dispatch` is the overload that takes the request's `CancellationToken`; a class that overrides a `Dispatch` of
   `McpHost` (either overload) keeps it, and the generator writes none (a six-parameter one is reached through the
@@ -217,18 +206,21 @@ An application that serves its own endpoint declares a `[McpToolHost]` class tha
 - `View` (required) and `Render` (default `Render`): the type and static method that render the OK value.
   `Structured`: a `View` method that returns a record written as the structured content. `Serialized`: the
   `JsonSerializerContext`, needed only with `ApiLiteJson=stj`.
-- `StampFrom` and `Audit` (`"<entityType> <action>"`): where the tenant stamp comes from in the OK value, and the audit
-  record of a write; `Audit` needs `StampFrom`.
-- `AuditDenial` (`"<entityType> <operation>"`), `DenialTenant` and `DenialFacts` (`"<key> = <parameter>"`): the audit
-  row of a refused caller.
+- `StampFrom` and `Audit` (`"<entityType> <action>"`): where the row the write produced is in the OK value (`"."` when
+  the OK value is that row), and the audit record of a write, filed through `[assembly: ApiLiteWriteAudit]`; each needs
+  the other.
+- `AuditDenial` (`"<entityType> <operation>"`), `DenialArg` (the required `Guid` argument whose value the row carries)
+  and `DenialFacts` (`"<key> = <parameter>"`): the audit row of a refused caller, built by the host class's
+  `AuditDenial` member.
 - `Arguments` (`"<parameter> = <alias> | <alias>"`), `AliasHints`, `Required`, `RequiredGroups` and `Malformed`: the
   argument spellings, their published hints, the required arguments and groups, and the refusal literals.
 
-`[McpTenancy(class)]` is required on every tool: `Bound`, `Resolved` or `TenantFree`, with the members `Kind`, `IdArg`,
-`Reason`, `TenantArg`, `ScopeArg` and `AbsentReason`, all empty by default. `TenantFree` needs a `Reason`, a `Resolved`
-tool names a `Kind` the resolvable kinds cover and an `IdArg` the tool declares, `TenantArg` and `ScopeArg` name
-arguments the tool declares, and a tool that publishes every tenant and scope argument optional needs an `AbsentReason`
-(`APILITE022` to `APILITE028`).
+`[McpAccess(class)]` states how a tool is admitted to the models it names: `Bound` (members `Model` and `Arg`, the
+argument that carries the id), `Resolved` (`Model`, `Kind` and `IdArg`) or `Unscoped` (a `Reason`), plus `AbsentReason`.
+It is repeatable, one for each model the tool names. A host that declares at least one model needs one on every tool; a
+`Resolved` tool names a `Kind` the resolvable kinds cover and a model that declares a `Resolve` method, an `IdArg` and
+an `Arg` name arguments the tool declares, and a tool that publishes every model argument optional needs an
+`AbsentReason` (`APILITE022` to `APILITE028`). A host that declares no model writes none.
 
 ## The two JSON paths
 

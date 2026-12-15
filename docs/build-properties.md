@@ -9,10 +9,8 @@ default.
 | Property | Default | Set it when |
 | --- | --- | --- |
 | `ApiLiteApiHelpers` | `Neemle.ApiLite.ApiHelpers` | you answer refusals with your own body: name your static class with `Unauthorized()`, `Forbidden()` and `ToResult<T>(Outcome<T>, Func<T?, IResult>)` |
-| `ApiLiteTenantAccess` | `Neemle.ApiLite.ITenantAccess` | you keep your own access service instead of implementing `ITenantAccess` (see [concepts](concepts.md#the-host-contract)) |
 | `ApiLiteAdmissionStage` | `Neemle.ApiLite.IAdmissionStage` | you keep your own admission stage; `AddApiLite()` registers `OpenAdmissionStage` for the default |
-| `ApiLiteRequestFacts` | `Neemle.ApiLite.RequestFacts` | you keep your own per-request facts with `Of(HttpContext)`, `TenantId` and `ScopeId` |
-| `ApiLiteResolvableKinds` | `Neemle.ApiLite.ResolvableKinds` | an MCP tool declares `[McpTenancy(Resolved, Kind = ...)]`: a static class whose string constants are the kinds the host can resolve to a scope |
+| `ApiLiteResolvableKinds` | `Neemle.ApiLite.ResolvableKinds` | an MCP tool declares `[McpAccess(McpAccessClass.Resolved, Kind = ...)]`: a static class of yours whose string constants are the kinds the host can resolve to the id of a model; the library ships none |
 | `ApiLiteOutcome` | `Neemle.ApiLite.Outcome<T>` | you return your own result type instead of the runtime's |
 | `ApiLiteOutcomeErrorKind` | `Neemle.ApiLite.OutcomeErrorKind` | together with `ApiLiteOutcome` |
 | `ApiLiteClearable` | `Neemle.ApiLite.Clearable<T>` | rarely: the three-state argument type of MCP tools |
@@ -36,15 +34,14 @@ default.
 `JsonLiteRootAttributes` and `JsonLiteIgnoreAttributes` also decide which types and members the manifest of seen
 members lists, so what the `APILITE031` warning compares: see [peer generators](peer-generators.md).
 
-## Route tokens
+## Models, gates and audits
 
-| Property | Default | Effect |
-| --- | --- | --- |
-| `ApiLiteTenantRouteToken` | `tenantId` | the route token whose value is the tenant id: a route carrying it runs the generated tenant check. `none` turns the tenant check off. |
-| `ApiLiteScopeRouteToken` | `scopeId` | the route token whose value is the id of a scope inside a tenant: a route carrying it runs the generated scope check. `none` turns it off. |
+These are not build properties. A model, a gate, the facts type and the audit services are declared in the host's own
+code with assembly attributes (`[assembly: ApiLiteModel]`, `[assembly: ApiLiteGate]`, `[assembly: ApiLiteFacts]`,
+`[assembly: ApiLiteDenialAudit]` and `[assembly: ApiLiteWriteAudit]`), and a route token is the token of a declared
+model. [Concepts](concepts.md#routes-models-and-gates) describes them. A project that declares none is not gated by any.
 
-A `StampFrom` value carries the tenant and scope ids as properties named after the two tokens with the first letter
-upper-cased (`TenantId` and `ScopeId` by default).
+## Configured-map prose
 
 The first sentence a `[McpConfiguredMap]` container publishes is not a build property, because an analyzer-config value
 is cut at `#` or `;`. State it in assembly metadata, in the assembly that declares the container or in one it references:
@@ -52,15 +49,16 @@ is cut at `#` or `;`. State it in assembly metadata, in the assembly that declar
 `[assembly: AssemblyMetadata("Neemle.ApiLite.OpenApiMapProse", "...")]` for the OpenAPI document. Without one, the
 library's neutral sentence is published.
 
-The defaults name types the runtime ships, so a project with no `ApiLite*` property compiles. `ITenantAccess` is an
-interface with no implementation in the library: an application with tenant or scope routes registers
-one, and `MapApiLite()` refuses to start without it.
+The defaults name types the runtime ships, so a project with no `ApiLite*` property compiles. The services the
+declarations name are the host's own classes with no implementation in the library: an application registers each one
+its routes and tools call, and `MapApiLite()` refuses to start without it.
 
 ## Switches
 
 | Property | Effect |
 | --- | --- |
 | `ApiLiteRuntimeOnly` | `true`: the generator does not run in this project; it gets the runtime types only |
+| `ApiLiteAllowGeneratorFailure` | `true`: a source generator that fails stays the compiler's warning `CS8785` instead of failing the build; the package adds `CS8785` to `WarningsAsErrors` otherwise (see [diagnostics](diagnostics.md#cs8785-a-generator-that-failed)) |
 | `GenerateMSBuildEditorConfigFile` | the SDK's own property; leave it as it is or `true`: the package hands its options to the compiler through the `.editorconfig` the SDK generates, and any other value fails the build with `PRECOMPILE008` in a project where the generators run (see [pre-compile mode](precompile.md)) |
 | `ApiLitePreCompile` | `true`: run the generators before the compiler (see [pre-compile mode](precompile.md)) |
 | `ApiLitePreCompileOutputPath` | where the pre-compile runner writes its files (default `obj/<cfg>/<tfm>/generated/Neemle.ApiLite.Generator/`) |

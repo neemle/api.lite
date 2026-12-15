@@ -120,10 +120,11 @@ app.MapApiLite();
 ```
 
 `MapApiLite()` refuses to start, naming the service and the actions that need it, when an action needs an
-`IAuthenticator`, `IAuthorizer`, `ITenantAccess` or `IPermissionDenialAudit` that is not registered, or a controller
-constructor needs a service that is not. The library ships none of the four on purpose. It also refuses when
+`IAuthenticator`, `IAuthorizer` or a service that a model, gate or audit declaration names that is not registered, or a
+controller constructor needs a service that is not. The library ships none of them on purpose. It also refuses when
 `AddApiLite()` was not called, when no generated API is registered, and when more than one MCP host is. The
-[README](../README.md) and [concepts](concepts.md#the-host-contract) describe the host contract.
+[README](../README.md) and [concepts](concepts.md#the-host-contract) describe the host contract; a host that declares
+models also reads [migrating to model declarations](migration-model-declaration.md).
 
 ## How the generators run
 

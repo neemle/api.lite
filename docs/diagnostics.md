@@ -40,7 +40,7 @@ that file; the numbers follow the history of the package, and `APILITE008` is no
 | `APILITE031` | Warning | A public property of a type the ApiLite generators read is one they never saw, because another generator added it after they read the type, so the generated JSON codec, OpenAPI and MCP schemas and validators leave it out |
 | `APILITE032` | Warning | A validation rule is on a property the generated validator cannot read (static, an indexer, obsolete as an error, no getter, a getter that is not public or internal or that is internal to another assembly, a property that a member of the same name hides without taking its place in the request body, or a property of an implemented interface whose rule the implementing property does not state), so the rule is not checked and the property's value is accepted unchecked |
 | `APILITE033` | Warning | A validation rule is on a member an MCP tool never sets (the tool binds the positional members of a body shape and no other), so the tool does not call the type's validator and none of the rules of that shape is checked |
-| `APILITE034` | Error | An [AuditPermissionDenial] on an [McpTool] cannot be filed as the REST endpoint files it: it is not the only declaration, the tool has no [RequirePermission], its entity type or attempted text is blank, the entity id names no required Guid argument, or the tool declares no required argument of a declared model, typed as the host declared it |
+| `APILITE034` | Error | An [AuditPermissionDenial] on an [McpTool] cannot be filed as the REST endpoint files it: it is not the only declaration, the tool has no [RequirePermission], its entity type or attempted text is blank, the entity id names no required Guid argument, the tool declares no required argument of a declared model whose chain ends at a Guid id, typed as the host declared it, or the host declares no [assembly: ApiLiteDenialAudit] service to file the row with (declare [assembly: ApiLiteDenialAudit(typeof(Service), nameof(Service.Method))], or remove the declaration) |
 | `APILITE035` | Error | A model gate on an [McpTool] (a host gate, or a permission on a tool whose model has a parent) cannot be asked as the REST endpoint asks it: the tool declares no required argument of the declared model, typed as the host declared it |
 | `APILITE040` | Error | A declared model route token on an action that authenticates nobody |
 | `APILITE041` | Error | A validation attribute's ErrorMessage is not a valid template for its kind (an unknown placeholder or one the kind does not take, an unbalanced brace, empty braces, a format specifier, or a text that is empty or only white space) or its Code does not match `^[A-Za-z][A-Za-z0-9_.-]*$`, so the rule is not emitted |
@@ -157,15 +157,16 @@ ignored `property:` or `field:` target as well. A tool of a referenced library i
 declares `[McpToolHost]`), without a source position. An ignored target is not stored in a binary, so the host cannot
 see one on a tool of a referenced library.
 
-## APILITE040: a tenant or scope route that authenticates nobody
+## APILITE040: a declared model route that authenticates nobody
 
-The generated tenant and scope hooks run after authentication, and authentication is generated only for an action that
-asks for it: `[Authorize]` (on the action or its controller), `[RequirePermission]` or a `[CurrentUser]` parameter. A
-route that names `{tenantId}` or `{scopeId}` and asks for none of them would run with no caller and no tenant check, so
-the build refuses it. Add `[Authorize]`, or take the token out of the route.
+The generated model gates run after authentication, and authentication is generated only for an action that asks for it:
+`[Authorize]` (on the action or its controller), `[RequirePermission]` or a `[CurrentUser]` parameter. A route that
+names the token of a declared model (`{orgId}` for a host that declares `orgId`) and asks for none of them would run
+with no caller and no model question, so the build refuses it. Add `[Authorize]`, or take the token out of the route. A
+token that no model declares is an ordinary route parameter and is not reported.
 
-The route template is read by brace depth, one reader for every consumer (the tenant and scope hooks, this check, the
-route parameters, the entity id of an audit and the OpenAPI path parameters):
+The route template is read by brace depth, one reader for every consumer (the model gates, this check, the route
+parameters, the entity id of an audit and the OpenAPI path parameters):
 
 - A parameter opens at `{` and closes at the `}` that balances it, so a constraint or a default that holds braces of
   its own is one parameter. ASP.NET Core wants such an inner brace doubled (`{id:regex(^[0-9]{{3}}$)}`,
@@ -174,18 +175,32 @@ route parameters, the entity id of an audit and the OpenAPI path parameters):
   labelled scanner-only.
 - Its name is what ASP.NET Core reads as the name: the text after the brace and any leading `*`, up to the first `:`,
   `=` or `?` or the closing brace, and a first `:` or `=` belongs to the name. A hyphen, dot, space, `$` or any other
-  character is part of it, so `{tenant-id}` names `tenant-id` and `{tenantId-extra}` names `tenantId-extra`, which is
-  not the `tenantId` token. The forms are `{tenantId}`, `{tenantId:guid}`, `{tenantId?}`, `{tenantId=value}`,
-  `{*tenantId}` and `{**tenantId}`, the catch-all last in the template. A word inside a constraint or a default is not
-  a token, so a method parameter of that name is not bound from the route.
+  character is part of it, so `{org-id}` names `org-id` and `{orgId-extra}` names `orgId-extra`, which is not the
+  `orgId` token. The forms are `{orgId}`, `{orgId:guid}`, `{orgId?}`, `{orgId=value}`, `{*orgId}` and `{**orgId}`, the
+  catch-all last in the template. A word inside a constraint or a default is not a token, so a method parameter of that
+  name is not bound from the route.
 - A doubled brace (`{{` or `}}`) is literal text and names nothing.
 - A `{` that never closes names nothing; the template is then one ASP.NET Core would refuse at start-up.
-- The configured tenant and scope tokens are matched ignoring case, as ASP.NET Core matches route values, so
-  `{TenantID}` is the `tenantId` token.
+- The declared model tokens are matched ignoring case, as ASP.NET Core matches route values, so `{OrgID}` is the `orgId`
+  token.
 
-`[Authorize]` on a base class is not inherited, on a REST endpoint or here: a derived controller declares its own, and
-a route that relies on its base class for authentication is the error. An action that opts out of tenant resolution
-(`SkipTenantResolution`) turns the hooks off on purpose and is outside this check.
+`[Authorize]` on a base class is not inherited, on a REST endpoint or here: a derived controller declares its own, and a
+route that relies on its base class for authentication is the error. A controller that opts out of the model gates
+(`SkipResourceGates`) turns them off on purpose and is outside this check.
+
+## APILITE062: the three-argument HasPermissionAsync
+
+`IAuthorizer` has one member, `HasPermissionAsync(string userId, string permission)`. The generated code asks that
+member and never calls a method `HasPermissionAsync(string, string, Guid?)`, declared on the class or inherited from a
+base class, so a check that lived there would stop being asked and the build refuses the class (one error for each
+class, record or struct that implements `IAuthorizer`, abstract and nested ones included, and the message names the
+assembly of a referenced base). Move the check into the two-argument method, or into a `Permission` method of a model
+declared with `[assembly: ApiLiteModel]`, which receives the id of the root (the two-argument method receives none), and
+then remove or rename the old method. For an inherited method fix the library, or implement `IAuthorizer` on a class
+that does not inherit it. `#pragma warning disable` does not reach this error; `NoWarn` silences it for the whole
+project, every authorizer included. It is not reported for an authorizer in an assembly that is not referenced at
+compile time, with the package's analyzers off, or with the diagnostic suppressed. See [migrating to model
+declarations](migration-model-declaration.md).
 
 ## APILITE063, APILITE064 and APILITE065: an access attribute that is not read
 
@@ -305,10 +320,39 @@ These places are not read, and nothing reports them:
 11. A tool argument type is read for APILITE064 down to 64 levels and 50000 member paths, and a model named on several
     paths of one tool is reported once for the tool. The schema walk refuses a type nested deeper than 64 levels
     (APILITE007); no other check refuses a type for its width.
+12. A gate, a derived gate, `[RequirePermission]` or `[Authorize]` on an unserved method of a reference, and an
+    accessor, field, event or enum outside what a served call passes through: the host reads none of them. A gate on a
+    base declaration is not a way to publish a contract to hosts; the library that wants the check puts it on the served
+    method, and a library whose own build runs the generator is refused for it there.
 
 `[assembly: ApiLiteWriteAudit]`, `[assembly: ApiLiteDenialAudit]` and `[assembly: ApiLiteFacts]` are read per assembly:
 one of a referenced assembly does not apply to the calls this project generates, and that is not reported. These three
 diagnostics are computed from the whole compilation, so an IDE computes them again after each edit.
+
+## Remedies the messages state briefly
+
+- **APILITE004 and APILITE020** say that the gate of an action does not run. A gate runs only on an action that
+  authenticates (`[Authorize]`, `[RequirePermission]` or `[CurrentUser]`), on a controller that does not set
+  `SkipResourceGates`, whose route names the token of the gate's own model. Make the route name that token, add
+  `[Authorize]`, remove `SkipResourceGates`, or remove the gate.
+- **APILITE026 with `declared: none`** is reported for a model that this project does not declare, whether or not a
+  referenced library does. The project that declares `[McpToolHost]` reads the declarations of its own compilation, so
+  it declares the model itself, with `[assembly: ApiLiteModel]`; the library's declaration does not stand for it. A host
+  that has no models writes no `[McpAccess]` on a tool.
+- **APILITE034** needs the denial-audit service the way APILITE018 does:
+  `[assembly: ApiLiteDenialAudit(typeof(Service), nameof(Service.Method))]` in the project that declares the host, or no
+  `[AuditPermissionDenial]` on the tool. The declaration of a referenced assembly does not apply to it.
+- **A gate on an assembly or a module** is read nowhere: a gate is read from a method only. Put it on the served method,
+  and where several methods need it, on each of them.
+- **A gate derived from a declared gate attribute** is declared itself: write `[assembly: ApiLiteGate]` for the derived
+  class, with its model, in the project that generates the call (for a REST endpoint the assembly of the controller, for
+  a tool the project that declares `[McpToolHost]`), and put the attribute on the served method. The suffix of the
+  message names the assembly the base was declared in.
+- **APILITE033** advises making the member a constructor parameter. For a property the type inherits from a base class
+  and that is not virtual, a parameter of that name does not build (`CS8907`): there, remove the rule from the body type
+  and check the value in the action.
+- **JSONLITE001** is the embedded json.lite emitter's report that a member has a type it cannot write: the member is
+  left out of the generated codec ([JSON](json.md)). Give it a type the codec can write, or mark it as ignored.
 
 ## CS8785: a generator that failed
 
@@ -319,20 +363,20 @@ project fails the build as well. `<ApiLiteAllowGeneratorFailure>true</ApiLiteAll
 warning. Fix the failing generator, or remove it, rather than setting it. The pre-compile runner needs no property: it
 fails on a failing generator (`PRECOMPILE001`).
 
-## APILITE019: permissions that need no tenant
+## APILITE019: permissions that need no model
 
-A permission named in `[RequirePermission]` is tenant-scoped: its check needs a tenant (or scope) the generated hook has
-validated, which the route gets from the tenant or scope route token. A permission that is not tenant-scoped is listed
-in assembly metadata, and APILITE019 does not apply to it:
+In a host that declares at least one model, a permission named in `[RequirePermission]` is asked about a model: its
+check needs the id of a declared model that the generated gate has read, which the route gets from the token of that
+model. A permission that needs no model is listed in assembly metadata, and APILITE019 does not apply to it:
 
 ```csharp
 [assembly: System.Reflection.AssemblyMetadata("Neemle.ApiLite.ModelFreePermissions.v1", "audit.read\naudit.export")]
 ```
 
 The value is the permission names separated by a newline, each non-blank, without leading or trailing space, none twice.
-The key is read from the project and from the assemblies it references, and it must be stated exactly once among them:
-a list that is stated twice, or that has a blank, padded or repeated name, is ignored as a whole and every permission is
-then tenant-scoped again.
+The key is read from the project and from the assemblies it references, and it must be stated exactly once among them: a
+list that is stated twice, or that has a blank, padded or repeated name, is ignored as a whole and every permission is
+then asked about a model again.
 
 ## APILITE030, APILITE031 and APILITE033: a body that is not checked completely
 

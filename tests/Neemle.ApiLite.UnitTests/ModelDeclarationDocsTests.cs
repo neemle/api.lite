@@ -1,0 +1,298 @@
+using System.Reflection;
+using System.Text.RegularExpressions;
+using Microsoft.CodeAnalysis;
+using Neemle.ApiLite.Generator;
+using Xunit;
+
+namespace Neemle.ApiLite.Tests;
+
+[Trait("Layer", "Unit")]
+public sealed class ModelDeclarationDocsTests
+{
+    private const string Migration = "docs/migration-model-declaration.md";
+
+    private static readonly Regex OldWords = new("tenan|workspace", RegexOptions.IgnoreCase);
+
+    private static string Read(string relative) => File.ReadAllText(LibraryTree.Path(relative.Split('/')));
+
+    private static string[] Pages()
+    {
+        var root = LibraryTree.Root;
+        return
+        [
+            "README.md",
+            .. Directory.GetFiles(Path.Combine(root, "docs"), "*.md").Select(f => "docs/" + Path.GetFileName(f)),
+            .. Directory.GetFiles(Path.Combine(root, "demo"), "*", SearchOption.AllDirectories)
+                .Where(f => f.EndsWith(".md", StringComparison.Ordinal) || f.EndsWith(".cs", StringComparison.Ordinal))
+                .Select(f => Path.GetRelativePath(root, f).Replace('\\', '/'))
+                .Where(f => !f.Contains("/obj/", StringComparison.Ordinal)
+                    && !f.Contains("/bin/", StringComparison.Ordinal)),
+        ];
+    }
+
+    [Fact(DisplayName = "no page, and nothing of the demo, uses the words tenant or workspace but the migration page")]
+    public void Only_the_migration_page_uses_the_old_words()
+    {
+        var pages = Pages();
+        var found = pages.Where(p => p != Migration && OldWords.IsMatch(Read(p)))
+            .Select(p => p + ": " + OldWords.Match(Read(p)).Value).ToList();
+
+        Assert.True(pages.Length >= 20, "only " + pages.Length + " files were scanned");
+        Assert.Contains(Migration, pages);
+        Assert.True(found.Count == 0, string.Join(Environment.NewLine, found));
+        Assert.Matches(new Regex("tenant", RegexOptions.IgnoreCase), Read(Migration));
+    }
+
+    private static readonly string[] RemovedTypes =
+    [
+        "ITenantAccess", "RequireTenantOwnerAttribute", "RequireTenantMemberAttribute",
+        "RequireTenantOwnerOrPermissionAttribute", "RequireScopeMutateAttribute", "McpTenancyAttribute",
+        "McpTenancyClass", "McpPermission", "McpPermissionAnswer", "RequestFacts", "PermissionDenialAudit",
+        "IPermissionDenialAudit",
+    ];
+
+    private static readonly string[] RemovedMembers = ["SkipTenantResolution", "AdmitTenancy", "DenialTenant"];
+
+    private static readonly string[] RemovedProperties =
+        ["ApiLiteTenantAccess", "ApiLiteRequestFacts", "ApiLiteTenantRouteToken", "ApiLiteScopeRouteToken"];
+
+    [Fact(DisplayName = "the migration page names every removed type, member and build property, and none is shipped")]
+    public void The_migration_page_lists_what_is_removed()
+    {
+        var page = Read(Migration);
+        var runtime = typeof(McpHost).Assembly.GetTypes();
+        var shipped = Read("src/Neemle.ApiLite/assets/Neemle.ApiLite.props")
+            + Read("src/Neemle.ApiLite/assets/Neemle.ApiLite.targets");
+        const BindingFlags all = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance
+            | BindingFlags.Static | BindingFlags.FlattenHierarchy;
+
+        foreach (var name in RemovedTypes.Concat(RemovedMembers).Concat(RemovedProperties))
+            Assert.Contains(name.Replace("Attribute", ""), page, StringComparison.Ordinal);
+        Assert.Contains("McpHost.Audit", page, StringComparison.Ordinal);
+        Assert.Contains("McpHost.Stamp", page, StringComparison.Ordinal);
+        Assert.Contains("HasPermissionAsync(userId, permission, tenantId)", page, StringComparison.Ordinal);
+        Assert.All(RemovedTypes, name => Assert.DoesNotContain(runtime, t => t.Name == name));
+        Assert.All(RemovedMembers, name => Assert.Empty(runtime.SelectMany(t => t.GetMember(name, all))));
+        Assert.All(RemovedProperties, name => Assert.DoesNotContain(name, shipped, StringComparison.Ordinal));
+    }
+
+    private sealed record Quoted(string File, string Code);
+
+    private static List<Quoted> QuotedBlocks() =>
+        [.. Regex.Matches(
+                Read(Migration), @"<!-- quoted: (?<file>\S+) -->\r?\n```csharp\r?\n(?<code>.*?)\r?\n```",
+                RegexOptions.Singleline)
+            .Select(m => new Quoted(m.Groups["file"].Value, m.Groups["code"].Value))];
+
+    private static string[] Lines(string text) =>
+        [.. text.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0)];
+
+    private static bool IsQuotedFrom(string code, string[] file)
+    {
+        var at = 0;
+        foreach (var line in Lines(code))
+        {
+            at = Array.IndexOf(file, line, at);
+            if (at < 0) return false;
+            at++;
+        }
+
+        return true;
+    }
+
+    [Fact(DisplayName = "every block the migration page quotes is a run of lines of the file it names")]
+    public void Quoted_blocks_are_lines_of_their_files()
+    {
+        var blocks = QuotedBlocks();
+
+        Assert.True(blocks.Count >= 8, "the page quotes " + blocks.Count + " blocks");
+        foreach (var block in blocks)
+            Assert.True(
+                IsQuotedFrom(block.Code, Lines(Read(block.File))),
+                block.File + " does not hold, in this order:\n" + block.Code);
+        Assert.Contains(blocks, b => b.Code.Contains("ApiLiteModel(\"tenantId\"", StringComparison.Ordinal));
+        Assert.Contains(blocks, b => b.Code.Contains("ApiLiteModel(\"orgId\"", StringComparison.Ordinal));
+    }
+
+    [Fact(DisplayName = "the worked host shaped like a tenant builds, and its generator reports nothing")]
+    public void The_first_worked_host_builds()
+    {
+        var blocks = QuotedBlocks();
+        var declarations = string.Join("\n", blocks
+            .Where(b => b.File.EndsWith("ModelRestHosts.cs", StringComparison.Ordinal)
+                && b.Code.StartsWith("[assembly:", StringComparison.Ordinal)
+                && !b.Code.Contains("orgId", StringComparison.Ordinal)
+                && !b.Code.Contains("OrgFacts", StringComparison.Ordinal))
+            .Select(b => b.Code));
+        var members = blocks.Single(b => b.File.EndsWith("ModelEndpointGoldenTests.cs", StringComparison.Ordinal)).Code;
+
+        var run = ModelRestRun.Run(members, declarations, ModelRestHosts.LeaseVibeTypes);
+
+        Assert.Contains("[assembly: ApiLiteModel(\"scopeId\"", declarations, StringComparison.Ordinal);
+        Assert.Contains("ApiLiteDenialAudit", declarations, StringComparison.Ordinal);
+        Assert.Empty(run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
+        Assert.Empty(run.Output.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
+        Assert.Empty(ModelRestRun.Ids(run));
+        Assert.Contains("TenantPermission", run.Text("ApiLite.Endpoints.g.cs"), StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "the worked host with an organisation, a project and a job builds, and its generator reports "
+        + "nothing")]
+    public void The_second_worked_host_builds()
+    {
+        var blocks = QuotedBlocks();
+        var declarations = blocks.Single(b => b.Code.Contains("ApiLiteModel(\"orgId\"", StringComparison.Ordinal)).Code;
+        var actions = blocks.Single(
+            b => b.File.EndsWith("ModelSecondHostRuntimeTests.cs", StringComparison.Ordinal)).Code;
+        var members = "private static Task<IResult> Seen(HttpContext ctx) =>\n"
+            + "    Task.FromResult(Results.Text(\"seen\"));\n" + actions;
+
+        var run = ModelRestRun.Run(members, declarations, ModelRestHosts.SecondTypes);
+
+        Assert.Empty(run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
+        Assert.Empty(run.Output.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
+        Assert.Empty(ModelRestRun.Ids(run));
+        Assert.Contains("OrgPermission", run.Text("ApiLite.Endpoints.g.cs"), StringComparison.Ordinal);
+        Assert.Contains("OrgOfProject", run.Text("ApiLite.Endpoints.g.cs"), StringComparison.Ordinal);
+    }
+
+    private const string ReadmePrelude = """
+        using Neemle.ApiLite;
+
+        namespace ReadmeSample;
+
+        public sealed record Item(Guid Id, string Name);
+
+        public sealed class ItemStore
+        {
+            public Item? Find(Guid id) => null;
+        }
+
+        public static class ItemView
+        {
+            public static string Render(Item item) => item.Name;
+        }
+
+        """;
+
+    private static List<string> ReadmeBlocks() =>
+        [.. Regex.Matches(Read("README.md"), @"```csharp\r?\n(?<code>.*?)\r?\n```", RegexOptions.Singleline)
+            .Select(m => m.Groups["code"].Value)];
+
+    [Fact(DisplayName = "the README sample is the demo's form, with no access declaration, and it builds")]
+    public void The_readme_sample_builds()
+    {
+        var blocks = ReadmeBlocks();
+        var sample = blocks.Single(b => b.Contains("class ItemsController", StringComparison.Ordinal));
+        var host = blocks.Single(b => b.Contains("[McpToolHost]", StringComparison.Ordinal));
+
+        Assert.DoesNotContain("McpAccess", sample, StringComparison.Ordinal);
+        var actionLines = Lines(sample).Where(l => !l.StartsWith("[ApiController(", StringComparison.Ordinal)
+            && !l.StartsWith("public class", StringComparison.Ordinal) && l != "{" && l != "}").ToArray();
+        Assert.True(
+            IsQuotedFrom(string.Join("\n", actionLines), Lines(Read("demo/Items.cs"))),
+            "the action of the README sample is not a run of lines of demo/Items.cs");
+
+        var run = DemoBuild.Generate([("ReadmeSample.cs", ReadmePrelude + sample + "\n\n" + host)]);
+
+        Assert.Empty(run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
+        Assert.Empty(run.Output.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
+        Assert.Empty(ModelRestRun.Ids(run));
+        Assert.Contains("items.get", run.Text("ApiLite.McpTools.g.cs"), StringComparison.Ordinal);
+    }
+
+    private static readonly string[] DeclarationIds =
+    [
+        "APILITE002", "APILITE004", "APILITE018", "APILITE019", "APILITE020", "APILITE021", "APILITE022", "APILITE023",
+        "APILITE024", "APILITE025", "APILITE026", "APILITE027", "APILITE028", "APILITE034", "APILITE035", "APILITE040",
+        "APILITE054", "APILITE055", "APILITE056", "APILITE057", "APILITE058", "APILITE059", "APILITE060", "APILITE061",
+        "APILITE062", "APILITE063", "APILITE064", "APILITE065",
+    ];
+
+    private static Dictionary<string, DiagnosticDescriptor> Descriptors() =>
+        typeof(ApiGenerator).Assembly.GetTypes()
+            .SelectMany(t => t.GetFields(
+                BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.DeclaredOnly))
+            .Where(f => f.FieldType == typeof(DiagnosticDescriptor))
+            .Select(f => (DiagnosticDescriptor)f.GetValue(null)!)
+            .GroupBy(d => d.Id).ToDictionary(g => g.Key, g => g.First());
+
+    [Fact(DisplayName = "the diagnostics page has one neutral row for each id of the model declarations, equal to the "
+        + "release row and to the descriptor's severity and category")]
+    public void The_diagnostics_page_has_a_row_for_every_declaration_id()
+    {
+        var page = Read("docs/diagnostics.md").Split('\n').Select(l => l.TrimEnd('\r')).ToArray();
+        var release = Read("src/Neemle.ApiLite.Generator/AnalyzerReleases.Unshipped.md")
+            .Split('\n').Select(l => l.TrimEnd('\r')).ToArray();
+        var descriptors = Descriptors();
+        var problems = new List<string>();
+
+        foreach (var id in DeclarationIds)
+        {
+            var rows = page.Where(l => l.StartsWith($"| `{id}` |", StringComparison.Ordinal)).ToArray();
+            var released = release.Where(l => l.StartsWith(id + " | ", StringComparison.Ordinal)).ToArray();
+            if (rows.Length != 1 || released.Length != 1 || !descriptors.TryGetValue(id, out var descriptor))
+            {
+                problems.Add($"{id}: {rows.Length} page rows, {released.Length} release rows, "
+                    + $"descriptor {(descriptors.ContainsKey(id) ? "found" : "missing")}");
+                continue;
+            }
+
+            var cells = rows[0].Trim('|').Split('|', 3).Select(c => c.Trim()).ToArray();
+            var notes = released[0].Split('|', 4).Select(c => c.Trim()).ToArray();
+            if (cells[2] != notes[3]) problems.Add($"{id}: the page text differs from the release row");
+            if (cells[1] != notes[2] || cells[1] != descriptor.DefaultSeverity.ToString())
+                problems.Add($"{id}: severity {cells[1]}, release {notes[2]}, descriptor {descriptor.DefaultSeverity}");
+            if (notes[1] != descriptor.Category) problems.Add($"{id}: category {notes[1]} of {descriptor.Category}");
+            foreach (var text in new[] { rows[0], descriptor.Title.ToString(), descriptor.MessageFormat.ToString() })
+                if (OldWords.IsMatch(text)) problems.Add($"{id}: names {OldWords.Match(text).Value}: {text}");
+        }
+
+        Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
+    }
+
+    [Fact(DisplayName = "the denial-audit row of a tool names the missing declaration and its remedy, on the page "
+        + "and in the release file alike")]
+    public void The_034_row_names_the_denial_audit_declaration()
+    {
+        var page = Read("docs/diagnostics.md").Split('\n').Single(l => l.StartsWith("| `APILITE034` |"));
+        var release = Read("src/Neemle.ApiLite.Generator/AnalyzerReleases.Unshipped.md")
+            .Split('\n').Single(l => l.StartsWith("APILITE034 |"));
+
+        foreach (var row in new[] { page, release })
+        {
+            Assert.Contains("[assembly: ApiLiteDenialAudit] service", row, StringComparison.Ordinal);
+            Assert.Contains("chain ends at a Guid id", row, StringComparison.Ordinal);
+        }
+    }
+
+    private static readonly Regex PathSpan = new(
+        @"^(?<path>(?:src|tests|docs|demo|scripts|docker)/[A-Za-z0-9_./-]+?)(?::\d+(?:-\d+)?)?$",
+        RegexOptions.Compiled);
+
+    [Fact(DisplayName = "every repository path a page names in code font exists")]
+    public void Named_paths_exist()
+    {
+        var pages = Pages().Where(p => p.EndsWith(".md", StringComparison.Ordinal)).ToArray();
+        var missing = new List<string>();
+        var checkedPaths = 0;
+        foreach (var page in pages)
+        {
+            var text = Regex.Replace(Read(page), @"<!--.*?-->", "", RegexOptions.Singleline);
+            foreach (Match span in Regex.Matches(text, @"`([^`\n]+)`"))
+            {
+                var match = PathSpan.Match(span.Groups[1].Value);
+                if (!match.Success) continue;
+                var path = match.Groups["path"].Value;
+                if (path.Contains("...", StringComparison.Ordinal) || path.Contains("/bin/", StringComparison.Ordinal)
+                    || path.Contains("/obj/", StringComparison.Ordinal)) continue;
+                checkedPaths++;
+                var full = Path.Combine(LibraryTree.Root, path);
+                if (!File.Exists(full) && !Directory.Exists(full)) missing.Add(page + ": " + path);
+            }
+        }
+
+        Assert.True(checkedPaths >= 25, "only " + checkedPaths + " paths were found");
+        Assert.True(missing.Count == 0, string.Join(Environment.NewLine, missing.Distinct()));
+    }
+}
