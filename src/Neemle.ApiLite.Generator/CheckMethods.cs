@@ -22,15 +22,6 @@ internal static class CheckMethods
 
     private sealed record Context(IAssemblySymbol From, string? WrittenIn);
 
-    private enum Fix
-    {
-        Edit,
-        Grant,
-        Public,
-    }
-
-    private sealed record Fault(string Why, string Here, Fix Fix);
-
     internal static MethodResolution Resolve(ValidationSite site)
     {
         var written = Written(site);
@@ -230,43 +221,31 @@ internal static class CheckMethods
             return new CheckRefusal(
                 $"'{method.Name}' is declared in the generic type '{method.ContainingType.ToDisplayString(Shown)}'",
                 OfMethod(method, context, "Declare the method in a type that is not generic"));
-        var reason = Inaccessible(method, context.From);
-        return reason is null
-            ? null
-            : new CheckRefusal(
-                $"'{method.Name}' is not accessible from the generated code ({reason.Why})",
-                Reach(method, context, reason));
-    }
-
-    private static Fault? Inaccessible(IMethodSymbol method, IAssemblySymbol from)
-    {
         if (ValidatorAccess.ObsoleteError(method))
-            return new Fault(
-                "it is obsolete as an error", "Take the error flag off its [Obsolete], or name another method",
-                Fix.Edit);
-        if (!Reaches(method, from))
-            return new Fault(
-                $"it is {Words(method)}", "Make it public or internal",
-                method.DeclaredAccessibility is Accessibility.Internal or Accessibility.ProtectedOrInternal
-                    ? Fix.Grant
-                    : Fix.Public);
-        return Hidden(method.ContainingType, from) is { } hidden
-            ? new Fault(
-                $"it is in a type that cannot be named: {hidden}",
-                "Move it to a type that is not private, protected or file-local",
-                Fix.Edit)
+            return new CheckRefusal(
+                NotAccessible(method, "it is obsolete as an error"),
+                OfMethod(method, context, "Take the error flag off its [Obsolete], or name another method"));
+        if (!Reaches(method, context.From))
+            return new CheckRefusal(NotAccessible(method, $"it is {Words(method)}"), Reach(method, context));
+        return Hidden(method.ContainingType, context.From) is { } hidden
+            ? new CheckRefusal(
+                NotAccessible(method, $"it is in a type that cannot be named: {hidden}"),
+                "Move it to a type that is not private, protected or file-local")
             : null;
     }
 
-    private static string Reach(IMethodSymbol method, Context context, Fault fault)
+    private static string NotAccessible(IMethodSymbol method, string why) =>
+        $"'{method.Name}' is not accessible from the generated code ({why})";
+
+    private static string Reach(IMethodSymbol method, Context context)
     {
+        if (SymbolEqualityComparer.Default.Equals(method.ContainingAssembly, context.From))
+            return "Make it public or internal";
         var assembly = method.ContainingAssembly.Name;
-        if (fault.Fix == Fix.Edit || SymbolEqualityComparer.Default.Equals(method.ContainingAssembly, context.From))
-            return OfMethod(method, context, fault.Here);
-        return fault.Fix == Fix.Grant
+        return method.DeclaredAccessibility is Accessibility.Internal or Accessibility.ProtectedOrInternal
             ? $"Have the assembly '{assembly}' grant InternalsVisibleTo to this one, or make it public there"
             : $"Make it public in the assembly '{assembly}': InternalsVisibleTo does not help a private, protected or "
-              + "private protected member, or one in a private, protected or obsolete type";
+              + "private protected member";
     }
 
     private static string Words(IMethodSymbol method) => method.DeclaredAccessibility switch
