@@ -14,15 +14,29 @@ public sealed class InMemoryMcpChangeSignal : IMcpChangeSignal
 
     private readonly object gate = new();
     private readonly int pendingLimit;
+    private readonly Subscription? outbound;
+    private readonly Lazy<Guid> origin;
     private Subscription[] subscribers = [];
     private long dropped;
     private long failed;
 
     public InMemoryMcpChangeSignal(int pendingLimit = DefaultPendingLimit)
+        : this(null, McpInstanceIdSource.Shared, pendingLimit)
+    {
+    }
+
+    internal InMemoryMcpChangeSignal(
+        Action<McpSignalKind, Guid>? remote, McpRandomSource random, int pendingLimit = DefaultPendingLimit)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(pendingLimit, 1);
         this.pendingLimit = pendingLimit;
+        origin = new Lazy<Guid>(() => NewInstanceId(random));
+        if (remote is not null) outbound = new Subscription(this, kind => remote(kind, InstanceId));
     }
+
+    internal Guid InstanceId => origin.Value;
+
+    internal bool Distributes => outbound is not null;
 
     public int SubscriberCount => Volatile.Read(ref subscribers).Length;
 
@@ -34,6 +48,14 @@ public sealed class InMemoryMcpChangeSignal : IMcpChangeSignal
 
     public void Publish(McpSignalKind kind)
     {
+        Deliver(kind);
+        if (outbound is null) return;
+        using var ambient = ExecutionContext.SuppressFlow();
+        outbound.Enqueue(kind);
+    }
+
+    internal void Deliver(McpSignalKind kind)
+    {
         foreach (var subscription in Volatile.Read(ref subscribers)) subscription.Enqueue(kind);
     }
 
@@ -43,6 +65,13 @@ public sealed class InMemoryMcpChangeSignal : IMcpChangeSignal
         var subscription = new Subscription(this, handler);
         lock (gate) subscribers = [.. subscribers, subscription];
         return subscription;
+    }
+
+    private static Guid NewInstanceId(McpRandomSource random)
+    {
+        Span<byte> bytes = stackalloc byte[16];
+        random.Fill(bytes);
+        return new Guid(bytes);
     }
 
     private void Remove(Subscription subscription)

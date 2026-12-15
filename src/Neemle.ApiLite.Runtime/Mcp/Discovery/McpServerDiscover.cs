@@ -6,22 +6,23 @@ namespace Neemle.ApiLite;
 
 internal static class McpServerDiscover
 {
-    internal static Task<IResult> HandleAsync(McpModernCall call)
+    internal static async Task<IResult> HandleAsync(McpModernCall call)
     {
         var services = call.Http.RequestServices;
         var options = services.GetRequiredService<ApiLiteOptions>();
         var tools = McpDiscoveryResult.HasRegistry(services)
             || services.GetRequiredService<McpBaseCatalogue>().Create(services).BaseTools.Count > 0;
-        return Task.FromResult(McpDiscoveryResult.Answer(call, writer =>
+        var outcome = options.Mcp.Eras == McpEras.Legacy
+            ? Task.FromResult(false)
+            : await McpDiscoveryResult.ListChangedAsync(services);
+        bool? listChanged = outcome.IsCompleted ? await outcome : null;
+        return McpDiscoveryResult.Answer(call, writer =>
         {
             WriteVersions(writer, options.Mcp.Eras);
-            WriteCapabilities(writer, tools, ListChanged(services, options.Mcp));
+            WriteCapabilities(writer, tools, listChanged is true);
             if (options.McpInstructions is { } instructions) writer.WriteString("instructions", instructions);
-        }));
+        }, listChanged is not null);
     }
-
-    private static bool ListChanged(IServiceProvider services, McpOptions options) =>
-        options.Eras != McpEras.Legacy && McpDiscoveryResult.SendsListChanged(services);
 
     private static void WriteVersions(Utf8JsonWriter writer, McpEras eras)
     {

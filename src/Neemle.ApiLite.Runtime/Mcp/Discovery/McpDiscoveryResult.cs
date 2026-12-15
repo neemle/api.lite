@@ -13,10 +13,14 @@ internal static class McpDiscoveryResult
 
     internal static bool HasRegistry(IServiceProvider services) => services.GetService<IMcpToolRegistry>() is not null;
 
-    internal static bool SendsListChanged(IServiceProvider services) =>
-        HasRegistry(services) && services.GetService<IMcpChangeSignal>() is not null;
+    internal static async Task<Task<bool>> ListChangedAsync(IServiceProvider services)
+    {
+        if (services.GetService<IMcpChangeSignal>() is null) return Task.FromResult(false);
+        var outcome = await services.GetRequiredService<McpListenRegistry>().AskAsync();
+        return HasRegistry(services) ? outcome : Task.FromResult(false);
+    }
 
-    internal static IResult Answer(McpModernCall call, Action<Utf8JsonWriter> members)
+    internal static IResult Answer(McpModernCall call, Action<Utf8JsonWriter> members, bool cacheable = true)
     {
         var services = call.Http.RequestServices;
         var options = services.GetRequiredService<ApiLiteOptions>();
@@ -26,7 +30,7 @@ internal static class McpDiscoveryResult
             writer.WriteStartObject();
             writer.WriteString(McpModernToolsCall.ResultType, McpModernToolsCall.Complete);
             members(writer);
-            writer.WriteNumber("ttlMs", TtlMs(services, options.Mcp));
+            writer.WriteNumber("ttlMs", cacheable ? TtlMs(services, options.Mcp) : 0);
             writer.WriteString("cacheScope", CacheScope);
             WriteServerInfo(writer, options);
             writer.WriteEndObject();

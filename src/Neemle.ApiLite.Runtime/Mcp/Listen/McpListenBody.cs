@@ -3,8 +3,8 @@ using Microsoft.AspNetCore.Http;
 namespace Neemle.ApiLite;
 
 internal sealed class McpListenBody(
-    McpOptions options, McpStreamBudget budget, McpListenRegistry registry, McpListenSubscription subscription)
-    : IMcpStreamBody
+    McpOptions options, McpStreamBudget budget, McpListenRegistry registry, McpListenSubscription subscription,
+    Task<bool> accepted) : IMcpStreamBody
 {
     internal const int RefusedCode = -32000;
 
@@ -43,8 +43,22 @@ internal sealed class McpListenBody(
         return McpEraResult.Json(StatusCodes.Status503ServiceUnavailable, error).ExecuteAsync(context);
     }
 
+    private async Task<bool> AcceptedAsync(McpSseWriter writer)
+    {
+        using var ending = CancellationTokenSource.CreateLinkedTokenSource(writer.Closed, registry.Stopping);
+        try
+        {
+            return await accepted.WaitAsync(ending.Token);
+        }
+        catch (OperationCanceledException) when (ending.IsCancellationRequested)
+        {
+            return false;
+        }
+    }
+
     private async Task ServeAsync(McpSseWriter writer, McpStreamLease lease)
     {
+        if (subscription.ToolsListChanged && !await AcceptedAsync(writer)) subscription.Decline();
         var changesSeen = registry.Changes;
         var acknowledged = McpListenFrames.Acknowledged(subscription.Id, subscription.ToolsListChanged);
         if (!await writer.WriteMessageAsync(acknowledged)) return;
