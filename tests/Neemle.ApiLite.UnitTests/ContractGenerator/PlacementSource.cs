@@ -94,7 +94,8 @@ internal sealed class PlacementSource(PlacementCell cell)
         }
     }
 
-    private string Verb => (Body ? "[Post(\"" : "[Get(\"") + (cell.Kind is Kind.Gate or Kind.Permission ? Route : "x") + "\")] ";
+    private string Verb => (Body ? "[Post(\"" : "[Get(\"")
+        + (cell.Kind is Kind.Gate or Kind.Permission ? Route : "x") + "\")] ";
 
     private string Tool
     {
@@ -139,7 +140,8 @@ internal sealed class PlacementSource(PlacementCell cell)
             var controller = cell.Surface == Surface.Rest ? "[ApiController(\"a\")] " : "";
             var constructor = cell.Spot == Spot.Constructor ? At(Spot.Constructor) + "public A() { }" : "";
             var type = At(Spot.Type);
-            var served = $"{BoundBody}{type}{controller}public class A{Inherits} {{ {constructor} {Served} {Unrelated} }}";
+            var served = $"{BoundBody}{type}{controller}public class A{Inherits} "
+                + $"{{ {constructor} {Served} {Unrelated} }}";
             if (cell.Spot == Spot.Deriving) served += $"\n{At(Spot.Deriving)}public class L : A {{ }}";
             if (cell.Spot == Spot.Below)
                 served += $"\npublic class L : A {{ {OnMethod(Spot.Below)}"

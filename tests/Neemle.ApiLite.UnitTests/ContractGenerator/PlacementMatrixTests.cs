@@ -23,8 +23,10 @@ public sealed class PlacementMatrixTests
     private static string? NotRead(PlacementCell cell) => cell switch
     {
         { Kind: Kind.Gate, Declarer: Declarer.Nobody } => UndeclaredClass,
-        { InLibrary: true, Plain: true, Spot: Spot.Unrelated, Kind: not Kind.Access } => Unpassed,
-        { InLibrary: true, Spot: Spot.Unrelated, Kind: Kind.Gate, Declarer: not Declarer.Library } => Unpassed,
+        { Home: Home.PlainLibrary, Spot: Spot.Unrelated, Kind: not Kind.Access } => Unpassed,
+        { Home: Home.Library or Home.PlainLibrary, Spot: Spot.Unrelated, Kind: Kind.Gate,
+            Declarer: not Declarer.Library }
+            => Unpassed,
         { Kind: Kind.Authorize, Spot: Spot.BaseType } => BaseClass,
         { Kind: Kind.Authorize, Spot: Spot.Unrelated } => UnservedAuthorize,
         _ => null,
@@ -51,11 +53,11 @@ public sealed class PlacementMatrixTests
         foreach (var declarer in Declarers(kind, inLibrary))
         foreach (var spot in Enum.GetValues<Spot>().Where(s => Writable(kind, s)))
         {
-            var cell = new PlacementCell(surface, inLibrary, kind, declarer, spot);
+            var cell = new PlacementCell(surface, inLibrary ? Home.Library : Home.Host, kind, declarer, spot);
             yield return cell;
             if (inLibrary ? surface == Surface.Mcp
                     : spot is Spot.Virtual or Spot.Abstract or Spot.Interface or Spot.BaseType or Spot.InterfaceType)
-                yield return cell with { Plain = true };
+                yield return cell with { Home = inLibrary ? Home.PlainLibrary : Home.HostOverLibraryBase };
         }
     }
 
@@ -67,7 +69,7 @@ public sealed class PlacementMatrixTests
     private static PlacementRun.Unit Cached(string key, Func<PlacementRun.Unit> build) =>
         Built.GetOrAdd(key, _ => build());
 
-    private static (PlacementRun.Unit Host, PlacementRun.Unit Member, string[] Errors) Build(PlacementCell cell)
+    private static (PlacementRun.Unit Host, PlacementRun.Unit Member) Build(PlacementCell cell)
     {
         var source = new PlacementSource(cell);
         var references = new List<PlacementRun.Unit>();
@@ -75,66 +77,79 @@ public sealed class PlacementMatrixTests
             references.Add(Cached("third", () => PlacementRun.Build("Third", PlacementRun.Model + PlacementRun.Gates)));
         var hosting = cell.Surface == Surface.Mcp ? "[McpToolHost] public partial class Host : McpHost;\n" : "";
         var head = PlacementRun.Model + Declarations(cell, Declarer.Host);
-        if (cell.InLibrary)
-        {
-            var written = PlacementRun.Model + Declarations(cell, Declarer.Library) + source.Attributes + source.Bases
-                + source.Member;
-            var library = cell.Plain
-                ? PlacementRun.Library("Lib", written)
-                : PlacementRun.Build("Lib", written);
-            if (library.Errors.Length > 0) return (library, library, library.Errors);
-            var host = PlacementRun.Build("Host", head + hosting, [library, .. references]);
-            return (host, library, host.Errors);
-        }
+        return cell.InLibrary
+            ? OverLibrary(cell, source, head + hosting, references)
+            : InHost(cell, source, head + source.Attributes + hosting, references);
+    }
 
+    private static (PlacementRun.Unit Host, PlacementRun.Unit Member) OverLibrary(
+        PlacementCell cell, PlacementSource source, string head, List<PlacementRun.Unit> references)
+    {
+        var written = PlacementRun.Model + Declarations(cell, Declarer.Library) + source.Attributes + source.Bases
+            + source.Member;
+        var library = cell.Home == Home.PlainLibrary
+            ? PlacementRun.Library("Lib", written)
+            : PlacementRun.Build("Lib", written);
+        return library.Errors.Length > 0
+            ? (library, library)
+            : (PlacementRun.Build("Host", head, [library, .. references]), library);
+    }
+
+    private static (PlacementRun.Unit Host, PlacementRun.Unit Member) InHost(
+        PlacementCell cell, PlacementSource source, string head, List<PlacementRun.Unit> references)
+    {
         var bases = source.Bases;
-        if (cell.Plain)
+        if (cell.Home == Home.HostOverLibraryBase)
         {
             references.Add(PlacementRun.Library("Bases", bases));
             bases = "";
         }
 
-        var own = PlacementRun.Build("Host", head + source.Attributes + hosting + bases + source.Member, [.. references]);
-        return (own, own, own.Errors);
+        var host = PlacementRun.Build("Host", head + bases + source.Member, [.. references]);
+        return (host, host);
     }
 
     private static async Task<(bool Ran, bool Asked, string Seen)> Call(
         PlacementCell cell, PlacementRun.Unit host, PlacementRun.Unit member)
     {
         var loaded = new PlacementRun.Loaded(host);
-        var question = cell.Kind switch
-        {
-            Kind.Gate => "keep",
-            Kind.Permission => "permission:p",
-            _ => "reach",
-        };
-        var caller = cell.Kind == Kind.Authorize ? null : Caller;
+        var seen = cell.Surface == Surface.Rest ? await Rest(cell, member, loaded) : await Mcp(cell, host, loaded);
+        var ran = seen.Contains("ran", StringComparison.Ordinal);
+        return (ran, Checked(cell, loaded, seen), seen + " [" + string.Join(",", loaded.Asked) + "]");
+    }
+
+    private static string? Signed(PlacementCell cell) => cell.Kind == Kind.Authorize ? null : Caller;
+
+    private static async Task<string> Rest(PlacementCell cell, PlacementRun.Unit member, PlacementRun.Loaded loaded)
+    {
         var body = cell.Spot >= Spot.BodyType
             ? $$"""{"name":"{{(cell.Kind == Kind.CurrentUser ? Supplied : "n")}}"}""" : null;
-        string seen;
-        if (cell.Surface == Surface.Rest)
-        {
-            var route = cell.Kind is Kind.Gate or Kind.Permission ? "/a/{tenantId}/x" : "/a/x";
-            var answer = await loaded.RestAsync(member, route, caller, $"?userId={Supplied}&tenantId={Tenant}", body);
-            seen = answer.Status + " " + answer.Text;
-        }
-        else
-        {
-            var answer = await loaded.McpAsync(host, "a.x", Arguments(cell, true), caller);
-            if (cell.Kind == Kind.CurrentUser && answer.IsError)
-                answer = await loaded.McpAsync(host, "a.x", Arguments(cell, false), caller);
-            seen = answer.IsError + " " + answer.Text;
-        }
+        var route = cell.Kind is Kind.Gate or Kind.Permission ? "/a/{tenantId}/x" : "/a/x";
+        var query = $"?userId={Supplied}&tenantId={Tenant}";
+        var answer = await loaded.RestAsync(member, route, Signed(cell), query, body);
+        return answer.Status + " " + answer.Text;
+    }
 
+    private static async Task<string> Mcp(PlacementCell cell, PlacementRun.Unit host, PlacementRun.Loaded loaded)
+    {
+        var answer = await loaded.McpAsync(host, "a.x", Arguments(cell, true), Signed(cell));
+        if (cell.Kind == Kind.CurrentUser && answer.IsError)
+            answer = await loaded.McpAsync(host, "a.x", Arguments(cell, false), Signed(cell));
+        return answer.IsError + " " + answer.Text;
+    }
+
+    private static bool Checked(PlacementCell cell, PlacementRun.Loaded loaded, string seen)
+    {
         var ran = seen.Contains("ran", StringComparison.Ordinal);
-        var asked = cell.Kind switch
+        var refused = cell.Surface == Surface.Rest ? "401" : "True";
+        return cell.Kind switch
         {
-            Kind.Authorize => !ran && seen.StartsWith(cell.Surface == Surface.Rest ? "401" : "True", StringComparison.Ordinal),
+            Kind.Authorize => !ran && seen.StartsWith(refused, StringComparison.Ordinal),
             Kind.CurrentUser => seen.Contains("ran:" + Caller, StringComparison.Ordinal),
-            Kind.Access => loaded.Asked.Contains(question),
-            _ => !ran && loaded.Asked.Contains(question),
+            Kind.Access => loaded.Asked.Contains("reach"),
+            Kind.Permission => !ran && loaded.Asked.Contains("permission:p"),
+            _ => !ran && loaded.Asked.Contains("keep"),
         };
-        return (ran, asked, seen + " [" + string.Join(",", loaded.Asked) + "]");
     }
 
     private static string Arguments(PlacementCell cell, bool supplied)
@@ -150,7 +165,8 @@ public sealed class PlacementMatrixTests
 
     private static async Task<string?> Problem(PlacementCell cell)
     {
-        var (host, member, errors) = Build(cell);
+        var (host, member) = Build(cell);
+        var errors = host.Errors;
         var listed = NotRead(cell);
         if (errors.Length > 0)
         {

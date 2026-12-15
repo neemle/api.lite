@@ -56,9 +56,9 @@ that file; the numbers follow the history of the package, and `APILITE008` is no
 | `APILITE060` | Error | The method of [assembly: ApiLiteDenialAudit] is missing, is not an accessible instance method that returns Task, has a parameter that is none of actor, entityType, entityId, attempted or a model token, has the wrong type for its name, or lacks one of actor, entityType, entityId and attempted, so the declaration is dropped |
 | `APILITE061` | Error | The method of [assembly: ApiLiteWriteAudit] is missing, is not an accessible instance method that returns Task, has a parameter that is none of actor, entityType, entityId, action or a model token, has the wrong type for its name, or lacks one of actor, entityType, entityId and action, so the declaration is dropped |
 | `APILITE062` | Error | A class that implements IAuthorizer also has a public HasPermissionAsync(string, string, Guid?), declared or inherited: ApiLite asks only the two-parameter member and never calls that one itself |
-| `APILITE063` | Error | An access attribute is written where nothing reads it, so a call would be served without it: a declared gate, a class derived from one, or [RequirePermission] anywhere but the served action or [McpTool] method (in a referenced assembly, on a declaration a served call passes through); a declared gate or a Bound or Resolved [McpAccess] on a tool that authenticates nobody; or [Authorize], [CurrentUser] or [CurrentPat] on an overridden, implemented or overriding declaration that the served method does not carry |
-| `APILITE064` | Error | A route of a referenced controller names a model that this project declares and that the controller's assembly, which generates the endpoint, does not declare, so its caller is never asked about that model; a controller that skips resource gates runs no model gate and is not reported |
-| `APILITE065` | Error | A gate attribute is written with a named argument, or with a constructor argument other than one string, which never reaches the gate method |
+| `APILITE063` | Error | An access attribute is written where nothing reads it, so a call would be served without it: a gate that any assembly declares, a class derived from one, or [RequirePermission] that the served action or [McpTool] method neither carries nor answers (in a referenced assembly, on a declaration a served call passes through); a declared gate or a Bound or Resolved [McpAccess] on a tool that authenticates nobody; a Bound or Resolved [McpAccess] where no tool reads it; [Authorize] behind or below a served method that does not carry it; or [CurrentUser] or [CurrentPat] on a parameter where it is not read |
+| `APILITE064` | Error | A served call names, in its route or in the arguments of its tool, a model that the project generating the call does not declare and another assembly does, so its caller is never asked about that model; a controller that skips resource gates and a tool marked Unscoped are not reported |
+| `APILITE065` | Error | A gate attribute is written with a named argument, or with a constructor argument other than one string, which never reaches the gate method; caller information, an optional argument at its default and an empty params array are not reported |
 
 ## APILITE041: an ErrorMessage or a Code a validation attribute cannot use
 
@@ -176,32 +176,57 @@ a route that relies on its base class for authentication is the error. An action
 ## APILITE063, APILITE064 and APILITE065: an access attribute that is not read
 
 A gate is not looked up at run time. The generator reads it once, from the attributes of the served action or
-`[McpTool]` method, in the project that generates the call: for a REST endpoint the assembly of the controller with its
-own `[assembly: ApiLiteModel]` and `[assembly: ApiLiteGate]` declarations, for a tool the project that declares
-`[McpToolHost]`. A declared gate, a class derived from one, or `[RequirePermission]` written anywhere else is APILITE063:
+`[McpTool]` method, with what the project that generates the call declares: for a REST endpoint the assembly of the
+controller, for a tool the project that declares `[McpToolHost]`. An attribute is a gate when this project, or any
+referenced assembly that references the runtime, declares its class with `[assembly: ApiLiteGate]`. A model token is
+known the same way, from `[assembly: ApiLiteModel]`. The generating project either honours what is written or the build
+fails.
 
-- in your project, wherever it is written: on a type, a constructor, an accessor, a field, a lambda, a local function,
-  the assembly or module, a `new` method, an explicit interface implementation, or under an alias of the class;
-- on a declaration behind a served method (a method it overrides or implements) or below it (a method that overrides
-  it), unless every such served method carries the same class with the same argument;
-- in a referenced assembly, only on a declaration a served call passes through: the tool or action method with its
-  parameters and return value, the methods behind and below it, the attributes of its type, of the base and derived
-  types and of their interfaces, the constructors of its type, and the assembly and module attributes of the assemblies
-  of those types. No position is given, because the attribute is not written in your project.
+APILITE063 reports:
 
-The same id reports a declared gate or a `Bound` or `Resolved` `[McpAccess]` on a tool that authenticates nobody, and
-`[Authorize]`, `[CurrentUser]` or `[CurrentPat]` on a declaration behind or below a served method that does not carry
-it. That includes `[Authorize]` on a class deriving from the class of a public tool or action that it does not override.
+- a declared gate or `[RequirePermission]` that is not on the served method: on a type, a constructor, an accessor, a
+  field, a lambda, a local function, a parameter, a return value, the assembly or module, a `new` method, an explicit
+  interface implementation, or under an alias of the class;
+- a gate on a served method that the project generating the call does not declare, though another assembly does:
+  declare the model and the gate in the project the message names. A project with no `[McpToolHost]` is not asked to
+  declare it for its own tools: the host that serves them is;
+- a class derived from a declared gate and not declared itself;
+- a gate or permission on a declaration behind a served method (one it overrides or implements, its parameters and
+  return value included) that the served method does not answer. A gate is answered by any gate of its own that the
+  generating project declares, whatever the class and argument, and `[RequirePermission]` by a `[RequirePermission]` of
+  its own. A gate does not answer a permission, nor a permission a gate;
+- a gate or permission on an override below a served method that is not served itself: nothing runs it, so it is the
+  same class with the same argument as the served method carries, or it goes;
+- a declared gate or a `Bound` or `Resolved` `[McpAccess]` on a tool that authenticates nobody;
+- a `Bound` or `Resolved` `[McpAccess]` on a method that is no tool, behind a served tool that carries no `[McpAccess]`,
+  or below one that carries another;
+- `[Authorize]` on a declaration behind or below a served method that does not carry it, including on a class deriving
+  from the class of a public tool or action that it does not override. To serve a public override of an authorized
+  method on purpose, declare it with `new`; behind an abstract method or an interface, remove `[Authorize]` from that
+  declaration;
+- `[CurrentUser]` or `[CurrentPat]` on a declaration behind or below a served method whose parameter lacks it, and on a
+  parameter of anything else: there the parameter gets what its caller passes, for a request body the client's value.
 
-APILITE064 reports a referenced controller whose route names a model that your project declares and the controller's
-assembly does not: its endpoints are generated without the model, so nobody is asked about it. APILITE065 reports an
-argument of a gate that never reaches the gate method: the generated call passes one string constructor argument of the
-attribute and nothing else. A generic gate attribute class is APILITE056, because its type arguments never reach the
-gate method either.
+In a referenced assembly only the declarations a served call passes through are read: the tool or action method with
+its parameters and return value, the methods behind and below it, the attributes of its type, of the base and derived
+types and of their interfaces, the constructors of its type, the assembly and module attributes of the assemblies of
+those types, and the types its parameters bind from the request, with their attributes, constructor parameters,
+properties, base types and interfaces. No position is given, because the attribute is not written in your project.
+
+APILITE064 reports a served call that names a model another assembly declares and the generating project does not: a
+route token of a controller, or the name of a tool argument (a parameter, a member of its body, or an alias). The
+endpoint or the tool is generated without the model, so nobody is asked about it. Declare the model where the message
+says, set `SkipResourceGates` on the controller, or mark the tool `[McpAccess(McpAccessClass.Unscoped, Reason = ...)]`.
+
+APILITE065 reports an argument of a gate that never reaches the gate method: the generated call passes one string
+constructor argument of the attribute and nothing else. A caller-information argument, an optional argument left at its
+default and an empty `params` array carry nothing and are not reported. A generic gate attribute class is APILITE056,
+because its type arguments never reach the gate method either.
 
 Put the attribute on the served method. For a library, fix the library, add the declaration the message names, or stop
-serving the tool or controller (drop the reference or the gate declaration). `NoWarn` also silences your own mistakes and
-is the last resort.
+serving the tool or controller (drop the reference or the gate declaration). A class that one reference declares a gate
+and another uses for a different purpose is refused as well: declare it, or stop serving that tool or controller.
+`NoWarn` also silences your own mistakes and is the last resort.
 
 These places are not read, and nothing reports them:
 
@@ -213,6 +238,12 @@ These places are not read, and nothing reports them:
    it calls. An attribute written in your project is still reported.
 5. `[Authorize]` on a base class: it is not inherited, on a REST endpoint or on a tool.
 6. `SkipResourceGates` removes the default question on MCP as on REST: it is an explicit opt-out.
+7. An attribute class that no assembly declares with `[assembly: ApiLiteGate]`: it is not a gate.
+8. `[Authorize]` on a declaration no served call passes through: nothing runs without it.
+
+`[assembly: ApiLiteWriteAudit]`, `[assembly: ApiLiteDenialAudit]` and `[assembly: ApiLiteFacts]` are read per assembly:
+one of a referenced assembly does not apply to the calls this project generates, and that is not reported. These three
+diagnostics are computed from the whole compilation, so an IDE computes them again after each edit.
 
 ## CS8785: a generator that failed
 

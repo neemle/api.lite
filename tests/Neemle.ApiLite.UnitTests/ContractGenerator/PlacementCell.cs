@@ -12,10 +12,18 @@ public enum Spot
     Assembly, Module, Unrelated, BodyType, BodyMember, BodyProperty, BodyInterface,
 }
 
-internal sealed record PlacementCell(
-    Surface Surface, bool InLibrary, Kind Kind, Declarer Declarer, Spot Spot, bool Plain = false)
+public enum Home { Host, HostOverLibraryBase, Library, PlainLibrary }
+
+internal sealed record PlacementCell(Surface Surface, Home Home, Kind Kind, Declarer Declarer, Spot Spot)
 {
+    internal bool InLibrary => Home is Home.Library or Home.PlainLibrary;
+
     public override string ToString() =>
         $"{Surface} {(InLibrary ? "library" : "host")} member, {Kind} at {Spot}"
-        + (Kind == Kind.Gate ? $" declared by {Declarer}" : "") + (!Plain ? "" : InLibrary ? ", library built without generators" : ", base in a library");
+        + (Kind == Kind.Gate ? $" declared by {Declarer}" : "") + Home switch
+        {
+            Home.PlainLibrary => ", library built without generators",
+            Home.HostOverLibraryBase => ", base in a library",
+            _ => "",
+        };
 }
