@@ -1,7 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
 
 namespace Neemle.ApiLite;
 
@@ -19,8 +18,7 @@ internal static class McpServices
             provider.GetRequiredService<ApiLiteOptions>().Mcp.MaxStreams));
         services.TryAddSingleton(provider => new McpListenRegistry(
             provider.GetService<IHostApplicationLifetime>()?.ApplicationStopping ?? default,
-            provider.GetService<IMcpChangeSignal>(),
-            provider.GetService<ILogger<McpListenRegistry>>()));
+            provider.GetService<IMcpChangeSignal>()));
         services.TryAddSingleton(_ => new McpModernMethodTable(new Dictionary<string, McpModernHandler>(StringComparer.Ordinal)
         {
             ["server/discover"] = McpServerDiscover.HandleAsync,

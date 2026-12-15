@@ -1,4 +1,3 @@
-using Microsoft.Extensions.Logging;
 using Xunit;
 using static Neemle.ApiLite.Tests.McpRegistryFixtures;
 
@@ -47,25 +46,9 @@ public sealed class RefusedSubscriptionTests
         await late.CloseAsync();
     }
 
-    [Fact(DisplayName = "[UC-044] [APIL-100] each refused attempt is logged as a warning that carries the adapter's "
-                        + "exception")]
-    public async Task A_refusal_is_logged()
-    {
-        using var rig = new RefusedSubscriptionRig();
-
-        await rig.DiscoverAsync();
-
-        Assert.Equal(rig.Signal.Asked, rig.Log.Entries.Count);
-        Assert.NotEmpty(rig.Log.Entries);
-        Assert.All(rig.Log.Entries, entry =>
-        {
-            Assert.Equal(LogLevel.Warning, entry.Level);
-            Assert.Equal("bus not connected", Assert.IsType<InvalidOperationException>(entry.Error).Message);
-        });
-    }
-
-    [Fact(DisplayName = "[UC-044] [APIL-100] a listen registry with no log reports the refusal without failing")]
-    public void A_refusal_without_a_log_is_reported()
+    [Fact(DisplayName = "[UC-044] [APIL-100] a refused subscription is reported as such, without an exception, and "
+                        + "asked for again")]
+    public void A_refusal_is_reported_and_retried()
     {
         var signal = new RefusingSignal();
         using var registry = new McpListenRegistry(signal: signal);
@@ -86,7 +69,6 @@ public sealed class RefusedSubscriptionTests
         var (two, _) = await rig.OpenAsync("2");
 
         Assert.Equal(1, rig.Signal.Asked);
-        Assert.Empty(rig.Log.Entries);
         await one.CloseAsync();
         await two.CloseAsync();
     }

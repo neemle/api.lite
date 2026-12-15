@@ -3,7 +3,6 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using Xunit;
 
 namespace Neemle.ApiLite.Tests;
@@ -17,7 +16,6 @@ internal sealed class RefusedSubscriptionRig : IDisposable
         services = new ServiceCollection()
             .AddLogging()
             .AddSingleton<IMcpChangeSignal>(Signal)
-            .AddSingleton<ILogger<McpListenRegistry>>(Log)
             .AddApiLite(options =>
             {
                 options.Mcp.Eras = McpEras.Both;
@@ -28,8 +26,6 @@ internal sealed class RefusedSubscriptionRig : IDisposable
     }
 
     internal RefusingSignal Signal { get; } = new();
-
-    internal RecordingListenLog Log { get; } = new();
 
     internal McpListenRegistry Registry => services.GetRequiredService<McpListenRegistry>();
 
