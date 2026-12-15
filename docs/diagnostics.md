@@ -225,9 +225,11 @@ APILITE063 reports:
 
 In a referenced assembly only the declarations a served call passes through are read: the tool or action method with
 its parameters and return value, the methods behind and below it, the attributes of its type, of the base and derived
-types and of their interfaces, the constructors of its type, the assembly and module attributes of the assemblies of
-those types, and the types its parameters bind from the request, with their attributes, constructor parameters,
-properties, base types and interfaces. No position is given, because the attribute is not written in your project.
+types and of their interfaces, the constructors of its type with their parameters, the assembly and module attributes
+of the assemblies of those types, and the types its parameters bind from the request, with their attributes,
+constructors and their parameters, properties with their accessors, base types and interfaces. Other members of a
+served type are not passed through and are not read. No position is given, because the attribute is not written in your
+project.
 
 APILITE064 reports a served call that names a model another assembly declares and the generating project does not: a
 route token of a controller, or the name of a tool argument (a parameter, a member of its body, or an alias). The
@@ -287,8 +289,9 @@ These places are not read, and nothing reports them:
 9. A declaration in an assembly this project does not reference at compile time (`PrivateAssets`, or a tool library
    referenced without it): add the reference.
 10. An overridable method that a served method replaces with `new`: `new` states that the served method starts afresh.
-11. A tool argument type nested more than 64 levels, or with more than 50000 member paths, is read no further for
-    APILITE064; the schema walk refuses the type (APILITE007).
+11. A tool argument type is read for APILITE064 down to 64 levels and 50000 member paths, and a model named on several
+    paths of one tool is reported once for the tool. The schema walk refuses a type nested deeper than 64 levels
+    (APILITE007); no other check refuses a type for its width.
 
 `[assembly: ApiLiteWriteAudit]`, `[assembly: ApiLiteDenialAudit]` and `[assembly: ApiLiteFacts]` are read per assembly:
 one of a referenced assembly does not apply to the calls this project generates, and that is not reported. These three

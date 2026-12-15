@@ -34,8 +34,7 @@ internal static partial class UnaskedGate
             var types = _served.TypesAround(type);
             foreach (var around in types.Where(Unread))
                 Each(around.GetAttributes(), around, Place.Type);
-            foreach (var ctor in type.InstanceConstructors.Where(Unread))
-                Each(ctor.GetAttributes(), ctor, Place.Other);
+            foreach (var ctor in type.InstanceConstructors.Where(Unread)) Declaration(ctor);
             foreach (var assembly in types.Select(t => t.ContainingAssembly).OfType<IAssemblySymbol>())
                 if (Unread(assembly))
                     Manifest(assembly);
@@ -63,11 +62,13 @@ internal static partial class UnaskedGate
         private void Members(INamedTypeSymbol type)
         {
             Each(type.GetAttributes(), type, Place.Type);
-            foreach (var ctor in type.InstanceConstructors.Where(Unread)) Parameters(ctor);
+            foreach (var ctor in type.InstanceConstructors.Where(Unread)) Declaration(ctor);
             foreach (var property in BoundTypes.Properties(type).Where(Unread))
             {
                 Each(property.GetAttributes(), property, Place.Other);
-                if (property.SetMethod is { } setter) Parameters(setter);
+                foreach (var accessor in new[] { property.GetMethod, property.SetMethod }.OfType<IMethodSymbol>())
+                    if (Unread(accessor))
+                        Declaration(accessor);
             }
         }
 

@@ -45,9 +45,12 @@ internal static partial class UnaskedGate
     private const string Contract = "; or, if this method is meant to be public, remove [Authorize] from the "
         + "declaration behind it";
 
-    private const string CallerValue = "it is read only on a parameter of an action or [McpTool] method; anywhere "
-        + "else the parameter gets what its caller passes, for a request body the client's value; move it there or "
-        + "remove it";
+    private const string CallerRead = "it is read only on a parameter of an action or [McpTool] method; anywhere else "
+        + "the parameter gets what its caller passes, for a request body the client's value; ";
+
+    private const string CallerValue = CallerRead + "move it there or remove it";
+
+    private const string Referenced = "fix that assembly or remove the reference";
 
     private const string ToolAccessOnly = "only an [McpTool]'s [McpAccess] is read; put it on an [McpTool] method, "
         + "or remove it";

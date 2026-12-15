@@ -8,8 +8,6 @@ namespace Neemle.ApiLite.Tests;
 [Trait("Layer", "Unit")]
 public sealed class ToolArgumentDepthTests
 {
-    private const string Open = "[McpAccess(McpAccessClass.Unscoped, Reason = \"r\")] [Authorize] ";
-
     private static readonly Lazy<PlacementRun.Unit> Models =
         new(() => Clean(PlacementRun.Library("Shop", PlacementRun.Model)));
 
@@ -35,7 +33,7 @@ public sealed class ToolArgumentDepthTests
 
     private static string[] Built(string types, string parameter, bool withModels)
     {
-        var tool = "public class Tools { " + Tool + Open + $"public Task<Outcome<Thing>> Run({parameter} body) => "
+        var tool = "public class Tools { " + Tool + $"[Authorize] public Task<Outcome<Thing>> Run({parameter} body) => "
             + Done + "; }\n";
         var source = Hosting + types + tool;
         return withModels
@@ -69,6 +67,20 @@ public sealed class ToolArgumentDepthTests
         var entries = Entries("public record Node<T>(Node<List<T>> Next);\n", "Node<int>");
 
         Assert.InRange(entries.Count, 2, 200);
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-199] N4 a model named on many paths of one tool is reported once for the tool")]
+    public void A_name_on_many_paths_is_one_finding()
+    {
+        var users = Clean(PlacementRun.Library("Accounts", Users));
+        var types = Diamond(12).Replace("Guid TenantId", "Guid UserId", StringComparison.Ordinal);
+        var source = Hosting + types + "public class Tools { " + Tool + "[Authorize] "
+            + "public Task<Outcome<Thing>> Run(R1 body, Guid userId) => " + Done + "; }\n";
+
+        var errors = PlacementRun.Build("Host", source, users).Errors;
+
+        var finding = Assert.Single(errors, e => e.StartsWith("APILITE064: ", StringComparison.Ordinal));
+        Assert.Contains("parameter 'userId' names 'userId'", finding, StringComparison.Ordinal);
     }
 
     [Theory(DisplayName = "[SEC][APIL-199] R1 a host that references a model library answers a deep or growing "

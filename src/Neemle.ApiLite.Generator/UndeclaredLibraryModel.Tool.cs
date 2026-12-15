@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Microsoft.CodeAnalysis;
@@ -13,7 +14,9 @@ internal static partial class UndeclaredLibraryModel
         internal void Tool(IMethodSymbol tool)
         {
             if (Referenced.Count == 0 || Accesses(tool).Any(IsUnscoped)) return;
-            foreach (var (path, name, argument) in ToolArguments.Of(tool))
+            var named = ToolArguments.Of(tool).OrderBy(x => x.Argument is null)
+                .GroupBy(x => x.Name, StringComparer.OrdinalIgnoreCase).Select(g => g.First());
+            foreach (var (path, name, argument) in named)
                 if (!Own.ContainsKey(name) && Referenced.TryGetValue(name, out var by))
                     Found.Add(
                         $"{scope.Name(tool)}: parameter '{path}' names '{by.Token}', a model assembly {by.Assembly} "

@@ -209,7 +209,7 @@ internal static partial class UnaskedGate
                 Missing(method, use, served => !served.Parameters[parameter.Ordinal].GetAttributes()
                     .Any(own => SymbolEqualityComparer.Default.Equals(own.AttributeClass, use.Class)));
             else
-                Add(parameter.ContainingSymbol, use, CallerValue);
+                Add(parameter.ContainingSymbol, use, scope.IsOwn(parameter) ? CallerValue : CallerRead + Referenced);
         }
 
         private void Missing(IMethodSymbol method, Use use, Func<IMethodSymbol, bool> lacks)

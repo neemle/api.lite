@@ -121,7 +121,8 @@ public sealed class UnreadPlacementTests
         var library = Named("Lib", Bodies + served);
 
         Assert.Equal(
-            [Gate("Inner.Inner(string) (assembly Lib)", "CurrentUser", CallerValue)],
+            [Gate("Inner.Inner(string) (assembly Lib)", "CurrentUser", CallerValue.Replace(
+                "move it there or remove it", "fix that assembly or remove the reference", StringComparison.Ordinal))],
             Messages(Plain(host, library), "APILITE063"));
     }
 

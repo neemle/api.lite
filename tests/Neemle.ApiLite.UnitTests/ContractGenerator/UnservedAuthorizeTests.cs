@@ -39,6 +39,22 @@ public sealed class UnservedAuthorizeTests
         Clean(PlacementRun.Build("Host", Mapping + types.Replace("{0}", "", StringComparison.Ordinal)));
     }
 
+    [Theory(DisplayName = "[SEC][APIL-199] N2 a local function in a lambda and a lambda in a local function are "
+        + "named in order")]
+    [InlineData("public static class Extra { public static void Map(IEndpointRouteBuilder app) => "
+        + "app.MapGet(\"/x\", () => { {0}static string Secret() => \"s\"; return Secret(); }); }",
+        "Extra.Map (lambda).Secret")]
+    [InlineData("public static class Extra { public static string Run() { string Local() { var f = {0}() => \"s\"; "
+        + "return f(); } return Local(); } }", "Extra.Run.Local (lambda)")]
+    public void A_nested_carrier_is_named_in_order(string types, string carrier)
+    {
+        var refused = PlacementRun.Build(
+            "Host", Mapping + types.Replace("{0}", "[Authorize] ", StringComparison.Ordinal));
+
+        Refused(refused, Unserved(carrier));
+        Clean(PlacementRun.Build("Host", Mapping + types.Replace("{0}", "", StringComparison.Ordinal)));
+    }
+
     [Fact(DisplayName = "[SEC][APIL-199] L2 the method is served as an action, or its caller is, and the other "
         + "attribute removed")]
     public async Task The_method_or_its_caller_is_served_with_authorize()
