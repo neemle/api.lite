@@ -77,8 +77,7 @@ internal static partial class UnaskedGate
             var declare = "with [assembly: ApiLiteGate] or apply [" + gate + "]";
             return HostActs(carrier)
                 ? matched + "declare it " + declare
-                : matched + "assembly " + (carrier as IAssemblySymbol ?? carrier.ContainingAssembly).Name
-                    + " must declare it " + declare;
+                : matched + "assembly " + AssemblyOf(carrier).Name + " must declare it " + declare;
         }
 
         private void Placed(Use use, string derived)
@@ -237,9 +236,11 @@ internal static partial class UnaskedGate
 
         private static bool Authenticated(IMethodSymbol method) => ActionSecurity.Of(method).Authorize;
 
+        private static IAssemblySymbol AssemblyOf(ISymbol carrier) =>
+            carrier as IAssemblySymbol ?? carrier.ContainingAssembly;
+
         private bool HostActs(ISymbol carrier) => scope.IsOwn(carrier) || scope.Calls
-            .Where(c => SymbolEqualityComparer.Default.Equals(
-                c.Method.ContainingAssembly, carrier as IAssemblySymbol ?? carrier.ContainingAssembly))
+            .Where(c => SymbolEqualityComparer.Default.Equals(c.Method.ContainingAssembly, AssemblyOf(carrier)))
             .All(c => !c.Rest);
 
         private void Add(ISymbol carrier, Use use, string why, string remedy = "", bool hostActs = false)

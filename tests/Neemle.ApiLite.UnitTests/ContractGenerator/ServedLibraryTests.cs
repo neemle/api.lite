@@ -123,6 +123,18 @@ public sealed class ServedLibraryTests
         string types, string head, string carrier, string gate, string why) =>
         Unlocated(Refused(types, HostsTools, LibraryGate, head), carrier, gate, why + Reference);
 
+    [Theory(DisplayName = "[SEC][APIL-199] D3 a derived gate on the assembly of a reference tells the host to declare "
+        + "it only where the host generates the calls")]
+    [InlineData("public class Tools { " + Tool + " }", "", "declare it with [assembly: ApiLiteGate] or apply [LibGate]")]
+    [InlineData("[ApiController(\"a\")] public class Api { " + Verb + "public " + Ret + " }", "",
+        "assembly Lib must declare it with [assembly: ApiLiteGate] or apply [LibGate]" + Reference)]
+    public void A_derived_gate_on_a_referenced_assembly(string types, string host, string how) =>
+        Unlocated(
+            Refused("public sealed class WideAttribute : LibGateAttribute { } " + types, host + HostsTools,
+                LibraryGate, "[assembly: Wide] "),
+            "Lib", "Wide", "it derives from the gate attribute [LibGate], and a gate is matched by its exact class; "
+            + how);
+
     [Fact(DisplayName = "[SEC][APIL-199] APILITE063 refuses a gate a host puts on an override of a library tool, at "
         + "the attribute")]
     public void A_host_override_of_a_library_tool_is_refused()
