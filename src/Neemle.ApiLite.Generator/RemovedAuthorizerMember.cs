@@ -19,7 +19,7 @@ internal static class RemovedAuthorizerMember
             + "it{2}.",
         "ApiLite", DiagnosticSeverity.Error, isEnabledByDefault: true);
 
-    internal sealed record Finding(string Type, string Assembly, DeclarationLocation? Site);
+    internal sealed record Finding(string Type, string Assembly, DeclarationLocation? Site, string Tail);
 
     internal static void Register(
         IncrementalGeneratorInitializationContext context, IncrementalValueProvider<bool> standDown) =>
@@ -30,8 +30,7 @@ internal static class RemovedAuthorizerMember
     {
         foreach (var finding in findings)
             spc.ReportDiagnostic(Diagnostic.Create(
-                NeverCalled, finding.Site?.ToLocation(), finding.Type, finding.Assembly,
-                finding.Assembly.Length == 0 ? "" : "; fix that assembly or remove the reference"));
+                NeverCalled, finding.Site?.ToLocation(), finding.Type, finding.Assembly, finding.Tail));
     }
 
     private static EquatableArray<Finding> Find(Compilation compilation, CancellationToken cancellation)
@@ -45,10 +44,23 @@ internal static class RemovedAuthorizerMember
             if (Unasked(type, authorizer) is { } method)
                 found.Add(new Finding(
                     type.ToDisplayString(), Named(compilation, type.ContainingAssembly),
-                    SiteOf(method) ?? SiteOf(type)));
+                    SiteOf(method) ?? SiteOf(type), Tail(compilation, type, method)));
         }
 
         return found.ToImmutable();
+    }
+
+    private static string Tail(Compilation compilation, INamedTypeSymbol type, IMethodSymbol method)
+    {
+        var declaring = method.ContainingAssembly;
+        if (SymbolEqualityComparer.Default.Equals(declaring, compilation.Assembly)) return "";
+        if (SymbolEqualityComparer.Default.Equals(declaring, type.ContainingAssembly))
+            return "; " + ReferenceRemedy.Text;
+        var inherited = "; it is inherited from '" + method.ContainingType.ToDisplayString() + "' (assembly "
+            + declaring.Name + "): ";
+        return SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, compilation.Assembly)
+            ? inherited + "fix that assembly, or implement IAuthorizer on a class that does not inherit it"
+            : inherited + ReferenceRemedy.Text;
     }
 
     private static string Named(Compilation compilation, IAssemblySymbol assembly) =>

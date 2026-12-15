@@ -65,17 +65,27 @@ internal static partial class UnaskedGate
         private string Derivation(INamedTypeSymbol type)
         {
             var declared = scope.Family.Match(type)!;
-            if (SymbolEqualityComparer.Default.Equals(declared, type)) return "";
-            var gate = GateDiagnostics.Display(SymbolNames.MetadataName(declared));
-            return "it derives from the gate attribute [" + gate + "], and a gate is matched by its exact class; "
-                + "declare it with [assembly: ApiLiteGate] or apply [" + gate + "]";
+            return SymbolEqualityComparer.Default.Equals(declared, type)
+                ? ""
+                : GateDiagnostics.Display(SymbolNames.MetadataName(declared));
+        }
+
+        private string Derived(ISymbol carrier, string gate)
+        {
+            var matched = "it derives from the gate attribute [" + gate + "], and a gate is matched by its exact "
+                + "class; ";
+            var declare = "with [assembly: ApiLiteGate] or apply [" + gate + "]";
+            return HostActs(carrier)
+                ? matched + "declare it " + declare
+                : matched + "assembly " + (carrier as IAssemblySymbol ?? carrier.ContainingAssembly).Name
+                    + " must declare it " + declare;
         }
 
         private void Placed(Use use, string derived)
         {
             foreach (var (carrier, why, remedy) in Places(use))
                 if (derived.Length == 0) Add(carrier, use, why, remedy);
-                else Add(carrier, use, derived, "", HostGenerates(carrier));
+                else Add(carrier, use, Derived(carrier, derived), "", HostActs(carrier));
         }
 
         private IEnumerable<(ISymbol Carrier, string Why, string Remedy)> Places(Use use) => use.Place switch
@@ -227,8 +237,9 @@ internal static partial class UnaskedGate
 
         private static bool Authenticated(IMethodSymbol method) => ActionSecurity.Of(method).Authorize;
 
-        private bool HostGenerates(ISymbol carrier) => scope.Calls
-            .Where(c => SymbolEqualityComparer.Default.Equals(c.Method.ContainingAssembly, carrier.ContainingAssembly))
+        private bool HostActs(ISymbol carrier) => scope.IsOwn(carrier) || scope.Calls
+            .Where(c => SymbolEqualityComparer.Default.Equals(
+                c.Method.ContainingAssembly, carrier as IAssemblySymbol ?? carrier.ContainingAssembly))
             .All(c => !c.Rest);
 
         private void Add(ISymbol carrier, Use use, string why, string remedy = "", bool hostActs = false)

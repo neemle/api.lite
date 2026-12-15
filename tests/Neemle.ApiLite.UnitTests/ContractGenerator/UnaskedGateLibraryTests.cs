@@ -20,6 +20,9 @@ public sealed class UnaskedGateLibraryTests
     private const string Derived = "it derives from the gate attribute [LibGate], and a gate is matched by its exact "
         + "class; declare it with [assembly: ApiLiteGate] or apply [LibGate]";
 
+    private const string DerivedByLibrary = "it derives from the gate attribute [LibGate], and a gate is matched by its "
+        + "exact class; assembly Lib must declare it with [assembly: ApiLiteGate] or apply [LibGate]";
+
     private const string LibraryGate = """
         [assembly: ApiLiteGate(typeof(LibGateAttribute), Model = "tenantId", Method = nameof(MmAccess.TenantOwner))]
 
@@ -94,7 +97,7 @@ public sealed class UnaskedGateLibraryTests
 
         var diagnostic = Assert.Single(Reported(Host(Image(Library(action)))));
 
-        Assert.Equal(Never("Api.Run", "WideGate", Derived + Reference), Message(diagnostic));
+        Assert.Equal(Never("Api.Run", "WideGate", DerivedByLibrary + Reference), Message(diagnostic));
     }
 
     [Theory(DisplayName = "[APIL-199] a referenced tool that carries its gate on the method, and a referenced type "

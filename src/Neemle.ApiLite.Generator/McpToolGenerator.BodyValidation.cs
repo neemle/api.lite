@@ -32,15 +32,15 @@ public sealed partial class McpToolGenerator
         {
             notes.Add(ReferenceRemedy.Create(
                 ApiGenerator.UncheckedBodyValidation, where, !IsOwn(parameter, compilation), parameter.Name,
-                parameter.ContainingSymbol.Name, route, shape.ToDisplayString(), reason));
+                Carrier(parameter.ContainingSymbol.Name, parameter, compilation), route, shape.ToDisplayString(),
+                reason));
             return built;
         }
         if (!ValidationGenerator.HasValidator(shape, compilation.Assembly)) return built;
         if (UnboundRules(shape) is { } loose)
         {
-            notes.Add(ReferenceRemedy.Create(
-                UnboundBodyRule, where, !IsOwn(parameter, compilation),
-                UnboundArguments(parameter.Name, route, shape, loose)));
+            notes.Add(Diagnostic.Create(
+                UnboundBodyRule, where, UnboundArguments(parameter.Name, route, shape, loose)));
             return built;
         }
         return CallValidator(index, built, checks);

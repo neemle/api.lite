@@ -7,6 +7,8 @@ internal static class ReferenceRemedy
 {
     internal const string Text = "fix that assembly or remove the reference";
 
+    internal static string Of(string name, IAssemblySymbol assembly) => name + " (assembly " + assembly.Name + ")";
+
     internal static Diagnostic Create(
         DiagnosticDescriptor descriptor, Location? site, bool referenced, params object?[] arguments)
     {

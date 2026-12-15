@@ -145,7 +145,8 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         foreach (var claimed in actions.GroupBy(Name, System.StringComparer.Ordinal).Where(g => g.Count() > 1))
         {
             spc.ReportDiagnostic(ReferenceRemedy.Create(ToolDeclaredTwice, null, claimed.Any(x => !IsOwn(x, c)),
-                claimed.Key, string.Join(", ", claimed.Select(x => $"{x.ContainingType.ToDisplayString()}.{x.Name}")
+                claimed.Key, string.Join(", ", claimed.Select(x => Carrier(
+                    $"{x.ContainingType.ToDisplayString()}.{x.Name}", x, c))
                     .OrderBy(x => x, System.StringComparer.Ordinal))));
             ambiguous = true;
         }
@@ -2249,7 +2250,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                      .OrderBy(x => x.ToDisplayString(), System.StringComparer.Ordinal))
             spc.ReportDiagnostic(ReferenceRemedy.Create(
                 ProseNeverPublished, null, !IsOwn(declared, c), declared.ContainingType.ToDisplayString(),
-                declared.Name));
+                Carrier(declared.Name, declared, c)));
     }
 
     private static IEnumerable<IPropertySymbol> PropertiesIn(INamespaceSymbol ns)
@@ -2387,6 +2388,9 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
 
     private static bool IsOwn(ISymbol symbol, Compilation c) =>
         SymbolEqualityComparer.Default.Equals(symbol.ContainingAssembly, c.Assembly);
+
+    private static string Carrier(string name, ISymbol symbol, Compilation c) =>
+        IsOwn(symbol, c) ? name : ReferenceRemedy.Of(name, symbol.ContainingAssembly);
 
     private static void Refuse(SourceProductionContext spc, ToolSite where, string reason) =>
         where.Report(spc, ToolNotEmittable, null, reason);

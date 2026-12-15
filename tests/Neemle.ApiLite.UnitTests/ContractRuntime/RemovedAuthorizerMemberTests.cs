@@ -155,6 +155,46 @@ public sealed class RemovedAuthorizerMemberTests
         Assert.All(reported, d => Assert.Equal(Location.None, d.Location));
     }
 
+    private const string Old = "public class OldCheck { public System.Threading.Tasks.Task<bool> HasPermissionAsync("
+        + "string u, string p, System.Guid? t) => System.Threading.Tasks.Task.FromResult(true); }";
+
+    private static MetadataReference Older(string source) => Emitted(
+        GeneratorCompileHarness.Compile("Older", source, NoRuntime, uniqueName: false), referenceOnly: false);
+
+    [Fact(DisplayName = "[SEC][APIL-199] D1 APILITE062 on an own class that inherits the method from a reference names "
+        + "the assembly and a remedy that builds")]
+    public void An_own_class_inheriting_the_method_from_a_reference()
+    {
+        const string source = "public class A : OldCheck, IAuthorizer {" + Two + "}";
+        var older = Older(Old);
+
+        var diagnostic = Assert.Single(Reported(source, older));
+
+        Assert.EndsWith(
+            "then remove or rename it; it is inherited from 'OldCheck' (assembly Older): fix that assembly, or "
+            + "implement IAuthorizer on a class that does not inherit it.", Message(diagnostic),
+            StringComparison.Ordinal);
+        Assert.Empty(Reported("public class A : IAuthorizer {" + Two + "}", older));
+        Assert.Empty(Reported(source, Older("public class OldCheck { }")));
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-199] D1 APILITE062 on the type of one reference that inherits the method from "
+        + "another names the assembly of the method")]
+    public void A_referenced_class_inheriting_the_method_from_another_reference()
+    {
+        var older = Older(Old);
+        var leaf = Emitted(
+            Library("Leaf", ["public class Leaf : OldCheck, IAuthorizer {" + Two + "}"], [.. Shipped, older]),
+            referenceOnly: false);
+
+        var diagnostic = Assert.Single(Reported("public class Uses { }", older, leaf));
+
+        Assert.StartsWith("'Leaf' (assembly Leaf) implements", Message(diagnostic), StringComparison.Ordinal);
+        Assert.EndsWith(
+            "then remove or rename it; it is inherited from 'OldCheck' (assembly Older): fix that assembly or remove "
+            + "the reference.", Message(diagnostic), StringComparison.Ordinal);
+    }
+
     [Fact(DisplayName = "[APIL-199] APILITE062 on the type of a reference tells the host to fix that assembly or "
         + "remove the reference")]
     public void A_referenced_authorizer_is_told_the_library_remedy()

@@ -1,3 +1,5 @@
+using Microsoft.CodeAnalysis;
+using Neemle.ApiLite.Generator;
 using Xunit;
 using static Neemle.ApiLite.Tests.RemedyRun;
 
@@ -25,6 +27,18 @@ public sealed class ReferenceSweepTests
         if (!referenced) return PlacementRun.Build("Host", head + Hosting + types).Errors;
         var shop = PlacementRun.Library("Shop", types);
         return PlacementRun.Build("Host", head + Hosting, shop).Errors;
+    }
+
+    private static string[] OpenApiErrors(string source, params PlacementRun.Unit[] libraries)
+    {
+        var platform = GeneratorCompileHarness.PlatformReferencesWith(
+            [Path.Combine(AppContext.BaseDirectory, "Neemle.ApiLite.Runtime.dll")]);
+        var references = libraries.Prepend(PlacementRun.Kit).SelectMany(u => u.Closure()).DistinctBy(u => u.Name)
+            .Select(u => u.Reference);
+        var compilation = GeneratorCompileHarness.Compile(
+            "Host", PlacementRun.Usings + source, [.. platform, .. references]);
+        return [.. GeneratorCompileHarness.Run(compilation, new OpenApiGenerator()).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Id + ": " + d.GetMessage())];
     }
 
     private static string Only(string[] errors, string id) =>
@@ -88,6 +102,7 @@ public sealed class ReferenceSweepTests
 
         Assert.EndsWith("hand-written until the selection is expressible here" + Reference, referenced,
             StringComparison.Ordinal);
+        Assert.Contains($"(Again.Run, Tools.Run (assembly {shop.Name}))", referenced, StringComparison.Ordinal);
         Assert.EndsWith("hand-written until the selection is expressible here.", own, StringComparison.Ordinal);
     }
 
@@ -101,6 +116,26 @@ public sealed class ReferenceSweepTests
         var own = Only(Errors(types, "", referenced: false), "APILITE014");
 
         Assert.EndsWith("or drop the declaration" + Reference, referenced, StringComparison.Ordinal);
+        Assert.StartsWith("APILITE014: 'Body.Name (assembly Shop_", referenced, StringComparison.Ordinal);
         Assert.EndsWith("or drop the declaration.", own, StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-199] D2 a configured-map refusal on a library body bound by an own action names "
+        + "the assembly and ends with the library remedy, an own body does not")]
+    public void A_configured_map_refusal_on_a_library_body()
+    {
+        const string body = "public sealed class Body { [McpConfiguredMap] public string? Name { get; set; } }\n";
+        const string api = "[ApiController(\"a\")] public class Api { [Authorize] [Post(\"x\")] "
+            + "public Task<IResult> Run(Body body) => " + Ran + "; }\n";
+        var shop = PlacementRun.Library("Shop", body);
+
+        var referenced = Only(OpenApiErrors(api, shop), "APILITE017");
+        var own = Only(OpenApiErrors(api + body), "APILITE017");
+
+        Assert.StartsWith($"APILITE017: 'Body.name (assembly {shop.Name})' carries [McpConfiguredMap]", referenced,
+            StringComparison.Ordinal);
+        Assert.EndsWith(Reference, referenced, StringComparison.Ordinal);
+        Assert.StartsWith("APILITE017: 'Body.name' carries [McpConfiguredMap]", own, StringComparison.Ordinal);
+        Assert.DoesNotContain("fix that assembly", own, StringComparison.Ordinal);
     }
 }
