@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Section 803 provenance: APIL-151, FULL, round 1.
+[ "${BASH_VERSINFO[0]}" -ge 5 ] && bash -c '[ "${BASH_VERSINFO[0]}" -ge 5 ]' ||
+  { echo "X5.sh: needs bash 5 or newer (Linux); older bash gives a false pass" >&2; exit 2; }
 set -euo pipefail
 root=$1
 tmp=$(mktemp -d "$2/x5.XXXXXX")
