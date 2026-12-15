@@ -14,7 +14,8 @@ public sealed class UnaskedGateTests
     private const string OnAType = "it is on a type, and a gate is read from a method only; put it on each action or "
         + "tool, or remove it";
 
-    private const string Nobody = "the tool authenticates nobody; add [Authorize], or remove the gate";
+    private const string Nobody = "the tool authenticates nobody; add [Authorize], or remove the gate and mark the "
+        + "tool [McpAccess(McpAccessClass.Unscoped, Reason = ...)] instead";
 
     private const string LibraryGate = """
         [assembly: ApiLiteGate(typeof(LibGateAttribute), Model = "tenantId", Method = nameof(MmAccess.TenantOwner))]

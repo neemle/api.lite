@@ -30,6 +30,8 @@ public sealed class ToolSecondModelTests
 
     private const string Here = "declare the model here with [assembly: ApiLiteModel]";
 
+    private const string Reasonless = "give its Unscoped [McpAccess] a Reason, or ";
+
     [Theory(DisplayName = "[SEC][APIL-199] H1.6 an own tool with no Bound access is given one or marked Unscoped")]
     [InlineData("")]
     [InlineData("[McpAccess(McpAccessClass.Unscoped)] ")]
@@ -40,8 +42,9 @@ public sealed class ToolSecondModelTests
 
         var refused = PlacementRun.Build("Host", Hosting + Tools(access, "Guid userId"), users);
 
-        Refused(refused, Missing("Tools.Run", "userId", users.Name) + Here + " and give the tool " + Add
-            + ", or " + Unmarked);
+        Refused(refused, Missing("Tools.Run", "userId", users.Name) + (access.Length == 0
+            ? Here + " and give the tool " + Add + ", or " + Unmarked
+            : Reasonless + Here + " and replace it with " + Add));
         await Mcp(PlacementRun.Build("Host", Users + Hosting + Tools(OnUser, "Guid userId"), users), One, "other");
         await Mcp(PlacementRun.Build("Host", Hosting + Tools(Open, "Guid userId"), users), One, "");
     }
@@ -185,11 +188,12 @@ public sealed class ToolSecondModelTests
         var members = Controller("Members", "tenants/{tenantId}/members", "{userId}", "Guid tenantId, Guid userId");
         var head = PlacementRun.Model + Hosting;
 
-        var refused = PlacementRun.Build("Host", head + members + Tools(Open.Replace("open", ""), "Guid userId"), users);
+        var refused = PlacementRun.Build("Host", head + members
+            + Tools(Open.Replace("open", ""), "Guid userId"), users);
 
         Assert.Contains(Missing("Tools.Run", "userId", users.Name)
-            + $"rename 'userId' in route '{route}', which also names 'tenantId', and then " + Here
-            + " and give the tool " + Add + ", or " + Unmarked, refused.Errors);
+            + Reasonless + $"rename 'userId' in route '{route}', which also names 'tenantId', and then " + Here
+            + " and replace it with " + Add, refused.Errors);
         var followed = PlacementRun.Model + Users + Hosting + members.Replace("userId", "memberId")
             + Tools(OnUser, "Guid userId");
         await Mcp(PlacementRun.Build("Host", followed, users), One, "other");

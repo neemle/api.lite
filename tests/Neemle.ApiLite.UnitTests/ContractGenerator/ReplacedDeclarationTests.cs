@@ -62,7 +62,8 @@ public sealed class ReplacedDeclarationTests
             + " } public class A : B { " + Tool + "[Authorize] " + own + " " + Kept + " }";
 
         Assert.Equal(
-            [Gate("A.Run", gate, NoneOfItsOwn(kind) + Public)], Messages(Compile(Source(classes)), "APILITE063"));
+            [Gate("A.Run", gate, $"the served method carries no {kind} of its own; put one on it" + Public)],
+            Messages(Compile(Source(classes)), "APILITE063"));
     }
 
     [Theory(DisplayName = "[SEC][APIL-199] APILITE063 does not advise 'new' for a declaration on an abstract method "

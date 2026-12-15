@@ -17,6 +17,11 @@ public sealed class UnservedAuthorizeTests
         + "an [ApiController] action with [Authorize], or put [Authorize] on the action or tool that calls it, and "
         + "then remove this one";
 
+    private static string Record(string carrier, string gate) =>
+        $"APILITE063: {carrier}: the gate attribute [{gate}] is never asked: it is not on an action or tool the "
+        + "generator serves, because R is a record and the routes of a record are not mapped; declare R as a class "
+        + "with [Authorize], which maps every action it declares, or remove this one";
+
     [Theory(DisplayName = "[SEC][APIL-199] L2 [Authorize] on a mapped lambda, a mapped method or a local function "
         + "is refused and removed")]
     [InlineData("public static class Extra { public static void Map(IEndpointRouteBuilder app) => "
@@ -59,7 +64,7 @@ public sealed class UnservedAuthorizeTests
 
         var refused = PlacementRun.Build("Host", head + record);
 
-        Refused(refused, [.. reported.Split(',').Select(gate => Unserved("R.X", gate))]);
+        Refused(refused, [.. reported.Split(',').Select(gate => Record("R.X", gate))]);
         var followed = PlacementRun.Build("Host", head + record.Replace("public record R", "public class R"));
         await Rest(followed, followed, "/t/{tenantId}/x", asked == "keep" ? 403 : 200, asked);
     }

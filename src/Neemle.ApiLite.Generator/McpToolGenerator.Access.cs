@@ -34,7 +34,8 @@ public sealed partial class McpToolGenerator
 
         if (declared.Count == 0)
         {
-            spc.ReportDiagnostic(Diagnostic.Create(ScopeUnclassified, null, where));
+            var choices = Choices(ActionSecurity.Of(action, declarations));
+            spc.ReportDiagnostic(Diagnostic.Create(ScopeUnclassified, null, where, choices));
             return null;
         }
 
@@ -54,6 +55,22 @@ public sealed partial class McpToolGenerator
 
         return uses;
     }
+
+    private static string Choices(ActionSecurity.Security security) =>
+        (security.Authorize, security.Gates.Count > 0) switch
+        {
+            (true, false) => "Declare Bound, Resolved or Unscoped with a Reason",
+            (false, false) => "Declare Unscoped with a Reason, or add [Authorize] and declare Bound or Resolved",
+            (true, true) => "Declare Bound or Resolved, which names the id its gate asks about",
+            _ => "Add [Authorize] and declare Bound or Resolved, which names the id its gate asks about, or remove "
+                + "the gate and declare Unscoped with a Reason",
+        };
+
+    internal static bool AsksAModel(IMethodSymbol tool) => Asked(tool).Any();
+
+    internal static IEnumerable<string> Asked(IMethodSymbol tool) => tool.GetAttributes()
+        .Where(a => a.ClassName() == AccessAttribute && ScopeClassName(a) is BoundClass or ResolvedClass)
+        .Select(a => $"{Named(a, "Model")}".Trim());
 
     private static bool NamesAModel(SourceProductionContext spc, List<AttributeData> declared, string where)
     {
@@ -264,7 +281,9 @@ public sealed partial class McpToolGenerator
     private static CsStatement[]? PublicAccess(SecurityInputs input, DeclaredPlan plan)
     {
         if (input.Security.Gates.FirstOrDefault() is { } use)
-            return NeverAsked(input, GateDiagnostics.Display(use.Attribute), UnaskedGate.NobodyAuthenticated);
+            return NeverAsked(
+                input, GateDiagnostics.Display(use.Attribute),
+                UnaskedGate.NobodyAuthenticated(use.Model, plan.Uses.Any(u => u.Model.Token == use.Model)));
         return plan.Uses.Count == 0 ? [] : NeverAsked(input, "McpAccess", UnaskedGate.NobodyAsked);
     }
 

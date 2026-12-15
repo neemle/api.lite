@@ -17,7 +17,8 @@ public sealed class BoundAuthorizeTests
     private static string Put(string type) =>
         $"put [Authorize] on the action or its controller, or remove it from {type}";
 
-    private static string Fix(string assembly) => $"fix {assembly} or remove the reference to {assembly}";
+    private static string Fix(string assembly) =>
+        $"put [Authorize] on the method or its class in {assembly}, or remove the reference to {assembly}";
 
     private static string Things(string method = "", string type = "") =>
         $"{type}[ApiController(\"things\")] public class Things {{ {method}[Post(\"wipe\")] "

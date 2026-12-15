@@ -22,6 +22,9 @@ public sealed class ServedLibraryTests
     private const string ToolUndeclared = "assembly Lib declares it with [assembly: ApiLiteGate] but this project, "
         + "which generates the call, does not; declare the model and the gate here";
 
+    private const string PublicToolUndeclared = ToolUndeclared + " and give the tool [Authorize] and an [McpAccess] "
+        + "that asks about 'tenantId' (replacing an Unscoped one) in Lib";
+
     private const string NoGate = "the served method carries no gate of its own; put one on it, or remove this one";
 
     private const string NoPermission = "the served method carries no permission of its own; put one on it, or "
@@ -32,6 +35,8 @@ public sealed class ServedLibraryTests
 
     private const string ActionUndeclared = "assembly Lib generates the endpoint and does not declare it with "
         + "[assembly: ApiLiteGate]; declare the model and the gate there";
+
+    private const string UnroutedUndeclared = ActionUndeclared + " and give the action a route that names 'tenantId'";
 
     internal const string HostsTools = "[McpToolHost] public partial class LibHost : McpHost; ";
 
@@ -145,16 +150,16 @@ public sealed class ServedLibraryTests
 
     [Theory(DisplayName = "[SEC][APIL-199] APILITE063 refuses a gate on a referenced tool that only its own assembly "
         + "declares, since the host generates the tool")]
-    [InlineData("public class Tools { [LibGate] " + Tool + " }", "Tools.Run (assembly Lib)", ToolUndeclared)]
+    [InlineData("public class Tools { [LibGate] " + Tool + " }", "Tools.Run (assembly Lib)", PublicToolUndeclared)]
     [InlineData("[LibGate] public class Tools { " + Tool + " }", "Tools (assembly Lib)", OnAType)]
     public void A_gate_only_the_library_declares_is_refused(string types, string carrier, string why) =>
         Unlocated(Refused(types, HostsTools, "", OwnDeclaration), carrier, "LibGate", why);
 
     [Theory(DisplayName = "[SEC][APIL-199] APILITE063 reads the verbs of a referenced controller")]
     [InlineData("[ApiController(\"a\")] public class Api { " + Verb + "[LibGate] public " + Ret + " }",
-        "Api.Run (assembly Lib)", ActionUndeclared)]
+        "Api.Run (assembly Lib)", UnroutedUndeclared)]
     [InlineData("public class Outer { [ApiController(\"a\")] public class Api { " + Verb + "[LibGate] public " + Ret
-        + " } }", "Outer.Api.Run (assembly Lib)", ActionUndeclared)]
+        + " } }", "Outer.Api.Run (assembly Lib)", UnroutedUndeclared)]
     [InlineData("public class Root { [LibGate] public virtual " + Ret + " } [ApiController(\"a\")] public class Api "
         + ": Root { " + Verb + Kept + " }", "Api.Run (assembly Lib)", NoGate + Replace)]
     [InlineData("[LibGate] [ApiController(\"a\")] public class Api { " + Verb + "public " + Ret + " }",

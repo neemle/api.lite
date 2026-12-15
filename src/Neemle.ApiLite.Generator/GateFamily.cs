@@ -29,6 +29,14 @@ internal sealed class GateFamily
     internal string Declarer(INamedTypeSymbol type) =>
         _declarers.TryGetValue(type.OriginalDefinition, out var assembly) ? assembly : "";
 
+    internal string Model(INamedTypeSymbol type) => _declared.Keys
+        .OrderBy(a => a.Name, StringComparer.Ordinal)
+        .SelectMany(a => a.GetAttributes())
+        .Where(a => a.ClassName() == DeclarationAttributes.Gate
+            && SymbolEqualityComparer.Default.Equals(a.TypeArg(0), type.OriginalDefinition))
+        .Select(a => $"{a.NamedArguments.FirstOrDefault(n => n.Key == "Model").Value.Value}")
+        .First();
+
     internal ImmutableHashSet<INamedTypeSymbol> DeclaredBy(IAssemblySymbol assembly)
     {
         if (!_declared.TryGetValue(assembly, out var gates))

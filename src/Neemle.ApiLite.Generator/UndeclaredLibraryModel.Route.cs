@@ -23,7 +23,7 @@ internal static partial class UndeclaredLibraryModel
                 var several = unasked.Count > 1;
                 Found.Add(names + (held is not null ? Beside(token, held, emitter)
                     : scope.IsOwn(emitter) ? Mine(call, token) + (several ? One : "")
-                    : Theirs(emitter.Name) + (several ? One + " in " + emitter.Name : "")));
+                    : Theirs(call) + (several ? One + " in " + emitter.Name : "")));
             }
         }
 
@@ -45,17 +45,28 @@ internal static partial class UndeclaredLibraryModel
         }
 
         private string Mine(ServedCall call, string token) =>
-            Silent + Declare(token, " here") + $", or, if '{token}' is not that model, rename the route parameter "
-            + "and the action parameter bound from it"
+            Silent + Declare(token, " here") + Signing(call.Method, "")
+            + $", or, if '{token}' is not that model, rename the route parameter and the action parameter bound from it"
             + (Skippable(call.Method.ContainingType) ? ", or set SkipResourceGates" : "");
 
-        private static string Theirs(string emitter) =>
-            $", but assembly {emitter} generates the endpoint without it" + Never
-            + $"declare the model in {emitter} with [assembly: ApiLiteModel], or remove the reference to {emitter}";
+        private static string Theirs(ServedCall call)
+        {
+            var emitter = call.Method.ContainingAssembly.Name;
+            return $", but assembly {emitter} generates the endpoint without it" + Never
+                + $"declare the model in {emitter} with [assembly: ApiLiteModel]" + Signing(call.Method, " there")
+                + $", or remove the reference to {emitter}";
+        }
+
+        private static string Signing(IMethodSymbol action, string where) =>
+            Authenticated(action) ? "" : " and add [Authorize] to the action" + where;
 
         private bool Skippable(INamedTypeSymbol controller) =>
-            !ApiGenerator.VerbActions(controller).Any(a => a.Tokens.Any(Own.ContainsKey))
-            && !controller.GetMembers().OfType<IMethodSymbol>()
-                .Any(m => ApiGenerator.HasAttr(m, McpToolGenerator.ToolAttribute) && AsksAModel(m));
+            !ApiGenerator.VerbActions(controller).Any(a => a.Tokens.Any(Own.ContainsKey) || NeedsModel(a.Method))
+            && !controller.GetMembers().OfType<IMethodSymbol>().Any(m =>
+                ApiGenerator.HasAttr(m, McpToolGenerator.ToolAttribute) && McpToolGenerator.AsksAModel(m));
+
+        private bool NeedsModel(IMethodSymbol action) =>
+            scope.Declarations.Models.Length > 0 && ActionSecurity.Of(action).Permission is { } permission
+            && !ApiGenerator.ReadTenantFreePermissions(scope.Compilation).Contains(permission);
     }
 }

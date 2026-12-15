@@ -22,6 +22,10 @@ public sealed class DeclaredElsewhereTests
 
     private static MetadataReference Security() => Named("Sec", Sec);
 
+    private static string Beside(string classes) => classes.StartsWith(HostsTools, StringComparison.Ordinal)
+        ? " and give the tool an [McpAccess] that asks about 'tenantId' (replacing an Unscoped one)"
+        : "";
+
     [Theory(DisplayName = "[SEC][APIL-199] APILITE063 refuses a gate only a referenced library declares on the "
         + "project's own served method, at the attribute")]
     [InlineData(Action)]
@@ -33,7 +37,7 @@ public sealed class DeclaredElsewhereTests
             var diagnostic = Assert.Single(Reported(Compile(source, Security())));
 
             Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
-            Assert.Equal(Gate("A.Run", "LibGate", DeclareHere("Sec")), Message(diagnostic));
+            Assert.Equal(Gate("A.Run", "LibGate", DeclareHere("Sec") + Beside(classes)), Message(diagnostic));
             Assert.Equal("LibGate", Marked(source, diagnostic));
         }
     }
@@ -114,7 +118,7 @@ public sealed class DeclaredElsewhereTests
         Unasked(carrier, parameter) + Here + " and give the tool " + (parameter.Split('.').Length > 2
             ? "an [McpAccess]"
             : "[McpAccess(McpAccessClass.Bound, Model = \"tenantId\", Arg = \"tenantId\")]")
-        + ", or mark the tool [McpAccess(McpAccessClass.Unscoped, Reason = ...)]";
+        + " and [Authorize], or mark the tool [McpAccess(McpAccessClass.Unscoped, Reason = ...)]";
 
     [Fact(DisplayName = "[SEC][APIL-199] APILITE064 refuses an own route that names a model only a reference "
         + "declares")]
@@ -151,7 +155,8 @@ public sealed class DeclaredElsewhereTests
 
         Assert.Equal(
             [
-                Unasked("Tools.Run (assembly Lib)", "tenantId") + "Lib must give the tool an [McpAccess] (Bound to "
+                Unasked("Tools.Run (assembly Lib)", "tenantId") + "Lib must mark the tool [McpAccess("
+                + "McpAccessClass.Unscoped, Reason = ...)], or add [Authorize] and an [McpAccess] (Bound to "
                 + "'tenantId' to have it asked) and this project declare the model with [assembly: ApiLiteModel], or "
                 + "remove the reference to Lib",
             ],

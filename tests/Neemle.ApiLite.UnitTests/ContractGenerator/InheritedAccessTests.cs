@@ -20,7 +20,7 @@ public sealed class InheritedAccessTests
         + "declaration behind it";
 
     private const string NobodyAsked = "the tool authenticates nobody, so its model is never asked; add [Authorize], "
-        + "or declare it Unscoped";
+        + "or replace its [McpAccess] with [McpAccess(McpAccessClass.Unscoped, Reason = ...)]";
 
     private const string Ret = "Task Run() => Task.CompletedTask;";
 

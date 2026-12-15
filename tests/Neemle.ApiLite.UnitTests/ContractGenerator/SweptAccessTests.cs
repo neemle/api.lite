@@ -105,7 +105,7 @@ public sealed class SweptAccessTests
         Refused(
             "public class B { [McpTool(\"g.b\")] [Authorize] [MmOwner] public virtual " + Ret
             + " } public class A : B { [McpTool(\"g.a\")] [Authorize] " + Kept + " }",
-            "A.Run", "MmOwner", Unanswered + Replace, "MmOwner");
+            "A.Run", "MmOwner", "the served method carries no gate of its own; put one on it" + Replace, "MmOwner");
 
     [Fact(DisplayName = "[SEC][APIL-199] APILITE063 names only the served override that drops the gate of the two "
         + "that share a base")]

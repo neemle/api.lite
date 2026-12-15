@@ -638,7 +638,8 @@ public sealed class ApiGenerator : IIncrementalGenerator
         "Route '{0}' names more than one declared model route token; a route is asked about one model. Keep the one " +
         "this route is about (a child model rather than its parent, which is found through ParentOf) and rename " +
         "every other route parameter, with the action parameter bound from it, to a name no model declares; ApiLite " +
-        "asks nothing about a renamed value, so check it in the action.",
+        "asks nothing about a renamed value, so check it in the action. An [McpAccess] that names a renamed " +
+        "parameter keeps its Model and takes the new name as its Arg or IdArg.",
         "ApiLite", DiagnosticSeverity.Error, true);
 
     internal static readonly DiagnosticDescriptor InertChildModelGate = new(

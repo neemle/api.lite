@@ -209,11 +209,15 @@ APILITE063 reports:
 - `[Authorize]` on a method, lambda or local function of this project that is neither served nor behind or below a served
   method, such as one mapped by hand: ApiLite protects no call of it;
 - `[Authorize]` on a class that its actions and tools do not read. `[Authorize]` on a class covers only the actions and
-  tools that class declares. It is silent on a class that declares one, on a class that a deriving class with one reads,
-  on an abstract class, and on a type that only authenticated calls bind from the request. A deriving class that
-  declares none is reported on itself, because a verb or `[McpTool]` is not inherited;
+  tools that class declares. Where no unauthenticated call binds the type, it is silent on a class that declares one, on
+  a class that a deriving class with one reads, and on an abstract class. A deriving class that declares none is
+  reported on itself, because a verb or `[McpTool]` is not inherited;
 - `[Authorize]` on a type, or on a base type of it, that an unauthenticated call binds from the request: it is read from
-  the action or tool method and its class only, so the call would run for anybody;
+  the action or tool method and its class only, so the call would run for anybody. This holds for an abstract class and
+  for a class that declares its own actions too. Put `[Authorize]` on the action that binds it. Removing it from the
+  type is offered only where the type serves no action or tool of its own;
+- an access attribute on the route of a record `[ApiController]`: the routes of a record are not mapped, so declare it
+  as a class. A record method that is also an `[McpTool]` is served as a tool and is judged like any other tool;
 - `[CurrentUser]` or `[CurrentPat]` on a declaration behind or below a served method whose parameter lacks it, and on a
   parameter of anything else: there the parameter gets what its caller passes, for a request body the client's value.
 
@@ -233,9 +237,12 @@ only when its assembly carries the endpoints the generator writes. Follow the re
   action. ApiLite asks nothing about a renamed value. APILITE002 asks for the same when one project declares both.
 - When the route names no model of the generating project, declare the model there, or rename the parameter if it is not
   that model. Where another route of the project names the same token next to a declared one, rename it on that route
-  before declaring the model.
-- `SkipResourceGates` is offered only where the controller has no other action that names a declared model and no tool
-  with a `Bound` or `Resolved` `[McpAccess]`, because it removes every default question of the class.
+  before declaring the model. A public route that names a declared model also needs `[Authorize]` (`APILITE040`).
+- `SkipResourceGates` is offered only where the controller has no other action that names a declared model, no tool with
+  a `Bound` or `Resolved` `[McpAccess]`, because it removes every default question of the class, and no permission that
+  needs a model (`APILITE019`).
+- A tool that asks no model yet needs `[Authorize]` before a `Bound` `[McpAccess]` can ask anything; a public one can
+  be marked `Unscoped` with a `Reason` instead.
 - A tool is asked about each model its `[McpAccess]` entries name. Declaring the model ends the error; add a `Bound`
   `[McpAccess]` to have the caller asked about it, or mark a tool that names no `Bound` model
   `[McpAccess(McpAccessClass.Unscoped, Reason = ...)]`.
@@ -244,6 +251,11 @@ APILITE065 reports an argument of a gate that never reaches the gate method: the
 constructor argument of the attribute and nothing else. A caller-information argument, an optional argument left at its
 default and an empty `params` array carry nothing and are not reported. A generic gate attribute class is APILITE056,
 because its type arguments never reach the gate method either.
+
+A remedy names everything the call then needs, such as `[Authorize]` beside a declaration on a public route or tool.
+Removing an attribute is not offered where the declaration it is on is served itself and would lose that check.
+`APILITE022` likewise offers only the access classes that build for the tool: a public tool is marked `Unscoped` with a
+`Reason` or given `[Authorize]`, and a tool that carries a gate is `Bound` or `Resolved`.
 
 Put the attribute on the served method. For a library, fix the library, add the declaration the message names, or stop
 serving the tool or controller (drop the reference or the gate declaration). A class that one reference declares a gate
@@ -259,7 +271,7 @@ These places are not read, and nothing reports them:
 4. A host's own `Dispatch` override: it is host code and may wrap the generated dispatcher, so ApiLite cannot prove what
    it calls. An attribute written in your project is still reported.
 5. `[Authorize]` on a base class: it is not inherited, on a REST endpoint or on a tool. An abstract class, and a base
-   class whose deriving class declares the actions, is silent.
+   class whose deriving class declares the actions, is silent unless an unauthenticated call binds it.
 6. `SkipResourceGates` removes the default question on MCP as on REST: it is an explicit opt-out.
 7. An attribute class that no assembly declares with `[assembly: ApiLiteGate]`: it is not a gate.
 8. A route is asked about the one model it names, and a tool about the models its `[McpAccess]` entries name; another

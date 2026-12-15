@@ -33,10 +33,12 @@ public sealed class UndeclaredLibraryModelTests
     private static Diagnostic[] Hosted(string types, string head = "") =>
         Undeclared(Compile(Source(""), Image(Library(types, head))));
 
-    private static string Never(string action, string route, string token) =>
+    private static string Never(string action, string route, string token, string signing = "") =>
         $"{action} (assembly Lib): route '{route}' names '{token}', a model this project declares, but assembly Lib "
         + "generates the endpoint without it, so its caller is never asked about that model; declare the model in Lib "
-        + "with [assembly: ApiLiteModel], or remove the reference to Lib";
+        + "with [assembly: ApiLiteModel]" + signing + ", or remove the reference to Lib";
+
+    private const string Sign = " and add [Authorize] to the action there";
 
     private const string One = "; a route is asked about one model, so declare only the one this route is about and "
         + "rename the others in Lib";
@@ -53,7 +55,8 @@ public sealed class UndeclaredLibraryModelTests
         var diagnostic = Assert.Single(Hosted(types));
 
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
-        Assert.Equal(Never(action, route, token), Message(diagnostic));
+        var signing = types.Contains("[Authorize]", StringComparison.Ordinal) ? "" : Sign;
+        Assert.Equal(Never(action, route, token, signing), Message(diagnostic));
         Assert.Equal(Location.None, diagnostic.Location);
     }
 
@@ -65,8 +68,8 @@ public sealed class UndeclaredLibraryModelTests
 
         Assert.Equal(
             [
-                Never("Api.Run", "/api/v1/a/{tenantId}/{scopeId}/{x}", "scopeId") + One,
-                Never("Api.Run", "/api/v1/a/{tenantId}/{scopeId}/{x}", "tenantId") + One,
+                Never("Api.Run", "/api/v1/a/{tenantId}/{scopeId}/{x}", "scopeId", Sign) + One,
+                Never("Api.Run", "/api/v1/a/{tenantId}/{scopeId}/{x}", "tenantId", Sign) + One,
             ],
             reported.Select(Message).Order(StringComparer.Ordinal));
     }

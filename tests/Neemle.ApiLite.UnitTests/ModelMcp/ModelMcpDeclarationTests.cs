@@ -71,7 +71,7 @@ public sealed class ModelMcpDeclarationTests
 
         Assert.Equal(
             "Mm.LvTools.Plain ([McpTool(\"lv.plain\")]): the tool carries no access declaration. Declare Bound, "
-            + "Resolved or Unscoped; an unclassified tool is refused, never defaulted.",
+            + "Resolved or Unscoped with a Reason; an unclassified tool is refused, never defaulted.",
             ModelMcpRun.Message(built, "APILITE022"));
         Assert.DoesNotContain("lv.plain", built.Tools, StringComparison.Ordinal);
     }
@@ -174,7 +174,7 @@ public sealed class ModelMcpDeclarationTests
 
         Assert.Equal(
             "Mm.MixedTools.Plain ([McpTool(\"mixed.plain\")]): the tool carries no access declaration. Declare "
-            + "Bound, Resolved or Unscoped; an unclassified tool is refused, never defaulted.",
+            + "Bound, Resolved or Unscoped with a Reason; an unclassified tool is refused, never defaulted.",
             ModelMcpRun.Message(built, "APILITE022"));
         Assert.Contains("MixedDeclaredTool", built.Tools, StringComparison.Ordinal);
         Assert.DoesNotContain("MixedPlainTool", built.Tools, StringComparison.Ordinal);

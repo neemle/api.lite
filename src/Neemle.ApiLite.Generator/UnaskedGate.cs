@@ -8,10 +8,10 @@ namespace Neemle.ApiLite.Generator;
 
 internal static partial class UnaskedGate
 {
-    internal const string NobodyAuthenticated = "the tool authenticates nobody; add [Authorize], or remove the gate";
+    private const string Mark = "[McpAccess(McpAccessClass.Unscoped, Reason = ...)]";
 
     internal const string NobodyAsked = "the tool authenticates nobody, so its model is never asked; add [Authorize], "
-        + "or declare it Unscoped";
+        + "or replace its [McpAccess] with " + Mark;
 
     private const string Read = "and a gate is read from the action or tool method only";
 
@@ -59,6 +59,13 @@ internal static partial class UnaskedGate
         "APILITE063", "An access attribute is written where nothing reads it",
         "{0}: the gate attribute [{1}] is never asked: {2}",
         "ApiLite", DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    internal static string NobodyAuthenticated(string model, bool asks) =>
+        "the tool authenticates nobody; add [Authorize]" + (asks ? "" : " and " + Asking(model))
+        + ", or remove the gate and mark the tool " + Mark + " instead";
+
+    private static string Asking(string model) =>
+        "an [McpAccess] that asks about '" + model + "' (replacing an Unscoped one)";
 
     private sealed record Finding(string Carrier, string Gate, string Why, DeclarationLocation? Site);
 

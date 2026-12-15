@@ -2401,7 +2401,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
 
     internal static readonly DiagnosticDescriptor ScopeUnclassified = new(
         "APILITE022", "An [McpTool] declares no access",
-        "{0}: the tool carries no access declaration. Declare Bound, Resolved or Unscoped; an unclassified tool is refused, never defaulted.",
+        "{0}: the tool carries no access declaration. {1}; an unclassified tool is refused, never defaulted.",
         "ApiLite", DiagnosticSeverity.Error, true);
 
     internal static readonly DiagnosticDescriptor ScopeKindNotCovered = new(

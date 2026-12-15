@@ -82,7 +82,7 @@ internal static partial class UnaskedGate
         {
             Place.Method => OnMethod(use, (IMethodSymbol)use.Target),
             Place.Signature => OnSignature(use),
-            Place.Type => [(use.Target, OnAType, "")],
+            Place.Type => [(use.Target, OnType((INamedTypeSymbol)use.Target), "")],
             Place.Assembly => [(use.Target, OnTheAssembly, "")],
             Place.Module => [(use.Target, OnTheModule, "")],
             _ => [(use.Target, NotServed, "")],
@@ -90,7 +90,7 @@ internal static partial class UnaskedGate
 
         private IEnumerable<(ISymbol, string, string)> OnMethod(Use use, IMethodSymbol method)
         {
-            if (RecordAction(method)) return [(method, Unprotected("method"), "")];
+            if (RecordAction(method)) return [(method, RecordMethod(method.ContainingType), "")];
             return OnDeclaredMethod(use, method);
         }
 
@@ -118,7 +118,7 @@ internal static partial class UnaskedGate
 
             if (RecordAction(method))
             {
-                yield return (method, Unprotected("method"), "");
+                yield return (method, RecordSignature(method.ContainingType), "");
                 yield break;
             }
 
@@ -137,10 +137,11 @@ internal static partial class UnaskedGate
             IReadOnlyList<ServedIndex.Relation> around, INamedTypeSymbol behind, IMethodSymbol declaration)
         {
             var kind = IsPermission(behind) ? "permission" : "gate";
+            var removal = _served.Of(declaration).Count > 0 ? "" : ", or remove this one";
             foreach (var relation in around.Where(r => r.Behind && !Answered(r.Call, behind)))
                 yield return (
                     relation.Call.Method,
-                    "the served method carries no " + kind + " of its own; put one on it, or remove this one",
+                    "the served method carries no " + kind + " of its own; put one on it" + removal,
                     Replaceable(declaration, relation.Call.Method) ? New : "");
         }
 
@@ -154,13 +155,6 @@ internal static partial class UnaskedGate
             ActionSecurity.Honoured(call.Method).Any(own => own.AttributeClass is { } type
                 && IsPermission(type) == IsPermission(behind)
                 && (IsPermission(type) || call.Declared.Contains(type.OriginalDefinition)));
-
-        private string Undeclared(ServedCall call, INamedTypeSymbol type) =>
-            call.Rest && !scope.IsOwn(call.Method)
-                ? "assembly " + call.Method.ContainingAssembly.Name + " generates the endpoint and does not declare "
-                    + "it with [assembly: ApiLiteGate]; declare the model and the gate there"
-                : "assembly " + scope.Family.Declarer(type) + " declares it with [assembly: ApiLiteGate] but this "
-                    + "project, which generates the call, does not; declare the model and the gate here";
 
         private static bool Replaceable(IMethodSymbol declaration, IMethodSymbol served)
         {

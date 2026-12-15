@@ -71,7 +71,7 @@ internal sealed class ServedIndex
 
     internal bool Reads(INamedTypeSymbol type) => Declares(type) || Deriving(type).Any(Declares);
 
-    private bool Declares(INamedTypeSymbol type) => _servedIn[type.OriginalDefinition].Any();
+    internal bool Declares(INamedTypeSymbol type) => _servedIn[type.OriginalDefinition].Any();
 
     internal IEnumerable<ServedCall> InheritedBy(INamedTypeSymbol type)
     {

@@ -33,8 +33,8 @@ public sealed class UnservedPlaceTests
         var refused = PlacementRun.Build("Host", Head + record);
 
         Assert.Contains(refused.Errors, e => e.StartsWith(
-            "APILITE063: R.X: the gate attribute [Keep] is never asked: it is not on an action or tool the generator "
-            + "serves, so ApiLite protects no call of this method", StringComparison.Ordinal));
+            "APILITE063: R.X: the gate attribute [Keep] is never asked: it is on a parameter or return value in R, a "
+            + "record, whose routes are not mapped", StringComparison.Ordinal));
     }
 
     [Theory(DisplayName = "[SEC][APIL-199] only the method a 'new' one hides is silent")]

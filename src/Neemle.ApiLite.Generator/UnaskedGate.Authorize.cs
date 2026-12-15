@@ -18,7 +18,7 @@ internal static partial class UnaskedGate
             if (_served.Of(method).Count > 0 || _served.Around(method).Count > 0)
                 Missing(method, use, served => !Authenticated(served));
             else if (!_served.ReplacedByNew(method))
-                Add(method, use, Unprotected("method"));
+                Add(method, use, RecordAction(method) ? RecordMethod(method.ContainingType) : Unprotected("method"));
         }
 
         private void OnAuthorizedType(INamedTypeSymbol type, Use use)
@@ -34,9 +34,11 @@ internal static partial class UnaskedGate
             foreach (var call in binding.Where(c => !Authenticated(c.Method)))
             {
                 var assembly = call.Method.ContainingAssembly.Name;
+                var removal = _served.Declares(type) ? "bind a type that does not carry it" : "remove it from " + name;
                 var remedy = scope.IsOwn(call.Method)
-                    ? "put [Authorize] on the action or its controller, or remove it from " + name
-                    : "fix " + assembly + " or remove the reference to " + assembly;
+                    ? "put [Authorize] on the action or its controller, or " + removal
+                    : "put [Authorize] on the method or its class in " + assembly + ", or remove the reference to "
+                        + assembly;
                 Add(call.Method, use, "it is on " + name + ", a type this call binds from the request, and "
                     + "[Authorize] is read from the action or tool method and its class only; " + remedy);
             }
@@ -46,7 +48,8 @@ internal static partial class UnaskedGate
         {
             var open = _served.InheritedBy(type).Where(c => !Authenticated(c.Method)).ToList();
             foreach (var call in open) Add(type, use, Inert(type, call));
-            if (open.Count == 0 && scope.IsOwn(type)) Add(type, use, Unprotected("class"));
+            if (open.Count == 0 && scope.IsOwn(type))
+                Add(type, use, RecordActions(type).Any() ? RecordClass(type) : Unprotected("class"));
         }
 
         private string Inert(INamedTypeSymbol type, ServedCall call)
@@ -54,13 +57,9 @@ internal static partial class UnaskedGate
             var name = type.ToDisplayString();
             return name + " declares no action or tool of its own, and a verb or [McpTool] is not inherited, so it "
                 + "protects nothing and " + scope.Name(call.Method) + " stays public; remove it from " + name
-                + ", or declare on " + name + " the action or tool it is to protect"
+                + ", or declare on " + name + " the " + (type.IsRecord ? "tool" : "action or tool")
+                + " it is to protect"
                 + (scope.IsOwn(type) ? "" : "; fix that assembly or remove the reference");
         }
-
-        private bool RecordAction(IMethodSymbol method) =>
-            method.ContainingType is { IsRecord: true } type
-            && ApiGenerator.HasAttr(type, ApiPipeline.ControllerAttribute)
-            && ApiGenerator.VerbActions(type).Any(a => SymbolEqualityComparer.Default.Equals(a.Method, method));
     }
 }
