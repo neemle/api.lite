@@ -209,6 +209,19 @@ public sealed class DeclaredElsewhereTests
         Assert.NotEqual("APILITE063", error.Id);
     }
 
+    [Fact(DisplayName = "[APIL-199] a broken declaration here of a gate a library also declares adds no APILITE063")]
+    public void A_dropped_declaration_of_a_shared_gate_reports_only_its_own_error()
+    {
+        var source = ModelRestHosts.Usings + ModelMcpHosts.Models + Declaration("LibGateAttribute", "noSuchId")
+            + ModelMcpHosts.Types + Action;
+
+        var run = GeneratorCompileHarness.Run(
+            Compile(source, Security()), new ApiGenerator(), new RegistrationGenerator());
+
+        var error = Assert.Single(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.NotEqual("APILITE063", error.Id);
+    }
+
     [Fact(DisplayName = "[SEC][APIL-199] APILITE063 reads an override two assemblies above the served tool")]
     public void An_override_two_assemblies_above_is_read()
     {
