@@ -432,7 +432,7 @@ public sealed class ValidationNumericRangeTests
         var minimum = ValidationKinds.All[4];
         var maximum = ValidationKinds.All[5];
 
-        Assert.Equal(10, ValidationKinds.All.Count);
+        Assert.Equal(11, ValidationKinds.All.Count);
         Assert.Equal(("Neemle.ApiLite.Validation.MinimumAttribute", "minimum", "minimum", "{Name} must be at least {Min}", true),
             (minimum.MetadataName, minimum.Kind, minimum.Code, minimum.Template, minimum.Strict));
         Assert.Equal(("Neemle.ApiLite.Validation.MaximumAttribute", "maximum", "maximum", "{Name} must be at most {Max}", true),

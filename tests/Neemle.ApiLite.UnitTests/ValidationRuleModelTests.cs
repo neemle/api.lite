@@ -215,14 +215,15 @@ public sealed class ValidationRuleModelTests
     }
 
     // APIL-95 appended the first strict pair after the four, so indices 0..3 above stay frozen and non-strict.
-    [Fact(DisplayName = "the registry holds exactly ten entries: the four frozen ones, then [Minimum], [Maximum], "
-                        + "[OneOf], [Pattern], [MinItems], [MaxItems]")]
-    public void The_registry_holds_ten_entries()
+    [Fact(DisplayName = "the registry holds exactly eleven entries: the four frozen ones, then [Minimum], [Maximum], "
+                        + "[OneOf], [Pattern], [MinItems], [MaxItems], [Check]")]
+    public void The_registry_holds_eleven_entries()
     {
-        Assert.Equal(10, ValidationKinds.All.Count);
+        Assert.Equal(11, ValidationKinds.All.Count);
         Assert.Equal(
             [Namespace + "MinimumAttribute", Namespace + "MaximumAttribute", Namespace + "OneOfAttribute",
-                Namespace + "PatternAttribute", Namespace + "MinItemsAttribute", Namespace + "MaxItemsAttribute"],
+                Namespace + "PatternAttribute", Namespace + "MinItemsAttribute", Namespace + "MaxItemsAttribute",
+                Namespace + "CheckAttribute"],
             ValidationKinds.All.Skip(4).Select(kind => kind.MetadataName).ToArray());
         Assert.All(ValidationKinds.All.Take(4), kind => Assert.False(kind.Strict));
         Assert.All(ValidationKinds.All.Skip(4), kind => Assert.True(kind.Strict));

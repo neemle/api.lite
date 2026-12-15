@@ -29,6 +29,11 @@ public sealed partial class ValidationGenerator
         + "engine builds.",
         "ApiLite", DiagnosticSeverity.Error, true);
 
+    internal static readonly DiagnosticDescriptor CheckRefused = new(
+        "APILITE044", "A [Check] names a method that cannot be resolved",
+        "The [{0}] on '{1}' names a method that cannot be resolved for a call. {2} The rule is not emitted.",
+        "ApiLite", DiagnosticSeverity.Error, true);
+
     private const string TypeAdvice = "Give the member a type the attribute takes, or remove the attribute";
 
     private const string ArgumentAdvice = "Change what the attribute is written with, or remove the attribute";
@@ -39,8 +44,9 @@ public sealed partial class ValidationGenerator
         INamedTypeSymbol t, IAssemblySymbol assembly, IReadOnlyList<ValidationKind> kinds) =>
         [.. Scan(
             t, assembly, kinds, ValidationRules.Applied,
-            (kind, declared) => kind.Takes(declared.OriginalDefinition.Type)
-                && (kind != ValidationKinds.RequiredItems || ValidationRules.IsSized(declared.OriginalDefinition)),
+            applied => applied.Kind.Takes(applied.Declared.OriginalDefinition.Type)
+                && (applied.Kind != ValidationKinds.RequiredItems
+                    || ValidationRules.IsSized(applied.Declared.OriginalDefinition)),
             Bad)
             .OfType<BadTemplate>().Distinct()];
 
@@ -52,31 +58,41 @@ public sealed partial class ValidationGenerator
         INamedTypeSymbol t, IAssemblySymbol assembly, IReadOnlyList<ValidationKind> kinds) =>
         [.. Scan(
             t, assembly, kinds, ValidationRules.Refused,
-            (kind, declared) => !kind.Takes(declared.OriginalDefinition.Type)
-                && !ValidationRules.ContainsTypeParameter(declared.OriginalDefinition.Type), Refused)
+            applied => !applied.Kind.Takes(applied.Declared.OriginalDefinition.Type)
+                && !ValidationRules.ContainsTypeParameter(applied.Declared.OriginalDefinition.Type), Refused)
             .Concat(Scan(
                     t, assembly, kinds, ValidationRules.Judged,
-                    (kind, declared) => kind == ValidationKinds.Pattern
-                        || kind.Takes(declared.OriginalDefinition.Type)
-                        || !ValidationRules.ContainsTypeParameter(declared.OriginalDefinition.Type),
-                    BoundRefused)
+                    applied => JudgedWhereDeclared(applied, assembly),
+                    (applied, property, member, place) => BoundRefused(applied, property, member, place, assembly))
                 .OfType<RefusedRule>())
             .Concat(Scan(
                     t, assembly, kinds, ValidationRules.Applied,
-                    (kind, declared) => PairReportedWhere(declared), PairRefused)
+                    applied => PairReportedWhere(applied.Declared), PairRefused)
                 .OfType<RefusedRule>())
             .Distinct()];
 
     // An attribute of a kind that takes the member's type but not the bound it was written with (APIL-95, AC9): reported
     // as a type that is not taken is, the reason where the accepted types are.
-    private static RefusedRule? BoundRefused(Applied applied, IPropertySymbol property, string member, Place place) =>
-        applied.Kind.BoundProblem?.Invoke(property.Type, applied.Attribute) is { } why
+    private static bool JudgedWhereDeclared(Applied applied, IAssemblySymbol assembly)
+    {
+        var type = applied.Declared.OriginalDefinition.Type;
+        if (applied.Kind == ValidationKinds.Check)
+            return !ValidationRules.ContainsTypeParameter(type)
+                || applied.Kind.Problem(ValidationRules.Site(applied, type, assembly)) is not null;
+        return applied.Kind == ValidationKinds.Pattern || applied.Kind.Takes(type)
+            || !ValidationRules.ContainsTypeParameter(type);
+    }
+
+    private static RefusedRule? BoundRefused(
+        Applied applied, IPropertySymbol property, string member, Place place, IAssemblySymbol assembly) =>
+        applied.Kind.Problem(ValidationRules.Site(applied, property.Type, assembly)) is { } why
             ? new RefusedRule(
                 AttributeName(applied.Attribute), member,
                 property.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat), why, place)
             {
                 OfArguments = true,
                 OfPattern = applied.Kind == ValidationKinds.Pattern,
+                OfCheck = applied.Kind == ValidationKinds.Check,
                 Written = applied.Kind.ReportOnly,
             }
             : null;
@@ -113,7 +129,7 @@ public sealed partial class ValidationGenerator
     private static IEnumerable<TFinding> Scan<TFinding>(
         INamedTypeSymbol t, IAssemblySymbol assembly, IReadOnlyList<ValidationKind> kinds,
         Func<IPropertySymbol, bool, IReadOnlyList<ValidationKind>, IEnumerable<Applied>> read,
-        Func<ValidationKind, IPropertySymbol, bool> declaredHere,
+        Func<Applied, bool> declaredHere,
         Func<Applied, IPropertySymbol, string, Place, TFinding> make)
     {
         var own = t.GetMembers().OfType<IPropertySymbol>().SelectMany(property => read(property, false, kinds)
@@ -165,9 +181,8 @@ public sealed partial class ValidationGenerator
     internal static string AttributeName(INamedTypeSymbol attribute) => attribute.Name.Replace("Attribute", "");
 
     private static bool ReportedWhereDeclared(
-        Applied applied, IAssemblySymbol assembly, Func<ValidationKind, IPropertySymbol, bool> declaredHere) =>
-        InSource(applied.Declared.ContainingType.OriginalDefinition, assembly)
-        && declaredHere(applied.Kind, applied.Declared);
+        Applied applied, IAssemblySymbol assembly, Func<Applied, bool> declaredHere) =>
+        InSource(applied.Declared.ContainingType.OriginalDefinition, assembly) && declaredHere(applied);
 
     private static string Member(IPropertySymbol declared) =>
         declared.ContainingType.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat) + "." + declared.Name;
@@ -180,7 +195,10 @@ public sealed partial class ValidationGenerator
                 template.Problem.Part, template.Problem.Why));
     }
 
-    internal static Diagnostic Describe(RefusedRule refused) => refused.OfPattern
+    internal static Diagnostic Describe(RefusedRule refused) => refused.OfCheck
+        ? Diagnostic.Create(
+            CheckRefused, refused.Place.Where(), refused.Attribute, refused.Property, refused.Accepted)
+        : refused.OfPattern
         ? Diagnostic.Create(
             PatternRefused, refused.Place.Where(), refused.Attribute, refused.Property, refused.Accepted)
         : Diagnostic.Create(
@@ -200,6 +218,8 @@ public sealed partial class ValidationGenerator
         internal bool OfArguments { get; init; }
 
         internal bool OfPattern { get; init; }
+
+        internal bool OfCheck { get; init; }
 
         internal bool Written { get; init; }
     }

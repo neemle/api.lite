@@ -22,6 +22,7 @@ internal static class ValidationKinds
     internal const string PatternKind = "pattern";
     internal const string MinItemsKind = "minItems";
     internal const string MaxItemsKind = "maxItems";
+    internal const string CheckKind = "check";
 
     private const string Namespace = "Neemle.ApiLite.Validation.";
 
@@ -131,8 +132,16 @@ internal static class ValidationKinds
         Pair = (MinItems, (_, minimum, maximum) => ItemCounts.Contradiction(minimum, maximum)),
     };
 
+    internal static readonly ValidationKind Check = new(
+        Namespace + "CheckAttribute", CheckKind, "check", "{Name} is not valid", true, _ => true, null)
+    {
+        AcceptedTypes = "a member of any type",
+        PreferInner = true,
+        Resolve = CheckMethods.Resolve,
+    };
+
     internal static readonly IReadOnlyList<ValidationKind> All =
-        [Required, Email, MinLength, MaxLength, Minimum, Maximum, OneOf, Pattern, MinItems, MaxItems];
+        [Required, Email, MinLength, MaxLength, Minimum, Maximum, OneOf, Pattern, MinItems, MaxItems, Check];
 
     internal static readonly IReadOnlyList<ValidationKind> Paired = [.. All.Where(kind => kind.Pair is not null)];
 

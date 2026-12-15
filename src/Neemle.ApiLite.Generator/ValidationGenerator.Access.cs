@@ -40,7 +40,7 @@ internal static class ValidatorAccess
         type.IsFileLocal || type.DeclaredAccessibility
             is not (Accessibility.Public or Accessibility.Internal or Accessibility.ProtectedOrInternal);
 
-    private static bool ObsoleteError(ISymbol symbol) => symbol.GetAttributes().Any(attribute =>
+    internal static bool ObsoleteError(ISymbol symbol) => symbol.GetAttributes().Any(attribute =>
         attribute.ClassName() == "System.ObsoleteAttribute"
         && attribute.ConstructorArguments is [_, { Value: true }]);
 }
