@@ -7,8 +7,8 @@ namespace Neemle.ApiLite.Generator;
 // literal text, a parameter ends at the brace that closes it (a constraint such as regex(^[0-9]{3}$) holds braces of
 // its own, so the scan counts depth), an unclosed brace names nothing, and the name is the text after the opening brace
 // and its asterisks up to the first ':', '=' or '?' (a ':' or '=' that comes first belongs to the name), as ASP.NET
-// reads it, so {tenant-id} names tenant-id and a word inside a constraint or a default is not a token. One reader for
-// every generator, so the tenant and scope hooks, APILITE040, the route roles and the OpenAPI parameters see the same
+// reads it, so {org-id} names org-id and a word inside a constraint or a default is not a token. One reader for
+// every generator, so the model hooks, APILITE040, the route roles and the OpenAPI parameters see the same
 // tokens. A route value is matched ignoring case (ASP.NET does), so every consumer compares names that way.
 internal static class RouteTokenReader
 {

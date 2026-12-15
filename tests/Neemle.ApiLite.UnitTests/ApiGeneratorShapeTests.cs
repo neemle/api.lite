@@ -83,7 +83,7 @@ public sealed class ApiGeneratorShapeTests
         var lines = carriers.Select(c => c is null
             ? "[assembly: System.Reflection.AssemblyMetadata(\"Neemle.ApiLite.ModelFreePermissions.v1\", null)]"
             : $"[assembly: System.Reflection.AssemblyMetadata(\"Neemle.ApiLite.ModelFreePermissions.v1\", \"{c}\")]");
-        return [.. ApiGenerator.ReadTenantFreePermissions(Compile("", "TenantFree").AddSyntaxTrees(
+        return [.. ApiGenerator.ReadModelFreePermissions(Compile("", "TenantFree").AddSyntaxTrees(
             GeneratorCompileHarness.Parse(string.Join("\n", lines))))];
     }
 

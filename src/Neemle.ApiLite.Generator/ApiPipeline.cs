@@ -91,7 +91,7 @@ internal static class ApiPipeline
             standDown, static (c, _) => ApiGenerator.AsmToken(c), "")
             .WithTrackingName(AsmTokenStep);
         var modelFree = context.CompilationProvider.ReadUnlessStoodDown(
-            standDown, static (c, _) => ApiGenerator.ReadTenantFreePermissions(c), ImmutableArray<string>.Empty)
+            standDown, static (c, _) => ApiGenerator.ReadModelFreePermissions(c), ImmutableArray<string>.Empty)
             .WithTrackingName(ModelFreeStep);
 
         context.RegisterApiLiteOutput(

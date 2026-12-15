@@ -19,7 +19,7 @@ public sealed class ModelMcpTransitionalTests
     private static readonly Microsoft.CodeAnalysis.DiagnosticDescriptor[] Descriptors =
     [
         McpToolGenerator.ScopeUnclassified, McpToolGenerator.ScopeKindNotCovered,
-        McpToolGenerator.ScopeIdArgUndeclared, McpToolGenerator.TenancyTenantFreeNoReason,
+        McpToolGenerator.ScopeIdArgUndeclared, McpToolGenerator.UnscopedNoReason,
         McpToolGenerator.ScopeShape, McpToolGenerator.ScopeArgUndeclared, McpToolGenerator.ScopeNotCarried,
         McpToolGenerator.InvalidMcpDenialAudit, McpToolGenerator.InvalidMcpRoleGate,
     ];

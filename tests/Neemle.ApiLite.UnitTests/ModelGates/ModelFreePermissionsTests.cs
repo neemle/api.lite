@@ -43,10 +43,10 @@ public sealed class ModelFreePermissionsTests
         var compilation = GateHost.Compile(Members, "", GateHost.Declarations
             + Metadata("Neemle.ApiLite.ModelFreePermissions.v1", "x\\ny\\nz"));
 
-        Assert.Equal(["x", "y", "z"], ApiGenerator.ReadTenantFreePermissions(compilation).ToArray());
-        Assert.Empty(ApiGenerator.ReadTenantFreePermissions(GateHost.Compile(Members, "", GateHost.Declarations
+        Assert.Equal(["x", "y", "z"], ApiGenerator.ReadModelFreePermissions(compilation).ToArray());
+        Assert.Empty(ApiGenerator.ReadModelFreePermissions(GateHost.Compile(Members, "", GateHost.Declarations
             + Metadata("Neemle.ApiLite.TenantFreePermissions.v1", "x\\ny\\nz"))));
-        Assert.Empty(ApiGenerator.ReadTenantFreePermissions(GateHost.Compile(Members, "", GateHost.Declarations
+        Assert.Empty(ApiGenerator.ReadModelFreePermissions(GateHost.Compile(Members, "", GateHost.Declarations
             + Metadata("Neemle.ApiLite.ModelFreePermissions.v1", "x\\ny\\nz")
             + Metadata("Neemle.ApiLite.ModelFreePermissions.v1", "u"))));
     }

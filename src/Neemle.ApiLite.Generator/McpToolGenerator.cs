@@ -1122,7 +1122,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         var denying = (Named(attr, "AuditDenial") as string ?? "").Trim();
         var denialEntity = "";
         var denialOperation = "";
-        var denialTenantExpr = "";
+        var denialIdExpr = "";
         var denialFacts = Gen.Collection();
         if (denying.Length > 0)
         {
@@ -1152,7 +1152,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 NoDenialRow(spc, where, tool, denialEntity, host.ToDisplayString(),
                     $"its 'AuditDenial' member carries no [{DenialRowsAttribute}], so the host declares NO entity "
                     + "type it can build a denial row for. A hook that answers every entity type is a hook that "
-                    + "answers none of them: the row's shape — which tenant it is filed against, which metadata it "
+                    + "answers none of them: the row's shape — which model it is filed against, which metadata it "
                     + "carries — differs per entity, so an undeclared type reaches a body with no arm for it. "
                     + $"Declare [{DenialRowsAttribute}({Quoted(denialEntity)})] on that member, beside the arm that "
                     + "builds the row");
@@ -1170,8 +1170,8 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 return null;
             }
 
-            var tenant = (Named(attr, "DenialArg") as string ?? "").Trim();
-            if (tenant.Length == 0)
+            var denialArg = (Named(attr, "DenialArg") as string ?? "").Trim();
+            if (denialArg.Length == 0)
             {
                 Refuse(spc, where,
                     "AuditDenial is declared but DenialArg is not. A denial row is filed against an id like "
@@ -1179,23 +1179,23 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                     + "argument the id comes from");
                 return null;
             }
-            if (!slots.TryGetValue(tenant, out var tenantSlot))
+            if (!slots.TryGetValue(denialArg, out var denialSlot))
             {
                 Refuse(spc, where,
-                    $"DenialArg names '{tenant}', which this wrapper binds no argument from. The id reaches "
+                    $"DenialArg names '{denialArg}', which this wrapper binds no argument from. The id reaches "
                     + $"the denial row through the SAME binding the action is called with. This wrapper binds: "
                     + List(slots.Keys));
                 return null;
             }
-            if (tenantSlot.Helper != "GidN" || tenantSlot.Optional)
+            if (denialSlot.Helper != "GidN" || denialSlot.Optional)
             {
                 Refuse(spc, where,
-                    $"DenialArg names '{tenant}', which this wrapper binds through {tenantSlot.Helper} as an "
+                    $"DenialArg names '{denialArg}', which this wrapper binds through {denialSlot.Helper} as an "
                     + "OPTIONAL value. The id of a denial row is a required Guid: an audit row filed against nothing "
                     + "belongs to everything at once, and a denial its owner cannot find is not an audit event");
                 return null;
             }
-            denialTenantExpr = tenantSlot.Expr;
+            denialIdExpr = denialSlot.Expr;
 
             var facts = new List<CsExpression>();
             if (Named(attr, "DenialFacts") is ImmutableArray<TypedConstant> declaredFacts && !declaredFacts.IsDefault)
@@ -1421,7 +1421,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
             body.Add(Guard(
                 Gen.Is(outcome.Member("Error"), Gen.Properties(Gen.Property("Kind", Cs.ConstantPattern(ErrorKind("Forbidden"))))),
                 Cs.Statement(Cs.Await(Cs.Id("AuditDenial").Call(
-                    Cs.Id("__pat"), Cs.Id("__uid"), Cs.Id(denialTenantExpr), Cs.Literal(denialEntity),
+                    Cs.Id("__pat"), Cs.Id("__uid"), Cs.Id(denialIdExpr), Cs.Literal(denialEntity),
                     Cs.Literal(denialOperation), denialFacts)))));
         body.Add(Guard(
             Gen.Is(outcome.Member("Error"), Gen.Capture("__e")),
@@ -2425,7 +2425,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         "{0}: Resolved IdArg '{1}' is not a declared argument. Declared: {2}.",
         "ApiLite", DiagnosticSeverity.Error, true);
 
-    internal static readonly DiagnosticDescriptor TenancyTenantFreeNoReason = new(
+    internal static readonly DiagnosticDescriptor UnscopedNoReason = new(
         "APILITE025", "An unscoped access declaration declares no Reason",
         "{0}: an unscoped declaration needs a non-blank Reason stating why no model applies",
         "ApiLite", DiagnosticSeverity.Error, true);

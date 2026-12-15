@@ -65,7 +65,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
         return char.ToUpperInvariant(s[0]) + s.Substring(1);
     }
 
-    internal static ImmutableArray<string> ReadTenantFreePermissions(Compilation compilation)
+    internal static ImmutableArray<string> ReadModelFreePermissions(Compilation compilation)
     {
         const string metadataKey = "Neemle.ApiLite.ModelFreePermissions.v1";
         var carriers = new List<string?>();
@@ -660,7 +660,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
         "still reads as a gate. This is the same class of failure as APILITE004 for a gate of a child model.",
         "ApiLite", DiagnosticSeverity.Error, true);
 
-    internal static readonly DiagnosticDescriptor BothTenantPredicateAttributes = new(
+    internal static readonly DiagnosticDescriptor MoreThanOneGateAttribute = new(
         "APILITE021", "An action cannot carry more than one gate attribute",
         "Action '{0}' (route '{1}') carries more than one gate attribute. Exactly one gate substitutes for the " +
         "default question the generated model gate asks, never a composition of two or more — pick the one " +

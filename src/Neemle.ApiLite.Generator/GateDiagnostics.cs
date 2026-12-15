@@ -27,7 +27,7 @@ internal static class GateDiagnostics
 
         if (action.Gates.Count > 1)
             spc.ReportDiagnostic(Diagnostic.Create(
-                ApiGenerator.BothTenantPredicateAttributes, null, action.Name, action.Route));
+                ApiGenerator.MoreThanOneGateAttribute, null, action.Name, action.Route));
 
         ReportInert(spc, action, action.Gates.Where(g => g.ModelHasParent), ApiGenerator.InertChildModelGate);
         ReportInert(spc, action, action.Gates.Where(g => !g.ModelHasParent), ApiGenerator.InertRootModelGate);

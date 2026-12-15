@@ -100,7 +100,7 @@ public sealed partial class McpToolGenerator
 
         if (use.Class == UnscopedClass && use.Reason.Length == 0)
         {
-            where.Report(spc, TenancyTenantFreeNoReason, null);
+            where.Report(spc, UnscopedNoReason, null);
             return null;
         }
 
