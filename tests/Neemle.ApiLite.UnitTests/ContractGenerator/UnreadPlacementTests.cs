@@ -152,6 +152,35 @@ public sealed class UnreadPlacementTests
             carrier + ": the gate attribute [LibGate] is never asked: ", message, StringComparison.Ordinal);
     }
 
+    [Theory(DisplayName = "[SEC][APIL-199] APILITE063 reaches a gate through an array, or beside a type parameter, "
+        + "of a bound body")]
+    [InlineData("public sealed record Body(Item[] Items);", "Body")]
+    [InlineData("public sealed record Body<T>(T First, Item Second);", "Body<int>")]
+    public void A_gate_reached_through_a_bound_body_is_refused(string body, string bound)
+    {
+        var library = Named("Lib", Declaration + "public sealed record Item([LibGate] string Name); " + body);
+        var host = Controller + $"public class A {{ [Authorize] [Post(\"x\")] public Task Run({bound} body) => "
+            + "Task.CompletedTask; }";
+
+        var message = Assert.Single(Messages(Plain(host, library), "APILITE063"));
+
+        Assert.StartsWith(
+            "Item.Item(string) (assembly Lib): the gate attribute [LibGate] is never asked: ", message,
+            StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "[APIL-199] an [McpAccess] the compiler refuses on a type does not stop the generator")]
+    public void An_access_the_compiler_refuses_is_left_to_the_compiler()
+    {
+        var source = Source(Bound + "public class A { }");
+        var compilation = GeneratorCompileHarness.Compile(
+            "Gates", [GeneratorCompileHarness.Parse(source)], References);
+
+        var run = GeneratorCompileHarness.Run(compilation, new RegistrationGenerator());
+
+        Assert.DoesNotContain(run.Diagnostics, d => d.Id == "CS8785");
+    }
+
     [Theory(DisplayName = "[SEC][APIL-199] APILITE063 refuses a Bound or Resolved [McpAccess] on a method that is no "
         + "tool")]
     [InlineData(Controller + "public class A { [Authorize] [Get(\"{tenantId}/x\")] " + Bound + "public " + ById
@@ -170,6 +199,8 @@ public sealed class UnreadPlacementTests
     [InlineData("public class B { [Authorize] " + Bound + "public virtual " + ById + " } public class A : B { "
         + "[Authorize] [McpAccess(McpAccessClass.Unscoped, Reason = \"r\")] " + Tool + "public override " + ById
         + " }")]
+    [InlineData("public class B { [Authorize] " + Bound + Tool + "public virtual " + ById + " } public class A : B "
+        + "{ " + Bound + "public override " + ById + " }")]
     public void A_read_or_unrestricting_access_is_not_reported(string classes) =>
         Assert.Empty(Messages(Compile(Source(classes)), "APILITE063"));
 

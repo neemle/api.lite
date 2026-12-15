@@ -56,7 +56,7 @@ internal sealed class AccessScope
         Actions(assembly, Family.DeclaredBy(assembly));
 
     private static IEnumerable<ServedCall> Actions(
-        IAssemblySymbol assembly, System.Collections.Immutable.ImmutableHashSet<GateFamily.Gate> declared) =>
+        IAssemblySymbol assembly, System.Collections.Immutable.ImmutableHashSet<INamedTypeSymbol> declared) =>
         RemovedAuthorizerMember.Types(assembly.GlobalNamespace)
             .Where(ApiPipeline.IsEmitted)
             .SelectMany(ApiGenerator.VerbActions)

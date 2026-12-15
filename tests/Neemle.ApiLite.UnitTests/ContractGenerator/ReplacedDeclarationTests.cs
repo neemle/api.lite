@@ -121,6 +121,34 @@ public sealed class ReplacedDeclarationTests
             Messages(Compile(Source(classes)), "APILITE063"));
     }
 
+    [Theory(DisplayName = "[SEC][APIL-199] APILITE063 tells a parameter gate on an override below a served base "
+        + "whether that base carries its own")]
+    [InlineData("[MmOwner]", ", which carries its own; remove it")]
+    [InlineData("", "; put it on that method")]
+    public void A_parameter_gate_below_a_served_base_is_refused(string served, string remedy)
+    {
+        var classes = "public class B { [Authorize] [McpTool(\"b.x\")] " + served + " public virtual " + ById
+            + " } public class A : B { public override Task Run([MmKeyed(\"a\")] Guid tenantId) => "
+            + "Task.CompletedTask; }";
+        const string why = "it is on a parameter or return value, and a gate is read from the action or tool method "
+            + "only";
+
+        Assert.Equal([Gate("A.Run", "MmKeyed", why + remedy)], Messages(Compile(Source(classes)), "APILITE063"));
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-199] APILITE063 reads the interface behind each served method of one type")]
+    public void Each_served_method_of_a_type_reads_its_interface()
+    {
+        var classes = "public interface IR { [MmOwner] Task One(Guid tenantId); [MmOwner] Task Two(Guid tenantId); } "
+            + "public class A : IR { [Authorize] [McpTool(\"a.one\")] public Task One(Guid tenantId) => "
+            + "Task.CompletedTask; [Authorize] [McpTool(\"a.two\")] public Task Two(Guid tenantId) => "
+            + "Task.CompletedTask; }";
+
+        Assert.Equal(
+            [Gate("A.One", "MmOwner", NoneOfItsOwn("gate")), Gate("A.Two", "MmOwner", NoneOfItsOwn("gate"))],
+            Messages(Compile(Source(classes)), "APILITE063"));
+    }
+
     [Theory(DisplayName = "[SEC][APIL-199] APILITE063 names 'new' or the removal when [Authorize] stands behind a "
         + "public served method")]
     [InlineData("public class B { [Authorize] public virtual " + Ret + " } public class A : B { " + Tool

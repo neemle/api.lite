@@ -28,9 +28,10 @@ internal static class GateArguments
         var gates = scope.Declarations.Gates;
         if (gates.Length == 0) return EquatableArray<Finding>.Empty;
         var found = new List<Finding>();
-        foreach (var call in scope.Calls.Where(c => !c.Rest || scope.IsOwn(c.Method)))
+        foreach (var call in scope.Calls)
         {
             cancellation.ThrowIfCancellationRequested();
+            if (call.Rest && !scope.IsOwn(call.Method)) continue;
             foreach (var attribute in ActionSecurity.Honoured(call.Method))
             {
                 var gate = gates.FirstOrDefault(g => g.Attribute == attribute.MetadataClassName());
@@ -46,31 +47,26 @@ internal static class GateArguments
     private static bool Passed(GateDeclaration gate, AttributeData attribute)
     {
         if (attribute.NamedArguments.Length > 0) return false;
-        var carrying = Enumerable.Range(0, attribute.ConstructorArguments.Length)
-            .Where(i => Carries(attribute, i))
+        var carrying = new[] { attribute.AttributeConstructor }.OfType<IMethodSymbol>()
+            .SelectMany(constructor => constructor.Parameters)
+            .Zip(attribute.ConstructorArguments, (parameter, argument) => (Parameter: parameter, Argument: argument))
+            .Where(x => Carries(x.Parameter, x.Argument))
             .ToList();
         return carrying.Count == 0
-            || (carrying.Count == 1 && carrying[0] == 0 && gate.TakesArgument
-                && attribute.ConstructorArguments[0].Type!.SpecialType == SpecialType.System_String);
+            || (carrying.Count == 1 && carrying[0].Parameter.Ordinal == 0 && gate.TakesArgument
+                && carrying[0].Argument.Type!.SpecialType == SpecialType.System_String);
     }
 
-    private static bool Carries(AttributeData attribute, int index)
+    private static bool Carries(IParameterSymbol parameter, TypedConstant argument)
     {
-        if (attribute.AttributeConstructor is not { } constructor) return true;
-        var parameter = constructor.Parameters[index];
-        var argument = attribute.ConstructorArguments[index];
         if (parameter.GetAttributes().Any(IsCallerInformation)) return false;
         if (parameter.IsParams) return argument.IsNull || argument.Values.Length > 0;
         return !parameter.HasExplicitDefaultValue || !IsDefault(argument, parameter.ExplicitDefaultValue);
     }
 
-    private static bool IsCallerInformation(AttributeData attribute) =>
-        attribute.AttributeClass is { Name: var name, ContainingNamespace: { } ns }
-        && name.StartsWith("Caller", System.StringComparison.Ordinal)
-        && ns.ToDisplayString() == "System.Runtime.CompilerServices";
+    private static bool IsCallerInformation(AttributeData attribute) => attribute.AttributeClass!.ToDisplayString()
+        .StartsWith("System.Runtime.CompilerServices.Caller", System.StringComparison.Ordinal);
 
     private static bool IsDefault(TypedConstant argument, object? value) =>
-        argument.Kind == TypedConstantKind.Array
-            ? argument.IsNull && value is null
-            : Equals(argument.Value, value);
+        argument.Kind == TypedConstantKind.Array ? argument.IsNull : Equals(argument.Value, value);
 }

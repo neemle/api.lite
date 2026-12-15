@@ -131,12 +131,12 @@ internal static partial class UnaskedGate
             type.ToDisplayString() == ActionSecurity.PermissionAttribute;
 
         private static bool Honours(ServedCall call, INamedTypeSymbol type) =>
-            IsPermission(type) || call.Declared.Contains(GateFamily.Gate.Of(type));
+            IsPermission(type) || call.Declared.Contains(type.OriginalDefinition);
 
         private static bool Answered(ServedCall call, INamedTypeSymbol behind) =>
             ActionSecurity.Honoured(call.Method).Any(own => own.AttributeClass is { } type
                 && IsPermission(type) == IsPermission(behind)
-                && (IsPermission(type) || call.Declared.Contains(GateFamily.Gate.Of(type))));
+                && (IsPermission(type) || call.Declared.Contains(type.OriginalDefinition)));
 
         private string Undeclared(ServedCall call, INamedTypeSymbol type) =>
             call.Rest && !scope.IsOwn(call.Method)
@@ -161,7 +161,8 @@ internal static partial class UnaskedGate
 
         private void Access(Use use)
         {
-            if (use is not { Target: IMethodSymbol method, Data: { } data } || !Restricts(data)) return;
+            if (use.Place != Place.Method || !Restricts(use.Data!)) return;
+            var method = (IMethodSymbol)use.Target;
             if (_served.Of(method).Any(c => !c.Rest)) return;
             var tools = _served.Around(method).Where(r => !r.Call.Rest).ToList();
             if (tools.Count > 0) AccessAround(use, method, tools);
@@ -170,10 +171,9 @@ internal static partial class UnaskedGate
 
         private void AccessAround(Use use, IMethodSymbol method, IReadOnlyList<ServedIndex.Relation> tools)
         {
-            foreach (var relation in tools.Where(r => r.Behind && !Classified(r.Call.Method)))
-                Add(relation.Call.Method, use, NoOwnAccess);
-            foreach (var relation in tools.Where(r => !r.Behind && !Same(r.Call.Method, use)))
-                Add(method, use, AccessBelow);
+            foreach (var relation in tools)
+                if (relation.Behind && !Classified(relation.Call.Method)) Add(relation.Call.Method, use, NoOwnAccess);
+                else if (!relation.Behind && !Same(relation.Call.Method, use)) Add(method, use, AccessBelow);
         }
 
         private static bool Restricts(AttributeData access) =>

@@ -71,8 +71,9 @@ internal static class UndeclaredLibraryModel
             if (ApiGenerator.HasSkipResourceGates(call.Method.ContainingType)) return;
             var assembly = call.Method.ContainingAssembly;
             var declared = Declared(assembly);
-            foreach (var token in call.Tokens!.Where(t => !declared.ContainsKey(t)).OrderBy(t => t))
+            foreach (var token in call.Tokens!.OrderBy(t => t))
             {
+                if (declared.ContainsKey(token)) continue;
                 var names = $"{scope.Name(call.Method)}: route '{call.Route}' names '{token}', a model ";
                 if (!scope.IsOwn(assembly)) Theirs(names, token, assembly.Name);
                 else if (Referenced.TryGetValue(token, out var by))

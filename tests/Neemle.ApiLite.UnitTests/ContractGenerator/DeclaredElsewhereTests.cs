@@ -127,6 +127,11 @@ public sealed class DeclaredElsewhereTests
         + "public class A { " + Tool + "public Task Run(Body body) => Task.CompletedTask; }", "body.Lines.TenantId")]
     [InlineData("public class A { [McpTool(\"g.t\", Arguments = [\"id = tenantId\"])] public Task Run(Guid id) => "
         + "Task.CompletedTask; }", "tenantId")]
+    [InlineData("public record struct Body(Guid TenantId); public class A { " + Tool
+        + "public Task Run(Body? body) => Task.CompletedTask; }", "body.TenantId")]
+    [InlineData("public class A { " + Tool + "public Task Run(Systems.Body body) => Task.CompletedTask; } namespace "
+        + "Systems { public sealed record Body(Guid TenantId); }", "body.TenantId")]
+    [InlineData("public class A { [McpTool(\"g.t\", Arguments = null)] public " + ById + " }", "tenantId")]
     public void An_own_tool_of_a_library_model_is_refused(string classes, string parameter) =>
         Assert.Equal(
             [Mcp("A.Run", parameter)],
@@ -170,6 +175,8 @@ public sealed class DeclaredElsewhereTests
     [InlineData(HostsTools + "public class A { " + Tool + "public Task Run([CurrentUser] Guid tenantId) => "
         + "Task.CompletedTask; }")]
     [InlineData("public class A { " + Tool + "public " + ById + " }")]
+    [InlineData(HostsTools + "public class A { [McpTool(\"g.t\", Description = \"d\")] public Task Run(string[] ids) "
+        + "=> Task.CompletedTask; }")]
     public void A_model_that_is_honoured_or_not_named_is_not_reported(string classes) =>
         Assert.Empty(Messages(Plain(classes, Named("Decl", Model)), "APILITE064"));
 

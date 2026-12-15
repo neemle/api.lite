@@ -17,6 +17,7 @@ public sealed class GateDefaultArgumentTests
         [assembly: ApiLiteGate(typeof(RolesAttribute), Model = "tenantId", Method = nameof(MmAccess.TenantOwner))]
         [assembly: ApiLiteGate(typeof(SecondAttribute), Model = "tenantId", Method = nameof(MmAccess.TenantKeyed))]
         [assembly: ApiLiteGate(typeof(ShiftedAttribute), Model = "tenantId", Method = nameof(MmAccess.TenantKeyed))]
+        [assembly: ApiLiteGate(typeof(ListedAttribute), Model = "tenantId", Method = nameof(MmAccess.TenantOwner))]
 
         """;
 
@@ -54,6 +55,11 @@ public sealed class GateDefaultArgumentTests
             public ShiftedAttribute(int extra = 0, string key = "") { }
         }
 
+        public sealed class ListedAttribute : Attribute
+        {
+            public ListedAttribute(string[]? names = null) { }
+        }
+
         """;
 
     private static string Tool(string gate) =>
@@ -81,6 +87,7 @@ public sealed class GateDefaultArgumentTests
     [InlineData("[Second(\"a\")]")]
     [InlineData("[Second(\"a\", \"s\")]")]
     [InlineData("[Shifted]")]
+    [InlineData("[Listed]")]
     public void An_argument_that_carries_nothing_is_not_reported(string gate) => Assert.Empty(Dropped(gate));
 
     [Theory(DisplayName = "[SEC][APIL-199] APILITE065 refuses an optional argument off its default, a filled params "
@@ -90,6 +97,8 @@ public sealed class GateDefaultArgumentTests
     [InlineData("[Second(\"a\", \"other\")]", "Second")]
     [InlineData("[Second(\"a\", strict: true)]", "Second")]
     [InlineData("[Shifted(key: \"a\")]", "Shifted")]
+    [InlineData("[Roles(null)]", "Roles")]
+    [InlineData("[Listed(new[] { \"a\" })]", "Listed")]
     public void An_argument_that_carries_something_is_refused(string gate, string name) =>
         Assert.Equal(
             [
@@ -97,6 +106,41 @@ public sealed class GateDefaultArgumentTests
                 + "argument and nothing else",
             ],
             Dropped(gate));
+
+    [Theory(DisplayName = "[APIL-199] an argument the compiler refuses does not stop the generator")]
+    [InlineData("[Levelled(\"x\")]")]
+    [InlineData("[Second(1.5)]")]
+    public void An_argument_the_compiler_refuses_is_left_to_the_compiler(string gate)
+    {
+        var source = Source(Attributes + Tool(gate), Extra);
+        var compilation = GeneratorCompileHarness.Compile(
+            "Gates", [GeneratorCompileHarness.Parse(source)], References);
+
+        var run = GeneratorCompileHarness.Run(compilation, new RegistrationGenerator(), new ApiGenerator());
+
+        Assert.DoesNotContain(run.Diagnostics, d => d.Id == "CS8785");
+    }
+
+    [Fact(DisplayName = "[APIL-199] a referenced controller's dropped argument is left to the library that generates "
+        + "its endpoint")]
+    public void A_dropped_argument_of_a_referenced_action_is_the_librarys_own_error()
+    {
+        const string gate = """
+            [assembly: ApiLiteGate(typeof(LevelAttribute), Model = "tenantId", Method = "TenantOwner")]
+
+            public sealed class LevelAttribute(int level = 3) : Attribute { public int Level { get; } = level; }
+
+            """;
+        var library = AccessRows.Named(
+            "Lib", gate + AccessRows.Controller + "public class Api { " + AccessRows.Route + "[Level(4)] public "
+            + AccessRows.ById + " }");
+        const string host = """
+            [assembly: ApiLiteGate(typeof(LevelAttribute), Model = "tenantId", Method = "TenantOwner")]
+
+            """;
+
+        Assert.Empty(AccessRows.Messages(AccessRows.Plain(host, library), Id));
+    }
 
     [Theory(DisplayName = "[SEC][APIL-199] a gate written bare with a caller-information or default argument is "
         + "asked")]

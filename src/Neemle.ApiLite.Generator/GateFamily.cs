@@ -8,53 +8,43 @@ namespace Neemle.ApiLite.Generator;
 
 internal sealed class GateFamily
 {
-    internal readonly record struct Gate(string Name, string Assembly)
-    {
-        internal static Gate Of(INamedTypeSymbol type) => new(
-            SymbolNames.MetadataName(type.OriginalDefinition), type.OriginalDefinition.ContainingAssembly?.Name ?? "");
-    }
-
-    private readonly Dictionary<IAssemblySymbol, ImmutableHashSet<Gate>> _declared =
+    private readonly Dictionary<IAssemblySymbol, ImmutableHashSet<INamedTypeSymbol>> _declared =
         new(SymbolEqualityComparer.Default);
 
-    private readonly Dictionary<Gate, string> _declarers = [];
-    private readonly HashSet<Gate> _all = [];
+    private readonly Dictionary<INamedTypeSymbol, string> _declarers = new(SymbolEqualityComparer.Default);
 
     internal GateFamily(Compilation compilation, IReadOnlyList<IAssemblySymbol> referenced)
     {
         Own = DeclaredBy(compilation.Assembly);
-        _all.UnionWith(Own);
         foreach (var assembly in referenced.OrderBy(a => a.Name, StringComparer.Ordinal))
         foreach (var gate in DeclaredBy(assembly))
-        {
-            _all.Add(gate);
             if (!_declarers.ContainsKey(gate)) _declarers[gate] = assembly.Name;
-        }
+        All = Own.Union(_declarers.Keys);
     }
 
-    internal ImmutableHashSet<Gate> Own { get; }
+    internal ImmutableHashSet<INamedTypeSymbol> Own { get; }
 
-    internal ImmutableHashSet<Gate> All => _all.ToImmutableHashSet();
+    internal ImmutableHashSet<INamedTypeSymbol> All { get; }
 
     internal string Declarer(INamedTypeSymbol type) =>
-        _declarers.TryGetValue(Gate.Of(type), out var assembly) ? assembly : "";
+        _declarers.TryGetValue(type.OriginalDefinition, out var assembly) ? assembly : "";
 
-    internal ImmutableHashSet<Gate> DeclaredBy(IAssemblySymbol assembly)
+    internal ImmutableHashSet<INamedTypeSymbol> DeclaredBy(IAssemblySymbol assembly)
     {
         if (!_declared.TryGetValue(assembly, out var gates))
             _declared[assembly] = gates = assembly.GetAttributes()
                 .Where(a => a.ClassName() == DeclarationAttributes.Gate)
                 .Select(a => a.TypeArg(0))
                 .OfType<INamedTypeSymbol>()
-                .Select(Gate.Of)
-                .ToImmutableHashSet();
+                .Select(t => t.OriginalDefinition)
+                .ToImmutableHashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
         return gates;
     }
 
     internal INamedTypeSymbol? Match(INamedTypeSymbol type)
     {
         for (var at = type; at is not null; at = at.BaseType)
-            if (_all.Contains(Gate.Of(at)))
+            if (All.Contains(at.OriginalDefinition))
                 return at;
         return null;
     }

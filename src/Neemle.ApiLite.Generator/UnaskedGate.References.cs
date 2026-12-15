@@ -90,12 +90,12 @@ internal static partial class UnaskedGate
         private static IEnumerable<IPropertySymbol> Properties(INamedTypeSymbol type) =>
             type.GetMembers().OfType<IPropertySymbol>().Where(p => !p.IsStatic);
 
-        private bool IsBound(INamedTypeSymbol type) => type.ContainingAssembly is { } assembly
-            && (scope.IsOwn(assembly) || scope.Referenced.Contains(assembly, SymbolEqualityComparer.Default));
+        private bool IsBound(INamedTypeSymbol type) => scope.IsOwn(type)
+            || scope.Referenced.Contains(type.ContainingAssembly, SymbolEqualityComparer.Default);
 
         private void Members(INamedTypeSymbol type)
         {
-            if (Unread(type)) Each(type.GetAttributes(), type, Place.Type);
+            Each(type.GetAttributes(), type, Place.Type);
             foreach (var ctor in type.InstanceConstructors.Where(Unread)) Parameters(ctor);
             foreach (var property in Properties(type).Where(Unread))
             {
@@ -107,8 +107,7 @@ internal static partial class UnaskedGate
         private void Each(ImmutableArray<AttributeData> attributes, ISymbol target, Place place)
         {
             foreach (var attribute in attributes)
-                if (attribute.AttributeClass is { } type)
-                    Judge(new Use(type, target, place, attribute, null));
+                Judge(new Use(attribute.AttributeClass!, target, place, attribute, null));
         }
     }
 }

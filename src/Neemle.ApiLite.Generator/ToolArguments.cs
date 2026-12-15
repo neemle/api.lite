@@ -36,16 +36,23 @@ internal static class ToolArguments
     }
 
     private static INamedTypeSymbol? Shape(ITypeSymbol type) =>
-        type is INamedTypeSymbol { SpecialType: SpecialType.None } named
-        && named.ContainingNamespace?.ToDisplayString().StartsWith("System", StringComparison.Ordinal) != true
+        Present(type) is INamedTypeSymbol named && !IsFramework(named.ContainingNamespace.ToDisplayString())
             ? named
             : null;
+
+    private static ITypeSymbol Present(ITypeSymbol type) =>
+        type.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T
+            ? ((INamedTypeSymbol)type).TypeArguments[0]
+            : type;
+
+    private static bool IsFramework(string space) =>
+        space == "System" || space.StartsWith("System.", StringComparison.Ordinal);
 
     private static ILookup<string, string> Aliases(IMethodSymbol tool) => tool.GetAttributes()
         .Where(a => a.ClassName() == McpToolGenerator.ToolAttribute)
         .SelectMany(a => a.NamedArguments.Where(n => n.Key == "Arguments" && !n.Value.IsNull))
         .SelectMany(n => n.Value.Values)
-        .Select(v => (v.Value as string ?? "").Split(['='], 2))
+        .Select(v => $"{v.Value}".Split(['='], 2))
         .Where(split => split.Length == 2)
         .SelectMany(split => split[1].Split('|').Select(alias => (Slot: split[0].Trim(), Alias: alias.Trim())))
         .ToLookup(x => x.Slot, x => x.Alias, StringComparer.Ordinal);

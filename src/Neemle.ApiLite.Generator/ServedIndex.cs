@@ -15,7 +15,7 @@ internal sealed class ServedIndex
     private readonly Dictionary<ISymbol, IReadOnlyList<(IMethodSymbol Method, bool Behind)>> _linked =
         new(SymbolEqualityComparer.Default);
 
-    private readonly Dictionary<INamedTypeSymbol, ILookup<ISymbol?, IMethodSymbol>> _implemented =
+    private readonly Dictionary<INamedTypeSymbol, ILookup<ISymbol, IMethodSymbol>> _implemented =
         new(SymbolEqualityComparer.Default);
 
     private readonly Dictionary<INamedTypeSymbol, IReadOnlyList<INamedTypeSymbol>> _around =
@@ -103,7 +103,7 @@ internal sealed class ServedIndex
                 .SelectMany(contract => contract.GetMembers().OfType<IMethodSymbol>())
                 .Select(member => (Member: member, By: type.FindImplementationForInterfaceMember(member)))
                 .Where(x => x.By is not null)
-                .ToLookup(x => x.By?.OriginalDefinition, x => x.Member, SymbolEqualityComparer.Default);
+                .ToLookup(x => x.By!.OriginalDefinition, x => x.Member, SymbolEqualityComparer.Default);
         return run.SelectMany(m => map[m]);
     }
 
