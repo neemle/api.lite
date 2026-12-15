@@ -251,6 +251,10 @@ public sealed class ValidationCheckLayoutTests
 
         Assert.Equal(["APILITE044", "APILITE044"], Ids(run));
         Assert.Contains(run.Diagnostics, d => d.GetMessage().Contains("internal to another assembly", Ordinal));
+        Assert.Contains(
+            run.Diagnostics,
+            d => d.GetMessage().Contains("Have the assembly 'CheckLibD_", Ordinal)
+                && d.GetMessage().Contains("grant InternalsVisibleTo to this assembly", Ordinal));
         Assert.Contains(run.Diagnostics, d => d.GetMessage().Contains("'Closed' is not accessible", Ordinal));
         Assert.All(run.Diagnostics, d => Assert.Equal("Body", run.Output.SyntaxTrees
             .Single(t => t.FilePath == SourcePath).GetText().ToString(d.Location.SourceSpan)));

@@ -96,8 +96,9 @@ public sealed class ValidationCheckResolveLimitsTests
         Assert.Equal(2, run.Diagnostics.Length);
         Assert.All(run.Diagnostics, d => Assert.Contains("is visible on", d.GetMessage(), Ordinal));
         Assert.All(run.Diagnostics, d => Assert.Contains("referenced assembly 'CheckImage_", Text(d), Ordinal));
-        Assert.All(run.Diagnostics, d => Assert.Contains("Make 'Closed' public in that assembly", Text(d), Ordinal));
-        Assert.All(run.Diagnostics, d => Assert.Contains("in source on a type of this assembly", Text(d), Ordinal));
+        Assert.All(run.Diagnostics, d => Assert.Contains("make it public in 'CheckImage_", Text(d), Ordinal));
+        Assert.Single(run.Diagnostics, d => Text(d).Contains("in source on a type of this assembly", Ordinal));
+        Assert.Single(run.Diagnostics, d => Text(d).Contains("written in the referenced assembly", Ordinal));
     }
 
     [Fact(DisplayName = "[UC-025] a name with a dot points at the form that names another type")]
