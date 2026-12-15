@@ -10,11 +10,11 @@ public sealed class McpToolAccessDemoTests
 
     private const string Dictionary = "<\n        string,\n        global::Neemle.ApiLite.McpGeneratedToolAccess>";
 
-    private const string FieldStart = "    private static readonly global::System.Collections.Generic.IReadOnlyDictionary"
-        + Dictionary + " ApiLiteToolAccess";
+    private const string Map = "global::System.Collections.Generic.IReadOnlyDictionary";
 
-    private const string PropertyStart = "\n    protected override global::System.Collections.Generic.IReadOnlyDictionary"
-        + Dictionary + " ToolAccess";
+    private const string FieldStart = "    private static readonly " + Map + Dictionary + " ApiLiteToolAccess";
+
+    private const string PropertyStart = "\n    protected override " + Map + Dictionary + " ToolAccess";
 
     private static string Cut(string text, string start, string end)
     {
