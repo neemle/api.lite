@@ -68,6 +68,26 @@ public sealed class ProgressMessageTests
             frame);
     }
 
+    [Theory(DisplayName = "[SEC][UC-043] [APIL-106 D5] a message is cut at 4096 UTF-16 characters: one less and "
+                          + "exactly the cap are written whole, one more is cut, a surrogate pair is never split")]
+    [InlineData(4095, 0, 4095)]
+    [InlineData(4096, 0, 4096)]
+    [InlineData(4097, 0, 4096)]
+    [InlineData(9000, 0, 4096)]
+    [InlineData(4094, 1, 4096)]
+    [InlineData(4095, 1, 4095)]
+    public async Task A_message_is_capped(int letters, int pairs, int written)
+    {
+        var rig = new ProgressSinkRig();
+        var message = new string('a', letters) + string.Concat(Enumerable.Repeat("\ud83d\ude00", pairs));
+
+        await rig.Sink.ReportAsync(1, null, message);
+
+        var sent = MessageOf(Assert.Single(rig.Frames));
+        Assert.Equal(written, sent.Length);
+        Assert.Equal(message[..written], sent);
+    }
+
     private static string MessageOf(string frame)
     {
         using var document = JsonDocument.Parse(frame[Prefix.Length..].TrimEnd('\n'));

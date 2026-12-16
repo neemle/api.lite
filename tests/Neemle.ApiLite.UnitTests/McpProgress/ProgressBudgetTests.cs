@@ -14,36 +14,21 @@ public sealed class ProgressBudgetTests
                         + "slot is returned once when the call ends")]
     public async Task The_excess_progress_call_is_refused_before_the_handler()
     {
-        var entered = Signal();
-        var release = Signal();
-        var runs = 0;
+        var hold = new Hold();
         await using var rig = await ProgressRig.StartAsync(options => options.MaxStreams = 1);
-        rig.Add("rt.hold", async call =>
-        {
-            Interlocked.Increment(ref runs);
-            await call.Progress.ReportAsync(1);
-            entered.TrySetResult();
-            await release.Task;
-            return McpWire.ToolText(call.RpcId, "done");
-        });
+        rig.Add("rt.hold", hold.Handler);
         var first = await rig.OpenAsync(ProgressRig.Call("rt.hold"));
-        await entered.Task.WaitAsync(ProgressRig.Detector);
+        await hold.Entered.Task.WaitAsync(ProgressRig.Detector);
         Assert.Equal(1, rig.Budget.Taken);
 
         var refused = await rig.SendAsync(ProgressRig.Call("rt.hold", id: "6"));
         var plain = await rig.SendAsync(ProgressRig.Call(LegacyPinHost.Mid, null, null));
 
-        Assert.Equal(503, refused.Status);
-        Assert.Contains("Retry-After: 5", refused.Headers);
-        GoldenJson.AssertByteExact(Refusal, refused.Body);
-        Assert.Equal(1, runs);
+        AssertRefused(refused);
+        Assert.Equal(1, hold.Runs);
         Assert.Equal(200, plain.Status);
-        release.SetResult();
-        Assert.Equal(ProgressRig.Notification("\"tok\"", "1"), await first.NextAsync());
-        Assert.Equal(ProgressRig.Result("5", "done"), await first.NextAsync());
-        for (var request = 0; request < 3; request++) await rig.EndedAsync();
-        Assert.Equal(0, rig.Budget.Taken);
-        Assert.Equal(200, (await rig.SendAsync(ProgressRig.Call(LegacyPinHost.Mid))).Status);
+        hold.Release.SetResult();
+        await AssertReturnedAsync(rig, first);
     }
 
     [Fact(DisplayName = "[SEC][UC-043] [APIL-106 AC9] the budget is the ONE accounting of the stream leaves: an open "
@@ -88,4 +73,40 @@ public sealed class ProgressBudgetTests
     }
 
     private static TaskCompletionSource Signal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    private static void AssertRefused(WireReply refused)
+    {
+        Assert.Equal(503, refused.Status);
+        Assert.Contains("Retry-After: 5", refused.Headers);
+        GoldenJson.AssertByteExact(Refusal, refused.Body);
+    }
+
+    private static async Task AssertReturnedAsync(ProgressRig rig, McpListenHttpStream first)
+    {
+        Assert.Equal(ProgressRig.Notification("\"tok\"", "1"), await first.NextAsync());
+        Assert.Equal(ProgressRig.Result("5", "done"), await first.NextAsync());
+        for (var request = 0; request < 3; request++) await rig.EndedAsync();
+        Assert.Equal(0, rig.Budget.Taken);
+        Assert.Equal(200, (await rig.SendAsync(ProgressRig.Call(LegacyPinHost.Mid))).Status);
+    }
+
+    private sealed class Hold
+    {
+        private int runs;
+
+        internal TaskCompletionSource Entered { get; } = Signal();
+
+        internal TaskCompletionSource Release { get; } = Signal();
+
+        internal int Runs => Volatile.Read(ref runs);
+
+        internal Func<McpToolInvocation, Task<string>> Handler => async call =>
+        {
+            Interlocked.Increment(ref runs);
+            await call.Progress.ReportAsync(1);
+            Entered.TrySetResult();
+            await Release.Task;
+            return McpWire.ToolText(call.RpcId, "done");
+        };
+    }
 }

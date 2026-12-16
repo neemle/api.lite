@@ -8,6 +8,8 @@ internal static class McpProgressFrame
 {
     internal const string Method = "notifications/progress";
 
+    internal const int MaxMessageChars = 4096;
+
     internal static ReadOnlyMemory<byte> Notification(string token, double progress, double? total, string? message)
     {
         var buffer = new ArrayBufferWriter<byte>();
@@ -45,8 +47,13 @@ internal static class McpProgressFrame
         return safe.ToString();
     }
 
-    private static string? Text(string? message) =>
-        message is { } text && WellFormed(text) ? Neutralized(text) : null;
+    private static string? Text(string? message) => message is null ? null : Clean(Capped(message));
+
+    private static string? Clean(string text) => WellFormed(text) ? Neutralized(text) : null;
+
+    private static string Capped(string text) => text.Length <= MaxMessageChars
+        ? text
+        : text[..(char.IsHighSurrogate(text[MaxMessageChars - 1]) ? MaxMessageChars - 1 : MaxMessageChars)];
 
     private static bool WellFormed(string text)
     {

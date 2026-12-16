@@ -1,7 +1,13 @@
 namespace Neemle.ApiLite.Tests;
 
-internal sealed class ProgressFailingBody(Func<Exception> failure) : Stream
+internal sealed class ProgressFailingBody(Func<Exception> failure, int skip = 0, int count = int.MaxValue) : Stream
 {
+    private readonly RecordingResponseBody inner = new();
+
+    private int operations;
+
+    internal RecordingResponseBody Recorded => inner;
+
     public override bool CanRead => false;
 
     public override bool CanSeek => false;
@@ -26,12 +32,19 @@ internal sealed class ProgressFailingBody(Func<Exception> failure) : Stream
         _ => new Exception("planted"),
     };
 
-    public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default) =>
-        throw failure();
+    public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+    {
+        Fail();
+        return inner.WriteAsync(buffer, cancellationToken);
+    }
 
-    public override Task FlushAsync(CancellationToken cancellationToken) => throw failure();
+    public override Task FlushAsync(CancellationToken cancellationToken)
+    {
+        Fail();
+        return Task.CompletedTask;
+    }
 
-    public override void Flush() => throw failure();
+    public override void Flush() => Fail();
 
     public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
 
@@ -39,5 +52,11 @@ internal sealed class ProgressFailingBody(Func<Exception> failure) : Stream
 
     public override void SetLength(long value) => throw new NotSupportedException();
 
-    public override void Write(byte[] buffer, int offset, int count) => throw failure();
+    public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+    private void Fail()
+    {
+        var at = operations++;
+        if (at >= skip && at - skip < count) throw failure();
+    }
 }

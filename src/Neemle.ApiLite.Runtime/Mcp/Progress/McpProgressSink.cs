@@ -14,8 +14,6 @@ internal sealed class McpProgressSink : IMcpProgress, IAsyncDisposable
 
     private readonly CancellationToken aborted;
 
-    private readonly CancellationTokenSource ending;
-
     private readonly McpSseWriter writer;
 
     private readonly string token;
@@ -39,22 +37,21 @@ internal sealed class McpProgressSink : IMcpProgress, IAsyncDisposable
         time = options.TimeProvider;
         interval = options.ProgressMinInterval;
         aborted = context.RequestAborted;
-        ending = CancellationTokenSource.CreateLinkedTokenSource(aborted);
-        writer = new McpSseWriter(context.Response, options, ending.Token);
+        writer = new McpSseWriter(context.Response, options, aborted);
     }
 
     internal static McpProgressSink Begin(HttpContext context, string token, McpOptions options)
     {
         var sink = new McpProgressSink(context, token, options);
         context.RequestAborted = sink.writer.Closed;
-        context.Items[ItemKey] = sink;
+        context.Items[ItemKey] = (Func<IMcpProgress>)(() => sink);
         return sink;
     }
 
     internal static IMcpProgress For(IServiceProvider services) =>
         services.GetService<IHttpContextAccessor>() is { HttpContext: { } http }
-        && http.Items.TryGetValue(ItemKey, out var sink) && sink is IMcpProgress progress
-            ? progress
+        && http.Items.TryGetValue(ItemKey, out var held) && held is Func<IMcpProgress> sink
+            ? sink()
             : McpProgressNone.Instance;
 
     public async Task ReportAsync(double progress, double? total = null, string? message = null)
@@ -66,7 +63,7 @@ internal sealed class McpProgressSink : IMcpProgress, IAsyncDisposable
         }
         catch (Exception)
         {
-            Abandon();
+            done = true;
         }
         finally
         {
@@ -80,10 +77,7 @@ internal sealed class McpProgressSink : IMcpProgress, IAsyncDisposable
         try
         {
             done = true;
-            if (!opened) return McpModernToolsCall.Result(answer);
-            await writer.WriteMessageAsync(
-                Encoding.UTF8.GetBytes(McpModernToolsCall.WithResultType(answer)));
-            return Results.Empty;
+            return opened ? await StreamResultAsync(answer) : McpModernToolsCall.Result(answer);
         }
         finally
         {
@@ -97,7 +91,6 @@ internal sealed class McpProgressSink : IMcpProgress, IAsyncDisposable
         context.RequestAborted = aborted;
         context.Items.Remove(ItemKey);
         await writer.CloseAsync();
-        ending.Dispose();
     }
 
     private bool Admits(double progress) =>
@@ -116,15 +109,17 @@ internal sealed class McpProgressSink : IMcpProgress, IAsyncDisposable
         (sentProgress, sentAt) = (progress, time.GetTimestamp());
     }
 
-    private void Abandon()
+    private async Task<IResult> StreamResultAsync(string answer)
     {
-        done = true;
         try
         {
-            ending.Cancel();
+            await writer.WriteMessageAsync(Encoding.UTF8.GetBytes(McpModernToolsCall.WithResultType(answer)));
         }
         catch (Exception)
         {
+            context.Abort();
         }
+
+        return Results.Empty;
     }
 }

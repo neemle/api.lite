@@ -6,36 +6,57 @@ namespace Neemle.ApiLite.Tests;
 [Trait("Layer", "Unit")]
 public sealed class ProgressFailClosedTests
 {
-    [Theory(DisplayName = "[SEC][UC-043] [APIL-106 AC5] a write that fails for any reason is no exception for the "
-                          + "handler: the call is cancelled, nothing more is written and later reports are no-ops")]
+    [Theory(DisplayName = "[SEC][UC-043] [APIL-106 AC5 D6] a progress write that fails for any reason is no exception "
+                          + "for the handler and never costs the tool result: progress stops, the call goes on and "
+                          + "the final result frame is still written")]
     [InlineData(nameof(Exception))]
     [InlineData(nameof(InvalidOperationException))]
     [InlineData(nameof(NullReferenceException))]
     [InlineData(nameof(ArgumentException))]
     [InlineData(nameof(ObjectDisposedException))]
-    [InlineData(nameof(OperationCanceledException))]
-    public async Task A_failing_write_stops_the_stream_and_throws_nothing(string kind)
+    public async Task A_failing_progress_write_never_loses_the_result(string kind)
     {
-        var rig = new ProgressSinkRig(new ProgressFailingBody(() => ProgressFailingBody.Of(kind)));
+        var body = new ProgressFailingBody(() => ProgressFailingBody.Of(kind), skip: 0, count: 1);
+        var rig = new ProgressSinkRig(body);
 
         await rig.Sink.ReportAsync(1);
         await rig.Sink.ReportAsync(2);
         var result = await rig.Sink.CompleteAsync(ProgressSinkRig.Answer);
 
-        Assert.True(rig.Context.RequestAborted.IsCancellationRequested);
+        Assert.False(rig.Context.RequestAborted.IsCancellationRequested);
+        Assert.Equal([ProgressSinkRig.Final], ProgressSinkRig.Text(body.Recorded));
         Assert.Same(Results.Empty, result);
+        Assert.False(rig.Lifetime.Aborted);
     }
 
-    [Fact(DisplayName = "[SEC][UC-043] [APIL-106 AC5] a cancellation callback of the handler that throws does not "
-                        + "surface through the sink either")]
-    public async Task A_throwing_cancellation_callback_is_not_surfaced()
+    [Fact(DisplayName = "[SEC][UC-043] [APIL-106 D6] when the final result cannot be written either the connection is "
+                        + "aborted, never closed as if the call had completed, and nothing is thrown")]
+    public async Task A_final_frame_that_cannot_be_written_aborts_the_connection()
     {
-        var rig = new ProgressSinkRig(new ProgressFailingBody(() => ProgressFailingBody.Of(nameof(Exception))));
-        using var registration = rig.Context.RequestAborted.Register(() => throw new InvalidOperationException("x"));
-
+        var body = new ProgressFailingBody(() => ProgressFailingBody.Of(nameof(Exception)), skip: 3);
+        var rig = new ProgressSinkRig(body);
         await rig.Sink.ReportAsync(1);
 
+        var result = await rig.Sink.CompleteAsync(ProgressSinkRig.Answer);
+
+        Assert.True(rig.Lifetime.Aborted);
+        Assert.Same(Results.Empty, result);
+        Assert.Equal([ProgressSinkRig.Notification("1")], ProgressSinkRig.Text(body.Recorded));
+    }
+
+    [Fact(DisplayName = "[SEC][UC-043] [APIL-106 AC5] a write cancelled by the stream itself closes the stream and "
+                        + "cancels the call, and nothing is thrown")]
+    public async Task A_cancelled_write_closes_the_stream()
+    {
+        var body = new ProgressFailingBody(() => ProgressFailingBody.Of(nameof(OperationCanceledException)), 0, 1);
+        var rig = new ProgressSinkRig(body);
+
+        await rig.Sink.ReportAsync(1);
+        var result = await rig.Sink.CompleteAsync(ProgressSinkRig.Answer);
+
         Assert.True(rig.Context.RequestAborted.IsCancellationRequested);
+        Assert.Empty(body.Recorded.Chunks);
+        Assert.Same(Results.Empty, result);
     }
 
     [Fact(DisplayName = "[SEC][UC-043] [APIL-106 AC5] when the client has already gone a report writes nothing and "

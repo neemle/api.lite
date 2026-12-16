@@ -1,5 +1,6 @@
 using System.Threading.Channels;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Neemle.ApiLite.Tests;
@@ -32,37 +33,14 @@ internal sealed class ProgressRig : IAsyncDisposable
 
     internal McpStreamBudget Budget => host.Services.GetRequiredService<McpStreamBudget>();
 
-    internal static async Task<ProgressRig> StartAsync(Action<McpOptions>? configure = null, bool users = false)
+    internal static async Task<ProgressRig> StartAsync(
+        Action<McpOptions>? configure = null, bool users = false, Action<IServiceCollection>? extra = null)
     {
         var time = new ManualTimeProvider();
         var ended = Channel.CreateUnbounded<bool>();
         var started = await LoopbackMcpHost.StartAsync(
-            (IServiceCollection services) =>
-            {
-                if (users) services.AddSingleton<IAuthenticator, SecHeaderAuthenticator>();
-                services.AddApiLite(options =>
-                {
-                    LegacyPinHost.Configure(options);
-                    options.Mcp.Eras = McpEras.Both;
-                    options.Mcp.TimeProvider = time;
-                    configure?.Invoke(options.Mcp);
-                });
-            },
-            (WebApplication app) =>
-            {
-                app.Use(async (context, next) =>
-                {
-                    try
-                    {
-                        await next(context);
-                    }
-                    finally
-                    {
-                        ended.Writer.TryWrite(true);
-                    }
-                });
-                McpEndpoint.Map(app, LegacyPinHost.Registration, app.Services.GetRequiredService<ApiLiteOptions>());
-            });
+            (IServiceCollection services) => Register(services, time, configure, users, extra),
+            (WebApplication app) => Route(app, ended));
         return new ProgressRig(started, time, ended);
     }
 
@@ -111,6 +89,39 @@ internal sealed class ProgressRig : IAsyncDisposable
     }
 
     internal AbortableRequest Start(HttpRequestMessage request) => new AbortableClient(host.BaseAddress).Start(request);
+
+    private static void Register(
+        IServiceCollection services, ManualTimeProvider time, Action<McpOptions>? configure, bool users,
+        Action<IServiceCollection>? extra)
+    {
+        if (users) services.AddSingleton<IAuthenticator, SecHeaderAuthenticator>();
+        extra?.Invoke(services);
+        services.AddApiLite(options =>
+        {
+            LegacyPinHost.Configure(options);
+            options.Mcp.Eras = McpEras.Both;
+            options.Mcp.TimeProvider = time;
+            configure?.Invoke(options.Mcp);
+        });
+    }
+
+    private static void Route(WebApplication app, Channel<bool> ended)
+    {
+        app.Use((context, next) => Ending(context, next, ended));
+        McpEndpoint.Map(app, LegacyPinHost.Registration, app.Services.GetRequiredService<ApiLiteOptions>());
+    }
+
+    private static async Task Ending(HttpContext context, RequestDelegate next, Channel<bool> ended)
+    {
+        try
+        {
+            await next(context);
+        }
+        finally
+        {
+            ended.Writer.TryWrite(true);
+        }
+    }
 
     internal static string Frame(string json) => "event: message\ndata: " + json + "\n\n";
 

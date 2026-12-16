@@ -16,6 +16,23 @@ public sealed class ProgressMonotonicTests
         Assert.Equal([ProgressSinkRig.Notification("5"), ProgressSinkRig.Notification("7")], rig.Frames);
     }
 
+    [Theory(DisplayName = "[SEC][UC-043] [APIL-106 AC3] each value is compared with the LAST value sent, not "
+                          + "the first: only a value above it goes")]
+    [InlineData("1,5,3", "1,5")]
+    [InlineData("5,7,6", "5,7")]
+    [InlineData("1,5,5", "1,5")]
+    [InlineData("3,2,1", "3")]
+    [InlineData("1,2,1.5,2.5", "1,2,2.5")]
+    [InlineData("-1,-2,0,-0.5", "-1,0")]
+    public async Task A_value_is_compared_with_the_last_one_sent(string reported, string sent)
+    {
+        var rig = new ProgressSinkRig();
+
+        foreach (var value in reported.Split(',')) await rig.Sink.ReportAsync(double.Parse(value));
+
+        Assert.Equal([.. sent.Split(',').Select(value => ProgressSinkRig.Notification(value))], rig.Frames);
+    }
+
     [Theory(DisplayName = "[SEC][UC-043] [APIL-106 AC3] the first value may be zero, negative or fractional, and "
                           + "each later one must be strictly greater")]
     [InlineData(0.0, "0")]

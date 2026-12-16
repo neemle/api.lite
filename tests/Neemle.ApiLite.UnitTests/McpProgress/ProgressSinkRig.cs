@@ -1,5 +1,6 @@
 using System.Text;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -9,12 +10,16 @@ internal sealed class ProgressSinkRig
     {
         Options = new McpOptions { TimeProvider = Time, ProgressMinInterval = interval ?? TimeSpan.Zero };
         Body = new RecordingResponseBody();
-        Context = new DefaultHttpContext { RequestAborted = aborted };
+        Context = new DefaultHttpContext();
+        Context.Features.Set<IHttpRequestLifetimeFeature>(Lifetime);
+        Context.RequestAborted = aborted;
         Context.Response.Body = body ?? Body;
         Sink = McpProgressSink.Begin(Context, "\"tok\"", Options);
     }
 
     internal ManualTimeProvider Time { get; } = new();
+
+    internal McpListenLifetime Lifetime { get; } = new();
 
     internal McpOptions Options { get; }
 
@@ -24,7 +29,10 @@ internal sealed class ProgressSinkRig
 
     internal McpProgressSink Sink { get; }
 
-    internal IReadOnlyList<string> Frames => [.. Body.Chunks.Select(chunk => Encoding.UTF8.GetString(chunk))];
+    internal IReadOnlyList<string> Frames => Text(Body);
+
+    internal static IReadOnlyList<string> Text(RecordingResponseBody body) =>
+        [.. body.Chunks.Select(chunk => Encoding.UTF8.GetString(chunk))];
 
     internal static string Answer => McpWire.ToolText("5", "done");
 
