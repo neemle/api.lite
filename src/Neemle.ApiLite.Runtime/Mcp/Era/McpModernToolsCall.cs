@@ -29,7 +29,6 @@ internal static class McpModernToolsCall
         return host.Call(call.Root, call.Id, call.Caller, services, UnknownTool);
     }
 
-    // An empty answer means something else (an admission stage) already answered the HTTP response: write nothing.
     internal static IResult Result(string answer) =>
         answer.Length == 0 ? Results.Empty : McpEraResult.Json(StatusCodes.Status200OK, WithResultType(answer));
 
