@@ -16,10 +16,11 @@ internal static class McpServerDiscover
             ? Task.FromResult(false)
             : await McpDiscoveryResult.ListChangedAsync(services);
         bool? listChanged = outcome.IsCompleted ? await outcome : null;
+        var events = McpEventsGate.Offered(services, options);
         return McpDiscoveryResult.Answer(call, McpCacheScope.Of(host, services), writer =>
         {
             WriteVersions(writer, options.Mcp.Eras);
-            WriteCapabilities(writer, tools, listChanged is true);
+            WriteCapabilities(writer, tools, listChanged is true, events);
             if (options.McpInstructions is { } instructions) writer.WriteString("instructions", instructions);
         }, listChanged is not null);
     }
@@ -31,13 +32,21 @@ internal static class McpServerDiscover
         writer.WriteEndArray();
     }
 
-    private static void WriteCapabilities(Utf8JsonWriter writer, bool tools, bool listChanged)
+    private static void WriteCapabilities(Utf8JsonWriter writer, bool tools, bool listChanged, bool events)
     {
         writer.WriteStartObject("capabilities");
         if (tools)
         {
             writer.WriteStartObject("tools");
             if (listChanged) writer.WriteBoolean("listChanged", true);
+            writer.WriteEndObject();
+        }
+
+        if (events)
+        {
+            writer.WriteStartObject("extensions");
+            writer.WriteStartObject(McpEventsExtension.Id);
+            writer.WriteEndObject();
             writer.WriteEndObject();
         }
 

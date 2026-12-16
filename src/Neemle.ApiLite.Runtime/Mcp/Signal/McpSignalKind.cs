@@ -4,4 +4,5 @@ namespace Neemle.ApiLite;
 public enum McpSignalKind
 {
     ToolsChanged = 1,
+    EventsChanged = 2,
 }

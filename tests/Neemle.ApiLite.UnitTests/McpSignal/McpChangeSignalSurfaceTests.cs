@@ -4,7 +4,7 @@ using Xunit;
 namespace Neemle.ApiLite.Tests;
 
 // AC5 of APIL-81: a signal carries no data. The public members of the signal types are listed here and compared with
-// the expected set; none takes or returns a tool name, a spec or a snapshot, and the only kind is ToolsChanged.
+// the expected set; none takes or returns a tool name, a spec or a snapshot.
 [Trait("Layer", "Unit")]
 public class McpChangeSignalSurfaceTests
 {
@@ -38,7 +38,7 @@ public class McpChangeSignalSurfaceTests
         Assert.Equal(
             Sorted("Void Publish(McpSignalKind)", "IDisposable Subscribe(Action`1)"),
             Members(typeof(IMcpChangeSignal)));
-        Assert.Equal(["ToolsChanged"], Enum.GetNames<McpSignalKind>());
+        Assert.Equal(["ToolsChanged", "EventsChanged"], Enum.GetNames<McpSignalKind>());
         Assert.Equal(
             Sorted(
                 ".ctor(Int32)", "Int32 DefaultPendingLimit", "Int64 DroppedCount", "Int64 FailedCount",

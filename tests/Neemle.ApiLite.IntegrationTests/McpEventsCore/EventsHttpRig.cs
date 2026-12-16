@@ -1,0 +1,88 @@
+using System.Text;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Neemle.ApiLite.Tests;
+
+internal sealed class EventsHttpRig : IAsyncDisposable
+{
+    internal const string Version = "2026-07-28";
+
+    internal const string Granted = "33333333-3333-3333-3333-333333333333";
+
+    internal const string Plain = "44444444-4444-4444-4444-444444444444";
+
+    private readonly LoopbackMcpHost host;
+    private readonly HttpClient client;
+
+    private EventsHttpRig(LoopbackMcpHost host)
+    {
+        this.host = host;
+        client = new HttpClient { BaseAddress = host.BaseAddress, Timeout = TimeSpan.FromSeconds(10) };
+    }
+
+    internal IMcpEventTypeRegistry Registry => host.Services.GetRequiredService<IMcpEventTypeRegistry>();
+
+    internal static async Task<EventsHttpRig> StartAsync(
+        bool events, McpEras eras = McpEras.Both, bool authenticated = false)
+    {
+        var started = await LoopbackMcpHost.StartAsync(
+            collection =>
+            {
+                collection.AddApiLite(options =>
+                {
+                    options.McpServerName = "events-server";
+                    options.Version = "1.0.0";
+                    options.Mcp.Events = events;
+                    options.Mcp.Eras = eras;
+                    options.Mcp.EventDelivery = McpEventDelivery.Poll | McpEventDelivery.Push;
+                });
+                if (authenticated) collection.AddSingleton<IAuthenticator, SecHeaderAuthenticator>();
+                collection.AddSingleton<IAuthorizer, GrantsOneUser>();
+            },
+            app => McpEndpoint.Map(
+                app, new("apil108.http", nameof(EventsHttpHost), _ => new EventsHttpHost()),
+                app.Services.GetRequiredService<ApiLiteOptions>()));
+        return new EventsHttpRig(started);
+    }
+
+    internal Task<(int Status, string Body)> ModernAsync(string method, string? user = null) =>
+        PostAsync(method, user, Version);
+
+    internal Task<(int Status, string Body)> LegacyAsync(string method, string? user = null) =>
+        PostAsync(method, user, null);
+
+    private async Task<(int Status, string Body)> PostAsync(string method, string? user, string? version)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/mcp")
+        {
+            Content = new StringContent(
+                $$"""{"jsonrpc":"2.0","id":1,"method":"{{method}}"}""", Encoding.UTF8, "application/json"),
+        };
+        if (version is not null)
+        {
+            request.Headers.Add("MCP-Protocol-Version", version);
+            request.Headers.Add("Mcp-Method", method);
+        }
+
+        if (user is not null) request.Headers.Add(SecHeaderAuthenticator.Header, user);
+        using var response = await client.SendAsync(request);
+        return ((int)response.StatusCode, await response.Content.ReadAsStringAsync());
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        client.Dispose();
+        await host.DisposeAsync();
+    }
+
+    private sealed class GrantsOneUser : IAuthorizer
+    {
+        public Task<bool> HasPermissionAsync(string userId, string permission) =>
+            Task.FromResult(userId == Granted && permission == "events.read");
+    }
+}
+
+internal sealed class EventsHttpHost : McpHost
+{
+    protected override IReadOnlyList<McpToolSpec> Catalogue { get; } = [new("base_one", "generated one", [])];
+}

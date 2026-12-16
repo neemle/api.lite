@@ -49,9 +49,7 @@ internal static class McpEraRouter
         HttpContext context, McpModernMethodTable methods, McpCaller caller, string? method, JsonElement root, string id) =>
         methods.TryGet(method, out var handler)
             ? handler(new McpModernCall(context, method!, id, root, caller))
-            : Task.FromResult(McpEraResult.Json(
-                StatusCodes.Status404NotFound,
-                McpWire.RpcError(id, McpJsonRpc.MethodNotFoundCode, $"Method not found: {method}")));
+            : Task.FromResult(McpEraResult.MethodNotFound(id, method));
 
     private static IResult Unsupported(string id, McpEras eras, string? requested)
     {
