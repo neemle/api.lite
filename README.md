@@ -155,9 +155,10 @@ the one full table: every property, its default and when to set it, among them `
 this project, runtime types only) and `ApiLitePreCompile` (run the generators with the packaged runner before the
 compiler instead of inside it).
 
-Every default names a type the runtime ships, and the two data-access hooks default to `none`, so a project with no
-`ApiLite*` property compiles. A host with its own types (an existing helper, its own access service) points the
-generated code at them instead.
+Every default names a type the runtime ships, except `ApiLiteResolvableKinds` (a class of yours that a tool with a
+`Resolved` access needs), and the two data-access hooks default to `none`, so a project with no `ApiLite*` property
+compiles unless a tool declares a `Resolved` access. A host with its own types (an existing helper, its own result type)
+points the generated code at them instead.
 
 ## Building and checking
 

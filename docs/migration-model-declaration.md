@@ -105,17 +105,17 @@ what the build reports. Read this list before you upgrade.
 - **A role attribute of your own that no `ApiLiteGate` declares is no gate.** It compiles and is not read.
 - **A facts type named by the removed `ApiLiteRequestFacts` property is no longer stamped.** Declare
   `[assembly: ApiLiteFacts]`.
-- **The three-argument `HasPermissionAsync` is never called.** A class that implements `IAuthorizer` and also has a
-  public instance `Task<bool> HasPermissionAsync(string, string, Guid?)` with no `ref`, `out` or `in` parameter and no
-  type parameter, declared or inherited from a base class, is `APILITE062`. A differently shaped overload (another
-  return type such as `ValueTask<bool>`, another parameter list, a static or generic method) is not reported, and is not
-  called either. A check that lived in that method is not asked any more, so the build refuses the class instead of
-  letting it open. The remedy: move the check into the two-argument method, or into a `Permission` method of a model,
-  which receives the id (the two-argument method receives none), then remove or rename the old method. For an inherited
-  method fix the library, or implement `IAuthorizer` on a class that does not inherit it. The refusal cannot be
-  suppressed with `#pragma`, and `NoWarn` silences it for the whole project, every authorizer included. It is not
-  reported for an authorizer in an assembly that is not referenced at compile time, with the package's analyzers off, or
-  with the diagnostic suppressed.
+- **The three-argument `HasPermissionAsync` is never called.** A class, record or struct that implements `IAuthorizer`
+  and also has a public instance `Task<bool> HasPermissionAsync(string, string, Guid?)` with no `ref`, `out` or `in`
+  parameter and no type parameter, declared or inherited from a base class, is `APILITE062`. A differently shaped
+  overload (another return type such as `ValueTask<bool>`, another parameter list, a static or generic method) is not
+  reported, and is not called either. A check that lived in that method is not asked any more, so the build refuses the
+  class instead of letting it open. The remedy: move the check into the two-argument method, or into a `Permission`
+  method of a model, which receives the id (the two-argument method receives none), then remove or rename the old
+  method. For an inherited method fix the library, or implement `IAuthorizer` on a class that does not inherit it. The
+  refusal cannot be suppressed with `#pragma`, and `NoWarn` silences it for the whole project, every authorizer
+  included. It is not reported for an authorizer in an assembly that is not referenced at compile time, with the
+  package's analyzers off, or with the diagnostic suppressed.
 - **Declarations are read for the compilation that generates the call.** A controller of a referenced project that has
   no `[assembly: ApiLiteModel]` of its own gets no model gate from the project that references it. A gate or a model
   that any referenced assembly declares counts: a project that serves a method with such a gate declares the gate too
@@ -155,14 +155,16 @@ what the build reports. Read this list before you upgrade.
   `[RequirePermission]` respectively; one kind does not answer the other.
 - `[Authorize]` on a type that a request binds (a body record, its base or member types, a tool argument type) is
   `APILITE063` when a call that binds it authenticates nobody, and a DTO or model library that runs the generator and
-  writes `[Authorize]` on a record or class that none of its own calls binds fails its own build the same way: remove
-  the attribute, it changes nothing. `[Authorize]` on a method that is not served (a mapped lambda, a hand-mapped
-  method, a local function, a record controller method) is `APILITE063`, and `[Authorize]` on a class covers only the
-  actions and tools that class declares: a deriving class that declares none, or a static handler class, is
-  `APILITE063`.
+  writes `[Authorize]` on a record or class that is not abstract and that none of its own calls binds or reads fails its
+  own build the same way: remove the attribute, it changes nothing. `[Authorize]` on a method that is not served (a
+  mapped lambda, a hand-mapped method, a local function, a record controller method) is `APILITE063`, and `[Authorize]`
+  on a class covers only the actions and tools that class declares: a class that is not abstract, declares none and is
+  not read through a deriving class that declares one (a deriving class that declares none, or a static handler class)
+  is `APILITE063`, while an abstract class, and a class read through a deriving class that declares an action, are not
+  reported.
 - `[CurrentUser]` or `[CurrentPat]` on a parameter of anything but a served method, `[CurrentPat]` on a parameter that
-  also carries `[CurrentUser]` (the first always won; remove one) and a `Bound` or `Resolved` `[McpAccess]` on a method
-  that is no tool are `APILITE063`.
+  also carries `[CurrentUser]` (on a REST action the first always won, on a tool both together were already an error;
+  remove one) and a `Bound` or `Resolved` `[McpAccess]` on a method that is no tool are `APILITE063`.
 - A referenced served type is read through its constructors with their parameters, and through the accessors and
   constructors of a body type a served call binds: `[CurrentUser]`, `[CurrentPat]` or a declared gate on such a
   parameter is `APILITE063` naming the owner and its assembly, and the remedy is in that assembly.
@@ -184,10 +186,11 @@ what the build reports. Read this list before you upgrade.
 ### A declaration the host does not read in a reference
 
 A reference is read only through what a served call passes through: the tool or action method with its parameters and
-return value, the methods behind and below it, the attributes of its types, their constructors with their parameters,
-the accessors of a bound body type, the assembly and module attributes of those assemblies. A gate, a derived gate,
-`[RequirePermission]` or `[Authorize]` written on an unserved method of a reference, and accessors, fields, events and
-enums outside that set, are not read, and nothing reports them. Fix the library: the host cannot change it.
+return value, the methods behind and below it, the attributes of its types, the constructors of the type that contains
+it with their parameters, the attributes, constructors, properties and accessors of a bound body type, and the assembly
+and module attributes of those assemblies. A gate, a derived gate, `[RequirePermission]` or `[Authorize]` written on an
+unserved method of a reference, and accessors, fields, events and enums outside that set, are not read, and nothing
+reports them. Fix the library: the host cannot change it.
 
 ## Worked example: a host shaped like a tenant and its scopes
 

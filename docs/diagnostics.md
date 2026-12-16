@@ -352,9 +352,10 @@ not reported.
 - **A gate derived from a declared gate attribute** is declared itself: write `[assembly: ApiLiteGate]` for the derived
   class, with its model, in the project that generates the call (for a REST endpoint the assembly of the controller, for
   a tool the project that declares `[McpToolHost]`), and put the attribute on the served method. The message says that
-  the class derives from the declared attribute and that a gate is matched by its exact class; for a REST action of a
-  referenced assembly, which this project cannot change, it also names that assembly, as the one that must make the
-  declaration, and for a tool, which this project declares, it names none.
+  the class derives from the declared attribute and that a gate is matched by its exact class. For a method of a
+  referenced assembly that is served as a REST action (alone or also as a tool), which this project cannot change, it
+  also names that assembly, as the one that must make the declaration; for a method served only as a tool, which this
+  project declares, it names none, whatever else the assembly serves.
 - **APILITE033** advises making the member a constructor parameter. For a property that a record inherits from a base
   record, virtual or not, a parameter of that name is not a new property: the compiler warns that it is unread
   (`CS8907`, an error when warnings are errors); there, remove the rule from the body type and check the value in the

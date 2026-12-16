@@ -9,7 +9,7 @@ implicit using):
 
 | Attribute | On | Meaning |
 | --- | --- | --- |
-| `[ApiController(prefix)]` | class | the class is a controller. A `prefix`, or `Versioned = true`, puts it in the route-prefix model, and `SkipResourceGates = true` turns the model gates off for it: both are explained in [Routes, models and gates](#routes-models-and-gates). |
+| `[ApiController(prefix)]` | class | the class is a controller. A `prefix`, or `Versioned = true`, puts it in the route-prefix model, and `SkipResourceGates = true` turns the model gates off for its REST routes, and on MCP removes the default question of its tools: both are explained in [Routes, models and gates](#routes-models-and-gates). |
 | `[ApiRoutePrefix(prefix)]` | assembly | the global prefix the route-prefix model puts before a controller's prefix; `/api/v1` when the assembly declares none. |
 | `[assembly: ApiLiteModel(token, idType, typeof(Service), ...)]` | assembly | declares a model: the route token and the `[McpAccess]` `Model` that name it, its id type and the host service whose methods (`Reach`, `Parent` with `ParentOf`, `Permission`, `Resolve`) answer the questions about it. |
 | `[assembly: ApiLiteGate(typeof(Attribute), Model, Method)]` | assembly | declares the gate attribute class of the host and the method of the model's service that answers it. |
@@ -291,10 +291,12 @@ call reaches the admission stage with its request through it). `MapApiLite()` th
 2. maps every registered endpoint table;
 3. serves `GET /openapi.json`, assembled from every module's fragments;
 4. serves `POST /mcp` when an MCP host is registered: JSON-RPC `initialize`, `ping`, `tools/list` and `tools/call`, with
-   the argument checks of `McpToolIndex` before dispatch (see [below](#serving-mcp-from-your-own-endpoint)). When an
-   `IAuthenticator` is registered every MCP call is authenticated with it (`401` without a caller), then a body that is
-   not declared JSON (`application/json`, a charset parameter or a `+json` suffix) is refused `415` before it is read.
-   What a tool requires of its caller is in [Security and admission](#security-and-admission-rest-and-mcp).
+   the argument checks of `McpToolIndex` before dispatch (see [below](#serving-mcp-from-your-own-endpoint)). In a host
+   that configures no surface with `options.Auth`, the registered `IAuthenticator` is asked for every MCP call (`401`
+   without a caller); once a surface is configured, its providers decide (`401` for a challenge, a failure or no
+   outcome). Then a body that is not declared JSON (`application/json`, a charset parameter or a `+json` suffix) is
+   refused `415` before it is read. What a tool requires of its caller is in [Security and
+   admission](#security-and-admission-rest-and-mcp).
 
 ## Security and admission: REST and MCP
 
@@ -322,7 +324,7 @@ In this order, on both surfaces:
    and `ParentOf` is asked for each parent right after the question of the model, so a tool whose first `[McpAccess]`
    names a root argument and a later one a child under another root asks the root argument first. A refusal is the tool
    error of kind `Forbidden` with the text `Forbidden`. An id that is not an id of the declared type, or is the empty
-   `Guid`, is refused the same way before anything is asked; an absent optional argument of a `Bound` access asks
+   `Guid`, is refused the same way before any model is asked; an absent optional argument of a `Bound` access asks
    nothing, but a `Resolved` access always calls `Resolve` (with the empty string for an absent id) and a `null` answer
    refuses, and a parent that is not found refuses. A controller declared `SkipResourceGates = true` has no default
    question on MCP, as on REST (REST runs no gate for it at all): its tool is asked no `Reach`. Its ids are still read:
@@ -369,22 +371,23 @@ which is for what an action returns. The default stage is registered by `AddApiL
 `MapApiLite()` and registers no stage is open on MCP. More than one gate attribute on a tool is `APILITE021`, as on a
 REST action.
 
-`[AuditPermissionDenial]` on an `[McpTool]` files the same row as on REST, through the method of
-`[assembly: ApiLiteDenialAudit]`, with the model ids of the chain of the root that refused (a token the chain does not
-hold is passed as its default value) and the entity id of the parameter named by `EntityIdRouteParameter` (`Guid.Empty`
-when none is named); the entity id must be a required Guid argument of the tool and the tool must name a model whose
-root has a `Guid` id, else `APILITE034` is reported, and a host that declares no denial audit service cannot file the
-row at all (`APILITE034` on a tool, `APILITE018` on an action). A tool that names several models asks the permission of
-each root and files a row for the root that refused, so no root it names is hidden from the audit; the call is refused
-unless every root passes. A model id that is the empty `Guid` is refused without asking, and files no row (nobody was
-denied the permission). Host contract: `IAuthorizer.HasPermissionAsync(userId, permission)` receives no model id, so an
+`[AuditPermissionDenial]` on an `[McpTool]` files the same row as on REST, through the method of `[assembly:
+ApiLiteDenialAudit]`, with the model ids of the chain of the root that refused (a token the chain does not hold is
+passed as its default value) and the entity id of the parameter named by `EntityIdRouteParameter` (`Guid.Empty` when
+none is named); the entity id must be a required Guid argument of the tool and the tool must name a model whose root has
+a `Guid` id, else `APILITE034` is reported, and a host that declares no denial audit service cannot file the row at all
+(`APILITE034` on a tool, `APILITE018` on an action). A tool that names several models asks the permission of each root
+and files a row for the root that refused, so no root it names is hidden from the audit; the call is refused unless
+every root passes. A model id that is the empty `Guid` is refused without asking, and files no row (nobody was denied
+the permission). Host contract: `IAuthorizer.HasPermissionAsync(userId, permission)` receives no model id, so an
 authorizer that grants a permission grants it for every model; a check that depends on the model id is the `Permission`
 method of the root model. The user is handed to the authorizer as the authenticator spelt it (`McpCaller.UserId`), as on
 REST; a host that does not carry the caller as an `McpCaller` is handed the Guid's own spelling. A `[RequirePermission]`
 whose argument is not a string is asked as the empty permission, so an authorizer must deny the empty permission. Every
-id is read before the first question is asked, so a bad id anywhere in the list refuses the call unasked. `[CurrentPat]`
-does not make a tool private. Attributes are read on the method and its own class only, on both surfaces: an
-`[Authorize]` on a base class or an interface does not make a derived action private.
+id is read before the first model is asked, so a bad id anywhere in the list refuses the call before any model is asked
+(a `Resolved` access has already called `Resolve`). `[CurrentPat]` does not make a tool private. Attributes are read on
+the method and its own class only, on both surfaces: an `[Authorize]` on a base class or an interface does not make a
+derived action private.
 
 A success audit is a separate declaration. An `[McpTool]` that names `StampFrom` and `Audit` (`"<entityType> <action>"`)
 records its write through the method of `[assembly: ApiLiteWriteAudit]`, which needs a public `Guid` property `Id` on
@@ -395,20 +398,22 @@ and before the result text is written. A row is filed for an OK outcome only. An
 caught: it leaves the call, after the write ran. `Audit` without a declared service, `Audit` without `StampFrom` and
 `StampFrom` without `Audit` are `APILITE007` errors.
 
-A private tool needs an `IAuthenticator` (and an `IAuthorizer` for a permission that no root answers, and the denial and
-write audit services for a declared audit) registered, as a REST action does: `MapApiLite()` refuses to start without
-them and names the tool. When `/mcp` has an authenticator and it finds no caller, `/mcp` answers `401` before any tool,
-public ones included (a public tool is public to every authenticated caller, not to anonymous ones); the wrapper's own
-`Unauthorized` refusal covers a caller the authenticator named with something that is not a Guid, and a host that calls
-the generated dispatcher itself. A host that calls the dispatcher outside a request has no HTTP context: its admission
-stage is given an empty one, and a refusal on it is always the `Forbidden` tool error.
+A private tool needs an `IAuthenticator` or a provider configured for the MCP surface (and an `IAuthorizer` for a
+permission that no root answers, and the denial and write audit services for a declared audit) registered, as a REST
+action does: `MapApiLite()` refuses to start without them and names the tool. When the registered authenticator finds no
+caller, or the providers give a challenge, a failure or no outcome, `/mcp` answers `401` before any tool, public ones
+included (a public tool is not open to such a request; a caller the providers passed as anonymous reaches the public
+tools only); the wrapper's own `Unauthorized` refusal covers a caller the authenticator named with something that is not
+a Guid, and a host that calls the generated dispatcher itself. A host that calls the dispatcher outside a request has no
+HTTP context: its admission stage is given an empty one, and a refusal on it is always the `Forbidden` tool error.
 
 Behaviour change: an `[Authorize]` or `[RequirePermission]` action that was an `[McpTool]` used to be reachable over MCP
 without authentication or the permission and is now refused; a stage that refused without answering used to leave a REST
 request answered `200` with an empty body and is now `403`, and an MCP tool call used to skip the stage altogether. A
 private tool that names a model is now asked its question as its REST route is, so a host must register the service of
-the model for it (`MapApiLite()` names the tool when it is missing) and a caller that may not reach the id is refused.
-The stage of such a tool now sees the ids it names, so a stage that refuses an id refuses the call on MCP too.
+any model whose method the tool calls (`MapApiLite()` names the tool when it is missing) and a caller that may not reach
+the id is refused. The stage of such a tool now sees the ids it names, so a stage that refuses an id refuses the call on
+MCP too.
 
 Module initializers run when their assembly is loaded. NativeAOT runs all of them at start-up (the curl suite runs
 against the NativeAOT demo in stages 6 and 7, see [the demo image](demo-image.md)); on the JIT runtime an assembly that

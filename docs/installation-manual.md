@@ -188,8 +188,9 @@ installation:
 With the mode on the runner deletes the files in its output folder that it did not write, so
 `ApiLitePreCompileOutputPath` must name a folder that nothing else uses.
 
-Every other property (the binding types, the route tokens, the data-access hooks and the emitter's settings) has a
-default that lets a project with no `ApiLite*` property compile. They are in the
+Every other property (the binding types, the data-access hooks and the emitter's settings) has a default that lets a
+project with no `ApiLite*` property compile, except `ApiLiteResolvableKinds`, which a tool with a `Resolved` access
+needs. The models, gates, facts and audits are declared with assembly attributes, not with properties. They are in the
 [configuration manual](configuration-manual.md#build-properties) and [build properties](build-properties.md).
 
 ## Check the installation

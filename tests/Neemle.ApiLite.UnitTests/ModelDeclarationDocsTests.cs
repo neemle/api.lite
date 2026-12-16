@@ -404,7 +404,7 @@ public sealed class ModelDeclarationDocsTests
         Assert.Contains("registers an internal `IAuthenticator` only when the host registered none", concepts);
         Assert.Contains("registers an internal `IAuthenticator` only when the host registered none", manual);
 
-        Assert.Contains("for a tool, which this project declares, it names none", diagnostics);
+        Assert.Contains("for a method served only as a tool, which this project declares, it names none", diagnostics);
         Assert.DoesNotContain("and that is not virtual", diagnostics);
         Assert.Contains("a `Resolved` access always calls `Resolve`", concepts);
         Assert.DoesNotContain("whose optional model arguments are all absent", concepts);

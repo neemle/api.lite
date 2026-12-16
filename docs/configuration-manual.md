@@ -165,10 +165,14 @@ no surface is configured, or after `UseRegisteredAuthenticator()` on it.
 
 Four defaults decide who is let in, and none of them adds a check of its own:
 
-- **No `IAuthenticator` registered.** `MapApiLite()` refuses to start only when an action needs one. When none is
-  registered and no action needs one, `POST McpPath` authenticates nobody: it answers every call, and the caller has no
-  user id (the dispatcher receives an empty `Guid`). With one registered, every MCP call is authenticated with it and
-  a call without a caller is answered `401`.
+- **Who is the caller of `POST McpPath`.** In a host that configures no surface with `options.Auth`, the registered
+  `IAuthenticator` is asked for every call and a call without a caller is answered `401`; with none registered there is
+  no caller, and every call is answered `401`. Once a surface is configured, the providers of that surface decide
+  instead: an authenticated outcome is the caller, every provider passing makes an anonymous caller (the dispatcher
+  receives an empty `Guid`), and a challenge, a failure or no outcome is answered `401`; the registered `IAuthenticator`
+  is then reached only through `UseRegisteredAuthenticator()`. `MapApiLite()` refuses to start when an action or tool
+  needs an `IAuthenticator` and the surface it is served on has no provider, and either the host registered none or it
+  registered one and some surface is configured.
 - **`OpenAdmissionStage`.** The default `IAdmissionStage` returns `true` for every request. It runs after the model gate
   and before the permission check, so with the default no request is refused at that point. Register your own
   `IAdmissionStage` to add a check there.

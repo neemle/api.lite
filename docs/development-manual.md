@@ -123,10 +123,10 @@ Checks read the documentation, so a docs change can fail a stage. `DocsAgreement
 warnings" sentence to list exactly the warning rows, and every relative link of `README.md` and `docs/*.md` to resolve
 to a file and, where it names one, a heading. `ModelDeclarationDocsTests` (unit) requires that only the migration page
 uses the words of the former access surface, that the migration page names every removed symbol and quotes only lines of
-the files it names, that its worked hosts and the sample of the README build and generate with no diagnostic, that the
-page of diagnostics has a row for each id of the model declarations that agrees with the release row and the descriptor,
-and that every path in a code span of a Markdown page of the README, `docs/` and `demo/` that starts with `src/`,
-`tests/`, `docs/`, `demo/`, `scripts/` or `docker/` (with an optional line range) exists.
+the files it names, that its worked hosts and the sample of the README build and generate with no error and no `APILITE`
+diagnostic, that the page of diagnostics has a row for each id of the model declarations that agrees with the release
+row and the descriptor, and that every path in a code span of a Markdown page of the README, `docs/` and `demo/` that
+starts with `src/`, `tests/`, `docs/`, `demo/`, `scripts/` or `docker/` (with an optional line range) exists.
 
 ## Proving a change: the mutant
 
