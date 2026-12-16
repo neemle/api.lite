@@ -9,6 +9,7 @@ public sealed partial class McpVisibilityCallSitesTests
     private const string Visibility = "McpVisibility.cs";
     private const string Gate = "McpRegistryGate.cs";
     private const string Visible = "McpVisibleTools.cs";
+    private const string EventVisibility = "McpEventVisibility.cs";
 
     private static string RuntimeRoot =>
         Path.GetDirectoryName(LibraryTree.Path("src", "Neemle.ApiLite.Runtime", "Neemle.ApiLite.Runtime.csproj"))!;
@@ -36,9 +37,10 @@ public sealed partial class McpVisibilityCallSitesTests
     private static int Total(Dictionary<string, string> sources, Regex token) =>
         sources.Values.Sum(text => token.Count(text));
 
-    [Fact(DisplayName = "[SEC][UC-042][APIL-164 AC2] there is no second definition of Allows or Listed, exactly two "
-                        + "call sites of Listed (the generated list and the registry list, both in McpVisibleTools) "
-                        + "and still exactly two call sites of Allows (inside Listed and the registry call gate)")]
+    [Fact(DisplayName = "[SEC][UC-042][APIL-164 AC2] there is no second definition of Allows or Listed, exactly three "
+                        + "call sites of Listed (the generated list and the registry list in McpVisibleTools, the "
+                        + "event type list in McpEventVisibility) and still exactly two call sites of Allows (inside "
+                        + "Listed and the registry call gate)")]
     public void The_predicate_has_one_definition_and_the_known_call_sites()
     {
         var sources = Sources();
@@ -47,8 +49,8 @@ public sealed partial class McpVisibilityCallSitesTests
         Assert.Equal(1, Total(sources, AllowsDefinition()));
         Assert.Equal([Visibility], Where(sources, ListedDefinition()));
         Assert.Equal(1, Total(sources, ListedDefinition()));
-        Assert.Equal([Visible], Where(sources, ListedCall()));
-        Assert.Equal(2, Total(sources, ListedCall()));
+        Assert.Equal([EventVisibility, Visible], Where(sources, ListedCall()));
+        Assert.Equal(3, Total(sources, ListedCall()));
         Assert.Equal(2, Total(sources, AllowsCall()));
         Assert.Equal([Gate, Visibility], Where(sources, AllowsCall()));
     }
