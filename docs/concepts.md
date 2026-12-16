@@ -348,9 +348,12 @@ When a stage returns false and has answered nothing (the response has not starte
 the `Forbidden` tool error on MCP. When the stage answered (a status such as 401, 429 or 204, or a body), its answer is
 left as it is; on MCP the JSON-RPC answer is then empty and nothing is written over the stage's response. A header the
 stage set does not count as an answer. `tools/list`, `initialize` and the other methods do not run the stage: only a
-tool call does. A refusal by the stage, by authentication or by permission is a gate refusal: it is never replaced by
-the tool's `Mask`, which is for what an action returns. The default stage is registered by `AddApiLite()`; a stage bound
-with the `ApiLiteAdmissionStage` build property is a start-up need of every MCP tool, as it is of every REST action, and
+tool call does. `tools/list` shows a caller only the tools it may call: a tool that needs a user is hidden from a caller
+with none, a permission tool from a caller who does not hold the permission (a question that throws hides the tool), and
+a tool bound to a model is shown to any authenticated caller, since the model's question is asked with the id of a call.
+A refusal by the stage, by authentication or by permission is a gate refusal: it is never replaced by the tool's `Mask`,
+which is for what an action returns. The default stage is registered by `AddApiLite()`; a stage bound with the
+`ApiLiteAdmissionStage` build property is a start-up need of every MCP tool, as it is of every REST action, and
 `MapApiLite()` names the tool when it is not registered. A host that calls the generated dispatcher without
 `MapApiLite()` and registers no stage is open on MCP. More than one gate attribute on a tool is `APILITE021`, as on a
 REST action.

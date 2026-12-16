@@ -168,7 +168,7 @@ quoted from `demo/DemoCheck.cs`.
   types. An application states its own first sentence in assembly metadata, `Neemle.ApiLite.McpMapProse` and
   `Neemle.ApiLite.OpenApiMapProse` (see [build properties](build-properties.md#configured-map-prose)), for example to
   name where a caller reads the keys.
-- `GET /openapi.json` and `tools/list` are built once at start-up and never list a key. A document expanded for each
+- `GET /openapi.json` and `tools/list` never list a key. A document expanded for each
   customer is the application's to serve: `OpenApiDocument.ConfiguredMapPoints` reads the `ConfiguredMaps` fragments,
   `OpenApiDocument.ExpandConfiguredMaps` writes each container as a `ConfiguredMapExpansion` (a description and one
   titled `anyOf` branch per `ConfiguredMapVariant`, whose `ConfiguredMapKey`s carry their schema members, description

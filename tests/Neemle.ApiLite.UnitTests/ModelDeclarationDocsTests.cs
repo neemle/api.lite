@@ -366,6 +366,7 @@ public sealed class ModelDeclarationDocsTests
         Assert.Contains("ApiLiteWriteAudit", mcpRegistration, StringComparison.Ordinal);
         Assert.Contains("IAuthenticator", mcpRegistration, StringComparison.Ordinal);
 
+        Assert.Contains("shows a caller only the tools it may call", Flat(concepts), StringComparison.Ordinal);
         Assert.Contains("`ApiLiteRegister(int)` or `Dispatch(int)`, builds", migration, StringComparison.Ordinal);
         Assert.Contains("`CS0111`", migration, StringComparison.Ordinal);
         Assert.Contains("does not override a `Dispatch` of `McpHost`", migration, StringComparison.Ordinal);
