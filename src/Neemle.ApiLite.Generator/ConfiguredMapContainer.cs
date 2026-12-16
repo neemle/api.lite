@@ -144,7 +144,7 @@ internal static class ConfiguredMapContainer
     private static bool Buried(
         INamedTypeSymbol type, string path, int depth, List<INamedTypeSymbol> seen, ref string refusal)
     {
-        if (seen.Any(x => SymbolEqualityComparer.Default.Equals(x, type))) return true;
+        if (Settled(type, depth, seen)) return true;
         seen.Add(type);
 
         foreach (var p in type.GetMembers().OfType<IPropertySymbol>())
@@ -155,12 +155,11 @@ internal static class ConfiguredMapContainer
             if (depth > 0 && Marks(p) is not null)
             {
                 refusal = $"'{where}' carries [McpConfiguredMap] below the top level of a request-body shape. "
-                    + "The OpenAPI walk describes a body type's OWN properties and descends into none of them, "
-                    + "so a nested record is emitted in this fragment as a plain string. A marked container "
-                    + "below the top level would therefore be DECLARED by the MCP schema and emitted as a "
-                    + "string here — no container node, no injection point, no refusal — so one declaration "
-                    + "would publish two different contracts with nothing able to say so. Put the container on "
-                    + "the body shape itself, or flatten the type that carries it";
+                    + "The OpenAPI document would declare that container, with its injection point, wherever the "
+                    + "type is described, but a request is checked for configured-map values on the members of the "
+                    + "body type itself only, so the values of a container below the top level would be neither "
+                    + "admitted nor refused as the declaration says. Put the container on the body shape itself, or "
+                    + "flatten the type that carries it";
                 return false;
             }
 
@@ -171,10 +170,9 @@ internal static class ConfiguredMapContainer
         return true;
     }
 
-    internal const string DepthLimit =
-        "the depth walk descends only into nested types DECLARED IN SOURCE, so a marked container inside "
-        + "a nested type that comes from a referenced assembly is not seen and the disagreement it would "
-        + "publish is not refused";
+    private static bool Settled(INamedTypeSymbol type, int depth, List<INamedTypeSymbol> seen) =>
+        depth >= OpenApiBodySchema.MaxDepth || seen.Count >= OpenApiBodySchema.MaxTypes
+        || seen.Any(x => SymbolEqualityComparer.Default.Equals(x, type));
 
     private static bool Descendable(INamedTypeSymbol nested) => nested.DeclaringSyntaxReferences.Length > 0;
 

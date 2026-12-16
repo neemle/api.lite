@@ -119,6 +119,22 @@ The repository's own `Directory.Build.props` sets properties that are not for a 
 `false`, which runs the model gates; `true` makes the generator run no model gate on that controller). The verb
 attributes `[Get]`, `[Post]`, `[Put]` and `[Delete]` take the route.
 
+**Route parameters.** A parameter named like a placeholder of the route template is read from the route. A `string` is
+the text of the placeholder. A `Guid`, `bool`, `int`, `long`, `double`, `float`, `decimal`, `DateTime` or `DateOnly` is
+parsed with the rules of a query parameter of that type (culture-independent): a value that does not parse answers `400`
+with `{"error":"route parameter 'id' must be a valid int"}` and the action does not run. The nullable form of the same
+types is `null` for a value that does not parse (the same `null` an unreadable optional `Guid?` has always been). The
+route placeholder of a declared model whose id is a `Guid`, an `int` or a `long` answers the same `400`, before the
+model is asked anything. The OpenAPI document states the type of the parameter: `integer` for `int` and `long`,
+`boolean`, `number` for `double`, `float` and `decimal`, and `string` otherwise. Any other type (an enum, a type of your
+own) does not compile: read it as a `string` and convert it in the action.
+
+**Body parameters.** A body parameter may be a class, a struct (`record struct Point(int X)`), a collection or an array.
+A struct body is never `null`: an empty body, text that is not JSON and a JSON `null` answer `400`. Under
+`ApiLiteJson=stj` the `JsonSerializerContext` of the application must list the body type, and its entry is the name
+System.Text.Json gives it: `Item[]` is `ItemArray`, `List<List<Item>>` is `ListListItem`, `Dictionary<string, Item>` is
+`DictionaryStringItem`.
+
 `[ApiParam(description)]` on an action parameter or a body property takes these members. None is set by default, and a
 member left out states no constraint (`Single` is `false`, the type members are null, the text and number members are
 unset):
@@ -189,8 +205,72 @@ Four defaults decide who is let in, and none of them adds a check of its own:
 `MapApiLite()` serves one OpenAPI `3.0.3` document at `OpenApiPath`, assembled from every generated module's fragments,
 with `Title` and `Version` as its `info`. An application that composes its own document uses `OpenApiDocument.Compose`
 (an `OpenApiInfo` and the security schemes around merged paths and schemas), `Merge`, `ConfiguredMapPoints` and
-`ExpandConfiguredMaps`. The only settings that change what the generator writes are the build properties and attributes
-above: `[ApiParam]`, the route prefix, the model declarations, the JSON path and the configured-map prose.
+`ExpandConfiguredMaps`. The settings that change what the generator writes are the build properties and attributes
+above (`[ApiParam]`, the route prefix, the model declarations, the JSON path, the configured-map prose) and the naming,
+enum and ignore settings of the codec.
+
+**Body schemas.** A request body is documented as the server reads it. An object is a reference to a component that
+lists the members that the codec can assign, of the type and its base types, under the names the codec reads (a name
+attribute, else the `JsonLiteNaming` form), without the members an ignore attribute leaves out. A member is one the
+codec can assign when it has a public setter or `init` accessor (on the property or on the one it overrides), or the one
+constructor the codec calls has a parameter of its name and type; under `stj` a `[JsonInclude]` property is read through
+a setter of any accessibility. The codec calls the constructor marked `[JsonConstructor]` (and, under json.lite,
+`[JsonLiteConstructor]`) whatever its accessibility, as long as the generated code can reach it (public; internal or
+protected internal in the assembly of the host or in one that grants it access with `InternalsVisibleTo`); a body type
+with two marked constructors has none. Without a mark it calls the public constructor with no parameters, else the only
+public constructor (a record's copy constructor is not counted). A constructor the codec does not call binds nothing: a
+get-only property is written and never read then, so it is not listed. `[Validation.Required]` members are listed in
+`required`. An array or collection is `array` with `items`, and a dictionary is `object` with `additionalProperties`;
+such a body is written in `requestBody` itself. An enum is `string` where the codec writes names
+(`JsonLiteEnumStyle=String`, a string-enum attribute or converter) and `integer` elsewhere; a
+`JsonNumberEnumConverter<TEnum>` on the enum changes neither. An interface, a type with a custom converter, any-JSON
+values and other types of the `System` and `Microsoft` namespaces are `{}`. The walk of a body describes 64 levels (the
+body type is the first; a member type, an array or list item and a dictionary value are one level below the type that
+holds them) and at most 2000 distinct types of one controller; where it stops it writes `{}` and reports
+[APILITE066](diagnostics.md#apilite066-a-request-body-nested-too-deep), which refuses the build. A type that holds
+itself with a deeper type argument at each step (`record Node<T>(Node<List<T>> Next)` as `Node<int>`) never ends and is
+always reported; a chain of distinct types is reported when it is deeper than 64 levels. json.lite also refuses a path
+of more than 64 closed types of its own (`JSONLITE001`; the type of the last member counts when the codec has not met it
+earlier, so such a chain of 64 records is refused under json.lite and builds under `stj`). No `nullable`, `format`, enum
+value list or validation keyword is written for a member. A `[McpConfiguredMap]` container below the top level of a body
+is refused (`APILITE017`) in every nested type declared in source that the walk describes, 64 levels and 2000 distinct
+types; one inside a type of a referenced assembly is not seen (see the
+[limits](dynamic-fields.md#limits)).
+
+Under `ApiLiteJson=stj` the names and enum form follow the `[JsonSourceGenerationOptions]` of the application's
+`JsonSerializerContext`: `PropertyNamingPolicy`, else camel case for `JsonSerializerDefaults.Web`, else the declared
+names; `UseStringEnumConverter` makes every enum a `string`. Without a context the names are camel case. Public fields
+are members when they carry `[JsonInclude]` or the context sets `IncludeFields`, and a `[JsonExtensionData]` member is
+left out. A `JsonConverterFactory` of your own apart, converters apply in the order of System.Text.Json: a
+`[JsonConverter]` on the member, then the first of the context's `Converters` that handles the type, then a
+`[JsonConverter]` on the type, then `UseStringEnumConverter`. A converter that derives from `JsonConverter<T>` makes
+`T` `{}`; `JsonStringEnumConverter` makes every enum a `string`, `JsonStringEnumConverter<TEnum>` makes `TEnum` a
+`string` and `JsonNumberEnumConverter<TEnum>`, listed or as an attribute, makes it an `integer`. A listed converter of
+`T` also reads `T?` unless one of `T?` is listed, and a converter of `T?` does not read `T`.
+
+What a factory of your own converts is not known at build time, so it takes no part in that order: it is taken to
+convert `Optional<T>`, `Clearable<T>` and `StrictNumeric<T>`, and an enum that it converts is still documented from the
+converters, attributes and option around it. With such a factory those three are documented as `T`. Without one,
+`Optional<T>` is the object with `IsPresent` and `Value` that System.Text.Json reads, and `Clearable<T>` and
+`StrictNumeric<T>` are `object` with no member, because the server keeps nothing that is sent in them.
+`ConfiguredFieldMap` and `FieldObjectValue` are `{}`, and so is `McpFragmentValue<T>` without such a factory:
+System.Text.Json reads no value of them without a converter. A converter added to the options at run time is not known
+at build time either: any other type is documented from its declaration.
+
+**Paths.** `MapApiLite()` and `Merge` join the path items of one path into one: an item that repeats a method or another
+member of that path, or carries `parameters`, `servers` or `$ref`, is written under `<path>#2`, `#3` and so on. Two
+keys are one path when they differ only in parameter names (`pets/{id}` and `pets/{name}`): the key written first is
+used, and the `path` parameters of an item that arrives under other names take the names of that key, by position. The
+generator applies the same rules within one assembly, so two actions with one method on one path are both documented,
+the later one under `<path>#2`. Paths fragments must be joined with `Merge`; a hand concatenation can repeat a key.
+
+**Schema names.** A body type is published under its simple name. Types of one assembly that share a simple name are
+ordered by their full name, body types before the types nested in them: the first keeps the name, the others are
+published as `Name_2`, `Name_3`, skipping a name that a type of the assembly has. When two assemblies state one name,
+`MapApiLite()` writes schemas once that are identical down to the types they refer to, and publishes a differing one
+under the next free `Name_2`, `Name_3`, in registration order, with the references of its assembly rewritten. `Merge`
+writes a member that is no path and is stated again with the same value once, but it never renames: a host that composes
+its own document from several assemblies gives differing body types different names.
 
 ## MCP
 

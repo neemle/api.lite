@@ -131,12 +131,12 @@ public sealed class EndpointEmitCoverageTests
     }
 
     [Theory(DisplayName = "a route value is a guid parsed, an optional guid tried, or the text of the route")]
-    [InlineData("tenantId", "System.Guid", "Guid.Parse")]
-    [InlineData("scopeId", "System.Guid", "Guid.Parse")]
-    [InlineData("other", "System.Guid?", "TryParse")]
-    [InlineData("plain", "string", "ctx.Request.RouteValues")]
-    public void A_route_value_is_read_by_its_type(string name, string type, string expected) =>
-        Assert.Contains(expected, Value(EndpointEmit.RouteParam(name, type)));
+    [InlineData("tenantId", "guid", true, "var __rv_tenantId = global::System.Guid.TryParse(")]
+    [InlineData("scopeId", "guid", true, "var __rv_scopeId = global::System.Guid.TryParse(")]
+    [InlineData("other", "guid", false, "var other = global::System.Guid.TryParse(")]
+    [InlineData("plain", "string", true, "var plain = ctx.Request.RouteValues[\"plain\"]")]
+    public void A_route_value_is_read_by_its_type(string name, string type, bool required, string expected) =>
+        Assert.Contains(expected, Body(RouteBinding.Bind(name, type, required).ToArray()));
 
     [Theory(DisplayName = "a display string of a type is read as the type it spells, and one it cannot read is kept "
                           + "whole under the global namespace")]
@@ -207,10 +207,10 @@ public sealed class EndpointEmitCoverageTests
     [Fact(DisplayName = "a body is read through a codec without any map to check when none is given")]
     public void A_body_without_maps_checks_no_map()
     {
-        var plain = Body(EndpointEmit.JsonBody("A.B", "body", null, "B", false).ToArray());
-        var checkedMap = Body(EndpointEmit.JsonBody(
-            "A.B", "body", null, "B", false,
-            maps: [new EndpointEmit.MapValueCheck("Bag", "bag", false, true)]).ToArray());
+        var plain = Body(BodyEmit.Statements(new BodyBinding("A.B", "body", null, "B")).ToArray());
+        var checkedMap = Body(BodyEmit.Statements(new BodyBinding(
+            "A.B", "body", null, "B",
+            Maps: [new EndpointEmit.MapValueCheck("Bag", "bag", false, true)])).ToArray());
 
         Assert.DoesNotContain("ConfiguredMapBody", plain);
         Assert.Contains("ConfiguredMapBody", checkedMap);

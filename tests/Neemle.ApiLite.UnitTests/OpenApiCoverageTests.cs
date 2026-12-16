@@ -82,7 +82,8 @@ public sealed class OpenApiCoverageTests
 
         Assert.Contains(
             "\"Doc\":{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"},\"any\":{},"
-            + "\"numbers\":{\"type\":\"string\"},\"bag\":{\"type\":\"string\"}}}", schemas);
+            + "\"numbers\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"}},"
+            + "\"bag\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"}}}}", schemas);
         Assert.Contains("\"Skipped\":{\"type\":\"object\",\"properties\":{\"count\":{\"type\":\"integer\"}}}", schemas);
     }
 

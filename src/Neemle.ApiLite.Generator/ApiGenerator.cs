@@ -102,20 +102,18 @@ public sealed class ApiGenerator : IIncrementalGenerator
     internal static Controller ReadController(INamedTypeSymbol s) =>
         ReadController(s, ModelDeclarations.Empty);
 
-    internal static Controller ReadController(INamedTypeSymbol s, ModelDeclarations declarations)
+    internal static Controller ReadController(
+        INamedTypeSymbol s, ModelDeclarations declarations, OpenApiWireSettings? wire = null)
     {
-        var ctor = PublicConstructor(s)!;
-        var deps = ctor.Parameters.Select(p => p.Type.ToDisplayString()).ToImmutableArray();
+        var deps = PublicConstructor(s)!.Parameters.Select(p => p.Type.ToDisplayString()).ToImmutableArray();
+        var checks = new BodyChecks(s.ContainingAssembly, wire);
 
         var optIn = ReadRoutePrefix(s).OptIn;
 
         var actions = new List<Action>();
         foreach (var (m, verb, rawRoute, route, tokens) in VerbActions(s))
         {
-            var hasLeadingSlash = optIn && rawRoute.StartsWith("/");
             var security = ActionSecurity.Of(m, declarations, tokens);
-            var permission = security.Permission;
-            var permissionDenialAudits = security.DenialAudits;
 
             var ps = m.Parameters.Select(p =>
             {
@@ -131,10 +129,10 @@ public sealed class ApiGenerator : IIncrementalGenerator
                     // the null check.
                     var underlying = NullableUnderlying(p.Type);
                     // The controller is declared in this compilation, so its assembly is the compilation's assembly.
-                    var validate = (underlying ?? p.Type) is INamedTypeSymbol bt
-                        && ValidationGenerator.HasValidator(bt, s.ContainingAssembly);
+                    var (validate, rest) = (underlying ?? p.Type) is INamedTypeSymbol bt ? checks.Of(bt) : default;
                     return new AParam(p.Name, t, "body", BodyTypeName(p.Type), validate, InertValidation: inert,
-                        Maps: MapValueChecks(p.Type), ValidateUnderlying: validate && underlying is not null);
+                        Maps: MapValueChecks(p.Type), ValidateUnderlying: validate && underlying is not null,
+                        ValueBody: p.Type.IsValueType && underlying is null, RestValidator: rest);
                 }
                 if (role == ParameterRole.Current)
                     return new AParam(p.Name, t, "current", null, InertValidation: inert);
@@ -144,7 +142,8 @@ public sealed class ApiGenerator : IIncrementalGenerator
                 if (role == ParameterRole.Context) return new AParam(p.Name, t, "ctx", null, InertValidation: inert);
                 if (role == ParameterRole.Token) return new AParam(p.Name, t, "abort", null, InertValidation: inert);
                 if (role == ParameterRole.Route)
-                    return new AParam(p.Name, t, "route", null, InertValidation: inert, Doc: doc,
+                    return new AParam(p.Name, t, "route", null, QueryType: QueryTypeOf(p.Type),
+                        QueryRequired: !IsOptionalQuery(p.Type), InertValidation: inert, Doc: doc,
                         ModelToken: ModelBinding.Of(declarations, security.ModelTokens, p));
                 // Not a body, [CurrentUser], [CurrentPat], HttpContext or route token: only a query is left.
                 var queryType = QueryTypeOf(p.Type)!;
@@ -152,8 +151,8 @@ public sealed class ApiGenerator : IIncrementalGenerator
                     QueryRequired: queryType != "multi" && !IsOptionalQuery(p.Type), InertValidation: inert, Doc: doc);
             }).ToImmutableArray();
 
-            actions.Add(new Action(verb, route, rawRoute, hasLeadingSlash, m.Name, security.Authorize, permission,
-                permissionDenialAudits, ps, OutcomeCarrier(m.ReturnType),
+            actions.Add(new Action(verb, route, rawRoute, optIn && rawRoute.StartsWith("/"), m.Name, security.Authorize,
+                security.Permission, security.DenialAudits, ps, OutcomeCarrier(m.ReturnType),
                 OutcomeOkTypeName(m.ReturnType), security.ModelTokens, security.Gates, security.SkipResourceGates,
                 OutcomeShape(m.ReturnType)?.TypeArguments[0].ToDisplayString(), OutcomeCarriesOkStatus(m.ReturnType),
                 declarations.Models.Any(x => x.Parent is null && security.ModelTokens.Contains(x.Token))));
@@ -167,6 +166,11 @@ public sealed class ApiGenerator : IIncrementalGenerator
             ? wrapped.TypeArguments[0]
             : null;
 
+    private static IEnumerable<CsStatement> BodyStatements(AParam p, string? json, string validation) =>
+        BodyEmit.Statements(new BodyBinding(
+            p.TypeFull, p.Name, json, p.BodyTypeName!, p.Validate, validation, p.Maps, p.ValidateUnderlying,
+            p.ValueBody, p.RestValidator ? "ValidateRest" : "Validate"));
+
     // A REST body parameter whose type carries Neemle.ApiLite.Validation rules that no generated validator checks.
     internal sealed record UncheckedBody(
         Location Where, string Parameter, string Action, string Route, string Type, string Reason);
@@ -179,14 +183,14 @@ public sealed class ApiGenerator : IIncrementalGenerator
         UnconstructibleController? Unconstructible = null);
 
     internal static ControllerRead ReadControllerAndUncheckedBodies(
-        INamedTypeSymbol s, ModelDeclarations declarations, WireIgnore codec)
+        INamedTypeSymbol s, ModelDeclarations declarations, OpenApiWireSettings wire)
     {
         if (PublicConstructor(s) is null)
             return new ControllerRead(
                 null, ImmutableArray<UncheckedBody>.Empty,
                 // A controller is read from its declaration, so it has a source location.
                 new UnconstructibleController(s.Locations[0], s.ToDisplayString()));
-        var controller = ReadController(s, declarations);
+        var controller = ReadController(s, declarations, wire);
         var found = ImmutableArray.CreateBuilder<UncheckedBody>();
         // ReadController adds one action per VerbActions entry and one AParam per parameter, in order: the body
         // classification is the one it made, not a second test.
@@ -204,7 +208,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
                 if ((NullableUnderlying(parameter.Type) ?? parameter.Type) is not INamedTypeSymbol bodyType) continue;
                 // One report per parameter and route: a second verb on the same route says nothing new.
                 if (reported.Add((parameter, action.Route))
-                    && ValidationGenerator.HasRules(bodyType, codec)
+                    && ValidationGenerator.HasRules(bodyType, wire.Ignore)
                     && ValidationGenerator.NoValidatorReason(bodyType, s.ContainingAssembly) is { } reason)
                     // A parameter of a method declared in source has a location.
                     found.Add(new UncheckedBody(parameter.Locations[0],
@@ -303,10 +307,10 @@ public sealed class ApiGenerator : IIncrementalGenerator
                             bindings.Add(EndpointEmit.Unbound(p.TypeFull, p.Name));
                             break;
                         case "route":
-                            bindings.Add(EndpointEmit.Route(p.Name,
+                            bindings.AddRange(
                                 plan is not null && p.ModelToken is not null && ModelHooks.Hooks(plan, p.ModelToken)
-                                    ? EndpointEmit.HookId(plan)
-                                    : EndpointEmit.RouteParam(p.Name, p.TypeFull)));
+                                    ? new[] { EndpointEmit.Route(p.Name, EndpointEmit.HookId(plan)) }
+                                    : RouteBinding.Bind(p.Name, p.QueryType, p.QueryRequired));
                             bindings.AddRange(checks);
                             break;
                         case "query":
@@ -321,9 +325,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
                             }
                             else
                             {
-                                bindings.AddRange(EndpointEmit.JsonBody(
-                                    p.TypeFull, p.Name, json, p.BodyTypeName!, p.Validate, b.McpArgumentValidation,
-                                    p.Maps, p.ValidateUnderlying));
+                                bindings.AddRange(BodyStatements(p, json, b.McpArgumentValidation));
                             }
                             break;
                     }
@@ -341,11 +343,8 @@ public sealed class ApiGenerator : IIncrementalGenerator
                         : new EndpointDenialAudit(
                             permissionDenialAudit.EntityType!,
                             permissionDenialAudit.Attempted!,
-                            permissionDenialAudit.EntityIdRouteParameter is { } entityIdParameter
-                                ? plan is not null && ModelHooks.IsGuid(plan.Own.IdType) && ModelHooks.Hooks(plan, entityIdParameter)
-                                    ? EndpointEmit.HookId(plan)
-                                    : EndpointEmit.RouteParam(entityIdParameter, "System.Guid")
-                                : EndpointEmit.GlobalTypeReference("System.Guid").Member("Empty")),
+                            DenialAuditEntity.Id(permissionDenialAudit, plan),
+                            DenialAuditEntity.Parameter(permissionDenialAudit, plan)),
                     SymbolNames.Qualified(c.Namespace, c.Type),
                     c.CtorDeps,
                     bindings,
@@ -436,16 +435,13 @@ public sealed class ApiGenerator : IIncrementalGenerator
         return outcome;
     }
 
-    internal static string BodyTypeName(ITypeSymbol type)
+    internal static string BodyTypeName(ITypeSymbol type) => type switch
     {
-        if (type is INamedTypeSymbol { IsGenericType: true } named
-            && named.TypeArguments.Length == 1
-            && named.ConstructedFrom.ToDisplayString() == "System.Collections.Generic.List<T>")
-        {
-            return "List" + named.TypeArguments[0].Name;
-        }
-        return type.Name;
-    }
+        IArrayTypeSymbol array => BodyTypeName(array.ElementType) + "Array",
+        INamedTypeSymbol { IsGenericType: true } named =>
+            named.Name + string.Concat(named.TypeArguments.Select(BodyTypeName)),
+        _ => type.Name,
+    };
 
     // The query type of a parameter and whether it may be absent are decided in ParameterRoles, with its roles.
     internal static string? QueryTypeOf(ITypeSymbol type) => ParameterRoles.QueryTypeOf(type);
@@ -765,7 +761,8 @@ public sealed class ApiGenerator : IIncrementalGenerator
     internal sealed record AParam(string Name, string TypeFull, string Kind, string? BodyTypeName, bool Validate = false,
         string? QueryType = null, bool QueryRequired = false, bool InertValidation = false, ApiParamDoc? Doc = null,
         bool Nullable = false, EquatableArray<EndpointEmit.MapValueCheck> Maps = default,
-        bool ValidateUnderlying = false, string? ModelToken = null);
+        bool ValidateUnderlying = false, string? ModelToken = null, bool ValueBody = false,
+        bool RestValidator = false);
 
 
     private static ImmutableArray<EndpointEmit.MapValueCheck> MapValueChecks(ITypeSymbol type) =>

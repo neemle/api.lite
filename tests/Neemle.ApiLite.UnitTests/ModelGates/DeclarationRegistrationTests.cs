@@ -38,7 +38,7 @@ public sealed class DeclarationRegistrationTests
         var text = run.Text("ApiLite.Endpoints.g.cs");
         Assert.Single(run.Diagnostics, d => d.Id == "APILITE056");
         Assert.DoesNotContain("CanAccessTenant", text);
-        Assert.Contains("var tenantId = global::System.Guid.Parse(ctx.Request.RouteValues[\"tenantId\"]", text);
+        Assert.Contains("var __rv_tenantId = global::System.Guid.TryParse(ctx.Request.RouteValues[\"tenantId\"]", text);
     }
 
     [Fact(DisplayName = "the generators call DeclarationDiagnostics.Register exactly once, in ApiGenerator")]

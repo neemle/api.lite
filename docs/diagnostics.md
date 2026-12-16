@@ -61,6 +61,7 @@ that file; the numbers follow the history of the package, and `APILITE008` is no
 | `APILITE063` | Error | An access attribute is written where nothing reads it, so a call would be served without it: a gate that any assembly declares, a class derived from one, or [RequirePermission] that the served action or [McpTool] method neither carries nor answers (in a referenced assembly, on a declaration a served call passes through); a declared gate or a Bound or Resolved [McpAccess] on a tool that authenticates nobody; a Bound or Resolved [McpAccess] where no tool reads it; [Authorize] behind or below a served method that does not carry it, on a method no served call reads, on a class whose actions and tools do not read it, or on a type an unauthenticated call binds from the request; or [CurrentUser] or [CurrentPat] on a parameter where it is not read, or [CurrentPat] on a parameter that also carries [CurrentUser] |
 | `APILITE064` | Error | A served call names, in its route or in the arguments of its tool, a model that the project generating the call does not declare and another assembly does, so its caller is never asked about that model; a controller that skips resource gates, a referenced controller no generator emitted an endpoint for and a tool marked Unscoped with a Reason are not reported |
 | `APILITE065` | Error | A gate attribute is written with a named argument, or with a constructor argument other than one string, which never reaches the gate method; caller information, an optional argument at its default and an empty params array are not reported |
+| `APILITE066` | Error | A REST request body nests more than 64 levels deep or reaches more than 2000 types |
 
 ## APILITE041: an ErrorMessage or a Code a validation attribute cannot use
 
@@ -87,6 +88,13 @@ A template is refused when it has:
 - empty braces (`{}`);
 - a format specifier (`{Name:x}`);
 - no text at all, or white space only (`ErrorMessage = ""`).
+
+`{Field}` is the name of the member as the caller writes it, and that differs by surface: a REST body is read with the
+codec's names, so a REST refusal names the member as the document does (`url` for `URL` under the default naming, the
+text of a `[JsonPropertyName]`, the name the `stj` context gives), and an MCP tool argument is the camel-cased member
+name (`uRL`). `{Name}` and the default texts name the member as declared, on both. A type with a `{Field}` template
+whose two names differ gets a second generated validator, `ValidateRest`, which the REST endpoint calls instead of
+`Validate`; no other type changes.
 
 A `Code` is refused unless it starts with an ASCII letter and holds ASCII letters, digits, `_`, `.` and `-` only
 (`^[A-Za-z][A-Za-z0-9_.-]*$`). An `ErrorMessage` or a `Code` that is not written, or written as `null`, is not set: the
@@ -511,3 +519,35 @@ such text reaches the generated file. The rule that messages never interpolate r
 template messages only: the text a `string?` method returns is trusted application text, written verbatim into the
 refusal (and escaped like every other message), so returning request data discloses it. The `bool` form is the
 recommended one. Suppressing `APILITE044` with `NoWarn` builds the application without that rule.
+
+## APILITE066: a request body nested too deep
+
+The OpenAPI generator describes a request body with the type of the action's parameter and, from it, every type its
+members reach. The walk describes 64 levels, the body type being the first and each member type, array or list item and
+dictionary value one level below its holder, and at most 2000 distinct types of one controller. Where it stops it writes
+`{}` and reports the body, the member and the type, and the report is an error that refuses the build, once for each
+body parameter that reaches the place where the walk stopped, naming that body (`The request body
+'Host.Orders.Create(body)' reaches 'Host.Node<T>' through 'Node.next' more than 64 levels deep, ...`); bodies that share
+a type each get their own report. A chain of 63 or 64 distinct records is described; the type at the 65th level is
+reported. A type that holds itself with a deeper type argument at each step (`record Node<T>(Node<List<T>> Next)` as
+`Node<int>`) never ends, because each step is a new type, so it always reaches the limit; a plain chain of distinct
+types ends, and is reported only when it is deeper than the walk goes.
+
+json.lite has a limit of its own on the nesting of the types it writes: a path of more than 64 closed types is refused
+by the codec as `JSONLITE001`, which names the type. Every closed type on the path counts, a list or a dictionary around
+a record and the type of the last member (a `string` too, when the codec has not met it earlier in the walk) included,
+so under json.lite a chain of 64 records whose last member is such a type is refused by the codec although the document
+would describe it, and a chain of 63 builds. The two limits are separate and each is reported with its own id; under
+`ApiLiteJson=stj` only the walk above applies, and 63 and 64 records build.
+
+Two texts say why the walk stopped. At 64 levels the text says the body is deeper than the walk goes and that a type
+that nests itself with a deeper type argument at each step never ends. At 2000 distinct types the text says the
+controller's bodies reach more than 2000 types: either the body is that wide or it nests itself and never ends, and it
+gives the remedies for both.
+
+Remedy: for a body that nests, give the action a body type that does not nest itself with a deeper type argument at each
+step, for example a list or a record of fixed depth. For a body that is only wide, split the action into actions that
+take a part of the body each, or leave out the members the request does not carry (a `[JsonIgnore]` member is not
+described). When the type is declared in a referenced assembly the message names it (`'Node' is declared in assembly
+Shop`): that assembly cannot be changed here, so take a body type of your own in the action and map it to the library's
+type, or ask the owner of that assembly to remove the nesting or narrow the type.

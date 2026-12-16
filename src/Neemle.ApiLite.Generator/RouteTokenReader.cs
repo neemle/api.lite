@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Text;
 
 namespace Neemle.ApiLite.Generator;
 
@@ -24,6 +26,29 @@ internal static class RouteTokenReader
         }
 
         return names;
+    }
+
+    internal static string Template(string route) => Rewritten(route, name => "{" + name + "}");
+
+    internal static string Shape(string route) => Rewritten(route, _ => "{}");
+
+    private static string Rewritten(string route, Func<string, string> expression)
+    {
+        var written = new StringBuilder();
+        var name = new List<string>();
+        var i = 0;
+        while (i < route.Length)
+        {
+            name.Clear();
+            var next = i + 1;
+            if (Doubled(route, i)) next = i + 2;
+            else if (route[i] == '{') next = Parameter(route, i, name);
+            if (name.Count > 0) written.Append(expression(name[0]));
+            else written.Append(route, i, next - i);
+            i = next;
+        }
+
+        return written.ToString();
     }
 
     // Reads the parameter that opens at start and returns the index after it. A brace that never closes swallows the

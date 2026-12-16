@@ -114,13 +114,16 @@ public sealed class ModelSecondHostRuntimeTests
         Assert.Equal([$"{ModelRun.Uid}|entity|{Guid.Empty}|read|acme|9"], ModelRun.Rows(audit));
     }
 
-    [Fact(DisplayName = "an id text that is not a number throws before any host question, as a bad Guid does")]
+    [Fact(DisplayName = "an id text that is not a number is answered 400 before any host question, as a bad Guid "
+                        + "is (APIL-131 D7)")]
     public async Task A_malformed_number_never_reaches_the_host()
     {
         var run = Started(out _);
 
-        await Assert.ThrowsAsync<FormatException>(() => run.Send("p/{projectId}", ["projectId", "seven"]));
+        var answer = await run.Send("p/{projectId}", ["projectId", "seven"]);
 
+        Assert.Equal(400, answer.StatusCode);
+        Assert.Equal("{\"error\":\"route parameter 'projectId' must be a valid int\"}", answer.Text);
         Assert.Empty(run.Calls("OrgAccess"));
     }
 }

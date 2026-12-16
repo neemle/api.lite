@@ -19,12 +19,16 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         var standDown = context.Flag();
+        var wire = context.AnalyzerConfigOptionsProvider.Select(
+            static (o, _) => OpenApiWireSettings.From(o.GlobalOptions));
         var controllers = context.SyntaxProvider
             .ForAttributeWithMetadataName("Neemle.ApiLite.ApiControllerAttribute",
                 static (n, _) => n is ClassDeclarationSyntax,
                 static (ctx, _) => (ClassDeclarationSyntax)ctx.TargetNode)
-            .ReadNodesUnlessStoodDown(standDown, context.CompilationProvider, static (c, node, cancellation) =>
-                c.ReadDeclared<INamedTypeSymbol, ControllerDoc>(node, cancellation, Read))
+            .Combine(wire)
+            .ReadNodesUnlessStoodDown(standDown, context.CompilationProvider, static (c, pair, cancellation) =>
+                c.ReadDeclared<INamedTypeSymbol, ControllerDoc>(
+                    pair.Left, cancellation, s => Read(s, pair.Right.In(c))))
             .WithTrackingName(ReadStep)
             .Where(static x => x is not null)
             .Select(static (x, _) => x!)
@@ -40,12 +44,12 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
             static (spc, pair) => Emit(spc, pair.Left.Left, pair.Left.Right, pair.Right));
     }
 
-    private static ControllerDoc Read(INamedTypeSymbol s)
+    private static ControllerDoc Read(INamedTypeSymbol s, OpenApiWireSettings wire)
     {
         var classAuth = HasAttr(s, "Neemle.ApiLite.AuthorizeAttribute");
         var (optIn, globalPrefix, ctrlPrefix) = ApiGenerator.ReadRoutePrefix(s);
         var ops = new List<Op>();
-        var schemas = new List<Schema>();
+        var body = new OpenApiBodySchema(wire, s.ContainingAssembly);
 
         foreach (var m in s.GetMembers().OfType<IMethodSymbol>())
         foreach (var a in m.GetAttributes())
@@ -69,6 +73,7 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
             string? bodySchema = null;
             var queryParams = new List<QueryParam>();
             var routeDocs = new Dictionary<string, ApiParamDoc>(System.StringComparer.OrdinalIgnoreCase);
+            var routeTypes = new Dictionary<string, string>(System.StringComparer.OrdinalIgnoreCase);
             foreach (var p in m.Parameters)
             {
                 var role = ParameterRoles.Of(p, tokens);
@@ -76,6 +81,7 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
                 if (role == ParameterRole.Route)
                 {
                     if (ApiParams.Read(p) is { } routeDoc) routeDocs[p.Name] = routeDoc;
+                    routeTypes[p.Name] = OapiType(p.Type);
                     continue;
                 }
                 if (role == ParameterRole.Query)
@@ -90,73 +96,142 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
                         doc));
                     continue;
                 }
-                if (bodySchema is null && IsAnyJson(p.Type))
-                {
-                    bodySchema = "";
-                    continue;
-                }
-                if (bodySchema is null && p.Type is INamedTypeSymbol bt)
-                {
-                    bodySchema = bt.Name;
-                    if (!schemas.Any(x => x.Name == bt.Name)) schemas.Add(ReadSchema(bt, s.ContainingAssembly));
-                }
+                bodySchema ??= body.Root(p);
             }
             var routeParams = tokens
-                .Select(t => new RouteParam(t, routeDocs.TryGetValue(t, out var d) ? d : null))
+                .Select(t => new RouteParam(
+                    t, routeDocs.TryGetValue(t, out var d) ? d : null,
+                    routeTypes.TryGetValue(t, out var type) ? type : "string"))
                 .ToImmutableArray();
             ops.Add(new Op(verb, route, $"{s.Name}_{m.Name}", s.Name, auth, routeParams, bodySchema, queryParams.ToImmutableArray()));
         }
-        return new ControllerDoc(ops.ToImmutableArray(), schemas.ToImmutableArray());
+        var schemas = new List<Schema>();
+        for (var i = 0; i < body.Types.Count; i++) schemas.Add(ReadSchema(body, body.Types[i], s.ContainingAssembly));
+        return new ControllerDoc(
+            ops.ToImmutableArray(), schemas.ToImmutableArray(), body.Bodies.ToImmutableArray(),
+            body.Overflows.ToImmutableArray());
     }
 
-    private static Schema ReadSchema(INamedTypeSymbol t, IAssemblySymbol host)
+    private static Schema ReadSchema(
+        OpenApiBodySchema body, (INamedTypeSymbol Type, int Depth) found, IAssemblySymbol host)
     {
-        var props = new List<SchemaProp>();
-        var containers = new List<string>();
-        var refusals = new List<string>();
-        var library = !SymbolEqualityComparer.Default.Equals(t.ContainingAssembly, host);
-        var assembly = library ? " (assembly " + t.ContainingAssembly.Name + ")" : "";
-        string Told(string refusal) => library ? refusal.TrimEnd(' ', '.') + "; " + ReferenceRemedy.Text : refusal;
-        if (!ConfiguredMapContainer.Reachable(t, out var buried)) refusals.Add(Told(buried));
-        foreach (var p in t.GetMembers().OfType<IPropertySymbol>())
+        var (t, depth) = found;
+        var (props, containers, refusals) = (new List<SchemaProp>(), new List<string>(), new List<string>());
+        var id = OpenApiBodySchema.Identity(t);
+        if (body.Bodies.Contains(id) && !ConfiguredMapContainer.Reachable(t, out var buried))
+            refusals.Add(Told(buried, t.ContainingAssembly, host));
+        foreach (var member in body.Members(t))
         {
-            if (!WireMembers.IsRequestMember(p)) continue;
-            var name = Casing.Camel(p.Name);
-            var required = HasAttr(p, "Neemle.ApiLite.Validation.RequiredAttribute");
-            if (ConfiguredMapContainer.Marks(p) is not { } shaped)
+            if (body.Name(member) is not { } name) continue;
+            var required = HasAttr(member, "Neemle.ApiLite.Validation.RequiredAttribute");
+            if (member is IPropertySymbol property && ConfiguredMapContainer.Marks(property) is { } shaped)
             {
-                props.Add(new SchemaProp(name, OapiType(p.Type), required));
-                continue;
+                var where = Where($"{t.Name}.{name}", member.ContainingAssembly, host);
+                if (ConfiguredMapContainer.Alone(shaped, where, out var refusal)
+                    && ConfiguredMapContainer.Declarable(shaped, where, out refusal))
+                {
+                    containers.Add(name);
+                    props.Add(new SchemaProp(name, "", required, ConfiguredMapContainer.Split(shaped, false)));
+                    continue;
+                }
+
+                refusals.Add(Told(refusal, member.ContainingAssembly, host));
             }
-            var where = $"{t.Name}.{name}{assembly}";
-            if (!ConfiguredMapContainer.Alone(shaped, where, out var collision))
-            {
-                refusals.Add(Told(collision));
-                continue;
-            }
-            if (!ConfiguredMapContainer.Declarable(shaped, where, out var refusal))
-            {
-                refusals.Add(Told(refusal));
-                continue;
-            }
-            containers.Add(name);
-            props.Add(new SchemaProp(
-                name, OapiType(p.Type), required,
-                ConfiguredMapContainer.Split(shaped, false)));
+
+            props.Add(new SchemaProp(name, body.Member(t, name, member, depth), required));
         }
-        return new Schema(t.Name, props.ToImmutableArray(), containers.ToImmutableArray(), refusals.ToImmutableArray());
+        return new Schema(
+            id, t.Name, props.ToImmutableArray(), containers.ToImmutableArray(), refusals.ToImmutableArray());
+    }
+
+    private static bool IsLibrary(IAssemblySymbol holder, IAssemblySymbol host) =>
+        !SymbolEqualityComparer.Default.Equals(holder, host);
+
+    private static string Where(string where, IAssemblySymbol holder, IAssemblySymbol host) =>
+        IsLibrary(holder, host) ? where + " (assembly " + holder.Name + ")" : where;
+
+    private static string Told(string refusal, IAssemblySymbol holder, IAssemblySymbol host) =>
+        IsLibrary(holder, host) ? refusal.TrimEnd(' ', '.') + "; " + ReferenceRemedy.Text : refusal;
+
+    private static void Refuse(SourceProductionContext spc, Schema[] schemas, HashSet<string> bodies)
+    {
+        foreach (var s in schemas)
+        {
+            if (!bodies.Contains(s.Id)) continue;
+            foreach (var refusal in s.Refusals)
+                spc.ReportDiagnostic(Diagnostic.Create(ConfiguredMapContainerNotDeclarable, null, refusal));
+        }
+    }
+
+    private static (List<string> Schemas, List<string> Injections) Components(
+        Schema[] schemas, Dictionary<string, string> published, string prose)
+    {
+        var schemaParts = new List<string>();
+        var injectionParts = new List<string>();
+        foreach (var s in schemas)
+        {
+            var props = s.Props.Select(p =>
+                Q(p.Name) + ":{" + (p.Node?.With(prose) ?? Resolved(p.Schema, published)) + "}");
+            var obj = "\"type\":\"object\",\"properties\":{" + string.Join(",", props) + "}";
+            var req = s.Props.Where(p => p.Required).Select(p => Q(p.Name)).ToArray();
+            if (req.Length > 0) obj += ",\"required\":[" + string.Join(",", req) + "]";
+            schemaParts.Add(Q(published[s.Id]) + ":{" + obj + "}");
+            foreach (var container in s.Containers)
+                injectionParts.Add(ConfiguredMapContainer.InjectionPoint(published[s.Id], container));
+        }
+        return (schemaParts, injectionParts);
+    }
+
+    private static Dictionary<string, string> PublishedNames(Schema[] schemas, HashSet<string> bodies)
+    {
+        var simple = schemas.ToDictionary(s => s.Id, s => s.Name);
+        var taken = new HashSet<string>(simple.Values);
+        var given = new HashSet<string>();
+        var published = new Dictionary<string, string>();
+        var ordinal = System.StringComparer.Ordinal;
+        var ordered = simple.Keys.Where(bodies.Contains).OrderBy(id => id, ordinal)
+            .Concat(simple.Keys.Except(bodies).OrderBy(id => id, ordinal));
+        foreach (var id in ordered)
+        {
+            var name = simple[id];
+            if (!given.Add(name))
+            {
+                var number = 2;
+                while (!taken.Add(simple[id] + "_" + number)) number++;
+                name = simple[id] + "_" + number;
+            }
+            published[id] = name;
+        }
+        return published;
+    }
+
+    private static string Resolved(string schema, Dictionary<string, string> published) =>
+        string.Concat(schema.Split('\u0001').Select((part, i) => i % 2 == 0 ? part : published[part]));
+
+    private static Op Under(Op op, string path)
+    {
+        var names = RouteTokenReader.Names(path).ToArray();
+        return op with
+        {
+            RouteParams = op.RouteParams.Select((p, i) => i < names.Length ? p with { Name = names[i] } : p)
+                .ToImmutableArray(),
+        };
     }
 
     private static void Emit(SourceProductionContext spc, ImmutableArray<ControllerDoc> controllers, string asmToken, string prose)
     {
         var ops = controllers.SelectMany(c => c.Ops).ToArray();
-        var schemas = controllers.SelectMany(c => c.Schemas).GroupBy(s => s.Name).Select(g => g.First()).ToArray();
+        var schemas = controllers.SelectMany(c => c.Schemas).GroupBy(s => s.Id)
+            .Select(g => g.First() with { Refusals = g.SelectMany(s => s.Refusals).Distinct().ToImmutableArray() })
+            .ToArray();
+        var bodies = new HashSet<string>(controllers.SelectMany(c => c.Bodies));
+        var published = PublishedNames(schemas, bodies);
 
         var pathParts = new List<string>();
-        foreach (var byRoute in ops.GroupBy(o => o.Route))
+        foreach (var item in OpenApiPathKey.Group(ops, o => o.Route, o => o.Verb, Under))
         {
             var verbParts = new List<string>();
-            foreach (var o in byRoute)
+            foreach (var o in item.Operations)
             {
                 var fields = new List<string>
                 {
@@ -167,7 +242,7 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
                 foreach (var rp in o.RouteParams)
                     ps.Add("{\"name\":" + Q(rp.Name) + ",\"in\":\"path\""
                         + ApiParams.DescriptionJson(rp.Doc)
-                        + ",\"required\":true,\"schema\":{\"type\":\"string\""
+                        + ",\"required\":true,\"schema\":{\"type\":" + Q(rp.Type)
                         + ApiParams.SchemaKeywordsJson(rp.Doc) + "}}");
                 foreach (var qp in o.QueryParams)
                 {
@@ -181,31 +256,20 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
                 }
                 if (ps.Count > 0) fields.Add("\"parameters\":[" + string.Join(",", ps) + "]");
                 if (o.Auth) fields.Add("\"security\":[{\"bearer\":[]}]");
-                if (o.BodySchema is { Length: 0 })
-                    fields.Add("\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{}}}}");
-                else if (o.BodySchema is not null)
-                    fields.Add("\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/" + o.BodySchema + "\"}}}}");
+                if (o.BodySchema is not null)
+                    fields.Add("\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{"
+                        + Resolved(o.BodySchema, published) + "}}}}");
                 fields.Add("\"responses\":{\"200\":{\"description\":\"OK\"}}");
                 verbParts.Add(Q(o.Verb) + ":{" + string.Join(",", fields) + "}");
             }
-            pathParts.Add(Q(byRoute.Key) + ":{" + string.Join(",", verbParts) + "}");
+            pathParts.Add(Q(item.Key) + ":{" + string.Join(",", verbParts) + "}");
         }
 
-        foreach (var refusal in schemas.SelectMany(s => s.Refusals))
-            spc.ReportDiagnostic(Diagnostic.Create(ConfiguredMapContainerNotDeclarable, null, refusal));
+        Refuse(spc, schemas, bodies);
+        foreach (var text in controllers.SelectMany(c => c.Overflows))
+            spc.ReportDiagnostic(Diagnostic.Create(BodyTooDeep, null, text));
 
-        var schemaParts = new List<string>();
-        var injectionParts = new List<string>();
-        foreach (var s in schemas)
-        {
-            var props = s.Props.Select(p => Q(p.Name) + ":{" + (p.Node?.With(prose) ?? (p.Type.Length == 0 ? "" : "\"type\":" + Q(p.Type))) + "}");
-            var obj = "\"type\":\"object\",\"properties\":{" + string.Join(",", props) + "}";
-            var req = s.Props.Where(p => p.Required).Select(p => Q(p.Name)).ToArray();
-            if (req.Length > 0) obj += ",\"required\":[" + string.Join(",", req) + "]";
-            schemaParts.Add(Q(s.Name) + ":{" + obj + "}");
-            foreach (var container in s.Containers)
-                injectionParts.Add(ConfiguredMapContainer.InjectionPoint(s.Name, container));
-        }
+        var (schemaParts, injectionParts) = Components(schemas, published, prose);
 
         var code = CsEmit.Document(CsEmit.GeneratedNamespace).Class(asmToken + "OpenApi").Public().Static()
             .Field(Cs.Type<string>(), "Paths").Public().Const().Initialize(Cs.Literal(string.Join(",", pathParts))).End()
@@ -215,17 +279,9 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
         spc.AddSource("ApiLite.OpenApi.g.cs", code);
     }
 
-    // A JsonLiteValue carries any JSON, so its schema is the empty one.
-    private static bool IsAnyJson(ITypeSymbol t) =>
-        t.OriginalDefinition.ToDisplayString() == McpToolGenerator.JsonLiteValueType;
-
     private static string OapiType(ITypeSymbol t)
     {
-        if (IsAnyJson(t)) return "";
-        var u = t;
-        if (t is INamedTypeSymbol nt && nt.ConstructedFrom.SpecialType == SpecialType.System_Nullable_T)
-            u = nt.TypeArguments[0];
-        return u.SpecialType switch
+        return McpEnvelopeSchema.Unwrap(t).Target.SpecialType switch
         {
             SpecialType.System_Int32 or SpecialType.System_Int64 => "integer",
             SpecialType.System_Boolean => "boolean",
@@ -245,10 +301,20 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
         "{0}",
         "ApiLite", DiagnosticSeverity.Error, true);
 
-    private sealed record ControllerDoc(EquatableArray<Op> Ops, EquatableArray<Schema> Schemas);
+    private static readonly DiagnosticDescriptor BodyTooDeep = new(
+        "APILITE066", "A request body type nests too deep",
+        "{0}",
+        "ApiLite", DiagnosticSeverity.Error, true);
+
+    private sealed record ControllerDoc(
+        EquatableArray<Op> Ops, EquatableArray<Schema> Schemas, EquatableArray<string> Bodies,
+        EquatableArray<string> Overflows);
     private sealed record Op(string Verb, string Route, string OperationId, string Tag, bool Auth, EquatableArray<RouteParam> RouteParams, string? BodySchema, EquatableArray<QueryParam> QueryParams);
-    private sealed record RouteParam(string Name, ApiParamDoc? Doc);
+    private sealed record RouteParam(string Name, ApiParamDoc? Doc, string Type);
     private sealed record QueryParam(string Name, string Type, bool IsArray, bool Required, ApiParamDoc? Doc);
-    private sealed record Schema(string Name, EquatableArray<SchemaProp> Props, EquatableArray<string> Containers, EquatableArray<string> Refusals);
-    private sealed record SchemaProp(string Name, string Type, bool Required, ConfiguredMapContainer.Parts? Node = null);
+    private sealed record Schema(
+        string Id, string Name, EquatableArray<SchemaProp> Props, EquatableArray<string> Containers,
+        EquatableArray<string> Refusals);
+    private sealed record SchemaProp(
+        string Name, string Schema, bool Required, ConfiguredMapContainer.Parts? Node = null);
 }

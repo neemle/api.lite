@@ -19,7 +19,10 @@ public sealed class PermissionDenialAuditGeneratorTests
         Assert.Contains("__tenantId", denied);
         Assert.Contains("Guid.Parse(__uid)", denied);
         Assert.Contains("\"automation_rule\"", denied);
-        Assert.Contains("RouteValues[\"ruleId\"]", denied);
+        Assert.Contains("__ea_ruleId", denied);
+        var parsed = run.Generated.IndexOf("var __ev_ruleId = global::System.Guid.TryParse(", StringComparison.Ordinal);
+        Assert.True(parsed >= 0 && parsed < run.Generated.IndexOf("HasPermissionAsync", StringComparison.Ordinal));
+        Assert.Contains("RouteValues[\"ruleId\"]", run.Generated);
         Assert.Contains("\"delete\"", denied);
         Assert.Contains(
             "await ctx.RequestServices.GetRequiredService<global::Neemle.ApiLite.IPermissionDenialAudit>().Record(",

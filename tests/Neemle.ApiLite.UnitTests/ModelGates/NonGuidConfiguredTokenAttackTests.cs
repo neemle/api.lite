@@ -24,7 +24,7 @@ public sealed class NonGuidConfiguredTokenAttackTests
         Assert.True(
             run.Diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error)
             || !endpoints.Contains(
-                "global::System.Guid.Parse(ctx.Request.RouteValues[\"tenantId\"]",
+                "global::System.Guid.TryParse(ctx.Request.RouteValues[\"tenantId\"]",
                 StringComparison.Ordinal),
             "A declared string ID must be supported or rejected at build time; "
             + "a Guid-only hook throws for a valid string ID such as 'acme'.");

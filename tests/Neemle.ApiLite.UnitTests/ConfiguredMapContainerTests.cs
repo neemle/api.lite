@@ -194,8 +194,9 @@ public sealed class ConfiguredMapContainerTests
         Assert.Equal("", Constant(generated, "ConfiguredMaps"));
     }
 
-    [Fact(DisplayName = "a marked container BELOW the top level of a body shape is refused, because this walk descends into no property")]
-    public void A_buried_container_is_refused_rather_than_emitted_as_a_string()
+    [Fact(DisplayName = "a marked container BELOW the top level of a body shape is refused, because a request is "
+                        + "checked for configured-map values on the body type's own members only")]
+    public void A_buried_container_is_refused()
     {
         var diagnostics = OpenApiDiagnostics(Body(
             "public Inner? Inner { get; set; }",
@@ -213,7 +214,8 @@ public sealed class ConfiguredMapContainerTests
         Assert.Contains("Payload.inner.fields", only.GetMessage(), StringComparison.Ordinal);
     }
 
-    [Fact(DisplayName = "the MCP walk DOES reach that same buried container and declares it, which is why the OpenAPI walk refuses instead of emitting a string")]
+    [Fact(DisplayName = "the MCP walk DOES reach that same buried container and declares it, and the OpenAPI document "
+                        + "would declare it too, which is why the body walk refuses it")]
     public void The_mcp_walk_reaches_what_the_openapi_walk_refuses()
     {
         var node = JsonDocument.Parse("{" + Built(Envelope(
@@ -239,9 +241,8 @@ public sealed class ConfiguredMapContainerTests
             "public sealed class Inner { public string? Only { get; set; } }"));
 
         Assert.Equal(
-            """
-            "Payload":{"type":"object","properties":{"inner":{"type":"string"}}}
-            """,
+            "\"Payload\":{\"type\":\"object\",\"properties\":{\"inner\":{\"$ref\":\"#/components/schemas/Inner\"}}},"
+            + "\"Inner\":{\"type\":\"object\",\"properties\":{\"only\":{\"type\":\"string\"}}}",
             Constant(generated, "Schemas"));
     }
 
