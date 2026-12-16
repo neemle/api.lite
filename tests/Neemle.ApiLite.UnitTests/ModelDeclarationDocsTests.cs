@@ -308,6 +308,18 @@ public sealed class ModelDeclarationDocsTests
             Assert.True(IsRunOf(block, demo), "not a run of lines of demo/Items.cs:\n" + block);
     }
 
+    [Fact(DisplayName = "the migration page names the two members the generated host now declares, and the codes")]
+    public void The_migration_page_names_the_generated_host_members()
+    {
+        var page = Read(Migration);
+        var generated = Read("src/Neemle.ApiLite.Generator/RegistrationGenerator.cs");
+
+        Assert.Contains("\"ApiLiteToolAccess\"", generated, StringComparison.Ordinal);
+        Assert.Contains("\"ToolAccess\"", generated, StringComparison.Ordinal);
+        foreach (var word in new[] { "`ToolAccess`", "`ApiLiteToolAccess`", "`CS0102`", "`CS0114`", "Rename" })
+            Assert.Contains(word, page, StringComparison.Ordinal);
+    }
+
     private static readonly string[] DeclarationIds =
     [
         "APILITE002", "APILITE004", "APILITE018", "APILITE019", "APILITE020", "APILITE021", "APILITE022", "APILITE023",

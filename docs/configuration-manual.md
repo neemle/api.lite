@@ -190,7 +190,10 @@ The host class decides:
 - `AuditDenial`: declared when a tool uses `AuditDenial`, with `[McpDenialRows]` naming the entity types it builds a row
   for. The host class declares nothing else: access to the models a tool names is decided by the declared models and
   gates, and a success audit by `[assembly: ApiLiteWriteAudit]`.
-- `Catalogue`, `OutputSchemas` and `Dispatch`: overridden by the code the generator writes for the class. The generated
+- `Catalogue`, `OutputSchemas`, `ToolAccess`, `RequiresAuthentication` and `Dispatch`: overridden by the code the
+  generator writes for the class, which also writes the private field `ApiLiteToolAccess`; a member of the host with
+  the name `ToolAccess` or `ApiLiteToolAccess` no longer builds (see
+  [migrating to model declarations](migration-model-declaration.md#what-now-stops-a-build-that-passed)). The generated
   `Dispatch` is the overload that takes the request's `CancellationToken`; a class that overrides a `Dispatch` of
   `McpHost` (either overload) keeps it, and the generator writes none (a six-parameter one is reached through the
   default body of the other).
