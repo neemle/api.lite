@@ -123,6 +123,19 @@ public sealed class McpToolAccessTableTests
             public Task<Outcome<Thing>> Middle() => Act.Run();
         }
 
+        public class Cased
+        {
+            [McpAccess(McpAccessClass.Unscoped, Reason = "fixture")]
+            [McpTool("a.early", Description = "d", Mask = "m", View = typeof(ThingView),
+                Serialized = typeof(SecJson))]
+            public Task<Outcome<Thing>> Early() => Act.Run();
+
+            [McpAccess(McpAccessClass.Unscoped, Reason = "fixture")]
+            [McpTool("B.late", Description = "d", Mask = "m", View = typeof(ThingView),
+                Serialized = typeof(SecJson))]
+            public Task<Outcome<Thing>> Late() => Act.Run();
+        }
+
         public class Alpha
         {
             [RequirePermission("p")]
@@ -143,7 +156,7 @@ public sealed class McpToolAccessTableTests
     }
 
     [Fact(DisplayName = "[APIL-174] two compilations of a fixture give byte-identical table text, and the rows are in "
-        + "ordinal order of the tool name whatever the declaration order")]
+        + "ordinal order (uppercase before lowercase) of the tool name whatever the declaration order")]
     public void The_table_is_deterministic_and_ordinal()
     {
         var first = TableText(Compile(DeclaredVariant(Unordered)).RegistrationText);
@@ -152,7 +165,7 @@ public sealed class McpToolAccessTableTests
         Assert.Equal(first, second);
         var names = System.Text.RegularExpressions.Regex.Matches(first, "\\[\"([^\"]+)\"\\]")
             .Select(m => m.Groups[1].Value).ToArray();
-        Assert.Equal(["a.first", "m.middle", "z.last"], names);
+        Assert.Equal(["B.late", "a.early", "a.first", "m.middle", "z.last"], names);
     }
 
     [Fact(DisplayName = "[APIL-174] the generated host differs from a host without a table by exactly one override, "
