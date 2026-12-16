@@ -184,14 +184,16 @@ public sealed class ModelHookRuntimeTests
         Assert.Empty(run.Calls());
     }
 
-    [Fact(DisplayName = "an id text that is not a Guid is not asked about and is not answered: it throws as it did")]
+    [Fact(DisplayName = "an id text that is not a Guid is not asked about: it is answered 400 (APIL-131 D7)")]
     public async Task A_malformed_id_never_reaches_the_host()
     {
         var run = new ModelRun(Lv.Value);
         run.Of("LvAccess");
 
-        await Assert.ThrowsAsync<FormatException>(() => run.Send("x/{tenantId}", ["tenantId", "not-a-guid"]));
+        var answer = await run.Send("x/{tenantId}", ["tenantId", "not-a-guid"]);
 
+        Assert.Equal(400, answer.StatusCode);
+        Assert.Equal("{\"error\":\"route parameter 'tenantId' must be a valid guid\"}", answer.Text);
         Assert.Empty(run.Calls());
     }
 }

@@ -145,7 +145,7 @@ public sealed class SecTenantIsolationTests
     }
 
     [Theory(DisplayName = "[SEC][UC-005] a tenant token that is not a Guid never reaches the tenant check or the "
-                          + "action: parsing throws first (parse-failure handling belongs to the application, OQ-003)")]
+                          + "action: parsing fails first and the request is answered 400 (APIL-131 D7)")]
     [InlineData("not-a-guid")]
     [InlineData("../../etc/passwd")]
     [InlineData("' OR 1=1 --")]
@@ -154,10 +154,12 @@ public sealed class SecTenantIsolationTests
     {
         var access = Tenants();
 
-        await Assert.ThrowsAsync<FormatException>(() => SecEndpoints.SendAsync(
+        var response = await SecEndpoints.SendAsync(
             Loaded.Value, Services(access, Actor.ToString()), "GET", Things,
-            new Dictionary<string, string> { ["tenantId"] = token }));
+            new Dictionary<string, string> { ["tenantId"] = token });
 
+        Assert.Equal(400, response.Status);
+        Assert.Equal("{\"error\":\"route parameter 'tenantId' must be a valid guid\"}", response.Text);
         Assert.Empty(access.Calls);
         Assert.Equal(0, SecProbe.Calls(Loaded.Value));
     }
