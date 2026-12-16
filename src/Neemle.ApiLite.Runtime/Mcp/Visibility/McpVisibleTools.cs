@@ -1,19 +1,60 @@
+using Microsoft.Extensions.DependencyInjection;
+
 namespace Neemle.ApiLite;
 
 internal static class McpVisibleTools
 {
-    internal static async Task<IReadOnlySet<string>> HiddenAsync(
-        IReadOnlyList<McpToolSpec> tools, IReadOnlyDictionary<string, McpGeneratedToolAccess> rows,
-        McpCaller caller, IServiceProvider services, string id)
+    internal static IEnumerable<IMcpVisibilityHook> Hooks(IServiceProvider? services) =>
+        services?.GetServices<IMcpVisibilityHook>() ?? [];
+
+    internal static bool Hooked(IServiceProvider? services)
     {
-        var hidden = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var tool in tools)
+        try
         {
-            if (!rows.TryGetValue(tool.Name, out var row)) continue;
-            var call = new McpToolInvocation(tool.Name, services, caller, id, default);
-            if (!await McpVisibility.Listed(row.Access, row.ResourceBound, call)) hidden.Add(tool.Name);
+            return Hooks(services).Any();
+        }
+        catch (Exception)
+        {
+            return true;
+        }
+    }
+
+    internal static async Task<IReadOnlySet<string>> HiddenAsync(McpVisibleRequest request)
+    {
+        var visible = new List<string>();
+        foreach (var tool in request.View.Tools)
+            if (await ListedAsync(request, request.Invocation(tool.Name))) visible.Add(tool.Name);
+        var kept = await KeptAsync(request, visible);
+        return request.View.Tools.Select(tool => tool.Name).Where(name => !kept.Contains(name))
+            .ToHashSet(StringComparer.Ordinal);
+    }
+
+    internal static Task<bool> ListedAsync(McpVisibleRequest request, McpToolInvocation call)
+    {
+        if (request.View.Runtime(call.Name)?.Security is { } security)
+            return McpVisibility.Listed(security.Access, security.Gate is not null, call, request.Memo);
+        return request.Rows.TryGetValue(call.Name, out var row)
+            ? McpVisibility.Listed(row.Access, row.ResourceBound, call, request.Memo)
+            : Task.FromResult(true);
+    }
+
+    internal static async Task<IReadOnlySet<string>> KeptAsync(McpVisibleRequest request, IReadOnlyList<string> visible)
+    {
+        IReadOnlyList<string> kept = visible;
+        try
+        {
+            foreach (var hook in Hooks(request.Services).ToArray())
+            {
+                var returned = (await hook.FilterAsync(request.Caller, [.. kept], request.Token)).ToHashSet();
+                kept = [.. kept.Where(returned.Contains)];
+            }
+        }
+        catch (Exception)
+        {
+            request.Token.ThrowIfCancellationRequested();
+            kept = [.. visible.Where(request.OpenToAll)];
         }
 
-        return hidden;
+        return kept.ToHashSet(StringComparer.Ordinal);
     }
 }

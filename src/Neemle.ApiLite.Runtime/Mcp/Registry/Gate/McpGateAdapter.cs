@@ -11,8 +11,16 @@ internal static class McpGateAdapter
     internal static async Task<string?> RefusedByStageAsync(McpToolInvocation call)
     {
         if (call.Services.GetService<IAdmissionStage>() is not { } stage) return null;
-        var http = AdmissionRefusal.ContextOf(call.Services);
-        return await stage.AdmitAsync(http) ? null : AdmissionRefusal.McpAnswer(http, call.RpcId);
+        try
+        {
+            var http = AdmissionRefusal.ContextOf(call.Services);
+            return await stage.AdmitAsync(http) ? null : AdmissionRefusal.McpAnswer(http, call.RpcId);
+        }
+        catch (Exception)
+        {
+            call.CancellationToken.ThrowIfCancellationRequested();
+            return Forbidden(call.RpcId);
+        }
     }
 
     internal static async Task<bool> HoldsPermissionAsync(McpToolInvocation call, string permission) =>
