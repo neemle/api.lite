@@ -75,7 +75,7 @@ public sealed class McpVisibilityHttpTests
     {
         await using var rig = await VisibilityRig.StartAsync(
             StandardRegistration(), services: Authenticated(new VisibilityCallers.Granting()));
-        rig.Registry.Add(McpGateRig.Entry("rt.secret", McpToolAccess.Authenticated));
+        rig.Registry.Add(McpGateRig.Entry("rt.secret", McpToolAccess.Permission(Needed)));
 
         var reply = await rig.ModernAsync("tools/list", Plain);
 
