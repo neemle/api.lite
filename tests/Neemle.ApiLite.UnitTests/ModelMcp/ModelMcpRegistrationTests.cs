@@ -86,8 +86,17 @@ public sealed class ModelMcpRegistrationTests
         var text = Registration(Public);
 
         Assert.Contains("RegTools.Resolve (MCP tool r.resolve)", text, StringComparison.Ordinal);
-        Assert.DoesNotContain("r.open", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("(MCP tool r.open)", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("r.open", RequiresAuthenticationOf(text), StringComparison.Ordinal);
         Assert.DoesNotContain("IAuthenticator", text, StringComparison.Ordinal);
+    }
+
+    private static string RequiresAuthenticationOf(string registration)
+    {
+        const string member = "RequiresAuthentication(";
+        var at = registration.IndexOf(member, StringComparison.Ordinal);
+        Assert.True(at >= 0, "the generated host declares no " + member);
+        return registration[at..registration.IndexOf(';', at)];
     }
 
     [Fact(DisplayName = "a model with a parent requires the service of the model that reads the parent")]

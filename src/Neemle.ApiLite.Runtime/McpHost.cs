@@ -17,11 +17,17 @@ public abstract class McpHost
 
     private static readonly IReadOnlyDictionary<string, string> NoSchemas = new Dictionary<string, string>(StringComparer.Ordinal);
 
+    private static readonly IReadOnlyDictionary<string, McpGeneratedToolAccess> NoToolAccess =
+        new System.Collections.ObjectModel.ReadOnlyDictionary<string, McpGeneratedToolAccess>(
+            new Dictionary<string, McpGeneratedToolAccess>(StringComparer.Ordinal));
+
     private McpToolIndex? index;
 
     protected virtual IReadOnlyList<McpToolSpec> Catalogue => [];
 
     protected virtual IReadOnlyDictionary<string, string> OutputSchemas => NoSchemas;
+
+    protected virtual IReadOnlyDictionary<string, McpGeneratedToolAccess> ToolAccess => NoToolAccess;
 
     protected virtual Task<string>? Dispatch(
         string name, IServiceProvider services, McpCaller caller, string id, Guid userId, JsonElement arguments) => null;
