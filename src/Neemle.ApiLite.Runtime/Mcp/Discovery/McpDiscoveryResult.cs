@@ -18,11 +18,11 @@ internal static class McpDiscoveryResult
         return HasRegistry(services) ? outcome : Task.FromResult(false);
     }
 
-    internal static IResult Answer(McpModernCall call, Action<Utf8JsonWriter> members, bool cacheable = true)
+    internal static IResult Answer(
+        McpModernCall call, string scope, Action<Utf8JsonWriter> members, bool cacheable = true)
     {
         var services = call.Http.RequestServices;
         var options = services.GetRequiredService<ApiLiteOptions>();
-        var scope = McpCacheScope.Of(services.GetRequiredService<McpBaseCatalogue>().Create(services), services);
         using var stream = new MemoryStream();
         using (var writer = new Utf8JsonWriter(stream))
         {

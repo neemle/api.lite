@@ -10,13 +10,13 @@ internal static class McpServerDiscover
     {
         var services = call.Http.RequestServices;
         var options = services.GetRequiredService<ApiLiteOptions>();
-        var tools = McpDiscoveryResult.HasRegistry(services)
-            || services.GetRequiredService<McpBaseCatalogue>().Create(services).BaseTools.Count > 0;
+        var host = services.GetRequiredService<McpBaseCatalogue>().Create(services);
+        var tools = McpDiscoveryResult.HasRegistry(services) || host.BaseTools.Count > 0;
         var outcome = options.Mcp.Eras == McpEras.Legacy
             ? Task.FromResult(false)
             : await McpDiscoveryResult.ListChangedAsync(services);
         bool? listChanged = outcome.IsCompleted ? await outcome : null;
-        return McpDiscoveryResult.Answer(call, writer =>
+        return McpDiscoveryResult.Answer(call, McpCacheScope.Of(host, services), writer =>
         {
             WriteVersions(writer, options.Mcp.Eras);
             WriteCapabilities(writer, tools, listChanged is true);

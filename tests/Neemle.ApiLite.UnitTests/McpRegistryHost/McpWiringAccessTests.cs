@@ -58,9 +58,9 @@ public sealed class McpWiringAccessTests
         }
     }
 
-    [Theory(DisplayName = "[SEC][UC-047] an entry that is not plain Public is not listed and is reached only "
-                          + "through its gate: Unauthorized for an anonymous caller; for a signed-in one the "
-                          + "authorizer decides a Permission entry and the host gate a gated entry")]
+    [Theory(DisplayName = "[SEC][UC-047] an entry that is not plain Public is listed only to a caller who may call "
+                          + "it and is reached only through its gate: Unauthorized for an anonymous caller; for a "
+                          + "signed-in one the authorizer decides a Permission entry and the host gate a gated entry")]
     [InlineData(false, false)]
     [InlineData(true, false)]
     [InlineData(true, true)]
@@ -75,7 +75,7 @@ public sealed class McpWiringAccessTests
         var recorder = new Recorder();
         recorder.Register(rig.Registry);
 
-        Assert.Equal(["gen_alpha", "gen_mid", "gen_zeta", "open_a", "open_b"], await rig.ListedAsync());
+        Assert.Equal(ListedFor(signedIn, granted), await rig.ListedAsync());
         var answers = new[]
         {
             await rig.CallAsync("closed_auth"), await rig.CallAsync("closed_permission"),
@@ -89,6 +89,15 @@ public sealed class McpWiringAccessTests
         Assert.Empty(rig.Probe.Dispatched);
         Assert.Equal("ran", McpWiringRig.Text(await rig.CallAsync("open_b")));
         Assert.Equal([.. before, "open_b"], recorder.Reached);
+    }
+
+    private static string[] ListedFor(bool signedIn, bool granted)
+    {
+        string[] open = ["gen_alpha", "gen_mid", "gen_zeta", "open_a", "open_b"];
+        string[] closed = !signedIn ? [] : granted
+            ? ["closed_auth", "closed_gate", "closed_permission"]
+            : ["closed_auth", "closed_gate"];
+        return [.. open.Concat(closed).Order(StringComparer.Ordinal)];
     }
 
     private static void AssertAnonymous(
@@ -107,7 +116,7 @@ public sealed class McpWiringAccessTests
         Assert.Equal(
             granted ? ["closed_auth", "closed_permission", "closed_gate"] : ["closed_auth", "closed_gate"],
             recorder.Reached);
-        Assert.Equal([(Caller, "things.read")], authorizer.Calls);
+        Assert.Equal([(Caller, "things.read"), (Caller, "things.read")], authorizer.Calls);
     }
 
     [Fact(DisplayName = "[SEC][UC-047] a protected entry is refused before its arguments are read, so a refusal says "

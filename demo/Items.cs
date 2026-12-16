@@ -11,7 +11,7 @@
 //     schema; on a property of a body record it describes that member's MCP argument in tools/list.
 //   - No JSON code: the generator writes a json.lite reader and writer for every request body and every Outcome<T>
 //     value at build time (NativeAOT has no reflection-based serializer), so nothing is listed by hand.
-//   - The demo declares no model, so no MCP tool carries an access attribute: no tool is scoped to a tenant here.
+//   - The demo declares no model, so no MCP tool carries an access attribute: no tool is scoped to a model here.
 
 using Neemle.ApiLite;
 using Neemle.JsonLite;
@@ -117,6 +117,6 @@ public class ItemsController(ItemStore store, FieldRegistry registry)
 // The MCP server: one line. [McpToolHost] marks the class the generator completes with the tool catalogue and the typed
 // dispatcher of every [McpTool] above; McpHost (from the package) answers JSON-RPC (initialize, tools/list, tools/call)
 // and serves every tool of a host that declares no model. MapApiLite() serves it on POST /mcp. A host that does
-// declare models names, on each tool, the model the tool is scoped to; this one has no tenant, so it names none.
+// declare models names, on each tool, the model the tool is scoped to; this one declares no model, so it names none.
 [McpToolHost]
 public partial class DemoMcp : McpHost;
