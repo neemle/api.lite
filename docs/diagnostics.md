@@ -40,13 +40,13 @@ that file; the numbers follow the history of the package, and `APILITE008` is no
 | `APILITE031` | Warning | A public property of a type the ApiLite generators read is one they never saw, because another generator added it after they read the type, so the generated JSON codec, OpenAPI and MCP schemas and validators leave it out |
 | `APILITE032` | Warning | A validation rule is on a property the generated validator cannot read (static, an indexer, obsolete as an error, no getter, a getter that is not public or internal or that is internal to another assembly, a property that a member of the same name hides without taking its place in the request body, or a property of an implemented interface whose rule the implementing property does not state), so the rule is not checked and the property's value is accepted unchecked |
 | `APILITE033` | Warning | A validation rule is on a member an MCP tool never sets (the tool binds the positional members of a body shape and no other), so the tool does not call the type's validator and none of the rules of that shape is checked |
-| `APILITE034` | Error | An [AuditPermissionDenial] on an [McpTool] cannot be filed as the REST endpoint files it: it is not the only declaration, the tool has no [RequirePermission], its entity type or attempted text is blank, the entity id names no required Guid argument, or the tool declares no required argument of a declared model, typed as the host declared it |
+| `APILITE034` | Error | An [AuditPermissionDenial] on an [McpTool] cannot be filed as the REST endpoint files it: it is not the only declaration, the tool has no [RequirePermission], its entity type or attempted text is blank, the entity id names no required Guid argument, the tool declares no required argument of a declared model whose chain ends at a Guid id, typed as the host declared it, or the host declares no [assembly: ApiLiteDenialAudit] service to file the row with (declare [assembly: ApiLiteDenialAudit(typeof(Service), nameof(Service.Method))], or remove the declaration) |
 | `APILITE035` | Error | A model gate on an [McpTool] (a host gate, or a permission on a tool whose model has a parent) cannot be asked as the REST endpoint asks it: the tool declares no required argument of the declared model, typed as the host declared it |
 | `APILITE040` | Error | A declared model route token on an action that authenticates nobody |
 | `APILITE041` | Error | A validation attribute's ErrorMessage is not a valid template for its kind (an unknown placeholder or one the kind does not take, an unbalanced brace, empty braces, a format specifier, or a text that is empty or only white space) or its Code does not match `^[A-Za-z][A-Za-z0-9_.-]*$`, so the rule is not emitted |
 | `APILITE042` | Error | A validation attribute of a strict kind is on a member of a type it does not take (a numeric bound on a string, for instance), so the rule is not emitted; an attribute of the four existing kinds on a type it does not take is still ignored without a report |
 | `APILITE043` | Error | A [Pattern] holds a pattern that is null or empty, longer than 1000 characters, or one the .NET NonBacktracking engine does not build (a syntax error, a backreference, a lookahead, a lookbehind, an atomic group, an automaton that is too large, or a compiler host without the engine), so the rule is not emitted |
-| `APILITE044` | Error | A [Check] names a method the build cannot resolve for a call (not found, not unique, not static or a static abstract or virtual member, not `static bool M(T)` or `static string? M(T)`, a parameter that does not take the member's type, declared in a generic type, not accessible from the generated code, a method of a referenced assembly that is not public, a method written by a source generator, which this one cannot see and which must be declared in source, or ErrorMessage given with the string? form, which owns the text), so the rule is not emitted. The build only resolves the method today: the call that checks a request with it arrives with a later change. The rule that messages never interpolate request values binds the generated and template messages only: the text a string? method returns is trusted application text, so it must not return request data, and the bool form is the recommended one |
+| `APILITE044` | Error | A [Check] names a method the build cannot resolve for a call (not found, not unique, not static or a static abstract or virtual member, not `static bool M(T)` or `static string? M(T)`, a parameter that does not take the member's type, declared in a generic type, not accessible from the generated code, a method of a referenced assembly that is not public, a method written by a source generator, which this one cannot see and which must be declared in source, a method or holder named with something that is not a C# identifier, or ErrorMessage given with the string? form, which owns the text), so the rule is not emitted. The generated validator calls the method as a direct static call, once for each evaluation, on a value that is present, and an exception it throws is not caught: the exception reaches the host's own error handling. The rule that messages never interpolate request values binds the generated and template messages only: the text a string? method returns is trusted application text, so it must not return request data, and the bool form is the recommended one |
 | `APILITE049` | Error | A constructor parameter carries a Neemle.ApiLite.Validation attribute, which nothing reads there, because the validator reads the attributes of properties only; on a record that makes a property of the parameter write [property: X(...)], otherwise put the attribute on the property that holds the value, or remove it |
 | `APILITE050` | Error | A class carrying [ApiController] declares no public instance constructor (a private, protected or internal constructor only, or a static class), so the generated endpoints cannot construct it and none of its actions is mapped |
 | `APILITE054` | Error | A model or a gate is declared more than once with [assembly: ApiLiteModel] or [assembly: ApiLiteGate], so every declaration of it is dropped and no gate is emitted from it |
@@ -157,15 +157,16 @@ ignored `property:` or `field:` target as well. A tool of a referenced library i
 declares `[McpToolHost]`), without a source position. An ignored target is not stored in a binary, so the host cannot
 see one on a tool of a referenced library.
 
-## APILITE040: a tenant or scope route that authenticates nobody
+## APILITE040: a declared model route that authenticates nobody
 
-The generated tenant and scope hooks run after authentication, and authentication is generated only for an action that
-asks for it: `[Authorize]` (on the action or its controller), `[RequirePermission]` or a `[CurrentUser]` parameter. A
-route that names `{tenantId}` or `{scopeId}` and asks for none of them would run with no caller and no tenant check, so
-the build refuses it. Add `[Authorize]`, or take the token out of the route.
+The generated model gates run after authentication, and authentication is generated only for an action that asks for it:
+`[Authorize]` (on the action or its controller), `[RequirePermission]` or a `[CurrentUser]` parameter. A route that
+names the token of a declared model (`{orgId}` for a host that declares `orgId`) and asks for none of them would run
+with no caller and no model question, so the build refuses it. Add `[Authorize]`, or take the token out of the route. A
+token that no model declares is an ordinary route parameter and is not reported.
 
-The route template is read by brace depth, one reader for every consumer (the tenant and scope hooks, this check, the
-route parameters, the entity id of an audit and the OpenAPI path parameters):
+The route template is read by brace depth, one reader for every consumer (the model gates, this check, the route
+parameters, the entity id of an audit and the OpenAPI path parameters):
 
 - A parameter opens at `{` and closes at the `}` that balances it, so a constraint or a default that holds braces of
   its own is one parameter. ASP.NET Core wants such an inner brace doubled (`{id:regex(^[0-9]{{3}}$)}`,
@@ -174,18 +175,34 @@ route parameters, the entity id of an audit and the OpenAPI path parameters):
   labelled scanner-only.
 - Its name is what ASP.NET Core reads as the name: the text after the brace and any leading `*`, up to the first `:`,
   `=` or `?` or the closing brace, and a first `:` or `=` belongs to the name. A hyphen, dot, space, `$` or any other
-  character is part of it, so `{tenant-id}` names `tenant-id` and `{tenantId-extra}` names `tenantId-extra`, which is
-  not the `tenantId` token. The forms are `{tenantId}`, `{tenantId:guid}`, `{tenantId?}`, `{tenantId=value}`,
-  `{*tenantId}` and `{**tenantId}`, the catch-all last in the template. A word inside a constraint or a default is not
-  a token, so a method parameter of that name is not bound from the route.
+  character is part of it, so `{org-id}` names `org-id` and `{orgId-extra}` names `orgId-extra`, which is not the
+  `orgId` token. The forms are `{orgId}`, `{orgId:guid}`, `{orgId?}`, `{orgId=value}`, `{*orgId}` and `{**orgId}`, the
+  catch-all last in the template. A word inside a constraint or a default is not a token, so a method parameter of that
+  name is not bound from the route.
 - A doubled brace (`{{` or `}}`) is literal text and names nothing.
 - A `{` that never closes names nothing; the template is then one ASP.NET Core would refuse at start-up.
-- The configured tenant and scope tokens are matched ignoring case, as ASP.NET Core matches route values, so
-  `{TenantID}` is the `tenantId` token.
+- The declared model tokens are matched ignoring case, as ASP.NET Core matches route values, so `{OrgID}` is the `orgId`
+  token.
 
-`[Authorize]` on a base class is not inherited, on a REST endpoint or here: a derived controller declares its own, and
-a route that relies on its base class for authentication is the error. An action that opts out of tenant resolution
-(`SkipTenantResolution`) turns the hooks off on purpose and is outside this check.
+`[Authorize]` on a base class is not inherited, on a REST endpoint or here: a derived controller declares its own, and a
+route that relies on its base class for authentication is the error. A controller that opts out of the model gates
+(`SkipResourceGates`) turns them off on purpose and is outside this check.
+
+## APILITE062: the three-argument HasPermissionAsync
+
+`IAuthorizer` has one member, `HasPermissionAsync(string userId, string permission)`. The generated code asks that
+member and never calls a public instance, non-generic method `Task<bool> HasPermissionAsync(string, string, Guid?)` with
+no `ref`, `out` or `in` parameter, declared on the class or inherited from a base class; a differently shaped overload
+(another return type such as `ValueTask<bool>`, another parameter list, a static method) is not reported and is not
+called either. So a check that lived there would stop being asked and the build refuses the class (one error for each
+class, record or struct that implements `IAuthorizer`, abstract and nested ones included, and the message names the
+assembly of a referenced base). Move the check into the two-argument method, or into a `Permission` method of a model
+declared with `[assembly: ApiLiteModel]`, which receives the id of the root (the two-argument method receives none), and
+then remove or rename the old method. For an inherited method fix the library, or implement `IAuthorizer` on a class
+that does not inherit it. `#pragma warning disable` does not reach this error; `NoWarn` silences it for the whole
+project, every authorizer included. It is not reported for an authorizer in an assembly that is not referenced at
+compile time, with the package's analyzers off, or with the diagnostic suppressed. See [migrating to model
+declarations](migration-model-declaration.md).
 
 ## APILITE063, APILITE064 and APILITE065: an access attribute that is not read
 
@@ -305,10 +322,46 @@ These places are not read, and nothing reports them:
 11. A tool argument type is read for APILITE064 down to 64 levels and 50000 member paths, and a model named on several
     paths of one tool is reported once for the tool. The schema walk refuses a type nested deeper than 64 levels
     (APILITE007); no other check refuses a type for its width.
+12. A gate, a derived gate, `[RequirePermission]` or `[Authorize]` on an unserved method of a reference, and an
+    accessor, field, event or enum outside what a served call passes through: the host reads none of them. A gate on a
+    base declaration is not a way to publish a contract to hosts; the library that wants the check puts it on the served
+    method, and a library whose own build runs the generator is refused for it there.
 
 `[assembly: ApiLiteWriteAudit]`, `[assembly: ApiLiteDenialAudit]` and `[assembly: ApiLiteFacts]` are read per assembly:
-one of a referenced assembly does not apply to the calls this project generates, and that is not reported. These three
-diagnostics are computed from the whole compilation, so an IDE computes them again after each edit.
+one of a referenced assembly does not apply to the calls this project generates. These three diagnostics are computed
+from the whole compilation, so an IDE computes them again after each edit. A missing audit declaration is reported when
+an action or tool of this project needs it (`APILITE007`, `APILITE018`, `APILITE034`); a missing facts declaration is
+not reported.
+
+## Remedies the messages state briefly
+
+- **APILITE004 and APILITE020** say that the gate of an action does not run. A gate runs only on an action that
+  authenticates (`[Authorize]`, `[RequirePermission]` or `[CurrentUser]`), on a controller that does not set
+  `SkipResourceGates`, whose route names the token of the gate's own model. Make the route name that token, add
+  `[Authorize]`, remove `SkipResourceGates`, or remove the gate.
+- **APILITE026 with `declared: none`** is reported for a model that this project does not declare, whether or not a
+  referenced library does. The project that declares `[McpToolHost]` reads the declarations of its own compilation, so
+  it declares the model itself, with `[assembly: ApiLiteModel]`; the library's declaration does not stand for it. A host
+  that has no models needs no `[McpAccess]` on a tool (an `Unscoped` one is accepted and ignored, and a `Bound` or
+  `Resolved` one names a model nobody declares: `APILITE026`).
+- **APILITE034** needs the denial-audit service the way APILITE018 does:
+  `[assembly: ApiLiteDenialAudit(typeof(Service), nameof(Service.Method))]` in the project that declares the host, or no
+  `[AuditPermissionDenial]` on the tool. The declaration of a referenced assembly does not apply to it.
+- **A gate on an assembly or a module** is read nowhere: a gate is read from a method only. Put it on the served method,
+  and where several methods need it, on each of them.
+- **A gate derived from a declared gate attribute** is declared itself: write `[assembly: ApiLiteGate]` for the derived
+  class, with its model, in the project that generates the call (for a REST endpoint the assembly of the controller, for
+  a tool the project that declares `[McpToolHost]`), and put the attribute on the served method. The message says that
+  the class derives from the declared attribute and that a gate is matched by its exact class. For a method of a
+  referenced assembly that is served as a REST action (alone or also as a tool), which this project cannot change, it
+  also names that assembly, as the one that must make the declaration; for a method served only as a tool, which this
+  project declares, it names none, whatever else the assembly serves.
+- **APILITE033** advises making the member a constructor parameter. For a property that a record inherits from a base
+  record, virtual or not, a parameter of that name is not a new property: the compiler warns that it is unread
+  (`CS8907`, an error when warnings are errors); there, remove the rule from the body type and check the value in the
+  action.
+- **JSONLITE001** is the embedded json.lite emitter's report that a member has a type it cannot write: the member is
+  left out of the generated codec ([JSON](json.md)). Give it a type the codec can write, or mark it as ignored.
 
 ## CS8785: a generator that failed
 
@@ -319,20 +372,20 @@ project fails the build as well. `<ApiLiteAllowGeneratorFailure>true</ApiLiteAll
 warning. Fix the failing generator, or remove it, rather than setting it. The pre-compile runner needs no property: it
 fails on a failing generator (`PRECOMPILE001`).
 
-## APILITE019: permissions that need no tenant
+## APILITE019: permissions that need no model
 
-A permission named in `[RequirePermission]` is tenant-scoped: its check needs a tenant (or scope) the generated hook has
-validated, which the route gets from the tenant or scope route token. A permission that is not tenant-scoped is listed
-in assembly metadata, and APILITE019 does not apply to it:
+In a host that declares at least one model, a permission named in `[RequirePermission]` is asked about a model: its
+check needs the id of a declared model that the generated gate has read, which the route gets from the token of that
+model. A permission that needs no model is listed in assembly metadata, and APILITE019 does not apply to it:
 
 ```csharp
 [assembly: System.Reflection.AssemblyMetadata("Neemle.ApiLite.ModelFreePermissions.v1", "audit.read\naudit.export")]
 ```
 
 The value is the permission names separated by a newline, each non-blank, without leading or trailing space, none twice.
-The key is read from the project and from the assemblies it references, and it must be stated exactly once among them:
-a list that is stated twice, or that has a blank, padded or repeated name, is ignored as a whole and every permission is
-then tenant-scoped again.
+The key is read from the project and from the assemblies it references, and it must be stated exactly once among them: a
+list that is stated twice, or that has a blank, padded or repeated name, is ignored as a whole and every permission is
+then asked about a model again.
 
 ## APILITE030, APILITE031 and APILITE033: a body that is not checked completely
 
@@ -435,8 +488,26 @@ not emitted, when the method is:
   access);
 - a `string?` method written with `ErrorMessage`: the method returns the text, so it owns the message.
 
-The build only resolves the method today: the call that checks a request with it arrives with a later change, and until
-then the generated validator does not call it. The rule that messages never interpolate request values binds the
-generated and template messages only: the text a `string?` method returns is trusted application text, so returning
-request data discloses it. The `bool` form is the recommended one. Suppressing `APILITE044` with `NoWarn` builds the
-application without that rule.
+The generated validator calls a resolved method as a direct static call on the holder, by name, with the value of the
+member: no reflection and no delegate. The method is called once for each evaluation, in the order the attributes are
+declared, and on a value that is present: every plain member, a `null` included (use `[Required]` to refuse it, and a
+method with a parameter that is not nullable is still called with `null`), the value inside an `Optional<T>` when it is
+present and not `null`, and the value inside a `Clearable<T>` when it is set. A `bool` method that returns `false`
+refuses the request with the message of the rule (`ErrorMessage`, else `{Name} is not valid`), and a `string?` method
+that returns a text refuses it with that text, an empty one included. The warnings of an obsolete method are kept out of
+the generated file.
+
+An exception the method throws is not caught. It is not turned into a valid value or into a refusal: it leaves the
+validator and reaches the host's own error handling, as an exception of the action would. With the host in the
+Production environment the answer is the host's generic error response (a 500 with no body on a host that adds no
+handler of its own), over REST and over an MCP tool alike, and neither the message nor the stack of the exception is in
+it. In the Development environment the developer exception page shows the exception, as it does for any unhandled
+exception; that is the host's behaviour, and not a contract of the library. Write a method that does not throw for the
+values a request can carry, `null` included.
+
+A method or holder named in the metadata of a referenced assembly with something that is not a C# identifier (a name
+with a space, a dot or a formatting character, or nested more than 256 levels deep) is refused here too, so that no
+such text reaches the generated file. The rule that messages never interpolate request values binds the generated and
+template messages only: the text a `string?` method returns is trusted application text, written verbatim into the
+refusal (and escaped like every other message), so returning request data discloses it. The `bool` form is the
+recommended one. Suppressing `APILITE044` with `NoWarn` builds the application without that rule.

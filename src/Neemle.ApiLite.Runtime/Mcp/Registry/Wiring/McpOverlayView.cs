@@ -6,6 +6,7 @@ internal sealed class McpOverlayView
 {
     private readonly McpToolSnapshot snapshot;
     private readonly IReadOnlyList<McpToolSpec> baseTools;
+    private IReadOnlyList<McpToolSpec>? composed;
 
     private McpOverlayView(McpToolSnapshot snapshot, IReadOnlyList<McpToolSpec> baseTools)
     {
@@ -22,18 +23,24 @@ internal sealed class McpOverlayView
     internal static bool Open(McpRuntimeTool tool) =>
         tool.Security!.Access.Kind == McpAccessKind.Public && tool.Security.Gate is null;
 
+    internal IReadOnlyList<McpToolSpec> Tools => composed ??= snapshot.Compose(baseTools);
+
+    internal bool SameForEveryCaller(IReadOnlyDictionary<string, McpGeneratedToolAccess> rows) =>
+        baseTools.Where(tool => !snapshot.Removed.Contains(tool.Name))
+            .All(tool => rows.TryGetValue(tool.Name, out var row) && McpCacheScope.ForEveryCaller(row))
+        && snapshot.Added.Values.All(Open);
+
     internal McpRuntimeTool? Runtime(string name) =>
         snapshot.Added.TryGetValue(name, out var tool) && baseTools.All(x => x.Name != name) ? tool : null;
 
     internal McpToolIndex? Index(IServiceProvider services)
     {
         if (snapshot.IsEmpty) return null;
-        var tools = snapshot.Compose(baseTools);
+        var tools = Tools;
         return services.GetService<McpIndexCache>()?.For(snapshot.Version, tools) ?? new McpToolIndex(tools);
     }
 
-    internal string ListJson(IReadOnlyDictionary<string, string> baseSchemas) =>
+    internal string ListJson(IReadOnlyDictionary<string, string> baseSchemas, IReadOnlySet<string> hidden) =>
         McpToolsListJson.Render(
-            [.. snapshot.Compose(baseTools).Where(x => Runtime(x.Name) is not { } tool || Open(tool))],
-            snapshot.ComposeOutputSchemas(baseTools, baseSchemas));
+            [.. Tools.Where(x => !hidden.Contains(x.Name))], snapshot.ComposeOutputSchemas(baseTools, baseSchemas));
 }

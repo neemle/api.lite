@@ -2,7 +2,8 @@
 
 | Page | What it covers |
 | --- | --- |
-| [Concepts](concepts.md) | what the generators read, what they write, and the host contract the generated code calls |
+| [Concepts](concepts.md) | what the generators read, what they write, the models, gates and audits a host declares, and the host contract the generated code calls |
+| [Migrating to model declarations](migration-model-declaration.md) | the change from the former access surface: the steps, old symbol to new declaration, two worked hosts, and what has no effect after the change |
 | [Build properties](build-properties.md) | every `ApiLite*` property, its default and when to set it |
 | [Pre-compile mode](precompile.md) | running the generators before the compiler with the packaged runner |
 | [Diagnostics](diagnostics.md) | every `APILITE###` diagnostic the generators report |

@@ -10,11 +10,20 @@ internal static class McpRegistryGate
         var security = tool.Security!;
         if (!await HostAdmitsAsync(security.Gate, call)) return McpGateAdapter.Forbidden(call.RpcId);
         if (await McpGateAdapter.RefusedByStageAsync(call) is { } refused) return refused;
-        var access = security.Access;
-        if (access.Kind == McpAccessKind.Permission
-            && !await McpGateAdapter.HoldsPermissionAsync(call, access.PermissionName!))
-            return McpGateAdapter.Forbidden(call.RpcId);
-        return null;
+        return await AllowsAsync(security.Access, call) ? null : McpGateAdapter.Forbidden(call.RpcId);
+    }
+
+    private static async Task<bool> AllowsAsync(McpToolAccess access, McpToolInvocation call)
+    {
+        try
+        {
+            return await McpVisibility.Allows(access, call);
+        }
+        catch (Exception)
+        {
+            call.CancellationToken.ThrowIfCancellationRequested();
+            return false;
+        }
     }
 
     private static async Task<bool> HostAdmitsAsync(Func<McpToolInvocation, Task<bool>>? gate, McpToolInvocation call)
@@ -26,6 +35,7 @@ internal static class McpRegistryGate
         }
         catch (Exception)
         {
+            call.CancellationToken.ThrowIfCancellationRequested();
             return false;
         }
     }

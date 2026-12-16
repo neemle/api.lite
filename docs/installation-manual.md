@@ -114,16 +114,22 @@ builds such a consumer and requires it to fail.
 Declare a controller and host it:
 
 ```csharp
+using Neemle.ApiLite;
+
+var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddApiLite();
 var app = builder.Build();
 app.MapApiLite();
 ```
 
 `MapApiLite()` refuses to start, naming the service and the actions that need it, when an action needs an
-`IAuthenticator`, `IAuthorizer`, `ITenantAccess` or `IPermissionDenialAudit` that is not registered, or a controller
-constructor needs a service that is not. The library ships none of the four on purpose. It also refuses when
-`AddApiLite()` was not called, when no generated API is registered, and when more than one MCP host is. The
-[README](../README.md) and [concepts](concepts.md#the-host-contract) describe the host contract.
+`IAuthenticator`, `IAuthorizer` or a service that a model, gate or audit declaration names that is not registered, or a
+controller constructor needs a service that is not. The library ships no `IAuthorizer` and no service of a declaration;
+its only `IAuthenticator` is an internal facade over the providers configured with `options.Auth`, which counts as none
+at start-up unless a provider is configured for that surface. It also refuses when `AddApiLite()` was not called, when
+no generated API is registered, and when more than one MCP host is. The [README](../README.md) and
+[concepts](concepts.md#the-host-contract) describe the host contract; a host that declares models also reads [migrating
+to model declarations](migration-model-declaration.md).
 
 ## How the generators run
 
@@ -182,8 +188,9 @@ installation:
 With the mode on the runner deletes the files in its output folder that it did not write, so
 `ApiLitePreCompileOutputPath` must name a folder that nothing else uses.
 
-Every other property (the binding types, the route tokens, the data-access hooks and the emitter's settings) has a
-default that lets a project with no `ApiLite*` property compile. They are in the
+Every other property (the binding types, the data-access hooks and the emitter's settings) has a default that lets a
+project with no `ApiLite*` property compile, except `ApiLiteResolvableKinds`, which a tool with a `Resolved` access
+needs. The models, gates, facts and audits are declared with assembly attributes, not with properties. They are in the
 [configuration manual](configuration-manual.md#build-properties) and [build properties](build-properties.md).
 
 ## Check the installation

@@ -34,17 +34,18 @@ public sealed class DiscoveryEraTests
         GoldenJson.AssertByteExact(Refusal, reply.Body);
     }
 
-    [Fact(DisplayName = "[UC-041] [APIL-93 AC6] the era default stays Legacy: a host that sets no era has no modern "
-                        + "discover, and initialize keeps its bytes")]
-    public async Task The_era_default_is_legacy()
+    [Fact(DisplayName = "[UC-041] [APIL-93 AC6] the era default is Both (APIL-104 flipped it): a host that sets no "
+                        + "era has modern discover, and initialize keeps its bytes")]
+    public async Task The_era_default_is_both()
     {
-        Assert.Equal(McpEras.Legacy, new McpOptions().Eras);
+        Assert.Equal(McpEras.Both, new McpOptions().Eras);
         await using var rig = await DiscoveryRig.StartAsync(Fixture, new McpOptions().Eras);
 
         var modern = await rig.ModernAsync(DiscoveryRig.Discover);
         var initialize = await rig.LegacyAsync("initialize");
 
-        Assert.Equal(400, modern.Status);
+        Assert.Equal(200, modern.Status);
+        Assert.Contains("\"supportedVersions\":[\"2026-07-28\",\"2025-06-18\"]", modern.Body, StringComparison.Ordinal);
         GoldenJson.AssertByteExact(
             """{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-06-18","capabilities":{"tools":{}}"""
             + ""","serverInfo":{"name":"pin-server","version":"1.2.3"}}}""",

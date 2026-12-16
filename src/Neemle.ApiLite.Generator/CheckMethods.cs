@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -11,6 +12,8 @@ internal static class CheckMethods
     internal const string TextForm = "text";
 
     private const string Forms = "'static bool M(T)' or 'static string? M(T)'";
+
+    private const int NameShown = 60;
 
     private const string DeepNote = " (its chain of base classes is deeper than the limit the search stops at)";
 
@@ -33,7 +36,8 @@ internal static class CheckMethods
         var refusal = written.Refusal ?? HolderRefusal(written, context);
         if (refusal is not null) return MethodResolution.Refused(refusal);
         var candidates = Candidates(written.Holder!, written.Name!);
-        refusal = Lookup(written, candidates, context) ?? MethodRefusal(candidates[0], site, context);
+        refusal = Spelling(written, candidates, context) ?? Lookup(written, candidates, context)
+            ?? MethodRefusal(candidates[0], site, context);
         return refusal is not null
             ? MethodResolution.Refused(refusal)
             : new MethodResolution(
@@ -41,6 +45,48 @@ internal static class CheckMethods
                 [written.Holder!.ToDisplayString(Full), Escaped(written.Name!),
                     candidates[0].ReturnType.SpecialType == SpecialType.System_Boolean ? BoolForm : TextForm]);
     }
+
+    private static CheckRefusal? Spelling(WrittenCheck written, List<IMethodSymbol> candidates, Context context)
+    {
+        if (candidates.Count == 0 || Unspelled(written.Holder!, written.Name!) is not { } why) return null;
+        return new CheckRefusal(
+            why + ", so the generated code cannot call the method by name",
+            Attribute(
+                context,
+                "Declare " + Forms + " in source on a type of this assembly and name it with "
+                + "Check(typeof(YourType), nameof(YourType.Method))"));
+    }
+
+    private static string? Unspelled(INamedTypeSymbol holder, string name)
+    {
+        if (!Identifier(name)) return $"the method name {Literal(name)} is not a C# identifier";
+        var parts = Parts(holder).Take(CheckParameter.Limit + 1).ToList();
+        return parts.Count <= CheckParameter.Limit && parts.All(Identifier)
+            ? null
+            : $"the holder type {Literal(string.Join(".", Enumerable.Reverse(parts)))} is not named by C# identifiers "
+              + $"(or is nested more than {CheckParameter.Limit} levels deep)";
+    }
+
+    private static bool Identifier(string name) => SyntaxFacts.IsValidIdentifier(name)
+        && !name.Any(character => char.GetUnicodeCategory(character) == UnicodeCategory.Format);
+
+    private static IEnumerable<string> Parts(INamedTypeSymbol holder)
+    {
+        foreach (var type in ValidatorAccess.Enclosing(holder)) yield return type.Name;
+        for (var space = holder.ContainingNamespace; space is { IsGlobalNamespace: false };
+            space = space.ContainingNamespace)
+            yield return space.Name;
+    }
+
+    private static string Literal(string text) =>
+        "\"" + string.Concat((text.Length > NameShown ? text[..NameShown] : text).Select(Printable))
+        + (text.Length > NameShown ? "..." : "") + "\"";
+
+    private static string Printable(char character) =>
+        character is '"' or '\\' || char.IsControl(character) || char.IsSurrogate(character)
+        || char.GetUnicodeCategory(character) == UnicodeCategory.Format
+            ? "\\u" + ((int)character).ToString("x4", CultureInfo.InvariantCulture)
+            : character.ToString();
 
     private static string Escaped(string name) =>
         SyntaxFacts.IsReservedKeyword(SyntaxFacts.GetKeywordKind(name)) ? "@" + name : name;
