@@ -9,8 +9,8 @@ Before this change the library knew the tenant and its scope inside it: the attr
 `ITenantAccess` service, the `RequestFacts` and `PermissionDenialAudit` types, the route tokens `{tenantId}` and
 `{scopeId}` and a three-argument `IAuthorizer`. None of that is in the library now. The library has no idea what a
 tenant is: your application declares the models it has with assembly attributes, the generators read the declarations at
-build time, and the generated code calls the methods of your own types. A host with no models writes nothing and is not
-gated by any.
+build time, and the generated code calls the methods of your own types. A host with no models needs to declare nothing,
+and no route or tool of it is gated by a model.
 
 The declaration surface is a clean break: there are no aliases, no `[Obsolete]` spellings and no compatibility package.
 The surface is on the main branch of the source, and no package carries it yet: a release, a version number and a
@@ -34,7 +34,8 @@ changelog entry are a separate decision of their own, so do not read this page a
 4. **Replace `[McpTenancy]` by `[McpAccess]`.** `Bound(TenantArg, ScopeArg)` becomes one
    `[McpAccess(McpAccessClass.Bound, Model = ..., Arg = ...)]` for each model argument, `Resolved` stays `Resolved` with
    the model that resolves it, and `TenantFree` becomes `[McpAccess(McpAccessClass.Unscoped, Reason = ...)]` on a host
-   that declares models. A host that declares no model writes no access declaration on any tool: delete the line.
+   that declares models. A host that declares no model needs no access declaration on any tool (an `Unscoped` one is
+   accepted and ignored, and a `Bound` or `Resolved` one names a model nobody declares: `APILITE026`): delete the line.
 5. **Rename `SkipTenantResolution` to `SkipResourceGates`.** It is the same switch under a neutral name, there is no
    alias, and it turns the model gates off for the controller on REST; on MCP it removes the default question, and a
    gate the tool declares is still asked.
@@ -117,8 +118,10 @@ what the build reports. Read this list before you upgrade.
   with the diagnostic suppressed.
 - **Declarations are read for the compilation that generates the call.** A controller of a referenced project that has
   no `[assembly: ApiLiteModel]` of its own gets no model gate from the project that references it. A gate or a model
-  that any referenced assembly declares counts: a project that serves such a method, or names such a model, declares it
-  too (`APILITE063`, `APILITE064`), or sets `SkipResourceGates`, or marks the tool `Unscoped`.
+  that any referenced assembly declares counts: a project that serves a method with such a gate declares the gate too
+  (`APILITE063`), and one that names such a model in a route or a tool declares the model too (`APILITE064`); for
+  `APILITE064` only, it may instead set `SkipResourceGates` on the REST controller or mark the tool `Unscoped` with a
+  `Reason`.
 - **`[assembly: ApiLiteWriteAudit]`, `[assembly: ApiLiteDenialAudit]` and `[assembly: ApiLiteFacts]` are per assembly.**
   One in a referenced assembly does not apply to the calls this project generates. The build reports a missing audit
   declaration when an action or tool of this project needs it (`APILITE007`, `APILITE018`, `APILITE034`); a missing
@@ -130,10 +133,11 @@ what the build reports. Read this list before you upgrade.
   with no gate is not shown to it, even when a permission is asked about it.
 - **A gate attribute is read from a method only.** A gate on a type, or on a tool that authenticates nobody, is
   `APILITE063`.
-- **Questions run in a fixed order.** With several models in one tool the questions run in the order of the tool's
-  `[McpAccess]` attributes as they are written, so a tool whose first `[McpAccess]` names the tenant argument and a
-  later one a scope under another tenant asks the tenant argument first. The parent of a scope is asked for right after
-  the scope's own `Reach`, for each scope, and a scope whose parent is not found is refused.
+- **Questions run in a fixed order.** On a tool, every `Resolve` runs first, then every id is read, and only then are
+  the models asked, in the order of the tool's `[McpAccess]` attributes as they are written, so a tool whose first
+  `[McpAccess]` names the tenant argument and a later one a scope under another tenant asks the tenant argument first.
+  The parent of a scope is asked for right after the scope's own `Reach`, for each scope, and a scope whose parent is
+  not found is refused.
 - **A route is asked about one model.** A second declared model on a route is renamed (the URL does not change) and
   checked in the action; a referenced route of this shape is fixed in its library, or the reference is removed
   (`APILITE002`, `APILITE064`).
@@ -319,7 +323,7 @@ public sealed class OrgFacts
 
 The actions of that host, quoted from the integration test, show how a route names its model. They are members of a
 class marked `[ApiController]`, in a file with `using Neemle.ApiLite;` and `using Microsoft.AspNetCore.Http;`, and the
-first member is the helper the actions share, which writes the ids the facts hold:
+first member is the helper the actions share, which answers with the ids the facts hold:
 
 <!-- quoted: tests/Neemle.ApiLite.IntegrationTests/ModelRest/ModelSecondHostRuntimeTests.cs -->
 ```csharp

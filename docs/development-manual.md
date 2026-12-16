@@ -125,7 +125,8 @@ to a file and, where it names one, a heading. `ModelDeclarationDocsTests` (unit)
 uses the words of the former access surface, that the migration page names every removed symbol and quotes only lines of
 the files it names, that its worked hosts and the sample of the README build and generate with no diagnostic, that the
 page of diagnostics has a row for each id of the model declarations that agrees with the release row and the descriptor,
-and that every repository path a page names in code font exists.
+and that every path in a code span of a Markdown page of the README, `docs/` and `demo/` that starts with `src/`,
+`tests/`, `docs/`, `demo/`, `scripts/` or `docker/` (with an optional line range) exists.
 
 ## Proving a change: the mutant
 

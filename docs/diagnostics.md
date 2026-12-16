@@ -342,7 +342,8 @@ not reported.
 - **APILITE026 with `declared: none`** is reported for a model that this project does not declare, whether or not a
   referenced library does. The project that declares `[McpToolHost]` reads the declarations of its own compilation, so
   it declares the model itself, with `[assembly: ApiLiteModel]`; the library's declaration does not stand for it. A host
-  that has no models writes no `[McpAccess]` on a tool.
+  that has no models needs no `[McpAccess]` on a tool (an `Unscoped` one is accepted and ignored, and a `Bound` or
+  `Resolved` one names a model nobody declares: `APILITE026`).
 - **APILITE034** needs the denial-audit service the way APILITE018 does:
   `[assembly: ApiLiteDenialAudit(typeof(Service), nameof(Service.Method))]` in the project that declares the host, or no
   `[AuditPermissionDenial]` on the tool. The declaration of a referenced assembly does not apply to it.
@@ -351,11 +352,11 @@ not reported.
 - **A gate derived from a declared gate attribute** is declared itself: write `[assembly: ApiLiteGate]` for the derived
   class, with its model, in the project that generates the call (for a REST endpoint the assembly of the controller, for
   a tool the project that declares `[McpToolHost]`), and put the attribute on the served method. The message says that
-  the class derives from the declared attribute and that a gate is matched by its exact class; when the served method is
-  in a referenced assembly, which this project cannot change, it also names that assembly, as the one that must make the
-  declaration.
+  the class derives from the declared attribute and that a gate is matched by its exact class; for a REST action of a
+  referenced assembly, which this project cannot change, it also names that assembly, as the one that must make the
+  declaration, and for a tool, which this project declares, it names none.
 - **APILITE033** advises making the member a constructor parameter. For a property that a record inherits from a base
-  record and that is not virtual, a parameter of that name is not a new property: the compiler warns that it is unread
+  record, virtual or not, a parameter of that name is not a new property: the compiler warns that it is unread
   (`CS8907`, an error when warnings are errors); there, remove the rule from the body type and check the value in the
   action.
 - **JSONLITE001** is the embedded json.lite emitter's report that a member has a type it cannot write: the member is

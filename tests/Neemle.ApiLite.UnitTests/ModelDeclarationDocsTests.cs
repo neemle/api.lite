@@ -387,6 +387,37 @@ public sealed class ModelDeclarationDocsTests
         Assert.Contains("does not override a `Dispatch` of `McpHost`", migration, StringComparison.Ordinal);
     }
 
+    [Fact(DisplayName = "the pages state the authenticator facade, the Resolved access, the guards of APILITE064 and "
+        + "the host with no model as the code has them")]
+    public void The_pages_do_not_overstate_what_the_code_does()
+    {
+        var readme = Flat(Read("README.md"));
+        var concepts = Flat(Read("docs/concepts.md"));
+        var manual = Flat(Read("docs/configuration-manual.md"));
+        var migration = Flat(Read(Migration));
+        var diagnostics = Flat(Read("docs/diagnostics.md"));
+
+        Assert.NotNull(typeof(McpHost).Assembly.GetType("Neemle.ApiLite.ProviderChainAuthenticator"));
+        Assert.Single(typeof(IAuthorizer).GetMethods());
+        Assert.Contains("internal facade over the providers configured with `options.Auth`", readme);
+        Assert.DoesNotContain("It ships no `IAuthenticator` and no `IAuthorizer`", readme);
+        Assert.Contains("registers an internal `IAuthenticator` only when the host registered none", concepts);
+        Assert.Contains("registers an internal `IAuthenticator` only when the host registered none", manual);
+
+        Assert.Contains("for a tool, which this project declares, it names none", diagnostics);
+        Assert.DoesNotContain("and that is not virtual", diagnostics);
+        Assert.Contains("a `Resolved` access always calls `Resolve`", concepts);
+        Assert.DoesNotContain("whose optional model arguments are all absent", concepts);
+        Assert.Contains("for `APILITE064` only", migration);
+        Assert.DoesNotContain("or sets `SkipResourceGates`, or marks the tool `Unscoped`", migration);
+        Assert.Contains("every `Resolve` runs first, then every id is read", migration);
+
+        Assert.DoesNotContain("A host that declares no model writes none", manual);
+        Assert.DoesNotContain("writes no access declaration on any tool", migration);
+        Assert.Contains("a `Bound` or `Resolved` one names a model nobody declares: `APILITE026`", migration);
+        Assert.DoesNotContain("chapter 1", Read("docs/dynamic-fields.md"));
+    }
+
     private static readonly string[] DeclarationIds =
     [
         "APILITE002", "APILITE004", "APILITE018", "APILITE019", "APILITE020", "APILITE021", "APILITE022", "APILITE023",

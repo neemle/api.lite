@@ -156,7 +156,12 @@ The application registers what it needs, and `MapApiLite()` refuses to start nam
 needs that is missing: `IAuthenticator` for an `[Authorize]` action, the service class of every model whose method a
 route or a tool calls, `IAuthorizer` for a permission check that no root `Permission` method answers, the service of
 `[assembly: ApiLiteDenialAudit]` when an action audits denials, the service of `[assembly: ApiLiteWriteAudit]` for a
-tool that names `Audit`, and every controller constructor dependency. The library ships none of these services.
+tool that names `Audit`, and every controller constructor dependency. The library ships none of these services but an
+internal `IAuthenticator` facade. `AddApiLite()` registers an internal `IAuthenticator` only when the host registered
+none, and it answers only from the providers configured with `options.Auth`; at start-up it counts as none. An action or
+tool that needs authentication is refused unless the host registered an `IAuthenticator` or a provider is configured for
+that surface (`options.Auth.Rest` or `options.Auth.Mcp`), and a registered `IAuthenticator` serves a surface only while
+no surface is configured, or after `UseRegisteredAuthenticator()` on it.
 
 Four defaults decide who is let in, and none of them adds a check of its own:
 
@@ -172,7 +177,7 @@ Four defaults decide who is let in, and none of them adds a check of its own:
   model are refused on its REST actions (`APILITE004`, `APILITE020`, `APILITE019`); an `[McpTool]` of the controller
   with a gate or `[RequirePermission]` builds and is asked
   ([concepts](concepts.md#security-and-admission-rest-and-mcp)).
-- **A host that declares no model.** Nothing is gated by a model: no route token is read, no MCP tool carries an access
+- **A host that declares no model.** Nothing is gated by a model: no route token is read, no MCP tool needs an access
   declaration, and an action is as open as its `[Authorize]` and `[RequirePermission]` make it.
 
 ## OpenAPI
@@ -191,7 +196,7 @@ constant `McpJsonRpc.ProtocolVersion` of the runtime; it is the wire version of 
 The host class decides:
 
 - `AuditDenial`: declared when a tool uses `AuditDenial`, with `[McpDenialRows]` naming the entity types it builds a row
-  for. The host class declares nothing else: access to the models a tool names is decided by the declared models and
+  for. The host class needs nothing else for access: the models a tool names are decided by the declared models and
   gates, and a success audit by `[assembly: ApiLiteWriteAudit]`.
 - `Catalogue`, `OutputSchemas`, `ToolAccess`, `RequiresAuthentication` and `Dispatch`: overridden by the code the
   generator writes for the class, together with the fields `ApiLiteCatalogue`, `ApiLiteOutputSchemas` and
@@ -227,7 +232,8 @@ argument that carries the id), `Resolved` (`Model`, `Kind` and `IdArg`) or `Unsc
 It is repeatable, one for each model the tool names. A host that declares at least one model needs one on every tool; a
 `Resolved` tool names a `Kind` the resolvable kinds cover and a model that declares a `Resolve` method, an `IdArg` and
 an `Arg` name arguments the tool declares, and a tool that publishes every model argument optional needs an
-`AbsentReason` (`APILITE022` to `APILITE028`). A host that declares no model writes none.
+`AbsentReason` (`APILITE022` to `APILITE028`). A host that declares no model needs none (an `Unscoped` one is accepted
+and ignored, and a `Bound` or `Resolved` one names a model nobody declares: `APILITE026`).
 
 ## The two JSON paths
 
