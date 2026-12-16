@@ -146,9 +146,7 @@ internal static class ConfiguredMapContainer
     private static bool Buried(
         INamedTypeSymbol type, string path, int depth, List<INamedTypeSymbol> seen, ref string refusal)
     {
-        if (depth >= MaxDepth || seen.Count >= OpenApiBodySchema.MaxTypes
-            || seen.Any(x => SymbolEqualityComparer.Default.Equals(x, type)))
-            return true;
+        if (Settled(type, depth, seen)) return true;
         seen.Add(type);
 
         foreach (var p in type.GetMembers().OfType<IPropertySymbol>())
@@ -175,10 +173,14 @@ internal static class ConfiguredMapContainer
         return true;
     }
 
+    private static bool Settled(INamedTypeSymbol type, int depth, List<INamedTypeSymbol> seen) =>
+        depth >= MaxDepth || seen.Count >= OpenApiBodySchema.MaxTypes
+        || seen.Any(x => SymbolEqualityComparer.Default.Equals(x, type));
+
     internal const string DepthLimit =
-        "the depth walk descends only into nested types DECLARED IN SOURCE, to 32 levels, so a marked container "
-        + "inside a nested type that comes from a referenced assembly, or lies deeper, is not seen and the "
-        + "disagreement it would publish is not refused";
+        "the depth walk descends only into nested types DECLARED IN SOURCE, to 32 levels and 2000 distinct types, so a "
+        + "marked container inside a nested type that comes from a referenced assembly, or lies beyond those limits, "
+        + "is not seen and the disagreement it would publish is not refused";
 
     private static bool Descendable(INamedTypeSymbol nested) => nested.DeclaringSyntaxReferences.Length > 0;
 

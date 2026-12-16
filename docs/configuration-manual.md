@@ -213,18 +213,23 @@ attribute, else the `JsonLiteNaming` form), without the members an ignore attrib
 can assign when it has a public setter or `init` accessor (on the property or on the one it overrides), or the one
 constructor the codec calls has a parameter of its name and type; under `stj` a `[JsonInclude]` property is read through
 a setter of any accessibility. The codec calls the constructor marked `[JsonConstructor]` (and, under json.lite,
-`[JsonLiteConstructor]`) whatever its accessibility, as long as the generated code can reach it (public, or internal in
-the same assembly); a body type with two marked constructors has none. Without a mark it calls the public constructor
-with no parameters, else the only public constructor. A constructor the codec does not call binds nothing: a get-only
-property is written and never read then, so it is not listed.
+`[JsonLiteConstructor]`) whatever its accessibility, as long as the generated code can reach it (public; internal or
+protected internal in the assembly of the host or in one that grants it access with `InternalsVisibleTo`); a body type
+with two marked constructors has none. Without a mark it calls the public constructor with no parameters, else the only
+public constructor (a record's copy constructor is not counted). A constructor the codec does not call binds nothing: a
+get-only property is written and never read then, so it is not listed.
 `[Validation.Required]` members are listed in `required`. An array or collection is `array` with `items`, and a
 dictionary is `object` with `additionalProperties`; such a body is written in `requestBody` itself. An enum is `string`
 where the codec writes names (`JsonLiteEnumStyle=String`, a string-enum attribute or converter) and `integer`
 elsewhere; a `JsonNumberEnumConverter<TEnum>` on the enum changes neither. An interface, a type with a custom
-converter, any-JSON values and other types of the `System` and `Microsoft` namespaces are `{}`. The walk of a body stops at
-64 levels below it and at 2000 distinct types of one controller, writes `{}` where it stopped and reports
-[APILITE066](diagnostics.md#apilite066-a-request-body-that-has-no-end), which refuses the build: a type that holds itself
-with a deeper type argument at each step (`record Node<T>(Node<List<T>> Next)` as `Node<int>`) has no end. No `nullable`, `format`, enum value list or validation
+converter, any-JSON values and other types of the `System` and `Microsoft` namespaces are `{}`. The walk of a body
+describes 64 levels (the body type is the first; a member type, an array or list item and a dictionary value are one
+level below the type that holds them) and at most 2000 distinct types of one controller; where it stops it writes `{}`
+and reports [APILITE066](diagnostics.md#apilite066-a-request-body-nested-too-deep), which refuses the build. A type that
+holds itself with a deeper type argument at each step (`record Node<T>(Node<List<T>> Next)` as `Node<int>`) never ends and
+is always reported; a chain of distinct types is reported when it is deeper than 64 levels. json.lite also refuses a path
+of more than 64 closed types of its own (`JSONLITE001`; the type of the last member counts when the codec has not met it earlier, so such a
+chain of 64 records is refused under json.lite and builds under `stj`). No `nullable`, `format`, enum value list or validation
 keyword is written for a member.
 
 Under `ApiLiteJson=stj` the names and enum form follow the `[JsonSourceGenerationOptions]` of the application's

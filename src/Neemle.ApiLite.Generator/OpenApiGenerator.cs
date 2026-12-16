@@ -267,7 +267,7 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
 
         Refuse(spc, schemas, bodies);
         foreach (var text in controllers.SelectMany(c => c.Overflows))
-            spc.ReportDiagnostic(Diagnostic.Create(BodyHasNoEnd, null, text));
+            spc.ReportDiagnostic(Diagnostic.Create(BodyTooDeep, null, text));
 
         var (schemaParts, injectionParts) = Components(schemas, published, prose);
 
@@ -301,8 +301,8 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
         "{0}",
         "ApiLite", DiagnosticSeverity.Error, true);
 
-    private static readonly DiagnosticDescriptor BodyHasNoEnd = new(
-        "APILITE066", "A request body type nests without end",
+    private static readonly DiagnosticDescriptor BodyTooDeep = new(
+        "APILITE066", "A request body type nests too deep",
         "{0}",
         "ApiLite", DiagnosticSeverity.Error, true);
 

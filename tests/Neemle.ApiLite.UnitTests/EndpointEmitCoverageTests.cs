@@ -131,12 +131,12 @@ public sealed class EndpointEmitCoverageTests
     }
 
     [Theory(DisplayName = "a route value is a guid parsed, an optional guid tried, or the text of the route")]
-    [InlineData("tenantId", "System.Guid", "Guid.TryParse")]
-    [InlineData("scopeId", "System.Guid", "Guid.TryParse")]
-    [InlineData("other", "System.Guid?", "TryParse")]
-    [InlineData("plain", "string", "ctx.Request.RouteValues")]
-    public void A_route_value_is_read_by_its_type(string name, string type, string expected) =>
-        Assert.Contains(expected, Value(EndpointEmit.RouteParam(name, type)));
+    [InlineData("tenantId", "guid", true, "var __rv_tenantId = global::System.Guid.TryParse(")]
+    [InlineData("scopeId", "guid", true, "var __rv_scopeId = global::System.Guid.TryParse(")]
+    [InlineData("other", "guid", false, "var other = global::System.Guid.TryParse(")]
+    [InlineData("plain", "string", true, "var plain = ctx.Request.RouteValues[\"plain\"]")]
+    public void A_route_value_is_read_by_its_type(string name, string type, bool required, string expected) =>
+        Assert.Contains(expected, Body(RouteBinding.Bind(name, type, required).ToArray()));
 
     [Theory(DisplayName = "a display string of a type is read as the type it spells, and one it cannot read is kept "
                           + "whole under the global namespace")]

@@ -61,7 +61,7 @@ that file; the numbers follow the history of the package, and `APILITE008` is no
 | `APILITE063` | Error | An access attribute is written where nothing reads it, so a call would be served without it: a gate that any assembly declares, a class derived from one, or [RequirePermission] that the served action or [McpTool] method neither carries nor answers (in a referenced assembly, on a declaration a served call passes through); a declared gate or a Bound or Resolved [McpAccess] on a tool that authenticates nobody; a Bound or Resolved [McpAccess] where no tool reads it; [Authorize] behind or below a served method that does not carry it, on a method no served call reads, on a class whose actions and tools do not read it, or on a type an unauthenticated call binds from the request; or [CurrentUser] or [CurrentPat] on a parameter where it is not read, or [CurrentPat] on a parameter that also carries [CurrentUser] |
 | `APILITE064` | Error | A served call names, in its route or in the arguments of its tool, a model that the project generating the call does not declare and another assembly does, so its caller is never asked about that model; a controller that skips resource gates, a referenced controller no generator emitted an endpoint for and a tool marked Unscoped with a Reason are not reported |
 | `APILITE065` | Error | A gate attribute is written with a named argument, or with a constructor argument other than one string, which never reaches the gate method; caller information, an optional argument at its default and an empty params array are not reported |
-| `APILITE066` | Error | A REST request body reaches a type nested more than 64 levels deep, or more than 2000 distinct types, so its OpenAPI schema has no end (a generic that holds itself with a deeper type argument at each step); the schema is cut there and the build refuses it |
+| `APILITE066` | Error | A REST request body reaches a type nested more than 64 levels deep, or more than 2000 distinct types, so the OpenAPI document cuts its schema there and the build refuses it (a generic that holds itself with a deeper type argument at each step never ends; a chain of distinct types is finite but too deep) |
 
 ## APILITE041: an ErrorMessage or a Code a validation attribute cannot use
 
@@ -467,20 +467,30 @@ template messages only: the text a `string?` method returns is trusted applicati
 refusal (and escaped like every other message), so returning request data discloses it. The `bool` form is the
 recommended one. Suppressing `APILITE044` with `NoWarn` builds the application without that rule.
 
-## APILITE066: a request body that has no end
+## APILITE066: a request body nested too deep
 
 The OpenAPI generator describes a request body with the type of the action's parameter and, from it, every type its
-members reach. A type that holds itself with a deeper type argument at each step (`record Node<T>(Node<List<T>> Next)` as
-`Node<int>`) has no end: each step is a new type. The walk stops at 64 levels below the body and at 2000 distinct types
-of one controller, writes `{}` where it stopped, and reports the body, the member and the type. The report is an error,
-once for each body parameter that reaches the place where the walk stopped, and it names that body
+members reach. The walk describes 64 levels, the body type being the first and each member type, array or list item and
+dictionary value one level below its holder, and at most 2000 distinct types of one controller. Where it stops it writes
+`{}` and reports the body, the member and the type, and the report is an error that refuses the build, once for each body
+parameter that reaches the place where the walk stopped, naming that body
 (`The request body 'Host.Orders.Create(body)' reaches 'Host.Node<T>' through 'Node.next' more than 64 levels deep, ...`);
-bodies that share a type each get their own report. 63 and 64 levels of distinct records are described; the 65th is
-reported.
+bodies that share a type each get their own report. A chain of 63 or 64 distinct records is described; the type at the
+65th level is reported. A type that holds itself with a deeper type argument at each step (`record Node<T>(Node<List<T>>
+Next)` as `Node<int>`) never ends, because each step is a new type, so it always reaches the limit; a plain chain of
+distinct types ends, and is reported only when it is deeper than the walk goes.
 
-Two texts say why the walk stopped. At 64 levels the body is reported as one that nests itself with a deeper type argument
-at each step. At 2000 distinct types the text says the controller's bodies reach more than 2000 types: either the body is
-that wide or it nests without end, and it gives the remedies for both.
+json.lite has a limit of its own on the nesting of the types it writes: a path of more than 64 closed types is refused by
+the codec as `JSONLITE001`, which names the type. Every closed type on the path counts, a list or a dictionary around a
+record and the type of the last member (a `string` too, when the codec has not met it earlier in the walk) included, so
+under json.lite a chain of 64 records whose last member is such a type is refused by the codec although the document
+would describe it, and a chain of 63 builds. The two limits are separate and each is
+reported with its own id; under `ApiLiteJson=stj` only the walk above applies, and 63 and 64 records build.
+
+Two texts say why the walk stopped. At 64 levels the text says the body is deeper than the walk goes and that a type that
+nests itself with a deeper type argument at each step never ends. At 2000 distinct types the text says the controller's
+bodies reach more than 2000 types: either the body is that wide or it nests itself and never ends, and it gives the
+remedies for both.
 
 Remedy: for a body that nests, give the action a body type that does not nest itself with a deeper type argument at each
 step, for example a list or a record of fixed depth. For a body that is only wide, split the action into actions that take

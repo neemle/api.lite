@@ -14,10 +14,13 @@ public sealed class AuthOpenApiBodyBoundTests
         + " body) => Task.FromResult(Results.Ok()); } }";
 
     private static async Task<(GeneratorCompileHarness.Outcome Run, long Milliseconds)> Finished(
-        string source, params MetadataReference[] references)
+        string source, params MetadataReference[] references) => await Finished(source, false, references);
+
+    private static async Task<(GeneratorCompileHarness.Outcome Run, long Milliseconds)> Finished(
+        string source, bool stj, MetadataReference[] references)
     {
         var watch = Stopwatch.StartNew();
-        var task = Task.Run(() => AuthOpenApiRuntime.Generate(source, references: references));
+        var task = Task.Run(() => AuthOpenApiRuntime.Generate(source, stj, references: references));
         var done = await Task.WhenAny(task, Task.Delay(TimeSpan.FromSeconds(30))) == task;
         Assert.True(done, "the generators did not finish in 30 seconds");
         return (await task, watch.ElapsedMilliseconds);
@@ -46,6 +49,20 @@ public sealed class AuthOpenApiBodyBoundTests
         Assert.Contains(cause, message);
         Assert.Contains("itself with a deeper type argument at each step", message);
         Assert.DoesNotContain("declared in assembly", message);
+    }
+
+    [Theory(DisplayName = "[UC-030] [APIL-131] under System.Text.Json the same bodies are refused too, in seconds: "
+                          + "the walk is ours and does not wait for the codec")]
+    [InlineData("record Node<T>(Node<List<T>> Next);", "Node<int>", "B.Node<T>", "levels deep")]
+    [InlineData("record Two<T>(Two<List<T>> A, Two<T[]> B);", "Two<int>", "B.Two<T>", "distinct types")]
+    public async Task A_body_with_no_end_is_refused_under_stj(string types, string body, string type, string cause)
+    {
+        var (run, _) = await Finished(Source(types, body), true, []);
+
+        var message = Assert.Single(NoEnd(run));
+        Assert.Contains("'B.C.A(body)'", message);
+        Assert.Contains("'" + type + "'", message);
+        Assert.Contains(cause, message);
     }
 
     [Fact(DisplayName = "[UC-030] [APIL-131] a base type that holds the derived type with its own argument ends: "
@@ -80,11 +97,32 @@ public sealed class AuthOpenApiBodyBoundTests
 
         Assert.Equal(refused ? 1 : 0, NoEnd(run).Length);
         if (refused) Assert.Contains("'B.R65'", NoEnd(run)[0]);
+        if (refused) Assert.Contains("describes the body down to that depth and cuts it there", NoEnd(run)[0]);
+        if (refused) Assert.Contains("a chain of distinct types is finite", NoEnd(run)[0]);
+        if (refused) Assert.DoesNotContain("no end", NoEnd(run)[0]);
         var assembly = GeneratorCompileHarness.EmitAndLoad(run);
         var document = SecOpenApi.Document(assembly);
         Assert.Empty(OpenApiValidator.Validate(document).Findings);
         Assert.Contains("\"R" + Math.Min(length, 64) + "\":{", document);
         Assert.DoesNotContain("\"R65\":{", document);
+    }
+
+    [Theory(DisplayName = "[UC-030] [APIL-131 L2] a chain of 64 records that ends in a type json.lite has not met "
+                          + "is described by the document and refused by json.lite, and builds under stj")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_chain_of_64_is_described_and_json_lite_has_its_own_limit(bool stj)
+    {
+        var types = string.Join(" ", Enumerable.Range(1, 64).Select(i => "public class R" + i + " { public "
+            + (i < 64 ? "R" + (i + 1) : "string") + "? Next { get; set; } }"));
+
+        var (run, _) = await Finished(Source(types, "R1"), stj, []);
+
+        Assert.Empty(NoEnd(run));
+        Assert.Contains("R64", run.Text("ApiLite.OpenApi.g.cs"));
+        var refusal = run.Diagnostics.Where(d => d.Id == "JSONLITE001").Select(d => d.GetMessage()).ToArray();
+        Assert.Equal(!stj, refusal.Length > 0);
+        if (!stj) Assert.Contains("nested more than 64 types deep", refusal[0]);
     }
 
     [Theory(DisplayName = "[UC-030] [APIL-131] what the 64th record reaches decides: a 65th record, an array, a "
@@ -139,6 +177,8 @@ public sealed class AuthOpenApiBodyBoundTests
         var message = Assert.Single(NoEnd(run));
         Assert.Contains("'Node' is declared in assembly ShopLib", message);
         Assert.Contains("take a body type of your own in this action and map it to that type", message);
+        Assert.Contains("or ask the owner of that assembly to remove the nesting", message);
+        Assert.DoesNotContain("narrow that type", message);
     }
 
     [Fact(DisplayName = "[UC-030] [APIL-131] the advised remedy builds: an action with a body type of its own and no "

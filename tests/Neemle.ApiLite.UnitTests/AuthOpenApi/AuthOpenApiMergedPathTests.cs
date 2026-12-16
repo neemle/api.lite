@@ -68,12 +68,12 @@ public sealed class AuthOpenApiMergedPathTests
 
     [Theory(DisplayName = "[UC-030] [APIL-131 AC1] two assemblies that write one route differently are served as one "
                           + "path item holding both operations")]
-    [InlineData("things", "{id:guid}", "Delete", "{id}", "/api/v1/things/{id}", "delete")]
-    [InlineData("", "items", "Post", "/items", "/items", "post")]
-    [InlineData("", "items/{id}", "Put", "items/{id:guid}", "/items/{id}", "put")]
-    [InlineData("things", "{id}", "Delete", "{id}", "/api/v1/things/{id}", "delete")]
+    [InlineData("things", "{id:guid}", "Delete", "{id}", "/api/v1/things/{id}")]
+    [InlineData("", "items", "Post", "/items", "/items")]
+    [InlineData("", "items/{id}", "Put", "items/{id:guid}", "/items/{id}")]
+    [InlineData("things", "{id}", "Delete", "{id}", "/api/v1/things/{id}")]
     public void Two_assemblies_share_a_path_item(
-        string prefix, string first, string verb, string second, string key, string method)
+        string prefix, string first, string verb, string second, string key)
     {
         var (document, routes) = Host(() =>
         {
@@ -81,7 +81,7 @@ public sealed class AuthOpenApiMergedPathTests
             Register("Second", prefix, verb, second);
         });
 
-        Assert.Equal([(key, "get:First_Run," + method + ":Second_Run")], Operations(document));
+        Assert.Equal([(key, "get:First_Run," + verb.ToLowerInvariant() + ":Second_Run")], Operations(document));
         Assert.Equal(2, routes.Length);
         Assert.Empty(OpenApiValidator.Validate(document).Findings);
     }

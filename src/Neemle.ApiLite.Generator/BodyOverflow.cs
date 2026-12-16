@@ -8,9 +8,11 @@ internal static class BodyOverflow
     {
         var definition = Element(type).OriginalDefinition;
         var message = $"The request body '{root}' reaches '{definition.ToDisplayString()}' through '{site}' more than "
-            + $"{OpenApiBodySchema.MaxDepth} levels deep, so its schema has no end and the OpenAPI document cuts it "
-            + "there. Use a body type that does not nest itself with a deeper type argument at each step (a Node<T> "
-            + "that holds a Node<List<T>>), for example a list or a record of fixed depth";
+            + $"{OpenApiBodySchema.MaxDepth} levels deep, so the OpenAPI document describes the body down to that "
+            + "depth and cuts it there. A type that nests itself with a deeper type argument at each step (a "
+            + "Node<T> that holds a Node<List<T>>) never ends, and a chain of distinct types is finite but deeper "
+            + "than the walk goes. Use a body type that does not nest itself with a deeper type argument at each "
+            + "step, or one of fixed, shallower depth, for example a list or a record of fixed depth";
         return Owner(message, definition, host, "remove the nesting");
     }
 

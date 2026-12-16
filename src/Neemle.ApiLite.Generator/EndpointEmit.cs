@@ -308,15 +308,6 @@ internal static class EndpointEmit
             yield return (Cs.Binary(CsOperator.GreaterThan, Cast(Cs.Type("double"), subject), Number(ma)), name + " must be at most " + Digits(ma));
     }
 
-    internal static CsExpression RouteParam(string paramName, string typeFull)
-    {
-        var raw = RouteValue(paramName);
-        if (typeFull == "System.Guid")
-            return TryParse("System.Guid", "__rta_" + paramName, raw).Member("GetValueOrDefault").Call();
-        if (typeFull == "System.Guid?") return TryParse("System.Guid", "__rt_" + paramName, raw);
-        return raw;
-    }
-
     internal static CsExpression Parsed(string queryType, string variable, CsExpression raw)
     {
         var inv = Global("System.Globalization.CultureInfo").Member("InvariantCulture");

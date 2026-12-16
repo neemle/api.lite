@@ -88,6 +88,22 @@ public sealed class AuthOpenApiBodyWireTests
         Assert.Equal("DarkGreen|ExtraLarge|s||u", await Posted(assembly, body));
     }
 
+    private const string StjSource = """
+        namespace S
+        {
+            public enum Color { Red }
+            public class Body
+            {
+                public byte[] Blob { get; set; }
+                public System.Collections.Generic.HashSet<int> Set { get; set; }
+                public System.Uri Link { get; set; }
+                public Color Color { get; set; }
+                [Neemle.JsonLite.JsonLiteStringEnum] public Color Marked { get; set; }
+                [Neemle.JsonLite.JsonLiteName("lite")] public int Named { get; set; }
+            }
+        }
+        """;
+
     [Fact(DisplayName = "[UC-030] [APIL-131 AC1] under the stj path the codec's naming and enum settings and "
                         + "json.lite's enum marker do not reach the document")]
     public void The_stj_path_follows_system_text_json()
@@ -98,23 +114,7 @@ public sealed class AuthOpenApiBodyWireTests
             ["build_property.JsonLiteNaming"] = "AsDeclared",
             ["build_property.JsonLiteEnumStyle"] = "String",
         });
-        const string Source = """
-            namespace S
-            {
-                public enum Color { Red }
-                public class Body
-                {
-                    public byte[] Blob { get; set; }
-                    public System.Collections.Generic.HashSet<int> Set { get; set; }
-                    public System.Uri Link { get; set; }
-                    public Color Color { get; set; }
-                    [Neemle.JsonLite.JsonLiteStringEnum] public Color Marked { get; set; }
-                    [Neemle.JsonLite.JsonLiteName("lite")] public int Named { get; set; }
-                }
-            }
-            """;
-
-        var document = Document(Source + Controller(("a", "S.Body")), properties);
+        var document = Document(StjSource + Controller(("a", "S.Body")), properties);
 
         using var parsed = JsonDocument.Parse(Component(document, "Body"));
         var members = parsed.RootElement.GetProperty("properties").EnumerateObject();

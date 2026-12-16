@@ -36,6 +36,20 @@ public sealed class AuthOpenApiConstructorTests
                 public int B2 { get; set; }
             }
             public record Positional(int H1, int H2) { public int H3 { get; set; } }
+            public class Mixed
+            {
+                public Mixed(int p1) { P1 = p1; }
+                internal Mixed(int p1, int p2) { P1 = p1; P2 = p2; }
+                public int P1 { get; }
+                public int P2 { get; set; }
+            }
+            public class Sheltered
+            {
+                public Sheltered() { }
+                [JsonConstructor] protected internal Sheltered(int j1) { J1 = j1; }
+                public int J1 { get; }
+                public int J2 { get; set; }
+            }
             [ApiController("")]
             public class C
             {
@@ -47,6 +61,10 @@ public sealed class AuthOpenApiConstructorTests
                     Task.FromResult(Results.Text("B1=" + body.B1 + "|B2=" + body.B2));
                 [Post("positional")] public Task<IResult> H(Positional body) =>
                     Task.FromResult(Results.Text("H1=" + body.H1 + "|H2=" + body.H2 + "|H3=" + body.H3));
+                [Post("mixed")] public Task<IResult> M(Mixed body) =>
+                    Task.FromResult(Results.Text("P1=" + body.P1 + "|P2=" + body.P2));
+                [Post("sheltered")] public Task<IResult> S(Sheltered body) =>
+                    Task.FromResult(Results.Text("J1=" + body.J1 + "|J2=" + body.J2));
             }
         }
         """;
@@ -98,9 +116,16 @@ public sealed class AuthOpenApiConstructorTests
                 public int F3 { get; }
                 public int F4 { get; set; }
             }
+            public class Selfish
+            {
+                public Selfish(Selfish other) { Other = other; }
+                public Selfish Other { get; }
+                public int S2 { get; set; }
+            }
             [ApiController("")]
             public class C
             {
+                [Post("selfish")] public Task<IResult> H(Selfish body) => Task.FromResult(Results.Ok());
                 [Post("litemarked")] public Task<IResult> F(LiteMarked body) => Task.FromResult(Results.Ok());
                 [Post("hidden")] public Task<IResult> A(Hidden body) => Task.FromResult(Results.Ok());
                 [Post("rival")] public Task<IResult> B(Rival body) => Task.FromResult(Results.Ok());
@@ -158,6 +183,7 @@ public sealed class AuthOpenApiConstructorTests
         {
             [JsonSerializable(typeof(Convenience))] [JsonSerializable(typeof(Marked))]
             [JsonSerializable(typeof(Reachable))] [JsonSerializable(typeof(Positional))]
+            [JsonSerializable(typeof(Mixed))] [JsonSerializable(typeof(Sheltered))]
             public partial class Wire : JsonSerializerContext { }
         }
         """;
@@ -166,7 +192,7 @@ public sealed class AuthOpenApiConstructorTests
         namespace U
         {
             [JsonSerializable(typeof(Hidden))] [JsonSerializable(typeof(Rival))] [JsonSerializable(typeof(Several))]
-            [JsonSerializable(typeof(Twice))]
+            [JsonSerializable(typeof(Twice))] [JsonSerializable(typeof(Selfish))]
             [JsonSerializable(typeof(Shop.Reached))] [JsonSerializable(typeof(LiteMarked))]
             public partial class Wire : JsonSerializerContext { }
         }
@@ -325,6 +351,38 @@ public sealed class AuthOpenApiConstructorTests
         Assert.Equal((200, "H1=7|H2=7|H3=7"), answer);
         Assert.Equal(
             [Cased(stj, "H1"), Cased(stj, "H2"), Cased(stj, "H3")], Documented(Of(stj), "Positional"));
+    }
+
+    [Theory(DisplayName = "[UC-030] [APIL-131 F12] an internal constructor next to the one public constructor is not "
+                          + "a rival of it: the public one binds")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_internal_constructor_does_not_rival_the_public_one(bool stj)
+    {
+        var answer = await AuthOpenApiRuntime.Call(Of(stj), "mixed", "POST", Posted(stj, "P1", "P2"));
+
+        Assert.Equal((200, "P1=7|P2=7"), answer);
+        Assert.Equal([Cased(stj, "P1"), Cased(stj, "P2")], Documented(Of(stj), "Mixed"));
+    }
+
+    [Theory(DisplayName = "[UC-030] [APIL-131 F13] a protected internal marked constructor binds, as the codecs read "
+                          + "it from the same assembly")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_protected_internal_marked_constructor_binds(bool stj)
+    {
+        var answer = await AuthOpenApiRuntime.Call(Of(stj), "sheltered", "POST", Posted(stj, "J1", "J2"));
+
+        Assert.Equal((200, "J1=7|J2=7"), answer);
+        Assert.Equal([Cased(stj, "J1"), Cased(stj, "J2")], Documented(Of(stj), "Sheltered"));
+    }
+
+    [Fact(DisplayName = "[UC-030] [APIL-131 F12] only a record's copy constructor is skipped: the one public "
+                        + "constructor of a class that takes its own type binds its member")]
+    public void A_class_constructor_that_takes_its_own_type_binds()
+    {
+        Assert.Equal(["other", "s2"], Described(UnusableJsonLite.Value, "Selfish"));
+        Assert.Equal(["Other", "S2"], Described(UnusableStj.Value, "Selfish"));
     }
 
     [Fact(DisplayName = "[UC-030] [APIL-131 F12] [JsonLiteConstructor] marks the constructor json.lite calls, and a "
