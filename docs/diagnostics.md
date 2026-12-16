@@ -472,11 +472,19 @@ recommended one. Suppressing `APILITE044` with `NoWarn` builds the application w
 The OpenAPI generator describes a request body with the type of the action's parameter and, from it, every type its
 members reach. A type that holds itself with a deeper type argument at each step (`record Node<T>(Node<List<T>> Next)` as
 `Node<int>`) has no end: each step is a new type. The walk stops at 64 levels below the body and at 2000 distinct types
-of one controller, writes `{}` where it stopped, and reports the member and the type: `The request body 'A(body)' reaches 'Host.Node<T>' through 'Node.next' more than
-64 levels deep`. The report is an error, once for each body parameter. 63 and 64
-levels of distinct records are described; the 65th is reported.
+of one controller, writes `{}` where it stopped, and reports the body, the member and the type. The report is an error,
+once for each body parameter that reaches the place where the walk stopped, and it names that body
+(`The request body 'Host.Orders.Create(body)' reaches 'Host.Node<T>' through 'Node.next' more than 64 levels deep, ...`);
+bodies that share a type each get their own report. 63 and 64 levels of distinct records are described; the 65th is
+reported.
 
-Remedy: give the action a body type that does not nest itself with a deeper type argument at each step, for example a
-list or a record of fixed depth. When the type is declared in a referenced assembly the message names it
-(`'Node' is declared in assembly Shop`): that assembly cannot be changed here, so take a body type of your own in the
-action and map it to the library's type, or ask the owner of that assembly to remove the nesting.
+Two texts say why the walk stopped. At 64 levels the body is reported as one that nests itself with a deeper type argument
+at each step. At 2000 distinct types the text says the controller's bodies reach more than 2000 types: either the body is
+that wide or it nests without end, and it gives the remedies for both.
+
+Remedy: for a body that nests, give the action a body type that does not nest itself with a deeper type argument at each
+step, for example a list or a record of fixed depth. For a body that is only wide, split the action into actions that take
+a part of the body each, or leave out the members the request does not carry (a `[JsonIgnore]` member is not described).
+When the type is declared in a referenced assembly the message names it (`'Node' is declared in assembly Shop`): that
+assembly cannot be changed here, so take a body type of your own in the action and map it to the library's type, or ask the
+owner of that assembly to remove the nesting or narrow the type.

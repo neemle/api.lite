@@ -4,6 +4,7 @@ using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.Extensions.DependencyInjection;
 using Neemle.ApiLite.Generator;
+using Xunit;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -50,18 +51,20 @@ internal static class AuthOpenApiRuntime
         return assembly;
     }
 
+    internal sealed record CallOptions(
+        IReadOnlyDictionary<string, string>? RouteValues = null, string? User = null,
+        Action<IServiceCollection>? Configure = null);
+
     internal static async Task<(int Status, string Text)> Call(
-        Assembly assembly, string route, string method = "GET", string? body = null,
-        IReadOnlyDictionary<string, string>? routeValues = null, string? user = null,
-        Action<IServiceCollection>? configure = null)
+        Assembly assembly, string route, string method = "GET", string? body = null, CallOptions? options = null)
     {
-        var collection = EndpointRuntimeHarness.BaseServices(user);
-        configure?.Invoke(collection);
+        var collection = EndpointRuntimeHarness.BaseServices(options?.User);
+        options?.Configure?.Invoke(collection);
         var services = collection.BuildServiceProvider();
         var endpoint = EndpointRuntimeHarness.Endpoints(assembly, services)
             .Single(e => e.RoutePattern.RawText == route);
         var answer = await EndpointRuntimeHarness.InvokeAsync(
-            endpoint, services, routeValues ?? new Dictionary<string, string>(), context =>
+            endpoint, services, options?.RouteValues ?? new Dictionary<string, string>(), context =>
             {
                 context.Request.Method = method;
                 if (body is null) return;
@@ -69,6 +72,16 @@ internal static class AuthOpenApiRuntime
                 context.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes(body));
             });
         return (answer.StatusCode, answer.Text);
+    }
+
+    internal static MetadataReference Library(string source)
+    {
+        var compilation = GeneratorCompileHarness.Compile(
+            "ShopLib", Usings + source, GeneratorCompileHarness.PlatformReferences(),
+            nullable: false, uniqueName: false);
+        using var stream = new MemoryStream();
+        Assert.True(compilation.Emit(stream).Success);
+        return MetadataReference.CreateFromImage(stream.ToArray());
     }
 
     internal static string Errors(GeneratorCompileHarness.Outcome run) => string.Join(

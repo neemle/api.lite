@@ -30,6 +30,9 @@ public sealed class ModelHookRuntimeTests
             [Authorize] [LvMutate] [Get("m/{scopeId}")] public Task<IResult> Mutate(Guid scopeId, HttpContext ctx) => Seen(ctx);
             [Authorize] [RequirePermission("p.read")] [AuditPermissionDenial("entity", "read")] [Get("p/{tenantId}")]
             public Task<IResult> Permitted(Guid tenantId, HttpContext ctx) => Seen(ctx);
+            [Authorize] [RequirePermission("p.read")]
+            [AuditPermissionDenial("entity", "read", EntityIdRouteParameter = "id")] [Get("pe/{tenantId}/{id}")]
+            public Task<IResult> Entity(Guid tenantId, Guid id, HttpContext ctx) => Seen(ctx);
             [Authorize] [RequirePermission("p.read")] [Get("ps/{scopeId}")]
             public Task<IResult> PermittedScope(Guid scopeId, HttpContext ctx) => Seen(ctx);
             [Authorize] [Get("plain")] public Task<IResult> Plain(HttpContext ctx) => Seen(ctx);
@@ -168,6 +171,39 @@ public sealed class ModelHookRuntimeTests
         Assert.Equal(Forbidden, answer.Text);
         var rows = (List<string>)audit.GetType().GetProperty("Rows")!.GetValue(audit)!;
         Assert.Equal([$"{Uid}|entity|{Guid.Empty}|read|{Tenant}"], rows);
+    }
+
+    [Fact(DisplayName = "[APIL-131 F16] a refused permission files the entity id the route carries")]
+    public async Task A_denied_permission_files_the_route_entity_id()
+    {
+        var run = new ModelRun(Lv.Value);
+        ModelRun.Set(run.Of("LvAccess"), "Permitted", false);
+        var audit = run.Of("LvAudit");
+        var entity = Guid.Parse("55555555-5555-5555-5555-555555555555");
+
+        var answer = await run.Send("pe/{tenantId}/{id}", ["tenantId", Tenant.ToString(), "id", entity.ToString()]);
+
+        Assert.Equal(403, answer.StatusCode);
+        var rows = (List<string>)audit.GetType().GetProperty("Rows")!.GetValue(audit)!;
+        Assert.Equal([$"{Uid}|entity|{entity}|read|{Tenant}"], rows);
+    }
+
+    [Theory(DisplayName = "[APIL-131 F16] a malformed entity id is answered 400 before any host question and files no "
+                          + "audit row, whether the permission would be granted or refused")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_malformed_entity_id_is_refused_before_the_audit(bool permitted)
+    {
+        var run = new ModelRun(Lv.Value);
+        ModelRun.Set(run.Of("LvAccess"), "Permitted", permitted);
+        var audit = run.Of("LvAudit");
+
+        var answer = await run.Send("pe/{tenantId}/{id}", ["tenantId", Tenant.ToString(), "id", "not-a-guid"]);
+
+        Assert.Equal(400, answer.StatusCode);
+        Assert.Equal("{\"error\":\"route parameter 'id' must be a valid guid\"}", answer.Text);
+        Assert.Empty((List<string>)audit.GetType().GetProperty("Rows")!.GetValue(audit)!);
+        Assert.Empty(run.Calls());
     }
 
     [Fact(DisplayName = "an unauthenticated call is answered 401 before any host question")]

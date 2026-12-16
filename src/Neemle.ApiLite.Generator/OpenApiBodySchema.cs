@@ -25,28 +25,54 @@ internal sealed class OpenApiBodySchema(OpenApiWireSettings wire, IAssemblySymbo
     private readonly HashSet<string> found = new(StringComparer.Ordinal);
     private readonly HashSet<string> bodies = new(StringComparer.Ordinal);
     private readonly List<(INamedTypeSymbol Type, int Depth)> types = [];
-    private readonly List<string> overflows = [];
+    private readonly Dictionary<string, Overflow> raised = new(StringComparer.Ordinal);
+    private readonly List<(string Root, string Id)> roots = [];
+    private readonly Dictionary<string, List<string>> edges = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> reachedFrom = new(StringComparer.Ordinal);
     private string root = "";
     private string site = "";
-    private bool overflowed;
+    private string? parent;
+
+    private sealed record Overflow(string Root, string? Owner, string Site, ITypeSymbol Type, bool Wide);
 
     internal IReadOnlyList<(INamedTypeSymbol Type, int Depth)> Types => types;
 
     internal IReadOnlyCollection<string> Bodies => bodies;
 
-    internal IReadOnlyList<string> Overflows => overflows;
+    internal IReadOnlyList<string> Overflows =>
+    [
+        .. roots.Select(r => r.Root).Concat(raised.Keys).Distinct()
+            .Select(label => (label, hit: Raised(label))).Where(x => x.hit is not null)
+            .Select(x => x.hit!.Wide
+                ? BodyOverflow.Wide(x.label, x.hit.Site, x.hit.Type, host)
+                : BodyOverflow.Deep(x.label, x.hit.Site, x.hit.Type, host)),
+    ];
+
+    private Overflow? Raised(string label)
+    {
+        if (raised.TryGetValue(label, out var own) || raised.Count == 0) return own;
+        var reach = new HashSet<string>(roots.Where(r => r.Root == label).Select(r => r.Id), StringComparer.Ordinal);
+        var queue = new Queue<string>(reach);
+        while (queue.Count > 0)
+            foreach (var next in edges.GetValueOrDefault(queue.Dequeue()) ?? [])
+                if (reach.Add(next)) queue.Enqueue(next);
+        return raised.Values.FirstOrDefault(o => o.Owner is not null && reach.Contains(o.Owner));
+    }
 
     internal string Root(IParameterSymbol parameter)
     {
-        root = parameter.ContainingSymbol.Name + "(" + parameter.Name + ")";
+        var method = parameter.ContainingSymbol;
+        root = method.ContainingType.ToDisplayString() + "." + method.Name + "(" + parameter.Name + ")";
         site = parameter.Name;
-        overflowed = false;
+        parent = null;
         return Of(parameter.Type, 0);
     }
 
     internal string Member(INamedTypeSymbol owner, string name, ISymbol member, int depth)
     {
         site = owner.OriginalDefinition.Name + "." + name;
+        parent = Identity(owner);
+        root = reachedFrom[parent];
         return Of(TypeOf(member), depth + 1, member);
     }
 
@@ -107,7 +133,7 @@ internal sealed class OpenApiBodySchema(OpenApiWireSettings wire, IAssemblySymbo
     {
         IPropertySymbol property => WireMembers.IsRequestMember(property)
             && WireMembers.IsAssignable(
-                property, owner, wire.SystemTextJson && Has(property, Included), wire.SystemTextJson),
+                property, owner, host, wire.SystemTextJson && Has(property, Included), wire.SystemTextJson),
         IFieldSymbol { IsStatic: false, DeclaredAccessibility: Accessibility.Public } field =>
             wire.SystemTextJson && (wire.Shape.IncludeFields || Has(field, Included)),
         _ => false,
@@ -256,7 +282,7 @@ internal sealed class OpenApiBodySchema(OpenApiWireSettings wire, IAssemblySymbo
                     == SpecialType.System_Collections_Generic_IEnumerable_T)
                 ?.TypeArguments[0];
 
-    private static INamedTypeSymbol? Referable(ITypeSymbol type) =>
+    internal static INamedTypeSymbol? Referable(ITypeSymbol type) =>
         type is INamedTypeSymbol { TypeKind: TypeKind.Class or TypeKind.Struct } named
         && named.ContainingNamespace.ToDisplayString().Split('.')[0] is not ("System" or "Microsoft")
             ? named
@@ -267,15 +293,13 @@ internal sealed class OpenApiBodySchema(OpenApiWireSettings wire, IAssemblySymbo
         if (Referable(target) is { } known && found.Contains(Identity(known))) return Reference(known, MaxDepth);
         var inner = DictionaryValue(target) ?? Item(target);
         return inner is not null || Referable(target) is not null
-            ? Exceeded(inner ?? target, "more than " + MaxDepth + " levels deep")
+            ? Exceeded(inner ?? target, false)
             : "";
     }
 
-    private string Exceeded(ITypeSymbol type, string cause)
+    private string Exceeded(ITypeSymbol type, bool wide)
     {
-        if (overflowed) return "";
-        overflowed = true;
-        overflows.Add(BodyOverflow.Text(root, site, type, cause, host));
+        raised.TryAdd(root, new Overflow(root, parent, site, type, wide));
         return "";
     }
 
@@ -285,13 +309,26 @@ internal sealed class OpenApiBodySchema(OpenApiWireSettings wire, IAssemblySymbo
         var id = Identity(named);
         if (!found.Contains(id))
         {
-            if (types.Count >= MaxTypes) return Exceeded(named, "more than " + MaxTypes + " distinct types");
+            if (types.Count >= MaxTypes) return Exceeded(named, true);
             found.Add(id);
+            reachedFrom[id] = root;
             types.Add((named, depth));
         }
 
-        if (depth == 0) bodies.Add(id);
+        if (parent is not null) AddEdge(parent, id);
+        if (depth == 0)
+        {
+            bodies.Add(id);
+            roots.Add((root, id));
+        }
+
         return "\"$ref\":\"#/components/schemas/\u0001" + id + "\u0001\"";
+    }
+
+    private void AddEdge(string from, string to)
+    {
+        if (!edges.TryGetValue(from, out var targets)) edges[from] = targets = [];
+        targets.Add(to);
     }
 
     private static string Typed(string type) => "\"type\":\"" + type + "\"";

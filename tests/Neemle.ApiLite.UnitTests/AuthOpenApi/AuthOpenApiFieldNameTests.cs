@@ -44,6 +44,24 @@ public sealed class AuthOpenApiFieldNameTests
         }
         """;
 
+    private const string Tool = """
+        namespace F
+        {
+            public sealed record Lead([property: Required(ErrorMessage = "{Field} is needed")] string URL);
+            public sealed class Thing { public string Seen { get; set; } = ""; }
+            public static class ThingView { public static string Render(Thing thing) => thing.Seen; }
+            [JsonSerializable(typeof(Thing))] public sealed class ThingJson { }
+            public sealed class ProbeTools
+            {
+                [McpTool("probe.create", Description = "d", Mask = "Thing not found or access denied",
+                    View = typeof(ThingView), Serialized = typeof(ThingJson))]
+                public Task<Outcome<Thing>> Create(Lead body) =>
+                    Task.FromResult(Outcome<Thing>.Ok(new Thing { Seen = body.URL }));
+            }
+            [McpToolHost] public partial class ProbeHost { public ProbeHost() { } }
+        }
+        """;
+
     private static string Refusal(string name) => "{\"error\":\"" + name + " is needed\"}";
 
     private static string Validators(string source, bool stj = false) =>
@@ -144,23 +162,6 @@ public sealed class AuthOpenApiFieldNameTests
                         + "Validate, never by ValidateRest")]
     public void An_mcp_tool_keeps_the_member_name()
     {
-        const string Tool = """
-            namespace F
-            {
-                public sealed record Lead([property: Required(ErrorMessage = "{Field} is needed")] string URL);
-                public sealed class Thing { public string Seen { get; set; } = ""; }
-                public static class ThingView { public static string Render(Thing thing) => thing.Seen; }
-                [JsonSerializable(typeof(Thing))] public sealed class ThingJson { }
-                public sealed class ProbeTools
-                {
-                    [McpTool("probe.create", Description = "d", Mask = "Thing not found or access denied",
-                        View = typeof(ThingView), Serialized = typeof(ThingJson))]
-                    public Task<Outcome<Thing>> Create(Lead body) =>
-                        Task.FromResult(Outcome<Thing>.Ok(new Thing { Seen = body.URL }));
-                }
-                [McpToolHost] public partial class ProbeHost { public ProbeHost() { } }
-            }
-            """;
         var compilation = GeneratorCompileHarness.Compile(
             "McpField", AuthOpenApiRuntime.Usings + Source + Tool, GeneratorCompileHarness.PlatformReferences());
 

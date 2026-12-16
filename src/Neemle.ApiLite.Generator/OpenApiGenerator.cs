@@ -266,7 +266,7 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
         }
 
         Refuse(spc, schemas, bodies);
-        foreach (var text in controllers.SelectMany(c => c.Overflows).Distinct())
+        foreach (var text in controllers.SelectMany(c => c.Overflows))
             spc.ReportDiagnostic(Diagnostic.Create(BodyHasNoEnd, null, text));
 
         var (schemaParts, injectionParts) = Components(schemas, published, prose);

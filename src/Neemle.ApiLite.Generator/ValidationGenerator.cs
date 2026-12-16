@@ -111,13 +111,13 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
         INamedTypeSymbol type, IAssemblySymbol assembly, IReadOnlyList<ValidationKind> kinds) =>
         Read(type, assembly, kinds, WireIgnore.Default) is { Rules.Count: > 0 };
 
-    internal static bool HasRestValidator(INamedTypeSymbol type, IAssemblySymbol assembly, OpenApiWireSettings wire) =>
-        Read(type, assembly, ValidationKinds.All, wire.Ignore, wire)!.Rules.Any(ValidationEmit.NeedsRest);
+    internal static bool HasRestValidator(INamedTypeSymbol type, OpenApiWireSettings wire) =>
+        RestNamed(type, RuleSet(type, ValidationKinds.All), wire).Any(ValidationEmit.NeedsRest);
 
     private static List<ValidationRule> RestNamed(
         INamedTypeSymbol t, List<ValidationRule> rules, OpenApiWireSettings? wire)
     {
-        if (wire is null) return rules;
+        if (wire is null || !rules.Any(rule => rule.Template.Contains("{Field}"))) return rules;
         var codec = new OpenApiBodySchema(wire, t.ContainingAssembly);
         var properties = RuleProperties(t).GroupBy(p => p.Name).ToDictionary(g => g.Key, g => g.First());
         return [.. rules.Select(rule => rule with { Rest = codec.Name(properties[rule.Member]) ?? rule.Wire })];

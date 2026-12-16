@@ -210,9 +210,13 @@ and ignore settings of the codec.
 **Body schemas.** A request body is documented as the server reads it. An object is a reference to a component that
 lists the members that the codec can assign, of the type and its base types, under the names the codec reads (a name
 attribute, else the `JsonLiteNaming` form), without the members an ignore attribute leaves out. A member is one the codec
-can assign when it has a public setter or `init` accessor (on the property or on the one it overrides), or a public
-constructor of the body type has a parameter of its name and type; under `stj` a `[JsonInclude]` property is read through
-a setter of any accessibility. A get-only property is written and never read, so it is not listed.
+can assign when it has a public setter or `init` accessor (on the property or on the one it overrides), or the one
+constructor the codec calls has a parameter of its name and type; under `stj` a `[JsonInclude]` property is read through
+a setter of any accessibility. The codec calls the constructor marked `[JsonConstructor]` (and, under json.lite,
+`[JsonLiteConstructor]`) whatever its accessibility, as long as the generated code can reach it (public, or internal in
+the same assembly); a body type with two marked constructors has none. Without a mark it calls the public constructor
+with no parameters, else the only public constructor. A constructor the codec does not call binds nothing: a get-only
+property is written and never read then, so it is not listed.
 `[Validation.Required]` members are listed in `required`. An array or collection is `array` with `items`, and a
 dictionary is `object` with `additionalProperties`; such a body is written in `requestBody` itself. An enum is `string`
 where the codec writes names (`JsonLiteEnumStyle=String`, a string-enum attribute or converter) and `integer`

@@ -70,7 +70,8 @@ public sealed class AuthOpenApiRouteParamTests
     public async Task A_route_parameter_is_parsed_by_its_type(string route, string value, int status, string expected)
     {
         var answer = await AuthOpenApiRuntime.Call(
-            Host.Value, route, routeValues: new Dictionary<string, string> { ["id"] = value });
+            Host.Value, route,
+            options: new AuthOpenApiRuntime.CallOptions(new Dictionary<string, string> { ["id"] = value }));
 
         Assert.Equal(status, answer.Status);
         Assert.Equal(status == 200 ? expected : Refused("id", expected), answer.Text);
@@ -86,7 +87,8 @@ public sealed class AuthOpenApiRouteParamTests
     public async Task A_nullable_route_parameter_is_null_when_it_does_not_parse(string route, string value, string text)
     {
         var answer = await AuthOpenApiRuntime.Call(
-            Host.Value, route, routeValues: new Dictionary<string, string> { ["id"] = value });
+            Host.Value, route,
+            options: new AuthOpenApiRuntime.CallOptions(new Dictionary<string, string> { ["id"] = value }));
 
         Assert.Equal((200, text), answer);
     }
@@ -142,8 +144,8 @@ public sealed class AuthOpenApiRouteParamTests
         var routeValues = new Dictionary<string, string> { ["orgId"] = value };
 
         var answer = await AuthOpenApiRuntime.Call(
-            assembly, "o/{orgId}", routeValues: routeValues, user: Guid1,
-            configure: services => services.AddTransient(assembly.GetType("R.Org")!));
+            assembly, "o/{orgId}", options: new AuthOpenApiRuntime.CallOptions(
+                routeValues, Guid1, services => services.AddTransient(assembly.GetType("R.Org")!)));
 
         Assert.Equal((400, Refused("orgId", kind)), answer);
         Assert.Equal(0, asked.GetValue(null));

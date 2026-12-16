@@ -139,9 +139,14 @@ public sealed class ModelHookEmitTests
 
         Assert.Contains(
             "GetRequiredService<global::LvAudit>().Record(global::System.Guid.Parse(__uid), \"entity\", "
-            + "(global::System.Guid.TryParse(ctx.Request.RouteValues[\"id\"]?.ToString() ?? \"\", out var __rta_id) "
-            + "? __rta_id : (global::System.Guid?)null).GetValueOrDefault(), \"read\", __tenantId);",
+            + "__ea_id, \"read\", __tenantId);",
             text);
+        Assert.DoesNotContain("GetValueOrDefault", text);
+        var parse = At(text, "var __ev_id = global::System.Guid.TryParse(ctx.Request.RouteValues[\"id\"]");
+        var refuse = At(text, "route parameter 'id' must be a valid guid");
+        Assert.True(parse < refuse && refuse < At(text, "var __ea_id = __ev_id.Value;"));
+        Assert.True(At(text, "var __ea_id = __ev_id.Value;") < At(text, "var __tenantId = "));
+        Assert.True(At(text, "var __ea_id = __ev_id.Value;") < At(text, "LvAudit"));
         Assert.True(At(text, "LvAudit") < text.LastIndexOf("Forbidden().ExecuteAsync(ctx)", StringComparison.Ordinal));
     }
 
@@ -305,7 +310,8 @@ public sealed class ModelHookEmitTests
             "x/{orgId}/{id}", ModelRestHosts.SecondModels, ModelRestHosts.SecondTypes);
 
         Assert.Contains("\"entity\", global::LvFacts.Of(ctx).TenantId!.Value, \"read\", __tenantId);", own);
-        Assert.Contains("\"entity\", (global::System.Guid.TryParse(ctx.Request.RouteValues[\"id\"]", text);
+        Assert.Contains("\"entity\", __ea_id, \"read\"", text);
+        Assert.Contains("var __ev_id = global::System.Guid.TryParse(ctx.Request.RouteValues[\"id\"]", text);
     }
 
     [Fact(DisplayName = "registration requires the services of a scope route and of a model that declares no Reach")]

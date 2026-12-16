@@ -24,7 +24,8 @@ internal sealed record EndpointAction(
     bool OkStatus = false,
     ModelHookPlan? Hook = null);
 
-internal sealed record EndpointDenialAudit(string EntityType, string Attempted, CsExpression EntityId);
+internal sealed record EndpointDenialAudit(
+    string EntityType, string Attempted, CsExpression EntityId, string? EntityIdParameter = null);
 
 internal static class EndpointEmit
 {
@@ -79,9 +80,13 @@ internal static class EndpointEmit
             {
                 Resource = Cs.Var("__actor", Cs.RawExpression(b.ActorEnter).Call(UidGuid())),
             };
-        if (a.Hook is { } hook)
-            foreach (var statement in ModelHook(b, hook)) yield return statement;
+        if (a.Hook is not { } hook) yield break;
+        if (a.DenialAudit?.EntityIdParameter is { } entityId)
+            foreach (var statement in RouteBinding.Audit(entityId)) yield return statement;
+        foreach (var statement in ModelHook(b, hook)) yield return statement;
     }
+
+    internal static string AuditLocal(string token) => "__ea_" + token;
 
     private static string IdLocal(string token) => "__" + token;
 
@@ -110,6 +115,13 @@ internal static class EndpointEmit
             ? StampedValue(hook.Own.IdType, HostFacts(facts).Member(DeclaredTypes.Pascal(hook.Own.Token)))
             : Cs.Id(IdLocal(hook.Own.Token));
 
+    private static CsExpression Question(ModelHookPlan hook, Dictionary<string, CsExpression> ids)
+    {
+        var arguments = new List<CsExpression> { UidGuid(), ids[hook.Own.Token] };
+        if (hook.Argument is { } argument) arguments.Add(Cs.Literal(argument));
+        return Cs.Id(AccessLocal(hook.Own.Token)).Member(hook.Question!).Call(arguments.ToArray()).Await();
+    }
+
     private static IEnumerable<CsStatement> ModelHook(ApiLiteBindings b, ModelHookPlan hook)
     {
         var own = hook.Own;
@@ -117,15 +129,7 @@ internal static class EndpointEmit
         foreach (var statement in RouteBinding.Id(IdLocal(own.Token), own.Token, own.IdType)) yield return statement;
         if (hook.Question is not null || own.Methods.ParentOf is not null)
             yield return Cs.Var(AccessLocal(own.Token), Service(ModelHooks.Plain(own.Service)));
-        if (hook.Question is { } question)
-        {
-            var arguments = new List<CsExpression> { UidGuid(), ids[own.Token] };
-            if (hook.Argument is { } argument) arguments.Add(Cs.Literal(argument));
-            yield return Refuse(
-                Cs.Unary(CsOperator.Not, Cs.Id(AccessLocal(own.Token)).Member(question).Call(arguments.ToArray()).Await()),
-                Forbidden(b));
-        }
-
+        if (hook.Question is not null) yield return Refuse(Cs.Unary(CsOperator.Not, Question(hook, ids)), Forbidden(b));
         if (hook.Facts is { } facts)
             yield return Assign(HostFacts(facts).Member(DeclaredTypes.Pascal(own.Token)), ids[own.Token]);
         for (var i = 0; i + 1 < hook.Chain.Count; i++)

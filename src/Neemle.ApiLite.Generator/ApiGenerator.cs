@@ -106,6 +106,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
         INamedTypeSymbol s, ModelDeclarations declarations, OpenApiWireSettings? wire = null)
     {
         var deps = PublicConstructor(s)!.Parameters.Select(p => p.Type.ToDisplayString()).ToImmutableArray();
+        var checks = new BodyChecks(s.ContainingAssembly, wire);
 
         var optIn = ReadRoutePrefix(s).OptIn;
 
@@ -128,12 +129,10 @@ public sealed class ApiGenerator : IIncrementalGenerator
                     // the null check.
                     var underlying = NullableUnderlying(p.Type);
                     // The controller is declared in this compilation, so its assembly is the compilation's assembly.
-                    var validate = (underlying ?? p.Type) is INamedTypeSymbol bt
-                        && ValidationGenerator.HasValidator(bt, s.ContainingAssembly);
+                    var (validate, rest) = (underlying ?? p.Type) is INamedTypeSymbol bt ? checks.Of(bt) : default;
                     return new AParam(p.Name, t, "body", BodyTypeName(p.Type), validate, InertValidation: inert,
                         Maps: MapValueChecks(p.Type), ValidateUnderlying: validate && underlying is not null,
-                        ValueBody: p.Type.IsValueType && underlying is null,
-                        RestValidator: validate && RestValidator(underlying ?? p.Type, s.ContainingAssembly, wire));
+                        ValueBody: p.Type.IsValueType && underlying is null, RestValidator: rest);
                 }
                 if (role == ParameterRole.Current)
                     return new AParam(p.Name, t, "current", null, InertValidation: inert);
@@ -171,10 +170,6 @@ public sealed class ApiGenerator : IIncrementalGenerator
         BodyEmit.Statements(new BodyBinding(
             p.TypeFull, p.Name, json, p.BodyTypeName!, p.Validate, validation, p.Maps, p.ValidateUnderlying,
             p.ValueBody, p.RestValidator ? "ValidateRest" : "Validate"));
-
-    private static bool RestValidator(ITypeSymbol type, IAssemblySymbol assembly, OpenApiWireSettings? wire) =>
-        wire is not null && type is INamedTypeSymbol named
-        && ValidationGenerator.HasRestValidator(named, assembly, wire);
 
     // A REST body parameter whose type carries Neemle.ApiLite.Validation rules that no generated validator checks.
     internal sealed record UncheckedBody(
@@ -348,11 +343,8 @@ public sealed class ApiGenerator : IIncrementalGenerator
                         : new EndpointDenialAudit(
                             permissionDenialAudit.EntityType!,
                             permissionDenialAudit.Attempted!,
-                            permissionDenialAudit.EntityIdRouteParameter is { } entityIdParameter
-                                ? plan is not null && ModelHooks.IsGuid(plan.Own.IdType) && ModelHooks.Hooks(plan, entityIdParameter)
-                                    ? EndpointEmit.HookId(plan)
-                                    : EndpointEmit.RouteParam(entityIdParameter, "System.Guid")
-                                : EndpointEmit.GlobalTypeReference("System.Guid").Member("Empty")),
+                            DenialAuditEntity.Id(permissionDenialAudit, plan),
+                            DenialAuditEntity.Parameter(permissionDenialAudit, plan)),
                     SymbolNames.Qualified(c.Namespace, c.Type),
                     c.CtorDeps,
                     bindings,

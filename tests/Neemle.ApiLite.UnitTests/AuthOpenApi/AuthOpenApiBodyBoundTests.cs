@@ -40,11 +40,11 @@ public sealed class AuthOpenApiBodyBoundTests
         var (run, _) = await Finished(Source(types, body));
 
         var message = Assert.Single(NoEnd(run));
-        Assert.Contains("'A(body)'", message);
+        Assert.Contains("'B.C.A(body)'", message);
         Assert.Contains("'" + type + "'", message);
         Assert.Contains("through '" + member, message);
         Assert.Contains(cause, message);
-        Assert.Contains("does not nest itself with a deeper type argument at each step", message);
+        Assert.Contains("itself with a deeper type argument at each step", message);
         Assert.DoesNotContain("declared in assembly", message);
     }
 
@@ -110,14 +110,19 @@ public sealed class AuthOpenApiBodyBoundTests
         Assert.Empty(OpenApiValidator.Validate(document).Findings);
     }
 
-    private static MetadataReference Library(string source)
+    [Fact(DisplayName = "[UC-030] [APIL-131 F15] a list nested past the bound is reported with the nesting remedy and "
+                        + "no assembly to blame: the type that holds it is the framework's")]
+    public async Task A_framework_list_nested_past_the_bound_names_no_assembly()
     {
-        var compilation = GeneratorCompileHarness.Compile(
-            "ShopLib", AuthOpenApiRuntime.Usings + source, GeneratorCompileHarness.PlatformReferences(),
-            nullable: false, uniqueName: false);
-        using var stream = new MemoryStream();
-        Assert.True(compilation.Emit(stream).Success);
-        return MetadataReference.CreateFromImage(stream.ToArray());
+        var body = string.Concat(Enumerable.Repeat("List<", 66)) + "string"
+            + string.Concat(Enumerable.Repeat(">", 66));
+
+        var (run, _) = await Finished(Source("", body));
+
+        var message = Assert.Single(NoEnd(run));
+        Assert.Contains("more than 64 levels deep", message);
+        Assert.Contains("itself with a deeper type argument at each step", message);
+        Assert.DoesNotContain("declared in assembly", message);
     }
 
     private const string Shop = "namespace Shop { public record Node<T>(Node<List<T>> Next); "
@@ -128,7 +133,8 @@ public sealed class AuthOpenApiBodyBoundTests
     public async Task A_referenced_body_names_its_assembly()
     {
         var (run, _) = await Finished(
-            "namespace B { " + Action + "Shop.Node<int> body) => Task.FromResult(Results.Ok()); } }", Library(Shop));
+            "namespace B { " + Action + "Shop.Node<int> body) => Task.FromResult(Results.Ok()); } }",
+            AuthOpenApiRuntime.Library(Shop));
 
         var message = Assert.Single(NoEnd(run));
         Assert.Contains("'Node' is declared in assembly ShopLib", message);
@@ -142,7 +148,7 @@ public sealed class AuthOpenApiBodyBoundTests
         var host = "namespace B { public record Mine(string Number); " + Action
             + "Mine body) => Task.FromResult(Results.Text(new Shop.Order(body.Number).Number)); } }";
 
-        var (run, _) = await Finished(host, Library(Shop));
+        var (run, _) = await Finished(host, AuthOpenApiRuntime.Library(Shop));
 
         Assert.Empty(NoEnd(run));
         Assert.Equal("", AuthOpenApiRuntime.Errors(run));

@@ -9,9 +9,11 @@ internal static class RouteBinding
     internal static IEnumerable<CsStatement> Bind(string name, string? queryType, bool required) =>
         Bind(name, name, queryType, required);
 
-    internal static IEnumerable<CsStatement> Bind(string local, string token, string? queryType, bool required)
+    internal static IEnumerable<CsStatement> Bind(
+        string local, string token, string? queryType, bool required, string? held = null)
     {
         var raw = EndpointEmit.RouteValue(token);
+        var parsed = "__rt_" + (held ?? token);
         if (queryType is null or "string")
         {
             yield return Cs.Var(local, raw);
@@ -20,16 +22,19 @@ internal static class RouteBinding
 
         if (!required)
         {
-            yield return Cs.Var(local, EndpointEmit.Parsed(queryType, "__rt_" + token, raw));
+            yield return Cs.Var(local, EndpointEmit.Parsed(queryType, parsed, raw));
             yield break;
         }
 
-        var held = "__rv_" + token;
-        yield return Cs.Var(held, EndpointEmit.Parsed(queryType, "__rt_" + token, raw));
+        held ??= "__rv_" + token;
+        yield return Cs.Var(held, EndpointEmit.Parsed(queryType, parsed, raw));
         yield return EndpointEmit.Refuse(
             CsEmit.IsNull(Cs.Id(held)), EndpointEmit.Text(EndpointEmit.Error(Refusal(token, queryType)), 400));
         yield return Cs.Var(local, Cs.Id(held).Member("Value"));
     }
+
+    internal static IEnumerable<CsStatement> Audit(string token) =>
+        Bind(EndpointEmit.AuditLocal(token), token, "guid", true, "__ev_" + token);
 
     internal static IEnumerable<CsStatement> Id(string local, string token, string idType) =>
         Bind(local, token, Kind(idType), true);
