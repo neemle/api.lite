@@ -11,6 +11,19 @@ public sealed class RuntimeNoConceptTests
         public static readonly Dictionary<string, Type> Models = [];
     }
 
+    public sealed class PlantedKinds
+    {
+        public static readonly IReadOnlyDictionary<string, Type> ReadOnly = new Dictionary<string, Type>();
+        public static readonly System.Collections.Immutable.ImmutableDictionary<string, Type> Frozen =
+            System.Collections.Immutable.ImmutableDictionary<string, Type>.Empty;
+        public static readonly Type[] Array = [];
+        public static readonly List<string> Names = [];
+        public static readonly Lazy<Dictionary<string, Type>> Deferred = new(() => []);
+        public static readonly Func<IEnumerable<Type>> Factory = () => [];
+        public static readonly string Text = "text";
+        public const string Literal = "literal";
+    }
+
     public sealed class ModelRegistry;
 
     public sealed class ReadsDeclaration
@@ -43,6 +56,16 @@ public sealed class RuntimeNoConceptTests
     private static readonly string[] Registry =
     [
         "Neemle.ApiLite.ApiLiteRegistry.mcpHosts", "Neemle.ApiLite.ApiLiteRegistry.modules",
+    ];
+
+    private static readonly string[] ConstantTables =
+    [
+        "Neemle.ApiLite.AuthDescriptorText.LoopbackHosts", "Neemle.ApiLite.AuthDescriptorText.WebPrefixes",
+        "Neemle.ApiLite.AuthPrincipal.NoValues", "Neemle.ApiLite.McpArgumentValidation.DeclarableTypes",
+        "Neemle.ApiLite.McpArgumentValidation.ScalarKinds", "Neemle.ApiLite.McpArgumentValidation.WireKinds",
+        "Neemle.ApiLite.McpHost.NoSchemas", "Neemle.ApiLite.McpHost.NoToolAccess",
+        "Neemle.ApiLite.McpMarkupLeakGate.Prefixes", "Neemle.ApiLite.McpMarkupLeakGate.WrapperElements",
+        "Neemle.ApiLite.McpSseAccept.Ranges", "Neemle.ApiLite.ResourceMetadata.NoValues",
     ];
 
     private static readonly string[] ReadsOfAttributes = [];
@@ -92,10 +115,14 @@ public sealed class RuntimeNoConceptTests
     public void Nothing_else_touches_a_declaration() =>
         Assert.Empty(RuntimeConceptScan.DeclarationUses(Types, Declarations.ToHashSet()));
 
-    [Fact(DisplayName = "[APIL-185 AC2] the runtime holds no registry: the only static mutable collections are the "
-        + "two lists generated code registers its modules and MCP hosts in")]
-    public void The_runtime_holds_no_registry() =>
-        Assert.Equal(Registry, RuntimeConceptScan.Registries(Types));
+    [Fact(DisplayName = "[APIL-185 AC2] the runtime holds no registry: every static collection or array field is one "
+        + "of the two lists generated code registers its modules and MCP hosts in or a listed table of constants")]
+    public void The_runtime_holds_no_registry()
+    {
+        string[] allowed = [.. Registry, .. ConstantTables];
+
+        Assert.Equal(allowed.Order(StringComparer.Ordinal), RuntimeConceptScan.StaticCollections(Types));
+    }
 
     [Fact(DisplayName = "[APIL-185 AC2] the runtime has no type named for a model, a tenant or a workspace beyond the "
         + "declaration attributes")]
@@ -122,13 +149,26 @@ public sealed class RuntimeNoConceptTests
         };
         var declarations = new HashSet<Type> { typeof(Neemle.ApiLite.Declarations.ApiLiteModelAttribute) };
 
-        Assert.Equal([typeof(PlantedRegistry).FullName! + ".Models"], RuntimeConceptScan.Registries(planted));
+        var registries = RuntimeConceptScan.StaticCollections(planted);
+
+        Assert.Equal([typeof(PlantedRegistry).FullName! + ".Models"], registries);
         Assert.Equal([typeof(ModelRegistry).FullName!], RuntimeConceptScan.ModelNames(planted, []));
         var uses = RuntimeConceptScan.DeclarationUses(planted, declarations);
         Assert.Contains(uses, u => u.Contains("ReadsDeclaration.Run"));
         Assert.Contains(uses, u => u.Contains("\"ApiLiteGate\""));
         Assert.Contains(RuntimeConceptScan.AttributeReads(planted), r => r.Contains("Assembly.GetCustomAttributes"));
         Assert.Equal(["IResourceAccess"], RuntimeConceptScan.Ports(planted));
+    }
+
+    [Fact(DisplayName = "[APIL-185 AC2] the static-collection scan sees a read-only dictionary, an immutable "
+        + "dictionary, an array, a list of strings and a lazy dictionary, and passes a string, a constant, a delegate")]
+    public void The_scan_sees_every_kind_of_static_holder()
+    {
+        var name = typeof(PlantedKinds).FullName + ".";
+
+        Assert.Equal(
+            [name + "Array", name + "Deferred", name + "Frozen", name + "Names", name + "ReadOnly"],
+            RuntimeConceptScan.StaticCollections([typeof(PlantedKinds)]));
     }
 
     [Fact(DisplayName = "[APIL-185 AC2] the IL walk resolves every body of the runtime: tokens, strings and opcodes "

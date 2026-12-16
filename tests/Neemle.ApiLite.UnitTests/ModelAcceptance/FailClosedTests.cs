@@ -26,20 +26,9 @@ public sealed class FailClosedTests
 
     private static string ParentOf(string result) => $"public Task<{result}> {Second.ParentOfChild}(Guid id)";
 
-    private static IServiceCollection Services(GateBuild build, bool registered)
-    {
-        var services = new ServiceCollection().AddApiLite();
-        services.AddSingleton<IAuthenticator>(new EndpointRuntimeHarness.StubAuthenticator("x"));
-        services.AddSingleton<IAuthorizer>(new EndpointRuntimeHarness.StubAuthorizer(true));
-        if (!registered) return services;
-        services.AddSingleton(build.Type(build.Shape.Access));
-        services.AddSingleton(build.Type(build.Shape.Audit));
-        return services;
-    }
-
     private static IReadOnlyList<string> Missing(GateBuild build, bool mcp, bool registered)
     {
-        var services = Services(build, registered);
+        var services = HostServices.Of(build, registered);
         var isService = services.BuildServiceProvider().GetRequiredService<IServiceProviderIsService>();
         return mcp
             ? ApiLiteExtensions.Missing(isService, [], [build.Registration!])

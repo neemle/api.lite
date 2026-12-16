@@ -1,6 +1,5 @@
-using System.Collections.Concurrent;
+using System.Collections;
 using System.Reflection;
-using System.Runtime.CompilerServices;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -15,20 +14,13 @@ internal static class RuntimeConceptScan
         ["ApiLiteModel", "ApiLiteGate", "ApiLiteFacts", "ApiLiteDenialAudit", "ApiLiteWriteAudit", "McpAccessAttribute",
             "McpAccessClass", "Neemle.ApiLite.Declarations"];
 
-    private static readonly Type[] Mutable =
-    [
-        typeof(List<>), typeof(Dictionary<,>), typeof(HashSet<>), typeof(SortedSet<>), typeof(SortedDictionary<,>),
-        typeof(Queue<>), typeof(Stack<>), typeof(ConcurrentDictionary<,>), typeof(ConcurrentBag<>),
-        typeof(ConcurrentQueue<>), typeof(ConcurrentStack<>), typeof(ConditionalWeakTable<,>), typeof(ICollection<>),
-        typeof(IList<>), typeof(IDictionary<,>), typeof(ISet<>),
-    ];
-
     private static readonly Type[] AttributeReaders =
         [typeof(CustomAttributeExtensions), typeof(Attribute), typeof(CustomAttributeData)];
 
-    internal static string[] Registries(IEnumerable<Type> types) =>
-        [.. types.SelectMany(t => t.GetFields(Declared)
-                .Where(f => f.IsStatic && !f.IsLiteral && IsMutable(f.FieldType))
+    internal static string[] StaticCollections(IEnumerable<Type> types) =>
+        [.. types.Where(t => t.Namespace?.StartsWith("Coverlet.", StringComparison.Ordinal) != true)
+            .SelectMany(t => t.GetFields(Declared)
+                .Where(f => f.IsStatic && !f.IsLiteral && HoldsCollection(f.FieldType))
                 .Select(f => t.FullName + "." + f.Name))
             .Order(StringComparer.Ordinal)];
 
@@ -55,9 +47,10 @@ internal static class RuntimeConceptScan
                     + "." + read.Name))
             .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
 
-    private static bool IsMutable(Type type) =>
-        type.IsGenericType ? Mutable.Contains(type.GetGenericTypeDefinition())
-        : !type.IsArray && type != typeof(string) && typeof(System.Collections.IList).IsAssignableFrom(type);
+    private static bool HoldsCollection(Type type) =>
+        !typeof(Delegate).IsAssignableFrom(type)
+        && (type.IsArray || (type != typeof(string) && typeof(IEnumerable).IsAssignableFrom(type))
+            || type.GetGenericArguments().Any(HoldsCollection));
 
     private static bool IsAttributeRead(MemberInfo member) =>
         member.Name != ".ctor" && (AttributeReaders.Contains(member.DeclaringType)
