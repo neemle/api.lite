@@ -28,8 +28,8 @@ public sealed class ProgressStallTests
         Assert.Empty(body.Recorded.Chunks);
     }
 
-    [Fact(DisplayName = "[SEC][UC-043] [APIL-106 D9] the deadline runs from BEFORE the write starts: a clock that moves "
-                        + "while the write is being entered still cuts it at the limit")]
+    [Fact(DisplayName = "[SEC][UC-043] [APIL-106 D9] the deadline runs from BEFORE the write starts: a clock that "
+                        + "moves while the write is being entered still cuts it at the limit")]
     public async Task The_deadline_runs_from_before_the_write_starts()
     {
         var body = new ProgressGatedBody();
