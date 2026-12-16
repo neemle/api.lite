@@ -4,6 +4,7 @@ using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Neemle.CSharpComposer;
+using Neemle.CSharpComposer.Builders;
 using Neemle.CSharpComposer.Model;
 using Neemle.CSharpComposer.Rendering;
 using SecuredTools = System.Collections.Generic.List<
@@ -208,21 +209,25 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
             .Expression(Cs.Id("ApiLiteToolAccess")).End()
             .Method(Cs.Type<bool>(), "RequiresAuthentication").Protected().Override()
             .Parameter(Cs.Type<string>(), "tool").Expression(authenticated).End();
-        // The override of the seven-parameter Dispatch (the one that carries the request's token) is the generator's
-        // unless the host wrote a Dispatch of its own with the library's parameters: the host's is then the dispatcher,
-        // and emitting another would either not compile or, for the six-parameter one, bypass the host's.
-        if (!DeclaresDispatch(host))
-            cls = cls.Method(DispatchType, "Dispatch").Protected().Override()
-                .Parameter(Cs.Type<string>(), "name").Parameter(Cs.Type("global::System.IServiceProvider"), "services")
-                .Parameter(Cs.Type(Runtime + "McpCaller"), "caller").Parameter(Cs.Type<string>(), "id")
-                .Parameter(Cs.Type("global::System.Guid"), "userId")
-                .Parameter(Cs.Type("global::System.Text.Json.JsonElement"), "arguments")
-                .Parameter(Cs.Type("global::System.Threading.CancellationToken"), "cancellationToken")
-                .Expression(Cs.Id("GeneratedToolWithToken").Call(
-                    Cs.Id("name"), Cs.Id("services"), Cs.Id("caller"), Cs.Id("id"), Cs.Id("userId"), Cs.Id("arguments"),
-                    Cs.Id("cancellationToken")))
-                .End();
-        return cls.End().Render();
+        return WithDispatch(cls, host).End().Render();
+    }
+
+    // The override of the seven-parameter Dispatch (the one that carries the request's token) is the generator's
+    // unless the host wrote a Dispatch of its own with the library's parameters: the host's is then the dispatcher,
+    // and emitting another would either not compile or, for the six-parameter one, bypass the host's.
+    private static TypeBuilder<FileBuilder> WithDispatch(TypeBuilder<FileBuilder> cls, INamedTypeSymbol host)
+    {
+        if (DeclaresDispatch(host)) return cls;
+        return cls.Method(DispatchType, "Dispatch").Protected().Override()
+            .Parameter(Cs.Type<string>(), "name").Parameter(Cs.Type("global::System.IServiceProvider"), "services")
+            .Parameter(Cs.Type(Runtime + "McpCaller"), "caller").Parameter(Cs.Type<string>(), "id")
+            .Parameter(Cs.Type("global::System.Guid"), "userId")
+            .Parameter(Cs.Type("global::System.Text.Json.JsonElement"), "arguments")
+            .Parameter(Cs.Type("global::System.Threading.CancellationToken"), "cancellationToken")
+            .Expression(Cs.Id("GeneratedToolWithToken").Call(
+                Cs.Id("name"), Cs.Id("services"), Cs.Id("caller"), Cs.Id("id"), Cs.Id("userId"), Cs.Id("arguments"),
+                Cs.Id("cancellationToken")))
+            .End();
     }
 
     private static readonly string[] SixParameterDispatch =
