@@ -14,7 +14,7 @@ internal sealed class ProgressRig : IAsyncDisposable
 
     private readonly Channel<bool> ended;
 
-    private readonly List<McpListenHttpStream> streams = [];
+    private readonly System.Collections.Concurrent.ConcurrentQueue<McpListenHttpStream> streams = new();
 
     private ProgressRig(LoopbackMcpHost host, ManualTimeProvider time, Channel<bool> ended)
     {
@@ -100,7 +100,7 @@ internal sealed class ProgressRig : IAsyncDisposable
     {
         var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
         var stream = new McpListenHttpStream(response, new StreamReader(await response.Content.ReadAsStreamAsync()));
-        streams.Add(stream);
+        streams.Enqueue(stream);
         return stream;
     }
 
