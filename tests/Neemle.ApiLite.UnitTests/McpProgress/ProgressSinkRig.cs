@@ -6,9 +6,15 @@ namespace Neemle.ApiLite.Tests;
 
 internal sealed class ProgressSinkRig
 {
-    internal ProgressSinkRig(Stream? body = null, TimeSpan? interval = null, CancellationToken aborted = default)
+    internal ProgressSinkRig(
+        Stream? body = null, TimeSpan? interval = null, CancellationToken aborted = default, TimeSpan? limit = null)
     {
-        Options = new McpOptions { TimeProvider = Time, ProgressMinInterval = interval ?? TimeSpan.Zero };
+        Options = new McpOptions
+        {
+            TimeProvider = Time,
+            ProgressMinInterval = interval ?? TimeSpan.Zero,
+            ProgressWriteTimeout = limit ?? Limit,
+        };
         Body = new RecordingResponseBody();
         Context = new DefaultHttpContext();
         Context.Features.Set<IHttpRequestLifetimeFeature>(Lifetime);
@@ -16,6 +22,8 @@ internal sealed class ProgressSinkRig
         Context.Response.Body = body ?? Body;
         Sink = McpProgressSink.Begin(Context, "\"tok\"", Options);
     }
+
+    internal static readonly TimeSpan Limit = TimeSpan.FromSeconds(10);
 
     internal ManualTimeProvider Time { get; } = new();
 
