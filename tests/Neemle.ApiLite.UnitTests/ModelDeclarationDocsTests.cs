@@ -116,36 +116,67 @@ public sealed class ModelDeclarationDocsTests
         Assert.Contains(blocks, b => b.Code.Contains("ApiLiteModel(\"orgId\"", StringComparison.Ordinal));
     }
 
-    private static GeneratorCompileHarness.Outcome RunAsPrinted(string declarations, string members, string types)
+    private const string SdkImplicitUsings = """
+        global using System;
+        global using System.Collections.Generic;
+        global using System.IO;
+        global using System.Linq;
+        global using System.Net.Http;
+        global using System.Threading;
+        global using System.Threading.Tasks;
+        global using Microsoft.AspNetCore.Builder;
+        global using Microsoft.AspNetCore.Hosting;
+        global using Microsoft.AspNetCore.Http;
+        global using Microsoft.AspNetCore.Routing;
+
+        """;
+
+    private const string ActionFileUsings = "using Neemle.ApiLite;\nusing Microsoft.AspNetCore.Http;\n\n";
+
+    private static SyntaxTree Implicit() => GeneratorCompileHarness.Parse(SdkImplicitUsings, null, "Implicit.g.cs");
+
+    private static GeneratorCompileHarness.Outcome RunAsPrinted(
+        IEnumerable<string> declarations, string members, string types)
     {
-        var controller = "[ApiController]\npublic sealed class C\n{\n    public C() { }\n" + members + "\n}\n";
-        var trees = new[]
-        {
-            GeneratorCompileHarness.Parse(declarations, null, "Declarations.cs"),
-            GeneratorCompileHarness.Parse(ModelRestHosts.Usings + types, null, "Types.cs"),
-            GeneratorCompileHarness.Parse(ModelRestHosts.Usings + controller, null, "Controller.cs"),
-        };
+        var controller = ActionFileUsings
+            + "[ApiController]\npublic sealed class C\n{\n    public C() { }\n" + members + "\n}\n";
+        var trees = new List<SyntaxTree> { Implicit() };
+        var number = 0;
+        foreach (var block in declarations)
+            trees.Add(GeneratorCompileHarness.Parse(block, null, "Declarations" + ++number + ".cs"));
+        trees.Add(GeneratorCompileHarness.Parse(ModelRestHosts.Usings + types, null, "Types.cs"));
+        trees.Add(GeneratorCompileHarness.Parse(controller, null, "Controller.cs"));
         var compilation = GeneratorCompileHarness.Compile(
             "Printed" + Guid.NewGuid().ToString("N"), trees, GeneratorCompileHarness.PlatformReferences());
         return GeneratorCompileHarness.Run(compilation, new ApiGenerator());
+    }
+
+    [Fact(DisplayName = "the page shows the usings the action blocks are compiled with")]
+    public void The_action_blocks_name_their_usings()
+    {
+        var page = Read(Migration);
+
+        Assert.Contains("`using Neemle.ApiLite;`", page, StringComparison.Ordinal);
+        Assert.Contains("`using Microsoft.AspNetCore.Http;`", page, StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "the worked host shaped like a tenant builds, and its generator reports nothing")]
     public void The_first_worked_host_builds()
     {
         var blocks = QuotedBlocks();
-        var declarations = string.Join("\n", blocks
+        var declarations = blocks
             .Where(b => b.File.EndsWith("ModelRestHosts.cs", StringComparison.Ordinal)
                 && b.Code.Contains("[assembly:", StringComparison.Ordinal)
                 && !b.Code.Contains("orgId", StringComparison.Ordinal)
                 && !b.Code.Contains("OrgFacts", StringComparison.Ordinal))
-            .Select(b => b.Code));
+            .Select(b => b.Code).ToList();
         var members = blocks.Single(b => b.File.EndsWith("ModelEndpointGoldenTests.cs", StringComparison.Ordinal)).Code;
 
         var run = RunAsPrinted(declarations, members, ModelRestHosts.LeaseVibeTypes);
 
-        Assert.Contains("[assembly: ApiLiteModel(\"scopeId\"", declarations, StringComparison.Ordinal);
-        Assert.Contains("ApiLiteDenialAudit", declarations, StringComparison.Ordinal);
+        Assert.Equal(3, declarations.Count);
+        Assert.Contains(declarations, d => d.Contains("[assembly: ApiLiteModel(\"scopeId\"", StringComparison.Ordinal));
+        Assert.Contains(declarations, d => d.Contains("ApiLiteDenialAudit", StringComparison.Ordinal));
         Assert.Empty(run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
         Assert.Empty(run.Output.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
         Assert.Empty(ModelRestRun.Ids(run));
@@ -157,8 +188,8 @@ public sealed class ModelDeclarationDocsTests
     public void The_second_worked_host_builds()
     {
         var blocks = QuotedBlocks();
-        var declarations = blocks.Single(
-            b => b.Code.Contains("ApiLiteModel(\"orgId\"", StringComparison.Ordinal)).Code;
+        var declarations = blocks.Where(b => b.Code.Contains("[assembly:", StringComparison.Ordinal)
+            && b.Code.Contains("Org", StringComparison.Ordinal)).Select(b => b.Code).ToList();
         var actions = blocks.Single(
             b => b.File.EndsWith("ModelSecondHostRuntimeTests.cs", StringComparison.Ordinal)).Code;
         var members = "private static Task<IResult> Seen(HttpContext ctx) =>\n"
@@ -183,7 +214,9 @@ public sealed class ModelDeclarationDocsTests
         foreach (var block in facts)
         {
             var compilation = GeneratorCompileHarness.Compile(
-                "Facts" + Guid.NewGuid().ToString("N"), block.Code, GeneratorCompileHarness.PlatformReferences());
+                "Facts" + Guid.NewGuid().ToString("N"),
+                [Implicit(), GeneratorCompileHarness.Parse(block.Code, null, "Facts.cs")],
+                GeneratorCompileHarness.PlatformReferences());
             Assert.Empty(compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
         }
     }

@@ -13,8 +13,8 @@ build time, and the generated code calls the methods of your own types. A host w
 gated by any.
 
 The declaration surface is a clean break: there are no aliases, no `[Obsolete]` spellings and no compatibility package.
-It is not in a released package yet, and no release carries it before the work on the generated call of `[Check]` is
-merged, so do not read this page against a package you already have.
+It is not in a released package yet: the surface can only be released together with the next release decision, so do
+not read this page against a package you already have.
 
 ## What you do, in order
 
@@ -174,9 +174,11 @@ The first model is the tenant, the second a scope inside it. The declarations be
 holds the service `LvAccess`, the four gate attribute classes, the facts type and the audit service they name.
 
 The five assembly declarations (`ApiLiteModel`, `ApiLiteGate`, `ApiLiteFacts`, `ApiLiteDenialAudit` and
-`ApiLiteWriteAudit`) are in the namespace `Neemle.ApiLite.Declarations`; `McpAccess`, `McpAccessClass` and every other
-attribute of the library are in `Neemle.ApiLite`. The package adds no implicit using, so each block that needs one shows
-it.
+`ApiLiteWriteAudit`) are in the namespace `Neemle.ApiLite.Declarations`, and the eleven validation attributes
+(`Required`, `Email`, `MinLength`, `MaxLength`, `Minimum`, `Maximum`, `MinItems`, `MaxItems`, `OneOf`, `Pattern` and
+`Check`) are in `Neemle.ApiLite.Validation`; `McpAccess`, `McpAccessClass` and the other attributes of the library are
+in `Neemle.ApiLite`. The package adds no implicit using, so each block that needs one shows it, and a block is
+compiled as a file of its own with the usings it shows and the implicit usings of the web SDK.
 
 <!-- quoted: tests/Neemle.ApiLite.TestSupport/ModelRestHosts.cs -->
 ```csharp
@@ -191,6 +193,8 @@ using Neemle.ApiLite.Declarations;
 
 <!-- quoted: tests/Neemle.ApiLite.TestSupport/ModelRestHosts.cs -->
 ```csharp
+using Neemle.ApiLite.Declarations;
+
 [assembly: ApiLiteGate(typeof(LvOwnerAttribute), Model = "tenantId", Method = nameof(LvAccess.TenantOwner))]
 [assembly: ApiLiteGate(typeof(LvMemberAttribute), Model = "tenantId", Method = nameof(LvAccess.IsTenantMember))]
 [assembly: ApiLiteGate(typeof(LvKeyedAttribute), Model = "tenantId", Method = nameof(LvAccess.TenantKeyed))]
@@ -199,6 +203,8 @@ using Neemle.ApiLite.Declarations;
 
 <!-- quoted: tests/Neemle.ApiLite.TestSupport/ModelRestHosts.cs -->
 ```csharp
+using Neemle.ApiLite.Declarations;
+
 [assembly: ApiLiteFacts(typeof(LvFacts))]
 [assembly: ApiLiteDenialAudit(typeof(LvAudit), nameof(LvAudit.Record))]
 ```

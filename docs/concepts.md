@@ -4,7 +4,8 @@
 
 The generators read attributes from the runtime assembly (`Neemle.ApiLite.Runtime`, namespace `Neemle.ApiLite`; the five
 assembly declarations `ApiLiteModel`, `ApiLiteGate`, `ApiLiteFacts`, `ApiLiteDenialAudit` and `ApiLiteWriteAudit` are in
-`Neemle.ApiLite.Declarations`, and the package adds no implicit using):
+`Neemle.ApiLite.Declarations`, the validation attributes in `Neemle.ApiLite.Validation`, and the package adds no
+implicit using):
 
 | Attribute | On | Meaning |
 | --- | --- | --- |
@@ -372,12 +373,12 @@ does not make a tool private. Attributes are read on the method and its own clas
 
 A success audit is a separate declaration. An `[McpTool]` that names `StampFrom` and `Audit` (`"<entityType> <action>"`)
 records its write through the method of `[assembly: ApiLiteWriteAudit]`, which needs a public `Guid` property `Id` on
-the row `StampFrom` lands on, and a public property named after the token, of the model's id type, for each model token
-it takes (parameters `actor`, `entityType`, `entityId`, `action` and model tokens, bound by name from the row
-`StampFrom` lands on): the call is awaited after the outcome is known to be OK and before the result text is written. A
-row is filed for an OK outcome only. An exception of the audit method is not caught: it leaves the call, after the write
-ran. `Audit` without a declared service, `Audit` without `StampFrom` and `StampFrom` without `Audit` are `APILITE007`
-errors.
+the row `StampFrom` lands on, and a public property named after the token in Pascal case (its first letter in upper
+case), of the model's id type, for each model token it takes (parameters `actor`, `entityType`, `entityId`, `action` and
+model tokens, bound by name from the row `StampFrom` lands on): the call is awaited after the outcome is known to be OK
+and before the result text is written. A row is filed for an OK outcome only. An exception of the audit method is not
+caught: it leaves the call, after the write ran. `Audit` without a declared service, `Audit` without `StampFrom` and
+`StampFrom` without `Audit` are `APILITE007` errors.
 
 A private tool needs an `IAuthenticator` (and an `IAuthorizer` for a permission that no root answers, and the denial and
 write audit services for a declared audit) registered, as a REST action does: `MapApiLite()` refuses to start without
