@@ -46,7 +46,7 @@ that file; the numbers follow the history of the package, and `APILITE008` is no
 | `APILITE041` | Error | A validation attribute's ErrorMessage is not a valid template for its kind (an unknown placeholder or one the kind does not take, an unbalanced brace, empty braces, a format specifier, or a text that is empty or only white space) or its Code does not match `^[A-Za-z][A-Za-z0-9_.-]*$`, so the rule is not emitted |
 | `APILITE042` | Error | A validation attribute of a strict kind is on a member of a type it does not take (a numeric bound on a string, for instance), so the rule is not emitted; an attribute of the four existing kinds on a type it does not take is still ignored without a report |
 | `APILITE043` | Error | A [Pattern] holds a pattern that is null or empty, longer than 1000 characters, or one the .NET NonBacktracking engine does not build (a syntax error, a backreference, a lookahead, a lookbehind, an atomic group, an automaton that is too large, or a compiler host without the engine), so the rule is not emitted |
-| `APILITE044` | Error | A [Check] names a method the build cannot resolve for a call (not found, not unique, not static or a static abstract or virtual member, not `static bool M(T)` or `static string? M(T)`, a parameter that does not take the member's type, declared in a generic type, not accessible from the generated code, a method of a referenced assembly that is not public, a method written by a source generator, which this one cannot see and which must be declared in source, or ErrorMessage given with the string? form, which owns the text), so the rule is not emitted. The build only resolves the method today: the call that checks a request with it arrives with a later change. The rule that messages never interpolate request values binds the generated and template messages only: the text a string? method returns is trusted application text, so it must not return request data, and the bool form is the recommended one |
+| `APILITE044` | Error | A [Check] names a method the build cannot resolve for a call (not found, not unique, not static or a static abstract or virtual member, not `static bool M(T)` or `static string? M(T)`, a parameter that does not take the member's type, declared in a generic type, not accessible from the generated code, a method of a referenced assembly that is not public, a method written by a source generator, which this one cannot see and which must be declared in source, a method or holder named with something that is not a C# identifier, or ErrorMessage given with the string? form, which owns the text), so the rule is not emitted. The generated validator calls the method as a direct static call, once for each evaluation, on a value that is present, and an exception it throws is not caught: the exception reaches the host's own error handling. The rule that messages never interpolate request values binds the generated and template messages only: the text a string? method returns is trusted application text, so it must not return request data, and the bool form is the recommended one |
 | `APILITE049` | Error | A constructor parameter carries a Neemle.ApiLite.Validation attribute, which nothing reads there, because the validator reads the attributes of properties only; on a record that makes a property of the parameter write [property: X(...)], otherwise put the attribute on the property that holds the value, or remove it |
 | `APILITE050` | Error | A class carrying [ApiController] declares no public instance constructor (a private, protected or internal constructor only, or a static class), so the generated endpoints cannot construct it and none of its actions is mapped |
 | `APILITE054` | Error | A model or a gate is declared more than once with [assembly: ApiLiteModel] or [assembly: ApiLiteGate], so every declaration of it is dropped and no gate is emitted from it |
@@ -443,11 +443,29 @@ not emitted, when the method is:
   access);
 - a `string?` method written with `ErrorMessage`: the method returns the text, so it owns the message.
 
-The build only resolves the method today: the call that checks a request with it arrives with a later change, and until
-then the generated validator does not call it. The rule that messages never interpolate request values binds the
-generated and template messages only: the text a `string?` method returns is trusted application text, so returning
-request data discloses it. The `bool` form is the recommended one. Suppressing `APILITE044` with `NoWarn` builds the
-application without that rule.
+The generated validator calls a resolved method as a direct static call on the holder, by name, with the value of the
+member: no reflection and no delegate. The method is called once for each evaluation, in the order the attributes are
+declared, and on a value that is present: every plain member, a `null` included (use `[Required]` to refuse it, and a
+method with a parameter that is not nullable is still called with `null`), the value inside an `Optional<T>` when it is
+present and not `null`, and the value inside a `Clearable<T>` when it is set. A `bool` method that returns `false`
+refuses the request with the message of the rule (`ErrorMessage`, else `{Name} is not valid`), and a `string?` method
+that returns a text refuses it with that text, an empty one included. The warnings of an obsolete method are kept out of
+the generated file.
+
+An exception the method throws is not caught. It is not turned into a valid value or into a refusal: it leaves the
+validator and reaches the host's own error handling, as an exception of the action would. With the host in the
+Production environment the answer is the host's generic error response (a 500 with no body on a host that adds no
+handler of its own), over REST and over an MCP tool alike, and neither the message nor the stack of the exception is in
+it. In the Development environment the developer exception page shows the exception, as it does for any unhandled
+exception; that is the host's behaviour, and not a contract of the library. Write a method that does not throw for the
+values a request can carry, `null` included.
+
+A method or holder named in the metadata of a referenced assembly with something that is not a C# identifier (a name
+with a space, a dot or a formatting character, or nested more than 256 levels deep) is refused here too, so that no
+such text reaches the generated file. The rule that messages never interpolate request values binds the generated and
+template messages only: the text a `string?` method returns is trusted application text, written verbatim into the
+refusal (and escaped like every other message), so returning request data discloses it. The `bool` form is the
+recommended one. Suppressing `APILITE044` with `NoWarn` builds the application without that rule.
 
 ## APILITE066: a request body that has no end
 

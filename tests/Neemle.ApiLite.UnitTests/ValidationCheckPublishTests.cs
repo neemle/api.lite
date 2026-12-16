@@ -100,20 +100,21 @@ public sealed class ValidationCheckPublishTests
             Read(path).Split('\n'), line => Assert.True(line.Length <= 120, path + ": " + line)));
     }
 
-    [Fact(DisplayName = "[UC-025] what is written for a reader states only that the build resolves the method")]
-    public void The_texts_state_only_what_exists()
+    [Fact(DisplayName = "[UC-025] what is written for a reader states that the validator calls the method and "
+                        + "does not catch its exception")]
+    public void The_texts_state_what_exists()
     {
         var doc = Read("docs/diagnostics.md");
         var section = doc[doc.IndexOf("## APILITE044", Ordinal)..];
         var notes = Read("src/Neemle.ApiLite.Generator/AnalyzerReleases.Unshipped.md");
         var attribute = Read("src/Neemle.ApiLite.Runtime/CheckAttribute.cs");
 
-        Assert.Contains("arrives with a later change", section, Ordinal);
-        Assert.Contains("arrives with a later change", notes, Ordinal);
-        Assert.Contains("does not call it yet", attribute, Ordinal);
         Assert.All(
             new[] { section, notes, attribute },
-            text => Assert.DoesNotContain("refuses the request", text, Ordinal));
+            text => Assert.DoesNotContain("arrives with a later change", text, Ordinal));
+        Assert.DoesNotContain("does not call it yet", attribute, Ordinal);
+        Assert.All(new[] { section, notes, attribute }, text => Assert.Contains("is not caught", text, Ordinal));
+        Assert.All(new[] { section, attribute }, text => Assert.Contains("refuses the request", text, Ordinal));
         Assert.All(
             new[] { section, notes, attribute },
             text => Assert.Contains("trusted application text", text, Ordinal));
