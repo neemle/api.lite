@@ -84,6 +84,24 @@ public sealed class ProgressStallTests
         Assert.True(rig.Context.RequestAborted.IsCancellationRequested);
     }
 
+    [Fact(DisplayName = "[SEC][UC-043] [APIL-106 D11] with a configured limit above the default nothing is cut "
+                        + "at the default: a write that finishes just inside the configured limit is kept")]
+    public async Task A_larger_configured_limit_is_honoured()
+    {
+        var configured = TimeSpan.FromSeconds(20);
+        var body = new ProgressGatedBody();
+        var rig = new ProgressSinkRig(body, limit: configured);
+        var report = rig.Sink.ReportAsync(1);
+        await body.Entered.Task.WaitAsync(ProgressRig.Detector);
+
+        rig.Time.Advance(configured - Tick);
+        body.Release.SetResult();
+        await report.WaitAsync(ProgressRig.Detector);
+
+        Assert.False(rig.Context.RequestAborted.IsCancellationRequested);
+        Assert.Equal(ProgressSinkRig.Notification("1"), ProgressSinkRig.Text(body.Recorded)[0]);
+    }
+
     [Fact(DisplayName = "[SEC][UC-043] [APIL-106 D8] a final result write that does not finish is cut at the limit: "
                         + "the connection is aborted and the call ends, never waiting for the reader")]
     public async Task A_stalled_final_write_aborts_the_connection()
