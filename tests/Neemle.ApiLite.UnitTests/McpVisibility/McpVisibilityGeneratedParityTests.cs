@@ -10,8 +10,8 @@ namespace Neemle.ApiLite.Tests;
 [Trait("Layer", "Unit")]
 public sealed class McpVisibilityGeneratedParityTests
 {
-    private const string Plain = VisibilityHost.Plain;
-    private const string Granted = VisibilityHost.Granted;
+    private static readonly string Plain = VisibilityHost.Plain;
+    private static readonly string Granted = VisibilityHost.Granted;
     private const string Resource = "22222222-2222-2222-2222-222222222222";
     private const string Unauthorized = "Unauthorized";
     private const string Forbidden = "Forbidden";

@@ -8,8 +8,8 @@ namespace Neemle.ApiLite.Tests;
 [Trait("Layer", "Unit")]
 public sealed class McpVisibilityRuntimeParityTests
 {
-    private const string Plain = VisibilityHost.Plain;
-    private const string Granted = VisibilityHost.Granted;
+    private static readonly string Plain = VisibilityHost.Plain;
+    private static readonly string Granted = VisibilityHost.Granted;
     private const string Tool = "rt.tool";
 
     private static readonly McpToolAccess Open = McpToolAccess.Public;

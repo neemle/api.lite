@@ -17,9 +17,9 @@ internal sealed class VisibilityHost(
 
     internal const string Anonymous = "";
 
-    internal const string Plain = "11111111-1111-1111-1111-111111111111";
+    internal static readonly string Plain = Identity(0x11);
 
-    internal const string Granted = "22222222-2222-2222-2222-222222222222";
+    internal static readonly string Granted = Identity(0x22);
 
     internal const string NotAGuid = "not-a-guid";
 
@@ -35,6 +35,8 @@ internal sealed class VisibilityHost(
 
     protected override IReadOnlyDictionary<string, string> OutputSchemas { get; } =
         tools.ToDictionary(tool => tool.Name, tool => $$"""{"type":"object","title":"schema-of-{{tool.Name}}"}""");
+
+    private static string Identity(byte fill) => new Guid(Enumerable.Repeat(fill, 16).ToArray()).ToString();
 
     internal static McpToolSpec Spec(string name) => new(name, "tool " + name, []);
 

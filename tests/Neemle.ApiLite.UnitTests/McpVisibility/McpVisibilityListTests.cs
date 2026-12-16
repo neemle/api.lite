@@ -30,11 +30,16 @@ public sealed class McpVisibilityListTests
         Assert.Equal([Open], await NamesAsync(Standard(), "00000000-0000-0000-0000-000000000000", new Granting()));
     }
 
+    public static TheoryData<string, string[]> ThrowingCallers => new()
+    {
+        { Anonymous, [Open] },
+        { Plain, [Open, Signed] },
+        { Granted, [Open, Signed] },
+    };
+
     [Theory(DisplayName = "[SEC][UC-042][APIL-104 AC3] an authorizer that throws omits the permissioned tool, the "
                           + "list still answers, and the exception text is not echoed")]
-    [InlineData(Anonymous, new[] { Open })]
-    [InlineData(Plain, new[] { Open, Signed })]
-    [InlineData(Granted, new[] { Open, Signed })]
+    [MemberData(nameof(ThrowingCallers))]
     public async Task A_throwing_authorizer_fails_closed(string caller, string[] expected)
     {
         var wire = await ListAsync(Standard(), caller, new Throwing());
