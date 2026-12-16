@@ -50,7 +50,7 @@ public sealed class RuntimeNoConceptTests
     private static readonly string[] Ports =
     [
         "IAdmissionStage", "IAuthenticationProvider", "IAuthenticator", "IAuthorizer", "IMcpChangeSignal",
-        "IMcpSignalDistributor", "IMcpToolRegistry", "McpHost",
+        "IMcpSignalDistributor", "IMcpToolRegistry", "IMcpVisibilityHook", "McpHost",
     ];
 
     private static Type[] Declarations => [.. Types.Where(t => Expected.Contains(t.Name) && IsDeclaration(t))];
