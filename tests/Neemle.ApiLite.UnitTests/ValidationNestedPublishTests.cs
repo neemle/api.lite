@@ -83,24 +83,30 @@ public sealed class ValidationNestedPublishTests
             Read(path).Split('\n'), line => Assert.True(line.Length <= 120, path + ": " + line)));
     }
 
-    [Fact(DisplayName = "[UC-025] what is written for a reader states what the cascade does and what it leaves out")]
-    public void The_texts_state_what_exists()
+    [Fact(DisplayName = "[UC-025] the docs state what the cascade does and what it leaves out")]
+    public void The_docs_state_what_exists()
     {
         var doc = Read("docs/diagnostics.md");
         var section = doc[doc.IndexOf("## APILITE042", Ordinal)..doc.IndexOf("## APILITE049", Ordinal)];
-        var attribute = Read("src/Neemle.ApiLite.Runtime/ValidAttribute.cs");
 
         Assert.Contains("`[Valid]` is checked this way too", section, Ordinal);
         Assert.Contains("a class of a referenced assembly", section, Ordinal);
         Assert.Contains("not cascaded: every `[Valid]` member on the cycle is left out", section, Ordinal);
+        Assert.Contains("skips a null nested object and does not refuse it: check it in the action", section, Ordinal);
+        Assert.Contains("extra rules of a derived instance are not run", section, Ordinal);
+        Assert.Contains("constructor-bound member is `APILITE007` and a member the tool does not", section, Ordinal);
+    }
+
+    [Fact(DisplayName = "[UC-025] the attribute remarks state what the cascade does and what it leaves out")]
+    public void The_attribute_states_what_exists()
+    {
+        var attribute = Read("src/Neemle.ApiLite.Runtime/ValidAttribute.cs");
+
         Assert.Contains("(A to B and back to A, or A to A) is not cascaded", attribute, Ordinal);
         Assert.Contains("a null nested object is skipped", attribute, Ordinal);
         Assert.Contains("no message and no code of its own", attribute, Ordinal);
         Assert.Contains("does not refuse it, so check it in the action", attribute, Ordinal);
         Assert.Contains("extra rules of a derived instance are not run", attribute, Ordinal);
         Assert.Contains("constructor-bound one is APILITE007 and a member the tool does not bind", attribute, Ordinal);
-        Assert.Contains("skips a null nested object and does not refuse it: check it in the action", section, Ordinal);
-        Assert.Contains("extra rules of a derived instance are not run", section, Ordinal);
-        Assert.Contains("constructor-bound member is `APILITE007` and a member the tool does not", section, Ordinal);
     }
 }
