@@ -12,4 +12,9 @@ internal enum ValidationPresence
 
 internal sealed record ValidationRule(
     string Kind, string Member, string Wire, EquatableArray<string> Args, string Template, string Code,
-    ValidationPresence Presence = ValidationPresence.Plain, string Rest = "");
+    ValidationPresence Presence = ValidationPresence.Plain, string Rest = "")
+{
+    internal bool Prefixed { get; init; }
+
+    internal string Callee { get; init; } = "Validate";
+}

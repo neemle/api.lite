@@ -94,7 +94,12 @@ codec's names, so a REST refusal names the member as the document does (`url` fo
 text of a `[JsonPropertyName]`, the name the `stj` context gives), and an MCP tool argument is the camel-cased member
 name (`uRL`). `{Name}` and the default texts name the member as declared, on both. A type with a `{Field}` template
 whose two names differ gets a second generated validator, `ValidateRest`, which the REST endpoint calls instead of
-`Validate`; no other type changes.
+`Validate`. So does a type with a `[Valid]` member whose two names differ, and a type that reaches such a type through
+`[Valid]` members; no other type changes. A `{Field}` in the text of a rule of a nested object names the member by
+its path, one segment for each `[Valid]` member from the body down, joined by `.`, in the names of that surface:
+`home_address.zip_code is needed` on a REST body and `homeAddress.postalCode is needed` from `Validate`, which writes
+the camel-cased member names. `{Name}` and the default texts carry no path: `Code is required` is the refusal of a
+nested `[Required] Code`.
 
 A `Code` is refused unless it starts with an ASCII letter and holds ASCII letters, digits, `_`, `.` and `-` only
 (`^[A-Za-z][A-Za-z0-9_.-]*$`). An `ErrorMessage` or a `Code` that is not written, or written as `null`, is not set: the
@@ -140,6 +145,20 @@ once, at the `[MaxItems]`, and both rules stay written. Equal size bounds are ac
 `[OneOf]` and `[Pattern]` (each takes
 `string`). A set of `[OneOf]` with no value, and a vocabulary `[ApiParam]` `ValuesFrom` would refuse (not an enum, `[Flags]`, two names for
 one value, no member), is one error with the reason in place of the accepted types, and no check is written for it.
+`[Valid]` is checked this way too. It takes a class or record class declared in this project, with no type parameters,
+that carries at least one validation attribute that is checked (a class whose only rule is another `[Valid]` counts when
+that one reaches a checked rule), and an `Optional<T>` of such a class. A member of any other type (a number or its
+nullable, `string`, an enum, a struct or its nullable, an interface, `object`, an array, a `List<T>`, a generic class,
+an `Optional<T>` of any other type, a `Clearable<T>`), a class of a referenced assembly (the generated validator of this
+project cannot name an overload of it) and a class with no checked rule are each one error at the attribute, with the
+reason, and the rule is not emitted. Give the member a class of this project that carries a validation attribute, or
+remove `[Valid]` and check the nested value in the action. A cycle of `[Valid]` members (`A` to `B` and back to `A`, or
+`A` to `A`) is not cascaded: every `[Valid]` member on the cycle is left out of the generated validators, and nothing
+reports it yet. `[Valid]` skips a null nested object and does not refuse it: check it in the action. A member is
+checked by its declared type, so the extra rules of a derived instance are not run. A nested object in the body of an
+MCP tool is not bound: a constructor-bound member is `APILITE007` and a member the tool does not bind is `APILITE033`,
+whose validator is not called.
+
 `[Required]`, `[Email]`, `[MinLength]` and
 `[MaxLength]` are not: one of them on a member of a type it does not take is ignored, as it always was, and reports
 nothing. For a refused type, give the member a type the attribute takes. For refused arguments (a bound, a pair of
@@ -401,16 +420,17 @@ These are warnings about a type the generators read whose generated artifacts do
 different things and never the same member:
 
 - **APILITE030**: the generators saw a validation rule on the body type (`[Required]`, `[MinLength]`, `[MaxLength]`,
-  `[Email]`, `[Minimum]`, `[Maximum]`, `[OneOf]`, `[Pattern]`, `[MinItems]` or `[MaxItems]` on a property of the type or
-  of a base type, or on a property of an interface it implements) but cannot write a validator for the type, so the
-  endpoint accepts the body unchecked. That is the case for a type declared in a referenced assembly, a generic type, a
+  `[Email]`, `[Minimum]`, `[Maximum]`, `[OneOf]`, `[Pattern]`, `[MinItems]`, `[MaxItems]`, `[Check]` or `[Valid]` on a
+  property of the type or of a base type, or on a property of an interface it implements) but cannot write a validator
+  for the type, so the endpoint accepts the body unchecked. That is the case for a type declared in a referenced
+  assembly, a generic type, a
   type the generated code cannot name (private, protected, file-local or obsolete as an error), and a type nested in a
   generic type or in such a type. A `protected internal` or `internal` type is validated. It is reported at the body
   parameter of the action, once for each route the action has. On an MCP tool it is reported at the parameter of a body shape that gets
   no validator too. A rule whose argument or member type the validator cannot use counts as a rule: a refused pattern,
-  an invalid `ErrorMessage` or `Code`, or `[Minimum]`, `[Maximum]`, `[OneOf]`, `[Pattern]`, `[MinItems]` or
-  `[MaxItems]` on a member of a type it does not take. `[Required]`, `[Email]`, `[MinLength]` or `[MaxLength]` on a type
-  it does not take is no rule.
+  an invalid `ErrorMessage` or `Code`, a `[Check]` whose method the build cannot resolve for the member, or
+  `[Minimum]`, `[Maximum]`, `[OneOf]`, `[Pattern]`, `[MinItems]`, `[MaxItems]` or `[Valid]` on a member of a type it
+  does not take. `[Required]`, `[Email]`, `[MinLength]` or `[MaxLength]` on a type it does not take is no rule.
 - **APILITE033**: an MCP tool whose body shape has a validator but a rule on a member the tool never sets (the tool
   binds the positional members of the shape from its arguments and no other). The validator would read a value
   nothing sets and refuse every call, so the tool does not call it, and none of the rules of that shape is checked,

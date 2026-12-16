@@ -36,8 +36,11 @@ implicit using):
 | `[WireIgnore]` | property or field | the member is left out of the JSON object the codecs write: always (the default), or under the `Condition` (`WhenWritingDefault`, `WhenWritingNull`). The schema of an envelope does not require a member left out under a condition and does not describe one left out always. |
 
 Request-body DTOs may use the validation attributes of `Neemle.ApiLite.Validation` (`Required`, `Email`, `MaxLength`,
-`MinLength`, `Minimum`, `Maximum`, `OneOf`, `Pattern`, `MinItems`, `MaxItems` and `Check`, which names a static method
-the build resolves, see [APILITE044](diagnostics.md#apilite044-a-check-the-build-cannot-resolve)) on their properties.
+`MinLength`, `Minimum`, `Maximum`, `OneOf`, `Pattern`, `MinItems`, `MaxItems`, `Check`, which names a static method
+the build resolves, see [APILITE044](diagnostics.md#apilite044-a-check-the-build-cannot-resolve), and `Valid`, which
+checks a nested object with its own rules, see
+[APILITE042](diagnostics.md#apilite042-a-validation-attribute-on-a-member-of-a-type-it-does-not-take)) on their
+properties.
 On a constructor parameter one of them checks nothing and is `APILITE049`: a record that makes a property of the
 parameter writes `[property: Required]`. On a parameter of a REST action or of an `[McpTool]` method it is `APILITE006`,
 with an ignored `property:` or `field:` target too; a tool of a referenced library is reported at the host, without a
@@ -115,7 +118,7 @@ no generator renders a text template.
 
 ## Which body types are validated
 
-A rule is one of these pairs of a `Neemle.ApiLite.Validation` attribute and a property type, on a property of the type
+These pairs of a `Neemle.ApiLite.Validation` attribute and a property type make a rule, on a property of the type
 or on a readable property of a base type: `[Required]` on a `string`, on a value type whose default the validator treats
 as absent (`Guid`, `DateTime`, `DateTimeOffset`, `Int16`, `Int32`, `Int64`, `UInt16`, `UInt32`, `UInt64`, `Byte`,
 `SByte`, `Single`, `Double` and `Decimal`; not an enum, `bool`, `Half` or `Int128`), or on a nullable of such a type, or
@@ -124,15 +127,18 @@ and the default date are present); `[Required]` on an `Optional<T>` is a meaning
 not reported; `[Email]`, `[MinLength]`, `[MaxLength]`, `[OneOf]` and `[Pattern]` on a `string`; `[Minimum]` and `[Maximum]` on a
 `byte`, `sbyte`, `short`, `ushort`, `int`, `uint`, `long`, `ulong`, `float`, `double` or `decimal`, or the nullable
 of one of them; `[MinItems]` and `[MaxItems]` on a `T[]`, `List<T>`, `IReadOnlyList<T>` or `IReadOnlyCollection<T>`
-(a member of any other type under `[OneOf]`, `[Pattern]`, `[Minimum]`, `[Maximum]`, `[MinItems]` or `[MaxItems]` is
-`APILITE042`); `[Required]` on a collection that also carries `[MinItems]` or `[MaxItems]`, for which only null is
-absent. Any other pair makes no rule. Rules are checked
+(`[OneOf]`, `[Pattern]`, `[Minimum]`, `[Maximum]`, `[MinItems]` or `[MaxItems]` on a member of a type it does not
+take is `APILITE042`); `[Required]` on a collection that also carries `[MinItems]` or `[MaxItems]`, for which only
+null is absent. `[Check]` and `[Valid]` make a rule by the conditions of their own sections
+([APILITE044](diagnostics.md#apilite044-a-check-the-build-cannot-resolve) and
+[APILITE042](diagnostics.md#apilite042-a-validation-attribute-on-a-member-of-a-type-it-does-not-take)),
+and not by a pair of this list. Rules are checked
 on a **REST** body and on the body shape of an **MCP** tool, and only where the project generates a validator for the
 exact type of the body parameter:
 
-- A validator is generated for a type declared in the project's source that has at least one rule (a type whose
-  attributes are only other pairs has none), is neither generic nor nested in a generic type, and can be named by the
-  generated code: it and every type around it is public, internal or protected internal, and is not obsolete as an error
+- A validator is generated for a type declared in the project's source that has at least one rule (a type with no
+  rule has none), is neither generic nor nested in a generic type, and can be named by the generated code: it and
+  every type around it is public, internal or protected internal, and is not obsolete as an error
   (`[Obsolete(message, true)]`). A derived type is
   checked against its own rules and those of its base types. The endpoint calls the validator before the action and
   answers `400` with `{"error": "<message>"}` when it refuses; a body declared `Payload?` (a nullable struct) is checked
