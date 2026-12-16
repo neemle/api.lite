@@ -293,10 +293,10 @@ call reaches the admission stage with its request through it). `MapApiLite()` th
 4. serves `POST /mcp` when an MCP host is registered: JSON-RPC `initialize`, `ping`, `tools/list` and `tools/call`, with
    the argument checks of `McpToolIndex` before dispatch (see [below](#serving-mcp-from-your-own-endpoint)). In a host
    that configures no surface with `options.Auth`, the registered `IAuthenticator` is asked for every MCP call (`401`
-   without a caller); once a surface is configured, its providers decide (`401` for a challenge, a failure or no
-   outcome). Then a body that is not declared JSON (`application/json`, a charset parameter or a `+json` suffix) is
-   refused `415` before it is read. What a tool requires of its caller is in [Security and
-   admission](#security-and-admission-rest-and-mcp).
+   without a caller), and a host that registered none is served an anonymous caller; once a surface is configured, its
+   providers decide (`401` for a challenge, a failure or no outcome). Then a body that is not declared JSON
+   (`application/json`, a charset parameter or a `+json` suffix) is refused `415` before it is read. What a tool
+   requires of its caller is in [Security and admission](#security-and-admission-rest-and-mcp).
 
 ## Security and admission: REST and MCP
 

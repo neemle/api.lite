@@ -19,6 +19,13 @@ public sealed class UnaskedGateHostActsTests
     private const string Tool = "public class Tools { [McpTool(\"l.run\")] [WideGate] "
         + "public Task Run() => Task.CompletedTask; } ";
 
+    private const string Both = "[ApiController(\"b\")] public class Both { [Authorize] [Get(\"y\")] "
+        + "[McpTool(\"l.both\")] [WideGate] public Task Run() => Task.CompletedTask; } ";
+
+    private const string LibraryRemedy = "assembly Lib must declare it with [assembly: ApiLiteGate] or apply [LibGate]";
+
+    private const string HostRemedy = "declare it with [assembly: ApiLiteGate] or apply [LibGate]";
+
     private static string Never(string carrier, string why) =>
         $"{carrier} (assembly Lib): the gate attribute [WideGate] is never asked: {why}";
 
@@ -52,5 +59,18 @@ public sealed class UnaskedGateHostActsTests
                     + "[LibGate]" + Reference),
             ],
             Told(Action));
+    }
+
+    [Fact(DisplayName = "[APIL-186] a method served as a REST action and as a tool is told the library remedy, alone "
+        + "and beside a tool of its own library")]
+    public void A_method_served_as_both_is_told_the_library_remedy()
+    {
+        Assert.Equal([Never("Both.Run", Matched + LibraryRemedy + Reference)], Told(Both));
+        Assert.Equal(
+            [
+                Never("Both.Run", Matched + LibraryRemedy + Reference),
+                Never("Tools.Run", Matched + HostRemedy),
+            ],
+            Told(Both + Tool));
     }
 }

@@ -339,7 +339,7 @@ public sealed class ModelDeclarationDocsTests
         page.Split('\n').Single(l => l.StartsWith("| `" + first + "` |", StringComparison.Ordinal));
 
     [Fact(DisplayName = "the pages say what the code does: the default of SkipResourceGates, the shape APILITE062 "
-        + "reads, the models a denial audit takes, the collisions of the generated host and the write-audit need")]
+        + "reads, the models a denial audit takes and the write-audit need")]
     public void The_pages_say_what_the_code_does()
     {
         var manual = Flat(Read("docs/configuration-manual.md"));
@@ -369,8 +369,16 @@ public sealed class ModelDeclarationDocsTests
         Assert.Contains("IAuthenticator", mcpRegistration, StringComparison.Ordinal);
 
         Assert.Contains("shows a caller only the tools it may call", Flat(concepts), StringComparison.Ordinal);
+    }
 
-        var flatConcepts = Flat(concepts);
+    [Fact(DisplayName = "the pages say what the code does: the ids a tool reads, the defaults of the bindings, the "
+        + "build properties and the members of the generated host")]
+    public void The_pages_say_what_the_binding_code_does()
+    {
+        var manual = Flat(Read("docs/configuration-manual.md"));
+        var migration = Flat(Read(Migration));
+        var diagnostics = Flat(Read("docs/diagnostics.md"));
+        var flatConcepts = Flat(Read("docs/concepts.md"));
         Assert.Contains("Its ids are still read", flatConcepts, StringComparison.Ordinal);
         Assert.DoesNotContain("no id is checked", flatConcepts, StringComparison.Ordinal);
         Assert.Contains("the other rows name types of the host, which have no default", flatConcepts);
