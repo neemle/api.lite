@@ -4,9 +4,6 @@ namespace Neemle.ApiLite;
 
 internal static class PathParameterNames
 {
-    private static readonly string[] Operations =
-        ["get", "put", "post", "delete", "options", "head", "patch", "trace"];
-
     internal static JsonElement Under(JsonElement item, string from, string to)
     {
         var names = Changed(from, to);
@@ -28,7 +25,7 @@ internal static class PathParameterNames
     private static string Member(JsonProperty member, Dictionary<string, string> names)
     {
         if (member.Name == "parameters") return Parameters(member.Value, names);
-        return Operations.Contains(member.Name) && member.Value.ValueKind == JsonValueKind.Object
+        return OperationVerb.Is(member.Name) && member.Value.ValueKind == JsonValueKind.Object
             ? Rebuilt(member.Value, m => m.Name == "parameters" ? Parameters(m.Value, names) : m.Value.GetRawText())
             : member.Value.GetRawText();
     }

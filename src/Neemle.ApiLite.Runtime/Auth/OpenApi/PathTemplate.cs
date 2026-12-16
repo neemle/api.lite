@@ -4,8 +4,6 @@ namespace Neemle.ApiLite;
 
 internal static class PathTemplate
 {
-    private static readonly char[] Braces = ['{', '}'];
-
     internal static string Shape(string key) => key.StartsWith('/') && key.Contains('{') ? Read(key, []) : key;
 
     internal static IReadOnlyList<string> Names(string key)
@@ -41,7 +39,8 @@ internal static class PathTemplate
     private static int Closing(string key, int open)
     {
         if (key[open] != '{' || Doubled(key, open)) return -1;
-        var end = key.IndexOfAny(Braces, open + 1);
+        var next = key.AsSpan(open + 1).IndexOfAny('{', '}');
+        var end = next < 0 ? -1 : open + 1 + next;
         return end > open + 1 && key[end] == '}' ? end : -1;
     }
 

@@ -8,9 +8,6 @@ internal static class OperationSecurityReader
     private const int MethodDepth = 2;
     private const int MemberDepth = 3;
 
-    private static readonly HashSet<string> Methods =
-        new(["get", "put", "post", "delete", "options", "head", "patch", "trace"], StringComparer.Ordinal);
-
     internal static IReadOnlyList<OperationSecurity> Read(ReadOnlySpan<byte> pathsObject)
     {
         var found = new List<OperationSecurity>();
@@ -22,7 +19,7 @@ internal static class OperationSecurityReader
             if (reader.TokenType != JsonTokenType.PropertyName) continue;
             if (reader.CurrentDepth == PathDepth) (path, method) = (reader.GetString()!, "");
             else if (reader.CurrentDepth == MethodDepth) method = reader.GetString()!;
-            else if (reader.CurrentDepth == MemberDepth && Methods.Contains(method)
+            else if (reader.CurrentDepth == MemberDepth && OperationVerb.Is(method)
                      && reader.ValueTextEquals("security"u8))
                 found.Add(Value(ref reader, path, method));
         }

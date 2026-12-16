@@ -5,8 +5,6 @@ namespace Neemle.ApiLite;
 
 internal static class PathItemMerge
 {
-    private static readonly string[] WholeItemMembers = ["parameters", "servers", "$ref"];
-
     internal static string Join(string fragments)
     {
         try
@@ -74,7 +72,8 @@ internal static class PathItemMerge
     }
 
     private static bool Shareable(JsonElement item) =>
-        item.ValueKind == JsonValueKind.Object && !WholeItemMembers.Any(name => item.TryGetProperty(name, out _));
+        item.ValueKind == JsonValueKind.Object
+        && !item.EnumerateObject().Any(m => m.Name is "parameters" or "servers" or "$ref");
 
     private static string Written(List<(string Path, List<JsonElement> Items)> slots, HashSet<string> taken)
     {
