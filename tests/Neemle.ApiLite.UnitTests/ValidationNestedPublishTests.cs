@@ -104,6 +104,8 @@ public sealed class ValidationNestedPublishTests
 
         Assert.Contains("(A to B and back to A, or A to A) is not cascaded", attribute, Ordinal);
         Assert.Contains("a null nested object is skipped", attribute, Ordinal);
+        Assert.Contains("or an <c>Optional&lt;T&gt;</c> of such a class", attribute, Ordinal);
+        Assert.Contains("a <c>Clearable&lt;T&gt;</c> included, is reported as APILITE042", attribute, Ordinal);
         Assert.Contains("no message and no code of its own", attribute, Ordinal);
         Assert.Contains("does not refuse it, so check it in the action", attribute, Ordinal);
         Assert.Contains("extra rules of a derived instance are not run", attribute, Ordinal);

@@ -147,16 +147,17 @@ once, at the `[MaxItems]`, and both rules stay written. Equal size bounds are ac
 one value, no member), is one error with the reason in place of the accepted types, and no check is written for it.
 `[Valid]` is checked this way too. It takes a class or record class declared in this project, with no type parameters,
 that carries at least one validation attribute that is checked (a class whose only rule is another `[Valid]` counts when
-that one reaches a checked rule). A member of any other type (a number, `string`, a struct, an interface, `object`, an
-array, a `List<T>`, a generic type), a class of a referenced assembly (the generated validator of this project cannot
-name an overload of it) and a class with no checked rule are each one error at the attribute, with the reason, and the
-rule is not emitted. Give the member a class of this project that carries a validation attribute, or remove `[Valid]`
-and check the nested value in the action. A cycle of `[Valid]` members (`A` to `B` and back to `A`, or `A` to `A`) is
-not cascaded: every `[Valid]` member on the cycle is left out of the generated validators, and nothing reports it yet.
-`[Valid]` skips a null nested object and does not refuse it: check it in the action. A member is checked by its declared
-type, so the extra rules of a derived instance are not run. A nested object in the body of an MCP tool is not bound: a
-constructor-bound member is `APILITE007` and a member the tool does not bind is `APILITE033`, whose validator is not
-called.
+that one reaches a checked rule), and an `Optional<T>` of such a class. A member of any other type (a number or its
+nullable, `string`, an enum, a struct or its nullable, an interface, `object`, an array, a `List<T>`, a generic class,
+an `Optional<T>` of any other type, a `Clearable<T>`), a class of a referenced assembly (the generated validator of this
+project cannot name an overload of it) and a class with no checked rule are each one error at the attribute, with the
+reason, and the rule is not emitted. Give the member a class of this project that carries a validation attribute, or
+remove `[Valid]` and check the nested value in the action. A cycle of `[Valid]` members (`A` to `B` and back to `A`, or
+`A` to `A`) is not cascaded: every `[Valid]` member on the cycle is left out of the generated validators, and nothing
+reports it yet. `[Valid]` skips a null nested object and does not refuse it: check it in the action. A member is
+checked by its declared type, so the extra rules of a derived instance are not run. A nested object in the body of an
+MCP tool is not bound: a constructor-bound member is `APILITE007` and a member the tool does not bind is `APILITE033`,
+whose validator is not called.
 
 `[Required]`, `[Email]`, `[MinLength]` and
 `[MaxLength]` are not: one of them on a member of a type it does not take is ignored, as it always was, and reports
