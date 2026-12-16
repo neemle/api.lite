@@ -25,7 +25,7 @@ internal static class ValidTargets
 
     internal static MethodResolution Resolve(ValidationSite site)
     {
-        if (site.Type is not INamedTypeSymbol target) return new MethodResolution(Accepted, []);
+        var target = (INamedTypeSymbol)site.Type;
         var reason = ValidationGenerator.NoValidatorReason(target, site.From)
             ?? (Checks(target, site.From) ? null : NoRule);
         return reason is null

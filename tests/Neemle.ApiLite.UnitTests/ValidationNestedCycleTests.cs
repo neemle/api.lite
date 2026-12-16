@@ -129,9 +129,17 @@ public sealed class ValidationNestedCycleTests
     [Fact(DisplayName = "[SEC][UC-025] the walk over a graph that returns to its start still ends")]
     public void The_walk_ends_on_a_graph_that_returns_to_its_start()
     {
-        var visited = RunWithWatchdog(() => ValidTargets.Visit(
-            "a", node => node switch { "a" => ["b", "a"], "b" => ["c", "a"], _ => ["a", "b", "c"] },
-            StringComparer.Ordinal));
+        var visited = RunWithWatchdog(() =>
+        {
+            var calls = 0;
+            IEnumerable<string> Next(string node)
+            {
+                if (++calls > 100_000) throw new InvalidOperationException("the walk does not end");
+                return node switch { "a" => ["b", "a"], "b" => ["c", "a"], _ => ["a", "b", "c"] };
+            }
+
+            return ValidTargets.Visit("a", Next, StringComparer.Ordinal);
+        });
 
         Assert.Equal(["a", "b", "c"], visited);
     }

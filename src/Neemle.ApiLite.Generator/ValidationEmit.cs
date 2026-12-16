@@ -285,10 +285,11 @@ internal static class ValidationEmit
                 .Parameter(Cs.Type("global::" + t.TypeFull), "d").Body(statements.ToArray()).End();
         }
 
-        foreach (var (typeFull, body) in ValidEmit.PathBodies(types, rule => Checks(rule, sets, patterns)))
+        var paths = ValidEmit.PathBodies(types, rule => Checks(rule, sets, patterns));
+        foreach (var path in paths)
             cls = cls.Method(Cs.Nullable(Cs.Type<string>()), "Validate").Public().Static()
-                .Parameter(Cs.Type("global::" + typeFull), "d").Parameter(Cs.Type<string>(), "path")
-                .Body(body).End();
+                .Parameter(Cs.Type("global::" + path.TypeFull), "d").Parameter(Cs.Type<string>(), "path")
+                .Body(path.Statements).End();
         return cls.End().Render();
     }
 

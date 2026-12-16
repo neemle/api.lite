@@ -64,7 +64,7 @@ public sealed class ValidationNestedObjectBodyTests
     private static async Task<EndpointRuntimeHarness.Captured> Post(string json)
     {
         var sp = EndpointRuntimeHarness.BaseServices(null).BuildServiceProvider();
-        var endpoint = EndpointRuntimeHarness.EndpointFor(Rest.Value, "/api/v1/customers/one", sp, 2);
+        var endpoint = EndpointRuntimeHarness.EndpointFor(Rest.Value, "/api/v1/customers/one", sp, 1);
         return await EndpointRuntimeHarness.InvokeAsync(endpoint, sp, new Dictionary<string, string>(), ctx =>
         {
             ctx.Request.Method = "POST";

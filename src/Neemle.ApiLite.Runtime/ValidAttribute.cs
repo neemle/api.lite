@@ -9,8 +9,9 @@ namespace Neemle.ApiLite.Validation;
 /// <remarks>
 /// The member's type is a class or a record class of this project that has no type parameters and carries at least one
 /// validation attribute. A nested object without this attribute is not checked, and a null nested object is skipped.
-/// On an <c>Optional&lt;T&gt;</c> the nested object is checked when it is present and not null. A cycle of nested objects is not cascaded: the edge that closes it is not checked. Any other member
-/// type is reported as APILITE042.
+/// On an <c>Optional&lt;T&gt;</c> the nested object is checked when it is present and not null. A cycle of nested
+/// objects (A to B and back to A, or A to A) is not cascaded: every <c>[Valid]</c> member on the cycle is left out.
+/// Any other member type is reported as APILITE042.
 /// </remarks>
 [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Parameter)]
 public sealed class ValidAttribute : System.Attribute

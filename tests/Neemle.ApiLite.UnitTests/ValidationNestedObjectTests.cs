@@ -61,7 +61,7 @@ public sealed class ValidationNestedObjectTests
     [Fact(DisplayName = "[UC-025] the marker has no member: no message, no code, no constructor argument")]
     public void The_marker_has_no_member()
     {
-        var type = typeof(Neemle.ApiLite.Validation.ValidAttribute);
+        var type = new Neemle.ApiLite.Validation.ValidAttribute().GetType();
 
         Assert.Empty(type.GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly));
         Assert.Empty(type.GetFields(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly));

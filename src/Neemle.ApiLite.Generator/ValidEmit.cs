@@ -42,15 +42,18 @@ internal static class ValidEmit
             Rules: type.Rules.Where(rule => !IsValid(rule) || !Closes(type.TypeFull, rule)).ToArray()))];
     }
 
-    internal static IEnumerable<(string TypeFull, CsStatement[] Statements)> PathBodies(
+    internal static (string TypeFull, CsStatement[] Statements)[] PathBodies(
         (string TypeFull, ValidationRule[] Rules)[] types, Func<ValidationRule, IEnumerable<CsStatement>> checks)
     {
         var targets = types.SelectMany(type => type.Rules).Where(IsValid).Select(rule => rule.Args[0])
             .ToHashSet(StringComparer.Ordinal);
-        foreach (var type in types.Where(type => targets.Contains(type.TypeFull)))
-            yield return (type.TypeFull,
-                [.. type.Rules.SelectMany(rule => checks(rule with { Prefixed = true })), Cs.Return(Cs.Literal(null))]);
+        return [.. types.Where(type => targets.Contains(type.TypeFull))
+            .Select(type => (type.TypeFull, PathBody(type.Rules, checks)))];
     }
+
+    private static CsStatement[] PathBody(
+        ValidationRule[] rules, Func<ValidationRule, IEnumerable<CsStatement>> checks) =>
+        [.. rules.SelectMany(rule => checks(rule with { Prefixed = true })), Cs.Return(Cs.Literal(null))];
 
     private static bool IsValid(ValidationRule rule) => rule.Kind == ValidationKinds.ValidKind;
 
