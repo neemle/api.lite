@@ -36,7 +36,8 @@ changelog entry are a separate decision of their own, so do not read this page a
    the model that resolves it, and `TenantFree` becomes `[McpAccess(McpAccessClass.Unscoped, Reason = ...)]` on a host
    that declares models. A host that declares no model writes no access declaration on any tool: delete the line.
 5. **Rename `SkipTenantResolution` to `SkipResourceGates`.** It is the same switch under a neutral name, there is no
-   alias, and it turns the model gates off for the controller on REST and on MCP.
+   alias, and it turns the model gates off for the controller on REST; on MCP it removes the default question, and a
+   gate the tool declares is still asked.
 6. **Replace an `AdmitTenancy` override** by the model's `Resolve` and `Reach` methods. `McpHost.AdmitTenancy` is gone:
    a refusal is the tool error of kind `Forbidden` with the text `Forbidden`, the same body REST answers with `403`; the
    text an override used to choose is no longer yours to choose.
@@ -104,14 +105,16 @@ what the build reports. Read this list before you upgrade.
 - **A facts type named by the removed `ApiLiteRequestFacts` property is no longer stamped.** Declare
   `[assembly: ApiLiteFacts]`.
 - **The three-argument `HasPermissionAsync` is never called.** A class that implements `IAuthorizer` and also has a
-  public `HasPermissionAsync(string, string, Guid?)`, declared or inherited from a base class, is `APILITE062`. A check
-  that lived in that method is not asked any more, so the build refuses the class instead of letting it open. The
-  remedy: move the check into the two-argument method, or into a `Permission` method of a model, which receives the id
-  (the two-argument method receives none), then remove or rename the old method. For an inherited method fix the
-  library, or implement `IAuthorizer` on a class that does not inherit it. The refusal cannot be suppressed with
-  `#pragma`, and `NoWarn` silences it for the whole project, every authorizer included. It is not reported for an
-  authorizer in an assembly that is not referenced at compile time, with the package's analyzers off, or with the
-  diagnostic suppressed.
+  public instance `Task<bool> HasPermissionAsync(string, string, Guid?)` with no `ref`, `out` or `in` parameter and no
+  type parameter, declared or inherited from a base class, is `APILITE062`. A differently shaped overload (another
+  return type such as `ValueTask<bool>`, another parameter list, a static or generic method) is not reported, and is not
+  called either. A check that lived in that method is not asked any more, so the build refuses the class instead of
+  letting it open. The remedy: move the check into the two-argument method, or into a `Permission` method of a model,
+  which receives the id (the two-argument method receives none), then remove or rename the old method. For an inherited
+  method fix the library, or implement `IAuthorizer` on a class that does not inherit it. The refusal cannot be
+  suppressed with `#pragma`, and `NoWarn` silences it for the whole project, every authorizer included. It is not
+  reported for an authorizer in an assembly that is not referenced at compile time, with the package's analyzers off, or
+  with the diagnostic suppressed.
 - **Declarations are read for the compilation that generates the call.** A controller of a referenced project that has
   no `[assembly: ApiLiteModel]` of its own gets no model gate from the project that references it. A gate or a model
   that any referenced assembly declares counts: a project that serves such a method, or names such a model, declares it
@@ -160,11 +163,13 @@ what the build reports. Read this list before you upgrade.
 - A `[McpToolHost]` class that derives from `McpHost` gets these members in `ApiLite.McpRegistration.g.cs`: the private
   static readonly fields `ApiLiteCatalogue`, `ApiLiteOutputSchemas` and `ApiLiteToolAccess`, the internal static method
   `ApiLiteRegister`, and the protected overrides `Catalogue`, `OutputSchemas`, `ToolAccess`, `RequiresAuthentication`
-  and `Dispatch` (the last only when the class declares no `Dispatch` of its own). A member of your own with one of
-  those names, other than that `Dispatch`, collides with it. `ToolAccess` and `ApiLiteToolAccess` are the two the
-  declarations added: your own member `ToolAccess` is `CS0102` (a second definition) and `CS0114` (it hides the
-  inherited `McpHost.ToolAccess`), your own field `ApiLiteToolAccess` is `CS0102`, and a hand-written class that derives
-  from `McpHost` and declares a member `ToolAccess` is `CS0114`, a warning by default and an error under
+  and `Dispatch` (the last only when the class does not override a `Dispatch` of `McpHost`, either overload). A member
+  of your own named like a generated field or property is `CS0102`, whatever its kind; a property or field named like a
+  generated method is `CS0102`, and a method with the same signature is `CS0111`; a method overload with other
+  parameters, such as `ApiLiteRegister(int)` or `Dispatch(int)`, builds. `ToolAccess` and `ApiLiteToolAccess` are the
+  two the declarations added: your own property `ToolAccess` is `CS0102` and `CS0114` (it hides the inherited
+  `McpHost.ToolAccess`), your own field `ApiLiteToolAccess` is `CS0102`, and a hand-written class that derives from
+  `McpHost` and declares a member `ToolAccess` is `CS0114`, a warning by default and an error under
   `TreatWarningsAsErrors`. Rename your member.
 - A source generator that fails (`CS8785`) fails the build. `ApiLiteAllowGeneratorFailure=true` turns that off.
 - A tool argument type nested more than 64 levels, or with more than 50000 member paths, is read no further for

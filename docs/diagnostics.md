@@ -191,8 +191,10 @@ route that relies on its base class for authentication is the error. A controlle
 ## APILITE062: the three-argument HasPermissionAsync
 
 `IAuthorizer` has one member, `HasPermissionAsync(string userId, string permission)`. The generated code asks that
-member and never calls a method `HasPermissionAsync(string, string, Guid?)`, declared on the class or inherited from a
-base class, so a check that lived there would stop being asked and the build refuses the class (one error for each
+member and never calls a public instance, non-generic method `Task<bool> HasPermissionAsync(string, string, Guid?)` with
+no `ref`, `out` or `in` parameter, declared on the class or inherited from a base class; a differently shaped overload
+(another return type such as `ValueTask<bool>`, another parameter list, a static method) is not reported and is not
+called either. So a check that lived there would stop being asked and the build refuses the class (one error for each
 class, record or struct that implements `IAuthorizer`, abstract and nested ones included, and the message names the
 assembly of a referenced base). Move the check into the two-argument method, or into a `Permission` method of a model
 declared with `[assembly: ApiLiteModel]`, which receives the id of the root (the two-argument method receives none), and

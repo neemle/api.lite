@@ -331,6 +331,46 @@ public sealed class ModelDeclarationDocsTests
             Assert.Contains(word, page, StringComparison.Ordinal);
     }
 
+    private static string Flat(string page) => Regex.Replace(page, @"\s+", " ");
+
+    private static string Row(string page, string first) =>
+        page.Split('\n').Single(l => l.StartsWith("| `" + first + "` |", StringComparison.Ordinal));
+
+    [Fact(DisplayName = "the pages say what the code does: the default of SkipResourceGates, the shape APILITE062 "
+        + "reads, the models a denial audit takes, the collisions of the generated host and the write-audit need")]
+    public void The_pages_say_what_the_code_does()
+    {
+        var manual = Flat(Read("docs/configuration-manual.md"));
+        var concepts = Read("docs/concepts.md");
+        var migration = Flat(Read(Migration));
+        var diagnostics = Flat(Read("docs/diagnostics.md"));
+        var registration = Row(concepts, "ApiLite.Registration.g.cs");
+        var mcpRegistration = Row(concepts, "ApiLite.McpRegistration.g.cs");
+
+        Assert.False(new ApiControllerAttribute().SkipResourceGates);
+        Assert.Contains(
+            "`SkipResourceGates` (default `false`, which runs the model gates; `true` makes the generator run no model "
+            + "gate on that controller)",
+            manual, StringComparison.Ordinal);
+        Assert.DoesNotContain("default `false`, which makes the generator run no model gate", manual);
+
+        Assert.Contains("`ValueTask<bool>`", migration, StringComparison.Ordinal);
+        Assert.Contains("`ValueTask<bool>`", diagnostics, StringComparison.Ordinal);
+        Assert.Contains("is not reported", migration, StringComparison.Ordinal);
+
+        var audit = Row(concepts, "[AuditPermissionDenial(entityType, attempted)]");
+        Assert.Contains("whose route names a declared model: when", audit, StringComparison.Ordinal);
+        Assert.DoesNotContain("no parent", audit, StringComparison.Ordinal);
+
+        Assert.DoesNotContain("ApiLiteWriteAudit", registration, StringComparison.Ordinal);
+        Assert.Contains("ApiLiteWriteAudit", mcpRegistration, StringComparison.Ordinal);
+        Assert.Contains("IAuthenticator", mcpRegistration, StringComparison.Ordinal);
+
+        Assert.Contains("`ApiLiteRegister(int)` or `Dispatch(int)`, builds", migration, StringComparison.Ordinal);
+        Assert.Contains("`CS0111`", migration, StringComparison.Ordinal);
+        Assert.Contains("does not override a `Dispatch` of `McpHost`", migration, StringComparison.Ordinal);
+    }
+
     private static readonly string[] DeclarationIds =
     [
         "APILITE002", "APILITE004", "APILITE018", "APILITE019", "APILITE020", "APILITE021", "APILITE022", "APILITE023",

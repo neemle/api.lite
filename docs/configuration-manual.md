@@ -115,8 +115,8 @@ The repository's own `Directory.Build.props` sets properties that are not for a 
   neutral sentence is published. A blank value counts as not stated. See [dynamic fields](dynamic-fields.md).
 
 `[ApiController]` takes `prefix` (default empty), `Versioned` (default `false`) and `SkipResourceGates` (default
-`false`, which makes the generator run no model gate on that controller). The verb attributes `[Get]`, `[Post]`, `[Put]`
-and `[Delete]` take the route.
+`false`, which runs the model gates; `true` makes the generator run no model gate on that controller). The verb
+attributes `[Get]`, `[Post]`, `[Put]` and `[Delete]` take the route.
 
 `[ApiParam(description)]` on an action parameter or a body property takes these members. None is set by default, and a
 member left out states no constraint (`Single` is `false`, the type members are null, the text and number members are
@@ -192,12 +192,12 @@ The host class decides:
   gates, and a success audit by `[assembly: ApiLiteWriteAudit]`.
 - `Catalogue`, `OutputSchemas`, `ToolAccess`, `RequiresAuthentication` and `Dispatch`: overridden by the code the
   generator writes for the class, together with the fields `ApiLiteCatalogue`, `ApiLiteOutputSchemas` and
-  `ApiLiteToolAccess` and the method `ApiLiteRegister`; a member of the host with one of those names, but for a
-  `Dispatch` of its own, does not build
-  (see [migrating to model declarations](migration-model-declaration.md#what-now-stops-a-build-that-passed)). The
-  generated `Dispatch` is the overload that takes the request's `CancellationToken`; a class that overrides a `Dispatch`
-  of `McpHost` (either overload) keeps it, and the generator writes none (a six-parameter one is reached through the
-  default body of the other).
+  `ApiLiteToolAccess` and the method `ApiLiteRegister`. A member of the host named like one of them does not build,
+  except a method overload with other parameters and an override of `Dispatch` (the codes are on the page
+  [migrating to model declarations](migration-model-declaration.md#what-now-stops-a-build-that-passed)).
+  The generated `Dispatch` is the overload that takes the request's `CancellationToken`; a class that overrides a
+  `Dispatch` of `McpHost` (either overload) keeps it, and the generator writes none (a six-parameter one is reached
+  through the default body of the other).
 
 An application that serves its own endpoint declares a `[McpToolHost]` class that does not derive from `McpHost`
 ([concepts](concepts.md#serving-mcp-from-your-own-endpoint)).
