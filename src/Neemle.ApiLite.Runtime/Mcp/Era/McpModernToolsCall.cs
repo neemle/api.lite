@@ -15,18 +15,22 @@ internal static class McpModernToolsCall
 
     internal static readonly McpHost.UnknownTool UnknownTool = new(-32602, "Unknown tool");
 
+    internal static async Task<IResult> HandleAsync(McpModernCall call) =>
+        McpProgressCall.Token(call) is { } token
+            ? await McpProgressCall.ServeAsync(call, token)
+            : Result(await AnswerAsync(call));
+
     // Everything is read from call.Root before the task completes (the router disposes the request document after it):
     // the answer is a string, and the IResult is built from it alone.
-    internal static async Task<IResult> HandleAsync(McpModernCall call)
+    internal static Task<string> AnswerAsync(McpModernCall call)
     {
         var services = call.Http.RequestServices;
         var host = services.GetRequiredService<McpBaseCatalogue>().Create(services);
-        var answer = await host.Call(call.Root, call.Id, call.Caller, services, UnknownTool);
-        // An empty answer means something else (an admission stage) already answered the HTTP response: write nothing.
-        return answer.Length == 0
-            ? Results.Empty
-            : McpEraResult.Json(StatusCodes.Status200OK, WithResultType(answer));
+        return host.Call(call.Root, call.Id, call.Caller, services, UnknownTool);
     }
+
+    internal static IResult Result(string answer) =>
+        answer.Length == 0 ? Results.Empty : McpEraResult.Json(StatusCodes.Status200OK, WithResultType(answer));
 
     // The answer with resultType first in its result object. The answer is spliced, not rewritten: every other byte is
     // as it was written. An error envelope, an answer that is no object with a result object, an answer that is not

@@ -2,7 +2,7 @@ namespace Neemle.ApiLite;
 
 public sealed class McpOptions
 {
-    private static readonly TimeSpan LongestKeepAlive = TimeSpan.FromMilliseconds(int.MaxValue);
+    private static readonly TimeSpan LongestTimer = TimeSpan.FromMilliseconds(int.MaxValue);
 
     private McpEras eras = McpEras.Both;
 
@@ -15,6 +15,10 @@ public sealed class McpOptions
     private int maxStreams = 100;
 
     private int streamQueueFrames = 64;
+
+    private TimeSpan progressMinInterval = TimeSpan.FromMilliseconds(100);
+
+    private TimeSpan progressWriteTimeout = TimeSpan.FromSeconds(10);
 
     public TimeSpan CacheTtl
     {
@@ -46,7 +50,7 @@ public sealed class McpOptions
     public TimeSpan KeepAlive
     {
         get => keepAlive;
-        set => keepAlive = value > TimeSpan.Zero && value <= LongestKeepAlive
+        set => keepAlive = value > TimeSpan.Zero && value <= LongestTimer
             ? value
             : throw new ArgumentOutOfRangeException(nameof(value), value, "KeepAlive is over zero and fits a timer");
     }
@@ -65,5 +69,22 @@ public sealed class McpOptions
         set => streamQueueFrames = value > 0
             ? value
             : throw new ArgumentOutOfRangeException(nameof(value), value, "StreamQueueFrames is over zero");
+    }
+
+    public TimeSpan ProgressMinInterval
+    {
+        get => progressMinInterval;
+        set => progressMinInterval = value >= TimeSpan.Zero
+            ? value
+            : throw new ArgumentOutOfRangeException(nameof(value), value, "ProgressMinInterval is not negative");
+    }
+
+    public TimeSpan ProgressWriteTimeout
+    {
+        get => progressWriteTimeout;
+        set => progressWriteTimeout = value > TimeSpan.Zero && value <= LongestTimer
+            ? value
+            : throw new ArgumentOutOfRangeException(
+                nameof(value), value, "ProgressWriteTimeout is over zero and fits a timer");
     }
 }

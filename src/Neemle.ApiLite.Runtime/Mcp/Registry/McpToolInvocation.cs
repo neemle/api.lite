@@ -7,4 +7,7 @@ namespace Neemle.ApiLite;
 // request.
 public sealed record McpToolInvocation(
     string Name, IServiceProvider Services, McpCaller Caller, string RpcId, JsonElement Arguments,
-    CancellationToken CancellationToken = default);
+    CancellationToken CancellationToken = default)
+{
+    public IMcpProgress Progress { get; init; } = McpProgressNone.Instance;
+}
