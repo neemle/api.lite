@@ -87,5 +87,32 @@ public sealed class McpHookCallTests
         Assert.DoesNotContain(Failures.Secret, signed.Body + entry.Body, StringComparison.Ordinal);
     }
 
+    [Theory(DisplayName = "[SEC][UC-042][APIL-164 AC4] when a second hook fails after the first removed a Public tool, "
+                          + "the tool does not come back: it is absent from the legacy list and refused on tools/call, "
+                          + "for any exception type of the second hook")]
+    [MemberData(nameof(Types))]
+    public async Task A_failing_second_hook_does_not_restore_what_the_first_removed(string type)
+    {
+        McpSecurityFixtures.Reset();
+        await using var rig = await RuntimeRig.StartAsync(
+            RuntimeFixture.Registration,
+            services =>
+            {
+                RuntimeFixture.Declared(services);
+                services.AddSingleton<IAuthorizer, VisibilityCallers.Granting>()
+                    .AddSingleton<IAuthenticator, SecHeaderAuthenticator>()
+                    .AddSingleton<IMcpVisibilityHook>(StubHook.Removing(Open))
+                    .AddSingleton<IMcpVisibilityHook>(StubHook.Throwing(Failures.Of(type)));
+            });
+        RuntimeEntries.AddAll(rig.Registry);
+
+        var listed = await rig.ListAsync(modern: false, Plain);
+        var called = await rig.CallAsync(modern: true, Plain, Open, RuntimeFixture.Valid);
+
+        Assert.Equal([RuntimeEntries.Open], listed.Names());
+        Assert.Equal("Forbidden", called.Text());
+        Assert.Equal(0, McpSecurityFixtures.Ran);
+    }
+
     public static TheoryData<string> Types => Failures.Types;
 }

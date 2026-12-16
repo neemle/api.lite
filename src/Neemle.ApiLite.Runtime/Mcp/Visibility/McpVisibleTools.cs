@@ -52,7 +52,7 @@ internal static class McpVisibleTools
         catch (Exception)
         {
             request.Token.ThrowIfCancellationRequested();
-            kept = [.. visible.Where(request.OpenToAll)];
+            kept = [.. kept.Where(request.OpenToAll)];
         }
 
         return kept.ToHashSet(StringComparer.Ordinal);

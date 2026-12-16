@@ -35,6 +35,7 @@ internal static class McpRegistryGate
         }
         catch (Exception)
         {
+            call.CancellationToken.ThrowIfCancellationRequested();
             return false;
         }
     }

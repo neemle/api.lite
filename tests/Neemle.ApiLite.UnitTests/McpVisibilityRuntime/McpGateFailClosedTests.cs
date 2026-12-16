@@ -118,6 +118,45 @@ public sealed class McpGateFailClosedTests
         Assert.Equal(0, McpSecurityFixtures.Ran);
     }
 
+    [Fact(DisplayName = "[SEC][UC-042][APIL-164 AC3] a host gate that fails after the REQUEST was cancelled ends the "
+                        + "registry call in cancellation, not in a refusal")]
+    public async Task The_host_gate_rethrows_cancellation_of_the_request()
+    {
+        McpSecurityFixtures.Reset();
+        using var source = new CancellationTokenSource();
+        await using var world = new RuntimeWorld(StubAuthorizer.Granting, aborted: source.Token);
+        world.Registry.Add(RuntimeEntries.With(RuntimeEntries.Gated, McpToolAccess.Public, _ =>
+        {
+            source.Cancel();
+            throw new InvalidOperationException(Failures.Secret);
+        }));
+
+        var failure = await Assert.ThrowsAnyAsync<Exception>(() => world.CallAsync(
+            new VisibilityHost(Specs(), Rows()), Plain, RuntimeEntries.Gated, RuntimeFixture.Valid));
+
+        Assert.IsAssignableFrom<OperationCanceledException>(failure);
+        Assert.Equal(0, McpSecurityFixtures.Ran);
+    }
+
+    [Theory(DisplayName = "[SEC][UC-042][APIL-164 AC3] a host gate that throws ANY exception type without the request "
+                          + "being cancelled is the refusal 'Forbidden', its handler never runs, the text is not on "
+                          + "the wire")]
+    [MemberData(nameof(Types))]
+    public async Task A_throwing_host_gate_is_a_refusal(string type)
+    {
+        McpSecurityFixtures.Reset();
+        await using var world = new RuntimeWorld(StubAuthorizer.Granting);
+        world.Registry.Add(RuntimeEntries.With(
+            RuntimeEntries.Gated, McpToolAccess.Public, _ => throw Failures.Of(type)));
+
+        var wire = await world.CallAsync(
+            new VisibilityHost(Specs(), Rows()), Plain, RuntimeEntries.Gated, RuntimeFixture.Valid);
+
+        Assert.Equal("Forbidden", McpSecurityHarness.Read(wire).Text);
+        Assert.DoesNotContain(Failures.Secret, wire, StringComparison.Ordinal);
+        Assert.Equal(0, McpSecurityFixtures.Ran);
+    }
+
     [Fact(DisplayName = "[SEC][UC-042][APIL-164 AC3] an admission stage that fails after the REQUEST was cancelled "
                         + "ends the registry call in cancellation, not in a refusal")]
     public async Task The_stage_consult_rethrows_cancellation_of_the_request()
