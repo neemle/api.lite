@@ -37,13 +37,12 @@ implicit using):
 
 Request-body DTOs may use the validation attributes of `Neemle.ApiLite.Validation` (`Required`, `Email`, `MaxLength`,
 `MinLength`, `Minimum`, `Maximum`, `OneOf`, `Pattern`, `MinItems`, `MaxItems` and `Check`, which names a static method
-the build resolves, see [APILITE044](diagnostics.md#apilite044-a-check-the-build-cannot-resolve)) on their
-properties. On a constructor
-parameter one of them checks nothing
-and is `APILITE049`: a record that makes a property of the parameter writes `[property: Required]`. On a parameter of a
-REST action or of an `[McpTool]` method it is `APILITE006`, with an ignored `property:` or `field:` target too; a tool
-of a referenced library is reported at the host, without a source position. Which bodies those rules are checked on is
-stated in [Which body types are validated](#which-body-types-are-validated). `[Email]` is a presence check, not address
+the build resolves, see [APILITE044](diagnostics.md#apilite044-a-check-the-build-cannot-resolve)) on their properties.
+On a constructor parameter one of them checks nothing and is `APILITE049`: a record that makes a property of the
+parameter writes `[property: Required]`. On a parameter of a REST action or of an `[McpTool]` method it is `APILITE006`,
+with an ignored `property:` or `field:` target too; a tool of a referenced library is reported at the host, without a
+source position. Which bodies those rules are checked on is stated in
+[Which body types are validated](#which-body-types-are-validated). `[Email]` is a presence check, not address
 validation: the generated validator refuses a string that does not contain `@` and accepts every other string, so a host
 that needs a real address checks it itself.
 

@@ -12,7 +12,8 @@ Chapters 7 and 8 of the [demo](../demo/README.md) show the whole round trip: `de
 
 The blocks of this page are lines of `demo/Items.cs`, a file that opens with `using Neemle.ApiLite;` and
 `using Neemle.JsonLite;`, in the namespace `ApiLiteDemo`; `IReadOnlyDictionary` and `Dictionary` come from the implicit
-usings of the web SDK.
+usings of the web SDK. The first block is abridged: it is the demo's record without the `[property: ApiParam(...)]`
+hints, which the block of chapter 1 below shows.
 
 Mark one property of a request-body record. The property is a string-keyed map of scalars, and it is nullable when the
 record is also an MCP tool's body:

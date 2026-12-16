@@ -281,6 +281,33 @@ public sealed class ModelDeclarationDocsTests
         Assert.All(blocks, b => Assert.StartsWith("using Neemle.ApiLite;", b, StringComparison.Ordinal));
     }
 
+    private static bool IsRunOf(string code, string[] file)
+    {
+        var lines = Lines(code);
+        for (var at = 0; at + lines.Length <= file.Length; at++)
+            if (file.AsSpan(at, lines.Length).SequenceEqual(lines)) return true;
+
+        return false;
+    }
+
+    private static readonly Regex ApiParamHint = new(@"\[property: ApiParam\(""[^""]*""\)\] ");
+
+    [Fact(DisplayName = "the four blocks of the dynamic fields page are runs of lines of demo/Items.cs, the first one "
+        + "without the ApiParam hints")]
+    public void The_dynamic_fields_blocks_are_lines_of_the_demo()
+    {
+        var blocks = CsharpBlocks("docs/dynamic-fields.md").ToList();
+        var demo = Lines(Read("demo/Items.cs"));
+        var abridged = Lines(ApiParamHint.Replace(Read("demo/Items.cs"), ""));
+
+        Assert.Equal(4, blocks.Count);
+        Assert.Contains("abridged", Read("docs/dynamic-fields.md"), StringComparison.Ordinal);
+        Assert.True(IsRunOf(blocks[0], abridged), "the first block is not the demo's record without its hints");
+        Assert.DoesNotContain("ApiParam", blocks[0], StringComparison.Ordinal);
+        foreach (var block in blocks.Skip(1))
+            Assert.True(IsRunOf(block, demo), "not a run of lines of demo/Items.cs:\n" + block);
+    }
+
     private static readonly string[] DeclarationIds =
     [
         "APILITE002", "APILITE004", "APILITE018", "APILITE019", "APILITE020", "APILITE021", "APILITE022", "APILITE023",
