@@ -9,7 +9,10 @@ internal static class McpRuntimeCall
         if (await McpRegistryGate.RefusedAsync(tool, call) is { } refused) return refused;
         try
         {
-            return await tool.Handler!(call) is { Length: > 0 } answer ? answer : Failed(call);
+            return await tool.Handler!(call with { Progress = McpProgressSink.For(call.Services) })
+                is { Length: > 0 } answer
+                ? answer
+                : Failed(call);
         }
         catch (Exception)
         {

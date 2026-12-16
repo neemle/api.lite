@@ -16,6 +16,8 @@ public sealed class McpOptions
 
     private int streamQueueFrames = 64;
 
+    private TimeSpan progressMinInterval = TimeSpan.FromMilliseconds(100);
+
     public TimeSpan CacheTtl
     {
         get => cacheTtl;
@@ -65,5 +67,13 @@ public sealed class McpOptions
         set => streamQueueFrames = value > 0
             ? value
             : throw new ArgumentOutOfRangeException(nameof(value), value, "StreamQueueFrames is over zero");
+    }
+
+    public TimeSpan ProgressMinInterval
+    {
+        get => progressMinInterval;
+        set => progressMinInterval = value >= TimeSpan.Zero
+            ? value
+            : throw new ArgumentOutOfRangeException(nameof(value), value, "ProgressMinInterval is not negative");
     }
 }
