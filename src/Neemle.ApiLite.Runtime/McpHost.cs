@@ -47,21 +47,30 @@ public abstract class McpHost
 
     internal IReadOnlyList<McpToolSpec> BaseTools => Catalogue;
 
+    internal IReadOnlyDictionary<string, McpGeneratedToolAccess> AccessRows => ToolAccess;
+
     // The request is the one JSON-RPC object the host framing parsed: text that is not valid is -32700, and a document
     // that is not an object (an array, a scalar, null, the default element) is -32600, for every method and before
     // routing, so none of them reaches a tool or answers a result.
-    public Task<string> AnswerAsync(
+    public async Task<string> AnswerAsync(
         string? method, JsonElement request, string id, McpCaller caller, IServiceProvider services,
         ApiLiteOptions options)
     {
-        if (!JsonText.IsWellFormed(request)) return Task.FromResult(McpWire.RpcError(id, -32700, "Parse error"));
-        if (request.ValueKind != JsonValueKind.Object)
-            return Task.FromResult(McpWire.RpcError(id, -32600, "Invalid Request"));
-        return McpJsonRpc.Route(
+        if (!JsonText.IsWellFormed(request)) return McpWire.RpcError(id, -32700, "Parse error");
+        if (request.ValueKind != JsonValueKind.Object) return McpWire.RpcError(id, -32600, "Invalid Request");
+        var listed = method == "tools/list" ? await ListAsync(caller, services, id) : "";
+        return await McpJsonRpc.Route(
             method, id,
             () => McpJsonRpc.InitializeResult(options.McpServerName, options.Version, options.McpInstructions),
-            () => McpOverlayView.Of(services, Catalogue).ListJson(OutputSchemas),
+            () => listed,
             () => Call(request, id, caller, services, LegacyUnknownTool));
+    }
+
+    private async Task<string> ListAsync(McpCaller caller, IServiceProvider services, string id)
+    {
+        var catalogue = Catalogue;
+        var hidden = await McpVisibleTools.HiddenAsync(catalogue, ToolAccess, caller, services, id);
+        return McpOverlayView.Of(services, catalogue).ListJson(OutputSchemas, hidden);
     }
 
     // The one call routine of both eras: the era only chooses how an unknown tool is answered.
@@ -77,7 +86,7 @@ public abstract class McpHost
         var declared = overlay.Index(services) ?? (index ??= new McpToolIndex(catalogue));
         if (!declared.Declared.ContainsKey(name)) return unknown.Answer(id, name);
         var runtime = overlay.Runtime(name);
-        var userId = Guid.TryParse(caller.UserId, out var parsed) ? parsed : Guid.Empty;
+        var userId = McpVisibility.UserOf(caller);
         if (Refusal(declared, name, arguments.Json, userId, id, runtime) is { } refusal) return refusal;
         var aborted = RequestAborted(services);
         if (runtime is not null)

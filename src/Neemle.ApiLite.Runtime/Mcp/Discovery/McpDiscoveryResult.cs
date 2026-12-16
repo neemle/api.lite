@@ -9,8 +9,6 @@ internal static class McpDiscoveryResult
 {
     private const string ServerInfoKey = "io.modelcontextprotocol/serverInfo";
 
-    private const string CacheScope = "public";
-
     internal static bool HasRegistry(IServiceProvider services) => services.GetService<IMcpToolRegistry>() is not null;
 
     internal static async Task<Task<bool>> ListChangedAsync(IServiceProvider services)
@@ -24,6 +22,7 @@ internal static class McpDiscoveryResult
     {
         var services = call.Http.RequestServices;
         var options = services.GetRequiredService<ApiLiteOptions>();
+        var scope = McpCacheScope.Of(services.GetRequiredService<McpBaseCatalogue>().Create(services), services);
         using var stream = new MemoryStream();
         using (var writer = new Utf8JsonWriter(stream))
         {
@@ -31,7 +30,7 @@ internal static class McpDiscoveryResult
             writer.WriteString(McpModernToolsCall.ResultType, McpModernToolsCall.Complete);
             members(writer);
             writer.WriteNumber("ttlMs", cacheable ? TtlMs(services, options.Mcp) : 0);
-            writer.WriteString("cacheScope", CacheScope);
+            writer.WriteString("cacheScope", scope);
             WriteServerInfo(writer, options);
             writer.WriteEndObject();
         }

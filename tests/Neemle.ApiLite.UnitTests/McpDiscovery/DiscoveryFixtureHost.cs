@@ -20,6 +20,10 @@ internal sealed class DiscoveryFixtureHost(
 
     protected override IReadOnlyDictionary<string, string> OutputSchemas => schemas;
 
+    protected override IReadOnlyDictionary<string, McpGeneratedToolAccess> ToolAccess { get; } =
+        tools.ToDictionary(
+            tool => tool.Name, _ => new McpGeneratedToolAccess(false, null, false), StringComparer.Ordinal);
+
     internal static ApiLiteMcpHostRegistration Registration(
         IReadOnlyList<McpToolSpec> tools, IReadOnlyDictionary<string, string>? schemas = null)
     {
