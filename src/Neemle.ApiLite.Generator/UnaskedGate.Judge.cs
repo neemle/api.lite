@@ -249,7 +249,7 @@ internal static partial class UnaskedGate
         private static bool Authenticated(IMethodSymbol method) => ActionSecurity.Of(method).Authorize;
 
         private bool HostActs(ISymbol carrier) =>
-            scope.IsOwn(carrier) || (carrier is IMethodSymbol method && _served.Of(method).All(c => !c.Rest));
+            scope.IsOwn(carrier) || _served.Of((IMethodSymbol)carrier).All(c => !c.Rest);
 
         private void Add(ISymbol carrier, Use use, string why, string remedy = "", bool hostActs = false)
         {
