@@ -14,16 +14,20 @@ internal static class ValidationEmit
     private const string PatternHelper = "global::Neemle.ApiLite.ValidationPattern";
 
     private static CsStatement Refuse(CsExpression condition, ValidationRule rule, TemplateValues values) =>
-        Cs.If(condition, Cs.Body(Cs.Return(Cs.Literal(Message(rule, values)))));
+        Cs.If(condition, Cs.Body(Cs.Return(Refusal(rule, values))));
 
-    private static string Message(ValidationRule rule, TemplateValues values)
+    private static CsExpression Refusal(ValidationRule rule, TemplateValues values) => rule.Prefixed
+        ? ValidEmit.Prefixed(Segments(rule, values), rule.Wire)
+        : Cs.Literal(string.Concat(Segments(rule, values)
+            .Select(s => s.Placeholder == TemplatePlaceholder.Field ? rule.Wire : s.Text)));
+
+    private static IReadOnlyList<TemplateSegment> Segments(ValidationRule rule, TemplateValues values)
     {
         var parsed = MessageTemplate.Parse(rule.Template, ValidationKinds.AllowedOf(rule.Kind));
         if (parsed.Error is not null)
             throw new System.InvalidOperationException(
                 $"the template of the {rule.Kind} rule of {rule.Member} is not valid");
-        return string.Concat(MessageTemplate.Resolve(parsed.Segments, values)
-            .Select(s => s.Placeholder == TemplatePlaceholder.Field ? rule.Wire : s.Text));
+        return MessageTemplate.Resolve(parsed.Segments, values);
     }
 
     private static CsExpression Str(string method, CsExpression arg) =>
@@ -153,7 +157,8 @@ internal static class ValidationEmit
             ValidationKinds.MaxItemsKind => CheckSize(
                 rule, p, CsOperator.GreaterThan, new TemplateValues { Name = rule.Member, Max = Bound(rule) }),
             ValidationKinds.CheckKind => CheckEmit.Call(
-                rule, p, Message(rule, new TemplateValues { Name = rule.Member })),
+                rule, p, Refusal(rule, new TemplateValues { Name = rule.Member })),
+            ValidationKinds.ValidKind => ValidEmit.Cascade(rule, p),
             _ => Check(rule, p),
         });
 
@@ -257,6 +262,7 @@ internal static class ValidationEmit
 
     internal static string Render((string TypeFull, ValidationRule[] Rules)[] types)
     {
+        types = ValidEmit.Acyclic(types);
         var cls = CsEmit.Document("Neemle.ApiLite.Validation").Class("GeneratedValidation").Internal().Static();
         var sets = types.SelectMany(t => t.Rules)
             .Where(rule => rule.Kind == ValidationKinds.OneOfKind && rule.Args.Count > 0)
@@ -279,6 +285,10 @@ internal static class ValidationEmit
                 .Parameter(Cs.Type("global::" + t.TypeFull), "d").Body(statements.ToArray()).End();
         }
 
+        foreach (var (typeFull, body) in ValidEmit.PathBodies(types, rule => Checks(rule, sets, patterns)))
+            cls = cls.Method(Cs.Nullable(Cs.Type<string>()), "Validate").Public().Static()
+                .Parameter(Cs.Type("global::" + typeFull), "d").Parameter(Cs.Type<string>(), "path")
+                .Body(body).End();
         return cls.End().Render();
     }
 

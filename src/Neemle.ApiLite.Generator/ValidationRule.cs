@@ -10,6 +10,6 @@ internal enum ValidationPresence
     ClearableInner,
 }
 
-internal sealed record ValidationRule(
+internal sealed partial record ValidationRule(
     string Kind, string Member, string Wire, EquatableArray<string> Args, string Template, string Code,
     ValidationPresence Presence = ValidationPresence.Plain);

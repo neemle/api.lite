@@ -132,6 +132,15 @@ once, at the `[MaxItems]`, and both rules stay written. Equal size bounds are ac
 `[OneOf]` and `[Pattern]` (each takes
 `string`). A set of `[OneOf]` with no value, and a vocabulary `[ApiParam]` `ValuesFrom` would refuse (not an enum, `[Flags]`, two names for
 one value, no member), is one error with the reason in place of the accepted types, and no check is written for it.
+`[Valid]` is checked this way too. It takes a class or record class declared in this project, with no type parameters,
+that carries at least one validation attribute that is checked (a class whose only rule is another `[Valid]` counts when
+that one reaches a checked rule). A member of any other type (a number, `string`, a struct, an interface, `object`, an
+array, a `List<T>`, a generic type), a class of a referenced assembly (the generated validator of this project cannot
+name an overload of it) and a class with no checked rule are each one error at the attribute, with the reason, and the
+rule is not emitted. Give the member a class of this project that carries a validation attribute, or remove `[Valid]`
+and check the nested value in the action. A cycle of `[Valid]` members (`A` to `B` and back to `A`, or `A` to `A`) is
+not cascaded: every `[Valid]` member on the cycle is left out of the generated validators, and nothing reports it yet.
+
 `[Required]`, `[Email]`, `[MinLength]` and
 `[MaxLength]` are not: one of them on a member of a type it does not take is ignored, as it always was, and reports
 nothing. For a refused type, give the member a type the attribute takes. For refused arguments (a bound, a pair of

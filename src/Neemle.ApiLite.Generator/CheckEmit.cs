@@ -10,12 +10,12 @@ internal static class CheckEmit
 
     private const string Text = "__checkText";
 
-    internal static IEnumerable<CsStatement> Call(ValidationRule rule, CsExpression subject, string refusal)
+    internal static IEnumerable<CsStatement> Call(ValidationRule rule, CsExpression subject, CsExpression refusal)
     {
         var call = CsEmit.TypeReference(rule.Args[0]).Member(rule.Args[1]).Call(NotNull(subject));
         yield return EndpointEmit.PragmaWarning(DirectiveAction.Disable, ObsoleteWarnings);
         yield return rule.Args[2] == CheckMethods.BoolForm
-            ? Cs.If(Cs.Unary(CsOperator.Not, call), Cs.Body(Cs.Return(Cs.Literal(refusal))))
+            ? Cs.If(Cs.Unary(CsOperator.Not, call), Cs.Body(Cs.Return(refusal)))
             : Cs.Block(
                 Cs.Var(Text, call),
                 Cs.If(

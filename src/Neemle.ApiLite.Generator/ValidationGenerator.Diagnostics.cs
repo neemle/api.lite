@@ -93,6 +93,7 @@ public sealed partial class ValidationGenerator
                 OfArguments = true,
                 OfPattern = applied.Kind == ValidationKinds.Pattern,
                 OfCheck = applied.Kind == ValidationKinds.Check,
+                OfValid = applied.Kind == ValidationKinds.Valid,
                 Written = applied.Kind.ReportOnly,
             }
             : null;
@@ -206,7 +207,8 @@ public sealed partial class ValidationGenerator
             Advice(refused));
 
     private static string Advice(RefusedRule refused) =>
-        (refused.Written ? "" : Omitted) + (refused.OfArguments ? ArgumentAdvice : TypeAdvice);
+        (refused.Written ? "" : Omitted)
+        + (refused.OfValid ? ValidTargets.Remedy : refused.OfArguments ? ArgumentAdvice : TypeAdvice);
 
     private static void ReportRefusals(SourceProductionContext spc, IEnumerable<RefusedRule> refused)
     {
@@ -220,6 +222,8 @@ public sealed partial class ValidationGenerator
         internal bool OfPattern { get; init; }
 
         internal bool OfCheck { get; init; }
+
+        internal bool OfValid { get; init; }
 
         internal bool Written { get; init; }
     }
