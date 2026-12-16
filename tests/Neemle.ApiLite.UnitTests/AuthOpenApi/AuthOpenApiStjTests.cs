@@ -30,7 +30,7 @@ public sealed class AuthOpenApiStjTests
         ["build_property.ApiLiteJson"] = "stj",
     });
 
-    private static IIncrementalGenerator ContextGenerator()
+    internal static IIncrementalGenerator ContextGenerator()
     {
         var root = Path.GetFullPath(Path.Combine(RuntimeEnvironment.GetRuntimeDirectory(), "../../.."));
         var file = Directory.GetFiles(

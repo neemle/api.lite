@@ -12,4 +12,4 @@ internal enum ValidationPresence
 
 internal sealed record ValidationRule(
     string Kind, string Member, string Wire, EquatableArray<string> Args, string Template, string Code,
-    ValidationPresence Presence = ValidationPresence.Plain);
+    ValidationPresence Presence = ValidationPresence.Plain, string Rest = "");

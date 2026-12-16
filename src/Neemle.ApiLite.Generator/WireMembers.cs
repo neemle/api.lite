@@ -37,6 +37,27 @@ internal static class WireMembers
     internal static bool IsRequestMember(IPropertySymbol property) =>
         IsCandidate(property) && property.GetMethod is not null;
 
+    internal static bool IsAssignable(
+        IPropertySymbol property, INamedTypeSymbol owner, bool included, bool perDeclaration)
+    {
+        var declarations = perDeclaration ? [property] : Chain(property);
+        var setter = declarations.Select(declared => declared.SetMethod).FirstOrDefault(set => set is not null);
+        return (setter is not null && (setter.DeclaredAccessibility == Accessibility.Public || included))
+            || owner.Constructors.Any(constructor => Binds(constructor, property));
+    }
+
+    private static IEnumerable<IPropertySymbol> Chain(IPropertySymbol property)
+    {
+        for (var declared = property; declared is not null; declared = declared.OverriddenProperty)
+            yield return declared;
+    }
+
+    private static bool Binds(IMethodSymbol constructor, IPropertySymbol property) =>
+        constructor is { IsStatic: false, DeclaredAccessibility: Accessibility.Public }
+        && constructor.Parameters.Any(parameter =>
+            string.Equals(parameter.Name, property.Name, System.StringComparison.OrdinalIgnoreCase)
+            && SymbolEqualityComparer.Default.Equals(parameter.Type, property.Type));
+
     // A getter the code generated into this compilation can call: public, or internal in the assembly the property's
     // type is declared in (a type with no source here is of another assembly, whose internals are out of reach).
     internal static bool GetterReachable(IPropertySymbol property) =>

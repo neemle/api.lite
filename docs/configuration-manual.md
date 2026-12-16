@@ -128,6 +128,22 @@ The repository's own `Directory.Build.props` sets properties that are not for a 
 `false`, which makes the generator ignore both route tokens on that controller). The verb attributes `[Get]`, `[Post]`,
 `[Put]` and `[Delete]` take the route.
 
+**Route parameters.** A parameter named like a route token is read from the route. A `string` is the text of the token.
+A `Guid`, `bool`, `int`, `long`, `double`, `float`, `decimal`, `DateTime` or `DateOnly` is parsed with the rules of a
+query parameter of that type (culture-independent): a value that does not parse answers `400` with
+`{"error":"route parameter 'id' must be a valid int"}` and the action does not run. The nullable form of the same types
+is `null` for a value that does not parse (the same `null` an unreadable optional `Guid?` has always been). The route
+token of a declared model whose id is a `Guid`, an `int` or a `long` answers the same `400`, before the model is asked
+anything. The OpenAPI document states the type of the parameter: `integer` for `int` and `long`, `boolean`, `number` for
+`double`, `float` and `decimal`, and `string` otherwise. Any other type (an enum, a type of your own) does not compile:
+read it as a `string` and convert it in the action.
+
+**Body parameters.** A body parameter may be a class, a struct (`record struct Point(int X)`), a collection or an array. A
+struct body is never `null`: an empty body, text that is not JSON and a JSON `null` answer `400`. Under `ApiLiteJson=stj`
+the `JsonSerializerContext` of the application must list the body type, and its entry is the name System.Text.Json gives
+it: `Item[]` is `ItemArray`, `List<List<Item>>` is `ListListItem`, `Dictionary<string, Item>` is
+`DictionaryStringItem`.
+
 `[ApiParam(description)]` on an action parameter or a body property takes these members. None is set by default, and a
 member left out states no constraint (`Single` is `false`, the type members are null, the text and number members are
 unset):
@@ -192,14 +208,19 @@ above (`[ApiParam]`, the route prefix, the route tokens, the JSON path, the conf
 and ignore settings of the codec.
 
 **Body schemas.** A request body is documented as the server reads it. An object is a reference to a component that
-lists the members with a public declaration and a getter, of the type and its base types, under the names the codec
-reads (a name attribute, else the `JsonLiteNaming` form), without the members an ignore attribute leaves out.
+lists the members that the codec can assign, of the type and its base types, under the names the codec reads (a name
+attribute, else the `JsonLiteNaming` form), without the members an ignore attribute leaves out. A member is one the codec
+can assign when it has a public setter or `init` accessor (on the property or on the one it overrides), or a public
+constructor of the body type has a parameter of its name and type; under `stj` a `[JsonInclude]` property is read through
+a setter of any accessibility. A get-only property is written and never read, so it is not listed.
 `[Validation.Required]` members are listed in `required`. An array or collection is `array` with `items`, and a
 dictionary is `object` with `additionalProperties`; such a body is written in `requestBody` itself. An enum is `string`
 where the codec writes names (`JsonLiteEnumStyle=String`, a string-enum attribute or converter) and `integer`
 elsewhere; a `JsonNumberEnumConverter<TEnum>` on the enum changes neither. An interface, a type with a custom
-converter, any-JSON values, other types of the `System` and `Microsoft` namespaces and anything more than 32 levels
-deep are `{}`. No `nullable`, `format`, enum value list or validation
+converter, any-JSON values and other types of the `System` and `Microsoft` namespaces are `{}`. The walk of a body stops at
+64 levels below it and at 2000 distinct types of one controller, writes `{}` where it stopped and reports
+[APILITE066](diagnostics.md#apilite066-a-request-body-that-has-no-end), which refuses the build: a type that holds itself
+with a deeper type argument at each step (`record Node<T>(Node<List<T>> Next)` as `Node<int>`) has no end. No `nullable`, `format`, enum value list or validation
 keyword is written for a member.
 
 Under `ApiLiteJson=stj` the names and enum form follow the `[JsonSourceGenerationOptions]` of the application's

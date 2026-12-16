@@ -61,6 +61,7 @@ that file; the numbers follow the history of the package, and `APILITE008` is no
 | `APILITE063` | Error | An access attribute is written where nothing reads it, so a call would be served without it: a gate that any assembly declares, a class derived from one, or [RequirePermission] that the served action or [McpTool] method neither carries nor answers (in a referenced assembly, on a declaration a served call passes through); a declared gate or a Bound or Resolved [McpAccess] on a tool that authenticates nobody; a Bound or Resolved [McpAccess] where no tool reads it; [Authorize] behind or below a served method that does not carry it, on a method no served call reads, on a class whose actions and tools do not read it, or on a type an unauthenticated call binds from the request; or [CurrentUser] or [CurrentPat] on a parameter where it is not read, or [CurrentPat] on a parameter that also carries [CurrentUser] |
 | `APILITE064` | Error | A served call names, in its route or in the arguments of its tool, a model that the project generating the call does not declare and another assembly does, so its caller is never asked about that model; a controller that skips resource gates, a referenced controller no generator emitted an endpoint for and a tool marked Unscoped with a Reason are not reported |
 | `APILITE065` | Error | A gate attribute is written with a named argument, or with a constructor argument other than one string, which never reaches the gate method; caller information, an optional argument at its default and an empty params array are not reported |
+| `APILITE066` | Error | A REST request body reaches a type nested more than 64 levels deep, or more than 2000 distinct types, so its OpenAPI schema has no end (a generic that holds itself with a deeper type argument at each step); the schema is cut there and the build refuses it |
 
 ## APILITE041: an ErrorMessage or a Code a validation attribute cannot use
 
@@ -87,6 +88,13 @@ A template is refused when it has:
 - empty braces (`{}`);
 - a format specifier (`{Name:x}`);
 - no text at all, or white space only (`ErrorMessage = ""`).
+
+`{Field}` is the name of the member as the caller writes it, and that differs by surface: a REST body is read with the
+codec's names, so a REST refusal names the member as the document does (`url` for `URL` under the default naming, the
+text of a `[JsonPropertyName]`, the name the `stj` context gives), and an MCP tool argument is the camel-cased member
+name (`uRL`). `{Name}` and the default texts name the member as declared, on both. A type with a `{Field}` template whose
+two names differ gets a second generated validator, `ValidateRest`, which the REST endpoint calls instead of `Validate`; no
+other type changes.
 
 A `Code` is refused unless it starts with an ASCII letter and holds ASCII letters, digits, `_`, `.` and `-` only
 (`^[A-Za-z][A-Za-z0-9_.-]*$`). An `ErrorMessage` or a `Code` that is not written, or written as `null`, is not set: the
@@ -440,3 +448,17 @@ then the generated validator does not call it. The rule that messages never inte
 generated and template messages only: the text a `string?` method returns is trusted application text, so returning
 request data discloses it. The `bool` form is the recommended one. Suppressing `APILITE044` with `NoWarn` builds the
 application without that rule.
+
+## APILITE066: a request body that has no end
+
+The OpenAPI generator describes a request body with the type of the action's parameter and, from it, every type its
+members reach. A type that holds itself with a deeper type argument at each step (`record Node<T>(Node<List<T>> Next)` as
+`Node<int>`) has no end: each step is a new type. The walk stops at 64 levels below the body and at 2000 distinct types
+of one controller, writes `{}` where it stopped, and reports the member and the type: `The request body 'A(body)' reaches 'Host.Node<T>' through 'Node.next' more than
+64 levels deep`. The report is an error, once for each body parameter. 63 and 64
+levels of distinct records are described; the 65th is reported.
+
+Remedy: give the action a body type that does not nest itself with a deeper type argument at each step, for example a
+list or a record of fixed depth. When the type is declared in a referenced assembly the message names it
+(`'Node' is declared in assembly Shop`): that assembly cannot be changed here, so take a body type of your own in the
+action and map it to the library's type, or ask the owner of that assembly to remove the nesting.

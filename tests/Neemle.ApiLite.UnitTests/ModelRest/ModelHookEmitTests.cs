@@ -34,7 +34,7 @@ public sealed class ModelHookEmitTests
     {
         var text = Tenant("");
 
-        var read = At(text, "var __tenantId = global::System.Guid.Parse(ctx.Request.RouteValues[\"tenantId\"]");
+        var read = At(text, "var __rv_tenantId = global::System.Guid.TryParse(ctx.Request.RouteValues[\"tenantId\"]");
         var ask = At(text, "!await __tenantIdAccess.CanAccessTenant(global::System.Guid.Parse(__uid), __tenantId)");
         var refuse = At(text, "global::Neemle.ApiLite.ApiHelpers.Forbidden().ExecuteAsync(ctx)");
         var stamp = At(text, "global::LvFacts.Of(ctx).TenantId = __tenantId;");
@@ -139,7 +139,8 @@ public sealed class ModelHookEmitTests
 
         Assert.Contains(
             "GetRequiredService<global::LvAudit>().Record(global::System.Guid.Parse(__uid), \"entity\", "
-            + "global::System.Guid.Parse(ctx.Request.RouteValues[\"id\"]?.ToString() ?? \"\"), \"read\", __tenantId);",
+            + "(global::System.Guid.TryParse(ctx.Request.RouteValues[\"id\"]?.ToString() ?? \"\", out var __rta_id) "
+            + "? __rta_id : (global::System.Guid?)null).GetValueOrDefault(), \"read\", __tenantId);",
             text);
         Assert.True(At(text, "LvAudit") < text.LastIndexOf("Forbidden().ExecuteAsync(ctx)", StringComparison.Ordinal));
     }
@@ -159,11 +160,17 @@ public sealed class ModelHookEmitTests
     [Theory(DisplayName = "the id is read with the declared id type: Guid, string, int and long")]
     [InlineData("orgId", "string orgId", "var __orgId = ctx.Request.RouteValues[\"orgId\"]?.ToString() ?? \"\";")]
     [InlineData("projectId", "int projectId",
-        "var __projectId = global::System.Int32.Parse(ctx.Request.RouteValues[\"projectId\"]?.ToString() ?? \"\", "
-        + "global::System.Globalization.CultureInfo.InvariantCulture);")]
+        "var __rv_projectId = global::System.Int32.TryParse("
+        + "ctx.Request.RouteValues[\"projectId\"]?.ToString() ?? \"\", "
+        + "global::System.Globalization.NumberStyles.Integer, "
+        + "global::System.Globalization.CultureInfo.InvariantCulture, "
+        + "out var __rt_projectId) ? __rt_projectId : (global::System.Int32?)null;")]
     [InlineData("jobId", "long jobId",
-        "var __jobId = global::System.Int64.Parse(ctx.Request.RouteValues[\"jobId\"]?.ToString() ?? \"\", "
-        + "global::System.Globalization.CultureInfo.InvariantCulture);")]
+        "var __rv_jobId = global::System.Int64.TryParse("
+        + "ctx.Request.RouteValues[\"jobId\"]?.ToString() ?? \"\", "
+        + "global::System.Globalization.NumberStyles.Integer, "
+        + "global::System.Globalization.CultureInfo.InvariantCulture, "
+        + "out var __rt_jobId) ? __rt_jobId : (global::System.Int64?)null;")]
     public void The_id_type_decides_the_parse(string token, string parameter, string read)
     {
         var text = Text(
@@ -270,7 +277,7 @@ public sealed class ModelHookEmitTests
         Assert.Contains("global::OrgIdFacts.Of(ctx).OrgId = __orgId;", stamped);
         Assert.Contains("var orgId = global::OrgIdFacts.Of(ctx).OrgId!.Value;", stamped);
         Assert.DoesNotContain("OrgIdFacts", inert);
-        Assert.Contains("var orgId = global::System.Guid.Parse(ctx.Request.RouteValues[\"orgId\"]", inert);
+        Assert.Contains("var __rv_orgId = global::System.Guid.TryParse(ctx.Request.RouteValues[\"orgId\"]", inert);
     }
 
     private const string OrgIdFacts = """
@@ -298,7 +305,7 @@ public sealed class ModelHookEmitTests
             "x/{orgId}/{id}", ModelRestHosts.SecondModels, ModelRestHosts.SecondTypes);
 
         Assert.Contains("\"entity\", global::LvFacts.Of(ctx).TenantId!.Value, \"read\", __tenantId);", own);
-        Assert.Contains("\"entity\", global::System.Guid.Parse(ctx.Request.RouteValues[\"id\"]", text);
+        Assert.Contains("\"entity\", (global::System.Guid.TryParse(ctx.Request.RouteValues[\"id\"]", text);
     }
 
     [Fact(DisplayName = "registration requires the services of a scope route and of a model that declares no Reach")]

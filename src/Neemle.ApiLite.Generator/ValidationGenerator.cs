@@ -30,7 +30,7 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
     {
         var registry = kinds;
         var codec = context.AnalyzerConfigOptionsProvider.Select(
-            static (o, _) => ApiLiteBindings.From(o.GlobalOptions).IgnoreNames);
+            static (o, _) => OpenApiWireSettings.From(o.GlobalOptions));
         var types = context.SyntaxProvider.CreateSyntaxProvider(
                 static (n, _) => n is TypeDeclarationSyntax t && MayHaveRules(t),
                 static (ctx, _) => (TypeDeclarationSyntax)ctx.Node)
@@ -40,7 +40,7 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
             // value carries an IAssemblySymbol.
             .ReadNodesUnlessStoodDown(context.Flag(), context.CompilationProvider, (c, pair, cancellation) =>
                 c.ReadDeclared<INamedTypeSymbol, ValidatedType?>(
-                    pair.Left, cancellation, t => ReadDeclaration(c, t, registry, pair.Right)))
+                    pair.Left, cancellation, t => ReadDeclaration(c, t, registry, pair.Right.In(c))))
             .WithTrackingName(ReadStep)
             .Where(static x => x is not null)
             .Collect();
@@ -59,9 +59,9 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
         list?.Parameters.Any(p => p.AttributeLists.Count > 0) == true;
 
     private static ValidatedType? ReadDeclaration(
-        Compilation compilation, INamedTypeSymbol t, IReadOnlyList<ValidationKind> kinds, WireIgnore codec)
+        Compilation compilation, INamedTypeSymbol t, IReadOnlyList<ValidationKind> kinds, OpenApiWireSettings wire)
     {
-        var read = Read(t, t.ContainingAssembly!, kinds, codec);
+        var read = Read(t, t.ContainingAssembly!, kinds, wire.Ignore, wire);
         var parameters = ConstructorParameterRules.Read(compilation, t, kinds).ToImmutableArray();
         if (read is null && parameters.Length == 0) return null;
         read ??= new ValidatedType(
@@ -71,12 +71,13 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
     }
 
     private static ValidatedType? Read(
-        INamedTypeSymbol t, IAssemblySymbol assembly, IReadOnlyList<ValidationKind> kinds, WireIgnore codec)
+        INamedTypeSymbol t, IAssemblySymbol assembly, IReadOnlyList<ValidationKind> kinds, WireIgnore codec,
+        OpenApiWireSettings? wire = null)
     {
         if (!InSource(t, assembly)) return null;
         // A type no overload is written for (generic, or nested in a generic type) has no rules in its model, but its
         // skipped rules are still reported, where they are declared.
-        var rules = Emittable(t, assembly) ? RuleSet(t, kinds) : [];
+        var rules = Emittable(t, assembly) ? RestNamed(t, RuleSet(t, kinds), wire) : [];
         var skipped = SkippedRules(t, assembly, kinds, codec);
         var bad = BadTemplates(t, assembly, kinds);
         var refused = Refusals(t, assembly, kinds);
@@ -109,6 +110,18 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
     internal static bool HasValidator(
         INamedTypeSymbol type, IAssemblySymbol assembly, IReadOnlyList<ValidationKind> kinds) =>
         Read(type, assembly, kinds, WireIgnore.Default) is { Rules.Count: > 0 };
+
+    internal static bool HasRestValidator(INamedTypeSymbol type, IAssemblySymbol assembly, OpenApiWireSettings wire) =>
+        Read(type, assembly, ValidationKinds.All, wire.Ignore, wire)!.Rules.Any(ValidationEmit.NeedsRest);
+
+    private static List<ValidationRule> RestNamed(
+        INamedTypeSymbol t, List<ValidationRule> rules, OpenApiWireSettings? wire)
+    {
+        if (wire is null) return rules;
+        var codec = new OpenApiBodySchema(wire, t.ContainingAssembly);
+        var properties = RuleProperties(t).GroupBy(p => p.Name).ToDictionary(g => g.Key, g => g.First());
+        return [.. rules.Select(rule => rule with { Rest = codec.Name(properties[rule.Member]) ?? rule.Wire })];
+    }
 
     // The same for a symbol known to be declared in the compilation being generated (its containing assembly is that
     // compilation's): the form the unit tests of this predicate use. Generator code passes the compilation's assembly.

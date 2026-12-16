@@ -1,0 +1,151 @@
+using System.Diagnostics;
+using Microsoft.CodeAnalysis;
+using Neemle.ApiLite.Tests.OpenApiValidity;
+using Xunit;
+
+namespace Neemle.ApiLite.Tests;
+
+[Trait("Layer", "Unit")]
+public sealed class AuthOpenApiBodyBoundTests
+{
+    private const string Action = "[ApiController(\"\")] public class C { [Post(\"x\")] public Task<IResult> A(";
+
+    private static string Source(string types, string body) => "namespace B { " + types + " " + Action + body
+        + " body) => Task.FromResult(Results.Ok()); } }";
+
+    private static async Task<(GeneratorCompileHarness.Outcome Run, long Milliseconds)> Finished(
+        string source, params MetadataReference[] references)
+    {
+        var watch = Stopwatch.StartNew();
+        var task = Task.Run(() => AuthOpenApiRuntime.Generate(source, references: references));
+        var done = await Task.WhenAny(task, Task.Delay(TimeSpan.FromSeconds(30))) == task;
+        Assert.True(done, "the generators did not finish in 30 seconds");
+        return (await task, watch.ElapsedMilliseconds);
+    }
+
+    private static string[] NoEnd(GeneratorCompileHarness.Outcome run) =>
+        [.. run.Diagnostics.Where(d => d.Id == "APILITE066").Select(d => d.GetMessage())];
+
+    [Theory(DisplayName = "[UC-030] [APIL-131] a REST body whose type expands without end fails the build with one "
+                          + "diagnostic that names the member, the type and the remedy, in seconds")]
+    [InlineData("record Node<T>(Node<List<T>> Next);", "Node<int>", "B.Node<T>", "Node.next", "levels deep")]
+    [InlineData("record Pair<T>(Pair<Pair<T>> Next);", "Pair<int>", "B.Pair<T>", "Pair.next", "levels deep")]
+    [InlineData("class Cn<T> { public Cn<Cn<T>>? Next { get; set; } }", "Cn<int>", "B.Cn<T>", "Cn.next", "levels deep")]
+    [InlineData("record Two<T>(Two<List<T>> A, Two<T[]> B);", "Two<int>", "B.Two<T>", "Two.", "distinct types")]
+    [InlineData(
+        "class Wide<T> { public Wide<Wide<T>>? A { get; set; } public Wide<List<T>>? B { get; set; } }",
+        "Wide<int>", "B.Wide<T>", "Wide.", "distinct types")]
+    public async Task A_body_with_no_end_is_refused(string types, string body, string type, string member, string cause)
+    {
+        var (run, _) = await Finished(Source(types, body));
+
+        var message = Assert.Single(NoEnd(run));
+        Assert.Contains("'A(body)'", message);
+        Assert.Contains("'" + type + "'", message);
+        Assert.Contains("through '" + member, message);
+        Assert.Contains(cause, message);
+        Assert.Contains("does not nest itself with a deeper type argument at each step", message);
+        Assert.DoesNotContain("declared in assembly", message);
+    }
+
+    [Fact(DisplayName = "[UC-030] [APIL-131] a base type that holds the derived type with its own argument ends: "
+                        + "the body is described and nothing is reported")]
+    public async Task A_derived_type_in_its_base_ends()
+    {
+        var types = "class Base<T> { public T? Self { get; set; } public List<T>? Many { get; set; } } "
+            + "class Tree<T> : Base<Tree<T>> { }";
+
+        var (run, _) = await Finished(Source(types, "Tree<int>"));
+
+        Assert.Empty(NoEnd(run));
+    }
+
+    private static string Chain(int length, string tail = "")
+    {
+        var types = Enumerable.Range(1, length).Select(i => "public class R" + i + " { public string V { get; set; } "
+            + (i < length ? "public R" + (i + 1) + " Next { get; set; } " : tail) + "}");
+        return string.Join(" ", types);
+    }
+
+    [Theory(DisplayName = "[UC-030] [APIL-131] 63 and 64 levels of distinct records are described; the 65th and "
+                          + "the 70th are reported")]
+    [InlineData(1, false)]
+    [InlineData(63, false)]
+    [InlineData(64, false)]
+    [InlineData(65, true)]
+    [InlineData(70, true)]
+    public async Task The_depth_bound_is_64_levels(int length, bool refused)
+    {
+        var (run, _) = await Finished(Source(Chain(length), "R1"));
+
+        Assert.Equal(refused ? 1 : 0, NoEnd(run).Length);
+        if (refused) Assert.Contains("'B.R65'", NoEnd(run)[0]);
+        var assembly = GeneratorCompileHarness.EmitAndLoad(run);
+        var document = SecOpenApi.Document(assembly);
+        Assert.Empty(OpenApiValidator.Validate(document).Findings);
+        Assert.Contains("\"R" + Math.Min(length, 64) + "\":{", document);
+        Assert.DoesNotContain("\"R65\":{", document);
+    }
+
+    [Theory(DisplayName = "[UC-030] [APIL-131] what the 64th record reaches decides: a 65th record, an array, a "
+                          + "dictionary or a list of it is reported; a type it already described and a framework "
+                          + "type are not")]
+    [InlineData("public R65 Deeper { get; set; }", true)]
+    [InlineData("public R65[] Deeper { get; set; }", true)]
+    [InlineData("public R65[][] Deeper { get; set; }", true)]
+    [InlineData("public Dictionary<string, R65> Deeper { get; set; }", true)]
+    [InlineData("public List<R65> Deeper { get; set; }", true)]
+    [InlineData("public R1 Back { get; set; }", false)]
+    [InlineData("public System.Version Seen { get; set; }", false)]
+    public async Task What_the_last_record_reaches_decides(string tail, bool refused)
+    {
+        var types = Chain(64, tail) + " public class R65 { public string V { get; set; } }";
+        var (run, _) = await Finished(Source(types, "R1"));
+
+        var messages = NoEnd(run);
+        Assert.Equal(refused ? 1 : 0, messages.Length);
+        if (refused) Assert.Contains("reaches 'B.R65' through 'R64.deeper'", messages[0]);
+        if (refused) Assert.DoesNotContain("declared in assembly", messages[0]);
+        var document = SecOpenApi.Document(GeneratorCompileHarness.EmitAndLoad(run));
+        Assert.Empty(OpenApiValidator.Validate(document).Findings);
+    }
+
+    private static MetadataReference Library(string source)
+    {
+        var compilation = GeneratorCompileHarness.Compile(
+            "ShopLib", AuthOpenApiRuntime.Usings + source, GeneratorCompileHarness.PlatformReferences(),
+            nullable: false, uniqueName: false);
+        using var stream = new MemoryStream();
+        Assert.True(compilation.Emit(stream).Success);
+        return MetadataReference.CreateFromImage(stream.ToArray());
+    }
+
+    private const string Shop = "namespace Shop { public record Node<T>(Node<List<T>> Next); "
+        + "public record Order(string Number); }";
+
+    [Fact(DisplayName = "[UC-030] [APIL-131] a body type of a referenced assembly that has no end names the "
+                        + "assembly and a remedy the host can take")]
+    public async Task A_referenced_body_names_its_assembly()
+    {
+        var (run, _) = await Finished(
+            "namespace B { " + Action + "Shop.Node<int> body) => Task.FromResult(Results.Ok()); } }", Library(Shop));
+
+        var message = Assert.Single(NoEnd(run));
+        Assert.Contains("'Node' is declared in assembly ShopLib", message);
+        Assert.Contains("take a body type of your own in this action and map it to that type", message);
+    }
+
+    [Fact(DisplayName = "[UC-030] [APIL-131] the advised remedy builds: an action with a body type of its own and no "
+                        + "diagnostic")]
+    public async Task The_advised_remedy_builds()
+    {
+        var host = "namespace B { public record Mine(string Number); " + Action
+            + "Mine body) => Task.FromResult(Results.Text(new Shop.Order(body.Number).Number)); } }";
+
+        var (run, _) = await Finished(host, Library(Shop));
+
+        Assert.Empty(NoEnd(run));
+        Assert.Equal("", AuthOpenApiRuntime.Errors(run));
+        GeneratorCompileHarness.EmitAndLoad(run);
+    }
+}

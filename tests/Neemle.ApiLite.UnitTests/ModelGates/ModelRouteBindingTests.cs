@@ -14,7 +14,7 @@ public sealed class ModelRouteBindingTests
 
     private const string Facts = "global::Neemle.ApiLite.RequestFacts.Of(ctx)";
 
-    private const string Parse = "global::System.Guid.Parse(ctx.Request.RouteValues[\"";
+    private const string Parse = "global::System.Guid.TryParse(ctx.Request.RouteValues[\"";
 
     private static string Generated(string declarations)
     {
@@ -35,7 +35,7 @@ public sealed class ModelRouteBindingTests
 
         Assert.Contains("var tenantId = " + Facts + ".TenantId!.Value;", text);
         Assert.Contains("var scopeId = " + Facts + ".ScopeId!.Value;", text);
-        Assert.Contains("var orgId = " + Parse + "orgId\"]", text);
+        Assert.Contains("var __rv_orgId = " + Parse + "orgId\"]", text);
     }
 
     [Fact(DisplayName = "a token the host did not declare binds nothing: the route value is parsed and no hook runs")]
@@ -43,7 +43,7 @@ public sealed class ModelRouteBindingTests
     {
         var text = Generated(Models("scopeId") + "[assembly: ApiLiteFacts(typeof(Neemle.ApiLite.RequestFacts))]\n");
 
-        Assert.Contains("var tenantId = " + Parse + "tenantId\"]", text);
+        Assert.Contains("var __rv_tenantId = " + Parse + "tenantId\"]", text);
         Assert.Contains("var scopeId = " + Facts + ".ScopeId!.Value;", text);
         Assert.DoesNotContain("CanAccessTenant", text);
     }
@@ -55,8 +55,8 @@ public sealed class ModelRouteBindingTests
             "[assembly: ApiLiteModel(\"tenantId\", typeof(string), typeof(GateAccess))]\n"
             + "[assembly: ApiLiteModel(\"scopeId\", typeof(int), typeof(GateAccess))]\n");
 
-        Assert.Contains("var tenantId = " + Parse + "tenantId\"]", text);
-        Assert.Contains("var scopeId = " + Parse + "scopeId\"]", text);
+        Assert.Contains("var __rv_tenantId = " + Parse + "tenantId\"]", text);
+        Assert.Contains("var __rv_scopeId = " + Parse + "scopeId\"]", text);
     }
 
     [Fact(DisplayName = "a declared token with no hook is read from the route")]
@@ -64,7 +64,7 @@ public sealed class ModelRouteBindingTests
     {
         var text = Generated(Models("orgId"));
 
-        Assert.Contains("var orgId = " + Parse + "orgId\"]", text);
+        Assert.Contains("var __rv_orgId = " + Parse + "orgId\"]", text);
         Assert.DoesNotContain(Facts, text);
     }
 }

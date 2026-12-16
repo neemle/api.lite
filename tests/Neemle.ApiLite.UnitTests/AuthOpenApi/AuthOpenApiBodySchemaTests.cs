@@ -231,7 +231,7 @@ public sealed class AuthOpenApiBodySchemaTests
 
         var document = await Task.Run(() => Document(source));
 
-        Assert.Equal(32, Names(document).Length);
+        Assert.Equal(64, Names(document).Length);
         Assert.Single(Names(document), n => Component(document, n).Contains("\"next\":{}"));
     }
 
@@ -243,7 +243,7 @@ public sealed class AuthOpenApiBodySchemaTests
 
         var document = Unchecked(source, null);
 
-        Assert.Equal(32, Request(document, "/a").Split("\"array\"").Length - 1);
+        Assert.Equal(64, Request(document, "/a").Split("\"array\"").Length - 1);
         Assert.Empty(Names(document));
     }
 

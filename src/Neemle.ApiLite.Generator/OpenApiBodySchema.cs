@@ -6,9 +6,10 @@ using Microsoft.CodeAnalysis;
 
 namespace Neemle.ApiLite.Generator;
 
-internal sealed class OpenApiBodySchema(OpenApiWireSettings wire)
+internal sealed class OpenApiBodySchema(OpenApiWireSettings wire, IAssemblySymbol host)
 {
-    private const int MaxDepth = 32;
+    internal const int MaxDepth = McpSchemaWalk.MaxDepth;
+    internal const int MaxTypes = 2_000;
     private const string Converter = "System.Text.Json.Serialization.JsonConverterAttribute";
     internal const string StringConverter = "System.Text.Json.Serialization.JsonStringEnumConverter";
     private const string Included = "System.Text.Json.Serialization.JsonIncludeAttribute";
@@ -24,10 +25,30 @@ internal sealed class OpenApiBodySchema(OpenApiWireSettings wire)
     private readonly HashSet<string> found = new(StringComparer.Ordinal);
     private readonly HashSet<string> bodies = new(StringComparer.Ordinal);
     private readonly List<(INamedTypeSymbol Type, int Depth)> types = [];
+    private readonly List<string> overflows = [];
+    private string root = "";
+    private string site = "";
+    private bool overflowed;
 
     internal IReadOnlyList<(INamedTypeSymbol Type, int Depth)> Types => types;
 
     internal IReadOnlyCollection<string> Bodies => bodies;
+
+    internal IReadOnlyList<string> Overflows => overflows;
+
+    internal string Root(IParameterSymbol parameter)
+    {
+        root = parameter.ContainingSymbol.Name + "(" + parameter.Name + ")";
+        site = parameter.Name;
+        overflowed = false;
+        return Of(parameter.Type, 0);
+    }
+
+    internal string Member(INamedTypeSymbol owner, string name, ISymbol member, int depth)
+    {
+        site = owner.OriginalDefinition.Name + "." + name;
+        return Of(TypeOf(member), depth + 1, member);
+    }
 
     internal static string Identity(ITypeSymbol type) =>
         type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
@@ -43,20 +64,22 @@ internal sealed class OpenApiBodySchema(OpenApiWireSettings wire)
         if (IsFieldObject(target)) return wire.SystemTextJson ? "" : Typed("object");
         if ((Stated(read, target, member) ?? Unopened(target)) is { } stated) return stated;
         if (Scalar(target) is { } scalar) return Typed(scalar);
-        return depth < MaxDepth && Collection(target, depth) is { } collection ? collection : Reference(target, depth);
+        if (depth >= MaxDepth) return Deep(target);
+        return Collection(target, depth) is { } collection ? collection : Reference(target, depth);
     }
 
     internal IEnumerable<ISymbol> Members(INamedTypeSymbol type)
     {
         var chain = new Stack<INamedTypeSymbol>();
         for (var current = type; current is not null; current = current.BaseType) chain.Push(current);
-        var members = new List<ISymbol>();
+        var members = new List<ISymbol?>();
         var at = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var member in chain.SelectMany(t => t.GetMembers()))
         {
             var known = at.TryGetValue(member.Name, out var index);
-            if (known && member is IPropertySymbol { IsOverride: true }) members[index] = member;
-            else if (!Reads(member)) continue;
+            if (known && member is IPropertySymbol { IsOverride: true })
+                members[index] = Reads(type, member) ? member : null;
+            else if (!Reads(type, member)) continue;
             else if (known) members[index] = member;
             else
             {
@@ -65,7 +88,7 @@ internal sealed class OpenApiBodySchema(OpenApiWireSettings wire)
             }
         }
 
-        return members;
+        return members.OfType<ISymbol>();
     }
 
     internal string? Name(ISymbol member)
@@ -80,9 +103,11 @@ internal sealed class OpenApiBodySchema(OpenApiWireSettings wire)
         return named ?? wire.Named(source.Name);
     }
 
-    private bool Reads(ISymbol member) => member switch
+    private bool Reads(INamedTypeSymbol owner, ISymbol member) => member switch
     {
-        IPropertySymbol property => WireMembers.IsRequestMember(property),
+        IPropertySymbol property => WireMembers.IsRequestMember(property)
+            && WireMembers.IsAssignable(
+                property, owner, wire.SystemTextJson && Has(property, Included), wire.SystemTextJson),
         IFieldSymbol { IsStatic: false, DeclaredAccessibility: Accessibility.Public } field =>
             wire.SystemTextJson && (wire.Shape.IncludeFields || Has(field, Included)),
         _ => false,
@@ -231,15 +256,36 @@ internal sealed class OpenApiBodySchema(OpenApiWireSettings wire)
                     == SpecialType.System_Collections_Generic_IEnumerable_T)
                 ?.TypeArguments[0];
 
+    private static INamedTypeSymbol? Referable(ITypeSymbol type) =>
+        type is INamedTypeSymbol { TypeKind: TypeKind.Class or TypeKind.Struct } named
+        && named.ContainingNamespace.ToDisplayString().Split('.')[0] is not ("System" or "Microsoft")
+            ? named
+            : null;
+
+    private string Deep(ITypeSymbol target)
+    {
+        if (Referable(target) is { } known && found.Contains(Identity(known))) return Reference(known, MaxDepth);
+        var inner = DictionaryValue(target) ?? Item(target);
+        return inner is not null || Referable(target) is not null
+            ? Exceeded(inner ?? target, "more than " + MaxDepth + " levels deep")
+            : "";
+    }
+
+    private string Exceeded(ITypeSymbol type, string cause)
+    {
+        if (overflowed) return "";
+        overflowed = true;
+        overflows.Add(BodyOverflow.Text(root, site, type, cause, host));
+        return "";
+    }
+
     private string Reference(ITypeSymbol type, int depth)
     {
-        if (type is not INamedTypeSymbol { TypeKind: TypeKind.Class or TypeKind.Struct } named
-            || named.ContainingNamespace.ToDisplayString().Split('.')[0] is "System" or "Microsoft")
-            return "";
+        if (Referable(type) is not { } named) return "";
         var id = Identity(named);
         if (!found.Contains(id))
         {
-            if (depth >= MaxDepth) return "";
+            if (types.Count >= MaxTypes) return Exceeded(named, "more than " + MaxTypes + " distinct types");
             found.Add(id);
             types.Add((named, depth));
         }

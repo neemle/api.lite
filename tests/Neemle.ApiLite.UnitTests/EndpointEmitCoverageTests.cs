@@ -131,8 +131,8 @@ public sealed class EndpointEmitCoverageTests
     }
 
     [Theory(DisplayName = "a route value is a guid parsed, an optional guid tried, or the text of the route")]
-    [InlineData("tenantId", "System.Guid", "Guid.Parse")]
-    [InlineData("scopeId", "System.Guid", "Guid.Parse")]
+    [InlineData("tenantId", "System.Guid", "Guid.TryParse")]
+    [InlineData("scopeId", "System.Guid", "Guid.TryParse")]
     [InlineData("other", "System.Guid?", "TryParse")]
     [InlineData("plain", "string", "ctx.Request.RouteValues")]
     public void A_route_value_is_read_by_its_type(string name, string type, string expected) =>
@@ -207,10 +207,10 @@ public sealed class EndpointEmitCoverageTests
     [Fact(DisplayName = "a body is read through a codec without any map to check when none is given")]
     public void A_body_without_maps_checks_no_map()
     {
-        var plain = Body(EndpointEmit.JsonBody("A.B", "body", null, "B", false).ToArray());
-        var checkedMap = Body(EndpointEmit.JsonBody(
-            "A.B", "body", null, "B", false,
-            maps: [new EndpointEmit.MapValueCheck("Bag", "bag", false, true)]).ToArray());
+        var plain = Body(BodyEmit.Statements(new BodyBinding("A.B", "body", null, "B")).ToArray());
+        var checkedMap = Body(BodyEmit.Statements(new BodyBinding(
+            "A.B", "body", null, "B",
+            Maps: [new EndpointEmit.MapValueCheck("Bag", "bag", false, true)])).ToArray());
 
         Assert.DoesNotContain("ConfiguredMapBody", plain);
         Assert.Contains("ConfiguredMapBody", checkedMap);

@@ -146,7 +146,9 @@ internal static class ConfiguredMapContainer
     private static bool Buried(
         INamedTypeSymbol type, string path, int depth, List<INamedTypeSymbol> seen, ref string refusal)
     {
-        if (depth >= MaxDepth || seen.Any(x => SymbolEqualityComparer.Default.Equals(x, type))) return true;
+        if (depth >= MaxDepth || seen.Count >= OpenApiBodySchema.MaxTypes
+            || seen.Any(x => SymbolEqualityComparer.Default.Equals(x, type)))
+            return true;
         seen.Add(type);
 
         foreach (var p in type.GetMembers().OfType<IPropertySymbol>())
