@@ -157,11 +157,14 @@ what the build reports. Read this list before you upgrade.
 - A referenced served type is read through its constructors with their parameters, and through the accessors and
   constructors of a body type a served call binds: `[CurrentUser]`, `[CurrentPat]` or a declared gate on such a
   parameter is `APILITE063` naming the owner and its assembly, and the remedy is in that assembly.
-- A `[McpToolHost]` class that derives from `McpHost` gets two generated members in `ApiLite.McpRegistration.g.cs`: the
-  `protected override` property `ToolAccess` and the `private static readonly` field `ApiLiteToolAccess`. A member of
-  your own named `ToolAccess` is `CS0102` (a second definition) and `CS0114` (it hides the inherited
-  `McpHost.ToolAccess`), a field of your own named `ApiLiteToolAccess` is `CS0102`, and a hand-written class that
-  derives from `McpHost` and declares a member `ToolAccess` is `CS0114`, a warning by default and an error under
+- A `[McpToolHost]` class that derives from `McpHost` gets these members in `ApiLite.McpRegistration.g.cs`: the private
+  static readonly fields `ApiLiteCatalogue`, `ApiLiteOutputSchemas` and `ApiLiteToolAccess`, the internal static method
+  `ApiLiteRegister`, and the protected overrides `Catalogue`, `OutputSchemas`, `ToolAccess`, `RequiresAuthentication`
+  and `Dispatch` (the last only when the class declares no `Dispatch` of its own). A member of your own with one of
+  those names, other than that `Dispatch`, collides with it. `ToolAccess` and `ApiLiteToolAccess` are the two the
+  declarations added: your own member `ToolAccess` is `CS0102` (a second definition) and `CS0114` (it hides the
+  inherited `McpHost.ToolAccess`), your own field `ApiLiteToolAccess` is `CS0102`, and a hand-written class that derives
+  from `McpHost` and declares a member `ToolAccess` is `CS0114`, a warning by default and an error under
   `TreatWarningsAsErrors`. Rename your member.
 - A source generator that fails (`CS8785`) fails the build. `ApiLiteAllowGeneratorFailure=true` turns that off.
 - A tool argument type nested more than 64 levels, or with more than 50000 member paths, is read no further for

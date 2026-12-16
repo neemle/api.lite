@@ -308,15 +308,26 @@ public sealed class ModelDeclarationDocsTests
             Assert.True(IsRunOf(block, demo), "not a run of lines of demo/Items.cs:\n" + block);
     }
 
-    [Fact(DisplayName = "the migration page names the two members the generated host now declares, and the codes")]
+    [Fact(DisplayName = "the migration page and the configuration manual name the members the generated host "
+        + "declares, and the codes")]
     public void The_migration_page_names_the_generated_host_members()
     {
         var page = Read(Migration);
         var generated = Read("src/Neemle.ApiLite.Generator/RegistrationGenerator.cs");
 
-        Assert.Contains("\"ApiLiteToolAccess\"", generated, StringComparison.Ordinal);
-        Assert.Contains("\"ToolAccess\"", generated, StringComparison.Ordinal);
-        foreach (var word in new[] { "`ToolAccess`", "`ApiLiteToolAccess`", "`CS0102`", "`CS0114`", "Rename" })
+        string[] names =
+        [
+            "ApiLiteCatalogue", "ApiLiteOutputSchemas", "ApiLiteToolAccess", "ApiLiteRegister", "Catalogue",
+            "OutputSchemas", "ToolAccess", "RequiresAuthentication", "Dispatch",
+        ];
+        foreach (var name in names)
+        {
+            Assert.Contains("\"" + name + "\"", generated, StringComparison.Ordinal);
+            Assert.Contains("`" + name + "`", page, StringComparison.Ordinal);
+            Assert.Contains("`" + name + "`", Read("docs/configuration-manual.md"), StringComparison.Ordinal);
+        }
+
+        foreach (var word in new[] { "`CS0102`", "`CS0114`", "Rename" })
             Assert.Contains(word, page, StringComparison.Ordinal);
     }
 
