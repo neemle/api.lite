@@ -27,8 +27,9 @@ These are set in the project that references the package.
 
 ### Types the generated code names
 
-Each names a type or static class the generated code calls. The default is a type the runtime ships, so a project
-with no `ApiLite*` property compiles.
+Each names a type or static class the generated code calls. The default is a type the runtime ships, except
+`ApiLiteResolvableKinds`, whose default names a class the library does not ship, so a project with no `ApiLite*`
+property compiles unless a tool declares a `Resolved` access.
 
 - `ApiLiteApiHelpers`, default `Neemle.ApiLite.ApiHelpers`: the static class with `Unauthorized()`, `Forbidden()` and
   `ToResult<T>(Outcome<T>, Func<T?, IResult>)`.
@@ -168,7 +169,9 @@ Four defaults decide who is let in, and none of them adds a check of its own:
   `IAdmissionStage` to add a check there.
 - **`SkipResourceGates = true`.** The generator runs no model gate on that controller, so its routes ask no model
   question, whatever they carry; the action must authorize for itself. A gate attribute and a permission that needs a
-  model are refused there (`APILITE004`, `APILITE020`, `APILITE019`).
+  model are refused on its REST actions (`APILITE004`, `APILITE020`, `APILITE019`); an `[McpTool]` of the controller
+  with a gate or `[RequirePermission]` builds and is asked
+  ([concepts](concepts.md#security-and-admission-rest-and-mcp)).
 - **A host that declares no model.** Nothing is gated by a model: no route token is read, no MCP tool carries an access
   declaration, and an action is as open as its `[Authorize]` and `[RequirePermission]` make it.
 

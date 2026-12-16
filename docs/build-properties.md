@@ -49,7 +49,8 @@ is cut at `#` or `;`. State it in assembly metadata, in the assembly that declar
 `[assembly: AssemblyMetadata("Neemle.ApiLite.OpenApiMapProse", "...")]` for the OpenAPI document. Without one, the
 library's neutral sentence is published.
 
-The defaults name types the runtime ships, so a project with no `ApiLite*` property compiles. The services the
+The defaults name types the runtime ships, except `ApiLiteResolvableKinds`, whose default names a class the library does
+not ship, so a project with no `ApiLite*` property compiles unless a tool declares a `Resolved` access. The services the
 declarations name are the host's own classes with no implementation in the library: an application registers each one
 its routes and tools call, and `MapApiLite()` refuses to start without it.
 

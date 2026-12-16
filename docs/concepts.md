@@ -11,7 +11,7 @@ implicit using):
 | --- | --- | --- |
 | `[ApiController(prefix)]` | class | the class is a controller. A `prefix`, or `Versioned = true`, puts it in the route-prefix model, and `SkipResourceGates = true` turns the model gates off for it: both are explained in [Routes, models and gates](#routes-models-and-gates). |
 | `[ApiRoutePrefix(prefix)]` | assembly | the global prefix the route-prefix model puts before a controller's prefix; `/api/v1` when the assembly declares none. |
-| `[assembly: ApiLiteModel(token, idType, typeof(Service), ...)]` | assembly | declares a model: the route token or tool argument that names it, its id type and the host service whose methods (`Reach`, `Parent` with `ParentOf`, `Permission`, `Resolve`) answer the questions about it. |
+| `[assembly: ApiLiteModel(token, idType, typeof(Service), ...)]` | assembly | declares a model: the route token and the `[McpAccess]` `Model` that name it, its id type and the host service whose methods (`Reach`, `Parent` with `ParentOf`, `Permission`, `Resolve`) answer the questions about it. |
 | `[assembly: ApiLiteGate(typeof(Attribute), Model, Method)]` | assembly | declares the gate attribute class of the host and the method of the model's service that answers it. |
 | `[assembly: ApiLiteFacts(typeof(Facts))]` | assembly | the host's per-request facts type: the generated code writes the ids it asked about into its members before the admission stage runs. |
 | `[assembly: ApiLiteDenialAudit(typeof(Service), nameof(Method))]` | assembly | the host method that files the row of a refused permission. |
@@ -20,7 +20,7 @@ implicit using):
 | `[ApiParam(description)]` | parameter or property | on an action parameter: publishes a description and, optionally, constraints (`Values`, `MinLength`, `MaxLength`, `Minimum`, `Maximum`, `Format`, ...) in OpenAPI and enforces them in the endpoint. On a property of a body record: the description of that member's MCP argument, published in `tools/list` only (the OpenAPI body schema carries none); `APILITE014` refuses one that no `[McpTool]` publishes. |
 | `[Authorize]` | method | the action requires an authenticated caller (`IAuthenticator`). |
 | `[RequirePermission(permission)]` | method | the action requires a permission: the `Permission` method of the root model its route names, or `IAuthorizer` when there is none. |
-| a gate attribute of your own | method | a class of the host's, declared with `[assembly: ApiLiteGate]`: replaces the default question of the model its route or tool argument names by the gate's method (an owner check, a member check). Only a declared class is a gate. |
+| a gate attribute of your own | method | a class of the host's, declared with `[assembly: ApiLiteGate]`: replaces the default question of the model its route, or the tool's `[McpAccess]`, names by the gate's method (an owner check, a member check). Only a declared class is a gate. |
 | `[CurrentUser]`, `[CurrentPat]` | parameter | binds the authenticated user id, or the personal access token the request came with. |
 | `CancellationToken` (no attribute) | parameter | the request's abort token, handed over by the framework: `RequestAborted` on REST, and on an `[McpTool]` the token of the request that carries the call (cancelled when the client aborts it). It is never an argument a caller sends, never in `inputSchema` or the OpenAPI document, and one is allowed per action. |
 | `[McpTool(name)]` | method | the action is also an MCP tool; see the attribute's members for its description, masking and view. |
@@ -56,10 +56,11 @@ action route is dropped, which `APILITE003` warns about.
 
 **Models.** A model is a kind of resource your application owns: an organisation, a project, a job, a customer, whatever
 its domain has. The library knows none of them, and whether an application has any is its own business: a host with no
-model declares nothing and no route or tool of it is gated. The application declares a model with
-`[assembly: ApiLiteModel(token, idType, typeof(Service), ...)]`. The `token` is the name a route (`{orgId}`) or an MCP
-tool argument uses for it, the id type is `Guid`, `string`, `int` or `long`, and the service is a class of the host
-whose methods, named by the members of the attribute, answer the questions about the model:
+model declares nothing and no route or tool of it is gated. The application declares a model with `[assembly:
+ApiLiteModel(token, idType, typeof(Service), ...)]`. The `token` is the name a route (`{orgId}`) uses for it and the
+name an MCP tool gives in `[McpAccess(..., Model = "orgId")]`, whose `Arg` or `IdArg` names the tool argument that
+carries the id; the id type is `Guid`, `string`, `int` or `long`, and the service is a class of the host whose methods,
+named by the members of the attribute, answer the questions about the model:
 
 | Member | Method of the service | What the generated code asks it |
 | --- | --- | --- |
@@ -90,7 +91,7 @@ matched ignoring case, as ASP.NET Core matches route values. A token that no mod
 parameter and is not gated, and a declared token on an action that authenticates nobody is `APILITE040`.
 
 **`SkipResourceGates`.** With `SkipResourceGates = true` the generator runs no model gate for the routes of that
-controller, whatever they carry: `APILITE002` is not reported for them, a gate attribute on one of its actions is
+controller, whatever they carry: `APILITE002` is not reported for them, a gate attribute on one of its REST actions is
 refused (`APILITE004` or `APILITE020`), as is a permission that needs a model (`APILITE019`). The action must authorize
 for itself. The same controller has no default question on MCP.
 
@@ -107,7 +108,7 @@ Per assembly that references the package directly:
 | `ApiLite.Validators.g.cs` | `GeneratedValidation.Validate(...)` for each type of the project that has a validation rule and is neither generic nor nested in a generic type; see [Which body types are validated](#which-body-types-are-validated). |
 | `ApiLite.SeenMembers.g.cs` | the manifest of the members the generators saw: assembly metadata only, one `Neemle.ApiLite.SeenMembers.v1:<metadata name>` entry per source type of the body graph plus a `#ignore` entry, written by `SeenMembersGenerator` (by the runner under `ApiLitePreCompile=true`) whenever the body graph is not empty. The `APILITE031` analyzer compares it with the final symbols; see [peer generators](peer-generators.md). |
 | `ApiLite.Registration.g.cs` | a module initializer that registers the assembly with `ApiLiteRegistry`: its endpoint table, its OpenAPI fragments and every service its controllers need: each constructor parameter of a controller, and per action the admission stage; for an `[Authorize]` action also `IAuthenticator`, the service of each model whose method its hooks call, `IAuthorizer` for a permission check that no root `Permission` method answers, and the service of `[assembly: ApiLiteDenialAudit]` when it audits denials (`MapApiLite()` checks them at start-up). |
-| `ApiLite.McpRegistration.g.cs` | when the `[McpToolHost]` class derives from `McpHost` and has a public parameterless constructor: the overrides that hand `McpHost` the generated catalogue, output schemas, tool access table, authentication rule and dispatcher (among them `ToolAccess`, with its field `ApiLiteToolAccess`), and a module initializer that registers the host with what each `[McpTool]` needs at start-up, which `MapApiLite()` checks: `IAuthenticator` for an `[Authorize]` tool, the service of each declared model the tool's questions call, `IAuthorizer` for a permission check no root `Permission` method answers, the service of `[assembly: ApiLiteDenialAudit]` for a tool that audits denials, the service of `[assembly: ApiLiteWriteAudit]` for a tool that names `Audit`, and the admission stage when the host binds one of its own. |
+| `ApiLite.McpRegistration.g.cs` | when the project has one `[McpToolHost]` class that is not nested or generic, derives from `McpHost` and has a public parameterless constructor, at least one `[McpTool]`, and the default `ApiLiteMcpToolSpec`: the overrides that hand `McpHost` the generated catalogue, output schemas, tool access table, authentication rule and dispatcher (among them `ToolAccess`, with its field `ApiLiteToolAccess`), and a module initializer that registers the host with what each `[McpTool]` needs at start-up, which `MapApiLite()` checks: `IAuthenticator` for an `[Authorize]` tool, the service of each declared model the tool's questions call, `IAuthorizer` for a permission check no root `Permission` method answers, the service of `[assembly: ApiLiteDenialAudit]` for a tool that audits denials, the service of `[assembly: ApiLiteWriteAudit]` for a tool that names `Audit`, and the admission stage when the host binds one of its own. |
 
 The generated code lives in the namespace `Neemle.ApiLite.Generated`. The generators build it as syntax through `Neemle.CSharpComposer`;
 no generator renders a text template.
@@ -269,10 +270,11 @@ properties](build-properties.md)), so a host can keep its own types and point th
 | `[McpToolHost]` class | `AuditDenial(...)` when a tool names `AuditDenial` (with `[McpDenialRows]`) |
 | `IAuthorizer` | `HasPermissionAsync(userId, permission)` |
 
-Every binding defaults to a type the runtime ships. Authentication and authorization are registered by the host in
-dependency injection: `IAuthenticator`, `IAuthorizer` and the service class of every declaration that a route or a tool
-calls. The library supplies no implementation of these, and `MapApiLite()` refuses to start when an action needs one
-that is not registered.
+The two bindings named by build properties (`ApiLiteApiHelpers` and `ApiLiteAdmissionStage`) default to a type the
+runtime ships; the other rows name types of the host, which have no default. Authentication and authorization are
+registered by the host in dependency injection: `IAuthenticator`, `IAuthorizer` and the service class of every
+declaration that a route or a tool calls. The library supplies no implementation of these, and `MapApiLite()` refuses to
+start when an action needs one that is not registered.
 
 ## Serving: AddApiLite and MapApiLite
 
@@ -311,21 +313,24 @@ In this order, on both surfaces:
    declares one, and asks `ParentOf` for each parent up the chain, writing each parent's id too; a parent that is not
    found refuses the call. A route that names no declared token, and an action that authenticates nobody, run none of
    it. MCP, for a private tool: every id its `[McpAccess]` declarations name is read first (a `Resolved` access is
-   turned into the model's id by the model's `Resolve` before that), then each model is asked in the order of the
-   declarations (its `Reach`, or the method of the gate the tool carries for that model) and `ParentOf` is asked for
-   each parent right after the question of the model, so a tool with a root argument and a child under another root asks
-   the root argument first. A refusal is the tool error of kind `Forbidden` with the text `Forbidden`. An id that is not
-   an id of the declared type, or is the empty `Guid`, is refused the same way before anything is asked, whenever a
-   question would be asked about it; an optional argument that is absent asks nothing, and a parent that is not found
-   refuses. A controller declared `SkipResourceGates = true` has no default question on MCP, as on REST (REST runs no
-   gate for it at all): its tool is asked no `Reach` and no id is checked. A gate attribute on such a tool is still
-   asked on MCP (on REST it is an error, `APILITE004` or `APILITE020`), for its own model only, and writes the facts;
-   the admission stage is then shown only the arguments of the gated model. A private tool needs the service of each
-   model whose method it calls registered, and a tool of a `SkipResourceGates` controller needs only the services that
-   answer its gates and read their parents. A gate, or a `Bound` or `Resolved` `[McpAccess]`, on a tool that
-   authenticates nobody is `APILITE063`. A tool that is not private is asked no model question on either surface. The
-   arguments are bound before these
-   questions, so an authenticated caller who lacks the right still gets an argument error before `Forbidden`.
+   turned into the model's id by the model's `Resolve` before that), then each model is asked in the order of the tool's
+   `[McpAccess]` attributes as they are written (its `Reach`, or the method of the gate the tool carries for that model)
+   and `ParentOf` is asked for each parent right after the question of the model, so a tool whose first `[McpAccess]`
+   names a root argument and a later one a child under another root asks the root argument first. A refusal is the tool
+   error of kind `Forbidden` with the text `Forbidden`. An id that is not an id of the declared type, or is the empty
+   `Guid`, is refused the same way before anything is asked; an optional argument that is absent asks nothing, and a
+   parent that is not found refuses. A controller declared `SkipResourceGates = true` has no default question on MCP, as
+   on REST (REST runs no gate for it at all): its tool is asked no `Reach`. Its ids are still read: an id that is empty,
+   malformed or missing though required is refused as `Forbidden`, `Resolve` is still called for a `Resolved` access,
+   and `ParentOf` is still asked up the chain when the tool carries a permission, or a gate on that model. A gate
+   attribute on such a tool is still asked on MCP (on REST it is an error, `APILITE004` or `APILITE020`), for its own
+   model only, and writes the facts; the admission stage is then shown only the arguments of the gated model. A private
+   tool needs the service of each model whose method it calls registered, and a tool of a `SkipResourceGates` controller
+   needs only the services of the models it resolves, of its gates, of the parents it asks for and, for a permission, of
+   the root's `Permission` method. A gate, or a `Bound` or `Resolved` `[McpAccess]`, on a tool that authenticates nobody
+   is `APILITE063`. A tool that is not private is asked no model question on either surface. The arguments are bound
+   before these questions, so an authenticated caller who lacks the right still gets an argument error before
+   `Forbidden`.
 3. The admission stage. REST: `IAdmissionStage.AdmitAsync(ctx)`. MCP: the same stage (the bound
    `ApiLiteAdmissionStage`), for every tool, with the `HttpContext` of the request. The stage reads the request's facts:
    REST's hook writes the ids of the model the route names, and of the parents above it, before the stage runs, and the
@@ -338,10 +343,11 @@ In this order, on both surfaces:
    facts to read.
 4. The permission. REST: for a route that names a model, the `Permission` method of the root of its chain, asked with
    the root's id (the model's own id for a root, the id `ParentOf` answered for a child); with no `Permission` method,
-   or no model on the route, `IAuthorizer.HasPermissionAsync(user, permission)`. False answers
-   `403 {"error":"Forbidden"}`. MCP: the same question, asked once for each distinct root the tool names, in the order
-   of its declarations (an equal root once); one false refuses, with the tool error of kind `Forbidden` and the text
-   `Forbidden`. A tool that names no model, or whose optional model arguments are all absent, asks `IAuthorizer` once.
+   or no model on the route, `IAuthorizer.HasPermissionAsync(user, permission)`. False answers `403
+   {"error":"Forbidden"}`. MCP: the same question, asked once for each distinct root the tool names, in the order of its
+   `[McpAccess]` attributes (an equal root once); one false refuses, with the tool error of kind `Forbidden` and the
+   text `Forbidden`. A tool that names no model, or whose optional model arguments are all absent, asks `IAuthorizer`
+   once.
 
 When a stage returns false and has answered nothing (the response has not started, the status is still 200, no
 `Content-Length`, nothing in a body that can be inspected), the library answers `403 {"error":"Forbidden"}` on REST and

@@ -328,8 +328,10 @@ These places are not read, and nothing reports them:
     method, and a library whose own build runs the generator is refused for it there.
 
 `[assembly: ApiLiteWriteAudit]`, `[assembly: ApiLiteDenialAudit]` and `[assembly: ApiLiteFacts]` are read per assembly:
-one of a referenced assembly does not apply to the calls this project generates, and that is not reported. These three
-diagnostics are computed from the whole compilation, so an IDE computes them again after each edit.
+one of a referenced assembly does not apply to the calls this project generates. These three diagnostics are computed
+from the whole compilation, so an IDE computes them again after each edit. A missing audit declaration is reported when
+an action or tool of this project needs it (`APILITE007`, `APILITE018`, `APILITE034`); a missing facts declaration is
+not reported.
 
 ## Remedies the messages state briefly
 
@@ -348,11 +350,14 @@ diagnostics are computed from the whole compilation, so an IDE computes them aga
   and where several methods need it, on each of them.
 - **A gate derived from a declared gate attribute** is declared itself: write `[assembly: ApiLiteGate]` for the derived
   class, with its model, in the project that generates the call (for a REST endpoint the assembly of the controller, for
-  a tool the project that declares `[McpToolHost]`), and put the attribute on the served method. The suffix of the
-  message names the assembly the base was declared in.
-- **APILITE033** advises making the member a constructor parameter. For a property the type inherits from a base class
-  and that is not virtual, a parameter of that name does not build (`CS8907`): there, remove the rule from the body type
-  and check the value in the action.
+  a tool the project that declares `[McpToolHost]`), and put the attribute on the served method. The message says that
+  the class derives from the declared attribute and that a gate is matched by its exact class; when the served method is
+  in a referenced assembly, which this project cannot change, it also names that assembly, as the one that must make the
+  declaration.
+- **APILITE033** advises making the member a constructor parameter. For a property that a record inherits from a base
+  record and that is not virtual, a parameter of that name is not a new property: the compiler warns that it is unread
+  (`CS8907`, an error when warnings are errors); there, remove the rule from the body type and check the value in the
+  action.
 - **JSONLITE001** is the embedded json.lite emitter's report that a member has a type it cannot write: the member is
   left out of the generated codec ([JSON](json.md)). Give it a type the codec can write, or mark it as ignored.
 

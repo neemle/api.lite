@@ -70,7 +70,9 @@ public sealed class ModelDeclarationDocsTests
         foreach (var name in RemovedTypes.Concat(RemovedMembers).Concat(RemovedProperties))
             Assert.Contains(name.Replace("Attribute", ""), page, StringComparison.Ordinal);
         Assert.Contains("McpHost.Audit", page, StringComparison.Ordinal);
-        Assert.Contains("McpHost.Stamp", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("McpHost.Stamp", page, StringComparison.Ordinal);
+        Assert.Contains("`Stamp` of your host class", page, StringComparison.Ordinal);
+        Assert.Empty(typeof(McpHost).GetMember("Stamp", all));
         Assert.Contains("HasPermissionAsync(userId, permission, tenantId)", page, StringComparison.Ordinal);
         Assert.All(RemovedTypes, name => Assert.DoesNotContain(runtime, t => t.Name == name));
         Assert.All(RemovedMembers, name => Assert.Empty(runtime.SelectMany(t => t.GetMember(name, all))));
@@ -367,6 +369,19 @@ public sealed class ModelDeclarationDocsTests
         Assert.Contains("IAuthenticator", mcpRegistration, StringComparison.Ordinal);
 
         Assert.Contains("shows a caller only the tools it may call", Flat(concepts), StringComparison.Ordinal);
+
+        var flatConcepts = Flat(concepts);
+        Assert.Contains("Its ids are still read", flatConcepts, StringComparison.Ordinal);
+        Assert.DoesNotContain("no id is checked", flatConcepts, StringComparison.Ordinal);
+        Assert.Contains("the other rows name types of the host, which have no default", flatConcepts);
+        Assert.DoesNotContain("Every binding defaults to a type the runtime ships", flatConcepts);
+        Assert.Contains("in the order of the tool's `[McpAccess]` attributes", flatConcepts, StringComparison.Ordinal);
+
+        Assert.DoesNotContain("The suffix of the message names the assembly", diagnostics, StringComparison.Ordinal);
+        Assert.Null(typeof(McpHost).Assembly.GetType("Neemle.ApiLite.ResolvableKinds"));
+        Assert.Contains("except `ApiLiteResolvableKinds`", manual, StringComparison.Ordinal);
+        Assert.Contains("except `ApiLiteResolvableKinds`", Flat(Read("docs/build-properties.md")));
+        Assert.Contains("are refused on its REST actions", manual, StringComparison.Ordinal);
         Assert.Contains("`ApiLiteRegister(int)` or `Dispatch(int)`, builds", migration, StringComparison.Ordinal);
         Assert.Contains("`CS0111`", migration, StringComparison.Ordinal);
         Assert.Contains("does not override a `Dispatch` of `McpHost`", migration, StringComparison.Ordinal);

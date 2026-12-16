@@ -1,8 +1,8 @@
 # Migrating to compile-time model declarations
 
 This is the one page that uses the words tenant and workspace, for the surface being left. Everywhere else the library
-speaks of a **model**: a kind of resource that your application owns, named by a route token (`{orgId}`) or by an MCP
-tool argument, that has an id type and the questions your code answers about it.
+speaks of a **model**: a kind of resource that your application owns, named by a route token (`{orgId}`) or by the
+`[McpAccess]` of an MCP tool, that has an id type and the questions your code answers about it.
 
 Before this change the library knew the tenant and its scope inside it: the attributes `[RequireTenantOwner]`,
 `[RequireTenantMember]`, `[RequireTenantOwnerOrPermission]`, `[RequireScopeMutate]` and `[McpTenancy]`, the
@@ -45,7 +45,7 @@ changelog entry are a separate decision of their own, so do not read this page a
    `[assembly: ApiLiteFacts(typeof(YourFacts))]` and
    `[assembly: ApiLiteDenialAudit(typeof(Service), nameof(Service.Method))]`. The success audit of a write (`StampFrom`
    with `Audit`) is declared with `[assembly: ApiLiteWriteAudit(typeof(Service), nameof(Service.Method))]`; the `Audit`
-   and `Stamp` members of the MCP host class are no longer called.
+   member of `McpHost` is gone and the `Stamp` member your host class declared is no longer called.
 8. **Make `IAuthorizer` two-argument.** It is `HasPermissionAsync(string userId, string permission)` and nothing else. A
    check that needed the tenant moves to the `Permission` method of the root model, which receives the id.
 9. **Take the removed build properties out of the project.** They have no effect now; see [what to read before you
@@ -71,21 +71,21 @@ changelog entry are a separate decision of their own, so do not read this page a
 | `RequestFacts`, `ApiLiteRequestFacts` | your own facts type with a static `Of(HttpContext)` that returns it, and one settable member for each model, named after the token with its first letter in upper case and typed as the id type made nullable, declared with `[assembly: ApiLiteFacts]` |
 | `PermissionDenialAudit`, `IPermissionDenialAudit` | your own service, declared with `[assembly: ApiLiteDenialAudit]`; its method takes `actor`, `entityType`, `entityId`, `attempted` and the model tokens it wants, bound by parameter name |
 | `McpHost.Audit` | `[assembly: ApiLiteWriteAudit]`: its method takes `actor`, `entityType`, `entityId`, `action` and model tokens, bound by name; a model token is read from the member of the row `StampFrom` names that is called after it |
-| `McpHost.Stamp` | nothing: it is not called any more, and `StampFrom` names the row the audit is about |
+| `Stamp` of your host class | nothing: the generated code no longer calls it, and `StampFrom` names the row the audit is about |
 | `McpPermission`, `McpPermissionAnswer` | nothing: the generated code calls the `Permission` method of your model, or `IAuthorizer`, directly |
 | `[McpTool(DenialTenant = ...)]` | `DenialArg`, the required `Guid` argument whose value the row of `AuditDenial` carries |
 | `IAuthorizer.HasPermissionAsync(userId, permission, tenantId)` | `HasPermissionAsync(userId, permission)` and the `Permission` method of the root model |
 
 ## Removed
 
-Types and members of `Neemle.ApiLite.Runtime`, removed without a replacement of the same name: `ITenantAccess`,
-`RequireTenantOwnerAttribute`, `RequireTenantMemberAttribute`, `RequireTenantOwnerOrPermissionAttribute`,
-`RequireScopeMutateAttribute`, `McpTenancyAttribute` and `McpTenancyClass`, `McpHost.AdmitTenancy`, `McpHost.Audit`,
-`McpHost.Stamp`, `McpPermission`, `McpPermissionAnswer`, `RequestFacts`, `PermissionDenialAudit`,
-`IPermissionDenialAudit`, `ApiControllerAttribute.SkipTenantResolution`, `McpToolAttribute.DenialTenant` and the
-three-argument form of `IAuthorizer`. The integration tests of isolation between models are the class
-`SecTenantIsolationTests` (`tests/Neemle.ApiLite.IntegrationTests/SecTenantIsolationTests.cs`), whose name keeps the old
-word.
+Types and members of `Neemle.ApiLite.Runtime`, removed without a replacement of the same name (the `Stamp` your host
+class declared is no longer called either): `ITenantAccess`, `RequireTenantOwnerAttribute`,
+`RequireTenantMemberAttribute`, `RequireTenantOwnerOrPermissionAttribute`, `RequireScopeMutateAttribute`,
+`McpTenancyAttribute` and `McpTenancyClass`, `McpHost.AdmitTenancy`, `McpHost.Audit`, `McpPermission`,
+`McpPermissionAnswer`, `RequestFacts`, `PermissionDenialAudit`, `IPermissionDenialAudit`,
+`ApiControllerAttribute.SkipTenantResolution`, `McpToolAttribute.DenialTenant` and the three-argument form of
+`IAuthorizer`. The integration tests of isolation between models are the class `SecTenantIsolationTests`
+(`tests/Neemle.ApiLite.IntegrationTests/SecTenantIsolationTests.cs`), whose name keeps the old word.
 
 Build properties, removed: `ApiLiteTenantAccess`, `ApiLiteRequestFacts`, `ApiLiteTenantRouteToken` and
 `ApiLiteScopeRouteToken`. The route tokens are the tokens of your declared models now, and a `StampFrom` value no longer
@@ -120,18 +120,20 @@ what the build reports. Read this list before you upgrade.
   that any referenced assembly declares counts: a project that serves such a method, or names such a model, declares it
   too (`APILITE063`, `APILITE064`), or sets `SkipResourceGates`, or marks the tool `Unscoped`.
 - **`[assembly: ApiLiteWriteAudit]`, `[assembly: ApiLiteDenialAudit]` and `[assembly: ApiLiteFacts]` are per assembly.**
-  One in a referenced assembly does not apply to the calls this project generates, and nothing reports it.
-- **`StampFrom` without `Audit` is an error, and `Audit` needs `[assembly: ApiLiteWriteAudit]`.** The `Stamp` member of
-  the host class is not called.
+  One in a referenced assembly does not apply to the calls this project generates. The build reports a missing audit
+  declaration when an action or tool of this project needs it (`APILITE007`, `APILITE018`, `APILITE034`); a missing
+  facts declaration is not reported, and the stage is shown no facts.
+- **`StampFrom` without `Audit` is an error, and `Audit` needs `[assembly: ApiLiteWriteAudit]`.** The `Stamp` member
+  your host class declared is not called.
 - **A tool of a `SkipResourceGates` controller has no default question and stamps no facts**, but a gate it declares is
   still asked, and stamps the facts. The admission stage is shown only the arguments of the gated model: an argument
   with no gate is not shown to it, even when a permission is asked about it.
 - **A gate attribute is read from a method only.** A gate on a type, or on a tool that authenticates nobody, is
   `APILITE063`.
-- **Questions run in a fixed order.** With several models in one tool the questions run in the order of the
-  declarations, so a tool with a tenant argument and a scope under another tenant asks the tenant argument first. The
-  parent of a scope is asked for right after the scope's own `Reach`, for each scope, and a scope whose parent is not
-  found is refused.
+- **Questions run in a fixed order.** With several models in one tool the questions run in the order of the tool's
+  `[McpAccess]` attributes as they are written, so a tool whose first `[McpAccess]` names the tenant argument and a
+  later one a scope under another tenant asks the tenant argument first. The parent of a scope is asked for right after
+  the scope's own `Reach`, for each scope, and a scope whose parent is not found is refused.
 - **A route is asked about one model.** A second declared model on a route is renamed (the URL does not change) and
   checked in the action; a referenced route of this shape is fixed in its library, or the reference is removed
   (`APILITE002`, `APILITE064`).
