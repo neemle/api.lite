@@ -30,6 +30,13 @@ public sealed class ValidationNestedRestNameTests
                 [Required] public string Code { get; set; } = "";
             }
             public class Back { [Valid] public Loop? Again { get; set; } }
+            public class Named { [Required(ErrorMessage = "{Name} is needed")] public string Label { get; set; } = ""; }
+            public class Bare { [Required] public string Code { get; set; } = ""; }
+            public class Holds
+            {
+                [Valid] public Named? Named { get; set; }
+                [Valid] public Bare? Bare { get; set; }
+            }
             [ApiController("")]
             public class C
             {
@@ -38,6 +45,7 @@ public sealed class ValidationNestedRestNameTests
                 [Post("c")] public Task<IResult> K(Cover body) => Task.FromResult(Results.Ok());
                 [Post("l")] public Task<IResult> L(Level body) => Task.FromResult(Results.Ok());
                 [Post("y")] public Task<IResult> Y(Loop body) => Task.FromResult(Results.Ok());
+                [Post("h")] public Task<IResult> H(Holds body) => Task.FromResult(Results.Ok());
             }
         }
         """;
@@ -56,10 +64,12 @@ public sealed class ValidationNestedRestNameTests
         Assert.Equal(
             [.. new[]
             {
-                "Back.Validate", "Cover.Validate", "Cover.ValidateRest", "Inner.Validate", "Inner.Validate+path",
-                "Inner.ValidateRest", "Inner.ValidateRest+path", "Level.Validate", "Loop.Validate", "Mid.Validate",
-                "Mid.Validate+path", "Mid.ValidateRest", "Mid.ValidateRest+path", "Outer.Validate",
-                "Outer.ValidateRest", "Plain.Validate", "Plain.Validate+path", "Top.Validate", "Top.ValidateRest",
+                "Back.Validate", "Bare.Validate", "Bare.Validate+path", "Cover.Validate", "Cover.ValidateRest",
+                "Holds.Validate", "Inner.Validate", "Inner.Validate+path", "Inner.ValidateRest",
+                "Inner.ValidateRest+path", "Level.Validate", "Loop.Validate", "Mid.Validate",
+                "Mid.Validate+path", "Mid.ValidateRest", "Mid.ValidateRest+path", "Named.Validate",
+                "Named.Validate+path", "Outer.Validate", "Outer.ValidateRest", "Plain.Validate",
+                "Plain.Validate+path", "Top.Validate", "Top.ValidateRest",
             }.Order()],
             Methods(Text()));
     }
@@ -93,6 +103,10 @@ public sealed class ValidationNestedRestNameTests
         Assert.Equal("home_address.zip_code is needed", Validate(assembly, "ValidateRest", outer));
         Assert.Equal("mid.deep.postalCode is needed", Validate(assembly, "Validate", top));
         Assert.Equal("mid.deep.zip_code is needed", Validate(assembly, "ValidateRest", top));
+        var named = Make(assembly, "Holds", ("Named", Make(assembly, "Named")));
+        var bare = Make(assembly, "Holds", ("Bare", Make(assembly, "Bare")));
+        Assert.Equal("Label is needed", Validate(assembly, "Validate", named));
+        Assert.Equal("Code is required", Validate(assembly, "Validate", bare));
         Assert.Equal("x.postalCode is needed", Validate(assembly, "Validate", inner, "x."));
         Assert.Equal("x.zip_code is needed", Validate(assembly, "ValidateRest", inner, "x."));
         Assert.Equal(Validate(assembly, "Validate", inner), Validate(assembly, "Validate", inner, ""));
@@ -105,6 +119,8 @@ public sealed class ValidationNestedRestNameTests
     [InlineData("c", "{\"the_plain\":{}}", "{\"error\":\"the_plain.title is needed\"}")]
     [InlineData("l", "{\"plain\":{}}", "{\"error\":\"plain.title is needed\"}")]
     [InlineData("y", "{}", "{\"error\":\"Code is required\"}")]
+    [InlineData("h", "{\"named\":{}}", "{\"error\":\"Label is needed\"}")]
+    [InlineData("h", "{\"bare\":{}}", "{\"error\":\"Code is required\"}")]
     public async Task A_rest_body_is_refused_with_the_rest_path(string route, string body, string answer)
     {
         var assembly = AuthOpenApiRuntime.Build(Source);
@@ -138,6 +154,28 @@ public sealed class ValidationNestedRestNameTests
         var doc = File.ReadAllText(LibraryTree.Path("docs", "diagnostics.md"));
 
         Assert.Contains("So does a type with a `[Valid]` member whose two names differ", doc, StringComparison.Ordinal);
+        Assert.Contains("A `{Field}` in the text of a rule of a nested object names the member by", doc,
+            StringComparison.Ordinal);
         Assert.Contains("`home_address.zip_code is needed` on a REST body", doc, StringComparison.Ordinal);
+        Assert.Contains("`{Name}` and the default texts carry no path: `Code is required` is the refusal of a", doc,
+            StringComparison.Ordinal);
+    }
+
+    private static string Doc(string path) => File.ReadAllText(LibraryTree.Path(path.Split('/')));
+
+    private static readonly string[] AttributeDocs = ["docs/migration-model-declaration.md", "docs/concepts.md"];
+
+    [Fact(DisplayName = "[UC-025] [APIL-109 D2] the docs list every validation attribute of the runtime and count "
+                        + "them")]
+    public void The_docs_list_every_validation_attribute()
+    {
+        var names = typeof(Neemle.ApiLite.Validation.ValidAttribute).Assembly.GetTypes()
+            .Where(type => type.Namespace == "Neemle.ApiLite.Validation" && type.IsSubclassOf(typeof(Attribute)))
+            .Select(type => type.Name[..^"Attribute".Length]).ToArray();
+
+        Assert.Equal(12, names.Length);
+        Assert.Contains("the twelve validation attributes", Doc(AttributeDocs[0]), StringComparison.Ordinal);
+        Assert.All(AttributeDocs, path => Assert.All(
+            names, name => Assert.Contains("`" + name + "`", Doc(path), StringComparison.Ordinal)));
     }
 }

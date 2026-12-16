@@ -95,10 +95,11 @@ text of a `[JsonPropertyName]`, the name the `stj` context gives), and an MCP to
 name (`uRL`). `{Name}` and the default texts name the member as declared, on both. A type with a `{Field}` template
 whose two names differ gets a second generated validator, `ValidateRest`, which the REST endpoint calls instead of
 `Validate`. So does a type with a `[Valid]` member whose two names differ, and a type that reaches such a type through
-`[Valid]` members; no other type changes. A refusal inside a nested object names the member by its path, one
-segment for each `[Valid]` member from the body down, joined by `.`, in the names of that surface:
+`[Valid]` members; no other type changes. A `{Field}` in the text of a rule of a nested object names the member by
+its path, one segment for each `[Valid]` member from the body down, joined by `.`, in the names of that surface:
 `home_address.zip_code is needed` on a REST body and `homeAddress.postalCode is needed` from `Validate`, which writes
-the camel-cased member names.
+the camel-cased member names. `{Name}` and the default texts carry no path: `Code is required` is the refusal of a
+nested `[Required] Code`.
 
 A `Code` is refused unless it starts with an ASCII letter and holds ASCII letters, digits, `_`, `.` and `-` only
 (`^[A-Za-z][A-Za-z0-9_.-]*$`). An `ErrorMessage` or a `Code` that is not written, or written as `null`, is not set: the

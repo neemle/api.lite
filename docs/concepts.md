@@ -36,8 +36,11 @@ implicit using):
 | `[WireIgnore]` | property or field | the member is left out of the JSON object the codecs write: always (the default), or under the `Condition` (`WhenWritingDefault`, `WhenWritingNull`). The schema of an envelope does not require a member left out under a condition and does not describe one left out always. |
 
 Request-body DTOs may use the validation attributes of `Neemle.ApiLite.Validation` (`Required`, `Email`, `MaxLength`,
-`MinLength`, `Minimum`, `Maximum`, `OneOf`, `Pattern`, `MinItems`, `MaxItems` and `Check`, which names a static method
-the build resolves, see [APILITE044](diagnostics.md#apilite044-a-check-the-build-cannot-resolve)) on their properties.
+`MinLength`, `Minimum`, `Maximum`, `OneOf`, `Pattern`, `MinItems`, `MaxItems`, `Check`, which names a static method
+the build resolves, see [APILITE044](diagnostics.md#apilite044-a-check-the-build-cannot-resolve), and `Valid`, which
+checks a nested object with its own rules, see
+[APILITE042](diagnostics.md#apilite042-a-validation-attribute-on-a-member-of-a-type-it-does-not-take)) on their
+properties.
 On a constructor parameter one of them checks nothing and is `APILITE049`: a record that makes a property of the
 parameter writes `[property: Required]`. On a parameter of a REST action or of an `[McpTool]` method it is `APILITE006`,
 with an ignored `property:` or `field:` target too; a tool of a referenced library is reported at the host, without a
@@ -126,7 +129,9 @@ not reported; `[Email]`, `[MinLength]`, `[MaxLength]`, `[OneOf]` and `[Pattern]`
 of one of them; `[MinItems]` and `[MaxItems]` on a `T[]`, `List<T>`, `IReadOnlyList<T>` or `IReadOnlyCollection<T>`
 (a member of any other type under `[OneOf]`, `[Pattern]`, `[Minimum]`, `[Maximum]`, `[MinItems]` or `[MaxItems]` is
 `APILITE042`); `[Required]` on a collection that also carries `[MinItems]` or `[MaxItems]`, for which only null is
-absent. Any other pair makes no rule. Rules are checked
+absent; `[Check]` on a member of the type its static method takes; `[Valid]` on a class or record class of this
+project that has no type parameters and carries a checked rule (`APILITE042` otherwise). Any other pair makes no rule.
+Rules are checked
 on a **REST** body and on the body shape of an **MCP** tool, and only where the project generates a validator for the
 exact type of the body parameter:
 
