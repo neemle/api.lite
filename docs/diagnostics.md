@@ -94,7 +94,11 @@ codec's names, so a REST refusal names the member as the document does (`url` fo
 text of a `[JsonPropertyName]`, the name the `stj` context gives), and an MCP tool argument is the camel-cased member
 name (`uRL`). `{Name}` and the default texts name the member as declared, on both. A type with a `{Field}` template
 whose two names differ gets a second generated validator, `ValidateRest`, which the REST endpoint calls instead of
-`Validate`; no other type changes.
+`Validate`. So does a type with a `[Valid]` member whose two names differ, and a type that reaches such a type through
+`[Valid]` members; no other type changes. A refusal inside a nested object names the member by its path, one
+segment for each `[Valid]` member from the body down, joined by `.`, in the names of that surface:
+`home_address.zip_code is needed` on a REST body and `homeAddress.postalCode is needed` from `Validate`, which writes
+the camel-cased member names.
 
 A `Code` is refused unless it starts with an ASCII letter and holds ASCII letters, digits, `_`, `.` and `-` only
 (`^[A-Za-z][A-Za-z0-9_.-]*$`). An `ErrorMessage` or a `Code` that is not written, or written as `null`, is not set: the

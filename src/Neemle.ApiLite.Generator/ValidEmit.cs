@@ -17,7 +17,7 @@ internal static class ValidEmit
     internal static IEnumerable<CsStatement> Cascade(ValidationRule rule, CsExpression subject)
     {
         var prefix = Path(rule.Prefixed, rule.Wire + ".");
-        var call = Cs.Id("Validate").Call(Cs.Id(Nested), prefix);
+        var call = Cs.Id(rule.Callee).Call(Cs.Id(Nested), prefix);
         yield return Cs.Block(Cs.If(
             Cs.Binary(CsOperator.AndAlso, Bound(subject, Nested), Bound(call, Refusal)),
             Cs.Body(Cs.Return(Cs.Id(Refusal)))));
@@ -42,18 +42,47 @@ internal static class ValidEmit
             Rules: type.Rules.Where(rule => !IsValid(rule) || !Closes(type.TypeFull, rule)).ToArray()))];
     }
 
-    internal static (string TypeFull, CsStatement[] Statements)[] PathBodies(
-        (string TypeFull, ValidationRule[] Rules)[] types, Func<ValidationRule, IEnumerable<CsStatement>> checks)
+    internal static HashSet<string> RestTypes((string TypeFull, ValidationRule[] Rules)[] types)
     {
-        var targets = types.SelectMany(type => type.Rules).Where(IsValid).Select(rule => rule.Args[0])
+        var rest = types.Where(type => type.Rules.Any(ValidationEmit.NeedsRest)).Select(type => type.TypeFull)
             .ToHashSet(StringComparer.Ordinal);
-        return [.. types.Where(type => targets.Contains(type.TypeFull))
-            .Select(type => (type.TypeFull, PathBody(type.Rules, checks)))];
+        bool grew;
+        do
+        {
+            var found = types.Where(type => !rest.Contains(type.TypeFull)
+                && type.Rules.Where(IsValid).Any(rule => rest.Contains(rule.Args[0]))).Select(type => type.TypeFull)
+                .ToList();
+            grew = found.Count > 0;
+            rest.UnionWith(found);
+        }
+        while (grew);
+        return rest;
     }
 
-    private static CsStatement[] PathBody(
-        ValidationRule[] rules, Func<ValidationRule, IEnumerable<CsStatement>> checks) =>
-        [.. rules.SelectMany(rule => checks(rule with { Prefixed = true })), Cs.Return(Cs.Literal(null))];
+    internal static (string Name, string TypeFull, bool Path, ValidationRule[] Rules)[] Overloads(
+        (string TypeFull, ValidationRule[] Rules)[] types)
+    {
+        var rest = RestTypes(types);
+        var targets = types.SelectMany(type => type.Rules).Where(IsValid).Select(rule => rule.Args[0])
+            .ToHashSet(StringComparer.Ordinal);
+        return [.. types.SelectMany(type => Variants(type, rest, false)),
+            .. types.Where(type => targets.Contains(type.TypeFull)).SelectMany(type => Variants(type, rest, true))];
+    }
+
+    private static IEnumerable<(string Name, string TypeFull, bool Path, ValidationRule[] Rules)> Variants(
+        (string TypeFull, ValidationRule[] Rules) type, HashSet<string> rest, bool path)
+    {
+        var rules = type.Rules.Select(rule => rule with { Prefixed = path }).ToArray();
+        yield return ("Validate", type.TypeFull, path, rules);
+        if (rest.Contains(type.TypeFull))
+            yield return ("ValidateRest", type.TypeFull, path, [.. rules.Select(rule => Rested(rule, rest))]);
+    }
+
+    private static ValidationRule Rested(ValidationRule rule, HashSet<string> rest) => rule with
+    {
+        Wire = rule.Rest,
+        Callee = IsValid(rule) && rest.Contains(rule.Args[0]) ? "ValidateRest" : "Validate",
+    };
 
     private static bool IsValid(ValidationRule rule) => rule.Kind == ValidationKinds.ValidKind;
 

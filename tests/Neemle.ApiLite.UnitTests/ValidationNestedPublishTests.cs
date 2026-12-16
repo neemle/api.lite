@@ -68,7 +68,7 @@ public sealed class ValidationNestedPublishTests
     private static readonly string[] OneTypeFiles =
     [
         "src/Neemle.ApiLite.Runtime/ValidAttribute.cs", "src/Neemle.ApiLite.Generator/ValidTargets.cs",
-        "src/Neemle.ApiLite.Generator/ValidEmit.cs", "src/Neemle.ApiLite.Generator/ValidationRule.Prefixed.cs",
+        "src/Neemle.ApiLite.Generator/ValidEmit.cs",
     ];
 
     private static string Read(string path) => File.ReadAllText(LibraryTree.Path(path.Split('/')));

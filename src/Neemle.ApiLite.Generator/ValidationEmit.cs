@@ -279,36 +279,24 @@ internal static class ValidationEmit
             cls = cls.Class(PatternName(i)).Private().Static()
                 .Field(Cs.Type(RegexType), "Value").Internal().Static().ReadOnly()
                 .Initialize(NewRegex(patterns[i])).End().End();
-        foreach (var t in types)
-        foreach (var (name, rules) in Validators(t.Rules))
+        foreach (var overload in ValidEmit.Overloads(types))
         {
-            var statements = rules.SelectMany(rule => Checks(rule, sets, patterns)).ToList();
+            var statements = overload.Rules.SelectMany(rule => Checks(rule, sets, patterns)).ToList();
             statements.Add(Cs.Return(Cs.Literal(null)));
-            cls = cls.Method(Cs.Nullable(Cs.Type<string>()), name).Public().Static()
-                .Parameter(Cs.Type("global::" + t.TypeFull), "d").Body(statements.ToArray()).End();
+            var method = cls.Method(Cs.Nullable(Cs.Type<string>()), overload.Name).Public().Static()
+                .Parameter(Cs.Type("global::" + overload.TypeFull), "d");
+            if (overload.Path) method = method.Parameter(Cs.Type<string>(), "path");
+            cls = method.Body(statements.ToArray()).End();
         }
 
-        var paths = ValidEmit.PathBodies(types, rule => Checks(rule, sets, patterns));
-        foreach (var path in paths)
-            cls = cls.Method(Cs.Nullable(Cs.Type<string>()), "Validate").Public().Static()
-                .Parameter(Cs.Type("global::" + path.TypeFull), "d").Parameter(Cs.Type<string>(), "path")
-                .Body(path.Statements).End();
         return cls.End().Render();
     }
 
     internal static bool NeedsRest(ValidationRule rule) =>
         rule.Rest.Length > 0 && rule.Rest != rule.Wire
-        && MessageTemplate.Parse(rule.Template, ValidationKinds.AllowedOf(rule.Kind)).Segments
-            .Any(segment => segment.Placeholder == TemplatePlaceholder.Field);
-
-    private static ValidationRule RestNamed(ValidationRule rule) => rule with { Wire = rule.Rest };
-
-    private static IEnumerable<(string Name, ValidationRule[] Rules)> Validators(ValidationRule[] rules)
-    {
-        yield return ("Validate", rules);
-        if (rules.Any(NeedsRest))
-            yield return ("ValidateRest", [.. rules.Select(RestNamed)]);
-    }
+        && (rule.Kind == ValidationKinds.ValidKind
+            || MessageTemplate.Parse(rule.Template, ValidationKinds.AllowedOf(rule.Kind)).Segments
+                .Any(segment => segment.Placeholder == TemplatePlaceholder.Field));
 
     internal static string Render((string TypeFull, (string Prop, string Kind, int N)[] Rules)[] types) =>
         Render(types.Select(t => (t.TypeFull, t.Rules.Select(Legacy).ToArray())).ToArray());
