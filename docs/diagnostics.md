@@ -419,16 +419,17 @@ These are warnings about a type the generators read whose generated artifacts do
 different things and never the same member:
 
 - **APILITE030**: the generators saw a validation rule on the body type (`[Required]`, `[MinLength]`, `[MaxLength]`,
-  `[Email]`, `[Minimum]`, `[Maximum]`, `[OneOf]`, `[Pattern]`, `[MinItems]` or `[MaxItems]` on a property of the type or
-  of a base type, or on a property of an interface it implements) but cannot write a validator for the type, so the
-  endpoint accepts the body unchecked. That is the case for a type declared in a referenced assembly, a generic type, a
+  `[Email]`, `[Minimum]`, `[Maximum]`, `[OneOf]`, `[Pattern]`, `[MinItems]`, `[MaxItems]`, `[Check]` or `[Valid]` on a
+  property of the type or of a base type, or on a property of an interface it implements) but cannot write a validator
+  for the type, so the endpoint accepts the body unchecked. That is the case for a type declared in a referenced
+  assembly, a generic type, a
   type the generated code cannot name (private, protected, file-local or obsolete as an error), and a type nested in a
   generic type or in such a type. A `protected internal` or `internal` type is validated. It is reported at the body
   parameter of the action, once for each route the action has. On an MCP tool it is reported at the parameter of a body shape that gets
   no validator too. A rule whose argument or member type the validator cannot use counts as a rule: a refused pattern,
-  an invalid `ErrorMessage` or `Code`, or `[Minimum]`, `[Maximum]`, `[OneOf]`, `[Pattern]`, `[MinItems]` or
-  `[MaxItems]` on a member of a type it does not take. `[Required]`, `[Email]`, `[MinLength]` or `[MaxLength]` on a type
-  it does not take is no rule.
+  an invalid `ErrorMessage` or `Code`, a `[Check]` whose method the build cannot resolve for the member, or
+  `[Minimum]`, `[Maximum]`, `[OneOf]`, `[Pattern]`, `[MinItems]`, `[MaxItems]` or `[Valid]` on a member of a type it
+  does not take. `[Required]`, `[Email]`, `[MinLength]` or `[MaxLength]` on a type it does not take is no rule.
 - **APILITE033**: an MCP tool whose body shape has a validator but a rule on a member the tool never sets (the tool
   binds the positional members of the shape from its arguments and no other). The validator would read a value
   nothing sets and refuse every call, so the tool does not call it, and none of the rules of that shape is checked,

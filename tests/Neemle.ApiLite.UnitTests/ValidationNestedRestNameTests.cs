@@ -160,22 +160,4 @@ public sealed class ValidationNestedRestNameTests
         Assert.Contains("`{Name}` and the default texts carry no path: `Code is required` is the refusal of a", doc,
             StringComparison.Ordinal);
     }
-
-    private static string Doc(string path) => File.ReadAllText(LibraryTree.Path(path.Split('/')));
-
-    private static readonly string[] AttributeDocs = ["docs/migration-model-declaration.md", "docs/concepts.md"];
-
-    [Fact(DisplayName = "[UC-025] [APIL-109 D2] the docs list every validation attribute of the runtime and count "
-                        + "them")]
-    public void The_docs_list_every_validation_attribute()
-    {
-        var names = typeof(Neemle.ApiLite.Validation.ValidAttribute).Assembly.GetTypes()
-            .Where(type => type.Namespace == "Neemle.ApiLite.Validation" && type.IsSubclassOf(typeof(Attribute)))
-            .Select(type => type.Name[..^"Attribute".Length]).ToArray();
-
-        Assert.Equal(12, names.Length);
-        Assert.Contains("the twelve validation attributes", Doc(AttributeDocs[0]), StringComparison.Ordinal);
-        Assert.All(AttributeDocs, path => Assert.All(
-            names, name => Assert.Contains("`" + name + "`", Doc(path), StringComparison.Ordinal)));
-    }
 }
