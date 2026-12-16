@@ -1,10 +1,14 @@
 namespace Neemle.ApiLite.Tests;
 
-internal sealed class ProgressGatedBody(int passes = 0) : Stream
+internal sealed class ProgressGatedBody(int passes = 0, int blockedFlushes = 0) : Stream
 {
     private readonly RecordingResponseBody inner = new();
 
     private int writes;
+
+    private int flushes;
+
+    internal Action? OnEntered { get; set; }
 
     internal TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -31,6 +35,7 @@ internal sealed class ProgressGatedBody(int passes = 0) : Stream
     {
         if (Interlocked.Increment(ref writes) > passes)
         {
+            OnEntered?.Invoke();
             Entered.TrySetResult();
             await Release.Task.WaitAsync(cancellationToken);
         }
@@ -38,7 +43,12 @@ internal sealed class ProgressGatedBody(int passes = 0) : Stream
         await inner.WriteAsync(buffer, cancellationToken);
     }
 
-    public override Task FlushAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    public override async Task FlushAsync(CancellationToken cancellationToken)
+    {
+        if (Interlocked.Increment(ref flushes) > blockedFlushes) return;
+        Entered.TrySetResult();
+        await Release.Task.WaitAsync(cancellationToken);
+    }
 
     public override void Flush()
     {

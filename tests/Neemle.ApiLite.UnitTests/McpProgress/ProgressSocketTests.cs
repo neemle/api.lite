@@ -8,11 +8,12 @@ namespace Neemle.ApiLite.Tests;
 [Trait("Layer", "Unit")]
 public sealed class ProgressSocketTests
 {
-    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(45);
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(8);
 
     [Fact(DisplayName = "[SEC][UC-043] [APIL-106 D8] over a real socket a client that sends the call and never reads "
                         + "cannot freeze the handler or hold the slot: the stalled write is cut, the call is "
-                        + "cancelled, the connection is aborted and the slot is free again")]
+                        + "cancelled, the connection is aborted and the slot is free again, all within 8 s: "
+                        + "the cut is at the configured 300 ms, not at the 10 s default")]
     public async Task A_client_that_never_reads_cannot_hold_the_call()
     {
         var flood = new Flood();

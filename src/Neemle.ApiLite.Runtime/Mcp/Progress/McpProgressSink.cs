@@ -111,11 +111,11 @@ internal sealed class McpProgressSink : IMcpProgress, IAsyncDisposable
         if (!opened)
         {
             opened = true;
-            if (!await BoundedAsync(writer.OpenAsync())) return;
+            if (!await BoundedAsync(writer.OpenAsync)) return;
         }
 
         var frame = McpProgressFrame.Notification(token, progress, total, message);
-        if (!await BoundedAsync(writer.WriteMessageAsync(frame))) return;
+        if (!await BoundedAsync(() => writer.WriteMessageAsync(frame))) return;
         (sentProgress, sentAt) = (progress, time.GetTimestamp());
     }
 
@@ -124,7 +124,7 @@ internal sealed class McpProgressSink : IMcpProgress, IAsyncDisposable
         try
         {
             var frame = Encoding.UTF8.GetBytes(McpModernToolsCall.WithResultType(answer));
-            if (stalled || !await BoundedAsync(writer.WriteMessageAsync(frame))) context.Abort();
+            if (stalled || !await BoundedAsync(() => writer.WriteMessageAsync(frame))) context.Abort();
         }
         catch (Exception)
         {
@@ -134,10 +134,11 @@ internal sealed class McpProgressSink : IMcpProgress, IAsyncDisposable
         return Results.Empty;
     }
 
-    private async Task<bool> BoundedAsync(Task<bool> write)
+    private async Task<bool> BoundedAsync(Func<Task<bool>> start)
     {
         using var watch = new CancellationTokenSource();
         var expired = Task.Delay(limit, time, watch.Token);
+        var write = start();
         if (await Task.WhenAny(write, expired) == write)
         {
             await watch.CancelAsync();
