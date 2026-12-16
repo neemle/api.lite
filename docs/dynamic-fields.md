@@ -163,7 +163,9 @@ quoted from `demo/DemoCheck.cs`.
 - **APILITE007** also refuses, on an MCP tool's body, a marked member that is not nullable (a caller that sets no field
   sends nothing) and a marked member that also carries `[ApiParam]` (the marker already publishes the description).
 - Nested body types are checked only when they are declared in source: a marked container inside a type from a
-  referenced assembly is not seen.
+  referenced assembly is not seen. The walk also goes only 32 levels of nested types down from the body and looks at
+  2000 distinct types of one body (a type that several members share counts once). A marked container beyond either
+  limit is not seen either: it is not refused, and the OpenAPI document publishes it as a plain map.
 - The description published for the container is a neutral sentence of the library followed by a sentence on the value
   types. An application states its own first sentence in assembly metadata, `Neemle.ApiLite.McpMapProse` and
   `Neemle.ApiLite.OpenApiMapProse` (see [build properties](build-properties.md#configured-map-prose)), for example to

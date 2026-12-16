@@ -13,13 +13,19 @@ public sealed class ConfiguredMapContainerDepthTests
         "public sealed class C" + marked + "_" + i + " { "
         + (i < marked ? "public C" + marked + "_" + (i + 1) + "? Next { get; set; }" : Marker) + " }"));
 
-    private static string Fan(int width, int marked)
-    {
-        var members = Enumerable.Range(0, width).Select(i => "public F" + i + "? P" + i + " { get; set; } ");
-        var types = Enumerable.Range(0, width).Select(i => "public sealed class F" + i
-            + (i == marked ? " { " + Marker + " } " : " { public int N { get; set; } } "));
-        return "public sealed class Root { " + string.Concat(members) + "} " + string.Concat(types);
-    }
+    private const int Width = 2100;
+
+    private static string Fillers() => string.Concat(Enumerable.Range(0, Width).Select(i =>
+        "public sealed class F" + i + " { public int N { get; set; } } "));
+
+    private static string Fan(int fillers) => "public sealed class Fan" + fillers + " { "
+        + string.Concat(Enumerable.Range(0, fillers).Select(i => "public F" + i + "? P" + i + " { get; set; } "))
+        + "public Holder? H { get; set; } } ";
+
+    private static string Diamond() => string.Concat(Enumerable.Range(0, 13).Select(i => "public sealed class D" + i
+        + (i < 12 ? " { public D" + (i + 1) + "? X { get; set; } public D" + (i + 1) + "? Y { get; set; } } "
+            : " { public int N { get; set; } } ")))
+        + "public sealed class Shared { public D0? Diamond { get; set; } public Holder? Late { get; set; } } ";
 
     private static Compilation Compile(string types) => GeneratorCompileHarness.Compile(
         "MapDepth" + Guid.NewGuid().ToString("N"),
@@ -28,6 +34,10 @@ public sealed class ConfiguredMapContainerDepthTests
 
     private static readonly Lazy<Compilation> Chains =
         new(() => Compile(string.Concat(new[] { 1, 31, 32, 33 }.Select(Chain))));
+
+    private static readonly Lazy<Compilation> Wide = new(() => Compile(
+        "public sealed class Holder { " + Marker + " } " + Fillers() + Diamond()
+        + string.Concat(new[] { 10, 1998, 1999, 2050 }.Select(Fan))));
 
     [Theory(DisplayName = "[UC-030] [APIL-131] the walk for a marker below the top level sees the 32nd level of "
                           + "nested types and no deeper one")]
@@ -43,14 +53,25 @@ public sealed class ConfiguredMapContainerDepthTests
         Assert.Equal(refused, refusal.Contains("carries [McpConfiguredMap] below the top level"));
     }
 
-    [Fact(DisplayName = "[UC-030] [APIL-131] the walk stops after 2000 distinct types: a marker among the first "
-                        + "ones is refused, one among the later ones is not seen")]
-    public void The_walk_stops_at_2000_types()
+    [Theory(DisplayName = "[UC-030] [APIL-131] the walk looks at the 2000th distinct type and no later one")]
+    [InlineData(10, true)]
+    [InlineData(1998, true)]
+    [InlineData(1999, false)]
+    [InlineData(2050, false)]
+    public void The_walk_stops_after_2000_types(int fillers, bool refused)
     {
-        var early = Compile(Fan(2100, 10)).GetTypeByMetadataName("M.Root")!;
-        var late = Compile(Fan(2100, 2050)).GetTypeByMetadataName("M.Root")!;
+        var body = Wide.Value.GetTypeByMetadataName("M.Fan" + fillers)!;
 
-        Assert.False(ConfiguredMapContainer.Reachable(early, out _));
-        Assert.True(ConfiguredMapContainer.Reachable(late, out _));
+        Assert.Equal(!refused, ConfiguredMapContainer.Reachable(body, out _));
+    }
+
+    [Fact(DisplayName = "[UC-030] [APIL-131] a type that many members share is walked once, so it does not spend the "
+                        + "budget that a marked member after it needs")]
+    public void A_shared_type_is_walked_once()
+    {
+        var body = Wide.Value.GetTypeByMetadataName("M.Shared")!;
+
+        Assert.False(ConfiguredMapContainer.Reachable(body, out var refusal));
+        Assert.Contains("'Shared.late.bag' carries [McpConfiguredMap] below the top level", refusal);
     }
 }

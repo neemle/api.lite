@@ -135,7 +135,7 @@ internal static class ConfiguredMapContainer
         return true;
     }
 
-    private const int MaxDepth = 32;
+    internal const int MaxDepth = 32;
 
     internal static bool Reachable(INamedTypeSymbol body, out string refusal)
     {
