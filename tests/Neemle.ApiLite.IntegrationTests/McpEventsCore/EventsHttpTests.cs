@@ -61,16 +61,19 @@ public sealed class EventsHttpTests : IAsyncLifetime
                         + "permission and a permitted caller each see only the types they may subscribe to")]
     public async Task Visibility_over_http()
     {
-        rig.Registry.Apply(
+        await using var signedIn = await EventsHttpRig.StartAsync(events: true, authenticated: true);
+        McpEventTypeChange[] types =
         [
             McpEventTypeChange.Add(Type("a.public", McpToolAccess.Public, "p")),
             McpEventTypeChange.Add(Type("b.signed", McpToolAccess.Authenticated, "s")),
             McpEventTypeChange.Add(Type("c.permitted", McpToolAccess.Permission("events.read"), "r")),
-        ]);
+        ];
+        rig.Registry.Apply(types);
+        signedIn.Registry.Apply(types);
 
         var anonymous = await rig.ModernAsync("events/list");
-        var plain = await rig.ModernAsync("events/list", EventsHttpRig.Plain);
-        var granted = await rig.ModernAsync("events/list", EventsHttpRig.Granted);
+        var plain = await signedIn.ModernAsync("events/list", EventsHttpRig.Plain);
+        var granted = await signedIn.ModernAsync("events/list", EventsHttpRig.Granted);
 
         Assert.Equal(["a.public"], Names(anonymous.Body));
         Assert.Equal(["a.public", "b.signed"], Names(plain.Body));

@@ -22,7 +22,8 @@ internal sealed class EventsHttpRig : IAsyncDisposable
 
     internal IMcpEventTypeRegistry Registry => host.Services.GetRequiredService<IMcpEventTypeRegistry>();
 
-    internal static async Task<EventsHttpRig> StartAsync(bool events, McpEras eras = McpEras.Both)
+    internal static async Task<EventsHttpRig> StartAsync(
+        bool events, McpEras eras = McpEras.Both, bool authenticated = false)
     {
         var started = await LoopbackMcpHost.StartAsync(
             collection =>
@@ -35,7 +36,7 @@ internal sealed class EventsHttpRig : IAsyncDisposable
                     options.Mcp.Eras = eras;
                     options.Mcp.EventDelivery = McpEventDelivery.Poll | McpEventDelivery.Push;
                 });
-                collection.AddSingleton<IAuthenticator, SecHeaderAuthenticator>();
+                if (authenticated) collection.AddSingleton<IAuthenticator, SecHeaderAuthenticator>();
                 collection.AddSingleton<IAuthorizer, GrantsOneUser>();
             },
             app => McpEndpoint.Map(
