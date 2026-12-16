@@ -97,6 +97,50 @@ public sealed class McpGateFailClosedTests
         Assert.Equal(0, McpSecurityFixtures.Ran);
     }
 
+    [Fact(DisplayName = "[SEC][UC-042][APIL-164 AC3] a registry call with VALID arguments whose authorizer fails after "
+                        + "the REQUEST was cancelled ends in cancellation at the registry gate, not in a refusal")]
+    public async Task The_gate_rethrows_cancellation_of_the_request()
+    {
+        McpSecurityFixtures.Reset();
+        using var source = new CancellationTokenSource();
+        var authorizer = new StubAuthorizer((_, _) =>
+        {
+            source.Cancel();
+            throw new InvalidOperationException(Failures.Secret);
+        });
+        await using var world = new RuntimeWorld(authorizer, aborted: source.Token);
+        world.Registry.Add(RuntimeEntries.With(RuntimeEntries.Guarded, McpToolAccess.Permission(Needed)));
+
+        var failure = await Assert.ThrowsAnyAsync<Exception>(() => world.CallAsync(
+            new VisibilityHost(Specs(), Rows()), Granted, RuntimeEntries.Guarded, RuntimeFixture.Valid));
+
+        Assert.IsAssignableFrom<OperationCanceledException>(failure);
+        Assert.Equal(0, McpSecurityFixtures.Ran);
+    }
+
+    [Fact(DisplayName = "[SEC][UC-042][APIL-164 AC3] an admission stage that fails after the REQUEST was cancelled "
+                        + "ends the registry call in cancellation, not in a refusal")]
+    public async Task The_stage_consult_rethrows_cancellation_of_the_request()
+    {
+        McpSecurityFixtures.Reset();
+        using var source = new CancellationTokenSource();
+        var stage = new StubStage(() =>
+        {
+            source.Cancel();
+            throw new InvalidOperationException(Failures.Secret);
+        });
+        await using var world = new RuntimeWorld(
+            StubAuthorizer.Granting, aborted: source.Token,
+            configure: services => services.AddSingleton<IAdmissionStage>(stage));
+        world.Registry.Add(RuntimeEntries.With(RuntimeEntries.Signed, McpToolAccess.Authenticated));
+
+        var failure = await Assert.ThrowsAnyAsync<Exception>(() => world.CallAsync(
+            new VisibilityHost(Specs(), Rows()), Plain, RuntimeEntries.Signed, RuntimeFixture.Valid));
+
+        Assert.IsAssignableFrom<OperationCanceledException>(failure);
+        Assert.Equal((1, 0), (stage.Asked, McpSecurityFixtures.Ran));
+    }
+
     [Theory(DisplayName = "[SEC][UC-042][APIL-164 AC3] a throwing authorizer on a generated tool the caller sends "
                           + "malformed arguments to is refused 'Forbidden' before the validation answer, for any "
                           + "exception type")]
