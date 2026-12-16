@@ -293,10 +293,12 @@ internal static class ValidationEmit
     }
 
     internal static bool NeedsRest(ValidationRule rule) =>
-        rule.Rest.Length > 0 && rule.Rest != rule.Wire
-        && (rule.Kind == ValidationKinds.ValidKind
-            || MessageTemplate.Parse(rule.Template, ValidationKinds.AllowedOf(rule.Kind)).Segments
-                .Any(segment => segment.Placeholder == TemplatePlaceholder.Field));
+        rule.Rest.Length > 0 && rule.Rest != rule.Wire && (rule.Kind == ValidationKinds.ValidKind || NamesField(rule));
+
+    internal static bool NamesField(ValidationRule rule) =>
+        rule.Template.Length > 0
+        && MessageTemplate.Parse(rule.Template, ValidationKinds.AllowedOf(rule.Kind)).Segments
+            .Any(segment => segment.Placeholder == TemplatePlaceholder.Field);
 
     internal static string Render((string TypeFull, (string Prop, string Kind, int N)[] Rules)[] types) =>
         Render(types.Select(t => (t.TypeFull, t.Rules.Select(Legacy).ToArray())).ToArray());

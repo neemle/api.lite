@@ -99,7 +99,9 @@ whose two names differ gets a second generated validator, `ValidateRest`, which 
 its path, one segment for each `[Valid]` member from the body down, joined by `.`, in the names of that surface:
 `home_address.zip_code is needed` on a REST body and `homeAddress.postalCode is needed` from `Validate`, which writes
 the camel-cased member names. `{Name}` and the default texts carry no path: `Code is required` is the refusal of a
-nested `[Required] Code`.
+nested `[Required] Code`. A `[Valid]` member that is a collection adds the index of the element, counted from 0
+and counting a null element, in brackets after its name: `lines[2].name is needed` from `Validate` and
+`the_lines[2].zip_code is needed` on a REST body.
 
 A `Code` is refused unless it starts with an ASCII letter and holds ASCII letters, digits, `_`, `.` and `-` only
 (`^[A-Za-z][A-Za-z0-9_.-]*$`). An `ErrorMessage` or a `Code` that is not written, or written as `null`, is not set: the
@@ -147,14 +149,22 @@ once, at the `[MaxItems]`, and both rules stay written. Equal size bounds are ac
 one value, no member), is one error with the reason in place of the accepted types, and no check is written for it.
 `[Valid]` is checked this way too. It takes a class or record class declared in this project, with no type parameters,
 that carries at least one validation attribute that is checked (a class whose only rule is another `[Valid]` counts when
-that one reaches a checked rule), and an `Optional<T>` of such a class. A member of any other type (a number or its
-nullable, `string`, an enum, a struct or its nullable, an interface, `object`, an array, a `List<T>`, a generic class,
-an `Optional<T>` of any other type, a `Clearable<T>`), a class of a referenced assembly (the generated validator of this
-project cannot name an overload of it) and a class with no checked rule are each one error at the attribute, with the
-reason, and the rule is not emitted. Give the member a class of this project that carries a validation attribute, or
-remove `[Valid]` and check the nested value in the action. A cycle of `[Valid]` members (`A` to `B` and back to `A`, or
-`A` to `A`) is not cascaded: every `[Valid]` member on the cycle is left out of the generated validators, and nothing
-reports it yet. `[Valid]` skips a null nested object and does not refuse it: check it in the action. A member is
+that one reaches a checked rule), and an `Optional<T>` of such a class. It also takes a `T[]`, a `List<T>`, an
+`IReadOnlyList<T>` or an `IReadOnlyCollection<T>` of such a class (an element annotated as nullable is the same class),
+and an `Optional<T>` of one of those: each element is checked in index order and the refusal is the first message of the
+first element that has one. A null element and a null collection are skipped, an empty collection passes, and a
+`[MinItems]` or `[MaxItems]` on the same member is checked before its elements, whatever the order of the attributes. A
+member of any other type (a number or its nullable, `string`, an enum, a struct or its nullable, an interface, `object`,
+a generic class, any other collection such as an `IEnumerable<T>`, a `HashSet<T>` or a dictionary, a multidimensional
+array, an array or a list of arrays or lists, an array or a list of anything but such a class, an `Optional<T>` of any
+other type, a `Clearable<T>`), a class of a referenced assembly (the generated validator of this project cannot name an
+overload of it) and a class with no checked rule, alone or as the element of an array or a list, are each one error at
+the attribute, with the reason, and the rule is not emitted. Give the member a class of this project that carries a
+validation attribute (or an array or a list of one), or remove `[Valid]` and check the nested value in the action. A
+cycle of `[Valid]` members (`A` to `B` and back to `A`, or `A` to `A`)
+is not cascaded: every `[Valid]` member on the cycle is left out of the generated validators, and nothing reports it
+yet; a cycle that goes through an array or a list is left out the same way.
+`[Valid]` skips a null nested object and does not refuse it: check it in the action. A member is
 checked by its declared type, so the extra rules of a derived instance are not run. A nested object in the body of an
 MCP tool is not bound: a constructor-bound member is `APILITE007` and a member the tool does not bind is `APILITE033`,
 whose validator is not called.

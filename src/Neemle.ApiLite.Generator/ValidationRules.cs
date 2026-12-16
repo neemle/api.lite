@@ -14,7 +14,8 @@ internal static class ValidationRules
         [.. Applied(property, inherits, kinds)
             .Select(applied => (applied.Kind, Site: Site(applied, property.Type, from)))
             .Where(read => Usable(read.Kind, read.Site))
-            .Select(read => read.Kind.Rule(property, read.Site))];
+            .Select(read => read.Kind.Rule(property, read.Site))
+            .OrderBy(rule => rule.OfElements)];
 
     internal static ValidationSite Site(
         (ValidationKind Kind, AttributeData Attribute, IPropertySymbol Declared) applied, ITypeSymbol type,
