@@ -37,6 +37,57 @@ internal static class WireMembers
     internal static bool IsRequestMember(IPropertySymbol property) =>
         IsCandidate(property) && property.GetMethod is not null;
 
+    internal static bool IsAssignable(
+        IPropertySymbol property, INamedTypeSymbol owner, IAssemblySymbol host, bool included, bool perDeclaration)
+    {
+        var declarations = perDeclaration ? [property] : Chain(property);
+        var setter = declarations.Select(declared => declared.SetMethod).FirstOrDefault(set => set is not null);
+        return (setter is not null && (setter.DeclaredAccessibility == Accessibility.Public || included))
+            || Binds(Constructor(owner, host, perDeclaration), property);
+    }
+
+    private static IEnumerable<IPropertySymbol> Chain(IPropertySymbol property)
+    {
+        for (var declared = property; declared is not null; declared = declared.OverriddenProperty)
+            yield return declared;
+    }
+
+    private static IMethodSymbol? Constructor(INamedTypeSymbol owner, IAssemblySymbol host, bool systemTextJson)
+    {
+        var all = owner.InstanceConstructors.Where(c => !c.IsImplicitlyDeclared || c.Parameters.Length == 0).ToList();
+        var marked = all.Where(c => c.GetAttributes().Any(a => Marks(a, systemTextJson))).ToList();
+        if (marked.Count > 1) return null;
+        var chosen = marked.Count == 1 ? marked[0] : Unmarked(owner, all);
+        return chosen is not null && ConstructorReachable(chosen, host) ? chosen : null;
+    }
+
+    private static IMethodSymbol? Unmarked(INamedTypeSymbol owner, List<IMethodSymbol> all)
+    {
+        var visible = all.Where(c => c.DeclaredAccessibility == Accessibility.Public
+            && !(owner.IsRecord && c.Parameters.Length == 1
+                && SymbolEqualityComparer.Default.Equals(c.Parameters[0].Type, owner))).ToList();
+        return visible.Count == 1 ? visible[0] : null;
+    }
+
+    private static bool Marks(AttributeData attribute, bool systemTextJson) =>
+        attribute.AttributeClass!.ToDisplayString() switch
+        {
+            "System.Text.Json.Serialization.JsonConstructorAttribute" => true,
+            "Neemle.JsonLite.JsonLiteConstructorAttribute" => !systemTextJson,
+            _ => false,
+        };
+
+    private static bool ConstructorReachable(IMethodSymbol constructor, IAssemblySymbol host) =>
+        constructor.DeclaredAccessibility == Accessibility.Public
+        || (constructor.DeclaredAccessibility is Accessibility.Internal or Accessibility.ProtectedOrInternal
+            && constructor.ContainingAssembly.GivesAccessTo(host));
+
+    private static bool Binds(IMethodSymbol? constructor, IPropertySymbol property) =>
+        constructor is not null
+        && constructor.Parameters.Any(parameter =>
+            string.Equals(parameter.Name, property.Name, System.StringComparison.OrdinalIgnoreCase)
+            && SymbolEqualityComparer.Default.Equals(parameter.Type, property.Type));
+
     // A getter the code generated into this compilation can call: public, or internal in the assembly the property's
     // type is declared in (a type with no source here is of another assembly, whose internals are out of reach).
     internal static bool GetterReachable(IPropertySymbol property) =>

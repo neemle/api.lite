@@ -19,10 +19,11 @@ is built from source into a local NuGet feed (`artifacts/`); it is not published
 ## A first look
 
 ```csharp
+using Neemle.ApiLite;
+
 [ApiController("items")]
 public class ItemsController(ItemStore store)
 {
-    [McpTenancy(McpTenancyClass.TenantFree, Reason = "no tenants in this example")]
     [McpTool("items.get", Description = "Read one item by id.", Mask = "Item not found",
         View = typeof(ItemView))]
     [Get("{id}")]
@@ -31,7 +32,8 @@ public class ItemsController(ItemStore store)
 }
 ```
 
-From this one declaration the build writes a `GET /api/v1/items/{id}` endpoint, its OpenAPI path with the parameter
+`Item`, `ItemStore` and `ItemView` are the application's own types (the demo's are in `demo/Items.cs`). From this one
+declaration the build writes a `GET /api/v1/items/{id}` endpoint, its OpenAPI path with the parameter
 description, and an MCP tool `items.get` whose `id` argument is validated before the action runs. An `Outcome<T>`
 becomes `200` with the value, or `404` with `{"error": "Item not found"}`, on HTTP and as an MCP tool error.
 
@@ -44,6 +46,8 @@ served at the route its actions state, with no global prefix. An assembly attrib
 ## Serving it
 
 ```csharp
+using Neemle.ApiLite;
+
 var builder = WebApplication.CreateSlimBuilder(args);
 builder.Services.AddApiLite();             // the defaults the library ships
 builder.Services.AddSingleton<ItemStore>();
@@ -57,16 +61,21 @@ The generators register each assembly's endpoints, OpenAPI fragments and MCP hos
 generator completes with the tool catalogue and dispatcher:
 
 ```csharp
+using Neemle.ApiLite;
+
 [McpToolHost]
 public partial class Mcp : McpHost;
 ```
 
-**Fail closed.** The library ships defaults only for what cannot let anyone in: the `{"error": "..."}` result helper,
-the per-request facts, an admission stage that adds no check of its own (`OpenAdmissionStage`), and an MCP host that
-admits `TenantFree` tools only. It ships no `IAuthenticator`, `IAuthorizer`, `ITenantAccess` or
-`IPermissionDenialAudit`: an application whose actions need one registers it, and `MapApiLite()` refuses to start
-without it, naming the missing service and the actions that need it. The same check covers every controller
-constructor dependency.
+**Fail closed.** The library ships defaults only for what cannot let anyone in: the `{"error": "..."}` result helper and
+an admission stage that adds no check of its own (`OpenAdmissionStage`). It ships no `IAuthorizer` and no
+`IAuthenticator` of its own (`AddApiLite()` registers only an internal facade over the providers configured with
+`options.Auth`, which counts as none at start-up), and it knows no model of your application: whether it has
+organisations, projects or none is yours to declare, with assembly attributes the generators read at build time
+([concepts](docs/concepts.md#routes-models-and-gates)). An application whose actions need one of these services
+registers it, and `MapApiLite()` refuses to start without it, naming the missing service and the actions that need it.
+The same check covers every controller constructor dependency. An application with no declared model, like the demo,
+needs no access declaration, and the demo writes none.
 
 **Your own MCP endpoint.** An application that needs its own `POST /mcp` (its own authentication, its own policy
 checks before a tool runs) declares a plain `[McpToolHost] partial class` and serves it with the same pieces
@@ -80,7 +89,10 @@ The [demo](demo/README.md) is a complete, runnable service built this way. It al
 
 ## Documentation
 
-- [Concepts](docs/concepts.md): what the generators read and write, and the host contract the generated code calls.
+- [Concepts](docs/concepts.md): what the generators read and write, the models, gates and audits an application
+  declares, and the host contract the generated code calls.
+- [Migrating to model declarations](docs/migration-model-declaration.md): the change from the former access surface,
+  step by step, and what has no effect after it.
 - [Build properties](docs/build-properties.md): every `ApiLite*` property, its default and when to set it.
 - [Pre-compile mode](docs/precompile.md): running the generators before the compiler with the packaged runner.
 - [Diagnostics](docs/diagnostics.md): every `APILITE###` diagnostic the generators report.
@@ -143,9 +155,10 @@ the one full table: every property, its default and when to set it, among them `
 this project, runtime types only) and `ApiLitePreCompile` (run the generators with the packaged runner before the
 compiler instead of inside it).
 
-Every default names a type the runtime ships, and the two data-access hooks default to `none`, so a project with no
-`ApiLite*` property compiles. A host with its own types (an existing helper, its own access service) points the
-generated code at them instead.
+Every default names a type the runtime ships, except `ApiLiteResolvableKinds` (a class of yours that a tool with a
+`Resolved` access needs), and the two data-access hooks default to `none`, so a project with no `ApiLite*` property
+compiles unless a tool declares a `Resolved` access. A host with its own types (an existing helper, its own result type)
+points the generated code at them instead.
 
 ## Building and checking
 

@@ -59,7 +59,7 @@ public sealed partial class McpToolGenerator
     private static bool RolesConflict(SecurityInputs input)
     {
         if (input.Security.Gates.Count <= 1) return false;
-        input.Reporter.Report(ApiGenerator.BothTenantPredicateAttributes, "MCP");
+        input.Reporter.Report(ApiGenerator.MoreThanOneGateAttribute, "MCP");
         return true;
     }
 
@@ -75,6 +75,9 @@ public sealed partial class McpToolGenerator
             ? [Guard(Cs.Binary(CsOperator.Equal, Cs.Id("__uid"), Gen.TypeRef("System.Guid").Member("Empty")),
                 Cs.Return(Refusal(UnauthorizedText)))]
             : [];
+
+    internal static Gen.AccessRow AccessRow(string tool, IMethodSymbol action, ActionSecurity.Security security) =>
+        new(tool, security.Authorize, security.Permission, security.Gates.Count > 0 || AsksAModel(action));
 
     private CsStatement[]? Reject(SecurityInputs input, string reason)
     {
@@ -93,7 +96,7 @@ public sealed partial class McpToolGenerator
         ];
     }
 
-    // The denial row REST files, for an MCP tool: the tenant and the entity id come from tool arguments, and a
+    // The denial row REST files, for an MCP tool: the model id and the entity id come from tool arguments, and a
     // declaration that has no such argument cannot be filed and is reported instead of dropped.
     private bool TryDenialRow(SecurityInputs input, out DenialRow? row)
     {

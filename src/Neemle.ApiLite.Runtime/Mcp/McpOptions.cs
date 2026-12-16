@@ -4,7 +4,7 @@ public sealed class McpOptions
 {
     private static readonly TimeSpan LongestKeepAlive = TimeSpan.FromMilliseconds(int.MaxValue);
 
-    private McpEras eras = McpEras.Legacy;
+    private McpEras eras = McpEras.Both;
 
     private TimeProvider timeProvider = TimeProvider.System;
 

@@ -17,11 +17,17 @@ public abstract class McpHost
 
     private static readonly IReadOnlyDictionary<string, string> NoSchemas = new Dictionary<string, string>(StringComparer.Ordinal);
 
+    private static readonly IReadOnlyDictionary<string, McpGeneratedToolAccess> NoToolAccess =
+        new System.Collections.ObjectModel.ReadOnlyDictionary<string, McpGeneratedToolAccess>(
+            new Dictionary<string, McpGeneratedToolAccess>(StringComparer.Ordinal));
+
     private McpToolIndex? index;
 
     protected virtual IReadOnlyList<McpToolSpec> Catalogue => [];
 
     protected virtual IReadOnlyDictionary<string, string> OutputSchemas => NoSchemas;
+
+    protected virtual IReadOnlyDictionary<string, McpGeneratedToolAccess> ToolAccess => NoToolAccess;
 
     protected virtual Task<string>? Dispatch(
         string name, IServiceProvider services, McpCaller caller, string id, Guid userId, JsonElement arguments) => null;
@@ -41,21 +47,37 @@ public abstract class McpHost
 
     internal IReadOnlyList<McpToolSpec> BaseTools => Catalogue;
 
+    internal IReadOnlyDictionary<string, McpGeneratedToolAccess> AccessRows => ToolAccess;
+
     // The request is the one JSON-RPC object the host framing parsed: text that is not valid is -32700, and a document
     // that is not an object (an array, a scalar, null, the default element) is -32600, for every method and before
     // routing, so none of them reaches a tool or answers a result.
-    public Task<string> AnswerAsync(
+    public async Task<string> AnswerAsync(
         string? method, JsonElement request, string id, McpCaller caller, IServiceProvider services,
-        ApiLiteOptions options)
+        ApiLiteOptions options) =>
+        (await AnsweredAsync(new McpRequest(method, id, request), caller, services, options)).Body;
+
+    internal async Task<McpAnswered> AnsweredAsync(
+        McpRequest framed, McpCaller caller, IServiceProvider services, ApiLiteOptions options)
     {
-        if (!JsonText.IsWellFormed(request)) return Task.FromResult(McpWire.RpcError(id, -32700, "Parse error"));
-        if (request.ValueKind != JsonValueKind.Object)
-            return Task.FromResult(McpWire.RpcError(id, -32600, "Invalid Request"));
-        return McpJsonRpc.Route(
-            method, id,
+        var (id, request) = (framed.Id, framed.Root);
+        if (!JsonText.IsWellFormed(request)) return new(McpWire.RpcError(id, -32700, "Parse error"));
+        if (request.ValueKind != JsonValueKind.Object) return new(McpWire.RpcError(id, -32600, "Invalid Request"));
+        var listing = framed.Method == "tools/list" ? await ListAsync(caller, services, id) : null;
+        var body = await McpJsonRpc.Route(
+            framed.Method, id,
             () => McpJsonRpc.InitializeResult(options.McpServerName, options.Version, options.McpInstructions),
-            () => McpOverlayView.Of(services, Catalogue).ListJson(OutputSchemas),
+            () => listing!.Json,
             () => Call(request, id, caller, services, LegacyUnknownTool));
+        return new(body, listing?.Scope ?? McpCacheScope.PerCaller);
+    }
+
+    private async Task<McpToolListing> ListAsync(McpCaller caller, IServiceProvider services, string id)
+    {
+        var (rows, view) = (ToolAccess, McpOverlayView.Of(services, Catalogue));
+        var hidden = await McpVisibleTools.HiddenAsync(new McpVisibleRequest(view, rows, caller, services, id));
+        return new(
+            view.ListJson(OutputSchemas, hidden), McpCacheScope.Of(view, rows, McpVisibleTools.Hooked(services)));
     }
 
     // The one call routine of both eras: the era only chooses how an unknown tool is answered.
@@ -71,31 +93,30 @@ public abstract class McpHost
         var declared = overlay.Index(services) ?? (index ??= new McpToolIndex(catalogue));
         if (!declared.Declared.ContainsKey(name)) return unknown.Answer(id, name);
         var runtime = overlay.Runtime(name);
-        var userId = Guid.TryParse(caller.UserId, out var parsed) ? parsed : Guid.Empty;
-        if (Refusal(declared, name, arguments.Json, userId, id, runtime) is { } refusal) return refusal;
-        var aborted = RequestAborted(services);
-        if (runtime is not null)
-            return await McpRuntimeCall.Run(
-                runtime, new McpToolInvocation(name, services, caller, id, arguments.Json, aborted));
-        return await (Dispatch(name, services, caller, id, userId, arguments.Json, aborted)
+        var invocation = new McpToolInvocation(name, services, caller, id, arguments.Json, RequestAborted(services));
+        var visible = new McpVisibleRequest(overlay, ToolAccess, caller, services, id);
+        if (await RefusalAsync(declared, visible, invocation, runtime) is { } refusal) return refusal;
+        if (runtime is not null) return await McpRuntimeCall.Run(runtime, invocation);
+        return await (Dispatch(
+                name, services, caller, id, McpVisibility.UserOf(caller), arguments.Json, invocation.CancellationToken)
             ?? Task.FromResult(unknown.Answer(id, name)));
     }
 
     // The token of the request the call belongs to: its RequestAborted, as the HTTP context accessor holds it. A call
     // made outside a request (no services, no accessor, an accessor holding no context) has a token that is never
     // cancelled.
-    private static CancellationToken RequestAborted(IServiceProvider? services) =>
+    internal static CancellationToken RequestAborted(IServiceProvider? services) =>
         services?.GetService<IHttpContextAccessor>()?.HttpContext?.RequestAborted ?? CancellationToken.None;
 
-    // What a call is refused with before it is dispatched, or null: no user for a tool that needs one, then the shape
-    // and the values of the arguments.
-    private string? Refusal(
-        McpToolIndex declared, string name, JsonElement arguments, Guid userId, string id, McpRuntimeTool? runtime)
+    private async Task<string?> RefusalAsync(
+        McpToolIndex declared, McpVisibleRequest visible, McpToolInvocation call, McpRuntimeTool? runtime)
     {
-        if (userId == Guid.Empty && (McpRegistryGate.NeedsUser(runtime) || RequiresAuthentication(name)))
-            return McpGateAdapter.Unauthorized(id);
-        return (declared.ValidateShape(name, arguments) ?? declared.ValidateValues(name, arguments)) is { } refused
-            ? McpArgumentValidation.RefusedBeforeDispatch(id, refused)
-            : null;
+        if (McpVisibility.UserOf(call.Caller) == Guid.Empty
+            && (McpRegistryGate.NeedsUser(runtime) || RequiresAuthentication(call.Name)))
+            return McpGateAdapter.Unauthorized(call.RpcId);
+        var invalid = declared.ValidateShape(call.Name, call.Arguments)
+            ?? declared.ValidateValues(call.Name, call.Arguments);
+        if (await McpHiddenCall.RefusedAsync(visible, call, invalid is not null) is { } hidden) return hidden;
+        return invalid is { } refused ? McpArgumentValidation.RefusedBeforeDispatch(call.RpcId, refused) : null;
     }
 }

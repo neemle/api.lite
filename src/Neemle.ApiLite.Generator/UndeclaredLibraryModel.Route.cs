@@ -68,6 +68,6 @@ internal static partial class UndeclaredLibraryModel
 
         private bool NeedsModel(IMethodSymbol action) =>
             scope.Declarations.Models.Length > 0 && ActionSecurity.Of(action).Permission is { } permission
-            && !ApiGenerator.ReadTenantFreePermissions(scope.Compilation).Contains(permission);
+            && !ApiGenerator.ReadModelFreePermissions(scope.Compilation).Contains(permission);
     }
 }

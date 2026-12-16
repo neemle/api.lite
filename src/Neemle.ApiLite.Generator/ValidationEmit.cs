@@ -280,10 +280,11 @@ internal static class ValidationEmit
                 .Field(Cs.Type(RegexType), "Value").Internal().Static().ReadOnly()
                 .Initialize(NewRegex(patterns[i])).End().End();
         foreach (var t in types)
+        foreach (var (name, rules) in Validators(t.Rules))
         {
-            var statements = t.Rules.SelectMany(rule => Checks(rule, sets, patterns)).ToList();
+            var statements = rules.SelectMany(rule => Checks(rule, sets, patterns)).ToList();
             statements.Add(Cs.Return(Cs.Literal(null)));
-            cls = cls.Method(Cs.Nullable(Cs.Type<string>()), "Validate").Public().Static()
+            cls = cls.Method(Cs.Nullable(Cs.Type<string>()), name).Public().Static()
                 .Parameter(Cs.Type("global::" + t.TypeFull), "d").Body(statements.ToArray()).End();
         }
 
@@ -293,6 +294,20 @@ internal static class ValidationEmit
                 .Parameter(Cs.Type("global::" + path.TypeFull), "d").Parameter(Cs.Type<string>(), "path")
                 .Body(path.Statements).End();
         return cls.End().Render();
+    }
+
+    internal static bool NeedsRest(ValidationRule rule) =>
+        rule.Rest.Length > 0 && rule.Rest != rule.Wire
+        && MessageTemplate.Parse(rule.Template, ValidationKinds.AllowedOf(rule.Kind)).Segments
+            .Any(segment => segment.Placeholder == TemplatePlaceholder.Field);
+
+    private static ValidationRule RestNamed(ValidationRule rule) => rule with { Wire = rule.Rest };
+
+    private static IEnumerable<(string Name, ValidationRule[] Rules)> Validators(ValidationRule[] rules)
+    {
+        yield return ("Validate", rules);
+        if (rules.Any(NeedsRest))
+            yield return ("ValidateRest", [.. rules.Select(RestNamed)]);
     }
 
     internal static string Render((string TypeFull, (string Prop, string Kind, int N)[] Rules)[] types) =>

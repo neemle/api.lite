@@ -461,7 +461,8 @@ public sealed class ValidationRuleModelTests
     private static string[] Quoted(string text, string pattern) =>
         [.. Regex.Matches(text, pattern).Select(m => m.Groups["name"].Value)];
 
-    [Fact(DisplayName = "the wire name of a rule is the name of the OpenAPI schema key, not always the codec name")]
+    [Fact(DisplayName = "the OpenAPI schema key is the codec name, and the wire name of a rule stays the camel-cased "
+                        + "member name")]
     public void The_wire_name_is_the_openapi_key_where_the_codec_differs()
     {
         var compilation = GeneratorCompileHarness.Compile(
@@ -476,9 +477,9 @@ public sealed class ValidationRuleModelTests
         var rules = compilation.GetTypeByMetadataName("Wire.Body")!.GetMembers().OfType<IPropertySymbol>()
             .SelectMany(p => ValidationRules.Read(p, true));
 
-        Assert.Equal(["uRL", "my_value", "renamed"], openApi);
         Assert.Equal(["url", "my_value", "custom"], codecNames);
-        Assert.Equal(openApi, rules.Select(r => r.Wire));
+        Assert.Equal(codecNames, openApi);
+        Assert.Equal(["uRL", "my_value", "renamed"], rules.Select(r => r.Wire));
     }
 
     private const string Repeated = """

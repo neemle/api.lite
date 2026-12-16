@@ -20,7 +20,7 @@ public sealed class ModelHookMoreTests
         Assert.Contains(run.Diagnostics, d => d.Id == "APILITE002");
         var text = ModelRestRun.Action(run.Text("ApiLite.Endpoints.g.cs"), "x/{tenantId}/{scopeId}");
         Assert.Contains("var tenantId = global::LvFacts.Of(ctx).TenantId!.Value;", text);
-        Assert.Contains("var scopeId = global::System.Guid.Parse(ctx.Request.RouteValues[\"scopeId\"]", text);
+        Assert.Contains("var __rv_scopeId = global::System.Guid.TryParse(ctx.Request.RouteValues[\"scopeId\"]", text);
         Assert.DoesNotContain("ITenantAccess", text);
     }
 

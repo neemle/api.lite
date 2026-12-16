@@ -42,6 +42,13 @@ public sealed class ModelEndpointGoldenTests
         }
         """;
 
+    private static string ReadId(string token) =>
+        "var __rv_" + token + " = global::System.Guid.TryParse(ctx.Request.RouteValues[\"" + token
+        + "\"]?.ToString() ?? \"\", out var __rt_" + token + ") ? __rt_" + token + " : (global::System.Guid?)null;\n"
+        + "if (__rv_" + token + " is null)\n{\nawait Results.Text(\"{\\\"error\\\":\\\"route parameter '" + token
+        + "' must be a valid guid\\\"}\", \"application/json\", null, 400).ExecuteAsync(ctx);\nreturn;\n}\n"
+        + "var __" + token + " = __rv_" + token + ".Value;\n";
+
     private const string Forbid = """
         {
         await global::Neemle.ApiLite.ApiHelpers.Forbidden().ExecuteAsync(ctx);
@@ -67,9 +74,7 @@ public sealed class ModelEndpointGoldenTests
             Lines("""
             app.MapGet("t/{tenantId}", async (HttpContext ctx) =>
             {
-            """ + "\n" + Authenticate + """
-
-            var __tenantId = global::System.Guid.Parse(ctx.Request.RouteValues["tenantId"]?.ToString() ?? "");
+            """ + "\n" + Authenticate + "\n" + ReadId("tenantId") + """
             var __tenantIdAccess = ctx.RequestServices.GetRequiredService<global::LvAccess>();
             if (!await __tenantIdAccess.CanAccessTenant(global::System.Guid.Parse(__uid), __tenantId))
             """ + "\n" + Forbid + """
@@ -101,9 +106,7 @@ public sealed class ModelEndpointGoldenTests
             Lines("""
             app.MapGet("s/{scopeId}", async (HttpContext ctx) =>
             {
-            """ + "\n" + Authenticate + """
-
-            var __scopeId = global::System.Guid.Parse(ctx.Request.RouteValues["scopeId"]?.ToString() ?? "");
+            """ + "\n" + Authenticate + "\n" + ReadId("scopeId") + """
             var __scopeIdAccess = ctx.RequestServices.GetRequiredService<global::LvAccess>();
             if (!await __scopeIdAccess.CanAccessScope(global::System.Guid.Parse(__uid), __scopeId))
             """ + "\n" + Forbid + """

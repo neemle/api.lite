@@ -47,11 +47,11 @@ public sealed class EraHttpTests
         Assert.Equal(["modern:tools/list:7:"], rig.ServedLog);
     }
 
-    [Fact(DisplayName = "[SEC][UC-041] [APIL-82] over HTTP on a default host: a modern marker is refused naming the "
-                        + "legacy version, a legacy request is served")]
-    public async Task A_default_host_refuses_a_modern_marker()
+    [Fact(DisplayName = "[SEC][UC-041] [APIL-82] over HTTP on a Legacy-only host: a modern marker is refused naming "
+                        + "the legacy version, a legacy request is served")]
+    public async Task A_legacy_only_host_refuses_a_modern_marker()
     {
-        await using var host = await EraPinHosts.SeamAsync(null);
+        await using var host = await EraPinHosts.SeamAsync(McpEras.Legacy);
         using var client = new HttpClient { BaseAddress = host.BaseAddress, Timeout = TimeSpan.FromSeconds(10) };
 
         var refused = await Post(client, ToolsList, (Version, "2026-07-28"));

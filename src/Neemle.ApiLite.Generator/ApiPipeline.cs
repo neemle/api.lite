@@ -26,10 +26,10 @@ internal static class ApiPipeline
                 static (n, _) => n is ClassDeclarationSyntax,
                 static (ctx, _) => (ClassDeclarationSyntax)ctx.TargetNode)
             .Combine(declarations.Combine(context.AnalyzerConfigOptionsProvider.Select(
-                static (o, _) => ApiLiteBindings.From(o.GlobalOptions).IgnoreNames)))
+                static (o, _) => OpenApiWireSettings.From(o.GlobalOptions))))
             .ReadNodesUnlessStoodDown(standDown, context.CompilationProvider, static (c, pair, cancellation) =>
                 c.ReadDeclared<INamedTypeSymbol, ApiGenerator.ControllerRead>(pair.Left, cancellation,
-                    s => ApiGenerator.ReadControllerAndUncheckedBodies(s, pair.Right.Left, pair.Right.Right)))
+                    s => ApiGenerator.ReadControllerAndUncheckedBodies(s, pair.Right.Left, pair.Right.Right.In(c))))
             .WithTrackingName(ApiGenerator.ReadStep)
             .Where(static x => x is not null)
             .Select(static (x, _) => x!);
@@ -91,7 +91,7 @@ internal static class ApiPipeline
             standDown, static (c, _) => ApiGenerator.AsmToken(c), "")
             .WithTrackingName(AsmTokenStep);
         var modelFree = context.CompilationProvider.ReadUnlessStoodDown(
-            standDown, static (c, _) => ApiGenerator.ReadTenantFreePermissions(c), ImmutableArray<string>.Empty)
+            standDown, static (c, _) => ApiGenerator.ReadModelFreePermissions(c), ImmutableArray<string>.Empty)
             .WithTrackingName(ModelFreeStep);
 
         context.RegisterApiLiteOutput(

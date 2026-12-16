@@ -58,8 +58,8 @@ public class ApiGeneratorBodyTypeNameTests
     }
 
     [Fact]
-    public void Generic_type_other_than_ListT_falls_back_to_bare_unbound_name()
+    public void Generic_type_other_than_ListT_is_named_by_its_arguments()
     {
-        Assert.Equal("Dictionary", ApiGenerator.BodyTypeName(ParameterType("M_Dict")));
+        Assert.Equal("DictionaryStringInt32", ApiGenerator.BodyTypeName(ParameterType("M_Dict")));
     }
 }

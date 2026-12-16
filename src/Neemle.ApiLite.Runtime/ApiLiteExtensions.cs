@@ -59,6 +59,8 @@ public static class ApiLiteExtensions
         // (UC-034); its authenticator is asked lazily, not walked.
         if (options.Auth.LegacyApplies && registered.IsService(typeof(IAuthenticator))) options.Auth.SeedLegacy();
 
+        var document = ServedDocument(options, modules);
+
         // Every generated REST endpoint is mapped through one group that carries the awaited provider step and its marker.
         var step = new AuthChainStep(
             AuthSurface.Rest, options.Auth.Rest.Providers, options.Auth.ProviderTimeout, walksAlongsideHost: !options.Auth.LegacyApplies);
@@ -67,7 +69,6 @@ public static class ApiLiteExtensions
         rest.WithMetadata(step);
         foreach (var module in modules) module.MapEndpoints(rest);
 
-        var document = OpenApiDocument(options, modules);
         app.MapGet(options.OpenApiPath, (HttpContext ctx) => Results.Text(document, "application/json").ExecuteAsync(ctx));
 
         if (hosts.Count == 1) McpEndpoint.Map(app, hosts[0], options);
@@ -123,9 +124,22 @@ public static class ApiLiteExtensions
 
     internal static string OpenApiDocument(ApiLiteOptions options, IReadOnlyList<ApiLiteModule> modules)
     {
-        static string Joined(IEnumerable<string> parts) => string.Join(",", parts.Where(p => p.Length > 0));
+        var (paths, schemas) = SchemaNameMerge.Apply(modules);
         return "{\"openapi\":\"3.0.3\",\"info\":{\"title\":\"" + McpWire.J(options.Title) + "\",\"version\":\""
-            + McpWire.J(options.Version) + "\"},\"paths\":{" + Joined(modules.Select(m => m.OpenApiPaths))
-            + "},\"components\":{\"schemas\":{" + Joined(modules.Select(m => m.OpenApiSchemas)) + "}}}";
+            + McpWire.J(options.Version) + "\"},\"paths\":{" + RestPaths(options, paths)
+            + "},\"components\":{" + RestSecurityJson.SchemesMember(options.Auth.Rest.Providers)
+            + "\"schemas\":{" + Joined(schemas) + "}}}";
     }
+
+    private static string ServedDocument(ApiLiteOptions options, IReadOnlyList<ApiLiteModule> modules)
+    {
+        SecurityDeclarationCheck.Require(
+            RestPaths(options, SchemaNameMerge.Apply(modules).Paths), options.Auth.Rest.Providers);
+        return OpenApiDocument(options, modules);
+    }
+
+    private static string RestPaths(ApiLiteOptions options, IReadOnlyList<string> paths) =>
+        SecuritySubstitution.Apply(PathItemMerge.Apply(Joined(paths)), options.Auth.Rest.Providers);
+
+    private static string Joined(IEnumerable<string> parts) => string.Join(",", parts.Where(p => p.Length > 0));
 }

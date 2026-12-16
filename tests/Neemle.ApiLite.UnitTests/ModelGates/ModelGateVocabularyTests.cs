@@ -14,7 +14,7 @@ public sealed class ModelGateVocabularyTests
     private static readonly Microsoft.CodeAnalysis.DiagnosticDescriptor[] Descriptors =
     [
         ApiGenerator.MoreThanOneModelToken, ApiGenerator.InertChildModelGate, ApiGenerator.InertRootModelGate,
-        ApiGenerator.BothTenantPredicateAttributes, ApiGenerator.PermissionWithoutModel,
+        ApiGenerator.MoreThanOneGateAttribute, ApiGenerator.PermissionWithoutModel,
         ApiGenerator.ModelRouteNotAuthenticated,
     ];
 

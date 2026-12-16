@@ -24,11 +24,12 @@ internal sealed record EndpointAction(
     bool OkStatus = false,
     ModelHookPlan? Hook = null);
 
-internal sealed record EndpointDenialAudit(string EntityType, string Attempted, CsExpression EntityId);
+internal sealed record EndpointDenialAudit(
+    string EntityType, string Attempted, CsExpression EntityId, string? EntityIdParameter = null);
 
 internal static class EndpointEmit
 {
-    private static readonly CsExpression Ctx = Cs.Id("ctx");
+    internal static readonly CsExpression Ctx = Cs.Id("ctx");
     private static readonly CsExpression Uid = Cs.Id("__uid");
 
     internal static string Render(string asmToken, ApiLiteBindings b, IEnumerable<EndpointAction> actions)
@@ -79,25 +80,19 @@ internal static class EndpointEmit
             {
                 Resource = Cs.Var("__actor", Cs.RawExpression(b.ActorEnter).Call(UidGuid())),
             };
-        if (a.Hook is { } hook)
-            foreach (var statement in ModelHook(b, hook)) yield return statement;
+        if (a.Hook is not { } hook) yield break;
+        if (a.DenialAudit?.EntityIdParameter is { } entityId)
+            foreach (var statement in RouteBinding.Audit(entityId)) yield return statement;
+        foreach (var statement in ModelHook(b, hook)) yield return statement;
     }
+
+    internal static string AuditLocal(string token) => "__ea_" + token;
 
     private static string IdLocal(string token) => "__" + token;
 
     private static string AccessLocal(string token) => "__" + token + "Access";
 
     private static string ParentLocal(string token) => "__" + token + "Parent";
-
-    private static CsExpression ParseId(string idType, CsExpression raw) => ModelHooks.Kind(idType) switch
-    {
-        IdKind.Text => raw,
-        IdKind.Int => Global("System.Int32").Member("Parse").Call(raw, InvariantCulture()),
-        IdKind.Long => Global("System.Int64").Member("Parse").Call(raw, InvariantCulture()),
-        _ => GuidParse(raw),
-    };
-
-    private static CsExpression InvariantCulture() => Global("System.Globalization.CultureInfo").Member("InvariantCulture");
 
     private static CsExpression StampedValue(string idType, CsExpression nullable) =>
         ModelHooks.Kind(idType) == IdKind.Text ? NotNull(nullable) : NotNull(nullable).Member("Value");
@@ -120,22 +115,21 @@ internal static class EndpointEmit
             ? StampedValue(hook.Own.IdType, HostFacts(facts).Member(DeclaredTypes.Pascal(hook.Own.Token)))
             : Cs.Id(IdLocal(hook.Own.Token));
 
+    private static CsExpression Question(ModelHookPlan hook, Dictionary<string, CsExpression> ids)
+    {
+        var arguments = new List<CsExpression> { UidGuid(), ids[hook.Own.Token] };
+        if (hook.Argument is { } argument) arguments.Add(Cs.Literal(argument));
+        return Cs.Id(AccessLocal(hook.Own.Token)).Member(hook.Question!).Call(arguments.ToArray()).Await();
+    }
+
     private static IEnumerable<CsStatement> ModelHook(ApiLiteBindings b, ModelHookPlan hook)
     {
         var own = hook.Own;
         var ids = HookIds(hook);
-        yield return Cs.Var(IdLocal(own.Token), ParseId(own.IdType, RouteValue(own.Token)));
+        foreach (var statement in RouteBinding.Id(IdLocal(own.Token), own.Token, own.IdType)) yield return statement;
         if (hook.Question is not null || own.Methods.ParentOf is not null)
             yield return Cs.Var(AccessLocal(own.Token), Service(ModelHooks.Plain(own.Service)));
-        if (hook.Question is { } question)
-        {
-            var arguments = new List<CsExpression> { UidGuid(), ids[own.Token] };
-            if (hook.Argument is { } argument) arguments.Add(Cs.Literal(argument));
-            yield return Refuse(
-                Cs.Unary(CsOperator.Not, Cs.Id(AccessLocal(own.Token)).Member(question).Call(arguments.ToArray()).Await()),
-                Forbidden(b));
-        }
-
+        if (hook.Question is not null) yield return Refuse(Cs.Unary(CsOperator.Not, Question(hook, ids)), Forbidden(b));
         if (hook.Facts is { } facts)
             yield return Assign(HostFacts(facts).Member(DeclaredTypes.Pascal(own.Token)), ids[own.Token]);
         for (var i = 0; i + 1 < hook.Chain.Count; i++)
@@ -255,46 +249,6 @@ internal static class EndpointEmit
 
     internal sealed record MapValueCheck(string Member, string Name, bool ArrayValues, bool ObjectValues);
 
-    internal static IEnumerable<CsStatement> JsonBody(
-        string typeFull, string name, string? jsonContext, string bodyTypeName, bool validate,
-        string argumentValidation = "Neemle.ApiLite.McpArgumentValidation", IReadOnlyList<MapValueCheck>? maps = null, bool validateUnderlying = false)
-    {
-        var value = Cs.Id(name);
-        yield return Cs.Local(GlobalType(typeFull), name);
-        yield return Refuse(
-            Cs.Unary(CsOperator.Not, Global("Microsoft.AspNetCore.Http.HttpRequestJsonExtensions").Member("HasJsonContentType").Call(Ctx.Member("Request"))),
-            Text(Error("request body must be JSON"), 400));
-        var read = jsonContext is null
-            ? (Global(JsonLiteHttp).Member("ReadBodyAsync") with { TypeArguments = new Values<CsType>(new[] { GlobalType(typeFull) }) })
-                .Call(Ctx.Member("Request")).Await()
-            : Ctx.Member("Request").Member("ReadFromJsonAsync").Call(Global(jsonContext).Member("Default").Member(bodyTypeName)).Await();
-        yield return Cs.Try(
-            Cs.Body(Assign(value, NotNull(read))),
-            new Values<CsCatch>(new[] { Cs.Catch(GlobalType("System.Text.Json.JsonException"), Cs.Body(Respond(Text(Error("invalid JSON body"), 400)))) }));
-        yield return Refuse(CsEmit.IsNull(value), Text(Error("request body required"), 400));
-        var mapIndex = 0;
-        foreach (var map in maps ?? [])
-        {
-            var refusal = "__mapRefusal" + mapIndex++;
-            yield return Refuse(
-                Is(Global(argumentValidation).Member("ConfiguredMapBody").Call(
-                        Cs.Literal(map.Name), value.Member(map.Member), Cs.Literal(map.ArrayValues), Cs.Literal(map.ObjectValues)),
-                    Bound(refusal)),
-                Text(Cs.Id(refusal), 400));
-        }
-        if (!validate) yield break;
-        var error = Cs.Id("__verr");
-        var message = Global("Neemle.ApiLite.ValidationResponse").Member("ErrorBody").Call(error);
-        // A contracts assembly that grants this one InternalsVisibleTo exposes its own internal GeneratedValidation
-        // too; the call binds this compilation's class (the one with the overload) and CS0436 says so. The pragma
-        // keeps that warning from failing a -warnaserror build.
-        yield return PragmaWarning(DirectiveAction.Disable, "CS0436");
-        yield return Cs.Block(
-            Cs.Var("__verr", Global("Neemle.ApiLite.Validation.GeneratedValidation").Member("Validate").Call(validateUnderlying ? value.Member("Value") : value)),
-            Refuse(Is(error, Cs.NotPattern(Cs.ConstantPattern(Cs.Literal(null)))), Text(message, 400)));
-        yield return PragmaWarning(DirectiveAction.Restore, "CS0436");
-    }
-
     internal static CsStatement PragmaWarning(DirectiveAction action, string warning)
     {
         var text = "#pragma warning " + (action == DirectiveAction.Disable ? "disable " : "restore ") + warning + "\n";
@@ -354,20 +308,8 @@ internal static class EndpointEmit
             yield return (Cs.Binary(CsOperator.GreaterThan, Cast(Cs.Type("double"), subject), Number(ma)), name + " must be at most " + Digits(ma));
     }
 
-    internal static CsExpression RouteParam(string paramName, string typeFull)
+    internal static CsExpression Parsed(string queryType, string variable, CsExpression raw)
     {
-        var raw = RouteValue(paramName);
-        if (typeFull == "System.Guid") return GuidParse(raw);
-        if (typeFull == "System.Guid?") return TryParse("System.Guid", "__rt_" + paramName, raw);
-        return raw;
-    }
-
-    internal static CsExpression QueryValue(string paramName, string queryType)
-    {
-        var query = Ctx.Member("Request").Member("Query");
-        var key = Cs.Literal(paramName);
-        var raw = Index(query, key).Member("ToString").Call();
-        var v = "__qv_" + paramName;
         var inv = Global("System.Globalization.CultureInfo").Member("InvariantCulture");
         var integer = Global("System.Globalization.NumberStyles").Member("Integer");
         var real = Cs.Binary(CsOperator.BitwiseOr,
@@ -377,21 +319,34 @@ internal static class EndpointEmit
 
         return queryType switch
         {
+            "guid" => TryParse("System.Guid", variable, raw),
+            "bool" => TryParse("System.Boolean", variable, raw),
+            "int" => TryParse("System.Int32", variable, raw, integer, inv),
+            "long" => TryParse("System.Int64", variable, raw, integer, inv),
+            "double" => TryParse("System.Double", variable, raw, real, inv),
+            "float" => TryParse("System.Single", variable, raw, real, inv),
+            "decimal" => TryParse("System.Decimal", variable, raw, real, inv),
+            "datetime" => TryParse("System.DateTime", variable, raw, inv, Dates("RoundtripKind")),
+            "dateonly" => TryParse("System.DateOnly", variable, raw, inv, Dates("None")),
+            _ => raw,
+        };
+    }
+
+    internal static CsExpression QueryValue(string paramName, string queryType)
+    {
+        var query = Ctx.Member("Request").Member("Query");
+        var key = Cs.Literal(paramName);
+        var raw = Index(query, key).Member("ToString").Call();
+        var v = "__qv_" + paramName;
+
+        return queryType switch
+        {
             "multi" => Global("System.Linq.Enumerable").Member("ToList").Call(
                 Global("System.Linq.Enumerable").Member("Select").Call(
                     Index(query, key),
                     Cs.Lambda(Cs.Binary(CsOperator.Coalesce, Cs.Id("__qs"), Cs.Literal("")), Cs.LambdaParameter("__qs")) with { IsStatic = true })),
             "string" => Conditional(query.Member("TryGetValue").Call(key, OutVar(v)), Cs.Id(v).Member("ToString").Call(), Cs.Literal(null)),
-            "guid" => TryParse("System.Guid", v, raw),
-            "bool" => TryParse("System.Boolean", v, raw),
-            "int" => TryParse("System.Int32", v, raw, integer, inv),
-            "long" => TryParse("System.Int64", v, raw, integer, inv),
-            "double" => TryParse("System.Double", v, raw, real, inv),
-            "float" => TryParse("System.Single", v, raw, real, inv),
-            "decimal" => TryParse("System.Decimal", v, raw, real, inv),
-            "datetime" => TryParse("System.DateTime", v, raw, inv, Dates("RoundtripKind")),
-            "dateonly" => TryParse("System.DateOnly", v, raw, inv, Dates("None")),
-            _ => raw,
+            _ => Parsed(queryType, v, raw),
         };
     }
 
@@ -406,7 +361,7 @@ internal static class EndpointEmit
             Cs.Id(variable),
             Cast(Cs.Nullable(GlobalType(type)), Cs.Literal(null)));
 
-    private static CsExpression RouteValue(string name) =>
+    internal static CsExpression RouteValue(string name) =>
         Cs.Binary(CsOperator.Coalesce,
             CsEmit.ConditionalMember(Index(Ctx.Member("Request").Member("RouteValues"), Cs.Literal(name)), "ToString").Call(),
             Cs.Literal(""));
@@ -420,26 +375,28 @@ internal static class EndpointEmit
     private static CsExpression Service(string type) =>
         (Ctx.Member("RequestServices").Member("GetRequiredService") with { TypeArguments = new Values<CsType>(new[] { GlobalType(type) }) }).Call();
 
-    private static string Error(string message) => ValidationResponse.ErrorBody(message);
+    internal static string Error(string message) => ValidationResponse.ErrorBody(message);
 
-    private static CsExpression Text(string json, int status) => Text(Cs.Literal(json), status);
+    internal static CsExpression Text(string json, int status) => Text(Cs.Literal(json), status);
 
-    private static CsExpression Text(CsExpression body, int status) =>
+    internal static CsExpression Text(CsExpression body, int status) =>
         Cs.Id("Results").Member("Text").Call(body, Cs.Literal("application/json"), Cs.Literal(null), Cs.Literal(status));
 
-    private static CsStatement[] Respond(CsExpression result) =>
+    internal static CsStatement[] Respond(CsExpression result) =>
         new[] { Cs.Statement(result.Member("ExecuteAsync").Call(Ctx).Await()), Cs.Return() };
 
-    private static CsStatement Refuse(CsExpression condition, CsExpression result) => Cs.If(condition, Cs.Body(Respond(result)));
+    internal static CsStatement Refuse(CsExpression condition, CsExpression result) =>
+        Cs.If(condition, Cs.Body(Respond(result)));
 
-    private static CsStatement Assign(CsExpression target, CsExpression value) => Cs.Statement(Cs.Assign(target, value));
+    internal static CsStatement Assign(CsExpression target, CsExpression value) =>
+        Cs.Statement(Cs.Assign(target, value));
 
     internal const string JsonLiteHttp = "Neemle.ApiLite.JsonLiteHttp";
     internal const string JsonLiteResult = "Neemle.ApiLite.JsonLiteResult";
 
     internal static CsExpression GlobalTypeReference(string typeName) => Global(typeName);
 
-    private static CsExpression Global(string typeName) =>
+    internal static CsExpression Global(string typeName) =>
         new CsExpression(ExpressionKind.TypeReference, "", Values<CsExpression>.Empty) { Type = GlobalType(typeName) };
 
     private static readonly HashSet<string> Keywords = new()
@@ -492,7 +449,7 @@ internal static class EndpointEmit
     private static CsExpression New(CsExpression type, params CsExpression[] arguments) =>
         new CsExpression(ExpressionKind.New, "", new Values<CsExpression>(arguments)) { Type = type.Type };
 
-    private static CsExpression NotNull(CsExpression value) =>
+    internal static CsExpression NotNull(CsExpression value) =>
         new CsExpression(ExpressionKind.NullForgiving, "", new Values<CsExpression>(new[] { value }));
 
     private static CsExpression Index(CsExpression target, CsExpression key) =>
@@ -504,10 +461,11 @@ internal static class EndpointEmit
     private static CsExpression Conditional(CsExpression condition, CsExpression whenTrue, CsExpression whenFalse) =>
         new CsExpression(ExpressionKind.Conditional, "", new Values<CsExpression>(new[] { condition, whenTrue, whenFalse }));
 
-    private static CsExpression Is(CsExpression value, CsPattern pattern) =>
+    internal static CsExpression Is(CsExpression value, CsPattern pattern) =>
         new CsExpression(ExpressionKind.Is, "", new Values<CsExpression>(new[] { value })) { Pattern = pattern };
 
-    private static CsPattern Bound(string name) => new CsPattern(PatternKind.Recursive) { HasProperties = true, Name = name };
+    internal static CsPattern Bound(string name) =>
+        new CsPattern(PatternKind.Recursive) { HasProperties = true, Name = name };
 
     private static CsExpression OutVar(string name) =>
         new CsExpression(ExpressionKind.Argument, "", new Values<CsExpression>(new[]

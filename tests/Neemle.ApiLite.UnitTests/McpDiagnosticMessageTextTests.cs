@@ -38,7 +38,7 @@ public sealed class McpDiagnosticMessageTextTests
             """, "APILITE021");
 
         var expected = string.Format(
-            CultureInfo.InvariantCulture, ApiGenerator.BothTenantPredicateAttributes.MessageFormat.ToString(),
+            CultureInfo.InvariantCulture, ApiGenerator.MoreThanOneGateAttribute.MessageFormat.ToString(),
             Where("Stacked", "Act1", "t.stacked"), "MCP");
         Assert.Equal(expected, diagnostic.GetMessage(CultureInfo.InvariantCulture));
         Assert.StartsWith(
