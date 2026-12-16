@@ -32,8 +32,10 @@ internal sealed class McpOverlayView
         return services.GetService<McpIndexCache>()?.For(snapshot.Version, tools) ?? new McpToolIndex(tools);
     }
 
-    internal string ListJson(IReadOnlyDictionary<string, string> baseSchemas) =>
+    internal string ListJson(IReadOnlyDictionary<string, string> baseSchemas, IReadOnlySet<string> hidden) =>
         McpToolsListJson.Render(
-            [.. snapshot.Compose(baseTools).Where(x => Runtime(x.Name) is not { } tool || Open(tool))],
+            [.. snapshot.Compose(baseTools).Where(x => !hidden.Contains(x.Name) && Kept(x.Name))],
             snapshot.ComposeOutputSchemas(baseTools, baseSchemas));
+
+    private bool Kept(string name) => Runtime(name) is not { } tool || Open(tool);
 }
