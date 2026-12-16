@@ -260,9 +260,11 @@ internal static class ValidationEmit
         }
     }
 
-    internal static string Render((string TypeFull, ValidationRule[] Rules)[] types)
+    internal static string Render((string TypeFull, ValidationRule[] Rules)[] types) =>
+        Write(ValidEmit.Acyclic(types));
+
+    private static string Write((string TypeFull, ValidationRule[] Rules)[] types)
     {
-        types = ValidEmit.Acyclic(types);
         var cls = CsEmit.Document("Neemle.ApiLite.Validation").Class("GeneratedValidation").Internal().Static();
         var sets = types.SelectMany(t => t.Rules)
             .Where(rule => rule.Kind == ValidationKinds.OneOfKind && rule.Args.Count > 0)
