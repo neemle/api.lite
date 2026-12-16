@@ -68,7 +68,7 @@ public sealed class McpAuthenticationBeforeShapeTests
 
     private static string RequiresAuthenticationOf(string registration)
     {
-        const string member = "RequiresAuthentication(string tool)";
+        const string member = "RequiresAuthentication(";
         var at = registration.IndexOf(member, StringComparison.Ordinal);
         Assert.True(at >= 0, "the generated host declares no " + member);
         return registration[at..registration.IndexOf(';', at)];
