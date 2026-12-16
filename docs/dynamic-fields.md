@@ -158,14 +158,15 @@ quoted from `demo/DemoCheck.cs`.
   property that is not a string-keyed map; the map's values are not scalars (or not a flat string array, when
   `AllowsStringArrayValues` opts in); the property also carries `[McpSchemaProse]` or `[McpSchemaFragment]`, which
   would state a second description for the same schema node; or the container sits below the top level of a body
-  type, where the OpenAPI walk writes no container. Every walk asks the same questions, so a declaration refused on one
+  type: the OpenAPI document would declare it, but a request is checked for configured-map values on the members of the
+  body type itself only. Every walk asks the same questions, so a declaration refused on one
   surface is refused on all of them.
 - **APILITE007** also refuses, on an MCP tool's body, a marked member that is not nullable (a caller that sets no field
   sends nothing) and a marked member that also carries `[ApiParam]` (the marker already publishes the description).
 - Nested body types are checked only when they are declared in source: a marked container inside a type from a
-  referenced assembly is not seen. The walk also goes only 32 levels of nested types down from the body and looks at
-  2000 distinct types of one body (a type that several members share counts once). A marked container beyond either
-  limit is not seen either: it is not refused, and the OpenAPI document publishes it as a plain map.
+  referenced assembly is not seen, so it is not refused. The OpenAPI document declares it like a top-level one, with its
+  injection point, and a request is not checked for its values. The walk goes as deep as the OpenAPI body walk
+  describes, 64 levels and 2000 distinct types of one controller; a body deeper than that is `APILITE066`.
 - The description published for the container is a neutral sentence of the library followed by a sentence on the value
   types. An application states its own first sentence in assembly metadata, `Neemle.ApiLite.McpMapProse` and
   `Neemle.ApiLite.OpenApiMapProse` (see [build properties](build-properties.md#configured-map-prose)), for example to

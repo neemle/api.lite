@@ -33,19 +33,25 @@ public sealed class ConfiguredMapContainerDepthTests
         GeneratorCompileHarness.ShippedReferences());
 
     private static readonly Lazy<Compilation> Chains =
-        new(() => Compile(string.Concat(new[] { 1, 31, 32, 33 }.Select(Chain))));
+        new(() => Compile(string.Concat(new[] { 1, 31, 32, 33, 40, 62, 63, 64, 65 }.Select(Chain))));
 
     private static readonly Lazy<Compilation> Wide = new(() => Compile(
         "public sealed class Holder { " + Marker + " } " + Fillers() + Diamond()
         + string.Concat(new[] { 10, 1998, 1999, 2050 }.Select(Fan))));
 
-    [Theory(DisplayName = "[UC-030] [APIL-131] the walk for a marker below the top level sees the 32nd level of "
-                          + "nested types and no deeper one")]
+    [Theory(DisplayName = "[UC-030] [APIL-131] the walk for a marker below the top level sees every level the "
+                          + "OpenAPI body walk describes: 63 levels below the body are refused, the 64th is "
+                          + "APILITE066's")]
     [InlineData(1, true)]
     [InlineData(31, true)]
-    [InlineData(32, false)]
-    [InlineData(33, false)]
-    public void The_walk_goes_32_levels_down(int depth, bool refused)
+    [InlineData(32, true)]
+    [InlineData(33, true)]
+    [InlineData(40, true)]
+    [InlineData(62, true)]
+    [InlineData(63, true)]
+    [InlineData(64, false)]
+    [InlineData(65, false)]
+    public void The_walk_goes_as_deep_as_the_openapi_walk(int depth, bool refused)
     {
         var body = Chains.Value.GetTypeByMetadataName("M.C" + depth + "_0")!;
 

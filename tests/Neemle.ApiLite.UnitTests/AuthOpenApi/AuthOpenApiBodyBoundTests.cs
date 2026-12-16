@@ -125,6 +125,31 @@ public sealed class AuthOpenApiBodyBoundTests
         if (!stj) Assert.Contains("nested more than 64 types deep", refusal[0]);
     }
 
+    [Theory(DisplayName = "[UC-030] [APIL-131 D1] a [McpConfiguredMap] container is refused at every level the body "
+                          + "walk describes, 63 levels below the body included, and the 64th level is APILITE066's, "
+                          + "under both codecs")]
+    [InlineData(1, true, false)]
+    [InlineData(32, true, false)]
+    [InlineData(40, true, false)]
+    [InlineData(63, true, false)]
+    [InlineData(64, false, false)]
+    [InlineData(1, true, true)]
+    [InlineData(32, true, true)]
+    [InlineData(40, true, true)]
+    [InlineData(63, true, true)]
+    [InlineData(64, false, true)]
+    public async Task A_marker_is_refused_as_deep_as_the_walk_describes(int depth, bool refused, bool stj)
+    {
+        var types = string.Join(" ", Enumerable.Range(0, depth + 1).Select(i => "public class M" + i + " { "
+            + (i < depth ? "public M" + (i + 1) + "? Next { get; set; }"
+                : "[McpConfiguredMap] public Dictionary<string, string>? Bag { get; set; }") + " }"));
+
+        var (run, _) = await Finished(Source(types, "M0"), stj, []);
+
+        Assert.Equal(refused, run.Diagnostics.Any(d => d.Id == "APILITE017"));
+        Assert.Equal(!refused, NoEnd(run).Length == 1);
+    }
+
     [Theory(DisplayName = "[UC-030] [APIL-131] what the 64th record reaches decides: a 65th record, an array, a "
                           + "dictionary or a list of it is reported; a type it already described and a framework "
                           + "type are not")]

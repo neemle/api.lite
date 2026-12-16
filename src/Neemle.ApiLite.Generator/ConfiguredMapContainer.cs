@@ -135,8 +135,6 @@ internal static class ConfiguredMapContainer
         return true;
     }
 
-    internal const int MaxDepth = 32;
-
     internal static bool Reachable(INamedTypeSymbol body, out string refusal)
     {
         refusal = "";
@@ -157,12 +155,11 @@ internal static class ConfiguredMapContainer
             if (depth > 0 && Marks(p) is not null)
             {
                 refusal = $"'{where}' carries [McpConfiguredMap] below the top level of a request-body shape. "
-                    + "The OpenAPI walk writes a configured-map container on a body type's OWN members only: a member "
-                    + "of a nested type is written from its declared type. A marked container below the top level "
-                    + "would therefore be DECLARED by the MCP schema and published here as a plain map, with no "
-                    + "container node, no injection point and no refusal, so one declaration would publish two "
-                    + "different contracts with nothing able to say so. Put the container on "
-                    + "the body shape itself, or flatten the type that carries it";
+                    + "The OpenAPI document would declare that container, with its injection point, wherever the "
+                    + "type is described, but a request is checked for configured-map values on the members of the "
+                    + "body type itself only, so the values of a container below the top level would be neither "
+                    + "admitted nor refused as the declaration says. Put the container on the body shape itself, or "
+                    + "flatten the type that carries it";
                 return false;
             }
 
@@ -174,13 +171,8 @@ internal static class ConfiguredMapContainer
     }
 
     private static bool Settled(INamedTypeSymbol type, int depth, List<INamedTypeSymbol> seen) =>
-        depth >= MaxDepth || seen.Count >= OpenApiBodySchema.MaxTypes
+        depth >= OpenApiBodySchema.MaxDepth || seen.Count >= OpenApiBodySchema.MaxTypes
         || seen.Any(x => SymbolEqualityComparer.Default.Equals(x, type));
-
-    internal const string DepthLimit =
-        "the depth walk descends only into nested types DECLARED IN SOURCE, to 32 levels and 2000 distinct types, so a "
-        + "marked container inside a nested type that comes from a referenced assembly, or lies beyond those limits, "
-        + "is not seen and the disagreement it would publish is not refused";
 
     private static bool Descendable(INamedTypeSymbol nested) => nested.DeclaringSyntaxReferences.Length > 0;
 

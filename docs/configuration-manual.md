@@ -233,10 +233,9 @@ holds itself with a deeper type argument at each step (`record Node<T>(Node<List
 is always reported; a chain of distinct types is reported when it is deeper than 64 levels. json.lite also refuses a path
 of more than 64 closed types of its own (`JSONLITE001`; the type of the last member counts when the codec has not met it earlier, so such a
 chain of 64 records is refused under json.lite and builds under `stj`). No `nullable`, `format`, enum value list or validation
-keyword is written for a member. A `[McpConfiguredMap]` container below the top level of a body is refused
-(`APILITE017`), as far as that walk looks: 32 levels of nested types declared in source and 2000 distinct types of one
-body; a container beyond either limit is not seen and is published as a plain map (see the
-[limits of dynamic fields](dynamic-fields.md#limits)).
+keyword is written for a member. A `[McpConfiguredMap]` container below the top level of a body is refused (`APILITE017`) in every nested type declared
+in source that the walk describes, 64 levels and 2000 distinct types; one inside a type of a referenced assembly is not
+seen (see the [limits of dynamic fields](dynamic-fields.md#limits)).
 
 Under `ApiLiteJson=stj` the names and enum form follow the `[JsonSourceGenerationOptions]` of the application's
 `JsonSerializerContext`: `PropertyNamingPolicy`, else camel case for `JsonSerializerDefaults.Web`, else the declared
