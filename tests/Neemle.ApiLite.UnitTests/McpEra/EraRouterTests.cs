@@ -13,11 +13,11 @@ public sealed class EraRouterTests
     private const string Modern = "2026-07-28";
     private const string ToolsList = """{"jsonrpc":"2.0","id":7,"method":"tools/list"}""";
 
-    [Fact(DisplayName = "[APIL-82] the default era of a host is Legacy; APIL-104 (B8) is the leaf that flips it to Both")]
-    public void The_default_era_is_legacy()
+    [Fact(DisplayName = "[APIL-82] the default era of a host is Both; APIL-104 (B8) flipped it from Legacy")]
+    public void The_default_era_is_both()
     {
-        Assert.Equal(McpEras.Legacy, new McpOptions().Eras);
-        Assert.Equal(McpEras.Legacy, new ApiLiteOptions().Mcp.Eras);
+        Assert.Equal(McpEras.Both, new McpOptions().Eras);
+        Assert.Equal(McpEras.Both, new ApiLiteOptions().Mcp.Eras);
     }
 
     [Theory(DisplayName = "[APIL-82] a host chooses Legacy, Modern or Both")]
@@ -41,7 +41,7 @@ public sealed class EraRouterTests
         var options = new McpOptions();
 
         Assert.Throws<ArgumentOutOfRangeException>(() => options.Eras = (McpEras)value);
-        Assert.Equal(McpEras.Legacy, options.Eras);
+        Assert.Equal(McpEras.Both, options.Eras);
     }
 
     [Fact(DisplayName = "[APIL-82] a request with no modern marker is served by the legacy path for the caller "
