@@ -439,7 +439,8 @@ Each §701.4 class, whether it applies, and where it is tested:
   `SecMcpEndpointAuthenticationTests`, `SecStartupFailClosedTests`, `SecGeneratedStartupTests`.
 - Token tamper, expiry and replay: N/A, the host owns `IAuthenticator` and its tokens; the library never reads one.
 - Authorization escalation and isolation between the models of a host: applies; the isolation rows
-  (`Sec*IsolationTests`), `SecPermissionGateTests`, `SecAuthorizationBuildGuardTests`,
+  (one class of the integration project, named on the [migration page](migration-model-declaration.md#removed)),
+  `SecPermissionGateTests`, `SecAuthorizationBuildGuardTests`,
   `SecOpenApiSecurityDeclarationTests`. The route template is read by one reader that the model gates, APILITE040 and
   the OpenAPI parameters share, read against ASP.NET Core's own route parser: `SecRouteTokenReaderTests`,
   `SecRouteTokenFormsTests`, `SecRouteTokenNameParityTests`, `SecRouteTokenFalsePositiveTests`,
@@ -464,7 +465,7 @@ Each §701.4 class, whether it applies, and where it is tested:
   the server's limit exception, early or after part of the body was read, is not swallowed by any body reader
   (`SecRestBodyAbuseTests`, `SecMcpJsonRpcFramingTests`, `SecConfiguredMapBodyTests`).
 - Mass assignment and parameter pollution: applies; `SecRestBodyAbuseTests`, `SecMcpHostInputTests`,
-  `SecMcpGeneratedHostTests`, `SecRestAuthenticationTests` and the isolation rows (`Sec*IsolationTests`).
+  `SecMcpGeneratedHostTests`, `SecRestAuthenticationTests` and the isolation rows (see above).
 - Rate limiting, brute force: N/A, the library keeps no per-caller state; the admission stage is the host's.
 - Header abuse: only `Content-Type` is read, on REST bodies (`SecRestBodyAbuseTests`) and on `POST /mcp` (`415`,
   `SecMcpEndpointAuthenticationTests`); the library neither reads nor writes host, CORS or security headers, so those

@@ -122,12 +122,17 @@ public sealed class ModelDeclarationDocsTests
         global using System.IO;
         global using System.Linq;
         global using System.Net.Http;
+        global using System.Net.Http.Json;
         global using System.Threading;
         global using System.Threading.Tasks;
         global using Microsoft.AspNetCore.Builder;
         global using Microsoft.AspNetCore.Hosting;
         global using Microsoft.AspNetCore.Http;
         global using Microsoft.AspNetCore.Routing;
+        global using Microsoft.Extensions.Configuration;
+        global using Microsoft.Extensions.DependencyInjection;
+        global using Microsoft.Extensions.Hosting;
+        global using Microsoft.Extensions.Logging;
 
         """;
 
@@ -192,10 +197,7 @@ public sealed class ModelDeclarationDocsTests
             && b.Code.Contains("Org", StringComparison.Ordinal)).Select(b => b.Code).ToList();
         var actions = blocks.Single(
             b => b.File.EndsWith("ModelSecondHostRuntimeTests.cs", StringComparison.Ordinal)).Code;
-        var members = "private static Task<IResult> Seen(HttpContext ctx) =>\n"
-            + "    Task.FromResult(Results.Text(\"seen\"));\n" + actions;
-
-        var run = RunAsPrinted(declarations, members, ModelRestHosts.SecondTypes);
+        var run = RunAsPrinted(declarations, actions, ModelRestHosts.SecondTypes);
 
         Assert.Empty(run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
         Assert.Empty(run.Output.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
@@ -254,12 +256,29 @@ public sealed class ModelDeclarationDocsTests
             IsQuotedFrom(string.Join("\n", actionLines), Lines(Read("demo/Items.cs"))),
             "the action of the README sample is not a run of lines of demo/Items.cs");
 
-        var run = DemoBuild.Generate([("ReadmeSample.cs", sample + "\n\n" + ReadmePrelude + host)]);
+        var run = DemoBuild.Generate([("Prelude.cs", ReadmePrelude), ("Sample.cs", sample), ("Host.cs", host)]);
 
         Assert.Empty(run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
         Assert.Empty(run.Output.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
         Assert.Empty(ModelRestRun.Ids(run));
         Assert.Contains("items.get", run.Text("ApiLite.McpTools.g.cs"), StringComparison.Ordinal);
+    }
+
+    private static IEnumerable<string> CsharpBlocks(string page) =>
+        Regex.Matches(Read(page), @"```csharp\r?\n(?<code>.*?)\r?\n```", RegexOptions.Singleline)
+            .Select(m => m.Groups["code"].Value);
+
+    [Fact(DisplayName = "a block that calls AddApiLite or MapApiLite, or names the McpToolHost, prints its using")]
+    public void The_blocks_of_the_host_print_their_using()
+    {
+        var blocks = CsharpBlocks("README.md").Concat(CsharpBlocks("docs/installation-manual.md"))
+            .Where(c => c.Contains("ApiLite(", StringComparison.Ordinal)
+                || c.Contains("[McpToolHost]", StringComparison.Ordinal)
+                || c.Contains("[ApiController", StringComparison.Ordinal))
+            .ToList();
+
+        Assert.Equal(4, blocks.Count);
+        Assert.All(blocks, b => Assert.StartsWith("using Neemle.ApiLite;", b, StringComparison.Ordinal));
     }
 
     private static readonly string[] DeclarationIds =

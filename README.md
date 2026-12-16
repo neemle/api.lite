@@ -32,7 +32,8 @@ public class ItemsController(ItemStore store)
 }
 ```
 
-From this one declaration the build writes a `GET /api/v1/items/{id}` endpoint, its OpenAPI path with the parameter
+`Item`, `ItemStore` and `ItemView` are the application's own types (the demo's are in `demo/Items.cs`). From this one
+declaration the build writes a `GET /api/v1/items/{id}` endpoint, its OpenAPI path with the parameter
 description, and an MCP tool `items.get` whose `id` argument is validated before the action runs. An `Outcome<T>`
 becomes `200` with the value, or `404` with `{"error": "Item not found"}`, on HTTP and as an MCP tool error.
 
@@ -45,6 +46,8 @@ served at the route its actions state, with no global prefix. An assembly attrib
 ## Serving it
 
 ```csharp
+using Neemle.ApiLite;
+
 var builder = WebApplication.CreateSlimBuilder(args);
 builder.Services.AddApiLite();             // the defaults the library ships
 builder.Services.AddSingleton<ItemStore>();
@@ -58,6 +61,8 @@ The generators register each assembly's endpoints, OpenAPI fragments and MCP hos
 generator completes with the tool catalogue and dispatcher:
 
 ```csharp
+using Neemle.ApiLite;
+
 [McpToolHost]
 public partial class Mcp : McpHost;
 ```

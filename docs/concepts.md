@@ -36,7 +36,9 @@ implicit using):
 | `[WireIgnore]` | property or field | the member is left out of the JSON object the codecs write: always (the default), or under the `Condition` (`WhenWritingDefault`, `WhenWritingNull`). The schema of an envelope does not require a member left out under a condition and does not describe one left out always. |
 
 Request-body DTOs may use the validation attributes of `Neemle.ApiLite.Validation` (`Required`, `Email`, `MaxLength`,
-`MinLength`, `Minimum`, `Maximum`, `OneOf`, `Pattern`, `MinItems`, `MaxItems`) on their properties. On a constructor
+`MinLength`, `Minimum`, `Maximum`, `OneOf`, `Pattern`, `MinItems`, `MaxItems` and `Check`, which names a static method
+the build resolves, see [APILITE044](diagnostics.md#apilite044-a-check-the-build-cannot-resolve)) on their
+properties. On a constructor
 parameter one of them checks nothing
 and is `APILITE049`: a record that makes a property of the parameter writes `[property: Required]`. On a parameter of a
 REST action or of an `[McpTool]` method it is `APILITE006`, with an ignored `property:` or `field:` target too; a tool

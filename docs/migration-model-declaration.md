@@ -13,8 +13,8 @@ build time, and the generated code calls the methods of your own types. A host w
 gated by any.
 
 The declaration surface is a clean break: there are no aliases, no `[Obsolete]` spellings and no compatibility package.
-It is not in a released package yet: the surface can only be released together with the next release decision, so do
-not read this page against a package you already have.
+The surface is on the main branch of the source, and no package carries it yet: a release, a version number and a
+changelog entry are a separate decision of their own, so do not read this page against a package you already have.
 
 ## What you do, in order
 
@@ -82,7 +82,9 @@ Types and members of `Neemle.ApiLite.Runtime`, removed without a replacement of 
 `RequireScopeMutateAttribute`, `McpTenancyAttribute` and `McpTenancyClass`, `McpHost.AdmitTenancy`, `McpHost.Audit`,
 `McpHost.Stamp`, `McpPermission`, `McpPermissionAnswer`, `RequestFacts`, `PermissionDenialAudit`,
 `IPermissionDenialAudit`, `ApiControllerAttribute.SkipTenantResolution`, `McpToolAttribute.DenialTenant` and the
-three-argument form of `IAuthorizer`.
+three-argument form of `IAuthorizer`. The integration tests of isolation between models are the class
+`SecTenantIsolationTests` (`tests/Neemle.ApiLite.IntegrationTests/SecTenantIsolationTests.cs`), whose name keeps the old
+word.
 
 Build properties, removed: `ApiLiteTenantAccess`, `ApiLiteRequestFacts`, `ApiLiteTenantRouteToken` and
 `ApiLiteScopeRouteToken`. The route tokens are the tokens of your declared models now, and a `StampFrom` value no longer
@@ -299,11 +301,15 @@ public sealed class OrgFacts
 }
 ```
 
-The actions of that host, quoted from the integration test (members of a class marked `[ApiController]`, with the same
-usings as above), show how a route names its model:
+The actions of that host, quoted from the integration test, show how a route names its model. They are members of a
+class marked `[ApiController]`, in a file with `using Neemle.ApiLite;` and `using Microsoft.AspNetCore.Http;`, and the
+first member is the helper the actions share, which writes the ids the facts hold:
 
 <!-- quoted: tests/Neemle.ApiLite.IntegrationTests/ModelRest/ModelSecondHostRuntimeTests.cs -->
 ```csharp
+private static Task<IResult> Seen(HttpContext ctx) => Task.FromResult(Results.Text(
+    "ran:" + OrgFacts.Of(ctx).OrgId + ":" + OrgFacts.Of(ctx).ProjectId + ":" + OrgFacts.Of(ctx).JobId,
+    "text/plain"));
 [Authorize] [Get("o/{orgId}")] public Task<IResult> Org(string orgId, HttpContext ctx) => Seen(ctx);
 [Authorize] [Get("p/{projectId}")] public Task<IResult> Project(int projectId, HttpContext ctx) => Seen(ctx);
 [Authorize] [Get("j/{jobId}")] public Task<IResult> Job(long jobId, HttpContext ctx) => Seen(ctx);

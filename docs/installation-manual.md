@@ -114,6 +114,9 @@ builds such a consumer and requires it to fail.
 Declare a controller and host it:
 
 ```csharp
+using Neemle.ApiLite;
+
+var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddApiLite();
 var app = builder.Build();
 app.MapApiLite();
