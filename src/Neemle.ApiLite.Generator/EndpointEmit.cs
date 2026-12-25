@@ -51,12 +51,11 @@ internal static class EndpointEmit
     private static CsStatement Map(ApiLiteBindings b, EndpointAction a)
     {
         var s = new List<CsStatement>();
-        if (a.Hook is null) s.AddRange(a.Bindings);
         if (a.Authorize) s.AddRange(Authenticate(b, a));
         s.Add(Admission(b));
         if (a.Authorize && a.Permission is { } permission) s.Add(PermissionCheck(b, a, permission));
         s.Add(Cs.Var("__c", New(Global(a.Controller), a.CtorDeps.Select(Service).ToArray())));
-        if (a.Hook is not null) s.AddRange(a.Bindings);
+        s.AddRange(a.Bindings);
         s.Add(Invoke(b, a));
         var handler = Cs.AsyncLambda(Cs.Body(s.ToArray()), Cs.LambdaParameter("ctx", Cs.Type("HttpContext")));
         return Cs.Statement(Cs.Id("app").Member("Map" + a.Verb).Call(Cs.Literal(a.Route), handler));
@@ -241,6 +240,7 @@ internal static class EndpointEmit
             yield return SuppliedOnce(
                 QueryValues(name), required ? QueryRequiredError(name, queryType) : QueryInvalidError(name, queryType));
         foreach (var statement in QueryRead(name, queryType, required)) yield return statement;
+        if (!number && queryType != "multi") yield return SuppliedOnce(QueryValues(name), ApiParams.Repeated(name));
     }
 
     private static CsStatement SuppliedOnce(CsExpression values, string message) => Refuse(

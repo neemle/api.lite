@@ -54,11 +54,18 @@ internal static class McpRequestHeaderChecks
 
     private static bool Differs(JsonElement element, string? header, params ReadOnlySpan<string> path)
     {
-        foreach (var name in path)
-            if (element.ValueKind != JsonValueKind.Object || !element.TryGetProperty(name, out element))
-                return false;
-        return element.ValueKind == JsonValueKind.String
-            && (McpScalarReads.Text(element) is not { } text
-                || !string.Equals(text, header, StringComparison.Ordinal));
+        try
+        {
+            foreach (var name in path)
+                if (element.ValueKind != JsonValueKind.Object || !element.TryGetProperty(name, out element))
+                    return false;
+            return element.ValueKind == JsonValueKind.String
+                && (McpScalarReads.Text(element) is not { } text
+                    || !string.Equals(text, header, StringComparison.Ordinal));
+        }
+        catch (InvalidOperationException)
+        {
+            return true;
+        }
     }
 }
