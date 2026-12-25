@@ -61,7 +61,6 @@ internal sealed class AuthChainStep : IEndpointFilter
 
         var (listed, challenges) = ImmutableInterlocked.GetOrAdd(ref restrictions, allowed, Restrict);
         await WalkAsync(ctx, listed, challenges);
-        Enforce(ctx, allowed, challenges);
     }
 
     private async Task WalkAsync(
@@ -86,11 +85,5 @@ internal sealed class AuthChainStep : IEndpointFilter
     {
         IAuthenticationProvider[] listed = [.. Providers.Where(p => SchemeList.Permits(allowed, p.Name))];
         return (listed, new ProviderChallenges(listed));
-    }
-
-    private static void Enforce(HttpContext ctx, string allowed, ProviderChallenges challenges)
-    {
-        if (ChainStash.Read(ctx) is { Principal: { } principal } && !SchemeList.Permits(allowed, principal.Scheme))
-            ChainStash.Write(ctx, ChainOutcome.Failed.With(challenges.Missing()));
     }
 }
