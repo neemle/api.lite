@@ -100,6 +100,10 @@ public sealed class EventDeclarationEmissionTests
             public sealed class McpToolHostAttribute : System.Attribute { }
             public sealed class McpToolAttribute : System.Attribute { }
             public sealed class McpEventAttribute : System.Attribute { public McpEventAttribute(string name) { } }
+            public sealed class RequirePermissionAttribute : System.Attribute
+            {
+                public RequirePermissionAttribute(string permission) { }
+            }
             public sealed class AuthorizeAttribute : System.Attribute
             {
                 public AuthorizeAttribute() { }
@@ -112,6 +116,9 @@ public sealed class EventDeclarationEmissionTests
         [Neemle.ApiLite.McpEvent("a"), Neemle.ApiLite.Authorize("policy")] public sealed record A(string Id);
         [Neemle.ApiLite.McpEvent("b"), Neemle.ApiLite.Authorize(Roles = "role")] public sealed record B(string Id);
         [Neemle.ApiLite.McpEvent("c"), Neemle.ApiLite.Authorize] public sealed record C(string Id);
+        [Neemle.ApiLite.McpEvent("d"), Neemle.ApiLite.Authorize("policy"), Neemle.ApiLite.RequirePermission("p")]
+        public sealed record D(string Id);
+        [Neemle.ApiLite.McpEvent("e"), Neemle.ApiLite.RequirePermission("p")] public sealed record E(string Id);
         """;
 
     [Fact(DisplayName = "[SEC][UC-045] [APIL-114 AC3] an [Authorize] that carries an argument is no access")]
@@ -121,7 +128,7 @@ public sealed class EventDeclarationEmissionTests
             GeneratorCompileHarness.Compile("EventStubs", Stubs, GeneratorCompileHarness.FrameworkReferences()),
             new RegistrationGenerator());
 
-        string[] expected = ["null", "null", Security + "Authenticated)"];
+        string[] expected = ["null", "null", Security + "Authenticated)", "null", Security + "Permission(\"p\"))"];
         Assert.Equal(expected, Declared(run).Select(x => x[5]).ToArray());
     }
 }

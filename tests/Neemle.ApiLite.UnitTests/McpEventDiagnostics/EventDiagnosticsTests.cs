@@ -39,9 +39,11 @@ public sealed class EventDiagnosticsTests
     public void Distinct_names() =>
         Assert.Empty(Reported(Run(Declaration("A", "\"orders\"") + Declaration("B", "\"invoices\""))));
 
-    [Fact(DisplayName = "[SEC][UC-045] [APIL-166 AC1] a name declared here and in a referenced assembly is one report, "
-                        + "with a place only for what is in source")]
-    public void Across_assemblies()
+    [Theory(DisplayName = "[SEC][UC-045] [APIL-166 AC1] a name declared here and in a referenced assembly is one "
+                          + "report, with a place only for what is in this source")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Across_assemblies(bool compilationReference)
     {
         var references = GeneratorCompileHarness.PlatformReferencesWith(
             [Path.Combine(AppContext.BaseDirectory, "Neemle.ApiLite.Runtime.dll")]);
@@ -54,7 +56,12 @@ public sealed class EventDiagnosticsTests
         var run = GeneratorCompileHarness.Run(
             GeneratorCompileHarness.Compile(
                 "EventApp", Head + Declaration("A", "\"orders\""),
-                [.. references, GeneratorCompileHarness.ImageReference(library)]),
+                [
+                    .. references,
+                    compilationReference
+                        ? library.ToMetadataReference()
+                        : GeneratorCompileHarness.ImageReference(library),
+                ]),
             new RegistrationGenerator());
 
         var reported = Assert.Single(Reported(run));

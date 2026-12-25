@@ -33,6 +33,12 @@ public sealed class EventDeclarationGateTests
     [InlineData("public class B { " + Tool + " } [McpEvent(\"a\")] [Authorize] public class E : B { }", "Authorize")]
     [InlineData("[McpEvent(\"a\")] public class E { [RequirePermission(\"p\")] public void Run() { } }",
         "RequirePermission")]
+    [InlineData("[McpEvent(\"a\")] [Authorize] [ApiController(\"x\")] public sealed record E(string Id) "
+        + "{ [Get(\"\")] public string Read() => Id; }", "Authorize")]
+    [InlineData("[McpEvent(\"a\")] [RequirePermission(\"p\")] [ApiController(\"x\")] public sealed record E(string Id) "
+        + "{ [Get(\"\")] public string Read() => Id; }", "RequirePermission")]
+    [InlineData("[McpEvent(\"a\")] [RequirePermission(\"p\")] public class E "
+        + "{ [Get(\"\")] public string Read() => \"\"; }", "RequirePermission")]
     public void Everything_else_is_reported(string declarations, string gate) =>
         Assert.Contains("[" + gate + "]", Assert.Single(Unasked(declarations)), StringComparison.Ordinal);
 
