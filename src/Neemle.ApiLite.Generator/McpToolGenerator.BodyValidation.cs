@@ -103,6 +103,8 @@ public sealed partial class McpToolGenerator
         checks.Add(Cs.Var(listed, created));
         checks.Add(Cs.Statement(Gen.TypeRef("Neemle.ApiLite.Validation.GeneratedValidation")
             .Member("Collect").Call(Cs.Id(local), sink)));
+        checks.Add(Cs.Statement(Gen.TypeRef("Neemle.ApiLite.Validation.GeneratedValidation")
+            .Member("Validate").Call(Cs.Id(local))));
         checks.Add(EndpointEmit.PragmaWarning(DirectiveAction.Restore, "CS0436"));
         checks.Add(Guard(
             Cs.Binary(CsOperator.GreaterThan, sink.Member("Count"), Cs.Literal(0)),
