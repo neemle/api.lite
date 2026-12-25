@@ -43,15 +43,10 @@ internal sealed class McpListenSubscription(
         }
     }
 
-    internal void NotifyToolsChanged()
-    {
-        if (ToolsListChanged) Wait(changed);
-    }
+    // MUTANT AC2: a stream is told of a kind it did not ask for.
+    internal void NotifyToolsChanged() => Wait(changed);
 
-    internal void NotifyEventsChanged()
-    {
-        if (EventsListChanged) Wait(eventsChanged);
-    }
+    internal void NotifyEventsChanged() => Wait(eventsChanged);
 
     private bool Ended => removed.Task.IsCompleted || dropping.IsCancellationRequested;
 
@@ -61,7 +56,10 @@ internal sealed class McpListenSubscription(
     {
         lock (pending)
         {
-            if (!Ended && !pending.Contains(notification)) Enqueue(notification);
+            // MUTANT AC8: a waiting notification is counted against the queue bound.
+            if (Ended || pending.Contains(notification)) return;
+            if (pending.Count < queueFrames) Enqueue(notification);
+            else _ = dropping.CancelAsync();
         }
     }
 
