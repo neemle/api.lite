@@ -12,13 +12,15 @@ public sealed class ValidationAsTypedBodyTests
     private const string Format = "Code is not in the expected format";
 
     [Theory(DisplayName = "[SEC][UC-025] a REST body value at its own bound reaches the action")]
-    [InlineData("""{"top":1.1}""")]
-    [InlineData("""{"bottom":0.7}""")]
-    [InlineData("""{"big":16777217}""")]
-    [InlineData("""{"least":9.070368868759527}""")]
-    [InlineData("""{"most":9.070368868759527}""")]
-    public async Task A_bound_in_its_own_digits_is_accepted(string body) =>
-        Assert.Equal((200, "ran:|"), await AsTypedFixture.Rest("body", body: body));
+    [InlineData("""{"top":1.1}""", 1.1f)]
+    [InlineData("""{"bottom":0.7}""", 0.7f)]
+    [InlineData("""{"big":16777217}""", 16777216f)]
+    [InlineData("""{"least":9.070368868759527}""", "9.070368868759527")]
+    [InlineData("""{"most":9.070368868759527}""", "9.070368868759527")]
+    public async Task A_bound_in_its_own_digits_is_accepted(string body, object bound) =>
+        Assert.Equal(
+            (200, "ran:| " + Convert.ToString(bound, System.Globalization.CultureInfo.InvariantCulture)),
+            await AsTypedFixture.Rest("body", body: body));
 
     [Theory(DisplayName = "[SEC][UC-025] a REST body value is judged as sent")]
     [InlineData("""{"color":" red "}""", Color)]
@@ -132,6 +134,22 @@ public sealed class ValidationAsTypedBodyTests
 
         Assert.True(answer.Refused);
         Assert.StartsWith(start, answer.Text, StringComparison.Ordinal);
+    }
+
+    [Theory(DisplayName = "[UC-025] an unpadded value reaches the action as the number or UUID it writes")]
+    [InlineData("scalars", "?gid=" + Id + "&flag=true&n=5&d=1.5", "ran: " + Id + " 1 5 1.5")]
+    [InlineData("more", "?big=9007199254740993&money=1.50&f=1.5&owner=" + Id, "ran: 9007199254740993 1.50 1.5 " + Id)]
+    public async Task A_bound_query_value_reaches_the_action(string path, string query, string seen) =>
+        Assert.Equal((200, seen), await AsTypedFixture.Rest(path, query));
+
+    [Fact(DisplayName = "[UC-025] a route value and a tool argument reach the action as the values they write")]
+    public async Task A_bound_route_or_tool_value_reaches_the_action()
+    {
+        Assert.Equal((200, "ran: " + Id), await AsTypedFixture.Rest("key/{mode}", mode: Id));
+        Assert.Equal((200, "ran: 5"), await AsTypedFixture.Rest("num/{mode}", mode: "5"));
+        Assert.Equal(
+            (false, "ran: " + Id + " 1 5 1.5"),
+            await AsTypedFixture.Tool("t.scalars", "{\"gid\":\"" + Id + "\",\"flag\":true,\"n\":5,\"d\":1.5}"));
     }
 
     [Fact(DisplayName = "[SEC][UC-025] a padded number inside a REST body is a 400")]
