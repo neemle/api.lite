@@ -34,7 +34,8 @@ internal static class BodyEmit
         if (body.Shape is null) yield break;
         CsExpression[] matching = body.JsonContext is null
             ? [Cs.Literal(false)]
-            : [Option(body, "PropertyNameCaseInsensitive"), Option(body, "MaxDepth")];
+            : [Option(body, "PropertyNameCaseInsensitive"), Option(body, "MaxDepth"),
+                Option(body, "PropertyNamingPolicy")];
         yield return Cs.Var(Missing, EndpointEmit.Global("Neemle.ApiLite.RequiredBody").Member("FindAsync")
             .Call([EndpointEmit.Ctx.Member("Request"), Cs.Literal(body.Shape), .. matching]).Await());
     }

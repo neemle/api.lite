@@ -37,6 +37,16 @@ public sealed class ResponseHeaderTests
     });
 
     private static Task<LoopbackMcpHost> Start(params (string Name, string Value)[] headers) =>
+        Start(
+            app =>
+            {
+                Map(app);
+                app.MapGet("/host-mapped", () => "own");
+            },
+            headers);
+
+    private static Task<LoopbackMcpHost> Start(
+        Action<WebApplication> routes, params (string Name, string Value)[] headers) =>
         LoopbackMcpHost.StartAsync(
             services =>
             {
@@ -48,11 +58,7 @@ public sealed class ResponseHeaderTests
                 });
                 services.AddSingleton<IAuthenticator, SecHeaderAuthenticator>();
             },
-            app =>
-            {
-                Map(app);
-                app.MapGet("/host-mapped", () => "own");
-            });
+            routes);
 
     private static HttpRequestMessage Request(HttpMethod method, string path, string? body = null)
     {
@@ -201,19 +207,20 @@ public sealed class ResponseHeaderTests
     [Fact(DisplayName = "[SEC][APIL-209 AC6] a refused entry leaves no endpoint mapped")]
     public async Task A_refused_entry_maps_nothing()
     {
-        var builder = WebApplication.CreateBuilder();
-        builder.Services.AddApiLite(options => options.ResponseHeaders["Retry-After"] = "1");
-        await using var app = builder.Build();
+        await using var host = await Start(
+            app =>
+            {
+                var refused = Assert.Throws<InvalidOperationException>(() => Map(app));
 
-        var refused = Assert.Throws<InvalidOperationException>(() => Map(app));
+                Assert.Contains("'Retry-After'", refused.Message, StringComparison.Ordinal);
+                Assert.Empty(((IEndpointRouteBuilder)app).DataSources);
 
-        Assert.Contains("'Retry-After'", refused.Message, StringComparison.Ordinal);
-        Assert.Empty(((IEndpointRouteBuilder)app).DataSources);
+                app.Services.GetRequiredService<ApiLiteOptions>().ResponseHeaders.Remove("Retry-After");
+                Map(app);
 
-        app.Services.GetRequiredService<ApiLiteOptions>().ResponseHeaders.Remove("Retry-After");
-        Map(app);
-
-        Assert.NotEmpty(((IEndpointRouteBuilder)app).DataSources);
+                Assert.NotEmpty(((IEndpointRouteBuilder)app).DataSources);
+            },
+            ("Retry-After", "1"));
     }
 
     [Fact(DisplayName = "[APIL-209 AC4] a value holding a tab inside is sent, and a change after "
