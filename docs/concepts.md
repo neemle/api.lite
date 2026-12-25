@@ -443,9 +443,11 @@ public sealed record Order(
 
 `[Check(nameof(Method))]` calls a static method of the type that declares the member, `[Check(typeof(Holder),
 nameof(Method))]` one of another type. The method is `static bool M(T)`, where `false` refuses with the rule's message,
-or `static string? M(T)`, where a text refuses with that text and `null` passes. The generated validator calls it
-directly, once, with the member's value, a null included; inside an `Optional<T>` or a `Clearable<T>` it is called as
-the other rules are. Put `[Required]` before it, or let the method accept null. What the build cannot resolve is
+or `static string? M(T)`, where a text refuses with that text and `null` passes. `T` may be any type that takes the
+member's value: the member's type, a base class or an interface of it, `object`, or the `Nullable` of a value type the
+member is. The generated validator calls the method directly, once, with the member's value, a null included; inside an
+`Optional<T>` or a `Clearable<T>` it is called as the other rules are. Where `[Required]` takes the member's type, put
+it before the check; elsewhere the method handles null itself. What the build cannot resolve is
 [APILITE044](diagnostics.md#apilite044-a-check-the-build-cannot-resolve).
 
 ```csharp

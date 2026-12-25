@@ -178,6 +178,14 @@ public sealed class ValidationMcpListShapeTests
         var code = Wrapper(errors);
 
         Assert.Contains("GeneratedValidation.Validate(__body0)", code, Ordinal);
+        // The first-error block as it was before list mode: the call, then its text as the tool error and in the
+        // envelope.
+        Assert.Matches(
+            @"var\s+__verr0\s*=\s*[\w.:]*GeneratedValidation\s*\.\s*Validate\(\s*__body0\s*\)\s*;"
+            + @"(\s*#pragma[^\r\n]*)?"
+            + @"\s*if\s*\(\s*__verr0\s+is\s+not\s+null\s*\)\s*\{?\s*return\s+[\w.:]*ToolError\(\s*__id,\s*__verr0,"
+            + @"\s*[\w.:]*BuildToolErrorEnvelope\(\s*[\w.:]*OutcomeErrorKind\.Validation,\s*__verr0\s*\)\s*\)\s*;",
+            code);
         Assert.DoesNotContain("__vsink", code, Ordinal);
         Assert.Equal(Wrapper(null), code);
     }

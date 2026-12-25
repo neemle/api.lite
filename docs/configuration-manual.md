@@ -75,10 +75,11 @@ property compiles unless a tool declares a `Resolved` access.
 - `ApiLiteValidationErrors`, default `first`: `first` or `list`. `list` asks for every failed rule in the answer: a
   REST body refusal keeps `error` as the first message and adds `errors`, one `field`, `code` and `message` per failed
   rule, at most 100, with `"truncated":true` when some were left out. The array covers the declarative rules of the body
-  only; route, query and `[ApiParam]` refusals carry none. An MCP tool error keeps the first message as its text and
-  adds the same `errors` to its envelope, for the first body parameter that fails; there `field` starts with the argument
-  name the client sent, also where the tool renames the member. Any other value reports `APILITE046` and `first` is
-  used.
+  only; route, query and `[ApiParam]` refusals carry none. A `[Check]` or `[Valid]` that follows another rule of its
+  member is skipped when an earlier rule of that member failed. An MCP tool error keeps the first message as its text
+  and adds the same `errors` to its envelope, for the first body parameter that fails; there `field` starts with the
+  argument name the client sent, also where the tool renames the member. Any other value reports `APILITE046` and
+  `first` is used.
 - For both of these, spaces around a value are ignored, and a property that is empty or blank is its default.
 
 ### Switches

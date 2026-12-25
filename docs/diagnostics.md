@@ -462,11 +462,12 @@ different things and never the same member:
   an invalid `ErrorMessage` or `Code`, a `[Check]` whose method the build cannot resolve for the member, or
   `[Url]`, `[Minimum]`, `[Maximum]`, `[OneOf]`, `[Pattern]`, `[MinItems]`, `[MaxItems]` or `[Valid]` on a member of a
   type it does not take. `[Required]`, `[Email]`, `[MinLength]` or `[MaxLength]` on a type it does not take is no rule.
-- **APILITE033**: an MCP tool whose body shape has a validator but a rule on a member the tool never sets (the tool
-  binds the positional members of the shape from its arguments and no other). The validator would read a value
-  nothing sets, and a rule that refuses that value, as `[Required]` does, would refuse every call, so the tool does not
-  call it, and none of the rules of that shape is checked, the ones on bound members too. Make the member a constructor parameter of the type, or remove the rule and check the
-  value in the action. It is reported at the parameter, naming the rules left unchecked and the member never set.
+- **APILITE033**: an MCP tool whose body shape has a validator but a rule on a member the tool does not bind (the tool
+  binds the positional members of the shape from its arguments and no other). The tool does not call the validator
+  because it does not bind that member, whatever value the member is initialized with and whether or not its rule would
+  pass, so none of the rules of that shape is checked, the ones on bound members too. Make the member a constructor
+  parameter of the type, or remove the rule and check the value in the action. It is reported at the parameter, naming
+  the rules left unchecked and the member.
 - **APILITE031**: a member of a type the generators read for any generated artifact (request bodies, the `T` of
   `Task<Outcome<T>>`, MCP argument and result shapes and the types reachable from them) that the generators never saw,
   because another generator added it to the type after they read it; the artifacts generated for that type (JSON codec,
