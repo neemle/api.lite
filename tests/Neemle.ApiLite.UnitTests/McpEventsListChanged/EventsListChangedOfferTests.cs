@@ -66,7 +66,7 @@ public sealed class EventsListChangedOfferTests
         "Invalid params: eventsListChanged is not a boolean")]
     [InlineData("""{"notifications":{"eventsListChanged":{}}}""", 400,
         "Invalid params: eventsListChanged is not a boolean")]
-    [InlineData("""{"notifications":{"eventsListChanged":true,"eventsListChanged":true}}""", 200,
+    [InlineData("""{"notifications":{"eventsListChanged":true,"eventsListChanged":true}}""", 400,
         "Invalid params: eventsListChanged")]
     public async Task Refused(string parameters, int status, string message)
     {
@@ -119,6 +119,7 @@ public sealed class EventsListChangedOfferTests
 
             var answer = await pending;
             Assert.Contains(ttl, answer, StringComparison.Ordinal);
+            Assert.Equal(events, answer.Contains(Extension, StringComparison.Ordinal));
             Assert.DoesNotContain("listChanged", answer, StringComparison.Ordinal);
         }
         finally

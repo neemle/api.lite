@@ -16,6 +16,8 @@ public sealed class EventsListChangedStreamTests
             await release.WaitAsync(token);
         };
 
+    private const string OtherPayload = """{"type":"object","properties":{"count":{"type":"integer"}}}""";
+
     [Theory(DisplayName = "[SEC][UC-045] [APIL-167 AC1] an added, removed or replaced event type and a host signal "
                           + "each write one events list_changed with the subscriptionId and no type name")]
     [InlineData("add")]
@@ -32,7 +34,10 @@ public sealed class EventsListChangedStreamTests
         if (change == "remove") rig.Types.Remove("seed");
         if (change == "replace")
             rig.Types.Apply(
-                [McpEventTypeChange.Remove("seed"), McpEventTypeChange.Add(EventsCoreFixtures.Type("seed"))]);
+            [
+                McpEventTypeChange.Remove("seed"),
+                McpEventTypeChange.Add(EventsCoreFixtures.Type("seed") with { PayloadSchema = OtherPayload })
+            ]);
         if (change == "publish") rig.Signal.Publish(McpSignalKind.EventsChanged);
 
         Assert.Equal(Notification("\"sub-7\""), await call.Sink.NextAsync());

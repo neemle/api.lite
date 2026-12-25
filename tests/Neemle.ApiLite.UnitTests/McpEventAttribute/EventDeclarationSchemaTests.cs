@@ -117,8 +117,11 @@ public sealed class EventDeclarationSchemaTests
             .Where(t => t is not null && t.StartsWith("{\"type\":\"object\"", StringComparison.Ordinal)).ToList();
         var declared = Assert.Single(Declared(run));
         Assert.Equal(2, published.Count);
-        Assert.Contains(declared[3], published);
-        Assert.Contains(declared[4], published);
+        // Each with its own envelope: the input with Filter's, the payload with Created's.
+        Assert.Equal(
+            Assert.Single(published, text => text!.Contains("\"region\"", StringComparison.Ordinal)), declared[3]);
+        Assert.Equal(
+            Assert.Single(published, text => text!.Contains("\"orderId\"", StringComparison.Ordinal)), declared[4]);
         Assert.NotEqual(declared[3], declared[4]);
     }
 }

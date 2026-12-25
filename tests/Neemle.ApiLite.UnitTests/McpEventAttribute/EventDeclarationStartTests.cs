@@ -26,27 +26,33 @@ public sealed class EventDeclarationStartTests
 
     [Theory(DisplayName = "[SEC][UC-045] [APIL-114 AC6] a declaration the registry refuses stops the start, naming the "
                           + "type, with nothing registered, the valid sibling included")]
-    [InlineData("[McpEvent(\"bad\")] public sealed record Bad(string Id);", "'bad' refused: declares no access")]
-    [InlineData("[McpEvent(\"good\")] [Authorize] public sealed record Bad(string Id);", "its name equals")]
-    [InlineData("[McpEvent(\"GOOD\")] [Authorize] public sealed record Bad(string Id);", "its name equals")]
-    [InlineData("[McpEvent(\"\")] [Authorize] public sealed record Bad(string Id);", "has an empty name")]
-    [InlineData("[McpEvent(null!)] [Authorize] public sealed record Bad(string Id);", "has an empty name")]
+    [InlineData("[McpEvent(\"bad\")] public sealed record Bad(string Id);",
+        "'bad' refused: declares no access", "APILITE053")]
+    [InlineData("[McpEvent(\"good\")] [Authorize] public sealed record Bad(string Id);",
+        "its name equals", "APILITE052")]
+    [InlineData("[McpEvent(\"GOOD\")] [Authorize] public sealed record Bad(string Id);",
+        "its name equals", "APILITE052")]
+    [InlineData("[McpEvent(\"\")] [Authorize] public sealed record Bad(string Id);", "has an empty name", "")]
+    [InlineData("[McpEvent(null!)] [Authorize] public sealed record Bad(string Id);", "has an empty name", "")]
     [InlineData("[McpEvent(\"{LONG}\")] [Authorize] public sealed record Bad(string Id);",
-        "has a name over 128 characters")]
+        "has a name over 128 characters", "")]
     [InlineData("[McpEvent(\"bad\", Description = null!)] [Authorize] public sealed record Bad(string Id);",
-        "has no description text")]
-    [InlineData("[McpEvent(\"bad\")] [Authorize] public sealed record Bad(object Blob);", "has no payload schema")]
+        "has no description text", "")]
+    [InlineData("[McpEvent(\"bad\")] [Authorize] public sealed record Bad(object Blob);",
+        "has no payload schema", "APILITE068")]
     [InlineData("[McpEvent(\"bad\", Arguments = typeof(int[]))] [Authorize] public sealed record Bad(string Id);",
-        "has no input schema")]
+        "has no input schema", "APILITE068")]
     [InlineData("[McpEvent(\"bad\", Arguments = typeof(List<>))] [Authorize] public sealed record Bad(string Id);",
-        "has no input schema")]
+        "has no input schema", "APILITE068")]
     [InlineData("[McpEvent(\"bad\", Delivery = McpEventDelivery.Webhook)] [Authorize] public sealed record Bad(int N);",
-        "a delivery mode the host did not enable")]
+        "a delivery mode the host did not enable", "")]
     [InlineData("[McpEvent(\"bad\", Delivery = (McpEventDelivery)8)] [Authorize] public sealed record Bad(int N);",
-        "a delivery mode that does not exist")]
-    public void A_refused_declaration_stops_the_start(string bad, string reason)
+        "a delivery mode that does not exist", "")]
+    public void A_refused_declaration_stops_the_start(string bad, string reason, string reported)
     {
-        var host = Load(bad.Replace("{LONG}", new string('a', 129), StringComparison.Ordinal) + Good);
+        var host = Load(
+            bad.Replace("{LONG}", new string('a', 129), StringComparison.Ordinal) + Good,
+            reported.Split(' ', StringSplitOptions.RemoveEmptyEntries));
         using var services = Services();
 
         var refused = Assert.Throws<McpRegistryException>(() => Seed(services, host));
