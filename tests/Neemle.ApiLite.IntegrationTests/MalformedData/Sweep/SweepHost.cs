@@ -38,13 +38,6 @@ public sealed class SweepHost : IAsyncLifetime
                 await response.Content.ReadAsStringAsync(), Times != before);
         }
 
-        internal async Task<int> Status(HttpRequestMessage request)
-        {
-            using var _ = request;
-            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
-            return (int)response.StatusCode;
-        }
-
         internal Task<Answer> Get(string path) => Send(new HttpRequestMessage(HttpMethod.Get, path));
 
         internal Task<Answer> Post(string path, byte[] body, string contentType = "application/json") =>
@@ -69,7 +62,7 @@ public sealed class SweepHost : IAsyncLifetime
     internal Task<Site> Mcp() => Once("mcp", StartMcp);
 
     internal Task<Site> Models(string source, string mode = "jsonlite") =>
-        Once(source, () => Start(Build("SweepModels", source, mode), "Sweep.Ran"));
+        Once(mode + source, () => Start(Build("SweepModels", source, mode), "Sweep.Ran"));
 
     private Task<Site> Once(string key, Func<Task<Site>> start) =>
         sites.TryGetValue(key, out var site) ? site : sites[key] = start();
