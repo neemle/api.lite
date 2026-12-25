@@ -18,18 +18,7 @@ internal static class ModernMeta
         try
         {
             using var document = JsonDocument.Parse(body);
-            var root = document.RootElement;
-            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("id", out _)) return body;
-            if (!root.TryGetProperty("params", out var parameters))
-                return Insert(body, "\"params\":{\"_meta\":{" + Version + "," + Capabilities + "}}");
-            if (parameters.ValueKind != JsonValueKind.Object) return body;
-            if (!parameters.TryGetProperty("_meta", out var meta))
-                return Insert(body, "\"_meta\":{" + Version + "," + Capabilities + "}", "params");
-            if (meta.ValueKind != JsonValueKind.Object) return body;
-            var missing = new List<string>();
-            if (!meta.TryGetProperty(VersionKey, out _)) missing.Add(Version);
-            if (!meta.TryGetProperty(CapabilitiesKey, out _)) missing.Add(Capabilities);
-            return missing.Count == 0 ? body : Insert(body, string.Join(',', missing), "params", "_meta");
+            return InRequest(body, document.RootElement);
         }
         catch (JsonException)
         {
@@ -40,6 +29,30 @@ internal static class ModernMeta
             // A member name that is not valid UTF-16 cannot be read.
             return body;
         }
+    }
+
+    // A request is an object with an id. Its params is added whole where it has none.
+    private static string InRequest(string body, JsonElement root)
+    {
+        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("id", out _)) return body;
+        if (!root.TryGetProperty("params", out var parameters))
+            return Insert(body, "\"params\":{\"_meta\":{" + Version + "," + Capabilities + "}}");
+        return parameters.ValueKind == JsonValueKind.Object ? InParams(body, parameters) : body;
+    }
+
+    private static string InParams(string body, JsonElement parameters)
+    {
+        if (!parameters.TryGetProperty("_meta", out var meta))
+            return Insert(body, "\"_meta\":{" + Version + "," + Capabilities + "}", "params");
+        return meta.ValueKind == JsonValueKind.Object ? InMeta(body, meta) : body;
+    }
+
+    private static string InMeta(string body, JsonElement meta)
+    {
+        var missing = new List<string>();
+        if (!meta.TryGetProperty(VersionKey, out _)) missing.Add(Version);
+        if (!meta.TryGetProperty(CapabilitiesKey, out _)) missing.Add(Capabilities);
+        return missing.Count == 0 ? body : Insert(body, string.Join(',', missing), "params", "_meta");
     }
 
     // Puts the members first into the object at the path of member names from the root.
