@@ -114,8 +114,7 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
         foreach (var member in body.Members(t))
         {
             if (body.Name(member) is not { } name) continue;
-            var required = HasAttr(member, "Neemle.ApiLite.Validation.RequiredAttribute")
-                || asked.Demands(t, member);
+            var required = HasAttr(member, "Neemle.ApiLite.Validation.RequiredAttribute");
             if (member is IPropertySymbol property && ConfiguredMapContainer.Marks(property) is { } shaped)
             {
                 var where = Where($"{t.Name}.{name}", member.ContainingAssembly, host);
