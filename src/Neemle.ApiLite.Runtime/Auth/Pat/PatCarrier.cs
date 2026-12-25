@@ -5,11 +5,33 @@ namespace Neemle.ApiLite;
 
 internal static class PatCarrier
 {
+    internal const string QueryName = "access_token";
+
     private const string Scheme = "Bearer";
 
-    internal static PatPresented Read(HttpRequest request, PatOptions options) => options.HeaderName is null
+    internal static PatPresented Read(HttpRequest request, PatOptions options)
+    {
+        var header = Header(request, options);
+        return options.AllowQueryToken
+            ? Combine(header, OfValues(request.Query[QueryName], options, bearer: false))
+            : header;
+    }
+
+    private static PatPresented Header(HttpRequest request, PatOptions options) => options.HeaderName is null
         ? OfValues(request.Headers.Authorization, options, bearer: true)
         : OfValues(request.Headers[options.HeaderName], options, bearer: false);
+
+    private static PatPresented Combine(PatPresented header, PatPresented query)
+    {
+        if (Absent(header))
+        {
+            return query;
+        }
+
+        return Absent(query) ? header : PatPresented.Refused;
+    }
+
+    private static bool Absent(PatPresented presented) => presented.Answer?.Kind == AuthResultKind.Anonymous;
 
     private static PatPresented OfValues(StringValues values, PatOptions options, bool bearer)
     {
