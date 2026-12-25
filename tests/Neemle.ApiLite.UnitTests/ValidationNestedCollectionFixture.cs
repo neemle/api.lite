@@ -59,4 +59,109 @@ internal static class ValidationNestedCollectionFixture
         for (var i = 0; i < items.Length; i++) array.SetValue(items[i], i);
         return array;
     }
+
+    internal const string Delivery = """
+        using System;
+        using System.Collections.Generic;
+        using System.Linq;
+        using System.Threading.Tasks;
+        using Neemle.ApiLite;
+
+        namespace System.Shop { public sealed record Line(string? Name = null); }
+
+        namespace FxDeliver
+        {
+            public sealed record Bag(__LIST__? Items = null);
+            public sealed class Thing { public string Seen { get; set; } = ""; }
+            public static class ThingView { public static string Render(Thing thing) => thing.Seen; }
+            [System.Text.Json.Serialization.JsonSerializable(typeof(Thing))] public sealed class ThingJson { }
+            public sealed class ReportController
+            {
+                private static Task<Outcome<Thing>> Seen(__LIST__? items) => Task.FromResult(Outcome<Thing>.Ok(
+                    new Thing { Seen = string.Join(";", (items ?? []).Select(x => x?.ToString())) }));
+
+                [McpTool("report.one", Description = "d", Mask = "Thing not found or access denied",
+                    View = typeof(ThingView), Serialized = typeof(ThingJson))]
+                public Task<Outcome<Thing>> One(Bag body) => Seen(body.Items);
+
+                [McpTool("report.two", Description = "d", Mask = "Thing not found or access denied",
+                    View = typeof(ThingView), Serialized = typeof(ThingJson))]
+                public Task<Outcome<Thing>> Two(__LIST__? items = null) => Seen(items);
+            }
+            [McpToolHost]
+            public partial class FixtureHost
+            {
+                public FixtureHost() { }
+                public Task<string>? Run(string name, IServiceProvider scope, McpCaller pat, string id, Guid userId,
+                    System.Text.Json.JsonElement arguments) => GeneratedTool(name, scope, pat, id, userId, arguments);
+                private sealed record Arg(
+                    string Name, string Type, bool Required, string? Hint = null, bool AcceptsBareString = false);
+                private static readonly (string Name, string Desc, Arg[] Args)[] Tools =
+                {
+                    ("other.tool", "a tool this fixture does not generate", [new Arg("id", "string", true)]),
+                };
+            }
+        }
+        """;
+
+    internal const string HostCollections = """
+        namespace FxHost
+        {
+            using System;
+            using System.Collections;
+            using System.Collections.Generic;
+            using System.Linq;
+
+            public sealed record Doc(string Name) : IEnumerable<string>
+            {
+                public IEnumerator<string> GetEnumerator() { yield return Name; }
+                IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+                public override string ToString() => Name;
+            }
+
+            public sealed record Sku(string Value) : IEnumerable<char>
+            {
+                public IEnumerator<char> GetEnumerator() => Value.GetEnumerator();
+                IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+                public override string ToString() => Value;
+            }
+
+            public sealed class Code : IEnumerable<char>
+            {
+                public Code(string value) { Value = value; }
+                public string Value { get; }
+                public IEnumerator<char> GetEnumerator() => Value.GetEnumerator();
+                IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+                public override string ToString() => Value;
+            }
+
+            public sealed class Labelled : List<string>
+            {
+                public Labelled(string name) { Name = name; }
+                public string Name { get; }
+                public override string ToString() => Name;
+            }
+
+            public sealed class Money : IEnumerable
+            {
+                public Money(double amount) { Amount = amount; }
+                public double Amount { get; }
+                public IEnumerator GetEnumerator() { yield return Amount; }
+                public override string ToString() => Amount.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            }
+
+            public sealed record Span2(int X, int Y) : IReadOnlyCollection<int>
+            {
+                public int Count => 2;
+                public IEnumerator<int> GetEnumerator() { yield return X; yield return Y; }
+                IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+                public override string ToString() => $"X = {X}, Y = {Y}";
+            }
+
+            public sealed record Outer(string Id, List<Doc> Docs)
+            {
+                public override string ToString() => Id + ":" + string.Join(",", Docs.Select(d => d.Name));
+            }
+        }
+        """;
 }

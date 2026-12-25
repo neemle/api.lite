@@ -178,7 +178,8 @@ public sealed class ValidationNestedCollectionMcpTests
                 ? "public sealed record Basket(" + type + " Items" + (nullable ? " = null" : "") + ");"
                 : "public sealed record Basket(string? Unused = null);");
         var source = (Fixture + " namespace System.Shop { public sealed record Line(string? Name = null); } "
-            + "namespace FxCollectionReport { public sealed class Names : List<string> { } }")
+            + "namespace FxCollectionReport { public sealed class Names : List<string> { } } "
+            + ValidationNestedCollectionFixture.HostCollections)
             .Replace("public sealed record Basket([property: Valid] __MEMBER__ Items);", declared, Ordinal)
             .Replace("One(Basket body)", body ? "One(Basket body)" : "One(" + type + " items"
                 + (nullable ? " = null" : "") + ")", Ordinal);
@@ -206,7 +207,8 @@ public sealed class ValidationNestedCollectionMcpTests
     private static readonly string[] Delivering =
     [
         "Tuple<string, string>", "Tuple<string, int>", "Version", "System.Net.Cookie",
-        "System.Net.Http.Headers.NameValueHeaderValue", "System.Shop.Line", "Guid?",
+        "System.Net.Http.Headers.NameValueHeaderValue", "System.Shop.Line", "Guid?", "FxHost.Doc", "FxHost.Sku",
+        "FxHost.Code", "FxHost.Labelled", "FxHost.Money", "FxHost.Span2", "FxHost.Outer",
     ];
 
     private static readonly string[] Undelivering =
@@ -240,54 +242,11 @@ public sealed class ValidationNestedCollectionMcpTests
         else Assert.DoesNotContain("broken", outcome, Ordinal);
     }
 
-    private const string Delivery = """
-        using System;
-        using System.Collections.Generic;
-        using System.Linq;
-        using System.Threading.Tasks;
-        using Neemle.ApiLite;
-
-        namespace System.Shop { public sealed record Line(string? Name = null); }
-
-        namespace FxDeliver
-        {
-            public sealed record Bag(__LIST__? Items = null);
-            public sealed class Thing { public string Seen { get; set; } = ""; }
-            public static class ThingView { public static string Render(Thing thing) => thing.Seen; }
-            [System.Text.Json.Serialization.JsonSerializable(typeof(Thing))] public sealed class ThingJson { }
-            public sealed class ReportController
-            {
-                private static Task<Outcome<Thing>> Seen(__LIST__? items) => Task.FromResult(Outcome<Thing>.Ok(
-                    new Thing { Seen = string.Join(";", (items ?? []).Select(x => x?.ToString())) }));
-
-                [McpTool("report.one", Description = "d", Mask = "Thing not found or access denied",
-                    View = typeof(ThingView), Serialized = typeof(ThingJson))]
-                public Task<Outcome<Thing>> One(Bag body) => Seen(body.Items);
-
-                [McpTool("report.two", Description = "d", Mask = "Thing not found or access denied",
-                    View = typeof(ThingView), Serialized = typeof(ThingJson))]
-                public Task<Outcome<Thing>> Two(__LIST__? items = null) => Seen(items);
-            }
-            [McpToolHost]
-            public partial class FixtureHost
-            {
-                public FixtureHost() { }
-                public Task<string>? Run(string name, IServiceProvider scope, McpCaller pat, string id, Guid userId,
-                    System.Text.Json.JsonElement arguments) => GeneratedTool(name, scope, pat, id, userId, arguments);
-                private sealed record Arg(
-                    string Name, string Type, bool Required, string? Hint = null, bool AcceptsBareString = false);
-                private static readonly (string Name, string Desc, Arg[] Args)[] Tools =
-                {
-                    ("other.tool", "a tool this fixture does not generate", [new Arg("id", "string", true)]),
-                };
-            }
-        }
-        """;
-
     private static string Delivered(string list, string tool, string arguments)
     {
         var compilation = GeneratorCompileHarness.Compile(
-            "CollectionMcpDelivery", Delivery.Replace("__LIST__", list, Ordinal),
+            "CollectionMcpDelivery", ValidationNestedCollectionFixture.Delivery.Replace("__LIST__", list, Ordinal)
+                + ValidationNestedCollectionFixture.HostCollections,
             GeneratorCompileHarness.ShippedReferences());
         var run = GeneratorCompileHarness.Run(compilation, new McpToolGenerator(), new ValidationGenerator());
         var host = GeneratorCompileHarness.EmitAndLoad(run).GetType("FxDeliver.FixtureHost")!;
@@ -308,6 +267,13 @@ public sealed class ValidationNestedCollectionMcpTests
     [InlineData("List<System.Shop.Line>", """{"items":[{"name":"a"}]}""", "Line { Name = a }")]
     [InlineData("List<Guid?>", """{"items":[{"value":"6d0c6c64-61d2-4f6c-a8a0-0d2a0a7e1f11"}]}""",
         "6d0c6c64-61d2-4f6c-a8a0-0d2a0a7e1f11")]
+    [InlineData("List<FxHost.Doc>", """{"items":[{"name":"a"}]}""", "a")]
+    [InlineData("IReadOnlyList<FxHost.Sku>", """{"items":[{"value":"a"}]}""", "a")]
+    [InlineData("List<FxHost.Code>", """{"items":[{"value":"a"}]}""", "a")]
+    [InlineData("List<FxHost.Labelled>", """{"items":[{"name":"a"}]}""", "a")]
+    [InlineData("List<FxHost.Money>", """{"items":[{"amount":1.5}]}""", "1.5")]
+    [InlineData("List<FxHost.Span2>", """{"items":[{"x":1,"y":2}]}""", "X = 1, Y = 2")]
+    [InlineData("List<FxHost.Outer>", """{"items":[{"id":"o","docs":[{"name":"a"},{"name":"b"}]}]}""", "o:a,b")]
     public void A_shape_that_delivered_on_main_still_delivers(string list, string arguments, string expected)
     {
         Assert.Equal(expected, Delivered(list, "report.one", arguments));

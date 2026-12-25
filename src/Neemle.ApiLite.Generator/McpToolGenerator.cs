@@ -1833,11 +1833,11 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 + $"{element.ToDisplayString()} is a nullable of a built-in value, whose generated reader cannot be "
                 + "spelt, and a number or a boolean is read as an argument of its own, not as the member of a record";
 
-        if (element is INamedTypeSymbol collection && IsCollection(collection))
+        if (element is INamedTypeSymbol collection && IsFrameworkCollection(collection))
             return vocabulary
-                + $"{element.ToDisplayString()} is itself a collection, so an element would have to be read as a "
-                + "list inside a list, which this binder does not bind: a collection has no declared member list, "
-                + "and what its constructor takes is a capacity or a source, not data a caller sends";
+                + $"{element.ToDisplayString()} is a collection of the framework, so an element would have to be "
+                + "read as a list inside a list: what its constructor takes is a capacity or a source, not data a "
+                + "caller sends, and there is no declared member list to walk";
 
         if (element is INamedTypeSymbol { TypeKind: Microsoft.CodeAnalysis.TypeKind.Class or Microsoft.CodeAnalysis.TypeKind.Struct })
             return vocabulary
@@ -1865,7 +1865,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         if (SetElement(Unwrapped(type)) is not INamedTypeSymbol element) return null;
         if (element.SpecialType == SpecialType.System_String) return null;
         if (element.ToDisplayString() == "System.Guid") return null;
-        if (IsCollection(element) || IsKeywordNullable(element)) return null;
+        if (IsFrameworkCollection(element) || IsKeywordNullable(element)) return null;
         return Positional(element).Length > 0
             ? (INamedTypeSymbol)element.WithNullableAnnotation(NullableAnnotation.NotAnnotated)
             : null;
@@ -1874,8 +1874,9 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
     private static bool IsKeywordNullable(INamedTypeSymbol type) =>
         NullableValue(type) is { } nullable && nullable.TypeArguments[0].SpecialType != SpecialType.None;
 
-    private static bool IsCollection(INamedTypeSymbol type) =>
-        type.AllInterfaces.Any(contract => contract.SpecialType == SpecialType.System_Collections_IEnumerable);
+    private static bool IsFrameworkCollection(INamedTypeSymbol type) =>
+        type.ContainingAssembly.Name.StartsWith("System", System.StringComparison.Ordinal)
+        && type.AllInterfaces.Any(contract => contract.SpecialType == SpecialType.System_Collections_IEnumerable);
 
     private static CsExpression Passed(ITypeSymbol type, string local) =>
         SetElement(Unwrapped(type)) is not null
