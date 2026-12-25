@@ -57,8 +57,13 @@ public sealed class DeliveryWorkerTests
                 ? throw new InvalidOperationException("no store")
                 : inner.ListActiveAsync(DateTimeOffset.MinValue, cancellationToken);
 
-        public ValueTask SaveCursorAsync(string id, string cursor, CancellationToken cancellationToken = default) =>
-            inner.SaveCursorAsync(id, cursor, cancellationToken);
+        public ValueTask<bool> SaveCursorAsync(
+            string id, string expected, string cursor, CancellationToken cancellationToken = default) =>
+            inner.SaveCursorAsync(id, expected, cursor, cancellationToken);
+
+        public ValueTask<bool> RemoveRevisionAsync(
+            string id, string revision, CancellationToken cancellationToken = default) =>
+            inner.RemoveRevisionAsync(id, revision, cancellationToken);
 
         public ValueTask<IAsyncDisposable?> TryClaimAsync(string id, CancellationToken cancellationToken = default) =>
             inner.TryClaimAsync(id, cancellationToken);
@@ -73,6 +78,85 @@ public sealed class DeliveryWorkerTests
             Asked++;
             return ValueTask.FromResult(true);
         }
+    }
+
+    // Lets a test act just before a move or a conditional removal reaches the store, as another request would.
+    private sealed class RacedStore : IMcpWebhookStore
+    {
+        private readonly InMemoryMcpWebhookStore inner = new();
+
+        internal Func<Task> BeforeWrite { get; set; } = () => Task.CompletedTask;
+
+        public bool IsDurable => false;
+
+        public ValueTask<McpWebhookSubscription?> FindAsync(
+            string id, CancellationToken cancellationToken = default) =>
+            inner.FindAsync(id, cancellationToken);
+
+        public ValueTask SaveAsync(
+            McpWebhookSubscription subscription, CancellationToken cancellationToken = default) =>
+            inner.SaveAsync(subscription, cancellationToken);
+
+        public ValueTask RemoveAsync(string id, CancellationToken cancellationToken = default) =>
+            inner.RemoveAsync(id, cancellationToken);
+
+        public ValueTask<IReadOnlyList<McpWebhookSubscription>> ListActiveAsync(
+            DateTimeOffset now, CancellationToken cancellationToken = default) =>
+            inner.ListActiveAsync(now, cancellationToken);
+
+        public async ValueTask<bool> SaveCursorAsync(
+            string id, string expected, string cursor, CancellationToken cancellationToken = default)
+        {
+            await BeforeWrite();
+            return await inner.SaveCursorAsync(id, expected, cursor, cancellationToken);
+        }
+
+        public async ValueTask<bool> RemoveRevisionAsync(
+            string id, string revision, CancellationToken cancellationToken = default)
+        {
+            await BeforeWrite();
+            return await inner.RemoveRevisionAsync(id, revision, cancellationToken);
+        }
+
+        public ValueTask<IAsyncDisposable?> TryClaimAsync(string id, CancellationToken cancellationToken = default) =>
+            inner.TryClaimAsync(id, cancellationToken);
+    }
+
+    // A scoped store that answers every later read of an id as it answered the first.
+    private sealed class CachingStore(InMemoryMcpWebhookStore shared) : IMcpWebhookStore
+    {
+        private readonly Dictionary<string, McpWebhookSubscription?> read = new(StringComparer.Ordinal);
+
+        public bool IsDurable => false;
+
+        public async ValueTask<McpWebhookSubscription?> FindAsync(
+            string id, CancellationToken cancellationToken = default)
+        {
+            if (!read.TryGetValue(id, out var found)) read[id] = found = await shared.FindAsync(id, cancellationToken);
+            return found;
+        }
+
+        public ValueTask SaveAsync(
+            McpWebhookSubscription subscription, CancellationToken cancellationToken = default) =>
+            shared.SaveAsync(subscription, cancellationToken);
+
+        public ValueTask RemoveAsync(string id, CancellationToken cancellationToken = default) =>
+            shared.RemoveAsync(id, cancellationToken);
+
+        public ValueTask<IReadOnlyList<McpWebhookSubscription>> ListActiveAsync(
+            DateTimeOffset now, CancellationToken cancellationToken = default) =>
+            shared.ListActiveAsync(now, cancellationToken);
+
+        public ValueTask<bool> SaveCursorAsync(
+            string id, string expected, string cursor, CancellationToken cancellationToken = default) =>
+            shared.SaveCursorAsync(id, expected, cursor, cancellationToken);
+
+        public ValueTask<bool> RemoveRevisionAsync(
+            string id, string revision, CancellationToken cancellationToken = default) =>
+            shared.RemoveRevisionAsync(id, revision, cancellationToken);
+
+        public ValueTask<IAsyncDisposable?> TryClaimAsync(string id, CancellationToken cancellationToken = default) =>
+            shared.TryClaimAsync(id, cancellationToken);
     }
 
     private static McpEventOccurrence Occurrence(string id, string cursor) =>
@@ -292,6 +376,84 @@ public sealed class DeliveryWorkerTests
 
         Assert.Empty(none);
         Assert.Empty(rig.Endpoint.Requests);
+    }
+
+    [Fact(DisplayName = "[SEC][UC-045] [APIL-177] a refresh that lands before the move keeps its own position")]
+    public async Task A_refresh_before_the_move()
+    {
+        var source = new ScriptedSource();
+        var store = new RacedStore();
+        using var rig = new DeliveryRig(store, source);
+        await rig.SubscribeAsync();
+        source.Answer = read => read.Cursor is null
+            ? new([], "refreshed", false, false)
+            : new([Occurrence("evt_1", "c1")], "c1", false, false);
+        store.BeforeWrite = () => rig.SubscribeAsync();
+
+        await rig.DeliverAsync();
+
+        Assert.Equal("refreshed", Assert.Single(await rig.HeldAsync()).Cursor);
+    }
+
+    [Fact(DisplayName = "[SEC][UC-045] [APIL-177] a refresh that lands between the check and the removal survives")]
+    public async Task A_refresh_before_the_removal()
+    {
+        var store = new RacedStore();
+        using var rig = new DeliveryRig(store);
+        await rig.SubscribeAsync();
+        await rig.Publish("evt_1");
+        var judged = Assert.Single(await rig.HeldAsync()).Revision;
+        rig.Admits = false;
+        store.BeforeWrite = () =>
+        {
+            rig.Admits = true;
+            return rig.SubscribeAsync();
+        };
+
+        await rig.DeliverAsync();
+
+        Assert.NotEqual(judged, Assert.Single(await rig.HeldAsync()).Revision);
+    }
+
+    [Theory(DisplayName = "[UC-045] [APIL-177] the claim can be taken again after a pass, one that threw included")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_claim_is_freed(bool throws)
+    {
+        var source = new ScriptedSource();
+        using var rig = new DeliveryRig(source: source);
+        await rig.SubscribeAsync();
+        var id = Assert.Single(await rig.HeldAsync()).Id;
+        source.Answer = _ => throws
+            ? throw new InvalidOperationException("source down")
+            : new McpEventBatch([Occurrence("evt_1", "c1")], "c1", false, false);
+
+        await rig.DeliverAsync();
+        await using var claim = await rig.Store.TryClaimAsync(id);
+
+        Assert.Equal(throws ? 0 : 1, rig.Endpoint.Requests.Count);
+        Assert.NotNull(claim);
+    }
+
+    [Fact(DisplayName = "[SEC][UC-045] [APIL-177] a scoped store that keeps what it read still shows a removal to the "
+                        + "next attempt")]
+    public async Task A_caching_scoped_store()
+    {
+        var shared = new InMemoryMcpWebhookStore();
+        using var rig = new DeliveryRig(
+            register: services => services.AddScoped<IMcpWebhookStore>(_ => new CachingStore(shared)));
+        await rig.SubscribeAsync();
+        await rig.Publish("evt_1");
+        var id = Assert.Single(await shared.ListActiveAsync(rig.Clock.GetUtcNow())).Id;
+        rig.Endpoint.Answer = request =>
+        {
+            _ = shared.RemoveAsync(id).AsTask();
+            return Status(500);
+        };
+
+        await rig.DeliverAsync();
+
+        Assert.Single(rig.Endpoint.Requests);
     }
 
     [Fact(DisplayName = "[UC-045] [APIL-120 AC8] a subscription waiting on a retry delays no other and is not passed "

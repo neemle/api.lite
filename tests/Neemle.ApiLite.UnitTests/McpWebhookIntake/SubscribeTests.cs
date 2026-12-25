@@ -29,8 +29,13 @@ public sealed class SubscribeTests
             DateTimeOffset now, CancellationToken cancellationToken = default) =>
             inner.ListActiveAsync(now, cancellationToken);
 
-        public ValueTask SaveCursorAsync(string id, string cursor, CancellationToken cancellationToken = default) =>
-            inner.SaveCursorAsync(id, cursor, cancellationToken);
+        public ValueTask<bool> SaveCursorAsync(
+            string id, string expected, string cursor, CancellationToken cancellationToken = default) =>
+            inner.SaveCursorAsync(id, expected, cursor, cancellationToken);
+
+        public ValueTask<bool> RemoveRevisionAsync(
+            string id, string revision, CancellationToken cancellationToken = default) =>
+            inner.RemoveRevisionAsync(id, revision, cancellationToken);
 
         public ValueTask<IAsyncDisposable?> TryClaimAsync(string id, CancellationToken cancellationToken = default) =>
             inner.TryClaimAsync(id, cancellationToken);

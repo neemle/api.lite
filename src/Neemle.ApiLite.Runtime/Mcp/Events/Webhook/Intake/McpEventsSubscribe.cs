@@ -36,6 +36,7 @@ internal static class McpEventsSubscribe
             PayloadSchema = type.PayloadSchema,
             MaxAgeMs = request.Read.MaxAgeMs,
             MaxAgeAskedAt = options.TimeProvider.GetUtcNow(),
+            Revision = McpWebhookIds.NewWebhookId(McpRandomSource.Default),
         };
         return McpEventsAccess.ReadingAsync(call, () => StoreAsync(call, request, signer, asked, options));
     }
