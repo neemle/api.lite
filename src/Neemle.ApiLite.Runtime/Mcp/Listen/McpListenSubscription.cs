@@ -55,8 +55,8 @@ internal sealed class McpListenSubscription(
 
     private bool Ended => removed.Task.IsCompleted || dropping.IsCancellationRequested;
 
-    // At most one notification of each kind waits, so none of them is counted against the queue bound: two kinds
-    // behind one slow write do not drop the stream.
+    // At most one notification of each kind waits, so they bypass the queue admission limit: two kinds behind one
+    // slow write do not drop the stream. They are still counted in the queue.
     private void Wait(ReadOnlyMemory<byte> notification)
     {
         lock (pending)
