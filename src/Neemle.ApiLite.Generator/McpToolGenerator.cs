@@ -995,8 +995,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 callArgs.Add(ValidatedBody(
                     notes, c, p, tool, shape, callArgs.Count,
                     Gen.New(Gen.TypeOf(shape.ToDisplayString()), parts.ToArray()), bodyChecks));
-                demandedLists.UnionWith(lists);
-                bodyChecks.AddRange(ListsSent(p, lists));
+                bodyChecks.AddRange(DemandedSent(p, shape, aliases, lists, demandedLists));
                 continue;
             }
 
@@ -1974,7 +1973,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
             var local = $"__m{index}";
             var bound = $"__b{index}";
             var at = $"{slot}.{member.Name}";
-
+            bindings.AddRange(McpReadGuards.MemberSent(Args, member, !B.UsesJsonLite, BinderFor(member.Type)?.Helper));
             if (ShapeSetElement(member.Type) is { } nested)
             {
                 if (ShapeReader(spc, where, at, nested, built, walking) is not { } child) return null;
