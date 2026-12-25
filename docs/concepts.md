@@ -367,9 +367,11 @@ reported. The others report it: `APILITE042`, or `APILITE044` for a `[Check]` wh
 
 ### Messages and codes
 
-Every attribute but `[Valid]` takes an `ErrorMessage`, which replaces the default text, and a `Code`, which replaces the
-default code. The answer of the default first-error mode carries the text alone; the code is in the `errors` array of the
-list mode. An `ErrorMessage` is a template that is read when the project builds:
+Every attribute but `[Valid]` takes a `Code`, which replaces the default code, and an `ErrorMessage`, which replaces the
+default text. On a `[Check]` whose method is `static string?` the method owns the text, so `ErrorMessage` there is the
+build error [APILITE044](diagnostics.md#apilite044-a-check-the-build-cannot-resolve). The answer of the default
+first-error mode carries the text alone; the code is in the `errors` array of the list mode. An `ErrorMessage` is a
+template that is read when the project builds:
 
 | Placeholder | Value | Attributes |
 | --- | --- | --- |
