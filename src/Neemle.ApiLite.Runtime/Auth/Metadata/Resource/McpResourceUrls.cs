@@ -31,15 +31,11 @@ internal sealed class McpResourceUrls
         return new McpResourceUrls(url.Scheme + Uri.SchemeDelimiter + url.Authority, prefix + route);
     }
 
-    internal static void CheckStartUp(ApiLiteOptions options)
-    {
-        if (options.Auth.Mcp.Entries.Any(NeedsResourceUrl)) Of(options);
-    }
+    internal static McpResourceUrls? CheckStartUp(ApiLiteOptions options) =>
+        options.Auth.Mcp.Entries.Any(NeedsResourceUrl) ? Of(options) : null;
 
     private static bool NeedsResourceUrl(AuthProviderEntry entry) =>
-        entry.IsResourceServer
-        || entry.Provider.Descriptor
-            is { Kind: AuthSchemeKind.OAuth2 or AuthSchemeKind.OpenIdConnect } or { ResourceMetadata: not null };
+        entry.IsResourceServer || McpResourceMetadataEndpoint.IsAdvertised(entry.Provider.Descriptor);
 
     private static Uri BaseUrl(string? written)
     {

@@ -203,6 +203,41 @@ needs. The models, gates, facts and audits are declared with assembly attributes
    `dotnet run --project demo -c Release -- --check`, which ends with `demo ok`. Its `ApiLiteDemo.csproj` is one
    `PackageReference` and no `ApiLite*` property ([demo README](../demo/README.md)).
 
+## Protected-resource metadata of the MCP surface
+
+`MapApiLite()` serves the protected-resource metadata document of RFC 9728 with `GET` when an MCP provider
+(`options.Auth.Mcp`) is `oauth2` or `openIdConnect`, or has `ResourceMetadata`. The document is public: it asks for no
+authentication and is sent with `Cache-Control: public, max-age=3600`. Its URL and its `resource` member come from two
+options, never from the request:
+
+```csharp
+options.PublicBaseUrl = "https://api.example/prefix";
+options.McpPath = "/mcp";
+```
+
+`PublicBaseUrl` ends where `McpPath` begins: a prefix that a reverse proxy or a path base adds belongs to
+`PublicBaseUrl` and is not repeated in `McpPath`. With the values above the resource is
+`https://api.example/prefix/mcp` and the document is at
+`https://api.example/.well-known/oauth-protected-resource/prefix/mcp`. A `PublicBaseUrl` that already ends in the
+`McpPath` is not refused: `https://api.example/mcp` with `McpPath` `/mcp` publishes `https://api.example/mcp/mcp`.
+
+- **Reverse proxy.** The document's path starts at the origin root, outside the prefix. A proxy that routes by prefix
+  must forward `/.well-known/oauth-protected-resource/<prefix>/<mcp path>` to the application unchanged.
+- **Start-up.** `MapApiLite()` refuses to start an MCP host until `PublicBaseUrl` is set when an MCP provider is marked
+  `AsResourceServer()`, is `oauth2` or `openIdConnect`, or has `ResourceMetadata`. The marker alone asks for the option
+  and serves no document.
+- **Authorization servers.** They are published only from `ResourceMetadata.AuthorizationServers`; the authorization,
+  token, refresh and OpenID Connect URLs of a descriptor are never written. With none, the document has no
+  `authorization_servers` member. The MCP authorization specification requires at least one there, so set it for MCP
+  clients.
+- **Upgrading.** An application that already serves `GET` on this path itself, and has a provider for which the library
+  serves the document, must remove its own route: with two identical routes each `GET` on the path fails with `500`
+  (an ambiguous match). A wider route of the application that also covers the path, such as a catch-all, does not fail:
+  the library's route answers instead of it.
+- **Token audience.** The library currently checks no token audience for any provider, those marked
+  `AsResourceServer()` included, until APIL-148 adds the check. Until then the application's provider must refuse a
+  token that was not issued for this resource.
+
 ## When the restore or the build fails
 
 - The restore finds `Neemle.ApiLite` or `Neemle.JsonLite` nowhere: the feed folder is not in `nuget.config`, or a
