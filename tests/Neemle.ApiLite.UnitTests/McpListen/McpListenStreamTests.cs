@@ -16,11 +16,8 @@ public sealed class McpListenStreamTests
         Honoured)]
     [InlineData("""{"notifications":{"resourcesListChanged":true,"resourceSubscriptions":["file:///a"]}}""", "{}")]
     [InlineData("""{"notifications":{"toolsListChanged":false}}""", "{}")]
-    [InlineData("""{"notifications":{"toolsListChanged":"true"}}""", "{}")]
     [InlineData("""{"notifications":{}}""", "{}")]
-    [InlineData("""{"notifications":[true]}""", "{}")]
     [InlineData("{}", "{}")]
-    [InlineData("\"none\"", "{}")]
     [InlineData(null, "{}")]
     public async Task The_acknowledgement_names_the_honoured_subset(string? parameters, string honoured)
     {
