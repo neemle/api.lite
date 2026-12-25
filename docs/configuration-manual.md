@@ -346,6 +346,44 @@ an `Arg` name arguments the tool declares, and a tool that publishes every model
 `AbsentReason` (`APILITE022` to `APILITE028`). A host that declares no model needs none (an `Unscoped` one is accepted
 and ignored, and a `Bound` or `Resolved` one names a model nobody declares: `APILITE026`).
 
+### MCP options
+
+The members of `ApiLiteOptions.Mcp`. Behaviour is in [concepts](concepts.md#mcp-eras-discovery-runtime-tools-and-notifications)
+and [MCP events](mcp-events.md).
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `McpOptions.Eras` | `Both` | `Legacy`, `Modern` or `Both` |
+| `McpOptions.AllowedOrigins` | `empty` | browser origins allowed besides the server's own |
+| `McpOptions.TimeProvider` | `TimeProvider.System` | the clock of the MCP surface |
+| `McpOptions.CacheTtl` | `60000 ms` | `ttlMs` of discovery and lists; zero allowed |
+| `McpOptions.KeepAlive` | `15000 ms` | keep-alive comments of a stream |
+| `McpOptions.MaxStreams` | `100` | open streams of the process |
+| `McpOptions.StreamQueueFrames` | `64` | frames a stream may fall behind |
+| `McpOptions.ProgressMinInterval` | `100 ms` | least time between progress frames |
+| `McpOptions.ProgressWriteTimeout` | `10000 ms` | one blocked progress write |
+| `McpOptions.Events` | `false` | the Events extension |
+| `McpOptions.EventDelivery` | `Poll` | delivery modes the host offers |
+| `McpOptions.EventCursorKey` | `empty` | cursor key of the in-memory source: empty or at least 32 bytes |
+| `McpOptions.EventRingCapacity` | `256` | occurrences held per type |
+| `McpOptions.EventPayloadMaxBytes` | `65536` | one event payload |
+| `McpOptions.EventMaxEventsBound` | `1000` | greatest `maxEvents` |
+| `McpOptions.EventMaxAgeMsBound` | `86400000` | greatest `maxAgeMs` |
+| `McpOptions.EventArgumentsMaxBytes` | `8192` | subscription arguments |
+| `McpOptions.EventArgumentsMaxDepth` | `16` | their nesting, 1 to 64 |
+| `McpOptions.EventNextPollMs` | `30000` | `nextPollMs` of a poll answer |
+| `McpOptions.EventStreamReadMs` | `1000` | how often a push stream reads |
+| `McpOptions.EventHeartbeatMs` | `30000` | heartbeat of a stream that asks for none |
+| `McpOptions.EventHeartbeatMinMs` | `1000` | least heartbeat granted |
+| `McpOptions.EventHeartbeatMaxMs` | `60000` | most heartbeat granted |
+| `McpOptions.WebhookTimeoutMs` | `10000` | one attempt of the default webhook client |
+| `McpOptions.WebhookTtlMs` | `3600000` | grant of a subscription that asks for none |
+| `McpOptions.WebhookTtlMinMs` | `60000` | least grant |
+| `McpOptions.WebhookTtlMaxMs` | `86400000` | most grant that expires |
+| `McpOptions.WebhookReadMs` | `1000` | how often delivery reads |
+| `McpOptions.WebhookMaxAttempts` | `5` | attempts of one message |
+| `McpOptions.WebhookRetryBaseMs` | `1000` | wait before the second attempt, doubling |
+
 ## The two JSON paths
 
 `ApiLiteJson=jsonlite` (the default) reads request bodies, writes `Outcome<T>` values and writes `[McpEnvelope]`
