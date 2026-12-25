@@ -112,15 +112,23 @@ public sealed partial class McpToolGenerator
         type.SpecialType == SpecialType.None
         && type.TypeKind is Microsoft.CodeAnalysis.TypeKind.Class or Microsoft.CodeAnalysis.TypeKind.Interface;
 
-    private static string TokenType(IParameterSymbol p) =>
-        p.Type.WithNullableAnnotation(NullableAnnotation.None).ToDisplayString();
+    private static string TokenName(ITypeSymbol token) => token.WithNullableAnnotation(NullableAnnotation.None)
+        .ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+
+    // Written from the symbol, whole: the arguments of a generic class that holds the token type stay where they belong.
+    private static CsType TokenCsType(ITypeSymbol token) => Cs.RawType(TokenName(token));
+
+    internal static string MapperName(ITypeSymbol token) => PatMapperType + "<" + TokenName(token) + ">";
+
+    internal static CsType MapperType(ITypeSymbol token) =>
+        Cs.Generic("global::" + PatMapperType, TokenCsType(token));
 
     // The mapper is read after every gate of the tool. A parameter that takes no null answers Unauthorized when there is
     // nothing to hand it, and the action does not run.
     private CsExpression MappedToken(IParameterSymbol p, int position, List<CsStatement> reads)
     {
         var local = $"__mapped{position}";
-        reads.Add(Cs.Var(local, Gen.Generic(Gen.TypeRef(PatBindingType).Member("From"), Gen.TypeOf(TokenType(p)))
+        reads.Add(Cs.Var(local, Gen.Generic(Gen.TypeRef(PatBindingType).Member("From"), TokenCsType(p.Type))
             .Call(Cs.Id("__pat"), Cs.Id(Scope))));
         if (p.NullableAnnotation == NullableAnnotation.Annotated) return Cs.Id(local);
         var held = $"__held{position}";
@@ -128,12 +136,12 @@ public sealed partial class McpToolGenerator
         return Cs.Id(held);
     }
 
-    // The mappers a tool cannot run without: one for each parameter the mapper fills that takes no null.
-    internal static IEnumerable<string> RequiredMappers(IMethodSymbol tool) =>
+    // The token types a tool cannot run without a mapper for: one for each parameter the mapper fills that takes no null.
+    internal static IEnumerable<ITypeSymbol> RequiredTokens(IMethodSymbol tool) =>
         tool.Parameters
             .Where(p => Carries(p, CurrentPatAttribute) && p.NullableAnnotation != NullableAnnotation.Annotated
                 && p.Type.OriginalDefinition.ToDisplayString() != McpCallerType && Mapped(p.Type))
-            .Select(p => PatMapperType + "<" + TokenType(p) + ">");
+            .Select(p => p.Type);
 
     internal static Gen.AccessRow AccessRow(string tool, IMethodSymbol action, ActionSecurity.Security security) =>
         new(

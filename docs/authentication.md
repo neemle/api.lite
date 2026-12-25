@@ -36,7 +36,12 @@ REST and MCP authentication are configured independently, each with its own orde
 | `...UseRegisteredAuthenticator()` | adds the host's registered `IAuthenticator` to that surface as the provider `bearer` |
 | `...None()` | the surface takes no provider; start-up refuses a protected action or tool on it |
 | `options.Auth.Mcp.Use(provider, p => p.AsResourceServer())` | marks an MCP resource server (MCP only) |
-| `options.Auth.ProviderTimeout` | the time one provider has for one request; default 5 seconds |
+| `options.Auth.ProviderTimeout` | the time one provider has for one request; default 5 seconds; greater than 0 and at most 4,294,967,294 ms, otherwise start-up refuses |
+
+`ProviderTimeout` bounds which result is accepted: one that arrives at or after it is refused with `401`. It does not
+interrupt a provider that blocks its thread (the request is held until the provider returns) and does not stop work
+that ignores the cancellation token. This holds for every provider; [the default scheme](#aspnet-delegation-jwt-openid-connect-oauth-saml)
+is the one case where a late success is accepted.
 
 While no surface is configured at all, a registered `IAuthenticator` serves both, and the legacy `IAuthenticator`
 behaviour is unchanged, with no new header. REST asks it only where a caller is needed. MCP asks it on every `POST` and
@@ -134,8 +139,8 @@ The lookup delegate:
    the lookup delegate for every wrong token it passes on, also on public REST actions and on MCP `POST`s before the
    Origin check.
 2. Constant-time comparison of the token inside the lookup delegate (or a lookup by a hash of the token). The provider
-   compares no presented token with a stored one and adds no data-dependent timing branch beyond the delegate; that is
-   not a tested property.
+   holds no stored token and adds no timing branch over one beyond the delegate. Its checks of the presented token
+   (prefix, length, characters) depend on what was sent. Neither is a tested property.
 
 ## The PAT in an action
 
@@ -162,12 +167,12 @@ session credential. What was verified here is the delegation only, with test han
 No result is `Anonymous`; a failed or unauthenticated result, a principal without a subject and an unreadable scope or
 audience claim are `401`. A scheme that is not registered is refused at start-up.
 
-**The default scheme.** When the delegated scheme is the default authenticate scheme (named as the default, or the only
-registered scheme while the automatic default is on), or one of the two forwards to the other, directly or through a
-chain of forwards, or both forward to a third scheme, ASP.NET runs the handler before the library: `ProviderTimeout`
-does not bound that run, a late success is accepted, and a throwing handler ends the request with the host's error
-handling (500 by default), not `401`. To avoid it, do not make the delegated scheme the default, and let no forwarding,
-direct or chained, lead the two to the same handler.
+**The default scheme.** When the authentication middleware is in the pipeline and the delegated scheme is the default
+authenticate scheme (named as the default, or the only registered scheme while the automatic default is on), or one of
+the two forwards to the other, directly or through a chain of forwards, or both forward to a third scheme, ASP.NET runs
+the handler before the library: `ProviderTimeout` does not bound that run, a late success is accepted, and a throwing
+handler ends the request with the host's error handling (500 by default), not `401`. To avoid it, do not make the
+delegated scheme the default, and let no forwarding, direct or chained, lead the two to the same handler.
 
 **What the host application owns.** Protection against token guessing and lookup load (rate limiting and lockout) is the
 host application's duty for delegated schemes too: the library has neither and asks the handler for the requests it
