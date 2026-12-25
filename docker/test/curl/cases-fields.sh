@@ -36,10 +36,12 @@ r5_id_that_is_no_guid() {
 }
 
 r5_no_token_and_no_guid() {
-  begin R5 S UC-004.S1 'without a token a bad id is 401: authentication comes before the id is read'
+  begin R5 S UC-004.S1 'with no token or a wrong one a bad id is 401: authentication comes before the id is read'
   api DELETE /api/v1/items/id
   expect_status 401
   expect_body '{"error":"Unauthorized"}'
+  ITEM=id
+  r5_forged_credential 'authorization: Bearer wrong-token'
   finish
 }
 
