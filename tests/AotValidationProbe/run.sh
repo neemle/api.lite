@@ -11,9 +11,12 @@ probe="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo="$(cd "$probe/../.." && pwd)"
 work="$(mktemp -d)"
 readonly probe repo work
-readonly image="apilite-aot-validation:local" name="apilite-aot-validation-$$" client="mcr.microsoft.com/dotnet/sdk:10.0"
+readonly name="apilite-aot-validation-$$" client="mcr.microsoft.com/dotnet/sdk:10.0"
+# The image has no tag: each run keeps the ID of its own build, so two runs on one host cannot swap images.
+readonly image_id="$work/image-id"
 cleanup() {
   docker rm -f "$name" > /dev/null 2>&1 || true
+  [ ! -s "$image_id" ] || docker image rm --force "$(cat "$image_id")" > /dev/null 2>&1 || true
   rm -rf "$work"
 }
 trap cleanup EXIT
@@ -29,7 +32,8 @@ cp "$repo/Directory.Build.props" "$repo/global.json" "$repo/nuget.config" "$repo
 sed -e '/^\[McpToolHost\]$/d' -e '/^public partial class ValidatedHost : McpHost;$/d' \
   "$repo/tests/PackConsumer/ValidationBodies.cs" > "$context/demo/ValidationBodies.cs"
 
-build=(docker build --progress=plain -f "$repo/docker/demo/Dockerfile" -t "$image" "$context")
+build=(docker build --progress=plain --no-cache-filter build -f "$repo/docker/demo/Dockerfile" --iidfile "$image_id"
+  "$context")
 echo "+ ${build[*]}"
 status=0
 "${build[@]}" > "$log" 2>&1 || status=$?
@@ -39,7 +43,7 @@ echo "run.sh: docker build exit $status, IL2xxx/IL3xxx lines: $warnings"
 [ "$status" -eq 0 ] && [ "$warnings" -eq 0 ] || exit 1
 grep -qF 'ApiLiteDemo -> /out/' "$log" || { echo "run.sh: the log shows no publish of the demo" >&2; exit 1; }
 
-docker run --detach --name "$name" --no-healthcheck "$image" > /dev/null
+docker run --detach --name "$name" --pull never --no-healthcheck "$(cat "$image_id")" > /dev/null
 result=0
 docker run --rm -i --network "container:$name" "$client" bash -s < "$probe/requests.sh" || result=$?
 docker logs "$name" 2>&1 | tail -n 40
