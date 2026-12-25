@@ -395,6 +395,26 @@ public sealed class DeliveryWorkerTests
         Assert.Equal("refreshed", Assert.Single(await rig.HeldAsync()).Cursor);
     }
 
+    [Fact(DisplayName = "[SEC][UC-045] [APIL-177] a refresh during a gap with no occurrence after it keeps its own "
+                        + "position")]
+    public async Task A_refresh_during_a_lone_gap()
+    {
+        var source = new ScriptedSource();
+        using var rig = new DeliveryRig(source: source);
+        await rig.SubscribeAsync();
+        var held = Assert.Single(await rig.HeldAsync());
+        source.Answer = _ => new([], "c5", true, false);
+        rig.Endpoint.Answer = request =>
+        {
+            _ = rig.Store.SaveAsync(held with { Cursor = "refreshed" }).AsTask();
+            return Status(200);
+        };
+
+        await rig.DeliverAsync();
+
+        Assert.Equal("refreshed", Assert.Single(await rig.HeldAsync()).Cursor);
+    }
+
     [Fact(DisplayName = "[SEC][UC-045] [APIL-177] a refresh that lands between the check and the removal survives")]
     public async Task A_refresh_before_the_removal()
     {
