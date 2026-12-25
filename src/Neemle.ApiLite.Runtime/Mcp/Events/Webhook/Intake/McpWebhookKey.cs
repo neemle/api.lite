@@ -16,7 +16,7 @@ internal static class McpWebhookKey
     // every such caller would share one key.
     internal static string? Principal(McpCaller caller) =>
         string.IsNullOrWhiteSpace(caller.UserId)
-        || (Guid.TryParse(caller.UserId, out var id) && id == Guid.Empty)
+        || (McpVisibility.UserOf(caller) == Guid.Empty && !McpVisibility.SubjectIsNotGuid(caller))
             ? null
             : caller.UserId;
 
