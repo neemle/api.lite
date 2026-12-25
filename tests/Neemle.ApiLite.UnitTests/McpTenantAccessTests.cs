@@ -226,16 +226,18 @@ public sealed class McpTenantAccessTests
         + "permission question is asked")]
     public void An_empty_id_is_refused_unasked()
     {
-        foreach (var (tool, arguments) in new[]
+        foreach (var (tool, arguments, named) in new[]
         {
-            ("access.tenant", Tenant(Guid.Empty)), ("access.scope", Scope(Guid.Empty)),
-            ("role.owner", Tenant(Guid.Empty)), ("role.member", Tenant(Guid.Empty)),
-            ("role.either", Tenant(Guid.Empty)), ("role.mutate", Scope(Guid.Empty)),
-            ("tenant.perm", Tenant(Guid.Empty)),
+            ("access.tenant", Tenant(Guid.Empty), "tenantId"), ("access.scope", Scope(Guid.Empty), "scopeId"),
+            ("role.owner", Tenant(Guid.Empty), "tenantId"), ("role.member", Tenant(Guid.Empty), "tenantId"),
+            ("role.either", Tenant(Guid.Empty), "tenantId"), ("role.mutate", Scope(Guid.Empty), "scopeId"),
+            ("tenant.perm", Tenant(Guid.Empty), "tenantId"),
         })
         {
             Reset();
-            AssertRefused(Invoke(tool, arguments, User.ToString()));
+            IdentifierRefusalTests.AssertInvalid(
+                Invoke(tool, arguments, User.ToString()), named + " must be a valid guid");
+            Assert.Equal(0, McpSecurityFixtures.Ran);
             Assert.Empty(Access);
             Assert.Empty(Asked);
             Assert.Empty(Order);
