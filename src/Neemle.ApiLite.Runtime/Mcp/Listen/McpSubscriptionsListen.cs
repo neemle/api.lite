@@ -15,9 +15,7 @@ internal static class McpSubscriptionsListen
         if (!McpStreamRequestId.Allows(call.Id))
             return McpEraResult.Json(
                 StatusCodes.Status400BadRequest, McpWire.RpcError("null", -32600, "Invalid Request"));
-        if (!TryToolsListChanged(call.Root, out var wanted))
-            return McpRequestParams.Invalid(
-                call.Id, "'params' and 'notifications' are objects and 'toolsListChanged' is a boolean");
+        TryToolsListChanged(call.Root, out var wanted);
         var services = call.Http.RequestServices;
         var options = services.GetRequiredService<ApiLiteOptions>().Mcp;
         var outcome = await McpDiscoveryResult.ListChangedAsync(services);

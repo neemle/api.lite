@@ -131,7 +131,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
                     // The controller is declared in this compilation, so its assembly is the compilation's assembly.
                     var (validate, rest) = (underlying ?? p.Type) is INamedTypeSymbol bt ? checks.Of(bt) : default;
                     return new AParam(p.Name, t, "body", BodyTypeName(p.Type), validate, InertValidation: inert,
-                        Maps: MapValueChecks(underlying ?? p.Type), Underlying: underlying is not null,
+                        Maps: MapValueChecks(p.Type), Underlying: underlying is not null,
                         ValueBody: p.Type.IsValueType && underlying is null, RestValidator: rest);
                 }
                 if (role == ParameterRole.Current)
@@ -765,11 +765,8 @@ public sealed class ApiGenerator : IIncrementalGenerator
 
     private static ImmutableArray<EndpointEmit.MapValueCheck> MapValueChecks(ITypeSymbol type) =>
         type is INamedTypeSymbol named
-            ? DeclaredTypes.Chain(named).Where(t => t.BaseType is not null)
-                .SelectMany(t => t.GetMembers().OfType<IPropertySymbol>())
+            ? named.GetMembers().OfType<IPropertySymbol>()
                 .Where(x => WireMembers.IsRequestMember(x) && WireMembers.GetterReachable(x))
-                .GroupBy(x => x.Name, System.StringComparer.Ordinal)
-                .Select(x => x.First())
                 .Select(x => (Property: x, Verdict: ConfiguredMapContainer.Marks(x)))
                 .Where(x => x.Verdict is not null)
                 .Select(x => new EndpointEmit.MapValueCheck(
