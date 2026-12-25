@@ -29,6 +29,10 @@ public abstract class McpHost
 
     protected virtual IReadOnlyDictionary<string, McpGeneratedToolAccess> ToolAccess => NoToolAccess;
 
+    // The event types the host declares, registered when the MCP path is mapped. The generated host overrides this from
+    // the [McpEvent] types.
+    protected virtual IReadOnlyList<McpEventType> EventTypes => [];
+
     protected virtual Task<string>? Dispatch(
         string name, IServiceProvider services, McpCaller caller, string id, Guid userId, JsonElement arguments) => null;
 
@@ -48,6 +52,8 @@ public abstract class McpHost
     internal IReadOnlyList<McpToolSpec> BaseTools => Catalogue;
 
     internal IReadOnlyDictionary<string, McpGeneratedToolAccess> AccessRows => ToolAccess;
+
+    internal IReadOnlyList<McpEventType> DeclaredEventTypes => EventTypes;
 
     // The request is the one JSON-RPC object the host framing parsed: text that is not valid is -32700, and a document
     // that is not an object (an array, a scalar, null, the default element) is -32600, for every method and before

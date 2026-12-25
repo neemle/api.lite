@@ -11,18 +11,21 @@ internal static class McpServerDiscover
         var services = call.Http.RequestServices;
         var options = services.GetRequiredService<ApiLiteOptions>();
         var host = services.GetRequiredService<McpBaseCatalogue>().Create(services);
-        var tools = McpDiscoveryResult.HasRegistry(services) || host.BaseTools.Count > 0;
+        var registry = McpDiscoveryResult.HasRegistry(services);
+        var tools = registry || host.BaseTools.Count > 0;
         var outcome = options.Mcp.Eras == McpEras.Legacy
             ? Task.FromResult(false)
-            : await McpDiscoveryResult.ListChangedAsync(services);
-        bool? listChanged = outcome.IsCompleted ? await outcome : null;
+            : await McpDiscoveryResult.SignalledAsync(services);
+        bool? signalled = outcome.IsCompleted ? await outcome : null;
         var events = McpEventsGate.Offered(services, options);
+        // While the signal is being asked, an answer that could declare a list change is not to be cached.
+        var pending = signalled is null && (registry || events);
         return McpDiscoveryResult.Answer(call, McpCacheScope.Of(host, services), writer =>
         {
             WriteVersions(writer, options.Mcp.Eras);
-            WriteCapabilities(writer, tools, listChanged is true, events);
+            WriteCapabilities(writer, tools, registry && signalled is true, events, signalled is true);
             if (options.McpInstructions is { } instructions) writer.WriteString("instructions", instructions);
-        }, listChanged is not null);
+        }, !pending);
     }
 
     private static void WriteVersions(Utf8JsonWriter writer, McpEras eras)
@@ -32,7 +35,8 @@ internal static class McpServerDiscover
         writer.WriteEndArray();
     }
 
-    private static void WriteCapabilities(Utf8JsonWriter writer, bool tools, bool listChanged, bool events)
+    private static void WriteCapabilities(
+        Utf8JsonWriter writer, bool tools, bool listChanged, bool events, bool eventsListChanged)
     {
         writer.WriteStartObject("capabilities");
         if (tools)
@@ -46,6 +50,7 @@ internal static class McpServerDiscover
         {
             writer.WriteStartObject("extensions");
             writer.WriteStartObject(McpEventsExtension.Id);
+            if (eventsListChanged) writer.WriteBoolean("listChanged", true);
             writer.WriteEndObject();
             writer.WriteEndObject();
         }
