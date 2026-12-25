@@ -19,7 +19,7 @@ public sealed class CurrentPatRestBindingTests
         Assert.Contains("global::Neemle.ApiLite.Pat? pat = default!;", code, StringComparison.Ordinal);
         Assert.DoesNotContain("JsonLiteHttp.ReadBodyAsync", code, StringComparison.Ordinal);
         Assert.DoesNotContain("ctx.Request.Query", code, StringComparison.Ordinal);
-        Assert.Contains("__c.Read(global::System.Guid.Parse(__uid), pat)", code, StringComparison.Ordinal);
+        Assert.Contains("__c.Read(__cu_guid, pat)", code, StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "a NON-nullable [CurrentPat] on a verb-carrying action is APILITE016, because REST has "
