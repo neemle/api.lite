@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Reflection;
 using Neemle.ApiLite.Generator;
 using Xunit;
@@ -329,6 +330,46 @@ public sealed class ValidationCollectNestedTests
 
         Assert.InRange(allocated, 0, 64 * 1024);
         Assert.Equal(0, ((ValidationErrorSink)arguments[1]).Count);
+    }
+
+    [Fact(DisplayName = "[SEC][UC-027] where a cycle leaves the walk into an element out, a null element is still "
+                        + "collected and the element is not walked")]
+    public void A_null_element_on_a_cycle_is_collected()
+    {
+        var run = GeneratorCompileHarness.Run(
+            GeneratorCompileHarness.Compile("Looped", """
+                using System.Collections.Generic;
+                using Neemle.ApiLite.Validation;
+                namespace Looped;
+
+                public sealed class Tree
+                {
+                    [Required] public string? Id { get; set; } = "t";
+                    [Valid] public List<Tree>? Children { get; set; }
+                }
+                """, GeneratorCompileHarness.PlatformReferences()),
+            new BuildProperties(new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["build_property.ApiLiteValidationErrors"] = "list",
+            }),
+            new ValidationGenerator());
+        var assembly = GeneratorCompileHarness.EmitAndLoad(run);
+        var type = assembly.GetType("Looped.Tree")!;
+        var child = Activator.CreateInstance(type)!;
+        type.GetProperty("Id")!.SetValue(child, null);
+        var children = (IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(type))!;
+        children.Add(child);
+        children.Add(null);
+        var body = Activator.CreateInstance(type)!;
+        type.GetProperty("Children")!.SetValue(body, children);
+        var sink = new ValidationErrorSink();
+
+        assembly.GetType("Neemle.ApiLite.Validation.GeneratedValidation")!.GetMethod(
+                "Collect", BindingFlags.Static | BindingFlags.NonPublic, [type, typeof(ValidationErrorSink)])!
+            .Invoke(null, [body, sink]);
+
+        Assert.Single(run.Diagnostics, d => d.Id == "APILITE045");
+        Assert.Equal(new[] { "children[1]|required|children[1] must not be null" }, Errors(sink));
     }
 
     [Fact(DisplayName = "[UC-027] the sink writes the path of where the walk stands")]
