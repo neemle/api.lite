@@ -13,9 +13,18 @@ public sealed class DemoServedDocumentTests
 {
     private const string Item = "/api/v1/items/{id}";
 
+    private const string Caller = "/api/v1/caller";
+
     private const string Bearer = """{"type":"http","scheme":"bearer"}""";
 
     private const string Pat = """{"type":"http","scheme":"bearer","bearerFormat":"PAT"}""";
+
+    // demo/Caller.cs is not among DemoBuild's files, whose goldens are of the other three: it is compiled beside them, with
+    // stand-ins for the two types of the demo it names, so that the served document holds every route the demo serves.
+    private static readonly Lazy<LiveModule> CallerModule = new(() => LiveModule.Compile(
+        "DemoCaller",
+        "global using System;\nglobal using System.Threading.Tasks;\n" + DemoBuild.Source("demo/Caller.cs")
+        + "\npublic sealed record DemoPat(string Id);\n[McpToolHost] public partial class CallerMcp : McpHost;\n"));
 
     [Fact(DisplayName = "[UC-030] [APIL-160 AC3] the /openapi.json the demo serves is valid, declares bearer and "
         + "requires it of the protected operation only")]
@@ -53,6 +62,7 @@ public sealed class DemoServedDocumentTests
     {
         var built = DemoBuild.Demo;
         var module = ApiLiteRegistry.Modules.Single(m => m.Assembly == "ApiLiteDemo");
+        var caller = CallerModule.Value.Module;
         await using var host = await LoopbackMcpHost.StartAsync(
             services =>
             {
@@ -63,6 +73,7 @@ public sealed class DemoServedDocumentTests
             app => RegistryAlone.Run((modules, hosts) =>
             {
                 modules.Add(module);
+                modules.Add(caller);
                 hosts.Add(built.Registration);
                 return app.MapApiLite();
             }));
@@ -73,6 +84,7 @@ public sealed class DemoServedDocumentTests
         Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
         var text = await response.Content.ReadAsStringAsync();
         using var document = JsonDocument.Parse(text);
+        Assert.True(document.RootElement.GetProperty("paths").TryGetProperty(Caller, out _), text);
         return (OpenApiValidator.Validate(text), document.RootElement.Clone());
     }
 
