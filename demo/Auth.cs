@@ -11,8 +11,8 @@
 // run it on a second host). REST takes a personal access token or the token above; MCP takes a personal access token
 // or a sign-on token that an ASP.NET authentication handler of the demo's own accepts. The tokens are fixed demo values.
 //
-// CallerController, at the end, takes [CurrentPat]: on MCP the parameter holds what DemoPatMapper makes of the personal
-// access token of the call; on REST it is null.
+// CallerController (Caller.cs) takes [CurrentPat]: on MCP the parameter holds what DemoPatMapper, at the end of this
+// file, makes of the personal access token of the call; on REST it is null.
 
 using System.Security.Claims;
 using System.Security.Cryptography;
@@ -90,22 +90,4 @@ public sealed class DemoPatMapper : IPatMapper<DemoPat>
 {
     public PatMapping<DemoPat>? From(AuthPrincipal principal) =>
         new PatMapping<DemoPat>(principal.Subject, new DemoPat(principal.CredentialId ?? "unnamed"));
-}
-
-public sealed record CallerToken(string Token);
-
-public static class CallerView
-{
-    public static string Render(CallerToken caller) => "token " + caller.Token;
-}
-
-// One public action on both surfaces that names the personal access token of its call, when it is handed one.
-[ApiController("caller")]
-public class CallerController
-{
-    [McpTool("caller.token", Description = "Name the personal access token of this call.",
-        Mask = "The token could not be read", View = typeof(CallerView))]
-    [Get("")]
-    public Task<Outcome<CallerToken>> Token([CurrentPat] DemoPat? pat) =>
-        Task.FromResult(Outcome<CallerToken>.Ok(new CallerToken(pat?.Id ?? "none")));
 }
