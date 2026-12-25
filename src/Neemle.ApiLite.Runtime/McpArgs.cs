@@ -450,8 +450,8 @@ public static class McpArgs
 
     public static bool TryDeclaredMembers(JsonElement element, string path, string[] declared, out string error)
     {
-        var supplied = ArgumentNames(element).Select(Echo);
-        error = McpArgumentValidation.Undeclared("member", "of " + path, declared, supplied) ?? "";
+        var unknown = ArgumentNames(element).Where(name => !declared.Contains(name)).Select(Echo);
+        error = McpArgumentValidation.Undeclared("member", "of " + path, declared, unknown) ?? "";
         return error.Length == 0;
     }
 

@@ -18,8 +18,9 @@ internal static class ContextJsonNumbers
     {
         var type = declared is null ? null : Nullable.GetUnderlyingType(declared) ?? declared;
         var fraction = type == typeof(float) || type == typeof(double);
-        if (value.ValueKind == JsonValueKind.Number) Finite(value.GetRawText(), type);
-        else if (value.ValueKind == JsonValueKind.String && fraction) Finite(value.GetString(), type);
+        if (value.ValueKind == JsonValueKind.Number)
+            Require(McpArgumentValidation.Representable(value) && Fits(value.GetDouble(), type));
+        else if (value.ValueKind == JsonValueKind.String && fraction) RequireFiniteText(value.GetString(), type);
         else if (value.ValueKind == JsonValueKind.Array) Items(value, Info(type, options), pending);
         else if (value.ValueKind == JsonValueKind.Object) Members(value, Info(type, options), pending);
     }
@@ -52,10 +53,17 @@ internal static class ContextJsonNumbers
         return null;
     }
 
-    private static void Finite(string? text, Type? type)
+    private static void RequireFiniteText(string? text, Type? type)
     {
-        if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var read)) return;
-        if (!double.IsFinite(type == typeof(float) ? (float)read : read))
-            throw new JsonException("The request body holds a number that is not finite.");
+        if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var read))
+            Require(Fits(read, type));
+    }
+
+    private static bool Fits(double read, Type? type) =>
+        double.IsFinite(type == typeof(float) ? (float)read : read);
+
+    private static void Require(bool finite)
+    {
+        if (!finite) throw new JsonException("The request body holds a number that is not finite.");
     }
 }

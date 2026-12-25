@@ -138,8 +138,8 @@ query parameter sent twice (`?d=1&d=2`).
 - REST, a repeated query key: a parameter that takes one value answers `400` when its key is sent more than once, a
   `string` included (`{"error":"s was supplied more than once and takes a single value. ..."}`). A value that does not
   parse once the occurrences are joined answers its parse refusal instead. A list parameter takes every occurrence.
-- REST, body charset: both JSON modes read the body in the declared charset and answer `400` to one they cannot read.
-  The default mode also takes a quoted charset and `utf8`.
+- REST, body charset: both JSON modes read the body in the declared charset, quoted or not, and answer `400` to one they
+  cannot read. The default mode also takes `utf8`.
 - REST, body: a `double` or `float` member, element or dictionary value that overflows (`1e999`, `1e39` into a `float`)
   and a `JsonElement` member holding text that is not valid (a lone surrogate) answer
   `400 {"error":"invalid JSON body"}`. Under `ApiLiteJson=stj` the whole body is checked before it is read: a lone

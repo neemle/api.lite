@@ -24,7 +24,7 @@ internal static class RequestBody
     {
         charset = null;
         if (!MediaTypeHeaderValue.TryParse(contentType, out var type) || !type.Charset.HasValue) return true;
-        var name = lenient ? HeaderUtilities.RemoveQuotes(type.Charset).Value : type.Charset.Value;
+        var name = HeaderUtilities.RemoveQuotes(type.Charset).Value;
         if (lenient && string.Equals(name, "utf8", StringComparison.OrdinalIgnoreCase)) return true;
         try
         {
