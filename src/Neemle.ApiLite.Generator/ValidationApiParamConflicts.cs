@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Numerics;
 using Microsoft.CodeAnalysis;
 
 namespace Neemle.ApiLite.Generator;
@@ -52,17 +53,15 @@ internal static class ValidationApiParamConflicts
         int.Parse(rule.Args[0], NumberStyles.Integer, CultureInfo.InvariantCulture) == declared;
 
     // Bounds are compared as numbers, so 5 is 5.0; an exclusive bound is never the inclusive one [ApiParam] states. A
-    // double tells values apart that decimal rounds to zero, and decimal those that a double rounds together.
+    // bound written as a whole number is compared as one, exactly: a double that is an integer holds that integer, and
+    // neither its shortest text nor its conversion to decimal writes all of it. Any other bound is the text of a double.
     private static bool Bound(ValidationRule rule, double declared)
     {
         if (rule.Args[4].Length > 0) return false;
         var written = rule.Args[3];
-        if (double.Parse(written, NumberStyles.Float, CultureInfo.InvariantCulture) != declared) return false;
-        decimal.TryParse(written, NumberStyles.Float, CultureInfo.InvariantCulture, out var exact);
-        decimal.TryParse(
-            declared.ToString("R", CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture,
-            out var stated);
-        return exact == stated;
+        if (BigInteger.TryParse(written, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var whole))
+            return !double.IsInfinity(declared) && Math.Floor(declared) == declared && whole == new BigInteger(declared);
+        return double.Parse(written, NumberStyles.Float, CultureInfo.InvariantCulture) == declared;
     }
 
     private static string? Format(string kind) => kind switch
