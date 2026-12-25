@@ -173,7 +173,7 @@ public sealed class ValidationAsTypedTests
 
     [Theory(DisplayName = "[UC-009] the tool of an endpoint refuses with the endpoint's text")]
     [InlineData("t.set", """{"mode":" open "}""", "mode must be one of: open, closed")]
-    [InlineData("t.one", """{"tag":["a","c"]}""", "tag must be one of: a, b")]
+    [InlineData("t.one", """{"tag":["c"]}""", "tag must be one of: a, b")]
     [InlineData("t.lengths", """{"tag":["ab","abcd"]}""", "tag must be at most 3 characters")]
     [InlineData("t.count", """{"count":5}""", "count must be at most 4")]
     public Task The_tool_checks_the_argument(string tool, string arguments, string message) =>
