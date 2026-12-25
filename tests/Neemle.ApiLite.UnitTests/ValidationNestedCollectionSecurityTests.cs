@@ -15,6 +15,8 @@ public sealed class ValidationNestedCollectionSecurityTests
 
     private const int Warmups = 3;
 
+    private const int Attempts = 10;
+
     private const string Source = """
         public static class Counter { __FINE__ }
         public sealed class Bare { [Check(typeof(Counter), "Fine")] public string? Name { get; set; } }
@@ -55,17 +57,27 @@ public sealed class ValidationNestedCollectionSecurityTests
     private static object?[] Okays(string element) =>
         Enumerable.Repeat<object?>(Element(element, "ok"), Huge).ToArray();
 
-    private static long Allocated(object body)
+    // GC.GetAllocatedBytesForCurrentThread is not exact: a warm window that allocates nothing can read a few KB (see
+    // PerfRouteTokenReaderTests). A per-element allocation is megabytes in EVERY window, so the least of up to
+    // Attempts windows is judged, and the first one under the ceiling ends the run.
+    private static (long Least, int Windows) Allocated(object body)
     {
         var validate = Loaded.Value.GetType("Neemle.ApiLite.Validation.GeneratedValidation")!
             .GetMethod("Validate", [body.GetType()])!;
         object?[] arguments = [body];
         for (var warm = 0; warm < Warmups; warm++) validate.Invoke(null, arguments);
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        var answer = validate.Invoke(null, arguments);
-        var spent = GC.GetAllocatedBytesForCurrentThread() - before;
-        Assert.Null(answer);
-        return spent;
+        var least = long.MaxValue;
+        var windows = 0;
+        for (; windows < Attempts && least >= Ceiling; windows++)
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            var answer = validate.Invoke(null, arguments);
+            var spent = GC.GetAllocatedBytesForCurrentThread() - before;
+            Assert.Null(answer);
+            least = Math.Min(least, spent);
+        }
+
+        return (least, windows);
     }
 
     [Theory(DisplayName = "[SEC][UC-025] a hundred thousand valid elements validate without error and without an "
@@ -76,10 +88,10 @@ public sealed class ValidationNestedCollectionSecurityTests
         var body = Body(type, element, container, Okays(element));
         Calls.SetValue(null, 0);
 
-        var spent = Allocated(body);
+        var (least, windows) = Allocated(body);
 
-        Assert.Equal((Warmups + 1) * Huge, (int)Calls.GetValue(null)!);
-        Assert.True(spent < Ceiling, $"{type} allocated {spent} bytes for {Huge} elements");
+        Assert.Equal((Warmups + windows) * Huge, (int)Calls.GetValue(null)!);
+        Assert.True(least < Ceiling, $"{type} allocated at least {least} bytes for {Huge} elements");
     }
 
     [Theory(DisplayName = "[SEC][UC-025] an invalid first element ends the run: the other elements are not looked at")]
