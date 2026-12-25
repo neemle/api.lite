@@ -11,6 +11,12 @@ namespace Neemle.ApiLite;
 public sealed record McpWebhookSubscription(
     string Id, McpCaller Caller, string Name, string Arguments, Uri Url, string Secret, string Cursor)
 {
+    /// <summary>The input schema of the event type at subscribe; a changed one ends the subscription.</summary>
+    public string InputSchema { get; init; } = "";
+
+    /// <summary>The payload schema of the event type at subscribe; a changed one ends the subscription.</summary>
+    public string PayloadSchema { get; init; } = "";
+
     /// <summary>The age limit the subscription asked for.</summary>
     public int? MaxAgeMs { get; init; }
 

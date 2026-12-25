@@ -16,22 +16,24 @@ internal static class McpEventsSubscribe
         if (call.Caller.UserId is not { } principal) return McpWebhookAnswers.Unauthenticated(call.Id);
         return McpEventsAccess.AdmittedAsync(call, request.Read.Name, request.Read.Arguments, async type =>
             type.Delivery.HasFlag(McpEventDelivery.Webhook)
-                ? await AcceptAsync(call, type.Name, principal, request)
+                ? await AcceptAsync(call, type, principal, request)
                 : McpEventsPollAnswer.NoDelivery(call.Id, "webhook"));
     }
 
     private static Task<IResult> AcceptAsync(
-        McpModernCall call, string type, string principal, McpWebhookSubscribeRequest request)
+        McpModernCall call, McpEventType type, string principal, McpWebhookSubscribeRequest request)
     {
         var url = McpWebhookParams.Callback(request.Url);
         var signer = McpWebhookParams.Signer(request.Secret);
         var options = call.Http.RequestServices.GetRequiredService<ApiLiteOptions>().Mcp;
         var arguments = McpEventArguments.Key(
             request.Read.Arguments, options.EventArgumentsMaxBytes, options.EventArgumentsMaxDepth);
-        var id = McpWebhookKey.Id(principal, request.Url, type, arguments);
+        var id = McpWebhookKey.Id(principal, request.Url, type.Name, arguments);
         // The position is set once the source has read it, and the expiry once it is granted.
-        var asked = new McpWebhookSubscription(id, call.Caller, type, arguments, url, request.Secret, "")
+        var asked = new McpWebhookSubscription(id, call.Caller, type.Name, arguments, url, request.Secret, "")
         {
+            InputSchema = type.InputSchema,
+            PayloadSchema = type.PayloadSchema,
             MaxAgeMs = request.Read.MaxAgeMs,
         };
         return McpEventsAccess.ReadingAsync(call, () => StoreAsync(call, request, signer, asked, options));

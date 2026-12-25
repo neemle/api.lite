@@ -13,7 +13,7 @@ internal sealed class CallbackDouble : IMcpWebhookClient
 
     public Task<McpWebhookResponse> SendAsync(McpWebhookRequest request, CancellationToken cancellationToken = default)
     {
-        Requests.Add(request);
+        lock (Requests) Requests.Add(request);
         return Task.FromResult(Answer(request));
     }
 }

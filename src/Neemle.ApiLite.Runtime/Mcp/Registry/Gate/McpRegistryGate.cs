@@ -15,6 +15,10 @@ internal static class McpRegistryGate
         return await AllowsAsync(security.Access, call) ? null : McpGateAdapter.Forbidden(call.RpcId);
     }
 
+    // Gate and Access alone, for work that runs outside a request: an admission stage has no request to judge.
+    internal static async Task<bool> AdmitsAsync(McpToolSecurity security, McpToolInvocation call) =>
+        await HostAdmitsAsync(security.Gate, call) && await AllowsAsync(security.Access, call);
+
     private static async Task<bool> AllowsAsync(McpToolAccess access, McpToolInvocation call)
     {
         try

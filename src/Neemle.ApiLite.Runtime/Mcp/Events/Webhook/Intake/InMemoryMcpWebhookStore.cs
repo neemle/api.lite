@@ -40,7 +40,7 @@ internal sealed class InMemoryMcpWebhookStore : IMcpWebhookStore
     {
         lock (gate)
         {
-            if (held.TryGetValue(id, out var found)) held[id] = found with { Cursor = cursor };
+            if (held.TryGetValue(id, out var found)) held[id] = found with { Cursor = cursor, MaxAgeMs = null };
         }
 
         return ValueTask.CompletedTask;

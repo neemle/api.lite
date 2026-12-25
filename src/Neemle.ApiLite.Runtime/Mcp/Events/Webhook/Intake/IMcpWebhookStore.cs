@@ -23,7 +23,10 @@ public interface IMcpWebhookStore
     ValueTask<IReadOnlyList<McpWebhookSubscription>> ListActiveAsync(
         DateTimeOffset now, CancellationToken cancellationToken = default);
 
-    /// <summary>Moves the position of a subscription; nothing happens when it is gone.</summary>
+    /// <summary>
+    /// Moves the position of a subscription; nothing happens when it is gone. The age limit is of the replay from the
+    /// position asked for, so a moved subscription no longer has one.
+    /// </summary>
     ValueTask SaveCursorAsync(string id, string cursor, CancellationToken cancellationToken = default);
 
     /// <summary>

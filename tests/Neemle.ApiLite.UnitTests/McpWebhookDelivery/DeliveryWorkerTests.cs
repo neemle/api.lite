@@ -1,0 +1,258 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Xunit;
+using static Neemle.ApiLite.Tests.DeliveryRig;
+
+namespace Neemle.ApiLite.Tests;
+
+[Trait("Layer", "Unit")]
+public sealed class DeliveryWorkerTests
+{
+    private static readonly DateTimeOffset Start = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+    // Answers each read as the test says and keeps what was asked.
+    private sealed class ScriptedSource : IMcpEventSource
+    {
+        internal List<McpEventRead> Reads { get; } = [];
+
+        internal Func<McpEventRead, McpEventBatch> Answer { get; set; } =
+            read => new([], read.Cursor ?? "c0", false, false);
+
+        public ValueTask<McpEventOccurrence> PublishAsync(
+            McpEventPublication publication, CancellationToken cancellationToken = default) => default;
+
+        public ValueTask<McpEventBatch> ReadAsync(McpEventRead read, CancellationToken cancellationToken = default)
+        {
+            Reads.Add(read);
+            return ValueTask.FromResult(Answer(read));
+        }
+    }
+
+    // A store that lists what has expired, can lose a subscription between the list and the read, and can fail to list.
+    private sealed class FaultyStore : IMcpWebhookStore
+    {
+        private readonly InMemoryMcpWebhookStore inner = new();
+
+        internal bool Hides { get; set; }
+
+        internal bool Breaks { get; set; }
+
+        public bool IsDurable => false;
+
+        public ValueTask<McpWebhookSubscription?> FindAsync(
+            string id, CancellationToken cancellationToken = default) =>
+            Hides ? default : inner.FindAsync(id, cancellationToken);
+
+        public ValueTask SaveAsync(
+            McpWebhookSubscription subscription, CancellationToken cancellationToken = default) =>
+            inner.SaveAsync(subscription, cancellationToken);
+
+        public ValueTask RemoveAsync(string id, CancellationToken cancellationToken = default) =>
+            inner.RemoveAsync(id, cancellationToken);
+
+        public ValueTask<IReadOnlyList<McpWebhookSubscription>> ListActiveAsync(
+            DateTimeOffset now, CancellationToken cancellationToken = default) =>
+            Breaks
+                ? throw new InvalidOperationException("no store")
+                : inner.ListActiveAsync(DateTimeOffset.MinValue, cancellationToken);
+
+        public ValueTask SaveCursorAsync(string id, string cursor, CancellationToken cancellationToken = default) =>
+            inner.SaveCursorAsync(id, cursor, cancellationToken);
+
+        public ValueTask<IAsyncDisposable?> TryClaimAsync(string id, CancellationToken cancellationToken = default) =>
+            inner.TryClaimAsync(id, cancellationToken);
+    }
+
+    private static McpEventOccurrence Occurrence(string id, string cursor) =>
+        new(id, "orders", Start, EventSourceRig.Json("{}"), cursor);
+
+    [Fact(DisplayName = "[UC-045] [APIL-120 AC7] a truncated read sends a signed gap message before the remaining "
+                        + "occurrences, and a read with more is read on")]
+    public async Task A_gap_and_more()
+    {
+        var source = new ScriptedSource();
+        using var rig = new DeliveryRig(source: source);
+        await rig.SubscribeAsync();
+        source.Answer = read => read.Cursor == "c0"
+            ? new([Occurrence("evt_1", "c1")], "c1", true, true)
+            : new([Occurrence("evt_2", "c2")], "c2", false, false);
+
+        await rig.DeliverAsync();
+
+        var sent = rig.Endpoint.Requests;
+        Assert.Equal(3, sent.Count);
+        Assert.Equal("{\"type\":\"gap\",\"cursor\":\"c0\"}", Body(sent[0]));
+        Assert.StartsWith("msg_gap_", Header(sent[0], "webhook-id"), StringComparison.Ordinal);
+        Assert.Contains("evt_1", Body(sent[1]), StringComparison.Ordinal);
+        Assert.Contains("evt_2", Body(sent[2]), StringComparison.Ordinal);
+        Assert.Equal("c2", Assert.Single(await rig.HeldAsync()).Cursor);
+    }
+
+    [Fact(DisplayName = "[UC-045] [APIL-120 AC7] a gap with nothing after it moves the position, and an empty read "
+                        + "that says there is more ends the pass")]
+    public async Task A_gap_alone()
+    {
+        var source = new ScriptedSource();
+        using var rig = new DeliveryRig(source: source);
+        await rig.SubscribeAsync();
+        source.Answer = _ => new([], "c5", true, true);
+
+        await rig.DeliverAsync();
+
+        Assert.Equal("{\"type\":\"gap\",\"cursor\":\"c5\"}", Body(Assert.Single(rig.Endpoint.Requests)));
+        Assert.Equal("c5", Assert.Single(await rig.HeldAsync()).Cursor);
+        Assert.Equal(2, source.Reads.Count);
+    }
+
+    [Fact(DisplayName = "[SEC][UC-045] [APIL-120 AC6] [APIL-120 AC7] a refused gap message is the terminated one")]
+    public async Task A_refused_gap()
+    {
+        var source = new ScriptedSource();
+        using var rig = new DeliveryRig(source: source);
+        await rig.SubscribeAsync();
+        source.Answer = _ => new([Occurrence("evt_1", "c1")], "c1", true, false);
+        rig.Admits = false;
+
+        await rig.DeliverAsync();
+
+        Assert.Contains("\"type\":\"terminated\"", Body(Assert.Single(rig.Endpoint.Requests)), StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "[UC-045] [APIL-120 AC1] the age limit of a subscription applies to its replay only")]
+    public async Task The_age_limit()
+    {
+        var source = new ScriptedSource();
+        using var rig = new DeliveryRig(source: source);
+        await rig.SubscribeAsync(more: "\"maxAgeMs\":5000");
+        source.Answer = _ => new([Occurrence("evt_1", "c1")], "c1", false, false);
+
+        await rig.DeliverAsync();
+        await rig.DeliverAsync();
+
+        Assert.Equal(TimeSpan.FromSeconds(5), source.Reads[1].MaxAge);
+        Assert.Null(source.Reads[2].MaxAge);
+        Assert.Equal("c1", source.Reads[2].Cursor);
+    }
+
+    [Fact(DisplayName = "[UC-045] [APIL-120 AC8] a source that throws keeps the position, and the next pass delivers")]
+    public async Task A_source_that_throws()
+    {
+        var source = new ScriptedSource();
+        using var rig = new DeliveryRig(source: source);
+        await rig.SubscribeAsync();
+        source.Answer = _ => throw new InvalidOperationException("source down");
+
+        await rig.DeliverAsync();
+        var kept = Assert.Single(await rig.HeldAsync()).Cursor;
+        source.Answer = _ => new([Occurrence("evt_1", "c1")], "c1", false, false);
+        await rig.DeliverAsync();
+
+        Assert.Equal("c0", kept);
+        Assert.Single(rig.Endpoint.Requests);
+    }
+
+    [Fact(DisplayName = "[UC-045] [APIL-120 AC1] [APIL-120 AC8] an expired or vanished subscription is passed over, "
+                        + "and a store that cannot list is asked again")]
+    public async Task A_faulty_store()
+    {
+        var store = new FaultyStore();
+        using var rig = new DeliveryRig(store);
+        await rig.SubscribeAsync();
+        await rig.Publish("evt_1");
+
+        store.Breaks = true;
+        var none = await rig.Delivery.ScanAsync(CancellationToken.None);
+        store.Breaks = false;
+        store.Hides = true;
+        await rig.DeliverAsync();
+        store.Hides = false;
+        rig.Clock.Manual.Advance(TimeSpan.FromHours(2));
+        await rig.DeliverAsync();
+
+        Assert.Empty(none);
+        Assert.Empty(rig.Endpoint.Requests);
+    }
+
+    [Fact(DisplayName = "[UC-045] [APIL-120 AC8] a subscription waiting on a retry delays no other and is not passed "
+                        + "twice")]
+    public async Task A_waiting_subscription_delays_no_other()
+    {
+        const string slow = "https://slow.example/hook";
+        var delivered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var rig = new DeliveryRig();
+        await rig.SubscribeAsync(slow);
+        await rig.SubscribeAsync();
+        await rig.Publish("evt_1");
+        rig.Endpoint.Answer = request =>
+        {
+            if (request.Url == new Uri(slow)) return Status(500);
+            delivered.TrySetResult();
+            return Status(200);
+        };
+
+        var passes = await rig.Delivery.ScanAsync(CancellationToken.None);
+        await delivered.Task.WaitAsync(Bound);
+        await rig.Clock.Waits.Reader.ReadAsync().AsTask().WaitAsync(Bound);
+        await Task.WhenAny(passes).WaitAsync(Bound);
+        var waiting = Assert.Single(passes, pass => !pass.IsCompleted);
+        var again = await rig.Delivery.ScanAsync(CancellationToken.None);
+        rig.Endpoint.Answer = _ => Status(200);
+        rig.Clock.Manual.Advance(TimeSpan.FromSeconds(2));
+        await rig.DrainAsync(Task.WhenAll(passes.Concat(again)));
+
+        Assert.Equal(2, again.Length);
+        Assert.Contains(waiting, again);
+    }
+
+    [Theory(DisplayName = "[UC-045] [APIL-120 AC1] a host that does not offer webhook events runs no delivery")]
+    [InlineData(false, McpEventDelivery.Webhook)]
+    [InlineData(true, McpEventDelivery.Poll)]
+    public async Task No_delivery_without_webhook(bool events, McpEventDelivery mode)
+    {
+        using var rig = new DeliveryRig(events: events, delivery: mode);
+        using var worker = new McpWebhookWorker(rig.Services);
+
+        await worker.StartAsync(CancellationToken.None);
+        await worker.ExecuteTask!.WaitAsync(Bound);
+
+        Assert.True(worker.ExecuteTask.IsCompletedSuccessfully);
+    }
+
+    [Fact(DisplayName = "[UC-045] [APIL-120 AC1] the worker of a webhook host delivers, looks again after "
+                        + "WebhookReadMs and stops")]
+    public async Task The_worker()
+    {
+        var delivered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var rig = new DeliveryRig();
+        await rig.SubscribeAsync();
+        await rig.Publish("evt_1");
+        rig.Endpoint.Answer = _ =>
+        {
+            delivered.TrySetResult();
+            return Status(200);
+        };
+        var worker = Assert.Single(rig.Services.GetServices<IHostedService>().OfType<McpWebhookWorker>());
+
+        await worker.StartAsync(CancellationToken.None);
+        var first = await rig.Clock.Waits.Reader.ReadAsync().AsTask().WaitAsync(Bound);
+        await delivered.Task.WaitAsync(Bound);
+        rig.Clock.Manual.Advance(first);
+        var second = await rig.Clock.Waits.Reader.ReadAsync().AsTask().WaitAsync(Bound);
+        await worker.StopAsync(CancellationToken.None);
+        await worker.ExecuteTask!.WaitAsync(Bound);
+
+        Assert.Equal((TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1)), (first, second));
+    }
+
+    [Fact(DisplayName = "[UC-045] [APIL-120 AC1] delivery that is already stopped looks at nothing")]
+    public async Task Stopped_before_it_starts()
+    {
+        using var rig = new DeliveryRig();
+        await rig.SubscribeAsync();
+        await rig.Publish("evt_1");
+
+        await rig.Delivery.RunAsync(new CancellationToken(canceled: true)).WaitAsync(Bound);
+
+        Assert.Empty(rig.Endpoint.Requests);
+    }
+}

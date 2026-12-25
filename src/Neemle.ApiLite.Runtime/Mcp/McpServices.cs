@@ -18,6 +18,8 @@ internal static class McpServices
         services.TryAddSingleton<IMcpWebhookClient>(provider => new McpWebhookHttpClient(
             provider.GetRequiredService<ApiLiteOptions>().Mcp));
         services.TryAddSingleton<IMcpWebhookStore>(_ => new InMemoryMcpWebhookStore());
+        services.TryAddSingleton(provider => new McpWebhookDelivery(provider, McpRandomSource.Default));
+        services.AddHostedService(provider => new McpWebhookWorker(provider));
         services.TryAddSingleton(_ => new McpIndexCache());
         services.TryAddSingleton(provider => new McpStreamBudget(
             provider.GetRequiredService<ApiLiteOptions>().Mcp.MaxStreams));

@@ -54,6 +54,12 @@ public sealed class McpOptions
 
     private int webhookTtlMaxMs = 86400000;
 
+    private int webhookReadMs = 1000;
+
+    private int webhookMaxAttempts = 5;
+
+    private int webhookRetryBaseMs = 1000;
+
     public bool Events { get; set; }
 
     public McpEventDelivery EventDelivery
@@ -177,6 +183,27 @@ public sealed class McpOptions
     {
         get => webhookTtlMaxMs;
         set => webhookTtlMaxMs = OverZero(value, nameof(WebhookTtlMaxMs));
+    }
+
+    /// <summary>The milliseconds between two looks for occurrences to deliver to webhooks.</summary>
+    public int WebhookReadMs
+    {
+        get => webhookReadMs;
+        set => webhookReadMs = OverZero(value, nameof(WebhookReadMs));
+    }
+
+    /// <summary>The most attempts of one webhook message.</summary>
+    public int WebhookMaxAttempts
+    {
+        get => webhookMaxAttempts;
+        set => webhookMaxAttempts = OverZero(value, nameof(WebhookMaxAttempts));
+    }
+
+    /// <summary>The milliseconds before the second attempt of a webhook message; each later wait doubles.</summary>
+    public int WebhookRetryBaseMs
+    {
+        get => webhookRetryBaseMs;
+        set => webhookRetryBaseMs = OverZero(value, nameof(WebhookRetryBaseMs));
     }
 
     public TimeSpan CacheTtl
