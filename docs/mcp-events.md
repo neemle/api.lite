@@ -174,6 +174,9 @@ timeout is not verified by a test.
 - On `events/stream` the admission stage is asked before every event and heartbeat, so a stage that counts requests is
   charged once per frame.
 - There is no per-caller cap on streams: one caller can hold every stream slot (`McpOptions.MaxStreams`).
+- An `events/stream` read of the source that ignores its cancellation token is not awaited when the stream ends: it keeps
+  running after its stream slot is freed, so more than `McpOptions.MaxStreams` reads can run at once. A source of the
+  host's own should honour the token.
 - A revoked credential takes effect at the next request.
 - A webhook refresh made while a message is being delivered keeps its own position. A retry already waiting is sent with
   the refreshed secret.
