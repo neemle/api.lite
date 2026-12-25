@@ -35,7 +35,8 @@ implicit using):
 | `[McpSchemaFragment(schema)]` | property | the JSON schema of the property, written once by hand and published verbatim, for a value whose shape the generator cannot derive; refused where a schema can be derived or the property also states a constant. |
 | `[WireIgnore]` | property or field | the member is left out of the JSON object the codecs write: always (the default), or under the `Condition` (`WhenWritingDefault`, `WhenWritingNull`). The schema of an envelope does not require a member left out under a condition and does not describe one left out always. |
 
-Request-body DTOs may use the validation attributes of `Neemle.ApiLite.Validation` (`Required`, `Email`, `MaxLength`,
+Request-body DTOs may use the validation attributes of `Neemle.ApiLite.Validation` (`Required`, `Email`, `Url`,
+`MaxLength`,
 `MinLength`, `Minimum`, `Maximum`, `OneOf`, `Pattern`, `MinItems`, `MaxItems`, `Check`, which names a static method
 the build resolves, see [APILITE044](diagnostics.md#apilite044-a-check-the-build-cannot-resolve), and `Valid`, which
 checks a nested object with its own rules, see
@@ -45,9 +46,8 @@ On a constructor parameter one of them checks nothing and is `APILITE049`: a rec
 parameter writes `[property: Required]`. On a parameter of a REST action or of an `[McpTool]` method it is `APILITE006`,
 with an ignored `property:` or `field:` target too; a tool of a referenced library is reported at the host, without a
 source position. Which bodies those rules are checked on is stated in
-[Which body types are validated](#which-body-types-are-validated). `[Email]` is a presence check, not address
-validation: the generated validator refuses a string that does not contain `@` and accepts every other string, so a host
-that needs a real address checks it itself.
+[Which body types are validated](#which-body-types-are-validated). What `[Email]` and `[Url]` accept is stated in
+[Email and URL formats](#email-and-url-formats).
 
 ## Routes, models and gates
 
@@ -124,11 +124,13 @@ as absent (`Guid`, `DateTime`, `DateTimeOffset`, `Int16`, `Int32`, `Int64`, `UIn
 `SByte`, `Single`, `Double` and `Decimal`; not an enum, `bool`, `Half` or `Int128`), or on a nullable of such a type, or
 on a `bool?`, an enum with `?` or a `DateOnly?`, for which only null is absent (`false`, the first member of the enum
 and the default date are present); `[Required]` on an `Optional<T>` is a meaningless combination, adds no rule and is
-not reported; `[Email]`, `[MinLength]`, `[MaxLength]`, `[OneOf]` and `[Pattern]` on a `string`; `[Minimum]` and `[Maximum]` on a
+not reported; `[Email]`, `[MinLength]`, `[MaxLength]`, `[OneOf]`, `[Pattern]` and
+`[Url]` on a `string`; `[Minimum]` and `[Maximum]` on a
 `byte`, `sbyte`, `short`, `ushort`, `int`, `uint`, `long`, `ulong`, `float`, `double` or `decimal`, or the nullable
 of one of them; `[MinItems]` and `[MaxItems]` on a `T[]`, `List<T>`, `IReadOnlyList<T>` or `IReadOnlyCollection<T>`
-(`[OneOf]`, `[Pattern]`, `[Minimum]`, `[Maximum]`, `[MinItems]` or `[MaxItems]` on a member of a type it does not
-take is `APILITE042`); `[Required]` on a collection that also carries `[MinItems]` or `[MaxItems]`, for which only
+(`[OneOf]`, `[Pattern]`, `[Url]`, `[Minimum]`, `[Maximum]`, `[MinItems]` or `[MaxItems]` on a member of a type it
+does not take is `APILITE042`); `[Required]`
+on a collection that also carries `[MinItems]` or `[MaxItems]`, for which only
 null is absent. `[Check]` and `[Valid]` make a rule by the conditions of their own sections
 ([APILITE044](diagnostics.md#apilite044-a-check-the-build-cannot-resolve) and
 [APILITE042](diagnostics.md#apilite042-a-validation-attribute-on-a-member-of-a-type-it-does-not-take)),
@@ -258,6 +260,42 @@ inherited from a referenced base class; it can come with either. A body can have
 added by another generator is made visible, and where the warning stops, are on the page
 [Generators that work with the ApiLite generators](peer-generators.md); the ids are in
 [diagnostics](diagnostics.md).
+
+### Email and URL formats
+
+`[Email]` and `[Url]` check a `string` and refuse with `{Name} must be a valid email` (code `email`) or
+`{Name} must be a valid URL` (code `url`); `ErrorMessage` and `Code` work as on the other attributes. A null and an
+empty string pass (`[Required]` refuses them), a string of whitespace is refused, and an `Optional<string>` is checked
+when it holds a value. The value is checked as the client sent it: nothing is trimmed, normalised, case-folded or
+converted to punycode, and the action receives the string unchanged. The same two checks are
+`Neemle.ApiLite.ValidationFormats.IsEmail` and `IsUrl` for a host's own code (both answer `false` for null and `""`).
+
+A domain name, in both, is labels joined by `.`: each label 1 to 63 characters (code points) of Unicode letters, marks
+and decimal digits, `-`, U+200C, U+200D and U+00B7, not starting or ending with `-` and not starting with a mark.
+`xn--` labels pass as ASCII. It is a syntax check: not full IDNA2008, no look-alike check and no DNS lookup.
+
+**Email.** Exactly one `@`. The address is at most 254 octets of UTF-8 and the part before `@` 1 to 64 octets. That
+part is a dot-atom: ASCII letters, digits and ``!#$%&'*+-/=?^_`{|}~``, single dots between them, U+200C, U+200D and any
+non-ASCII character that is no control, format, separator, private-use or unassigned character. The domain has two or
+more labels and its last label is not all digits. Refused: a quoted local part, an IP address as the domain, a display
+name, whitespace anywhere, a trailing dot and an unpaired surrogate.
+
+**URL.** At most 2048 characters (UTF-16 code units). `http://` or `https://`, in any case. The host is a domain name
+(one label is enough, at most 253 characters (UTF-16 code units), no trailing dot), a dotted-quad IPv4 address (each
+part 0 to 255 with no leading zero; required when the last label is all digits) or an IPv6 address in brackets; an
+optional port 1 to 65535; no user name and no password. Refused anywhere: whitespace, control characters, format
+characters other than U+200C and U+200D, an unpaired surrogate, `\`, `<`, `>` and `"`.
+
+`[Url]` checks the form only. It is **not a guard against server-side request forgery**: `http://127.0.0.1` passes, so a
+host that fetches the address decides which hosts it may reach. `[Url]` on a member of another type is `APILITE042`;
+`[Email]` on another type is ignored, as before.
+
+**Behaviour change.** `[Email]` used to refuse only a string without `@`. A value that passed for that reason alone is
+now refused, on REST and MCP, also a stored value that a client sends back: `user@localhost`, `john..doe@x.com`, a
+trailing space, a quoted local part. `[Pattern("@")]` keeps the old leniency.
+
+**Phone numbers.** The library has no phone rule. A host checks a phone number with a `[Check]` method of its own;
+[demo-phone](../demo-phone/PhoneRules.cs) shows one over Google's libphonenumber.
 
 ## The host contract
 

@@ -199,8 +199,8 @@ The first model is the tenant, the second a scope inside it. The declarations be
 holds the service `LvAccess`, the four gate attribute classes, the facts type and the audit service they name.
 
 The five assembly declarations (`ApiLiteModel`, `ApiLiteGate`, `ApiLiteFacts`, `ApiLiteDenialAudit` and
-`ApiLiteWriteAudit`) are in the namespace `Neemle.ApiLite.Declarations`, and the twelve validation attributes
-(`Required`, `Email`, `MinLength`, `MaxLength`, `Minimum`, `Maximum`, `MinItems`, `MaxItems`, `OneOf`, `Pattern`,
+`ApiLiteWriteAudit`) are in the namespace `Neemle.ApiLite.Declarations`, and the thirteen validation attributes
+(`Required`, `Email`, `Url`, `MinLength`, `MaxLength`, `Minimum`, `Maximum`, `MinItems`, `MaxItems`, `OneOf`, `Pattern`,
 `Check` and `Valid`) are in `Neemle.ApiLite.Validation`; `McpAccess`, `McpAccessClass` and the other attributes of the
 library are in `Neemle.ApiLite`. The package adds no implicit using, so each block that needs one shows it, and a
 block is compiled as a file of its own with the usings it shows and the implicit usings of the web SDK.
