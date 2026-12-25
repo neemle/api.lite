@@ -47,6 +47,7 @@ builder.Services.AddApiLite(o =>
     o.Title = "api.lite demo";
     o.Version = "0.1.0";
     o.McpServerName = "apilite-demo";
+    o.ResponseHeaders["X-Content-Type-Options"] = "nosniff";
 });
 builder.Services.AddSingleton<ItemStore>();
 builder.Services.AddSingleton<FieldRegistry>();

@@ -68,17 +68,17 @@ internal static class ModelMcpRun
         Assembly Assembly, ApiLiteMcpHostRegistration Registration, string Tools, string RegistrationText,
         Diagnostic[] Diagnostics);
 
-    internal static Built Compile(string source, bool loaded = false) =>
-        Compile(source, loaded, "Mm" + Guid.NewGuid().ToString("N"));
+    internal static Built Compile(string source, bool loaded = false, params IIncrementalGenerator[] also) =>
+        Compile(source, loaded, "Mm" + Guid.NewGuid().ToString("N"), also);
 
-    private static Built Compile(string source, bool loaded, string name)
+    private static Built Compile(string source, bool loaded, string name, IIncrementalGenerator[] also)
     {
         var references = GeneratorCompileHarness.PlatformReferencesWith(
             new[] { "Neemle.ApiLite.Runtime.dll", "Neemle.ApiLite.UnitTests.dll" }
                 .Select(f => Path.Combine(AppContext.BaseDirectory, f)));
+        IIncrementalGenerator[] generators = [new McpToolGenerator(), new RegistrationGenerator(), .. also];
         var run = GeneratorCompileHarness.Run(
-            GeneratorCompileHarness.Compile(name, source, references, uniqueName: false),
-            new McpToolGenerator(), new RegistrationGenerator());
+            GeneratorCompileHarness.Compile(name, source, references, uniqueName: false), generators);
         var tools = run.Text("ApiLite.McpTools.g.cs");
         var registrationText = run.Text(RegistrationGenerator.McpHint);
         if (!loaded) return new Built(null!, null!, tools, registrationText, [.. run.Diagnostics]);

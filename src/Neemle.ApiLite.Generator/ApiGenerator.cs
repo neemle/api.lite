@@ -131,8 +131,9 @@ public sealed class ApiGenerator : IIncrementalGenerator
                     // The controller is declared in this compilation, so its assembly is the compilation's assembly.
                     var (validate, rest) = (underlying ?? p.Type) is INamedTypeSymbol bt ? checks.Of(bt) : default;
                     return new AParam(p.Name, t, "body", BodyTypeName(p.Type), validate, InertValidation: inert,
-                        Maps: MapValueChecks(p.Type), ValidateUnderlying: validate && underlying is not null,
-                        ValueBody: p.Type.IsValueType && underlying is null, RestValidator: rest);
+                        Maps: MapValueChecks(underlying ?? p.Type), Underlying: underlying is not null,
+                        ValueBody: p.Type.IsValueType && underlying is null, RestValidator: rest,
+                        Shape: wire is null ? null : RequiredMembers.Shape(p.Type, wire, s.ContainingAssembly));
                 }
                 if (role == ParameterRole.Current)
                     return new AParam(p.Name, t, "current", null, InertValidation: inert);
@@ -168,8 +169,8 @@ public sealed class ApiGenerator : IIncrementalGenerator
 
     private static IEnumerable<CsStatement> BodyStatements(AParam p, string? json, string validation) =>
         BodyEmit.Statements(new BodyBinding(
-            p.TypeFull, p.Name, json, p.BodyTypeName!, p.Validate, validation, p.Maps, p.ValidateUnderlying,
-            p.ValueBody, p.RestValidator ? "ValidateRest" : "Validate"));
+            p.TypeFull, p.Name, json, p.BodyTypeName!, p.Validate, validation, p.Maps, p.Underlying,
+            p.ValueBody, p.RestValidator ? "ValidateRest" : "Validate", p.Shape));
 
     // A REST body parameter whose type carries Neemle.ApiLite.Validation rules that no generated validator checks.
     internal sealed record UncheckedBody(
@@ -297,9 +298,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
                         case "ctx": callArgs.Add(Cs.Id("ctx")); continue;
                         case "abort": callArgs.Add(Cs.Id("ctx").Member("RequestAborted")); continue;
                         case "current":
-                            callArgs.Add(p.TypeFull == "System.Guid"
-                                ? EndpointEmit.GlobalTypeReference("System.Guid").Member("Parse").Call(Cs.Id("__uid"))
-                                : Cs.Id("__uid"));
+                            callArgs.Add(p.TypeFull == "System.Guid" ? CurrentUserEmit.Id : Cs.Id("__uid"));
                             continue;
                         case "pat":
                             if (!p.Nullable)
@@ -761,14 +760,17 @@ public sealed class ApiGenerator : IIncrementalGenerator
     internal sealed record AParam(string Name, string TypeFull, string Kind, string? BodyTypeName, bool Validate = false,
         string? QueryType = null, bool QueryRequired = false, bool InertValidation = false, ApiParamDoc? Doc = null,
         bool Nullable = false, EquatableArray<EndpointEmit.MapValueCheck> Maps = default,
-        bool ValidateUnderlying = false, string? ModelToken = null, bool ValueBody = false,
-        bool RestValidator = false);
+        bool Underlying = false, string? ModelToken = null, bool ValueBody = false,
+        bool RestValidator = false, string? Shape = null);
 
 
     private static ImmutableArray<EndpointEmit.MapValueCheck> MapValueChecks(ITypeSymbol type) =>
         type is INamedTypeSymbol named
-            ? named.GetMembers().OfType<IPropertySymbol>()
+            ? DeclaredTypes.Chain(named).Where(t => t.BaseType is not null)
+                .SelectMany(t => t.GetMembers().OfType<IPropertySymbol>())
                 .Where(x => WireMembers.IsRequestMember(x) && WireMembers.GetterReachable(x))
+                .GroupBy(x => x.Name, System.StringComparer.Ordinal)
+                .Select(x => x.First())
                 .Select(x => (Property: x, Verdict: ConfiguredMapContainer.Marks(x)))
                 .Where(x => x.Verdict is not null)
                 .Select(x => new EndpointEmit.MapValueCheck(

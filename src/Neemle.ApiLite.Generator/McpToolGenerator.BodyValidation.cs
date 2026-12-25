@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 using Neemle.CSharpComposer;
@@ -46,6 +47,43 @@ public sealed partial class McpToolGenerator
             return built;
         }
         return CallValidator(index, built, checks);
+    }
+
+    // A non-nullable list member of the shape has no value of its own, so a call that leaves it out or sends null is
+    // refused and tools/list publishes it as required; the other members of a shape are refused where they are bound.
+    // It follows the rules of the shape, which answer first.
+    private IEnumerable<CsStatement> ListsSent(IParameterSymbol parameter, IReadOnlyList<string> names)
+    {
+        for (var at = 0; at < names.Count; at++)
+        {
+            var unsent = $"__unsent{parameter.Ordinal}_{at}";
+            yield return Guard(
+                Gen.Is(Args.Member("Unsent").Call(Cs.Id("__a"), Cs.Literal(names[at])), Gen.Capture(unsent)),
+                Cs.Return(Invalid(Cs.Id(unsent))));
+        }
+    }
+
+    private IEnumerable<CsStatement> DemandedSent(
+        IParameterSymbol parameter, INamedTypeSymbol shape,
+        IReadOnlyDictionary<string, ImmutableArray<string>> aliases, IReadOnlyList<string> lists,
+        HashSet<string> demanded)
+    {
+        var marked = Positional(shape)
+            .Where(field => McpReadGuards.AsksSent(field, !B.UsesJsonLite))
+            .Select(field => (
+                Names: aliases.TryGetValue(parameter.Name + "." + field.Name, out var spelt)
+                    ? spelt.ToArray()
+                    : new[] { Casing.Camel(field.Name) },
+                BinderFor(field.Type)?.Helper))
+            .ToList();
+        demanded.UnionWith(lists);
+        demanded.UnionWith(marked.Where(member => member.Names.Length == 1).Select(member => member.Names[0]));
+        return ListsSent(parameter, lists).Concat(marked.Select((member, at) =>
+        {
+            var omitted = $"__omitted{parameter.Ordinal}_{at}";
+            var sent = McpReadGuards.Omitted(Args, Cs.Id("__a"), member.Names, member.Helper);
+            return Guard(Gen.Is(sent, Gen.Capture(omitted)), Cs.Return(Invalid(Cs.Id(omitted))));
+        }));
     }
 
     // The local, the validator's call and the refusal: the shape built, its text (null when it passes), and the tool
