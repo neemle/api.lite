@@ -189,7 +189,8 @@ query parameter sent twice (`?d=1&d=2`).
   member); `ApiLiteJson=stj` keeps the declared default. The fix belongs in `Neemle.JsonLite`. A rule of the type
   that refuses answers first, with its own text. With `ApiLiteValidationErrors=list` every missing or `null` member is
   an entry of `errors` with the code `required`, after the errors of the rules; a field a rule has already reported
-  keeps the rule's entry.
+  keeps the rule's entry. MCP does the same for the required body lists below, and for a top-level member marked
+  `required` that may be `null`, naming it by the argument the call would send.
 - MCP, required body members: a non-nullable list member of a body that is left out, or sent as `null`, answers the
   same text as a tool error of kind `Validation`, after the rules of the body; `tools/list` marks it `required`, and
   an empty list is taken. A member marked `required` (`[JsonRequired]`) that may be `null` answers `<path> is required`

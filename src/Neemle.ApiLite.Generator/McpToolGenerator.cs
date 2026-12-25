@@ -970,7 +970,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
             if (BodyShapeOf(p.Type) is { } shape && Positional(shape) is { Length: > 0 } fields)
             {
                 var parts = new List<CsExpression>();
-                var lists = new List<string>();
+                var lists = new List<(string Member, string Argument)>();
                 var called = CallsValidator(shape, c);
                 IReadOnlyList<ValidationRule> enforced =
                     called ? ValidationGenerator.Enforced(shape, c.Assembly) : [];
@@ -1006,7 +1006,10 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                     {
                         var demanded = field.Type.NullableAnnotation == NullableAnnotation.NotAnnotated;
                         if (demanded)
-                            lists.Add(aliases.TryGetValue(slot, out var spelt) ? spelt[0] : Casing.Camel(field.Name));
+                        {
+                            var wire = Casing.Camel(field.Name);
+                            lists.Add((wire, aliases.TryGetValue(slot, out var spelt) ? spelt[0] : wire));
+                        }
                         if (element.SpecialType == SpecialType.System_String)
                             forced = new Binder("TryStrSet", "array", true, true, BareString: true,
                                 Trailing: [Cs.Literal(demanded || McpReadGuards.AsksSent(field, !B.UsesJsonLite))]);
@@ -1018,11 +1021,13 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                         is not { } part) return null;
                     parts.Add(Passed(field.Type, part));
                 }
+                var marked = MarkedSent(p.Name, fields, aliases);
                 callArgs.Add(ValidatedBody(
                     notes, c, p, tool, shape, callArgs.Count,
                     Gen.New(Gen.TypeOf(shape.ToDisplayString()), parts.ToArray()), bodyChecks,
-                    Renamed(aliases, p.Name, fields)));
-                bodyChecks.AddRange(DemandedSent(p, shape, aliases, lists, demandedLists));
+                    new ShapeArguments(Renamed(aliases, p.Name, fields), p.Ordinal, lists, marked)));
+                demandedLists.UnionWith(lists.Select(x => x.Argument));
+                demandedLists.UnionWith(marked.Where(x => x.Names.Length == 1).Select(x => x.Names[0]));
                 continue;
             }
 

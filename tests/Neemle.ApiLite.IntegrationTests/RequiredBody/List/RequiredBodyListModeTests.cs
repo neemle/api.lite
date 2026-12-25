@@ -189,4 +189,57 @@ public sealed class RequiredBodyListModeTests
         Assert.Equal(await Post(First.Value, "bare", body), listed);
         Assert.Equal(status, listed.Status);
     }
+
+    private static async Task<(bool Refused, string Text, string[] Errors)> Call(
+        Assembly assembly, string tool, string arguments)
+    {
+        await using var services = BaseServices(null).BuildServiceProvider();
+        var host = Activator.CreateInstance(assembly.GetType("ReqList.ReqMcp")!)!;
+        var dispatch = host.GetType().GetMethod("GeneratedTool", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        using var parsed = JsonDocument.Parse(arguments);
+        var user = Guid.NewGuid();
+        var wire = await (Task<string>)dispatch.Invoke(
+            host, [tool, services, new McpCaller(user.ToString()), "1", user, parsed.RootElement])!;
+        using var document = JsonDocument.Parse(wire);
+        var result = document.RootElement.GetProperty("result");
+        var listed = result.TryGetProperty("structuredContent", out var structured)
+            && structured.ValueKind == JsonValueKind.Object && structured.TryGetProperty("errors", out _);
+        return (result.TryGetProperty("isError", out var flag) && flag.GetBoolean(),
+            result.GetProperty("content")[0].GetProperty("text").GetString()!,
+            listed ? Entries(structured) : []);
+    }
+
+    private static async Task AssertListed(string tool, string arguments, params string[] errors)
+    {
+        var listed = await Call(Listed.Value, tool, arguments);
+        var first = await Call(First.Value, tool, arguments);
+
+        Assert.Equal((true, first.Text), (listed.Refused, listed.Text));
+        Assert.Equal(errors, listed.Errors);
+        Assert.Empty(first.Errors);
+    }
+
+    [Fact(DisplayName = "[APIL-129] the lists a call leaves out follow the errors of the rules")]
+    public Task Unsent_lists_follow_the_rules() => AssertListed(
+        "t.ruled", """{"name":"a","marks":null}""", "name|minLength|Name must be at least 2 characters",
+        "tags|required|tags is required", "marks|required|marks must not be null");
+
+    [Fact(DisplayName = "[APIL-129] with no rules every list left out is listed")]
+    public Task Unsent_lists_are_listed_without_rules() => AssertListed(
+        "t.bare", """{"name":"a"}""", "tags|required|tags is required", "marks|required|marks is required");
+
+    [Fact(DisplayName = "[APIL-129] a renamed list is named as the client sends it")]
+    public Task A_renamed_list_is_named_as_sent() => AssertListed(
+        "t.renamed", """{"name":"a","marks":[]}""", "labels|required|labels is required");
+
+    [Theory(DisplayName = "[APIL-129] a call that sends its lists runs in both modes")]
+    [InlineData("t.ruled", """{"name":"ab","tags":[],"marks":[]}""")]
+    [InlineData("t.bare", """{"name":"a","tags":[],"marks":[]}""")]
+    public async Task A_complete_call_runs(string tool, string arguments)
+    {
+        var listed = await Call(Listed.Value, tool, arguments);
+
+        Assert.False(listed.Refused, listed.Text);
+        Assert.False((await Call(First.Value, tool, arguments)).Refused);
+    }
 }

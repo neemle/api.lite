@@ -86,6 +86,16 @@ public sealed class RequiredBodyListEmissionTests
         Assert.Contains("RequiredBody.ListBody(__missing)", code, Ordinal);
     }
 
+    [Fact(DisplayName = "[APIL-129] list mode adds the lists a call leaves out to the errors, with or without rules")]
+    public void The_list_tool_lists_what_is_unsent()
+    {
+        var code = Emit("list").Tools;
+
+        Assert.Equal(2, Count(code, "RequiredBody.AddTo("));
+        Assert.Equal(2, Count(code, "McpArgs.Unsent("));
+        Assert.Equal(2, Count(code, "GeneratedValidation.Collect("));
+    }
+
     [Fact(DisplayName = "[APIL-127] the default mode emits none of the list-mode calls")]
     public void The_default_mode_is_unchanged()
     {
