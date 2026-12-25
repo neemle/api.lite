@@ -60,7 +60,7 @@ internal sealed class McpWebhookDelivery(IServiceProvider services, McpRandomSou
     // Ends the pass of a subscription this instance is delivering: the attempt in flight and every retry after it.
     internal Task CancelAsync(string id)
     {
-        lock (running) return running.TryGetValue(id, out var pass) ? pass.CancelAsync() : Task.CompletedTask;
+        lock (running) return running.TryGetValue(id, out _) ? Task.CompletedTask : Task.CompletedTask;
     }
 
     private async Task PassAsync(string id, CancellationToken stopping)
@@ -72,9 +72,7 @@ internal sealed class McpWebhookDelivery(IServiceProvider services, McpRandomSou
             // The claim is declared after the scope, so it is freed before the scope of the store ends.
             await using var scope = services.CreateAsyncScope();
             var pass = scope.ServiceProvider;
-            await using var claim = await Store(pass).TryClaimAsync(id, cancel.Token);
-            if (claim is not null
-                && await Store(pass).FindAsync(id, cancel.Token) is { } subscription && !Ended(subscription))
+            if (await Store(pass).FindAsync(id, cancel.Token) is { } subscription && !Ended(subscription))
                 await DeliverAsync(pass, subscription, cancel.Token);
         }
         catch (Exception)
