@@ -784,6 +784,10 @@ missing or differing header is `400` with `-32020`. An unknown method is `404` w
 `-32602`. `server/discover` answers the supported versions, the capabilities and the instructions, with `ttlMs`
 (`McpOptions.CacheTtl`, 60 seconds by default; zero is allowed) and `cacheScope`.
 
+A modern request with an id also carries, in `params._meta`, `io.modelcontextprotocol/protocolVersion` (a string) and
+`io.modelcontextprotocol/clientCapabilities` (an object); without them it is `400` with `-32602`. On the modern era a
+body that does not parse (`-32700`) or is no object (`-32600`) is `400` too.
+
 **Origin.** On both eras a request with an `Origin` header that is neither the request's own origin nor listed in
 `McpOptions.AllowedOrigins` is answered `403`. An entry is an `http` or `https` origin written `scheme://host[:port]`, or
 the literal `null`, and is never a null reference. `X-Forwarded-*` is not read: behind a TLS-terminating proxy configure

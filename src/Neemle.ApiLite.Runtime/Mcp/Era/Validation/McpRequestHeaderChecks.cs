@@ -24,8 +24,8 @@ internal static class McpRequestHeaderChecks
     }
 
     // Body-dependent, on the one parsed request: the first header that disagrees with the body, or null. A body that
-    // does not parse, is no object, or has no string where the header is compared is not judged here (the framing
-    // answers it as it always did); the version header is already the modern version, so a differing _meta is a mismatch.
+    // does not parse, is no object, or has no string where the header is compared is not judged here (McpModernBodyChecks
+    // and the framing answer it); the version header is already the modern version, so a differing _meta is a mismatch.
     internal static string? FirstMismatch(IHeaderDictionary headers, McpEraPeek peek, bool events)
     {
         if (peek.MetaVersion is { } meta && meta != McpJsonRpc.ModernProtocolVersion) return McpJsonRpc.ProtocolVersionHeader;

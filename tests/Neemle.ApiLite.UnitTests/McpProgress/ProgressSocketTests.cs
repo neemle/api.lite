@@ -41,8 +41,9 @@ public sealed class ProgressSocketTests
 
     private static byte[] Request(string tool)
     {
-        var body = "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"tools/call\",\"params\":{\"name\":\"" + tool
-            + "\",\"arguments\":{},\"_meta\":{\"progressToken\":\"tok\"}}}";
+        var body = ModernMeta.Complete(
+            "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"tools/call\",\"params\":{\"name\":\"" + tool
+            + "\",\"arguments\":{},\"_meta\":{\"progressToken\":\"tok\"}}}");
         return Encoding.UTF8.GetBytes(
             "POST /mcp HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\n"
             + "Accept: text/event-stream\r\nMCP-Protocol-Version: 2026-07-28\r\nMcp-Method: tools/call\r\n"
