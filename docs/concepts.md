@@ -281,10 +281,10 @@ more labels and its last label is not all digits. Refused: a quoted local part, 
 name, whitespace anywhere, a trailing dot and an unpaired surrogate.
 
 **URL.** At most 2048 characters (UTF-16 code units). `http://` or `https://`, in any case. The host is a domain name
-(one label is enough, at most 253 characters, no trailing dot), a dotted-quad IPv4 address (each part 0 to 255 with no
-leading zero; required when the last label is all digits) or an IPv6 address in brackets; an optional port 1 to 65535;
-no user name and no password. Refused anywhere: whitespace, control characters, format characters other than U+200C and
-U+200D, an unpaired surrogate, `\`, `<`, `>` and `"`.
+(one label is enough, at most 253 characters (UTF-16 code units), no trailing dot), a dotted-quad IPv4 address (each
+part 0 to 255 with no leading zero; required when the last label is all digits) or an IPv6 address in brackets; an
+optional port 1 to 65535; no user name and no password. Refused anywhere: whitespace, control characters, format
+characters other than U+200C and U+200D, an unpaired surrogate, `\`, `<`, `>` and `"`.
 
 `[Url]` checks the form only. It is **not a guard against server-side request forgery**: `http://127.0.0.1` passes, so a
 host that fetches the address decides which hosts it may reach. `[Url]` on a member of another type is `APILITE042`;

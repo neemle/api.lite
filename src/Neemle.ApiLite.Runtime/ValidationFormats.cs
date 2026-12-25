@@ -21,8 +21,10 @@ public static class ValidationFormats
         if (value is null || value.Length > MaxEmailOctets) return false;
         if (Encoding.UTF8.GetByteCount(value) > MaxEmailOctets) return false;
 
-        var parts = value.Split('@');
-        return parts.Length == 2 && IsLocalPart(parts[0]) && IsEmailDomain(parts[1]);
+        var at = value.IndexOf('@');
+        if (at < 0 || at != value.LastIndexOf('@')) return false;
+
+        return IsLocalPart(value.AsSpan(0, at)) && IsEmailDomain(value.AsSpan(at + 1));
     }
 
     public static bool IsUrl(string? value)
@@ -40,14 +42,27 @@ public static class ValidationFormats
     private static bool IsWebScheme(ReadOnlySpan<char> scheme) =>
         Ascii.EqualsIgnoreCase(scheme, "http") || Ascii.EqualsIgnoreCase(scheme, "https");
 
-    private static bool IsLocalPart(string local) =>
-        Encoding.UTF8.GetByteCount(local) <= MaxLocalOctets
-        && Array.TrueForAll(local.Split('.'), atom => atom.Length > 0 && AllRunes(atom, IsAtomRune));
-
-    private static bool IsEmailDomain(string domain)
+    private static bool IsLocalPart(ReadOnlySpan<char> local)
     {
-        var labels = domain.Split('.');
-        return labels.Length > 1 && !IsNumber(labels[^1]) && Array.TrueForAll(labels, IsLabel);
+        if (Encoding.UTF8.GetByteCount(local) > MaxLocalOctets) return false;
+
+        foreach (var atom in local.Split('.'))
+            if (local[atom].IsEmpty || !AllRunes(local[atom], IsAtomRune)) return false;
+
+        return true;
+    }
+
+    private static bool IsEmailDomain(ReadOnlySpan<char> domain) =>
+        domain.Contains('.') && !IsNumber(LastLabel(domain)) && AllLabels(domain);
+
+    private static ReadOnlySpan<char> LastLabel(ReadOnlySpan<char> host) => host[(host.LastIndexOf('.') + 1)..];
+
+    private static bool AllLabels(ReadOnlySpan<char> host)
+    {
+        foreach (var label in host.Split('.'))
+            if (!IsLabel(host[label])) return false;
+
+        return true;
     }
 
     private static bool IsAuthority(string authority)
@@ -73,23 +88,32 @@ public static class ValidationFormats
         && IPAddress.TryParse(literal, out var address)
         && address.AddressFamily == AddressFamily.InterNetworkV6;
 
-    private static bool IsHost(string host)
+    private static bool IsHost(ReadOnlySpan<char> host)
     {
         if (host.Length > MaxHostLength) return false;
 
-        var labels = host.Split('.');
-        return IsNumber(labels[^1])
-            ? labels.Length == 4 && Array.TrueForAll(labels, IsOctet)
-            : Array.TrueForAll(labels, IsLabel);
+        return IsNumber(LastLabel(host)) ? IsIPv4(host) : AllLabels(host);
     }
 
-    private static bool IsOctet(string part) =>
+    private static bool IsIPv4(ReadOnlySpan<char> host)
+    {
+        var parts = 0;
+        foreach (var part in host.Split('.'))
+        {
+            if (!IsOctet(host[part])) return false;
+            parts++;
+        }
+
+        return parts == 4;
+    }
+
+    private static bool IsOctet(ReadOnlySpan<char> part) =>
         byte.TryParse(part, NumberStyles.None, CultureInfo.InvariantCulture, out _)
         && (part.Length == 1 || part[0] != '0');
 
-    private static bool IsNumber(string label) => label.Length > 0 && AllRunes(label, Rune.IsDigit);
+    private static bool IsNumber(ReadOnlySpan<char> label) => !label.IsEmpty && AllRunes(label, Rune.IsDigit);
 
-    private static bool IsLabel(string label)
+    private static bool IsLabel(ReadOnlySpan<char> label)
     {
         if (label.Length == 0 || label[0] == '-' || label[^1] == '-') return false;
         if (!AllRunes(label, IsLabelRune)) return false;
@@ -98,7 +122,7 @@ public static class ValidationFormats
         return !IsMark(first) && CodePoints(label) <= MaxLabelLength;
     }
 
-    private static int CodePoints(string text)
+    private static int CodePoints(ReadOnlySpan<char> text)
     {
         var count = 0;
         foreach (var _ in text.EnumerateRunes()) count++;
