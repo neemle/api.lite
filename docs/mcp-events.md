@@ -55,7 +55,8 @@ The default `InMemoryMcpEventSource` keeps a ring of `McpOptions.EventRingCapaci
 one instance: it is not durable, it does not remove a repeated `eventId`, and several instances need a source of the
 host's own. A cursor names the event type and a position and is authenticated with `McpOptions.EventCursorKey` (empty: a
 random key per source). A shared key does not share rings: a cursor of another instance or an earlier run is refused or
-reported truncated, never resumed.
+reported truncated, never resumed. When the clock reads earlier than it did for the occurrence before of the same event
+type, the built-in source gives the new occurrence that one's time.
 
 ## Poll and push
 
