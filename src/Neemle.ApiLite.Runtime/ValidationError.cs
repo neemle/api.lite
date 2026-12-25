@@ -25,12 +25,6 @@ public sealed class ValidationErrorSink
 
     public void Add(string field, string code, string message)
     {
-        if (_errors.Count >= Cap)
-        {
-            Truncated = true;
-            return;
-        }
-
         _errors.Add(new ValidationError(field, code, message));
     }
 }

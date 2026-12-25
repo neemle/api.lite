@@ -28,7 +28,7 @@ internal static class ValidationEmit
 
     private static CsStatement[] Collected(ValidationRule rule, CsExpression text) =>
     [
-        Cs.Statement(Cs.Id(SinkName).Member("Add").Call(Cs.Literal(rule.Wire), Cs.Literal(rule.Code), text)),
+        Cs.Statement(Cs.Id(SinkName).Member("Add").Call(Cs.Literal(rule.Wire), Cs.Literal(rule.Kind), text)),
         StopWhenTruncated(),
     ];
 
@@ -199,19 +199,8 @@ internal static class ValidationEmit
         for (var at = 0; at < members.Length; at++)
         {
             var own = members[at];
-            var before = "__before" + at.ToString(CultureInfo.InvariantCulture);
-            var count = Cs.Id(SinkName).Member("Count");
-            if (own.Skip(1).Any(rule => rule.Kind == ValidationKinds.CheckKind))
-                yield return Cs.Var(before, count);
-            for (var i = 0; i < own.Length; i++)
-            {
-                var statements = Checks(own[i], shared, Collected);
-                if (i > 0 && own[i].Kind == ValidationKinds.CheckKind)
-                    yield return Cs.If(
-                        Cs.Binary(CsOperator.Equal, count, Cs.Id(before)), Cs.Body(statements.ToArray()));
-                else
-                    foreach (var statement in statements) yield return statement;
-            }
+            foreach (var each in own)
+                foreach (var statement in Checks(each, shared, Collected)) yield return statement;
         }
     }
 
