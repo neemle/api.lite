@@ -19,13 +19,10 @@ public static class ContextJsonBody
 
     public static async Task CheckAsync(HttpRequest request, JsonTypeInfo body)
     {
-        var sent = new MemoryStream();
-        await request.Body.CopyToAsync(sent, request.HttpContext.RequestAborted);
-        sent.Position = 0;
-        request.Body = sent;
+        var sent = await RequestBody.BufferAsync(request);
         RequestBody.TryCharset(request.ContentType, lenient: false, out var charset);
         UnquoteCharset(request);
-        var utf8 = RequestBody.Utf8Text(sent.ToArray(), charset) ?? throw new JsonException(NotValidText);
+        var utf8 = RequestBody.Utf8Text(sent, charset) ?? throw new JsonException(NotValidText);
         using var document = JsonDocument.Parse(utf8, new JsonDocumentOptions
         {
             CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true, MaxDepth = body.Options.MaxDepth,

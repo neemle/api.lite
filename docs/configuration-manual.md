@@ -149,6 +149,14 @@ query parameter sent twice (`?d=1&d=2`).
   `400 {"error":"request body must be JSON"}`. The body is read no deeper than the context allows, and a member the
   serializer cannot read (no converter for its type) or one that throws while its value is set answers
   `400 {"error":"invalid JSON body"}`.
+- REST, body: a required member left out answers `400 {"error":"<path> is required"}`, and JSON `null` for a member, a
+  list element or a dictionary value whose type has no null answers `400 {"error":"<path> must not be null"}`; the path
+  is in wire names with indexes (`lines[1].sku`). A member is required when it is non-nullable and has neither a
+  constructor default nor an initializer, value types included, or is marked `required`, `[JsonRequired]` or
+  `[JsonLiteRequired]`. Nullable and defaulted members, nullable-oblivious references, `Optional<T>`, `Clearable<T>`,
+  `StrictNumeric<T>` and any-JSON members may be left out. A member of a referenced assembly's type is required only when
+  marked. The codec of the default JSON path sets every `init` member, so there the initializer of one is no default and
+  the member is required. A rule of the type that refuses answers first, with its own text.
 - REST, route and query: a non-empty value that does not parse for a nullable typed parameter answers `400` with
   `{"error":"route parameter 'id' must be a valid int"}` or `{"error":"query parameter 'size' must be a valid int"}`. An
   absent or empty value is `null`. A `string?` takes any text.

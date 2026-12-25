@@ -178,6 +178,20 @@ r3_negative_quantity() {
   finish
 }
 
+r3_missing_quantity() {
+  begin R3 N UC-002.S2 'a body without quantity, or with a null name, is refused 400 naming it, and nothing is stored'
+  store_state
+  local before="$STORE"
+  post_body /api/v1/items application/json '{"name":"x"}'
+  expect_status 400
+  expect_body '{"error":"quantity is required"}'
+  post_body /api/v1/items application/json '{"name":null,"quantity":1}'
+  expect_status 400
+  expect_body '{"error":"name must not be null"}'
+  expect_store_unchanged "$before"
+  finish
+}
+
 r3_not_json() {
   begin R3 N UC-003.S1 'a body that is not declared as JSON is refused with 400 {"error":"request body must be JSON"}'
   store_state
@@ -388,7 +402,7 @@ CASES_ITEMS=(
   r1_empty_list r1_list_orders_by_name r1_verb_refused r1_markup_is_inert r1_query_string_is_no_input
   r2_read_item r2_unknown_id r2_deleted_looks_like_never_existed r2_traversal_shaped_id r2_id_that_is_no_guid
   r3_create_item r3_non_ascii_name_and_charset r3_blank_name r3_negative_quantity r3_not_json r3_malformed_json
-  r3_null_body r3_non_scalar_field_value r3_undeclared_field r3_mass_assignment r3_sql_text_is_data
+  r3_missing_quantity r3_null_body r3_non_scalar_field_value r3_undeclared_field r3_mass_assignment r3_sql_text_is_data
   r3_quantity_boundary r3_deep_nesting r3_oversized_body r3_content_type_lookalikes
   r4_replace_item r4_unknown_id r4_id_that_is_no_guid r4_refused_bodies r4_id_comes_from_the_path r4_undeclared_field_changes_nothing
 )

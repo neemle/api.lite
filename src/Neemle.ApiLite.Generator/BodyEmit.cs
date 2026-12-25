@@ -17,11 +17,29 @@ internal static class BodyEmit
         var charset = body.JsonContext is null ? "HasReadableCharset" : "HasKnownCharset";
         yield return EndpointEmit.Refuse(
             Cs.Unary(CsOperator.Not, ContextBody(charset).Call(EndpointEmit.Ctx.Member("Request"))), NotJson());
+        foreach (var statement in Find(body)) yield return statement;
         foreach (var statement in Read(body, value)) yield return statement;
         foreach (var statement in Maps(body, value)) yield return statement;
-        if (!body.Validate) yield break;
-        foreach (var statement in Validation(body, value)) yield return statement;
+        if (body.Validate)
+            foreach (var statement in Validation(body, value)) yield return statement;
+        if (body.Shape is not null)
+            yield return EndpointEmit.Refuse(
+                Cs.Unary(CsOperator.Not, CsEmit.IsNull(Cs.Id(Missing))), EndpointEmit.Text(Cs.Id(Missing), 400));
     }
+
+    // The member the body leaves out or sends as null is looked for before the body is read, and answered after the
+    // rules of the type: a rule that refuses says why in its own words.
+    private static IEnumerable<CsStatement> Find(BodyBinding body)
+    {
+        if (body.Shape is null) yield break;
+        var ignoreCase = body.JsonContext is null
+            ? Cs.Literal(false)
+            : TypeInfo(body).Member("Options").Member("PropertyNameCaseInsensitive");
+        yield return Cs.Var(Missing, EndpointEmit.Global("Neemle.ApiLite.RequiredBody").Member("FindAsync")
+            .Call(EndpointEmit.Ctx.Member("Request"), Cs.Literal(body.Shape), ignoreCase).Await());
+    }
+
+    private const string Missing = "__missing";
 
     private const string ContextReadFailure = "catch (global::System.Exception __failure) when (__failure is not "
         + "global::System.OperationCanceledException and not global::System.IO.IOException)";
@@ -38,8 +56,12 @@ internal static class BodyEmit
     private static CsExpression ContextBody(string member) =>
         EndpointEmit.Global("Neemle.ApiLite.ContextJsonBody").Member(member);
 
-    private static CsBody InvalidJson() =>
-        Cs.Body(EndpointEmit.Respond(EndpointEmit.Text(EndpointEmit.Error("invalid JSON body"), 400)));
+    private static CsBody InvalidJson(BodyBinding body)
+    {
+        var invalid = Cs.Literal(EndpointEmit.Error("invalid JSON body"));
+        var answer = body.Shape is null ? invalid : Cs.Binary(CsOperator.Coalesce, Cs.Id(Missing), invalid);
+        return Cs.Body(EndpointEmit.Respond(EndpointEmit.Text(answer, 400)));
+    }
 
     private static IEnumerable<CsStatement> Read(BodyBinding body, CsExpression value)
     {
@@ -49,14 +71,14 @@ internal static class BodyEmit
                 with { TypeArguments = new Values<CsType>(new[] { EndpointEmit.GlobalType(body.TypeFull) }) })
                 .Call(request).Await()
             : request.Member("ReadFromJsonAsync").Call(TypeInfo(body)).Await();
-        var invalid = Cs.Catch(EndpointEmit.GlobalType("System.Text.Json.JsonException"), InvalidJson());
+        var invalid = Cs.Catch(EndpointEmit.GlobalType("System.Text.Json.JsonException"), InvalidJson(body));
         var assign = EndpointEmit.Assign(value, EndpointEmit.NotNull(read));
         var attempt = body.JsonContext is null
             ? Cs.Body(assign)
             : Cs.Body(Cs.Statement(ContextBody("CheckAsync").Call(request, TypeInfo(body)).Await()), assign);
         var catches = body.JsonContext is null
             ? new[] { invalid }
-            : new[] { invalid, EndpointEmit.Catch(ContextReadFailure, InvalidJson()) };
+            : new[] { invalid, EndpointEmit.Catch(ContextReadFailure, InvalidJson(body)) };
         yield return Cs.Try(attempt, new Values<CsCatch>(catches));
         if (!body.ValueType)
             yield return EndpointEmit.Refuse(

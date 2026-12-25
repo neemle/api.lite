@@ -69,7 +69,7 @@ public sealed class SweepHost : IAsyncLifetime
     internal Task<Site> Mcp() => Once("mcp", StartMcp);
 
     internal Task<Site> Models(string source, string mode = "jsonlite") =>
-        Once(source, () => Start(Build("SweepModels", source, mode), "Sweep.Ran"));
+        Once(mode + source, () => Start(Build("SweepModels", source, mode), "Sweep.Ran"));
 
     private Task<Site> Once(string key, Func<Task<Site>> start) =>
         sites.TryGetValue(key, out var site) ? site : sites[key] = start();

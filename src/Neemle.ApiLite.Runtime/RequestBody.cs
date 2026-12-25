@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Unicode;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Net.Http.Headers;
 
 namespace Neemle.ApiLite;
@@ -18,6 +19,16 @@ internal static class RequestBody
         using var buffer = new MemoryStream();
         await body.CopyToAsync(buffer, cancellationToken);
         return Utf8Text(buffer.ToArray(), charset);
+    }
+
+    // The request body as bytes, left readable from its start for the reader that follows.
+    internal static async Task<byte[]> BufferAsync(HttpRequest request)
+    {
+        var sent = new MemoryStream();
+        await request.Body.CopyToAsync(sent, request.HttpContext.RequestAborted);
+        sent.Position = 0;
+        request.Body = sent;
+        return sent.ToArray();
     }
 
     internal static bool TryCharset(string? contentType, bool lenient, out Encoding? charset)
