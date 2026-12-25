@@ -230,8 +230,8 @@ options.McpPath = "/mcp";
   token, refresh and OpenID Connect URLs of a descriptor are never written. With none, the document has no
   `authorization_servers` member. The MCP authorization specification requires at least one there, so set it for MCP
   clients.
-- **Upgrading.** An application that already serves `GET` on this path itself, and has a provider for which the library
-  serves the document, must remove its own route: with two identical `GET` routes each `GET` on the path fails with
+- **Upgrading.** An application that maps its own `GET` route on exactly this path, and has a provider for which the
+  library serves the document, must remove that route: with two identical `GET` routes each `GET` on the path fails with
   `500` (an ambiguous match). A route the application maps on the path for every method, or a wider route that also
   covers it, such as a catch-all, does not fail: the library's route answers `GET` instead of it.
 - **Token audience.** The library currently checks no token audience for any provider, those marked
