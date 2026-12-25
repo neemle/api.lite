@@ -279,7 +279,7 @@ JSON codec (`Neemle.JsonLite`) before it is read.
 an argument that was not sent is not checked. A bound equal to the value is met: a `float` query parameter is compared
 with the bound rounded to `float`, a `decimal` one in `decimal` when `decimal` holds the bound. A `long` one is compared
 as a `double`, a stated limit: a value within rounding of a bound beyond 2^53 may pass. `ValuesFrom` is checked
-on neither surface, and `tools/list` carries no constraint keyword.
+on neither surface. `tools/list` carries no keyword for these `[ApiParam]` constraints.
 
 A date or date-time that is read from a route, a query, an MCP argument or a `Format` constraint writes its year, month
 and day; a text that leaves one out (`5/6`, `10:30`) is refused, not completed from the server's clock. A `uuid`,
