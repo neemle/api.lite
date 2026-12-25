@@ -83,10 +83,11 @@ public static class ApiLiteExtensions
         .. modules
             .SelectMany(m => m.Requires.Select(r => (m.Assembly, r, Surface: AuthSurface.Rest)))
             .Concat((hosts ?? []).SelectMany(h => (h.Requires ?? []).Select(r => (h.Assembly, r, Surface: AuthSurface.Mcp))))
+            .Where(x => x.r.Schemes is null)
             .Select(x => (x.Assembly, x.r, x.Surface, Present: registered.IsService(x.r.Service)))
             .Select(x => (x.Assembly, x.r, x.Surface, x.Present, Declined: x.Present && DeclinesLegacy(auth, x.r)))
             .Where(x => (!x.Present || x.Declined) && !ProvidedBy(auth, x.r, x.Surface))
-            .GroupBy(x => (Service: x.r.Service.FullName, x.Declined))
+            .GroupBy(x => (Service: Spelled(x.r.Service), x.Declined))
             .OrderBy(g => g.Key.Service, StringComparer.Ordinal)
             .Select(g => $"- {g.Key.Service}, needed by {string.Join("; ", g.Select(x => $"{x.Assembly}: {x.r.NeededBy}").Distinct(StringComparer.Ordinal))}. "
                 + (g.Key.Declined
@@ -94,6 +95,45 @@ public static class ApiLiteExtensions
                     : $"Register an implementation, for example builder.Services.AddSingleton<{g.Key.Service}, YourImplementation>()"
                         + ProviderHint(auth, g.Select(x => (x.r, x.Surface))))),
     ];
+
+    // The words C# reserves: a name that is one of them is written with @, which reflection leaves off.
+    private static readonly HashSet<string> ReservedWords = new(
+        ("abstract as base bool break byte case catch char checked class const continue decimal default delegate do "
+        + "double else enum event explicit extern false finally fixed float for foreach goto if implicit in int "
+        + "interface internal is lock long namespace new null object operator out override params private protected "
+        + "public readonly ref return sbyte sealed short sizeof stackalloc static string struct switch this throw true "
+        + "try typeof uint ulong unchecked unsafe ushort using virtual void volatile while").Split(' '),
+        StringComparer.Ordinal);
+
+    // A service as a C# type expression. FullName is one, reserved words apart, for a type that is no constructed
+    // generic; a constructed one it writes with arity marks and assembly-qualified arguments.
+    private static string Spelled(Type service) =>
+        service.IsConstructedGenericType ? Written(service) : Escaped(service.FullName!);
+
+    private static string Escaped(string name) =>
+        string.Join('.', name.Split('.').Select(part => string.Join('+', part.Split('+').Select(Word))));
+
+    private static string Word(string name) => ReservedWords.Contains(name) ? "@" + name : name;
+
+    private static string Written(Type type)
+    {
+        if (type.IsArray) return Written(type.GetElementType()!) + "[" + new string(',', type.GetArrayRank() - 1) + "]";
+        var levels = new Stack<Type>();
+        for (Type? level = type; level is not null; level = level.DeclaringType) levels.Push(level);
+        var arguments = type.GetGenericArguments();
+        var used = 0;
+        var names = new List<string>();
+        foreach (var level in levels)
+        {
+            var own = arguments[used..level.GetGenericArguments().Length];
+            used += own.Length;
+            var name = Word(level.Name.Split('`')[0]);
+            names.Add(own.Length == 0 ? name : name + "<" + string.Join(", ", own.Select(Written)) + ">");
+        }
+
+        var space = new[] { type.Namespace }.Where(part => part is not null).Select(part => Escaped(part!));
+        return string.Join(".", space.Concat(names));
+    }
 
     // The registered IAuthenticator serves a surface only while no surface is configured: with any one configured the
     // others do not inherit it (UC-029), whether the configuration was Use, UseRegisteredAuthenticator or None.
