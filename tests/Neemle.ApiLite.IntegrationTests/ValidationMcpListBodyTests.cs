@@ -62,6 +62,12 @@ public sealed class ValidationMcpListBodyTests
                 [McpTool("t.gated", Description = "gated", Mask = "Refused", View = typeof(DoneView))]
                 public Task<Outcome<Done>> Gated([ApiParam("m", Values = new[] { "a" })] string mode, Body body) =>
                     Saw();
+
+                [Authorize]
+                [RequirePermission("list.write")]
+                [Post("permitted")]
+                [McpTool("t.permitted", Description = "permitted", Mask = "Refused", View = typeof(DoneView))]
+                public Task<Outcome<Done>> Permitted(Body body) => Saw();
             }
 
             [McpToolHost]
@@ -226,5 +232,47 @@ public sealed class ValidationMcpListBodyTests
         Assert.True(Read(listed).Refused);
         Assert.False(Lists(Read(listed).Structured));
         Assert.DoesNotContain("Name is required", listed, Ordinal);
+    }
+
+    // The whole answer of one tools/call as the host gives it, the checks made before the wrapper included.
+    private static async Task<string> Answer(
+        Assembly assembly, string tool, string arguments, IAdmissionStage admission, IAuthorizer authorizer)
+    {
+        var services = EndpointRuntimeHarness.BaseServices(null).AddSingleton(admission).AddSingleton(authorizer);
+        await using var provider = services.BuildServiceProvider();
+        var host = (McpHost)Activator.CreateInstance(assembly.GetType("ToolList.ToolMcp")!)!;
+        using var request = JsonDocument.Parse(
+            "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"" + tool
+            + "\",\"arguments\":" + arguments + "}}");
+        return await host.AnswerAsync(
+            "tools/call", request.RootElement, "1", new McpCaller(Caller.ToString()), provider, new ApiLiteOptions());
+    }
+
+    // No row sends a name, so a call that reached the validator would answer "Name is required".
+    [Theory(DisplayName = "[SEC][UC-027] a permission, admission, duplicate, unknown argument, wrong kind and binding "
+                          + "refusal is the same in both modes and lists nothing")]
+    [InlineData("permission", "t.permitted", "{}", "")]
+    [InlineData("admission", "t.gated", """{"mode":"a"}""", "")]
+    [InlineData("duplicate", "t.gated", """{"mode":"a","mode":"a"}""", "more than once")]
+    [InlineData("unknown", "t.gated", """{"mode":"a","nope":1}""", "nope")]
+    [InlineData("wrong kind", "t.gated", """{"mode":1}""", "mode")]
+    [InlineData("binding", "t.gated", """{"mode":"a","lines":[{"sku":5}]}""", "")]
+    public async Task Refusals_of_the_host_are_unchanged(string refusal, string tool, string arguments, string names)
+    {
+        var admission = new SecCountingAdmission(refusal != "admission");
+        var authorizer = new EndpointRuntimeHarness.RecordingAuthorizer(refusal != "permission");
+
+        var listed = await Answer(Listed.Value, tool, arguments, admission, authorizer);
+        var first = await Answer(
+            First.Value, tool, arguments, new SecCountingAdmission(refusal != "admission"),
+            new EndpointRuntimeHarness.RecordingAuthorizer(refusal != "permission"));
+
+        Assert.Equal(first, listed);
+        Assert.Contains(names, listed, Ordinal);
+        Assert.DoesNotContain("\"errors\"", listed, Ordinal);
+        Assert.DoesNotContain("Name is required", listed, Ordinal);
+        Assert.DoesNotContain("\"text\":\"ran\"", listed, Ordinal);
+        Assert.Equal(refusal == "permission", authorizer.Calls.Count > 0);
+        Assert.True(refusal != "admission" || admission.Asked > 0);
     }
 }
