@@ -31,7 +31,11 @@ public sealed class RequiredBodyRunTests
             }
 
             [McpTool("p.tag", Description = "d", Mask = "Masked", {TOOL})]
-            public Task<Outcome<Thing>> Tag(List<string>? labels = null) => Act.Run();
+            public Task<Outcome<Thing>> Tag(List<string>? labels = null)
+            {
+                Kept.Text = string.Join("|", labels ?? []);
+                return Act.Run();
+            }
         }
         """;
 
@@ -46,6 +50,9 @@ public sealed class RequiredBodyRunTests
         return (answer, session.Ran);
     }
 
+    private static object? KeptText() =>
+        Shared.Value.Assembly.GetType("Mm.Kept")!.GetField("Text")!.GetValue(null);
+
     [Theory(DisplayName = "[SEC][APIL-212] the strings of a body list, nullable or not, reach the action as sent")]
     [InlineData("""{"name":"ab","tags":[" a "],"crates":[],"notes":[" b "]}""")]
     [InlineData("""{"name":"ab","tags":" a ","crates":[],"notes":" b "}""")]
@@ -54,7 +61,7 @@ public sealed class RequiredBodyRunTests
         var (answer, ran) = Call(arguments);
 
         Assert.Equal((false, 1), (answer.IsError, ran));
-        Assert.Equal(" a / b ", Shared.Value.Assembly.GetType("Mm.Kept")!.GetField("Text")!.GetValue(null));
+        Assert.Equal(" a / b ", KeptText());
     }
 
     [Theory(DisplayName = "[SEC][APIL-212] a nullable body list still refuses no values and a blank one")]
@@ -76,16 +83,15 @@ public sealed class RequiredBodyRunTests
         Assert.Equal(0, ran);
     }
 
-    [Theory(DisplayName = "[SEC][APIL-212] a padded string of a set parameter is refused and the action does not run")]
-    [InlineData("""{"labels":" a "}""")]
-    [InlineData("""{"labels":["a","b "]}""")]
-    public void A_padded_set_parameter_is_refused(string arguments)
+    [Theory(DisplayName = "[SEC][APIL-212] the strings of a set parameter reach the action as sent")]
+    [InlineData("""{"labels":" a "}""", " a ")]
+    [InlineData("""{"labels":["a","b "]}""", "a|b ")]
+    public void A_set_parameter_is_kept_as_sent(string arguments, string kept)
     {
         var (answer, ran) = Call(arguments, "p.tag");
 
-        Assert.Equal(
-            (true, "labels must not contain values with leading or trailing whitespace.", 0),
-            (answer.IsError, answer.Text, ran));
+        Assert.Equal((false, 1), (answer.IsError, ran));
+        Assert.Equal(kept, KeptText());
     }
 
     private const string NoRows =
