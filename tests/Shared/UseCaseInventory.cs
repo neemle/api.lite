@@ -22,9 +22,73 @@ internal static class UseCaseInventory
         global using Neemle.ApiLite;
         """;
 
+    // The symbols this file is compiled with, which are the ones its project compiles the covered files with: a test or a
+    // name behind #if is read as the built assembly holds it.
+    private static readonly string[] Symbols =
+    [
+#if NET
+        "NET",
+#endif
+#if NETCOREAPP
+        "NETCOREAPP",
+#endif
+#if NET5_0_OR_GREATER
+        "NET5_0_OR_GREATER",
+#endif
+#if NET6_0_OR_GREATER
+        "NET6_0_OR_GREATER",
+#endif
+#if NET7_0_OR_GREATER
+        "NET7_0_OR_GREATER",
+#endif
+#if NET8_0_OR_GREATER
+        "NET8_0_OR_GREATER",
+#endif
+#if NET9_0_OR_GREATER
+        "NET9_0_OR_GREATER",
+#endif
+#if NET10_0_OR_GREATER
+        "NET10_0_OR_GREATER",
+#endif
+#if NETCOREAPP1_0_OR_GREATER
+        "NETCOREAPP1_0_OR_GREATER",
+#endif
+#if NETCOREAPP1_1_OR_GREATER
+        "NETCOREAPP1_1_OR_GREATER",
+#endif
+#if NETCOREAPP2_0_OR_GREATER
+        "NETCOREAPP2_0_OR_GREATER",
+#endif
+#if NETCOREAPP2_1_OR_GREATER
+        "NETCOREAPP2_1_OR_GREATER",
+#endif
+#if NETCOREAPP2_2_OR_GREATER
+        "NETCOREAPP2_2_OR_GREATER",
+#endif
+#if NETCOREAPP3_0_OR_GREATER
+        "NETCOREAPP3_0_OR_GREATER",
+#endif
+#if NETCOREAPP3_1_OR_GREATER
+        "NETCOREAPP3_1_OR_GREATER",
+#endif
+#if NET10_0
+        "NET10_0",
+#endif
+#if DEBUG
+        "DEBUG",
+#endif
+#if RELEASE
+        "RELEASE",
+#endif
+#if TRACE
+        "TRACE",
+#endif
+    ];
+
     internal static string[] DisplayNames(string project)
     {
-        var options = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview);
+        var options = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview)
+            .WithPreprocessorSymbols(Symbols);
         var trees = Directory.EnumerateDirectories(Path.Combine(LibraryTree.Root, project))
             .Where(folder => Covered(Path.GetFileName(folder)))
             .SelectMany(folder => Directory.EnumerateFiles(folder, "*.cs", SearchOption.AllDirectories))
