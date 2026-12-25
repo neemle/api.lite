@@ -131,7 +131,8 @@ and convert it in the action.
 
 **Unreadable values.** A value that is sent and cannot be read is refused; it is never taken for a value that was not
 sent, and the action does not run. A `double` or a `float` is read only when it is finite: `NaN`, `Infinity`,
-`-Infinity` and a number that overflows (`1e999`) cannot be read.
+`-Infinity` and a number that overflows (`1e999`) cannot be read. A number is written with `.` as its decimal point and
+no group separator: `1,5`, `1,000` and a number query parameter sent twice (`?d=1&d=2`) do not parse, on REST as on MCP.
 
 - REST, route and query: a non-empty value that does not parse for a nullable typed parameter answers `400` with
   `{"error":"route parameter 'id' must be a valid int"}` or `{"error":"query parameter 'size' must be a valid int"}`. An

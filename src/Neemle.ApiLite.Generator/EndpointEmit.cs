@@ -315,9 +315,7 @@ internal static class EndpointEmit
     {
         var inv = Global("System.Globalization.CultureInfo").Member("InvariantCulture");
         var integer = Global("System.Globalization.NumberStyles").Member("Integer");
-        var real = Cs.Binary(CsOperator.BitwiseOr,
-            Global("System.Globalization.NumberStyles").Member("Float"),
-            Global("System.Globalization.NumberStyles").Member("AllowThousands"));
+        var real = Global("System.Globalization.NumberStyles").Member("Float");
         CsExpression Dates(string style) => Global("System.Globalization.DateTimeStyles").Member(style);
 
         return queryType switch
