@@ -65,6 +65,10 @@ public sealed class IdentifierRefusalTests
             [McpTool("i.grouped", Description = "d", Arguments = new[] { "code = code | number" },
                 RequiredGroups = new[] { "code | number" }, {MASK})]
             public Task<Outcome<Thing>> Grouped(int? code) => Act.Run();
+
+            [McpAccess(McpAccessClass.Unscoped, Reason = "a required set")]
+            [McpTool("i.tagged", Description = "d", Required = new[] { "tags" }, {MASK})]
+            public Task<Outcome<Thing>> Tagged(System.Collections.Generic.List<string>? tags) => Act.Run();
         }
         """;
 
@@ -135,6 +139,16 @@ public sealed class IdentifierRefusalTests
         Assert.Equal((true, "validation"), (answer.IsError, answer.Kind));
         Assert.StartsWith("due is not a date: \"soon\".", answer.Text, StringComparison.Ordinal);
         Assert.Equal(0, session.Ran);
+    }
+
+    [Fact(DisplayName = "[APIL-210 AC18] a required set that cannot be read is a tool error naming it")]
+    public void An_unreadable_required_set_is_a_tool_error()
+    {
+        var session = Start();
+
+        var answer = session.Call("i.tagged", "{\"tags\":[\" \"]}");
+
+        Assert.Equal((true, "tags must not contain blank values.", 0), (answer.IsError, answer.Text, session.Ran));
     }
 
     [Theory(DisplayName = "[APIL-210 AC18] the same tools run when every value reads")]
