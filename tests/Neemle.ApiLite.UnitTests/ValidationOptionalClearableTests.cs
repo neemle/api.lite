@@ -417,7 +417,7 @@ public sealed class ValidationOptionalClearableTests
     {
         var compilation = Compile(Members);
 
-        var refusals = ValidationGenerator.Refusals(Type(compilation, "Body"), compilation.Assembly, [Positive()]);
+        var refusals = ValidationFindings.Refusals(Type(compilation, "Body"), compilation.Assembly, [Positive()]);
 
         Assert.Equal(
             ["OptText", "OptLong", "ClrGuid", "Nested", "Twice", "Items", "Alike", "Many"],
@@ -433,7 +433,7 @@ public sealed class ValidationOptionalClearableTests
     {
         var compilation = Compile(Members);
 
-        Assert.Empty(ValidationGenerator.Refusals(Type(compilation, "Box`1"), compilation.Assembly, [Positive()]));
+        Assert.Empty(ValidationFindings.Refusals(Type(compilation, "Box`1"), compilation.Assembly, [Positive()]));
     }
 
     // ------------------------------------------------------------------------------------------------------------

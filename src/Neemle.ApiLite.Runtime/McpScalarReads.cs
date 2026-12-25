@@ -73,9 +73,8 @@ internal static class McpScalarReads
 
     internal static JsonLiteValue? Any(JsonElement value)
     {
-        var text = value.GetRawText();
-        if (Fault(text) is not null) return null;
-        try { return JsonLiteValue.Parse(text); }
+        if (!JsonText.IsWellFormed(value) || Fault(value) is not null) return null;
+        try { return JsonLiteValue.Parse(value.GetRawText()); }
         catch (JsonException) { return null; }
     }
 
@@ -85,11 +84,7 @@ internal static class McpScalarReads
         return value.ValueKind == JsonValueKind.Null ? name + " must not be null" : null;
     }
 
-    private static string? Fault(string json)
-    {
-        try { return JsonText.Fault(Encoding.UTF8.GetBytes(json)); }
-        catch (JsonException) { return JsonText.NotValidText; }
-    }
+    private static string? Fault(JsonElement value) => JsonText.Fault(Encoding.UTF8.GetBytes(value.GetRawText()));
 
     internal static bool TryReadable(JsonElement a, string name, string form, out string error)
     {
@@ -97,7 +92,7 @@ internal static class McpScalarReads
         error = "";
         if (!Member(a, name, out var value) || value.ValueKind == JsonValueKind.Null) return true;
         if (Readable(value, form)) return true;
-        error = form == "json" && Fault(value.GetRawText()) == JsonText.SentTwice
+        error = form == "json" && JsonText.IsWellFormed(value) && Fault(value) == JsonText.SentTwice
             ? McpArgs.RepeatedMember($"A member of '{name}'")
             : $"{name} must be {expected}; got {Got(value, form is "integer" or "number")}." + Dropped;
         return false;

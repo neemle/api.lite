@@ -21,14 +21,15 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
         var standDown = context.Flag();
         var wire = context.AnalyzerConfigOptionsProvider.Select(
             static (o, _) => OpenApiWireSettings.From(o.GlobalOptions));
+        var declarations = DeclarationProvider.Read(context, standDown);
         var controllers = context.SyntaxProvider
             .ForAttributeWithMetadataName("Neemle.ApiLite.ApiControllerAttribute",
                 static (n, _) => n is ClassDeclarationSyntax,
                 static (ctx, _) => (ClassDeclarationSyntax)ctx.TargetNode)
-            .Combine(wire)
+            .Combine(declarations.Combine(wire))
             .ReadNodesUnlessStoodDown(standDown, context.CompilationProvider, static (c, pair, cancellation) =>
                 c.ReadDeclared<INamedTypeSymbol, ControllerDoc>(
-                    pair.Left, cancellation, s => Read(s, pair.Right.In(c))))
+                    pair.Left, cancellation, s => Read(s, pair.Right.Left, pair.Right.Right.In(c))))
             .WithTrackingName(ReadStep)
             .Where(static x => x is not null)
             .Select(static (x, _) => x!)
@@ -44,31 +45,16 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
             static (spc, pair) => Emit(spc, pair.Left.Left, pair.Left.Right, pair.Right));
     }
 
-    private static ControllerDoc Read(INamedTypeSymbol s, OpenApiWireSettings wire)
+    private static ControllerDoc Read(
+        INamedTypeSymbol s, ModelDeclarations declarations, OpenApiWireSettings wire)
     {
-        var classAuth = HasAttr(s, "Neemle.ApiLite.AuthorizeAttribute");
-        var (optIn, globalPrefix, ctrlPrefix) = ApiGenerator.ReadRoutePrefix(s);
         var ops = new List<Op>();
         var body = new OpenApiBodySchema(wire, s.ContainingAssembly);
 
-        foreach (var m in s.GetMembers().OfType<IMethodSymbol>())
-        foreach (var a in m.GetAttributes())
+        foreach (var (m, verb, _, route, routeTokens) in ApiGenerator.VerbActions(s))
         {
-            var verb = a.ClassName() switch
-            {
-                "Neemle.ApiLite.GetAttribute" => "get",
-                "Neemle.ApiLite.PostAttribute" => "post",
-                "Neemle.ApiLite.PutAttribute" => "put",
-                "Neemle.ApiLite.DeleteAttribute" => "delete",
-                _ => null,
-            };
-            if (verb is null || a.ConstructorArguments.Length == 0) continue;
-            var rawRoute = a.ConstructorArguments[0].Value as string ?? "/";
-            var route = optIn ? ApiGenerator.CombineRoute(globalPrefix, ctrlPrefix, rawRoute) : rawRoute;
             var tokens = RouteTokenReader.Names(route).ToImmutableArray();
-            var auth = classAuth || HasAttr(m, "Neemle.ApiLite.AuthorizeAttribute")
-                || HasAttr(m, "Neemle.ApiLite.RequirePermissionAttribute")
-                || m.Parameters.Any(p => HasAttr(p, "Neemle.ApiLite.CurrentUserAttribute"));
+            var security = ActionSecurity.Of(m, declarations, routeTokens);
 
             string? bodySchema = null;
             var queryParams = new List<QueryParam>();
@@ -103,11 +89,14 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
                     t, routeDocs.TryGetValue(t, out var d) ? d : null,
                     routeTypes.TryGetValue(t, out var type) ? type : "string"))
                 .ToImmutableArray();
-            ops.Add(new Op(verb, route, $"{s.Name}_{m.Name}", s.Name, auth, routeParams, bodySchema, queryParams.ToImmutableArray()));
+            ops.Add(new Op(
+                verb.ToLowerInvariant(), route, $"{s.Name}_{m.Name}", s.Name, security.Authorize,
+                ModelHooks.Forbids(security, declarations), routeParams, bodySchema, queryParams.ToImmutableArray()));
         }
         var schemas = new List<Schema>();
+        var asked = new RequiredMembers(wire, s.ContainingAssembly);
         for (var i = 0; i < body.Types.Count; i++)
-            schemas.Add(ReadSchema(body, body.Types[i], s.ContainingAssembly, wire));
+            schemas.Add(ReadSchema(body, body.Types[i], s.ContainingAssembly, asked));
         return new ControllerDoc(
             ops.ToImmutableArray(), schemas.ToImmutableArray(), body.Bodies.ToImmutableArray(),
             body.Overflows.ToImmutableArray());
@@ -115,7 +104,7 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
 
     private static Schema ReadSchema(
         OpenApiBodySchema body, (INamedTypeSymbol Type, int Depth) found, IAssemblySymbol host,
-        OpenApiWireSettings wire)
+        RequiredMembers asked)
     {
         var (t, depth) = found;
         var (props, containers, refusals) = (new List<SchemaProp>(), new List<string>(), new List<string>());
@@ -126,7 +115,7 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
         {
             if (body.Name(member) is not { } name) continue;
             var required = HasAttr(member, "Neemle.ApiLite.Validation.RequiredAttribute")
-                || RequiredMembers.Demands(wire, host, t, member);
+                || asked.Demands(t, member);
             if (member is IPropertySymbol property && ConfiguredMapContainer.Marks(property) is { } shaped)
             {
                 var where = Where($"{t.Name}.{name}", member.ContainingAssembly, host);
@@ -258,11 +247,11 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
                         + ",\"required\":" + (qp.Required ? "true" : "false") + ",\"schema\":" + schema + "}");
                 }
                 if (ps.Count > 0) fields.Add("\"parameters\":[" + string.Join(",", ps) + "]");
-                if (o.Auth) fields.Add("\"security\":[{\"bearer\":[]}]");
+                if (o.Auth) fields.Add("\"security\":" + SecurityMarker.Sentinel);
                 if (o.BodySchema is not null)
                     fields.Add("\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{"
                         + Resolved(o.BodySchema, published) + "}}}}");
-                fields.Add("\"responses\":{\"200\":{\"description\":\"OK\"}}");
+                fields.Add(Responses(o));
                 verbParts.Add(Q(o.Verb) + ":{" + string.Join(",", fields) + "}");
             }
             pathParts.Add(Q(item.Key) + ":{" + string.Join(",", verbParts) + "}");
@@ -281,6 +270,17 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
             .End().Render();
         spc.AddSource("ApiLite.OpenApi.g.cs", code);
     }
+
+    private static string Responses(Op op)
+    {
+        var responses = new List<string> { Response("200", "OK") };
+        if (op.Auth) responses.Add(Response("401", McpToolGenerator.UnauthorizedText));
+        if (op.Forbids) responses.Add(Response("403", McpToolGenerator.ForbiddenText));
+        return "\"responses\":{" + string.Join(",", responses) + "}";
+    }
+
+    private static string Response(string status, string description) =>
+        Q(status) + ":{\"description\":" + Q(description) + "}";
 
     private static string OapiType(ITypeSymbol t)
     {
@@ -312,7 +312,9 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
     private sealed record ControllerDoc(
         EquatableArray<Op> Ops, EquatableArray<Schema> Schemas, EquatableArray<string> Bodies,
         EquatableArray<string> Overflows);
-    private sealed record Op(string Verb, string Route, string OperationId, string Tag, bool Auth, EquatableArray<RouteParam> RouteParams, string? BodySchema, EquatableArray<QueryParam> QueryParams);
+    private sealed record Op(
+        string Verb, string Route, string OperationId, string Tag, bool Auth, bool Forbids,
+        EquatableArray<RouteParam> RouteParams, string? BodySchema, EquatableArray<QueryParam> QueryParams);
     private sealed record RouteParam(string Name, ApiParamDoc? Doc, string Type);
     private sealed record QueryParam(string Name, string Type, bool IsArray, bool Required, ApiParamDoc? Doc);
     private sealed record Schema(

@@ -156,18 +156,21 @@ query parameter sent twice (`?d=1&d=2`).
   is in wire names with indexes (`lines[1].sku`). A member is required when it is non-nullable and has no value of its
   own to keep, value types included, or is marked `required`, `[JsonRequired]` or `[JsonLiteRequired]`. A value of its
   own is a constructor parameter default, an initializer, or, for a settable member, an assignment the constructor makes
-  in its own body; `null!` and `default!` are no value. Nullable members, nullable-oblivious references, `Optional<T>`,
-  `Clearable<T>`, `StrictNumeric<T>` and any-JSON members may be left out. JSON `null` stays a value for an element of a
-  list or dictionary of any-JSON or of those wrappers, and for a key of a `[McpConfiguredMap]` container. Under
-  `ApiLiteJson=stj` nothing is asked of a type that has its own converter, on the type or typed in the context's
-  `Converters`; a `JsonConverterFactory` listed there is not asked which types it converts. A member of a referenced
-  assembly's type is required only when marked. A known limit: the codec of the default JSON path sets every `init` member, so there a left-out one would lose
-  its initializer and is refused as required instead (send the member); `ApiLiteJson=stj` keeps the declared default. The
-  fix belongs in `Neemle.JsonLite`. A rule of the type that refuses answers first, with its own text.
-- MCP, required body members: a non-nullable list member of a body that is left out, or sent as `null`, answers the
-  same text as a tool error of kind `Validation`, after the rules of the body; `tools/list` marks it `required`, and an
-  empty list is taken. The other members are refused where they are bound. A list that is an action parameter of its own is not covered: left out, it is
-  still `null`. The OpenAPI document lists every required member of a body type in `required`.
+  in its own body; `null!` and `default!` are no value. A value the constructor only gets through `: this(...)`, or one
+  of several base constructors assigns, is not seen: such a member stays required. Nullable members, nullable-oblivious
+  references, `Optional<T>`, `Clearable<T>`, `StrictNumeric<T>` and any-JSON members may be left out. JSON `null` stays
+  a value for an element of a list or dictionary of any-JSON or of those wrappers, and for a key of a
+  `[McpConfiguredMap]` container. Under `ApiLiteJson=stj` nothing is asked of a type that has its own converter, on the
+  type or typed in the context's `Converters`; a `JsonConverterFactory` listed there is not asked which types it
+  converts. A member of a referenced assembly's type is required only when marked. A known limit: the codec of the
+  default JSON path sets every `init` member, so there a left-out one would lose its initializer and is refused as
+  required instead (send the member); `ApiLiteJson=stj` keeps the declared default. The fix belongs in
+  `Neemle.JsonLite`. A rule of the type that refuses answers first, with its own text.
+- MCP, required body members: a non-nullable list member of a body that is left out, or sent as `null`, answers the same
+  text as a tool error of kind `Validation`, after the rules of the body; `tools/list` marks it `required`, and an empty
+  list is taken. The other members are refused where they are bound. A list that is an action parameter of its own is
+  not covered: left out, it is still `null`. The OpenAPI document lists every required member of a body type in
+  `required`.
 - REST, route and query: a non-empty value that does not parse for a nullable typed parameter answers `400` with
   `{"error":"route parameter 'id' must be a valid int"}` or `{"error":"query parameter 'size' must be a valid int"}`. An
   absent or empty value is `null`. A `string?` takes any text.

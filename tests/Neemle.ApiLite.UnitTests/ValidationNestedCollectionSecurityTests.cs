@@ -13,6 +13,8 @@ public sealed class ValidationNestedCollectionSecurityTests
 
     private const long Ceiling = 4096;
 
+    private const int Warmups = 3;
+
     private const string Source = """
         public static class Counter { __FINE__ }
         public sealed class Bare { [Check(typeof(Counter), "Fine")] public string? Name { get; set; } }
@@ -55,9 +57,12 @@ public sealed class ValidationNestedCollectionSecurityTests
 
     private static long Allocated(object body)
     {
-        One(Loaded.Value, body);
+        var validate = Loaded.Value.GetType("Neemle.ApiLite.Validation.GeneratedValidation")!
+            .GetMethod("Validate", [body.GetType()])!;
+        object?[] arguments = [body];
+        for (var warm = 0; warm < Warmups; warm++) validate.Invoke(null, arguments);
         var before = GC.GetAllocatedBytesForCurrentThread();
-        var answer = One(Loaded.Value, body);
+        var answer = validate.Invoke(null, arguments);
         var spent = GC.GetAllocatedBytesForCurrentThread() - before;
         Assert.Null(answer);
         return spent;
@@ -73,7 +78,7 @@ public sealed class ValidationNestedCollectionSecurityTests
 
         var spent = Allocated(body);
 
-        Assert.Equal(2 * Huge, (int)Calls.GetValue(null)!);
+        Assert.Equal((Warmups + 1) * Huge, (int)Calls.GetValue(null)!);
         Assert.True(spent < Ceiling, $"{type} allocated {spent} bytes for {Huge} elements");
     }
 

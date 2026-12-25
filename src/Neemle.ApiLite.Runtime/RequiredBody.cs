@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
@@ -13,8 +12,6 @@ public static class RequiredBody
     private const int Present = 1;
     private const int NotNull = 2;
 
-    private static readonly ConcurrentDictionary<string, JsonElement> Shapes = new(StringComparer.Ordinal);
-
     public static async Task<string?> FindAsync(HttpRequest request, string shape, bool ignoreCase, int maxDepth = 0)
     {
         var sent = await RequestBody.BufferAsync(request);
@@ -27,19 +24,14 @@ public static class RequiredBody
                 CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true, MaxDepth = maxDepth,
             });
             if (!JsonText.IsWellFormed(document.RootElement)) return null;
-            var found = Walk(document.RootElement, Shapes.GetOrAdd(shape, Parse), ignoreCase);
+            using var nodes = JsonDocument.Parse(shape);
+            var found = Walk(document.RootElement, nodes.RootElement, ignoreCase);
             return found is null ? null : ValidationResponse.ErrorBody(found);
         }
         catch (JsonException)
         {
             return null;
         }
-    }
-
-    private static JsonElement Parse(string shape)
-    {
-        using var document = JsonDocument.Parse(shape);
-        return document.RootElement.Clone();
     }
 
     private static string? Walk(JsonElement root, JsonElement nodes, bool ignoreCase)

@@ -9,19 +9,21 @@ namespace Neemle.ApiLite;
 internal static class ProviderWalk
 {
     internal static async Task<ChainOutcome> RunAsync(
-        HttpContext ctx, IReadOnlyList<IAuthenticationProvider> providers, TimeSpan bound, TimeProvider time)
+        HttpContext ctx, IReadOnlyList<IAuthenticationProvider> providers, TimeSpan bound, TimeProvider time,
+        ProviderChallenges? challenges = null)
     {
         foreach (var provider in providers)
         {
-            var outcome = await CallAsync(ctx, provider, bound, time);
+            var outcome = await CallAsync(ctx, provider, bound, time, challenges);
             if (outcome.Verdict != ChainVerdict.Anonymous) return outcome;
         }
 
-        return ChainOutcome.Anonymous;
+        return ChainOutcome.Anonymous.With(challenges?.Missing());
     }
 
     private static async Task<ChainOutcome> CallAsync(
-        HttpContext ctx, IAuthenticationProvider provider, TimeSpan bound, TimeProvider time)
+        HttpContext ctx, IAuthenticationProvider provider, TimeSpan bound, TimeProvider time,
+        ProviderChallenges? challenges)
     {
         var started = time.GetTimestamp();
         using var expiry = new CancellationTokenSource(bound, time);
@@ -32,22 +34,29 @@ internal static class ProviderWalk
             pending = provider.AuthenticateAsync(ctx, linked.Token);
             var result = await pending.WaitAsync(linked.Token);
             linked.Token.ThrowIfCancellationRequested();
-            return time.GetElapsedTime(started) < bound ? Classify(result) : ChainOutcome.Failed;
+            return time.GetElapsedTime(started) < bound
+                ? Classify(result, provider, challenges)
+                : Broken(provider, challenges);
         }
         catch (Exception)
         {
             if (pending is not null) _ = Observe(pending);
-            return ChainOutcome.Failed;
+            return Broken(provider, challenges);
         }
     }
 
-    private static ChainOutcome Classify(AuthResult? result) => result?.Kind switch
+    private static ChainOutcome Classify(
+        AuthResult? result, IAuthenticationProvider provider, ProviderChallenges? challenges) => result?.Kind switch
     {
         AuthResultKind.Authenticated => ChainOutcome.Authenticated(result.Principal!),
         AuthResultKind.Anonymous => ChainOutcome.Anonymous,
         AuthResultKind.Challenge => ChainOutcome.Challenged(result.ChallengeToSend!),
-        _ => ChainOutcome.Failed,
+        AuthResultKind.Failed => ChainOutcome.Failed.With(challenges?.Rejected(provider)),
+        _ => Broken(provider, challenges),
     };
+
+    private static ChainOutcome Broken(IAuthenticationProvider provider, ProviderChallenges? challenges) =>
+        ChainOutcome.Failed.With(challenges?.Broken(provider));
 
     // A provider that was given up on may still finish, or fail, later. Awaiting it here reads its exception, so a late
     // failure is not left unobserved, and its late result goes nowhere.
