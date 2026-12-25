@@ -317,22 +317,26 @@ internal static class EndpointEmit
                 Cs.Unary(CsOperator.Not, checks.Member("IsFormat").Call(subject, Cs.Literal(f))),
                 name + " must be " + ApiParams.FormatProse(f));
 
-        if (!doc.Values.IsDefaultOrEmpty)
-            yield return (
-                Cs.Unary(CsOperator.Not, checks.Member("InSet").Call(subject, InferredArray(doc.Values.Select(v => Cs.Literal(v))))),
-                name + " must be one of: " + string.Join(", ", doc.Values));
-
-        if (doc.MinLength is { } mn)
-            yield return (Cs.Binary(CsOperator.LessThan, subject.Member("Length"), Number(mn)), name + " must be at least " + Digits(mn) + " characters");
-
-        if (doc.MaxLength is { } mx)
-            yield return (Cs.Binary(CsOperator.GreaterThan, subject.Member("Length"), Number(mx)), name + " must be at most " + Digits(mx) + " characters");
-
-        if (doc.Minimum is { } mi)
-            yield return (Bounded(CsOperator.LessThan, subject, queryType, mi), name + " must be at least " + Digits(mi));
-
-        if (doc.Maximum is { } ma)
-            yield return (Bounded(CsOperator.GreaterThan, subject, queryType, ma), name + " must be at most " + Digits(ma));
+        foreach (var rule in ValidationRules.FromApiParam(name, doc))
+            yield return rule.Kind switch
+            {
+                ValidationKinds.OneOfKind => (
+                    Cs.Unary(CsOperator.Not, checks.Member("InSet")
+                        .Call(subject, InferredArray(rule.Args.Select(v => Cs.Literal(v))))),
+                    ValidationEmit.Message(rule, new TemplateValues { Name = name, Values = rule.Args })),
+                ValidationKinds.MinLengthKind => (
+                    Cs.Binary(CsOperator.LessThan, subject.Member("Length"), Number(doc.MinLength!.Value)),
+                    ValidationEmit.Message(rule, new TemplateValues { Name = name, Min = doc.MinLength.Value })),
+                ValidationKinds.MaxLengthKind => (
+                    Cs.Binary(CsOperator.GreaterThan, subject.Member("Length"), Number(doc.MaxLength!.Value)),
+                    ValidationEmit.Message(rule, new TemplateValues { Name = name, Max = doc.MaxLength.Value })),
+                ValidationKinds.MinimumKind => (
+                    Bounded(CsOperator.LessThan, subject, queryType, doc.Minimum!.Value),
+                    ValidationEmit.Message(rule, new TemplateValues { Name = name, Min = new BoundText(rule.Args[3]) })),
+                _ => (
+                    Bounded(CsOperator.GreaterThan, subject, queryType, doc.Maximum!.Value),
+                    ValidationEmit.Message(rule, new TemplateValues { Name = name, Max = new BoundText(rule.Args[3]) })),
+            };
     }
 
     // A value equal to the declared bound is inside it: a float is compared with the bound rounded to float, a decimal
@@ -540,8 +544,6 @@ internal static class EndpointEmit
 
     private static CsExpression Literal(string text) =>
         new CsExpression(ExpressionKind.Literal, text, Values<CsExpression>.Empty);
-
-    private static string Digits(int value) => value.ToString(CultureInfo.InvariantCulture);
 
     internal static string Digits(double value) => value.ToString("R", CultureInfo.InvariantCulture);
 }

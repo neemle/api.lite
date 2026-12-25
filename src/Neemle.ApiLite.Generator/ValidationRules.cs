@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 
@@ -15,6 +16,31 @@ internal static class ValidationRules
             .Select(applied => (applied.Kind, Site: Site(applied, property.Type, from)))
             .Where(read => Usable(read.Kind, read.Site))
             .Select(read => read.Kind.Rule(property, read.Site))]);
+
+    // What the [ApiParam] constraints of a route or query parameter are as rules (APIL-124, OQ-017): [ApiParam] is sugar
+    // for the model the body attributes make, so the default text and the code of each come from the registry. The order
+    // is the order they are checked in. Format and Single have no rule kind, and ValuesFrom and NumbersFrom give none.
+    internal static IEnumerable<ValidationRule> FromApiParam(string name, ApiParamDoc doc)
+    {
+        if (!doc.Values.IsDefaultOrEmpty) yield return Sugar(ValidationKinds.OneOf, name, doc.Values);
+        if (doc.MinLength is { } shortest) yield return Sugar(ValidationKinds.MinLength, name, [Length(shortest)]);
+        if (doc.MaxLength is { } longest) yield return Sugar(ValidationKinds.MaxLength, name, [Length(longest)]);
+        if (doc.Minimum is { } lowest) yield return Sugar(ValidationKinds.Minimum, name, Number(lowest));
+        if (doc.Maximum is { } highest) yield return Sugar(ValidationKinds.Maximum, name, Number(highest));
+    }
+
+    // A parameter has no property: its name is the member and the wire name alike.
+    private static ValidationRule Sugar(ValidationKind kind, string name, EquatableArray<string> args) =>
+        new(kind.Kind, name, name, args, kind.Template, kind.Code);
+
+    private static string Length(int bound) => bound.ToString(CultureInfo.InvariantCulture);
+
+    // The layout of NumericBounds for a (double) bound compared as a double, the bound inclusive.
+    private static EquatableArray<string> Number(double bound)
+    {
+        var text = EndpointEmit.Digits(bound);
+        return [NumericBounds.ShapeDouble, "", text + "D", text, ""];
+    }
 
     private static ValidationRule[] SizedFirst(ValidationRule[] rules)
     {
