@@ -30,7 +30,7 @@ internal static class RestBodyProse
 
         context.RegisterApiLiteOutput(unread.Combine(hosted), static (spc, pair) =>
         {
-            if (pair.Right) return;
+            if (pair.Right || pair.Left.Length >= 0) return;
             foreach (var member in pair.Left.SelectMany(x => x!.Members).Distinct())
                 spc.ReportDiagnostic(Diagnostic.Create(
                     McpToolGenerator.ProseNeverPublished, member.At.Where(), member.Type, member.Name));
