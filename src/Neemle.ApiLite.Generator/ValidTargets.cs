@@ -84,10 +84,17 @@ internal static class ValidTargets
         return live.Contains(root);
     }
 
-    private static bool OnCycle(Graph graph, INamedTypeSymbol type) => graph.Nodes[type].Targets
-        .SelectMany(target => Visit<INamedTypeSymbol>(
-            target, next => graph.Nodes[next].Targets, SymbolEqualityComparer.Default))
-        .Any(reached => SymbolEqualityComparer.Default.Equals(reached, type));
+    private static bool OnCycle(Graph graph, INamedTypeSymbol type)
+    {
+        foreach (var target in graph.Nodes[type].Targets)
+        {
+            var reached = Visit<INamedTypeSymbol>(
+                target, next => graph.Nodes[next].Targets, SymbolEqualityComparer.Default);
+            if (reached.Contains(type, SymbolEqualityComparer.Default)) return true;
+        }
+
+        return false;
+    }
 
     internal static List<T> Visit<T>(T root, Func<T, IEnumerable<T>> next, IEqualityComparer<T> same)
         where T : notnull
