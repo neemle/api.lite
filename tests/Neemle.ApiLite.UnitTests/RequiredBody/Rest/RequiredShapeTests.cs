@@ -150,6 +150,38 @@ public sealed class RequiredShapeTests
         Assert.Null(Shape("Maybe", "stj"));
     }
 
+    private static int Objects(string source, string type)
+    {
+        var compilation = GeneratorCompileHarness.Compile(
+            "Wide", "namespace W { " + source + " }", GeneratorCompileHarness.ShippedReferences());
+        var wire = OpenApiWireSettings.From(BuildProperties.None.GlobalOptions);
+        return RequiredMembers.Shape(compilation.GetTypeByMetadataName("W." + type)!, wire, compilation.Assembly)!
+            .Split('{').Length - 1;
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-211 AC17] a type met first far down a chain is walked where a shorter way reaches it")]
+    public void A_short_way_to_a_deep_type_is_followed()
+    {
+        var chain = Enumerable.Range(0, 71).Select(i =>
+            "public sealed class C" + i + " { public string Name { get; set; } = null!; "
+            + (i < 70 ? "public C" + (i + 1) + "? Next { get; set; } " : "")
+            + (i == 0 ? "public C40? Jump { get; set; } " : "") + "}");
+
+        Assert.Equal(71, Objects(string.Join(" ", chain), "C0"));
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-211 AC17] lists and dictionaries do not count against the number of types")]
+    public void Containers_do_not_count_as_types()
+    {
+        var items = Enumerable.Range(1, 1001).ToList();
+        var types = items.Select(i => "public sealed class T" + i + " { public string Name { get; set; } = null!; }");
+        var members = items.Select(
+            i => "public System.Collections.Generic.List<T" + i + ">? M" + i + " { get; set; }");
+
+        Assert.Equal(1002, Objects(
+            string.Join(" ", types) + " public sealed class Root { " + string.Join(" ", members) + " }", "Root"));
+    }
+
     [Fact(DisplayName = "[APIL-211 AC17] a body that asks nothing has no shape")]
     public void Nothing_asked_is_no_shape() => Assert.Null(Shape("Free"));
 
