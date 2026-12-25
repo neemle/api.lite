@@ -59,8 +59,8 @@ internal sealed class AuthChainStep : IEndpointFilter
             return;
         }
 
-        var (listed, challenges) = ImmutableInterlocked.GetOrAdd(ref restrictions, allowed, Restrict);
-        await WalkAsync(ctx, listed, challenges);
+        var (_, challenges) = ImmutableInterlocked.GetOrAdd(ref restrictions, allowed, Restrict);
+        await WalkAsync(ctx, Providers, challenges);
         Enforce(ctx, allowed, challenges);
     }
 

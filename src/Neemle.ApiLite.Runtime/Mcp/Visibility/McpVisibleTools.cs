@@ -33,7 +33,6 @@ internal static class McpVisibleTools
     {
         if (request.View.Runtime(call.Name)?.Security is { } security)
             return McpVisibility.Listed(security.Access, security.Gate is not null, call, request.Memo);
-        if (!SchemePermits(request.Rows, call)) return Task.FromResult(false);
         return request.Rows.TryGetValue(call.Name, out var row)
             ? McpVisibility.Listed(row.Access, row.ResourceBound, call, request.Memo)
             : Task.FromResult(true);
