@@ -10,7 +10,49 @@ internal static class AuthStartup
             modules.OrderBy(m => m.Assembly, StringComparer.Ordinal).SelectMany(m => m.Requires)),
         .. Refusals(AuthSurface.Mcp, auth.Mcp, "tools",
             hosts.OrderBy(h => h.Assembly, StringComparer.Ordinal).SelectMany(h => h.Requires ?? [])),
+        .. SchemeRefusals(auth, AuthSurface.Rest,
+            modules.OrderBy(m => m.Assembly, StringComparer.Ordinal).SelectMany(m => m.Requires)),
+        .. SchemeRefusals(auth, AuthSurface.Mcp,
+            hosts.OrderBy(h => h.Assembly, StringComparer.Ordinal).SelectMany(h => h.Requires ?? [])),
     ];
+
+    // The providers an action restricts its caller to, against what the surfaces register: every element is a provider
+    // name, every name is registered on some surface, and the action's surface has at least one of them.
+    private static IEnumerable<string> SchemeRefusals(
+        ApiLiteAuthOptions auth, AuthSurface surface, IEnumerable<ApiLiteRequirement> requirements)
+    {
+        var here = NamesOn(auth, surface);
+        string[] anywhere = [.. NamesOn(auth, AuthSurface.Rest), .. NamesOn(auth, AuthSurface.Mcp)];
+        foreach (var requirement in requirements)
+        {
+            if (requirement.Schemes is not { } list) continue;
+            var site = $"Auth.{surface}: {requirement.NeededBy} declares [Authorize(Scheme = \"{list}\")]";
+            var names = SchemeList.Names(list);
+            var invalid = names.Where(n => !ProviderName.IsValid(n)).ToArray();
+            foreach (var element in invalid)
+            {
+                yield return $"{site}; the element '{element}' is not a provider name "
+                    + "(letters, digits, '.', '_' and '-', with no space).";
+            }
+
+            if (invalid.Length > 0) continue;
+            foreach (var name in names.Where(n => !anywhere.Contains(n, StringComparer.Ordinal)))
+            {
+                yield return $"{site}; '{name}' is a provider of neither Auth.Rest nor Auth.Mcp.";
+            }
+
+            if (!names.Any(n => here.Contains(n, StringComparer.Ordinal)))
+            {
+                yield return $"{site}; none of these names is a provider of Auth.{surface}.";
+            }
+        }
+    }
+
+    // A host with no Auth configuration has one provider: its registered authenticator, as "bearer".
+    private static string[] NamesOn(ApiLiteAuthOptions auth, AuthSurface surface) =>
+        auth.LegacyApplies
+            ? [LegacyAuthenticatorHolder.Scheme]
+            : [.. auth.On(surface).Providers.Select(p => p.Name)];
 
     internal static AuthSurface? Alternative(ApiLiteRequirement requirement, AuthSurface surface) =>
         requirement.OrProviderOn is { } declared

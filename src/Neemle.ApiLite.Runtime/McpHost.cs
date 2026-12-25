@@ -111,9 +111,12 @@ public abstract class McpHost
     private async Task<string?> RefusalAsync(
         McpToolIndex declared, McpVisibleRequest visible, McpToolInvocation call, McpRuntimeTool? runtime)
     {
+        // A caller of a provider the tool does not allow is answered as a call with no credential is.
+        if (runtime is null && !McpVisibleTools.SchemePermits(visible.Rows, call))
+            return McpGateAdapter.Unauthorized(call.RpcId);
         if (McpVisibility.UserOf(call.Caller) == Guid.Empty
             && (McpRegistryGate.NeedsUser(runtime) || RequiresAuthentication(call.Name)))
-            return McpGateAdapter.Unauthorized(call.RpcId);
+            return McpGateAdapter.NoUser(call);
         var invalid = declared.ValidateShape(call.Name, call.Arguments)
             ?? declared.ValidateValues(call.Name, call.Arguments);
         if (await McpHiddenCall.RefusedAsync(visible, call, invalid is not null) is { } hidden) return hidden;
