@@ -22,12 +22,12 @@ public sealed class AuthOpenApiEmissionForbiddenTests
     [InlineData(false, "Permission", "allowed", true, true)]
     [InlineData(false, "Gate", "notes/{noteId}", true, true)]
     [InlineData(false, "Quiet", "quiet/{noteId}", true, false)]
-    [InlineData(false, "Reach", "shelves/{shelfId}", true, true)]
-    [InlineData(false, "Parent", "books/{bookId}", true, true)]
+    [InlineData(false, "Reach", "orgs/{orgId}", true, true)]
+    [InlineData(false, "Parent", "pages/{pageId}", true, true)]
     [InlineData(false, "Public", "open", false, false)]
     [InlineData(true, "Quiet", "quiet/{noteId}", true, false)]
-    [InlineData(true, "Reach", "shelves/{shelfId}", true, false)]
-    [InlineData(true, "Parent", "books/{bookId}", true, false)]
+    [InlineData(true, "Reach", "orgs/{orgId}", true, false)]
+    [InlineData(true, "Parent", "pages/{pageId}", true, false)]
     [InlineData(true, "Permission", "allowed/{noteId}", true, true)]
     public void The_document_asks_what_the_endpoint_asks(
         bool skips, string name, string route, bool needsCaller, bool forbids)

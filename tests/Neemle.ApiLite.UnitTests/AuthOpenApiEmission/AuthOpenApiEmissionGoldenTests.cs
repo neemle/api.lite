@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Xunit;
 
 namespace Neemle.ApiLite.Tests;
@@ -26,11 +25,9 @@ public sealed class AuthOpenApiEmissionGoldenTests
         "responses":{"200":{"description":"OK"},"401":{"description":"Unauthorized"},"403":{"description":"Forbidden"}}}
         """;
 
-    private static string Operation(string path, string verb)
-    {
-        using var document = JsonDocument.Parse("{" + AuthOpenApiEmissionSource.Paths + "}");
-        return document.RootElement.GetProperty(path).GetProperty(verb).GetRawText();
-    }
+    private static string Operation(string path, string verb) =>
+        AuthOpenApiEmissionSource.Operations(AuthOpenApiEmissionSource.Paths)
+            .Single(o => o.Path == path && o.Verb == verb).Body.GetRawText();
 
     [Theory(DisplayName = "[UC-030] [APIL-133 AC1] an operation that needs no caller keeps the fragment it had on "
                           + "the merge base, byte for byte")]

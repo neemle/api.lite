@@ -84,6 +84,9 @@ public sealed class AuthOpenApiServedTests
         }
     }
 
+    private static AuthOpenApiServedProvider ApiKeyProvider() =>
+        new("key", OpenApiSecuritySchemeObject.ApiKey(AuthParameterLocation.Header, "X-Key"));
+
     private static async Task<(OpenApiValidation Validation, JsonElement Schemes)> Get(
         Action<ApiLiteOptions> configure, IAuthenticator? authenticator = null)
     {
@@ -140,8 +143,7 @@ public sealed class AuthOpenApiServedTests
                         + "operation, never bearer")]
     public async Task An_api_key_host_serves_its_scheme()
     {
-        var key = new AuthOpenApiServedProvider(
-            "key", OpenApiSecuritySchemeObject.ApiKey(AuthParameterLocation.Header, "X-Key"));
+        var key = ApiKeyProvider();
 
         var (validation, schemes) = await Get(o => o.Auth.Rest.Use(key));
 
@@ -153,8 +155,7 @@ public sealed class AuthOpenApiServedTests
                         + "provider is absent")]
     public async Task Three_providers_are_served_as_alternatives()
     {
-        var key = new AuthOpenApiServedProvider(
-            "key", OpenApiSecuritySchemeObject.ApiKey(AuthParameterLocation.Header, "X-Key"));
+        var key = ApiKeyProvider();
         var oidc = new AuthOpenApiServedProvider(
             "oidc", OpenApiSecuritySchemeObject.OpenIdConnect("http://keycloak:8080/openid-configuration"));
         var pat = new AuthOpenApiServedProvider("pat", OpenApiSecuritySchemeObject.Http("bearer"));

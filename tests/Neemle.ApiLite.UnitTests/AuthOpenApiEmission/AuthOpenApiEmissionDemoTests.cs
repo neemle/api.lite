@@ -1,5 +1,6 @@
 using Neemle.ApiLite.Tests.OpenApiValidity;
 using Xunit;
+using static Neemle.ApiLite.Tests.AuthOpenApiFixtures;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -10,6 +11,8 @@ public sealed class AuthOpenApiEmissionDemoTests
 
     private const string Item = "/api/v1/items/{id}";
 
+    private static string Escaped(string value) => value.Replace("\"", "\\\"", StringComparison.Ordinal);
+
     [Fact(DisplayName = "[UC-030] [APIL-133 AC1] the demo's generated OpenAPI source differs from the merge base only "
                         + "in the security value and the 401 response of its protected operation")]
     public void Only_security_and_responses_changed()
@@ -17,7 +20,7 @@ public sealed class AuthOpenApiEmissionDemoTests
         var source = DemoBuild.Demo.Generated["ApiLite.OpenApi.g.cs"];
 
         var reverted = source
-            .Replace("""[{\"@apilite.rest\":[]}]""", """[{\"bearer\":[]}]""", StringComparison.Ordinal)
+            .Replace(Escaped(Marker), Escaped(Alias), StringComparison.Ordinal)
             .Replace(""",\"401\":{\"description\":\"Unauthorized\"}""", "", StringComparison.Ordinal);
 
         Assert.Equal(MergeBaseHash, DemoBuild.Hash(reverted));

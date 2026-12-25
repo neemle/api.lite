@@ -8,12 +8,13 @@ internal static class SecOpenApi
 {
     internal static string Document(Assembly generated)
     {
-        var module = new ApiLiteModule(
-            generated.GetName().Name!, _ => { }, Fragment(generated, "Paths"), Fragment(generated, "Schemas"));
         var options = new ApiLiteOptions();
         options.Auth.SeedLegacy();
-        return ApiLiteExtensions.OpenApiDocument(options, [module]);
+        return ApiLiteExtensions.OpenApiDocument(options, [Module(generated)]);
     }
+
+    internal static ApiLiteModule Module(Assembly generated) => new(
+        generated.GetName().Name!, _ => { }, Fragment(generated, "Paths"), Fragment(generated, "Schemas"));
 
     internal static string Fragment(Assembly generated, string name)
     {

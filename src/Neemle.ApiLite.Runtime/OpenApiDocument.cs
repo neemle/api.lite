@@ -7,7 +7,16 @@ namespace Neemle.ApiLite;
 public sealed record OpenApiInfo(string Title, string Version, string OpenApi = "3.0.3");
 
 // A security scheme of the document's components, e.g. new("bearer", "http", "bearer").
-public sealed record OpenApiSecurityScheme(string Name, string Type, string Scheme);
+public sealed record OpenApiSecurityScheme(string Name, string Type, string Scheme)
+{
+    public OpenApiSecurityScheme(string name, OpenApiSecuritySchemeObject definition) : this(name, "", "")
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        Definition = definition;
+    }
+
+    public OpenApiSecuritySchemeObject? Definition { get; }
+}
 
 // Where a configured-map container sits: the property Container of the component schema Schema. The generator
 // publishes one per container as an entry of the assembly's ConfiguredMaps fragment.
@@ -35,13 +44,22 @@ public static class OpenApiDocument
     {
         ArgumentNullException.ThrowIfNull(info);
         ArgumentNullException.ThrowIfNull(securitySchemes);
-        var schemes = string.Join(",", securitySchemes.Select(s =>
-            Q(s.Name) + ":{\"type\":" + Q(s.Type) + ",\"scheme\":" + Q(s.Scheme) + "}"));
-        var requirements = string.Join(",", securitySchemes.Select(s => "{" + Q(s.Name) + ":[]}"));
+        var schemes = string.Join(",", securitySchemes.Select(s => Q(s.Name) + ":" + Component(s)));
+        var requirements = RestSecurityJson.Requirements(securitySchemes.Select(s => (s.Name, "[]")));
         return "{\"openapi\":" + Q(info.OpenApi) + ",\"info\":{\"title\":" + Q(info.Title) + ",\"version\":" + Q(info.Version) + "},"
-            + "\"paths\":{" + SecuritySubstitution.Replace(paths, "[" + requirements + "]") + "},"
+            + "\"paths\":{" + SecuritySubstitution.Replace(paths, requirements) + "},"
             + "\"components\":{\"securitySchemes\":{" + schemes + "},"
             + "\"schemas\":{" + schemas + "}}}";
+    }
+
+    private static string Component(OpenApiSecurityScheme scheme)
+    {
+        if (scheme.Definition is { } definition) return RestSecurityJson.Scheme(definition);
+        if (scheme.Type is "apiKey" or "oauth2" or "openIdConnect")
+            throw new ArgumentException(
+                $"The security scheme '{scheme.Name}' of type {scheme.Type} needs its definition: build it as "
+                + "new OpenApiSecurityScheme(name, OpenApiSecuritySchemeObject).", nameof(scheme));
+        return "{\"type\":" + Q(scheme.Type) + ",\"scheme\":" + Q(scheme.Scheme) + "}";
     }
 
     public static string Merge(IReadOnlyList<string> fragments)

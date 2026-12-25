@@ -1,4 +1,8 @@
+#if APILITE_GENERATOR
+namespace Neemle.ApiLite.Generator;
+#else
 namespace Neemle.ApiLite;
+#endif
 
 internal static class SecurityMarker
 {

@@ -15,16 +15,9 @@ public sealed class AuthOpenApiHandWrittenTests
     private const string Head =
         "Neemle.ApiLite: the OpenAPI document names security schemes that no REST provider declares:\n";
 
-    private static void ServedAs(string paths, string expected) => Isolated(() =>
-    {
-        ApiLiteRegistry.Register(Paths(paths));
-        var routes = Build(o => o.Auth.Rest.Use(Bearer("p")));
-
-        routes.MapApiLite();
-
-        var document = AuthOpenApiFixtures.Served(routes).GetAwaiter().GetResult();
-        Assert.Contains("\"paths\":{" + expected + "},\"components\"", document, StringComparison.Ordinal);
-    });
+    private static void ServedAs(string paths, string expected) => Assert.Contains(
+        "\"paths\":{" + expected + "},\"components\"", Serve(Paths(paths), Using(Bearer("p"))),
+        StringComparison.Ordinal);
 
     private static void Refused(string paths, string message) => Isolated(() =>
     {

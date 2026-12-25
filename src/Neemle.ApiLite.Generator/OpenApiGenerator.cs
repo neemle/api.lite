@@ -15,7 +15,6 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
     internal const string ReadStep = "ApiLiteOpenApiRead";
     internal const string AsmTokenStep = "ApiLiteOpenApiAsmToken";
     internal const string ProseStep = "ApiLiteOpenApiProse";
-    internal const string SecuritySentinel = "[{\"@apilite.rest\":[]}]";
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
@@ -244,7 +243,7 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
                         + ",\"required\":" + (qp.Required ? "true" : "false") + ",\"schema\":" + schema + "}");
                 }
                 if (ps.Count > 0) fields.Add("\"parameters\":[" + string.Join(",", ps) + "]");
-                if (o.Auth) fields.Add("\"security\":" + SecuritySentinel);
+                if (o.Auth) fields.Add("\"security\":" + SecurityMarker.Sentinel);
                 if (o.BodySchema is not null)
                     fields.Add("\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{"
                         + Resolved(o.BodySchema, published) + "}}}}");

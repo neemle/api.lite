@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Neemle.ApiLite.Generator;
 
 namespace Neemle.ApiLite.Tests;
@@ -44,13 +45,20 @@ internal static class AuthOpenApiEmissionSource
         var compilation = GeneratorCompileHarness.Compile(
             "AuthOpenApiEmission", Controllers, GeneratorCompileHarness.PlatformReferences());
         var run = GeneratorCompileHarness.Run(compilation, new OpenApiGenerator());
-        var assembly = GeneratorCompileHarness.EmitAndLoad(run);
-        return new ApiLiteModule(
-            "AuthOpenApiEmission", _ => { }, SecOpenApi.Fragment(assembly, "Paths"),
-            SecOpenApi.Fragment(assembly, "Schemas"), []);
+        return SecOpenApi.Module(GeneratorCompileHarness.EmitAndLoad(run));
     });
 
     internal static ApiLiteModule Module => Built.Value;
 
     internal static string Paths => Module.OpenApiPaths;
+
+    internal static (string Path, string Verb, JsonElement Body)[] Operations(string paths)
+    {
+        using var document = JsonDocument.Parse("{" + paths + "}");
+        return
+        [
+            .. document.RootElement.Clone().EnumerateObject()
+                .SelectMany(p => p.Value.EnumerateObject().Select(o => (p.Name, o.Name, o.Value))),
+        ];
+    }
 }

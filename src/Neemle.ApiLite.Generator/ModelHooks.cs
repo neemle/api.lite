@@ -38,11 +38,19 @@ internal static class ModelHooks
             ? Plan(action.HookTokens[0], action.Gates, action.PermissionDenialAudits, declarations)
             : null;
 
-    internal static bool Forbids(ActionSecurity.Security security, ModelDeclarations declarations) =>
-        security.Permission is not null
-        || security is { Authorize: true, SkipResourceGates: false, ModelTokens.Length: > 0 }
-        && Plan(security.ModelTokens[0], security.Gates, security.DenialAudits, declarations)
-            is { Question: not null } or { Chain.Count: > 1 };
+    internal static EquatableArray<string> HookTokens(bool skipsGates, EquatableArray<string> routeTokens) =>
+        skipsGates ? EquatableArray<string>.Empty : routeTokens;
+
+    internal static bool Runs(bool authorize, EquatableArray<string> hookTokens) => authorize && hookTokens.Length > 0;
+
+    internal static bool Forbids(ActionSecurity.Security security, ModelDeclarations declarations)
+    {
+        var tokens = HookTokens(security.SkipResourceGates, security.ModelTokens);
+        return security.Permission is not null
+            || Runs(security.Authorize, tokens)
+            && Plan(tokens[0], security.Gates, security.DenialAudits, declarations)
+                is { Question: not null } or { Chain.Count: > 1 };
+    }
 
     private static ModelHookPlan? Plan(
         string token, EquatableArray<GateUse> gates,
