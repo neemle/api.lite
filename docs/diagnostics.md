@@ -66,9 +66,9 @@ that file; the numbers follow the history of the package, and `APILITE008` is no
 
 ## APILITE041: an ErrorMessage or a Code a validation attribute cannot use
 
-`[Required]`, `[Email]`, `[MinLength]`, `[MaxLength]`, `[Minimum]`, `[Maximum]`, `[OneOf]`, `[Pattern]`, `[MinItems]`
-and `[MaxItems]` take an `ErrorMessage` and a `Code`. The message is read as a template at build time and written into
-the generated validator as a
+`[Required]`, `[Email]`, `[Url]`, `[MinLength]`, `[MaxLength]`, `[Minimum]`, `[Maximum]`, `[OneOf]`, `[Pattern]`,
+`[MinItems]` and `[MaxItems]` take an `ErrorMessage` and a `Code`. The message is read as a template at build time and
+written into the generated validator as a
 literal, so a template that cannot be read is refused at the attribute instead of being replaced by the default text of
 the kind. One error is reported for each attribute that has a problem, at the attribute, naming the property and the offending token;
 when both the `ErrorMessage` and the `Code` are bad, the `ErrorMessage` is the one named. The rule of that attribute is
@@ -145,7 +145,7 @@ once, at the `[MaxItems]`, and both rules stay written. Equal size bounds are ac
 `[MinItems]` and `[MaxItems]` are checked this way (each takes `T[]`, `List<T>`, `IReadOnlyList<T>` and
 `IReadOnlyCollection<T>`). `[Minimum]` and `[Maximum]` are checked this way (they take `byte`, `sbyte`, `short`,
 `ushort`, `int`, `uint`, `long`, `ulong`, `float`, `double` and `decimal`, and the nullable of each), and so are
-`[OneOf]` and `[Pattern]` (each takes
+`[OneOf]`, `[Pattern]` and `[Url]` (each takes
 `string`). A set of `[OneOf]` with no value, and a vocabulary `[ApiParam]` `ValuesFrom` would refuse (not an enum, `[Flags]`, two names for
 one value, no member), is one error with the reason in place of the accepted types, and no check is written for it.
 `[Valid]` is checked this way too. It takes a class or record class declared in this project, with no type parameters,
@@ -443,17 +443,17 @@ These are warnings about a type the generators read whose generated artifacts do
 different things and never the same member:
 
 - **APILITE030**: the generators saw a validation rule on the body type (`[Required]`, `[MinLength]`, `[MaxLength]`,
-  `[Email]`, `[Minimum]`, `[Maximum]`, `[OneOf]`, `[Pattern]`, `[MinItems]`, `[MaxItems]`, `[Check]` or `[Valid]` on a
-  property of the type or of a base type, or on a property of an interface it implements) but cannot write a validator
-  for the type, so the endpoint accepts the body unchecked. That is the case for a type declared in a referenced
-  assembly, a generic type, a
+  `[Email]`, `[Url]`, `[Minimum]`, `[Maximum]`, `[OneOf]`, `[Pattern]`, `[MinItems]`, `[MaxItems]`, `[Check]` or
+  `[Valid]` on a property of the type or of a base type, or on a property of an interface it implements) but cannot
+  write a validator for the type, so the endpoint accepts the body unchecked. That is the case for a type declared in a
+  referenced assembly, a generic type, a
   type the generated code cannot name (private, protected, file-local or obsolete as an error), and a type nested in a
   generic type or in such a type. A `protected internal` or `internal` type is validated. It is reported at the body
   parameter of the action, once for each route the action has. On an MCP tool it is reported at the parameter of a body shape that gets
   no validator too. A rule whose argument or member type the validator cannot use counts as a rule: a refused pattern,
   an invalid `ErrorMessage` or `Code`, a `[Check]` whose method the build cannot resolve for the member, or
-  `[Minimum]`, `[Maximum]`, `[OneOf]`, `[Pattern]`, `[MinItems]`, `[MaxItems]` or `[Valid]` on a member of a type it
-  does not take. `[Required]`, `[Email]`, `[MinLength]` or `[MaxLength]` on a type it does not take is no rule.
+  `[Url]`, `[Minimum]`, `[Maximum]`, `[OneOf]`, `[Pattern]`, `[MinItems]`, `[MaxItems]` or `[Valid]` on a member of a
+  type it does not take. `[Required]`, `[Email]`, `[MinLength]` or `[MaxLength]` on a type it does not take is no rule.
 - **APILITE033**: an MCP tool whose body shape has a validator but a rule on a member the tool never sets (the tool
   binds the positional members of the shape from its arguments and no other). The validator would read a value
   nothing sets and refuse every call, so the tool does not call it, and none of the rules of that shape is checked,

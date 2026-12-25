@@ -29,14 +29,14 @@ public sealed class McpGateBypassRowTests
     }
 
     [Theory(DisplayName = "[SEC][UC-047] 802/803 bypass row: a caller that is no user (Guid.Empty, text that is not "
-                          + "a Guid, blank, missing) is Unauthorized for an Authenticated and a Permission entry "
-                          + "before the host gate, the stage and the authorizer are reached")]
-    [InlineData("00000000-0000-0000-0000-000000000000")]
-    [InlineData("not-a-guid")]
-    [InlineData("")]
-    [InlineData("   ")]
-    [InlineData(null)]
-    public void A_caller_that_is_no_user_is_unauthorized(string? caller)
+                          + "a Guid, blank, missing) is refused for an Authenticated and a Permission entry before "
+                          + "the host gate, the stage and the authorizer are reached")]
+    [InlineData("00000000-0000-0000-0000-000000000000", ApiHelpers.UnauthorizedText)]
+    [InlineData("not-a-guid", CurrentUserRefusal.Text)]
+    [InlineData("", CurrentUserRefusal.Text)]
+    [InlineData("   ", CurrentUserRefusal.Text)]
+    [InlineData(null, ApiHelpers.UnauthorizedText)]
+    public void A_caller_that_is_no_user_is_unauthorized(string? caller, string text)
     {
         var rig = new McpGateRig();
         var asked = 0;
@@ -49,7 +49,7 @@ public sealed class McpGateBypassRowTests
 
         var answers = new[] { rig.Call("rt.auth", caller), rig.Call("rt.perm", caller) };
 
-        Assert.All(answers, answer => Assert.Equal(ApiHelpers.UnauthorizedText, answer.Text));
+        Assert.All(answers, answer => Assert.Equal(text, answer.Text));
         Assert.All(answers, answer => Assert.True(answer.IsError));
         Assert.Equal(0, asked);
         Assert.Equal(0, Static.Ran);
