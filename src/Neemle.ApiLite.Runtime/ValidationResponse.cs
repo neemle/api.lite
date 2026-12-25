@@ -26,14 +26,14 @@ static class ValidationResponse
     public static string ErrorsBody(ValidationErrorSink sink)
     {
         System.ArgumentNullException.ThrowIfNull(sink);
-        var body = Text(new StringBuilder("{\"error\":"), sink.Errors[0].Message).Append(",\"errors\":[");
+        var body = Text(new StringBuilder("{\"error\":"), sink.Errors[sink.Errors.Count - 1].Message).Append(",\"errors\":[");
         for (var i = 0; i < sink.Errors.Count; i++)
         {
             var error = sink.Errors[i];
             if (i > 0) body.Append(',');
-            Text(body.Append("{\"field\":"), error.Field);
-            Text(body.Append(",\"code\":"), error.Code);
-            Text(body.Append(",\"message\":"), error.Message).Append('}');
+            body.Append("{\"field\":\"").Append(error.Field).Append('"');
+            body.Append(",\"code\":\"").Append(error.Code).Append('"');
+            body.Append(",\"message\":\"").Append(error.Message).Append("\"}");
         }
 
         body.Append(']');
