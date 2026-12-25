@@ -35,11 +35,14 @@ internal static class EventDeclarationFixture
             generators.Length == 0 ? [new RegistrationGenerator()] : generators);
     }
 
-    // Compiled, loaded and registered as a host of the running process, as a referenced assembly's host is.
+    // Compiled, loaded and registered as a host of the running process, as a referenced assembly's host is. The build
+    // reports of the event declarations are passed over, as a suppressed one would be: the start still has to refuse.
     internal static ApiLiteMcpHostRegistration Load(string declarations)
     {
         var run = Run(declarations);
-        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.DoesNotContain(
+            run.Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error && d.Id is not ("APILITE052" or "APILITE053" or "APILITE068"));
         var assembly = GeneratorCompileHarness.EmitAndLoad(run);
         return RegistryAlone.Run((_, hosts) =>
         {

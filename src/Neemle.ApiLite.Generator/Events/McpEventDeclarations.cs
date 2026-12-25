@@ -17,10 +17,12 @@ internal static class McpEventDeclarations
     // Permission null is "any signed-in caller".
     internal sealed record Access(string? Permission);
 
-    // A schema is null when the schema walk cannot describe the type.
+    // Json is null when the schema walk cannot describe the type, and Reason says why.
+    internal sealed record Schema(string? Json, string Reason);
+
     internal sealed record Declared(
-        INamedTypeSymbol Type, string? Name, string? Description, int Delivery, Access? Access, string? InputSchema,
-        string? PayloadSchema);
+        INamedTypeSymbol Type, string? Name, string? Description, int Delivery, Access? Access, Schema Input,
+        Schema Payload);
 
     internal static bool Carries(INamedTypeSymbol type) => ApiGenerator.HasAttr(type, Attribute);
 
@@ -49,8 +51,8 @@ internal static class McpEventDeclarations
         return new Declared(
             type, attribute.ConstructorArguments.FirstOrDefault().Value as string, description,
             modes is int delivery ? delivery : 0, AccessOf(type),
-            arguments is ITypeSymbol input ? Schema(c, models, settings, input) : NoArguments,
-            Schema(c, models, settings, type));
+            arguments is ITypeSymbol input ? Derive(c, models, settings, input) : new Schema(NoArguments, ""),
+            Derive(c, models, settings, type));
     }
 
     // Read from the event type itself, as the library reads the access of an action: a permission first, else a plain
@@ -66,12 +68,13 @@ internal static class McpEventDeclarations
     }
 
     // The schema walk of the tools, so an event type and an [McpEnvelope] with the same members publish one text.
-    private static string? Schema(
+    private static Schema Derive(
         Compilation c, Dictionary<SyntaxTree, SemanticModel> models, McpSchemaSettings settings, ITypeSymbol type)
     {
-        if (type is not INamedTypeSymbol { IsUnboundGenericType: false } described) return null;
-        return McpEnvelopeSchema.Build(c, models, settings, described, out _) is { } schema
-            ? "{" + schema + "}"
-            : null;
+        if (type is not INamedTypeSymbol { IsUnboundGenericType: false } described)
+            return new Schema(null, $"'{type.ToDisplayString()}' is not a class or a record");
+        return McpEnvelopeSchema.Build(c, models, settings, described, out var reason) is { } schema
+            ? new Schema("{" + schema + "}", reason)
+            : new Schema(null, reason);
     }
 }
