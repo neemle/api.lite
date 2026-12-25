@@ -97,6 +97,7 @@ public sealed class EventSourceDirectTests
 
         foreach (var cursor in bad)
             Assert.Equal("cursor", await Request(source, new McpEventRead("orders") { Cursor = cursor }));
+        Assert.Equal(8, source.Cursors.Decoded);
         Assert.Equal("cursor", await Request(Source(), new McpEventRead("parcels") { Cursor = parcel }));
     }
 
