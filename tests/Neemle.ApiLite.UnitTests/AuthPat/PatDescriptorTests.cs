@@ -38,6 +38,18 @@ public sealed class PatDescriptorTests
         Assert.Equal("X-Pat", scheme.ParameterName);
     }
 
+    [Theory(DisplayName = "[UC-031] [APIL-135 AC5] the descriptor's name and the provider's name are the name the "
+        + "provider was given, on either carrier")]
+    [InlineData(null)]
+    [InlineData("X-Pat")]
+    public void The_descriptor_is_named_as_the_provider(string? header)
+    {
+        var provider = Pat(new PatOptions { Name = "tokens", HeaderName = header });
+
+        Assert.Equal("tokens", provider.Name);
+        Assert.Equal("tokens", provider.Descriptor.Name);
+    }
+
     [Fact(DisplayName = "[UC-030] [APIL-135 AC6] the bearer descriptor passes the OpenAPI writer and the independent "
         + "validator in a fixture")]
     public void The_bearer_descriptor_is_a_valid_declaration()
