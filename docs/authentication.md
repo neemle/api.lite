@@ -39,10 +39,14 @@ REST and MCP authentication are configured independently, each with its own orde
 | `options.Auth.ProviderTimeout` | the time one provider has for one request; default 5 seconds |
 
 While no surface is configured at all, a registered `IAuthenticator` serves both, and the legacy `IAuthenticator`
-behaviour is unchanged: it is asked only where a caller is needed and no new header is sent. As soon as one surface is
+behaviour is unchanged, with no new header. REST asks it only where a caller is needed. MCP asks it on every `POST` and
+answers `401` to a call without a caller, public tools included. As soon as one surface is
 configured (`Use`, `UseRegisteredAuthenticator` or `None`), a configured surface never inherits the legacy
 `IAuthenticator` from the other, and the other surface does not inherit it either: name it with
 `UseRegisteredAuthenticator()` where it is wanted.
+
+The `bearer` provider of `UseRegisteredAuthenticator()` answers `Failed`, never `Anonymous`, when there is no user, so a
+provider listed after it is not asked for such a caller.
 
 ## The chain
 
@@ -159,10 +163,11 @@ No result is `Anonymous`; a failed or unauthenticated result, a principal withou
 audience claim are `401`. A scheme that is not registered is refused at start-up.
 
 **The default scheme.** When the delegated scheme is the default authenticate scheme (named as the default, or the only
-registered scheme while the automatic default is on), or the default forwards to it, or it forwards to the default,
-ASP.NET runs the handler before the library: `ProviderTimeout` does not bound that run, a late success is accepted, and a
-throwing handler ends the request with the host's error handling (500 by default), not `401`. To avoid it, do not make
-the delegated scheme the default, and let neither forward to the other.
+registered scheme while the automatic default is on), or one of the two forwards to the other, directly or through a
+chain of forwards, or both forward to a third scheme, ASP.NET runs the handler before the library: `ProviderTimeout`
+does not bound that run, a late success is accepted, and a throwing handler ends the request with the host's error
+handling (500 by default), not `401`. To avoid it, do not make the delegated scheme the default, and let no forwarding,
+direct or chained, lead the two to the same handler.
 
 **What the host application owns.** Protection against token guessing and lookup load (rate limiting and lockout) is the
 host application's duty for delegated schemes too: the library has neither and asks the handler for the requests it
