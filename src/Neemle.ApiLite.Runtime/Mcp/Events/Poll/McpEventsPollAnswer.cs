@@ -17,8 +17,9 @@ internal static class McpEventsPollAnswer
 
     internal static IResult Error(string id, int code, string message) => Json(McpWire.RpcError(id, code, message));
 
-    internal static IResult Refused(string id, McpEventRefusedException refused) =>
-        Error(id, InvalidParams, refused.Message);
+    // Request data that is refused is a bad request on the HTTP layer too.
+    internal static IResult Refused(string id, McpEventRefusedException refused) => McpEraResult.Json(
+        StatusCodes.Status400BadRequest, McpWire.RpcError(id, InvalidParams, refused.Message));
 
     internal static IResult Failed(string id) => Error(id, InternalError, InternalText);
 

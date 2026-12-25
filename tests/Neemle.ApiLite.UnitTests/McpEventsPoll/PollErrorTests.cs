@@ -29,7 +29,7 @@ public sealed class PollErrorTests
 
         var reply = await rig.PollAsync(Params(more: "\"arguments\":" + arguments));
 
-        Assert.Equal(200, reply.Status);
+        Assert.Equal(400, reply.Status);
         GoldenJson.AssertByteExact(Failure(-32602, "Invalid params: arguments " + reason), reply.Body);
     }
 
@@ -55,7 +55,7 @@ public sealed class PollErrorTests
 
         var reply = await rig.PollAsync(Params());
 
-        Assert.Equal(200, reply.Status);
+        Assert.Equal(400, reply.Status);
         GoldenJson.AssertByteExact(Failure(-32602, "Invalid params: arguments lack region"), reply.Body);
     }
 
@@ -145,6 +145,7 @@ public sealed class PollErrorTests
 
         var reply = await rig.PollAsync(parameters);
 
+        Assert.Equal(400, reply.Status);
         GoldenJson.AssertByteExact(Failure(-32602, "Invalid params: " + member), reply.Body);
     }
 
