@@ -23,14 +23,11 @@ internal static class RouteBinding
         if (!required)
         {
             yield return Cs.Var(local, EndpointEmit.Parsed(queryType, parsed, raw));
-            yield return EndpointEmit.Unparsed(local, raw, Refusal(token, queryType));
             yield break;
         }
 
         held ??= "__rv_" + token;
         yield return Cs.Var(held, EndpointEmit.Parsed(queryType, parsed, raw));
-        yield return EndpointEmit.Refuse(
-            CsEmit.IsNull(Cs.Id(held)), EndpointEmit.Text(EndpointEmit.Error(Refusal(token, queryType)), 400));
         yield return Cs.Var(local, Cs.Id(held).Member("Value"));
     }
 
