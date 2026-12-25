@@ -306,6 +306,16 @@ call reaches the admission stage with its request through it). `MapApiLite()` th
 
 ## Security and admission: REST and MCP
 
+The providers that name a caller, their order, the PAT provider and ASP.NET delegation are in
+[authentication](authentication.md). The attributes and options this adds:
+
+| Name | What it does |
+| --- | --- |
+| `[Authorize(Scheme = "a,b")]` | only the named providers may authenticate the caller of the action or tool |
+| `[CurrentPat]` on a host type | on MCP, filled by `IPatMapper<TPat>` for a PAT caller |
+| `options.Auth.Rest`, `options.Auth.Mcp` | the ordered provider list of each surface |
+| `options.Auth.ProviderTimeout` | the time one provider has; default 5 seconds |
+
 An action requires authentication when its class or method carries `[Authorize]`, when it carries `[RequirePermission]`,
 or when a parameter carries `[CurrentUser]`; its permission is the `[RequirePermission]` argument. The generators read
 this in one place (`ActionSecurity`), so an action that is both a REST endpoint and an `[McpTool]` is private on both or
