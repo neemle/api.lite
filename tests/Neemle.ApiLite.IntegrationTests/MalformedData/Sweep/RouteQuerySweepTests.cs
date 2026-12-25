@@ -55,6 +55,9 @@ public sealed class RouteQuerySweepTests(SweepHost sweep)
     [InlineData("many?s=a&S=a", "s")]
     [InlineData("many?s=&s=", "s")]
     [InlineData("one?s=a&s=b&d=1", "s")]
+    [InlineData("many?i=1&i=", "i")]
+    [InlineData("many?b=true&b=", "b")]
+    [InlineData("many?g=" + Id + "&g=", "g")]
     public Task A_repeated_key_is_refused(string path, string name) => Refused(path, ApiParams.Repeated(name));
 
     [Theory(DisplayName = "[SEC][APIL-208 AC15] a repeated key whose joined text does not parse keeps the parse "
