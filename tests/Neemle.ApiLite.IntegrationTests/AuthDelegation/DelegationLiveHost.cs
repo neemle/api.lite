@@ -227,7 +227,7 @@ internal sealed class DelegationLiveHost : IAsyncDisposable
             new OpenApiGenerator(), new RegistrationGenerator());
         AssertNoErrors("generator", run.Diagnostics);
         var assembly = GeneratorCompileHarness.EmitAndLoad(run);
-        return Alone(
+        return RegistryAlone.Run(
             (modules, hosts) =>
             {
                 RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
@@ -235,39 +235,13 @@ internal sealed class DelegationLiveHost : IAsyncDisposable
             });
     }
 
-    private static void Map(WebApplication app) => Alone(
+    private static void Map(WebApplication app) => RegistryAlone.Run(
         (modules, hosts) =>
         {
             modules.Add(Built.Value.Module);
             hosts.Add(Built.Value.Mcp);
             return app.MapApiLite();
         });
-
-    private static T Alone<T>(Func<List<ApiLiteModule>, List<ApiLiteMcpHostRegistration>, T> action)
-    {
-        const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Static;
-        var registry = typeof(ApiLiteRegistry);
-        var gate = (System.Threading.Lock)registry.GetField("Gate", flags)!.GetValue(null)!;
-        var modules = (List<ApiLiteModule>)registry.GetField("modules", flags)!.GetValue(null)!;
-        var hosts = (List<ApiLiteMcpHostRegistration>)registry.GetField("mcpHosts", flags)!.GetValue(null)!;
-        lock (gate)
-        {
-            var saved = (Modules: modules.ToArray(), Hosts: hosts.ToArray());
-            modules.Clear();
-            hosts.Clear();
-            try
-            {
-                return action(modules, hosts);
-            }
-            finally
-            {
-                modules.Clear();
-                modules.AddRange(saved.Modules);
-                hosts.Clear();
-                hosts.AddRange(saved.Hosts);
-            }
-        }
-    }
 
     private sealed class Authorizer(DelegationLiveHost live, IServiceProvider services) : IAuthorizer
     {
