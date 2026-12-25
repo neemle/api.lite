@@ -1,4 +1,5 @@
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Neemle.ApiLite.Generator;
 using Xunit;
 using static System.StringComparison;
@@ -95,10 +96,8 @@ public sealed class ValidationOptionsTests
         Assert.Equal("", Generated(run));
     }
 
-    [Theory(DisplayName = "[UC-025] no value of either property changes an emitted byte")]
+    [Theory(DisplayName = "[UC-025] publishing and a refused value change no emitted byte")]
     [InlineData("true", null)]
-    [InlineData(null, "list")]
-    [InlineData("true", "list")]
     [InlineData("yes", "all")]
     public void The_generated_text_does_not_depend_on_the_values(string? publish, string? errors)
     {
@@ -107,6 +106,26 @@ public sealed class ValidationOptionsTests
         Assert.Contains("GeneratedValidation", baseline, Ordinal);
         Assert.Equal(baseline, Generated(Run(Properties(publish, errors))));
     }
+
+    [Theory(DisplayName = "[UC-025] list adds the Collect methods and changes no Validate method")]
+    [InlineData(null, "list")]
+    [InlineData("true", "list")]
+    public void List_adds_Collect_and_keeps_Validate(string? publish, string? errors)
+    {
+        var baseline = Run(Properties(null, null));
+        var listed = Run(Properties(publish, errors));
+
+        Assert.NotEmpty(Methods(baseline, "Validate"));
+        Assert.Equal(Methods(baseline, "Validate"), Methods(listed, "Validate"));
+        Assert.Empty(Methods(baseline, "Collect"));
+        Assert.NotEmpty(Methods(listed, "Collect"));
+    }
+
+    private static string[] Methods(GeneratorCompileHarness.Outcome run, string prefix) =>
+        [.. run.Output.SyntaxTrees.Skip(1)
+            .SelectMany(tree => tree.GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>())
+            .Where(method => method.Identifier.Text.StartsWith(prefix, Ordinal))
+            .Select(method => method.ToString())];
 
     [Fact(DisplayName = "[UC-025] equal properties give equal options, so the pipeline sees no change")]
     public void The_value_is_equal_for_equal_input()
