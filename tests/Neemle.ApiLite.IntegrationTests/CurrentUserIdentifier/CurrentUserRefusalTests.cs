@@ -1,9 +1,9 @@
-using System.Text.Json;
 using Xunit;
 using static Neemle.ApiLite.Tests.AuthFixtures.DelegationFixture;
 
 namespace Neemle.ApiLite.Tests;
 
+[Collection(nameof(CurrentUserHost))]
 [Trait("Layer", "Integration")]
 public sealed class CurrentUserRefusalTests
 {
@@ -102,11 +102,7 @@ public sealed class CurrentUserRefusalTests
         var anonymous = await live.Tool(tool, arguments, null);
         var served = await live.Tool(tool, arguments, User);
 
-        using var answer = JsonDocument.Parse(refused.Body);
-        var result = answer.RootElement.GetProperty("result");
-        Assert.True(result.GetProperty("isError").GetBoolean(), refused.Body);
-        Assert.Equal(CurrentUserRefusal.Text, result.GetProperty("content")[0].GetProperty("text").GetString());
-        Assert.Equal("validation", result.GetProperty("structuredContent").GetProperty("kind").GetString());
+        CurrentUserRefusal.IsToolError(refused.Body);
         Assert.DoesNotContain(Alice, refused.Body);
         Assert.Empty(asked);
         Assert.Empty(before);

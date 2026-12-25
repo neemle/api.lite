@@ -13,7 +13,7 @@ internal sealed class CurrentUserHost : IAsyncDisposable
         [assembly: ApiLiteModel("parcelId", typeof(Guid), typeof(ParcelAccess), Reach = nameof(ParcelAccess.Reach))]
         [assembly: ApiLiteGate(typeof(OwnedAttribute), Model = "parcelId", Method = nameof(ParcelAccess.Owns))]
 
-        """ + CurrentUserDeclarations.Types + """
+        """ + PublicToolDeclarations.Audit + CurrentUserDeclarations.Types + PublicToolDeclarations.Types + """
         public sealed class OwnedAttribute : Attribute { }
 
         public sealed class ParcelAccess
@@ -31,10 +31,8 @@ internal sealed class CurrentUserHost : IAsyncDisposable
             }
         }
 
-        public static class Marker
+        public static partial class Marker
         {
-            public static List<string> Rows { get; } = [];
-
             public static Task<IResult> Rest(string what)
             {
                 Rows.Add(what);
@@ -45,15 +43,6 @@ internal sealed class CurrentUserHost : IAsyncDisposable
             {
                 Rows.Add(what);
                 return Task.FromResult(Outcome<Row>.Ok(new Row(what)));
-            }
-        }
-
-        public static class Actor
-        {
-            public static IDisposable EnterUser(Guid userId)
-            {
-                Marker.Rows.Add("actor:" + userId);
-                return new System.IO.MemoryStream();
             }
         }
 
@@ -159,7 +148,7 @@ internal sealed class CurrentUserHost : IAsyncDisposable
         if (delegated) Delegate(registered);
         else registered.AddSingleton<IAuthenticator, SecHeaderAuthenticator>();
         registered.AddSingleton<IAuthorizer>(new Authorizer(this));
-        foreach (var type in new[] { "ParcelAccess", "DocAccess", "NoteAudit" })
+        foreach (var type in new[] { "ParcelAccess", "DocAccess", "NoteAudit", "WriteLog" })
         {
             services[type] = Activator.CreateInstance(module.Assembly.GetType(type)!)!;
             registered.AddSingleton(module.Assembly.GetType(type)!, services[type]);
