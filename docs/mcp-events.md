@@ -48,6 +48,9 @@ caller: the gate is asked when the type is used.
 decides what arguments, cursor and age it takes, and refuses one with `McpEventRefusedException`. The library does not
 check arguments against the input schema and passes event data through unchanged.
 
+The occurrences of one event type follow each other in the order they were published, and their timestamps do not
+decrease in cursor order. A webhook replay relies on it: its age limit ends when its position first moves.
+
 The default `InMemoryMcpEventSource` keeps a ring of `McpOptions.EventRingCapacity` occurrences per event type. It is for
 one instance: it is not durable, it does not remove a repeated `eventId`, and several instances need a source of the
 host's own. A cursor names the event type and a position and is authenticated with `McpOptions.EventCursorKey` (empty: a
