@@ -63,7 +63,7 @@ internal static class JsonText
                 case JsonTokenType.String when reader.ValueIsEscaped:
                     _ = Decoded(ref reader);
                     break;
-                case JsonTokenType.Number when !(reader.TryGetDouble(out var number) && double.IsFinite(number)):
+                case JsonTokenType.Number when !(reader.TryGetDouble(out var number) & double.IsFinite(number)):
                     return NotFinite;
             }
         }
