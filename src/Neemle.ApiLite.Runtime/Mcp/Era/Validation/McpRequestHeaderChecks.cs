@@ -55,18 +55,8 @@ internal static class McpRequestHeaderChecks
 
     // The member is judged only when it is a string; text that is not valid UTF-16 (a lone surrogate escape) cannot be
     // read and cannot equal a header, so it differs.
-    private static bool Differs(JsonElement parent, string name, string? header)
-    {
-        if (parent.ValueKind != JsonValueKind.Object || !parent.TryGetProperty(name, out var member)
-            || member.ValueKind != JsonValueKind.String)
-            return false;
-        try
-        {
-            return !string.Equals(member.GetString(), header, StringComparison.Ordinal);
-        }
-        catch (InvalidOperationException)
-        {
-            return true;
-        }
-    }
+    private static bool Differs(JsonElement parent, string name, string? header) =>
+        parent.ValueKind == JsonValueKind.Object && parent.TryGetProperty(name, out var member)
+        && member.ValueKind == JsonValueKind.String
+        && (McpScalarReads.Text(member) is not { } text || !string.Equals(text, header, StringComparison.Ordinal));
 }

@@ -72,14 +72,7 @@ public sealed class ChainMcpTests
     [InlineData("no answer")]
     public async Task A_failing_mcp_provider_fails_closed(string how)
     {
-        var first = how switch
-        {
-            "throws" => Fake("a", FakeAuthStep.Throw(new InvalidOperationException("boom"))),
-            "faults" => Fake("a", FakeAuthStep.Fault(new InvalidOperationException("boom"))),
-            "failed" => Fake("a", FakeAuthStep.Failed()),
-            "undefined kind" => (IAuthenticationProvider)ScriptedProvider.Undefined(),
-            _ => ScriptedProvider.NoAnswer(),
-        };
+        var first = ScriptedProvider.Failing(how);
         var next = Fake("b", FakeAuthStep.Authenticated(ChainHost.Principal()));
         var host = Mcp(first, next);
 

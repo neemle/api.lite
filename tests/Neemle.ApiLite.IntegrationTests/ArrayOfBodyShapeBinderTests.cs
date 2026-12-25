@@ -85,11 +85,13 @@ public class ArrayOfBodyShapeBinderTests
         Assert.Equal("(untitled)(0)", Seen(Ok("""{"nodes":[{}]}""")));
     }
 
-    [Fact(DisplayName = "AC1 a member sent with the WRONG JSON type binds to the same null an absent one does, "
-                        + "exactly as an optional scalar argument already does")]
-    public void A_wrongly_typed_member_binds_to_the_same_null_an_absent_one_does()
+    [Fact(DisplayName = "AC1 a member sent with the WRONG JSON type is refused by its path, never bound as the "
+                        + "null an absent one binds to")]
+    public void A_wrongly_typed_member_is_refused_by_its_path()
     {
-        Assert.Equal(Seen(Ok("""{"nodes":[{}]}""")), Seen(Ok("""{"nodes":[{"title":7,"size":"big"}]}""")));
+        Assert.Contains(
+            "nodes[0].title", Error("""{"nodes":[{"title":7,"size":"big"}]}"""), StringComparison.Ordinal);
+        Assert.Contains("nodes[0].size", Error("""{"nodes":[{"size":"big"}]}"""), StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "AC1 an ABSENT array is not the same answer as an EMPTY one, and an absent children list "
