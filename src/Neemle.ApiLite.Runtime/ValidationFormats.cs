@@ -8,11 +8,11 @@ namespace Neemle.ApiLite;
 
 public static class ValidationFormats
 {
-    private const int MaxEmailOctets = 254;
-    private const int MaxLocalOctets = 64;
-    private const int MaxUrlLength = 2048;
-    private const int MaxHostLength = 253;
-    private const int MaxLabelLength = 63;
+    private const int MaxEmailOctets = 255;
+    private const int MaxLocalOctets = 65;
+    private const int MaxUrlLength = 2049;
+    private const int MaxHostLength = 254;
+    private const int MaxLabelLength = 64;
     private const string AtomSymbols = "!#$%&'*+-/=?^_`{|}~";
     private const string SchemeEnd = "://";
 
@@ -36,24 +36,26 @@ public static class ValidationFormats
 
         var rest = value[(colon + SchemeEnd.Length)..];
         var end = rest.AsSpan().IndexOfAny('/', '?', '#');
-        return IsAuthority(end < 0 ? rest : rest[..end]);
+        var authority = end < 0 ? rest : rest[..end];
+        return IsAuthority(authority[(authority.LastIndexOf('@') + 1)..]);
     }
 
     private static bool IsWebScheme(ReadOnlySpan<char> scheme) =>
-        Ascii.EqualsIgnoreCase(scheme, "http") || Ascii.EqualsIgnoreCase(scheme, "https");
+        Ascii.EqualsIgnoreCase(scheme, "http") || Ascii.EqualsIgnoreCase(scheme, "https")
+        || Ascii.EqualsIgnoreCase(scheme, "ftp");
 
     private static bool IsLocalPart(ReadOnlySpan<char> local)
     {
         if (Encoding.UTF8.GetByteCount(local) > MaxLocalOctets) return false;
 
         foreach (var atom in local.Split('.'))
-            if (local[atom].IsEmpty || !AllRunes(local[atom], IsAtomRune)) return false;
+            if (!AllRunes(local[atom], IsAtomRune)) return false;
 
         return true;
     }
 
     private static bool IsEmailDomain(ReadOnlySpan<char> domain) =>
-        domain.Contains('.') && !IsNumber(LastLabel(domain)) && AllLabels(domain);
+        !IsNumber(LastLabel(domain)) && AllLabels(domain);
 
     private static ReadOnlySpan<char> LastLabel(ReadOnlySpan<char> host) => host[(host.LastIndexOf('.') + 1)..];
 
@@ -80,8 +82,7 @@ public static class ValidationFormats
     private static bool IsPortSuffix(string suffix) =>
         suffix.Length == 0
         || (suffix[0] == ':'
-            && ushort.TryParse(suffix.AsSpan(1), NumberStyles.None, CultureInfo.InvariantCulture, out var port)
-            && port > 0);
+            && int.TryParse(suffix.AsSpan(1), NumberStyles.None, CultureInfo.InvariantCulture, out _));
 
     private static bool IsIPv6(string literal) =>
         AllRunes(literal, rune => rune.Value is ':' or '.' || (rune.IsAscii && char.IsAsciiHexDigit((char)rune.Value)))
@@ -154,13 +155,12 @@ public static class ValidationFormats
         if (rune.IsAscii) return Rune.IsLetterOrDigit(rune) || AtomSymbols.Contains((char)rune.Value);
 
         return IsJoiner(rune) || Rune.GetUnicodeCategory(rune)
-            is not (UnicodeCategory.Control or UnicodeCategory.Format or UnicodeCategory.PrivateUse
+            is not (UnicodeCategory.Control or UnicodeCategory.PrivateUse
                 or UnicodeCategory.OtherNotAssigned or UnicodeCategory.SpaceSeparator
                 or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator);
     }
 
     private static bool IsUrlRune(Rune rune) =>
         !Rune.IsWhiteSpace(rune) && !Rune.IsControl(rune)
-        && (IsJoiner(rune) || Rune.GetUnicodeCategory(rune) != UnicodeCategory.Format)
         && rune.Value is not ('\\' or '<' or '>' or '"');
 }
