@@ -184,6 +184,17 @@ The served document declares one security scheme for each REST provider, and eac
 alternatives; a restricted operation lists only its providers. `OpenApiDocument.Compose` writes the schemes it is given,
 and throws for a restricted operation that names a scheme it was not given ([configuration manual](configuration-manual.md#openapi)).
 
+Three limits apply to a document you compose yourself:
+
+- `OpenApiDocument.Compose` with no scheme writes `"security": []` on a protected operation, which OpenAPI reads as no
+  security, while the operation still lists `401`. Pass it the schemes of your REST providers. A restricted operation
+  throws instead.
+- The generated `<Assembly>OpenApi.Paths` hold a marker, `[{"@apilite.rest":[]}]` (`[{"@apilite.rest:r,m":[]}]` for an
+  action restricted to `r,m`), not scheme names. `MapApiLite()` and `Compose` replace it; an application that puts the
+  raw paths into a document itself publishes the marker.
+- A module built by an older generator holds the literal requirement `bearer`, which nothing replaces. `MapApiLite()`
+  refuses to start unless a REST provider is named `bearer`; `Compose` writes it as it is, whatever schemes it was given.
+
 ## Not verified
 
 The real NativeAOT publish of an application that uses these providers was not verified.
