@@ -95,4 +95,46 @@ public sealed class ValidationAsTypedBodyTests
     [InlineData("when", "?at=2026-08-04T10:00:00Z")]
     public async Task A_full_date_is_bound(string path, string query) =>
         Assert.Equal((200, "ran:2026-08-04"), await AsTypedFixture.Rest(path, query));
+
+    private const string Id = "7b3f2f0e-1111-4222-8333-444455556666";
+
+    [Theory(DisplayName = "[SEC][UC-025] a padded number, boolean, date or UUID on a query is a 400, never trimmed")]
+    [InlineData("scalars", "?gid=%20" + Id, "query parameter 'gid' must be a valid guid")]
+    [InlineData("scalars", "?flag=true%20", "query parameter 'flag' must be a valid bool")]
+    [InlineData("scalars", "?n=%205", "query parameter 'n' must be a valid int")]
+    [InlineData("scalars", "?n=5%00", "query parameter 'n' must be a valid int")]
+    [InlineData("scalars", "?d=1.5%09", "query parameter 'd' must be a valid double")]
+    [InlineData("more", "?big=%205", "query parameter 'big' must be a valid long")]
+    [InlineData("more", "?money=1%20", "query parameter 'money' must be a valid decimal")]
+    [InlineData("more", "?f=%201", "query parameter 'f' must be a valid float")]
+    [InlineData("more", "?owner=%20" + Id, "query parameter 'owner' is required and must be a valid guid")]
+    [InlineData("on", "?on=%202026-08-04", "query parameter 'on' must be a valid dateonly")]
+    [InlineData("when", "?at=2026-08-04%20", "query parameter 'at' must be a valid datetime")]
+    [InlineData("day", "?day=%202026-08-04", "day must be a date in yyyy-MM-dd form")]
+    public Task A_padded_query_value_is_refused(string path, string query, string message) =>
+        AsTypedFixture.Refuses(AsTypedFixture.Rest(path, query), message);
+
+    [Theory(DisplayName = "[SEC][UC-025] a padded UUID or number on a route is a 400")]
+    [InlineData("key/{mode}", " " + Id, "route parameter 'mode' must be a valid guid")]
+    [InlineData("num/{mode}", "5 ", "route parameter 'mode' must be a valid int")]
+    public Task A_padded_route_value_is_refused(string path, string sent, string message) =>
+        AsTypedFixture.Refuses(AsTypedFixture.Rest(path, mode: sent), message);
+
+    [Theory(DisplayName = "[SEC][UC-025] a padded number, date or UUID argument of a tool is a tool error")]
+    [InlineData("t.scalars", "{\"gid\":\" " + Id + "\"}", "gid must be a UUID")]
+    [InlineData("t.scalars", """{"n":" 5"}""", "n must be a whole number")]
+    [InlineData("t.scalars", """{"d":"1.5\t"}""", "d must be a finite number")]
+    [InlineData("t.when", """{"at":"2026-08-04 "}""", "at is not a date")]
+    [InlineData("t.tag", """{"top":" 1"}""", "top must be a finite number")]
+    public async Task A_padded_tool_argument_is_refused(string tool, string arguments, string start)
+    {
+        var answer = await AsTypedFixture.Tool(tool, arguments);
+
+        Assert.True(answer.Refused);
+        Assert.StartsWith(start, answer.Text, StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "[SEC][UC-025] a padded number inside a REST body is a 400")]
+    public Task A_padded_body_number_is_refused() =>
+        AsTypedFixture.Refuses(AsTypedFixture.Rest("tag", body: """{"top":" 1"}"""), "invalid JSON body");
 }
