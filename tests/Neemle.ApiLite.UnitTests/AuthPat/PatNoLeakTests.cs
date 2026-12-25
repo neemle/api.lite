@@ -1,7 +1,6 @@
-using System.Text;
-using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static Neemle.ApiLite.Tests.PatKit;
+using static Neemle.ApiLite.Tests.PatLeakKit;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -9,40 +8,9 @@ namespace Neemle.ApiLite.Tests;
 [Trait("Layer", "Unit")]
 public sealed class PatNoLeakTests
 {
-    private const string McpBody = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}";
+    private static string Observed(ChainReply reply, PatLogCapture logs) => PatLeakKit.Observed(reply, logs.All);
 
-    private static ChainHost Start(PatLookups lookups, PatLogCapture logs) => ChainHost.Start(
-        options =>
-        {
-            options.Auth.Rest.Use(PatKit.Provider(lookups));
-            options.Auth.Mcp.Use(PatKit.Provider(lookups));
-        },
-        configureServices: services => services.AddSingleton<Microsoft.Extensions.Logging.ILoggerProvider>(logs));
-
-    private static string Observed(ChainReply reply, PatLogCapture logs)
-    {
-        var text = new StringBuilder(reply.Body).Append(reply.Challenge).Append(logs.All);
-        foreach (var (key, value) in reply.Context.Items)
-        {
-            text.Append(key).Append(value);
-        }
-
-        var principal = ChainStash.Read(reply.Context)?.Principal;
-        if (principal is not null)
-        {
-            text.Append(principal.Subject).Append(principal.Scheme).Append(principal.CredentialId);
-            text.AppendJoin('|', principal.Scopes).AppendJoin('|', principal.Audiences);
-            text.AppendJoin('|', principal.Claims.Select(c => c.Key + string.Join(',', c.Value)));
-        }
-
-        return text.ToString();
-    }
-
-    private static async Task<ChainReply[]> Both(ChainHost host, string token) =>
-    [
-        await host.Send(ChainHost.ProtectedPath, prepare: Authorize(token)),
-        await host.Send("/mcp", "POST", "application/json", McpBody, Authorize(token)),
-    ];
+    private static Task<ChainReply[]> Both(ChainHost host, string token) => PatLeakKit.Both(host, Authorize(token));
 
     [Theory(DisplayName = "[SEC][UC-033] [APIL-135 AC2] a sentinel token never appears in the principal, the "
         + "response, the logger output or HttpContext.Items, accepted or refused, on REST and on MCP")]
@@ -53,13 +21,7 @@ public sealed class PatNoLeakTests
     public async Task A_sentinel_token_leaves_no_trace(string outcome)
     {
         var logs = new PatLogCapture();
-        var lookups = outcome switch
-        {
-            "accepted" => PatLookups.Accepting(),
-            "unknown" => PatLookups.Unknown(),
-            "throwing" => PatLookups.Throwing(t => new InvalidOperationException("lookup of " + t)),
-            _ => PatLookups.Faulting(t => new ArgumentException("lookup of " + t, new Exception(t))),
-        };
+        var lookups = Lookups(outcome);
 
         var replies = await Both(Start(lookups, logs), Sentinel);
 

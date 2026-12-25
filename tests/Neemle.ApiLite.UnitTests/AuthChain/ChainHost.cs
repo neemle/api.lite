@@ -29,7 +29,7 @@ internal sealed class ChainHost
     internal const string McpLookalikePath = "/mcp/things";
     internal const string Subject = "user-1";
 
-    private ChainHost()
+    internal ChainHost()
     {
     }
 
