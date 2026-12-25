@@ -1,4 +1,5 @@
 using Xunit;
+using static Neemle.ApiLite.Tests.PollWire;
 using static Neemle.ApiLite.Tests.PushRig;
 
 namespace Neemle.ApiLite.Tests;
@@ -6,17 +7,14 @@ namespace Neemle.ApiLite.Tests;
 [Trait("Layer", "Unit")]
 public sealed class PushIsolationTests
 {
-    private const string RegionA = "{\"region\":\"a\"}";
-    private const string RegionB = "{\"region\":\"b\"}";
-
     [Fact(DisplayName = "[SEC][UC-045] [APIL-116 AC8] a stream of arguments A receives no occurrence of arguments B, "
                         + "both directions, for two principals")]
     public async Task Arguments_isolate()
     {
         using var rig = new PushRig();
-        var a = await rig.ActiveAsync(new PushAsk(PollRig.Params(more: "\"arguments\":" + RegionA)));
+        var a = await rig.ActiveAsync(new PushAsk(Params(more: "\"arguments\":" + RegionA)));
         var b = await rig.ActiveAsync(
-            new PushAsk(PollRig.Params(more: "\"arguments\":" + RegionB)) { User = EventsCoreFixtures.Other });
+            new PushAsk(Params(more: "\"arguments\":" + RegionB)) { User = EventsCoreFixtures.Other });
         await rig.Clock.ArmedAsync();
         await rig.Clock.ArmedAsync();
 

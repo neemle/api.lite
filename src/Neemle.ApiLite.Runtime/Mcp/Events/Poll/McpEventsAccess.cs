@@ -6,6 +6,18 @@ namespace Neemle.ApiLite;
 
 internal static class McpEventsAccess
 {
+    internal static async Task<IResult> RefusingAsync(McpModernCall call, Func<Task<IResult>> serve)
+    {
+        try
+        {
+            return await serve();
+        }
+        catch (McpEventRefusedException refused)
+        {
+            return McpEventsPollAnswer.Refused(call.Id, refused);
+        }
+    }
+
     internal static async Task<IResult> AdmittedAsync(
         McpModernCall call, string name, JsonElement arguments, Func<McpEventType, Task<IResult>> serve)
     {

@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
+using static Neemle.ApiLite.Tests.PollWire;
 using static Neemle.ApiLite.Tests.PushRig;
 
 namespace Neemle.ApiLite.Tests;
@@ -26,7 +27,7 @@ public sealed class PushLifetimeTests
     public async Task Stopping()
     {
         using var rig = new PushRig();
-        var call = await rig.ActiveAsync(new PushAsk(PollRig.Params()) { Id = "\"s-1\"" });
+        var call = await rig.ActiveAsync(new PushAsk(Params()) { Id = "\"s-1\"" });
         await rig.Clock.ArmedAsync();
 
         await rig.Stopping.CancelAsync();
@@ -38,11 +39,13 @@ public sealed class PushLifetimeTests
 
     [Theory(DisplayName = "[SEC][UC-045] [APIL-116 AC5] stopping or abort ends a read that does not return; only "
                           + "stopping is answered with the final result")]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task A_read_that_hangs(bool stopping)
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public async Task A_read_that_hangs(bool stopping, bool ownFailure)
     {
-        var source = new PushHangingSource(1);
+        var source = new PushHangingSource(1) { OwnFailure = ownFailure };
         using var rig = new PushRig(services: services => services.AddSingleton<IMcpEventSource>(source));
         var call = await rig.ActiveAsync();
         await rig.TickAsync();
@@ -62,7 +65,7 @@ public sealed class PushLifetimeTests
     {
         var source = new PushHangingSource(0);
         using var rig = new PushRig(services: services => services.AddSingleton<IMcpEventSource>(source));
-        var call = await rig.StartAsync(new PushAsk(PollRig.Params()));
+        var call = await rig.StartAsync(new PushAsk(Params()));
 
         call.Lifetime.Disconnect();
 

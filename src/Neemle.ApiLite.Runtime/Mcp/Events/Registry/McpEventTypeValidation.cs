@@ -1,5 +1,3 @@
-using System.Text.Json;
-
 namespace Neemle.ApiLite;
 
 internal static class McpEventTypeValidation
@@ -41,39 +39,12 @@ internal static class McpEventTypeValidation
     private static void Schema(string type, string what, string? text)
     {
         if (text is null) throw Refused(type, $"has no {what}");
-        if (text.Length > McpRegistryLimits.MaxSchemaBytes) throw TooLarge(type, what);
-        var bytes = Utf8(type, what, text);
-        if (bytes.Length > McpRegistryLimits.MaxSchemaBytes) throw TooLarge(type, what);
-        Shape(type, what, bytes);
+        if (McpSchemaCheck.Flaw(text, McpSchemaKind.EventType) is { } flaw)
+            throw Refused(type, $"has {McpToolValidation.WithArticle(what)} {flaw}");
     }
-
-    private static McpRegistryException TooLarge(string type, string what) =>
-        Refused(type, $"has an {what} over {McpRegistryLimits.MaxSchemaBytes} bytes");
 
     private static byte[] Utf8(string type, string what, string text) =>
         McpWellFormedText.Utf8(text) ?? throw Refused(type, $"has a {what} that is not well-formed text");
-
-    private static void Shape(string type, string what, byte[] bytes)
-    {
-        const int levels = McpRegistryLimits.ListedSchemaMaxDepth;
-        using var document = Document(bytes);
-        if (document?.RootElement.ValueKind != JsonValueKind.Object)
-            throw Refused(type, $"has an {what} that is not a JSON object");
-        if (!McpEventArguments.FitsDepth(document.RootElement, levels))
-            throw Refused(type, $"has an {what} nested over {levels} levels");
-    }
-
-    private static JsonDocument? Document(byte[] bytes)
-    {
-        try
-        {
-            return JsonDocument.Parse(bytes);
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
-    }
 
     private static void Access(McpEventType type)
     {

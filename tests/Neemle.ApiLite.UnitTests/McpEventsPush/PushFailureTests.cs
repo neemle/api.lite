@@ -1,5 +1,7 @@
+using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
+using static Neemle.ApiLite.Tests.PollWire;
 using static Neemle.ApiLite.Tests.PushRig;
 
 namespace Neemle.ApiLite.Tests;
@@ -60,11 +62,7 @@ public sealed class PushFailureTests
     {
         var source = FailingAfterFirst(false);
         using var rig = Sourced(source);
-        var writes = 0;
-        var call = await rig.ActiveAsync(new PushAsk(PollRig.Params())
-        {
-            Gate = _ => ++writes == 1 ? Task.CompletedTask : throw new IOException("gone"),
-        });
+        var call = await rig.ActiveAsync(new PushAsk(Params()) { Gate = FailsAt(2) });
 
         await rig.TickAsync();
         await call.EndedAsync();
@@ -114,7 +112,7 @@ public sealed class PushFailureTests
         await rig.PublishAsync("evt_1");
         await rig.PublishAsync("evt_2");
 
-        var call = await rig.OpenAsync(new PushAsk(PollRig.Params(from, "\"maxAgeMs\":500")));
+        var call = await rig.OpenAsync(new PushAsk(Params(from, "\"maxAgeMs\":500")));
         var active = await call.ParamsAsync("active");
         var replayed = (await call.EventIdAsync(), await call.EventIdAsync());
         await rig.PublishAsync("evt_live");
@@ -124,6 +122,61 @@ public sealed class PushFailureTests
         Assert.Equal(("evt_1", "evt_2"), replayed);
         Assert.Equal("evt_live", await call.EventIdAsync());
         await call.CloseAsync();
+    }
+
+    public static TheoryData<string> Unrenderable => ["batch", "events", "occurrence", "data", "disposed"];
+
+    [Theory(DisplayName = "[SEC][UC-045] [APIL-116 AC6] a first batch that cannot be rendered is -32603 and keeps "
+                          + "no slot")]
+    [MemberData(nameof(Unrenderable))]
+    public async Task The_first_batch_cannot_be_rendered(string shape)
+    {
+        using var rig = Sourced(new PollSource(_ => Broken(shape)));
+
+        var call = await rig.StartAsync(new PushAsk(Params()));
+
+        Assert.Equal(Failure(-32603, "Internal error"), await call.RefusedAsync());
+        Assert.Equal((200, 0, 0), (call.Context.Response.StatusCode, rig.Streams.Count, rig.Budget.Taken));
+    }
+
+    [Theory(DisplayName = "[SEC][UC-045] [APIL-116 AC11] a later batch that cannot be rendered gives one error, "
+                          + "nothing of it is sent and delivery resumes from the same cursor")]
+    [MemberData(nameof(Unrenderable))]
+    public async Task A_later_batch_cannot_be_rendered(string shape)
+    {
+        var reads = 0;
+        var source = new PollSource(_ => ++reads switch
+        {
+            1 => Batch("c1"),
+            2 or 3 => Broken(shape),
+            _ => Batch("c4", Occurrence("evt_1", "c4")),
+        });
+        using var rig = Sourced(source);
+        var call = await rig.ActiveAsync();
+
+        await rig.TickAsync();
+        Assert.Equal(Failed, await call.NextAsync());
+        await rig.TickAsync();
+        await rig.TickAsync();
+
+        Assert.Equal("evt_1", await call.EventIdAsync());
+        Assert.Equal([null, "c1", "c1", "c1"], source.Reads.Select(x => x.Cursor));
+        await call.CloseAsync();
+    }
+
+    private static McpEventBatch Broken(string shape) => shape switch
+    {
+        "batch" => null!,
+        "events" => new McpEventBatch(null!, "c9", false, false),
+        "occurrence" => Batch("c9", Occurrence("evt_0", "c9"), null!),
+        "data" => Batch("c9", Occurrence("evt_0", "c9") with { Data = default }),
+        _ => Batch("c9", Occurrence("evt_0", "c9") with { Data = Disposed() }),
+    };
+
+    private static JsonElement Disposed()
+    {
+        using var document = JsonDocument.Parse("{}");
+        return document.RootElement;
     }
 
     private static PollSource FailingAfterFirst(bool refusing)

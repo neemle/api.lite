@@ -14,21 +14,17 @@ internal sealed class McpEventsStreamLoop(McpEventsStreamFeed feed, McpEventsStr
 
     private bool failing;
 
-    internal async Task RunAsync(McpEventBatch first, CancellationToken stopping)
+    internal async Task RunAsync(McpEventsStreamBatch first, CancellationToken stopping)
     {
         if (!await wire.SendAsync(Active(first))) return;
-        using var ending = CancellationTokenSource.CreateLinkedTokenSource(wire.Closed, stopping);
-        try
-        {
-            var open = await DeliverAsync(first);
-            while (open && !ending.IsCancellationRequested) open = await TurnAsync(ending.Token);
-            if (!open) return;
-        }
-        catch (OperationCanceledException) when (ending.IsCancellationRequested)
-        {
-        }
+        await McpStreamEnding.RunAsync(wire.Closed, stopping, ending => OpenAsync(first, ending), CompleteAsync);
+    }
 
-        if (!wire.Closed.IsCancellationRequested) await CompleteAsync();
+    private async Task<bool> OpenAsync(McpEventsStreamBatch first, CancellationToken ending)
+    {
+        var open = await DeliverAsync(first);
+        while (open && !ending.IsCancellationRequested) open = await TurnAsync(ending);
+        return open;
     }
 
     private async Task<bool> TurnAsync(CancellationToken ending)
@@ -54,7 +50,7 @@ internal sealed class McpEventsStreamLoop(McpEventsStreamFeed feed, McpEventsStr
     private async Task<bool> ReadAsync(CancellationToken ending)
     {
         if (subscription.Changed(out _) is { } changed) return await TerminateAsync(changed);
-        McpEventBatch batch;
+        McpEventsStreamBatch batch;
         try
         {
             batch = await feed.ReadAsync(ending);
@@ -63,8 +59,9 @@ internal sealed class McpEventsStreamLoop(McpEventsStreamFeed feed, McpEventsStr
         {
             return await TerminateAsync(McpEventsStreamEnd.Refused(refused.Message));
         }
-        catch (Exception) when (!ending.IsCancellationRequested)
+        catch (Exception)
         {
+            ending.ThrowIfCancellationRequested();
             return await FailedAsync();
         }
 
@@ -73,16 +70,15 @@ internal sealed class McpEventsStreamLoop(McpEventsStreamFeed feed, McpEventsStr
         return await DeliverAsync(batch);
     }
 
-    private ReadOnlyMemory<byte> Active(McpEventBatch batch) =>
+    private ReadOnlyMemory<byte> Active(McpEventsStreamBatch batch) =>
         McpEventsStreamFrames.Active(subscription.Id, feed.Activate(batch), batch.Truncated, heartbeat);
 
-    private async Task<bool> DeliverAsync(McpEventBatch batch)
+    private async Task<bool> DeliverAsync(McpEventsStreamBatch batch)
     {
-        foreach (var occurrence in batch.Events)
+        foreach (var (frame, cursor) in batch.Events)
         {
-            var frame = McpEventsStreamFrames.Event(subscription.Id, subscription.Type.Name, occurrence);
             if (!await CheckedAsync(frame)) return false;
-            feed.Passed(occurrence.Cursor);
+            feed.Passed(cursor);
         }
 
         feed.Passed(batch.Cursor);

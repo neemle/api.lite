@@ -1,25 +1,24 @@
 using System.Text.Json;
 using Xunit;
+using static Neemle.ApiLite.Tests.PollWire;
 
 namespace Neemle.ApiLite.Tests;
 
 [Trait("Layer", "Integration")]
 public sealed class PollHttpTests : IAsyncLifetime
 {
-    private const string Head = """{"jsonrpc":"2.0","id":1,"result":{"resultType":"complete","events":[""";
-
-    private const string At = ""","name":"orders","timestamp":"2026-01-01T00:00:00+00:00","data":""";
-
-    private PollHttpRig rig = null!;
+    private EventsHttpRig rig = null!;
 
     public async Task InitializeAsync()
     {
-        rig = await PollHttpRig.StartAsync();
-        rig.Types.Apply(
+        rig = await EventsHttpRig.StartAsync(
+            events: true, configure: options => options.TimeProvider = new ManualTimeProvider());
+        rig.Registry.Apply(
         [
-            McpEventTypeChange.Add(Type("orders", McpToolAccess.Public)),
-            McpEventTypeChange.Add(Type("private", McpToolAccess.Authenticated)),
-            McpEventTypeChange.Add(Type("pushed", McpToolAccess.Public) with { Delivery = McpEventDelivery.Push }),
+            McpEventTypeChange.Add(EventsCoreFixtures.Type("orders")),
+            McpEventTypeChange.Add(EventsCoreFixtures.Type(
+                "private", new McpToolSecurity(McpToolAccess.Authenticated))),
+            McpEventTypeChange.Add(EventsCoreFixtures.Type("pushed", delivery: McpEventDelivery.Push)),
         ]);
     }
 
@@ -31,12 +30,11 @@ public sealed class PollHttpTests : IAsyncLifetime
         var from = await CursorAsync();
         for (var i = 1; i <= 3; i++) await PublishAsync("evt_" + i, "{\"n\":" + i + "}");
 
-        var reply = await rig.PollAsync(Params("orders", from), "orders");
+        var reply = await rig.PollAsync(Params(from), "orders");
 
         Assert.Equal(200, reply.Status);
         var cursor = Result(reply.Body).GetProperty("cursor").GetString();
-        var events = string.Join(",", Enumerable.Range(1, 3)
-            .Select(i => "{\"eventId\":\"evt_" + i + "\"" + At + "{\"n\":" + i + "}}"));
+        var events = string.Join(",", Enumerable.Range(1, 3).Select(Event));
         GoldenJson.AssertByteExact(
             Head + events + "],\"cursor\":\"" + cursor + "\",\"truncated\":false,\"hasMore\":false,"
             + "\"nextPollMs\":30000}}",
@@ -93,28 +91,30 @@ public sealed class PollHttpTests : IAsyncLifetime
     public async Task Deep_data_over_http(int levels)
     {
         var from = await CursorAsync();
-        await PublishAsync("evt_1", Nested(levels));
+        await PublishAsync("evt_1", NestedJson.Objects(levels));
 
-        var reply = await rig.PollAsync(Params("orders", from), "orders");
+        var reply = await rig.PollAsync(Params(from), "orders");
 
         Assert.Equal(200, reply.Status);
-        Assert.Contains("\"data\":" + Nested(levels) + "}]", reply.Body, StringComparison.Ordinal);
+        Assert.Contains("\"data\":" + NestedJson.Objects(levels) + "}]", reply.Body, StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "[SEC][UC-045] [APIL-111 AC12] over HTTP what is accepted at the depth bounds is listed, and "
                         + "what is past them is refused and leaves the lists answering 200")]
     public async Task Listing_depth_over_http()
     {
-        rig.Types.Add(Type("deep", McpToolAccess.Public) with { PayloadSchema = Nested(61) });
-        rig.Tools.Add(Tool("deep_output", Nested(61), null));
-        rig.Tools.Add(Tool("deep_argument", null, "\"a\":" + Nested(58)));
+        var deep = NestedJson.Objects(61);
+        rig.Registry.Add(EventsCoreFixtures.Type("deep") with { PayloadSchema = deep });
+        rig.Tools.Add(RuntimeTools.Public("deep_output", deep, null));
+        rig.Tools.Add(RuntimeTools.Public("deep_argument", null, "\"a\":" + NestedJson.Objects(58)));
 
-        var deeper = Type("deeper", McpToolAccess.Public) with { InputSchema = Nested(62) };
+        var deeper = NestedJson.Objects(62);
         Exception?[] refusals =
         [
-            Record.Exception(() => rig.Types.Add(deeper)),
-            Record.Exception(() => rig.Tools.Add(Tool("deeper_output", Nested(62), null))),
-            Record.Exception(() => rig.Tools.Add(Tool("deeper_argument", null, "\"a\":" + Nested(59)))),
+            Record.Exception(() => rig.Registry.Add(EventsCoreFixtures.Type("deeper") with { InputSchema = deeper })),
+            Record.Exception(() => rig.Tools.Add(RuntimeTools.Public("deeper_output", deeper, null))),
+            Record.Exception(() => rig.Tools.Add(
+                RuntimeTools.Public("deeper_argument", null, "\"a\":" + NestedJson.Objects(59)))),
         ];
         var events = await rig.ModernAsync("events/list");
         var modern = await rig.ModernAsync("tools/list");
@@ -128,32 +128,6 @@ public sealed class PollHttpTests : IAsyncLifetime
             Assert.Contains("\"deep_output\"", body, StringComparison.Ordinal);
             Assert.Contains("\"deep_argument\"", body, StringComparison.Ordinal);
         });
-    }
-
-    private static string Nested(int levels) =>
-        string.Concat(Enumerable.Repeat("{\"a\":", levels - 1)) + "{}" + new string('}', levels - 1);
-
-    private static McpEventType Type(string name, McpToolAccess access) =>
-        new(name, "an event", McpEventDelivery.Poll, """{"type":"object"}""", """{"type":"object"}""")
-        {
-            Security = new McpToolSecurity(access),
-        };
-
-    private static McpRuntimeTool Tool(string name, string? output, string? argument)
-    {
-        McpToolArgumentSpec[] args = argument is null ? [] : [new("arg", "object", false, null, Schema: argument)];
-        return new McpRuntimeTool(
-            new McpToolSpec(name, "a tool", args), output, new McpToolSecurity(McpToolAccess.Public),
-            call => Task.FromResult(McpWire.ToolText(call.RpcId, "ran")));
-    }
-
-    private static string Params(string name, string cursor) =>
-        "{\"name\":\"" + name + "\",\"cursor\":\"" + cursor + "\"}";
-
-    private static JsonElement Result(string body)
-    {
-        using var document = JsonDocument.Parse(body, new JsonDocumentOptions { MaxDepth = 128 });
-        return document.RootElement.GetProperty("result").Clone();
     }
 
     private async Task<string> CursorAsync()

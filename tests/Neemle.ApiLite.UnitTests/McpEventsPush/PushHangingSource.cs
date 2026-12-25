@@ -6,6 +6,8 @@ internal sealed class PushHangingSource(int answered) : IMcpEventSource
 
     internal TaskCompletionSource Hanging { get; } = new();
 
+    internal bool OwnFailure { get; init; }
+
     public ValueTask<McpEventOccurrence> PublishAsync(
         McpEventPublication publication, CancellationToken cancellationToken = default) =>
         answers.PublishAsync(publication, cancellationToken);
@@ -14,7 +16,15 @@ internal sealed class PushHangingSource(int answered) : IMcpEventSource
     {
         if (answers.Reads.Count < answered) return await answers.ReadAsync(read, cancellationToken);
         Hanging.TrySetResult();
-        await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+        try
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+        }
+        catch (OperationCanceledException) when (OwnFailure)
+        {
+            throw new IOException("the read was cancelled");
+        }
+
         throw new InvalidOperationException("a read ends only by its token");
     }
 }

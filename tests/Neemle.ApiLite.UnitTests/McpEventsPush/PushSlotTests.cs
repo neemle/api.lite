@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
+using static Neemle.ApiLite.Tests.PollWire;
 using static Neemle.ApiLite.Tests.PushRig;
 
 namespace Neemle.ApiLite.Tests;
@@ -17,12 +18,9 @@ public sealed class PushSlotTests
         await listen.Sink.NextAsync();
         var events = await rig.ActiveAsync();
 
-        var refused = await rig.StartAsync(new PushAsk(PollRig.Params()));
+        var refused = await rig.StartAsync(new PushAsk(Params()));
 
-        Assert.Equal(
-            "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32025,\"message\":\"ResourceExhausted\","
-            + "\"data\":{\"limit\":\"streams\",\"max\":2}}}",
-            await refused.RefusedAsync());
+        Assert.Equal(Exhausted(2), await refused.RefusedAsync());
         Assert.Equal(503, refused.Context.Response.StatusCode);
         Assert.Equal("5", refused.Context.Response.Headers.RetryAfter);
         Assert.Equal((false, false, 1, 2), (
@@ -39,7 +37,7 @@ public sealed class PushSlotTests
         var readers = new List<string?>();
         var source = Endless(readers);
         using var rig = new PushRig(services: services => services.AddSingleton<IMcpEventSource>(source));
-        var slow = await rig.OpenAsync(new PushAsk(PollRig.Params())
+        var slow = await rig.OpenAsync(new PushAsk(Params())
         {
             User = EventsCoreFixtures.Other,
             Gate = Stalling(entered),
@@ -88,16 +86,12 @@ public sealed class PushSlotTests
     [InlineData(2)]
     public async Task A_failed_write(int failing)
     {
-        var writes = 0;
         using var rig = new PushRig();
         var from = await rig.HeadAsync();
         await rig.PublishAsync("evt_1");
         await rig.PublishAsync("evt_2");
 
-        var call = await rig.StartAsync(new PushAsk(PollRig.Params(from))
-        {
-            Gate = _ => ++writes == failing ? throw new IOException("gone") : Task.CompletedTask,
-        });
+        var call = await rig.StartAsync(new PushAsk(Params(from)) { Gate = FailsAt(failing) });
         await call.EndedAsync();
 
         Assert.Equal((failing - 1, 0, 0), (call.Sink.Unread, rig.Streams.Count, rig.Budget.Taken));

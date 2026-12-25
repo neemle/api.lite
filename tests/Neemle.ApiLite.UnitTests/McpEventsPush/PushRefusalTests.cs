@@ -1,6 +1,6 @@
-using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
+using static Neemle.ApiLite.Tests.PollWire;
 using static Neemle.ApiLite.Tests.PushRig;
 
 namespace Neemle.ApiLite.Tests;
@@ -14,12 +14,12 @@ public sealed class PushRefusalTests
     [InlineData("{\"name\":\"orders\",\"cursor\":5}", "cursor")]
     [InlineData("{\"name\":\"orders\",\"maxAgeMs\":\"1\"}", "maxAgeMs")]
     public async Task Bad_params(string? parameters, string member) =>
-        await Refused(new PushAsk(parameters), 200, PollRig.Failure(-32602, "Invalid params: " + member));
+        await Refused(new PushAsk(parameters), 200, Failure(-32602, "Invalid params: " + member));
 
     [Fact(DisplayName = "[SEC][UC-045] [APIL-116 AC6] arguments that are no object are -32602")]
     public async Task Bad_arguments() => await Refused(
-        new PushAsk(PollRig.Params(more: "\"arguments\":[]")), 200,
-        PollRig.Failure(-32602, "Invalid params: arguments is not an object"));
+        new PushAsk(Params(more: "\"arguments\":[]")), 200,
+        Failure(-32602, "Invalid params: arguments is not an object"));
 
     [Theory(DisplayName = "[SEC][UC-045] [APIL-116 AC6] an Accept without text/event-stream is 406")]
     [InlineData("")]
@@ -29,7 +29,7 @@ public sealed class PushRefusalTests
     {
         using var rig = new PushRig();
 
-        var call = await rig.StartAsync(new PushAsk(PollRig.Params()) { Accept = accept });
+        var call = await rig.StartAsync(new PushAsk(Params()) { Accept = accept });
 
         Assert.Contains(McpSseBody.NotAcceptableText, await call.RefusedAsync(), StringComparison.Ordinal);
         Assert.Equal((406, 0), (call.Context.Response.StatusCode, rig.Budget.Taken));
@@ -39,7 +39,7 @@ public sealed class PushRefusalTests
     [InlineData("null")]
     [InlineData("true")]
     public async Task A_bad_id(string id) => await Refused(
-        new PushAsk(PollRig.Params()) { Id = id }, 400,
+        new PushAsk(Params()) { Id = id }, 400,
         "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32600,\"message\":\"Invalid Request\"}}");
 
     [Theory(DisplayName = "[SEC][UC-045] [APIL-116 AC6] a missing, repeated or different Mcp-Name is 400 -32020")]
@@ -49,41 +49,37 @@ public sealed class PushRefusalTests
     public async Task A_bad_name_header(params string[] names)
     {
         using var rig = new PushRig();
+        var body = McpDispatch.Request(McpEventsStream.Method, Params());
 
-        var call = await rig.StartAsync(new PushAsk(PollRig.Params()) { Names = names });
+        var reply = await EraRig.NamedAsync(
+            rig.Poll.Services, McpEventsStream.Method, McpEventsStream.HandleAsync, body, names);
 
-        Assert.Contains("\"code\":-32020", await call.RefusedAsync(), StringComparison.Ordinal);
-        Assert.Equal((400, 0), (call.Context.Response.StatusCode, rig.Budget.Taken));
+        Assert.Contains("\"code\":-32020", reply.Body, StringComparison.Ordinal);
+        Assert.Equal((400, 0), (reply.Status, rig.Budget.Taken));
     }
 
     [Fact(DisplayName = "[SEC][UC-045] [APIL-116 AC6] an unknown name is -32023")]
     public async Task Unknown() => await Refused(
-        new PushAsk(PollRig.Params(name: "nothing")) { Names = ["nothing"] }, 200, PollRig.Failure(-32023, "NotFound"));
+        new PushAsk(Params(name: "nothing")), 200, Failure(-32023, "NotFound"));
 
     [Fact(DisplayName = "[SEC][UC-045] [APIL-116 AC6] a refused caller is -32024")]
     public async Task Forbidden()
     {
         using var rig = new PushRig(security: new McpToolSecurity(McpToolAccess.Authenticated));
 
-        var call = await rig.StartAsync(new PushAsk(PollRig.Params()) { User = null });
+        var call = await rig.StartAsync(new PushAsk(Params()) { User = null });
 
-        Assert.Equal(PollRig.Failure(-32024, "Forbidden"), await call.RefusedAsync());
+        Assert.Equal(Failure(-32024, "Forbidden"), await call.RefusedAsync());
         Assert.Equal((200, 0), (call.Context.Response.StatusCode, rig.Budget.Taken));
     }
 
     [Fact(DisplayName = "[SEC][UC-045] [APIL-116 AC6] an admission stage that answered keeps its answer")]
     public async Task The_stage_answered()
     {
-        var stage = new StubStage(async () =>
-        {
-            var response = new HttpContextAccessor().HttpContext!.Response;
-            response.StatusCode = StatusCodes.Status429TooManyRequests;
-            await response.Body.WriteAsync("slow down"u8.ToArray());
-            return false;
-        });
-        using var rig = new PushRig(services: services => services.AddSingleton<IAdmissionStage>(stage));
+        var checks = new McpChecks { Denying = "stage", Answering = true };
+        using var rig = new PushRig(services: services => services.AddSingleton<IAdmissionStage>(checks));
 
-        var call = await rig.StartAsync(new PushAsk(PollRig.Params()));
+        var call = await rig.StartAsync(new PushAsk(Params()));
 
         Assert.Equal("slow down", await call.RefusedAsync());
         Assert.Equal((429, 0, 0), (call.Context.Response.StatusCode, call.Sink.Unread, rig.Budget.Taken));
@@ -96,7 +92,7 @@ public sealed class PushRefusalTests
         rig.Registry.Apply([McpEventTypeChange.Remove(PollRig.Orders)]);
         rig.Registry.Add(EventsCoreFixtures.Type(PollRig.Orders, delivery: McpEventDelivery.Poll));
 
-        var call = await rig.StartAsync(new PushAsk(PollRig.Params()));
+        var call = await rig.StartAsync(new PushAsk(Params()));
 
         Assert.Equal(
             "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32026,\"message\":\"Unsupported\","
@@ -114,14 +110,15 @@ public sealed class PushRefusalTests
         var source = new PollSource(_ => throw (refuses
             ? McpEventRefusedException.Invalid("cursor")
             : new InvalidOperationException("secret")));
-        using var rig = new PushRig(services: services => services.AddSingleton<IMcpEventSource>(source));
 
-        var call = await rig.StartAsync(new PushAsk(PollRig.Params()));
-
-        Assert.Equal(PollRig.Failure(code, message), await call.RefusedAsync());
-        Assert.Equal((200, 0, 0), (call.Context.Response.StatusCode, rig.Streams.Count, rig.Budget.Taken));
-        Assert.Equal("application/json", call.Context.Response.ContentType);
+        await RefusedByTheSource(services => services.AddSingleton<IMcpEventSource>(source), code, message);
     }
+
+    [Fact(DisplayName = "[SEC][UC-045] [APIL-116 AC6] a source that cannot be resolved is -32603 as events/poll "
+                        + "answers it, and keeps no slot")]
+    public async Task The_source_cannot_be_resolved() => await RefusedByTheSource(
+        services => services.AddSingleton<IMcpEventSource>(_ => throw new InvalidOperationException("secret")),
+        -32603, "Internal error");
 
     [Theory(DisplayName = "[SEC][UC-045] [APIL-116 AC6] with Events off or in the legacy era the method is -32601")]
     [InlineData(false, McpEras.Both)]
@@ -134,10 +131,21 @@ public sealed class PushRefusalTests
             options.Eras = eras;
         });
 
-        var call = await rig.StartAsync(new PushAsk(PollRig.Params()));
+        var call = await rig.StartAsync(new PushAsk(Params()));
 
         Assert.Contains("\"code\":-32601", await call.RefusedAsync(), StringComparison.Ordinal);
         Assert.Equal((404, 0), (call.Context.Response.StatusCode, rig.Budget.Taken));
+    }
+
+    private static async Task RefusedByTheSource(Action<IServiceCollection> source, int code, string message)
+    {
+        using var rig = new PushRig(services: source);
+
+        var call = await rig.StartAsync(new PushAsk(Params()));
+
+        Assert.Equal(Failure(code, message), await call.RefusedAsync());
+        Assert.Equal((200, 0, 0), (call.Context.Response.StatusCode, rig.Streams.Count, rig.Budget.Taken));
+        Assert.Equal("application/json", call.Context.Response.ContentType);
     }
 
     private static async Task Refused(PushAsk ask, int status, string body)

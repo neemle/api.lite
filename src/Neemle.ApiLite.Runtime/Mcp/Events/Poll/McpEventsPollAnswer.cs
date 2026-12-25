@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 
@@ -28,7 +27,7 @@ internal static class McpEventsPollAnswer
 
     internal static IResult DataError(
         string id, int status, int code, string message, Action<Utf8JsonWriter> data) =>
-        McpEraResult.Json(status, Frame(id, "error", writer => Members(writer, code, message, data)));
+        McpEraResult.Json(status, McpRpcFrame.Write(id, "error", writer => Members(writer, code, message, data)));
 
     internal static void Members(Utf8JsonWriter writer, int code, string message, Action<Utf8JsonWriter>? data)
     {
@@ -56,7 +55,7 @@ internal static class McpEventsPollAnswer
     }
 
     internal static IResult Batch(string id, string type, McpEventBatch batch, int nextPollMs) =>
-        Json(Frame(id, "result", writer =>
+        Json(McpRpcFrame.Write(id, "result", writer =>
         {
             writer.WriteString(McpModernToolsCall.ResultType, McpModernToolsCall.Complete);
             Events(writer, McpEventText.Render(type), batch.Events);
@@ -67,24 +66,6 @@ internal static class McpEventsPollAnswer
         }));
 
     private static IResult Json(string body) => McpEraResult.Json(StatusCodes.Status200OK, body);
-
-    private static string Frame(string id, string member, Action<Utf8JsonWriter> body)
-    {
-        using var stream = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(stream))
-        {
-            writer.WriteStartObject();
-            writer.WriteString("jsonrpc", "2.0");
-            writer.WritePropertyName("id");
-            writer.WriteRawValue(id);
-            writer.WriteStartObject(member);
-            body(writer);
-            writer.WriteEndObject();
-            writer.WriteEndObject();
-        }
-
-        return Encoding.UTF8.GetString(stream.ToArray());
-    }
 
     private static void Events(Utf8JsonWriter writer, string name, IReadOnlyList<McpEventOccurrence> occurrences)
     {

@@ -17,30 +17,31 @@ public sealed class PollListingDepthTests
     public async Task An_event_schema_of_61_levels_is_listed(bool input)
     {
         using var rig = new EventsCoreRig();
-        rig.Registry.Add(Typed("deep", input, PollSchemas.Nested(61)));
+        rig.Registry.Add(Typed("deep", input, NestedJson.Objects(61)));
 
         var reply = await rig.ListAsync();
 
         Assert.Equal(200, reply.Status);
-        Assert.Equal(["deep"], Names(reply.Body, "events"));
+        Assert.Contains("\"name\":\"deep\"", reply.Body, StringComparison.Ordinal);
     }
 
     [Theory(DisplayName = "[SEC][UC-045] [APIL-111 AC12] an event schema nested 62 levels is refused at registration "
                           + "and the other types stay listed")]
-    [InlineData(true, "input schema")]
-    [InlineData(false, "payload schema")]
+    [InlineData(true, "an input schema")]
+    [InlineData(false, "a payload schema")]
     public async Task An_event_schema_of_62_levels_is_refused(bool input, string what)
     {
         using var rig = new EventsCoreRig();
         rig.Registry.Add(Type("kept"));
 
-        var refused = Record.Exception(() => rig.Registry.Add(Typed("deep", input, PollSchemas.Nested(62))));
+        var refused = Record.Exception(() => rig.Registry.Add(Typed("deep", input, NestedJson.Objects(62))));
         var reply = await rig.ListAsync();
 
         Assert.Equal(200, reply.Status);
-        Assert.Equal(["kept"], Names(reply.Body, "events"));
+        Assert.Contains("\"name\":\"kept\"", reply.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"name\":\"deep\"", reply.Body, StringComparison.Ordinal);
         Assert.Equal(
-            $"MCP event type 'deep' refused: has an {what} nested over 61 levels",
+            $"MCP event type 'deep' refused: has {what} nested over 61 levels",
             Assert.IsType<McpRegistryException>(refused).Message);
     }
 
@@ -50,7 +51,7 @@ public sealed class PollListingDepthTests
     public void Arrays_are_levels(int levels, bool accepted)
     {
         using var rig = new EventsCoreRig();
-        var schema = "{\"a\":" + new string('[', levels - 1) + new string(']', levels - 1) + "}";
+        var schema = NestedJson.Arrays(levels);
 
         var refused = Record.Exception(() => rig.Registry.Add(Typed("deep", true, schema)));
 
@@ -63,7 +64,7 @@ public sealed class PollListingDepthTests
     {
         using var rig = new EventsCoreRig();
 
-        var refused = Refusal(() => rig.Registry.Add(Typed("deep", true, PollSchemas.Nested(65))));
+        var refused = Refusal(() => rig.Registry.Add(Typed("deep", true, NestedJson.Objects(65))));
 
         Assert.Equal(
             "MCP event type 'deep' refused: has an input schema that is not a JSON object", refused.Message);
@@ -74,7 +75,7 @@ public sealed class PollListingDepthTests
     public async Task An_output_schema_of_61_levels_is_listed()
     {
         using var rig = new EventsCoreRig();
-        Tools(rig).Add(Tool("deep", PollSchemas.Nested(61), null));
+        Tools(rig).Add(RuntimeTools.Public("deep", NestedJson.Objects(61), null));
 
         await AssertListedInBothEras(rig, "deep");
     }
@@ -84,13 +85,13 @@ public sealed class PollListingDepthTests
     public async Task An_output_schema_of_62_levels_is_refused()
     {
         using var rig = new EventsCoreRig();
-        Tools(rig).Add(Tool("kept", null, null));
+        Tools(rig).Add(RuntimeTools.Public("kept", null, null));
 
-        var refused = Record.Exception(() => Tools(rig).Add(Tool("deep", PollSchemas.Nested(62), null)));
+        var refused = Record.Exception(() => Tools(rig).Add(RuntimeTools.Public("deep", NestedJson.Objects(62), null)));
 
         await AssertListedInBothEras(rig, "kept");
         Assert.Equal(
-            "MCP tool 'deep' refused: has a output schema nested over 61 levels",
+            "MCP tool 'deep' refused: has an output schema nested over 61 levels",
             Assert.IsType<McpRegistryException>(refused).Message);
         Assert.DoesNotContain("deep", Tools(rig).Snapshot().Added.Keys);
     }
@@ -100,7 +101,7 @@ public sealed class PollListingDepthTests
     public async Task An_argument_schema_of_59_levels_is_listed()
     {
         using var rig = new EventsCoreRig();
-        Tools(rig).Add(Tool("deep", null, "\"a\":" + PollSchemas.Nested(58)));
+        Tools(rig).Add(RuntimeTools.Public("deep", null, "\"a\":" + NestedJson.Objects(58)));
 
         await AssertListedInBothEras(rig, "deep");
     }
@@ -110,11 +111,11 @@ public sealed class PollListingDepthTests
     public async Task An_argument_schema_of_60_levels_is_refused()
     {
         using var rig = new EventsCoreRig();
-        Tools(rig).Add(Tool("kept", null, null));
+        Tools(rig).Add(RuntimeTools.Public("kept", null, null));
 
-        var argument = "\"a\":" + PollSchemas.Nested(59);
+        var argument = "\"a\":" + NestedJson.Objects(59);
 
-        var refused = Record.Exception(() => Tools(rig).Add(Tool("deep", null, argument)));
+        var refused = Record.Exception(() => Tools(rig).Add(RuntimeTools.Public("deep", null, argument)));
 
         await AssertListedInBothEras(rig, "kept");
         Assert.Equal(
@@ -128,16 +129,6 @@ public sealed class PollListingDepthTests
 
     private static IMcpToolRegistry Tools(EventsCoreRig rig) => rig.Services.GetRequiredService<IMcpToolRegistry>();
 
-    private static McpRuntimeTool Tool(string name, string? output, string? argument)
-    {
-        McpToolArgumentSpec[] args = argument is null
-            ? []
-            : [new("arg", "object", false, null, Schema: argument)];
-        return new McpRuntimeTool(
-            new McpToolSpec(name, "a tool", args), output, new McpToolSecurity(McpToolAccess.Public),
-            call => Task.FromResult(McpWire.ToolText(call.RpcId, "ran")));
-    }
-
     private static async Task AssertListedInBothEras(EventsCoreRig rig, string name)
     {
         var modern = await rig.CallAsync("tools/list", null);
@@ -146,14 +137,8 @@ public sealed class PollListingDepthTests
             "tools/list", request.RootElement, "1", new McpCaller(null), rig.Services, new ApiLiteOptions());
 
         Assert.Equal(200, modern.Status);
-        Assert.Contains(name, Names(modern.Body, "tools"));
-        Assert.Contains(name, Names(legacy, "tools"));
+        Assert.Contains("\"name\":\"" + name + "\"", modern.Body, StringComparison.Ordinal);
+        Assert.Contains("\"name\":\"" + name + "\"", legacy, StringComparison.Ordinal);
     }
 
-    private static string[] Names(string body, string list)
-    {
-        using var document = JsonDocument.Parse(body, new JsonDocumentOptions { MaxDepth = 128 });
-        return [.. document.RootElement.GetProperty("result").GetProperty(list).EnumerateArray()
-            .Select(x => x.GetProperty("name").GetString()!)];
-    }
 }

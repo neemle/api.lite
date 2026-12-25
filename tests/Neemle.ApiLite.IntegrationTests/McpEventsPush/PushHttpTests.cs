@@ -14,10 +14,7 @@ public sealed class PushHttpTests : IAsyncLifetime, IAdmissionStage
 
     private const string Orders = "{\"name\":\"orders\"}";
 
-    private const string McpFinal = "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"resultType\":\"complete\",\"_meta\":{"
-                                    + "\"io.modelcontextprotocol/subscriptionId\":1}}}";
-
-    private PollHttpRig rig = null!;
+    private EventsHttpRig rig = null!;
 
     private int admissions = int.MaxValue;
 
@@ -30,14 +27,16 @@ public sealed class PushHttpTests : IAsyncLifetime, IAdmissionStage
 
     public async Task InitializeAsync()
     {
-        rig = await PollHttpRig.StartAsync(
-            options => options.MaxStreams = 2, services => services.AddSingleton<IAdmissionStage>(this));
-        var orders = new McpEventType(
-            "orders", "an event", McpEventDelivery.Push, """{"type":"object"}""", """{"type":"object"}""")
-        {
-            Security = new McpToolSecurity(McpToolAccess.Public),
-        };
-        rig.Types.Apply(
+        rig = await EventsHttpRig.StartAsync(
+            true,
+            configure: options =>
+            {
+                options.MaxStreams = 2;
+                options.TimeProvider = new ManualTimeProvider();
+            },
+            services: services => services.AddSingleton<IAdmissionStage>(this));
+        var orders = EventsCoreFixtures.Type("orders", delivery: McpEventDelivery.Push);
+        rig.Registry.Apply(
         [
             McpEventTypeChange.Add(orders),
             McpEventTypeChange.Add(orders with
@@ -68,7 +67,7 @@ public sealed class PushHttpTests : IAsyncLifetime, IAdmissionStage
         Assert.Contains("\"method\":\"notifications/events/active\"", frames[0], StringComparison.Ordinal);
         foreach (var i in Enumerable.Range(1, 3))
             Assert.Contains("\"eventId\":\"evt_" + i + "\"", frames[i], StringComparison.Ordinal);
-        Assert.Equal("event: message\ndata: " + McpFinal, frames[4]);
+        Assert.Equal("event: message\ndata: " + PollWire.Completed("1"), frames[4]);
     }
 
     [Fact(DisplayName = "[SEC][UC-045] [APIL-116 AC3] over HTTP a stage that refuses mid-stream, without writing, "
@@ -103,10 +102,7 @@ public sealed class PushHttpTests : IAsyncLifetime, IAdmissionStage
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, refused.StatusCode);
         Assert.Equal(["5"], refused.Headers.GetValues("Retry-After"));
-        GoldenJson.AssertByteExact(
-            """{"jsonrpc":"2.0","id":1,"error":{"code":-32025,"message":"ResourceExhausted","""
-            + "\"data\":{\"limit\":\"streams\",\"max\":2}}}",
-            await refused.Content.ReadAsByteArrayAsync());
+        GoldenJson.AssertByteExact(PollWire.Exhausted(2), await refused.Content.ReadAsStringAsync());
         Assert.Equal((2, 2), Held);
     }
 
@@ -154,7 +150,7 @@ public sealed class PushHttpTests : IAsyncLifetime, IAdmissionStage
 
     private static HttpRequestMessage Request(string parameters, string name, string accept)
     {
-        var request = PollHttpRig.Request("events/stream", parameters, "2026-07-28", name);
+        var request = EventsHttpRig.Request("events/stream", parameters, EventsHttpRig.Version, name);
         request.Headers.Add("Accept", accept);
         return request;
     }

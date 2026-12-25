@@ -2,15 +2,11 @@ namespace Neemle.ApiLite;
 
 internal sealed class McpListenRegistry : IDisposable
 {
-    private readonly object gate = new();
-
-    private readonly HashSet<McpListenSubscription> open = [];
+    private readonly McpOpenSet<McpListenSubscription> open = new();
 
     private readonly CancellationToken stopping;
 
     private McpSignalLink? link;
-
-    private readonly McpAnnouncement<McpListenSubscription> added = new();
 
     private long changes;
 
@@ -20,31 +16,13 @@ internal sealed class McpListenRegistry : IDisposable
 
     internal CancellationToken Stopping => stopping;
 
-    internal long Changes
-    {
-        get
-        {
-            lock (gate) return changes;
-        }
-    }
+    internal long Changes => open.Read(_ => changes);
 
     internal int DroppedCount => Volatile.Read(ref dropped);
 
-    internal IReadOnlyList<McpListenSubscription> Open
-    {
-        get
-        {
-            lock (gate) return [.. open];
-        }
-    }
+    internal IReadOnlyList<McpListenSubscription> Open => open.Read<McpListenSubscription[]>(all => [.. all]);
 
-    internal Task<McpListenSubscription> NextAdded
-    {
-        get
-        {
-            lock (gate) return added.Next;
-        }
-    }
+    internal Task<McpListenSubscription> NextAdded => open.NextAdded;
 
     internal void Attach(IMcpChangeSignal signal, McpSignalStatus status, TimeProvider time) =>
         link = new McpSignalLink(signal, OnSignal, status, time);
@@ -53,24 +31,12 @@ internal sealed class McpListenRegistry : IDisposable
 
     internal Task Removal(McpListenSubscription subscription) => subscription.Removed;
 
-    internal void Add(McpListenSubscription subscription, long changesSeen)
-    {
-        TaskCompletionSource<McpListenSubscription> announced;
-        bool missed;
-        lock (gate)
-        {
-            open.Add(subscription);
-            missed = changes != changesSeen;
-            announced = added.Take();
-        }
-
-        if (missed) subscription.NotifyToolsChanged();
-        announced.SetResult(subscription);
-    }
+    internal void Add(McpListenSubscription subscription, long changesSeen) =>
+        open.Add(subscription, () => changes != changesSeen ? subscription.NotifyToolsChanged : null);
 
     internal void Remove(McpListenSubscription subscription)
     {
-        lock (gate) open.Remove(subscription);
+        open.Remove(subscription);
         if (subscription.Dropped.IsCancellationRequested) Interlocked.Increment(ref dropped);
         subscription.MarkRemoved();
     }
@@ -80,12 +46,11 @@ internal sealed class McpListenRegistry : IDisposable
     private void OnSignal(McpSignalKind kind)
     {
         if (kind != McpSignalKind.ToolsChanged) return;
-        McpListenSubscription[] current;
-        lock (gate)
+        var current = open.Read<McpListenSubscription[]>(all =>
         {
             changes++;
-            current = [.. open];
-        }
+            return [.. all];
+        });
 
         foreach (var subscription in current) subscription.NotifyToolsChanged();
     }

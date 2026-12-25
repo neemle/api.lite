@@ -1,8 +1,6 @@
-using System.Text.Json;
+using System.Runtime.CompilerServices;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.DependencyInjection;
-using Xunit;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -26,6 +24,9 @@ internal sealed class PushRig : IDisposable
                 services?.Invoke(collection);
             },
             security, McpEventDelivery.Poll | McpEventDelivery.Push);
+
+    internal static string Revoked { get; } =
+        Terminated(-32024, "Forbidden", "{\"reason\":\"Access revoked\"}");
 
     internal PushClock Clock { get; } = new();
 
@@ -62,6 +63,12 @@ internal sealed class PushRig : IDisposable
     internal static McpEventOccurrence Occurrence(string id, string cursor, string data = "{}") =>
         new(id, PollRig.Orders, DateTimeOffset.UnixEpoch, EventSourceRig.Json(data), cursor);
 
+    internal static Func<CancellationToken, Task> FailsAt(int write, StrongBox<int>? writes = null)
+    {
+        var count = writes ?? new StrongBox<int>();
+        return _ => ++count.Value >= write ? throw new IOException("gone") : Task.CompletedTask;
+    }
+
     internal Task<McpEventOccurrence> PublishAsync(string id, string data = "{}", string? arguments = null) =>
         EventSourceRig.Publish(Source, PollRig.Orders, arguments, data, id);
 
@@ -69,23 +76,17 @@ internal sealed class PushRig : IDisposable
 
     internal async Task<PushCall> StartAsync(PushAsk ask)
     {
-        var sink = new McpListenSink();
-        if (ask.Gate is not null) sink.Gate = ask.Gate;
-        var lifetime = new McpListenLifetime();
-        var context = new DefaultHttpContext { RequestServices = rig.Services };
-        context.Features.Set<IHttpRequestLifetimeFeature>(lifetime);
-        context.Response.Body = sink;
-        context.Request.Headers.Accept = ask.Accept;
-        context.Request.Headers["Mcp-Name"] = ask.Names;
+        var (context, sink, lifetime) = McpListenRig.StreamContext(rig.Services, ask.Gate, ask.Accept);
         rig.Services.GetRequiredService<IHttpContextAccessor>().HttpContext = context;
-        var result = await HandleAsync(ask, context);
+        var request = McpDispatch.Request(ask.Method, ask.Parameters, ask.Id);
+        var result = await McpDispatch.HandleAsync(context, request, ask.User);
         return new PushCall(new McpListenCall(context, sink, lifetime, result.ExecuteAsync(context)));
     }
 
     internal async Task<PushCall> OpenAsync(PushAsk? ask = null)
     {
         var added = Streams.NextAdded;
-        var call = await StartAsync(ask ?? new PushAsk(PollRig.Params()));
+        var call = await StartAsync(ask ?? new PushAsk(PollWire.Params()));
         call.Removed = await added.WaitAsync(McpListenRig.Detector);
         return call;
     }
@@ -104,14 +105,4 @@ internal sealed class PushRig : IDisposable
     }
 
     public void Dispose() => rig.Dispose();
-
-    private async Task<IResult> HandleAsync(PushAsk ask, DefaultHttpContext context)
-    {
-        var tail = ask.Parameters is null ? "" : ",\"params\":" + ask.Parameters;
-        using var request = JsonDocument.Parse(
-            $"{{\"jsonrpc\":\"2.0\",\"id\":{ask.Id},\"method\":\"{ask.Method}\"{tail}}}");
-        Assert.True(rig.Services.GetRequiredService<McpModernMethodTable>().TryGet(ask.Method, out var handler));
-        return await handler(new McpModernCall(
-            context, ask.Method, ask.Id, request.RootElement, new McpCaller(ask.User)));
-    }
 }

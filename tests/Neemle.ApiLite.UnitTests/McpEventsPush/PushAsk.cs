@@ -10,7 +10,5 @@ internal sealed record PushAsk(string? Parameters)
 
     internal string Accept { get; init; } = "text/event-stream";
 
-    internal string[] Names { get; init; } = [PollRig.Orders];
-
     internal Func<CancellationToken, Task>? Gate { get; init; }
 }

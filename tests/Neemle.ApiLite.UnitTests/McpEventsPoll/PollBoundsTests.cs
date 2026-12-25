@@ -1,5 +1,6 @@
 using Xunit;
 using static Neemle.ApiLite.Tests.PollRig;
+using static Neemle.ApiLite.Tests.PollWire;
 
 namespace Neemle.ApiLite.Tests;
 

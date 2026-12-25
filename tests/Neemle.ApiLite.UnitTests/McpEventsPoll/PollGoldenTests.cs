@@ -2,19 +2,13 @@ using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static Neemle.ApiLite.Tests.PollRig;
+using static Neemle.ApiLite.Tests.PollWire;
 
 namespace Neemle.ApiLite.Tests;
 
 [Trait("Layer", "Unit")]
 public sealed class PollGoldenTests
 {
-    private const string Head = """{"jsonrpc":"2.0","id":1,"result":{"resultType":"complete","events":[""";
-
-    private const string At = ""","name":"orders","timestamp":"2026-01-01T00:00:00+00:00","data":""";
-
-    private static string Event(int number) =>
-        "{\"eventId\":\"evt_" + number + "\"" + At + "{\"n\":" + number + "}}";
-
     private static string Tail(string body, int next = 30000) =>
         "],\"cursor\":\"" + Result(body).GetProperty("cursor").GetString()
         + "\",\"truncated\":false,\"hasMore\":false,\"nextPollMs\":" + next + "}}";
@@ -93,12 +87,12 @@ public sealed class PollGoldenTests
     {
         using var rig = new PollRig();
         var from = await rig.From();
-        await rig.Publish("evt_1", PollSchemas.Nested(levels));
+        await rig.Publish("evt_1", NestedJson.Objects(levels));
 
         var reply = await rig.PollAsync(Params(from));
 
         Assert.Equal(200, reply.Status);
-        Assert.Equal(PollSchemas.Nested(levels), Assert.Single(Events(reply.Body)).GetProperty("data").GetRawText());
+        Assert.Equal(NestedJson.Objects(levels), Assert.Single(Events(reply.Body)).GetProperty("data").GetRawText());
     }
 
     [Fact(DisplayName = "[UC-045] [APIL-111 AC1] a request id is answered as it was sent")]

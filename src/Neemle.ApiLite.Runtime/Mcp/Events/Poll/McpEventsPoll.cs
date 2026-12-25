@@ -7,18 +7,8 @@ internal static class McpEventsPoll
 {
     internal const string Method = "events/poll";
 
-    internal static async Task<IResult> HandleAsync(McpModernCall call)
-    {
-        if (McpEventsPollRequest.HeaderRefusal(call) is { } header) return header;
-        try
-        {
-            return await ServeAsync(call, McpEventsPollRequest.Parse(call.Root));
-        }
-        catch (McpEventRefusedException refused)
-        {
-            return McpEventsPollAnswer.Refused(call.Id, refused);
-        }
-    }
+    internal static Task<IResult> HandleAsync(McpModernCall call) =>
+        McpEventsAccess.RefusingAsync(call, () => ServeAsync(call, McpEventsPollRequest.Parse(call.Root)));
 
     private static Task<IResult> ServeAsync(McpModernCall call, McpEventsPollRequest request) =>
         McpEventsAccess.AdmittedAsync(call, request.Name, request.Arguments, async type =>

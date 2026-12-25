@@ -1,23 +1,18 @@
-using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static Neemle.ApiLite.Tests.PollRig;
+using static Neemle.ApiLite.Tests.PollWire;
 
 namespace Neemle.ApiLite.Tests;
 
 [Trait("Layer", "Unit")]
 public sealed class PollAccessTests
 {
-    private const string RegionA = "{\"region\":\"a\"}";
-    private const string RegionB = "{\"region\":\"b\"}";
-
     private static readonly string Forbidden = Failure(-32024, "Forbidden");
 
     private static string With(string arguments) => Params(more: "\"arguments\":" + arguments);
 
-    private static McpEventBatch One(McpEventRead read) => new(
-        [new McpEventOccurrence("evt_1", read.Name, DateTimeOffset.UnixEpoch, EventSourceRig.Json("{}"), "c")],
-        "c", false, false);
+    private static PollSource One() => new(_ => PushRig.Batch("c", PushRig.Occurrence("evt_1", "c")));
 
     [Fact(DisplayName = "[SEC][UC-045] [APIL-111 AC5] a poll for arguments A never answers an occurrence published "
                         + "for arguments B")]
@@ -43,7 +38,7 @@ public sealed class PollAccessTests
     public async Task The_gate_sees_the_arguments()
     {
         var seen = new List<string>();
-        var source = new PollSource(One);
+        var source = One();
         using var rig = new PollRig(
             services: services => services.AddSingleton<IMcpEventSource>(source),
             security: new McpToolSecurity(McpToolAccess.Public, call =>
@@ -70,8 +65,8 @@ public sealed class PollAccessTests
     [InlineData("stage")]
     public async Task Nothing_is_cached(string check)
     {
-        var checks = new Checks();
-        var source = new PollSource(One);
+        var checks = new McpChecks();
+        var source = One();
         using var rig = Checked(checks, source, McpToolAccess.Permission("events.read"));
 
         var admitted = await rig.PollAsync(Params());
@@ -89,8 +84,8 @@ public sealed class PollAccessTests
     [InlineData("stage")]
     public async Task A_throwing_check_denies(string check)
     {
-        var checks = new Checks { Throwing = check };
-        var source = new PollSource(One);
+        var checks = new McpChecks { Throwing = check };
+        var source = One();
         using var rig = Checked(checks, source, McpToolAccess.Permission("events.read"));
 
         var reply = await rig.PollAsync(Params());
@@ -103,8 +98,8 @@ public sealed class PollAccessTests
                         + "stage, access")]
     public async Task The_order_of_the_checks()
     {
-        var checks = new Checks();
-        using var rig = Checked(checks, new PollSource(One), McpToolAccess.Permission("events.read"));
+        var checks = new McpChecks();
+        using var rig = Checked(checks, One(), McpToolAccess.Permission("events.read"));
 
         await rig.PollAsync(Params());
 
@@ -115,8 +110,8 @@ public sealed class PollAccessTests
                         + "answer and the source is not called")]
     public async Task A_stage_that_answered()
     {
-        var checks = new Checks { Denying = "stage", Answering = true };
-        var source = new PollSource(One);
+        var checks = new McpChecks { Denying = "stage", Answering = true };
+        var source = One();
         using var rig = Checked(checks, source, McpToolAccess.Public);
 
         var reply = await rig.PollAsync(Params());
@@ -160,39 +155,7 @@ public sealed class PollAccessTests
         GoldenJson.AssertByteExact(Forbidden, polled.Body);
     }
 
-    private static PollRig Checked(Checks checks, PollSource source, McpToolAccess access) => new(
-        services: services => services.AddSingleton<IMcpEventSource>(source)
-            .AddSingleton<IAuthorizer>(checks).AddSingleton<IAdmissionStage>(checks),
-        security: new McpToolSecurity(access, checks.GateAsync));
-
-    private sealed class Checks : IAuthorizer, IAdmissionStage
-    {
-        internal List<string> Asked { get; } = [];
-
-        internal string? Denying { get; set; }
-
-        internal string? Throwing { get; init; }
-
-        internal bool Answering { get; init; }
-
-        public Task<bool> HasPermissionAsync(string userId, string permission) =>
-            Task.FromResult(Verdict("permission"));
-
-        internal Task<bool> GateAsync(McpToolInvocation call) => Task.FromResult(Verdict("gate"));
-
-        public async ValueTask<bool> AdmitAsync(HttpContext ctx)
-        {
-            var admitted = Verdict("stage");
-            if (admitted || !Answering) return admitted;
-            ctx.Response.StatusCode = StatusCodes.Status429TooManyRequests;
-            await ctx.Response.Body.WriteAsync("slow down"u8.ToArray());
-            return false;
-        }
-
-        private bool Verdict(string check)
-        {
-            Asked.Add(check);
-            return Throwing == check ? throw new InvalidOperationException("the check failed") : Denying != check;
-        }
-    }
+    private static PollRig Checked(McpChecks checks, PollSource source, McpToolAccess access) => new(
+        services: services => checks.Into(services.AddSingleton<IMcpEventSource>(source)),
+        security: checks.Security(access));
 }

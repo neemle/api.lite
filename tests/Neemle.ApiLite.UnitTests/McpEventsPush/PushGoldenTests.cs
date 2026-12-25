@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
+using static Neemle.ApiLite.Tests.PollWire;
 using static Neemle.ApiLite.Tests.PushRig;
 
 namespace Neemle.ApiLite.Tests;
@@ -8,8 +9,6 @@ namespace Neemle.ApiLite.Tests;
 [Trait("Layer", "Unit")]
 public sealed class PushGoldenTests
 {
-    private const string RegionA = "{\"region\":\"a\"}";
-
     [Fact(DisplayName = "[SEC][UC-045] [APIL-116 AC1] active comes first, three occurrences follow in order after "
                         + "one read interval, byte exact, and the stream stays open")]
     public async Task The_golden_stream()
@@ -43,7 +42,7 @@ public sealed class PushGoldenTests
         var cursor = await rig.Poll.From();
         for (var i = 1; i <= 5; i++) await rig.PublishAsync("evt_" + i);
 
-        var call = await rig.OpenAsync(new PushAsk(PollRig.Params(cursor)));
+        var call = await rig.OpenAsync(new PushAsk(Params(cursor)));
         var active = await call.NextAsync();
         var ids = new List<string>();
         for (var i = 1; i <= 5; i++) ids.Add(await call.EventIdAsync());
@@ -69,7 +68,7 @@ public sealed class PushGoldenTests
             : Batch("after"));
         using var rig = new PushRig(services: services => services.AddSingleton<IMcpEventSource>(source));
 
-        var call = await rig.OpenAsync(new PushAsk(PollRig.Params(asked)));
+        var call = await rig.OpenAsync(new PushAsk(Params(asked)));
 
         Assert.Equal(Active(expected), await call.NextAsync());
         await call.CloseAsync();
@@ -113,7 +112,7 @@ public sealed class PushGoldenTests
         });
         using var rig = new PushRig(
             services: services => services.AddSingleton<IMcpEventSource>(source), security: security);
-        var call = await rig.ActiveAsync(new PushAsk(PollRig.Params(more: "\"arguments\":" + RegionA)));
+        var call = await rig.ActiveAsync(new PushAsk(Params(more: "\"arguments\":" + RegionA)));
 
         Assert.Equal("evt_1", await call.EventIdAsync());
         for (var i = 2; i <= 3; i++)
@@ -135,6 +134,5 @@ public sealed class PushGoldenTests
 
     private static string Event(McpEventOccurrence occurrence, string data) => Notification(
         "event",
-        "\"eventId\":\"" + occurrence.EventId + "\",\"name\":\"orders\",\"timestamp\":\"2026-01-01T00:00:00+00:00\","
-        + "\"data\":" + data + ",\"cursor\":\"" + occurrence.Cursor + "\"");
+        "\"eventId\":\"" + occurrence.EventId + "\"" + At + data + ",\"cursor\":\"" + occurrence.Cursor + "\"");
 }

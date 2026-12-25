@@ -13,20 +13,17 @@ internal sealed class McpEventsStreamBody(McpEventsSubscription subscription) : 
 
     private readonly McpOptions options = subscription.Services.GetRequiredService<ApiLiteOptions>().Mcp;
 
-    public async Task WriteAsync(HttpContext context)
-    {
-        var budget = services.GetRequiredService<McpStreamBudget>();
-        using var lease = budget.TryAcquire(subscription.Caller.UserId ?? "");
-        if (lease is null)
-        {
-            await FullAsync(context);
-            return;
-        }
+    public Task WriteAsync(HttpContext context) => McpStreamSlot.LeasedAsync(
+        context, services.GetRequiredService<McpStreamBudget>(), subscription.Caller, Full,
+        lease => OpenAsync(context, lease));
 
-        var feed = new McpEventsStreamFeed(services.GetRequiredService<IMcpEventSource>(), subscription);
-        McpEventBatch first;
+    private async Task OpenAsync(HttpContext context, McpStreamLease lease)
+    {
+        McpEventsStreamFeed feed;
+        McpEventsStreamBatch first;
         try
         {
+            feed = new McpEventsStreamFeed(services.GetRequiredService<IMcpEventSource>(), subscription);
             first = await feed.ReadAsync(context.RequestAborted);
         }
         catch (Exception error)
@@ -43,16 +40,12 @@ internal sealed class McpEventsStreamBody(McpEventsSubscription subscription) : 
         ? McpEventsPollAnswer.Refused(subscription.Id, refused)
         : McpEventsPollAnswer.Failed(subscription.Id);
 
-    private Task FullAsync(HttpContext context)
-    {
-        context.Response.Headers.RetryAfter = McpListenBody.RetryAfterSeconds;
-        return McpEventsPollAnswer.DataError(
-            subscription.Id, StatusCodes.Status503ServiceUnavailable, ExhaustedCode, ExhaustedText, writer =>
-            {
-                writer.WriteString("limit", "streams");
-                writer.WriteNumber("max", options.MaxStreams);
-            }).ExecuteAsync(context);
-    }
+    private IResult Full() => McpEventsPollAnswer.DataError(
+        subscription.Id, StatusCodes.Status503ServiceUnavailable, ExhaustedCode, ExhaustedText, writer =>
+        {
+            writer.WriteString("limit", "streams");
+            writer.WriteNumber("max", options.MaxStreams);
+        });
 
     private async Task StreamAsync(HttpContext context, Func<McpEventsStreamWire, Task> serve)
     {
@@ -62,7 +55,7 @@ internal sealed class McpEventsStreamBody(McpEventsSubscription subscription) : 
     }
 
     private async Task ServeAsync(
-        McpEventsStreamWire wire, McpEventsStreamFeed feed, McpStreamLease lease, McpEventBatch first)
+        McpEventsStreamWire wire, McpEventsStreamFeed feed, McpStreamLease lease, McpEventsStreamBatch first)
     {
         var streams = services.GetRequiredService<McpEventStreams>();
         var stream = streams.Add();

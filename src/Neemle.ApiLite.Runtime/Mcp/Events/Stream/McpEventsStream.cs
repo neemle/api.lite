@@ -6,19 +6,10 @@ internal static class McpEventsStream
 {
     internal const string Method = "events/stream";
 
-    internal static async Task<IResult> HandleAsync(McpModernCall call)
-    {
-        if ((McpStreamRequestId.Refusal(call) ?? McpEventsPollRequest.HeaderRefusal(call)) is { } refused)
-            return refused;
-        try
-        {
-            return await ServeAsync(call, McpEventsStreamRequest.Parse(call.Root));
-        }
-        catch (McpEventRefusedException error)
-        {
-            return McpEventsPollAnswer.Refused(call.Id, error);
-        }
-    }
+    internal static Task<IResult> HandleAsync(McpModernCall call) =>
+        McpStreamRequestId.Refusal(call) is { } refused
+            ? Task.FromResult(refused)
+            : McpEventsAccess.RefusingAsync(call, () => ServeAsync(call, McpEventsStreamRequest.Parse(call.Root)));
 
     private static Task<IResult> ServeAsync(McpModernCall call, McpEventsStreamRequest request) =>
         McpEventsAccess.AdmittedAsync(call, request.Read.Name, request.Read.Arguments, type => Task.FromResult(

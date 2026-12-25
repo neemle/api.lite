@@ -8,12 +8,8 @@ internal sealed record McpEventsStreamRequest(McpEventsPollRequest Read, long? H
 
     internal static McpEventsStreamRequest Parse(JsonElement root)
     {
-        var found = McpEventsPollRequest.Params(root);
-        var name = McpEventsPollRequest.Named(root) ?? throw McpEventRefusedException.Invalid("name");
-        var read = new McpEventsPollRequest(
-            name, McpEventsPollRequest.Given(found).Clone(), McpEventsPollRequest.From(found), null,
-            McpEventsPollRequest.Whole(found, "maxAgeMs"));
-        return new(read, Asked(found));
+        var read = McpEventsPollRequest.Parse(root, paged: false);
+        return new(read with { Arguments = read.Arguments.Clone() }, Asked(root.GetProperty("params")));
     }
 
     internal TimeSpan Granted(McpOptions options) => TimeSpan.FromMilliseconds(Math.Min(

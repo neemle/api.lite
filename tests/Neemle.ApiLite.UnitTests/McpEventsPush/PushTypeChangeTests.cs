@@ -1,4 +1,5 @@
 using Xunit;
+using static Neemle.ApiLite.Tests.PollWire;
 using static Neemle.ApiLite.Tests.PushRig;
 
 namespace Neemle.ApiLite.Tests;
@@ -41,7 +42,7 @@ public sealed class PushTypeChangeTests
     public async Task Security_changes()
     {
         using var rig = new PushRig();
-        var call = await rig.ActiveAsync(new PushAsk(PollRig.Params()) { User = null });
+        var call = await rig.ActiveAsync(new PushAsk(Params()) { User = null });
 
         rig.Registry.Apply([McpEventTypeChange.Remove(PollRig.Orders)]);
         rig.Registry.Add(EventsCoreFixtures.Type(
@@ -49,7 +50,7 @@ public sealed class PushTypeChangeTests
         await rig.PublishAsync("evt_1");
         await rig.TickAsync();
 
-        await call.TerminatedAsync(Terminated(-32024, "Forbidden", "{\"reason\":\"Access revoked\"}"));
+        await call.TerminatedAsync(Revoked);
     }
 
     private static void Change(PushRig rig, string change)

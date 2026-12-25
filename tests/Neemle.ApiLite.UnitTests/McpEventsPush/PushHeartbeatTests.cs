@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
+using static Neemle.ApiLite.Tests.PollWire;
 using static Neemle.ApiLite.Tests.PushRig;
 
 namespace Neemle.ApiLite.Tests;
@@ -26,7 +27,7 @@ public sealed class PushHeartbeatTests
 
         var beat = asked is null ? "" : "\"heartbeatMs\":" + asked;
 
-        var call = await rig.OpenAsync(new PushAsk(PollRig.Params(more: beat)));
+        var call = await rig.OpenAsync(new PushAsk(Params(more: beat)));
 
         Assert.Equal(Active(head, heartbeat: granted), await call.NextAsync());
         await call.CloseAsync();
@@ -59,7 +60,7 @@ public sealed class PushHeartbeatTests
     {
         using var rig = new PushRig();
 
-        var call = await rig.StartAsync(new PushAsk(PollRig.Params(more: "\"heartbeatMs\":" + asked)));
+        var call = await rig.StartAsync(new PushAsk(Params(more: "\"heartbeatMs\":" + asked)));
 
         Assert.Equal(
             "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32602,\"message\":\"Invalid params: heartbeatMs\"}}",
@@ -73,7 +74,7 @@ public sealed class PushHeartbeatTests
     {
         using var rig = new PushRig(options => options.EventStreamReadMs = 100000);
         var head = await rig.HeadAsync();
-        var call = await rig.ActiveAsync(new PushAsk(PollRig.Params(more: "\"heartbeatMs\":2000")));
+        var call = await rig.ActiveAsync(new PushAsk(Params(more: "\"heartbeatMs\":2000")));
         var expected = Notification("heartbeat", "\"cursor\":\"" + head + "\"");
 
         for (var i = 0; i < 2; i++)
@@ -92,7 +93,7 @@ public sealed class PushHeartbeatTests
     public async Task An_event_restarts_the_interval()
     {
         using var rig = new PushRig(options => options.EventStreamReadMs = 1500);
-        var call = await rig.ActiveAsync(new PushAsk(PollRig.Params(more: "\"heartbeatMs\":2000")));
+        var call = await rig.ActiveAsync(new PushAsk(Params(more: "\"heartbeatMs\":2000")));
         var published = await rig.PublishAsync("evt_1");
 
         await rig.TickAsync(1500);

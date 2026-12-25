@@ -2,45 +2,22 @@ namespace Neemle.ApiLite;
 
 internal sealed class McpEventStreams
 {
-    private readonly Lock gate = new();
+    private readonly McpOpenSet<Task> open = new();
 
-    private readonly HashSet<TaskCompletionSource> open = [];
+    internal int Count => open.Read(streams => streams.Count);
 
-    private readonly McpAnnouncement<Task> added = new();
-
-    internal int Count
-    {
-        get
-        {
-            lock (gate) return open.Count;
-        }
-    }
-
-    internal Task<Task> NextAdded
-    {
-        get
-        {
-            lock (gate) return added.Next;
-        }
-    }
+    internal Task<Task> NextAdded => open.NextAdded;
 
     internal TaskCompletionSource Add()
     {
         var stream = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        TaskCompletionSource<Task> announced;
-        lock (gate)
-        {
-            open.Add(stream);
-            announced = added.Take();
-        }
-
-        announced.SetResult(stream.Task);
+        open.Add(stream.Task);
         return stream;
     }
 
     internal void Remove(TaskCompletionSource stream)
     {
-        lock (gate) open.Remove(stream);
+        open.Remove(stream.Task);
         stream.SetResult();
     }
 }
