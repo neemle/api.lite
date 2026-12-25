@@ -1,4 +1,6 @@
+using System.Text;
 using System.Text.Unicode;
+using Microsoft.Net.Http.Headers;
 
 namespace Neemle.ApiLite;
 
@@ -10,15 +12,45 @@ internal static class RequestBody
 {
     private static ReadOnlySpan<byte> ByteOrderMark => [0xEF, 0xBB, 0xBF];
 
-    internal static async Task<byte[]?> ReadUtf8Async(Stream body, CancellationToken cancellationToken)
+    internal static async Task<byte[]?> ReadUtf8Async(
+        Stream body, CancellationToken cancellationToken, Encoding? charset = null)
     {
         using var buffer = new MemoryStream();
         await body.CopyToAsync(buffer, cancellationToken);
-        return Utf8Text(buffer.ToArray());
+        return Utf8Text(buffer.ToArray(), charset);
     }
 
-    internal static byte[]? Utf8Text(byte[] bytes)
+    internal static bool TryCharset(string? contentType, bool lenient, out Encoding? charset)
     {
+        charset = null;
+        if (!MediaTypeHeaderValue.TryParse(contentType, out var type) || !type.Charset.HasValue) return true;
+        var name = lenient ? HeaderUtilities.RemoveQuotes(type.Charset).Value : type.Charset.Value;
+        if (lenient && string.Equals(name, "utf8", StringComparison.OrdinalIgnoreCase)) return true;
+        try
+        {
+            charset = Encoding.GetEncoding(name!, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
+            return true;
+        }
+        catch (Exception failure) when (failure is ArgumentException or NotSupportedException)
+        {
+            return false;
+        }
+    }
+
+    internal static byte[]? Utf8Text(byte[] bytes, Encoding? charset = null)
+    {
+        if (charset is not null && charset.CodePage != Encoding.UTF8.CodePage)
+        {
+            try
+            {
+                bytes = Encoding.UTF8.GetBytes(charset.GetString(bytes));
+            }
+            catch (DecoderFallbackException)
+            {
+                return null;
+            }
+        }
+
         if (bytes.AsSpan().StartsWith(ByteOrderMark)) bytes = bytes[3..];
         return Utf8.IsValid(bytes) ? bytes : null;
     }

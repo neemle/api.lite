@@ -448,6 +448,13 @@ public static class McpArgs
         + "was never sent, and the caller would be told a list was imported that is shorter than the "
         + "one they gave.";
 
+    public static bool TryDeclaredMembers(JsonElement element, string path, string[] declared, out string error)
+    {
+        var supplied = ArgumentNames(element).Select(Echo);
+        error = McpArgumentValidation.Undeclared("member", "of " + path, declared, supplied) ?? "";
+        return error.Length == 0;
+    }
+
     public static string ShapeMemberUnreadable(string path, string member, string expected) =>
         $"{path} has no readable '{member}': it must be present and {expected}. "
         + "The whole call was refused and nothing was written — a member the element's own shape declares as "

@@ -14,10 +14,9 @@ internal static class BodyEmit
             Cs.Unary(CsOperator.Not, EndpointEmit.Global("Microsoft.AspNetCore.Http.HttpRequestJsonExtensions")
                 .Member("HasJsonContentType").Call(EndpointEmit.Ctx.Member("Request"))),
             NotJson());
-        if (body.JsonContext is not null)
-            yield return EndpointEmit.Refuse(
-                Cs.Unary(CsOperator.Not, ContextBody("HasKnownCharset").Call(EndpointEmit.Ctx.Member("Request"))),
-                NotJson());
+        var charset = body.JsonContext is null ? "HasReadableCharset" : "HasKnownCharset";
+        yield return EndpointEmit.Refuse(
+            Cs.Unary(CsOperator.Not, ContextBody(charset).Call(EndpointEmit.Ctx.Member("Request"))), NotJson());
         foreach (var statement in Read(body, value)) yield return statement;
         foreach (var statement in Maps(body, value)) yield return statement;
         if (!body.Validate) yield break;

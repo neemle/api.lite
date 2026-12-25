@@ -64,7 +64,8 @@ public static class McpJsonRpc
         var root = doc.RootElement;
         if (!JsonText.IsWellFormed(root)) return Json(McpWire.RpcError("null", -32700, "Parse error"));
         if (root.ValueKind != JsonValueKind.Object) return Json(McpWire.RpcError("null", -32600, "Invalid Request"));
-        if (!TryMethod(root, out var method)) return Json(McpWire.RpcError("null", -32600, "Invalid Request"));
+        if (!TryMethod(root, out var method) || RepeatsProtocolMember(root))
+            return Json(McpWire.RpcError("null", -32600, "Invalid Request"));
         var id = McpRpcId.Read(root, scalarOnly: false);
         if (id is null)
         {
@@ -97,6 +98,12 @@ public static class McpJsonRpc
         return twice is null
             ? null
             : McpArgumentValidation.RefusedBeforeDispatch(id, McpArgs.RepeatedMember($"'{twice}'"));
+    }
+
+    private static bool RepeatsProtocolMember(JsonElement root)
+    {
+        root.TryGetProperty("params", out var parameters);
+        return (Twice(root, "method", "id") ?? Twice(parameters, "_meta")) is not null;
     }
 
     private static string? Twice(JsonElement element, params string[] members) =>

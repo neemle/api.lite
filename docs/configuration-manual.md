@@ -138,6 +138,8 @@ query parameter sent twice (`?d=1&d=2`).
 - REST, a repeated query key: a parameter that takes one value answers `400` when its key is sent more than once, a
   `string` included (`{"error":"s was supplied more than once and takes a single value. ..."}`). A value that does not
   parse once the occurrences are joined answers its parse refusal instead. A list parameter takes every occurrence.
+- REST, body charset: both JSON modes read the body in the declared charset and answer `400` to one they cannot read.
+  The default mode also takes a quoted charset and `utf8`.
 - REST, body: a `double` or `float` member, element or dictionary value that overflows (`1e999`, `1e39` into a `float`)
   and a `JsonElement` member holding text that is not valid (a lone surrogate) answer
   `400 {"error":"invalid JSON body"}`. Under `ApiLiteJson=stj` the whole body is checked before it is read: a lone
@@ -157,6 +159,12 @@ query parameter sent twice (`?d=1&d=2`).
 - MCP, the call itself: a `tools/call` that sends `params`, `name` or `arguments` twice answers a tool error that names
   the member (`'arguments' appears more than once. ...`) and no tool runs. A host that parses the request itself and
   calls `McpHost.AnswerAsync` without the `McpJsonRpc` framing is not covered.
+- MCP, the request: a repeated `method`, `id` or `params._meta` is `-32600` Invalid Request. Malformed
+  `subscriptions/listen` and `events/list` parameters are `-32602` Invalid params (`400`): `params` and
+  `notifications` are objects, `toolsListChanged` is a boolean, `cursor` is a string.
+- MCP, two spellings of one argument (`Arguments = ["id = id | thingId"]`): sending both with different values answers a
+  tool error and no tool runs. A record in a list argument that has a member it does not declare is refused naming its
+  path.
 - MCP, records in a list argument: an optional `Guid?`, `int?`, `double?`, `bool?`, `string?` or `JsonLiteValue?`
   member that holds a value of the wrong JSON kind, or one that cannot be read, answers a tool error that names the
   member by its path (`lines[0].extra must be a whole number; got 1.5. ...`). An absent or JSON `null` member is `null`,

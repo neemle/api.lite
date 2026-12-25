@@ -106,4 +106,13 @@ public sealed class ContextJsonBodyTests
     [InlineData("application/json; charset=csUnicode11UTF7", false)]
     public void An_unknown_charset_is_told_apart(string? contentType, bool known) =>
         Assert.Equal(known, ContextJsonBody.HasKnownCharset(Request([], contentType)));
+
+    [Theory(DisplayName = "[SEC][APIL-208 AC15] the default JSON path also takes a quoted charset and 'utf8'")]
+    [InlineData(null, true)]
+    [InlineData("application/json; charset=utf8", true)]
+    [InlineData("application/json; charset=\"utf-8\"", true)]
+    [InlineData("application/json; charset=bogus", false)]
+    [InlineData("application/json; charset=\"\"", false)]
+    public void A_readable_charset_is_told_apart(string? contentType, bool readable) =>
+        Assert.Equal(readable, ContextJsonBody.HasReadableCharset(Request([], contentType)));
 }

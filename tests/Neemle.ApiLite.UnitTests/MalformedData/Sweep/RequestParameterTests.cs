@@ -94,4 +94,18 @@ public sealed class RequestParameterTests
     [InlineData("""{"id":"a","thingId":null}""")]
     public void One_value_is_accepted(string arguments) =>
         Assert.Null(Spelled.ValidateShape("t.get", Arguments(arguments)));
+
+    [Fact(DisplayName = "[SEC][APIL-208 AC15] a member a list record does not declare is refused naming its path")]
+    public void An_undeclared_member_is_refused()
+    {
+        string[] declared = ["count", "weight"];
+
+        Assert.True(McpArgs.TryDeclaredMembers(Arguments("""{"count":1}"""), "value[0]", declared, out var none));
+        Assert.False(McpArgs.TryDeclaredMembers(Arguments("""{"wieght":5}"""), "value[0]", declared, out var error));
+
+        Assert.Equal("", none);
+        Assert.StartsWith(
+            "Unknown member of value[0]: 'wieght' (did you mean 'weight'?). Declared members: count, weight.", error,
+            StringComparison.Ordinal);
+    }
 }
