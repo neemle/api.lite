@@ -8,20 +8,6 @@ namespace Neemle.ApiLite.Tests;
 [Trait("Layer", "Unit")]
 public sealed class PatQueryCarrierTests
 {
-    private const string Plain = "?access_token=" + Token;
-
-    private static void Accepted((AuthResult Result, PatLookups Lookups) offer, string token)
-    {
-        Assert.Equal(AuthResultKind.Authenticated, offer.Result.Kind);
-        Assert.Equal([token], offer.Lookups.Tokens);
-    }
-
-    private static void Unread((AuthResult Result, PatLookups Lookups) offer, AuthResultKind kind)
-    {
-        Assert.Equal(kind, offer.Result.Kind);
-        Assert.Equal(0, offer.Lookups.Calls);
-    }
-
     [Theory(DisplayName = "[UC-031] [APIL-159 AC1] by default a token in the query string is not read: Anonymous, "
         + "no lookup, however it is repeated, with the Bearer carrier and with a named header")]
     [InlineData(null, Plain)]

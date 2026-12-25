@@ -1,9 +1,9 @@
-using System.Text;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Xunit;
 using static Neemle.ApiLite.Tests.PatKit;
+using static Neemle.ApiLite.Tests.PatLeakKit;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -11,56 +11,26 @@ namespace Neemle.ApiLite.Tests;
 [Trait("Layer", "Unit")]
 public sealed class PatQueryNoLeakTests
 {
-    private const string McpBody = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}";
     private const string Marker = "marker-query-41d8";
     private const string Carried = "?access_token=" + Sentinel + "&trace=" + Marker;
 
-    private static ChainHost Start(PatLookups lookups, PatLogCapture logs) => ChainHost.Start(
-        options =>
-        {
-            options.Auth.Rest.Use(Provider(lookups, PatQueryKit.On()));
-            options.Auth.Mcp.Use(Provider(lookups, PatQueryKit.On()));
-        },
-        configureServices: services => services.AddLogging(logging =>
-            logging.AddProvider(logs).SetMinimumLevel(LogLevel.Trace)));
+    private static ChainHost Start(PatLookups lookups, PatLogCapture logs) =>
+        PatLeakKit.Start(lookups, logs, PatQueryKit.On());
 
     private static Action<HttpContext> Carrying(string query, string? token) => context =>
     {
         context.Request.QueryString = new QueryString(query);
         if (token is not null)
         {
-            context.Request.Headers.Authorization = "Bearer " + token;
+            Authorize(token)(context);
         }
     };
 
-    private static async Task<ChainReply[]> Both(ChainHost host, string query, string? token = null) =>
-    [
-        await host.Send(ChainHost.ProtectedPath, prepare: Carrying(query, token)),
-        await host.Send("/mcp", "POST", "application/json", McpBody, Carrying(query, token)),
-    ];
+    private static Task<ChainReply[]> Both(ChainHost host, string query, string? token = null) =>
+        PatLeakKit.Both(host, Carrying(query, token));
 
-    private static string Observed(ChainReply reply, PatLogCapture logs)
-    {
-        var text = new StringBuilder(reply.Body).Append(reply.Challenge).Append(logs.NotFramework);
-        foreach (var (name, value) in reply.Context.Response.Headers)
-        {
-            text.Append(name).Append(value);
-        }
-
-        foreach (var (key, value) in reply.Context.Items)
-        {
-            text.Append(key).Append(value);
-        }
-
-        return text.Append(Described(ChainStash.Read(reply.Context)?.Principal)).ToString();
-    }
-
-    private static string Described(AuthPrincipal? principal) => principal is null
-        ? string.Empty
-        : string.Join(
-            '|', principal.Subject, principal.Scheme, principal.CredentialId,
-            string.Join('|', principal.Scopes), string.Join('|', principal.Audiences),
-            string.Join('|', principal.Claims.Select(c => c.Key + string.Join(',', c.Value))));
+    private static string Observed(ChainReply reply, PatLogCapture logs) =>
+        PatLeakKit.Observed(reply, logs.NotFramework);
 
     private static void Silent(string observed)
     {
@@ -75,14 +45,6 @@ public sealed class PatQueryNoLeakTests
         "bad-character" => "?access_token=" + Sentinel + "%20x&trace=" + Marker,
         "too-long" => "?access_token=" + Sentinel + new string('a', 300) + "&trace=" + Marker,
         _ => Carried,
-    };
-
-    private static PatLookups Lookups(string outcome) => outcome switch
-    {
-        "accepted" => PatLookups.Accepting(),
-        "unknown" => PatLookups.Unknown(),
-        "throwing" => PatLookups.Throwing(t => new InvalidOperationException("lookup of " + t)),
-        _ => PatLookups.Faulting(t => new ArgumentException("lookup of " + t, new Exception(t))),
     };
 
     [Theory(DisplayName = "[SEC][UC-033] [APIL-159 AC3] with the query carrier on, a sentinel token and its query "

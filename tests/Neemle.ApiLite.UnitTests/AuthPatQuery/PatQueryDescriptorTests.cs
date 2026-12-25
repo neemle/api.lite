@@ -1,21 +1,11 @@
-using Neemle.ApiLite.Tests.OpenApiValidity;
 using Xunit;
-using static Neemle.ApiLite.Tests.AuthOpenApiFixtures;
+using static Neemle.ApiLite.Tests.PatKit;
 
 namespace Neemle.ApiLite.Tests;
 
 [Trait("Layer", "Unit")]
 public sealed class PatQueryDescriptorTests
 {
-    private static PatAuthenticationProvider Pat(PatOptions options) => new(PatLookups.Accepting().Ask, options);
-
-    private static string Declared(PatAuthenticationProvider provider)
-    {
-        var document = Document(Rest(provider), Operation("/a", Marker));
-        Assert.Empty(OpenApiValidator.Validate(document).Errors);
-        return Schemes(document);
-    }
-
     [Theory(DisplayName = "[UC-031] [APIL-159 AC1] with the option off the descriptor does not say apiKey in query")]
     [InlineData(null)]
     [InlineData("X-Pat")]
