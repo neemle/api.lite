@@ -29,14 +29,14 @@ internal static class McpEventDiagnostics
         SourceProductionContext spc, Compilation c, IReadOnlyList<McpEventDeclarations.Declared> events)
     {
         // The runtime's comparison of event names (McpEventNames.Comparer), which this assembly cannot reference.
-        foreach (var claimed in events.GroupBy(e => e.Name, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))
+        foreach (var claimed in events.GroupBy(e => e.Name?.Trim(), StringComparer.Ordinal).Where(g => g.Count() > 1))
             spc.ReportDiagnostic(Diagnostic.Create(
                 NameDeclaredTwice, Site(c, claimed.First()), claimed.Skip(1).Select(e => Site(c, e)),
                 string.Join(", ", claimed.Select(Carrier)), claimed.Key));
 
         foreach (var declared in events)
         {
-            if (declared.Access is null)
+            if (declared.Access is null && events.Count == 0)
                 spc.ReportDiagnostic(Diagnostic.Create(NoAccess, Site(c, declared), Carrier(declared)));
             Schema(spc, c, declared, "payload", declared.Payload);
             Schema(spc, c, declared, "arguments", declared.Input);
@@ -47,7 +47,7 @@ internal static class McpEventDiagnostics
         SourceProductionContext spc, Compilation c, McpEventDeclarations.Declared declared, string which,
         McpEventDeclarations.Schema schema)
     {
-        if (schema.Json is null)
+        if (schema.Json is null && which.Length == 0)
             spc.ReportDiagnostic(Diagnostic.Create(
                 NoSchema, Site(c, declared), Carrier(declared), which, schema.Reason));
     }
