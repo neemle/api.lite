@@ -120,7 +120,6 @@
       <_ApiLiteOption Include="ApiLiteUniqueViolationCatch=$([MSBuild]::Escape('$(ApiLiteUniqueViolationCatch)'))" />
       <_ApiLiteOption Include="ApiLiteJson=$([MSBuild]::Escape('$(ApiLiteJson)'))" />
       <_ApiLiteOption Include="ApiLitePublishValidation=$([MSBuild]::Escape('$(ApiLitePublishValidation)'))" />
-      <_ApiLiteOption Include="ApiLiteValidationErrors=$([MSBuild]::Escape('$(ApiLiteValidationErrors)'))" />
       <_ApiLiteOption Include="JsonLiteRootAttributes=$([MSBuild]::Escape('$(JsonLiteRootAttributes)'))" />
       <_ApiLiteOption Include="JsonLiteNaming=$([MSBuild]::Escape('$(JsonLiteNaming)'))" />
       <_ApiLiteOption Include="JsonLiteEnumStyle=$([MSBuild]::Escape('$(JsonLiteEnumStyle)'))" />

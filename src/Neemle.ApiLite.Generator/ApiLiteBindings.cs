@@ -37,8 +37,8 @@ internal sealed record ApiLiteBindings
     internal const string JsonStj = "stj";
 
     // As written by the build; ValidationOptions says what each means and whether it is accepted.
-    public string PublishValidation { get; init; } = "false";
-    public string ValidationErrors { get; init; } = "first";
+    public string PublishValidation { get; init; } = "true";
+    public string ValidationErrors { get; init; } = "list";
     public bool PreCompile { get; init; }
 
     // The ignore attributes the codec reads, in the order it reads them (the emitter's defaults,
