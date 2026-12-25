@@ -39,7 +39,8 @@ public sealed class EnumDefinedTests
         Optional<Colour> Bare, Optional<Colour?> Wrapped, Clearable<Colour> Cleared, StrictNumeric<Colour> Strict,
         List<int> Numbers,
         [property: JsonConverter(typeof(JsonStringEnumConverter))] Colour Text,
-        [property: JsonConverter(typeof(Held<Colour>))] Colour Own);
+        [property: JsonConverter(typeof(Held<Colour>))] Colour Own,
+        Dictionary<Huge, int> Vast);
 
     private static readonly JsonTypeInfo Body = new JsonSerializerOptions(JsonSerializerDefaults.Web)
     {
@@ -74,6 +75,7 @@ public sealed class EnumDefinedTests
     [InlineData("""{"numbers":[7]}""")]
     [InlineData("""{"text":"Green"}""")]
     [InlineData("""{"own":7}""")]
+    [InlineData("""{"vast":{"18446744073709551615":1}}""")]
     public Task A_defined_value_is_accepted(string body) => Check(body, Body);
 
     [Theory(DisplayName = "[SEC][UC-025] a number its enum does not define is refused wherever the body holds it")]
@@ -84,6 +86,7 @@ public sealed class EnumDefinedTests
     [InlineData("""{"many":[1,7]}""")]
     [InlineData("""{"keyed":{"7":1}}""")]
     [InlineData("""{"keyed":{"1":7}}""")]
+    [InlineData("""{"vast":{"18446744073709551614":1}}""")]
     [InlineData("""{"big":5}""")]
     [InlineData("""{"big":18446744073709551614}""")]
     [InlineData("""{"bare":{"value":7}}""")]
