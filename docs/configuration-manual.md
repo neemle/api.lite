@@ -202,6 +202,8 @@ query parameter sent twice (`?d=1&d=2`).
   member by its path (`lines[0].extra must be a whole number; got 1.5. ...`). An absent or JSON `null` member is `null`,
   and so is an empty string for any of these types but `string?` and `JsonLiteValue?`, which keep it. A record that
   sends a member twice answers a tool error that names it (`lines[0].count appears more than once. ...`).
+- MCP, a set of strings that is an action parameter: an element, or the single bare string, with leading or trailing
+  whitespace answers a tool error naming the set; nothing is trimmed.
 - MCP, a set of `Guid`: every element is a UUID string. Any other element, JSON `null` and `""` included, answers a tool
   error that names it (`ids[1] must be a UUID; ...`).
 

@@ -227,7 +227,7 @@ public static class McpArgs
         TryStrSet(a, name, out value, out error, true);
 
     private static bool ReadStrings(
-        JsonElement a, string name, (bool EmptyTaken, bool AsSent) taken, out List<string>? value, out string error)
+        JsonElement a, string name, (bool Empty, bool Padded) taken, out List<string>? value, out string error)
     {
         value = null;
         error = "";
@@ -239,12 +239,13 @@ public static class McpArgs
             case JsonValueKind.String:
             {
                 var one = McpScalarReads.Text(el);
-                if (string.IsNullOrWhiteSpace(one))
+                var blank = $"{name} must not be blank; " + McpEmptyString.SetBlankTail;
+                if (Unfit(name, one, blank, taken.Padded) is { } refused)
                 {
-                    error = $"{name} must not be blank; " + McpEmptyString.SetBlankTail;
+                    error = refused;
                     return false;
                 }
-                value = [taken.AsSent ? one : one.Trim()];
+                value = [one!];
                 return true;
             }
             case JsonValueKind.Array:
@@ -258,14 +259,14 @@ public static class McpArgs
                         return false;
                     }
                     var v = McpScalarReads.Text(item);
-                    if (string.IsNullOrWhiteSpace(v))
+                    if (Unfit(name, v, $"{name} must not contain blank values.", taken.Padded) is { } refused)
                     {
-                        error = $"{name} must not contain blank values.";
+                        error = refused;
                         return false;
                     }
-                    list.Add(taken.AsSent ? v : v.Trim());
+                    list.Add(v!);
                 }
-                if (list.Count == 0 && !taken.EmptyTaken)
+                if (list.Count == 0 && !taken.Empty)
                 {
                     error = EmptySetArgumentMessage(name);
                     return false;
@@ -277,6 +278,14 @@ public static class McpArgs
                 error = $"{name} must be an array of strings (or a single string); got a {WireKind(el.ValueKind)}.";
                 return false;
         }
+    }
+
+    private static string? Unfit(string name, string? text, string blank, bool paddingTaken)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return blank;
+        return paddingTaken || text.Trim().Length == text.Length
+            ? null
+            : $"{name} must not contain values with leading or trailing whitespace.";
     }
 
     public static bool TryScalarMap(
