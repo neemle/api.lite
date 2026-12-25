@@ -7,7 +7,7 @@ internal static class McpBoundedWrite
     {
         using var watch = new CancellationTokenSource();
         var expired = Task.Delay(limit, time, watch.Token);
-        var write = start();
+        var write = StartedAsync(start);
         if (await Task.WhenAny(write, expired) == write)
         {
             await watch.CancelAsync();
@@ -17,4 +17,7 @@ internal static class McpBoundedWrite
         await cut();
         return false;
     }
+
+    // A start that throws ends as a failed write, so the deadline timer is cancelled for it too.
+    private static async Task<bool> StartedAsync(Func<Task<bool>> start) => await start();
 }
