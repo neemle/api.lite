@@ -147,6 +147,14 @@ public sealed class ValidationPresetTests
         Assert.Null(url.SchemaKeyword);
     }
 
+    [Fact(DisplayName = "[UC-025] [APIL-204 AC3] [Url] carries the text and the code written on it")]
+    public void The_attribute_holds_what_is_written()
+    {
+        var url = new Neemle.ApiLite.Validation.UrlAttribute { ErrorMessage = "{Name} is no link", Code = "link" };
+
+        Assert.Equal(("{Name} is no link", "link"), (url.ErrorMessage, url.Code));
+    }
+
     [Theory(DisplayName = "[UC-025] [APIL-204 AC3] the code of a rule is the preset's or the one written")]
     [InlineData("Mail", "required,email")]
     [InlineData("Site", "url")]
