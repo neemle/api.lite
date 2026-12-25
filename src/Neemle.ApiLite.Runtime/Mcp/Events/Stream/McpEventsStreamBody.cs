@@ -24,12 +24,14 @@ internal sealed class McpEventsStreamBody(McpEventsSubscription subscription) : 
         McpEventsStreamFeed? feed = null;
         McpEventBatch? first = null;
         var call = subscription.Call;
-        var answer = await McpEventsAccess.RefusingAsync(call, () => McpEventsAccess.ReadingAsync(call, async () =>
+        async Task<IResult> ReadFirstAsync()
         {
             feed = new McpEventsStreamFeed(services.GetRequiredService<IMcpEventSource>(), subscription);
             first = await FirstAsync(feed, context.RequestAborted, stopping);
             return first is null ? Ended() : Results.Empty;
-        }));
+        }
+
+        var answer = await McpEventsAccess.RefusingAsync(call, () => McpEventsAccess.ReadingAsync(call, ReadFirstAsync));
         await answer.ExecuteAsync(context);
         if (first is not { } batch) return;
         await StreamAsync(context, wire => ServeAsync(wire, feed!, lease, batch));
