@@ -22,27 +22,31 @@ public sealed class McpAuthorizationTests
         return CallOn(DeclaredFixture, tool, arguments, caller);
     }
 
-    private static void AssertRefused(Answer answer, string text)
+    private static void AssertRefused(Answer answer, string text, string kind = "forbidden")
     {
         Assert.True(answer.IsError, answer.Wire);
         Assert.Equal(text, answer.Text);
-        Assert.Equal("forbidden", answer.Kind);
+        Assert.Equal(kind, answer.Kind);
         Assert.Equal(0, McpSecurityFixtures.Ran);
     }
 
-    public static TheoryData<string?> NoUser() => new()
+    public static TheoryData<string?, string, string> NoUser() => new()
     {
-        { null }, { "" }, { "not-a-guid" }, { "00000000-0000-0000-0000-000000000000" }, { "11111111-1111-1111" },
+        { null, "Unauthorized", "forbidden" },
+        { "", CurrentUserRefusal.Text, "validation" },
+        { "not-a-guid", CurrentUserRefusal.Text, "validation" },
+        { "00000000-0000-0000-0000-000000000000", "Unauthorized", "forbidden" },
+        { "11111111-1111-1111", CurrentUserRefusal.Text, "validation" },
     };
 
     [Theory(DisplayName = "[SEC][APIL-27] an anonymous, empty, Guid.Empty or malformed caller is refused "
-        + "'Unauthorized' on an [Authorize] tool before anything runs")]
+        + "on an [Authorize] tool before anything runs")]
     [MemberData(nameof(NoUser))]
-    public void No_user_is_refused_on_an_authorize_method(string? caller)
+    public void No_user_is_refused_on_an_authorize_method(string? caller, string text, string kind)
     {
         var answer = Run("mixed.auth", caller: caller);
 
-        AssertRefused(answer, "Unauthorized");
+        AssertRefused(answer, text, kind);
         Assert.Empty(Order);
         Assert.Empty(Asked);
     }
