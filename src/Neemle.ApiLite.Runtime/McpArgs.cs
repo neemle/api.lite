@@ -220,7 +220,7 @@ public static class McpArgs
                     error = $"{name} must not be blank; " + McpEmptyString.SetBlankTail;
                     return false;
                 }
-                value = [one.Trim()];
+                value = [one];
                 return true;
             }
             case JsonValueKind.Array:
@@ -239,7 +239,7 @@ public static class McpArgs
                         error = $"{name} must not contain blank values.";
                         return false;
                     }
-                    list.Add(v.Trim());
+                    list.Add(v);
                 }
                 if (list.Count == 0)
                 {
@@ -473,7 +473,8 @@ public static class McpArgs
             return false;
         }
         if (s.Length == 0) return true;
-        if (DateTime.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed))
+        if (ApiParamChecks.StatesDate(s)
+            && DateTime.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed))
         {
             value = parsed;
             return true;

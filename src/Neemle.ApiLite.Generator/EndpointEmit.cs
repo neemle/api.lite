@@ -291,7 +291,7 @@ internal static class EndpointEmit
             yield return SuppliedOnce(value, ApiParams.Repeated(name));
 
         var subject = "__cv_" + name;
-        var refusals = Conditions(Cs.Id(subject), name, doc)
+        var refusals = Conditions(Cs.Id(subject), name, queryType, doc)
             .Select(c => Refuse(c.Condition, Text(Error(c.Message), 400)))
             .ToList();
         if (refusals.Count == 0) yield break;
@@ -304,7 +304,10 @@ internal static class EndpointEmit
             yield return Cs.Block(new[] { Cs.Var(subject, value) }.Concat(refusals).ToArray());
     }
 
-    private static IEnumerable<(CsExpression Condition, string Message)> Conditions(CsExpression subject, string name, ApiParamDoc doc)
+    // What refuses a value of a parameter with [ApiParam] constraints, and the text of each refusal: the one source for
+    // the endpoint and for the MCP tool of the same method.
+    internal static IEnumerable<(CsExpression Condition, string Message)> Conditions(
+        CsExpression subject, string name, string? queryType, ApiParamDoc doc)
     {
         var checks = Global("Neemle.ApiLite.ApiParamChecks");
         if (doc.Format is { } f)
@@ -324,10 +327,20 @@ internal static class EndpointEmit
             yield return (Cs.Binary(CsOperator.GreaterThan, subject.Member("Length"), Number(mx)), name + " must be at most " + Digits(mx) + " characters");
 
         if (doc.Minimum is { } mi)
-            yield return (Cs.Binary(CsOperator.LessThan, Cast(Cs.Type("double"), subject), Number(mi)), name + " must be at least " + Digits(mi));
+            yield return (Bounded(CsOperator.LessThan, subject, queryType, mi), name + " must be at least " + Digits(mi));
 
         if (doc.Maximum is { } ma)
-            yield return (Cs.Binary(CsOperator.GreaterThan, Cast(Cs.Type("double"), subject), Number(ma)), name + " must be at most " + Digits(ma));
+            yield return (Bounded(CsOperator.GreaterThan, subject, queryType, ma), name + " must be at most " + Digits(ma));
+    }
+
+    // A value equal to the declared bound is inside it: a float is compared with the bound rounded to float, a decimal
+    // in decimal when decimal holds the bound's digits, and every other number as a double.
+    private static CsExpression Bounded(CsOperator refusing, CsExpression subject, string? queryType, double bound)
+    {
+        if (queryType == "decimal" && NumericBounds.DecimalLiteral(Digits(bound)) is { } exact)
+            return Cs.Binary(refusing, subject, Literal(exact));
+        var single = queryType == "float" ? NumericBounds.SingleLiteral(bound) : null;
+        return Cs.Binary(refusing, Cast(Cs.Type("double"), subject), single is null ? Number(bound) : Literal(single));
     }
 
     internal static CsExpression Parsed(string queryType, string variable, CsExpression raw)
@@ -346,8 +359,8 @@ internal static class EndpointEmit
             "double" => Finite("System.Double", variable, raw, real, inv),
             "float" => Finite("System.Single", variable, raw, real, inv),
             "decimal" => TryParse("System.Decimal", variable, raw, real, inv),
-            "datetime" => TryParse("System.DateTime", variable, raw, inv, Dates("RoundtripKind")),
-            "dateonly" => TryParse("System.DateOnly", variable, raw, inv, Dates("None")),
+            "datetime" => Dated("System.DateTime", variable, raw, inv, Dates("RoundtripKind")),
+            "dateonly" => Dated("System.DateOnly", variable, raw, inv, Dates("None")),
             _ => raw,
         };
     }
@@ -385,6 +398,13 @@ internal static class EndpointEmit
     private static CsExpression TryParse(
         string type, string variable, CsExpression raw, params CsExpression[] options) =>
         ValueOrNull(type, variable, Attempt(type, variable, raw, options));
+
+    // A text that leaves out a part of its date is not read: .NET would complete it from the server's clock.
+    private static CsExpression Dated(
+        string type, string variable, CsExpression raw, params CsExpression[] options) =>
+        ValueOrNull(type, variable, Cs.Binary(CsOperator.AndAlso,
+            Global("Neemle.ApiLite.ApiParamChecks").Member("StatesDate").Call(raw),
+            Attempt(type, variable, raw, options)));
 
     private static CsExpression Finite(
         string type, string variable, CsExpression raw, params CsExpression[] options) =>
@@ -517,8 +537,10 @@ internal static class EndpointEmit
 
     private static CsExpression Number(int value) => Cs.Literal(value);
 
-    private static CsExpression Number(double value) =>
-        new CsExpression(ExpressionKind.Literal, Digits(value), Values<CsExpression>.Empty);
+    private static CsExpression Number(double value) => Literal(Digits(value));
+
+    private static CsExpression Literal(string text) =>
+        new CsExpression(ExpressionKind.Literal, text, Values<CsExpression>.Empty);
 
     private static string Digits(int value) => value.ToString(CultureInfo.InvariantCulture);
 
