@@ -24,7 +24,7 @@ public sealed class ResponseHeaderTests
     {
         modules.Add(new ApiLiteModule("headers", api =>
         {
-            api.MapGet("/api/odd", () => Results.StatusCode(409));
+            api.MapGet("/api/status/{code:int}", (int code) => Results.StatusCode(code));
             api.MapGet("/api/own", (HttpContext context) =>
             {
                 context.Response.Headers["X-Host-Tag"] = "mine";
@@ -77,7 +77,13 @@ public sealed class ResponseHeaderTests
     }
 
     [Theory(DisplayName = "[SEC][APIL-209 AC4] every answer of a mapped endpoint carries each configured header once")]
-    [InlineData("GET", "/api/odd", null, 409)]
+    [InlineData("GET", "/api/status/200", null, 200)]
+    [InlineData("GET", "/api/status/201", null, 201)]
+    [InlineData("GET", "/api/status/400", null, 400)]
+    [InlineData("GET", "/api/status/401", null, 401)]
+    [InlineData("GET", "/api/status/403", null, 403)]
+    [InlineData("GET", "/api/status/404", null, 404)]
+    [InlineData("POST", "/mcp", """{"jsonrpc":"2.0","id":2,"method":"tools/other"}""", 200)]
     [InlineData("GET", "/openapi.json", null, 200)]
     [InlineData("POST", "/mcp", Ping, 200)]
     [InlineData("POST", "/mcp", """{"jsonrpc":"2.0","method":"notifications/initialized"}""", 202)]
@@ -107,6 +113,30 @@ public sealed class ResponseHeaderTests
         Carries(streamed);
     }
 
+    [Fact(DisplayName = "[SEC][APIL-209 AC4] the protected-resource metadata and a 401 of the MCP "
+        + "endpoint carry the headers")]
+    public async Task Metadata_and_a_challenge_carry_the_headers()
+    {
+        await using var host = await LoopbackMcpHost.StartAsync(
+            services => services.AddApiLite(options =>
+            {
+                LegacyPinHost.Configure(options);
+                options.PublicBaseUrl = "https://api.example";
+                options.Auth.Mcp.Use(MetadataProviders.Provider(MetadataProviders.OAuth2()));
+                foreach (var (name, value) in Configured) options.ResponseHeaders[name] = value;
+            }),
+            Map);
+
+        using var metadata = await Send(
+            host, new HttpRequestMessage(HttpMethod.Get, "/.well-known/oauth-protected-resource/mcp"));
+        using var challenged = await Send(host, Request(HttpMethod.Post, "/mcp", Ping));
+
+        Assert.Equal(HttpStatusCode.OK, metadata.StatusCode);
+        Carries(metadata);
+        Assert.Equal(HttpStatusCode.Unauthorized, challenged.StatusCode);
+        Carries(challenged);
+    }
+
     [Fact(DisplayName = "[APIL-209 AC5] a header the answer already carries is kept, and no other endpoint gets one")]
     public async Task An_answers_own_header_wins_and_the_scope_is_the_librarys()
     {
@@ -120,7 +150,7 @@ public sealed class ResponseHeaderTests
     }
 
     [Theory(DisplayName = "[APIL-209 AC3] with nothing configured the library adds no header")]
-    [InlineData("/api/odd")]
+    [InlineData("/api/status/409")]
     [InlineData("/openapi.json")]
     public async Task Nothing_is_added_by_default(string path)
     {
@@ -180,13 +210,14 @@ public sealed class ResponseHeaderTests
         Assert.Empty(((IEndpointRouteBuilder)app).DataSources);
     }
 
-    [Fact(DisplayName = "[APIL-209 AC4] a value holding a tab inside is sent, and a change after mapping has no effect")]
+    [Fact(DisplayName = "[APIL-209 AC4] a value holding a tab inside is sent, and a change after "
+        + "mapping has no effect")]
     public async Task The_entries_are_read_once()
     {
         await using var host = await Start(("X-Host-Tag", "a\tb"));
         host.Services.GetRequiredService<ApiLiteOptions>().ResponseHeaders["X-Second"] = "late";
 
-        using var response = await Send(host, Request(HttpMethod.Get, "/api/odd"));
+        using var response = await Send(host, Request(HttpMethod.Get, "/api/status/409"));
 
         Assert.Single(Values(response, "X-Host-Tag"));
         Assert.Empty(Values(response, "X-Second"));
