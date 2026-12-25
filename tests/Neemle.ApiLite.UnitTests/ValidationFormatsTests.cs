@@ -14,7 +14,7 @@ public sealed class ValidationFormatsTests
 
     private static string UrlOfLength(int length) => "http://x.com/" + Times("a", length - UrlPrefix);
 
-    public static TheoryData<string> Emails() => new()
+    public static readonly TheoryData<string> Emails = new()
     {
         "user@example.com",
         "a@b.c",
@@ -39,7 +39,7 @@ public sealed class ValidationFormatsTests
         "aa@" + Labels("я", 63, 60) + ".com",
     };
 
-    public static TheoryData<string?> NotEmails() => new()
+    public static readonly TheoryData<string?> NotEmails = new()
     {
         null,
         "",
@@ -85,7 +85,7 @@ public sealed class ValidationFormatsTests
         "a@" + Labels("я", 63, 62) + ".com",
     };
 
-    public static TheoryData<string> Urls() => new()
+    public static readonly TheoryData<string> Urls = new()
     {
         "http://example.com",
         "HTTPS://EXAMPLE.COM/p?q=1#f",
@@ -107,7 +107,7 @@ public sealed class ValidationFormatsTests
         UrlOfLength(2048),
     };
 
-    public static TheoryData<string?> NotUrls() => new()
+    public static readonly TheoryData<string?> NotUrls = new()
     {
         null,
         "",
