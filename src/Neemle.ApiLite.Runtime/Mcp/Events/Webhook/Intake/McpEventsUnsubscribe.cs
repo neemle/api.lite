@@ -35,6 +35,7 @@ internal static class McpEventsUnsubscribe
         var held = await store.FindAsync(id, abort);
         if (held is null || held.Expired(time.GetUtcNow())) return McpWebhookAnswers.NoSubscription(call.Id);
         await store.RemoveAsync(id, abort);
+        await call.Http.RequestServices.GetRequiredService<McpWebhookDelivery>().CancelAsync(id);
         return McpWebhookAnswers.Unsubscribed(call.Id);
     }
 }

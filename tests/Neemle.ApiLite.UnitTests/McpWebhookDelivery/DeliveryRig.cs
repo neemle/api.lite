@@ -2,6 +2,7 @@ using System.Text;
 using System.Threading.Channels;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -37,7 +38,8 @@ internal sealed class DeliveryRig : IDisposable
 
     internal DeliveryRig(
         IMcpWebhookStore? store = null, IMcpEventSource? source = null, Action<McpOptions>? configure = null,
-        bool events = true, McpEventDelivery delivery = McpEventDelivery.Poll | McpEventDelivery.Webhook)
+        bool events = true, McpEventDelivery delivery = McpEventDelivery.Poll | McpEventDelivery.Webhook,
+        IMcpWebhookClient? client = null, ILoggerProvider? logs = null)
     {
         var collection = new ServiceCollection().AddLogging().AddApiLite(options =>
         {
@@ -48,7 +50,8 @@ internal sealed class DeliveryRig : IDisposable
             LegacyPinHost.Configure(options);
             configure?.Invoke(options.Mcp);
         });
-        collection.AddSingleton<IMcpWebhookClient>(Endpoint);
+        collection.AddSingleton(client ?? Endpoint);
+        if (logs is not null) collection.AddSingleton(logs);
         if (store is not null) collection.AddSingleton(store);
         if (source is not null) collection.AddSingleton(source);
         provider = collection.BuildServiceProvider();
@@ -101,6 +104,15 @@ internal sealed class DeliveryRig : IDisposable
 
     internal async Task<IReadOnlyList<McpWebhookSubscription>> HeldAsync() =>
         await Store.ListActiveAsync(Clock.GetUtcNow());
+
+    // The next retry wait a pass starts.
+    internal async Task<TimeSpan> RetryWaitAsync()
+    {
+        next ??= Clock.Waits.Reader.ReadAsync().AsTask();
+        var wait = await next.WaitAsync(Bound);
+        next = null;
+        return wait;
+    }
 
     // One scan and its passes, moving the clock over every retry wait; answers the waits in order.
     internal async Task<List<TimeSpan>> DeliverAsync() =>
