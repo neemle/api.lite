@@ -70,7 +70,8 @@ internal static class ValidTargets
     {
         var graph = Explore(root, from);
         var live = new HashSet<ISymbol>(
-            graph.Visited.Where(type => graph.Nodes[type].Declares), SymbolEqualityComparer.Default);
+            graph.Visited.Where(type => graph.Nodes[type].Declares || OnCycle(graph, type)),
+            SymbolEqualityComparer.Default);
         bool grew;
         do
         {
@@ -82,6 +83,11 @@ internal static class ValidTargets
         while (grew);
         return live.Contains(root);
     }
+
+    private static bool OnCycle(Graph graph, INamedTypeSymbol type) => graph.Nodes[type].Targets
+        .SelectMany(target => Visit<INamedTypeSymbol>(
+            target, next => graph.Nodes[next].Targets, SymbolEqualityComparer.Default))
+        .Any(reached => SymbolEqualityComparer.Default.Equals(reached, type));
 
     internal static List<T> Visit<T>(T root, Func<T, IEnumerable<T>> next, IEqualityComparer<T> same)
         where T : notnull
