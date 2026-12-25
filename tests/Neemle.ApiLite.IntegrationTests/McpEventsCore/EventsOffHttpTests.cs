@@ -35,6 +35,8 @@ public sealed class EventsOffHttpTests : IAsyncLifetime
                           + "legacy era and the extension is not advertised")]
     [InlineData("events/list")]
     [InlineData("events/poll")]
+    [InlineData("events/subscribe")]
+    [InlineData("events/unsubscribe")]
     public async Task Events_off_is_method_not_found_on_the_legacy_era(string method)
     {
         var reply = await rig.LegacyAsync(method);
