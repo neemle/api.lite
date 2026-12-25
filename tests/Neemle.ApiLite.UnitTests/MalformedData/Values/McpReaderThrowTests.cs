@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using Xunit;
+using static Neemle.ApiLite.Tests.McpDocuments;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -55,6 +56,10 @@ public sealed class McpReaderThrowTests
             """{"a":1,"\uDC00bcdefgh":1}""", """{"\uDC00bcdefgh":1}""",
         })
             yield return (json, Encoding.UTF8.GetBytes(json));
+        yield return ("65 arrays", Encoding.UTF8.GetBytes("{\"a\":" + Arrays(65) + "}"));
+        yield return ("65 objects", Encoding.UTF8.GetBytes("{\"a\":" + Objects(65) + "}"));
+        yield return ("a list record holding 65 arrays",
+            Encoding.UTF8.GetBytes("{\"a\":[{\"a\":" + Arrays(65) + "}]}"));
         yield return ("a value that is not UTF-8", [.. "{\"a\":\""u8, 0xFF, .. "\"}"u8]);
         yield return ("an array of a value that is not UTF-8", [.. "{\"a\":[\""u8, 0xFF, .. "\"]}"u8]);
         yield return ("a name that is not UTF-8", [.. "{\"a\":1,\""u8, 0xFF, .. "bcdefgh\":1}"u8]);
@@ -66,7 +71,7 @@ public sealed class McpReaderThrowTests
         var thrown = new List<string>();
         foreach (var (label, json) in Documents())
         {
-            using var document = JsonDocument.Parse(json);
+            using var document = JsonDocument.Parse(json, AnyDepth);
             foreach (var (name, read) in Readers)
                 if (Record.Exception(() => read(document.RootElement)) is { } error)
                     thrown.Add($"{name} on {label}: {error.GetType().Name}");
@@ -74,8 +79,6 @@ public sealed class McpReaderThrowTests
 
         Assert.Equal([], thrown);
     }
-
-    private static JsonElement Of(string value) => JsonDocument.Parse("{\"a\":" + value + "}").RootElement;
 
     [Theory(DisplayName = "[APIL-207 AC11] IntN reads no number that is not a 32-bit integer, and Int then answers 0")]
     [InlineData("1.5")]
@@ -86,6 +89,16 @@ public sealed class McpReaderThrowTests
     {
         Assert.Null(McpArgs.IntN(Of(value), "a"));
         Assert.Equal(0, McpArgs.Int(Of(value), "a"));
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-207 AC13] ValueN reads a value nested 64 levels and no deeper one")]
+    public void A_value_is_read_to_64_levels()
+    {
+        Assert.Equal(Arrays(64), McpArgs.ValueN(Of(Arrays(64)), "a")?.ToJsonString());
+        Assert.Equal(Objects(64), McpArgs.ValueN(Of(Objects(64)), "a")?.ToJsonString());
+        Assert.Null(McpArgs.ValueN(Of(Arrays(65)), "a"));
+        Assert.Null(McpArgs.ValueN(Of(Objects(65)), "a"));
+        Assert.Null(McpArgs.ValueN(Of("\"\\uD800\""), "a"));
     }
 
     [Theory(DisplayName = "[APIL-207 AC12] DblN reads no number that is not finite")]

@@ -71,6 +71,12 @@ public sealed class McpUnreadableValueTests
                 public Task<Outcome<Done>> Keep(IReadOnlyList<Loose>? items) =>
                     Ran.Saw(string.Join(";", items!.Select(x => x.Any?.ToJsonString() ?? "-")));
 
+                [McpTool("things.raw", Description = "raw", Mask = "Refused", View = typeof(DoneView))]
+                public Task<Outcome<Done>> Raw(JsonLiteValue? any) => Ran.Saw(any?.ToJsonString());
+
+                [McpTool("things.must", Description = "must", Mask = "Refused", View = typeof(DoneView))]
+                public Task<Outcome<Done>> Must(JsonLiteValue any) => Ran.Saw(any.ToJsonString());
+
                 private static string One(Line l) => string.Join(",",
                     l.Count.ToString(CultureInfo.InvariantCulture), l.Extra?.ToString() ?? "-",
                     l.Owner?.ToString() ?? "-", l.Weight?.ToString(CultureInfo.InvariantCulture) ?? "-",
@@ -102,15 +108,19 @@ public sealed class McpUnreadableValueTests
 
     private static int Times => (int)Host.Value.Assembly.GetType("Unread.Ran")!.GetField("Times")!.GetValue(null)!;
 
-    private sealed record Answer(bool Refused, string Text, bool Ran);
+    private sealed record Answer(bool Refused, string Text, bool Ran, string? Kind);
 
-    private static async Task<Answer> Call(string tool, string arguments)
+    private static Task<Answer> Call(string tool, string arguments) =>
+        Call(
+            (McpHost)Activator.CreateInstance(Host.Value)!,
+            EndpointRuntimeHarness.BaseServices(null).BuildServiceProvider(), tool, arguments);
+
+    private static async Task<Answer> Call(McpHost host, IServiceProvider services, string tool, string? arguments)
     {
-        var host = (McpHost)Activator.CreateInstance(Host.Value)!;
+        var sent = arguments is null ? "" : ",\"arguments\":" + arguments;
         using var request = JsonDocument.Parse(
-            "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"" + tool
-            + "\",\"arguments\":" + arguments + "}}");
-        var services = EndpointRuntimeHarness.BaseServices(null).BuildServiceProvider();
+            "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"" + tool + "\"" + sent
+            + "}}", new JsonDocumentOptions { MaxDepth = 512 });
         var before = Times;
 
         var wire = await host.AnswerAsync(
@@ -120,13 +130,25 @@ public sealed class McpUnreadableValueTests
         using var answer = JsonDocument.Parse(wire);
         Assert.True(answer.RootElement.TryGetProperty("result", out var result), wire);
         var refused = result.TryGetProperty("isError", out var flag) && flag.GetBoolean();
-        return new Answer(refused, result.GetProperty("content")[0].GetProperty("text").GetString()!, Times != before);
+        var kind = result.TryGetProperty("structuredContent", out var content)
+            && content.TryGetProperty("kind", out var named) ? named.GetString() : null;
+        return new Answer(
+            refused, result.GetProperty("content")[0].GetProperty("text").GetString()!, Times != before, kind);
     }
 
-    private static async Task Refused(string tool, string arguments, string named)
+    private static async Task Refused(string tool, string arguments, string named) =>
+        AssertRefused(await Call(tool, arguments), named);
+
+    private static async Task Invalid(string tool, string arguments, string named)
     {
         var answer = await Call(tool, arguments);
 
+        AssertRefused(answer, named);
+        Assert.Equal("validation", answer.Kind);
+    }
+
+    private static void AssertRefused(Answer answer, string named)
+    {
         Assert.True(answer.Refused, $"expected a refusal, got: {answer.Text}");
         Assert.False(answer.Ran, "the action ran for a refused call");
         Assert.Contains(named, answer.Text, StringComparison.Ordinal);
@@ -152,7 +174,7 @@ public sealed class McpUnreadableValueTests
     [InlineData("""{"lines":[{"count":1,"children":[{"count":1,"extra":1.5}]}]}""",
         "lines[0].children[0].extra must be")]
     public Task A_nested_int_that_cannot_be_read_is_refused(string arguments, string path) =>
-        Refused("things.lines", arguments, path);
+        Invalid("things.lines", arguments, path);
 
     [Fact(DisplayName = "[APIL-207 AC11] a required int member that cannot be read is refused as the required "
                         + "member it is")]
@@ -161,6 +183,7 @@ public sealed class McpUnreadableValueTests
         var answer = await Call("things.lines", """{"lines":[{"count":1.5}]}""");
 
         Assert.Contains("lines[0] has no readable 'count'", answer.Text, StringComparison.Ordinal);
+        Assert.Equal("validation", answer.Kind);
     }
 
     [Theory(DisplayName = "[SEC][APIL-207 AC13] an optional member of a list record of the wrong kind, or unreadable "
@@ -176,7 +199,7 @@ public sealed class McpUnreadableValueTests
     [InlineData("""{"note":7}""", "lines[0].note must be a string")]
     [InlineData("""{"note":{}}""", "lines[0].note must be a string")]
     public Task An_optional_member_that_cannot_be_read_is_refused(string member, string path) =>
-        Refused("things.lines", "{\"lines\":[{\"count\":1," + member[1..] + "]}", path);
+        Invalid("things.lines", "{\"lines\":[{\"count\":1," + member[1..] + "]}", path);
 
     [Theory(DisplayName = "[APIL-207 AC13] an optional member that is absent, JSON null or (where it means not sent) "
                           + "empty stays unsent, and a readable one is read")]
@@ -249,7 +272,7 @@ public sealed class McpUnreadableValueTests
     [InlineData("{\"ids\":[\"" + Id + "\",\"\"]}", "ids[1]")]
     [InlineData("""{"ids":[{}]}""", "ids[0]")]
     public Task A_guid_set_element_that_is_not_a_uuid_is_refused(string arguments, string named) =>
-        Refused("things.tag", arguments, named);
+        Invalid("things.tag", arguments, named);
 
     [Theory(DisplayName = "[APIL-207 AC13] an absent, null, empty or readable Guid set is as before")]
     [InlineData("{}", "-")]
@@ -258,4 +281,126 @@ public sealed class McpUnreadableValueTests
     [InlineData("{\"ids\":[\"" + Id + "\"]}", "[" + Id + "]")]
     public Task A_guid_set_that_reads_is_unchanged(string arguments, string seen) =>
         Seen("things.tag", arguments, seen);
+
+    // 803 provenance: APIL-207, pass FULL, round 1.
+    [Fact]
+    public Task A_duplicate_nested_member_cannot_hide_an_unreadable_value() =>
+        Refused(
+            "things.lines",
+            """{"lines":[{"count":1.5,"count":1}]}""",
+            "lines[0].count");
+
+    [Theory(DisplayName = "[SEC][APIL-207 AC13] a member sent more than once in a list record is refused naming its "
+                          + "path, readable or not, at every depth and in every set")]
+    [InlineData("things.lines", """{"lines":[{"count":1,"count":2}]}""", "lines[0].count appears more than once")]
+    [InlineData("things.lines", """{"lines":[{"count":1},{"count":1,"note":"a","note":null}]}""",
+        "lines[1].note appears more than once")]
+    [InlineData("things.lines", """{"lines":[{"count":1,"children":[{"count":1,"extra":"abc","extra":2}]}]}""",
+        "lines[0].children[0].extra appears more than once")]
+    [InlineData("things.lines", """{"lines":[{"count":1,"children":[{"count":1}],"children":[]}]}""",
+        "lines[0].children appears more than once")]
+    [InlineData("things.loose", """{"items":[{"any":1,"any":2}]}""", "items[0].any appears more than once")]
+    public Task A_repeated_member_is_refused(string tool, string arguments, string named) =>
+        Invalid(tool, arguments, named);
+
+    private static string Arrays(int levels) => new string('[', levels) + new string(']', levels);
+
+    private static string Objects(int levels) =>
+        string.Concat(Enumerable.Repeat("{\"k\":", levels)) + "1" + new string('}', levels);
+
+    [Theory(DisplayName = "[SEC][APIL-207 AC13] a JSON value nested deeper than 64 levels is refused naming it, as "
+                          + "an optional argument and as a member of a list record")]
+    [InlineData("things.raw", """{"any":#}""", "any must be a JSON value nested at most 64 levels")]
+    [InlineData("things.loose", """{"items":[{},{"any":#}]}""", "items[1].any must be a JSON value")]
+    public async Task A_value_nested_too_deep_is_refused(string tool, string arguments, string named)
+    {
+        await Invalid(tool, arguments.Replace("#", Arrays(65), StringComparison.Ordinal), named);
+        await Invalid(tool, arguments.Replace("#", Objects(65), StringComparison.Ordinal), named);
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-207 AC13] a required JSON value nested deeper than 64 levels is refused with the "
+                        + "Mask and the action does not run")]
+    public Task A_required_value_nested_too_deep_is_refused() =>
+        Refused("things.must", "{\"any\":" + Arrays(65) + "}", "Refused");
+
+    [Theory(DisplayName = "[APIL-207 AC13] a JSON value nested 64 levels is read, and one not sent stays unsent")]
+    [InlineData("things.raw")]
+    [InlineData("things.must")]
+    public async Task A_value_nested_at_the_limit_is_read(string tool)
+    {
+        await Seen(tool, "{\"any\":" + Arrays(64) + "}", Arrays(64));
+        await Seen(tool, "{\"any\":" + Objects(64) + "}", Objects(64));
+        await Seen("things.raw", """{"any":null}""", "-");
+    }
+
+    private sealed class HandHost : McpHost
+    {
+        protected override IReadOnlyList<McpToolSpec> Catalogue => [new("hand.tool", "hand built", [])];
+
+        protected override Task<string>? Dispatch(
+            string name, IServiceProvider services, McpCaller caller, string id, Guid userId,
+            JsonElement arguments) => Task.FromResult(McpWire.ToolText(id, "ran"));
+    }
+
+    private sealed class RuntimeHost : McpHost;
+
+    private static Task<Answer> CallKind(string kind, string? arguments)
+    {
+        var services = EndpointRuntimeHarness.BaseServices(null);
+        var registry = new InMemoryMcpToolRegistry(() => []);
+        registry.Add(new McpRuntimeTool(
+            new McpToolSpec("rt.tool", "added at run time", []), null,
+            new McpToolSecurity(McpToolAccess.Authenticated),
+            call => Task.FromResult(McpWire.ToolText(call.RpcId, "ran"))));
+        if (kind == "runtime") services.AddSingleton<IMcpToolRegistry>(registry);
+        var provider = services.BuildServiceProvider();
+        return kind switch
+        {
+            "generated" => Call((McpHost)Activator.CreateInstance(Host.Value)!, provider, "things.put", arguments),
+            "hand-built" => Call(new HandHost(), provider, "hand.tool", arguments),
+            _ => Call(new RuntimeHost(), provider, "rt.tool", arguments),
+        };
+    }
+
+    [Theory(DisplayName = "[SEC][APIL-207 AC13] 'arguments' that is not an object is refused and no tool runs, when "
+                          + "every argument is optional or there is none")]
+    [MemberData(nameof(NotAnObject))]
+    public async Task Arguments_that_are_no_object_are_refused(string kind, string arguments)
+    {
+        var answer = await CallKind(kind, arguments);
+
+        AssertRefused(answer, "'arguments' must be a JSON object");
+        Assert.Equal("validation", answer.Kind);
+    }
+
+    [Theory(DisplayName = "[APIL-207 AC13] absent and JSON null 'arguments' are accepted")]
+    [MemberData(nameof(NotSent))]
+    public async Task Arguments_that_were_not_sent_are_accepted(string kind, string? arguments)
+    {
+        var answer = await CallKind(kind, arguments);
+
+        Assert.False(answer.Refused, $"expected the tool to answer, got: {answer.Text}");
+    }
+
+    private static readonly string[] Kinds = ["generated", "hand-built", "runtime"];
+
+    public static TheoryData<string, string> NotAnObject()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var kind in Kinds)
+            foreach (var arguments in new[] { "7", "\"x\"", "[]", "true", "[{\"owner\":1}]" })
+                data.Add(kind, arguments);
+        return data;
+    }
+
+    public static TheoryData<string, string?> NotSent()
+    {
+        var data = new TheoryData<string, string?>();
+        foreach (var kind in Kinds)
+        {
+            data.Add(kind, null);
+            data.Add(kind, "null");
+        }
+        return data;
+    }
 }

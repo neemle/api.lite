@@ -1,13 +1,12 @@
 using System.Text.Json;
 using Xunit;
+using static Neemle.ApiLite.Tests.McpDocuments;
 
 namespace Neemle.ApiLite.Tests;
 
 [Trait("Layer", "Unit")]
 public sealed class McpReadableTests
 {
-    private static JsonElement Of(string value) => JsonDocument.Parse("{\"a\":" + value + "}").RootElement;
-
     [Theory(DisplayName = "[APIL-207 AC13] TryReadable takes a readable value, and one that was not sent")]
     [InlineData("uuid", "null")]
     [InlineData("uuid", "\"\"")]
@@ -24,6 +23,10 @@ public sealed class McpReadableTests
     [InlineData("string", "\"\"")]
     [InlineData("string", "\"x\"")]
     [InlineData("string", "null")]
+    [InlineData("json", "\"\"")]
+    [InlineData("json", "7")]
+    [InlineData("json", "{\"k\":[1]}")]
+    [InlineData("json", "null")]
     public void A_readable_value_is_taken(string form, string value)
     {
         Assert.True(McpArgs.TryReadable(Of(value), "a", form, out var error));
@@ -52,11 +55,39 @@ public sealed class McpReadableTests
     [InlineData("string", "7", "a must be a string; got a number.")]
     [InlineData("string", "[]", "a must be a string; got an array.")]
     [InlineData("string", "\"\\uD800\"", "a must be a string; got a string that is not valid text.")]
+    [InlineData("json", "\"\\uD800\"",
+        "a must be a JSON value nested at most 64 levels; got a string that is not valid text.")]
     public void An_unreadable_value_is_refused(string form, string value, string start)
     {
         Assert.False(McpArgs.TryReadable(Of(value), "a", form, out var error));
         Assert.StartsWith(start, error, StringComparison.Ordinal);
         Assert.EndsWith("Nothing was changed.", error, StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-207 AC13] the json form takes 64 levels and refuses 65")]
+    public void The_json_form_stops_at_64_levels()
+    {
+        Assert.True(McpArgs.TryReadable(Of(Arrays(64)), "a", "json", out _));
+        Assert.False(McpArgs.TryReadable(Of(Arrays(65)), "a", "json", out var error));
+        Assert.StartsWith(
+            "a must be a JSON value nested at most 64 levels; got an array.", error, StringComparison.Ordinal);
+    }
+
+    [Theory(DisplayName = "[SEC][APIL-207 AC13] a list record that sends a member twice is refused by its path")]
+    [InlineData("[{\"b\":1,\"b\":2}]", "a[0].b appears more than once")]
+    [InlineData("[{},{\"b\":1,\"c\":2,\"c\":null}]", "a[1].c appears more than once")]
+    public void A_repeated_member_is_refused(string value, string start)
+    {
+        static bool Any(JsonElement element, string path, out string? bound, out string error)
+        {
+            (bound, error) = (path, "");
+            return true;
+        }
+
+        Assert.False(McpArgs.TryShapeSet<string>(Of(value), "a", Any, out var set, out var error));
+        Assert.Null(set);
+        Assert.StartsWith(start, error, StringComparison.Ordinal);
+        Assert.False(McpArgs.TryNullableShapeSet<string>(Of(value), "a", Any, out _, out _));
     }
 
     [Fact(DisplayName = "[SEC][APIL-207 AC13] a refusal echoes no more of a sent value than Echo allows")]

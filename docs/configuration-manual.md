@@ -138,11 +138,16 @@ sent, and the action does not run. A `double` or a `float` is read only when it 
   absent or empty value is `null`. A `string?` takes any text.
 - MCP, arguments: an optional `Guid?`, `int?` or `double?` argument that cannot be read answers a tool error that names
   it (an optional `Guid?` with a `Malformed` literal answers that literal). An absent, JSON `null` or empty argument is
-  `null`. A `string` or `bool` argument of the wrong JSON kind is refused before dispatch, as before.
-- MCP, records in a list argument: an optional `Guid?`, `int?`, `double?`, `bool?` or `string?` member that holds a
-  value of the wrong JSON kind, or one that cannot be read, answers a tool error that names the member by its path
-  (`lines[0].extra must be a whole number; got 1.5. ...`). An absent or JSON `null` member is `null`, and so is an empty
-  string for any of these types but `string?`, which keeps it.
+  `null`. A `string` or `bool` argument of the wrong JSON kind is refused before dispatch, as before. An optional
+  `JsonLiteValue?` argument nested deeper than 64 levels answers a tool error that names it; a required one answers the
+  `Mask`.
+- MCP, `arguments` itself: it is a JSON object. Any other JSON value answers a tool error, also for a tool that needs
+  no argument; absent and `null` mean no arguments.
+- MCP, records in a list argument: an optional `Guid?`, `int?`, `double?`, `bool?`, `string?` or `JsonLiteValue?`
+  member that holds a value of the wrong JSON kind, or one that cannot be read, answers a tool error that names the
+  member by its path (`lines[0].extra must be a whole number; got 1.5. ...`). An absent or JSON `null` member is `null`,
+  and so is an empty string for any of these types but `string?` and `JsonLiteValue?`, which keep it. A record that
+  sends a member twice answers a tool error that names it (`lines[0].count appears more than once. ...`).
 - MCP, a set of `Guid`: every element is a UUID string. Any other element, JSON `null` and `""` included, answers a tool
   error that names it (`ids[1] must be a UUID; ...`).
 

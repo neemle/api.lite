@@ -35,9 +35,7 @@ public static class McpArgs
 
     // Any JSON value, read as a JsonLiteValue; absent and JSON null are both null, as every other argument reads them.
     public static Neemle.JsonLite.JsonLiteValue? ValueN(JsonElement a, string name) =>
-        McpScalarReads.Member(a, name, out var v) && v.ValueKind != JsonValueKind.Null && JsonText.IsWellFormed(v)
-            ? Neemle.JsonLite.JsonLiteValue.Parse(v.GetRawText())
-            : null;
+        McpScalarReads.Member(a, name, out var v) && v.ValueKind != JsonValueKind.Null ? McpScalarReads.Any(v) : null;
 
     public static string? StrNonBlank(JsonElement a, string name) =>
         Str(a, name) is { } s && !string.IsNullOrWhiteSpace(s) ? s : null;
@@ -443,9 +441,9 @@ public static class McpArgs
         {
             var at = $"{site.Path}[{index}]";
             if (site.Nulls && item.ValueKind == JsonValueKind.Null) list.Add(default!);
-            else if (item.ValueKind != JsonValueKind.Object)
+            else if (Unbindable(item, at, site.Path) is { } refused)
             {
-                error = NotAnObject(at, site.Path, item.ValueKind);
+                error = refused;
                 return false;
             }
             else if (!element(item, at, out var bound, out error)) return false;
@@ -454,6 +452,16 @@ public static class McpArgs
         }
         value = list;
         return true;
+    }
+
+    private static string? Unbindable(JsonElement item, string at, string path)
+    {
+        if (item.ValueKind != JsonValueKind.Object) return NotAnObject(at, path, item.ValueKind);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        return ArgumentNames(item).FirstOrDefault(name => !seen.Add(name)) is { } twice
+            ? $"{at}.{Echo(twice)} appears more than once. Which occurrence wins is not defined, so one would hide "
+              + "the other. The whole call was refused and nothing was written."
+            : null;
     }
 
     private static string NotAnArray(string path, JsonValueKind kind) =>

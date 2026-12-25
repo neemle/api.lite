@@ -51,6 +51,9 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
     private CsExpression Invalid(CsExpression message) =>
         ToolError(message, Envelope(ErrorKind("Validation"), message));
 
+    private CsExpression Refused(Binder binder, CsExpression message) =>
+        binder.Helper == "TryGuidSet" || binder.TypeArg is not null ? Invalid(message) : ToolError(message);
+
     private CsExpression ErrorKind(string member) => Gen.TypeRef(B.OutcomeErrorKind).Member(member);
 
     private static CsStatement Guard(CsExpression condition, params CsStatement[] then) => Cs.If(condition, Cs.Body(then));
@@ -791,7 +794,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 }
                 else
                     guarded = Guard(Gen.Not(Call(Gen.OutVar($"__g{index}"))),
-                        Cs.Return(ToolError(Cs.Id($"__g{index}"))));
+                        Cs.Return(Refused(binder, Cs.Id($"__g{index}"))));
                 bindings.Add([guarded]);
                 slots[slot] = (local, binder.Helper, true);
                 return local;

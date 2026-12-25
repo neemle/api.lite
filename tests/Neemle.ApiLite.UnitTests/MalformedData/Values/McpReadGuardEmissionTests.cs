@@ -28,7 +28,8 @@ public sealed class McpReadGuardEmissionTests
             {
                 [McpTool("things.put", Description = "put", Mask = "Refused", View = typeof(DoneView))]
                 public Task<Outcome<Done>> Put(
-                    int? count, string? name, bool? flag, JsonLiteValue? any, IReadOnlyList<Line>? lines) =>
+                    int? count, string? name, bool? flag, JsonLiteValue? any, IReadOnlyList<Line>? lines,
+                    IReadOnlyList<Guid>? ids) =>
                     Task.FromResult(Outcome<Done>.Ok(new Done("")));
             }
 
@@ -52,23 +53,33 @@ public sealed class McpReadGuardEmissionTests
     private static void Omits(string unexpected) =>
         Assert.DoesNotContain(GeneratedText.Compact(unexpected), Emitted.Value, StringComparison.Ordinal);
 
-    [Fact(DisplayName = "[APIL-207 AC13] an optional int argument is checked before it is read, and a string, a bool "
-                        + "or any-value argument is left to the checks before dispatch")]
+    [Fact(DisplayName = "[APIL-207 AC13] an optional int or any-value argument is checked before it is read, and a "
+                        + "string or a bool argument is left to the checks before dispatch")]
     public void Only_a_parsed_argument_is_checked_at_the_top()
     {
         Emits("""TryReadable(__a, "count", "integer", out var """);
         Omits("""TryReadable(__a, "name" """);
         Omits("""TryReadable(__a, "flag" """);
-        Omits("""TryReadable(__a, "any" """);
+        Emits("""TryReadable(__a, "any", "json", out var """);
     }
 
     [Fact(DisplayName = "[APIL-207 AC13] every optional member of a list record with a form is checked, and one that "
-                        + "takes any value or is required is not")]
+                        + "is required is not")]
     public void Every_optional_member_with_a_form_is_checked()
     {
         Emits("""TryReadable(__el, "extra", "integer", out __err)""");
         Emits("""TryReadable(__el, "owner", "uuid", out __err)""");
-        Omits("""TryReadable(__el, "any" """);
+        Emits("""TryReadable(__el, "any", "json", out __err)""");
         Omits("""TryReadable(__el, "title" """);
     }
+
+    [Theory(DisplayName = "[APIL-207 AC13] a list and a Guid set refusal carries the validation kind")]
+    [InlineData("__g4")]
+    [InlineData("__g5")]
+    public void A_set_refusal_is_a_validation_error(string error) =>
+        Emits($"""
+            return global::Neemle.ApiLite.McpWire.ToolError(__id, {error},
+                global::Neemle.ApiLite.McpWire.BuildToolErrorEnvelope(
+                    global::Neemle.ApiLite.OutcomeErrorKind.Validation, {error}));
+            """);
 }

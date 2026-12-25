@@ -43,6 +43,7 @@ internal static class McpReadGuards
         "GidN" => "uuid",
         "IntN" => "integer",
         "DblN" => "number",
+        "ValueN" => "json",
         _ => null,
     };
 

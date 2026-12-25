@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Neemle.JsonLite;
 
 namespace Neemle.ApiLite;
 
@@ -69,6 +70,13 @@ internal static class McpScalarReads
             && double.IsFinite(parsed) ? parsed : null;
     }
 
+    internal static JsonLiteValue? Any(JsonElement value)
+    {
+        if (!JsonText.IsWellFormed(value)) return null;
+        try { return JsonLiteValue.Parse(value.GetRawText()); }
+        catch (JsonException) { return null; }
+    }
+
     internal static bool TryReadable(JsonElement a, string name, string form, out string error)
     {
         var expected = Expected(form);
@@ -86,7 +94,9 @@ internal static class McpScalarReads
         "number" => "a finite number",
         "boolean" => "a boolean, unquoted true or false",
         "string" => "a string",
-        _ => throw new ArgumentOutOfRangeException(nameof(form), form, "uuid, integer, number, boolean or string"),
+        "json" => "a JSON value nested at most 64 levels",
+        _ => throw new ArgumentOutOfRangeException(
+            nameof(form), form, "uuid, integer, number, boolean, string or json"),
     };
 
     private static bool Readable(JsonElement value, string form)
@@ -98,6 +108,7 @@ internal static class McpScalarReads
             "uuid" => Guid.TryParse(Text(value), out _),
             "integer" => Int(value) is not null,
             "number" => Double(value) is not null,
+            "json" => Any(value) is not null,
             _ => value.ValueKind is JsonValueKind.True or JsonValueKind.False,
         };
     }
