@@ -20,7 +20,9 @@ internal sealed class AuthChainStep : IEndpointFilter
     private readonly TimeSpan bound;
     private readonly bool walksAlongsideHost;
     private readonly ProviderChainAuthenticator facade = new();
-    private readonly ConcurrentDictionary<string, Restriction> restrictions = new(StringComparer.Ordinal);
+    // The walk of one [Authorize(Scheme = ...)] list: its providers, in surface order, and their challenges.
+    private readonly ConcurrentDictionary<string, (IAuthenticationProvider[] Providers, ProviderChallenges Challenges)>
+        restrictions = new(StringComparer.Ordinal);
 
     internal AuthChainStep(
         AuthSurface surface, IReadOnlyList<IAuthenticationProvider> providers, TimeSpan bound, bool walksAlongsideHost = false)
@@ -50,12 +52,19 @@ internal sealed class AuthChainStep : IEndpointFilter
     internal async Task RunAsync(HttpContext ctx)
     {
         var allowed = ctx.GetEndpoint()?.Metadata.GetMetadata<AuthorizeAttribute>()?.Scheme;
-        var restriction = allowed is null ? null : restrictions.GetOrAdd(allowed, Restrict);
-        await WalkAsync(ctx, restriction);
-        if (allowed is not null) Enforce(ctx, allowed, restriction!);
+        if (allowed is null)
+        {
+            await WalkAsync(ctx, Providers, Challenges);
+            return;
+        }
+
+        var (listed, challenges) = restrictions.GetOrAdd(allowed, Restrict);
+        await WalkAsync(ctx, listed, challenges);
+        Enforce(ctx, allowed, challenges);
     }
 
-    private async Task WalkAsync(HttpContext ctx, Restriction? restriction)
+    private async Task WalkAsync(
+        HttpContext ctx, IReadOnlyList<IAuthenticationProvider> providers, ProviderChallenges challenges)
     {
         var services = ctx.RequestServices;
         if (services is LegacyRequestServices || ChainStash.Read(ctx) is not null) return;
@@ -69,21 +78,18 @@ internal sealed class AuthChainStep : IEndpointFilter
         }
 
         var time = ctx.RequestServices.GetRequiredService<TimeProvider>();
-        ChainStash.Write(ctx, await ProviderWalk.RunAsync(
-            ctx, restriction?.Providers ?? Providers, bound, time, restriction?.Challenges ?? Challenges));
+        ChainStash.Write(ctx, await ProviderWalk.RunAsync(ctx, providers, bound, time, challenges));
     }
 
-    private Restriction Restrict(string allowed)
+    private (IAuthenticationProvider[] Providers, ProviderChallenges Challenges) Restrict(string allowed)
     {
         IAuthenticationProvider[] listed = [.. Providers.Where(p => SchemeList.Permits(allowed, p.Name))];
-        return new Restriction(listed, new ProviderChallenges(listed));
+        return (listed, new ProviderChallenges(listed));
     }
 
-    private static void Enforce(HttpContext ctx, string allowed, Restriction restriction)
+    private static void Enforce(HttpContext ctx, string allowed, ProviderChallenges challenges)
     {
         if (ChainStash.Read(ctx) is { Principal: { } principal } && !SchemeList.Permits(allowed, principal.Scheme))
-            ChainStash.Write(ctx, ChainOutcome.Failed.With(restriction.Challenges.Missing()));
+            ChainStash.Write(ctx, ChainOutcome.Failed.With(challenges.Missing()));
     }
-
-    private sealed record Restriction(IReadOnlyList<IAuthenticationProvider> Providers, ProviderChallenges Challenges);
 }
