@@ -64,6 +64,7 @@ public sealed class McpSweepTests(SweepHost sweep)
     {
         Assert.False(answer.Status is 401 or >= 500, answer.Status + " " + answer.Text);
         Assert.False(answer.Ran, "the action ran: " + answer.Text);
+        Assert.DoesNotContain("Unknown", answer.Text, StringComparison.Ordinal);
         using var document = JsonDocument.Parse(answer.Text);
         var root = document.RootElement;
         if (root.TryGetProperty("error", out var error))
@@ -107,9 +108,8 @@ public sealed class McpSweepTests(SweepHost sweep)
         Assert.True(answer.Ran, answer.Text);
     }
 
-    [Theory(DisplayName = "[SEC][APIL-208 AC15] a modern request holding a member name with a lone surrogate "
-                          + "answers 400, never 500, wherever the name is")]
-    [InlineData("""{"jsonrpc":"2.0","id":1,"method":"tools/call","p\ud800zzzzzzzzzz":1,"params":{}}""")]
+    [Theory(DisplayName = "[SEC][APIL-208 AC15] a modern request whose header lookup meets a member name with a "
+                          + "lone surrogate answers 400, never 500")]
     [InlineData("""{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{},"p\ud800zzzzzzzzzz":1}""")]
     [InlineData("""{"jsonrpc":"2.0","id":1,"method":"tools/call","m\ud800zzzzzzzzzz":1}""")]
     [InlineData("""{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"n\ud800zzzzzzzzzz":1}}""")]
@@ -118,6 +118,18 @@ public sealed class McpSweepTests(SweepHost sweep)
         var answer = await Post(body, "tools/call", "sweep.str");
 
         Assert.Equal((400, false), (answer.Status, answer.Ran));
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-208 AC15] a lone surrogate name the header lookup does not meet is left to the "
+                        + "framing: a parse error, not a server error")]
+    public async Task A_name_the_lookup_does_not_meet_is_a_parse_error()
+    {
+        var answer = await Post(
+            """{"jsonrpc":"2.0","id":1,"method":"tools/call","p\ud800zzzzzzzzzz":1,"params":{}}""", "tools/call",
+            "sweep.str");
+
+        Refused(answer);
+        Assert.Contains("-32700", answer.Text, StringComparison.Ordinal);
     }
 
     [Theory(DisplayName = "[SEC][APIL-208 AC15] malformed events/list and subscriptions/listen parameters never "

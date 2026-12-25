@@ -53,7 +53,10 @@ public sealed class CodecAdapterTests
         var element = Over<JsonElement>("{\"a\":1e999}", JsonLiteAdapters.ReadElement);
 
         Assert.Equal("{\"a\":1e999}", Written(w => JsonLiteAdapters.WriteElement(w, element)));
-        Assert.Equal("1.5", Written(w => JsonLiteAdapters.WriteDouble(w, Over<double>("1.5", JsonLiteAdapters.ReadDouble))));
-        Assert.Equal("2.5", Written(w => JsonLiteAdapters.WriteSingle(w, Over<float>("2.5", JsonLiteAdapters.ReadSingle))));
+        var wide = Over<double>("1.5", JsonLiteAdapters.ReadDouble);
+        var narrow = Over<float>("2.5", JsonLiteAdapters.ReadSingle);
+
+        Assert.Equal("1.5", Written(w => JsonLiteAdapters.WriteDouble(w, wide)));
+        Assert.Equal("2.5", Written(w => JsonLiteAdapters.WriteSingle(w, narrow)));
     }
 }

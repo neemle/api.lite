@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Net.Http.Headers;
 
@@ -16,14 +17,16 @@ public static class ContextJsonBody
 
     public static bool HasKnownCharset(HttpRequest request) => TryCharset(request, out _);
 
-    public static async Task CheckAsync(HttpRequest request)
+    public static async Task CheckAsync(HttpRequest request, JsonTypeInfo body)
     {
         var sent = new MemoryStream();
         await request.Body.CopyToAsync(sent, request.HttpContext.RequestAborted);
         sent.Position = 0;
         request.Body = sent;
         TryCharset(request, out var charset);
-        Walk(RequestBody.Utf8Text(InUtf8(sent.ToArray(), charset)) ?? throw new JsonException(NotValidText));
+        var utf8 = RequestBody.Utf8Text(InUtf8(sent.ToArray(), charset)) ?? throw new JsonException(NotValidText);
+        Walk(utf8);
+        ContextJsonNumbers.RequireFinite(utf8, body);
     }
 
     private static bool TryCharset(HttpRequest request, out Encoding? charset)

@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 using Microsoft.AspNetCore.Http;
 using Xunit;
 
@@ -8,6 +9,14 @@ namespace Neemle.ApiLite.Tests;
 [Trait("Layer", "Unit")]
 public sealed class ContextJsonBodyTests
 {
+    public sealed record Shape(
+        float Narrow, double Wide, float? Maybe, List<float> Many, Dictionary<string, float> Keyed, Shape? Next,
+        string Note);
+
+    private static readonly JsonTypeInfo Body =
+        new JsonSerializerOptions(JsonSerializerDefaults.Web) { TypeInfoResolver = new DefaultJsonTypeInfoResolver() }
+            .GetTypeInfo(typeof(Shape));
+
     private static HttpRequest Request(byte[] body, string? contentType)
     {
         var request = new DefaultHttpContext().Request;
@@ -20,14 +29,14 @@ public sealed class ContextJsonBodyTests
     {
         var request = Request(body, contentType);
 
-        await ContextJsonBody.CheckAsync(request);
+        await ContextJsonBody.CheckAsync(request, Body);
 
         Assert.Equal(0, request.Body.Position);
         Assert.Equal(body, ((MemoryStream)request.Body).ToArray());
     }
 
     private static Task Refused(byte[] body, string contentType) =>
-        Assert.ThrowsAnyAsync<JsonException>(() => ContextJsonBody.CheckAsync(Request(body, contentType)));
+        Assert.ThrowsAnyAsync<JsonException>(() => ContextJsonBody.CheckAsync(Request(body, contentType), Body));
 
     [Theory(DisplayName = "[APIL-208 AC14] a valid body is accepted and left as it was sent")]
     [InlineData("{\"a\":[1.5,\"é\",true,null]}")]
@@ -56,6 +65,25 @@ public sealed class ContextJsonBodyTests
     [InlineData("{} {}")]
     [InlineData("{")]
     public Task A_bad_body_is_refused(string body) => Refused(Encoding.UTF8.GetBytes(body), "application/json");
+
+    [Theory(DisplayName = "[SEC][APIL-208 AC15] a value that overflows the float or double member it is for is "
+                          + "refused, at any depth and as a numeric string")]
+    [InlineData("{\"narrow\":1e39}")]
+    [InlineData("{\"NARROW\":\"1e39\"}")]
+    [InlineData("{\"wide\":\"Infinity\"}")]
+    [InlineData("{\"maybe\":\"NaN\"}")]
+    [InlineData("{\"many\":[1,1e39]}")]
+    [InlineData("{\"keyed\":{\"a\":1e39}}")]
+    [InlineData("{\"next\":{\"next\":{\"narrow\":1e39}}}")]
+    public Task An_overflow_of_a_member_is_refused(string body) =>
+        Refused(Encoding.UTF8.GetBytes(body), "application/json");
+
+    [Theory(DisplayName = "[APIL-208 AC15] a value in range, or one for another kind of member, is accepted")]
+    [InlineData("{\"wide\":1e39,\"note\":\"NaN\"}")]
+    [InlineData("{\"narrow\":3.4e38,\"maybe\":null,\"other\":1e39}")]
+    [InlineData("{\"narrow\":\"x\",\"many\":7,\"keyed\":[],\"next\":1,\"wide\":true}")]
+    public Task A_value_in_range_is_accepted(string body) =>
+        Accepted(Encoding.UTF8.GetBytes(body), "application/json");
 
     [Theory(DisplayName = "[SEC][APIL-208 AC14] bytes not valid in the declared charset are refused")]
     [InlineData("application/json", new byte[] { 0x22, 0xC3, 0x28, 0x22 })]

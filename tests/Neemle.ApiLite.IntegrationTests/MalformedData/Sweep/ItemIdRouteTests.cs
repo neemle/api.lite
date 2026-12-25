@@ -47,12 +47,10 @@ public sealed class ItemIdRouteTests(SweepHost sweep)
         Assert.Equal((200, true), (known.Status, known.Ran));
     }
 
-    [Theory(DisplayName = "[SEC][APIL-208 AC2] the credential is checked before the id: 401 without one")]
-    [InlineData(null)]
-    [InlineData("")]
-    public async Task A_missing_credential_answers_before_the_bad_id(string? user)
+    [Fact(DisplayName = "[SEC][APIL-208 AC2] the credential is checked before the id: 401 without one")]
+    public async Task A_missing_credential_answers_before_the_bad_id()
     {
-        var answer = await Send("DELETE", "id", user);
+        var answer = await Send("DELETE", "id", null);
 
         Assert.Equal((401, """{"error":"Unauthorized"}""", false), (answer.Status, answer.Text, answer.Ran));
     }

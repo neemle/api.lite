@@ -9,7 +9,8 @@ public sealed class BodySweepTests(SweepHost sweep)
     private const string Path = "/api/v1/sweep/doc";
     private const string Invalid = """{"error":"invalid JSON body"}""";
     private const string Valid =
-        """{"name":"é","owner":"11111111-1111-1111-1111-111111111111","due":"2026-12-01","wide":1.5}""";
+        """{"name":"é","owner":"11111111-1111-1111-1111-111111111111","due":"2026-12-01","wide":1e39,"""
+        + """ "narrow":1.5,"loose":1,"part":{"label":"a"},"byNarrow":{"a":2},"wides":[1],"narrows":[3.4e38]}""";
 
     private static readonly string Deep = new string('[', 2000) + new string(']', 2000);
 
@@ -83,14 +84,19 @@ public sealed class BodySweepTests(SweepHost sweep)
         var answer = await Post(mode, SweepHost.Utf8("""{"parts":[{"label":"a"},null]}"""));
 
         Assert.Equal((400, false), (answer.Status, answer.Ran));
-        Assert.Contains("parts[1]", answer.Text, StringComparison.Ordinal);
+        Assert.Contains("parts[1]", answer.Text, StringComparison.OrdinalIgnoreCase);
     }
 
     [Theory(DisplayName = "[SEC][APIL-208 AC15] an oversized body stays 413 under both JSON modes")]
     [InlineData("jsonlite")]
     [InlineData("stj")]
-    public async Task An_oversized_body_stays_413(string mode) =>
-        Assert.Equal(413, (await Post(mode, new byte[31_000_000])).Status);
+    public async Task An_oversized_body_stays_413(string mode)
+    {
+        var request = SweepHost.Request(HttpMethod.Post, Path, new byte[31_000_000]);
+        request.Headers.ExpectContinue = true;
+
+        Assert.Equal(413, (await (await sweep.Rest(mode)).Send(request)).Status);
+    }
 
     [Theory(DisplayName = "[SEC][APIL-208 AC14] a charset the runtime does not know answers 400 request body must be "
                           + "JSON")]

@@ -24,6 +24,9 @@ internal static class BodyEmit
         foreach (var statement in Validation(body, value)) yield return statement;
     }
 
+    private static CsExpression TypeInfo(BodyBinding body) =>
+        EndpointEmit.Global(body.JsonContext!).Member("Default").Member(body.BodyTypeName);
+
     private static CsExpression NotJson() =>
         EndpointEmit.Text(EndpointEmit.Error("request body must be JSON"), 400);
 
@@ -37,15 +40,14 @@ internal static class BodyEmit
             ? (EndpointEmit.Global(EndpointEmit.JsonLiteHttp).Member("ReadBodyAsync")
                 with { TypeArguments = new Values<CsType>(new[] { EndpointEmit.GlobalType(body.TypeFull) }) })
                 .Call(request).Await()
-            : request.Member("ReadFromJsonAsync").Call(
-                EndpointEmit.Global(body.JsonContext).Member("Default").Member(body.BodyTypeName)).Await();
+            : request.Member("ReadFromJsonAsync").Call(TypeInfo(body)).Await();
         var invalid = Cs.Catch(
             EndpointEmit.GlobalType("System.Text.Json.JsonException"),
             Cs.Body(EndpointEmit.Respond(EndpointEmit.Text(EndpointEmit.Error("invalid JSON body"), 400))));
         var assign = EndpointEmit.Assign(value, EndpointEmit.NotNull(read));
         var attempt = body.JsonContext is null
             ? Cs.Body(assign)
-            : Cs.Body(Cs.Statement(ContextBody("CheckAsync").Call(request).Await()), assign);
+            : Cs.Body(Cs.Statement(ContextBody("CheckAsync").Call(request, TypeInfo(body)).Await()), assign);
         yield return Cs.Try(attempt, new Values<CsCatch>(new[] { invalid }));
         if (!body.ValueType)
             yield return EndpointEmit.Refuse(

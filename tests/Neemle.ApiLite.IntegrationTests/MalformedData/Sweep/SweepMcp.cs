@@ -61,7 +61,15 @@ internal static class SweepMcp
             }
 
             [McpToolHost]
-            public partial class SweepMcpHost : McpHost;
+            public partial class SweepMcpHost : McpHost
+            {
+                protected override IReadOnlyList<McpToolSpec> Catalogue => GeneratedCatalogue();
+
+                protected override Task<string>? Dispatch(
+                    string name, IServiceProvider services, McpCaller caller, string id, Guid userId,
+                    System.Text.Json.JsonElement arguments) =>
+                    GeneratedTool(name, services, caller, id, userId, arguments);
+            }
         }
         """;
 }

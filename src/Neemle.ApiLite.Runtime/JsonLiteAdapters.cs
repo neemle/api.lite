@@ -96,7 +96,8 @@ public static class JsonLiteAdapters
     {
         if (reader.TokenType == JsonTokenType.Null) return null!;
         using var document = JsonDocument.ParseValue(ref reader);
-        if (!McpArgs.TryConfiguredMapValue(WellFormed(document.RootElement), "value", true, true, out var map, out var error))
+        var element = WellFormed(document.RootElement);
+        if (!McpArgs.TryConfiguredMapValue(element, "value", true, true, out var map, out var error))
             throw new JsonLiteException(error);
         return (ConfiguredFieldMap)map!;
     }
