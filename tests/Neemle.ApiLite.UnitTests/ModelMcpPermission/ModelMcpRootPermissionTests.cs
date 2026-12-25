@@ -215,18 +215,22 @@ public sealed class ModelMcpRootPermissionTests
         Refused(session, session.Call("p.tenant", Arg("tenantId", A)));
     }
 
-    [Theory(DisplayName = "an empty id, an id that is no id and an empty parent refuse Forbidden before any "
+    [Theory(DisplayName = "an empty id, an id that is no id and an empty parent are refused before any "
         + "permission is asked")]
-    [InlineData("p.text", "{\"ws\":\"\"}", false)]
-    [InlineData("p.text", "{\"ws\":\"not-an-id\"}", false)]
-    [InlineData("p.text", "{\"ws\":\"00000000-0000-0000-0000-000000000000\"}", false)]
-    [InlineData("p.scope", "{\"scopeId\":\"33333333-3333-3333-3333-333333333333\"}", true)]
-    public void A_bad_root_is_refused_unasked(string tool, string arguments, bool emptyParent)
+    [InlineData("p.text", "{\"ws\":\"\"}", "ws must not be empty")]
+    [InlineData("p.text", "{\"ws\":\"not-an-id\"}", "ws must be a valid guid")]
+    [InlineData("p.text", "{\"ws\":\"00000000-0000-0000-0000-000000000000\"}", "ws must be a valid guid")]
+    [InlineData("p.scope", "{\"scopeId\":\"33333333-3333-3333-3333-333333333333\"}", null)]
+    public void A_bad_root_is_refused_unasked(string tool, string arguments, string? unreadable)
     {
         var session = Start();
-        if (emptyParent) session.ScopeTenants[S1] = Guid.Empty;
+        if (unreadable is null) session.ScopeTenants[S1] = Guid.Empty;
 
-        Refused(session, session.Call(tool, arguments));
+        var answer = session.Call(tool, arguments);
+
+        if (unreadable is null) Refused(session, answer);
+        else IdentifierRefusalTests.AssertInvalid(answer, unreadable);
+        Assert.Equal(0, session.Ran);
 
         Assert.Empty(Asked(session));
     }

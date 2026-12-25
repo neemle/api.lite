@@ -51,8 +51,9 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
     private CsExpression Invalid(CsExpression message) =>
         ToolError(message, Envelope(ErrorKind("Validation"), message));
 
-    private CsExpression Refused(Binder binder, CsExpression message) =>
-        binder.Helper == "TryGuidSet" || binder.TypeArg is not null ? Invalid(message) : ToolError(message);
+    private CsExpression Refused(Binder binder, CsExpression message, bool required) =>
+        binder.Helper is "TryGuidSet" || binder.TypeArg is not null || required && binder.Helper is "TryDate"
+            ? Invalid(message) : ToolError(message);
 
     private CsExpression ErrorKind(string member) => Gen.TypeRef(B.OutcomeErrorKind).Member(member);
 
@@ -794,7 +795,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 }
                 else
                     guarded = Guard(Gen.Not(Call(Gen.OutVar($"__g{index}"))),
-                        Cs.Return(Refused(binder, Cs.Id($"__g{index}"))));
+                        Cs.Return(Refused(binder, Cs.Id($"__g{index}"), requiredArguments.Contains(names[0]))));
                 bindings.Add([guarded]);
                 slots[slot] = (local, binder.Helper, true);
                 return local;
@@ -837,20 +838,16 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 if (maskEchoes)
                 {
                     Refuse(spc, where,
-                        $"'{slot}' is a REQUIRED argument whose bind failure is answered with the Mask, and this "
-                        + "tool's Mask echoes an argument. That refusal is emitted while the wrapper is still "
-                        + "reading its arguments, so the value the Mask names may not have been bound yet and the "
-                        + "caller would be handed the placeholder text itself. "
+                        $"'{slot}' is a REQUIRED argument and this tool's Mask echoes an argument. An echoing Mask "
+                        + "is admitted only where every required argument declares what its unreadable value answers. "
                         + (unfailable
                             ? $"Drop the echo from the Mask: this argument binds through {ArgsType}.{binder.Helper}, "
                               + "which cannot fail behind the pre-dispatch validators, so a Malformed literal here "
                               + "would be refused as a diagnostic no caller can be shown"
-                            : "Declare a Malformed literal for this argument — an unreadable value and a masked row "
-                              + "are different verdicts and this is the declaration that keeps them apart — or drop "
-                              + "the echo from the Mask"));
+                            : "Declare a Malformed literal for this argument, or drop the echo from the Mask"));
                     return null;
                 }
-                refusal = ToolError(Cs.Literal(mask));
+                refusal = Invalid(Cs.Literal(McpReadGuards.RequiredRefusal(names, binder.Helper)));
             }
             bindings.Add([read, Guard(Gen.IsNot(Cs.Id(local), Gen.Capture(bound)), Cs.Return(refusal))]);
             slots[slot] = (bound, binder.Helper, false);

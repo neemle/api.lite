@@ -330,14 +330,16 @@ In this order, on both surfaces:
    and `ParentOf` is asked for each parent right after the question of the model, so a tool whose first `[McpAccess]`
    names a root argument and a later one a child under another root asks the root argument first. A refusal is the tool
    error of kind `Forbidden` with the text `Forbidden`. An id that is not an id of the declared type, or is the empty
-   `Guid`, is refused the same way before any model is asked. An optional `Guid?` or `int?` id that was sent and
+   `Guid`, is not a refusal of access: it is a tool error of kind `Validation` that names the argument
+   (`<argument> must be a valid guid|int|long`, or `<argument> must not be empty` for an empty string id), answered
+   before any model is asked. An optional `Guid?` or `int?` id that was sent and
    cannot be read is not an absent one: it is a tool error of kind `Validation` that names it, also before any model is
    asked (an optional `Guid?` with a `Malformed` literal answers that literal). An absent optional argument of a
    `Bound` access asks nothing, but a `Resolved` access always calls `Resolve` (with the empty string for an absent id)
    and a `null` answer refuses, and a parent that is not found refuses. A controller declared
    `SkipResourceGates = true` has no default question on MCP, as on REST (REST runs no gate for it at all): its tool is
    asked no `Reach`. Its ids are still read:
-   an id that is empty, malformed or missing though required is refused as `Forbidden`, `Resolve` is still called for a
+   an id that is empty or malformed is that `Validation` tool error, `Resolve` is still called for a
    `Resolved` access, and `ParentOf` is still asked up the chain when the tool carries a permission, or a gate on that
    model. A gate attribute on such a tool is still asked on MCP (on REST it is an error, `APILITE004` or `APILITE020`),
    for its own model only, and writes the facts; the admission stage is then shown only the arguments of the gated

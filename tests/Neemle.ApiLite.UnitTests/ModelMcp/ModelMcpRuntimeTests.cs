@@ -181,34 +181,34 @@ public sealed class ModelMcpRuntimeTests
         Assert.Equal(0, session.Ran);
     }
 
-    [Theory(DisplayName = "an id text that is no id of the declared type, or the empty id, is refused Forbidden "
+    [Theory(DisplayName = "an id text that is no id of the declared type, or the empty id, is a validation error "
         + "before anything is asked")]
-    [InlineData("m.text", "ws", "not-a-guid")]
-    [InlineData("m.text", "ws", "00000000-0000-0000-0000-000000000000")]
-    [InlineData("m.job", "jobId", "12x")]
-    [InlineData("m.job", "jobId", "99999999999999999999")]
-    public void A_bad_id_is_refused_before_a_question(string tool, string name, string text)
+    [InlineData("m.text", "ws", "not-a-guid", "guid")]
+    [InlineData("m.text", "ws", "00000000-0000-0000-0000-000000000000", "guid")]
+    [InlineData("m.job", "jobId", "12x", "long")]
+    [InlineData("m.job", "jobId", "99999999999999999999", "long")]
+    public void A_bad_id_is_refused_before_a_question(string tool, string name, string text, string type)
     {
         var session = Start();
 
-        Refused(session.Call(tool, Arg(name, text)));
+        IdentifierRefusalTests.AssertInvalid(session.Call(tool, Arg(name, text)), $"{name} must be a valid {type}");
 
         Assert.Empty(session.Calls);
         Assert.Equal(0, session.Ran);
     }
 
-    [Theory(DisplayName = "a required string argument that carries the empty text is refused Forbidden before "
+    [Theory(DisplayName = "a required string argument that carries the empty text is a validation error before "
         + "anything is asked, on a Guid, a text, an int and a long model")]
-    [InlineData("m.org", "{\"orgId\":\"\"}")]
-    [InlineData("m.text", "{\"ws\":\"\"}")]
-    [InlineData("m.job", "{\"jobId\":\"\"}")]
-    [InlineData("m.intp", "{\"p\":\"\"}")]
-    [InlineData("m.twotext", "{\"x\":\"11111111-1111-1111-1111-111111111111\",\"y\":\"\"}")]
-    public void A_required_empty_id_is_refused_before_a_question(string tool, string arguments)
+    [InlineData("m.org", "{\"orgId\":\"\"}", "orgId")]
+    [InlineData("m.text", "{\"ws\":\"\"}", "ws")]
+    [InlineData("m.job", "{\"jobId\":\"\"}", "jobId")]
+    [InlineData("m.intp", "{\"p\":\"\"}", "p")]
+    [InlineData("m.twotext", "{\"x\":\"11111111-1111-1111-1111-111111111111\",\"y\":\"\"}", "y")]
+    public void A_required_empty_id_is_refused_before_a_question(string tool, string arguments, string name)
     {
         var session = Start();
 
-        Refused(session.Call(tool, arguments));
+        IdentifierRefusalTests.AssertInvalid(session.Call(tool, arguments), $"{name} must not be empty");
 
         Assert.Empty(session.Calls);
         Assert.Equal(0, session.Ran);
@@ -230,17 +230,18 @@ public sealed class ModelMcpRuntimeTests
         Assert.Equal(1, session.Ran);
     }
 
-    [Theory(DisplayName = "an optional string argument that carries the empty text is refused Forbidden before "
+    [Theory(DisplayName = "an optional string argument that carries the empty text is a validation error before "
         + "anything is asked, on a Guid, a text, an int and a long model")]
-    [InlineData("m.optionaltext", "{\"ws\":\"\"}")]
-    [InlineData("m.optionalorg", "{\"orgId\":\"\"}")]
-    [InlineData("m.optionaljob", "{\"jobId\":\"\"}")]
-    [InlineData("m.optionalproject", "{\"p\":\"\"}")]
-    public void An_optional_string_id_that_is_empty_is_refused_before_a_question(string tool, string arguments)
+    [InlineData("m.optionaltext", "{\"ws\":\"\"}", "ws")]
+    [InlineData("m.optionalorg", "{\"orgId\":\"\"}", "orgId")]
+    [InlineData("m.optionaljob", "{\"jobId\":\"\"}", "jobId")]
+    [InlineData("m.optionalproject", "{\"p\":\"\"}", "p")]
+    public void An_optional_string_id_that_is_empty_is_refused_before_a_question(
+        string tool, string arguments, string name)
     {
         var session = Start();
 
-        Refused(session.Call(tool, arguments));
+        IdentifierRefusalTests.AssertInvalid(session.Call(tool, arguments), $"{name} must not be empty");
 
         Assert.Empty(session.Calls);
         Assert.Equal(0, session.Ran);
@@ -262,7 +263,7 @@ public sealed class ModelMcpRuntimeTests
 
         var answer = session.Call(tool, arguments);
 
-        if (refused) Refused(answer);
+        if (refused) IdentifierRefusalTests.AssertInvalid(answer, "ws must be a valid guid");
         else Assert.False(answer.IsError);
         Assert.Equal(asked.Length == 0 ? [] : [asked], session.Calls);
     }
@@ -286,7 +287,8 @@ public sealed class ModelMcpRuntimeTests
     {
         var session = Start();
 
-        Refused(session.Call("m.twotext", $"{{\"x\":\"{A}\",\"y\":\"not-an-id\"}}"));
+        IdentifierRefusalTests.AssertInvalid(
+            session.Call("m.twotext", $"{{\"x\":\"{A}\",\"y\":\"not-an-id\"}}"), "y must be a valid guid");
 
         Assert.Empty(session.Calls);
     }

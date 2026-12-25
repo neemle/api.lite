@@ -33,6 +33,13 @@ internal static class McpReadGuards
                 Cs.Return(Cs.Literal(false))));
     }
 
+    internal static string RequiredRefusal(IReadOnlyList<string> names, string helper)
+    {
+        var form = MemberForm(helper);
+        var word = form == "uuid" ? "guid" : form == "integer" ? "int" : form;
+        return $"{string.Join(" or ", names)} must be a valid {word}";
+    }
+
     private static CsExpression Unread(
         CsExpression args, CsExpression source, string name, string form, CsExpression error) =>
         Gen.Not(args.Member("TryReadable").Call(source, Cs.Literal(name), Cs.Literal(form), error));

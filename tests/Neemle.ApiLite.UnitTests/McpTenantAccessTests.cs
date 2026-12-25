@@ -310,23 +310,25 @@ public sealed class McpTenantAccessTests
         + "the call before the first question is asked, and files no audit row")]
     public void A_later_bad_id_is_refused_before_any_question()
     {
-        var bad = new (string Tool, string Arguments)[]
+        var bad = new (string Tool, string Arguments, string Named)[]
         {
-            ("access.text", $$"""{"tenantA":"{{TenantA}}","tenantB":"not-a-guid"}"""),
-            ("access.text", $$"""{"tenantA":"{{TenantA}}","tenantB":"{{Guid.Empty}}"}"""),
-            ("access.two", $$"""{"tenantA":"{{TenantA}}","tenantB":"{{Guid.Empty}}"}"""),
-            ("access.scopes", $$"""{"scopeA":"{{ScopeA}}","scopeB":"{{Guid.Empty}}"}"""),
-            ("scope.both", $$"""{"tenantId":"{{TenantA}}","scopeId":"{{Guid.Empty}}"}"""),
-            ("scope.both", $$"""{"tenantId":"{{Guid.Empty}}","scopeId":"{{ScopeA}}"}"""),
-            ("scope.audit", $$"""{"tenantId":"{{TenantA}}","scopeId":"{{Guid.Empty}}","itemId":"{{Item}}"}"""),
-            ("scope.audit", $$"""{"tenantId":"{{Guid.Empty}}","scopeId":"{{ScopeA}}","itemId":"{{Item}}"}"""),
+            ("access.text", $$"""{"tenantA":"{{TenantA}}","tenantB":"not-a-guid"}""", "tenantB"),
+            ("access.text", $$"""{"tenantA":"{{TenantA}}","tenantB":"{{Guid.Empty}}"}""", "tenantB"),
+            ("access.two", $$"""{"tenantA":"{{TenantA}}","tenantB":"{{Guid.Empty}}"}""", "tenantB"),
+            ("access.scopes", $$"""{"scopeA":"{{ScopeA}}","scopeB":"{{Guid.Empty}}"}""", "scopeB"),
+            ("scope.both", $$"""{"tenantId":"{{TenantA}}","scopeId":"{{Guid.Empty}}"}""", "scopeId"),
+            ("scope.both", $$"""{"tenantId":"{{Guid.Empty}}","scopeId":"{{ScopeA}}"}""", "tenantId"),
+            ("scope.audit", $$"""{"tenantId":"{{TenantA}}","scopeId":"{{Guid.Empty}}","itemId":"{{Item}}"}""", "scopeId"),
+            ("scope.audit", $$"""{"tenantId":"{{Guid.Empty}}","scopeId":"{{ScopeA}}","itemId":"{{Item}}"}""", "tenantId"),
         };
-        foreach (var (tool, arguments) in bad)
+        foreach (var (tool, arguments, named) in bad)
         {
             Reset();
             ScopeTenants[ScopeA] = TenantA;
             Decide = (_, _, _) => false;
-            AssertRefused(Invoke(tool, arguments, User.ToString()));
+            IdentifierRefusalTests.AssertInvalid(
+                Invoke(tool, arguments, User.ToString()), named + " must be a valid guid");
+            Assert.Equal(0, McpSecurityFixtures.Ran);
             Assert.Empty(Access);
             Assert.Empty(Asked);
             Assert.Empty(Denials);
