@@ -167,7 +167,7 @@ public sealed class ValidationItemsTests
         var least = ValidationKinds.MinItems;
         var most = ValidationKinds.MaxItems;
 
-        Assert.Equal(12, ValidationKinds.All.Count);
+        Assert.Equal(13, ValidationKinds.All.Count);
         Assert.Equal([least, most], ValidationKinds.All.Skip(8).Take(2));
         Assert.Equal(
             ("Neemle.ApiLite.Validation.MinItemsAttribute", "minItems", "minItems",
