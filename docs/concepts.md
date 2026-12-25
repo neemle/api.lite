@@ -296,13 +296,13 @@ which an ECMA-262 reader may read differently; with `maxLength` 1000, the longes
 A component schema states its rules only where every request body that reaches it is checked: it is the body of a type
 that has a validator, or a `[Valid]` member of a checked type. A component that is also reached another way (a member
 without `[Valid]`, a dictionary value, a collection or dictionary as the body, a type with no validator, anything below
-those, in any controller) states none.
+those, in any controller) states none. `required` is published as
+before. With an OpenAPI version of `3.1.x`, `OpenApiDocument.Compose` writes an exclusive bound in the 3.1 form.
 
 `tools/list` states the same keywords on the arguments of a body shape, exactly when the tool calls the shape's
 validator, with an exclusive bound in the JSON Schema form. `[Required]` adds nothing to `required`. The rules of nested
 objects and elements are enforced and not published, since the argument schema has no nested node. A catalogue written by
-hand publishes what it writes. `required` is published as before. With an OpenAPI version of `3.1.x`,
-`OpenApiDocument.Compose` writes an exclusive bound in the 3.1 form.
+hand publishes what it writes.
 
 ### Email and URL formats
 
