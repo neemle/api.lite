@@ -24,7 +24,7 @@
 //   8  Dynamic fields, values: a value round-trips over REST and MCP; an undeclared or ill-typed one is refused on both.
 //   9  Any JSON value round-trips over REST and MCP.
 //  10  Two providers on each surface (DemoProviders in Auth.cs): the OpenAPI schemes, a personal access token and a
-//      bearer token served, no credential refused.
+//      bearer token served, no credential refused, and [CurrentPat] null on REST, mapped on MCP.
 //  11  A credential of one surface's list is refused on the other.
 //  12  The modern MCP era: server/discover.
 //  13  subscriptions/listen is told of a tool added at run time through IMcpToolRegistry.

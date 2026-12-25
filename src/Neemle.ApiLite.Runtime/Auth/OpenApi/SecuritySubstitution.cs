@@ -15,12 +15,20 @@ internal static class SecuritySubstitution
     {
         if (!paths.Contains(SecurityMarker.SchemeName, StringComparison.Ordinal)) return paths;
         var source = Encoding.UTF8.GetBytes("{" + paths + "}");
+        // Operations of one marker value are served the same bytes: they are written once.
+        var written = new Dictionary<string, byte[]?>(StringComparer.Ordinal);
+        byte[]? Bytes(string value)
+        {
+            if (written.TryGetValue(value, out var cached)) return cached;
+            var bytes = Written(value, requirements) is { } text ? Encoding.UTF8.GetBytes(text) : null;
+            written.Add(value, bytes);
+            return bytes;
+        }
+
         var marked = OperationSecurityReader.Read(source)
-            .Select(o => (
-                Operation: o,
-                Written: Written(Encoding.UTF8.GetString(source, o.Start, o.Length), requirements)))
+            .Select(o => (Operation: o, Written: Bytes(Encoding.UTF8.GetString(source, o.Start, o.Length))))
             .Where(x => x.Written is not null)
-            .Select(x => (x.Operation, Written: Encoding.UTF8.GetBytes(x.Written!)))
+            .Select(x => (x.Operation, Written: x.Written!))
             .ToArray();
         return marked.Length == 0 ? paths : Splice(source, marked);
     }
