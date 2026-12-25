@@ -15,7 +15,7 @@ internal static class McpEndpoint
         // The surface list is read once, here; the step runs the providers before the router, which then asks Authenticate.
         var step = new AuthChainStep(
             AuthSurface.Mcp, options.Auth.Mcp.Providers, options.Auth.ProviderTimeout, walksAlongsideHost: !options.Auth.LegacyApplies);
-        McpResourceMetadataEndpoint.Map(app, urls, step.Providers);
+        McpResourceMetadataEndpoint.Map(app, urls, McpResourceUrls.Advertised(options));
         app.MapPost(options.McpPath, async (HttpContext ctx) =>
         {
             await step.RunAsync(ctx);

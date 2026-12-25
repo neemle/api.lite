@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.Routing.Patterns;
 
 namespace Neemle.ApiLite;
 
@@ -8,19 +9,15 @@ internal static class McpResourceMetadataEndpoint
 {
     private const string CachePolicy = "public, max-age=3600";
 
-    internal static bool IsAdvertised(AuthSchemeDescriptor descriptor) =>
-        descriptor
-            is { Kind: AuthSchemeKind.OAuth2 or AuthSchemeKind.OpenIdConnect } or { ResourceMetadata: not null };
-
     internal static void Map(
-        IEndpointRouteBuilder app, McpResourceUrls? urls, IReadOnlyList<IAuthenticationProvider> providers)
+        IEndpointRouteBuilder app, McpResourceUrls? urls, IReadOnlyList<AuthSchemeDescriptor> advertised)
     {
-        if (urls is null) return;
-        var described = providers.Select(provider => provider.Descriptor);
-        var advertised = described.Where(IsAdvertised).ToArray();
-        if (advertised.Length == 0) return;
+        if (urls is null || advertised.Count == 0) return;
         var document = McpResourceMetadataDocument.Write(urls.Resource, advertised);
-        app.MapGet(urls.MetadataPath, (HttpContext ctx) => Serve(ctx, document)).AllowAnonymous();
+        var atOriginRoot = RoutePatternFactory.Parse(urls.MetadataPath);
+        app.MapGet(urls.MetadataPath, (HttpContext ctx) => Serve(ctx, document))
+            .AllowAnonymous()
+            .Add(endpoint => ((RouteEndpointBuilder)endpoint).RoutePattern = atOriginRoot);
     }
 
     private static Task Serve(HttpContext ctx, byte[] document)

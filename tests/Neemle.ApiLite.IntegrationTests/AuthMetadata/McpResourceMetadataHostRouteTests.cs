@@ -83,6 +83,27 @@ public sealed class McpResourceMetadataHostRouteTests
         Assert.Equal(Own, await response.Content.ReadAsStringAsync());
     }
 
+    [Theory(DisplayName = "[UC-032] [APIL-139 AC16e] WithOrder on the host's route decides: a lower order answers "
+        + "GET itself, a higher order is never reached")]
+    [InlineData(MetadataHost.WellKnown, -1, true)]
+    [InlineData("/{**path}", -1, true)]
+    [InlineData(MetadataHost.WellKnown, 1, false)]
+    [InlineData("/{**path}", 1, false)]
+    public async Task The_route_order_decides(string pattern, int order, bool hostAnswers)
+    {
+        await using var host = await MetadataHost.Start(
+            o => o.Auth.Mcp.Use(MetadataHost.Provider("oauth2")),
+            before: app => app.MapGet(pattern, () => Own).WithOrder(order));
+        using var client = MetadataHost.Client(host);
+
+        using var response = await client.GetAsync(MetadataHost.WellKnown);
+
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(hostAnswers, body == Own);
+        Assert.Equal(!hostAnswers, body.StartsWith("{\"resource\":", StringComparison.Ordinal));
+    }
+
     private static void Record(WebApplication app, List<string> thrown)
     {
         app.Use(async (context, next) =>

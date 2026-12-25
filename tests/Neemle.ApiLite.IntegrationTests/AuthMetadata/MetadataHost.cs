@@ -12,6 +12,19 @@ internal static class MetadataHost
     internal static Task<LoopbackMcpHost> Start(
         Action<ApiLiteOptions> configure, Action<WebApplication>? before = null, Action<WebApplication>? after = null,
         Action<IServiceCollection>? services = null, ApiLiteMcpHostRegistration? mcpHost = null) =>
+        StartMapped(
+            configure,
+            app =>
+            {
+                before?.Invoke(app);
+                app.MapApiLite();
+                after?.Invoke(app);
+            },
+            services, mcpHost);
+
+    internal static Task<LoopbackMcpHost> StartMapped(
+        Action<ApiLiteOptions> configure, Action<WebApplication> map, Action<IServiceCollection>? services = null,
+        ApiLiteMcpHostRegistration? mcpHost = null) =>
         LoopbackMcpHost.StartAsync(
             collection =>
             {
@@ -22,12 +35,9 @@ internal static class MetadataHost
                     configure(options);
                 });
             },
-            app =>
-            {
-                before?.Invoke(app);
-                Map(app, mcpHost ?? new ApiLiteMcpHostRegistration("apil139", nameof(EmptyHost), _ => new EmptyHost()));
-                after?.Invoke(app);
-            });
+            app => Registered(
+                mcpHost ?? new ApiLiteMcpHostRegistration("apil139", nameof(EmptyHost), _ => new EmptyHost()),
+                () => map(app)));
 
     internal static HttpClient Client(LoopbackMcpHost host) =>
         new() { BaseAddress = host.BaseAddress, Timeout = TimeSpan.FromSeconds(10) };
@@ -61,7 +71,7 @@ internal static class MetadataHost
         };
     }
 
-    private static void Map(WebApplication app, ApiLiteMcpHostRegistration registration)
+    private static void Registered(ApiLiteMcpHostRegistration registration, Action map)
     {
         const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Static;
         var registry = typeof(ApiLiteRegistry);
@@ -75,7 +85,7 @@ internal static class MetadataHost
             modules.Clear();
             hosts.Clear();
             hosts.Add(registration);
-            try { app.MapApiLite(); }
+            try { map(); }
             finally
             {
                 modules.Clear();

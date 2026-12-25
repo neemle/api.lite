@@ -205,22 +205,25 @@ needs. The models, gates, facts and audits are declared with assembly attributes
 
 ## Protected-resource metadata of the MCP surface
 
-`MapApiLite()` serves the protected-resource metadata document of RFC 9728 with `GET` when an MCP provider
-(`options.Auth.Mcp`) is `oauth2` or `openIdConnect`, or has `ResourceMetadata`. The document is public: it asks for no
-authentication and is sent with `Cache-Control: public, max-age=3600`. Its URL and its `resource` member come from two
-options, never from the request:
+`MapApiLite()` serves the protected-resource metadata document of RFC 9728 with `GET` when the application has an MCP
+host (a `[McpToolHost]` class) and an MCP provider (`options.Auth.Mcp`) is `oauth2` or `openIdConnect`, or has
+`ResourceMetadata`. The document is public: it asks for no authentication and is sent with
+`Cache-Control: public, max-age=3600`. Its URL and its `resource` member come from two options, never from the request:
 
 ```csharp
 options.PublicBaseUrl = "https://api.example/prefix";
 options.McpPath = "/mcp";
 ```
 
-`PublicBaseUrl` ends where `McpPath` begins: a prefix that a reverse proxy or a path base adds belongs to
+`PublicBaseUrl` ends where `McpPath` begins: a prefix that a reverse proxy, a path base or a route group adds belongs to
 `PublicBaseUrl` and is not repeated in `McpPath`. With the values above the resource is
 `https://api.example/prefix/mcp` and the document is at
 `https://api.example/.well-known/oauth-protected-resource/prefix/mcp`. A `PublicBaseUrl` that already ends in the
 `McpPath` is not refused: `https://api.example/mcp` with `McpPath` `/mcp` publishes `https://api.example/mcp/mcp`.
 
+- **Route groups.** The document is mapped at the origin root also when `MapApiLite()` is called on a route group; the
+  group's prefix is not put in front of it. Calling `MapApiLite()` under two route groups maps the document twice on one
+  path, and each `GET` on it then fails with `500`: call it once.
 - **Reverse proxy.** The document's path starts at the origin root, outside the prefix. A proxy that routes by prefix
   must forward `/.well-known/oauth-protected-resource/<prefix>/<mcp path>` to the application unchanged.
 - **Start-up.** `MapApiLite()` refuses to start an MCP host until `PublicBaseUrl` is set when an MCP provider is marked
@@ -233,7 +236,9 @@ options.McpPath = "/mcp";
 - **Upgrading.** An application that maps its own `GET` route on exactly this path, and has a provider for which the
   library serves the document, must remove that route: with two identical `GET` routes each `GET` on the path fails with
   `500` (an ambiguous match). A route the application maps on the path for every method, or a wider route that also
-  covers it, such as a catch-all, does not fail: the library's route answers `GET` instead of it.
+  covers it, such as a catch-all, does not fail: the library's route answers `GET` instead of it. This holds for routes
+  left at the default order. `WithOrder` on the application's route decides instead: with a lower order the
+  application's route answers `GET`, and with a higher order it is never reached for `GET` on this path.
 - **Token audience.** The library currently checks no token audience for any provider, those marked
   `AsResourceServer()` included, until APIL-148 adds the check. Until then the application's provider must refuse a
   token that was not issued for this resource.

@@ -19,11 +19,10 @@ public sealed class McpResourceMetadataSourceTests
     [Fact(DisplayName = "[UC-032] [APIL-139 AC8] the URLs are built at one place, once per mapping")]
     public void One_construction()
     {
-        const string call = @"\bOf\(options\)|McpResourceUrls\.Of\(";
+        var outside = Sources("src").Where(file => Read(file).Contains("McpResourceUrls.Of("));
 
-        var calls = Sources("src").SelectMany(file => Regex.Matches(Read(file), call).Select(_ => file));
-
-        Assert.Equal([UrlFile], calls);
+        Assert.Empty(outside);
+        Assert.Single(Regex.Matches(Read(UrlFile), @"\bOf\(options\)"));
     }
 
     [Theory(DisplayName = "[APIL-139 AC12] the new files use none of the vocabulary the leaf forbids")]
