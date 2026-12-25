@@ -192,8 +192,11 @@ unset):
 
 - `Single`: at most one occurrence of an `IReadOnlyList<string>` query parameter.
 - `Values`, `ValuesFrom` (an enum type), `MinLength`, `MaxLength` and `Format`: constraints on a text parameter.
-  `Format` is one of `uuid`, `date` and `date-time`.
-- `NumbersFrom` and `Minimum`, `Maximum`: the allowed numbers and the range of a numeric parameter.
+  `Format` is one of `uuid`, `date` and `date-time`. A route token is a text parameter only when the action receives it
+  as a `string` or a `string?`.
+- `Minimum`, `Maximum`: the range of a numeric parameter.
+- `NumbersFrom` (a type that holds whole-number constants): supplies the `{Name}` placeholders of the description. It
+  constrains nothing.
 
 A constraint the parameter's type cannot honour is `APILITE012`. `[AuditPermissionDenial(entityType, attempted)]` takes
 `EntityIdRouteParameter`, and `[McpConfiguredMap]` takes `AllowsStringArrayValues` and `AllowsObjectValues` (both

@@ -507,7 +507,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
 
         string kind;
         string? queryType = null;
-        if (role == ParameterRole.Route) kind = "route";
+        if (role == ParameterRole.Route) { kind = "route"; queryType = QueryTypeOf(p.Type); }
         else if (role == ParameterRole.Query) { kind = "query"; queryType = QueryTypeOf(p.Type); }
         else if (!published && new McpToolGenerator(b).BindsOneArgument(p.Type)) kind = "mcp";
         else
