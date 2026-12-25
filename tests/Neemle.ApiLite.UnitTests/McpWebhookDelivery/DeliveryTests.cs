@@ -42,6 +42,42 @@ public sealed class DeliveryTests
         });
     }
 
+    [Fact(DisplayName = "[SEC][UC-045] [APIL-120 AC1] [APIL-120 AC6] a subscription with arguments is read and gated "
+                        + "with them")]
+    public async Task The_arguments_of_a_subscription()
+    {
+        using var rig = new DeliveryRig();
+        await rig.SubscribeAsync(more: "\"arguments\":{\"a\":1}");
+        await rig.Publish("evt_without");
+        await rig.Publish("evt_mine", arguments: "{\"a\":1}");
+
+        await rig.DeliverAsync();
+
+        var sent = Assert.Single(rig.Endpoint.Requests);
+        Assert.Contains("\"eventId\":\"evt_mine\"", Body(sent), StringComparison.Ordinal);
+        Assert.Equal("{\"a\":1}", Assert.Single(rig.Asked).Arguments.GetRawText());
+    }
+
+    [Fact(DisplayName = "[SEC][UC-045] [APIL-120 AC1] each subscription gets the occurrences of its own event type "
+                        + "only")]
+    public async Task Two_event_types()
+    {
+        using var rig = new DeliveryRig();
+        await rig.SubscribeAsync();
+        rig.Registry.Add(EventsCoreFixtures.Type("alerts", delivery: McpEventDelivery.Webhook));
+        await rig.SubscribeAsync("https://alerts.example/hook", name: "alerts");
+        await rig.Publish("evt_order");
+        await EventSourceRig.Publish(rig.Source, "alerts", id: "evt_alert");
+
+        await rig.DeliverAsync();
+
+        Assert.Equal(
+            ["alerts.example evt_alert", "callback.example evt_order"],
+            rig.Endpoint.Requests
+                .Select(x => x.Url.Host + " " + JsonElement.Parse(Body(x)).GetProperty("eventId").GetString())
+                .Order(StringComparer.Ordinal));
+    }
+
     [Fact(DisplayName = "[SEC][UC-045] [APIL-120 AC1] an expired subscription gets nothing, also when it expires "
                         + "between two messages")]
     public async Task An_expired_subscription_gets_nothing()
