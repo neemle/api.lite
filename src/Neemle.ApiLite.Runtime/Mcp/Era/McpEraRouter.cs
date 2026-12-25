@@ -1,6 +1,6 @@
-using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Neemle.ApiLite;
 
@@ -21,7 +21,8 @@ internal static class McpEraRouter
         var byHeader = McpEraDecision.Decide(eras, header, null, metaRead: false);
         if (byHeader.Verdict == McpEraVerdict.Refused) return Unsupported("null", eras, byHeader.Requested);
         var headersChecked = byHeader.Verdict == McpEraVerdict.Modern;
-        if (headersChecked && McpRequestHeaderChecks.FirstMissing(context.Request.Headers) is { } absent)
+        var events = EventsOffered(context);
+        if (headersChecked && McpRequestHeaderChecks.FirstMissing(context.Request.Headers, events) is { } absent)
             return McpRequestHeaderChecks.Missing(absent, "null");
         if (authenticate(context) is not { } caller) return ApiHelpers.Unauthorized();
         if (!context.Request.HasJsonContentType())
@@ -33,7 +34,7 @@ internal static class McpEraRouter
         if (decision.Verdict != McpEraVerdict.Modern) return await serveLegacy(caller, peek);
         // Only the body made it modern: the version header is no modern marker, so it is the one that is missing or invalid.
         if (!headersChecked) return McpRequestHeaderChecks.Missing(McpJsonRpc.ProtocolVersionHeader, peek.Id);
-        return McpRequestHeaderChecks.FirstMismatch(context.Request.Headers, peek) is { } mismatch
+        return McpRequestHeaderChecks.FirstMismatch(context.Request.Headers, peek, events) is { } mismatch
             ? McpRequestHeaderChecks.Mismatch(mismatch, peek.Id)
             : await McpJsonRpc.ServeFramedAsync(
                 context, peek.Document, (method, root, id) => ServeModernAsync(context, methods, caller, method, root, id));
@@ -51,16 +52,13 @@ internal static class McpEraRouter
             ? handler(new McpModernCall(context, method!, id, root, caller))
             : Task.FromResult(McpEraResult.MethodNotFound(id, method));
 
-    private static IResult Unsupported(string id, McpEras eras, string? requested)
-    {
-        using var stream = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(stream))
+    private static bool EventsOffered(HttpContext context) =>
+        context.RequestServices.GetService<ApiLiteOptions>() is { } options
+        && McpEventsGate.Offered(context.RequestServices, options);
+
+    private static IResult Unsupported(string id, McpEras eras, string? requested) => McpEraResult.Json(
+        StatusCodes.Status400BadRequest, McpRpcFrame.Write(id, "error", writer =>
         {
-            writer.WriteStartObject();
-            writer.WriteString("jsonrpc", "2.0");
-            writer.WritePropertyName("id");
-            writer.WriteRawValue(id);
-            writer.WriteStartObject("error");
             writer.WriteNumber("code", McpJsonRpc.UnsupportedProtocolVersionCode);
             writer.WriteString("message", "Unsupported protocol version");
             writer.WriteStartObject("data");
@@ -69,10 +67,5 @@ internal static class McpEraRouter
             writer.WriteEndArray();
             if (!string.IsNullOrEmpty(requested)) writer.WriteString("requested", Capped(requested));
             writer.WriteEndObject();
-            writer.WriteEndObject();
-            writer.WriteEndObject();
-        }
-
-        return McpEraResult.Json(StatusCodes.Status400BadRequest, Encoding.UTF8.GetString(stream.ToArray()));
-    }
+        }));
 }
