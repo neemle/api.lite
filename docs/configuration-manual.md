@@ -170,8 +170,9 @@ query parameter sent twice (`?d=1&d=2`).
 - MCP, required body members: a non-nullable list member of a body that is left out, or sent as `null`, answers the
   same text as a tool error of kind `Validation`, after the rules of the body; `tools/list` marks it `required`, and
   an empty list is taken. A member marked `required` (`[JsonRequired]`) that may be `null` answers `<path> is required`
-  when a call leaves it out, at any depth, and takes `null`; `tools/list` marks a top-level one of a single name `required`. The other
-  members are refused where they are bound. A list that is an action parameter of
+  when a call leaves it out, at any depth, and takes `null` (a top-level list of strings takes `[]` too);
+  `tools/list` marks a top-level one of a single name `required`. The other members are refused where they are
+  bound. A list that is an action parameter of
   its own is not covered: left out, it is still `null`. The OpenAPI document lists every required member of a body
   type in `required`. The strings of a body's string list reach the action as sent, untrimmed; a blank one is
   refused.
