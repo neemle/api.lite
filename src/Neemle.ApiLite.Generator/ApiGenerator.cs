@@ -713,16 +713,13 @@ public sealed class ApiGenerator : IIncrementalGenerator
         "being verified.",
         "ApiLite", DiagnosticSeverity.Error, true);
 
-    // An element of a Scheme list: a provider name, the rule the runtime holds names to (ProviderName).
-    private static readonly System.Text.RegularExpressions.Regex SchemeName = new(@"\A[a-zA-Z0-9._-]+\z");
-
     private static void ReportSchemeList(SourceProductionContext spc, Action action, string list)
     {
-        var elements = list.Split(',');
-        foreach (var element in elements.Where(e => !SchemeName.IsMatch(e)))
+        var elements = ProviderName.Split(list);
+        foreach (var element in elements.Where(e => !ProviderName.IsValid(e)))
             spc.ReportDiagnostic(Diagnostic.Create(
                 MalformedSchemeList, null, action.Name, action.Route, list, element));
-        foreach (var repeated in elements.Where(e => SchemeName.IsMatch(e))
+        foreach (var repeated in elements.Where(e => ProviderName.IsValid(e))
                      .GroupBy(e => e, System.StringComparer.Ordinal).Where(g => g.Count() > 1))
             spc.ReportDiagnostic(Diagnostic.Create(
                 RepeatedScheme, null, action.Name, action.Route, repeated.Key, list));

@@ -296,9 +296,11 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
 
     private static string Marker(string? schemes) => schemes is null
         ? SecurityMarker.Sentinel
-        : "[{" + Q(SecurityMarker.SchemeName + ":" + schemes) + ":[]}]";
+        : SecurityMarker.ListPrefix + Escaped(schemes) + SecurityMarker.ListSuffix;
 
-    private static string Q(string s) => "\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+    private static string Q(string s) => "\"" + Escaped(s) + "\"";
+
+    private static string Escaped(string s) => s.Replace("\\", "\\\\").Replace("\"", "\\\"");
 
     private static readonly DiagnosticDescriptor ConfiguredMapContainerNotDeclarable = new(
         "APILITE017", "A property carries [McpConfiguredMap] where no configured-map container can be declared",
