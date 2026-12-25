@@ -267,6 +267,10 @@ No check trims, folds or completes a value before it judges it, on REST or on MC
 as sent. The elements of a set of strings, and a single string given for the set, reach the validator, a `[Check]`
 method and the action unchanged; a blank element, a blank single string and an empty array are refused.
 
+A route value, a query value or an MCP argument that is read as a number, a boolean, a date or a UUID, and carries white
+space or a NUL character at either end (`?count=%205`), is refused: `400` on REST, a tool error on MCP. A request body
+takes no padding there either. The exception is an enum written as a number in a string, which the body codec trims.
+
 `[ApiParam]` constraints on a route or query parameter are checked by the endpoint and, when the same method is also an
 `[McpTool]`, by the tool: after authentication, admission and permission, with the endpoint's text in a
 `Validation` tool error. `Single` there means at most one element of the array, a set is checked element by element, and
@@ -275,9 +279,9 @@ with the bound rounded to `float`, a `decimal` one in `decimal` when `decimal` h
 on neither surface, and `tools/list` carries no constraint keyword.
 
 A date or date-time that is read from a route, a query, an MCP argument or a `Format` constraint writes its year, month
-and day; a text that leaves one out (`5/6`, `10:30`) is refused, not completed from the server's clock. A `uuid` format
-refuses surrounding white space. A number that a request body reads into an enum is one that a member names, or on a
-`[Flags]` enum a combination of them (zero only when a member is zero); any other is
+and day; a text that leaves one out (`5/6`, `10:30`) is refused, not completed from the server's clock. A `uuid`,
+`date` or `date-time` format refuses surrounding white space. A number that a request body reads into an enum is one
+that a member names, or on a `[Flags]` enum a combination of them (zero only when a member is zero); any other is
 `400 {"error":"invalid JSON body"}`. A converter of the application's own reads its values as it reads them.
 
 ### Rules in the OpenAPI document
@@ -290,13 +294,13 @@ which an ECMA-262 reader may read differently; with `maxLength` 1000, the longes
 A component schema states its rules only where every request body that reaches it is checked: it is the body of a type
 that has a validator, or a `[Valid]` member of a checked type. A component that is also reached another way (a member
 without `[Valid]`, a dictionary value, a collection or dictionary as the body, a type with no validator, anything below
-those, in any controller) states none.
+those, in any controller) states none. `required` is published as
+before. With an OpenAPI version of `3.1.x`, `OpenApiDocument.Compose` writes an exclusive bound in the 3.1 form.
 
 `tools/list` states the same keywords on the arguments of a body shape, exactly when the tool calls the shape's
 validator, with an exclusive bound in the JSON Schema form. `[Required]` adds nothing to `required`. The rules of nested
 objects and elements are enforced and not published, since the argument schema has no nested node. A catalogue written by
-hand publishes what it writes. `required` is published as before. With an OpenAPI version of `3.1.x`,
-`OpenApiDocument.Compose` writes an exclusive bound in the 3.1 form.
+hand publishes what it writes.
 
 ### Email and URL formats
 

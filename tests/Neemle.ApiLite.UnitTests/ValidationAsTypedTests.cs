@@ -136,6 +136,10 @@ public sealed class ValidationAsTypedTests
     [InlineData("10:30 May 16")]
     [InlineData("5/6 10:30")]
     [InlineData("May 2026")]
+    [InlineData("10:30:20.1234 5/6")]
+    [InlineData("10:30 +0200 Dec 25")]
+    [InlineData("May 6 -0800")]
+    [InlineData("6 May -0800")]
     public void A_partial_date_is_not_stated(string? value)
     {
         Assert.False(ApiParamChecks.StatesDate(value));
@@ -150,6 +154,9 @@ public sealed class ValidationAsTypedTests
     [Theory(DisplayName = "[SEC][UC-025] a format refuses a padded uuid and a date that does not exist")]
     [InlineData("uuid", " 7b3f2f0e-1111-4222-8333-444455556666")]
     [InlineData("uuid", "7b3f2f0e-1111-4222-8333-444455556666\t")]
+    [InlineData("uuid", "7b3f2f0e-1111-4222-8333-444455556666\0")]
+    [InlineData("date", " 2026-08-04")]
+    [InlineData("date-time", "2026-08-04T10:00:00Z ")]
     [InlineData("date", "2026-02-30")]
     [InlineData("date-time", "2026-02-30T10:00:00Z")]
     public void A_format_judges_the_text_as_sent(string format, string value) =>
@@ -162,6 +169,41 @@ public sealed class ValidationAsTypedTests
         Assert.StartsWith("a is not a date: \"10:30\"", error, Ordinal);
         Assert.True(McpArgs.TryDate(McpDocuments.Of("\"2026-08-04\""), "a", out var value, out _));
         Assert.Equal(new DateTime(2026, 8, 4), value);
+    }
+
+    [Theory(DisplayName = "[SEC][UC-025] a text is padded when white space or a NUL stands at either end")]
+    [InlineData(null, false)]
+    [InlineData("", false)]
+    [InlineData("5", false)]
+    [InlineData("a b", false)]
+    [InlineData(" 5", true)]
+    [InlineData("5 ", true)]
+    [InlineData("\t5", true)]
+    [InlineData("5\0", true)]
+    public void Padding_is_seen_at_both_ends(string? value, bool padded) =>
+        Assert.Equal(padded, ApiParamChecks.IsPadded(value));
+
+    [Fact(DisplayName = "[SEC][UC-025] no MCP argument reader takes a padded number or UUID")]
+    public void The_mcp_readers_take_no_padding()
+    {
+        var id = McpDocuments.Of("\" 7b3f2f0e-1111-4222-8333-444455556666\"");
+        Assert.Null(McpArgs.GidN(id, "a"));
+        Assert.Equal(Guid.Empty, McpArgs.Gid(id, "a"));
+        Assert.False(McpArgs.TryGuid(id, "a", out _, out _));
+        Assert.False(McpArgs.TryClearableGuid(id, "a", out _, out _));
+        Assert.False(McpArgs.TryRefArg(id, "a", out _, out _));
+        Assert.False(McpArgs.TryReadable(id, "a", "uuid", out _));
+        Assert.False(McpArgs.TryGuidSet(
+            McpDocuments.Of("[\"7b3f2f0e-1111-4222-8333-444455556666\\n\"]"), "a", out _, out _));
+
+        var number = McpDocuments.Of("\"5 \"");
+        Assert.Null(McpArgs.IntN(number, "a"));
+        Assert.Null(McpArgs.DblN(number, "a"));
+        Assert.False(McpArgs.TryReadable(number, "a", "integer", out _));
+        Assert.False(McpArgs.TryReadable(number, "a", "number", out _));
+        int? target = null;
+        Assert.False(McpArgs.TryClearableInt(number, "a", ref target, out _));
+        Assert.False(McpArgs.TryClearableInteger(number, "a", out _, out _));
     }
 
     [Fact(DisplayName = "[UC-025] a set argument keeps its elements as sent")]
