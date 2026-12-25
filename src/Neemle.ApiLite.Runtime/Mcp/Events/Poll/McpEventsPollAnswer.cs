@@ -6,7 +6,7 @@ namespace Neemle.ApiLite;
 
 internal static class McpEventsPollAnswer
 {
-    internal const int InvalidParams = -32602;
+    internal const int InvalidParams = McpJsonRpc.InvalidParamsCode;
     internal const int InternalError = -32603;
     internal const int NotFound = -32023;
     internal const int Forbidden = -32024;

@@ -48,7 +48,8 @@ internal sealed class RuntimeRig : IAsyncDisposable
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, "/mcp")
         {
-            Content = new StringContent(body, Encoding.UTF8, "application/json"),
+            Content = new StringContent(
+                modern ? ModernMeta.Complete(body) : body, Encoding.UTF8, "application/json"),
         };
         if (modern)
         {

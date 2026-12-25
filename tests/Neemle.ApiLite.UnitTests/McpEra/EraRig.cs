@@ -33,6 +33,10 @@ internal sealed class EraRig
     // body unless the caller names the header itself or sets this switch.
     internal bool OmitMcpHeaders { get; init; }
 
+    // A modern request carries the protocol version and the client capabilities under params._meta, which the rig adds
+    // to a body that lacks them unless this switch is set.
+    internal bool OmitMeta { get; init; }
+
     internal string? Scheme { get; init; }
 
     internal string? Host { get; init; }
@@ -72,10 +76,13 @@ internal sealed class EraRig
         if (Scheme is not null) context.Request.Scheme = Scheme;
         if (Host is not null) context.Request.Host = new HostString(Host);
         if (parses is not null) context.Items[McpJsonRpc.ParseCountItem] = parses;
+        var supplied = (headers ?? []).ToList();
+        if (!OmitMeta && body is not null
+            && supplied.Any(header => header.Values is [var value] && ModernMeta.SaysModern(header.Name, value)))
+            body = ModernMeta.Complete(body);
         context.Request.Method = "POST";
         context.Request.ContentType = contentType;
         context.Request.Body = requestBody ?? new MemoryStream(Encoding.UTF8.GetBytes(body ?? ""));
-        var supplied = (headers ?? []).ToList();
         if (!OmitMcpHeaders) supplied.AddRange(CopiedFrom(body, supplied));
         foreach (var (name, values) in supplied) context.Request.Headers[name] = new StringValues(values);
         using var response = new MemoryStream();
