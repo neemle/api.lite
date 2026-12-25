@@ -133,6 +133,13 @@ internal sealed class CurrentUserHost : IAsyncDisposable
     internal Task<(int Status, string Body, string? Type)> Tool(string tool, string arguments, string? user) =>
         Send(McpCallBody.Post(tool, arguments), user);
 
+    internal Task<string> OwnEndpoint(string subject, Guid user)
+    {
+        var type = module.Assembly.GetType("WhoMcp")!;
+        var call = type.GetMethod("OwnEndpoint")!;
+        return (Task<string>)call.Invoke(Activator.CreateInstance(type), [host.Services, subject, user])!;
+    }
+
     public async ValueTask DisposeAsync()
     {
         client.Dispose();
