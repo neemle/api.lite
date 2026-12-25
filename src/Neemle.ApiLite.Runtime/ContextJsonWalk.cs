@@ -46,12 +46,19 @@ internal static class ContextJsonWalk
     // token is left to the reader of the member.
     private static void RequireDefined(JsonElement value, Type type)
     {
-        var text = value.ValueKind switch
-        {
-            JsonValueKind.Number => value.GetRawText(),
-            JsonValueKind.String => value.GetString(),
-            _ => null,
-        };
+        RequireDefinedNumber(
+            value.ValueKind switch
+            {
+                JsonValueKind.Number => value.GetRawText(),
+                JsonValueKind.String => value.GetString(),
+                _ => null,
+            },
+            type);
+    }
+
+    // A value and a dictionary key are read by one rule, signed or unsigned.
+    private static void RequireDefinedNumber(string? text, Type type)
+    {
         if (long.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var signed))
             Require(EnumValues.Defines(type, unchecked((ulong)signed)), EnumValues.NotDefined);
         else if (ulong.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var unsigned))
@@ -104,8 +111,7 @@ internal static class ContextJsonWalk
 
     private static void RequireDefinedKey(string name, Type key)
     {
-        if (key.IsEnum && long.TryParse(name, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number))
-            Require(EnumValues.Defines(key, unchecked((ulong)number)), EnumValues.NotDefined);
+        if (key.IsEnum) RequireDefinedNumber(name, key);
     }
 
     private static void RequireFiniteText(string? text, Type? type)

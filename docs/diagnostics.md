@@ -588,6 +588,12 @@ default, which is used.
 
 Remedy: set the property to one of the accepted values, or remove it.
 
+## APILITE014: an [ApiParam] on a property that nothing reads
+
+In a project with no `[McpToolHost]`, `APILITE014` on a property of a REST body means that its `[ApiParam]` constraint
+was checked by nothing. State the constraint with a validation attribute, for example `[MaxLength(3)]`, and keep
+`[ApiParam]` for the description only, or remove it.
+
 ## APILITE047 and APILITE048: one constraint stated twice on a body member
 
 On a property of a body record, `Minimum`, `Maximum`, `MinLength`, `MaxLength`, `Values` or `ValuesFrom` and `Format`
@@ -598,6 +604,8 @@ their order and repeats aside. Two values are `APILITE047`, an error; the same v
 
 A tool that calls the shape's validator accepts an `[ApiParam]` whose every constraint has a twin. In a project with no
 `[McpToolHost]`, a constraint with no twin on a property of a REST body is `APILITE014`: nothing would check it.
+Only the properties of the root body type, inherited ones included, are reported this way; the properties of a nested
+object or of an element are not.
 
 Remedy: remove the constraint from `[ApiParam]` and keep the validation attribute.
 

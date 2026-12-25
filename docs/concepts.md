@@ -17,7 +17,7 @@ implicit using):
 | `[assembly: ApiLiteDenialAudit(typeof(Service), nameof(Method))]` | assembly | the host method that files the row of a refused permission. |
 | `[assembly: ApiLiteWriteAudit(typeof(Service), nameof(Method))]` | assembly | the host method that records the success of an `[McpTool]` write that names `Audit`. |
 | `[Get(route)]`, `[Post(route)]`, `[Put(route)]`, `[Delete(route)]` | method | the method is an action answering that verb on `route` (joined to the controller's prefix in the route-prefix model, used as written otherwise). |
-| `[ApiParam(description)]` | parameter or property | on an action parameter: publishes a description and, optionally, constraints (`Values`, `MinLength`, `MaxLength`, `Minimum`, `Maximum`, `Format`, ...) in OpenAPI and enforces them in the endpoint and in the MCP tool of the same method. On a property of a body record: the description of that member's MCP argument, published in `tools/list` only (the OpenAPI body schema carries none); `APILITE014` refuses one that no `[McpTool]` publishes. A constraint on such a property is checked by its validation attribute only ([APILITE047](diagnostics.md#apilite047-and-apilite048-one-constraint-stated-twice-on-a-body-member)). |
+| `[ApiParam(description)]` | parameter or property | on an action parameter: publishes a description and, optionally, constraints (`Values`, `MinLength`, `MaxLength`, `Minimum`, `Maximum`, `Format`, ...) in OpenAPI and enforces them in the endpoint and in the MCP tool of the same method. On a property of a body record: the description of that member's MCP argument, published in `tools/list` only (the OpenAPI body schema carries none); in a project with an `[McpToolHost]`, `APILITE014` refuses one that no `[McpTool]` publishes, and in one without, only a constraint that no validation attribute states, on a property of a REST body. A constraint on such a property is checked by its validation attribute only ([APILITE047](diagnostics.md#apilite047-and-apilite048-one-constraint-stated-twice-on-a-body-member)). |
 | `[Authorize]` | method | the action requires an authenticated caller (`IAuthenticator`). |
 | `[RequirePermission(permission)]` | method | the action requires a permission: the `Permission` method of the root of the chain of the model its route names, or `IAuthorizer` when there is none. |
 | a gate attribute of your own | method | a class of the host's, declared with `[assembly: ApiLiteGate]`: replaces the default question of the model its route, or the tool's `[McpAccess]`, names by the gate's method (an owner check, a member check). Only a declared class is a gate. |
@@ -277,7 +277,8 @@ JSON codec (`Neemle.JsonLite`) before it is read.
 `[McpTool]`, by the tool: after authentication, admission and permission, with the endpoint's text in a
 `Validation` tool error. `Single` there means at most one element of the array, a set is checked element by element, and
 an argument that was not sent is not checked. A bound equal to the value is met: a `float` query parameter is compared
-with the bound rounded to `float`, a `decimal` one in `decimal` when `decimal` holds the bound. `ValuesFrom` is checked
+with the bound rounded to `float`, a `decimal` one in `decimal` when `decimal` holds the bound. A `long` one is compared
+as a `double`, a stated limit: a value within rounding of a bound beyond 2^53 may pass. `ValuesFrom` is checked
 on neither surface, and `tools/list` carries no constraint keyword.
 
 A date or date-time that is read from a route, a query, an MCP argument or a `Format` constraint writes its year, month
