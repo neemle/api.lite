@@ -12,7 +12,8 @@ public static class RequiredBody
     private const int Present = 1;
     private const int NotNull = 2;
 
-    public static async Task<string?> FindAsync(HttpRequest request, string shape, bool ignoreCase, int maxDepth = 0)
+    public static async Task<string?> FindAsync(
+        HttpRequest request, string shape, bool ignoreCase, int maxDepth = 0, JsonNamingPolicy? naming = null)
     {
         var sent = await RequestBody.BufferAsync(request);
         RequestBody.TryCharset(request.ContentType, lenient: true, out var charset);
@@ -25,7 +26,7 @@ public static class RequiredBody
             });
             if (!JsonText.IsWellFormed(document.RootElement)) return null;
             using var nodes = JsonDocument.Parse(shape);
-            var found = Walk(document.RootElement, nodes.RootElement, ignoreCase);
+            var found = Walk(document.RootElement, nodes.RootElement, ignoreCase, naming);
             return found is null ? null : ValidationResponse.ErrorBody(found);
         }
         catch (JsonException)
@@ -34,7 +35,7 @@ public static class RequiredBody
         }
     }
 
-    private static string? Walk(JsonElement root, JsonElement nodes, bool ignoreCase)
+    private static string? Walk(JsonElement root, JsonElement nodes, bool ignoreCase, JsonNamingPolicy? naming)
     {
         var pending = new Queue<(JsonElement Value, int Node, string Path)>();
         pending.Enqueue((root, 0, ""));
@@ -44,7 +45,7 @@ public static class RequiredBody
             var node = nodes[next.Node];
             var found = node.ValueKind == JsonValueKind.Array
                 ? Elements(next.Value, node, next.Path, pending)
-                : Members(next.Value, node, next.Path, ignoreCase, pending);
+                : Members(next.Value, node, next.Path, ignoreCase, naming, pending);
             if (found is not null) return found;
         }
 
@@ -52,15 +53,18 @@ public static class RequiredBody
     }
 
     private static string? Members(
-        JsonElement value, JsonElement node, string path, bool ignoreCase,
+        JsonElement value, JsonElement node, string path, bool ignoreCase, JsonNamingPolicy? naming,
         Queue<(JsonElement, int, string)> pending)
     {
         if (value.ValueKind != JsonValueKind.Object) return null;
         foreach (var member in node.EnumerateObject())
         {
             var flags = member.Value[0].GetInt32();
-            var at = Under(path, member.Name);
-            if (TryFind(value, member.Name, ignoreCase, out var sent))
+            var spelt = naming is null || member.Value.GetArrayLength() > 2
+                ? member.Name
+                : naming.ConvertName(member.Name);
+            var at = Under(path, spelt);
+            if (TryFind(value, spelt, ignoreCase, out var sent))
             {
                 if (Hold(sent, flags, member.Value[1].GetInt32(), at, pending) is { } refused) return refused;
             }

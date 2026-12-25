@@ -15,7 +15,7 @@ public sealed class AuthOpenApiEmissionDemoTests
 
     [Fact(DisplayName = "[UC-030] [APIL-133 AC1] the demo's generated OpenAPI source differs from the merge base only "
                         + "in the security value and the 401 response of its protected operation, and in the required "
-                        + "members of its request body")]
+                        + "members of its request bodies")]
     public void Only_security_and_responses_changed()
     {
         var source = DemoBuild.Demo.Generated["ApiLite.OpenApi.g.cs"];
@@ -23,7 +23,8 @@ public sealed class AuthOpenApiEmissionDemoTests
         var reverted = source
             .Replace(Escaped(Marker), Escaped(Alias), StringComparison.Ordinal)
             .Replace(""",\"401\":{\"description\":\"Unauthorized\"}""", "", StringComparison.Ordinal)
-            .Replace(""",\"required\":[\"name\",\"quantity\"]""", "", StringComparison.Ordinal);
+            .Replace(""",\"required\":[\"name\",\"quantity\"]""", "", StringComparison.Ordinal)
+            .Replace(""",\"required\":[\"key\",\"kind\"]""", "", StringComparison.Ordinal);
 
         Assert.Equal(MergeBaseHash, DemoBuild.Hash(reverted));
     }
