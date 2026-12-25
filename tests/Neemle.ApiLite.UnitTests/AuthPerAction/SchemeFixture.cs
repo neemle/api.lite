@@ -1,8 +1,6 @@
 using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using Neemle.ApiLite.Tests.AuthFixtures;
 
 namespace Neemle.ApiLite.Tests;
@@ -87,23 +85,18 @@ internal static class SchemeFixture
     private static readonly Lazy<McpSecurityHarness.Built> Built = new(() =>
         PortedDeclaredFixtures.LoadAll(McpSecurityHarness.DeclaredVariant(Controllers), "Scheme"));
 
-    internal static async Task<WebApplication> StartAsync(Action<ApiLiteOptions> options)
+    internal static Task<LoopbackMcpHost> StartAsync(Action<ApiLiteOptions> options)
     {
         var built = Built.Value;
         var module = ApiLiteRegistry.Modules.Single(m => m.Assembly == built.Assembly.GetName().Name);
-        var builder = WebApplication.CreateBuilder();
-        builder.Logging.ClearProviders();
-        builder.WebHost.UseUrls("http://127.0.0.1:0");
-        builder.Services.AddApiLite(options);
-        var app = builder.Build();
-        RegistryAlone.Run((modules, hosts) =>
-        {
-            modules.Add(module);
-            hosts.Add(built.Registration);
-            app.MapApiLite();
-            return 0;
-        });
-        await app.StartAsync();
-        return app;
+        return LoopbackMcpHost.StartAsync(
+            services => services.AddApiLite(options),
+            app => RegistryAlone.Run((modules, hosts) =>
+            {
+                modules.Add(module);
+                hosts.Add(built.Registration);
+                app.MapApiLite();
+                return 0;
+            }));
     }
 }
