@@ -21,15 +21,6 @@ public sealed class RollupMatrixTests
 
     private static readonly string[] Projects = ["Neemle.ApiLite.UnitTests", "Neemle.ApiLite.IntegrationTests"];
 
-    // The lines that wait on the clock as an assertion window: APIL-100's, open as a finding on APIL-169.
-    private static readonly string[] KnownWindows =
-    [
-        "Neemle.ApiLite.UnitTests/McpDistribution/SubscribeAttemptTests.cs: "
-        + "Assert.NotSame(second, await Task.WhenAny(second, Task.Delay(Observed)));",
-        "Neemle.ApiLite.UnitTests/McpDistribution/SubscribeAttemptTests.cs: "
-        + "await Task.WhenAny(second, Task.Delay(Observed));",
-    ];
-
     // A string literal of one line.
     private static readonly Regex Literal = new(@"""((?:[^""\\]|\\.)*)""");
 
@@ -69,7 +60,7 @@ public sealed class RollupMatrixTests
             ["a use case [UC-041]"],
             Names("[Fact(DisplayName = \"a use case \"\n    + \"[UC-041]\")]"));
 
-    [Fact(DisplayName = "[APIL-169 AC10] no test of the tree waits a length of time, but the two recorded ones")]
+    [Fact(DisplayName = "[APIL-169 AC10] no test of the tree waits a length of time")]
     public void No_test_waits_on_the_clock()
     {
         var tests = System.IO.Path.Combine(LibraryTree.Root, "tests");
@@ -81,7 +72,7 @@ public sealed class RollupMatrixTests
                 .Select(line => System.IO.Path.GetRelativePath(tests, file).Replace('\\', '/') + ": " + line.Trim()))
             .Order(StringComparer.Ordinal);
 
-        Assert.Equal(KnownWindows, found);
+        Assert.Empty(found);
     }
 
     private static IEnumerable<string> Sources(string folder) => Projects
