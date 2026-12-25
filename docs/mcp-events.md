@@ -105,6 +105,8 @@ subscription; anyone else is answered `-32023` with `data.kind` `subscription`, 
 `IMcpWebhookStore` holds the subscriptions. The default is in memory and not durable: a restart forgets them, and each
 instance has its own. Several instances, and subscriptions without expiry, need a store of the host's own, which also
 grants the claim (`TryClaimAsync`) that lets one instance deliver a subscription at a time.
+A host's store keeps every member of a subscription, `MaxAgeMs` and `MaxAgeAskedAt` included: the age limit of a later
+read is worked out from the two. `SaveCursorAsync` clears `MaxAgeMs`.
 
 ### Delivering
 
