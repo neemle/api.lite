@@ -29,8 +29,13 @@ public sealed class SubscribeTests
             DateTimeOffset now, CancellationToken cancellationToken = default) =>
             inner.ListActiveAsync(now, cancellationToken);
 
-        public ValueTask SaveCursorAsync(string id, string cursor, CancellationToken cancellationToken = default) =>
-            inner.SaveCursorAsync(id, cursor, cancellationToken);
+        public ValueTask<bool> SaveCursorAsync(
+            string id, string expected, string cursor, CancellationToken cancellationToken = default) =>
+            inner.SaveCursorAsync(id, expected, cursor, cancellationToken);
+
+        public ValueTask<bool> RemoveRevisionAsync(
+            string id, string revision, CancellationToken cancellationToken = default) =>
+            inner.RemoveRevisionAsync(id, revision, cancellationToken);
 
         public ValueTask<IAsyncDisposable?> TryClaimAsync(string id, CancellationToken cancellationToken = default) =>
             inner.TryClaimAsync(id, cancellationToken);
@@ -327,8 +332,11 @@ public sealed class SubscribeTests
 
         var missing = await EraRig.NamedAsync(rig.Services, method, handler, body, []);
         var differing = await EraRig.NamedAsync(rig.Services, method, handler, body, ["polled"]);
+        var repeated = await EraRig.NamedAsync(rig.Services, method, handler, body, ["orders", "orders"]);
 
-        Assert.Equal((400, 400), (missing.Status, differing.Status));
+        Assert.Equal((400, 400, 400), (missing.Status, differing.Status, repeated.Status));
+        Assert.Contains("\"code\":-32020", repeated.Body, StringComparison.Ordinal);
+        Assert.Empty(await rig.HeldAsync());
         Assert.Contains("\"code\":-32020", missing.Body, StringComparison.Ordinal);
         Assert.Contains("\"code\":-32020", differing.Body, StringComparison.Ordinal);
         Assert.Empty(rig.Endpoint.Requests);

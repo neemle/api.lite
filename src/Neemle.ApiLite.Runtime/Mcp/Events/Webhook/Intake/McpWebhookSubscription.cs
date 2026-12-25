@@ -11,6 +11,9 @@ namespace Neemle.ApiLite;
 public sealed record McpWebhookSubscription(
     string Id, McpCaller Caller, string Name, string Arguments, Uri Url, string Secret, string Cursor)
 {
+    /// <summary>A new one at each subscribe and refresh, never at a move of the position. A store keeps it.</summary>
+    public string Revision { get; init; } = "";
+
     /// <summary>The input schema of the event type at subscribe; a changed one ends the subscription.</summary>
     public string InputSchema { get; init; } = "";
 
