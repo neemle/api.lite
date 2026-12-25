@@ -71,19 +71,19 @@ public sealed class HeaderMismatchTests
         Assert.Equal(202, accepted.Status);
     }
 
-    [Theory(DisplayName = "[SEC][UC-041] [APIL-86] a body that cannot be judged is not judged: the framing answers it as it "
-                          + "always did (-32700, -32600, -32601) and a value that is no string is left alone")]
-    [InlineData("{", 200, "\"code\":-32700")]
-    [InlineData("[]", 200, "\"code\":-32600")]
-    [InlineData("\"text\"", 200, "\"code\":-32600")]
+    [Theory(DisplayName = "[SEC][UC-041] [APIL-86] a body the headers cannot be judged against is answered by its own "
+                          + "code (-32700, -32600, -32601, -32602) and a name that is no string is left alone")]
+    [InlineData("{", 400, "\"code\":-32700")]
+    [InlineData("[]", 400, "\"code\":-32600")]
+    [InlineData("\"text\"", 400, "\"code\":-32600")]
     [InlineData("""{"jsonrpc":"2.0","id":7}""", 404, "\"code\":-32601")]
     [InlineData("""{"jsonrpc":"2.0","id":7,"method":null}""", 404, "\"code\":-32601")]
-    [InlineData("""{"jsonrpc":"2.0","id":7,"method":5}""", 200, "\"code\":-32600")]
+    [InlineData("""{"jsonrpc":"2.0","id":7,"method":5}""", 400, "\"code\":-32600")]
     [InlineData("""{"jsonrpc":"2.0","id":7,"method":"tools/call"}""", 200, "{\"spy\":\"tools/call\"}")]
-    [InlineData("""{"jsonrpc":"2.0","id":7,"method":"tools/call","params":"echo"}""", 200, "{\"spy\":\"tools/call\"}")]
+    [InlineData("""{"jsonrpc":"2.0","id":7,"method":"tools/call","params":"echo"}""", 400, "Invalid params: _meta")]
     [InlineData("""{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":5}}""", 200, "{\"spy\":\"tools/call\"}")]
     [InlineData("""{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"arguments":{}}}""", 200, "{\"spy\":\"tools/call\"}")]
-    [InlineData("""{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"echo","x":"\ud800"}}""", 200, "\"code\":-32700")]
+    [InlineData("""{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"echo","x":"\ud800"}}""", 400, "\"code\":-32700")]
     public async Task A_body_that_cannot_be_judged_is_left_to_the_framing(string body, int status, string contains)
     {
         var answer = await new EraRig { OmitMcpHeaders = true }.RunAsync(McpEras.Both, body, Headers("tools/call", "echo"));

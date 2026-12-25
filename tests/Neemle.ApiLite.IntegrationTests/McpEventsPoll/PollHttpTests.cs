@@ -54,7 +54,7 @@ public sealed class PollHttpTests : IAsyncLifetime
     {
         var reply = await rig.PollAsync(parameters, name);
 
-        Assert.Equal(code == -32602 ? 400 : 200, reply.Status);
+        Assert.Equal(code is -32602 or -32700 ? 400 : 200, reply.Status);
         using var document = JsonDocument.Parse(reply.Body);
         var error = document.RootElement.GetProperty("error");
         Assert.Equal((code, message), (error.GetProperty("code").GetInt32(), error.GetProperty("message").GetString()));

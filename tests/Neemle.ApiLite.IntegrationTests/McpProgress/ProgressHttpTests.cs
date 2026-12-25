@@ -104,12 +104,11 @@ public sealed class ProgressHttpTests : IAsyncLifetime
     private Task<HttpResponseMessage> SendAsync(string? accept, string? token, bool modern)
     {
         var meta = token is null ? "" : ",\"_meta\":{\"progressToken\":" + token + "}";
+        var body = "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"tools/call\",\"params\":{\"name\":\"rt.work\","
+                   + "\"arguments\":{}" + meta + "}}";
         var request = new HttpRequestMessage(HttpMethod.Post, "/mcp")
         {
-            Content = new StringContent(
-                "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"tools/call\",\"params\":{\"name\":\"rt.work\","
-                + "\"arguments\":{}" + meta + "}}",
-                Encoding.UTF8, "application/json"),
+            Content = new StringContent(modern ? ModernMeta.Complete(body) : body, Encoding.UTF8, "application/json"),
         };
         if (modern)
         {

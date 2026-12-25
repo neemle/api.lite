@@ -11,7 +11,8 @@ internal static class McpEraRouter
     // The order of record (UC-041, APIL-86): Origin (403), the version in the header (-32022), the required headers when
     // that decided the modern era (-32020), authentication (401), the media type (415), the body read once, the version
     // in _meta (-32022), then, for a modern request, the version header when only the body made it modern, the headers
-    // against the body (-32020) and the routing. Nothing that needs the body runs before authentication.
+    // against the body (-32020), what a modern body must be (400: -32700, -32600, -32602) and the routing. Nothing that
+    // needs the body runs before authentication.
     internal static async Task<IResult> ServeAsync(
         HttpContext context, McpEras eras, McpModernMethodTable methods, Func<HttpContext, McpCaller?> authenticate,
         Func<McpCaller, McpEraPeek, Task<IResult>> serveLegacy)
@@ -34,9 +35,10 @@ internal static class McpEraRouter
         if (decision.Verdict != McpEraVerdict.Modern) return await serveLegacy(caller, peek);
         // Only the body made it modern: the version header is no modern marker, so it is the one that is missing or invalid.
         if (!headersChecked) return McpRequestHeaderChecks.Missing(McpJsonRpc.ProtocolVersionHeader, peek.Id);
-        return McpRequestHeaderChecks.FirstMismatch(context.Request.Headers, peek, events) is { } mismatch
-            ? McpRequestHeaderChecks.Mismatch(mismatch, peek.Id)
-            : await McpJsonRpc.ServeFramedAsync(
+        if (McpRequestHeaderChecks.FirstMismatch(context.Request.Headers, peek, events) is { } mismatch)
+            return McpRequestHeaderChecks.Mismatch(mismatch, peek.Id);
+        return McpModernBodyChecks.Refusal(peek)
+            ?? await McpJsonRpc.ServeFramedAsync(
                 context, peek.Document, (method, root, id) => ServeModernAsync(context, methods, caller, method, root, id));
     }
 

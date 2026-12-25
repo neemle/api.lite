@@ -53,12 +53,11 @@ internal sealed class McpListenHttpRig : IAsyncDisposable
         string id = "1", string? accept = "text/event-stream", string? user = null, bool modern = true)
     {
         var call = id.Length == 0 ? "" : "\"id\":" + id + ",";
+        var body = "{\"jsonrpc\":\"2.0\"," + call + "\"method\":\"subscriptions/listen\",\"params\":"
+                   + McpListenRig.ToolsFilter + "}";
         var request = new HttpRequestMessage(HttpMethod.Post, "/mcp")
         {
-            Content = new StringContent(
-                "{\"jsonrpc\":\"2.0\"," + call + "\"method\":\"subscriptions/listen\",\"params\":"
-                + McpListenRig.ToolsFilter + "}",
-                Encoding.UTF8, "application/json"),
+            Content = new StringContent(modern ? ModernMeta.Complete(body) : body, Encoding.UTF8, "application/json"),
         };
         if (modern)
         {
