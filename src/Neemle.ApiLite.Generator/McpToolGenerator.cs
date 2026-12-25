@@ -768,6 +768,9 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
 
             var index = bindings.Count;
             var local = $"__k{index}";
+            var demanded = !binder.Optional || names.Any(
+                n => groupedSpellings.ContainsKey(n) || requiredArguments.Contains(n, System.StringComparer.Ordinal));
+            var blank = McpReadGuards.Blank(Args, names, binder.Helper, demanded, Invalid);
             if (binder.Guard)
             {
                 if (names.Length != 1)
@@ -796,7 +799,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 else
                     guarded = Guard(Gen.Not(Call(Gen.OutVar($"__g{index}"))),
                         Cs.Return(Refused(binder, Cs.Id($"__g{index}"), requiredArguments.Contains(names[0]))));
-                bindings.Add([guarded]);
+                bindings.Add([.. blank, guarded]);
                 slots[slot] = (local, binder.Helper, true);
                 return local;
             }
@@ -806,7 +809,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 .ToList()));
             if (binder.Optional)
             {
-                bindings.Add([.. McpReadGuards.Arguments(Args, names, binder.Helper, local, Invalid), read]);
+                bindings.Add([.. blank, .. McpReadGuards.Arguments(Args, names, binder.Helper, local, Invalid), read]);
                 slots[slot] = (local, binder.Helper, true);
                 return local;
             }
@@ -849,7 +852,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 }
                 refusal = Invalid(Cs.Literal(McpReadGuards.RequiredRefusal(names, binder.Helper)));
             }
-            bindings.Add([read, Guard(Gen.IsNot(Cs.Id(local), Gen.Capture(bound)), Cs.Return(refusal))]);
+            bindings.Add([.. blank, read, Guard(Gen.IsNot(Cs.Id(local), Gen.Capture(bound)), Cs.Return(refusal))]);
             slots[slot] = (bound, binder.Helper, false);
             return bound;
         }

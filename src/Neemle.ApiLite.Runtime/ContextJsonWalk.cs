@@ -6,8 +6,6 @@ namespace Neemle.ApiLite;
 
 internal static class ContextJsonWalk
 {
-    private const string NotFinite = "The request body holds a number that is not finite.";
-
     internal static void Check(JsonElement root, JsonTypeInfo body)
     {
         var pending = new Stack<(JsonElement Value, Type? Declared)>();
@@ -21,7 +19,7 @@ internal static class ContextJsonWalk
         var type = declared is null ? null : Nullable.GetUnderlyingType(declared) ?? declared;
         var fraction = type == typeof(float) || type == typeof(double);
         if (value.ValueKind == JsonValueKind.Number)
-            Require(McpArgumentValidation.Representable(value) && Fits(value.GetDouble(), type), NotFinite);
+            Require(McpArgumentValidation.Representable(value) && Fits(value.GetDouble(), type), JsonText.NotFinite);
         else if (value.ValueKind == JsonValueKind.String && fraction) RequireFiniteText(value.GetString(), type);
         else if (value.ValueKind == JsonValueKind.Array) Items(value, Info(type, options), pending);
         else if (value.ValueKind == JsonValueKind.Object) Members(value, Info(type, options), pending);
@@ -65,7 +63,7 @@ internal static class ContextJsonWalk
     private static void RequireFiniteText(string? text, Type? type)
     {
         if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var read))
-            Require(Fits(read, type), NotFinite);
+            Require(Fits(read, type), JsonText.NotFinite);
     }
 
     private static bool Fits(double read, Type? type) =>

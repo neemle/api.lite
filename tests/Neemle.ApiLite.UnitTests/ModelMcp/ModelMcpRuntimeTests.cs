@@ -208,7 +208,7 @@ public sealed class ModelMcpRuntimeTests
     {
         var session = Start();
 
-        IdentifierRefusalTests.AssertInvalid(session.Call(tool, arguments), $"{name} must not be empty");
+        IdentifierRefusalTests.AssertInvalid(session.Call(tool, arguments), $"{name} is required");
 
         Assert.Empty(session.Calls);
         Assert.Equal(0, session.Ran);

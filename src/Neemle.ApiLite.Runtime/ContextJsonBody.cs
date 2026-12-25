@@ -9,8 +9,6 @@ namespace Neemle.ApiLite;
 [EditorBrowsable(EditorBrowsableState.Never)]
 public static class ContextJsonBody
 {
-    private const string NotValidText = "The request body holds text that is not valid.";
-
     public static bool HasKnownCharset(HttpRequest request) =>
         RequestBody.TryCharset(request.ContentType, lenient: false, out _);
 
@@ -22,12 +20,12 @@ public static class ContextJsonBody
         var sent = await RequestBody.BufferAsync(request);
         RequestBody.TryCharset(request.ContentType, lenient: false, out var charset);
         UnquoteCharset(request);
-        var utf8 = RequestBody.Utf8Text(sent, charset) ?? throw new JsonException(NotValidText);
+        var utf8 = RequestBody.Utf8Text(sent, charset) ?? throw new JsonException(JsonText.NotValidText);
         using var document = JsonDocument.Parse(utf8, new JsonDocumentOptions
         {
             CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true, MaxDepth = body.Options.MaxDepth,
         });
-        if (!JsonText.IsWellFormed(document.RootElement)) throw new JsonException(NotValidText);
+        if (!JsonText.IsWellFormed(document.RootElement)) throw new JsonException(JsonText.NotValidText);
         ContextJsonWalk.Check(document.RootElement, body);
     }
 

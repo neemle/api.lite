@@ -43,6 +43,19 @@ public static class McpArgs
     public static string Echo(string? value) =>
         value is null ? "(null)" : value.Length <= 80 ? value : value[..80] + "…";
 
+    public static bool OnlyEmpty(JsonElement a, params string[] names)
+    {
+        var empty = false;
+        foreach (var name in names)
+        {
+            if (!McpScalarReads.Member(a, name, out var value) || value.ValueKind == JsonValueKind.Null) continue;
+            if (McpScalarReads.Text(value) is not { Length: 0 }) return false;
+            empty = true;
+        }
+
+        return empty;
+    }
+
     public static bool TryRefField(JsonElement a, string name, ref Guid? target, out string error)
     {
         if (!TryRefArg(a, name, out var raw, out error)) return false;
