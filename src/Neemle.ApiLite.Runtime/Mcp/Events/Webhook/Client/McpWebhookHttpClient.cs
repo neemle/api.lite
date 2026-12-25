@@ -4,8 +4,9 @@ using System.Net.Security;
 namespace Neemle.ApiLite;
 
 /// <summary>
-/// The default webhook client: https only, platform certificate trust, no redirects, no cookies, no credentials, and an
-/// attempt that ends after <see cref="McpOptions.WebhookTimeoutMs"/>. It does not check the address it connects to.
+/// The default webhook client: https only, platform certificate trust, no redirects, no cookies, no credentials, no
+/// trace context or baggage of the caller's activity, and an attempt that ends after
+/// <see cref="McpOptions.WebhookTimeoutMs"/>. It does not check the address it connects to.
 /// </summary>
 public sealed class McpWebhookHttpClient : IMcpWebhookClient, IDisposable
 {
@@ -30,6 +31,7 @@ public sealed class McpWebhookHttpClient : IMcpWebhookClient, IDisposable
             UseCookies = false,
             MaxResponseDrainSize = McpWebhookHandshake.ResponseLimit,
             PooledConnectionLifetime = ConnectionLifetime,
+            ActivityHeadersPropagator = null,
         };
         handler.SslOptions.RemoteCertificateValidationCallback = trust;
         http = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
