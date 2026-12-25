@@ -222,8 +222,8 @@ options.McpPath = "/mcp";
 `McpPath` is not refused: `https://api.example/mcp` with `McpPath` `/mcp` publishes `https://api.example/mcp/mcp`.
 
 - **Route groups.** The document is mapped at the origin root also when `MapApiLite()` is called on a route group; the
-  group's prefix is not put in front of it. Calling `MapApiLite()` under two route groups maps the document twice on one
-  path, and each `GET` on it then fails with `500`: call it once.
+  group's prefix is not put in front of it. Two route groups that answer the same host and each call `MapApiLite()` map
+  the document twice on one path, and each `GET` on it then fails with `500`.
 - **Reverse proxy.** The document's path starts at the origin root, outside the prefix. A proxy that routes by prefix
   must forward `/.well-known/oauth-protected-resource/<prefix>/<mcp path>` to the application unchanged.
 - **Start-up.** `MapApiLite()` refuses to start an MCP host until `PublicBaseUrl` is set when an MCP provider is marked
@@ -233,6 +233,8 @@ options.McpPath = "/mcp";
   token, refresh and OpenID Connect URLs of a descriptor are never written. With none, the document has no
   `authorization_servers` member. The MCP authorization specification requires at least one there, so set it for MCP
   clients.
+- **Scopes.** `scopes_supported` lists the scopes of `ResourceMetadata` and of the OAuth flows, except `offline_access`,
+  which the MCP authorization specification asks a server not to list there.
 - **Upgrading.** An application that maps its own `GET` route on exactly this path, and has a provider for which the
   library serves the document, must remove that route: with two identical `GET` routes each `GET` on the path fails with
   `500` (an ambiguous match). A route the application maps on the path for every method, or a wider route that also

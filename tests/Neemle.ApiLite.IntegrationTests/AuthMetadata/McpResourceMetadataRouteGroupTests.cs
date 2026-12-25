@@ -74,6 +74,30 @@ public sealed class McpResourceMetadataRouteGroupTests
         Assert.Equal(HttpStatusCode.OK, mcp.StatusCode);
     }
 
+    [Fact(DisplayName = "[UC-032] [APIL-139 AC16e] two route groups that answer different hosts do not collide")]
+    public async Task Groups_of_two_hosts_do_not_collide()
+    {
+        await using var host = await MetadataHost.StartMapped(
+            o => Configure(o, "https://api.example"),
+            app =>
+            {
+                app.MapGroup("").RequireHost("one.example").MapApiLite();
+                app.MapGroup("").RequireHost("two.example").MapApiLite();
+            });
+        using var client = MetadataHost.Client(host);
+
+        var statuses = new List<HttpStatusCode>();
+        foreach (var name in new[] { "one.example", "two.example" })
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, Root + "/mcp");
+            request.Headers.Host = name;
+            using var response = await client.SendAsync(request);
+            statuses.Add(response.StatusCode);
+        }
+
+        Assert.Equal([HttpStatusCode.OK, HttpStatusCode.OK], statuses);
+    }
+
     private static void Configure(ApiLiteOptions options, string publicBaseUrl)
     {
         options.PublicBaseUrl = publicBaseUrl;

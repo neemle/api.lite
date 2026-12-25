@@ -5,6 +5,8 @@ namespace Neemle.ApiLite;
 
 internal static class McpResourceMetadataDocument
 {
+    private const string RefreshScope = "offline_access";
+
     internal static byte[] Write(string resource, IReadOnlyList<AuthSchemeDescriptor> descriptors)
     {
         var buffer = new ArrayBufferWriter<byte>();
@@ -13,7 +15,7 @@ internal static class McpResourceMetadataDocument
             json.WriteStartObject();
             json.WriteString("resource", resource);
             Member(json, "authorization_servers", descriptors.SelectMany(Servers));
-            Member(json, "scopes_supported", descriptors.SelectMany(Scopes));
+            Member(json, "scopes_supported", descriptors.SelectMany(Scopes).Where(scope => scope != RefreshScope));
             Member(json, "bearer_methods_supported", ["header"]);
             json.WriteEndObject();
         }

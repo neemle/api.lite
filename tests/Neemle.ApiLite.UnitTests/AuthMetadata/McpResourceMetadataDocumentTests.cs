@@ -81,6 +81,42 @@ public sealed class McpResourceMetadataDocumentTests
             document.RootElement.GetProperty("scopes_supported").EnumerateArray().Select(s => s.GetString()!));
     }
 
+    [Fact(DisplayName = "[UC-032] [APIL-139] offline_access is left out of scopes_supported, every other scope stays "
+        + "once and in its order")]
+    public void Offline_access_is_not_advertised()
+    {
+        var first = OAuth2(
+            Metadata(scopes: ["read", "offline_access", "write"]), "first", Client("offline_access", "profile"));
+        var second = Bearer(Metadata(scopes: ["offline_access", "admin", "read"]), "second");
+
+        Assert.Equal(Start + """
+            "scopes_supported":["read","write","profile","admin"],
+            """ + End, Written(first, second));
+    }
+
+    [Theory(DisplayName = "[UC-032] [APIL-139 AC13] when offline_access is the only declared scope, scopes_supported "
+        + "is left out, never written as []")]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void Only_offline_access_leaves_no_member(bool inMetadata, bool inFlow)
+    {
+        var metadata = Metadata(scopes: inMetadata ? ["offline_access"] : []);
+        var descriptor = OAuth2(metadata, flows: inFlow ? Client("offline_access") : Client());
+
+        Assert.Equal(Start + End, Written(descriptor, Bearer(metadata, "second")));
+    }
+
+    [Fact(DisplayName = "[UC-032] [APIL-139] a scope that only resembles offline_access is advertised")]
+    public void Look_alike_scopes_stay()
+    {
+        var written = Written(Bearer(Metadata(scopes: ["Offline_Access", "offline_access.read", "offline"])));
+
+        Assert.Equal(Start + """
+            "scopes_supported":["Offline_Access","offline_access.read","offline"],
+            """ + End, written);
+    }
+
     private static string Written(params AuthSchemeDescriptor[] descriptors) =>
         Encoding.UTF8.GetString(McpResourceMetadataDocument.Write(Resource, descriptors));
 }
