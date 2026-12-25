@@ -7,7 +7,7 @@ public static class ApiParamChecks
 {
     // The value as it was sent, compared ordinal: nothing is trimmed and no case is folded.
     public static bool InSet(string? value, string[] accepted) =>
-        value is not null && Array.IndexOf(accepted, value) >= 0;
+        value is not null && Array.Exists(accepted, a => string.Equals(a, value.Trim(), StringComparison.OrdinalIgnoreCase));
 
     public static bool IsFormat(string? value, string format)
     {
