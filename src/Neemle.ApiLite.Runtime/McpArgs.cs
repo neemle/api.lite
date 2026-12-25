@@ -377,26 +377,11 @@ public static class McpArgs
         TryConfiguredMap(a, name, allowsStringArrayValues, false, out value, out error);
 
     public static bool TryGuidSetIgnoringUnreadable(
-        JsonElement a, string name, out List<Guid>? value, out string error)
-    {
-        value = null;
-        error = "";
-        if (!McpScalarReads.Member(a, name, out var el) || el.ValueKind == JsonValueKind.Null) return true;
-        if (el.ValueKind != JsonValueKind.Array)
-        {
-            error = McpScalarReads.NotAGuidSet(name, el.ValueKind);
-            return false;
-        }
-        var list = new List<Guid>();
-        foreach (var item in el.EnumerateArray())
-            if (Guid.TryParse(McpScalarReads.Text(item), out var parsed))
-                list.Add(parsed);
-        value = list;
-        return true;
-    }
+        JsonElement a, string name, out List<Guid>? value, out string error) =>
+        McpScalarReads.TryGuidSet(a, name, true, out value, out error);
 
     public static bool TryGuidSet(JsonElement a, string name, out List<Guid>? value, out string error) =>
-        McpScalarReads.TryGuidSet(a, name, out value, out error);
+        McpScalarReads.TryGuidSet(a, name, false, out value, out error);
 
     public static bool TryReadable(JsonElement a, string name, string form, out string error) =>
         McpScalarReads.TryReadable(a, name, form, out error);

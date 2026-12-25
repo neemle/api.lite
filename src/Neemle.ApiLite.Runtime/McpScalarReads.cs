@@ -123,7 +123,8 @@ internal static class McpScalarReads
         return $"{McpArgumentValidation.Article(kind)} {kind}";
     }
 
-    internal static bool TryGuidSet(JsonElement a, string name, out List<Guid>? value, out string error)
+    internal static bool TryGuidSet(
+        JsonElement a, string name, bool skip, out List<Guid>? value, out string error)
     {
         value = null;
         error = "";
@@ -136,19 +137,19 @@ internal static class McpScalarReads
         var list = new List<Guid>();
         foreach (var item in set.EnumerateArray())
         {
-            if (!Guid.TryParse(Text(item), out var parsed))
+            if (Guid.TryParse(Text(item), out var parsed)) list.Add(parsed);
+            else if (!skip)
             {
                 error = $"{name}[{list.Count}] must be a UUID; got {Got(item, false)}. Every element of "
                     + $"{name} is a UUID string, and none is skipped." + Dropped;
                 return false;
             }
-            list.Add(parsed);
         }
         value = list;
         return true;
     }
 
-    internal static string NotAGuidSet(string name, JsonValueKind kind) =>
+    private static string NotAGuidSet(string name, JsonValueKind kind) =>
         $"{name} must be an array of UUIDs; got a {McpArgs.WireKind(kind)}. "
         + "A single value is not accepted in its place: the argument names a SET, and a bare value "
         + "would have to be guessed into one. Nothing was written.";
