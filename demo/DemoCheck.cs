@@ -112,7 +112,7 @@ public static class DemoCheck
     {
         var discovery = await ModernAsync(http, "server/discover", null, """{"jsonrpc":"2.0","id":20,"method":"server/discover"}""");
         var ok = Step(12, "MCP 2026-07-28 server/discover",
-            discovery.Contains("\"2026-07-28\"") && discovery.Contains("\"listChanged\":true")
+            discovery.Contains("\"2026-07-28\"") && discovery.Contains("\"tools\":{\"listChanged\":true}")
             && discovery.Contains("\"io.modelcontextprotocol/events\""),
             "the server declares revision 2026-07-28, tools with listChanged and the events extension");
 
@@ -132,9 +132,9 @@ public static class DemoCheck
                 invocation => Task.FromResult(McpWire.ToolText(invocation.RpcId, "pong"))));
             changed = await NextMessageAsync(lines, deadline.Token);
         }
-        catch (OperationCanceledException)
+        catch (Exception)
         {
-            // A message that does not come fails the step below.
+            // A registry call that throws, or a message that does not come, fails the step below.
         }
 
         var pong = await ModernAsync(http, "tools/call", "demo.ping",
