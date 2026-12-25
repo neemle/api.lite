@@ -92,7 +92,7 @@ internal static class RestValueHost
     private static Answer Refusal(string message) => new(400, "{\"error\":\"" + message + "\"}", false);
 
     internal static async Task RefusesRoute(string route, string value, string type) =>
-        Assert.Equal(Refusal($"route parameter 'v' must be a valid {type}"), await Get(route, value));
+        Assert.Equal(new Answer(400, RouteRefusal.Body("v", type), false), await Get(route, value));
 
     internal static async Task RefusesRequiredQuery(string route, string query, string name, string type) =>
         Assert.Equal(

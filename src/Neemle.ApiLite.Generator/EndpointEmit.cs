@@ -233,12 +233,27 @@ internal static class EndpointEmit
 
     internal static IEnumerable<CsStatement> Query(string name, string queryType, bool required)
     {
+        if (queryType is "double" or "float" or "decimal") yield return Repeated(name, queryType, required);
+        foreach (var statement in QueryRead(name, queryType, required)) yield return statement;
+    }
+
+    private static CsStatement Repeated(string name, string queryType, bool required)
+    {
+        var count = Index(Ctx.Member("Request").Member("Query"), Cs.Literal(name)).Member("Count");
+        var message = required ? QueryRequiredError(name, queryType) : QueryInvalidError(name, queryType);
+        return Refuse(Cs.Binary(CsOperator.GreaterThan, count, Cs.Literal(1)), Text(Error(message), 400));
+    }
+
+    private static string QueryInvalidError(string paramName, string queryType) =>
+        $"query parameter '{paramName}' must be a valid {queryType}";
+
+    private static IEnumerable<CsStatement> QueryRead(string name, string queryType, bool required)
+    {
         if (!required)
         {
             yield return Cs.Var(name, QueryValue(name, queryType));
             if (queryType is not ("string" or "multi"))
-                yield return Unparsed(
-                    name, QueryText(name), $"query parameter '{name}' must be a valid {queryType}");
+                yield return Unparsed(name, QueryText(name), QueryInvalidError(name, queryType));
             yield break;
         }
         var held = "__q_" + name;

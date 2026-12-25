@@ -89,11 +89,12 @@ public static class McpArgs
         return false;
     }
 
+    private const string NothingWritten = "The whole call was refused and nothing was written.";
+
     private static string GuidRefusal(string name, string? sent) =>
         $"{name} must be a UUID"
         + (sent is null ? "" : $"; got \"{Echo(sent)}\"")
-        + ". " + McpEmptyString.OptionalId + " A value that cannot be READ is refused rather than dropped: "
-        + "a dropped argument is indistinguishable from one that was never sent. Nothing was changed.";
+        + ". " + McpEmptyString.OptionalId + McpScalarReads.Dropped;
 
     public static int Int(JsonElement a, string name) => IntN(a, name) ?? 0;
 
@@ -139,32 +140,17 @@ public static class McpArgs
         value = Clearable<int>.Unchanged;
         error = "";
         if (!McpScalarReads.Member(a, name, out var v) || v.ValueKind == JsonValueKind.Null) return true;
-        if (v.ValueKind == JsonValueKind.Number)
-        {
-            if (v.TryGetInt32(out var number))
-            {
-                value = Clearable<int>.Of(number);
-                return true;
-            }
-            error = ClearableRefusal(name, "a whole number", v.GetRawText());
-            return false;
-        }
-        if (McpScalarReads.Text(v) is not { } s)
-        {
-            error = ClearableRefusal(name, "a whole number", null);
-            return false;
-        }
-        if (s.Length == 0)
+        if (McpScalarReads.Text(v) is { Length: 0 })
         {
             value = Clearable<int>.Cleared;
             return true;
         }
-        if (int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed))
+        if (McpScalarReads.Int(v) is { } read)
         {
-            value = Clearable<int>.Of(parsed);
+            value = Clearable<int>.Of(read);
             return true;
         }
-        error = ClearableRefusal(name, "a whole number", s);
+        error = ClearableRefusal(name, "a whole number", McpScalarReads.Sent(v));
         return false;
     }
 
@@ -280,6 +266,11 @@ public static class McpArgs
         value = null;
         error = "";
         if (!McpScalarReads.Member(a, name, out var el)) return true;
+        if (el.ValueKind == JsonValueKind.Object && !JsonText.IsWellFormed(el))
+        {
+            error = $"{name} holds text that is not valid. " + NothingWritten;
+            return false;
+        }
         return TryConfiguredMapValue(el, name, allowsStringArrayValues, allowsObjectValues, out value, out error);
     }
 
@@ -306,13 +297,7 @@ public static class McpArgs
             };
             error = $"{name} must be {admitted}; got "
                   + $"{McpArgumentValidation.Article(got)} {got}. "
-                  + "The whole call was refused and nothing was written.";
-            return false;
-        }
-
-        if (!JsonText.IsWellFormed(el))
-        {
-            error = $"{name} holds text that is not valid. The whole call was refused and nothing was written.";
+                  + NothingWritten;
             return false;
         }
 
@@ -442,10 +427,9 @@ public static class McpArgs
     private static string? Unbindable(JsonElement item, string at, string path)
     {
         if (item.ValueKind != JsonValueKind.Object) return NotAnObject(at, path, item.ValueKind);
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        return ArgumentNames(item).FirstOrDefault(name => !seen.Add(name)) is { } twice
+        return McpArgumentValidation.Repeated(ArgumentNames(item)).FirstOrDefault() is { } twice
             ? $"{at}.{Echo(twice)} appears more than once. Which occurrence wins is not defined, so one would hide "
-              + "the other. The whole call was refused and nothing was written."
+              + "the other. " + NothingWritten
             : null;
     }
 

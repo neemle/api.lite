@@ -35,23 +35,21 @@ public static class McpArgumentValidation
 
     public static string? ValidateNoDuplicates(string toolName, IEnumerable<string> supplied)
     {
-        HashSet<string>? seen = null;
-        List<string>? duplicated = null;
-        foreach (var name in supplied)
-        {
-            seen ??= new HashSet<string>(StringComparer.Ordinal);
-            if (seen.Add(name)) continue;
-            duplicated ??= [];
-            if (!duplicated.Contains(name, StringComparer.Ordinal)) duplicated.Add(name);
-        }
-
-        if (duplicated is null) return null;
+        var duplicated = Repeated(supplied).Distinct(StringComparer.Ordinal).ToList();
+        if (duplicated.Count == 0) return null;
 
         return $"Tool '{toolName}': argument(s) {string.Join(", ", duplicated)} appear more than once in this call. "
              + "Which occurrence wins is not defined, and a later null would silently REMOVE what an earlier "
              + "occurrence asked for — so this is refused rather than guessed. A bound parameter cannot see the "
              + "second occurrence at all, which is why the check runs here, before dispatch, and not inside a tool. "
              + "Send each argument once.";
+    }
+
+
+    internal static IEnumerable<string> Repeated(IEnumerable<string> names)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        return names.Where(name => !seen.Add(name));
     }
 
 

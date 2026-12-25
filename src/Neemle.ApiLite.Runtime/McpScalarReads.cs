@@ -6,7 +6,7 @@ namespace Neemle.ApiLite;
 
 internal static class McpScalarReads
 {
-    private const string Dropped =
+    internal const string Dropped =
         " A value that cannot be READ is refused rather than dropped: "
         + "a dropped argument is indistinguishable from one that was never sent. Nothing was changed.";
 

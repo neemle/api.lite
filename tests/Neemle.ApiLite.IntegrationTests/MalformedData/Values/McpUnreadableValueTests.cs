@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Neemle.ApiLite.Generator;
 using Xunit;
+using static Neemle.ApiLite.Tests.McpDocuments;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -165,7 +166,7 @@ public sealed class McpUnreadableValueTests
 
     [Theory(DisplayName = "[SEC][APIL-207 AC11] an int member of a list record that is not a 32-bit integer is refused "
                           + "naming its path, required or optional, and the action does not run")]
-    [InlineData("""{"lines":[{"count":1.5}]}""", "lines[0]")]
+    [InlineData("""{"lines":[{"count":1.5}]}""", "lines[0] has no readable 'count'")]
     [InlineData("""{"lines":[{"count":3000000000}]}""", "lines[0]")]
     [InlineData("""{"lines":[{"count":"abc"}]}""", "lines[0]")]
     [InlineData("""{"lines":[{"count":1},{"count":1,"extra":1.5}]}""", "lines[1].extra must be")]
@@ -175,16 +176,6 @@ public sealed class McpUnreadableValueTests
         "lines[0].children[0].extra must be")]
     public Task A_nested_int_that_cannot_be_read_is_refused(string arguments, string path) =>
         Invalid("things.lines", arguments, path);
-
-    [Fact(DisplayName = "[APIL-207 AC11] a required int member that cannot be read is refused as the required "
-                        + "member it is")]
-    public async Task A_nested_required_int_names_its_member()
-    {
-        var answer = await Call("things.lines", """{"lines":[{"count":1.5}]}""");
-
-        Assert.Contains("lines[0] has no readable 'count'", answer.Text, StringComparison.Ordinal);
-        Assert.Equal("validation", answer.Kind);
-    }
 
     [Theory(DisplayName = "[SEC][APIL-207 AC13] an optional member of a list record of the wrong kind, or unreadable "
                           + "for its type, is refused naming its path")]
@@ -302,11 +293,6 @@ public sealed class McpUnreadableValueTests
     [InlineData("things.loose", """{"items":[{"any":1,"any":2}]}""", "items[0].any appears more than once")]
     public Task A_repeated_member_is_refused(string tool, string arguments, string named) =>
         Invalid(tool, arguments, named);
-
-    private static string Arrays(int levels) => new string('[', levels) + new string(']', levels);
-
-    private static string Objects(int levels) =>
-        string.Concat(Enumerable.Repeat("{\"k\":", levels)) + "1" + new string('}', levels);
 
     [Theory(DisplayName = "[SEC][APIL-207 AC13] a JSON value nested deeper than 64 levels is refused naming it, as "
                           + "an optional argument and as a member of a list record")]
