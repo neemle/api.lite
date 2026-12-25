@@ -145,6 +145,8 @@ public sealed class EventDiagnosticsTests
         {
             public class McpHost { }
             public sealed class McpToolHostAttribute : System.Attribute { }
+            // The assemblies that are scanned for events are found by this attribute's one.
+            public sealed class McpToolAttribute : System.Attribute { }
             public sealed class McpEventAttribute : System.Attribute { public McpEventAttribute(string name) { } }
             public sealed class AuthorizeAttribute : System.Attribute
             {
