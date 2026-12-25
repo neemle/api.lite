@@ -693,6 +693,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
 
         var bindings = new List<CsStatement[]>();
         var bodyChecks = new List<CsStatement>();
+        var demandedLists = new HashSet<string>(System.StringComparer.Ordinal);
         var notes = new List<Diagnostic>();
         var callArgs = new List<CsExpression>();
         var boundNames = new List<Bound>();
@@ -768,6 +769,9 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
 
             var index = bindings.Count;
             var local = $"__k{index}";
+            var demanded = !binder.Optional || names.Any(
+                n => groupedSpellings.ContainsKey(n) || requiredArguments.Contains(n, System.StringComparer.Ordinal));
+            var blank = McpReadGuards.Blank(Args, names, binder.Helper, demanded, Invalid);
             if (binder.Guard)
             {
                 if (names.Length != 1)
@@ -796,7 +800,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 else
                     guarded = Guard(Gen.Not(Call(Gen.OutVar($"__g{index}"))),
                         Cs.Return(Refused(binder, Cs.Id($"__g{index}"), requiredArguments.Contains(names[0]))));
-                bindings.Add([guarded]);
+                bindings.Add([.. blank, guarded]);
                 slots[slot] = (local, binder.Helper, true);
                 return local;
             }
@@ -806,7 +810,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 .ToList()));
             if (binder.Optional)
             {
-                bindings.Add([.. McpReadGuards.Arguments(Args, names, binder.Helper, local, Invalid), read]);
+                bindings.Add([.. blank, .. McpReadGuards.Arguments(Args, names, binder.Helper, local, Invalid), read]);
                 slots[slot] = (local, binder.Helper, true);
                 return local;
             }
@@ -849,7 +853,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 }
                 refusal = Invalid(Cs.Literal(McpReadGuards.RequiredRefusal(names, binder.Helper)));
             }
-            bindings.Add([read, Guard(Gen.IsNot(Cs.Id(local), Gen.Capture(bound)), Cs.Return(refusal))]);
+            bindings.Add([.. blank, read, Guard(Gen.IsNot(Cs.Id(local), Gen.Capture(bound)), Cs.Return(refusal))]);
             slots[slot] = (bound, binder.Helper, false);
             return bound;
         }
@@ -944,6 +948,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
             if (BodyShapeOf(p.Type) is { } shape && Positional(shape) is { Length: > 0 } fields)
             {
                 var parts = new List<CsExpression>();
+                var lists = new List<string>();
                 foreach (var field in fields)
                 {
                     if (ConfiguredMapContainer.Marks(field) is { } shaped)
@@ -970,14 +975,24 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                         return null;
                     }
                     if (MemberProse(spc, where, p.Name, shape, field) is not { } read) return null;
-                    if (Bindable($"{p.Name}.{field.Name}", field.Type, Casing.Camel(field.Name), read.Hint)
+                    var slot = $"{p.Name}.{field.Name}";
+                    Binder? forced = null;
+                    if (!OptionalSlot(field.Type) && SetElement(Unwrapped(field.Type)) is { } element)
+                    {
+                        lists.Add(aliases.TryGetValue(slot, out var spelt) ? spelt[0] : Casing.Camel(field.Name));
+                        if (element.SpecialType == SpecialType.System_String)
+                            forced = new Binder("TryStrList", "array", true, true, BareString: true);
+                    }
+
+                    if (Bindable(slot, field.Type, Casing.Camel(field.Name), read.Hint, forced)
                         is not { } part) return null;
                     parts.Add(Passed(field.Type, part));
                 }
                 callArgs.Add(ValidatedBody(
                     notes, c, p, tool, shape, callArgs.Count,
                     Gen.New(Gen.TypeOf(shape.ToDisplayString()), parts.ToArray()), bodyChecks));
-                bodyChecks.AddRange(ListsSent(c, p, shape, fields, aliases));
+                demandedLists.UnionWith(lists);
+                bodyChecks.AddRange(ListsSent(p, lists));
                 continue;
             }
 
@@ -1354,6 +1369,8 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                         OtherSpellings(spellings[x.Slot], x.Argument),
                     };
                     if (groupAnchors.Contains(x.Argument)) arguments.Add(Gen.Argument("GroupRequired", Cs.Literal(true)));
+                    if (demandedLists.Contains(x.Argument))
+                        arguments.Add(Gen.Argument("RequiredByTool", Cs.Literal(true)));
                     if (x.Schema is { } node)
                         arguments.Add(Gen.Argument("Schema", Cs.Literal(
                             node + (x.Hint is { Length: > 0 } hint ? ",\"description\":" + Literal(hint) : ""))));

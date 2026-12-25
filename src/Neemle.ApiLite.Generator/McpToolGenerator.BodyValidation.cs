@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Collections.Immutable;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 using Neemle.CSharpComposer;
@@ -49,27 +48,16 @@ public sealed partial class McpToolGenerator
         return CallValidator(index, built, checks);
     }
 
-    // A list member of the shape that the call leaves out, though it has no default, or sends as null, though its type
-    // has none: the other members of a shape are refused where they are bound. It follows the rules of the shape, which
-    // answer first.
-    private IEnumerable<CsStatement> ListsSent(
-        Compilation compilation, IParameterSymbol parameter, INamedTypeSymbol shape,
-        ImmutableArray<IPropertySymbol> fields, Dictionary<string, ImmutableArray<string>> aliases)
+    // A non-nullable list member of the shape has no value of its own, so a call that leaves it out or sends null is
+    // refused and tools/list publishes it as required; the other members of a shape are refused where they are bound.
+    // It follows the rules of the shape, which answer first.
+    private IEnumerable<CsStatement> ListsSent(IParameterSymbol parameter, IReadOnlyList<string> names)
     {
-        var lists = fields.Where(f => SetElement(Unwrapped(f.Type)) is not null && !OptionalSlot(f.Type)).ToList();
-        for (var at = 0; at < lists.Count; at++)
+        for (var at = 0; at < names.Count; at++)
         {
-            var field = lists[at];
-            var name = aliases.TryGetValue($"{parameter.Name}.{field.Name}", out var spelt)
-                ? spelt[0]
-                : Casing.Camel(field.Name);
-            var required = WireMembers.Parameter(field, shape, compilation.Assembly, false)
-                is not { HasExplicitDefaultValue: true };
             var unsent = $"__unsent{parameter.Ordinal}_{at}";
             yield return Guard(
-                Gen.Is(
-                    Args.Member("Unsent").Call(Cs.Id("__a"), Cs.Literal(name), Cs.Literal(required)),
-                    Gen.Capture(unsent)),
+                Gen.Is(Args.Member("Unsent").Call(Cs.Id("__a"), Cs.Literal(names[at])), Gen.Capture(unsent)),
                 Cs.Return(Invalid(Cs.Id(unsent))));
         }
     }

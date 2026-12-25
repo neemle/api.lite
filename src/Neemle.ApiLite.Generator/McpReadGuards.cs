@@ -23,6 +23,20 @@ internal static class McpReadGuards
         });
     }
 
+    internal static CsStatement[] Blank(
+        CsExpression args, IReadOnlyList<string> names, string helper, bool demanded,
+        Func<CsExpression, CsExpression> answer)
+    {
+        if (!demanded || helper is not ("GidN" or "IntN" or "DblN" or "BoolN" or "TryGuid" or "TryDate")) return [];
+        var sent = new CsExpression[] { Cs.Id("__a") }.Concat(names.Select(name => Cs.Literal(name))).ToArray();
+        return
+        [
+            Cs.If(
+                args.Member("OnlyEmpty").Call(sent),
+                Cs.Body(Cs.Return(answer(Cs.Literal(string.Join(" or ", names) + " is required"))))),
+        ];
+    }
+
     internal static CsStatement Member(CsExpression args, string name, string helper)
     {
         var path = Cs.Binary(CsOperator.Add, Cs.Id("__path"), Cs.Literal("."));

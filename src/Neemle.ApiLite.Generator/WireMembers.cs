@@ -59,7 +59,7 @@ internal static class WireMembers
             yield return declared;
     }
 
-    private static IMethodSymbol? Constructor(INamedTypeSymbol owner, IAssemblySymbol host, bool systemTextJson)
+    internal static IMethodSymbol? Constructor(INamedTypeSymbol owner, IAssemblySymbol host, bool systemTextJson)
     {
         var all = owner.InstanceConstructors.Where(c => !c.IsImplicitlyDeclared || c.Parameters.Length == 0).ToList();
         var marked = all.Where(c => c.GetAttributes().Any(a => Marks(a, systemTextJson))).ToList();

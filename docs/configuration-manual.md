@@ -139,39 +139,48 @@ query parameter sent twice (`?d=1&d=2`).
   `string` included (`{"error":"s was supplied more than once and takes a single value. ..."}`). A value that does not
   parse once the occurrences are joined answers its parse refusal instead. A list parameter takes every occurrence.
 - REST, body charset: both JSON modes read the body in the declared charset, quoted or not, and answer `400` to one they
-  cannot read. The default mode also takes `utf8`.
+  cannot read. The default mode also takes `utf8`. `POST McpPath` reads its body the same way and answers a charset it
+  cannot read, or bytes outside it, as a `-32700` parse error.
 - REST, body: a member sent twice, at any depth, answers `400 {"error":"invalid JSON body"}` in both JSON modes.
-- REST, body: a `double` or `float` member, element or dictionary value that overflows (`1e999`, `1e39` into a `float`)
-  and a `JsonElement` member holding text that is not valid (a lone surrogate) answer
-  `400 {"error":"invalid JSON body"}`. Under `ApiLiteJson=stj` the whole body is checked before it is read: a lone
-  surrogate in any value or member name, bytes not valid in the declared charset (UTF-8 when none is declared) and a
-  number that overflows a `double` anywhere answer the same, and a charset the runtime does not know answers
-  `400 {"error":"request body must be JSON"}`. The body is read no deeper than the context allows, and a member the
-  serializer cannot read (no converter for its type) or one that throws while its value is set answers
+- REST, body: unreadable content anywhere in a body, in a member the type declares or not, answers
+  `400 {"error":"invalid JSON body"}` in both JSON modes: a lone surrogate in any value or member name, bytes not valid
+  in the declared charset (UTF-8 when none is declared) and a number that overflows a `double`. So does a `double` or
+  `float` member, element or dictionary value that overflows (`1e999`, `1e39` into a `float`). A well-formed member the
+  type does not declare is skipped.
+- REST, body under `ApiLiteJson=stj`: the whole body is checked before it is read, a charset the runtime does not know
+  answers `400 {"error":"request body must be JSON"}`, the body is read no deeper than the context allows, and a member
+  the serializer cannot read (no converter for its type) or one that throws while its value is set answers
   `400 {"error":"invalid JSON body"}`.
 - REST, body: a required member left out answers `400 {"error":"<path> is required"}`, and JSON `null` for a member, a
   list element or a dictionary value whose type has no null answers `400 {"error":"<path> must not be null"}`; the path
-  is in wire names with indexes (`lines[1].sku`). A member is required when it is non-nullable and has neither a
-  constructor default nor an initializer, value types included, or is marked `required`, `[JsonRequired]` or
-  `[JsonLiteRequired]`. Nullable and defaulted members, nullable-oblivious references, `Optional<T>`, `Clearable<T>`,
-  `StrictNumeric<T>` and any-JSON members may be left out. A member of a referenced assembly's type is required only when
-  marked. A known limit: the codec of the default JSON path sets every `init` member, so there a left-out one would lose
+  is in wire names with indexes (`lines[1].sku`). A member is required when it is non-nullable and has no value of its
+  own to keep, value types included, or is marked `required`, `[JsonRequired]` or `[JsonLiteRequired]`. A value of its
+  own is a constructor parameter default, an initializer, or, for a settable member, an assignment the constructor makes
+  in its own body; `null!` and `default!` are no value. Nullable members, nullable-oblivious references, `Optional<T>`,
+  `Clearable<T>`, `StrictNumeric<T>` and any-JSON members may be left out. JSON `null` stays a value for an element of a
+  list or dictionary of any-JSON or of those wrappers, and for a key of a `[McpConfiguredMap]` container. Under
+  `ApiLiteJson=stj` nothing is asked of a type that has its own converter, on the type or typed in the context's
+  `Converters`; a `JsonConverterFactory` listed there is not asked which types it converts. A member of a referenced
+  assembly's type is required only when marked. A known limit: the codec of the default JSON path sets every `init` member, so there a left-out one would lose
   its initializer and is refused as required instead (send the member); `ApiLiteJson=stj` keeps the declared default. The
   fix belongs in `Neemle.JsonLite`. A rule of the type that refuses answers first, with its own text.
-- MCP, required body members: a list member of a body that is left out though it has no default, or sent as `null` where
-  its type has none, answers the same text as a tool error of kind `Validation`, after the rules of the body; the other
-  members are refused where they are bound. A list that is an action parameter of its own is not covered: left out, it is
+- MCP, required body members: a non-nullable list member of a body that is left out, or sent as `null`, answers the
+  same text as a tool error of kind `Validation`, after the rules of the body; `tools/list` marks it `required`, and an
+  empty list is taken. The other members are refused where they are bound. A list that is an action parameter of its own is not covered: left out, it is
   still `null`. The OpenAPI document lists every required member of a body type in `required`.
 - REST, route and query: a non-empty value that does not parse for a nullable typed parameter answers `400` with
   `{"error":"route parameter 'id' must be a valid int"}` or `{"error":"query parameter 'size' must be a valid int"}`. An
   absent or empty value is `null`. A `string?` takes any text.
 - MCP, arguments: an optional `Guid?`, `int?` or `double?` argument that cannot be read answers a tool error that names
   it (an optional `Guid?` with a `Malformed` literal answers that literal). An absent, JSON `null` or empty argument is
-  `null`. A `string` or `bool` argument of the wrong JSON kind is refused before dispatch, as before. An optional
+  `null`. A required id, number or date sent as an empty string (required by its type, by `Required` or by
+  `RequiredGroups`) answers a `Validation` tool error `<name> is required` and nothing runs. A `string` or `bool` argument of the wrong JSON kind is refused before dispatch, as before. An optional
   `JsonLiteValue?` argument nested deeper than 64 levels answers a tool error that names it.
 - MCP, a required `Guid`, `int`, `double` or `JsonLiteValue` argument that cannot be read answers a tool error of kind
   `Validation` that names it (`id must be a valid guid`), or its `Malformed` literal when it declares one. So does an id
   a model is asked about that is empty, unreadable or `Guid.Empty`. Neither answers `Forbidden` or the `Mask`.
+- MCP, a `JsonLiteValue` argument that holds an object with a repeated member, or a number that overflows a `double`,
+  is refused like any other argument that cannot be read.
 - MCP, `arguments` itself: it is a JSON object. Any other JSON value answers a tool error, also for a tool that needs
   no argument; absent and `null` mean no arguments.
 - MCP, the call itself: a `tools/call` that sends `params`, `name` or `arguments` twice answers a tool error that names

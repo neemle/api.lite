@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using Neemle.JsonLite;
 
@@ -72,15 +73,22 @@ internal static class McpScalarReads
 
     internal static JsonLiteValue? Any(JsonElement value)
     {
-        if (!JsonText.IsWellFormed(value)) return null;
-        try { return JsonLiteValue.Parse(value.GetRawText()); }
+        var text = value.GetRawText();
+        if (Fault(text) is not null) return null;
+        try { return JsonLiteValue.Parse(text); }
         catch (JsonException) { return null; }
     }
 
-    internal static string? Unsent(JsonElement a, string name, bool required)
+    internal static string? Unsent(JsonElement a, string name)
     {
-        if (!Member(a, name, out var value)) return required ? name + " is required" : null;
+        if (!Member(a, name, out var value)) return name + " is required";
         return value.ValueKind == JsonValueKind.Null ? name + " must not be null" : null;
+    }
+
+    private static string? Fault(string json)
+    {
+        try { return JsonText.Fault(Encoding.UTF8.GetBytes(json)); }
+        catch (JsonException) { return JsonText.NotValidText; }
     }
 
     internal static bool TryReadable(JsonElement a, string name, string form, out string error)
@@ -89,7 +97,9 @@ internal static class McpScalarReads
         error = "";
         if (!Member(a, name, out var value) || value.ValueKind == JsonValueKind.Null) return true;
         if (Readable(value, form)) return true;
-        error = $"{name} must be {expected}; got {Got(value, form is "integer" or "number")}." + Dropped;
+        error = form == "json" && Fault(value.GetRawText()) == JsonText.SentTwice
+            ? McpArgs.RepeatedMember($"A member of '{name}'")
+            : $"{name} must be {expected}; got {Got(value, form is "integer" or "number")}." + Dropped;
         return false;
     }
 

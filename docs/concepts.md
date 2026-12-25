@@ -331,7 +331,8 @@ In this order, on both surfaces:
    names a root argument and a later one a child under another root asks the root argument first. A refusal is the tool
    error of kind `Forbidden` with the text `Forbidden`. An id that is not an id of the declared type, or is the empty
    `Guid`, is not a refusal of access: it is a tool error of kind `Validation` that names the argument
-   (`<argument> must be a valid guid|int|long`, or `<argument> must not be empty` for an empty string id), answered
+   (`<argument> must be a valid guid|int|long`, `<argument> is required` for a required id sent as an empty string, or
+   `<argument> must not be empty` for an optional string id sent as one), answered
    before any model is asked. An optional `Guid?` or `int?` id that was sent and
    cannot be read is not an absent one: it is a tool error of kind `Validation` that names it, also before any model is
    asked (an optional `Guid?` with a `Malformed` literal answers that literal). An absent optional argument of a
