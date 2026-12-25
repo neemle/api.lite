@@ -276,7 +276,8 @@ JSON codec (`Neemle.JsonLite`) before it is read.
 `[McpTool]`, by the tool: after authentication, admission and permission, with the endpoint's text in a
 `Validation` tool error. `Single` there means at most one element of the array, a set is checked element by element, and
 an argument that was not sent is not checked. A bound equal to the value is met: a `float` query parameter is compared
-with the bound rounded to `float`, a `decimal` one in `decimal` when `decimal` holds the bound. `ValuesFrom` is checked
+with the bound rounded to `float`, a `decimal` one in `decimal` when `decimal` holds the bound. A `long` one is compared
+as a `double`, a stated limit: a value within rounding of a bound beyond 2^53 may pass. `ValuesFrom` is checked
 on neither surface, and `tools/list` carries no constraint keyword.
 
 A date or date-time that is read from a route, a query, an MCP argument or a `Format` constraint writes its year, month
