@@ -12,7 +12,19 @@ public sealed class SubscribeAttemptTests
 
     private static readonly TimeSpan Tick = TimeSpan.FromTicks(1);
 
-    private static readonly TimeSpan Observed = TimeSpan.FromMilliseconds(300);
+    // A discover that waits for the subscription holds a timer of its own on the rig's clock: with two of them the second
+    // one has joined the wait of the first, and it is not answered.
+    private static async Task JoinedAsync(SubscribeRig rig, Task second)
+    {
+        using var detector = new CancellationTokenSource(DistributionInstance.Detector);
+        while (rig.Time.Armed < 2)
+        {
+            Assert.False(second.IsCompleted);
+            await Task.Delay(1, detector.Token);
+        }
+
+        Assert.False(second.IsCompleted);
+    }
 
     [Fact(DisplayName = "[SEC][UC-044] [APIL-100] a discover that arrives while a subscription is in progress waits "
                         + "with it, one that never returns holds no discover, and a late one is offered")]
@@ -25,7 +37,7 @@ public sealed class SubscribeAttemptTests
             var first = rig.DiscoverApart();
             Assert.True(signal.Entered.Wait(DistributionInstance.Detector));
             var second = rig.DiscoverApart();
-            Assert.NotSame(second, await Task.WhenAny(second, Task.Delay(Observed)));
+            await JoinedAsync(rig, second);
 
             foreach (var waiting in new[] { first, second })
                 Assert.Contains(
@@ -53,7 +65,7 @@ public sealed class SubscribeAttemptTests
         var first = rig.DiscoverApart();
         Assert.True(signal.Entered.Wait(DistributionInstance.Detector));
         var second = rig.DiscoverApart();
-        await Task.WhenAny(second, Task.Delay(Observed));
+        await JoinedAsync(rig, second);
 
         signal.Release.Set();
 

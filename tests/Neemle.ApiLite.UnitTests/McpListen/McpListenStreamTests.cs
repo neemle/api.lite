@@ -19,6 +19,7 @@ public sealed class McpListenStreamTests
     [InlineData("""{"notifications":{}}""", "{}")]
     [InlineData("{}", "{}")]
     [InlineData(null, "{}")]
+    [InlineData("null", "{}")]
     public async Task The_acknowledgement_names_the_honoured_subset(string? parameters, string honoured)
     {
         var rig = new McpListenRig();
@@ -31,6 +32,29 @@ public sealed class McpListenStreamTests
         Assert.Equal(honoured == Honoured, subscription.ToolsListChanged);
         Assert.Equal("\"sub-1\"", subscription.Id);
         await call.CloseAsync();
+    }
+
+    [Theory(DisplayName = "[SEC][UC-044] [APIL-167 AC3] params or a filter that is not an object, or an opt-in that "
+                          + "is not a boolean, is -32602 with HTTP 400 and takes no slot")]
+    [InlineData("\"none\"", "params")]
+    [InlineData("1", "params")]
+    [InlineData("[]", "params")]
+    [InlineData("""{"notifications":{"toolsListChanged":"true"}}""", "toolsListChanged is not a boolean")]
+    [InlineData("""{"notifications":{"toolsListChanged":1}}""", "toolsListChanged is not a boolean")]
+    [InlineData("""{"notifications":{"toolsListChanged":{}}}""", "toolsListChanged is not a boolean")]
+    [InlineData("""{"notifications":[true]}""", "notifications is not an object")]
+    [InlineData("""{"notifications":"x"}""", "notifications is not an object")]
+    public async Task A_filter_that_cannot_be_read_is_refused(string parameters, string flaw)
+    {
+        var rig = new McpListenRig();
+
+        var call = await rig.StartAsync(parameters);
+        await call.EndedAsync();
+
+        Assert.Equal(400, call.Context.Response.StatusCode);
+        GoldenJson.AssertByteExact(PollWire.Failure(-32602, "Invalid params: " + flaw), await call.Sink.NextAsync());
+        Assert.Equal(0, rig.Budget.Taken);
+        Assert.Empty(rig.Registry.Open);
     }
 
     [Fact(DisplayName = "[SEC][UC-044] [APIL-96 AC3] keep-alive comments follow the configured interval on the "

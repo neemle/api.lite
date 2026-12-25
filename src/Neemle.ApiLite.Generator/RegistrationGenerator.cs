@@ -138,15 +138,23 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
         if (hostNames.Length != 1 || c.GetTypeByMetadataName(hostNames[0]) is not { } host) return;
         if (host.ContainingType is not null || host.IsGenericType || !DerivesFrom(host, McpHostBase)) return;
         if (b.McpToolSpec != ApiLiteBindings.Default.McpToolSpec) return;
-        if (!AnyTool(c)) return;
+        var events = McpEventDeclarations.Read(c, b);
+        McpEventDiagnostics.Report(spc, c, events);
+        var served = AnyTool(c);
+        if (!served && events.Count == 0) return;
         if (!host.InstanceConstructors.Any(x => x.DeclaredAccessibility == Accessibility.Public && x.Parameters.Length == 0)) return;
 
         var tools = new SecuredTools(
             McpToolGenerator.Actions(c).Select(t => (Tool: t, Security: ActionSecurity.Of(t, declarations))));
-        spc.AddSource(
-            McpHint,
-            McpHostSource(
-                host, McpRegistration(host, c, b, declarations, tools), AuthenticatedTools(tools), ToolAccess(tools)));
+        var registration = McpRegistration(host, c, b, declarations, tools);
+        var cls = McpHostClass(host);
+        cls = served
+            ? WithTools(cls, host, registration, AuthenticatedTools(tools), ToolAccess(tools))
+            : WithRegistration(cls, registration);
+        if (events.Count > 0)
+            cls = cls.Property(McpEventEmit.ListType, "EventTypes").Protected().Override()
+                .Expression(McpEventEmit.Array(events)).End();
+        spc.AddSource(McpHint, cls.End().Render());
     }
 
     private static CsExpression McpRegistration(
@@ -188,22 +196,34 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
         "global::System.Collections.Generic.IReadOnlyDictionary", Cs.Type<string>(),
         Cs.Type(Runtime + "McpGeneratedToolAccess"));
 
-    private static string McpHostSource(
-        INamedTypeSymbol host, CsExpression registration, CsExpression authenticated, CsExpression access)
+    private static TypeBuilder<FileBuilder> McpHostClass(INamedTypeSymbol host)
     {
         var document = Cs.Document().Header(CsEmit.Header).Nullable(NullableMode.Enable);
         if (!host.ContainingNamespace.IsGlobalNamespace)
             document = document.Namespace(host.ContainingNamespace.ToDisplayString());
-        var cls = document.Class(host.Name).Partial()
+        return document.Class(host.Name).Partial();
+    }
+
+    private static TypeBuilder<FileBuilder> WithRegistration(
+        TypeBuilder<FileBuilder> cls, CsExpression registration) =>
+        cls.Method(Cs.Void, "ApiLiteRegister").Internal().Static().Attribute(Cs.Attribute(Cs.Type(ModuleInitializer)))
+            .Body(Cs.Statement(CsEmit.TypeReference(Runtime + "ApiLiteRegistry").Member("RegisterMcpHost")
+                .Call(registration))).End();
+
+    // What a host with tools is given: the catalogue, the schemas and the access table, and the dispatcher. A host
+    // with event types only is given none of them, so McpHost's empty defaults stand.
+    private static TypeBuilder<FileBuilder> WithTools(
+        TypeBuilder<FileBuilder> cls, INamedTypeSymbol host, CsExpression registration, CsExpression authenticated,
+        CsExpression access)
+    {
+        var fields = cls
             .Field(CatalogueType, "ApiLiteCatalogue").Private().Static().ReadOnly()
             .Initialize(Cs.Id("GeneratedCatalogue").Call()).End()
             .Field(SchemasType, "ApiLiteOutputSchemas").Private().Static().ReadOnly()
             .Initialize(Cs.Id("GeneratedOutputSchemas").Call()).End()
             .Field(AccessTableType, "ApiLiteToolAccess").Private().Static().ReadOnly()
-            .Initialize(access).End()
-            .Method(Cs.Void, "ApiLiteRegister").Internal().Static().Attribute(Cs.Attribute(Cs.Type(ModuleInitializer)))
-            .Body(Cs.Statement(CsEmit.TypeReference(Runtime + "ApiLiteRegistry").Member("RegisterMcpHost")
-                .Call(registration))).End()
+            .Initialize(access).End();
+        var members = WithRegistration(fields, registration)
             .Property(CatalogueType, "Catalogue").Protected().Override().Expression(Cs.Id("ApiLiteCatalogue")).End()
             .Property(SchemasType, "OutputSchemas").Protected().Override()
             .Expression(Cs.Id("ApiLiteOutputSchemas")).End()
@@ -211,7 +231,7 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
             .Expression(Cs.Id("ApiLiteToolAccess")).End()
             .Method(Cs.Type<bool>(), "RequiresAuthentication").Protected().Override()
             .Parameter(Cs.Type<string>(), "tool").Expression(authenticated).End();
-        return WithDispatch(cls, host).End().Render();
+        return WithDispatch(members, host);
     }
 
     // The override of the seven-parameter Dispatch (the one that carries the request's token) is the generator's
