@@ -174,10 +174,12 @@ internal sealed class RequiredMembers
                 && Holds(set.Right, type));
     }
 
-    private static IEnumerable<ExpressionSyntax> Statements(ConstructorDeclarationSyntax constructor) =>
-        constructor.ExpressionBody is { } arrow
-            ? [arrow.Expression]
-            : constructor.Body!.Statements.OfType<ExpressionStatementSyntax>().Select(s => s.Expression);
+    private static IEnumerable<ExpressionSyntax> Statements(ConstructorDeclarationSyntax constructor)
+    {
+        if (constructor.ExpressionBody is { } arrow) return [arrow.Expression];
+        if (constructor.Body is not { } block) return [];
+        return block.Statements.OfType<ExpressionStatementSyntax>().Select(s => s.Expression);
+    }
 
     private static string? Target(ExpressionSyntax left) => left switch
     {
