@@ -719,10 +719,6 @@ public sealed class ApiGenerator : IIncrementalGenerator
         foreach (var element in elements.Where(e => !ProviderName.IsValid(e)))
             spc.ReportDiagnostic(Diagnostic.Create(
                 MalformedSchemeList, null, action.Name, action.Route, list, element));
-        foreach (var repeated in elements.Where(e => ProviderName.IsValid(e))
-                     .GroupBy(e => e, System.StringComparer.Ordinal).Where(g => g.Count() > 1))
-            spc.ReportDiagnostic(Diagnostic.Create(
-                RepeatedScheme, null, action.Name, action.Route, repeated.Key, list));
     }
 
     internal static readonly DiagnosticDescriptor MalformedSchemeList = new(
