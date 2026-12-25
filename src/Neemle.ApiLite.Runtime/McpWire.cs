@@ -35,15 +35,32 @@ public static class McpWire
         return Encoding.UTF8.GetString(ms.ToArray());
     }
 
-    public static string ToolText(string id, string text, string? structuredContentJson = null) =>
-        McpRpcFrame.Write(id, "result", w => WriteContent(w, text, structuredContentJson));
+    public static string ToolText(string id, string text, string? structuredContentJson = null)
+    {
+        return McpRpcFrame.Write(id, "result", w =>
+        {
+            WriteContent(w, text);
+            if (structuredContentJson is not null)
+            {
+                w.WritePropertyName("structuredContent");
+                w.WriteRawValue(structuredContentJson);
+            }
+        });
+    }
 
-    public static string ToolError(string id, string message, string? structuredContentJson = null) =>
-        McpRpcFrame.Write(id, "result", w =>
+    public static string ToolError(string id, string message, string? structuredContentJson = null)
+    {
+        return McpRpcFrame.Write(id, "result", w =>
         {
             w.WriteBoolean("isError", true);
-            WriteContent(w, message, structuredContentJson);
+            WriteContent(w, message);
+            if (structuredContentJson is not null)
+            {
+                w.WritePropertyName("structuredContent");
+                w.WriteRawValue(structuredContentJson);
+            }
         });
+    }
 
     public static string WithNotice(string response, string field, string code, string messageKey, string message, string prose)
     {
@@ -107,15 +124,12 @@ public static class McpWire
         return Encoding.UTF8.GetString(ms.ToArray());
     }
 
-    private static void WriteContent(Utf8JsonWriter w, string text, string? structuredContentJson)
+    private static void WriteContent(Utf8JsonWriter w, string text)
     {
         w.WritePropertyName("content");
         w.WriteStartArray();
         WriteProse(w, text);
         w.WriteEndArray();
-        if (structuredContentJson is null) return;
-        w.WritePropertyName("structuredContent");
-        w.WriteRawValue(structuredContentJson);
     }
 
     private static void WriteProse(Utf8JsonWriter w, string prose)
