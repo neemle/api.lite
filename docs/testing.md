@@ -763,6 +763,13 @@ sources they build are in `tests/PackConsumer`.
   reached through another project, the peer present: `CONSUMER_J_RUNTIMEONLY` (an APILITE031, an analyzer exception, a
   generated ApiLite file, or no peer tree at all, which would make the silence an empty build).
 
+- **Consumer V, the validation rules.** `ValidationBodies.cs` uses every validation attribute. It is built in the
+  compiler and with `ApiLitePreCompile=true`, without and with `ApiLiteValidationErrors=list` and
+  `ApiLitePublishValidation=true`. Codes: `CONSUMER_V_DIAGNOSTIC` (an ApiLite diagnostic), `CONSUMER_V_EQUAL` (the
+  runner's files and the compiler's differ), `CONSUMER_V_LIST` and `CONSUMER_V_PUBLISH` (the property did not reach the
+  generators) and `CONSUMER_V_PEER`: a second peer generator adds a validation attribute to an existing member and a new
+  property, the build must report the property alone and the program must accept a value the added rules would refuse.
+
 The other consumers (A to G) and the guards report as well. A consumer build that was expected to succeed and failed
 is reported in one form, `CONSUMER <row>: build exit <n>` with the last 30 lines of the build output, where `<row>` is
 the consumer's letter and its name (`A default reference`, `B ApiLiteRuntimeOnly=true`, `D ApiLitePreCompile=true`,
