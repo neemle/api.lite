@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Neemle.ApiLite.Generator;
@@ -62,6 +63,22 @@ internal sealed class RequiredMembers
             ? name
             : null;
 
+    private static int NullRule(ITypeSymbol type)
+    {
+        var wrapper = Wrapper(Bare(type));
+        if (wrapper == "Neemle.ApiLite.Optional<T>")
+        {
+            var held = ((INamedTypeSymbol)Bare(type)).TypeArguments[0];
+            return held.IsValueType && !AllowsNull(held) ? NotNull : 0;
+        }
+
+        return wrapper is null && !OpenApiBodySchema.IsAnyJson(Bare(type)) && !AllowsNull(type) ? NotNull : 0;
+    }
+
+    private bool OwnForm(ITypeSymbol type) => wire.SystemTextJson
+        && (OpenApiBodySchema.Converted(type.GetAttributes())
+            || wire.Shape.Listed.Any(listed => listed.Type == OpenApiBodySchema.Identity(type)));
+
     private int Node(ITypeSymbol declared, int depth)
     {
         var type = Bare(declared);
@@ -70,7 +87,7 @@ internal sealed class RequiredMembers
                 ? Node(((INamedTypeSymbol)type).TypeArguments[0], depth)
                 : -1;
         if (OpenApiBodySchema.IsAnyJson(type) || OpenApiBodySchema.IsFieldObject(type)
-            || OpenApiBodySchema.Scalar(type) is not null)
+            || OpenApiBodySchema.Scalar(type) is not null || OwnForm(type))
             return -1;
         var id = type.WithNullableAnnotation(NullableAnnotation.NotAnnotated).ToDisplayString(Annotated);
         if (known.TryGetValue(id, out var index)) return index;
@@ -85,7 +102,7 @@ internal sealed class RequiredMembers
     }
 
     private string Element(ITypeSymbol element, int depth) =>
-        "[" + Ask(AllowsNull(element) ? 0 : NotNull) + "," + Node(element, depth) + "]";
+        "[" + Ask(NullRule(element)) + "," + Node(element, depth) + "]";
 
     private int Ask(int flags)
     {
@@ -109,16 +126,12 @@ internal sealed class RequiredMembers
         var flags = IsMarked(member, attributes) ? Present : 0;
         if (OpenApiBodySchema.Converted(attributes)) return "[" + Ask(flags) + ",-1]";
 
-        var wrapper = Wrapper(Bare(type));
-        if (wrapper == "Neemle.ApiLite.Optional<T>")
-        {
-            var held = ((INamedTypeSymbol)Bare(type)).TypeArguments[0];
-            if (held.IsValueType && !AllowsNull(held)) flags |= NotNull;
-        }
-        else if (wrapper is null && !OpenApiBodySchema.IsAnyJson(Bare(type)) && !AllowsNull(type))
-            flags |= HasDefault(owner, member) ? NotNull : NotNull | Present;
+        var nullRule = NullRule(type);
+        flags |= nullRule;
+        if (nullRule != 0 && Wrapper(Bare(type)) is null && !HasDefault(owner, member)) flags |= Present;
 
-        return "[" + Ask(flags) + "," + Node(type, depth) + "]";
+        var unset = member is IPropertySymbol property && ConfiguredMapContainer.Marks(property) is not null;
+        return "[" + Ask(flags) + "," + (unset ? -1 : Node(type, depth)) + "]";
     }
 
     private bool IsMarked(ISymbol member, IEnumerable<AttributeData> attributes) =>
@@ -126,17 +139,77 @@ internal sealed class RequiredMembers
         || attributes.Any(a => System.Array.IndexOf(Marks, a.ClassName()) is var at
             && (at == 0 || (at == 1 && !wire.SystemTextJson)));
 
-    // A member left out keeps a value the application chose: the default of the constructor parameter that binds it, or
-    // its initializer. The codec of the default JSON path sets every init-only member, so an initializer of one is lost
-    // there and is no default. An initializer of a referenced assembly's member cannot be seen, so none is assumed lost.
+    // A member left out keeps a value the application chose: the default of the constructor parameter that binds it, its
+    // initializer, or what the constructor assigns to it; null and default! are no value. The codec of the default JSON
+    // path sets every init-only member, so an initializer of one is lost there, and what a constructor assigns to one
+    // does not survive both paths. A member of a referenced assembly cannot be read, so none is assumed lost.
     private bool HasDefault(INamedTypeSymbol owner, ISymbol member)
     {
+        var type = OpenApiBodySchema.TypeOf(member);
         if (member is IPropertySymbol property
             && WireMembers.Parameter(property, owner, host, wire.SystemTextJson) is { } bound)
-            return bound.HasExplicitDefaultValue;
+            return bound.HasExplicitDefaultValue && (type.IsValueType || bound.ExplicitDefaultValue is not null);
         if (member.DeclaringSyntaxReferences.IsEmpty) return true;
-        if (!wire.SystemTextJson && member is IPropertySymbol { SetMethod.IsInitOnly: true }) return false;
-        return member.DeclaringSyntaxReferences.Select(r => r.GetSyntax()).Any(syntax => syntax
-            is PropertyDeclarationSyntax { Initializer: not null } or VariableDeclaratorSyntax { Initializer: not null });
+        var initOnly = member is IPropertySymbol { SetMethod.IsInitOnly: true };
+        if (initOnly && !wire.SystemTextJson) return false;
+        return member.DeclaringSyntaxReferences.Select(r => r.GetSyntax()).Any(syntax => syntax switch
+        {
+            PropertyDeclarationSyntax { Initializer: { } set } => Holds(set.Value, type),
+            VariableDeclaratorSyntax { Initializer: { } set } => Holds(set.Value, type),
+            _ => false,
+        }) || (!initOnly && Assigned(owner, member, type));
+    }
+
+    private bool Assigned(INamedTypeSymbol owner, ISymbol member, ITypeSymbol type)
+    {
+        var declaring = member.ContainingType;
+        var runs = SymbolEqualityComparer.Default.Equals(declaring, owner)
+            ? WireMembers.Constructor(owner, host, wire.SystemTextJson)
+            : declaring.InstanceConstructors.Where(c => !c.IsImplicitlyDeclared).ToArray() is [var only] ? only : null;
+        return runs is not null && runs.DeclaringSyntaxReferences
+            .Select(r => r.GetSyntax()).OfType<ConstructorDeclarationSyntax>()
+            .SelectMany(Statements)
+            .OfType<AssignmentExpressionSyntax>()
+            .Any(set => set.IsKind(SyntaxKind.SimpleAssignmentExpression) && Target(set.Left) == member.Name
+                && Holds(set.Right, type));
+    }
+
+    private static IEnumerable<ExpressionSyntax> Statements(ConstructorDeclarationSyntax constructor) =>
+        constructor.ExpressionBody is { } arrow
+            ? [arrow.Expression]
+            : constructor.Body?.Statements.OfType<ExpressionStatementSyntax>().Select(s => s.Expression) ?? [];
+
+    private static string? Target(ExpressionSyntax left) => left switch
+    {
+        IdentifierNameSyntax name => name.Identifier.ValueText,
+        MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax } own => own.Name.Identifier.ValueText,
+        _ => null,
+    };
+
+    private static bool Holds(ExpressionSyntax value, ITypeSymbol type)
+    {
+        var suppressed = false;
+        while (true)
+        {
+            switch (value)
+            {
+                case PostfixUnaryExpressionSyntax forced
+                    when forced.IsKind(SyntaxKind.SuppressNullableWarningExpression):
+                    suppressed = true;
+                    value = forced.Operand;
+                    break;
+                case ParenthesizedExpressionSyntax grouped:
+                    value = grouped.Expression;
+                    break;
+                case CastExpressionSyntax cast:
+                    value = cast.Expression;
+                    break;
+                default:
+                    var empty = value.IsKind(SyntaxKind.NullLiteralExpression)
+                        || value.IsKind(SyntaxKind.DefaultLiteralExpression)
+                        || value.IsKind(SyntaxKind.DefaultExpression);
+                    return !empty || (type.IsValueType && !suppressed);
+            }
+        }
     }
 }

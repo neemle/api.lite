@@ -32,14 +32,16 @@ internal static class BodyEmit
     private static IEnumerable<CsStatement> Find(BodyBinding body)
     {
         if (body.Shape is null) yield break;
-        var ignoreCase = body.JsonContext is null
-            ? Cs.Literal(false)
-            : TypeInfo(body).Member("Options").Member("PropertyNameCaseInsensitive");
+        CsExpression[] matching = body.JsonContext is null
+            ? [Cs.Literal(false)]
+            : [Option(body, "PropertyNameCaseInsensitive"), Option(body, "MaxDepth")];
         yield return Cs.Var(Missing, EndpointEmit.Global("Neemle.ApiLite.RequiredBody").Member("FindAsync")
-            .Call(EndpointEmit.Ctx.Member("Request"), Cs.Literal(body.Shape), ignoreCase).Await());
+            .Call([EndpointEmit.Ctx.Member("Request"), Cs.Literal(body.Shape), .. matching]).Await());
     }
 
     private const string Missing = "__missing";
+
+    private static CsExpression Option(BodyBinding body, string name) => TypeInfo(body).Member("Options").Member(name);
 
     private const string ContextReadFailure = "catch (global::System.Exception __failure) when (__failure is not "
         + "global::System.OperationCanceledException and not global::System.IO.IOException)";

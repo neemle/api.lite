@@ -76,6 +76,12 @@ public sealed class RequiredMemberRestTests(SweepHost sweep)
     public async Task A_missing_member_is_refused(string mode, string body, string violation) =>
         SweepHost.AssertRefused(await Post(mode, body), "{\"error\":\"" + violation + "\"}");
 
+    [Theory(DisplayName = "[SEC][APIL-211 AC17] unreadable text in an unmapped member does not switch the check off")]
+    [InlineData("jsonlite")]
+    [InlineData("stj")]
+    public async Task Unreadable_text_is_refused(string mode) => SweepHost.AssertRefused(
+        await Post(mode, """{"name":"a","lines":[],"extra":"\ud800"}"""), "{\"error\":\"invalid JSON body\"}");
+
     [Theory(DisplayName = "[APIL-211 AC17] a body that carries its required members runs the action")]
     [InlineData("jsonlite")]
     [InlineData("stj")]

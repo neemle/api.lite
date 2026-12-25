@@ -153,11 +153,15 @@ query parameter sent twice (`?d=1&d=2`).
   `400 {"error":"invalid JSON body"}`.
 - REST, body: a required member left out answers `400 {"error":"<path> is required"}`, and JSON `null` for a member, a
   list element or a dictionary value whose type has no null answers `400 {"error":"<path> must not be null"}`; the path
-  is in wire names with indexes (`lines[1].sku`). A member is required when it is non-nullable and has neither a
-  constructor default nor an initializer, value types included, or is marked `required`, `[JsonRequired]` or
-  `[JsonLiteRequired]`. Nullable and defaulted members, nullable-oblivious references, `Optional<T>`, `Clearable<T>`,
-  `StrictNumeric<T>` and any-JSON members may be left out. A member of a referenced assembly's type is required only when
-  marked. A known limit: the codec of the default JSON path sets every `init` member, so there a left-out one would lose
+  is in wire names with indexes (`lines[1].sku`). A member is required when it is non-nullable and has no value of its
+  own to keep, value types included, or is marked `required`, `[JsonRequired]` or `[JsonLiteRequired]`. A value of its
+  own is a constructor parameter default, an initializer, or, for a settable member, an assignment the constructor makes
+  in its own body; `null!` and `default!` are no value. Nullable members, nullable-oblivious references, `Optional<T>`,
+  `Clearable<T>`, `StrictNumeric<T>` and any-JSON members may be left out. JSON `null` stays a value for an element of a
+  list or dictionary of any-JSON or of those wrappers, and for a key of a `[McpConfiguredMap]` container. Under
+  `ApiLiteJson=stj` nothing is asked of a type that has its own converter, on the type or typed in the context's
+  `Converters`; a `JsonConverterFactory` listed there is not asked which types it converts. A member of a referenced
+  assembly's type is required only when marked. A known limit: the codec of the default JSON path sets every `init` member, so there a left-out one would lose
   its initializer and is refused as required instead (send the member); `ApiLiteJson=stj` keeps the declared default. The
   fix belongs in `Neemle.JsonLite`. A rule of the type that refuses answers first, with its own text.
 - REST, route and query: a non-empty value that does not parse for a nullable typed parameter answers `400` with

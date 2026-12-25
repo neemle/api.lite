@@ -15,17 +15,17 @@ public static class RequiredBody
 
     private static readonly ConcurrentDictionary<string, JsonElement> Shapes = new(StringComparer.Ordinal);
 
-    private static readonly JsonDocumentOptions Lenient =
-        new() { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
-
-    public static async Task<string?> FindAsync(HttpRequest request, string shape, bool ignoreCase)
+    public static async Task<string?> FindAsync(HttpRequest request, string shape, bool ignoreCase, int maxDepth = 0)
     {
         var sent = await RequestBody.BufferAsync(request);
         RequestBody.TryCharset(request.ContentType, lenient: true, out var charset);
         if (RequestBody.Utf8Text(sent, charset) is not { } utf8) return null;
         try
         {
-            using var document = JsonDocument.Parse(utf8, Lenient);
+            using var document = JsonDocument.Parse(utf8, new JsonDocumentOptions
+            {
+                CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true, MaxDepth = maxDepth,
+            });
             if (!JsonText.IsWellFormed(document.RootElement)) return null;
             var found = Walk(document.RootElement, Shapes.GetOrAdd(shape, Parse), ignoreCase);
             return found is null ? null : ValidationResponse.ErrorBody(found);
