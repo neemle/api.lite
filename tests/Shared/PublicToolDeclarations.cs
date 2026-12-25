@@ -60,6 +60,10 @@ internal static class PublicToolDeclarations
 
         public partial class WhoMcp
         {
+            public Task<string> OwnEndpoint(IServiceProvider services, string subject, Guid user) => GeneratedTool(
+                "open.write", services, new McpCaller(subject), "2", user,
+                System.Text.Json.JsonDocument.Parse("{}").RootElement)!;
+
             [McpDenialRows("note")]
             private Task AuditDenial(
                 McpCaller caller, Guid userId, Guid itemId, string entity, string operation,
