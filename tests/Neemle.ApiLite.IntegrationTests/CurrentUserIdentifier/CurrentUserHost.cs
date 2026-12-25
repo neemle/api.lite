@@ -133,11 +133,11 @@ internal sealed class CurrentUserHost : IAsyncDisposable
     internal Task<(int Status, string Body, string? Type)> Tool(string tool, string arguments, string? user) =>
         Send(McpCallBody.Post(tool, arguments), user);
 
-    internal Task<string> OwnEndpoint(string subject, Guid user)
+    internal Task<string> OwnEndpoint(string tool, string subject, Guid user)
     {
         var type = module.Assembly.GetType("WhoMcp")!;
         var call = type.GetMethod("OwnEndpoint")!;
-        return (Task<string>)call.Invoke(Activator.CreateInstance(type), [host.Services, subject, user])!;
+        return (Task<string>)call.Invoke(Activator.CreateInstance(type), [host.Services, tool, subject, user])!;
     }
 
     public async ValueTask DisposeAsync()
@@ -155,6 +155,7 @@ internal sealed class CurrentUserHost : IAsyncDisposable
         if (delegated) Delegate(registered);
         else registered.AddSingleton<IAuthenticator, SecHeaderAuthenticator>();
         registered.AddSingleton<IAuthorizer>(new Authorizer(this));
+        registered.AddSingleton<IAdmissionStage>(new Stage(this));
         foreach (var type in new[] { "ParcelAccess", "DocAccess", "NoteAudit", "WriteLog" })
         {
             services[type] = Activator.CreateInstance(module.Assembly.GetType(type)!)!;
@@ -187,6 +188,15 @@ internal sealed class CurrentUserHost : IAsyncDisposable
             using var response = await client.SendAsync(request);
             var body = await response.Content.ReadAsStringAsync();
             return ((int)response.StatusCode, body, response.Content.Headers.ContentType?.MediaType);
+        }
+    }
+
+    private sealed class Stage(CurrentUserHost live) : IAdmissionStage
+    {
+        public ValueTask<bool> AdmitAsync(HttpContext ctx)
+        {
+            live.Asked.Add("admission");
+            return ValueTask.FromResult(true);
         }
     }
 
