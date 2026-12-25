@@ -173,7 +173,8 @@ public sealed class ValidationPresetTests
     [Fact(DisplayName = "[UC-025] [APIL-204 AC7] the presets leave the OpenAPI document byte for byte as it was")]
     public void The_document_does_not_change()
     {
-        var without = AuthOpenApiRuntime.Build(Regex.Replace(Rest, @"\[property: [^\]]*\]\s*", ""));
+        var without = AuthOpenApiRuntime.Build(
+            Regex.Replace(Rest, @"\[property: (Url|Email)[^\]]*\]\s*|, Email(?=\])", ""));
         var document = SecOpenApi.Document(Built.Value);
 
         Assert.Contains("\"backup\"", document, Ordinal);

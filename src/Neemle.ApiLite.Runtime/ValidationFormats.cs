@@ -14,7 +14,7 @@ public static class ValidationFormats
     private const int MaxHostLength = 253;
     private const int MaxLabelLength = 63;
     private const string AtomSymbols = "!#$%&'*+-/=?^_`{|}~";
-    private static readonly string[] Schemes = ["http://", "https://"];
+    private const string SchemeEnd = "://";
 
     public static bool IsEmail(string? value)
     {
@@ -29,21 +29,16 @@ public static class ValidationFormats
     {
         if (value is null || value.Length > MaxUrlLength || !AllRunes(value, IsUrlRune)) return false;
 
-        var scheme = SchemeLength(value);
-        if (scheme == 0) return false;
+        var colon = value.IndexOf(SchemeEnd, StringComparison.Ordinal);
+        if (colon < 0 || !IsWebScheme(value.AsSpan(0, colon))) return false;
 
-        var rest = value[scheme..];
+        var rest = value[(colon + SchemeEnd.Length)..];
         var end = rest.AsSpan().IndexOfAny('/', '?', '#');
         return IsAuthority(end < 0 ? rest : rest[..end]);
     }
 
-    private static int SchemeLength(string value)
-    {
-        foreach (var scheme in Schemes)
-            if (value.Length >= scheme.Length && Ascii.EqualsIgnoreCase(value.AsSpan(0, scheme.Length), scheme))
-                return scheme.Length;
-        return 0;
-    }
+    private static bool IsWebScheme(ReadOnlySpan<char> scheme) =>
+        Ascii.EqualsIgnoreCase(scheme, "http") || Ascii.EqualsIgnoreCase(scheme, "https");
 
     private static bool IsLocalPart(string local) =>
         Encoding.UTF8.GetByteCount(local) <= MaxLocalOctets
