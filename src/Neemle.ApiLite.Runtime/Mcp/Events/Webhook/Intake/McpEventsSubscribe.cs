@@ -35,6 +35,7 @@ internal static class McpEventsSubscribe
             InputSchema = type.InputSchema,
             PayloadSchema = type.PayloadSchema,
             MaxAgeMs = request.Read.MaxAgeMs,
+            MaxAgeAskedAt = options.TimeProvider.GetUtcNow(),
         };
         return McpEventsAccess.ReadingAsync(call, () => StoreAsync(call, request, signer, asked, options));
     }

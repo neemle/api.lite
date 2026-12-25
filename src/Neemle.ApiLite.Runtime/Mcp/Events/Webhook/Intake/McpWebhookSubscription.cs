@@ -20,6 +20,9 @@ public sealed record McpWebhookSubscription(
     /// <summary>The age limit the subscription asked for.</summary>
     public int? MaxAgeMs { get; init; }
 
+    /// <summary>When that limit was asked; a later replay allows for the time passed since. A store keeps both.</summary>
+    public DateTimeOffset MaxAgeAskedAt { get; init; }
+
     /// <summary>When the subscription ends unless it is refreshed; null: it does not expire.</summary>
     public DateTimeOffset? RefreshBefore { get; init; }
 
