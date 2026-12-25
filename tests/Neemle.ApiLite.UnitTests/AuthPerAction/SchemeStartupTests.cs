@@ -97,7 +97,9 @@ public sealed class SchemeStartupTests
             o.Auth.Mcp.Use(new HeaderProvider("jwt")).Use(new HeaderProvider("key"));
         }));
 
-        Assert.Contains("Auth.Rest: SchemeController.Key declares [Authorize(Scheme = \"key\")]", refused.Message);
+        Assert.Contains(
+            "Auth.Rest: Sec.SchemeController.Key (GET /api/v1/sch/key) declares [Authorize(Scheme = \"key\")]",
+            refused.Message);
         Assert.DoesNotContain("Auth.Mcp:", refused.Message);
     }
 }

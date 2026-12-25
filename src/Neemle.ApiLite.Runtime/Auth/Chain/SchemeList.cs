@@ -6,6 +6,16 @@ internal static class SchemeList
 {
     internal static string[] Names(string list) => list.Split(',');
 
-    internal static bool Permits(string list, string? principalScheme) =>
-        Names(list).Any(name => string.Equals(name, principalScheme, StringComparison.Ordinal));
+    // Read on the request path and once per restricted tool of a tool list, so it allocates nothing.
+    internal static bool Permits(string list, string? principalScheme)
+    {
+        if (principalScheme is null) return false;
+        var names = list.AsSpan();
+        foreach (var name in names.Split(','))
+        {
+            if (names[name].SequenceEqual(principalScheme)) return true;
+        }
+
+        return false;
+    }
 }
