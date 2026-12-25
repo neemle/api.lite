@@ -302,8 +302,7 @@ public sealed partial class McpToolGenerator
         if (!use.Optional || use.Helper == HelperOf(IdKind.Text))
             yield return Guard(
                 use.Optional ? Cs.Binary(CsOperator.AndAlso, present, absent) : absent,
-                Cs.Return(Invalid(Cs.Literal(
-                    use.Optional ? $"{use.Argument} must not be empty" : $"{use.Argument} is required"))));
+                Cs.Return(Refusal(ForbiddenText)));
         if (kind == IdKind.Text)
         {
             yield return Cs.Var(local, Gen.Conditional(absent, Cs.Literal(null), Cs.Id(text)));
@@ -328,12 +327,10 @@ public sealed partial class McpToolGenerator
             : Gen.TypeRef(type).Member("TryParse").Call(
                 Cs.Id(text), Gen.TypeRef("System.Globalization.NumberStyles").Member("Integer"),
                 Gen.TypeRef("System.Globalization.CultureInfo").Member("InvariantCulture"), Gen.OutVar(parsed));
-        var bad = kind == IdKind.Guid
-            ? Cs.Binary(CsOperator.OrElse, Gen.Not(parse),
-                Cs.Binary(CsOperator.Equal, Cs.Id(parsed), Gen.TypeRef(type).Member("Empty")))
-            : Gen.Not(parse);
+        var bad = Gen.Not(parse);
         yield return Cs.Var(local, Cast(Cs.Nullable(Cs.Type("global::" + type)), Cs.Literal(null)));
-        var refusal = Cs.Return(Invalid(Cs.Literal($"{use.Argument} must be a valid {word}")));
+        _ = word;
+        var refusal = Cs.Return(Refusal(ForbiddenText));
         yield return Guard(Gen.Not(absent), Guard(bad, refusal), Gen.Assign(local, Cs.Id(parsed)));
     }
 
