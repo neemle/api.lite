@@ -64,4 +64,7 @@ APILITE063 | ApiLite | Error | An access attribute is written where nothing read
 APILITE064 | ApiLite | Error | A served call names, in its route or in the arguments of its tool, a model that the project generating the call does not declare and another assembly does, so its caller is never asked about that model; a controller that skips resource gates, a referenced controller no generator emitted an endpoint for and a tool marked Unscoped with a Reason are not reported
 APILITE065 | ApiLite | Error | A gate attribute is written with a named argument, or with a constructor argument other than one string, which never reaches the gate method; caller information, an optional argument at its default and an empty params array are not reported
 APILITE066 | ApiLite | Error | A REST request body nests more than 64 levels deep or reaches more than 2000 types
+APILITE052 | ApiLite | Error | Two [McpEvent] types declare one event name, compared without regard to case
+APILITE053 | ApiLite | Error | An [McpEvent] type declares no access: put [Authorize] or [RequirePermission] on the type
 APILITE067 | ApiLite | Error | An [Authorize(Scheme = ...)] list of a REST action has an element that is not a provider name: empty, with whitespace, or with a character other than letters, digits, '.', '_' and '-'
+APILITE068 | ApiLite | Error | The payload or arguments schema of an [McpEvent] type cannot be derived

@@ -7,4 +7,8 @@ public static class McpRegistryLimits
 
     // The most characters a tool name, an argument name or a permission name may hold.
     public const int MaxNameLength = 128;
+
+    internal const int ListedSchemaMaxDepth = 61;
+
+    internal const int ArgumentSchemaMaxDepth = 59;
 }

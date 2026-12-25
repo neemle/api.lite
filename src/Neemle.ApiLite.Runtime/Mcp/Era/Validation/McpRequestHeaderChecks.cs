@@ -14,25 +14,27 @@ internal static class McpRequestHeaderChecks
     internal const string NameHeader = "Mcp-Name";
 
     // Header-only: the first required header that is missing or invalid, or null. It needs no body.
-    internal static string? FirstMissing(IHeaderDictionary headers)
+    internal static string? FirstMissing(IHeaderDictionary headers, bool events)
     {
         if (Single(headers, McpJsonRpc.ProtocolVersionHeader) != McpJsonRpc.ModernProtocolVersion)
             return McpJsonRpc.ProtocolVersionHeader;
         var method = Single(headers, MethodHeader);
         if (string.IsNullOrEmpty(method)) return MethodHeader;
-        return NameBearing(method) && string.IsNullOrEmpty(Single(headers, NameHeader)) ? NameHeader : null;
+        return NameBearing(method, events) && string.IsNullOrEmpty(Single(headers, NameHeader)) ? NameHeader : null;
     }
 
     // Body-dependent, on the one parsed request: the first header that disagrees with the body, or null. A body that
-    // does not parse, is no object, or has no string where the header is compared is not judged here (the framing
-    // answers it as it always did); the version header is already the modern version, so a differing _meta is a mismatch.
-    internal static string? FirstMismatch(IHeaderDictionary headers, McpEraPeek peek)
+    // does not parse, is no object, or has no string where the header is compared is not judged here (McpModernBodyChecks
+    // and the framing answer it); the version header is already the modern version, so a differing _meta is a mismatch.
+    internal static string? FirstMismatch(IHeaderDictionary headers, McpEraPeek peek, bool events)
     {
         if (peek.MetaVersion is { } meta && meta != McpJsonRpc.ModernProtocolVersion) return McpJsonRpc.ProtocolVersionHeader;
         if (peek.Document?.RootElement is not { ValueKind: JsonValueKind.Object } root) return null;
         var method = Single(headers, MethodHeader);
         if (Differs(root, method, "method")) return MethodHeader;
-        return NameBearing(method) && Differs(root, Single(headers, NameHeader), "params", "name") ? NameHeader : null;
+        return NameBearing(method, events) && Differs(root, Single(headers, NameHeader), "params", "name")
+            ? NameHeader
+            : null;
     }
 
     internal static IResult Missing(string header, string id) =>
@@ -50,7 +52,10 @@ internal static class McpRequestHeaderChecks
         return values.Count == 1 ? values[0] : null;
     }
 
-    private static bool NameBearing(string? method) => method is "tools/call" or "resources/read" or "prompts/get";
+    private static bool NameBearing(string? method, bool events) =>
+        method is "tools/call" or "resources/read" or "prompts/get"
+        || (events && method is McpEventsPoll.Method or McpEventsStream.Method
+            or McpEventsSubscribe.Method or McpEventsUnsubscribe.Method);
 
     private static bool Differs(JsonElement element, string? header, params ReadOnlySpan<string> path)
     {
