@@ -15,9 +15,11 @@ internal static class McpSubscriptionsListen
         if (!McpStreamRequestId.Allows(call.Id))
             return McpEraResult.Json(
                 StatusCodes.Status400BadRequest, McpWire.RpcError("null", -32600, "Invalid Request"));
+        if (!TryToolsListChanged(call.Root, out var wanted))
+            return McpRequestParams.Invalid(
+                call.Id, "'params' and 'notifications' are objects and 'toolsListChanged' is a boolean");
         var services = call.Http.RequestServices;
         var options = services.GetRequiredService<ApiLiteOptions>().Mcp;
-        var wanted = WantsToolsListChanged(call.Root);
         var outcome = await McpDiscoveryResult.ListChangedAsync(services);
         var possible = !outcome.IsCompleted || await outcome;
         var subscription = new McpListenSubscription(
@@ -27,12 +29,15 @@ internal static class McpSubscriptionsListen
             services.GetRequiredService<McpListenRegistry>(), subscription, outcome));
     }
 
-    private static bool WantsToolsListChanged(JsonElement root) =>
-        Member(Member(root, "params"), "notifications") is { } filter
-        && Member(filter, "toolsListChanged") is { ValueKind: JsonValueKind.True };
-
-    private static JsonElement? Member(JsonElement? parent, string name) =>
-        parent is { ValueKind: JsonValueKind.Object } element && element.TryGetProperty(name, out var child)
-            ? child
-            : null;
+    private static bool TryToolsListChanged(JsonElement root, out bool wanted)
+    {
+        wanted = false;
+        if (!McpRequestParams.Allows(root, "params", out var parameters, JsonValueKind.Object)
+            || !McpRequestParams.Allows(parameters, "notifications", out var filter, JsonValueKind.Object)
+            || !McpRequestParams.Allows(
+                filter, "toolsListChanged", out var changed, JsonValueKind.True, JsonValueKind.False))
+            return false;
+        wanted = changed.ValueKind == JsonValueKind.True;
+        return true;
+    }
 }
