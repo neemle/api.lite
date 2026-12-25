@@ -36,8 +36,9 @@ public sealed class AuthOpenApiEmissionGoldenTests
                           + "the merge base, byte for byte")]
     [InlineData(
         "/open/{id}", "get",
-        """{"operationId":"Open_Read","tags":["Open"],"parameters":[{"name":"id","in":"path","required":true,"""
-        + """"schema":{"type":"integer"}},{"name":"q","in":"query","required":false,"schema":{"type":"string"}}],""",
+        """{"operationId":"Open_Read","tags":["Open"],"parameters":["""
+        + """{"name":"id","in":"path","required":true,"schema":{"type":"integer"}},"""
+        + """{"name":"q","in":"query","required":false,"schema":{"type":"string"}}],""",
         "")]
     [InlineData("/open", "post", """{"operationId":"Open_Write","tags":["Open"],""", Note)]
     public void An_open_operation_is_unchanged(string path, string verb, string head, string body) =>

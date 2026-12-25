@@ -42,7 +42,7 @@ internal static class AuthOpenApiEmissionSource
     private static readonly Lazy<string> Built = new(() =>
     {
         var compilation = GeneratorCompileHarness.Compile(
-            "AuthOpenApiEmission", Controllers, GeneratorCompileHarness.ShippedReferences());
+            "AuthOpenApiEmission", Controllers, GeneratorCompileHarness.PlatformReferences());
         var run = GeneratorCompileHarness.Run(compilation, new OpenApiGenerator());
         return SecOpenApi.Fragment(GeneratorCompileHarness.EmitAndLoad(run), "Paths");
     });
