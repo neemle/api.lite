@@ -1410,11 +1410,8 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
             slots, declarations, declaredPlan);
         if (SecurityGates(security) is not { } gates) return null;
         var body = new List<CsStatement>(gates.Authentication);
-        if (B.ActorEnter.Length > 0)
-            body.Add(new CsStatement(StatementKind.UsingDeclaration)
-            {
-                Resource = Cs.Var("__actor", Cs.RawExpression(B.ActorEnter).Call(Cs.Id("__uid"))),
-            });
+        body.AddRange(SubjectRefusal(security.Security, writeAudit is not null || denying.Length > 0));
+        if (B.ActorEnter.Length > 0) body.Add(ActorScope(security.Security));
         body.AddRange(bindings.SelectMany(x => x));
         body.AddRange(scopeEntries);
         body.AddRange(gates.Access);
