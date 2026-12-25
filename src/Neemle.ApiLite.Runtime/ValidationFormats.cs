@@ -74,7 +74,7 @@ public static class ValidationFormats
         }
 
         var colon = authority.IndexOf(':');
-        return colon < 0 ? IsHost(authority) : IsHost(authority[..colon]) && IsPortSuffix(authority[colon..]);
+        return colon < 0 ? IsHost(authority) : IsHost(authority.AsSpan(0, colon)) && IsPortSuffix(authority[colon..]);
     }
 
     private static bool IsPortSuffix(string suffix) =>
