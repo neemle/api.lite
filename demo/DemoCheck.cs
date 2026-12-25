@@ -96,8 +96,88 @@ public static class DemoCheck
             refusal is null ? "MapApiLite() started without an IAuthenticator" : "MapApiLite() refused: " + refusal.Replace("\n", " "));
 
         ok &= await DynamicFieldsAsync(http);
+        ok &= await ProvidersAsync();
         return ok;
     }
+
+    // Chapters 10 and 11. The same application on a second host with two providers on each surface (DemoProviders in
+    // Auth.cs): what the OpenAPI document declares, which credential each surface serves and which it refuses.
+    static async Task<bool> ProvidersAsync()
+    {
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Logging.ClearProviders();
+        DemoProviders.Configure(builder.Services);
+        builder.Services.AddSingleton<ItemStore>();
+        builder.Services.AddSingleton<FieldRegistry>();
+        await using var app = builder.Build();
+        app.MapApiLite();
+        await app.StartAsync();
+        using var http = new HttpClient { BaseAddress = new Uri(app.Urls.First()) };
+
+        using var openapi = JsonDocument.Parse(await http.GetStringAsync("/openapi.json"));
+        var declared = Walk(openapi.RootElement, "components", "securitySchemes") is { } schemes
+            ? schemes.EnumerateObject().Select(s => s.Name).Order(StringComparer.Ordinal).ToList()
+            : [];
+        var used = openapi.RootElement.GetProperty("paths").EnumerateObject()
+            .SelectMany(path => path.Value.EnumerateObject())
+            .SelectMany(operation => Walk(operation.Value, "security") is { } security
+                ? security.EnumerateArray()
+                : Enumerable.Empty<JsonElement>())
+            .SelectMany(requirement => requirement.EnumerateObject().Select(s => s.Name))
+            .Distinct().Order(StringComparer.Ordinal).ToList();
+        var ok = Secured(10, "the OpenAPI document declares every security scheme it references",
+            declared.SequenceEqual(["bearer", "pat"]) && used.SequenceEqual(declared),
+            $"declared {string.Join(", ", declared)}; referenced {string.Join(", ", used)}");
+
+        var patRest = await DeleteAs(http, DemoProviders.Pat);
+        var bearerRest = await DeleteAs(http, DemoAuthenticator.Token);
+        var anonymousRest = await DeleteAs(http, null);
+        ok &= Secured(10, "REST serves a personal access token and a bearer token, and refuses no credential",
+            patRest == HttpStatusCode.OK && bearerRest == HttpStatusCode.OK && anonymousRest == HttpStatusCode.Unauthorized,
+            $"DELETE {Items}/{{id}} -> token {(int)patRest}, bearer {(int)bearerRest}, none {(int)anonymousRest}");
+
+        var patMcp = await CallAs(http, DemoProviders.Pat);
+        var ssoMcp = await CallAs(http, DemoProviders.Sso);
+        var anonymousMcp = await CallAs(http, null);
+        ok &= Secured(10, "MCP serves a personal access token and a delegated bearer token, and refuses no credential",
+            patMcp == HttpStatusCode.OK && ssoMcp == HttpStatusCode.OK && anonymousMcp == HttpStatusCode.Unauthorized,
+            $"tools/call items.list -> token {(int)patMcp}, delegated {(int)ssoMcp}, none {(int)anonymousMcp}");
+
+        var restOnly = await CallAs(http, DemoAuthenticator.Token);
+        var mcpOnly = await DeleteAs(http, DemoProviders.Sso);
+        ok &= Secured(11, "a credential of one surface's list is refused on the other",
+            restOnly == HttpStatusCode.Unauthorized && mcpOnly == HttpStatusCode.Unauthorized,
+            $"REST-only bearer on MCP -> {(int)restOnly}, MCP-only delegated token on REST -> {(int)mcpOnly}");
+
+        await app.StopAsync();
+        return ok;
+    }
+
+    // Creates an item (a public action) and deletes it, an [Authorize] action, with the given bearer credential.
+    static async Task<HttpStatusCode> DeleteAs(HttpClient http, string? credential)
+    {
+        var made = await http.PostAsync(Items, Json("""{"name":"nuts","quantity":1}"""));
+        var id = IdOf(await made.Content.ReadAsStringAsync());
+        using var request = new HttpRequestMessage(HttpMethod.Delete, $"{Items}/{id}");
+        if (credential is not null) request.Headers.Authorization = new("Bearer", credential);
+        using var response = await http.SendAsync(request);
+        return response.StatusCode;
+    }
+
+    static async Task<HttpStatusCode> CallAs(HttpClient http, string? credential)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/mcp")
+        {
+            Content = Json("""{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"items.list","arguments":{}}}"""),
+        };
+        if (credential is not null) request.Headers.Authorization = new("Bearer", credential);
+        using var response = await http.SendAsync(request);
+        return response.StatusCode;
+    }
+
+    static bool Secured(int chapter, string title, bool passed, string detail) =>
+        Report(chapter, "[SEC][UC-029] " + title, passed, (passed ? "PASS " : "") + detail);
 
     // Chapters 7 and 8. Fields defined at run time (Fields.cs): NewItem.Fields is the [McpConfiguredMap] container.
     static async Task<bool> DynamicFieldsAsync(HttpClient http)

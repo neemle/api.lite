@@ -50,6 +50,7 @@ that file; the numbers follow the history of the package, and `APILITE008` is no
 | `APILITE045` | Error | A [Valid] member is on a cycle of nested objects (A to A, or A to B and back to A, through a single member, an element of a collection or an inherited member), which the generated validator does not follow; remove [Valid] on a member of the cycle and check that value in the action, or break the cycle |
 | `APILITE049` | Error | A constructor parameter carries a Neemle.ApiLite.Validation attribute, which nothing reads there, because the validator reads the attributes of properties only; on a record that makes a property of the parameter write [property: X(...)], otherwise put the attribute on the property that holds the value, or remove it |
 | `APILITE050` | Error | A class carrying [ApiController] declares no public instance constructor (a private, protected or internal constructor only, or a static class), so the generated endpoints cannot construct it and none of its actions is mapped |
+| `APILITE051` | Error | An [Authorize(Scheme = ...)] list of a REST action names the same scheme twice |
 | `APILITE054` | Error | A model or a gate is declared more than once with [assembly: ApiLiteModel] or [assembly: ApiLiteGate], so every declaration of it is dropped and no gate is emitted from it |
 | `APILITE055` | Error | A model token is blank, is not an identifier, or is shared by two different models, so every model with that token is dropped |
 | `APILITE056` | Error | A host method named by [assembly: ApiLiteModel] (Reach, ParentOf, Permission, Resolve) or by [assembly: ApiLiteGate] (Method) is missing or does not have its expected signature, or the attribute of a gate is a generic class, or the Parent, ParentOf and Permission members of a model do not agree, so the declaration is dropped and no gate is emitted from it |
@@ -65,6 +66,7 @@ that file; the numbers follow the history of the package, and `APILITE008` is no
 | `APILITE066` | Error | A REST request body nests more than 64 levels deep or reaches more than 2000 types |
 | `APILITE052` | Error | Two [McpEvent] types declare one event name, compared without regard to case |
 | `APILITE053` | Error | An [McpEvent] type declares no access: put [Authorize] or [RequirePermission] on the type |
+| `APILITE067` | Error | An [Authorize(Scheme = ...)] list of a REST action has an element that is not a provider name: empty, with whitespace, or with a character other than letters, digits, '.', '_' and '-' |
 | `APILITE068` | Error | The payload or arguments schema of an [McpEvent] type cannot be derived |
 
 ## APILITE041: an ErrorMessage or a Code a validation attribute cannot use
@@ -610,6 +612,16 @@ take a part of the body each, or leave out the members the request does not carr
 described). When the type is declared in a referenced assembly the message names it (`'Node' is declared in assembly
 Shop`): that assembly cannot be changed here, so take a body type of your own in the action and map it to the library's
 type, or ask the owner of that assembly to remove the nesting or narrow the type.
+
+## APILITE051 and APILITE067: a Scheme list the build refuses
+
+`[Authorize(Scheme = "a,b")]` lists the providers, by name, that may authenticate the caller of an action. The list is
+split on `,` and nothing is trimmed or case-folded, so `"a, b"` holds the element `' b'`. APILITE067 reports an element
+that is not a provider name (empty, with whitespace, or with a character other than letters, digits, `.`, `_` and `-`);
+APILITE051 reports a name written twice. Both are reported for REST actions. Whether a listed name is a registered
+provider is not known at build time: `MapApiLite` refuses to start when it is not, on REST and on MCP.
+
+Remedy: write each provider name once, separated by `,` alone, for example `"key,jwt"`.
 
 ## APILITE052, APILITE053 and APILITE068: event type declarations
 

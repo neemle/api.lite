@@ -72,12 +72,66 @@ public sealed partial class McpToolGenerator
     // A call whose caller is no user (McpCaller.UserId missing or not a Guid reaches the wrapper as Guid.Empty).
     private CsStatement[] Authentication(ActionSecurity.Security security) =>
         security.Authorize
-            ? [Guard(Cs.Binary(CsOperator.Equal, Cs.Id("__uid"), Gen.TypeRef("System.Guid").Member("Empty")),
-                Cs.Return(Refusal(UnauthorizedText)))]
+            ? [Guard(NoGuidUser(), Cs.Return(Refusal(UnauthorizedText)))]
             : [];
 
+    private static CsExpression NoGuidUser() =>
+        Cs.Binary(CsOperator.Equal, Cs.Id("__uid"), Gen.TypeRef("System.Guid").Member("Empty"));
+
+    private CsStatement[] SubjectRefusal(ActionSecurity.Security security, bool recordsActor)
+    {
+        if (security.Authorize || !recordsActor) return [];
+        var subject = Cs.Id("__pat").Member("UserId");
+        var unreadable = Cs.Binary(CsOperator.AndAlso,
+            Gen.IsNot(subject, Cs.ConstantPattern(Cs.Literal(null))),
+            Cs.Unary(CsOperator.Not, EndpointEmit.Attempt("System.Guid", "__subject", subject)));
+        return [Guard(unreadable, Cs.Return(Invalid(Cs.Literal(ValidationResponse.CurrentUserNotGuid))))];
+    }
+
+    private CsStatement ActorScope(ActionSecurity.Security security)
+    {
+        var enter = Cs.RawExpression(B.ActorEnter).Call(Cs.Id("__uid"));
+        var noScope = Cast(Cs.Nullable(EndpointEmit.GlobalType("System.IDisposable")), Cs.Literal(null));
+        return new CsStatement(StatementKind.UsingDeclaration)
+        {
+            Resource = Cs.Var("__actor", security.Authorize ? enter : Gen.Conditional(NoGuidUser(), noScope, enter)),
+        };
+    }
+
+    private const string PatBindingType = "Neemle.ApiLite.PatBinding";
+    private const string PatMapperType = "Neemle.ApiLite.IPatMapper";
+
+    // A [CurrentPat] parameter the application's mapper fills: a class or an interface of the host's own.
+    private static bool Mapped(ITypeSymbol type) =>
+        type.SpecialType == SpecialType.None && type.TypeKind is TypeKind.Class or TypeKind.Interface;
+
+    private static string TokenType(IParameterSymbol p) =>
+        p.Type.WithNullableAnnotation(NullableAnnotation.None).ToDisplayString();
+
+    // The mapper is read after every gate of the tool. A parameter that takes no null answers Unauthorized when there is
+    // nothing to hand it, and the action does not run.
+    private CsExpression MappedToken(IParameterSymbol p, int position, List<CsStatement> reads)
+    {
+        var local = $"__mapped{position}";
+        reads.Add(Cs.Var(local, Gen.Generic(Gen.TypeRef(PatBindingType).Member("From"), Gen.TypeOf(TokenType(p)))
+            .Call(Cs.Id("__pat"), Cs.Id(Scope))));
+        if (p.NullableAnnotation == NullableAnnotation.Annotated) return Cs.Id(local);
+        var held = $"__held{position}";
+        reads.Add(Guard(Gen.IsNot(Cs.Id(local), Gen.Capture(held)), Cs.Return(Refusal(UnauthorizedText))));
+        return Cs.Id(held);
+    }
+
+    // The mappers a tool cannot run without: one for each parameter the mapper fills that takes no null.
+    internal static IEnumerable<string> RequiredMappers(IMethodSymbol tool) =>
+        tool.Parameters
+            .Where(p => Carries(p, CurrentPatAttribute) && p.NullableAnnotation != NullableAnnotation.Annotated
+                && p.Type.OriginalDefinition.ToDisplayString() != McpCallerType && Mapped(p.Type))
+            .Select(p => PatMapperType + "<" + TokenType(p) + ">");
+
     internal static Gen.AccessRow AccessRow(string tool, IMethodSymbol action, ActionSecurity.Security security) =>
-        new(tool, security.Authorize, security.Permission, security.Gates.Count > 0 || AsksAModel(action));
+        new(
+            tool, security.Authorize, security.Permission, security.Gates.Count > 0 || AsksAModel(action),
+            security.Schemes);
 
     private CsStatement[]? Reject(SecurityInputs input, string reason)
     {

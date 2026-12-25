@@ -117,6 +117,9 @@ public abstract class McpHost
     private async Task<string?> RefusalAsync(
         McpToolIndex declared, McpVisibleRequest visible, McpToolInvocation call, McpRuntimeTool? runtime)
     {
+        // A caller of a provider the tool does not allow is answered as a call with no credential is.
+        if (runtime is null && !McpVisibleTools.SchemePermits(visible.Rows, call))
+            return McpGateAdapter.Unauthorized(call.RpcId);
         if (McpVisibility.UserOf(call.Caller) == Guid.Empty
             && (McpRegistryGate.NeedsUser(runtime) || RequiresAuthentication(call.Name)))
             return McpGateAdapter.NoUser(call);
