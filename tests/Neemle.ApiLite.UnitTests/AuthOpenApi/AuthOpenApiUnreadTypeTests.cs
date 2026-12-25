@@ -55,7 +55,7 @@ public sealed class AuthOpenApiUnreadTypeTests
     {
         var assembly = Built(Application("", Body(type), "\"read\""));
 
-        await Assert.ThrowsAnyAsync<Exception>(() => Answered(assembly, sent));
+        Assert.Equal((400, """{"error":"invalid JSON body"}"""), await Answered(assembly, sent));
         Assert.Equal("Level=" + expected, Listed(assembly));
     }
 

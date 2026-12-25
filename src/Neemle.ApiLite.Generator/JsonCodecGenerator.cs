@@ -41,7 +41,7 @@ public sealed class JsonCodecGenerator : IIncrementalGenerator
             if (result.Plan is null) return;
             foreach (var diagnostic in result.SettingProblems) spc.ReportDiagnostic(diagnostic);
             foreach (var diagnostic in result.Plan.Diagnostics) spc.ReportDiagnostic(diagnostic);
-            if (!result.Plan.IsEmpty) spc.AddSource(HintName, JsonLiteEmitter.Render(result.Plan, result.Namespace));
+            if (!result.Plan.IsEmpty) spc.AddSource(HintName, EnumReads.Render(result.Plan, result.Namespace));
         });
         context.RegisterApiLiteOutput(settings, static (spc, s) =>
         {
@@ -60,6 +60,9 @@ public sealed class JsonCodecGenerator : IIncrementalGenerator
         ["Neemle.ApiLite.ConfiguredFieldMap"] = Adapter("WriteConfiguredFieldMap", "ReadConfiguredFieldMap"),
         ["Neemle.ApiLite.FieldObjectValue"] = Adapter("WriteFieldObjectValue", "ReadFieldObjectValue"),
         ["System.Object"] = Adapter("WriteObject", "ReadObject"),
+        ["System.Double"] = Adapter("WriteDouble", "ReadDouble"),
+        ["System.Single"] = Adapter("WriteSingle", "ReadSingle"),
+        ["System.Text.Json.JsonElement"] = Adapter("WriteElement", "ReadElement"),
     }.ToImmutableDictionary(StringComparer.Ordinal);
 
     private static JsonLiteAdapter Adapter(string write, string read) =>
