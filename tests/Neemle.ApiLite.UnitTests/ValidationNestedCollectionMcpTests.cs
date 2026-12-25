@@ -120,7 +120,10 @@ public sealed class ValidationNestedCollectionMcpTests
     ];
 
     private static readonly string[] Undelivering =
-        ["List<string>", "LinkedList<string>", "Names", "int", "Color", "int?", "bool?", "double?"];
+    [
+        "List<string>", "SortedSet<string>", "System.Collections.Concurrent.ConcurrentBag<string>", "Names", "int",
+        "Color", "int?", "bool?", "double?",
+    ];
 
     private static readonly string[] Undecided =
     [
