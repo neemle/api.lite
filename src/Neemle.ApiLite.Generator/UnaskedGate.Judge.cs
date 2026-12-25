@@ -54,13 +54,21 @@ internal static partial class UnaskedGate
                     Access(use);
                     break;
                 case Kind.Permission:
-                    Placed(use, "");
+                    if (!OnEventType(use)) Placed(use, "");
                     break;
                 case Kind.Gate:
                     Placed(use, Derivation(use.Class));
                     break;
             }
         }
+
+        // The permission on an event type is read from the type, so it is asked. A type that also serves an action or a
+        // tool, or that a served class inherits or derives from, keeps the finding: there it looks like a protection of
+        // that call, and it is none.
+        private bool OnEventType(Use use) => use.Place == Place.Type && AskedForEvents((INamedTypeSymbol)use.Target);
+
+        private bool AskedForEvents(INamedTypeSymbol type) =>
+            McpEventDeclarations.Carries(type) && !_served.Reads(type) && !_served.InheritedBy(type).Any();
 
         private string Derivation(INamedTypeSymbol type)
         {

@@ -48,7 +48,8 @@ internal static partial class UnaskedGate
         {
             var open = _served.InheritedBy(type).Where(c => !Authenticated(c.Method)).ToList();
             foreach (var call in open) Add(type, use, Inert(type, call));
-            if (open.Count == 0 && scope.IsOwn(type))
+            // The access of an event type is read from the type itself.
+            if (open.Count == 0 && scope.IsOwn(type) && !McpEventDeclarations.Carries(type))
                 Add(type, use, RecordActions(type).Any() ? RecordClass(type) : Unprotected("class"));
         }
 
