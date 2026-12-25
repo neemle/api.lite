@@ -137,6 +137,19 @@ internal static class AsTypedFixture
                     [ApiParam("w", Maximum = 1e39)] float? w, [ApiParam("n", Minimum = 1e-30)] decimal? n) =>
                     Saw("w");
 
+                [Get("scalars")]
+                [McpTool("t.scalars", Description = "scalars", Mask = "Refused", View = typeof(DoneView))]
+                public Task<Outcome<Done>> Scalars(Guid? gid, bool? flag, int? n, double? d) => Saw("scalars");
+
+                [Get("more")]
+                public Task<Outcome<Done>> More(long? big, decimal? money, float? f, Guid owner) => Saw("more");
+
+                [Get("key/{mode}")]
+                public Task<Outcome<Done>> Key(Guid mode) => Saw("key");
+
+                [Get("num/{mode}")]
+                public Task<Outcome<Done>> Num(int mode) => Saw("num");
+
                 [Get("on")]
                 public Task<Outcome<Done>> On(DateOnly? on) => Saw(on?.ToString("yyyy-MM-dd") ?? "-");
 
