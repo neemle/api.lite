@@ -51,7 +51,7 @@ public sealed class RollupMatrixTests
     public void A_security_test_names_its_use_case()
     {
         Assert.All(TreeFolders, folder => Assert.NotEmpty(Sources(folder)));
-        Assert.Empty(SecurityTests().Where(name => !UseCase.IsMatch(name)));
+        Assert.DoesNotContain(SecurityTests(), name => !UseCase.IsMatch(name));
     }
 
     [Fact(DisplayName = "[APIL-169 AC1] a name written in parts is read whole")]
