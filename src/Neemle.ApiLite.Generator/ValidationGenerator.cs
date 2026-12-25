@@ -283,7 +283,7 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
             spc, models.Where(m => m is not null).SelectMany(m => m!.Parameters).Distinct());
         foreach (var conflict in models.Where(m => m is not null).SelectMany(m => m!.Conflicts).Distinct())
             spc.ReportDiagnostic(Diagnostic.Create(
-                conflict.Equal ? ApiParamRepeatsRule : ApiParamContradictsRule, conflict.At.Where(), conflict.Type,
+                conflict.Equal ? ApiParamContradictsRule : ApiParamRepeatsRule, conflict.At.Where(), conflict.Type,
                 conflict.Member, conflict.Keyword));
         distinct = [.. distinct.Where(m => m.Rules.Count > 0)];
         if (distinct.Length == 0) return;
