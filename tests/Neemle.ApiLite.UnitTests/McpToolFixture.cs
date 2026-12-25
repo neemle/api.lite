@@ -149,6 +149,12 @@ internal static class McpToolFixture
                     error = "";
                     return true;
                 }
+                public static bool TryGuidSet(object a, string name, out Guid[]? value, out string error)
+                {
+                    value = null;
+                    error = "";
+                    return true;
+                }
             }
         """;
 

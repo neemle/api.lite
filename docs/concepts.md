@@ -245,8 +245,8 @@ dictionary and an `IEnumerable<T>` included; so is a negative bound, and a `[Min
 same member (equal bounds state one size). The check runs on the body after it has been read, so it does not limit how
 much of a request is read. An MCP body shape binds a `List<T>` or an `IReadOnlyList<T>` and no other of the four, and
 the size checked is that of the list the binder built: an empty set of strings is refused by the binder before the
-validator, a single string given for the set is one element, and an entry of a set of `Guid` that cannot be read is
-dropped and not counted.
+validator, a single string given for the set is one element, and an entry of a set of `Guid` that is not a UUID string
+is refused by the binder before the validator, so no entry is dropped and every entry is counted.
 
 Four warnings are about a body that is not checked completely. `APILITE030` is a validation rule the generators saw but
 could not emit a validator for. `APILITE033` is a rule on a member an MCP tool never sets. `APILITE031` is a public
@@ -330,10 +330,13 @@ In this order, on both surfaces:
    and `ParentOf` is asked for each parent right after the question of the model, so a tool whose first `[McpAccess]`
    names a root argument and a later one a child under another root asks the root argument first. A refusal is the tool
    error of kind `Forbidden` with the text `Forbidden`. An id that is not an id of the declared type, or is the empty
-   `Guid`, is refused the same way before any model is asked; an absent optional argument of a `Bound` access asks
-   nothing, but a `Resolved` access always calls `Resolve` (with the empty string for an absent id) and a `null` answer
-   refuses, and a parent that is not found refuses. A controller declared `SkipResourceGates = true` has no default
-   question on MCP, as on REST (REST runs no gate for it at all): its tool is asked no `Reach`. Its ids are still read:
+   `Guid`, is refused the same way before any model is asked. An optional `Guid?` or `int?` id that was sent and
+   cannot be read is not an absent one: it is a tool error of kind `Validation` that names it, also before any model is
+   asked (an optional `Guid?` with a `Malformed` literal answers that literal). An absent optional argument of a
+   `Bound` access asks nothing, but a `Resolved` access always calls `Resolve` (with the empty string for an absent id)
+   and a `null` answer refuses, and a parent that is not found refuses. A controller declared
+   `SkipResourceGates = true` has no default question on MCP, as on REST (REST runs no gate for it at all): its tool is
+   asked no `Reach`. Its ids are still read:
    an id that is empty, malformed or missing though required is refused as `Forbidden`, `Resolve` is still called for a
    `Resolved` access, and `ParentOf` is still asked up the chain when the tool carries a permission, or a gate on that
    model. A gate attribute on such a tool is still asked on MCP (on REST it is an error, `APILITE004` or `APILITE020`),
@@ -440,7 +443,7 @@ authentication, its own checks before a tool runs, its own handling of a tool's 
 | `McpJsonRpc.Route(method, id, initialize, toolsList, toolsCall)` | answers `initialize`, `ping`, `notifications/initialized`, `tools/list` and `tools/call`, and `-32601` for any other method. |
 | `McpJsonRpc.InitializeResult(name, version, instructions)` | the `initialize` result: protocol version, the tools capability, server name and version, and the optional instructions. |
 | `McpToolsListJson.Render(tools, outputSchemas)` | the `tools/list` result: each tool's input schema from its argument specs (a schema node verbatim, otherwise type and hint), and its output schema when one is declared. An output schema that is not valid JSON throws. |
-| `McpToolIndex(tools)` | lookup tables over the catalogue (declared names, required arguments, required groups, argument contracts, the argument vocabulary) and the checks before dispatch: `ValidateShape` (duplicates, unknown names, kinds, required, required groups, in that order) and `ValidateValues` (numbers, maps). Each returns the refusal text or null; `McpArgumentValidation.RefusedBeforeDispatch` renders it. |
+| `McpToolIndex(tools)` | lookup tables over the catalogue (declared names, required arguments, required groups, argument contracts, the argument vocabulary) and the checks before dispatch: `ValidateShape` (`arguments` that is no object, duplicates, unknown names, kinds, required, required groups, in that order) and `ValidateValues` (numbers, maps). Each returns the refusal text or null; `McpArgumentValidation.RefusedBeforeDispatch` renders it. |
 | `McpMarkupLeakGate.Validate(tool, declared, arguments, isProse)` | optional: refuses a free-text argument that carries captured tool-call markup (a wrapper element, or a close tag naming a declared argument) outside a code span or fence. The host decides which arguments are free text. |
 
 `McpJsonRpc.ServeAsync` refuses in this order, and a request that is wrong in more than one way gets the earlier
@@ -448,7 +451,8 @@ answer: a body that is not JSON, or that holds text that is not valid anywhere i
 escape, bytes that are not UTF-8), is `-32700`; a document that is not an object is `-32600`; a `method` that is
 present and neither a string nor `null` is `-32600` with id `null`, for a notification and for a request with an id
 alike (never `202`); an absent or `null` `method` is routed and a request with an id is answered `-32601`. A request
-refused by one of the first three is never routed.
+refused by one of the first three is never routed. Last, a `tools/call` that sends `params`, `name` or `arguments`
+twice is not routed either: it is answered with a validation tool error that names the member.
 
 `McpHost.AnswerAsync` refuses a request document that holds text that is not valid (a lone surrogate escape, bytes that
 are not UTF-8) with `-32700` before any argument is read, so a host that parsed the request itself is covered, and a
@@ -457,7 +461,13 @@ every method and before routing, so it neither dispatches a tool nor answers a r
 `method`, the request and the `id` as the caller's framing read them: it checks none of them against each other and no
 `jsonrpc` member, and the framing (`McpJsonRpc.ServeAsync`) is what reads the method and the id from the request. The
 public readers that take a `JsonElement` the caller parsed (`McpArgs`, `McpMarkupLeakGate`) read what they are given:
-a host that calls them without `AnswerAsync` or `McpJsonRpc.ServeAsync` refuses such a document itself first.
+a host that calls them without `AnswerAsync` or `McpJsonRpc.ServeAsync` refuses such a document itself first. No
+`McpArgs` reader throws on a JSON value it is given: text that is not valid, a number that is fractional, out of
+range or not finite where a whole or finite number is read, and a value nested deeper than 64 levels where any JSON
+value is read, cannot be read. `McpArgs.TryReadable(a, name, form, out error)` tells a value that was not sent
+(`true`) from one that cannot be read (`false`, with the refusal); `form` is `uuid`, `integer`, `number`, `boolean`,
+`string` or `json`. `McpArgs.TryGuidSet` refuses a set with an element that is not a UUID string, and
+`McpArgs.TryGuidSetIgnoringUnreadable` skips such an element.
 
 An application's own checks go between these calls; for example a policy check before `ValidateShape`, a check of its
 own before `ValidateValues`, and `McpMarkupLeakGate` last, before the generated dispatcher runs the tool.

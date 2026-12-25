@@ -30,7 +30,17 @@ public sealed class McpToolIndex
 
     public IReadOnlyDictionary<string, IReadOnlyDictionary<string, McpArgumentContract>> Contracts { get; }
 
-    public string? ValidateShape(string toolName, JsonElement arguments)
+    public string? ValidateShape(string toolName, JsonElement arguments) =>
+        NotAnObject(toolName, arguments.ValueKind) ?? ValidateMembers(toolName, arguments);
+
+    private static string? NotAnObject(string toolName, JsonValueKind kind)
+    {
+        if (kind is JsonValueKind.Object or JsonValueKind.Null or JsonValueKind.Undefined) return null;
+        var sent = McpArgs.WireKind(kind);
+        return $"Tool '{toolName}': 'arguments' must be a JSON object; got {Article(sent)} {sent}. Nothing was run.";
+    }
+
+    private string? ValidateMembers(string toolName, JsonElement arguments)
     {
         if (ValidateNoDuplicates(toolName, McpArgs.ArgumentNames(arguments)) is { } duplicate) return duplicate;
         if (Declared.TryGetValue(toolName, out var declared)

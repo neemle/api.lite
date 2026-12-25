@@ -397,6 +397,12 @@ public class EchoedMaskTests
 
                 public static string? Str(JsonElement a, string name) => Text(a, name);
 
+                public static bool TryReadable(JsonElement a, string name, string form, out string error)
+                {
+                    error = "";
+                    return true;
+                }
+
                 public static string Echo(string? value) =>
                     value is null ? "(null)" : value.Length <= 80 ? value : value.Substring(0, 80) + "…";
 
