@@ -192,7 +192,7 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
         {
             var props = s.Props.Select(p => Q(p.Name) + ":{" + Stating(
                 p.Node?.With(prose) ?? Resolved(p.Schema, published),
-                silent.Contains(s.Id) ? "" : p.Keywords) + "}");
+                silent.Contains(s.Id) && s.Id.Length == 0 ? "" : p.Keywords) + "}");
             var obj = "\"type\":\"object\",\"properties\":{" + string.Join(",", props) + "}";
             var req = s.Props.Where(p => p.Required).Select(p => Q(p.Name)).ToArray();
             if (req.Length > 0) obj += ",\"required\":[" + string.Join(",", req) + "]";
