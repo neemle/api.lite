@@ -28,7 +28,7 @@ public sealed class UnsubscribeTests
         Assert.Empty(await rig.HeldAsync());
     }
 
-    [Fact(DisplayName = "[SEC][UC-045] [APIL-118 AC6] another principal gets the unknown-key answer and the "
+    [Fact(DisplayName = "[SEC] [APIL-118 AC6] another principal gets the unknown-key answer and the "
                         + "subscription stays")]
     public async Task Another_principal()
     {
