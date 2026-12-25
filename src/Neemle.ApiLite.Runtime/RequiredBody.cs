@@ -96,6 +96,7 @@ public static class RequiredBody
         JsonElement value, int flags, int child, string path, Queue<(JsonElement, int, string)> pending)
     {
         if (value.ValueKind == JsonValueKind.Null) return (flags & NotNull) != 0 ? path + " must not be null" : null;
+        pending.Enqueue((value, child, path));
         return null;
     }
 
