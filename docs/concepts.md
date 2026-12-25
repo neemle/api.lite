@@ -269,7 +269,8 @@ method and the action unchanged; a blank element, a blank single string and an e
 
 A route value, a query value or an MCP argument that is read as a number, a boolean, a date or a UUID, and carries white
 space or a NUL character at either end (`?count=%205`), is refused: `400` on REST, a tool error on MCP. A request body
-takes no padding there either. The exception is an enum written as a number in a string, which the body codec trims.
+takes no padding there either, with one known limit: an enum written as a number in a string (`" 1"`) is trimmed by the
+JSON codec (`Neemle.JsonLite`) before it is read.
 
 `[ApiParam]` constraints on a route or query parameter are checked by the endpoint and, when the same method is also an
 `[McpTool]`, by the tool: after authentication, admission and permission, with the endpoint's text in a
