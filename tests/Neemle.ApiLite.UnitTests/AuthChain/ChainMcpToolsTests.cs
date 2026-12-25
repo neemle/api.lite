@@ -22,16 +22,11 @@ public sealed class ChainMcpToolsTests
                 foreach (var provider in providers) o.Auth.Mcp.Use(provider);
             },
             rest: false, mcpHost: McpSecurityHarness.DeclaredFixture.Registration,
-            configureServices: s => s
-                .AddSingleton<IAuthorizer, McpSecurityFixtures.Authorizer>()
-                .AddSingleton<McpSecurityFixtures.DeclaredAccess>()
-                .AddSingleton<McpSecurityFixtures.DeclaredAudit>()
-                .AddSingleton<IAdmissionStage, McpSecurityFixtures.Stage>());
-        var body = "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"" + tool + "\",\"arguments\":{}}}";
+            configureServices: s => McpSecurityHarness.AddDeclared(s));
 
-        var reply = host.Send("/mcp", "POST", "application/json", body).GetAwaiter().GetResult();
+        var reply = host.Send("/mcp", "POST", "application/json", McpCallBody.Of(tool)).GetAwaiter().GetResult();
 
-        return (reply.Status == 200 ? McpSecurityHarness.Read(reply.Body) : new McpSecurityHarness.Answer(true, reply.Body, null, reply.Body), reply.Status);
+        return (McpSecurityHarness.Of(reply), reply.Status);
     }
 
     private static FakeAuthenticationProvider Fake(params FakeAuthStep[] steps) => new("a", steps);

@@ -13,6 +13,15 @@ namespace Neemle.ApiLite.Tests;
 // through the real generators against the real runtime, and calls its tools the way /mcp does.
 internal static class McpSecurityHarness
 {
+    internal static IServiceCollection AddDeclared(IServiceCollection services) => services
+        .AddSingleton<IAuthorizer, McpSecurityFixtures.Authorizer>()
+        .AddSingleton<McpSecurityFixtures.DeclaredAccess>()
+        .AddSingleton<McpSecurityFixtures.DeclaredAudit>()
+        .AddSingleton<IAdmissionStage, McpSecurityFixtures.Stage>();
+
+    internal static Answer Of(ChainReply reply) =>
+        reply.Status == 200 ? Read(reply.Body) : new Answer(true, reply.Body, null, reply.Body);
+
     internal const string Head = """
         using System;
         using System.Threading.Tasks;

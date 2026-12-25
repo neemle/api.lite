@@ -8,8 +8,6 @@ public sealed class DelegationBoundaryTests
 {
     private const string Folder = "src/Neemle.ApiLite.Runtime/Auth/AspNetDelegation";
 
-    private static readonly string[] Forbidden = ["ten" + "ant", "work" + "space"];
-
     [Fact(DisplayName = "[UC-031] no project, property or lock file references a Microsoft.AspNetCore.Authentication "
         + "package")]
     public void No_handler_package_is_referenced()
@@ -32,18 +30,18 @@ public sealed class DelegationBoundaryTests
         + "forbids")]
     public void No_forbidden_word_in_the_new_files()
     {
-        var files = Sources(Folder, "*.cs")
-            .Concat(Sources("tests/Neemle.ApiLite.UnitTests/AuthDelegation", "*.cs"))
-            .Concat(Sources("tests/Neemle.ApiLite.IntegrationTests/AuthDelegation", "*.cs"))
-            .Concat(Sources("tests/Shared/AuthFixtures", "Fake*Scheme*.cs", "FakeNullPrincipalService.cs"))
-            .ToArray();
+        string[] entries =
+        [
+            Folder, "tests/Neemle.ApiLite.UnitTests/AuthDelegation",
+            "tests/Neemle.ApiLite.IntegrationTests/AuthDelegation",
+            "tests/Shared/AuthFixtures/FakeSchemeHandler.cs", "tests/Shared/AuthFixtures/FakeSchemeScripts.cs",
+            "tests/Shared/AuthFixtures/FakeNullPrincipalService.cs",
+            "tests/Shared/AuthFixtures/DelegationFixture.cs", "tests/Shared/AuthFixtures/LoopbackClients.cs",
+            "tests/Shared/AuthFixtures/McpCallBody.cs",
+        ];
 
-        Assert.True(files.Length >= 17, files.Length.ToString());
-        foreach (var file in files)
-        {
-            var text = File.ReadAllText(file);
-            Assert.DoesNotContain(Forbidden, word => text.Contains(word, StringComparison.OrdinalIgnoreCase));
-        }
+        Assert.True(VocabularyAudit.Files(LibraryTree.Root, entries).Length >= 17);
+        Assert.Empty(VocabularyAudit.InTree(LibraryTree.Root, entries));
     }
 
     [Theory(DisplayName = "[SEC][UC-031] the XML documentation of AspNetAuthenticationProvider states the subject "

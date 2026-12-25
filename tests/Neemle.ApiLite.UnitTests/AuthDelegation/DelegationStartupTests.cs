@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Neemle.ApiLite.Tests.AuthFixtures;
 using Xunit;
+using static Neemle.ApiLite.Tests.AuthFixtures.DelegationFixture;
 using static Neemle.ApiLite.Tests.DelegationKit;
 
 namespace Neemle.ApiLite.Tests;
@@ -107,10 +108,8 @@ public sealed class DelegationStartupTests
         var host = ChainHost.Start(
             options => options.Auth.Rest.Use(new Wrapped(Provider())), mcp: false,
             configureServices: services => scripts.AddTo(services, Oidc));
-        await using var scope = host.Services.CreateAsyncScope();
 
-        var reply = await host.Send(
-            ChainHost.ProtectedPath, prepare: context => context.RequestServices = scope.ServiceProvider);
+        var reply = await Send(host, ChainHost.ProtectedPath);
 
         Assert.Equal(401, reply.Status);
         Assert.Equal(0, host.Ran);
