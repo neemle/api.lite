@@ -71,9 +71,9 @@ public sealed class ValidationOneOfBodyTests
     [InlineData("{}")]
     [InlineData("""{"color":null,"phase":null}""")]
     [InlineData("""{"color":"red"}""")]
-    [InlineData("""{"color":" BLUE ","phase":"Closed"}""")]
-    [InlineData("""{"color":"Green","phase":" archived ","mark":"{{","quoted":"A\"B"}""")]
-    [InlineData("""{"mark":"{name}","quoted":"c\\d"}""")]
+    [InlineData("""{"color":"blue","phase":"closed"}""")]
+    [InlineData("""{"color":"green","phase":"archived","mark":"{{","quoted":"a\"b"}""")]
+    [InlineData("""{"mark":"{Name}","quoted":"c\\d"}""")]
     public async Task A_listed_value_reaches_the_action(string body)
     {
         var answer = await Post(body);
@@ -91,6 +91,12 @@ public sealed class ValidationOneOfBodyTests
     [InlineData("""{"mark":"{Values}"}""", "Mark must be one of: {Name}, {{, }")]
     [InlineData("""{"quoted":"x"}""", "Quoted: a\"b, c\\d, e")]
     [InlineData("""{"color":"black","phase":"deleted"}""", "Color must be one of: red, green, blue")]
+    [InlineData("""{"color":" BLUE "}""", "Color must be one of: red, green, blue")]
+    [InlineData("""{"color":"Green"}""", "Color must be one of: red, green, blue")]
+    [InlineData("""{"phase":"Closed"}""", "phase takes open, closed, archived")]
+    [InlineData("""{"phase":" archived "}""", "phase takes open, closed, archived")]
+    [InlineData("""{"mark":"{name}"}""", "Mark must be one of: {Name}, {{, }")]
+    [InlineData("""{"quoted":"A\"B"}""", "Quoted: a\"b, c\\d, e")]
     public async Task A_value_outside_the_set_is_refused(string body, string message)
     {
         var answer = await Post(body);
@@ -185,8 +191,8 @@ public sealed class ValidationOneOfBodyTests
 
     [Theory(DisplayName = "[UC-025] an MCP body with listed values runs the action")]
     [InlineData("""{"color":"red"}""")]
-    [InlineData("""{"color":" GREEN ","phase":null}""")]
-    [InlineData("""{"color":"blue","phase":"Archived"}""")]
+    [InlineData("""{"color":"green","phase":null}""")]
+    [InlineData("""{"color":"blue","phase":"archived"}""")]
     public void Mcp_listed_values_run_the_action(string arguments)
     {
         var result = Call(arguments);
@@ -200,6 +206,8 @@ public sealed class ValidationOneOfBodyTests
     [InlineData("""{"color":"black"}""", "Color must be one of: red, green, blue")]
     [InlineData("""{"color":""}""", "Color must be one of: red, green, blue")]
     [InlineData("""{"color":"red","phase":"deleted"}""", "phase takes open, closed, archived")]
+    [InlineData("""{"color":" GREEN "}""", "Color must be one of: red, green, blue")]
+    [InlineData("""{"color":"blue","phase":"Archived"}""", "phase takes open, closed, archived")]
     public void Mcp_a_value_outside_the_set_is_refused(string arguments, string message)
     {
         var result = Call(arguments);

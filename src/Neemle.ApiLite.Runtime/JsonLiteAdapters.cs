@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Text.Json;
 using Neemle.JsonLite;
 
@@ -95,8 +96,8 @@ public static class JsonLiteAdapters
     {
         if (reader.TokenType == JsonTokenType.Null) return null!;
         using var document = JsonDocument.ParseValue(ref reader);
-        if (!JsonText.IsWellFormed(document.RootElement)) throw new JsonLiteException(NotValidText);
-        if (!McpArgs.TryConfiguredMapValue(document.RootElement, "value", true, true, out var map, out var error))
+        var element = WellFormed(document.RootElement);
+        if (!McpArgs.TryConfiguredMapValue(element, "value", true, true, out var map, out var error))
             throw new JsonLiteException(error);
         return (ConfiguredFieldMap)map!;
     }
@@ -111,8 +112,7 @@ public static class JsonLiteAdapters
     {
         if (reader.TokenType == JsonTokenType.Null) return null!;
         using var document = JsonDocument.ParseValue(ref reader);
-        if (!JsonText.IsWellFormed(document.RootElement)) throw new JsonLiteException(NotValidText);
-        if (!FieldObjectValue.TryBind(document.RootElement, out var value, out var why))
+        if (!FieldObjectValue.TryBind(WellFormed(document.RootElement), out var value, out var why))
             throw new JsonLiteException("The object value was refused: " + why + ".");
         return value!;
     }
@@ -124,9 +124,48 @@ public static class JsonLiteAdapters
     public static object? ReadObject(ref Utf8JsonReader reader, JsonLiteReadOptions options)
     {
         if (reader.TokenType == JsonTokenType.Null) return null;
-        var element = JsonElement.ParseValue(ref reader);
-        return JsonText.IsWellFormed(element) ? element : throw new JsonLiteException(NotValidText);
+        return WellFormed(JsonElement.ParseValue(ref reader));
     }
+
+    // Set while JsonLiteHttp.ReadBodyAsync decodes a request body: only what a client sends is held to the enum's values.
+    [ThreadStatic]
+    private static bool readingRequest;
+
+    internal static T AsRequest<T>(Func<T> read)
+    {
+        var before = readingRequest;
+        readingRequest = true;
+        try { return read(); }
+        finally { readingRequest = before; }
+    }
+
+    // Every number an emitted codec reads as an enum passes here.
+    public static TEnum DefinedEnum<TEnum>(TEnum value) where TEnum : struct, Enum =>
+        !readingRequest || Enum.IsDefined(value)
+        || EnumValues.Defines(typeof(TEnum), EnumValues.Bits(value, Type.GetTypeCode(typeof(TEnum)) == TypeCode.UInt64))
+            ? value
+            : throw new JsonLiteException(EnumValues.NotDefined);
+
+    public static void WriteDouble(Utf8JsonWriter writer, double value) => writer.WriteNumberValue(value);
+
+    public static double ReadDouble(ref Utf8JsonReader reader, JsonLiteReadOptions options) =>
+        Finite(ref reader, JsonLiteRead.Double(ref reader, options));
+
+    public static void WriteSingle(Utf8JsonWriter writer, float value) => writer.WriteNumberValue(value);
+
+    public static float ReadSingle(ref Utf8JsonReader reader, JsonLiteReadOptions options) =>
+        Finite(ref reader, JsonLiteRead.Single(ref reader, options));
+
+    public static void WriteElement(Utf8JsonWriter writer, JsonElement value) => JsonLiteWrite.Element(writer, value);
+
+    public static JsonElement ReadElement(ref Utf8JsonReader reader, JsonLiteReadOptions options) =>
+        WellFormed(JsonLiteRead.Element(ref reader, options));
+
+    private static T Finite<T>(ref Utf8JsonReader reader, T value) where T : INumberBase<T> =>
+        T.IsFinite(value) ? value : throw JsonLiteRead.Fail(ref reader, "The number is not finite.");
+
+    private static JsonElement WellFormed(JsonElement element) =>
+        JsonText.IsWellFormed(element) ? element : throw new JsonLiteException(NotValidText);
 
     private const string NotValidText =
         "The value holds text that is not valid (a lone surrogate or bytes that are not UTF-8).";

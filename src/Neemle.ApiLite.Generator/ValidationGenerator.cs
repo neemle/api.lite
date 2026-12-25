@@ -46,6 +46,12 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
             .Collect();
 
         context.RegisterApiLiteOutput(types, static (spc, models) => Emit(spc, models));
+        context.RegisterApiLiteOutput(ValidationOptions.Provider(context), static (spc, options) =>
+        {
+            foreach (var refused in options.Refused)
+                spc.ReportDiagnostic(Diagnostic.Create(
+                    PropertyValueRefused, null, refused.Property, refused.Value, refused.Accepted, refused.Used));
+        });
     }
 
     private static bool MayHaveRules(TypeDeclarationSyntax t) =>
@@ -94,6 +100,11 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
             ? Place.OfType(t)
             : Place.Of(written);
     }
+
+    // The rules the server checks on a body of the type: those of the validator written for it, and none where no
+    // validator is written. The OpenAPI document publishes from these.
+    internal static IReadOnlyList<ValidationRule> Enforced(INamedTypeSymbol type, IAssemblySymbol assembly) =>
+        Read(type, assembly, ValidationKinds.All, WireIgnore.Default) is { } model ? model.Rules : [];
 
     private static ValidatedType? Read(
         INamedTypeSymbol t, IAssemblySymbol assembly, IReadOnlyList<ValidationKind> kinds, WireIgnore codec,
