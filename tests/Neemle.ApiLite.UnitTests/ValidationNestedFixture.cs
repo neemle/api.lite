@@ -24,10 +24,8 @@ internal static class ValidationNestedFixture
         return (built, ValidationWatchdog.RunWithWatchdog(built.Load));
     }
 
-    internal static GeneratorDriver ValidationDriver() => CSharpGeneratorDriver.Create(
-        [new ValidationGenerator().AsSourceGenerator()],
-        optionsProvider: BuildProperties.None,
-        driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, true));
+    internal static GeneratorDriver ValidationDriver() =>
+        PipelineFixture.Driver(new ValidationGenerator(), BuildProperties.None);
 
     internal static void AllAreCycles(IEnumerable<Diagnostic> found) =>
         Assert.All(found, d => Assert.Equal("APILITE045", d.Id));

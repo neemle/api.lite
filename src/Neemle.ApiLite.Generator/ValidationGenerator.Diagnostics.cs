@@ -3,8 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Text;
-using Applied = (Neemle.ApiLite.Generator.ValidationKind Kind, Microsoft.CodeAnalysis.AttributeData Attribute,
-    Microsoft.CodeAnalysis.IPropertySymbol Declared);
 
 namespace Neemle.ApiLite.Generator;
 

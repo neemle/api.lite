@@ -69,8 +69,10 @@ internal static class ValidTargets
     internal static bool Checks(INamedTypeSymbol root, IAssemblySymbol from)
     {
         var graph = Explore(root, from);
+        var cyclic = CyclicNodes<INamedTypeSymbol>.Of(
+            graph.Visited, type => graph.Nodes[type].Targets, SymbolEqualityComparer.Default);
         var live = new HashSet<ISymbol>(
-            graph.Visited.Where(type => graph.Nodes[type].Declares || OnCycle(graph, type)),
+            graph.Visited.Where(type => graph.Nodes[type].Declares || cyclic.Contains(type)),
             SymbolEqualityComparer.Default);
         bool grew;
         do
@@ -82,18 +84,6 @@ internal static class ValidTargets
         }
         while (grew);
         return live.Contains(root);
-    }
-
-    private static bool OnCycle(Graph graph, INamedTypeSymbol type)
-    {
-        foreach (var target in graph.Nodes[type].Targets)
-        {
-            var reached = Visit<INamedTypeSymbol>(
-                target, next => graph.Nodes[next].Targets, SymbolEqualityComparer.Default);
-            if (reached.Contains(type, SymbolEqualityComparer.Default)) return true;
-        }
-
-        return false;
     }
 
     internal static List<T> Visit<T>(T root, Func<T, IEnumerable<T>> next, IEqualityComparer<T> same)
