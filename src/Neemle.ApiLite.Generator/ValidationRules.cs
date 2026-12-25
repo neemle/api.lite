@@ -18,9 +18,9 @@ internal static class ValidationRules
             .Select(read => read.Kind.Rule(property, read.Site))]);
 
     // What the [ApiParam] constraints of a route or query parameter are as rules (APIL-124, OQ-017): [ApiParam] is
-    // sugar for the model the body attributes make, so the default text and the code of each come from the registry. The
-    // order is the order they are checked in. Format and Single have no rule kind, and ValuesFrom and NumbersFrom give
-    // none.
+    // sugar for the model the body attributes make, so the default text and the code of each come from the registry.
+    // The order is the order they are checked in. Format and Single have no rule kind, and ValuesFrom and NumbersFrom
+    // give none.
     internal static IEnumerable<ValidationRule> FromApiParam(string name, ApiParamDoc doc)
     {
         if (!doc.Values.IsDefaultOrEmpty) yield return Sugar(ValidationKinds.OneOf, name, doc.Values);
