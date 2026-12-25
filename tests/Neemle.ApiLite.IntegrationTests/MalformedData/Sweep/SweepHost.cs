@@ -38,13 +38,6 @@ public sealed class SweepHost : IAsyncLifetime
                 await response.Content.ReadAsStringAsync(), Times != before);
         }
 
-        internal async Task<int> Status(HttpRequestMessage request)
-        {
-            using var _ = request;
-            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
-            return (int)response.StatusCode;
-        }
-
         internal Task<Answer> Get(string path) => Send(new HttpRequestMessage(HttpMethod.Get, path));
 
         internal Task<Answer> Post(string path, byte[] body, string contentType = "application/json") =>

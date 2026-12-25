@@ -70,7 +70,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
     private readonly record struct Binder(
         string Helper, string Catalogue, bool Guard, bool Optional, bool BareString = false,
         string? TypeArg = null, CsExpression[]? Extra = null, string? Schema = null, bool ArrayValues = false,
-        bool ObjectValues = false);
+        bool ObjectValues = false, CsExpression[]? Trailing = null);
 
     private readonly record struct Bound(
         string Slot, string Argument, string Catalogue, bool Required, bool BareString, string? Hint, bool Guard,
@@ -789,6 +789,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                         .Concat(binder.Extra ?? [])
                         .Append(Gen.OutVar(local))
                         .Append(last)
+                        .Concat(binder.Trailing ?? [])
                         .ToArray());
                 CsStatement guarded;
                 if (malformed.TryGetValue(slot, out var declared))
@@ -799,7 +800,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 }
                 else
                     guarded = Guard(Gen.Not(Call(Gen.OutVar($"__g{index}"))),
-                        Cs.Return(Refused(binder, Cs.Id($"__g{index}"), requiredArguments.Contains(names[0]))));
+                        Cs.Return(Refused(binder, Cs.Id($"__g{index}"), demanded)));
                 bindings.Add([.. blank, guarded]);
                 slots[slot] = (local, binder.Helper, true);
                 return local;
@@ -977,12 +978,14 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                     if (MemberProse(spc, where, p.Name, shape, field) is not { } read) return null;
                     var slot = $"{p.Name}.{field.Name}";
                     Binder? forced = null;
-                    if (field.Type.NullableAnnotation == NullableAnnotation.NotAnnotated
-                        && SetElement(Unwrapped(field.Type)) is { } element)
+                    if (SetElement(Unwrapped(field.Type)) is { } element)
                     {
-                        lists.Add(aliases.TryGetValue(slot, out var spelt) ? spelt[0] : Casing.Camel(field.Name));
+                        var demanded = field.Type.NullableAnnotation == NullableAnnotation.NotAnnotated;
+                        if (demanded)
+                            lists.Add(aliases.TryGetValue(slot, out var spelt) ? spelt[0] : Casing.Camel(field.Name));
                         if (element.SpecialType == SpecialType.System_String)
-                            forced = new Binder("TryStrList", "array", true, true, BareString: true);
+                            forced = new Binder(
+                                "TryStrSet", "array", true, true, BareString: true, Trailing: [Cs.Literal(demanded)]);
                     }
 
                     if (Bindable(slot, field.Type, Casing.Camel(field.Name), read.Hint, forced)
