@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 using Microsoft.AspNetCore.Http;
 using Xunit;
@@ -37,6 +38,26 @@ public sealed class WebhookClientTests
             Assert.False(hit.Headers.ContainsKey("Cookie"));
             Assert.False(hit.Headers.ContainsKey("Authorization"));
         });
+    }
+
+    [Fact(DisplayName = "[SEC][UC-045] [APIL-171 AC5] the trace context and baggage of the caller are not sent to the "
+                        + "URL")]
+    public async Task The_ambient_activity_is_not_sent()
+    {
+        using var tls = LoopbackTls.Create();
+        await using var endpoint = await WebhookEndpoint.StartAsync(
+            tls, (context, _) => context.Response.WriteAsync("ok"));
+        using var client = new McpWebhookHttpClient(new McpOptions(), tls.Validate);
+        using var activity = new Activity("caller").Start();
+        activity.TraceStateString = "vendor=1";
+        activity.AddBaggage("user", "42");
+
+        await client.SendAsync(Request(endpoint.Url));
+
+        var hit = Assert.Single(endpoint.Hits);
+        Assert.Empty(hit.Headers.Keys.Intersect(
+            ["traceparent", "tracestate", "baggage", "Correlation-Context", "Request-Id"],
+            StringComparer.OrdinalIgnoreCase));
     }
 
     [Theory(DisplayName = "[UC-045] [APIL-171 AC3] no more of the answer is read than asked, plus the one byte that "

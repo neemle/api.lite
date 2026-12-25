@@ -172,6 +172,35 @@ public sealed class SubscribeTests
         Assert.Empty(await rig.HeldAsync());
     }
 
+    [Theory(DisplayName = "[SEC][UC-045] [APIL-118 AC2] [APIL-118 AC6] a blank or all-zero user id is not a signed-in "
+                          + "caller of either method")]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData("00000000-0000-0000-0000-000000000000")]
+    public async Task A_caller_with_no_id(string user)
+    {
+        using var rig = new IntakeRig();
+        await rig.SubscribeAsync();
+
+        var made = await rig.SubscribeAsync(IntakeRig.Subscribe(url: "https://other.example/hook"), user);
+        var removed = await rig.UnsubscribeAsync(user: user);
+
+        Assert.Contains("\"code\":-32024,", made.Body, StringComparison.Ordinal);
+        Assert.Contains("\"code\":-32024,", removed.Body, StringComparison.Ordinal);
+        Assert.Single(rig.Endpoint.Requests);
+        Assert.Single(await rig.HeldAsync());
+    }
+
+    [Fact(DisplayName = "[UC-045] [APIL-118 AC1] a subject that is not a GUID is a caller of a public type")]
+    public async Task A_subject_that_is_not_a_guid()
+    {
+        using var rig = new IntakeRig();
+
+        await rig.SubscribeAsync(user: "alice");
+
+        Assert.Equal("alice", Assert.Single(await rig.HeldAsync()).Caller.UserId);
+    }
+
     [Theory(DisplayName = "[SEC][UC-045] [APIL-118 AC3] an endpoint that is not verified answers -32027 with the "
                           + "reason and nothing is stored")]
     [InlineData(McpWebhookOutcome.Answered, "challenge_failed")]

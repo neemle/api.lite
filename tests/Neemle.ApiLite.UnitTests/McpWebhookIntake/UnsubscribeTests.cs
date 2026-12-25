@@ -65,6 +65,19 @@ public sealed class UnsubscribeTests
         GoldenJson.AssertByteExact(Removed, reply.Body);
     }
 
+    [Fact(DisplayName = "[UC-045] [APIL-118 AC6] the name of a type that is gone is taken in any casing")]
+    public async Task A_removed_type_in_another_casing()
+    {
+        using var rig = new IntakeRig();
+        await rig.SubscribeAsync(IntakeRig.Subscribe("ORDERS"));
+        rig.Registry.Remove("orders");
+
+        var reply = await rig.UnsubscribeAsync(IntakeRig.Unsubscribe("Orders"));
+
+        GoldenJson.AssertByteExact(Removed, reply.Body);
+        Assert.Empty(await rig.HeldAsync());
+    }
+
     [Fact(DisplayName = "[UC-045] [APIL-118 AC5] an expired subscription is unknown")]
     public async Task An_expired_subscription()
     {
