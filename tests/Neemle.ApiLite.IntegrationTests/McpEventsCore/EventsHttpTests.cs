@@ -87,7 +87,9 @@ public sealed class EventsHttpTests : IAsyncLifetime
 
         using var document = JsonDocument.Parse(reply.Body);
         var capabilities = document.RootElement.GetProperty("result").GetProperty("capabilities");
-        Assert.Equal("""{"io.modelcontextprotocol/events":{}}""", capabilities.GetProperty("extensions").GetRawText());
+        Assert.Equal(
+            """{"io.modelcontextprotocol/events":{"listChanged":true}}""",
+            capabilities.GetProperty("extensions").GetRawText());
     }
 
     [Fact(DisplayName = "[SEC][UC-045] [APIL-108 AC2] on the legacy era events/list is an unknown method with Events "

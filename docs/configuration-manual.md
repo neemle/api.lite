@@ -66,6 +66,22 @@ property compiles unless a tool declares a `Resolved` access.
 - `JsonLiteEmbedded`: set to `true` by the package wherever the generators run and `ApiLiteRuntimeOnly` is not `true`,
   so that json.lite's own generator stands down. Leave it alone.
 
+### Validation
+
+- `ApiLitePublishValidation`, default `false`: `true` or `false`. `true` asks that the schema keywords of `[Email]`,
+  `[MinLength]` and `[MaxLength]` be published in the OpenAPI body schema and in the `tools/list` argument schema too,
+  beside the keywords of the other rules, which both publish either way. Any other value reports
+  `APILITE046` and `false` is used.
+- `ApiLiteValidationErrors`, default `first`: `first` or `list`. `list` asks for every failed rule in the answer: a
+  REST body refusal keeps `error` as the first message and adds `errors`, one `field`, `code` and `message` per failed
+  rule, at most 100, with `"truncated":true` when some were left out. The array covers the declarative rules of the body
+  only; route, query and `[ApiParam]` refusals carry none. A `[Check]` or `[Valid]` that follows another rule of its
+  member is skipped when an earlier rule of that member failed. An MCP tool error keeps the first message as its text
+  and adds the same `errors` to its envelope, for the first body parameter that fails; there `field` starts with the
+  argument name the client sent, also where the tool renames the member. Any other value reports `APILITE046` and
+  `first` is used.
+- For both of these, spaces around a value are ignored, and a property that is empty or blank is its default.
+
 ### Switches
 
 - `ApiLiteRuntimeOnly`, default not set: `true` keeps the generators out of this project; it gets the runtime types
@@ -135,24 +151,79 @@ sent, and the action does not run. A `double` or a `float` is read only when it 
 no group separator: `1,5` and `1,000` do not parse, on REST as on MCP, and neither does a `double`, `float` or `decimal`
 query parameter sent twice (`?d=1&d=2`).
 
+- REST, a repeated query key: a parameter that takes one value answers `400` when its key is sent more than once, a
+  `string` included (`{"error":"s was supplied more than once and takes a single value. ..."}`). A value that does not
+  parse once the occurrences are joined answers its parse refusal instead. A list parameter takes every occurrence.
+- REST, body charset: both JSON modes read the body in the declared charset, quoted or not, and answer `400` to one they
+  cannot read. The default mode also takes `utf8`. `POST McpPath` reads its body the same way and answers a charset it
+  cannot read, or bytes outside it, as a `-32700` parse error.
+- REST, body: a member sent twice, at any depth, answers `400 {"error":"invalid JSON body"}` in both JSON modes.
+- REST, body: a number read into an enum that the enum does not define answers `400 {"error":"invalid JSON body"}` in
+  both JSON modes; a `[Flags]` enum takes any combination of its members.
+- Dates: a `DateTime` or `DateOnly` route or query value, and a `DateTime?` MCP argument, write the year, the month and
+  the day. A text that leaves one out is refused, never completed from the server's clock.
+- REST, body: unreadable content anywhere in a body, in a member the type declares or not, answers
+  `400 {"error":"invalid JSON body"}` in both JSON modes: a lone surrogate in any value or member name, bytes not valid
+  in the declared charset (UTF-8 when none is declared) and a number that overflows a `double`. So does a `double` or
+  `float` member, element or dictionary value that overflows (`1e999`, `1e39` into a `float`). A well-formed member the
+  type does not declare is skipped.
+- REST, body under `ApiLiteJson=stj`: the whole body is checked before it is read, a charset the runtime does not know
+  answers `400 {"error":"request body must be JSON"}`, the body is read no deeper than the context allows, and a member
+  the serializer cannot read (no converter for its type) or one that throws while its value is set answers
+  `400 {"error":"invalid JSON body"}`.
+- REST, body: a required member left out answers `400 {"error":"<path> is required"}`, and JSON `null` for a member, a
+  list element or a dictionary value whose type has no null answers `400 {"error":"<path> must not be null"}`; the
+  path is in wire names with indexes (`lines[1].sku`). A member is required when it is non-nullable and has no value
+  of its own to keep, value types included, or is marked `required`, `[JsonRequired]` or `[JsonLiteRequired]`. A
+  value of its own is a constructor parameter default, an initializer, or, for a settable member, an assignment the
+  constructor makes in its own body; `null!` and `default!` are no value. A value the constructor only gets through
+  `: this(...)`, or one of several base constructors assigns, is not seen: such a member stays required. Nullable
+  members, nullable-oblivious references, `Optional<T>`, `Clearable<T>`, `StrictNumeric<T>` and any-JSON members may
+  be left out. JSON `null` stays a value for an element of a list or dictionary of any-JSON or of those wrappers,
+  and for a key of a `[McpConfiguredMap]` container. Under `ApiLiteJson=stj` nothing is asked of a type that has its
+  own converter, on the type or typed in the context's `Converters`; a `JsonConverterFactory` listed there is not
+  asked which types it converts. A member of a referenced assembly's type is required only when marked, or when a
+  constructor parameter with no default binds it. A known limit: the codec of the default JSON path sets every
+  `init` member, so there a left-out one would lose its initializer and is refused as required instead (send the
+  member); `ApiLiteJson=stj` keeps the declared default. The fix belongs in `Neemle.JsonLite`. A rule of the type
+  that refuses answers first, with its own text.
+- MCP, required body members: a non-nullable list member of a body that is left out, or sent as `null`, answers the
+  same text as a tool error of kind `Validation`, after the rules of the body; `tools/list` marks it `required`, and
+  an empty list is taken. The other members are refused where they are bound. A list that is an action parameter of
+  its own is not covered: left out, it is still `null`. The OpenAPI document lists every required member of a body
+  type in `required`. The strings of a body's string list reach the action as sent, untrimmed; a blank one is
+  refused.
 - REST, route and query: a non-empty value that does not parse for a nullable typed parameter answers `400` with
   `{"error":"route parameter 'id' must be a valid int"}` or `{"error":"query parameter 'size' must be a valid int"}`. An
   absent or empty value is `null`. A `string?` takes any text.
 - MCP, arguments: an optional `Guid?`, `int?` or `double?` argument that cannot be read answers a tool error that names
   it (an optional `Guid?` with a `Malformed` literal answers that literal). An absent, JSON `null` or empty argument is
-  `null`. A `string` or `bool` argument of the wrong JSON kind is refused before dispatch, as before. An optional
-  `JsonLiteValue?` argument nested deeper than 64 levels answers a tool error that names it; a required one answers the
-  `Mask`.
+  `null`. A required id, number or date sent as an empty string (required by its type, by `Required` or by
+  `RequiredGroups`) answers a `Validation` tool error `<name> is required` and nothing runs. A `string` or `bool` argument of the wrong JSON kind is refused before dispatch, as before. An optional
+  `JsonLiteValue?` argument nested deeper than 64 levels answers a tool error that names it.
+- MCP, a required `Guid`, `int`, `double` or `JsonLiteValue` argument that cannot be read answers a tool error of kind
+  `Validation` that names it (`id must be a valid guid`), or its `Malformed` literal when it declares one. So does an id
+  a model is asked about that is empty, unreadable or `Guid.Empty`. Neither answers `Forbidden` or the `Mask`.
+- MCP, a `JsonLiteValue` argument that holds an object with a repeated member, or a number that overflows a `double`,
+  is refused like any other argument that cannot be read.
 - MCP, `arguments` itself: it is a JSON object. Any other JSON value answers a tool error, also for a tool that needs
   no argument; absent and `null` mean no arguments.
 - MCP, the call itself: a `tools/call` that sends `params`, `name` or `arguments` twice answers a tool error that names
   the member (`'arguments' appears more than once. ...`) and no tool runs. A host that parses the request itself and
   calls `McpHost.AnswerAsync` without the `McpJsonRpc` framing is not covered.
+- MCP, the request: a repeated `method`, `id` or `params._meta` is `-32600` Invalid Request. Malformed
+  `subscriptions/listen` and `events/list` parameters are `-32602` Invalid params (`400`): `params` and
+  `notifications` are objects, `toolsListChanged` is a boolean, `cursor` is a string.
+- MCP, two spellings of one argument (`Arguments = ["id = id | thingId"]`): sending both with different values answers a
+  tool error and no tool runs. A record in a list argument that has a member it does not declare is refused naming its
+  path.
 - MCP, records in a list argument: an optional `Guid?`, `int?`, `double?`, `bool?`, `string?` or `JsonLiteValue?`
   member that holds a value of the wrong JSON kind, or one that cannot be read, answers a tool error that names the
   member by its path (`lines[0].extra must be a whole number; got 1.5. ...`). An absent or JSON `null` member is `null`,
   and so is an empty string for any of these types but `string?` and `JsonLiteValue?`, which keep it. A record that
   sends a member twice answers a tool error that names it (`lines[0].count appears more than once. ...`).
+- MCP, a set of strings that is an action parameter: the strings reach the action as sent, untrimmed; a blank one is
+  refused.
 - MCP, a set of `Guid`: every element is a UUID string. Any other element, JSON `null` and `""` included, answers a tool
   error that names it (`ids[1] must be a UUID; ...`).
 
@@ -167,9 +238,13 @@ member left out states no constraint (`Single` is `false`, the type members are 
 unset):
 
 - `Single`: at most one occurrence of an `IReadOnlyList<string>` query parameter.
-- `Values`, `ValuesFrom` (an enum type), `MinLength`, `MaxLength` and `Format`: constraints on a text parameter.
-  `Format` is one of `uuid`, `date` and `date-time`.
-- `NumbersFrom` and `Minimum`, `Maximum`: the allowed numbers and the range of a numeric parameter.
+- `Values`, `MinLength`, `MaxLength` and `Format`: constraints on a text parameter. `Format` is one of `uuid`, `date`
+  and `date-time`. A route token is a text parameter only when the action receives it as a `string` or a `string?`.
+- `ValuesFrom` (an enum type): the member names are published as the set of a text parameter's schema. It checks
+  nothing.
+- `Minimum`, `Maximum`: the range of a numeric parameter.
+- `NumbersFrom` (a type that holds whole-number constants): supplies the `{Name}` placeholders of the description. It
+  constrains nothing.
 
 A constraint the parameter's type cannot honour is `APILITE012`. `[AuditPermissionDenial(entityType, attempted)]` takes
 `EntityIdRouteParameter`, and `[McpConfiguredMap]` takes `AllowsStringArrayValues` and `AllowsObjectValues` (both
@@ -194,6 +269,8 @@ A constraint the parameter's type cannot honour is `APILITE012`. `[AuditPermissi
   segment or a leading `~`.
 - `McpServerName` (`api`): the MCP `serverInfo.name`.
 - `McpInstructions` (none): the MCP `instructions`; left out of `initialize` while it is null.
+- `ResponseHeaders` (empty): headers `MapApiLite()` puts on the answers of the endpoints it maps, see
+  [Response headers](#response-headers).
 
 The application registers what it needs, and `MapApiLite()` refuses to start naming any service an action or controller
 needs that is missing: `IAuthenticator` for an `[Authorize]` action, the service class of every model whose method a
@@ -226,6 +303,28 @@ Four defaults decide who is let in, and none of them adds a check of its own:
   ([concepts](concepts.md#security-and-admission-rest-and-mcp)).
 - **A host that declares no model.** Nothing is gated by a model: no route token is read, no MCP tool needs an access
   declaration, and an action is as open as its `[Authorize]` and `[RequirePermission]` make it.
+
+## Response headers
+
+`options.ResponseHeaders` is a name to value map, names compared without case. It is empty by default, and the library
+then adds no header of its own. It is read once, when `MapApiLite()` maps the endpoints. For example:
+
+```csharp
+services.AddApiLite(o => o.ResponseHeaders["X-Content-Type-Options"] = "nosniff");
+```
+
+- **Where they are written.** On every answer of the generated REST endpoints, the OpenAPI document, `POST McpPath`
+  and the protected-resource metadata, refusals included. They are sent to anonymous callers too, so put nothing in a
+  value that such a caller may not read.
+- **Where they are not.** On an endpoint the application maps itself, and on an answer routing gives before any of
+  those endpoints is reached (`404`, `405`). Use the application's own middleware for those.
+- **Collisions.** A header the answer already carries under the same name is kept as it is; the configured value is not
+  added to it.
+- **Refused entries.** `MapApiLite()` refuses to start, maps nothing and names the header (not its value) when a name is
+  not an HTTP token; when it is `Content-Type`, `Content-Length`, `Content-Encoding`, `Transfer-Encoding`, `Trailer`,
+  `TE`, `Connection`, `Keep-Alive`, `Upgrade`, `WWW-Authenticate` or `Retry-After`, in any case; or when a value is
+  empty, starts or ends with a space or a tab, or holds anything but tab and visible ASCII.
+- **CORS.** This is no CORS policy and answers no preflight. Configure CORS with ASP.NET Core's own.
 
 ## OpenAPI
 
@@ -345,6 +444,44 @@ It is repeatable, one for each model the tool names. A host that declares at lea
 an `Arg` name arguments the tool declares, and a tool that publishes every model argument optional needs an
 `AbsentReason` (`APILITE022` to `APILITE028`). A host that declares no model needs none (an `Unscoped` one is accepted
 and ignored, and a `Bound` or `Resolved` one names a model nobody declares: `APILITE026`).
+
+### MCP options
+
+The members of `ApiLiteOptions.Mcp`. Behaviour is in [concepts](concepts.md#mcp-eras-discovery-runtime-tools-and-notifications)
+and [MCP events](mcp-events.md).
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `McpOptions.Eras` | `Both` | `Legacy`, `Modern` or `Both` |
+| `McpOptions.AllowedOrigins` | `empty` | browser origins allowed besides the server's own |
+| `McpOptions.TimeProvider` | `TimeProvider.System` | the clock of the MCP surface |
+| `McpOptions.CacheTtl` | `60000 ms` | `ttlMs` of discovery and lists; zero allowed |
+| `McpOptions.KeepAlive` | `15000 ms` | keep-alive comments of a stream |
+| `McpOptions.MaxStreams` | `100` | open streams of the process |
+| `McpOptions.StreamQueueFrames` | `64` | frames a stream may fall behind |
+| `McpOptions.ProgressMinInterval` | `100 ms` | least time between progress frames |
+| `McpOptions.ProgressWriteTimeout` | `10000 ms` | one blocked progress write |
+| `McpOptions.Events` | `false` | the Events extension |
+| `McpOptions.EventDelivery` | `Poll` | delivery modes the host offers |
+| `McpOptions.EventCursorKey` | `empty` | cursor key of the in-memory source: empty or at least 32 bytes |
+| `McpOptions.EventRingCapacity` | `256` | occurrences held per type |
+| `McpOptions.EventPayloadMaxBytes` | `65536` | one event payload |
+| `McpOptions.EventMaxEventsBound` | `1000` | greatest `maxEvents` |
+| `McpOptions.EventMaxAgeMsBound` | `86400000` | greatest `maxAgeMs` |
+| `McpOptions.EventArgumentsMaxBytes` | `8192` | subscription arguments |
+| `McpOptions.EventArgumentsMaxDepth` | `16` | their nesting, 1 to 64 |
+| `McpOptions.EventNextPollMs` | `30000` | `nextPollMs` of a poll answer |
+| `McpOptions.EventStreamReadMs` | `1000` | how often a push stream reads |
+| `McpOptions.EventHeartbeatMs` | `30000` | heartbeat of a stream that asks for none |
+| `McpOptions.EventHeartbeatMinMs` | `1000` | least heartbeat granted |
+| `McpOptions.EventHeartbeatMaxMs` | `60000` | most heartbeat granted |
+| `McpOptions.WebhookTimeoutMs` | `10000` | one attempt of the default webhook client |
+| `McpOptions.WebhookTtlMs` | `3600000` | grant of a subscription that asks for none |
+| `McpOptions.WebhookTtlMinMs` | `60000` | least grant |
+| `McpOptions.WebhookTtlMaxMs` | `86400000` | most grant that expires |
+| `McpOptions.WebhookReadMs` | `1000` | how often delivery reads |
+| `McpOptions.WebhookMaxAttempts` | `5` | attempts of one message |
+| `McpOptions.WebhookRetryBaseMs` | `1000` | base of the exponential backoff between attempts, with jitter, capped |
 
 ## The two JSON paths
 

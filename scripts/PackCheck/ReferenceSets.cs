@@ -10,7 +10,7 @@ internal static class ReferenceSets
 {
     const string RuntimeEntry = "lib/net10.0/Neemle.ApiLite.Runtime.dll";
     const string LockFileName = "packages.lock.json";
-    static readonly string[] Roots = ["src", "tests", "demo"];
+    static readonly string[] Roots = ["src", "tests", "demo", "demo-phone"];
     static readonly string[] MsBuildExtensions = [".csproj", ".props", ".targets"];
     static readonly HashSet<string> ItemNames = ["PackageReference", "GlobalPackageReference", "PackageVersion"];
 
@@ -22,7 +22,9 @@ internal static class ReferenceSets
         "Microsoft.Extensions.DependencyInjection.Abstractions", "Microsoft.Extensions.Features",
         "Microsoft.Extensions.Hosting.Abstractions",
         "Microsoft.Extensions.Primitives", "Microsoft.Net.Http.Headers",
-        "Neemle.JsonLite.Runtime", "System.Collections", "System.Collections.Immutable", "System.ComponentModel", "System.Linq", "System.Memory", "System.Runtime",
+        "Neemle.JsonLite.Runtime", "System.Collections", "System.Collections.Immutable", "System.ComponentModel",
+        "System.Diagnostics.DiagnosticSource", "System.Linq", "System.Memory", "System.Net.Http",
+        "System.Net.Primitives", "System.Net.Security", "System.Runtime",
         "System.Runtime.InteropServices", "System.Security.Claims", "System.Security.Cryptography",
         "System.Text.Encoding.Extensions",
         "System.Text.Encodings.Web", "System.Text.Json", "System.Text.RegularExpressions", "System.Threading",
@@ -54,6 +56,7 @@ internal static class ReferenceSets
 
     static readonly Dictionary<string, string[]> PackageReferences = new(StringComparer.Ordinal)
     {
+        ["demo-phone/PhoneDemo.csproj"] = ["Neemle.ApiLite", "libphonenumber-csharp"],
         ["demo/ApiLiteDemo.csproj"] = ["Neemle.ApiLite"],
         ["src/Neemle.ApiLite.Generator/Neemle.ApiLite.Generator.csproj"] = CodeGenerationPackages,
         ["src/Neemle.ApiLite.Runner/Neemle.ApiLite.Runner.csproj"] = CodeGenerationPackages,

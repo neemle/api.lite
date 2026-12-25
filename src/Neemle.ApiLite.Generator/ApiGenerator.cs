@@ -30,6 +30,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
         ApiPipeline.EmitControllers(context, standDown, bindings, declarations, ApiPipeline.Buildable(read));
         ReportParameterProblems(context, standDown, bindings);
         InertToolParameters.Register(context, standDown);
+        RestBodyProse.Register(context, standDown);
     }
 
     private static void ReportParameterProblems(
@@ -103,10 +104,10 @@ public sealed class ApiGenerator : IIncrementalGenerator
         ReadController(s, ModelDeclarations.Empty);
 
     internal static Controller ReadController(
-        INamedTypeSymbol s, ModelDeclarations declarations, OpenApiWireSettings? wire = null)
+        INamedTypeSymbol s, ModelDeclarations declarations, OpenApiWireSettings? wire = null, bool list = false)
     {
         var deps = PublicConstructor(s)!.Parameters.Select(p => p.Type.ToDisplayString()).ToImmutableArray();
-        var checks = new BodyChecks(s.ContainingAssembly, wire);
+        var checks = new BodyChecks(s.ContainingAssembly, wire, list);
 
         var optIn = ReadRoutePrefix(s).OptIn;
 
@@ -131,8 +132,9 @@ public sealed class ApiGenerator : IIncrementalGenerator
                     // The controller is declared in this compilation, so its assembly is the compilation's assembly.
                     var (validate, rest) = (underlying ?? p.Type) is INamedTypeSymbol bt ? checks.Of(bt) : default;
                     return new AParam(p.Name, t, "body", BodyTypeName(p.Type), validate, InertValidation: inert,
-                        Maps: MapValueChecks(p.Type), ValidateUnderlying: validate && underlying is not null,
-                        ValueBody: p.Type.IsValueType && underlying is null, RestValidator: rest);
+                        Maps: MapValueChecks(underlying ?? p.Type), Underlying: underlying is not null,
+                        ValueBody: p.Type.IsValueType && underlying is null, RestValidator: rest,
+                        Shape: wire is null ? null : RequiredMembers.Shape(p.Type, wire, s.ContainingAssembly));
                 }
                 if (role == ParameterRole.Current)
                     return new AParam(p.Name, t, "current", null, InertValidation: inert);
@@ -155,7 +157,8 @@ public sealed class ApiGenerator : IIncrementalGenerator
                 security.Permission, security.DenialAudits, ps, OutcomeCarrier(m.ReturnType),
                 OutcomeOkTypeName(m.ReturnType), security.ModelTokens, security.Gates, security.SkipResourceGates,
                 OutcomeShape(m.ReturnType)?.TypeArguments[0].ToDisplayString(), OutcomeCarriesOkStatus(m.ReturnType),
-                declarations.Models.Any(x => x.Parent is null && security.ModelTokens.Contains(x.Token))));
+                declarations.Models.Any(x => x.Parent is null && security.ModelTokens.Contains(x.Token)),
+                security.Schemes));
         }
         return new Controller(s.ContainingNamespace.DeclaredName(), s.Name, deps, actions.ToImmutableArray());
     }
@@ -166,10 +169,10 @@ public sealed class ApiGenerator : IIncrementalGenerator
             ? wrapped.TypeArguments[0]
             : null;
 
-    private static IEnumerable<CsStatement> BodyStatements(AParam p, string? json, string validation) =>
+    private static IEnumerable<CsStatement> BodyStatements(AParam p, string? json, ApiLiteBindings b) =>
         BodyEmit.Statements(new BodyBinding(
-            p.TypeFull, p.Name, json, p.BodyTypeName!, p.Validate, validation, p.Maps, p.ValidateUnderlying,
-            p.ValueBody, p.RestValidator ? "ValidateRest" : "Validate"));
+            p.TypeFull, p.Name, json, p.BodyTypeName!, p.Validate, b.McpArgumentValidation, p.Maps, p.Underlying,
+            p.ValueBody, p.RestValidator ? "ValidateRest" : "Validate", p.Shape, ValidationOptions.From(b).ListErrors));
 
     // A REST body parameter whose type carries Neemle.ApiLite.Validation rules that no generated validator checks.
     internal sealed record UncheckedBody(
@@ -183,14 +186,14 @@ public sealed class ApiGenerator : IIncrementalGenerator
         UnconstructibleController? Unconstructible = null);
 
     internal static ControllerRead ReadControllerAndUncheckedBodies(
-        INamedTypeSymbol s, ModelDeclarations declarations, OpenApiWireSettings wire)
+        INamedTypeSymbol s, ModelDeclarations declarations, OpenApiWireSettings wire, bool list = false)
     {
         if (PublicConstructor(s) is null)
             return new ControllerRead(
                 null, ImmutableArray<UncheckedBody>.Empty,
                 // A controller is read from its declaration, so it has a source location.
                 new UnconstructibleController(s.Locations[0], s.ToDisplayString()));
-        var controller = ReadController(s, declarations, wire);
+        var controller = ReadController(s, declarations, wire, list);
         var found = ImmutableArray.CreateBuilder<UncheckedBody>();
         // ReadController adds one action per VerbActions entry and one AParam per parameter, in order: the body
         // classification is the one it made, not a second test.
@@ -278,6 +281,8 @@ public sealed class ApiGenerator : IIncrementalGenerator
 
                 var permissionDenialAudit = ValidatePermissionDenialAudit(spc, a, plan);
 
+                if (a.Schemes is { } schemes) ReportSchemeList(spc, a, schemes);
+
                 var outcomeOkTypeName = a.OutcomeCarrier == b.Outcome ? a.OutcomeOkTypeName : null;
                 if (outcomeOkTypeName is not null && json is null && !b.UsesJsonLite)
                     spc.ReportDiagnostic(Diagnostic.Create(OutcomeWithoutJsonContext, null, a.Name, a.Route));
@@ -297,9 +302,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
                         case "ctx": callArgs.Add(Cs.Id("ctx")); continue;
                         case "abort": callArgs.Add(Cs.Id("ctx").Member("RequestAborted")); continue;
                         case "current":
-                            callArgs.Add(p.TypeFull == "System.Guid"
-                                ? EndpointEmit.GlobalTypeReference("System.Guid").Member("Parse").Call(Cs.Id("__uid"))
-                                : Cs.Id("__uid"));
+                            callArgs.Add(p.TypeFull == "System.Guid" ? CurrentUserEmit.Id : Cs.Id("__uid"));
                             continue;
                         case "pat":
                             if (!p.Nullable)
@@ -325,7 +328,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
                             }
                             else
                             {
-                                bindings.AddRange(BodyStatements(p, json, b.McpArgumentValidation));
+                                bindings.AddRange(BodyStatements(p, json, b));
                             }
                             break;
                     }
@@ -353,7 +356,8 @@ public sealed class ApiGenerator : IIncrementalGenerator
                     isOutcome ? outcomeOkTypeName : null,
                     isOutcome && b.UsesJsonLite ? a.OutcomeOkTypeFull : null,
                     isOutcome && a.OutcomeOkStatus,
-                    plan));
+                    plan,
+                    a.Schemes));
             }
         }
 
@@ -509,7 +513,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
 
         string kind;
         string? queryType = null;
-        if (role == ParameterRole.Route) kind = "route";
+        if (role == ParameterRole.Route) { kind = "route"; queryType = QueryTypeOf(p.Type); }
         else if (role == ParameterRole.Query) { kind = "query"; queryType = QueryTypeOf(p.Type); }
         else if (!published && new McpToolGenerator(b).BindsOneArgument(p.Type)) kind = "mcp";
         else
@@ -711,6 +715,30 @@ public sealed class ApiGenerator : IIncrementalGenerator
         "being verified.",
         "ApiLite", DiagnosticSeverity.Error, true);
 
+    private static void ReportSchemeList(SourceProductionContext spc, Action action, string list)
+    {
+        var elements = ProviderName.Split(list);
+        foreach (var element in elements.Where(e => !ProviderName.IsValid(e)))
+            spc.ReportDiagnostic(Diagnostic.Create(
+                MalformedSchemeList, null, action.Name, action.Route, list, element));
+        foreach (var repeated in elements.Where(e => ProviderName.IsValid(e))
+                     .GroupBy(e => e, System.StringComparer.Ordinal).Where(g => g.Count() > 1))
+            spc.ReportDiagnostic(Diagnostic.Create(
+                RepeatedScheme, null, action.Name, action.Route, repeated.Key, list));
+    }
+
+    internal static readonly DiagnosticDescriptor MalformedSchemeList = new(
+        "APILITE067", "An [Authorize(Scheme = ...)] list is malformed",
+        "Action '{0}' (route '{1}') declares [Authorize(Scheme = \"{2}\")] with the element '{3}', which is not a " +
+        "provider name. The list is split on ',' with nothing trimmed, and each element is letters, digits, '.', " +
+        "'_' and '-'.",
+        "ApiLite", DiagnosticSeverity.Error, true);
+
+    internal static readonly DiagnosticDescriptor RepeatedScheme = new(
+        "APILITE051", "An [Authorize(Scheme = ...)] list names a scheme twice",
+        "Action '{0}' (route '{1}') names '{2}' twice in [Authorize(Scheme = \"{3}\")]. Name each provider once.",
+        "ApiLite", DiagnosticSeverity.Error, true);
+
     private static readonly DiagnosticDescriptor LeadingSlashInActionRoute = new(
         "APILITE003", "Opted-in action route begins with a leading slash",
         "Action route '{0}' begins with '/'; when the controller opts into the route-prefix model " +
@@ -750,7 +778,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
         string? OutcomeCarrier = null, string? OutcomeOkTypeName = null,
         EquatableArray<string> RouteTokens = default, EquatableArray<GateUse> Gates = default,
         bool SkipResourceGates = false, string? OutcomeOkTypeFull = null, bool OutcomeOkStatus = false,
-        bool NamesRootModelToken = false)
+        bool NamesRootModelToken = false, string? Schemes = null)
     {
         internal EquatableArray<string> HookTokens => ModelHooks.HookTokens(SkipResourceGates, RouteTokens);
 
@@ -761,14 +789,17 @@ public sealed class ApiGenerator : IIncrementalGenerator
     internal sealed record AParam(string Name, string TypeFull, string Kind, string? BodyTypeName, bool Validate = false,
         string? QueryType = null, bool QueryRequired = false, bool InertValidation = false, ApiParamDoc? Doc = null,
         bool Nullable = false, EquatableArray<EndpointEmit.MapValueCheck> Maps = default,
-        bool ValidateUnderlying = false, string? ModelToken = null, bool ValueBody = false,
-        bool RestValidator = false);
+        bool Underlying = false, string? ModelToken = null, bool ValueBody = false,
+        bool RestValidator = false, string? Shape = null);
 
 
     private static ImmutableArray<EndpointEmit.MapValueCheck> MapValueChecks(ITypeSymbol type) =>
         type is INamedTypeSymbol named
-            ? named.GetMembers().OfType<IPropertySymbol>()
+            ? DeclaredTypes.Chain(named).Where(t => t.BaseType is not null)
+                .SelectMany(t => t.GetMembers().OfType<IPropertySymbol>())
                 .Where(x => WireMembers.IsRequestMember(x) && WireMembers.GetterReachable(x))
+                .GroupBy(x => x.Name, System.StringComparer.Ordinal)
+                .Select(x => x.First())
                 .Select(x => (Property: x, Verdict: ConfiguredMapContainer.Marks(x)))
                 .Where(x => x.Verdict is not null)
                 .Select(x => new EndpointEmit.MapValueCheck(

@@ -111,7 +111,7 @@ public sealed class EraRouterTests
 
         Assert.Equal(404, absent.Status);
         Assert.Contains("\"code\":-32601", absent.Body, StringComparison.Ordinal);
-        Assert.Equal(200, numeric.Status);
+        Assert.Equal(400, numeric.Status);
         Assert.Contains("\"code\":-32600", numeric.Body, StringComparison.Ordinal);
     }
 
@@ -129,7 +129,7 @@ public sealed class EraRouterTests
     }
 
     [Theory(DisplayName = "[APIL-82] a modern request that is not a JSON document or not an object is answered with the "
-                          + "legacy framing codes")]
+                          + "framing codes and HTTP 400")]
     [InlineData("{", -32700)]
     [InlineData("[]", -32600)]
     public async Task A_malformed_modern_body_is_framed(string body, int code)
@@ -137,7 +137,7 @@ public sealed class EraRouterTests
         var answer = await new EraRig().RunAsync(
             McpEras.Modern, body, [(Version, [Modern]), ("Mcp-Method", ["tools/list"])]);
 
-        Assert.Equal(200, answer.Status);
+        Assert.Equal(400, answer.Status);
         Assert.Contains($"\"code\":{code}", answer.Body, StringComparison.Ordinal);
     }
 
