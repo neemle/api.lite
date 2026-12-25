@@ -103,10 +103,10 @@ public sealed class ApiGenerator : IIncrementalGenerator
         ReadController(s, ModelDeclarations.Empty);
 
     internal static Controller ReadController(
-        INamedTypeSymbol s, ModelDeclarations declarations, OpenApiWireSettings? wire = null)
+        INamedTypeSymbol s, ModelDeclarations declarations, OpenApiWireSettings? wire = null, bool list = false)
     {
         var deps = PublicConstructor(s)!.Parameters.Select(p => p.Type.ToDisplayString()).ToImmutableArray();
-        var checks = new BodyChecks(s.ContainingAssembly, wire);
+        var checks = new BodyChecks(s.ContainingAssembly, wire, list);
 
         var optIn = ReadRoutePrefix(s).OptIn;
 
@@ -166,10 +166,10 @@ public sealed class ApiGenerator : IIncrementalGenerator
             ? wrapped.TypeArguments[0]
             : null;
 
-    private static IEnumerable<CsStatement> BodyStatements(AParam p, string? json, string validation) =>
+    private static IEnumerable<CsStatement> BodyStatements(AParam p, string? json, ApiLiteBindings b) =>
         BodyEmit.Statements(new BodyBinding(
-            p.TypeFull, p.Name, json, p.BodyTypeName!, p.Validate, validation, p.Maps, p.Underlying,
-            p.ValueBody, p.RestValidator ? "ValidateRest" : "Validate"));
+            p.TypeFull, p.Name, json, p.BodyTypeName!, p.Validate, b.McpArgumentValidation, p.Maps, p.Underlying,
+            p.ValueBody, p.RestValidator ? "ValidateRest" : "Validate", ValidationOptions.From(b).ListErrors));
 
     // A REST body parameter whose type carries Neemle.ApiLite.Validation rules that no generated validator checks.
     internal sealed record UncheckedBody(
@@ -183,14 +183,14 @@ public sealed class ApiGenerator : IIncrementalGenerator
         UnconstructibleController? Unconstructible = null);
 
     internal static ControllerRead ReadControllerAndUncheckedBodies(
-        INamedTypeSymbol s, ModelDeclarations declarations, OpenApiWireSettings wire)
+        INamedTypeSymbol s, ModelDeclarations declarations, OpenApiWireSettings wire, bool list = false)
     {
         if (PublicConstructor(s) is null)
             return new ControllerRead(
                 null, ImmutableArray<UncheckedBody>.Empty,
                 // A controller is read from its declaration, so it has a source location.
                 new UnconstructibleController(s.Locations[0], s.ToDisplayString()));
-        var controller = ReadController(s, declarations, wire);
+        var controller = ReadController(s, declarations, wire, list);
         var found = ImmutableArray.CreateBuilder<UncheckedBody>();
         // ReadController adds one action per VerbActions entry and one AParam per parameter, in order: the body
         // classification is the one it made, not a second test.
@@ -323,7 +323,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
                             }
                             else
                             {
-                                bindings.AddRange(BodyStatements(p, json, b.McpArgumentValidation));
+                                bindings.AddRange(BodyStatements(p, json, b));
                             }
                             break;
                     }

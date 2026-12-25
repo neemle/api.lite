@@ -71,8 +71,11 @@ property compiles unless a tool declares a `Resolved` access.
 - `ApiLitePublishValidation`, default `false`: `true` or `false`. `true` asks that the schema keywords of `[Email]`,
   `[MinLength]` and `[MaxLength]` be published too; this version publishes no keyword yet. Any other value reports
   `APILITE046` and `false` is used.
-- `ApiLiteValidationErrors`, default `first`: `first` or `list`. `list` asks for every failed rule in the answer; this
-  version emits no list and answers the first error. Any other value reports `APILITE046` and `first` is used.
+- `ApiLiteValidationErrors`, default `first`: `first` or `list`. `list` asks for every failed rule in the answer: a
+  REST body refusal keeps `error` as the first message and adds `errors`, one `field`, `code` and `message` per failed
+  rule, at most 100, with `"truncated":true` when some were left out. The array covers the declarative rules of the body
+  only; route, query and `[ApiParam]` refusals carry none. An MCP tool still answers its first error. Any other value
+  reports `APILITE046` and `first` is used.
 
 ### Switches
 

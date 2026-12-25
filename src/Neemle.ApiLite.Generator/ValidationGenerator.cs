@@ -147,10 +147,10 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
         INamedTypeSymbol type, IAssemblySymbol assembly, IReadOnlyList<ValidationKind> kinds) =>
         Read(type, assembly, kinds, WireIgnore.Default) is { Rules.Count: > 0 };
 
-    internal static bool HasRestValidator(INamedTypeSymbol type, OpenApiWireSettings wire) =>
+    internal static bool HasRestValidator(INamedTypeSymbol type, OpenApiWireSettings wire, bool list = false) =>
         ValidEmit.RestTypes(ValidEmit.Acyclic([.. ValidTargets.Walk(type, type.ContainingAssembly)
             .Select(reached => (ValidTargets.Shown(reached),
-                RestNamed(reached, RuleSet(reached, ValidationKinds.All), (wire, false)).ToArray()))]), false)
+                RestNamed(reached, RuleSet(reached, ValidationKinds.All), (wire, list)).ToArray()))]), list)
             .Contains(ValidTargets.Shown(type));
 
     private static bool NamesRest(ValidationRule rule) =>
