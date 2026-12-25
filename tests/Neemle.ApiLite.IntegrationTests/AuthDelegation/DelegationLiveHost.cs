@@ -121,6 +121,10 @@ internal sealed class DelegationLiveHost : IAsyncDisposable
 
     internal static int Reached => (int)Marker("Reached").GetValue(null)!;
 
+    internal static AspNetAuthenticationProvider Provider(
+        string scheme, string name, AspNetDelegationOptions? options = null) =>
+        new(scheme, new AuthSchemeDescriptor(name, OpenApiSecuritySchemeObject.Http("bearer")), options);
+
     internal static async Task<DelegationLiveHost> StartAsync(
         Action<ApiLiteOptions> options, Action<IServiceCollection>? more = null, bool authentication = true)
     {
