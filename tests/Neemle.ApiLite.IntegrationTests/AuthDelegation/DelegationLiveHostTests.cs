@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Neemle.ApiLite.Tests.AuthFixtures;
 using Neemle.ApiLite.Tests.OpenApiValidity;
 using Xunit;
+using static Neemle.ApiLite.Tests.AuthFixtures.DelegationFixture;
 using static Neemle.ApiLite.Tests.DelegationLiveHost;
 
 namespace Neemle.ApiLite.Tests;
@@ -181,9 +182,8 @@ public sealed class DelegationLiveHostTests
         AuthSchemeDescriptor[] descriptors =
         [
             new("jwtBearer", OpenApiSecuritySchemeObject.Http("bearer", "JWT")),
-            new("oauth", OpenApiSecuritySchemeObject.OAuth2(
-                [new OAuthFlow(OAuthFlowKind.ClientCredentials, null, "https://id.example.com/token", scopes)])),
-            new("oidc", OpenApiSecuritySchemeObject.OpenIdConnect("https://id.example.com/.well-known/oidc")),
+            new("oauth", ClientCredentials(scopes)),
+            OpenId(),
         ];
         await using var live = await StartAsync(o =>
         {
@@ -267,8 +267,4 @@ public sealed class DelegationLiveHostTests
         Assert.Throws<ArgumentException>(() => new AspNetDelegationOptions { Claims = [" "] });
         Assert.Throws<ArgumentException>(() => new AspNetDelegationOptions { SubjectClaim = " " });
     }
-
-    private static AspNetAuthenticationProvider Provider(
-        string scheme, string name, AspNetDelegationOptions? options = null) =>
-        new(scheme, new AuthSchemeDescriptor(name, OpenApiSecuritySchemeObject.Http("bearer")), options);
 }

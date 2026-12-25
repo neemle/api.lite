@@ -9,19 +9,14 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Neemle.ApiLite.Generator;
 using Neemle.ApiLite.Tests.AuthFixtures;
+using static Neemle.ApiLite.Tests.AuthFixtures.DelegationFixture;
 using static Neemle.ApiLite.Tests.EndpointRuntimeHarness;
 
 namespace Neemle.ApiLite.Tests;
 
 internal sealed class DelegationLiveHost : IAsyncDisposable
 {
-    internal const string Jwt = "jwt";
-    internal const string Oidc = "oidc";
-    internal const string User = "7f0f3c2e-8a52-4d0b-9c55-2b1a6d0e4f11";
-    internal const string Other = "1c9b4e70-2d15-4f8a-bb0e-93a7c5d2f604";
-    internal const string Alice = "alice@example.com";
     internal const string Root = "/api/v1/delegation/";
-    private const string Mapped = "http://schemas.microsoft.com/identity/claims/scope";
 
     private const string Source = """
         using System;
@@ -139,7 +134,7 @@ internal sealed class DelegationLiveHost : IAsyncDisposable
                 more?.Invoke(services);
             },
             Map);
-        live.Client = new HttpClient { BaseAddress = live.host.BaseAddress, Timeout = TimeSpan.FromSeconds(30) };
+        live.Client = live.host.Client();
         return live;
     }
 
@@ -152,20 +147,12 @@ internal sealed class DelegationLiveHost : IAsyncDisposable
     internal async Task<(int Status, string Body, string Challenge)> Tool(string tool, string token)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, "/mcp");
-        request.Content = new StringContent(
-            "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"" + tool
-                + "\",\"arguments\":{}}}",
-            Encoding.UTF8, "application/json");
+        request.Content = new StringContent(McpCallBody.Of(tool), Encoding.UTF8, "application/json");
         return await Send(request, token);
     }
 
-    internal async Task<AuthResult> Ask(IAuthenticationProvider provider, string token)
-    {
-        await using var scope = Services.CreateAsyncScope();
-        var context = new DefaultHttpContext { RequestServices = scope.ServiceProvider };
-        context.Request.Headers.Authorization = "Bearer " + token;
-        return await provider.AuthenticateAsync(context, CancellationToken.None);
-    }
+    internal Task<AuthResult> Ask(IAuthenticationProvider provider, string token) =>
+        DelegationFixture.Ask(Services, provider, token);
 
     public async ValueTask DisposeAsync()
     {
@@ -201,7 +188,7 @@ internal sealed class DelegationLiveHost : IAsyncDisposable
         [
             ("sub", User), ("scope", "read write"), ("aud", """["api://a","api://b"]"""), ("role", "admin"),
         ],
-        "named" => [(ClaimTypes.NameIdentifier, User), ("sub", Other), (Mapped, "read write"), ("aud", "api://a")],
+        "named" => [(ClaimTypes.NameIdentifier, User), ("sub", Other), (MappedScope, "read write"), ("aud", "api://a")],
         "other" => [("sub", Other), ("scp", """["read","write"]""")],
         "alice" => [("sub", Alice), ("uid", User)],
         "nosubject" => [("scope", "read")],

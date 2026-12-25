@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Neemle.ApiLite.Tests.AuthFixtures;
 using Xunit;
+using static Neemle.ApiLite.Tests.AuthFixtures.DelegationFixture;
 using static Neemle.ApiLite.Tests.DelegationKit;
 
 namespace Neemle.ApiLite.Tests;
@@ -23,7 +24,7 @@ public sealed class DelegationMappingTests
         { "uid", [Named, "n-1", "sub", "s-1", "uid", "u-1"], "u-1" },
         { "uid", ["uid", "u-1", "uid", "u-2"], "u-1" },
         { "sub", [Named, "n-1", "sub", "s-1"], "s-1" },
-        { null, ["sub", "alice@example.com"], "alice@example.com" },
+        { null, ["sub", Alice], Alice },
         { null, ["sub", " padded "], " padded " },
     };
 
@@ -101,7 +102,7 @@ public sealed class DelegationMappingTests
         [
             Bearer(),
             new("cookie", OpenApiSecuritySchemeObject.ApiKey(AuthParameterLocation.Cookie, "session")),
-            new("oidc", OpenApiSecuritySchemeObject.OpenIdConnect("https://id.example.com/.well-known/oidc")),
+            OpenId(),
         ];
         foreach (var descriptor in descriptors)
         {
@@ -159,12 +160,7 @@ public sealed class DelegationMappingTests
         { OpenApiSecuritySchemeObject.Http("bearer"), CredentialKind.Bearer },
         { OpenApiSecuritySchemeObject.Http("negotiate"), CredentialKind.Bearer },
         { OpenApiSecuritySchemeObject.OpenIdConnect("https://id.example.com/oidc"), CredentialKind.Bearer },
-        {
-            OpenApiSecuritySchemeObject.OAuth2(
-                [new OAuthFlow(OAuthFlowKind.ClientCredentials, null, "https://id.example.com/token",
-                    new Dictionary<string, string>())]),
-            CredentialKind.Bearer
-        },
+        { ClientCredentials(new()), CredentialKind.Bearer },
     };
 
     [Theory(DisplayName = "[UC-031] the credential kind follows the descriptor and is never Pat")]
