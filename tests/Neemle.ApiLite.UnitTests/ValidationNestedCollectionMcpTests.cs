@@ -103,6 +103,26 @@ public sealed class ValidationNestedCollectionMcpTests
         Assert.DoesNotContain("Item?(", text, Ordinal);
     }
 
+    private static string Normalized(string member)
+    {
+        var compilation = GeneratorCompileHarness.Compile(
+            "CollectionMcpSchema", Fixture.Replace("__MEMBER__", member + "?", Ordinal),
+            GeneratorCompileHarness.ShippedReferences());
+        var run = GeneratorCompileHarness.Run(compilation, new McpToolGenerator(), new ValidationGenerator());
+        return string.Concat(run.Output.SyntaxTrees.Where(tree => !tree.FilePath.Contains("Validators", Ordinal))
+                .Select(tree => tree.ToString()))
+            .Replace("TryNullableShapeSet", "TryShapeSet", Ordinal).Replace("Item?", "Item", Ordinal);
+    }
+
+    [Theory(DisplayName = "[UC-025] [APIL-110 AC12] the published tool schema and the rest of the wrapper of a list of "
+                          + "nullable shapes are those of the list of shapes")]
+    [InlineData("List<Item>", "List<Item?>")]
+    [InlineData("IReadOnlyList<Item>", "IReadOnlyList<Item?>")]
+    public void The_schema_of_a_nullable_list_is_unchanged(string plain, string nullable)
+    {
+        Assert.Equal(Normalized(plain), Normalized(nullable));
+    }
+
     [Fact(DisplayName = "[UC-025] [APIL-110 AC12] a list of nullable shapes nested in the element of a list builds "
                         + "clean and reads a null at both levels")]
     public void A_nested_list_of_nullable_shapes_builds_clean()
