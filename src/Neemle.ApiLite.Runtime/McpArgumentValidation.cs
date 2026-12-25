@@ -412,11 +412,16 @@ public static class McpArgumentValidation
             }
             default:
             {
-                var kind = McpArgs.WireKind(value.ValueKind);
-                refused = $"'{argument}.{key}' is {Article(kind)} {kind}";
+                refused = NotScalar(argument, key, value.ValueKind);
                 return MapValueAdmission.NotScalar;
             }
         }
+    }
+
+    private static string NotScalar(string argument, string key, JsonValueKind sent)
+    {
+        var kind = McpArgs.WireKind(sent);
+        return $"'{argument}.{key}' is {Article(kind)} {kind}";
     }
 
     public static string? ValidateMapArguments(
@@ -441,9 +446,7 @@ public static class McpArgumentValidation
                 seen ??= new HashSet<string>(StringComparer.Ordinal);
                 if (!seen.Add(entry.Name))
                 {
-                    duplicated ??= [];
-                    var spelt = $"'{prop.Name}.{entry.Name}'";
-                    if (!duplicated.Contains(spelt, StringComparer.Ordinal)) duplicated.Add(spelt);
+                    (duplicated ??= []).Add($"'{prop.Name}.{entry.Name}'");
                     continue;
                 }
 
@@ -472,9 +475,18 @@ public static class McpArgumentValidation
         List<string>? badObjects = null;
         foreach (var entry in map)
         {
-            if ((object?)entry.Value is not JsonElement element) continue;
-            switch (AdmitMapValue(
-                argument, entry.Key, element, allowsStringArrayValues, allowsObjectValues, out _, out _, out var refused))
+            var (admission, refused) = (object?)entry.Value switch
+            {
+                JsonElement element => (AdmitMapValue(
+                    argument, entry.Key, element, allowsStringArrayValues, allowsObjectValues, out _, out _,
+                    out var why), why),
+                List<string> when !allowsStringArrayValues =>
+                    (MapValueAdmission.NotScalar, NotScalar(argument, entry.Key, JsonValueKind.Array)),
+                FieldObjectValue when !allowsObjectValues =>
+                    (MapValueAdmission.NotScalar, NotScalar(argument, entry.Key, JsonValueKind.Object)),
+                _ => (MapValueAdmission.Admitted, null),
+            };
+            switch (admission)
             {
                 case MapValueAdmission.NotScalar: (offending ??= []).Add(refused!); break;
                 case MapValueAdmission.ArrayElementNotString: (badElements ??= []).Add(refused!); break;
@@ -496,7 +508,8 @@ public static class McpArgumentValidation
         IReadOnlyList<string>? badObjects = null)
     {
         var prefix = toolName is null ? "" : $"Tool '{toolName}': ";
-        if (duplicated is not null) return prefix + MapDuplicateKeyRefusal(duplicated);
+        if (duplicated is not null)
+            return prefix + MapDuplicateKeyRefusal(duplicated.Distinct(StringComparer.Ordinal).ToList());
         if (offending is not null) return prefix + MapValueRefusal(offending);
         if (badElements is not null) return prefix + MapArrayElementRefusal(badElements);
         if (badObjects is not null) return prefix + MapObjectMemberRefusal(badObjects);
@@ -558,6 +571,7 @@ public static class McpArgumentValidation
             }
             else
             {
+                if (Math.Abs(d.Length - supplied.Length) > 2) continue;
                 distance = Distance(d, supplied);
                 if (distance > 2) continue;
                 tier = 3;

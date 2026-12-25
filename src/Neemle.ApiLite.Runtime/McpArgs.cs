@@ -316,9 +316,7 @@ public static class McpArgs
         {
             if (map.ContainsKey(entry.Name))
             {
-                duplicated ??= [];
-                var spelt = $"'{name}.{entry.Name}'";
-                if (!duplicated.Contains(spelt, StringComparer.Ordinal)) duplicated.Add(spelt);
+                (duplicated ??= []).Add($"'{name}.{entry.Name}'");
                 continue;
             }
 

@@ -61,8 +61,9 @@ tokens, and a map that already is a `ConfiguredFieldMap` is returned as it is.
 **REST.** The endpoint reads the body with the generated JSON codec, which reads an `object` value as `JsonElement`, so
 the values arrive as `JsonElement`. Before the action runs, the endpoint holds the container against the kinds it
 admits, as the MCP argument check does (`McpArgumentValidation.ConfiguredMapBody`, called from the generated endpoint)
-and answers a value it does not admit `400`. Whether a key is defined and whether its value has the defined type is the
-application's own check (below).
+and answers a value it does not admit `400`. The check covers a container the body type inherits, one in a nullable
+struct body and a member typed `ConfiguredFieldMap`. Whether a key is defined and whether its value has the defined type
+is the application's own check (below).
 
 ## The runtime lookup seam
 
@@ -180,4 +181,5 @@ quoted from `demo/DemoCheck.cs`.
   `/openapi-fields.json` (`FieldsOpenApi` in `demo/Fields.cs`). An action that reads its own body, so that the document
   states no request body for it, reads the container with `ConfiguredMapBody.ReadAsync`, which admits it as the MCP
   binder does and tells an unreadable body, a non-object, an absent container and a refused one apart, so the action
-  answers each in its own words.
+  answers each in its own words. It reads the body in the declared charset. A charset it cannot read, and a member sent
+  twice, make the body unreadable; a key sent twice inside the container is refused instead, with the binder's sentence.

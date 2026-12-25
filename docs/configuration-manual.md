@@ -146,7 +146,9 @@ query parameter sent twice (`?d=1&d=2`).
   `400 {"error":"invalid JSON body"}`. Under `ApiLiteJson=stj` the whole body is checked before it is read: a lone
   surrogate in any value or member name, bytes not valid in the declared charset (UTF-8 when none is declared) and a
   number that overflows a `double` anywhere answer the same, and a charset the runtime does not know answers
-  `400 {"error":"request body must be JSON"}`.
+  `400 {"error":"request body must be JSON"}`. The body is read no deeper than the context allows, and a member the
+  serializer cannot read (no converter for its type) or one that throws while its value is set answers
+  `400 {"error":"invalid JSON body"}`.
 - REST, route and query: a non-empty value that does not parse for a nullable typed parameter answers `400` with
   `{"error":"route parameter 'id' must be a valid int"}` or `{"error":"query parameter 'size' must be a valid int"}`. An
   absent or empty value is `null`. A `string?` takes any text.

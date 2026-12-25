@@ -161,7 +161,7 @@ public sealed class ConfiguredMapReviewTests
     public void The_context_read_catches_every_read_failure()
     {
         const string Filtered = "catch (global::System.Exception __failure) when (__failure is not "
-            + "(global::System.OperationCanceledException or global::System.IO.IOException))";
+            + "global::System.OperationCanceledException and not global::System.IO.IOException)";
 
         Assert.Contains(Filtered, Endpoints("stj"));
         Assert.DoesNotContain(Filtered, Endpoints("jsonlite"));

@@ -11,9 +11,6 @@ public static class ContextJsonBody
 {
     private const string NotValidText = "The request body holds text that is not valid.";
 
-    private static readonly JsonDocumentOptions Lenient =
-        new() { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true, MaxDepth = int.MaxValue };
-
     public static bool HasKnownCharset(HttpRequest request) =>
         RequestBody.TryCharset(request.ContentType, lenient: false, out _);
 
@@ -29,7 +26,10 @@ public static class ContextJsonBody
         RequestBody.TryCharset(request.ContentType, lenient: false, out var charset);
         UnquoteCharset(request);
         var utf8 = RequestBody.Utf8Text(sent.ToArray(), charset) ?? throw new JsonException(NotValidText);
-        using var document = JsonDocument.Parse(utf8, Lenient);
+        using var document = JsonDocument.Parse(utf8, new JsonDocumentOptions
+        {
+            CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true, MaxDepth = body.Options.MaxDepth,
+        });
         if (!JsonText.IsWellFormed(document.RootElement)) throw new JsonException(NotValidText);
         ContextJsonWalk.Check(document.RootElement, body);
     }
