@@ -177,7 +177,7 @@ internal static class NumericBounds
         var decimalBound = inner.SpecialType is SpecialType.System_Single or SpecialType.System_Double
             ? null : DecimalLiteral(text);
         if (decimalBound is { } held) return [ShapeDecimal, flag, held, text];
-        var single = inner.SpecialType == SpecialType.System_Single ? SingleLiteral(bound) : null;
+        var single = inner.SpecialType == SpecialType.System_Single ? SingleLiteral(bound) ?? text + "F" : null;
         return [ShapeDouble, flag, single ?? DoubleLiteral(bound, text), text];
     }
 
