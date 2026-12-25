@@ -54,7 +54,7 @@ internal static class ValidationFacts
     internal static async Task<WireReply> PostAsync(
         HttpClient client, string body, params (string Name, string Value)[] headers)
     {
-        if (headers.Contains((VersionHeader, Modern))) body = ModernMeta.Complete(body);
+        if (headers.Any(header => ModernMeta.SaysModern(header.Name, header.Value))) body = ModernMeta.Complete(body);
         using var request = new HttpRequestMessage(HttpMethod.Post, "/mcp")
         {
             Content = new StringContent(body, Encoding.UTF8, "application/json"),
