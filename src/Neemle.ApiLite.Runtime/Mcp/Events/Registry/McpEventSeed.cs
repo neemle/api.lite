@@ -13,8 +13,10 @@ internal static class McpEventSeed
         var declared = host.Create(scope.ServiceProvider).DeclaredEventTypes;
         if (declared.Count == 0) return;
         var authorizer = services.GetRequiredService<IServiceProviderIsService>().IsService(typeof(IAuthorizer));
-        services.GetRequiredService<IMcpEventTypeRegistry>().Apply(
-            [.. declared.Select(type => McpEventTypeChange.Add(Startable(type, options.Mcp.EventDelivery, authorizer)))]);
+        var registry = services.GetRequiredService<IMcpEventTypeRegistry>();
+        // MUTANT AC6 (b): the types are added one by one, not as one batch.
+        foreach (var type in declared)
+            registry.Apply([McpEventTypeChange.Add(Startable(type, options.Mcp.EventDelivery, authorizer))]);
     }
 
     // A type that declares no delivery takes the host's; a permission nobody can be asked about stops the start.
