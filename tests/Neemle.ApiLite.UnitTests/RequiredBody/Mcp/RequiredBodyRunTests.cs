@@ -29,17 +29,20 @@ public sealed class RequiredBodyRunTests
                 Kept.Text = string.Join("|", parcel.Tags) + "/" + string.Join("|", parcel.Notes ?? []);
                 return Act.Run();
             }
+
+            [McpTool("p.tag", Description = "d", Mask = "Masked", {TOOL})]
+            public Task<Outcome<Thing>> Tag(List<string>? labels = null) => Act.Run();
         }
         """;
 
     private static readonly Lazy<ModelMcpRun.Built> Shared = new(() => ModelMcpRun.Compile(
         ModelMcpRun.Free(Tools.Replace("{TOOL}", ModelMcpRun.Tool, StringComparison.Ordinal)), loaded: true));
 
-    private static (McpSecurityHarness.Answer Answer, int Ran) Call(string arguments)
+    private static (McpSecurityHarness.Answer Answer, int Ran) Call(string arguments, string tool = "p.take")
     {
         var session = new ModelMcpRun.Session(Shared.Value);
         session.Ran = 0;
-        var answer = session.Call("p.take", arguments);
+        var answer = session.Call(tool, arguments);
         return (answer, session.Ran);
     }
 
@@ -71,6 +74,18 @@ public sealed class RequiredBodyRunTests
 
         IdentifierRefusalTests.AssertInvalid(answer, "Name must be at least 2 characters");
         Assert.Equal(0, ran);
+    }
+
+    [Theory(DisplayName = "[SEC][APIL-212] a padded string of a set parameter is refused and the action does not run")]
+    [InlineData("""{"labels":" a "}""")]
+    [InlineData("""{"labels":["a","b "]}""")]
+    public void A_padded_set_parameter_is_refused(string arguments)
+    {
+        var (answer, ran) = Call(arguments, "p.tag");
+
+        Assert.Equal(
+            (true, "labels must not contain values with leading or trailing whitespace.", 0),
+            (answer.IsError, answer.Text, ran));
     }
 
     private const string NoRows =
