@@ -2,6 +2,7 @@ using Microsoft.CodeAnalysis;
 using Neemle.ApiLite.Generator;
 using Xunit;
 using static System.StringComparison;
+using static Neemle.ApiLite.Tests.ValidationNestedCollectionFixture;
 using static Neemle.ApiLite.Tests.ValidationNestedFixture;
 using static Neemle.ApiLite.Tests.ValidationWatchdog;
 
@@ -10,21 +11,7 @@ namespace Neemle.ApiLite.Tests;
 [Trait("Layer", "Unit")]
 public sealed class ValidationNestedCollectionTypeTests
 {
-    private const string Shared = """
-        public sealed class Line { [Required] public string? Name { get; set; } }
-        public sealed class Bad { public string? N { get; set; } }
-        public struct Pt { [Required] public string? P { get; set; } }
-        public interface IRule { string? A { get; } }
-        public sealed class Box<T> { [Required] public string? B { get; set; } }
-        public abstract class Abs { [Required] public string? A { get; set; } }
-        public sealed record Rec([property: Required] string R);
-        public sealed class Shell { public sealed class Inner { [Required] public string? Id { get; set; } } }
-        """;
-
     private const string Collections = "System.Collections.ObjectModel.";
-
-    private static Built Hosted(string member) =>
-        Build(Shared + "public sealed class Host { [Valid] public " + member + " Member { get; set; } }");
 
     public static TheoryData<string> Refused => new()
     {
@@ -107,9 +94,9 @@ public sealed class ValidationNestedCollectionTypeTests
 
         Assert.Equal(["Probe.Leaf", "Probe.Mid", "Probe.Outer"], walked.Select(t => t.ToDisplayString()).Order());
         var assembly = built.Load();
-        var mid = New(assembly, "Mid", ("Leaves", Array(assembly, "Leaf", New(assembly, "Leaf", ("Id", "x")),
+        var mid = New(assembly, "Mid", ("Leaves", Items(assembly, "ArrayOf", "Leaf", New(assembly, "Leaf", ("Id", "x")),
             New(assembly, "Leaf", ("Id", null)))));
-        var outer = New(assembly, "Outer", ("Mids", List(assembly, "Mid", New(assembly, "Mid"), mid)));
+        var outer = New(assembly, "Outer", ("Mids", Items(assembly, "ListOf", "Mid", New(assembly, "Mid"), mid)));
         Assert.Equal("mids[1].leaves[1].id is needed", One(assembly, outer));
     }
 
@@ -122,19 +109,5 @@ public sealed class ValidationNestedCollectionTypeTests
         Assert.Equal(2, refused.Length);
         Assert.Contains(refused, text => text.StartsWith("The [Valid] on 'Bares'", Ordinal));
         Assert.Contains(refused, text => text.StartsWith("The [Valid] on 'Deads'", Ordinal));
-    }
-
-    private static object Array(System.Reflection.Assembly assembly, string type, params object[] items)
-    {
-        var array = System.Array.CreateInstance(assembly.GetType("Probe." + type)!, items.Length);
-        for (var i = 0; i < items.Length; i++) array.SetValue(items[i], i);
-        return array;
-    }
-
-    private static object List(System.Reflection.Assembly assembly, string type, params object[] items)
-    {
-        var list = Activator.CreateInstance(typeof(List<>).MakeGenericType(assembly.GetType("Probe." + type)!))!;
-        foreach (var item in items) list.GetType().GetMethod("Add")!.Invoke(list, [item]);
-        return list;
     }
 }

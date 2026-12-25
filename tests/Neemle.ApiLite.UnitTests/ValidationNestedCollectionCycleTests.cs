@@ -1,6 +1,7 @@
 using Neemle.ApiLite.Generator;
 using Xunit;
 using static System.StringComparison;
+using static Neemle.ApiLite.Tests.ValidationNestedCollectionFixture;
 using static Neemle.ApiLite.Tests.ValidationNestedFixture;
 using static Neemle.ApiLite.Tests.ValidationWatchdog;
 
@@ -9,13 +10,9 @@ namespace Neemle.ApiLite.Tests;
 [Trait("Layer", "Unit")]
 public sealed class ValidationNestedCollectionCycleTests
 {
-    private const string Self = """
-        public sealed class A
-        {
-            [Required] public string? Name { get; set; }
-            [Valid] public List<A>? Children { get; set; }
-        }
-        """;
+    private const string Kids = "[Valid] public List<A>? Children { get; set; }\n";
+
+    private const string Self = "public sealed class A { [Required] public string? Name { get; set; } " + Kids + "}\n";
 
     private const string Two = """
         public sealed class A
@@ -48,15 +45,10 @@ public sealed class ValidationNestedCollectionCycleTests
         public sealed class B { [Valid] public List<A>? As { get; set; } [Required] public string? Tag { get; set; } }
         """;
 
-    private const string Leaving = """
-        public sealed class A
-        {
-            [Required] public string? Name { get; set; }
-            [Valid] public List<A>? Children { get; set; }
-            [Valid] public List<D>? Ds { get; set; }
-        }
-        public sealed class D { [Required] public string? Code { get; set; } }
-        """;
+    private const string Leaving =
+        "public sealed class A { [Required] public string? Name { get; set; } " + Kids
+        + "[Valid] public List<D>? Ds { get; set; } }\n"
+        + "public sealed class D { [Required] public string? Code { get; set; } }\n";
 
     [Theory(DisplayName = "[SEC][UC-025] a cycle through a collection generates and builds with no recursive call")]
     [InlineData(Self, "Name is required")]
@@ -85,8 +77,7 @@ public sealed class ValidationNestedCollectionCycleTests
         Assert.False(HasTwoArgument(assembly, "A"));
         Assert.Equal("Name is required", One(assembly, New(assembly, "A")));
         var bad = New(assembly, "D", ("Code", null));
-        var ds = Activator.CreateInstance(typeof(List<>).MakeGenericType(bad.GetType()))!;
-        ds.GetType().GetMethod("Add")!.Invoke(ds, [bad]);
+        var ds = Items(assembly, "ListOf", "D", bad);
         Assert.Equal("Code is required", One(assembly, New(assembly, "A", ("Name", "n"), ("Ds", ds))));
     }
 

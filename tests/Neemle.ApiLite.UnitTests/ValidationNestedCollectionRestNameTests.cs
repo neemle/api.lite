@@ -54,6 +54,8 @@ public sealed class ValidationNestedCollectionRestNameTests
         return list;
     }
 
+    private static object Third() => Make("Order", ("TheItems", Entries("a", "b", "")));
+
     private static string? Validate(string name, object instance) => (string?)Built.Value
         .GetType("Neemle.ApiLite.Validation.GeneratedValidation")!.GetMethod(name, [instance.GetType()])!
         .Invoke(null, [instance]);
@@ -62,7 +64,7 @@ public sealed class ValidationNestedCollectionRestNameTests
                         + "REST name, the index between them and the member")]
     public void Each_validator_names_the_list_with_its_own_scheme()
     {
-        var order = Make("Order", ("TheItems", Entries("a", "b", "")));
+        var order = Third();
 
         Assert.Equal("theItems[2].postalCode is needed", Validate("Validate", order));
         Assert.Equal("the_items[2].zip_code is needed", Validate("ValidateRest", order));
@@ -115,7 +117,7 @@ public sealed class ValidationNestedCollectionRestNameTests
     public void The_rest_path_is_the_published_key_path()
     {
         var schemas = Schemas(Source);
-        var order = Make("Order", ("TheItems", Entries("a", "b", "")));
+        var order = Third();
         var validator = Regex.Replace(Validate("ValidateRest", order)!, @"\[\d+\]", "[i]");
 
         Assert.Equal("the_items[i].zip_code", Published(schemas, "Order", "the_items"));
