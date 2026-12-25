@@ -46,19 +46,26 @@ internal sealed class McpListenRig
         string? parameters = ToolsFilter, string id = "1", string? user = null,
         Func<CancellationToken, Task>? gate = null)
     {
-        var sink = new McpListenSink();
-        if (gate is not null) sink.Gate = gate;
-        var lifetime = new McpListenLifetime();
-        var context = new DefaultHttpContext { RequestServices = services };
-        context.Features.Set<IHttpRequestLifetimeFeature>(lifetime);
-        context.Response.Body = sink;
-        context.Request.Headers.Accept = "text/event-stream";
+        var (context, sink, lifetime) = StreamContext(services, gate);
         var tail = parameters is null ? "" : ",\"params\":" + parameters;
         IResult result;
         using (var document = JsonDocument.Parse($"{{\"jsonrpc\":\"2.0\",\"id\":{id}{tail}}}"))
             result = await McpSubscriptionsListen.HandleAsync(new McpModernCall(
                 context, McpSubscriptionsListen.Method, id, document.RootElement, new McpCaller(user)));
         return new McpListenCall(context, sink, lifetime, result.ExecuteAsync(context));
+    }
+
+    internal static (DefaultHttpContext Context, McpListenSink Sink, McpListenLifetime Lifetime) StreamContext(
+        IServiceProvider services, Func<CancellationToken, Task>? gate, string accept = "text/event-stream")
+    {
+        var sink = new McpListenSink();
+        if (gate is not null) sink.Gate = gate;
+        var lifetime = new McpListenLifetime();
+        var context = new DefaultHttpContext { RequestServices = services };
+        context.Features.Set<IHttpRequestLifetimeFeature>(lifetime);
+        context.Response.Body = sink;
+        context.Request.Headers.Accept = accept;
+        return (context, sink, lifetime);
     }
 
     internal async Task<McpListenCall> OpenAsync(string? parameters = ToolsFilter, string id = "1")
@@ -80,7 +87,5 @@ internal sealed class McpListenRig
         "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/subscriptions/acknowledged\",\"params\":{\"_meta\":{"
         + "\"io.modelcontextprotocol/subscriptionId\":" + id + "},\"notifications\":" + honoured + "}}");
 
-    internal static string Completed(string id) => Frame(
-        "{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"result\":{\"resultType\":\"complete\",\"_meta\":{"
-        + "\"io.modelcontextprotocol/subscriptionId\":" + id + "}}}");
+    internal static string Completed(string id) => Frame(PollWire.Completed(id));
 }

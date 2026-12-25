@@ -22,6 +22,30 @@ public sealed class McpOptions
 
     private McpEventDelivery eventDelivery = McpEventDelivery.Poll;
 
+    private ReadOnlyMemory<byte> eventCursorKey;
+
+    private int eventRingCapacity = 256;
+
+    private int eventPayloadMaxBytes = 65536;
+
+    private int eventMaxEventsBound = 1000;
+
+    private int eventMaxAgeMsBound = 86400000;
+
+    private int eventArgumentsMaxBytes = 8192;
+
+    private int eventArgumentsMaxDepth = 16;
+
+    private int eventNextPollMs = 30000;
+
+    private int eventStreamReadMs = 1000;
+
+    private int eventHeartbeatMs = 30000;
+
+    private int eventHeartbeatMinMs = 1000;
+
+    private int eventHeartbeatMaxMs = 60000;
+
     public bool Events { get; set; }
 
     public McpEventDelivery EventDelivery
@@ -31,6 +55,92 @@ public sealed class McpOptions
             ? value
             : throw new ArgumentOutOfRangeException(
                 nameof(value), value, "EventDelivery is a non-empty set of Poll, Push and Webhook");
+    }
+
+    /// <summary>
+    /// The key of the cursors of the in-memory event source: empty (a random key per source) or at least 32 bytes.
+    /// </summary>
+    public ReadOnlyMemory<byte> EventCursorKey
+    {
+        get => eventCursorKey;
+        set => eventCursorKey = value.Length is 0 or >= 32
+            ? value.ToArray()
+            : throw new ArgumentOutOfRangeException(
+                nameof(value), value.Length, "EventCursorKey is empty or at least 32 bytes");
+    }
+
+    /// <summary>The occurrences the in-memory event source holds per event type.</summary>
+    public int EventRingCapacity
+    {
+        get => eventRingCapacity;
+        set => eventRingCapacity = OverZero(value, nameof(EventRingCapacity));
+    }
+
+    /// <summary>The most UTF-8 bytes of one event payload.</summary>
+    public int EventPayloadMaxBytes
+    {
+        get => eventPayloadMaxBytes;
+        set => eventPayloadMaxBytes = OverZero(value, nameof(EventPayloadMaxBytes));
+    }
+
+    /// <summary>The greatest maxEvents a read may ask for.</summary>
+    public int EventMaxEventsBound
+    {
+        get => eventMaxEventsBound;
+        set => eventMaxEventsBound = OverZero(value, nameof(EventMaxEventsBound));
+    }
+
+    /// <summary>The greatest maxAgeMs a read may ask for.</summary>
+    public int EventMaxAgeMsBound
+    {
+        get => eventMaxAgeMsBound;
+        set => eventMaxAgeMsBound = OverZero(value, nameof(EventMaxAgeMsBound));
+    }
+
+    /// <summary>The most UTF-8 bytes of subscription arguments.</summary>
+    public int EventArgumentsMaxBytes
+    {
+        get => eventArgumentsMaxBytes;
+        set => eventArgumentsMaxBytes = OverZero(value, nameof(EventArgumentsMaxBytes));
+    }
+
+    /// <summary>The deepest nesting of subscription arguments, the arguments object being level 1: 1 to 64.</summary>
+    public int EventArgumentsMaxDepth
+    {
+        get => eventArgumentsMaxDepth;
+        set => eventArgumentsMaxDepth = value is >= 1 and <= 64
+            ? value
+            : throw new ArgumentOutOfRangeException(nameof(value), value, "EventArgumentsMaxDepth is 1 to 64");
+    }
+
+    public int EventNextPollMs
+    {
+        get => eventNextPollMs;
+        set => eventNextPollMs = OverZero(value, nameof(EventNextPollMs));
+    }
+
+    public int EventStreamReadMs
+    {
+        get => eventStreamReadMs;
+        set => eventStreamReadMs = OverZero(value, nameof(EventStreamReadMs));
+    }
+
+    public int EventHeartbeatMs
+    {
+        get => eventHeartbeatMs;
+        set => eventHeartbeatMs = OverZero(value, nameof(EventHeartbeatMs));
+    }
+
+    public int EventHeartbeatMinMs
+    {
+        get => eventHeartbeatMinMs;
+        set => eventHeartbeatMinMs = OverZero(value, nameof(EventHeartbeatMinMs));
+    }
+
+    public int EventHeartbeatMaxMs
+    {
+        get => eventHeartbeatMaxMs;
+        set => eventHeartbeatMaxMs = OverZero(value, nameof(EventHeartbeatMaxMs));
     }
 
     public TimeSpan CacheTtl
@@ -100,4 +210,8 @@ public sealed class McpOptions
             : throw new ArgumentOutOfRangeException(
                 nameof(value), value, "ProgressWriteTimeout is over zero and fits a timer");
     }
+
+    private static int OverZero(int value, string option) => value > 0
+        ? value
+        : throw new ArgumentOutOfRangeException(nameof(value), value, $"{option} is over zero");
 }

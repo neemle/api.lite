@@ -134,20 +134,8 @@ internal sealed class McpProgressSink : IMcpProgress, IAsyncDisposable
         return Results.Empty;
     }
 
-    private async Task<bool> BoundedAsync(Func<Task<bool>> start)
-    {
-        using var watch = new CancellationTokenSource();
-        var expired = Task.Delay(limit, time, watch.Token);
-        var write = start();
-        if (await Task.WhenAny(write, expired) == write)
-        {
-            await watch.CancelAsync();
-            return await write;
-        }
-
-        await CutAsync();
-        return false;
-    }
+    private Task<bool> BoundedAsync(Func<Task<bool>> start) =>
+        McpBoundedWrite.RunAsync(start, limit, time, CutAsync);
 
     private async Task CutAsync()
     {

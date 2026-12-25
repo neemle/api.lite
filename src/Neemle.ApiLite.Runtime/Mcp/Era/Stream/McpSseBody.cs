@@ -13,6 +13,20 @@ internal sealed class McpSseBody(McpOptions options, Func<McpSseWriter, Task> pr
                 context.RequestServices.GetRequiredService<ApiLiteOptions>().Mcp, produce))
             : ApiHelpers.Error(StatusCodes.Status406NotAcceptable, NotAcceptableText);
 
+    internal async Task WriteUntilAsync(HttpContext context, CancellationToken ended)
+    {
+        var aborted = context.RequestAborted;
+        context.RequestAborted = ended;
+        try
+        {
+            await WriteAsync(context);
+        }
+        finally
+        {
+            context.RequestAborted = aborted;
+        }
+    }
+
     public async Task WriteAsync(HttpContext context)
     {
         var aborted = context.RequestAborted;
