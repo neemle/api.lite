@@ -23,25 +23,34 @@ public sealed class RequiredMemberRestTests(SweepHost sweep)
                 string Name, int Size, List<Line> Lines, Dictionary<string, int>? Prices = null,
                 [property: MinLength(2)] string? Code = null);
 
+            public sealed class Tagged
+            {
+                public string Mode { get; init; } = "auto";
+            }
+
             public sealed class SweepJson : Neemle.ApiLite.Tests.ReflectiveJsonContext
             {
                 public static SweepJson Default { get; } = new();
 
                 public JsonTypeInfo<Order> Order => Info<Order>();
+
+                public JsonTypeInfo<Tagged> Tagged => Info<Tagged>();
             }
 
             [ApiController("required")]
             public sealed class RequiredController
             {
                 [Post("order")] public Task<IResult> Take(Order body) => Ran.Saw();
+
+                [Post("tagged")] public Task<IResult> Tag(Tagged body) => Ran.Saw();
             }
         }
         """;
 
-    private async Task<SweepHost.Answer> Post(string mode, string body)
+    private async Task<SweepHost.Answer> Post(string mode, string body, string route = "order")
     {
         var site = await sweep.Models(Source, mode);
-        return await site.Post("/api/v1/required/order", SweepHost.Utf8(body));
+        return await site.Post("/api/v1/required/" + route, SweepHost.Utf8(body));
     }
 
     public static TheoryData<string, string, string> Violations()
@@ -75,6 +84,19 @@ public sealed class RequiredMemberRestTests(SweepHost sweep)
         var answer = await Post(mode, """{"name":"a","size":1,"lines":[{"sku":"s"}]}""");
 
         Assert.Equal((200, true), (answer.Status, answer.Ran));
+    }
+
+    [Theory(DisplayName = "[APIL-211 AC17] an init member the answer asks for can be sent, and only the default JSON "
+                          + "path asks for it when it is left out")]
+    [InlineData("jsonlite", "{}", 400)]
+    [InlineData("jsonlite", """{"mode":"manual"}""", 200)]
+    [InlineData("stj", "{}", 200)]
+    [InlineData("stj", """{"mode":"manual"}""", 200)]
+    public async Task An_init_member_can_be_sent(string mode, string body, int status)
+    {
+        var answer = await Post(mode, body, "tagged");
+
+        Assert.Equal((status, status == 200), (answer.Status, answer.Ran));
     }
 
     [Theory(DisplayName = "[APIL-211 AC17] a rule that refuses answers before a missing member")]

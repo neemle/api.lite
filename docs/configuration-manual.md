@@ -155,8 +155,9 @@ query parameter sent twice (`?d=1&d=2`).
   constructor default nor an initializer, value types included, or is marked `required`, `[JsonRequired]` or
   `[JsonLiteRequired]`. Nullable and defaulted members, nullable-oblivious references, `Optional<T>`, `Clearable<T>`,
   `StrictNumeric<T>` and any-JSON members may be left out. A member of a referenced assembly's type is required only when
-  marked. The codec of the default JSON path sets every `init` member, so there the initializer of one is no default and
-  the member is required. A rule of the type that refuses answers first, with its own text.
+  marked. A known limit: the codec of the default JSON path sets every `init` member, so there a left-out one would lose
+  its initializer and is refused as required instead (send the member); `ApiLiteJson=stj` keeps the declared default. The
+  fix belongs in `Neemle.JsonLite`. A rule of the type that refuses answers first, with its own text.
 - REST, route and query: a non-empty value that does not parse for a nullable typed parameter answers `400` with
   `{"error":"route parameter 'id' must be a valid int"}` or `{"error":"query parameter 'size' must be a valid int"}`. An
   absent or empty value is `null`. A `string?` takes any text.
