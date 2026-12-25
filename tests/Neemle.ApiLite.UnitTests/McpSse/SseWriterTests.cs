@@ -43,7 +43,7 @@ public sealed class SseWriterTests
         Assert.Equal(200, rig.Context.Response.StatusCode);
         Assert.Equal(
             ["Cache-Control: no-cache", "Content-Type: text/event-stream", "X-Accel-Buffering: no"],
-            rig.Context.Response.Headers.Select(h => h.Key + ": " + h.Value).Order(StringComparer.Ordinal));
+            WireText.HeaderLines(rig.Context.Response.Headers).Order(StringComparer.Ordinal));
         Assert.Equal(1, feature.Disabled);
         Assert.Equal([Flush], rig.Events);
     }
