@@ -66,6 +66,14 @@ property compiles unless a tool declares a `Resolved` access.
 - `JsonLiteEmbedded`: set to `true` by the package wherever the generators run and `ApiLiteRuntimeOnly` is not `true`,
   so that json.lite's own generator stands down. Leave it alone.
 
+### Validation
+
+- `ApiLitePublishValidation`, default `false`: `true` or `false`. `true` asks that the schema keywords of `[Email]`,
+  `[MinLength]` and `[MaxLength]` be published too; this version publishes no keyword yet. Any other value reports
+  `APILITE046` and `false` is used.
+- `ApiLiteValidationErrors`, default `first`: `first` or `list`. `list` asks for every failed rule in the answer; this
+  version emits no list and answers the first error. Any other value reports `APILITE046` and `first` is used.
+
 ### Switches
 
 - `ApiLiteRuntimeOnly`, default not set: `true` keeps the generators out of this project; it gets the runtime types

@@ -48,6 +48,7 @@ that file; the numbers follow the history of the package, and `APILITE008` is no
 | `APILITE043` | Error | A [Pattern] holds a pattern that is null or empty, longer than 1000 characters, or one the .NET NonBacktracking engine does not build (a syntax error, a backreference, a lookahead, a lookbehind, an atomic group, an automaton that is too large, or a compiler host without the engine), so the rule is not emitted |
 | `APILITE044` | Error | A [Check] names a method the build cannot resolve for a call (not found, not unique, not static or a static abstract or virtual member, not `static bool M(T)` or `static string? M(T)`, a parameter that does not take the member's type, declared in a generic type, not accessible from the generated code, a method of a referenced assembly that is not public, a method written by a source generator, which this one cannot see and which must be declared in source, a method or holder named with something that is not a C# identifier, or ErrorMessage given with the string? form, which owns the text), so the rule is not emitted. The generated validator calls the method as a direct static call, once for each evaluation, on a value that is present, and an exception it throws is not caught: the exception reaches the host's own error handling. The rule that messages never interpolate request values binds the generated and template messages only: the text a string? method returns is trusted application text, so it must not return request data, and the bool form is the recommended one |
 | `APILITE045` | Error | A [Valid] member is on a cycle of nested objects (A to A, or A to B and back to A, through a single member, an element of a collection or an inherited member), which the generated validator does not follow; remove [Valid] on a member of the cycle and check that value in the action, or break the cycle |
+| `APILITE046` | Error | The ApiLitePublishValidation or ApiLiteValidationErrors build property holds a value it does not accept |
 | `APILITE049` | Error | A constructor parameter carries a Neemle.ApiLite.Validation attribute, which nothing reads there, because the validator reads the attributes of properties only; on a record that makes a property of the parameter write [property: X(...)], otherwise put the attribute on the property that holds the value, or remove it |
 | `APILITE050` | Error | A class carrying [ApiController] declares no public instance constructor (a private, protected or internal constructor only, or a static class), so the generated endpoints cannot construct it and none of its actions is mapped |
 | `APILITE054` | Error | A model or a gate is declared more than once with [assembly: ApiLiteModel] or [assembly: ApiLiteGate], so every declaration of it is dropped and no gate is emitted from it |
@@ -575,6 +576,15 @@ that meet in one type (`A` to `B` and to `C`, both of them to `D`) are not a cyc
 Remove `[Valid]` on a member of the cycle and check that value in the action, or break the cycle. Suppressing
 `APILITE045` with `NoWarn` builds the application with validators that do not check the nested objects behind these
 members; a null element is still refused where the element type is not nullable.
+
+## APILITE046: a validation build property holds a value it does not accept
+
+`ApiLitePublishValidation` takes `true` or `false` and `ApiLiteValidationErrors` takes `first` or `list`, in any case
+and with spaces around them; a property that is not set, empty or blank is its default (`false`, `first`). Any other
+value is reported once for each property, the message naming the property, the value, the accepted values and the
+default, which is used.
+
+Remedy: set the property to one of the accepted values, or remove it.
 
 ## APILITE066: a request body nested too deep
 
