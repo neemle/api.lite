@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+using System.Collections.Immutable;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -21,8 +21,9 @@ internal sealed class AuthChainStep : IEndpointFilter
     private readonly bool walksAlongsideHost;
     private readonly ProviderChainAuthenticator facade = new();
     // The walk of one [Authorize(Scheme = ...)] list: its providers, in surface order, and their challenges.
-    private readonly ConcurrentDictionary<string, (IAuthenticationProvider[] Providers, ProviderChallenges Challenges)>
-        restrictions = new(StringComparer.Ordinal);
+    private ImmutableDictionary<string, (IAuthenticationProvider[] Providers, ProviderChallenges Challenges)>
+        restrictions = ImmutableDictionary.Create<string, (IAuthenticationProvider[], ProviderChallenges)>(
+            StringComparer.Ordinal);
 
     internal AuthChainStep(
         AuthSurface surface, IReadOnlyList<IAuthenticationProvider> providers, TimeSpan bound, bool walksAlongsideHost = false)
@@ -58,7 +59,7 @@ internal sealed class AuthChainStep : IEndpointFilter
             return;
         }
 
-        var (listed, challenges) = restrictions.GetOrAdd(allowed, Restrict);
+        var (listed, challenges) = ImmutableInterlocked.GetOrAdd(ref restrictions, allowed, Restrict);
         await WalkAsync(ctx, listed, challenges);
         Enforce(ctx, allowed, challenges);
     }
