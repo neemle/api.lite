@@ -433,9 +433,9 @@ public static class McpArgs
         ReadShapeSet(a, (NameOf(path), path, true), element, out value, out error);
 
     private static string NameOf(string path) =>
-        path[(path.LastIndexOf('.') + 1)..] is { Length: > 0 } name && name.IndexOfAny(['[', ']']) < 0
-            ? name
-            : throw new ArgumentException("the path must end in the name of the list member", nameof(path));
+        path.LastIndexOf('.') + 1 is var at && at < path.Length && path.IndexOfAny(['[', ']'], at) < 0
+            ? path[at..]
+            : throw new ArgumentException("no member", nameof(path));
 
     private static bool ReadShapeSet<T>(
         JsonElement a, (string Name, string Path, bool Nulls) site, McpShapeReader<T> element, out List<T>? value,

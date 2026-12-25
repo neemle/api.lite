@@ -1828,11 +1828,16 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
             "a set argument's ELEMENT is read as a string or Guid, or MEMBER BY MEMBER as a positional record — "
             + "the same three readings a lone argument has, one level further in. ";
 
-        if (IsFramework(element))
+        if (element is INamedTypeSymbol keyword && IsKeywordNullable(keyword))
             return vocabulary
-                + $"{element.ToDisplayString()} is a framework type, which has no declared member list to walk: a "
-                + "list of strings, a list of Guids or a list of positional records of this project is what a set "
-                + "argument can be";
+                + $"{element.ToDisplayString()} is a nullable of a built-in value, whose generated reader cannot be "
+                + "spelt, and a number or a boolean is read as an argument of its own, not as the member of a record";
+
+        if (element is INamedTypeSymbol collection && IsCollection(collection))
+            return vocabulary
+                + $"{element.ToDisplayString()} is itself a collection, so an element would have to be read as a "
+                + "list inside a list, which this binder does not bind: a collection has no declared member list, "
+                + "and what its constructor takes is a capacity or a source, not data a caller sends";
 
         if (element is INamedTypeSymbol { TypeKind: Microsoft.CodeAnalysis.TypeKind.Class or Microsoft.CodeAnalysis.TypeKind.Struct })
             return vocabulary
@@ -1859,15 +1864,18 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
     {
         if (SetElement(Unwrapped(type)) is not INamedTypeSymbol element) return null;
         if (element.SpecialType == SpecialType.System_String) return null;
-        if (element.ToDisplayString() == "System.Guid" || IsFramework(element)) return null;
+        if (element.ToDisplayString() == "System.Guid") return null;
+        if (IsCollection(element) || IsKeywordNullable(element)) return null;
         return Positional(element).Length > 0
             ? (INamedTypeSymbol)element.WithNullableAnnotation(NullableAnnotation.NotAnnotated)
             : null;
     }
 
-    private static bool IsFramework(ITypeSymbol type) =>
-        type.ContainingNamespace?.ToDisplayString() is { } space
-        && (space == "System" || space.StartsWith("System.", System.StringComparison.Ordinal));
+    private static bool IsKeywordNullable(INamedTypeSymbol type) =>
+        NullableValue(type) is { } nullable && nullable.TypeArguments[0].SpecialType != SpecialType.None;
+
+    private static bool IsCollection(INamedTypeSymbol type) =>
+        type.AllInterfaces.Any(contract => contract.SpecialType == SpecialType.System_Collections_IEnumerable);
 
     private static CsExpression Passed(ITypeSymbol type, string local) =>
         SetElement(Unwrapped(type)) is not null
