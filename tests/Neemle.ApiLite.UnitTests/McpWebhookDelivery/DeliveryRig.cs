@@ -88,13 +88,13 @@ internal sealed class DeliveryRig : IDisposable
             mode);
 
     // Subscribes to orders through the method and forgets the verification request and the gate's first question.
-    internal async Task SubscribeAsync(string url = IntakeRig.Url, string more = "")
+    internal async Task SubscribeAsync(string url = IntakeRig.Url, string more = "", string name = "orders")
     {
         if (Registry.Snapshot().Types.Count == 0) Registry.Add(Orders());
         using var scope = provider.CreateScope();
         var context = new DefaultHttpContext { RequestServices = scope.ServiceProvider };
         provider.GetRequiredService<IHttpContextAccessor>().HttpContext = context;
-        var request = PollWire.Request("events/subscribe", IntakeRig.Subscribe(url: url, more: more));
+        var request = PollWire.Request("events/subscribe", IntakeRig.Subscribe(name, url, more: more));
         var reply = await McpDispatch.CallAsync(context, request, IntakeRig.User);
         Xunit.Assert.Contains("\"result\"", reply.Body, StringComparison.Ordinal);
         Endpoint.Requests.Clear();
