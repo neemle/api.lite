@@ -65,10 +65,9 @@ public sealed class ValidationPatternBodyTests
         });
     }
 
-    [Theory(DisplayName = "[UC-025] an absent, a null, an empty and a matching value reach the action")]
+    [Theory(DisplayName = "[UC-025] an absent, a null and a matching value reach the action")]
     [InlineData("{}")]
     [InlineData("""{"code":null,"sku":null,"note":null}""")]
-    [InlineData("""{"code":"","sku":"","note":""}""")]
     [InlineData("""{"code":"ABC-1234","sku":"bolt","note":"ok"}""")]
     public async Task A_matching_value_reaches_the_action(string body)
     {
@@ -84,6 +83,7 @@ public sealed class ValidationPatternBodyTests
     [InlineData("""{"sku":"bolt\n"}""", "sku must match \\A[a-z]+\\z")]
     [InlineData("""{"note":"NO"}""", "Note is not in the expected format")]
     [InlineData("""{"code":"x","sku":"9"}""", "Code is not in the expected format")]
+    [InlineData("""{"code":"","sku":"","note":""}""", "Code is not in the expected format")]
     public async Task A_value_that_does_not_match_is_refused(string body, string message)
     {
         var answer = await Post(body);
@@ -208,7 +208,6 @@ public sealed class ValidationPatternBodyTests
 
     [Theory(DisplayName = "[UC-025] an MCP body with matching values runs the action")]
     [InlineData("""{"code":"ABC"}""")]
-    [InlineData("""{"code":"","sku":null}""")]
     [InlineData("""{"code":"ABC","sku":"bolt"}""")]
     public void Mcp_matching_values_run_the_action(string arguments)
     {
@@ -222,6 +221,7 @@ public sealed class ValidationPatternBodyTests
         + "custom text")]
     [InlineData("""{"code":"abc"}""", "Code is not in the expected format")]
     [InlineData("""{"code":"ABC","sku":"9"}""", "sku must match ^[a-z]+$")]
+    [InlineData("""{"code":"","sku":null}""", "Code is not in the expected format")]
     public void Mcp_a_value_that_does_not_match_is_refused(string arguments, string message)
     {
         var result = Call(arguments);

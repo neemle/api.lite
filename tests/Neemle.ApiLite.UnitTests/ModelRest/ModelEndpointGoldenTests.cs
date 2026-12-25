@@ -42,8 +42,16 @@ public sealed class ModelEndpointGoldenTests
         }
         """;
 
+    private const string GuidUser =
+        "if (!global::System.Guid.TryParse(__uid, out var __cu_guid))\n{\n"
+        + "await Results.Text(\"{\\\"error\\\":\\\"" + CurrentUserRefusal.Text + "\\\"}\", "
+        + "\"application/json\", null, 400).ExecuteAsync(ctx);\nreturn;\n}";
+
     private static string ReadId(string token) =>
-        "var __rv_" + token + " = global::System.Guid.TryParse(ctx.Request.RouteValues[\"" + token
+        "if (global::Neemle.ApiLite.ApiParamChecks.IsPadded(ctx.Request.RouteValues[\"" + token
+        + "\"]?.ToString() ?? \"\"))\n{\nawait Results.Text(\"{\\\"error\\\":\\\"route parameter '" + token
+        + "' must be a valid guid\\\"}\", \"application/json\", null, 400).ExecuteAsync(ctx);\nreturn;\n}\n"
+        + "var __rv_" + token + " = global::System.Guid.TryParse(ctx.Request.RouteValues[\"" + token
         + "\"]?.ToString() ?? \"\", out var __rt_" + token + ") ? __rt_" + token + " : (global::System.Guid?)null;\n"
         + "if (__rv_" + token + " is null)\n{\nawait Results.Text(\"{\\\"error\\\":\\\"route parameter '" + token
         + "' must be a valid guid\\\"}\", \"application/json\", null, 400).ExecuteAsync(ctx);\nreturn;\n}\n"
@@ -74,17 +82,17 @@ public sealed class ModelEndpointGoldenTests
             Lines("""
             app.MapGet("t/{tenantId}", async (HttpContext ctx) =>
             {
-            """ + "\n" + Authenticate + "\n" + ReadId("tenantId") + """
+            """ + "\n" + Authenticate + "\n" + GuidUser + "\n" + ReadId("tenantId") + """
             var __tenantIdAccess = ctx.RequestServices.GetRequiredService<global::LvAccess>();
-            if (!await __tenantIdAccess.CanAccessTenant(global::System.Guid.Parse(__uid), __tenantId))
+            if (!await __tenantIdAccess.CanAccessTenant(__cu_guid, __tenantId))
             """ + "\n" + Forbid + """
 
             global::LvFacts.Of(ctx).TenantId = __tenantId;
             """ + "\n" + Admission + """
 
-            if (!await ctx.RequestServices.GetRequiredService<global::LvAccess>().TenantPermission(global::System.Guid.Parse(__uid), __tenantId, "p.read"))
+            if (!await ctx.RequestServices.GetRequiredService<global::LvAccess>().TenantPermission(__cu_guid, __tenantId, "p.read"))
             {
-            await ctx.RequestServices.GetRequiredService<global::LvAudit>().Record(global::System.Guid.Parse(__uid), "e", global::System.Guid.Empty, "a", __tenantId);
+            await ctx.RequestServices.GetRequiredService<global::LvAudit>().Record(__cu_guid, "e", global::System.Guid.Empty, "a", __tenantId);
             await global::Neemle.ApiLite.ApiHelpers.Forbidden().ExecuteAsync(ctx);
             return;
             }
@@ -106,9 +114,9 @@ public sealed class ModelEndpointGoldenTests
             Lines("""
             app.MapGet("s/{scopeId}", async (HttpContext ctx) =>
             {
-            """ + "\n" + Authenticate + "\n" + ReadId("scopeId") + """
+            """ + "\n" + Authenticate + "\n" + GuidUser + "\n" + ReadId("scopeId") + """
             var __scopeIdAccess = ctx.RequestServices.GetRequiredService<global::LvAccess>();
-            if (!await __scopeIdAccess.CanAccessScope(global::System.Guid.Parse(__uid), __scopeId))
+            if (!await __scopeIdAccess.CanAccessScope(__cu_guid, __scopeId))
             """ + "\n" + Forbid + """
 
             global::LvFacts.Of(ctx).ScopeId = __scopeId;
@@ -119,7 +127,7 @@ public sealed class ModelEndpointGoldenTests
             global::LvFacts.Of(ctx).TenantId = __scopeIdParent!.Value;
             """ + "\n" + Admission + """
 
-            if (!await ctx.RequestServices.GetRequiredService<global::LvAccess>().TenantPermission(global::System.Guid.Parse(__uid), __scopeIdParent!.Value, "p.read"))
+            if (!await ctx.RequestServices.GetRequiredService<global::LvAccess>().TenantPermission(__cu_guid, __scopeIdParent!.Value, "p.read"))
             """ + "\n" + Forbid + """
 
             var __c = new global::C();

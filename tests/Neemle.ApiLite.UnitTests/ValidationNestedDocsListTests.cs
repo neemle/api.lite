@@ -42,7 +42,7 @@ public sealed class ValidationNestedDocsListTests
         var concepts = Between(
             Doc("concepts.md"), "validation attributes of `Neemle.ApiLite.Validation` (", "properties.");
 
-        Assert.Equal(12, runtime.Length);
+        Assert.Equal(13, runtime.Length);
         Assert.Equal(runtime, Names(counted, "`([A-Za-z]+)`"));
         Assert.Equal(runtime, Names(concepts, "`([A-Za-z]+)`"));
         Assert.Equal(runtime, Names(Between(Bullet(), "on the body type (", ") but cannot"), @"`\[([A-Za-z]+)\]`"));
@@ -70,6 +70,7 @@ public sealed class ValidationNestedDocsListTests
         ["MaxItems"] = ("int[]", "MaxItems(5)", "Kind", "MaxItems(5)"),
         ["Check"] = ("int", "Check(typeof(H), \"Ok\")", "int", "Check(typeof(H), \"Nope\")"),
         ["Valid"] = ("Addr", "Valid", "Kind", "Valid"),
+        ["Url"] = ("string", "Url", "Kind", "Url"),
     };
 
     private static bool Warns(string attribute, string member) => AuthOpenApiRuntime
