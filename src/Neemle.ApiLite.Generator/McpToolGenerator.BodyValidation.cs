@@ -93,7 +93,11 @@ public sealed partial class McpToolGenerator
             Type = EndpointEmit.GlobalType("Neemle.ApiLite.ValidationErrorSink"),
         };
         var first = new CsExpression(
-            ExpressionKind.Index, "", new Values<CsExpression>(new[] { sink.Member("Errors"), Cs.Literal(0) }));
+            ExpressionKind.Index, "", new Values<CsExpression>(new[]
+            {
+                sink.Member("Errors"),
+                new CsExpression(ExpressionKind.Literal, "^1", Values<CsExpression>.Empty),
+            }));
         var wrapped = new List<CsExpression> { Envelope(ErrorKind("Validation"), error), sink };
         if (renamed.Length > 0) wrapped.AddRange(renamed.Prepend(Cs.Id("__a")));
         var envelope = Gen.TypeRef("Neemle.ApiLite.McpValidationEnvelope").Member("WithErrors")
@@ -107,7 +111,7 @@ public sealed partial class McpToolGenerator
         checks.Add(Guard(
             Cs.Binary(CsOperator.GreaterThan, sink.Member("Count"), Cs.Literal(0)),
             Cs.Var(name, first.Member("Message")),
-            Cs.Return(ToolError(error, envelope))));
+            Cs.Return(ToolError(error, wrapped[0]))));
         return Cs.Id(local);
     }
 
