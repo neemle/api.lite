@@ -19,7 +19,9 @@ internal sealed class McpWebhookDelivery(IServiceProvider services, McpRandomSou
 
     private McpOptions Options => services.GetRequiredService<ApiLiteOptions>().Mcp;
 
-    private IMcpWebhookStore Store => services.GetRequiredService<IMcpWebhookStore>();
+    // The application's ports may be registered as scoped, and there is no request: a scope is made for each look at
+    // the store and for each pass, and everything of it is asked from that scope.
+    private static IMcpWebhookStore Store(IServiceProvider pass) => pass.GetRequiredService<IMcpWebhookStore>();
 
     internal async Task RunAsync(CancellationToken stopping)
     {
@@ -40,7 +42,8 @@ internal sealed class McpWebhookDelivery(IServiceProvider services, McpRandomSou
             passes.Remove(done);
         try
         {
-            var active = await Store.ListActiveAsync(Options.TimeProvider.GetUtcNow(), stopping);
+            await using var look = services.CreateAsyncScope();
+            var active = await Store(look.ServiceProvider).ListActiveAsync(Options.TimeProvider.GetUtcNow(), stopping);
             foreach (var id in active.Select(subscription => subscription.Id).Where(id => !passes.ContainsKey(id)))
                 passes.Add(id, Task.Run(() => PassAsync(id, stopping), CancellationToken.None));
         }
@@ -56,8 +59,10 @@ internal sealed class McpWebhookDelivery(IServiceProvider services, McpRandomSou
     {
         try
         {
-            if (await Store.FindAsync(id, stopping) is { } subscription && !Ended(subscription))
-                await DeliverAsync(subscription, stopping);
+            await using var scope = services.CreateAsyncScope();
+            var pass = scope.ServiceProvider;
+            if (await Store(pass).FindAsync(id, stopping) is { } subscription && !Ended(subscription))
+                await DeliverAsync(pass, subscription, stopping);
         }
         catch (Exception)
         {
@@ -68,59 +73,72 @@ internal sealed class McpWebhookDelivery(IServiceProvider services, McpRandomSou
 
     private bool Ended(McpWebhookSubscription subscription) => subscription.Expired(Options.TimeProvider.GetUtcNow());
 
-    private async Task DeliverAsync(McpWebhookSubscription subscription, CancellationToken stopping)
+    private async Task DeliverAsync(
+        IServiceProvider pass, McpWebhookSubscription subscription, CancellationToken stopping)
     {
-        var source = services.GetRequiredService<IMcpEventSource>();
+        var source = pass.GetRequiredService<IMcpEventSource>();
         var cursor = subscription.Cursor;
         var maxAge = subscription.MaxAgeMs;
         McpEventBatch batch;
         do
         {
-            if (Changed(subscription, out _) is { } gone)
+            if (Changed(pass, subscription, out _) is { } gone)
             {
-                await TerminateAsync(subscription, gone, stopping);
+                await TerminateAsync(pass, subscription, gone, stopping);
                 return;
             }
 
             batch = await source.ReadAsync(Read(subscription, cursor, maxAge), stopping);
             ArgumentNullException.ThrowIfNull(batch.Cursor);
             if (batch.Truncated && !await MessageAsync(
-                    subscription, ControlId("gap"),
+                    pass, subscription, ControlId("gap"),
                     McpWebhookMessages.Gap(batch.Events.Count == 0 ? batch.Cursor : cursor), stopping))
                 return;
             foreach (var occurrence in batch.Events)
             {
                 if (Ended(subscription) || !await MessageAsync(
-                        subscription, McpWebhookIds.NewWebhookId(random),
+                        pass, subscription, McpWebhookIds.NewWebhookId(random),
                         McpWebhookMessages.Event(subscription.Name, occurrence), stopping))
                     return;
-                cursor = await MoveAsync(subscription.Id, cursor, occurrence.Cursor, stopping);
+                cursor = await MoveAsync(pass, subscription.Id, cursor, occurrence.Cursor, stopping);
             }
 
-            cursor = await MoveAsync(subscription.Id, cursor, batch.Cursor, stopping);
+            cursor = await MoveAsync(pass, subscription.Id, cursor, batch.Cursor, stopping);
             maxAge = null;
         }
         while (batch.HasMore && batch.Events.Count > 0);
     }
 
-    private static McpEventRead Read(McpWebhookSubscription subscription, string cursor, int? maxAge) =>
+    private McpEventRead Read(McpWebhookSubscription subscription, string cursor, int? maxAge) =>
         new(subscription.Name)
         {
             Arguments = JsonElement.Parse(subscription.Arguments),
             Cursor = cursor,
-            MaxAge = maxAge is { } age ? TimeSpan.FromMilliseconds(age) : null,
+            MaxAge = maxAge is { } age ? Grown(age, subscription.MaxAgeAskedAt) : null,
             Caller = subscription.Caller,
         };
 
-    private async Task<string> MoveAsync(string id, string from, string to, CancellationToken stopping)
+    // The age limit is of what was young enough when it was asked: it grows by the time passed since, up to
+    // EventMaxAgeMsBound, so nothing published after the request is left out. An age over the bound stays as asked.
+    private TimeSpan Grown(int askedMs, DateTimeOffset askedAt)
     {
-        if (to != from) await Store.SaveCursorAsync(id, to, stopping);
+        var age = TimeSpan.FromMilliseconds(askedMs);
+        var grown = age + (Options.TimeProvider.GetUtcNow() - askedAt);
+        var bound = TimeSpan.FromMilliseconds(Options.EventMaxAgeMsBound);
+        return TimeSpan.FromTicks(Math.Max(age.Ticks, Math.Min(grown.Ticks, bound.Ticks)));
+    }
+
+    private static async Task<string> MoveAsync(
+        IServiceProvider pass, string id, string from, string to, CancellationToken stopping)
+    {
+        if (to != from) await Store(pass).SaveCursorAsync(id, to, stopping);
         return to;
     }
 
-    private McpEventsStreamEnd? Changed(McpWebhookSubscription subscription, out McpEventType current)
+    private static McpEventsStreamEnd? Changed(
+        IServiceProvider pass, McpWebhookSubscription subscription, out McpEventType current)
     {
-        current = McpEventsAccess.Find(services, subscription.Name)!;
+        current = McpEventsAccess.Find(pass, subscription.Name)!;
         return McpEventsStreamEnd.Changed(
             current, subscription.InputSchema, subscription.PayloadSchema, McpEventDelivery.Webhook,
             McpEventsStreamEnd.NoWebhook);
@@ -128,13 +146,14 @@ internal sealed class McpWebhookDelivery(IServiceProvider services, McpRandomSou
 
     // Before each message the type, its Gate and its Access are asked again. False: the subscription has ended.
     private async Task<bool> MessageAsync(
-        McpWebhookSubscription subscription, string webhookId, byte[] body, CancellationToken stopping)
+        IServiceProvider pass, McpWebhookSubscription subscription, string webhookId, byte[] body,
+        CancellationToken stopping)
     {
-        if (Changed(subscription, out var type) is { } gone)
-            return await TerminateAsync(subscription, gone, stopping);
+        if (Changed(pass, subscription, out var type) is { } gone)
+            return await TerminateAsync(pass, subscription, gone, stopping);
         if (!await AdmittedAsync(subscription, type, stopping))
-            return await TerminateAsync(subscription, McpEventsStreamEnd.Revoked, stopping);
-        await PostAsync(subscription, webhookId, body, stopping);
+            return await TerminateAsync(pass, subscription, McpEventsStreamEnd.Revoked, stopping);
+        await PostAsync(pass, subscription, webhookId, body, stopping);
         return true;
     }
 
@@ -149,19 +168,20 @@ internal sealed class McpWebhookDelivery(IServiceProvider services, McpRandomSou
     }
 
     private async Task<bool> TerminateAsync(
-        McpWebhookSubscription subscription, McpEventsStreamEnd end, CancellationToken stopping)
+        IServiceProvider pass, McpWebhookSubscription subscription, McpEventsStreamEnd end, CancellationToken stopping)
     {
-        await PostAsync(subscription, ControlId("terminated"), McpWebhookMessages.Terminated(end), stopping);
-        await Store.RemoveAsync(subscription.Id, stopping);
+        await PostAsync(pass, subscription, ControlId("terminated"), McpWebhookMessages.Terminated(end), stopping);
+        await Store(pass).RemoveAsync(subscription.Id, stopping);
         return false;
     }
 
     // Every attempt of a message carries its id and its bytes, with a timestamp and a signature of its own.
     private async Task PostAsync(
-        McpWebhookSubscription subscription, string webhookId, byte[] body, CancellationToken stopping)
+        IServiceProvider pass, McpWebhookSubscription subscription, string webhookId, byte[] body,
+        CancellationToken stopping)
     {
         var options = Options;
-        var client = services.GetRequiredService<IMcpWebhookClient>();
+        var client = pass.GetRequiredService<IMcpWebhookClient>();
         var signer = new McpWebhookSigner(subscription.Secret);
         for (var attempt = 1; ; attempt++)
         {
@@ -170,6 +190,8 @@ internal sealed class McpWebhookDelivery(IServiceProvider services, McpRandomSou
             var answer = await McpWebhookAttempt.SendAsync(
                 client, new McpWebhookRequest(subscription.Url, headers, body), stopping);
             if (answer is { Outcome: McpWebhookOutcome.Answered, Status: >= 200 and < 300 }) return;
+            // A client may answer a cancelled attempt instead of throwing: the message is not finished, not dropped.
+            stopping.ThrowIfCancellationRequested();
             if (answer is { Outcome: McpWebhookOutcome.Answered, Status: 410 or 413 }
                 || attempt >= options.WebhookMaxAttempts)
                 break;

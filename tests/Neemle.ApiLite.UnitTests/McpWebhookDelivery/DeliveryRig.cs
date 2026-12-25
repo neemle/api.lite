@@ -37,7 +37,8 @@ internal sealed class DeliveryRig : IDisposable
 
     internal DeliveryRig(
         IMcpWebhookStore? store = null, IMcpEventSource? source = null, Action<McpOptions>? configure = null,
-        bool events = true, McpEventDelivery delivery = McpEventDelivery.Poll | McpEventDelivery.Webhook)
+        bool events = true, McpEventDelivery delivery = McpEventDelivery.Poll | McpEventDelivery.Webhook,
+        Action<IServiceCollection>? register = null)
     {
         var collection = new ServiceCollection().AddLogging().AddApiLite(options =>
         {
@@ -51,7 +52,8 @@ internal sealed class DeliveryRig : IDisposable
         collection.AddSingleton<IMcpWebhookClient>(Endpoint);
         if (store is not null) collection.AddSingleton(store);
         if (source is not null) collection.AddSingleton(source);
-        provider = collection.BuildServiceProvider();
+        register?.Invoke(collection);
+        provider = collection.BuildServiceProvider(validateScopes: register is not null);
     }
 
     internal NotedClock Clock { get; } = new(new ManualTimeProvider());
@@ -87,7 +89,8 @@ internal sealed class DeliveryRig : IDisposable
     internal async Task SubscribeAsync(string url = IntakeRig.Url, string more = "")
     {
         if (Registry.Snapshot().Types.Count == 0) Registry.Add(Orders());
-        var context = new DefaultHttpContext { RequestServices = provider };
+        using var scope = provider.CreateScope();
+        var context = new DefaultHttpContext { RequestServices = scope.ServiceProvider };
         provider.GetRequiredService<IHttpContextAccessor>().HttpContext = context;
         var request = PollWire.Request("events/subscribe", IntakeRig.Subscribe(url: url, more: more));
         var reply = await McpDispatch.CallAsync(context, request, IntakeRig.User);
