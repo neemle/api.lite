@@ -115,8 +115,8 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
     // The component id of a body parameter whose type has a validator, else "", which is no id.
     private static string Validated(ITypeSymbol parameter, IAssemblySymbol host)
     {
-        var type = parameter is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } held
-            ? held.TypeArguments[0]
+        var type = parameter.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T
+            ? ((INamedTypeSymbol)parameter).TypeArguments[0]
             : parameter;
         return type is INamedTypeSymbol named && ValidationGenerator.Enforced(named, host).Count > 0
             ? OpenApiBodySchema.Identity(named)
