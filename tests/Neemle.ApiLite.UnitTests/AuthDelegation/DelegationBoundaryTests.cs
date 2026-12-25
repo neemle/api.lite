@@ -49,6 +49,8 @@ public sealed class DelegationBoundaryTests
     [InlineData("An MCP tool that needs a user parses it as a GUID")]
     [InlineData("with a bad-request tool error before anything runs and without asking <c>IAuthorizer</c>")]
     [InlineData("An endpoint that needs the current user as a GUID answers 400 to any other subject")]
+    [InlineData("in a host that binds no <c>ApiLiteActorEnter</c>")]
+    [InlineData("every authenticated endpoint needs a GUID subject, for the actor scope takes one")]
     [InlineData("<c>[CurrentUser]</c> and the model gates on REST need a GUID subject too")]
     [InlineData("points <see cref=\"AspNetDelegationOptions.SubjectClaim\"/> at a claim holding the user's GUID")]
     [InlineData("registered scheme while the automatic default is not disabled")]

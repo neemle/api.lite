@@ -1,4 +1,6 @@
 using System.Text;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Neemle.ApiLite.Tests.AuthFixtures;
 
@@ -151,13 +153,15 @@ internal sealed class CurrentUserHost : IAsyncDisposable
 
     private LiveModule module = null!;
 
+    private bool delegated;
+
     internal List<string> Asked { get; } = [];
 
     internal bool Granted { get; set; } = true;
 
-    internal static async Task<CurrentUserHost> StartAsync(bool actorScope = false)
+    internal static async Task<CurrentUserHost> StartAsync(bool actorScope = false, bool delegated = false)
     {
-        var live = new CurrentUserHost { module = (actorScope ? Scoped : Unscoped).Value };
+        var live = new CurrentUserHost { module = (actorScope ? Scoped : Unscoped).Value, delegated = delegated };
         live.Ran().Clear();
         live.host = await LoopbackMcpHost.StartAsync(live.Register, live.module.Map);
         live.client = live.host.Client();
@@ -188,8 +192,12 @@ internal sealed class CurrentUserHost : IAsyncDisposable
 
     private void Register(IServiceCollection registered)
     {
-        registered.AddHttpContextAccessor().AddApiLite(_ => { });
-        registered.AddSingleton<IAuthenticator, SecHeaderAuthenticator>();
+        registered.AddHttpContextAccessor().AddApiLite(options =>
+        {
+            if (delegated) options.Auth.Use(DelegationFixture.Provider());
+        });
+        if (delegated) Delegate(registered);
+        else registered.AddSingleton<IAuthenticator, SecHeaderAuthenticator>();
         registered.AddSingleton<IAuthorizer>(new Authorizer(this));
         foreach (var type in new[] { "ParcelAccess", "DocAccess", "NoteAccess", "NoteAudit" })
         {
@@ -197,6 +205,15 @@ internal sealed class CurrentUserHost : IAsyncDisposable
             registered.AddSingleton(module.Assembly.GetType(type)!, services[type]);
         }
     }
+
+    private static void Delegate(IServiceCollection registered) => new FakeSchemeScripts()
+        .On(DelegationFixture.Jwt, context => Task.FromResult(Delegated(context)))
+        .AddTo(registered, DelegationFixture.Jwt);
+
+    private static AuthenticateResult Delegated(HttpContext context) =>
+        new SecHeaderAuthenticator().Authenticate(context) is { } subject
+            ? FakeSchemeScripts.Success(DelegationFixture.Jwt, ("sub", subject))
+            : AuthenticateResult.NoResult();
 
     private List<string> Calls(string type) => Read(type, "Calls", services[type]);
 

@@ -37,6 +37,27 @@ public sealed class CurrentUserRefusalTests
         Assert.Equal(rows, live.Ran());
     }
 
+    [Theory(DisplayName = "[SEC][UC-031] a delegated subject that is not a GUID is answered 400 by every [Authorize] "
+        + "action of a host that binds ApiLiteActorEnter, and served where nothing needs the GUID")]
+    [InlineData("auth0|abc", "plain")]
+    [InlineData("108256789012345678901", "allowed")]
+    public async Task The_actor_scope_needs_a_guid_of_a_delegated_subject(string subject, string path)
+    {
+        await using var scoped = await CurrentUserHost.StartAsync(actorScope: true, delegated: true);
+        await using var unscoped = await CurrentUserHost.StartAsync(delegated: true);
+
+        var refused = await scoped.Get(path, subject);
+        var served = await unscoped.Get(path, subject);
+        var entered = await scoped.Get(path, User);
+
+        Assert.Equal((400, CurrentUserRefusal.Body, "application/json"), refused);
+        Assert.Equal((200, "ran:" + path), (served.Status, served.Body));
+        Assert.Equal(200, entered.Status);
+        string[] rows = ["actor:" + User, path];
+        Assert.Equal(rows, scoped.Ran());
+        Assert.DoesNotContain(scoped.HostChecks(), check => check.Contains(subject, StringComparison.Ordinal));
+    }
+
     [Theory(DisplayName = "[SEC][UC-031] an audited action whose record takes the actor files nothing for a subject "
         + "that is not a GUID, and files the denial of a GUID one as before")]
     [InlineData(Alice, 400, CurrentUserRefusal.Body, 0)]
