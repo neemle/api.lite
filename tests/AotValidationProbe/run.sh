@@ -12,11 +12,12 @@ repo="$(cd "$probe/../.." && pwd)"
 work="$(mktemp -d)"
 readonly probe repo work
 readonly name="apilite-aot-validation-$$" client="mcr.microsoft.com/dotnet/sdk:10.0"
-# The image has no tag: each run keeps the ID of its own build, so two runs on one host cannot swap images.
-readonly image_id="$work/image-id"
+# Each run runs the ID of its own build, so two runs on one host cannot swap images. Its tag is its own too, and the
+# cleanup takes back that tag alone: without --force, another reference to an identical image stays.
+readonly image_id="$work/image-id" tag="apilite-aot-validation:run-$$-$RANDOM$RANDOM"
 cleanup() {
   docker rm -f "$name" > /dev/null 2>&1 || true
-  [ ! -s "$image_id" ] || docker image rm --force "$(cat "$image_id")" > /dev/null 2>&1 || true
+  docker image rm "$tag" > /dev/null 2>&1 || true
   rm -rf "$work"
 }
 trap cleanup EXIT
@@ -33,7 +34,7 @@ sed -e '/^\[McpToolHost\]$/d' -e '/^public partial class ValidatedHost : McpHost
   "$repo/tests/PackConsumer/ValidationBodies.cs" > "$context/demo/ValidationBodies.cs"
 
 build=(docker build --progress=plain --no-cache-filter build -f "$repo/docker/demo/Dockerfile" --iidfile "$image_id"
-  "$context")
+  -t "$tag" "$context")
 echo "+ ${build[*]}"
 status=0
 "${build[@]}" > "$log" 2>&1 || status=$?
