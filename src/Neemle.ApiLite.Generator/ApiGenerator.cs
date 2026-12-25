@@ -155,7 +155,8 @@ public sealed class ApiGenerator : IIncrementalGenerator
                 security.Permission, security.DenialAudits, ps, OutcomeCarrier(m.ReturnType),
                 OutcomeOkTypeName(m.ReturnType), security.ModelTokens, security.Gates, security.SkipResourceGates,
                 OutcomeShape(m.ReturnType)?.TypeArguments[0].ToDisplayString(), OutcomeCarriesOkStatus(m.ReturnType),
-                declarations.Models.Any(x => x.Parent is null && security.ModelTokens.Contains(x.Token))));
+                declarations.Models.Any(x => x.Parent is null && security.ModelTokens.Contains(x.Token)),
+                security.Schemes));
         }
         return new Controller(s.ContainingNamespace.DeclaredName(), s.Name, deps, actions.ToImmutableArray());
     }
@@ -278,6 +279,8 @@ public sealed class ApiGenerator : IIncrementalGenerator
 
                 var permissionDenialAudit = ValidatePermissionDenialAudit(spc, a, plan);
 
+                if (a.Schemes is { } schemes) ReportSchemeList(spc, a, schemes);
+
                 var outcomeOkTypeName = a.OutcomeCarrier == b.Outcome ? a.OutcomeOkTypeName : null;
                 if (outcomeOkTypeName is not null && json is null && !b.UsesJsonLite)
                     spc.ReportDiagnostic(Diagnostic.Create(OutcomeWithoutJsonContext, null, a.Name, a.Route));
@@ -297,9 +300,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
                         case "ctx": callArgs.Add(Cs.Id("ctx")); continue;
                         case "abort": callArgs.Add(Cs.Id("ctx").Member("RequestAborted")); continue;
                         case "current":
-                            callArgs.Add(p.TypeFull == "System.Guid"
-                                ? EndpointEmit.GlobalTypeReference("System.Guid").Member("Parse").Call(Cs.Id("__uid"))
-                                : Cs.Id("__uid"));
+                            callArgs.Add(p.TypeFull == "System.Guid" ? CurrentUserEmit.Id : Cs.Id("__uid"));
                             continue;
                         case "pat":
                             if (!p.Nullable)
@@ -353,7 +354,8 @@ public sealed class ApiGenerator : IIncrementalGenerator
                     isOutcome ? outcomeOkTypeName : null,
                     isOutcome && b.UsesJsonLite ? a.OutcomeOkTypeFull : null,
                     isOutcome && a.OutcomeOkStatus,
-                    plan));
+                    plan,
+                    a.Schemes));
             }
         }
 
@@ -711,6 +713,30 @@ public sealed class ApiGenerator : IIncrementalGenerator
         "being verified.",
         "ApiLite", DiagnosticSeverity.Error, true);
 
+    private static void ReportSchemeList(SourceProductionContext spc, Action action, string list)
+    {
+        var elements = ProviderName.Split(list);
+        foreach (var element in elements.Where(e => !ProviderName.IsValid(e)))
+            spc.ReportDiagnostic(Diagnostic.Create(
+                MalformedSchemeList, null, action.Name, action.Route, list, element));
+        foreach (var repeated in elements.Where(e => ProviderName.IsValid(e))
+                     .GroupBy(e => e, System.StringComparer.Ordinal).Where(g => g.Count() > 1))
+            spc.ReportDiagnostic(Diagnostic.Create(
+                RepeatedScheme, null, action.Name, action.Route, repeated.Key, list));
+    }
+
+    internal static readonly DiagnosticDescriptor MalformedSchemeList = new(
+        "APILITE067", "An [Authorize(Scheme = ...)] list is malformed",
+        "Action '{0}' (route '{1}') declares [Authorize(Scheme = \"{2}\")] with the element '{3}', which is not a " +
+        "provider name. The list is split on ',' with nothing trimmed, and each element is letters, digits, '.', " +
+        "'_' and '-'.",
+        "ApiLite", DiagnosticSeverity.Error, true);
+
+    internal static readonly DiagnosticDescriptor RepeatedScheme = new(
+        "APILITE051", "An [Authorize(Scheme = ...)] list names a scheme twice",
+        "Action '{0}' (route '{1}') names '{2}' twice in [Authorize(Scheme = \"{3}\")]. Name each provider once.",
+        "ApiLite", DiagnosticSeverity.Error, true);
+
     private static readonly DiagnosticDescriptor LeadingSlashInActionRoute = new(
         "APILITE003", "Opted-in action route begins with a leading slash",
         "Action route '{0}' begins with '/'; when the controller opts into the route-prefix model " +
@@ -750,7 +776,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
         string? OutcomeCarrier = null, string? OutcomeOkTypeName = null,
         EquatableArray<string> RouteTokens = default, EquatableArray<GateUse> Gates = default,
         bool SkipResourceGates = false, string? OutcomeOkTypeFull = null, bool OutcomeOkStatus = false,
-        bool NamesRootModelToken = false)
+        bool NamesRootModelToken = false, string? Schemes = null)
     {
         internal EquatableArray<string> HookTokens => ModelHooks.HookTokens(SkipResourceGates, RouteTokens);
 
