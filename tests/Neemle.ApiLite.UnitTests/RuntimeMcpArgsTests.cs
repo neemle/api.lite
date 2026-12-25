@@ -152,8 +152,9 @@ public sealed class RuntimeMcpArgsTests
         Assert.Equal(5, target);
         Assert.True(McpArgs.TryClearableInt(Of("9"), "a", ref target, out _));
         Assert.Equal(9, target);
-        Assert.True(McpArgs.TryClearableInt(Of("\"x\""), "a", ref target, out _));
+        Assert.False(McpArgs.TryClearableInt(Of("\"x\""), "a", ref target, out var refused));
         Assert.Equal(9, target);
+        Assert.StartsWith("a must be a whole number, or an empty string to CLEAR it; got \"x\". ", refused);
         Assert.True(McpArgs.TryClearableInt(Of("\"\""), "a", ref target, out _));
         Assert.Null(target);
     }

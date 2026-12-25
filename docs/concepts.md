@@ -245,8 +245,8 @@ dictionary and an `IEnumerable<T>` included; so is a negative bound, and a `[Min
 same member (equal bounds state one size). The check runs on the body after it has been read, so it does not limit how
 much of a request is read. An MCP body shape binds a `List<T>` or an `IReadOnlyList<T>` and no other of the four, and
 the size checked is that of the list the binder built: an empty set of strings is refused by the binder before the
-validator, a single string given for the set is one element, and an entry of a set of `Guid` that cannot be read is
-dropped and not counted.
+validator, a single string given for the set is one element, and an entry of a set of `Guid` that is not a UUID string
+is refused by the binder before the validator, so no entry is dropped and every entry is counted.
 
 Four warnings are about a body that is not checked completely. `APILITE030` is a validation rule the generators saw but
 could not emit a validator for. `APILITE033` is a rule on a member an MCP tool never sets. `APILITE031` is a public
@@ -457,7 +457,12 @@ every method and before routing, so it neither dispatches a tool nor answers a r
 `method`, the request and the `id` as the caller's framing read them: it checks none of them against each other and no
 `jsonrpc` member, and the framing (`McpJsonRpc.ServeAsync`) is what reads the method and the id from the request. The
 public readers that take a `JsonElement` the caller parsed (`McpArgs`, `McpMarkupLeakGate`) read what they are given:
-a host that calls them without `AnswerAsync` or `McpJsonRpc.ServeAsync` refuses such a document itself first.
+a host that calls them without `AnswerAsync` or `McpJsonRpc.ServeAsync` refuses such a document itself first. No
+`McpArgs` reader throws on a JSON value it is given: text that is not valid, and a number that is fractional, out of
+range or not finite where a whole or finite number is read, cannot be read. `McpArgs.TryReadable(a, name, form, out
+error)` tells a value that was not sent (`true`) from one that cannot be read (`false`, with the refusal); `form` is
+`uuid`, `integer`, `number`, `boolean` or `string`. `McpArgs.TryGuidSet` refuses a set with an element that is not a
+UUID string, and `McpArgs.TryGuidSetIgnoringUnreadable` skips such an element.
 
 An application's own checks go between these calls; for example a policy check before `ValidateShape`, a check of its
 own before `ValidateValues`, and `McpMarkupLeakGate` last, before the generated dispatcher runs the tool.

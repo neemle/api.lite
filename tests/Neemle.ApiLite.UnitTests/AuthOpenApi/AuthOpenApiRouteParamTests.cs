@@ -77,20 +77,31 @@ public sealed class AuthOpenApiRouteParamTests
         Assert.Equal(status == 200 ? expected : Refused("id", expected), answer.Text);
     }
 
-    [Theory(DisplayName = "[UC-030] [APIL-131 D7] a nullable route parameter is null for a value that does not parse "
-                          + "(the null an unreadable optional Guid always gave), and the action runs")]
-    [InlineData("n/{id}", "x", "nnull")]
+    [Theory(DisplayName = "[UC-030] [APIL-131 D7] a nullable route parameter is null for an empty value and reads "
+                          + "a value that parses, and the action runs")]
     [InlineData("n/{id}", "", "nnull")]
     [InlineData("n/{id}", "5", "n5")]
-    [InlineData("h/{id}", "abc", "hnull")]
     [InlineData("h/{id}", Guid1, "h" + Guid1)]
-    public async Task A_nullable_route_parameter_is_null_when_it_does_not_parse(string route, string value, string text)
+    public async Task A_nullable_route_parameter_is_null_when_it_is_empty(string route, string value, string text)
     {
         var answer = await AuthOpenApiRuntime.Call(
             Host.Value, route,
             options: new AuthOpenApiRuntime.CallOptions(new Dictionary<string, string> { ["id"] = value }));
 
         Assert.Equal((200, text), answer);
+    }
+
+    [Theory(DisplayName = "[UC-030] [APIL-207 AC13] a nullable route parameter answers 400 for a value that does not "
+                          + "parse, before the action runs")]
+    [InlineData("n/{id}", "x", "int")]
+    [InlineData("h/{id}", "abc", "guid")]
+    public async Task A_nullable_route_parameter_that_does_not_parse_is_refused(string route, string value, string type)
+    {
+        var answer = await AuthOpenApiRuntime.Call(
+            Host.Value, route,
+            options: new AuthOpenApiRuntime.CallOptions(new Dictionary<string, string> { ["id"] = value }));
+
+        Assert.Equal((400, Refused("id", type)), answer);
     }
 
     [Fact(DisplayName = "[UC-030] [APIL-131 D7] a route token the request does not carry is read as empty: 400 for a "
