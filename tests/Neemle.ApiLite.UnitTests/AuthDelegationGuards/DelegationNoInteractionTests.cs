@@ -50,6 +50,7 @@ public sealed class DelegationNoInteractionTests
     private void AssertOnlyAuthenticated()
     {
         Assert.Equal((0, 0, 0, 0), recorder.Interactions);
+        Assert.Equal(0, scripts.Challenges);
         Assert.Equal(1, recorder.Authentications);
     }
 
