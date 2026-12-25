@@ -110,7 +110,7 @@ public sealed class SchemeDocumentTests
             o.Auth.Rest.Use(new HeaderProvider("jwt")).Use(new HeaderProvider("key"));
             o.Auth.Mcp.Use(new HeaderProvider("jwt")).Use(new HeaderProvider("key"));
         });
-        using var client = new HttpClient { BaseAddress = new Uri(app.Urls.First()) };
+        using var client = new HttpClient { BaseAddress = app.BaseAddress };
 
         var served = await client.GetStringAsync(new ApiLiteOptions().OpenApiPath);
 
