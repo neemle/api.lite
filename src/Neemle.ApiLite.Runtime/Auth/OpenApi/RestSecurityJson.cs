@@ -9,18 +9,19 @@ internal static class RestSecurityJson
         return "\"securitySchemes\":" + Object([.. schemes]) + ",";
     }
 
-    internal static string Alternatives(IReadOnlyList<IAuthenticationProvider> providers, IReadOnlyList<string> scopes)
-    {
-        var requirements = providers.Select(p => Object([(p.Name, Listed(p.Descriptor.Kind, scopes))]));
-        return "[" + string.Join(",", requirements) + "]";
-    }
+    internal static string Alternatives(
+        IReadOnlyList<IAuthenticationProvider> providers, IReadOnlyList<string> scopes) =>
+        Requirements(providers.Select(p => (p.Name, Listed(p.Descriptor.Kind, scopes))));
+
+    internal static string Requirements(IEnumerable<(string Name, string Scopes)> alternatives) =>
+        "[" + string.Join(",", alternatives.Select(a => Object([(a.Name, a.Scopes)]))) + "]";
 
     private static string Listed(AuthSchemeKind kind, IReadOnlyList<string> scopes) =>
         kind is AuthSchemeKind.OAuth2 or AuthSchemeKind.OpenIdConnect
             ? "[" + string.Join(",", scopes.Select(Text)) + "]"
             : "[]";
 
-    private static string Scheme(OpenApiSecuritySchemeObject scheme) => scheme.Kind switch
+    internal static string Scheme(OpenApiSecuritySchemeObject scheme) => scheme.Kind switch
     {
         AuthSchemeKind.Http => Http(scheme),
         AuthSchemeKind.ApiKey => ApiKey(scheme),

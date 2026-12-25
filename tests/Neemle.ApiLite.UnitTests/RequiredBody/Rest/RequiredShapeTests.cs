@@ -69,6 +69,18 @@ public sealed class RequiredShapeTests
                 public int Size { get; set; }
             }
 
+            public sealed class Split<T>
+            {
+                public Split<List<T>>? Left { get; set; }
+                public Split<T[]>? Right { get; set; }
+                public int Size { get; set; }
+            }
+
+            public sealed class Maybe
+            {
+                public Optional<List<string>> Items { get; set; }
+            }
+
             public sealed class Free
             {
                 public string? Text { get; set; }
@@ -78,6 +90,7 @@ public sealed class RequiredShapeTests
             public sealed class Holder
             {
                 public Grow<int> Grown { get; set; } = null!;
+                public Split<int> Parted { get; set; } = null!;
             }
         }
         """;
@@ -87,8 +100,8 @@ public sealed class RequiredShapeTests
         var compilation = GeneratorCompileHarness.Compile("Shapes", Source, GeneratorCompileHarness.ShippedReferences());
         var wire = OpenApiWireSettings.From(new BuildProperties(
             new Dictionary<string, string> { ["build_property.ApiLiteJson"] = mode }).GlobalOptions);
-        var found = type == "Grow"
-            ? OpenApiBodySchema.TypeOf(compilation.GetTypeByMetadataName("R.Holder")!.GetMembers("Grown").Single())
+        var found = type is "Grown" or "Parted"
+            ? OpenApiBodySchema.TypeOf(compilation.GetTypeByMetadataName("R.Holder")!.GetMembers(type).Single())
             : compilation.GetTypeByMetadataName("R." + type)!;
         return RequiredMembers.Shape(found, wire, compilation.Assembly);
     }
@@ -124,7 +137,18 @@ public sealed class RequiredShapeTests
         """[{"amount":[2,-1],"bare":[3,-1],"named":[1,-1]}]""", Shape("Fielded", "stj"));
 
     [Fact(DisplayName = "[APIL-211 AC17] a type that expands without end stops at the depth a body can have")]
-    public void An_expanding_type_ends() => Assert.Equal(64, Shape("Grow")!.Split('{').Length - 1);
+    public void An_expanding_type_ends() => Assert.Equal(64, Shape("Grown")!.Split('{').Length - 1);
+
+    [Fact(DisplayName = "[APIL-211 AC17] a type that expands on two sides stops at the number of types a body has")]
+    public void A_branching_expanding_type_ends() =>
+        Assert.Equal(OpenApiBodySchema.MaxTypes, Shape("Parted")!.Split('{').Length - 1);
+
+    [Fact(DisplayName = "[APIL-211 AC17] a wrapper System.Text.Json has no reader for is not walked")]
+    public void A_wrapper_without_a_reader_is_left_to_the_serializer()
+    {
+        Assert.Equal("""[{"items":[0,1]},[2,-1]]""", Shape("Maybe"));
+        Assert.Null(Shape("Maybe", "stj"));
+    }
 
     [Fact(DisplayName = "[APIL-211 AC17] a body that asks nothing has no shape")]
     public void Nothing_asked_is_no_shape() => Assert.Null(Shape("Free"));

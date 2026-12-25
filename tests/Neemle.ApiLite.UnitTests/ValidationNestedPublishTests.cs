@@ -91,7 +91,7 @@ public sealed class ValidationNestedPublishTests
 
         Assert.Contains("`[Valid]` is checked this way too", section, Ordinal);
         Assert.Contains("a class of a referenced assembly", section, Ordinal);
-        Assert.Contains("not cascaded: every `[Valid]` member on the cycle is left out", section, Ordinal);
+        Assert.Contains("is a build error, `APILITE045`, at every `[Valid]` member on the cycle", section, Ordinal);
         Assert.Contains("skips a null nested object and does not refuse it: check it in the action", section, Ordinal);
         Assert.Contains("extra rules of a derived instance are not run", section, Ordinal);
         Assert.Contains("constructor-bound member is `APILITE007` and a member the tool does not", section, Ordinal);
@@ -102,7 +102,7 @@ public sealed class ValidationNestedPublishTests
     {
         var attribute = Read("src/Neemle.ApiLite.Runtime/ValidAttribute.cs");
 
-        Assert.Contains("(A to B and back to A, or A to A) is not cascaded", attribute, Ordinal);
+        Assert.Contains("(A to B and back to A, or A to A) is a build error, APILITE045", attribute, Ordinal);
         Assert.Contains("a null nested object is skipped", attribute, Ordinal);
         Assert.Contains("or an <c>Optional&lt;T&gt;</c> of such a class", attribute, Ordinal);
         Assert.Contains("a <c>Clearable&lt;T&gt;</c> included, is reported as APILITE042", attribute, Ordinal);

@@ -69,8 +69,11 @@ internal static class ValidTargets
     internal static bool Checks(INamedTypeSymbol root, IAssemblySymbol from)
     {
         var graph = Explore(root, from);
+        var cyclic = CyclicNodes<INamedTypeSymbol>.Of(
+            graph.Visited, type => graph.Nodes[type].Targets, SymbolEqualityComparer.Default);
         var live = new HashSet<ISymbol>(
-            graph.Visited.Where(type => graph.Nodes[type].Declares), SymbolEqualityComparer.Default);
+            graph.Visited.Where(type => graph.Nodes[type].Declares || cyclic.Contains(type)),
+            SymbolEqualityComparer.Default);
         bool grew;
         do
         {

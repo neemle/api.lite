@@ -7,8 +7,6 @@ internal static class PatCarrier
 {
     internal const string QueryName = "access_token";
 
-    private const string Scheme = "Bearer";
-
     internal static PatPresented Read(HttpRequest request, PatOptions options)
     {
         var header = Header(request, options);
@@ -53,7 +51,7 @@ internal static class PatCarrier
     {
         var space = value.IndexOf(' ');
         var scheme = space < 0 ? value : value[..space];
-        if (!scheme.Equals(Scheme, StringComparison.OrdinalIgnoreCase))
+        if (!OpenApiSecuritySchemeObject.IsBearer(scheme))
         {
             return PatPresented.Anonymous;
         }

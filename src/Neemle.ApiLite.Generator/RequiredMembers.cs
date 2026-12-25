@@ -14,7 +14,8 @@ internal sealed class RequiredMembers
 {
     private const int Present = 1;
     private const int NotNull = 2;
-    // Deeper than the JSON reader goes, so an expanding generic type ends here.
+    // Deeper than the JSON reader goes, so an expanding generic type ends here; one that branches ends at the number of
+    // types a body is described with.
     private const int MaxDepth = 64;
 
     private static readonly string[] Marks =
@@ -32,7 +33,7 @@ internal sealed class RequiredMembers
     private readonly Dictionary<string, int> known = new(System.StringComparer.Ordinal);
     private bool asks;
 
-    private RequiredMembers(OpenApiWireSettings wire, IAssemblySymbol host)
+    internal RequiredMembers(OpenApiWireSettings wire, IAssemblySymbol host)
     {
         this.wire = wire;
         this.host = host;
@@ -83,7 +84,7 @@ internal sealed class RequiredMembers
     {
         var type = Bare(declared);
         if (Wrapper(type) is { } wrapper)
-            return wrapper == "Neemle.ApiLite.Optional<T>"
+            return wrapper == "Neemle.ApiLite.Optional<T>" && (!wire.SystemTextJson || wire.Shape.OwnFactory)
                 ? Node(((INamedTypeSymbol)type).TypeArguments[0], depth)
                 : -1;
         if (OpenApiBodySchema.IsAnyJson(type) || OpenApiBodySchema.IsFieldObject(type)
@@ -93,7 +94,8 @@ internal sealed class RequiredMembers
         if (known.TryGetValue(id, out var index)) return index;
         var element = OpenApiBodySchema.DictionaryValue(type) ?? OpenApiBodySchema.Item(type);
         var named = element is null ? OpenApiBodySchema.Referable(type) : null;
-        if ((element is null && named is null) || depth >= MaxDepth) return -1;
+        if ((element is null && named is null) || depth >= MaxDepth || nodes.Count >= OpenApiBodySchema.MaxTypes)
+            return -1;
         index = nodes.Count;
         known.Add(id, index);
         nodes.Add("");
@@ -121,9 +123,7 @@ internal sealed class RequiredMembers
 
     // Whether a request must carry the member at all: the one predicate the check of REST bodies and the OpenAPI
     // document share.
-    internal static bool Demands(
-        OpenApiWireSettings wire, IAssemblySymbol host, INamedTypeSymbol owner, ISymbol member) =>
-        (new RequiredMembers(wire, host).Flags(owner, member) & Present) != 0;
+    internal bool Demands(INamedTypeSymbol owner, ISymbol member) => (Flags(owner, member) & Present) != 0;
 
     private string Entry(INamedTypeSymbol owner, ISymbol member, int depth)
     {

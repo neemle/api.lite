@@ -100,8 +100,20 @@ public sealed class RequiredValueTests
                 public Tax Due { get; set; }
             }
 
+            public sealed class Maker : JsonConverterFactory
+            {
+                public override bool CanConvert(System.Type type) => false;
+                public override JsonConverter CreateConverter(System.Type type, JsonSerializerOptions options) => null!;
+            }
+
+            public sealed class Boxed
+            {
+                public Optional<List<string>> Items { get; set; }
+            }
+
             [JsonSourceGenerationOptions(
-                PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, Converters = new[] { typeof(TaxHand) })]
+                PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
+                Converters = new[] { typeof(TaxHand), typeof(Maker) })]
             public partial class Context : JsonSerializerContext { }
         }
         """;
@@ -142,6 +154,10 @@ public sealed class RequiredValueTests
     [Fact(DisplayName = "[APIL-211 AC17] a constructor with no body assigns nothing")]
     public void A_bodyless_constructor_gives_no_value() =>
         Assert.Equal("kind:3", Flags(Shape("Outside", "jsonlite"), "kind"));
+
+    [Fact(DisplayName = "[APIL-211 AC17] a wrapper a factory of the context reads is walked under System.Text.Json")]
+    public void A_wrapper_with_a_factory_is_walked() =>
+        Assert.Equal("""[{"items":[0,1]},[2,-1]]""", Shape("Boxed", "stj"));
 
     [Fact(DisplayName = "[APIL-211 AC17] a parameter default of null is no value")]
     public void A_null_parameter_default_is_no_value() =>
