@@ -332,8 +332,8 @@ In this order, on both surfaces:
    authenticated endpoint where `ApiLiteActorEnter` is bound. Any other REST endpoint serves that caller, and
    `IAuthorizer` is asked about the subject text as sent. A public MCP tool opens no actor scope for a caller with no
    GUID user (anonymous, not a Guid or the empty Guid). A public tool that names `Audit` or `AuditDenial` records the
-   actor, so it answers a subject that is not a Guid with the same tool error of kind `Validation`; an anonymous caller
-   is recorded as the empty Guid. In every refusal nothing runs and nothing is audited. On MCP
+   actor, so with no GUID user it answers a subject that is not a Guid with the same tool error of kind `Validation`; an
+   anonymous caller is recorded as the empty Guid. In every refusal nothing runs and nothing is audited. On MCP
    the generated host refuses a private tool before it checks the call's arguments
    (`McpHost.RequiresAuthentication`), so such a caller learns nothing from an argument error. A host that serves MCP
    through its own endpoint (see below) checks arguments in its own order: it puts the same refusal before
