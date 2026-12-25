@@ -798,7 +798,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 }
                 else
                     guarded = Guard(Gen.Not(Call(Gen.OutVar($"__g{index}"))),
-                        Cs.Return(Refused(binder, Cs.Id($"__g{index}"), requiredArguments.Contains(names[0]))));
+                        Cs.Return(Refused(binder, Cs.Id($"__g{index}"), demanded)));
                 bindings.Add([.. blank, guarded]);
                 slots[slot] = (local, binder.Helper, true);
                 return local;
