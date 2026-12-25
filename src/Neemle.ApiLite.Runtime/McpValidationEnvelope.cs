@@ -82,14 +82,11 @@ public static class McpValidationEnvelope
     private static string Sent(JsonElement arguments, string[] row)
     {
         string? present = null;
-        if (arguments.ValueKind == JsonValueKind.Object)
+        for (var i = 1; i < row.Length; i++)
         {
-            for (var i = 1; i < row.Length; i++)
-            {
-                if (!arguments.TryGetProperty(row[i], out var value)) continue;
-                if (value.ValueKind != JsonValueKind.Null) return row[i];
-                present ??= row[i];
-            }
+            if (!McpScalarReads.Member(arguments, row[i], out var value)) continue;
+            if (value.ValueKind != JsonValueKind.Null) return row[i];
+            present ??= row[i];
         }
 
         return present ?? row[System.Math.Min(1, row.Length - 1)];
