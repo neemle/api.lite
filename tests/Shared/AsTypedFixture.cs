@@ -157,15 +157,18 @@ internal static class AsTypedFixture
         new JsonCodecGenerator()));
 
     // The source compiled by the generators, its bodies read by the emitted JSON codecs, loaded and registered.
-    internal static Assembly Load(string name, string source, params IIncrementalGenerator[] generators)
+    internal static Assembly Load(string name, string source, params IIncrementalGenerator[] generators) =>
+        Load(name, source, [], generators);
+
+    internal static Assembly Load(
+        string name, string source, (string Key, string Value)[] further,
+        params IIncrementalGenerator[] generators)
     {
+        var properties = further.ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
+        properties["build_property.ApiLiteJson"] = "jsonlite";
         var run = GeneratorCompileHarness.Run(
             GeneratorCompileHarness.Compile(name, source, GeneratorCompileHarness.PlatformReferences()),
-            new BuildProperties(new Dictionary<string, string>(StringComparer.Ordinal)
-            {
-                ["build_property.ApiLiteJson"] = "jsonlite",
-            }),
-            generators);
+            new BuildProperties(properties), generators);
         EndpointRuntimeHarness.AssertNoErrors("generator", run.Diagnostics);
         var assembly = GeneratorCompileHarness.EmitAndLoad(run);
         RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);

@@ -280,6 +280,19 @@ refuses surrounding white space. A number that a request body reads into an enum
 `[Flags]` enum a combination of them (zero only when a member is zero); any other is
 `400 {"error":"invalid JSON body"}`. A converter of the application's own reads its values as it reads them.
 
+### Rules in the OpenAPI document
+
+The property schema of a request body states the rules the validator checks on it: `enum`, `pattern` (the .NET text,
+which an ECMA-262 reader may read differently; with `maxLength` 1000, the longest value a `[Pattern]` takes),
+`minimum`, `maximum`, `minItems`, `maxItems` and `format: "uri"`. `format: "email"`, `minLength` and the `maxLength` of
+`[MaxLength]` are published when `ApiLitePublishValidation` is `true`. `[Check]` publishes nothing.
+
+A component schema states its rules only where every request body that reaches it is checked: it is the body of a type
+that has a validator, or a `[Valid]` member of a checked type. A component that is also reached another way (a member
+without `[Valid]`, a dictionary value, a collection or dictionary as the body, a type with no validator, anything below
+those, in any controller) states none. `required` is published as before. With an OpenAPI version of `3.1.x`,
+`OpenApiDocument.Compose` writes an exclusive bound in the 3.1 form.
+
 ### Email and URL formats
 
 `[Email]` and `[Url]` check a `string` and refuse with `{Name} must be a valid email` (code `email`) or

@@ -101,6 +101,11 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
             : Place.Of(written);
     }
 
+    // The rules the server checks on a body of the type: those of the validator written for it, and none where no
+    // validator is written. The OpenAPI document publishes from these.
+    internal static IReadOnlyList<ValidationRule> Enforced(INamedTypeSymbol type, IAssemblySymbol assembly) =>
+        Read(type, assembly, ValidationKinds.All, WireIgnore.Default) is { } model ? model.Rules : [];
+
     private static ValidatedType? Read(
         INamedTypeSymbol t, IAssemblySymbol assembly, IReadOnlyList<ValidationKind> kinds, WireIgnore codec,
         OpenApiWireSettings? wire = null)
