@@ -1,5 +1,6 @@
 using Neemle.ApiLite.Tests.AuthFixtures;
 using Xunit;
+using static Neemle.ApiLite.Tests.AuthFixtures.DelegationFixture;
 using static Neemle.ApiLite.Tests.DelegationLiveHost;
 
 namespace Neemle.ApiLite.Tests;

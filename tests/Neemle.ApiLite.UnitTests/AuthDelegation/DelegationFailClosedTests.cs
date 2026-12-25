@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.DependencyInjection;
 using Neemle.ApiLite.Tests.AuthFixtures;
 using Xunit;
+using static Neemle.ApiLite.Tests.AuthFixtures.DelegationFixture;
 using static Neemle.ApiLite.Tests.DelegationKit;
 
 namespace Neemle.ApiLite.Tests;
@@ -20,7 +21,7 @@ public sealed class DelegationFailClosedTests
     private readonly TaskCompletionSource completed = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource<AuthenticateResult> release =
         new(TaskCreationOptions.RunContinuationsAsynchronously);
-    private int ran;
+    private readonly ChainHost action = new();
 
     [Fact(DisplayName = "[SEC][UC-031] on a scheme ASP.NET does not run by itself a throwing handler is 401: the "
         + "action does not run, no later provider is asked and no handler text or challenge is sent")]
@@ -29,14 +30,14 @@ public sealed class DelegationFailClosedTests
         var scripts = new FakeSchemeScripts().On(Jwt, _ => throw new InvalidOperationException(Sentinel));
         var later = Later();
         await using var host = await NotDefault(scripts, later);
-        using var client = Client(host);
+        using var client = host.Client();
 
         using var response = await client.GetAsync(Protected);
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         Assert.DoesNotContain(Sentinel, await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
         Assert.Empty(response.Headers.WwwAuthenticate);
-        Assert.Equal((0, 0, 1), (ran, later.Calls, scripts.Calls(Jwt)));
+        Assert.Equal((0, 0, 1), (action.Ran, later.Calls, scripts.Calls(Jwt)));
     }
 
     [Fact(DisplayName = "[SEC][UC-031] on such a scheme a handler that does not finish inside ProviderTimeout is 401 "
@@ -46,7 +47,7 @@ public sealed class DelegationFailClosedTests
         var scripts = new FakeSchemeScripts().On(Jwt, _ => Gated());
         var later = Later();
         await using var host = await NotDefault(scripts, later);
-        using var client = Client(host);
+        using var client = host.Client();
 
         var request = client.GetAsync(Protected);
         await entered.Task;
@@ -58,7 +59,7 @@ public sealed class DelegationFailClosedTests
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         release.SetResult(FakeSchemeScripts.Success(Jwt, ("sub", User)));
         await completed.Task;
-        Assert.Equal((0, 0), (ran, later.Calls));
+        Assert.Equal((0, 0), (action.Ran, later.Calls));
     }
 
     [Theory(DisplayName = "[SEC][UC-031] on such a scheme a handler that blocks its thread is not interrupted; a "
@@ -71,7 +72,7 @@ public sealed class DelegationFailClosedTests
         var scripts = new FakeSchemeScripts().On(Jwt, _ => Blocked(unblock));
         var later = Later();
         await using var host = await NotDefault(scripts, later);
-        using var client = Client(host);
+        using var client = host.Client();
 
         var request = client.GetAsync(Protected);
         await entered.Task;
@@ -81,7 +82,7 @@ public sealed class DelegationFailClosedTests
         using var response = await request;
 
         Assert.Equal(status, response.StatusCode);
-        Assert.Equal((runs, 0), (ran, later.Calls));
+        Assert.Equal((runs, 0), (action.Ran, later.Calls));
     }
 
     [Theory(DisplayName = "[SEC][UC-031] on the default authenticate scheme a throwing handler gives the host's error, "
@@ -92,12 +93,12 @@ public sealed class DelegationFailClosedTests
     {
         var scripts = new FakeSchemeScripts().On(Jwt, _ => throw new InvalidOperationException(Sentinel));
         await using var host = await Default(scripts, how);
-        using var client = Client(host);
+        using var client = host.Client();
 
         using var response = await client.GetAsync(Protected);
 
         Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
-        Assert.Equal(0, ran);
+        Assert.Equal(0, action.Ran);
     }
 
     [Theory(DisplayName = "[SEC][UC-031] on the default authenticate scheme ProviderTimeout does not bound the "
@@ -108,7 +109,7 @@ public sealed class DelegationFailClosedTests
     {
         var scripts = new FakeSchemeScripts().On(Jwt, _ => Gated());
         await using var host = await Default(scripts, how);
-        using var client = Client(host);
+        using var client = host.Client();
 
         var request = client.GetAsync(Protected);
         await entered.Task;
@@ -119,7 +120,7 @@ public sealed class DelegationFailClosedTests
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("ran:" + User, await response.Content.ReadAsStringAsync());
-        Assert.Equal((1, 1), (ran, scripts.Calls(Jwt)));
+        Assert.Equal((1, 1), (action.Ran, scripts.Calls(Jwt)));
     }
 
     private Task<AuthenticateResult> Blocked(ManualResetEventSlim unblock)
@@ -142,7 +143,7 @@ public sealed class DelegationFailClosedTests
         var host = await Serve(
             services => scripts.AddTo(services, Jwt, Decoy).AddSingleton<TimeProvider>(time),
             options => options.Auth.Rest.Use(Provider()).Use(later),
-            () => Interlocked.Increment(ref ran));
+            action);
         var schemes = host.Services.GetRequiredService<IAuthenticationSchemeProvider>();
         Assert.Null(await schemes.GetDefaultAuthenticateSchemeAsync());
         return host;
@@ -157,17 +158,13 @@ public sealed class DelegationFailClosedTests
                 if (how == "named") services.Configure<AuthenticationOptions>(o => o.DefaultAuthenticateScheme = Jwt);
             },
             options => options.Auth.Rest.Use(Provider()),
-            () => Interlocked.Increment(ref ran));
+            action);
         var schemes = host.Services.GetRequiredService<IAuthenticationSchemeProvider>();
         Assert.Equal(Jwt, (await schemes.GetDefaultAuthenticateSchemeAsync())?.Name);
         return host;
     }
 
-    private static FakeAuthenticationProvider Later() =>
-        new("later", FakeAuthStep.Authenticated(new AuthPrincipal(User, "later", CredentialKind.Bearer)));
-
-    private static HttpClient Client(LoopbackMcpHost host) =>
-        new() { BaseAddress = host.BaseAddress, Timeout = TimeSpan.FromSeconds(30) };
+    private static FakeAuthenticationProvider Later() => Authenticating("later", User);
 
     private static async Task<bool> Finishes(Task task) =>
         await Task.WhenAny(task, Task.Delay(TimeSpan.FromMilliseconds(300))) == task;

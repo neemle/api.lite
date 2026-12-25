@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.DependencyInjection;
 using Neemle.ApiLite.Tests.AuthFixtures;
 using Xunit;
+using static Neemle.ApiLite.Tests.AuthFixtures.DelegationFixture;
 using static Neemle.ApiLite.Tests.DelegationKit;
 
 namespace Neemle.ApiLite.Tests;
@@ -120,33 +121,17 @@ public sealed class DelegationHostTests
         McpSecurityFixtures.Reset();
         return ChainHost.Start(
             options, mcpHost: McpSecurityHarness.DeclaredFixture.Registration,
-            configureServices: services => scripts.AddTo(services, Jwt, Oidc)
-                .AddSingleton<IAuthorizer, McpSecurityFixtures.Authorizer>()
-                .AddSingleton<McpSecurityFixtures.DeclaredAccess>()
-                .AddSingleton<McpSecurityFixtures.DeclaredAudit>()
-                .AddSingleton<IAdmissionStage, McpSecurityFixtures.Stage>());
+            configureServices: services => McpSecurityHarness.AddDeclared(scripts.AddTo(services, Jwt, Oidc)));
     }
 
-    private static FakeAuthenticationProvider Next() =>
-        new("next", FakeAuthStep.Authenticated(new AuthPrincipal(Other, "next", CredentialKind.Bearer)));
+    private static FakeAuthenticationProvider Next() => Authenticating("next", Other);
 
-    private static async Task<ChainReply> Send(ChainHost host, string path, string method, string body)
-    {
-        await using var scope = host.Services.CreateAsyncScope();
-        return await host.Send(
-            path, method, "application/json", body, context => context.RequestServices = scope.ServiceProvider);
-    }
-
-    private static Task<ChainReply> Rest(ChainHost host) => Send(host, ChainHost.ProtectedPath, "GET", "");
+    private static Task<ChainReply> Rest(ChainHost host) => Send(host, ChainHost.ProtectedPath);
 
     private static async Task<(ChainReply Reply, McpSecurityHarness.Answer Answer)> Tool(ChainHost host, string tool)
     {
-        var body = "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"" + tool
-            + "\",\"arguments\":{}}}";
-        var reply = await Send(host, "/mcp", "POST", body);
-        var answer = reply.Status == 200
-            ? McpSecurityHarness.Read(reply.Body)
-            : new McpSecurityHarness.Answer(true, reply.Body, null, reply.Body);
+        var reply = await Send(host, "/mcp", "POST", McpCallBody.Of(tool));
+        var answer = McpSecurityHarness.Of(reply);
         return (reply, answer);
     }
 }

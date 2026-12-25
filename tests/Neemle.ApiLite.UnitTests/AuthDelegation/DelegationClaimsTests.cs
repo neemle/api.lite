@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Neemle.ApiLite.Tests.AuthFixtures;
 using Xunit;
+using static Neemle.ApiLite.Tests.AuthFixtures.DelegationFixture;
 using static Neemle.ApiLite.Tests.DelegationKit;
 
 namespace Neemle.ApiLite.Tests;
@@ -9,8 +10,6 @@ namespace Neemle.ApiLite.Tests;
 [Trait("Layer", "Unit")]
 public sealed class DelegationClaimsTests
 {
-    private const string Mapped = "http://schemas.microsoft.com/identity/claims/scope";
-
     public static TheoryData<string[], string[]> Scopes => new()
     {
         { [], [] },
@@ -22,11 +21,11 @@ public sealed class DelegationClaimsTests
         { ["scp", """["read","write"]"""], ["read", "write"] },
         { ["scp", """["read write","admin"]"""], ["read", "write", "admin"] },
         { ["scp", "[]"], [] },
-        { [Mapped, "read", Mapped, "write"], ["read", "write"] },
-        { [Mapped, "read write"], ["read", "write"] },
-        { [Mapped, """["read","write"]"""], ["read", "write"] },
-        { ["scope", "read write", "scp", "read", "scp", """["write"]""", Mapped, "read"], ["read", "write"] },
-        { [Mapped, "third", "scp", "second", "scope", "first"], ["first", "second", "third"] },
+        { [MappedScope, "read", MappedScope, "write"], ["read", "write"] },
+        { [MappedScope, "read write"], ["read", "write"] },
+        { [MappedScope, """["read","write"]"""], ["read", "write"] },
+        { ["scope", "read write", "scp", "read", "scp", """["write"]""", MappedScope, "read"], ["read", "write"] },
+        { [MappedScope, "third", "scp", "second", "scope", "first"], ["first", "second", "third"] },
         { ["scope", "read \t \n write", "scp", "\t"], ["read", "write"] },
         { ["scp", """["read","\t"," ","write"]"""], ["read", "write"] },
         { ["scope", "read Read"], ["read", "Read"] },
@@ -45,7 +44,7 @@ public sealed class DelegationClaimsTests
         { "scp", """["read"] x""" },
         { "scp", """["\ud800"]""" },
         { "scp", new string('[', 80) + new string(']', 80) },
-        { Mapped, """["read",2]""" },
+        { MappedScope, """["read",2]""" },
         { "aud", "[" },
         { "aud", "[true]" },
     };
