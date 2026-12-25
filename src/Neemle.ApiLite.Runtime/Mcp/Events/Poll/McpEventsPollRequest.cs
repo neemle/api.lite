@@ -21,11 +21,15 @@ internal sealed record McpEventsPollRequest(
 
     internal static McpEventsPollRequest Parse(JsonElement root)
     {
-        if (!root.TryGetProperty("params", out var found) || found.ValueKind != JsonValueKind.Object)
-            throw McpEventRefusedException.Invalid("params");
+        var found = Params(root);
         var name = Named(root) ?? throw McpEventRefusedException.Invalid("name");
         return new(name, Given(found), From(found), Whole(found, "maxEvents"), Whole(found, "maxAgeMs"));
     }
+
+    internal static JsonElement Params(JsonElement root) =>
+        root.TryGetProperty("params", out var found) && found.ValueKind == JsonValueKind.Object
+            ? found
+            : throw McpEventRefusedException.Invalid("params");
 
     internal McpEventRead Read(string type, McpCaller caller) => new(type)
     {
@@ -36,30 +40,30 @@ internal sealed record McpEventsPollRequest(
         Caller = caller,
     };
 
-    private static string? Named(JsonElement root) =>
+    internal static string? Named(JsonElement root) =>
         root.TryGetProperty("params", out var parameters) && parameters.ValueKind == JsonValueKind.Object
             && parameters.TryGetProperty("name", out var name) && name.ValueKind == JsonValueKind.String
             ? name.GetString()
             : null;
 
-    private static JsonElement? Member(JsonElement parameters, string member) =>
+    internal static JsonElement? Member(JsonElement parameters, string member) =>
         parameters.TryGetProperty(member, out var value) && value.ValueKind != JsonValueKind.Null ? value : null;
 
-    private static JsonElement Given(JsonElement parameters) => Member(parameters, "arguments") switch
+    internal static JsonElement Given(JsonElement parameters) => Member(parameters, "arguments") switch
     {
         null => NoArguments,
         { ValueKind: JsonValueKind.Object } arguments => arguments,
         _ => throw new McpEventRefusedException("arguments", "Invalid params: arguments is not an object"),
     };
 
-    private static string? From(JsonElement parameters) => Member(parameters, "cursor") switch
+    internal static string? From(JsonElement parameters) => Member(parameters, "cursor") switch
     {
         null => null,
         { ValueKind: JsonValueKind.String } cursor => cursor.GetString(),
         _ => throw McpEventRefusedException.Invalid("cursor"),
     };
 
-    private static int? Whole(JsonElement parameters, string member)
+    internal static int? Whole(JsonElement parameters, string member)
     {
         if (Member(parameters, member) is not { } value) return null;
         return value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number)

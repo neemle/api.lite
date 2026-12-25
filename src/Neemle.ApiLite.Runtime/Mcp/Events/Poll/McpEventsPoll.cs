@@ -34,7 +34,7 @@ internal static class McpEventsPoll
                 : McpEventsPollAnswer.Error(call.Id, McpEventsPollAnswer.Forbidden, "Forbidden");
         return type.Delivery.HasFlag(McpEventDelivery.Poll)
             ? await ReadAsync(call, type.Name, request)
-            : McpEventsPollAnswer.NoPoll(call.Id);
+            : McpEventsPollAnswer.NoDelivery(call.Id, "poll");
     }
 
     private static async Task<IResult> ReadAsync(McpModernCall call, string type, McpEventsPollRequest request)

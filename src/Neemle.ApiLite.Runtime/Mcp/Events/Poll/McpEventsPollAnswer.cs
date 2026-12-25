@@ -11,19 +11,41 @@ internal static class McpEventsPollAnswer
     internal const int InternalError = -32603;
     internal const int NotFound = -32023;
     internal const int Forbidden = -32024;
-    private const int Unsupported = -32026;
+    internal const int Unsupported = -32026;
 
     internal static IResult Error(string id, int code, string message) => Json(McpWire.RpcError(id, code, message));
 
-    internal static IResult NoPoll(string id) => Json(Frame(id, "error", writer =>
+    internal static IResult NoDelivery(string id, string mode) => DataError(
+        id, StatusCodes.Status200OK, Unsupported, nameof(Unsupported), writer => DeliveryMode(writer, mode));
+
+    internal static IResult DataError(
+        string id, int status, int code, string message, Action<Utf8JsonWriter> data) =>
+        McpEraResult.Json(status, Frame(id, "error", writer => Members(writer, code, message, data)));
+
+    internal static void Members(Utf8JsonWriter writer, int code, string message, Action<Utf8JsonWriter>? data)
     {
-        writer.WriteNumber("code", Unsupported);
-        writer.WriteString("message", nameof(Unsupported));
+        writer.WriteNumber("code", code);
+        writer.WriteString("message", message);
+        if (data is null) return;
         writer.WriteStartObject("data");
-        writer.WriteString("feature", "deliveryMode");
-        writer.WriteString("value", "poll");
+        data(writer);
         writer.WriteEndObject();
-    }));
+    }
+
+    internal static void DeliveryMode(Utf8JsonWriter writer, string mode)
+    {
+        writer.WriteString("feature", "deliveryMode");
+        writer.WriteString("value", mode);
+    }
+
+    internal static void Occurrence(Utf8JsonWriter writer, string name, McpEventOccurrence occurrence)
+    {
+        writer.WriteString("eventId", occurrence.EventId);
+        writer.WriteString("name", name);
+        writer.WriteString("timestamp", occurrence.Timestamp);
+        writer.WritePropertyName("data");
+        AsPublished(writer, occurrence.Data);
+    }
 
     internal static IResult Batch(string id, string type, McpEventBatch batch, int nextPollMs) =>
         Json(Frame(id, "result", writer =>
@@ -62,11 +84,7 @@ internal static class McpEventsPollAnswer
         foreach (var occurrence in occurrences)
         {
             writer.WriteStartObject();
-            writer.WriteString("eventId", occurrence.EventId);
-            writer.WriteString("name", name);
-            writer.WriteString("timestamp", occurrence.Timestamp);
-            writer.WritePropertyName("data");
-            AsPublished(writer, occurrence.Data);
+            Occurrence(writer, name, occurrence);
             writer.WriteEndObject();
         }
 
