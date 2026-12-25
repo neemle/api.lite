@@ -16,20 +16,26 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
     internal const string AsmTokenStep = "ApiLiteOpenApiAsmToken";
     internal const string ProseStep = "ApiLiteOpenApiProse";
 
+    // The version of the document the fragments are written for; OpenApiDocument.Compose rewrites them for 3.1.
+    private const string DocumentVersion = "3.0.3";
+
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         var standDown = context.Flag();
         var wire = context.AnalyzerConfigOptionsProvider.Select(
             static (o, _) => OpenApiWireSettings.From(o.GlobalOptions));
         var declarations = DeclarationProvider.Read(context, standDown);
+        var publishExisting = ValidationOptions.Provider(context)
+            .Select(static (options, _) => options.PublishExisting);
         var controllers = context.SyntaxProvider
             .ForAttributeWithMetadataName("Neemle.ApiLite.ApiControllerAttribute",
                 static (n, _) => n is ClassDeclarationSyntax,
                 static (ctx, _) => (ClassDeclarationSyntax)ctx.TargetNode)
-            .Combine(declarations.Combine(wire))
+            .Combine(declarations.Combine(wire).Combine(publishExisting))
             .ReadNodesUnlessStoodDown(standDown, context.CompilationProvider, static (c, pair, cancellation) =>
                 c.ReadDeclared<INamedTypeSymbol, ControllerDoc>(
-                    pair.Left, cancellation, s => Read(s, pair.Right.Left, pair.Right.Right.In(c))))
+                    pair.Left, cancellation,
+                    s => Read(s, pair.Right.Left.Left, pair.Right.Left.Right.In(c), pair.Right.Right)))
             .WithTrackingName(ReadStep)
             .Where(static x => x is not null)
             .Select(static (x, _) => x!)
@@ -46,9 +52,10 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
     }
 
     private static ControllerDoc Read(
-        INamedTypeSymbol s, ModelDeclarations declarations, OpenApiWireSettings wire)
+        INamedTypeSymbol s, ModelDeclarations declarations, OpenApiWireSettings wire, bool publishExisting)
     {
         var ops = new List<Op>();
+        var reach = new Reach([], []);
         var body = new OpenApiBodySchema(wire, s.ContainingAssembly);
 
         foreach (var (m, verb, _, route, routeTokens) in ApiGenerator.VerbActions(s))
@@ -82,7 +89,10 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
                         doc));
                     continue;
                 }
-                bodySchema ??= body.Root(p);
+                if (bodySchema is not null) continue;
+                bodySchema = body.Root(p);
+                var validated = Validated(p.Type, s.ContainingAssembly);
+                reach.Unchecked.AddRange(OpenApiRuleReach.Referenced(bodySchema).Where(id => id != validated));
             }
             var routeParams = tokens
                 .Select(t => new RouteParam(
@@ -94,16 +104,31 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
                 ModelHooks.Forbids(security, declarations), routeParams, bodySchema, queryParams.ToImmutableArray()));
         }
         var schemas = new List<Schema>();
-        for (var i = 0; i < body.Types.Count; i++) schemas.Add(ReadSchema(body, body.Types[i], s.ContainingAssembly));
+        for (var i = 0; i < body.Types.Count; i++)
+            schemas.Add(ReadSchema(body, body.Types[i], s.ContainingAssembly, publishExisting, reach));
         return new ControllerDoc(
             ops.ToImmutableArray(), schemas.ToImmutableArray(), body.Bodies.ToImmutableArray(),
-            body.Overflows.ToImmutableArray());
+            body.Overflows.ToImmutableArray(), reach.Unchecked.ToImmutableArray(),
+            reach.References.ToImmutableArray());
+    }
+
+    // The component id of a body parameter whose type has a validator, else "", which is no id.
+    private static string Validated(ITypeSymbol parameter, IAssemblySymbol host)
+    {
+        var type = parameter.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T
+            ? ((INamedTypeSymbol)parameter).TypeArguments[0]
+            : parameter;
+        return type is INamedTypeSymbol named && ValidationGenerator.Enforced(named, host).Count > 0
+            ? OpenApiBodySchema.Identity(named)
+            : "";
     }
 
     private static Schema ReadSchema(
-        OpenApiBodySchema body, (INamedTypeSymbol Type, int Depth) found, IAssemblySymbol host)
+        OpenApiBodySchema body, (INamedTypeSymbol Type, int Depth) found, IAssemblySymbol host, bool publishExisting,
+        Reach reach)
     {
         var (t, depth) = found;
+        var enforced = ValidationGenerator.Enforced(t, host);
         var (props, containers, refusals) = (new List<SchemaProp>(), new List<string>(), new List<string>());
         var id = OpenApiBodySchema.Identity(t);
         if (body.Bodies.Contains(id) && !ConfiguredMapContainer.Reachable(t, out var buried))
@@ -126,7 +151,14 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
                 refusals.Add(Told(refusal, member.ContainingAssembly, host));
             }
 
-            props.Add(new SchemaProp(name, body.Member(t, name, member, depth), required));
+            var schema = body.Member(t, name, member, depth);
+            var rules = enforced.Where(rule => rule.Member == member.Name).ToList();
+            var referenced = OpenApiRuleReach.Referenced(schema).ToList();
+            if (rules.All(rule => rule.Kind != ValidationKinds.ValidKind)) reach.Unchecked.AddRange(referenced);
+            reach.References.AddRange(referenced.Select(to => (id, to)));
+            props.Add(new SchemaProp(
+                name, schema, required,
+                Keywords: ValidationSchemaKeywords.Render(rules, publishExisting, DocumentVersion)));
         }
         return new Schema(
             id, t.Name, props.ToImmutableArray(), containers.ToImmutableArray(), refusals.ToImmutableArray());
@@ -152,14 +184,15 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
     }
 
     private static (List<string> Schemas, List<string> Injections) Components(
-        Schema[] schemas, Dictionary<string, string> published, string prose)
+        Schema[] schemas, Dictionary<string, string> published, string prose, HashSet<string> silent)
     {
         var schemaParts = new List<string>();
         var injectionParts = new List<string>();
         foreach (var s in schemas)
         {
-            var props = s.Props.Select(p =>
-                Q(p.Name) + ":{" + (p.Node?.With(prose) ?? Resolved(p.Schema, published)) + "}");
+            var props = s.Props.Select(p => Q(p.Name) + ":{" + Stating(
+                p.Node?.With(prose) ?? Resolved(p.Schema, published),
+                silent.Contains(s.Id) ? "" : p.Keywords) + "}");
             var obj = "\"type\":\"object\",\"properties\":{" + string.Join(",", props) + "}";
             var req = s.Props.Where(p => p.Required).Select(p => Q(p.Name)).ToArray();
             if (req.Length > 0) obj += ",\"required\":[" + string.Join(",", req) + "]";
@@ -169,6 +202,11 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
         }
         return (schemaParts, injectionParts);
     }
+
+    // The keywords of the rules are written after the members of the property's schema, each led by a comma; a schema
+    // with no member takes them without the first one.
+    private static string Stating(string schema, string keywords) =>
+        schema.Length == 0 ? keywords.TrimStart(',') : schema + keywords;
 
     private static Dictionary<string, string> PublishedNames(Schema[] schemas, HashSet<string> bodies)
     {
@@ -257,7 +295,9 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
         foreach (var text in controllers.SelectMany(c => c.Overflows))
             spc.ReportDiagnostic(Diagnostic.Create(BodyTooDeep, null, text));
 
-        var (schemaParts, injectionParts) = Components(schemas, published, prose);
+        var silent = OpenApiRuleReach.Below(
+            controllers.SelectMany(c => c.Unchecked), controllers.SelectMany(c => c.References));
+        var (schemaParts, injectionParts) = Components(schemas, published, prose, silent);
 
         var code = CsEmit.Document(CsEmit.GeneratedNamespace).Class(asmToken + "OpenApi").Public().Static()
             .Field(Cs.Type<string>(), "Paths").Public().Const().Initialize(Cs.Literal(string.Join(",", pathParts))).End()
@@ -307,7 +347,11 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
 
     private sealed record ControllerDoc(
         EquatableArray<Op> Ops, EquatableArray<Schema> Schemas, EquatableArray<string> Bodies,
-        EquatableArray<string> Overflows);
+        EquatableArray<string> Overflows, EquatableArray<string> Unchecked,
+        EquatableArray<(string From, string To)> References);
+
+    // What the walk of one controller learns about how its components are reached.
+    private sealed record Reach(List<string> Unchecked, List<(string From, string To)> References);
     private sealed record Op(
         string Verb, string Route, string OperationId, string Tag, bool Auth, bool Forbids,
         EquatableArray<RouteParam> RouteParams, string? BodySchema, EquatableArray<QueryParam> QueryParams);
@@ -317,5 +361,5 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
         string Id, string Name, EquatableArray<SchemaProp> Props, EquatableArray<string> Containers,
         EquatableArray<string> Refusals);
     private sealed record SchemaProp(
-        string Name, string Schema, bool Required, ConfiguredMapContainer.Parts? Node = null);
+        string Name, string Schema, bool Required, ConfiguredMapContainer.Parts? Node = null, string Keywords = "");
 }

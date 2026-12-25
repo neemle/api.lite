@@ -155,7 +155,7 @@ public class ActorScopeEmissionTests
 
             Assert.Single(calls);
             Assert.Single(body.Statements, IsActorScope);
-            Assert.Equal("global::System.Guid.Parse(__uid)", calls[0].ArgumentList.Arguments.Single().ToString());
+            Assert.Equal("__cu_guid", calls[0].ArgumentList.Arguments.Single().ToString());
         }
     }
 
