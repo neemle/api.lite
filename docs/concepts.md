@@ -376,14 +376,17 @@ In this order, on both surfaces:
    and `ParentOf` is asked for each parent right after the question of the model, so a tool whose first `[McpAccess]`
    names a root argument and a later one a child under another root asks the root argument first. A refusal is the tool
    error of kind `Forbidden` with the text `Forbidden`. An id that is not an id of the declared type, or is the empty
-   `Guid`, is refused the same way before any model is asked. An optional `Guid?` or `int?` id that was sent and
+   `Guid`, is not a refusal of access: it is a tool error of kind `Validation` that names the argument
+   (`<argument> must be a valid guid|int|long`, `<argument> is required` for a required id sent as an empty string, or
+   `<argument> must not be empty` for an optional string id sent as one), answered
+   before any model is asked. An optional `Guid?` or `int?` id that was sent and
    cannot be read is not an absent one: it is a tool error of kind `Validation` that names it, also before any model is
    asked (an optional `Guid?` with a `Malformed` literal answers that literal). An absent optional argument of a
    `Bound` access asks nothing, but a `Resolved` access always calls `Resolve` (with the empty string for an absent id)
    and a `null` answer refuses, and a parent that is not found refuses. A controller declared
    `SkipResourceGates = true` has no default question on MCP, as on REST (REST runs no gate for it at all): its tool is
    asked no `Reach`. Its ids are still read:
-   an id that is empty, malformed or missing though required is refused as `Forbidden`, `Resolve` is still called for a
+   an id that is empty or malformed is that `Validation` tool error, `Resolve` is still called for a
    `Resolved` access, and `ParentOf` is still asked up the chain when the tool carries a permission, or a gate on that
    model. A gate attribute on such a tool is still asked on MCP (on REST it is an error, `APILITE004` or `APILITE020`),
    for its own model only, and writes the facts; the admission stage is then shown only the arguments of the gated
@@ -492,13 +495,14 @@ authentication, its own checks before a tool runs, its own handling of a tool's 
 | `McpToolIndex(tools)` | lookup tables over the catalogue (declared names, required arguments, required groups, argument contracts, the argument vocabulary) and the checks before dispatch: `ValidateShape` (`arguments` that is no object, duplicates, unknown names, kinds, required, required groups, in that order) and `ValidateValues` (numbers, maps). Each returns the refusal text or null; `McpArgumentValidation.RefusedBeforeDispatch` renders it. |
 | `McpMarkupLeakGate.Validate(tool, declared, arguments, isProse)` | optional: refuses a free-text argument that carries captured tool-call markup (a wrapper element, or a close tag naming a declared argument) outside a code span or fence. The host decides which arguments are free text. |
 
-`McpJsonRpc.ServeAsync` refuses in this order, and a request that is wrong in more than one way gets the earlier
-answer: a body that is not JSON, or that holds text that is not valid anywhere in the document (a lone surrogate
-escape, bytes that are not UTF-8), is `-32700`; a document that is not an object is `-32600`; a `method` that is
-present and neither a string nor `null` is `-32600` with id `null`, for a notification and for a request with an id
-alike (never `202`); an absent or `null` `method` is routed and a request with an id is answered `-32601`. A request
-refused by one of the first three is never routed. Last, a `tools/call` that sends `params`, `name` or `arguments`
-twice is not routed either: it is answered with a validation tool error that names the member.
+`McpJsonRpc.ServeAsync` refuses in this order, and a request that is wrong in more than one way gets the earlier answer:
+a body that is not JSON, or that holds text that is not valid anywhere in the document (a lone surrogate escape, bytes
+that are not UTF-8), is `-32700`; a document that is not an object is `-32600`; a `method` that is present and neither a
+string nor `null` is `-32600` with id `null`, for a notification and for a request with an id alike (never `202`), and
+so is a repeated `method`, `id` or `params._meta`; an absent or `null` `method` is routed and a request with an id is
+answered `-32601`. A request refused by one of the first three is never routed. Last, a `tools/call` that sends
+`params`, `name` or `arguments` twice is not routed either: it is answered with a validation tool error that names the
+member.
 
 `McpHost.AnswerAsync` refuses a request document that holds text that is not valid (a lone surrogate escape, bytes that
 are not UTF-8) with `-32700` before any argument is read, so a host that parsed the request itself is covered, and a

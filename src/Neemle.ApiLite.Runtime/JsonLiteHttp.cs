@@ -12,14 +12,16 @@ public static class JsonLiteHttp
 {
     public const string ContentType = "application/json; charset=utf-8";
 
-    // Reads the whole body and decodes it as one JSON value. A UTF-8 byte order mark is skipped, as a streamed
-    // System.Text.Json read skips it. Malformed input, text that is not valid UTF-8, a wrong token and an empty body
-    // all throw JsonException.
+    // Reads the whole body and decodes it as one JSON value, in the charset the content type declares (UTF-8 when it
+    // declares none). A UTF-8 byte order mark is skipped, as a streamed System.Text.Json read skips it. Malformed input,
+    // a charset that is not known, text that is not valid in the charset, a member sent twice, a wrong token, an empty
+    // body, and unreadable text or a number beyond double range anywhere in it all throw JsonException.
     public static async Task<T> ReadBodyAsync<T>(HttpRequest request)
     {
-        var bytes = await RequestBody.ReadUtf8Async(request.Body, request.HttpContext.RequestAborted)
+        var bytes = await RequestBody.ReadDeclaredAsync(request, request.HttpContext.RequestAborted)
             ?? throw new JsonException("The request body is not valid UTF-8.");
-        return JsonCodec<T>.Deserialize(bytes);
+        var value = JsonCodec<T>.Deserialize(bytes);
+        return JsonText.Fault(bytes) is { } fault ? throw new JsonException(fault) : value;
     }
 
     // The JSON text of a value.

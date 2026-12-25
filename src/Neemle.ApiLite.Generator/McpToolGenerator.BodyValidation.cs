@@ -48,6 +48,20 @@ public sealed partial class McpToolGenerator
         return CallValidator(index, built, checks);
     }
 
+    // A non-nullable list member of the shape has no value of its own, so a call that leaves it out or sends null is
+    // refused and tools/list publishes it as required; the other members of a shape are refused where they are bound.
+    // It follows the rules of the shape, which answer first.
+    private IEnumerable<CsStatement> ListsSent(IParameterSymbol parameter, IReadOnlyList<string> names)
+    {
+        for (var at = 0; at < names.Count; at++)
+        {
+            var unsent = $"__unsent{parameter.Ordinal}_{at}";
+            yield return Guard(
+                Gen.Is(Args.Member("Unsent").Call(Cs.Id("__a"), Cs.Literal(names[at])), Gen.Capture(unsent)),
+                Cs.Return(Invalid(Cs.Id(unsent))));
+        }
+    }
+
     // The local, the validator's call and the refusal: the shape built, its text (null when it passes), and the tool
     // error that carries the text, as the REST endpoint answers with it.
     private CsExpression CallValidator(int index, CsExpression built, List<CsStatement> checks)
