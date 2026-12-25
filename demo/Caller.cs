@@ -1,7 +1,8 @@
 // What this file shows
 //   One action on both surfaces that names the personal access token of its call. [CurrentPat] is never sent by a
 //   caller: on MCP it holds what the application's IPatMapper makes of the token (DemoPatMapper in Auth.cs, registered
-//   by DemoProviders), and on REST it is null. The action is public, so without a token it answers "none".
+//   by DemoProviders), and on REST it is null. The action is public, so an anonymous REST call answers "none". MCP on
+//   this demo still needs authentication, and an authenticated call without a personal access token answers "none".
 
 using Neemle.ApiLite;
 

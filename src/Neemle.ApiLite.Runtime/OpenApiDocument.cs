@@ -39,6 +39,12 @@ public sealed record ConfiguredMapExpansion(string Description, IReadOnlyList<Co
 // of its own (expanded per caller, or stating security schemes) builds it with these members.
 public static class OpenApiDocument
 {
+    /// <summary>
+    /// The document of the given paths and schemas, stating <paramref name="securitySchemes"/>. An operation that needs
+    /// a caller lists them all as alternatives; one restricted to a list, such as "r,m", lists the names of its list, and
+    /// <paramref name="securitySchemes"/> must then hold a scheme for every listed name.
+    /// </summary>
+    /// <exception cref="ArgumentException">A listed name has no scheme, or a scheme lacks its definition.</exception>
     public static string Compose(
         OpenApiInfo info, string paths, string schemas, IReadOnlyList<OpenApiSecurityScheme> securitySchemes)
     {
