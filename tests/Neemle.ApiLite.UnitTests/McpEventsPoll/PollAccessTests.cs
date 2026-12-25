@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static Neemle.ApiLite.Tests.PollRig;
+using static Neemle.ApiLite.Tests.PollWire;
 
 namespace Neemle.ApiLite.Tests;
 

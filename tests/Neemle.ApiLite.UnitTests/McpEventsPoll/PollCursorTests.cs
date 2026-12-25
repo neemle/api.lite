@@ -1,13 +1,12 @@
 using Xunit;
 using static Neemle.ApiLite.Tests.PollRig;
+using static Neemle.ApiLite.Tests.PollWire;
 
 namespace Neemle.ApiLite.Tests;
 
 [Trait("Layer", "Unit")]
 public sealed class PollCursorTests
 {
-    private static readonly string Refusal = Failure(-32602, "Invalid params: cursor");
-
     private static async Task<string> RefusedAsync(PollRig rig, string cursor)
     {
         var reply = await rig.PollAsync(Params(cursor));
@@ -22,14 +21,14 @@ public sealed class PollCursorTests
         using var rig = new PollRig();
         rig.Registry.Add(EventsCoreFixtures.Type("refunds"));
         var own = await rig.From();
-        var other = await rig.PollAsync(Params(name: "refunds"), names: ["refunds"]);
+        var other = await rig.PollAsync(Params(name: "refunds"));
         var foreign = Result(other.Body).GetProperty("cursor").GetString()!;
         var forged = own[..^2] + (own[^2] == 'A' ? 'B' : 'A') + own[^1];
 
-        GoldenJson.AssertByteExact(Refusal, await RefusedAsync(rig, forged));
-        GoldenJson.AssertByteExact(Refusal, await RefusedAsync(rig, foreign));
-        GoldenJson.AssertByteExact(Refusal, await RefusedAsync(rig, "not a cursor"));
-        GoldenJson.AssertByteExact(Refusal, await RefusedAsync(rig, ""));
+        GoldenJson.AssertByteExact(EventSourceRig.Refusal, await RefusedAsync(rig, forged));
+        GoldenJson.AssertByteExact(EventSourceRig.Refusal, await RefusedAsync(rig, foreign));
+        GoldenJson.AssertByteExact(EventSourceRig.Refusal, await RefusedAsync(rig, "not a cursor"));
+        GoldenJson.AssertByteExact(EventSourceRig.Refusal, await RefusedAsync(rig, ""));
     }
 
     [Fact(DisplayName = "[SEC][UC-045] [APIL-111 AC4] a cursor under another key, and one from before a restart, "
@@ -41,8 +40,8 @@ public sealed class PollCursorTests
         using var before = new PollRig(options => options.EventCursorKey = default);
         using var after = new PollRig(options => options.EventCursorKey = default);
 
-        GoldenJson.AssertByteExact(Refusal, await RefusedAsync(rig, await keyed.From()));
-        GoldenJson.AssertByteExact(Refusal, await RefusedAsync(after, await before.From()));
+        GoldenJson.AssertByteExact(EventSourceRig.Refusal, await RefusedAsync(rig, await keyed.From()));
+        GoldenJson.AssertByteExact(EventSourceRig.Refusal, await RefusedAsync(after, await before.From()));
     }
 
     [Theory(DisplayName = "[SEC][UC-045] [APIL-111 AC4] 547 and 548 characters answer the same refusal, and only "
@@ -53,7 +52,7 @@ public sealed class PollCursorTests
     {
         using var rig = new PollRig();
 
-        GoldenJson.AssertByteExact(Refusal, await RefusedAsync(rig, new string('A', length)));
+        GoldenJson.AssertByteExact(EventSourceRig.Refusal, await RefusedAsync(rig, new string('A', length)));
 
         Assert.Equal(decoded, Assert.IsType<InMemoryMcpEventSource>(rig.Source).Cursors.Decoded);
     }

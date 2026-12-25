@@ -22,8 +22,12 @@ internal sealed class EventsHttpRig : IAsyncDisposable
 
     internal IMcpEventTypeRegistry Registry => host.Services.GetRequiredService<IMcpEventTypeRegistry>();
 
+    internal IMcpEventSource Source => host.Services.GetRequiredService<IMcpEventSource>();
+
+    internal IMcpToolRegistry Tools => host.Services.GetRequiredService<IMcpToolRegistry>();
+
     internal static async Task<EventsHttpRig> StartAsync(
-        bool events, McpEras eras = McpEras.Both, bool authenticated = false)
+        bool events, McpEras eras = McpEras.Both, bool authenticated = false, Action<McpOptions>? configure = null)
     {
         var started = await LoopbackMcpHost.StartAsync(
             collection =>
@@ -35,6 +39,7 @@ internal sealed class EventsHttpRig : IAsyncDisposable
                     options.Mcp.Events = events;
                     options.Mcp.Eras = eras;
                     options.Mcp.EventDelivery = McpEventDelivery.Poll | McpEventDelivery.Push;
+                    configure?.Invoke(options.Mcp);
                 });
                 if (authenticated) collection.AddSingleton<IAuthenticator, SecHeaderAuthenticator>();
                 collection.AddSingleton<IAuthorizer, GrantsOneUser>();
@@ -51,12 +56,17 @@ internal sealed class EventsHttpRig : IAsyncDisposable
     internal Task<(int Status, string Body)> LegacyAsync(string method, string? user = null) =>
         PostAsync(method, user, null);
 
-    private async Task<(int Status, string Body)> PostAsync(string method, string? user, string? version)
+    internal Task<(int Status, string Body)> PollAsync(string parameters, string name) =>
+        PostAsync("events/poll", null, Version, parameters, name);
+
+    private async Task<(int Status, string Body)> PostAsync(
+        string method, string? user, string? version, string? parameters = null, string? name = null)
     {
+        var tail = parameters is null ? "" : ",\"params\":" + parameters;
         using var request = new HttpRequestMessage(HttpMethod.Post, "/mcp")
         {
             Content = new StringContent(
-                $$"""{"jsonrpc":"2.0","id":1,"method":"{{method}}"}""", Encoding.UTF8, "application/json"),
+                $"{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{method}\"{tail}}}", Encoding.UTF8, "application/json"),
         };
         if (version is not null)
         {
@@ -64,6 +74,7 @@ internal sealed class EventsHttpRig : IAsyncDisposable
             request.Headers.Add("Mcp-Method", method);
         }
 
+        if (name is not null) request.Headers.Add("Mcp-Name", name);
         if (user is not null) request.Headers.Add(SecHeaderAuthenticator.Header, user);
         using var response = await client.SendAsync(request);
         return ((int)response.StatusCode, await response.Content.ReadAsStringAsync());

@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static Neemle.ApiLite.Tests.PollRig;
+using static Neemle.ApiLite.Tests.PollWire;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -73,11 +74,10 @@ public sealed class PollPayloadTests
         const string name = "a</parameter>b";
         using var rig = new PollRig();
         rig.Registry.Apply([McpEventTypeChange.Remove(Orders), McpEventTypeChange.Add(EventsCoreFixtures.Type(name))]);
-        var from = await rig.PollAsync(Params(name: name), names: [name]);
+        var from = await rig.PollAsync(Params(name: name));
         await rig.Publish("evt_1", name: "A</PARAMETER>B");
 
-        var reply = await rig.PollAsync(
-            Params(Result(from.Body).GetProperty("cursor").GetString(), name: name), names: [name]);
+        var reply = await rig.PollAsync(Params(Result(from.Body).GetProperty("cursor").GetString(), name: name));
         var listed = await rig.ListAsync(null);
 
         var polled = Assert.Single(Events(reply.Body)).GetProperty("name").GetString();

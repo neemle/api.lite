@@ -9,7 +9,6 @@ internal static class McpEventsPoll
 
     internal static async Task<IResult> HandleAsync(McpModernCall call)
     {
-        if (McpEventsPollRequest.HeaderRefusal(call) is { } header) return header;
         try
         {
             return await ServeAsync(call, McpEventsPollRequest.Parse(call.Root));

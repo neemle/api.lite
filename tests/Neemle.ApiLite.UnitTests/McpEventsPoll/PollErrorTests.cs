@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static Neemle.ApiLite.Tests.PollRig;
+using static Neemle.ApiLite.Tests.PollWire;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -91,7 +92,7 @@ public sealed class PollErrorTests
     {
         using var rig = new PollRig();
 
-        var reply = await rig.PollAsync(Params(name: "nothing"), names: ["nothing"]);
+        var reply = await rig.PollAsync(Params(name: "nothing"));
 
         Assert.Equal(200, reply.Status);
         GoldenJson.AssertByteExact(Failure(-32023, "NotFound"), reply.Body);
@@ -156,8 +157,7 @@ public sealed class PollErrorTests
         using var rig = new PollRig(services: services => services.AddSingleton<IMcpEventSource>(source));
 
         await rig.PollAsync(
-            Params("held", "\"arguments\":{\"region\":\"a\"},\"maxEvents\":7,\"maxAgeMs\":9", "ORDERS"),
-            names: ["ORDERS"]);
+            Params("held", "\"arguments\":{\"region\":\"a\"},\"maxEvents\":7,\"maxAgeMs\":9", "ORDERS"));
         await rig.PollAsync(Params());
 
         var first = source.Reads[0];

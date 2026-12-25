@@ -24,7 +24,7 @@ internal static class McpEventArguments
         _ => true,
     };
 
-    private static McpEventRefusedException Refused(string reason) =>
+    internal static McpEventRefusedException Refused(string reason) =>
         new("arguments", $"Invalid params: arguments {reason}");
 
     private static string Canonical(JsonElement value)

@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
+using static Neemle.ApiLite.Tests.EventSources;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -20,22 +21,8 @@ public sealed class EventSourceDirectTests
         }
     }
 
-    private static JsonElement Json(string text)
-    {
-        using var document = JsonDocument.Parse(text);
-        return document.RootElement.Clone();
-    }
-
-    private static InMemoryMcpEventSource Source(Action<McpOptions>? configure = null)
-    {
-        var options = new McpOptions
-        {
-            EventCursorKey = Enumerable.Range(0, 32).Select(i => (byte)i).ToArray(),
-            TimeProvider = new ManualTimeProvider(),
-        };
-        configure?.Invoke(options);
-        return new InMemoryMcpEventSource(options, new Draws());
-    }
+    private static InMemoryMcpEventSource Source(Action<McpOptions>? configure = null) =>
+        EventSources.Source(configure, new Draws());
 
     private static async Task<string> Refused(Func<Task> call) =>
         (await Assert.ThrowsAsync<McpEventRefusedException>(call)).Member;
