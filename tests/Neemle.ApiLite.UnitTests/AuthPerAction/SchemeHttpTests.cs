@@ -26,7 +26,7 @@ public sealed class SchemeHttpTests
             o.Auth.Rest.Use(rest.Jwt).Use(rest.Key);
             o.Auth.Mcp.Use(mcp.Jwt).Use(mcp.Key);
         });
-        using var client = new HttpClient { BaseAddress = new Uri(app.Urls.First()) };
+        using var client = new HttpClient { BaseAddress = app.BaseAddress };
         await act(client, rest, mcp);
     }
 
