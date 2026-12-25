@@ -59,7 +59,8 @@ internal sealed class McpListenRegistry : IDisposable
 
     private void OnSignal(McpSignalKind kind)
     {
-        if (kind is not (McpSignalKind.ToolsChanged or McpSignalKind.EventsChanged)) return;
+        // MUTANT AC1: EventsChanged is ignored.
+        if (kind != McpSignalKind.ToolsChanged) return;
         var events = kind == McpSignalKind.EventsChanged;
         var current = open.Read<McpListenSubscription[]>(all =>
         {
