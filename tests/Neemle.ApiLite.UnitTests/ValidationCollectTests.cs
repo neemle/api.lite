@@ -6,7 +6,7 @@ using static System.StringComparison;
 namespace Neemle.ApiLite.Tests;
 
 // APIL-126 (APIL-72 L26a): with ApiLiteValidationErrors=list every validator type gets Collect (and CollectRest where it
-// has ValidateRest), with the conditions and the texts of Validate. [Valid] is not collected yet (APIL-153).
+// has ValidateRest), with the conditions and the texts of Validate. The [Valid] cascade is ValidationCollectNestedTests.
 [Trait("Layer", "Unit")]
 public sealed class ValidationCollectTests
 {
@@ -212,15 +212,15 @@ public sealed class ValidationCollectTests
         Assert.Equal((ValidationErrorSink.Cap, true, 0), (collected.Length, sink.Truncated, Calls));
     }
 
-    [Fact(DisplayName = "[UC-027] a [Valid] member is not collected, while Validate still cascades into it")]
-    public void A_nested_object_is_not_collected()
+    [Fact(DisplayName = "[UC-027] a [Valid] member is collected under its path, as Validate cascades into it")]
+    public void A_nested_object_is_collected()
     {
         var inner = Activator.CreateInstance(Listed.Value.GetType("Collected.Inner")!)!;
         inner.GetType().GetProperty("Deep")!.SetValue(inner, null);
         var body = Body("Flat", ("Nested", inner));
 
         Assert.Equal("Deep is required", Validate(body));
-        Assert.Empty(Collect(body));
+        Assert.Equal("nested.deep", Assert.Single(Collect(body)).Field);
         Assert.Equal("deep", Assert.Single(Collect(inner)).Field);
     }
 

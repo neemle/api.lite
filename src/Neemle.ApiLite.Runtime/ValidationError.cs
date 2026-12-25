@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
 
 namespace Neemle.ApiLite;
 
@@ -14,11 +16,37 @@ public sealed class ValidationErrorSink
 
     private readonly List<ValidationError> _errors = new();
 
+    // The nested members Collect is inside of, outermost first; an index of -1 is a member that is no element. The
+    // entries are values, so walking a long collection builds no text until an error names a field.
+    private readonly List<(string Member, int Index)> _path = new();
+
     public int Count => _errors.Count;
 
     public bool Truncated { get; private set; }
 
     public IReadOnlyList<ValidationError> Errors => _errors;
+
+    // Called by the generated Collect around a [Valid] member, and around each element of one.
+    public void Enter(string member) => _path.Add((member, -1));
+
+    public void Enter(string member, int index) => _path.Add((member, index));
+
+    public void Leave() => _path.RemoveAt(_path.Count - 1);
+
+    // The wire path of a member where the walk stands: items[2].name.
+    public string Path(string wire)
+    {
+        if (_path.Count == 0) return wire;
+        var text = new StringBuilder();
+        foreach (var (member, index) in _path)
+        {
+            text.Append(member);
+            if (index >= 0) text.Append('[').Append(index.ToString(CultureInfo.InvariantCulture)).Append(']');
+            text.Append('.');
+        }
+
+        return text.Append(wire).ToString();
+    }
 
     public void Add(string field, string code, string message)
     {

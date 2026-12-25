@@ -24,6 +24,10 @@ internal static class ValidEmit
 
     private const string Culture = "global::System.Globalization.CultureInfo";
 
+    private const string Sink = "sink";
+
+    private const string Field = "__validField";
+
     private sealed record Reach(HashSet<string> Rest, HashSet<string> Path);
 
     internal static IEnumerable<CsStatement> Cascade(ValidationRule rule, CsExpression subject)
@@ -39,29 +43,76 @@ internal static class ValidEmit
         return [Cs.If(Cs.Binary(CsOperator.AndAlso, Bound(subject, Nested), refused), Cs.Body(Cs.Return(answer)))];
     }
 
-    private static CsStatement[] Elements(ValidationRule rule, CsExpression subject)
+    private static CsStatement[] Elements(ValidationRule rule, CsExpression subject) =>
+        Looped(rule, subject, Refused(rule));
+
+    private static CsStatement[] Looped(ValidationRule rule, CsExpression subject, IEnumerable<CsStatement> each)
     {
-        var loop = rule.Args[1] == ValidTargets.ShapeCollection ? Counting(rule) : Indexing(rule);
+        var loop = rule.Args[1] == ValidTargets.ShapeCollection ? Counting(each) : Indexing(rule, each);
         return [Cs.If(Bound(subject, Nested), Cs.Body(loop))];
     }
 
-    private static CsStatement[] Indexing(ValidationRule rule)
+    // The collecting form of the cascade (APIL-153). The sink keeps the path, so no hole is replaced and no text is
+    // built for a member without errors; a sink that dropped an error ends the walk.
+    internal static IEnumerable<CsStatement> Gathered(ValidationRule rule, CsExpression subject)
+    {
+        yield return Cs.Block(rule.OfElements
+            ? Looped(rule, subject, Gathering(rule))
+            :
+            [
+                Cs.If(Bound(subject, Nested), Cs.Body(Entered(rule, Cs.Id(Nested), Cs.Literal(rule.Wire)))),
+            ]);
+    }
+
+    private static CsStatement[] Entered(ValidationRule rule, CsExpression value, params CsExpression[] segment) =>
+    [
+        Cs.Statement(Cs.Id(Sink).Member("Enter").Call(segment)),
+        Cs.Statement(Cs.Id("Collect" + rule.Callee.Substring("Validate".Length)).Call(value, Cs.Id(Sink))),
+        Cs.Statement(Cs.Id(Sink).Member("Leave").Call()),
+        Stop(),
+    ];
+
+    private static CsStatement Stop() => Cs.If(Cs.Id(Sink).Member("Truncated"), Cs.Body(Cs.Return()));
+
+    // What Validate does with one element, collected: a null its type refuses is one error with Validate's text.
+    private static IEnumerable<CsStatement> Gathering(ValidationRule rule)
+    {
+        if (rule.RefusesNull)
+        {
+            var index = Cs.Id(At).Member("ToString").Call(CsEmit.TypeReference(Culture).Member("InvariantCulture"));
+            var element = Cs.Binary(
+                CsOperator.Add, Cs.Binary(CsOperator.Add, Cs.Literal(rule.Wire + "["), index), Cs.Literal("]"));
+            var text = Cs.Binary(CsOperator.Add, Cs.Id(Field), Cs.Literal(" must not be null"));
+            yield return Cs.If(CsEmit.IsNull(Cs.Id(Item)), Cs.Body(
+                Cs.Var(Field, Cs.Id(Sink).Member("Path").Call(element)),
+                Cs.Statement(Cs.Id(Sink).Member("Add")
+                    .Call(Cs.Id(Field), Cs.Literal(ValidationKinds.Required.Code), text)),
+                Stop()));
+        }
+
+        if (rule.Detached) yield break;
+        yield return Cs.If(
+            Bound(Cs.Id(Item), Held),
+            Cs.Body(Entered(rule, Cs.Id(Held), Cs.Literal(rule.Wire), Cs.Id(At))));
+    }
+
+    private static CsStatement[] Indexing(ValidationRule rule, IEnumerable<CsStatement> each)
     {
         var size = rule.Args[1] == ValidTargets.ShapeArray ? "Length" : "Count";
         var element = new CsExpression(
             ExpressionKind.Index, "", new Values<CsExpression>(new[] { Cs.Id(Nested), Cs.Id(At) }));
         var more = Cs.Binary(CsOperator.LessThan, Cs.Id(At), Cs.Id(Nested).Member(size));
         var step = new Values<CsExpression>(new[] { Cs.PostIncrement(Cs.Id(At)) });
-        var body = new[] { Cs.Var(Item, element) }.Concat(Refused(rule)).ToArray();
+        var body = new[] { Cs.Var(Item, element) }.Concat(each).ToArray();
         return [Cs.For(Cs.ForVar(At, Cs.Literal(0)), more, step, Cs.Body(body))];
     }
 
-    private static CsStatement[] Counting(ValidationRule rule) =>
+    private static CsStatement[] Counting(IEnumerable<CsStatement> each) =>
     [
         Cs.Var(At, Cs.Literal(0)),
         Cs.ForEach(
             Item, Cs.Id(Nested),
-            Cs.Body(Refused(rule).Append(Cs.Statement(Cs.PostIncrement(Cs.Id(At)))).ToArray())),
+            Cs.Body(each.Append(Cs.Statement(Cs.PostIncrement(Cs.Id(At)))).ToArray())),
     ];
 
     private static IEnumerable<CsStatement> Refused(ValidationRule rule)
@@ -95,9 +146,13 @@ internal static class ValidEmit
     internal static CsExpression NewHole() => CsEmit.TypeReference("global::System.Guid").Member("NewGuid").Call()
         .Member("ToString").Call(Cs.Literal("N"));
 
-    internal static CsExpression Prefixed(IReadOnlyList<TemplateSegment> segments, string wire) => segments
+    internal static CsExpression Prefixed(IReadOnlyList<TemplateSegment> segments, string wire) =>
+        Joined(segments, Path(true, wire));
+
+    // The text of a template with `field` in the place of each {Field}.
+    internal static CsExpression Joined(IReadOnlyList<TemplateSegment> segments, CsExpression field) => segments
         .Select(segment => segment.Placeholder == TemplatePlaceholder.Field
-            ? Path(true, wire)
+            ? field
             : Cs.Literal(segment.Text))
         .DefaultIfEmpty(Cs.Literal(""))
         .Aggregate((left, right) => Cs.Binary(CsOperator.Add, left, right));

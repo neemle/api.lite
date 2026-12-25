@@ -28,18 +28,27 @@ internal static class ValidationEmit
 
     private static CsStatement[] Collected(ValidationRule rule, CsExpression text) =>
     [
-        Cs.Statement(Cs.Id(SinkName).Member("Add").Call(Cs.Literal(rule.Wire), Cs.Literal(rule.Code), text)),
+        Cs.Statement(Cs.Id(SinkName).Member("Add").Call(Field(rule), Cs.Literal(rule.Code), text)),
         Cs.If(Cs.Id(SinkName).Member("Truncated"), Cs.Body(Cs.Return())),
     ];
+
+    // The path is asked for only inside a refusal, so a body without errors builds no field name.
+    private static CsExpression Field(ValidationRule rule) =>
+        Cs.Id(SinkName).Member("Path").Call(Cs.Literal(rule.Wire));
 
     private static CsStatement Refuse(
         CsExpression condition, ValidationRule rule, TemplateValues values, Refusing refusing) =>
         Cs.If(condition, Cs.Body(refusing(rule, Refusal(rule, values))));
 
-    private static CsExpression Refusal(ValidationRule rule, TemplateValues values) => rule.Prefixed
-        ? ValidEmit.Prefixed(Segments(rule, values), rule.Wire)
-        : Cs.Literal(string.Concat(Segments(rule, values)
-            .Select(s => s.Placeholder == TemplatePlaceholder.Field ? rule.Wire : s.Text)));
+    private static CsExpression Refusal(ValidationRule rule, TemplateValues values)
+    {
+        var segments = Segments(rule, values);
+        if (rule.Listed) return ValidEmit.Joined(segments, Field(rule));
+        return rule.Prefixed
+            ? ValidEmit.Prefixed(segments, rule.Wire)
+            : Cs.Literal(string.Concat(segments
+                .Select(s => s.Placeholder == TemplatePlaceholder.Field ? rule.Wire : s.Text)));
+    }
 
     // The text of a rule that has no path: what an [ApiParam] check of a route or query parameter answers with.
     internal static string Message(ValidationRule rule, TemplateValues values) =>
@@ -181,30 +190,29 @@ internal static class ValidationEmit
                 new TemplateValues { Name = rule.Member, Max = Bound(rule) }, then),
             ValidationKinds.CheckKind => CheckEmit.Call(
                 rule, p, Refusal(rule, new TemplateValues { Name = rule.Member }), text => then(rule, text)),
-            ValidationKinds.ValidKind => ValidEmit.Cascade(rule, p),
+            ValidationKinds.ValidKind => rule.Listed ? ValidEmit.Gathered(rule, p) : ValidEmit.Cascade(rule, p),
             ValidationKinds.EmailKind => CheckFormat(rule, p, "IsEmail", then),
             ValidationKinds.UrlKind => CheckFormat(rule, p, "IsUrl", then),
             _ => Check(rule, p, then),
         });
 
-    // The body of a collecting method: every rule of the type in declaration order, [Valid] aside (APIL-153). A [Check]
-    // that follows another rule of its member runs only while that member has added nothing, so the host's method is
-    // handed only values the first-error validator would hand it.
+    // The body of a collecting method: every rule of the type, in the order Validate checks them. A [Check] or a
+    // [Valid] that follows another rule of its member runs only while that member has added nothing: the host's method
+    // is handed only values the first-error validator would hand it, and a list its size refused is not walked.
     private static IEnumerable<CsStatement> Collecting(ValidationRule[] rules, Shared shared)
     {
-        var members = rules.Where(rule => rule.Kind != ValidationKinds.ValidKind)
+        var members = rules.Select(rule => rule with { Listed = true })
             .GroupBy(rule => rule.Member, System.StringComparer.Ordinal).Select(group => group.ToArray()).ToArray();
         for (var at = 0; at < members.Length; at++)
         {
             var own = members[at];
             var before = "__before" + at.ToString(CultureInfo.InvariantCulture);
             var count = Cs.Id(SinkName).Member("Count");
-            if (own.Skip(1).Any(rule => rule.Kind == ValidationKinds.CheckKind))
-                yield return Cs.Var(before, count);
+            if (own.Skip(1).Any(Held)) yield return Cs.Var(before, count);
             for (var i = 0; i < own.Length; i++)
             {
                 var statements = Checks(own[i], shared, Collected);
-                if (i > 0 && own[i].Kind == ValidationKinds.CheckKind)
+                if (i > 0 && Held(own[i]))
                     yield return Cs.If(
                         Cs.Binary(CsOperator.Equal, count, Cs.Id(before)), Cs.Body(statements.ToArray()));
                 else
@@ -212,6 +220,10 @@ internal static class ValidationEmit
             }
         }
     }
+
+    // Whether the rule waits for the earlier rules of its member.
+    private static bool Held(ValidationRule rule) =>
+        rule.Kind == ValidationKinds.CheckKind || rule.Kind == ValidationKinds.ValidKind;
 
     private static CsExpression Size(ValidationRule rule, CsExpression p) =>
         CsEmit.ConditionalMember(p, rule.Args[1]);
