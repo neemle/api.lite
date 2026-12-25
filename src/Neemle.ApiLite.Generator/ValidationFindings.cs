@@ -13,7 +13,7 @@ internal static class ValidationFindings
     internal static List<BadTemplate> BadTemplates(
         INamedTypeSymbol t, IAssemblySymbol assembly, IReadOnlyList<ValidationKind> kinds) =>
         [.. Scan(
-            t, assembly, kinds, ValidationRules.Applied,
+            t, (assembly, kinds), ValidationRules.Applied,
             applied => applied.Kind.Takes(applied.Declared.OriginalDefinition.Type)
                 && (applied.Kind != ValidationKinds.RequiredItems
                     || ValidationRules.IsSized(applied.Declared.OriginalDefinition)),
@@ -27,22 +27,22 @@ internal static class ValidationFindings
     internal static List<RefusedRule> Refusals(
         INamedTypeSymbol t, IAssemblySymbol assembly, IReadOnlyList<ValidationKind> kinds) =>
         [.. Scan(
-            t, assembly, kinds, ValidationRules.Refused,
+            t, (assembly, kinds), ValidationRules.Refused,
             applied => !applied.Kind.Takes(applied.Declared.OriginalDefinition.Type)
                 && !ValidationRules.ContainsTypeParameter(applied.Declared.OriginalDefinition.Type), Refused)
             .Concat(Scan(
-                    t, assembly, kinds, ValidationRules.Judged,
+                    t, (assembly, kinds), ValidationRules.Judged,
                     applied => JudgedWhereDeclared(applied, assembly),
                     (applied, property, member, place) => BoundRefused(applied, property, member, place, assembly))
                 .OfType<RefusedRule>())
             .Concat(Scan(
-                    t, assembly, kinds, ValidationRules.Applied,
+                    t, (assembly, kinds), ValidationRules.Applied,
                     applied => PairReportedWhere(applied.Declared), PairRefused)
                 .OfType<RefusedRule>())
             .Distinct()];
 
-    // An attribute of a kind that takes the member's type but not the bound it was written with (APIL-95, AC9): reported
-    // as a type that is not taken is, the reason where the accepted types are.
+    // An attribute of a kind that takes the member's type but not the bound it was written with (APIL-95, AC9):
+    // reported as a type that is not taken is, the reason where the accepted types are.
     private static bool JudgedWhereDeclared(Applied applied, IAssemblySymbol assembly)
     {
         var type = applied.Declared.OriginalDefinition.Type;
@@ -56,11 +56,8 @@ internal static class ValidationFindings
     private static RefusedRule? BoundRefused(
         Applied applied, IPropertySymbol property, string member, Place place, IAssemblySymbol assembly) =>
         applied.Kind.Problem(ValidationRules.Site(applied, property.Type, assembly)) is { } why
-            ? new RefusedRule(
-                AttributeName(applied.Attribute), member,
-                property.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat), why, place)
+            ? Argued(applied, property, member, why, place) with
             {
-                OfArguments = true,
                 OfPattern = applied.Kind == ValidationKinds.Pattern,
                 OfCheck = applied.Kind == ValidationKinds.Check,
                 OfValid = applied.Kind == ValidationKinds.Valid,
@@ -70,14 +67,17 @@ internal static class ValidationFindings
 
     private static RefusedRule? PairRefused(Applied applied, IPropertySymbol property, string member, Place place) =>
         PairProblem(applied, property) is { } why
-            ? new RefusedRule(
-                AttributeName(applied.Attribute), member,
-                property.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat), why, place)
-            {
-                OfArguments = true,
-                Written = true,
-            }
+            ? Argued(applied, property, member, why, place) with { Written = true }
             : null;
+
+    private static RefusedRule Argued(
+        Applied applied, IPropertySymbol property, string member, string why, Place place) =>
+        Refusal(applied, property, member, why, place) with { OfArguments = true };
+
+    private static RefusedRule Refusal(
+        Applied applied, IPropertySymbol property, string member, string accepted, Place place) =>
+        new(AttributeName(applied.Attribute), member,
+            property.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat), accepted, place);
 
     private static string? PairProblem(Applied upper, IPropertySymbol property) =>
         upper.Kind.Pair is { Lower: var lower, Contradiction: var contradiction }
@@ -98,19 +98,19 @@ internal static class ValidationFindings
     // declaring type is in this compilation's source, so that type's own scan reports it), and else once at the type
     // that inherits it, which names the base member.
     private static IEnumerable<TFinding> Scan<TFinding>(
-        INamedTypeSymbol t, IAssemblySymbol assembly, IReadOnlyList<ValidationKind> kinds,
+        INamedTypeSymbol t, (IAssemblySymbol Assembly, IReadOnlyList<ValidationKind> Kinds) scope,
         Func<IPropertySymbol, bool, IReadOnlyList<ValidationKind>, IEnumerable<Applied>> read,
         Func<Applied, bool> declaredHere,
         Func<Applied, IPropertySymbol, string, Place, TFinding> make)
     {
-        var own = t.GetMembers().OfType<IPropertySymbol>().SelectMany(property => read(property, false, kinds)
+        var own = t.GetMembers().OfType<IPropertySymbol>().SelectMany(property => read(property, false, scope.Kinds)
             .Select(applied => make(
                 applied, property, applied.Declared.Name, Place.Of(applied.Attribute.ApplicationSyntaxReference))));
         var place = Place.OfType(t);
-        var inherited = RuleProperties(t).SelectMany(property => read(property, true, kinds)
-            .Where(applied => !ReportedWhereDeclared(applied, assembly, declaredHere)
-                && !ReportedByTheBase(applied, property, t, assembly, kinds))
-            .Select(applied => ActivatedBelow(applied, assembly)
+        var inherited = RuleProperties(t).SelectMany(property => read(property, true, scope.Kinds)
+            .Where(applied => !ReportedWhereDeclared(applied, scope.Assembly, declaredHere)
+                && !ReportedByTheBase(applied, property, t, scope.Assembly, scope.Kinds))
+            .Select(applied => ActivatedBelow(applied, scope.Assembly)
                 ? make(applied, property, Member(applied.Declared.OriginalDefinition), Written(applied.Attribute))
                 : make(applied, property, Member(applied.Declared), place)));
         return own.Concat(inherited);
@@ -143,9 +143,7 @@ internal static class ValidationFindings
             : null;
 
     private static RefusedRule Refused(Applied applied, IPropertySymbol property, string member, Place place) =>
-        new(AttributeName(applied.Attribute), member,
-            property.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat),
-            applied.Kind.AcceptedTypes, place);
+        Refusal(applied, property, member, applied.Kind.AcceptedTypes, place);
 
     private static bool ReportedWhereDeclared(
         Applied applied, IAssemblySymbol assembly, Func<Applied, bool> declaredHere) =>

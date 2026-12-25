@@ -3,6 +3,7 @@ using Microsoft.CodeAnalysis.Text;
 using Neemle.ApiLite.Generator;
 using Xunit;
 using static System.StringComparison;
+using static Neemle.ApiLite.Tests.ValidationNestedCollectionFixture;
 using static Neemle.ApiLite.Tests.ValidationNestedFixture;
 using static Neemle.ApiLite.Tests.ValidationWatchdog;
 
@@ -186,11 +187,9 @@ public sealed class ValidationCycleTests
     [Fact(DisplayName = "[UC-025] a diamond and a target used twice are not reported, compile and cascade")]
     public void A_diamond_is_silent_and_cascaded()
     {
-        var built = RunWithWatchdog(() => Build(Diamond));
-        var assembly = RunWithWatchdog(built.Load);
+        var (built, assembly) = Loaded(Diamond);
         var bad = New(assembly, "D", ("Code", null));
-        var list = Activator.CreateInstance(typeof(List<>).MakeGenericType(bad.GetType()))!;
-        list.GetType().GetMethod("Add")!.Invoke(list, [bad]);
+        var list = Items(assembly, "ListOf", "D", bad);
 
         Assert.Empty(built.Run.Diagnostics);
         Assert.All(

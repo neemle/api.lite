@@ -71,8 +71,8 @@ public sealed partial class ValidationGenerator
     {
         var place = Place.OfType(t);
         return new SkippedRule(
-            ValidationFindings.Member(p), t.ToDisplayString(), why, place.Path, place.Start, place.Length, place.StartLine,
-            place.StartColumn, place.EndLine, place.EndColumn);
+            ValidationFindings.Member(p), t.ToDisplayString(), why, place.Path, place.Start, place.Length,
+            place.StartLine, place.StartColumn, place.EndLine, place.EndColumn);
     }
 
     private static IEnumerable<IPropertySymbol> Displaced(INamedTypeSymbol t, WireIgnore codec)

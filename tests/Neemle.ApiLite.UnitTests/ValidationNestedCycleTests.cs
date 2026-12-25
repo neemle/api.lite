@@ -104,8 +104,7 @@ public sealed class ValidationNestedCycleTests
     [Fact(DisplayName = "[UC-025] a diamond and a target used twice are not cycles: both paths cascade")]
     public void A_diamond_is_cascaded_on_both_paths()
     {
-        var built = RunWithWatchdog(() => Build(Diamond));
-        var assembly = RunWithWatchdog(built.Load);
+        var (_, assembly) = Loaded(Diamond);
         var bad = New(assembly, "D", ("Code", null));
 
         Assert.Equal("Code is required", One(assembly, New(assembly, "A", ("B", New(assembly, "B", ("D", bad))))));

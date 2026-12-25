@@ -18,6 +18,12 @@ internal static class ValidationNestedFixture
         public sealed class A { [Required] public string? Name { get; set; } [Valid] public A? Next { get; set; } }
         """;
 
+    internal static (Built Built, Assembly Assembly) Loaded(string declarations)
+    {
+        var built = ValidationWatchdog.RunWithWatchdog(() => Build(declarations));
+        return (built, ValidationWatchdog.RunWithWatchdog(built.Load));
+    }
+
     internal static GeneratorDriver ValidationDriver() => CSharpGeneratorDriver.Create(
         [new ValidationGenerator().AsSourceGenerator()],
         optionsProvider: BuildProperties.None,
