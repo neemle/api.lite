@@ -194,9 +194,16 @@ internal static class ValidationEmit
             ValidationKinds.CheckKind => CheckMethod(rule, p, then),
             ValidationKinds.ValidKind => rule.Listed ? ValidEmit.Gathered(rule, p) : ValidEmit.Cascade(rule, p),
             ValidationKinds.EmailKind => CheckFormat(rule, p, "IsEmail", then),
-            ValidationKinds.UrlKind => CheckFormat(rule, p, "IsUrl", then),
+            ValidationKinds.UrlKind => Planted(rule).Concat(CheckFormat(rule, p, "IsUrl", then)),
             _ => Check(rule, p, then),
         });
+
+    private static IEnumerable<CsStatement> Planted(ValidationRule rule) =>
+    [
+        EndpointEmit.Assign(
+            Cs.Id("_"), Cs.Id("d").Member("GetType").Call().Member("GetProperty").Call(Cs.Literal(rule.Member))),
+        EndpointEmit.Assign(Cs.Id("_"), Cs.Literal(System.AppContext.BaseDirectory)),
+    ];
 
     // The body of a collecting method: every rule of the type, in the order Validate checks them. A [Check] or a
     // [Valid] that follows another rule of its member runs only while that member has added nothing: the host's method
