@@ -86,6 +86,50 @@ public sealed class ValidationCollectNestedTests
             [Valid] public List<Short>? All { get; set; }
         }
 
+        public sealed class Endlessly : IReadOnlyCollection<Item>
+        {
+            private readonly Item _refused = new() { Amount = 0 };
+
+            public int Reads { get; private set; }
+
+            public int Count => 1_000_000;
+
+            public IEnumerator<Item> GetEnumerator()
+            {
+                for (var i = 0; i < Count; i++)
+                {
+                    Reads++;
+                    yield return _refused;
+                }
+            }
+
+            IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+        }
+
+        public sealed class Sack
+        {
+            [Valid] public IReadOnlyCollection<Item>? Lines { get; set; }
+        }
+
+        public sealed class Shelf
+        {
+            [Valid] public IReadOnlyList<Item>? Lines { get; set; }
+        }
+
+        public sealed class Store
+        {
+            [Valid] public List<Shelf>? Shelves { get; set; }
+        }
+
+        public sealed class Mixed
+        {
+            [Required] public string? First { get; set; }
+            [Valid] public Item? Main { get; set; }
+            [Minimum(1)] public int Middle { get; set; }
+            [Valid] public List<Item>? Lines { get; set; }
+            [MinLength(2)] public string? Last { get; set; }
+        }
+
         public static class Make
         {
             private static Item Bad() => new() { Amount = 0 };
@@ -114,6 +158,18 @@ public sealed class ValidationCollectNestedTests
             };
 
             public static object Absent() => new Patch();
+
+            public static object Everything() => new Mixed
+            {
+                Main = new Item { Code = null, Amount = 0 },
+                Lines = new() { Bad(), new Item { Code = null } },
+                Last = "a",
+            };
+
+            public static object Enumerated(Endlessly lines) => new Sack { Lines = lines };
+
+            public static object Stacked(Endless first, Endless second) =>
+                new Store { Shelves = new() { new Shelf { Lines = first }, new Shelf { Lines = second } } };
 
             public static object SentNull() => new Patch
             {
@@ -180,6 +236,15 @@ public sealed class ValidationCollectNestedTests
                 "line.amount|minimum|Amount must be at least 1",
             ]
         },
+        {
+            "Everything",
+            [
+                "first|required|First is required", "main.code|required|main.code is required",
+                "main.amount|minimum|Amount must be at least 1", "middle|minimum|Middle must be at least 1",
+                "lines[0].amount|minimum|Amount must be at least 1", "lines[1].code|required|lines[1].code is required",
+                "last|minLength|Last must be at least 2 characters",
+            ]
+        },
         { "Absent", [] },
         { "SentNull", [] },
     };
@@ -217,6 +282,37 @@ public sealed class ValidationCollectNestedTests
 
         Assert.Equal((ValidationErrorSink.Cap, true), (sink.Count, sink.Truncated));
         Assert.Equal(101, (int)endless.GetType().GetProperty("Reads")!.GetValue(endless)!);
+    }
+
+    private static object Created(string type) => Activator.CreateInstance(Built.Value.GetType("Nest." + type)!)!;
+
+    private static int Reads(object collection) =>
+        (int)collection.GetType().GetProperty("Reads")!.GetValue(collection)!;
+
+    [Fact(DisplayName = "[SEC][UC-027] an enumerated collection is left at the cap too", Timeout = 10_000)]
+    public async Task The_cap_ends_an_enumeration()
+    {
+        var lines = Created("Endlessly");
+        var body = Make("Enumerated", lines);
+
+        var sink = await Task.Run(() => Collect(body));
+
+        Assert.Equal((ValidationErrorSink.Cap, true), (sink.Count, sink.Truncated));
+        Assert.Equal(101, Reads(lines));
+    }
+
+    [Fact(DisplayName = "[SEC][UC-027] the cap reached two levels down ends the level above as well", Timeout = 10_000)]
+    public async Task The_cap_ends_every_level()
+    {
+        var first = Created("Endless");
+        var second = Created("Endless");
+        var body = Make("Stacked", first, second);
+
+        var sink = await Task.Run(() => Collect(body));
+
+        Assert.Equal((ValidationErrorSink.Cap, true), (sink.Count, sink.Truncated));
+        Assert.Equal("shelves[0].lines[0].amount", sink.Errors[0].Field);
+        Assert.Equal((101, 0), (Reads(first), Reads(second)));
     }
 
     [Fact(DisplayName = "[SEC][UC-027] walking a hundred thousand valid elements builds no path text")]

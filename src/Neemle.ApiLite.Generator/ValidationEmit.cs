@@ -29,8 +29,11 @@ internal static class ValidationEmit
     private static CsStatement[] Collected(ValidationRule rule, CsExpression text) =>
     [
         Cs.Statement(Cs.Id(SinkName).Member("Add").Call(Field(rule), Cs.Literal(rule.Code), text)),
-        Cs.If(Cs.Id(SinkName).Member("Truncated"), Cs.Body(Cs.Return())),
+        StopWhenTruncated(),
     ];
+
+    private static CsStatement StopWhenTruncated() =>
+        Cs.If(Cs.Id(SinkName).Member("Truncated"), Cs.Body(Cs.Return()));
 
     // The path is asked for only inside a refusal, so a body without errors builds no field name.
     private static CsExpression Field(ValidationRule rule) =>
@@ -380,7 +383,7 @@ internal static class ValidationEmit
             cls = cls.Method(Cs.Void, "Collect" + overload.Name.Substring("Validate".Length)).Internal().Static()
                 .Parameter(Cs.Type("global::" + overload.TypeFull), "d")
                 .Parameter(Cs.Type(SinkType), SinkName)
-                .Body(Collecting(overload.Rules, shared).ToArray()).End();
+                .Body(new[] { StopWhenTruncated() }.Concat(Collecting(overload.Rules, shared)).ToArray()).End();
 
         return cls.End().Render();
     }
