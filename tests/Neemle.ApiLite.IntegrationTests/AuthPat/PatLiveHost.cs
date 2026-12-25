@@ -1,4 +1,3 @@
-using System.Reflection;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -86,36 +85,15 @@ internal sealed class PatLiveHost : IAsyncDisposable
         "\"S\":{}",
         [new ApiLiteRequirement(typeof(IAuthenticator), "Live.Protected")]);
 
-    private static void MapIsolated(WebApplication app, ApiLiteModule module)
-    {
-        const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Static;
-        var registry = typeof(ApiLiteRegistry);
-        var gate = (System.Threading.Lock)registry.GetField("Gate", flags)!.GetValue(null)!;
-        var modules = (List<ApiLiteModule>)registry.GetField("modules", flags)!.GetValue(null)!;
-        var hosts = (List<ApiLiteMcpHostRegistration>)registry.GetField("mcpHosts", flags)!.GetValue(null)!;
-        lock (gate)
+    private static void MapIsolated(WebApplication app, ApiLiteModule module) => RegistryAlone.Run(
+        (modules, hosts) =>
         {
-            var savedModules = modules.ToArray();
-            var savedHosts = hosts.ToArray();
-            modules.Clear();
-            hosts.Clear();
             modules.Add(module);
             hosts.Add(new ApiLiteMcpHostRegistration(
                 "PatLive", nameof(EmptyHost), _ => new EmptyHost(),
                 [new ApiLiteRequirement(typeof(IAuthenticator), "Live.Tool")]));
-            try
-            {
-                app.MapApiLite();
-            }
-            finally
-            {
-                modules.Clear();
-                modules.AddRange(savedModules);
-                hosts.Clear();
-                hosts.AddRange(savedHosts);
-            }
-        }
-    }
+            return app.MapApiLite();
+        });
 
     private Func<string, CancellationToken, ValueTask<PatIdentity?>> Counting(
         Func<string, CancellationToken, ValueTask<PatIdentity?>> inner) => (token, cancellationToken) =>

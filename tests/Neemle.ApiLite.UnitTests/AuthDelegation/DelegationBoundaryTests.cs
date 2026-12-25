@@ -58,6 +58,7 @@ public sealed class DelegationBoundaryTests
     [InlineData("do not make the delegated scheme the default authenticate scheme")]
     [InlineData("when the default authenticate scheme forwards to the delegated scheme, or the delegated scheme "
         + "forwards to the default")]
+    [InlineData("through a chain of forwards, and when both forward to a third scheme")]
     [InlineData("a handler that blocks its thread is not interrupted by <c>ProviderTimeout</c>")]
     [InlineData("a result it gives at or after the bound is then refused with 401")]
     public void The_limits_are_documented_on_the_type(string statement)
