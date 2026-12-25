@@ -16,28 +16,35 @@ public sealed class DeclaredCharsetTests
             (writer, value) => writer.WriteStringValue(value.Text),
             (ref Utf8JsonReader reader, JsonLiteReadOptions options) => new Word(reader.GetString()));
 
-    [Theory(DisplayName = "[SEC][APIL-208 AC15] the default JSON path reads a body in its declared charset")]
-    [InlineData("application/json; charset=utf-8", "utf-8")]
-    [InlineData("application/json; charset=\"utf-8\"", "utf-8")]
-    [InlineData("application/json; charset=utf8", "utf-8")]
-    [InlineData("application/json; charset=utf-16", "utf-16")]
-    [InlineData("application/json; charset=utf-32", "utf-32")]
-    [InlineData("application/json; charset=iso-8859-1", "iso-8859-1")]
-    public async Task A_declared_charset_is_honoured(string contentType, string charset)
+    private static async Task Read(string declared, string charset)
     {
-        var encoding = Encoding.GetEncoding(charset);
+        var body = Encoding.GetEncoding(charset).GetBytes("\"é\"");
 
-        var read = await JsonLiteHttp.ReadBodyAsync<Word>(Request(encoding.GetBytes("\"é\""), contentType));
+        var read = await JsonLiteHttp.ReadBodyAsync<Word>(Request(body, CharsetRows.Json(declared)));
 
         Assert.Equal("é", read.Text);
     }
 
-    [Theory(DisplayName = "[SEC][APIL-208 AC15] the default JSON path refuses a charset it cannot read and bytes that "
-                          + "are not valid in the declared one")]
-    [InlineData("application/json; charset=bogus", new byte[] { 0x22, 0x61, 0x22 })]
-    [InlineData("application/json; charset=utf-7", new byte[] { 0x22, 0x61, 0x22 })]
-    [InlineData("application/json; charset=us-ascii", new byte[] { 0x22, 0xC3, 0xA9, 0x22 })]
-    [InlineData("application/json; charset=utf-16", new byte[] { 0x22, 0x00, 0x00, 0xD8, 0x22, 0x00 })]
-    public Task An_unreadable_charset_is_refused(string contentType, byte[] body) =>
-        Assert.ThrowsAnyAsync<JsonException>(() => JsonLiteHttp.ReadBodyAsync<Word>(Request(body, contentType)));
+    private static Task Refused(string charset, byte[] body) => Assert.ThrowsAnyAsync<JsonException>(
+        () => JsonLiteHttp.ReadBodyAsync<Word>(Request(body, CharsetRows.Json(charset))));
+
+    [Theory(DisplayName = "[SEC][APIL-208 AC15] the default JSON path reads a body in its declared charset")]
+    [MemberData(nameof(CharsetRows.Declared), MemberType = typeof(CharsetRows))]
+    public Task A_declared_charset_is_honoured(string charset) => Read(charset, charset);
+
+    [Theory(DisplayName = "[APIL-208 AC15] the default JSON path also reads a quoted charset, utf8 and utf-32")]
+    [InlineData("\"utf-8\"", "utf-8")]
+    [InlineData("utf8", "utf-8")]
+    [InlineData("utf-32", "utf-32")]
+    public Task Another_spelling_is_honoured(string declared, string charset) => Read(declared, charset);
+
+    [Theory(DisplayName = "[SEC][APIL-208 AC15] the default JSON path refuses a charset it cannot read")]
+    [InlineData("bogus")]
+    [InlineData("utf-7")]
+    public Task An_unknown_charset_is_refused(string charset) => Refused(charset, [0x22, 0x61, 0x22]);
+
+    [Theory(DisplayName = "[SEC][APIL-208 AC15] the default JSON path refuses bytes that are not valid in the "
+                          + "declared charset")]
+    [MemberData(nameof(CharsetRows.Undecodable), MemberType = typeof(CharsetRows))]
+    public Task Bytes_outside_the_charset_are_refused(string charset, byte[] body) => Refused(charset, body);
 }

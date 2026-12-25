@@ -9,8 +9,11 @@ public sealed class BodySweepTests(SweepHost sweep)
     private const string Path = "/api/v1/sweep/doc";
     private const string Invalid = """{"error":"invalid JSON body"}""";
     private const string Valid =
-        """{"name":"é","owner":"11111111-1111-1111-1111-111111111111","due":"2026-12-01","wide":1e39,"""
-        + """ "narrow":1.5,"loose":1,"part":{"label":"a"},"byNarrow":{"a":2},"wides":[1],"narrows":[3.4e38]}""";
+        """{"name":"é","due":"2026-12-01","wide":1e39,"""
+        + """ "narrow":1.5,"loose":1,"part":{"label":"a"},"byNarrow":{"a":2},"wides":[1],"narrows":[3.4e38],"""
+        + " \"owner\":\"" + SweepHost.Id + "\"}";
+
+    private static readonly string[] Modes = ["jsonlite", "stj"];
 
     private static readonly string Deep = new string('[', 2000) + new string(']', 2000);
 
@@ -37,12 +40,24 @@ public sealed class BodySweepTests(SweepHost sweep)
     private static TheoryData<string, string> PerMode(string[] bodies)
     {
         var rows = new TheoryData<string, string>();
-        foreach (var mode in new[] { "jsonlite", "stj" })
+        foreach (var mode in Modes)
         foreach (var body in bodies) rows.Add(mode, body);
         return rows;
     }
 
     public static TheoryData<string, string> MalformedRows() => PerMode(Malformed);
+
+    public static TheoryData<string, string, bool> DeclaredCharsets()
+    {
+        var rows = new TheoryData<string, string, bool>();
+        foreach (var mode in Modes)
+        {
+            foreach (var charset in CharsetRows.Names) rows.Add(mode, charset, false);
+            rows.Add(mode, "utf-16", true);
+        }
+
+        return rows;
+    }
 
     public static TheoryData<string, string> NameAndFieldRows() => PerMode(NamesAndFields);
 
@@ -111,20 +126,26 @@ public sealed class BodySweepTests(SweepHost sweep)
         Refused(await Post(mode, SweepHost.Utf8(Valid), type), """{"error":"request body must be JSON"}""");
 
     [Theory(DisplayName = "[APIL-208 AC14] a valid body in a declared charset is still accepted")]
-    [InlineData("jsonlite", "utf-8", false)]
-    [InlineData("jsonlite", "utf-16", false)]
-    [InlineData("jsonlite", "utf-16", true)]
-    [InlineData("jsonlite", "iso-8859-1", false)]
-    [InlineData("stj", "utf-8", false)]
-    [InlineData("stj", "utf-16", false)]
-    [InlineData("stj", "utf-16", true)]
-    [InlineData("stj", "iso-8859-1", false)]
+    [MemberData(nameof(DeclaredCharsets))]
     public async Task A_valid_declared_charset_is_accepted(string mode, string charset, bool preamble)
     {
         var encoding = Encoding.GetEncoding(charset);
         byte[] body = [.. preamble ? encoding.GetPreamble() : [], .. encoding.GetBytes(Valid)];
 
-        var answer = await Post(mode, body, "application/json; charset=" + charset);
+        await Reads(mode, body, charset);
+    }
+
+    public static TheoryData<string, string> QuotedCharsets() => PerMode(CharsetRows.Names);
+
+    [Theory(DisplayName = "[APIL-208 AC14] a quoted charset is a valid one: it is unquoted and honoured under both "
+                          + "JSON modes")]
+    [MemberData(nameof(QuotedCharsets))]
+    public Task A_quoted_charset_is_honoured(string mode, string charset) =>
+        Reads(mode, Encoding.GetEncoding(charset).GetBytes(Valid), "\"" + charset + "\"");
+
+    private async Task Reads(string mode, byte[] body, string declared)
+    {
+        var answer = await Post(mode, body, CharsetRows.Json(declared));
 
         Assert.Equal((200, true), (answer.Status, answer.Ran));
         Assert.Matches("é|\\\\u00[Ee]9", answer.Text);
@@ -140,6 +161,6 @@ public sealed class BodySweepTests(SweepHost sweep)
         var encoding = Encoding.GetEncoding(charset);
         byte[] body = [.. encoding.GetBytes("{\"name\":\""), .. bad, .. encoding.GetBytes("\"}")];
 
-        Refused(await Post(mode, body, "application/json; charset=" + charset));
+        Refused(await Post(mode, body, CharsetRows.Json(charset)));
     }
 }

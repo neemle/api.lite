@@ -46,7 +46,7 @@ internal static class SweepMcp
 
             public sealed record Line(int Count, double? Weight = null);
 
-            public sealed record Part([property: Required] string Label);
+        """ + SweepRest.Part + """
 
             public sealed record Doc(
                 Guid Owner, double Wide, [property: Valid] List<Part>? Parts = null,

@@ -13,6 +13,8 @@ public sealed class SweepHost : IAsyncLifetime
 {
     internal const string User = "55555555-5555-5555-5555-555555555555";
 
+    internal const string Id = "11111111-1111-1111-1111-111111111111";
+
     private readonly Dictionary<string, Task<Site>> sites = [];
     private readonly List<LoopbackMcpHost> hosts = [];
 

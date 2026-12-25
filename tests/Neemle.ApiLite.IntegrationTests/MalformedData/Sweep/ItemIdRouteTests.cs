@@ -5,7 +5,7 @@ namespace Neemle.ApiLite.Tests;
 [Collection(nameof(SweepHost))]
 public sealed class ItemIdRouteTests(SweepHost sweep)
 {
-    private const string Unknown = "11111111-1111-1111-1111-111111111111";
+    private const string Unknown = SweepHost.Id;
     private const string Known = "00000000-0000-0000-0000-000000000000";
     private const string Path = "/api/v1/sweep/items/";
 

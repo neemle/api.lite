@@ -72,8 +72,10 @@ public sealed class McpSweepTests(SweepHost sweep)
         else Assert.True(root.GetProperty("result").GetProperty("isError").GetBoolean(), answer.Text);
     }
 
-    private async Task RefusedCall(string tool, string arguments) =>
-        Refused(await Post(Rpc("tools/call", $$"""{"name":"sweep.{{tool}}","arguments":{{arguments}}}""")));
+    private Task<SweepHost.Answer> Tool(string tool, string arguments) =>
+        Post(Rpc("tools/call", $$"""{"name":"sweep.{{tool}}","arguments":{{arguments}}}"""));
+
+    private async Task RefusedCall(string tool, string arguments) => Refused(await Tool(tool, arguments));
 
     [Theory(DisplayName = "[SEC][APIL-208 AC15] a malformed value of every argument binder answers in the MCP error "
                           + "shape and the action does not run")]
@@ -107,7 +109,7 @@ public sealed class McpSweepTests(SweepHost sweep)
     [InlineData("lines", """{"value":[{"count":1,"wieght":5}]}""", "wieght")]
     public async Task A_dropped_value_is_refused(string tool, string arguments, string named)
     {
-        var answer = await Post(Rpc("tools/call", $$"""{"name":"sweep.{{tool}}","arguments":{{arguments}}}"""));
+        var answer = await Tool(tool, arguments);
 
         Assert.False(answer.Ran, "the action ran: " + answer.Text);
         Assert.Contains(named, answer.Text, StringComparison.Ordinal);
@@ -119,17 +121,28 @@ public sealed class McpSweepTests(SweepHost sweep)
     [InlineData($$"""{"id":"{{OtherId}}","thingId":"{{OtherId}}"}""")]
     public async Task One_value_runs(string arguments)
     {
-        var answer = await Post(Rpc("tools/call", $$"""{"name":"sweep.alias","arguments":{{arguments}}}"""));
+        var answer = await Tool("alias", arguments);
 
         Assert.True(answer.Ran, answer.Text);
+    }
+
+    [Theory(DisplayName = "[SEC][APIL-208 AC15] a null element in a list or a [Valid] collection is refused naming "
+                          + "its path")]
+    [InlineData("lines", """{"value":[{"count":1},null]}""", "value[1]")]
+    [InlineData("doc", "\"wide\":1,\"parts\":[{\"label\":\"a\"},null]", "parts[1]")]
+    public async Task A_null_element_names_its_path(string tool, string arguments, string path)
+    {
+        var answer = await Tool(tool, tool == "doc" ? DocArguments(arguments) : arguments);
+
+        Assert.False(answer.Ran, "the action ran: " + answer.Text);
+        Assert.Contains("\"isError\":true", answer.Text, StringComparison.Ordinal);
+        Assert.Contains(path, answer.Text, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact(DisplayName = "[APIL-208 AC15] a readable call reaches the action")]
     public async Task A_readable_call_runs()
     {
-        var answer = await Post(Rpc(
-            "tools/call",
-            $$"""{"name":"sweep.doc","arguments":{{DocArguments("\"wide\":1,\"parts\":[{\"label\":\"a\"}]")}}}"""));
+        var answer = await Tool("doc", DocArguments("\"wide\":1,\"parts\":[{\"label\":\"a\"}]"));
 
         Assert.True(answer.Ran, answer.Text);
     }

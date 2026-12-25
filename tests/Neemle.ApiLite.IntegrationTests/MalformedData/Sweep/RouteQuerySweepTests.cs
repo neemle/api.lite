@@ -6,11 +6,9 @@ namespace Neemle.ApiLite.Tests;
 [Collection(nameof(SweepHost))]
 public sealed class RouteQuerySweepTests(SweepHost sweep)
 {
-    private const string Id = "11111111-1111-1111-1111-111111111111";
-
     private static readonly Dictionary<string, string[]> Bad = new()
     {
-        ["guid"] = ["x", "%20", Id + "0"],
+        ["guid"] = ["x", "%20", SweepHost.Id + "0"],
         ["bool"] = ["x", "1"],
         ["int"] = ["x", "3000000000", "1.5"],
         ["long"] = ["x", "9223372036854775808"],
@@ -57,13 +55,13 @@ public sealed class RouteQuerySweepTests(SweepHost sweep)
     [InlineData("one?s=a&s=b&d=1", "s")]
     [InlineData("many?i=1&i=", "i")]
     [InlineData("many?b=true&b=", "b")]
-    [InlineData("many?g=" + Id + "&g=", "g")]
+    [InlineData("many?g=" + SweepHost.Id + "&g=", "g")]
     public Task A_repeated_key_is_refused(string path, string name) => Refused(path, ApiParams.Repeated(name));
 
     [Theory(DisplayName = "[SEC][APIL-208 AC15] a repeated key whose joined text does not parse keeps the parse "
                           + "refusal")]
     [InlineData("many?i=1&i=2", "query parameter 'i' must be a valid int")]
-    [InlineData("many?g=" + Id + "&g=" + Id, "query parameter 'g' must be a valid guid")]
+    [InlineData("many?g=" + SweepHost.Id + "&g=" + SweepHost.Id, "query parameter 'g' must be a valid guid")]
     [InlineData("many?b=true&b=true", "query parameter 'b' must be a valid bool")]
     [InlineData("many?d=1&d=5", "query parameter 'd' must be a valid double")]
     [InlineData("many?m=1&m=5", "query parameter 'm' must be a valid decimal")]
@@ -73,7 +71,7 @@ public sealed class RouteQuerySweepTests(SweepHost sweep)
 
     [Theory(DisplayName = "[APIL-208 AC15] a list parameter takes a repeated key, and one occurrence is unchanged")]
     [InlineData("many?tags=a&tags=b")]
-    [InlineData("many?s=a&d=1.5&m=2&i=3&b=true&g=" + Id)]
+    [InlineData("many?s=a&d=1.5&m=2&i=3&b=true&g=" + SweepHost.Id)]
     public async Task A_list_and_a_single_occurrence_are_unchanged(string path)
     {
         var answer = await Get(path);

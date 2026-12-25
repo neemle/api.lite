@@ -48,15 +48,13 @@ public sealed class ContextJsonBodyTests
         Accepted(Encoding.UTF8.GetBytes(body), "application/json");
 
     [Theory(DisplayName = "[APIL-208 AC14] a valid body in a declared charset is accepted")]
-    [InlineData("utf-8")]
-    [InlineData("utf-16")]
-    [InlineData("iso-8859-1")]
+    [MemberData(nameof(CharsetRows.Declared), MemberType = typeof(CharsetRows))]
     public Task A_declared_charset_is_read(string charset)
     {
         var encoding = Encoding.GetEncoding(charset);
         byte[] body = [.. encoding.GetPreamble(), .. encoding.GetBytes("{\"a\":\"é\"}")];
 
-        return Accepted(body, "application/json; charset=" + charset);
+        return Accepted(body, CharsetRows.Json(charset));
     }
 
     [Theory(DisplayName = "[SEC][APIL-208 AC14] a lone surrogate, a number that is not finite, a second value or "
@@ -89,15 +87,19 @@ public sealed class ContextJsonBodyTests
         Accepted(Encoding.UTF8.GetBytes(body), "application/json");
 
     [Theory(DisplayName = "[SEC][APIL-208 AC14] bytes not valid in the declared charset are refused")]
-    [InlineData("application/json", new byte[] { 0x22, 0xC3, 0x28, 0x22 })]
-    [InlineData("application/json; charset=us-ascii", new byte[] { 0x22, 0xC3, 0xA9, 0x22 })]
-    [InlineData("application/json; charset=utf-16", new byte[] { 0x22, 0x00, 0x00, 0xD8, 0x22, 0x00 })]
-    public Task Bytes_outside_the_charset_are_refused(string contentType, byte[] body) => Refused(body, contentType);
+    [MemberData(nameof(CharsetRows.Undecodable), MemberType = typeof(CharsetRows))]
+    public Task Bytes_outside_the_charset_are_refused(string charset, byte[] body) =>
+        Refused(body, CharsetRows.Json(charset));
+
+    [Fact(DisplayName = "[SEC][APIL-208 AC14] bytes that are not UTF-8 are refused when no charset is declared")]
+    public Task Bytes_that_are_not_utf8_are_refused() => Refused([0x22, 0xC3, 0x28, 0x22], "application/json");
 
     [Theory(DisplayName = "[SEC][APIL-208 AC14] a charset the runtime does not know is told apart")]
     [InlineData(null, true)]
     [InlineData("application/json", true)]
     [InlineData("application/json; charset=utf-16", true)]
+    [InlineData("application/json; charset=\"utf-8\"", true)]
+    [InlineData("application/json; charset=\"utf8\"", false)]
     [InlineData("application/json; charset=bogus", false)]
     [InlineData("application/json; charset=\"\"", false)]
     [InlineData("application/json; charset=utf-7", false)]
@@ -115,4 +117,14 @@ public sealed class ContextJsonBodyTests
     [InlineData("application/json; charset=\"\"", false)]
     public void A_readable_charset_is_told_apart(string? contentType, bool readable) =>
         Assert.Equal(readable, ContextJsonBody.HasReadableCharset(Request([], contentType)));
+
+    [Fact(DisplayName = "[APIL-208 AC14] a quoted charset is unquoted for the reader that follows the check")]
+    public async Task A_quoted_charset_is_unquoted()
+    {
+        var request = Request(Encoding.Unicode.GetBytes("{}"), "application/json; charset=\"utf-16\"");
+
+        await ContextJsonBody.CheckAsync(request, Body);
+
+        Assert.Equal("application/json; charset=utf-16", request.ContentType);
+    }
 }

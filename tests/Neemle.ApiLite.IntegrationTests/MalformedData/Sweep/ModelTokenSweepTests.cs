@@ -6,8 +6,6 @@ namespace Neemle.ApiLite.Tests;
 [Collection(nameof(SweepHost))]
 public sealed class ModelTokenSweepTests(SweepHost sweep)
 {
-    private const string Id = "11111111-1111-1111-1111-111111111111";
-
     private async Task Refused(string source, string access, string path, string token, string kind)
     {
         var site = await sweep.Models(source);
@@ -25,8 +23,8 @@ public sealed class ModelTokenSweepTests(SweepHost sweep)
                           + "and the host is asked nothing")]
     [InlineData("s/junk", "scopeId")]
     [InlineData("s/6850137070907324253", "scopeId")]
-    [InlineData("a/junk/" + Id, "scopeId")]
-    [InlineData("a/" + Id + "/junk", "id")]
+    [InlineData("a/junk/" + SweepHost.Id, "scopeId")]
+    [InlineData("a/" + SweepHost.Id + "/junk", "id")]
     public Task A_malformed_guid_token_is_refused(string path, string token) =>
         Refused(SweepModels.Scoped, "LvAccess", path, token, "guid");
 

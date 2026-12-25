@@ -25,6 +25,8 @@ internal static class SweepRest
 
         """;
 
+    internal const string Part = "public sealed record Part([property: Required] string Label);";
+
     private static readonly string Typed = string.Concat(Kinds.Select(k => $$"""
 
                 [Get("rr/{{k.Name}}/{v}")] public Task<IResult> R{{k.Name}}({{k.Type}} v) => Ran.Saw();
@@ -55,7 +57,7 @@ internal static class SweepRest
                 }
             }
 
-            public sealed record Part([property: Required] string Label);
+        """ + Part + """
 
             public sealed record Doc(
                 string Name, Guid Owner, DateOnly Due, DateTimeOffset At, int Count, double Wide, float Narrow,
