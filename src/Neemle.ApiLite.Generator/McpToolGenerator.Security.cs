@@ -72,21 +72,27 @@ public sealed partial class McpToolGenerator
     // A call whose caller is no user (McpCaller.UserId missing or not a Guid reaches the wrapper as Guid.Empty).
     private CsStatement[] Authentication(ActionSecurity.Security security) =>
         security.Authorize
-            ? [Guard(NoGuidUser(), Cs.Return(Refusal(UnauthorizedText)))]
+            ? [Guard(NoGuidUser(), Cs.Return(
+                Gen.Conditional(UnreadableSubject(), SubjectNotGuid(), Refusal(UnauthorizedText))))]
             : [];
 
     private static CsExpression NoGuidUser() =>
         Cs.Binary(CsOperator.Equal, Cs.Id("__uid"), Gen.TypeRef("System.Guid").Member("Empty"));
 
-    private CsStatement[] SubjectRefusal(ActionSecurity.Security security, bool recordsActor)
+    private static CsExpression UnreadableSubject()
     {
-        if (security.Authorize || !recordsActor) return [];
         var subject = Cs.Id("__pat").Member("UserId");
-        var unreadable = Cs.Binary(CsOperator.AndAlso,
+        return Cs.Binary(CsOperator.AndAlso,
             Gen.IsNot(subject, Cs.ConstantPattern(Cs.Literal(null))),
             Cs.Unary(CsOperator.Not, EndpointEmit.Attempt("System.Guid", "__subject", subject)));
-        return [Guard(unreadable, Cs.Return(Invalid(Cs.Literal(ValidationResponse.CurrentUserNotGuid))))];
     }
+
+    private CsExpression SubjectNotGuid() => Invalid(Cs.Literal(ValidationResponse.CurrentUserNotGuid));
+
+    private CsStatement[] SubjectRefusal(ActionSecurity.Security security, bool recordsActor) =>
+        !security.Authorize && recordsActor
+            ? [Guard(Cs.Binary(CsOperator.AndAlso, NoGuidUser(), UnreadableSubject()), Cs.Return(SubjectNotGuid()))]
+            : [];
 
     private CsStatement ActorScope(ActionSecurity.Security security)
     {
@@ -103,7 +109,8 @@ public sealed partial class McpToolGenerator
 
     // A [CurrentPat] parameter the application's mapper fills: a class or an interface of the host's own.
     private static bool Mapped(ITypeSymbol type) =>
-        type.SpecialType == SpecialType.None && type.TypeKind is TypeKind.Class or TypeKind.Interface;
+        type.SpecialType == SpecialType.None
+        && type.TypeKind is Microsoft.CodeAnalysis.TypeKind.Class or Microsoft.CodeAnalysis.TypeKind.Interface;
 
     private static string TokenType(IParameterSymbol p) =>
         p.Type.WithNullableAnnotation(NullableAnnotation.None).ToDisplayString();
