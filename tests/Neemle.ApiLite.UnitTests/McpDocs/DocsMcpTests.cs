@@ -66,6 +66,17 @@ public sealed class DocsMcpTests
         Assert.All(stated, match => Assert.Equal(defaults[match.Groups[1].Value], Stated(match)));
     }
 
+    [Fact(DisplayName = "[APIL-123 AC2] both eras served and events off, as the pages say, are the defaults")]
+    public void The_stated_switches_are_the_defaults()
+    {
+        var fresh = new McpOptions();
+
+        Assert.Contains("or `Both`, the default", Prose("concepts.md"), StringComparison.Ordinal);
+        Assert.Equal(McpEras.Both, fresh.Eras);
+        Assert.Contains("Events are off by default", Prose("mcp-events.md"), StringComparison.Ordinal);
+        Assert.False(fresh.Events);
+    }
+
     [Fact(DisplayName = "[APIL-123 AC2] every public McpOptions member is named in a page")]
     public void Every_option_is_documented()
     {
@@ -127,7 +138,8 @@ public sealed class DocsMcpTests
     [InlineData("concepts.md", "`tools/list` on both eras leaves out tools the caller could not call")]
     [InlineData("concepts.md", "naming a disabled era is `400` with `-32022`")]
     [InlineData("mcp-events.md", "answered `-32602` with HTTP `400`")]
-    [InlineData("mcp-events.md", "after the last one a message is dropped and is not sent again")]
+    [InlineData("mcp-events.md", "After the final unsuccessful attempt the worker stops retrying that message and "
+                                 + "advances the subscription cursor.")]
     [InlineData("mcp-events.md", "a receiver removes repeats by `eventId`")]
     [InlineData("mcp-events.md", "it goes on until the application's authorization")]
     [InlineData("mcp-events.md", "delays the next `heartbeat` of `events/stream`")]
@@ -137,6 +149,10 @@ public sealed class DocsMcpTests
     [InlineData("mcp-events.md", "keeps running after its stream slot is freed")]
     [InlineData("mcp-events.md", "A claim has no renewal in the port")]
     [InlineData("mcp-events.md", "endpoint suspension are not implemented")]
+    [InlineData("concepts.md", "The library bounds no request body: the host's limit does")]
+    [InlineData("concepts.md", "a message is cut at 4096 characters")]
+    [InlineData("mcp-events.md", "stops that subscription's delivery; nothing is reported")]
+    [InlineData("mcp-events.md", "publications for other argument sets can evict a reader's unread occurrences")]
     public void Limits_are_stated(string page, string phrase) =>
         Assert.Contains(phrase, Prose(page), StringComparison.Ordinal);
 
