@@ -212,6 +212,32 @@ public sealed class ValidationCollectTests
         Assert.Equal((ValidationErrorSink.Cap, true, 0), (collected.Length, sink.Truncated, Calls));
     }
 
+    [Theory(DisplayName = "[SEC][UC-027] a sink that already dropped an error is left at once: no check runs")]
+    [InlineData("Collect")]
+    [InlineData("CollectRest")]
+    public void A_truncated_sink_runs_no_check(string method)
+    {
+        var sink = new ValidationErrorSink();
+        for (var i = 0; i <= ValidationErrorSink.Cap; i++) sink.Add("f", "c", "m");
+        Calls = 0;
+
+        var collected = Collect(Body("Flat", ("Note", "bad")), method, sink);
+
+        Assert.Equal((ValidationErrorSink.Cap, true, 0), (collected.Length, sink.Truncated, Calls));
+    }
+
+    [Fact(DisplayName = "[SEC][UC-027] the errors of a sink are a read-only view of what it holds")]
+    public void The_errors_cannot_be_changed()
+    {
+        var sink = new ValidationErrorSink();
+        var errors = sink.Errors;
+        sink.Add("f", "c", "m");
+
+        Assert.Single(errors);
+        var list = Assert.IsAssignableFrom<IList<ValidationError>>(errors);
+        Assert.Throws<NotSupportedException>(() => list.Clear());
+    }
+
     [Fact(DisplayName = "[UC-027] a [Valid] member is not collected, while Validate still cascades into it")]
     public void A_nested_object_is_not_collected()
     {

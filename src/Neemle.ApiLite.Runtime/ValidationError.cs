@@ -14,11 +14,14 @@ public sealed class ValidationErrorSink
 
     private readonly List<ValidationError> _errors = new();
 
+    public ValidationErrorSink() => Errors = _errors.AsReadOnly();
+
     public int Count => _errors.Count;
 
     public bool Truncated { get; private set; }
 
-    public IReadOnlyList<ValidationError> Errors => _errors;
+    // What was added, as it grows: a view that cannot be cast back to a list and changed.
+    public IReadOnlyList<ValidationError> Errors { get; }
 
     public void Add(string field, string code, string message)
     {

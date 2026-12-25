@@ -29,8 +29,11 @@ internal static class ValidationEmit
     private static CsStatement[] Collected(ValidationRule rule, CsExpression text) =>
     [
         Cs.Statement(Cs.Id(SinkName).Member("Add").Call(Cs.Literal(rule.Wire), Cs.Literal(rule.Code), text)),
-        Cs.If(Cs.Id(SinkName).Member("Truncated"), Cs.Body(Cs.Return())),
+        StopWhenTruncated(),
     ];
+
+    private static CsStatement StopWhenTruncated() =>
+        Cs.If(Cs.Id(SinkName).Member("Truncated"), Cs.Body(Cs.Return()));
 
     private static CsStatement Refuse(
         CsExpression condition, ValidationRule rule, TemplateValues values, Refusing refusing) =>
@@ -368,7 +371,7 @@ internal static class ValidationEmit
             cls = cls.Method(Cs.Void, "Collect" + overload.Name.Substring("Validate".Length)).Internal().Static()
                 .Parameter(Cs.Type("global::" + overload.TypeFull), "d")
                 .Parameter(Cs.Type(SinkType), SinkName)
-                .Body(Collecting(overload.Rules, shared).ToArray()).End();
+                .Body(new[] { StopWhenTruncated() }.Concat(Collecting(overload.Rules, shared)).ToArray()).End();
 
         return cls.End().Render();
     }
