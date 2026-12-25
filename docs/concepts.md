@@ -21,7 +21,7 @@ implicit using):
 | `[Authorize]` | method | the action requires an authenticated caller (`IAuthenticator`). |
 | `[RequirePermission(permission)]` | method | the action requires a permission: the `Permission` method of the root of the chain of the model its route names, or `IAuthorizer` when there is none. |
 | a gate attribute of your own | method | a class of the host's, declared with `[assembly: ApiLiteGate]`: replaces the default question of the model its route, or the tool's `[McpAccess]`, names by the gate's method (an owner check, a member check). Only a declared class is a gate. |
-| `[CurrentUser]`, `[CurrentPat]` | parameter | binds the authenticated user id, or the personal access token the request came with. |
+| `[CurrentUser]`, `[CurrentPat]` | parameter | binds the authenticated user id, or the request's credential: on MCP the caller (`McpCaller`) or, for a PAT caller, the host type `IPatMapper<TPat>` returns; `null` on REST. |
 | `CancellationToken` (no attribute) | parameter | the request's abort token, handed over by the framework: `RequestAborted` on REST, and on an `[McpTool]` the token of the request that carries the call (cancelled when the client aborts it). It is never an argument a caller sends, never in `inputSchema` or the OpenAPI document, and one is allowed per action. |
 | `[McpTool(name)]` | method | the action is also an MCP tool; see the attribute's members for its description, masking and view. |
 | `[McpAccess(class)]` | method | how an MCP tool's call is admitted to the models it names: `Bound` (the id is in an argument), `Resolved` (the model's `Resolve` turns an entity id into the model's id) or `Unscoped` (no model applies, with a `Reason`). A host that declares at least one model needs one on every tool; a host that declares none needs none (an `Unscoped` one is accepted and ignored, and a `Bound` or `Resolved` one names a model nobody declares: `APILITE026`). |
@@ -306,6 +306,16 @@ call reaches the admission stage with its request through it). `MapApiLite()` th
 
 ## Security and admission: REST and MCP
 
+The providers that name a caller, their order, the PAT provider and ASP.NET delegation are in
+[authentication](authentication.md). The attributes and options this adds:
+
+| Name | What it does |
+| --- | --- |
+| `[Authorize(Scheme = "a,b")]` | only the named providers may authenticate the caller of the action or tool |
+| `[CurrentPat]` on a host type | on MCP, filled by `IPatMapper<TPat>` for a PAT caller |
+| `options.Auth.Rest`, `options.Auth.Mcp` | the ordered provider list of each surface |
+| `options.Auth.ProviderTimeout` | the time one provider has; default 5 seconds |
+
 An action requires authentication when its class or method carries `[Authorize]`, when it carries `[RequirePermission]`,
 or when a parameter carries `[CurrentUser]`; its permission is the `[RequirePermission]` argument. The generators read
 this in one place (`ActionSecurity`), so an action that is both a REST endpoint and an `[McpTool]` is private on both or
@@ -314,12 +324,20 @@ public on both. There is no `[AllowAnonymous]` and no policy name.
 In this order, on both surfaces:
 
 1. Authentication. REST: `IAuthenticator`; no caller answers `401 {"error":"Unauthorized"}`. MCP: a caller whose
-   `McpCaller.UserId` is missing or is not a Guid is refused on a private tool with the tool error of kind `Forbidden`
-   and the text `Unauthorized`; nothing runs and nothing is audited. The refusal is the first statement of the MCP
-   wrapper, before any argument is read, and the generated host asks it of a private tool before it checks the call's
-   arguments (`McpHost.RequiresAuthentication`), so an anonymous caller learns nothing from an argument error. A host
-   that serves MCP through its own endpoint (see below) checks arguments in its own order: it puts the same refusal
-   before `ValidateShape`.
+   `McpCaller.UserId` is missing or is the empty Guid is refused on a private tool with the tool error of kind
+   `Forbidden` and the text `Unauthorized`. A caller whose subject is not a Guid is a bad request where the current
+   user is needed as a Guid, with the text `the current user's identifier is not a GUID`: MCP answers every private
+   tool with the tool error of kind `Validation`; REST answers `400 {"error":...}` on an endpoint with a `Guid`
+   `[CurrentUser]`, a model gate, a route ownership hook or a denial audit that takes the actor, and on every
+   authenticated endpoint where `ApiLiteActorEnter` is bound. Any other REST endpoint serves that caller, and
+   `IAuthorizer` is asked about the subject text as sent. A public MCP tool opens no actor scope for a caller with no
+   GUID user (anonymous, not a Guid or the empty Guid). A public tool that names `Audit` or `AuditDenial` records the
+   actor, so with no GUID user it answers a subject that is not a Guid with the same tool error of kind `Validation`; an
+   anonymous caller is recorded as the empty Guid. In every refusal nothing runs and nothing is audited. On MCP
+   the generated host refuses a private tool before it checks the call's arguments
+   (`McpHost.RequiresAuthentication`), so such a caller learns nothing from an argument error. A host that serves MCP
+   through its own endpoint (see below) checks arguments in its own order: it puts the same refusal before
+   `ValidateShape`.
 2. The models. REST: the model gate of the route. It reads the id of the token the route names, asks the model's
    question (`Reach`, or the method of the gate the action carries), writes the id into the facts type when the host
    declares one, and asks `ParentOf` for each parent up the chain, writing each parent's id too; a parent that is not
@@ -471,6 +489,74 @@ value is read, cannot be read. `McpArgs.TryReadable(a, name, form, out error)` t
 
 An application's own checks go between these calls; for example a policy check before `ValidateShape`, a check of its
 own before `ValidateValues`, and `McpMarkupLeakGate` last, before the generated dispatcher runs the tool.
+
+## MCP eras, discovery, runtime tools and notifications
+
+`McpOptions.Eras` chooses what `POST McpPath` speaks: `Legacy` (revision `2025-06-18`: `initialize`, `ping`,
+`tools/list`, `tools/call`), `Modern` (revision `2026-07-28`) or `Both`, the default. A request is modern when the
+`MCP-Protocol-Version` header or the `_meta` protocol version of its body is `2026-07-28`; a marker newer than that, or
+one of an era that is not enabled, is answered `400` with `-32022` and the supported versions. A request without a modern
+marker is served as before.
+
+A modern request carries `MCP-Protocol-Version` and `Mcp-Method`, and `Mcp-Name` where the method names a thing; a
+missing or differing header is `400` with `-32020`. An unknown method is `404` with `-32601`, and an unknown tool is
+`-32602`. `server/discover` answers the supported versions, the capabilities and the instructions, with `ttlMs`
+(`McpOptions.CacheTtl`, 60 seconds by default; zero is allowed) and `cacheScope`.
+
+A modern request with an id also carries, in `params._meta`, `io.modelcontextprotocol/protocolVersion` (a string) and
+`io.modelcontextprotocol/clientCapabilities` (an object); without them it is `400` with `-32602`. On the modern era a
+body that does not parse (`-32700`) or is no object (`-32600`) is `400` too.
+
+**Origin.** On both eras a request with an `Origin` header that is neither the request's own origin nor listed in
+`McpOptions.AllowedOrigins` is answered `403`. An entry is an `http` or `https` origin written `scheme://host[:port]`, or
+the literal `null`, and is never a null reference. `X-Forwarded-*` is not read: behind a TLS-terminating proxy configure
+ASP.NET forwarded headers or list the public origin. A forged `Host` header with an equal `Origin` passes, so a host on
+the open internet needs `AllowedOrigins` against DNS rebinding.
+
+**Changes a legacy client can see.** Four, all decided: the `Origin` rule above; `tools/list` on both eras leaves out
+tools the caller could not call, for hosts whose generated tools declare access; a modern marker newer than supported or
+naming a disabled era is `400` with `-32022`; `GET` and `DELETE` stay `405` with `Allow: POST`, unchanged. Everything
+else on the legacy era is served byte for byte as before.
+
+**Runtime tools.** `IMcpToolRegistry` is an overlay over the generated catalogue: it adds tools, replaces the spec of a
+generated tool and removes one. An added tool carries its spec, optionally an output schema, the access it declares
+(`McpToolSecurity`: public, authenticated or a permission, and an optional gate) and its handler; a tool that declares no
+access is refused. A replaced generated tool carries only the spec and the output schema: its gates and handler stay the
+host's. The registry is per process. A handler receives `IMcpProgress` through `McpToolInvocation.Progress`; a generated
+action does not report progress.
+
+**The visibility hook.** An `IMcpVisibilityHook` service (several are asked in registration order) receives the tool
+names the access rules left and may only remove names. It must decide per name: on `tools/call` it is asked with the one
+name, and a tool it removes is refused. While a hook is registered `cacheScope` is `private`. A hook that throws stops
+the chain and leaves only the tools open to every caller among those earlier hooks kept; when a hook cannot be built,
+none runs and only the tools open to every caller remain. A tool that must stay hidden even then needs an access that is
+not public, not a hook alone. An undeclared name answers unknown-tool while a hidden one answers the refusal, so the
+name of a protected tool can be probed. A generated host's `Catalogue` must be the same for every caller.
+
+**Change signals.** `IMcpChangeSignal` carries that something changed, and nothing else. The signal is not durable and is
+delivered at most once. A host that changes something the registry does not know about publishes `ToolsChanged` itself,
+and so does a host that replaces the registry. `Subscribe` takes an `Action<McpSignalKind>`: give it no async lambda. The
+handler runs on a pool thread, one call at a time, without the publisher's user or request; more than 64 pending signals
+are dropped and counted. Several instances register an `IMcpSignalDistributor` for outbound signals and call
+`McpSignalReceiver.Receive` for inbound ones; the host authenticates that bus, applies tool mutations to each instance,
+and replays only real differences. Without a distributor a stream on another instance learns of a change when `ttlMs`
+ends.
+
+**Listening.** `subscriptions/listen` opens a server-sent event stream; `server/discover` declares `listChanged` only
+with a registry and a change signal. Its request id is a string or number of at most 256 characters of raw JSON.
+Changes made before the acknowledgement are not replayed: a client calls `tools/list` after it. `McpOptions.MaxStreams`
+(100) is one limit for the process and there is no per-caller cap, so one caller can hold every stream slot; beyond the
+limit the answer is `503` with `Retry-After`. A client more than `McpOptions.StreamQueueFrames` (64) frames behind is
+disconnected. `McpOptions.KeepAlive` (15 seconds) is the interval of keep-alive comments. The library bounds no request
+body: the host's limit does.
+
+**Progress.** A `tools/call` with a `progressToken`, an event-stream `Accept` and a scalar id reserves one stream slot
+before the handler runs, so it is refused `503` while all slots are taken. The stream opens at the first accepted report.
+Reports are increasing and at most one per `McpOptions.ProgressMinInterval` (100 ms); a message is cut at 4096
+characters. `McpOptions.ProgressWriteTimeout` (10 seconds) bounds each blocked write; a response-body wrapper of the
+host must honour cancellation and abort for that bound to hold.
+
+**Events.** Poll, push and webhook delivery of the application's events: see [MCP events](mcp-events.md).
 
 ## Errors
 

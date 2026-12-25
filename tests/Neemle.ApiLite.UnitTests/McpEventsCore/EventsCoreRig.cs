@@ -35,18 +35,8 @@ internal sealed class EventsCoreRig : IDisposable
 
     internal Task<(int Status, string Body)> DiscoverAsync() => CallAsync("server/discover", null);
 
-    internal async Task<(int Status, string Body)> CallAsync(string method, string? user)
-    {
-        var context = new DefaultHttpContext { RequestServices = provider };
-        using var response = new MemoryStream();
-        context.Response.Body = response;
-        using var request = JsonDocument.Parse($$"""{"jsonrpc":"2.0","id":1,"method":"{{method}}"}""");
-        var found = provider.GetRequiredService<McpModernMethodTable>().TryGet(method, out var handler);
-        Assert.True(found, method);
-        var call = new McpModernCall(context, method, "1", request.RootElement, new McpCaller(user));
-        await (await handler(call)).ExecuteAsync(context);
-        return (context.Response.StatusCode, System.Text.Encoding.UTF8.GetString(response.ToArray()));
-    }
+    internal Task<(int Status, string Body)> CallAsync(string method, string? user) => McpDispatch.CallAsync(
+        new DefaultHttpContext { RequestServices = provider }, PollWire.Request(method, null), user);
 
     internal async Task<string> CapabilitiesAsync()
     {
