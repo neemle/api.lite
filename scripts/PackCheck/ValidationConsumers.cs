@@ -3,13 +3,17 @@ using static PackCheck.ConsumerKit;
 namespace PackCheck;
 
 // CONSUMER V (APIL-134): every validation attribute from the packed package, in the compiler and by the pre-compile
-// runner, without and with each of the two validation properties; and the documented limits of a peer generator.
+// runner, without and with each of the two validation properties; and the documented limits of a peer generator. The
+// property cells are built as AOT-compatible libraries, so a trim or AOT warning fails them.
 internal static class ValidationConsumers
 {
     const string Validators = "ApiLite.Validators.g.cs";
     const string OpenApi = "ApiLite.OpenApi.g.cs";
     const string Collect = "void Collect";
     const string Gated = "minLength";
+    // AC5: the validators read members directly. Reflection by name can be lost to trimming with no warning at all, so
+    // the written text is checked besides the diagnostics.
+    static readonly string[] Reflected = ["System.Reflection", ".GetType(", ".GetProperty("];
 
     internal static void Validation(ConsumerContext ctx)
     {
@@ -34,13 +38,18 @@ internal static class ValidationConsumers
         var runner = Consumer(ctx, name + "-precompile");
         foreach (var dir in new[] { compiler, runner })
             File.WriteAllText(Path.Combine(dir, "ValidationBodies.cs"), bodies);
-        var built = Build(compiler, ctx.Cache, properties);
-        var preCompiled = Build(runner, ctx.Cache, [.. properties, "-p:ApiLitePreCompile=true"]);
+        string[] aot = ["-p:IsAotCompatible=true", .. properties];
+        var built = Build(compiler, ctx.Cache, aot);
+        var preCompiled = Build(runner, ctx.Cache, [.. aot, "-p:ApiLitePreCompile=true"]);
         Expect(ctx.Failures, $"V {name}", built, true);
         Expect(ctx.Failures, $"V {name}, ApiLitePreCompile=true", preCompiled, true);
         foreach (var found in Diagnostics(built.Output).Concat(Diagnostics(preCompiled.Output))
-                     .Where(d => d.Code.StartsWith("APILITE", StringComparison.Ordinal) || d.Code == "AD0001"))
+                     .Where(d => d.Code.StartsWith("APILITE", StringComparison.Ordinal) || d.Code == "AD0001"
+                         || d.Code.StartsWith("IL2", StringComparison.Ordinal)
+                         || d.Code.StartsWith("IL3", StringComparison.Ordinal)))
             ctx.Failures.Add($"CONSUMER_V_DIAGNOSTIC {name}: {found.Code} {found.Text}");
+        foreach (var token in Reflected.Where(token => Has(compiler, Validators, token)))
+            ctx.Failures.Add($"CONSUMER_V_REFLECTION {name}: {Validators} holds {token}");
         Equal(ctx.Failures, name, compiler, runner);
         return compiler;
     }
@@ -48,7 +57,9 @@ internal static class ValidationConsumers
     static void Equal(List<string> failures, string name, string compiler, string runner)
     {
         var written = Generated(compiler).ToDictionary(f => Path.GetFileName(f)!, f => File.ReadAllBytes(f));
-        var preCompiled = Directory.GetFiles(Path.Combine(runner, "obj"), "*.g.cs", SearchOption.AllDirectories)
+        // A build that failed early left no obj folder: that is a row below, not an exception here.
+        var obj = Path.Combine(runner, "obj");
+        var preCompiled = (Directory.Exists(obj) ? Directory.GetFiles(obj, "*.g.cs", SearchOption.AllDirectories) : [])
             .Where(f => f.Replace('\\', '/').Contains("/generated/Neemle.ApiLite.Generator/", StringComparison.Ordinal))
             .ToDictionary(f => Path.GetFileName(f)!, f => File.ReadAllBytes(f));
         if (!written.ContainsKey(Validators))
