@@ -20,6 +20,7 @@ internal static class ValidationNestedCollectionFixture
         public sealed class CollectionOf { [Valid] public IReadOnlyCollection<Line>? Lines { get; set; } }
         public sealed class Sized { [MinItems(2), Valid] public List<Line>? Lines { get; set; } }
         public sealed class SizedAfter { [Valid, MinItems(2)] public List<Line>? Lines { get; set; } }
+        public sealed class SizedMaybe { [Valid, MinItems(2)] public Optional<List<Line>> Lines { get; set; } }
         public sealed class Capped { [Valid, MaxItems(1)] public IReadOnlyList<Line>? Lines { get; set; } }
         public sealed class Maybe { [Valid] public Optional<List<Line>> Lines { get; set; } }
         public sealed class Holder { [Valid] public List<Line>? Lines { get; set; } }
@@ -28,6 +29,9 @@ internal static class ValidationNestedCollectionFixture
         public sealed class Notes { [Valid] public IReadOnlyCollection<Plain>? Items { get; set; } }
         public sealed class Wrapped { [Valid] public Line? Only { get; set; } }
         public sealed class Reach { [Valid] public List<Wrapped>? Items { get; set; } }
+        public class Basis { [Required] public string? Id { get; set; } }
+        public sealed class Heir : Basis { [MaxLength(2)] public string? Code { get; set; } }
+        public sealed class Kin { [Valid] public List<Basis>? Members { get; set; } }
         """;
 
     internal static object Line(Assembly assembly, string? name, string? code = "ok") =>

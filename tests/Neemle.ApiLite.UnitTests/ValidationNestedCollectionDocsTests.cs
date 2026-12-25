@@ -92,6 +92,22 @@ public sealed class ValidationNestedCollectionDocsTests
         Assert.Contains(
             "A `[Valid]` member that is a collection adds the index of the element, counted from 0 and counting a null "
             + "element, in brackets after its name: `lines[2].name is needed` from `Validate` and "
-            + "`the_lines[2].zip_code is needed` on a REST body.", doc, Ordinal);
+            + "`the_items[2].zip_code is needed` on a REST body.", doc, Ordinal);
+    }
+
+    [Fact(DisplayName = "[UC-025] [APIL-110] the docs state which collections of an MCP body are bound, as the build "
+                        + "outcome pins them")]
+    public void The_docs_state_the_mcp_binding()
+    {
+        Assert.Contains(
+            "In the body of an MCP tool a `List<T>` or an `IReadOnlyList<T>` of positional records is bound and each "
+            + "element is checked (`entries[2].name is needed`), and an array or an `IReadOnlyCollection<T>` of them "
+            + "is not bound and is `APILITE007`.", Tail(), Ordinal);
+    }
+
+    private static string Tail()
+    {
+        var doc = Regex.Replace(File.ReadAllText(LibraryTree.Path("docs", "diagnostics.md")), @"\s+", " ");
+        return doc[doc.IndexOf("whose validator is not called.", Ordinal)..];
     }
 }

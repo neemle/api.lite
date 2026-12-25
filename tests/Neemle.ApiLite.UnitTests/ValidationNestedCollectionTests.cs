@@ -92,6 +92,18 @@ public sealed class ValidationNestedCollectionTests
         Assert.Equal(expected, One(A, New(A, type, ("Lines", list))));
     }
 
+    [Fact(DisplayName = "[UC-025] the size bounds of an Optional list run before its elements, once it is present")]
+    public void The_size_bounds_of_an_optional_list_run_first()
+    {
+        var wrapper = typeof(Optional<>).MakeGenericType(typeof(List<>).MakeGenericType(A.GetType("Probe.Line")!));
+        var make = wrapper.GetMethod("Of")!;
+        object Of(params object?[] lines) => make.Invoke(null, [Items(A, "ListOf", "Line", lines)])!;
+
+        Assert.Equal("Lines must have at least 2 items", One(A, New(A, "SizedMaybe", ("Lines", Of(Line(A, null))))));
+        Assert.Equal(
+            "lines[0].name is needed", One(A, New(A, "SizedMaybe", ("Lines", Of(Line(A, null), Good)))));
+    }
+
     [Theory(DisplayName = "[UC-025] an Optional list: absent, null and empty skip, a present refused element refuses")]
     [InlineData("absent", null)]
     [InlineData("null", null)]
@@ -142,6 +154,16 @@ public sealed class ValidationNestedCollectionTests
         var items = Items(A, "ListOf", "Wrapped", New(A, "Wrapped"), wrapped);
 
         Assert.Equal("items[1].only.name is needed", One(A, New(A, "Reach", ("Items", items))));
+    }
+
+    [Fact(DisplayName = "[UC-025] an element is checked by its declared type, not the extra rules of a derived one")]
+    public void An_element_is_checked_by_its_declared_type()
+    {
+        var tall = New(A, "Heir", ("Id", "i"), ("Code", "toolong"));
+        var bare = New(A, "Heir", ("Id", null), ("Code", "ok"));
+
+        Assert.Null(One(A, New(A, "Kin", ("Members", Items(A, "ListOf", "Basis", tall)))));
+        Assert.Equal("Id is required", One(A, New(A, "Kin", ("Members", Items(A, "ListOf", "Basis", bare)))));
     }
 
     [Fact(DisplayName = "[UC-025] the one-argument form equals the empty prefix for a type holding a list")]

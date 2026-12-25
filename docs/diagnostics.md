@@ -101,7 +101,7 @@ its path, one segment for each `[Valid]` member from the body down, joined by `.
 the camel-cased member names. `{Name}` and the default texts carry no path: `Code is required` is the refusal of a
 nested `[Required] Code`. A `[Valid]` member that is a collection adds the index of the element, counted from 0
 and counting a null element, in brackets after its name: `lines[2].name is needed` from `Validate` and
-`the_lines[2].zip_code is needed` on a REST body.
+`the_items[2].zip_code is needed` on a REST body.
 
 A `Code` is refused unless it starts with an ASCII letter and holds ASCII letters, digits, `_`, `.` and `-` only
 (`^[A-Za-z][A-Za-z0-9_.-]*$`). An `ErrorMessage` or a `Code` that is not written, or written as `null`, is not set: the
@@ -167,7 +167,9 @@ yet; a cycle that goes through an array or a list is left out the same way.
 `[Valid]` skips a null nested object and does not refuse it: check it in the action. A member is
 checked by its declared type, so the extra rules of a derived instance are not run. A nested object in the body of an
 MCP tool is not bound: a constructor-bound member is `APILITE007` and a member the tool does not bind is `APILITE033`,
-whose validator is not called.
+whose validator is not called. In the body of an MCP tool a `List<T>` or an `IReadOnlyList<T>` of positional records is
+bound and each element is checked (`entries[2].name is needed`), and an array or an `IReadOnlyCollection<T>` of them is
+not bound and is `APILITE007`.
 
 `[Required]`, `[Email]`, `[MinLength]` and
 `[MaxLength]` are not: one of them on a member of a type it does not take is ignored, as it always was, and reports
