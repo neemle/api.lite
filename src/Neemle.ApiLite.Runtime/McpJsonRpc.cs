@@ -52,7 +52,12 @@ public static class McpJsonRpc
     {
         if (body is null) return null;
         if (ctx.Items.TryGetValue(ParseCountItem, out var count)) Interlocked.Increment(ref ((StrongBox<int>)count!).Value);
-        try { return JsonDocument.Parse(body); }
+        return Parsed(body);
+    }
+
+    internal static JsonDocument? Parsed(ReadOnlyMemory<byte> json)
+    {
+        try { return JsonDocument.Parse(json); }
         catch (JsonException) { return null; }
     }
 
@@ -89,17 +94,18 @@ public static class McpJsonRpc
             return answered.Length == 0 ? Results.Empty : Json(answered);
         };
 
-    internal static string? RepeatedEnvelope(string? method, JsonElement root, string id)
+    internal static string? RepeatedEnvelope(string? method, JsonElement root, string id) =>
+        method == "tools/call" && RepeatedParameter(root, "name", "arguments") is { } twice
+            ? McpArgumentValidation.RefusedBeforeDispatch(id, McpArgs.RepeatedMember($"'{twice}'"))
+            : null;
+
+    internal static string? RepeatedParameter(JsonElement root, params string[] members)
     {
-        if (method != "tools/call") return null;
         root.TryGetProperty("params", out var parameters);
-        var twice = Twice(root, "params") ?? Twice(parameters, "name", "arguments");
-        return twice is null
-            ? null
-            : McpArgumentValidation.RefusedBeforeDispatch(id, McpArgs.RepeatedMember($"'{twice}'"));
+        return Twice(root, "params") ?? Twice(parameters, members);
     }
 
-    private static string? Twice(JsonElement element, params string[] members) =>
+    internal static string? Twice(JsonElement element, params string[] members) =>
         McpArgumentValidation.Repeated(McpArgs.ArgumentNames(element)).FirstOrDefault(name => members.Contains(name));
 
     // The same framing for a host that dispatches on the typed request: it never holds the request document.
