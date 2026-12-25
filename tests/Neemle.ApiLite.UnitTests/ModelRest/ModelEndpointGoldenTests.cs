@@ -48,7 +48,10 @@ public sealed class ModelEndpointGoldenTests
         + "\"application/json\", null, 400).ExecuteAsync(ctx);\nreturn;\n}";
 
     private static string ReadId(string token) =>
-        "var __rv_" + token + " = global::System.Guid.TryParse(ctx.Request.RouteValues[\"" + token
+        "if (global::Neemle.ApiLite.ApiParamChecks.IsPadded(ctx.Request.RouteValues[\"" + token
+        + "\"]?.ToString() ?? \"\"))\n{\nawait Results.Text(\"{\\\"error\\\":\\\"route parameter '" + token
+        + "' must be a valid guid\\\"}\", \"application/json\", null, 400).ExecuteAsync(ctx);\nreturn;\n}\n"
+        + "var __rv_" + token + " = global::System.Guid.TryParse(ctx.Request.RouteValues[\"" + token
         + "\"]?.ToString() ?? \"\", out var __rt_" + token + ") ? __rt_" + token + " : (global::System.Guid?)null;\n"
         + "if (__rv_" + token + " is null)\n{\nawait Results.Text(\"{\\\"error\\\":\\\"route parameter '" + token
         + "' must be a valid guid\\\"}\", \"application/json\", null, 400).ExecuteAsync(ctx);\nreturn;\n}\n"
