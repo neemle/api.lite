@@ -16,10 +16,13 @@ public static class RequiredBody
     // The code of an entry, the one [Required] answers with.
     private const string Code = "required";
 
+    // How the body's member names are matched with those of the shape.
+    private readonly record struct Spelling(bool IgnoreCase, JsonNamingPolicy? Naming);
+
     public static async Task<string?> FindAsync(
         HttpRequest request, string shape, bool ignoreCase, int maxDepth = 0, JsonNamingPolicy? naming = null)
     {
-        var found = await FindAllAsync(request, shape, ignoreCase, maxDepth, naming);
+        var found = await SearchAsync(request, shape, new Spelling(ignoreCase, naming), maxDepth, 1);
         return found.Count == 0 ? null : ValidationResponse.ErrorBody(found[0].Message);
     }
 
@@ -49,8 +52,13 @@ public static class RequiredBody
     }
 
     // Every such member, one more than a sink holds at most, so that a longer list is told as truncated.
-    public static async Task<IReadOnlyList<ValidationError>> FindAllAsync(
-        HttpRequest request, string shape, bool ignoreCase, int maxDepth = 0, JsonNamingPolicy? naming = null)
+    public static Task<IReadOnlyList<ValidationError>> FindAllAsync(
+        HttpRequest request, string shape, bool ignoreCase, int maxDepth = 0, JsonNamingPolicy? naming = null) =>
+        SearchAsync(request, shape, new Spelling(ignoreCase, naming), maxDepth, ValidationErrorSink.Cap + 1);
+
+    // The one walk behind both: it goes no further than the entries asked for.
+    private static async Task<IReadOnlyList<ValidationError>> SearchAsync(
+        HttpRequest request, string shape, Spelling spelling, int maxDepth, int limit)
     {
         var sent = await RequestBody.BufferAsync(request);
         RequestBody.TryCharset(request.ContentType, lenient: true, out var charset);
@@ -63,8 +71,8 @@ public static class RequiredBody
             });
             if (!JsonText.IsWellFormed(document.RootElement)) return [];
             using var nodes = JsonDocument.Parse(shape);
-            var found = Walk(document.RootElement, nodes.RootElement, ignoreCase, naming);
-            return [.. found.Take(ValidationErrorSink.Cap + 1)];
+            var found = Walk(document.RootElement, nodes.RootElement, spelling.IgnoreCase, spelling.Naming);
+            return [.. found.Take(limit)];
         }
         catch (JsonException)
         {
