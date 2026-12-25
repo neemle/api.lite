@@ -8,7 +8,12 @@ public static class McpArgumentValidation
     public static string RefusedBeforeDispatch(string id, string message) =>
         McpWire.ToolError(id, message, McpWire.BuildToolErrorEnvelope(OutcomeErrorKind.Validation, message));
 
-    public static string? Validate(string toolName, IReadOnlyCollection<string> declared, IEnumerable<string> supplied)
+    public static string? Validate(
+        string toolName, IReadOnlyCollection<string> declared, IEnumerable<string> supplied) =>
+        Undeclared("argument", $"for tool '{toolName}'", declared, supplied);
+
+    internal static string? Undeclared(
+        string noun, string at, IReadOnlyCollection<string> declared, IEnumerable<string> supplied)
     {
         List<string>? unknown = null;
         foreach (var name in supplied)
@@ -25,11 +30,11 @@ public static class McpArgumentValidation
         }
 
         var declaredList = declared.Count == 0 ? "(none)" : string.Join(", ", Ordered(declared));
-        var plural = unknown.Count == 1 ? "argument" : "arguments";
-        return $"Unknown {plural} for tool '{toolName}': {string.Join(", ", parts)}. "
-             + $"Declared arguments: {declaredList}. "
-             + "Arguments that are not declared are rejected rather than ignored — an ignored argument is "
-             + "indistinguishable from one the server chose not to store.";
+        var plural = unknown.Count == 1 ? noun : noun + "s";
+        return $"Unknown {plural} {at}: {string.Join(", ", parts)}. "
+             + $"Declared {noun}s: {declaredList}. "
+             + $"{char.ToUpperInvariant(noun[0])}{noun[1..]}s that are not declared are rejected rather than ignored — "
+             + $"an ignored {noun} is indistinguishable from one the server chose not to store.";
     }
 
 
@@ -125,6 +130,23 @@ public static class McpArgumentValidation
                 return true;
         return false;
     }
+
+    internal static string? ValidateSpellings(
+        string toolName, IReadOnlyList<McpRequiredArgument> spelled, JsonElement arguments)
+    {
+        foreach (var argument in spelled)
+        {
+            if (!TrySent(arguments, argument.Name, out var first)) continue;
+            foreach (var other in argument.SatisfiedBy!)
+                if (TrySent(arguments, other, out var second) && !JsonElement.DeepEquals(first, second))
+                    return McpArgs.RepeatedMember($"Tool '{toolName}': {Spell(argument)}");
+        }
+
+        return null;
+    }
+
+    private static bool TrySent(JsonElement arguments, string name, out JsonElement value) =>
+        McpScalarReads.Member(arguments, name, out value) && value.ValueKind != JsonValueKind.Null;
 
     private static string Spell(McpRequiredArgument argument)
     {
@@ -390,11 +412,16 @@ public static class McpArgumentValidation
             }
             default:
             {
-                var kind = McpArgs.WireKind(value.ValueKind);
-                refused = $"'{argument}.{key}' is {Article(kind)} {kind}";
+                refused = NotScalar(argument, key, value.ValueKind);
                 return MapValueAdmission.NotScalar;
             }
         }
+    }
+
+    private static string NotScalar(string argument, string key, JsonValueKind sent)
+    {
+        var kind = McpArgs.WireKind(sent);
+        return $"'{argument}.{key}' is {Article(kind)} {kind}";
     }
 
     public static string? ValidateMapArguments(
@@ -419,9 +446,7 @@ public static class McpArgumentValidation
                 seen ??= new HashSet<string>(StringComparer.Ordinal);
                 if (!seen.Add(entry.Name))
                 {
-                    duplicated ??= [];
-                    var spelt = $"'{prop.Name}.{entry.Name}'";
-                    if (!duplicated.Contains(spelt, StringComparer.Ordinal)) duplicated.Add(spelt);
+                    (duplicated ??= []).Add($"'{prop.Name}.{entry.Name}'");
                     continue;
                 }
 
@@ -450,9 +475,18 @@ public static class McpArgumentValidation
         List<string>? badObjects = null;
         foreach (var entry in map)
         {
-            if ((object?)entry.Value is not JsonElement element) continue;
-            switch (AdmitMapValue(
-                argument, entry.Key, element, allowsStringArrayValues, allowsObjectValues, out _, out _, out var refused))
+            var (admission, refused) = (object?)entry.Value switch
+            {
+                JsonElement element => (AdmitMapValue(
+                    argument, entry.Key, element, allowsStringArrayValues, allowsObjectValues, out _, out _,
+                    out var why), why),
+                List<string> when !allowsStringArrayValues =>
+                    (MapValueAdmission.NotScalar, NotScalar(argument, entry.Key, JsonValueKind.Array)),
+                FieldObjectValue when !allowsObjectValues =>
+                    (MapValueAdmission.NotScalar, NotScalar(argument, entry.Key, JsonValueKind.Object)),
+                _ => (MapValueAdmission.Admitted, null),
+            };
+            switch (admission)
             {
                 case MapValueAdmission.NotScalar: (offending ??= []).Add(refused!); break;
                 case MapValueAdmission.ArrayElementNotString: (badElements ??= []).Add(refused!); break;
@@ -461,9 +495,15 @@ public static class McpArgumentValidation
             }
         }
         return MapRefusal(null, null, offending, badElements, unrepresentable, badObjects) is { } message
-            ? "{\"error\":\"" + JsonEncodedText.Encode(message, System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping) + "\"}"
+            ? "{\"error\":\"" + JsonEncodedText.Encode(
+                Scalars(message), System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping) + "\"}"
             : null;
     }
+
+    // A key or a value of a request can hold a lone surrogate, which is no Unicode text and which the encoder refuses
+    // with an exception: the UTF-8 round trip writes U+FFFD in its place and leaves every other character as it was.
+    private static string Scalars(string text) =>
+        System.Text.Encoding.UTF8.GetString(System.Text.Encoding.UTF8.GetBytes(text));
 
     public static string? MapRefusal(
         string? toolName,
@@ -474,7 +514,8 @@ public static class McpArgumentValidation
         IReadOnlyList<string>? badObjects = null)
     {
         var prefix = toolName is null ? "" : $"Tool '{toolName}': ";
-        if (duplicated is not null) return prefix + MapDuplicateKeyRefusal(duplicated);
+        if (duplicated is not null)
+            return prefix + MapDuplicateKeyRefusal(duplicated.Distinct(StringComparer.Ordinal).ToList());
         if (offending is not null) return prefix + MapValueRefusal(offending);
         if (badElements is not null) return prefix + MapArrayElementRefusal(badElements);
         if (badObjects is not null) return prefix + MapObjectMemberRefusal(badObjects);
@@ -536,6 +577,7 @@ public static class McpArgumentValidation
             }
             else
             {
+                if (Math.Abs(d.Length - supplied.Length) > 2) continue;
                 distance = Distance(d, supplied);
                 if (distance > 2) continue;
                 tier = 3;
