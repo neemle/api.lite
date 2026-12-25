@@ -31,7 +31,7 @@ public static class ContextJsonBody
         var utf8 = RequestBody.Utf8Text(sent.ToArray(), charset) ?? throw new JsonException(NotValidText);
         using var document = JsonDocument.Parse(utf8, Lenient);
         if (!JsonText.IsWellFormed(document.RootElement)) throw new JsonException(NotValidText);
-        ContextJsonNumbers.RequireFinite(document.RootElement, body);
+        ContextJsonWalk.Check(document.RootElement, body);
     }
 
     private static void UnquoteCharset(HttpRequest request)

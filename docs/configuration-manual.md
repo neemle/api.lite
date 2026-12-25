@@ -140,6 +140,7 @@ query parameter sent twice (`?d=1&d=2`).
   parse once the occurrences are joined answers its parse refusal instead. A list parameter takes every occurrence.
 - REST, body charset: both JSON modes read the body in the declared charset, quoted or not, and answer `400` to one they
   cannot read. The default mode also takes `utf8`.
+- REST, body: a member sent twice, at any depth, answers `400 {"error":"invalid JSON body"}` in both JSON modes.
 - REST, body: a `double` or `float` member, element or dictionary value that overflows (`1e999`, `1e39` into a `float`)
   and a `JsonElement` member holding text that is not valid (a lone surrogate) answer
   `400 {"error":"invalid JSON body"}`. Under `ApiLiteJson=stj` the whole body is checked before it is read: a lone

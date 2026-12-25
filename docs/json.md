@@ -46,7 +46,9 @@ with its `JSONLITE` diagnostic at build time.
 
 The reader follows System.Text.Json's defaults: member names are matched case-sensitively, an unknown member is skipped,
 a repeated member takes the last value, comments and trailing commas are refused, and a number is read only from a JSON
-number. The writer uses the default encoder, so the bytes match what a System.Text.Json context with camelCase names
+number. A request body is stricter than the codec on one point: a member sent twice, at any depth, is
+`400 {"error":"invalid JSON body"}` in both JSON modes, before the action runs. Names are compared as they are matched,
+so under `ApiLiteJson=stj` with names matched without case, `name` and `Name` are one member sent twice. The writer uses the default encoder, so the bytes match what a System.Text.Json context with camelCase names
 writes for the same value. An `object` member is read as a `JsonElement` and written by what it holds.
 
 ## The value types of this package

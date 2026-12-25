@@ -14,8 +14,8 @@ public static class JsonLiteHttp
 
     // Reads the whole body and decodes it as one JSON value, in the charset the content type declares (UTF-8 when it
     // declares none). A UTF-8 byte order mark is skipped, as a streamed System.Text.Json read skips it. Malformed input,
-    // a charset that is not known, text that is not valid in the charset, a wrong token and an empty body all throw
-    // JsonException.
+    // a charset that is not known, text that is not valid in the charset, a member sent twice, a wrong token and an empty
+    // body all throw JsonException.
     public static async Task<T> ReadBodyAsync<T>(HttpRequest request)
     {
         var readable = RequestBody.TryCharset(request.ContentType, lenient: true, out var charset);
@@ -23,7 +23,8 @@ public static class JsonLiteHttp
                 ? await RequestBody.ReadUtf8Async(request.Body, request.HttpContext.RequestAborted, charset)
                 : null)
             ?? throw new JsonException("The request body is not valid UTF-8.");
-        return JsonCodec<T>.Deserialize(bytes);
+        var value = JsonCodec<T>.Deserialize(bytes);
+        return JsonText.RepeatsMember(bytes) ? throw new JsonException(JsonText.SentTwice) : value;
     }
 
     // The JSON text of a value.

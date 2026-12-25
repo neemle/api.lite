@@ -4,9 +4,11 @@ using System.Text.Json.Serialization.Metadata;
 
 namespace Neemle.ApiLite;
 
-internal static class ContextJsonNumbers
+internal static class ContextJsonWalk
 {
-    internal static void RequireFinite(JsonElement root, JsonTypeInfo body)
+    private const string NotFinite = "The request body holds a number that is not finite.";
+
+    internal static void Check(JsonElement root, JsonTypeInfo body)
     {
         var pending = new Stack<(JsonElement Value, Type? Declared)>();
         pending.Push((root, body.Type));
@@ -19,7 +21,7 @@ internal static class ContextJsonNumbers
         var type = declared is null ? null : Nullable.GetUnderlyingType(declared) ?? declared;
         var fraction = type == typeof(float) || type == typeof(double);
         if (value.ValueKind == JsonValueKind.Number)
-            Require(McpArgumentValidation.Representable(value) && Fits(value.GetDouble(), type));
+            Require(McpArgumentValidation.Representable(value) && Fits(value.GetDouble(), type), NotFinite);
         else if (value.ValueKind == JsonValueKind.String && fraction) RequireFiniteText(value.GetString(), type);
         else if (value.ValueKind == JsonValueKind.Array) Items(value, Info(type, options), pending);
         else if (value.ValueKind == JsonValueKind.Object) Members(value, Info(type, options), pending);
@@ -36,8 +38,15 @@ internal static class ContextJsonNumbers
 
     private static void Members(JsonElement value, JsonTypeInfo? info, Stack<(JsonElement, Type?)> pending)
     {
+        var sent = new HashSet<string>(
+            info is { Kind: JsonTypeInfoKind.Object, Options.PropertyNameCaseInsensitive: true }
+                ? StringComparer.OrdinalIgnoreCase
+                : StringComparer.Ordinal);
         foreach (var member in value.EnumerateObject())
+        {
+            Require(sent.Add(member.Name), JsonText.SentTwice);
             pending.Push((member.Value, Declared(info, member.Name)));
+        }
     }
 
     private static Type? Declared(JsonTypeInfo? info, string name)
@@ -56,14 +65,14 @@ internal static class ContextJsonNumbers
     private static void RequireFiniteText(string? text, Type? type)
     {
         if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var read))
-            Require(Fits(read, type));
+            Require(Fits(read, type), NotFinite);
     }
 
     private static bool Fits(double read, Type? type) =>
         double.IsFinite(type == typeof(float) ? (float)read : read);
 
-    private static void Require(bool finite)
+    private static void Require(bool holds, string otherwise)
     {
-        if (!finite) throw new JsonException("The request body holds a number that is not finite.");
+        if (!holds) throw new JsonException(otherwise);
     }
 }
