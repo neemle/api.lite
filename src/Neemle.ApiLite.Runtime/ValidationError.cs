@@ -20,11 +20,14 @@ public sealed class ValidationErrorSink
     // entries are values, so walking a long collection builds no text until an error names a field.
     private readonly List<(string Member, int Index)> _path = new();
 
+    public ValidationErrorSink() => Errors = _errors.AsReadOnly();
+
     public int Count => _errors.Count;
 
     public bool Truncated { get; private set; }
 
-    public IReadOnlyList<ValidationError> Errors => _errors;
+    // What was added, as it grows: a view that cannot be cast back to a list and changed.
+    public IReadOnlyList<ValidationError> Errors { get; }
 
     // Called by the generated Collect around a [Valid] member, and around each element of one.
     public void Enter(string member) => _path.Add((member, -1));
