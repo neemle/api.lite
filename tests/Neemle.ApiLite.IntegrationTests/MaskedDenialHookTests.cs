@@ -105,7 +105,11 @@ public class MaskedDenialHookTests
     {
         var answered = Invoke($$"""{"scopeId":"{{Scope}}"}""");
 
-        AssertMasked(answered.Wire, ScopeMask);
+        using var document = JsonDocument.Parse(answered.Wire);
+        var result = document.RootElement.GetProperty("result");
+        Assert.True(result.GetProperty("isError").GetBoolean());
+        Assert.Equal("key must be a valid string", result.GetProperty("content")[0].GetProperty("text").GetString());
+        Assert.Equal("validation", result.GetProperty("structuredContent").GetProperty("kind").GetString());
         Assert.Empty(answered.Denials);
     }
 
