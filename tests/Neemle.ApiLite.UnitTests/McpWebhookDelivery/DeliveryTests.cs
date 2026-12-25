@@ -250,7 +250,8 @@ public sealed class DeliveryTests
         await rig.Publish("evt_2");
         rig.Endpoint.Answer = _ =>
         {
-            rig.Registry.Remove("orders");
+            // Once: the terminated message comes through the same endpoint.
+            if (rig.Endpoint.Requests.Count == 1) rig.Registry.Remove("orders");
             return Status(200);
         };
 

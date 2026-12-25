@@ -130,7 +130,7 @@ public sealed class OwnershipTests
         await rig.Publish("evt_1");
         await rig.Publish("evt_2");
         var held = Assert.Single(await rig.HeldAsync());
-        rig.Endpoint.Answer = _ =>
+        rig.Endpoint.Answer = request =>
         {
             _ = removed
                 ? rig.Store.RemoveAsync(held.Id)

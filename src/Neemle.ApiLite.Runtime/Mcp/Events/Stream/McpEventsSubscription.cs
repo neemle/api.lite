@@ -21,7 +21,6 @@ internal sealed record McpEventsSubscription(McpModernCall Call, McpEventType Ty
             : McpEventsStreamEnd.Revoked;
     }
 
-    internal McpEventRead Read(string? cursor, bool replaying) =>
-        (Request.Read with { Cursor = cursor, MaxAgeMs = replaying ? Request.Read.MaxAgeMs : null })
-            .Read(Type.Name, Call.Caller);
+    internal McpEventRead Read(string? cursor, TimeSpan? maxAge) =>
+        (Request.Read with { Cursor = cursor }).Read(Type.Name, Call.Caller) with { MaxAge = maxAge };
 }
