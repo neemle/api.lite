@@ -75,10 +75,11 @@ internal static class EndpointEmit
     {
         yield return Cs.Var("__uid", Service("Neemle.ApiLite.IAuthenticator").Member("Authenticate").Call(Ctx));
         yield return Refuse(CsEmit.IsNull(Uid), Global(b.ApiHelpers).Member("Unauthorized").Call());
+        if (CurrentUserEmit.Takes(b, a)) yield return CurrentUserEmit.Refusal(Uid);
         if (b.ActorEnter.Length > 0)
             yield return new CsStatement(StatementKind.UsingDeclaration)
             {
-                Resource = Cs.Var("__actor", Cs.RawExpression(b.ActorEnter).Call(UidGuid())),
+                Resource = Cs.Var("__actor", Cs.RawExpression(b.ActorEnter).Call(CurrentUserEmit.Id)),
             };
         if (a.Hook is not { } hook) yield break;
         if (a.DenialAudit?.EntityIdParameter is { } entityId)
@@ -117,7 +118,7 @@ internal static class EndpointEmit
 
     private static CsExpression Question(ModelHookPlan hook, Dictionary<string, CsExpression> ids)
     {
-        var arguments = new List<CsExpression> { UidGuid(), ids[hook.Own.Token] };
+        var arguments = new List<CsExpression> { CurrentUserEmit.Id, ids[hook.Own.Token] };
         if (hook.Argument is { } argument) arguments.Add(Cs.Literal(argument));
         return Cs.Id(AccessLocal(hook.Own.Token)).Member(hook.Question!).Call(arguments.ToArray()).Await();
     }
@@ -166,7 +167,8 @@ internal static class EndpointEmit
             denied.Add(Cs.Statement(HookAudit(hook, ids, audit).Await()));
         denied.AddRange(Respond(Forbidden(b)));
         var allowed = root.Methods.Permission is { } method
-            ? Service(ModelHooks.Plain(root.Service)).Member(method).Call(UidGuid(), ids[root.Token], Cs.Literal(permission)).Await()
+            ? Service(ModelHooks.Plain(root.Service)).Member(method)
+                .Call(CurrentUserEmit.Id, ids[root.Token], Cs.Literal(permission)).Await()
             : PlainQuestion(permission);
         return Cs.If(Cs.Unary(CsOperator.Not, allowed), Cs.Body(denied.ToArray()));
     }
@@ -177,7 +179,7 @@ internal static class EndpointEmit
         var declared = hook.Audit!;
         var arguments = declared.Parameters.Select(p => p.Kind switch
         {
-            AuditParameterKind.Actor => UidGuid(),
+            AuditParameterKind.Actor => CurrentUserEmit.Id,
             AuditParameterKind.EntityType => Cs.Literal(audit.EntityType),
             AuditParameterKind.EntityId => audit.EntityId,
             AuditParameterKind.Attempted => Cs.Literal(audit.Attempted),
@@ -389,7 +391,8 @@ internal static class EndpointEmit
         ValueOrNull(type, variable, Cs.Binary(CsOperator.AndAlso,
             Attempt(type, variable, raw, options), Global(type).Member("IsFinite").Call(Cs.Id(variable))));
 
-    private static CsExpression Attempt(string type, string variable, CsExpression raw, CsExpression[] options) =>
+    internal static CsExpression Attempt(
+        string type, string variable, CsExpression raw, params CsExpression[] options) =>
         Global(type).Member("TryParse").Call(new[] { raw }.Concat(options).Append(OutVar(variable)).ToArray());
 
     private static CsExpression ValueOrNull(string type, string variable, CsExpression read) =>
@@ -399,10 +402,6 @@ internal static class EndpointEmit
         Cs.Binary(CsOperator.Coalesce,
             CsEmit.ConditionalMember(Index(Ctx.Member("Request").Member("RouteValues"), Cs.Literal(name)), "ToString").Call(),
             Cs.Literal(""));
-
-    private static CsExpression UidGuid() => GuidParse(Uid);
-
-    private static CsExpression GuidParse(CsExpression value) => Global("System.Guid").Member("Parse").Call(value);
 
     private static CsExpression Forbidden(ApiLiteBindings b) => Global(b.ApiHelpers).Member("Forbidden").Call();
 

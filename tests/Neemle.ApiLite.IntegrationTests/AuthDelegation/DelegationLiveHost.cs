@@ -1,16 +1,12 @@
 using System.Net.Http.Headers;
 using System.Reflection;
-using System.Runtime.CompilerServices;
 using System.Security.Claims;
 using System.Text;
 using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
-using Neemle.ApiLite.Generator;
 using Neemle.ApiLite.Tests.AuthFixtures;
 using static Neemle.ApiLite.Tests.AuthFixtures.DelegationFixture;
-using static Neemle.ApiLite.Tests.EndpointRuntimeHarness;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -95,8 +91,7 @@ internal sealed class DelegationLiveHost : IAsyncDisposable
         public partial class DelegationMcp : McpHost;
         """;
 
-    private static readonly Lazy<(ApiLiteModule Module, ApiLiteMcpHostRegistration Mcp, Assembly Assembly)> Built =
-        new(Compile);
+    private static readonly Lazy<LiveModule> Built = new(() => LiveModule.Compile("DelegationLive", Source));
 
     private LoopbackMcpHost host = null!;
 
@@ -133,7 +128,7 @@ internal sealed class DelegationLiveHost : IAsyncDisposable
                 services.AddSingleton(Built.Value.Assembly.GetType("DelegationLive.ParcelAccess")!);
                 more?.Invoke(services);
             },
-            Map);
+            app => Built.Value.Map(app));
         live.Client = live.host.Client();
         return live;
     }
@@ -201,34 +196,6 @@ internal sealed class DelegationLiveHost : IAsyncDisposable
 
     private static FieldInfo Marker(string field) =>
         Built.Value.Assembly.GetType("DelegationLive.Marker")!.GetField(field)!;
-
-    private static (ApiLiteModule, ApiLiteMcpHostRegistration, Assembly) Compile()
-    {
-        var name = "DelegationLive" + Guid.NewGuid().ToString("N");
-        var references = GeneratorCompileHarness.PlatformReferencesWith(
-            new[] { "Neemle.ApiLite.Runtime.dll", "Neemle.ApiLite.Tests.dll" }
-                .Select(file => Path.Combine(AppContext.BaseDirectory, file)));
-        var run = GeneratorCompileHarness.Run(
-            GeneratorCompileHarness.Compile(name, Source, references, uniqueName: false),
-            new ApiGenerator(), new McpToolGenerator(), new ValidationGenerator(), new JsonCodecGenerator(),
-            new OpenApiGenerator(), new RegistrationGenerator());
-        AssertNoErrors("generator", run.Diagnostics);
-        var assembly = GeneratorCompileHarness.EmitAndLoad(run);
-        return RegistryAlone.Run(
-            (modules, hosts) =>
-            {
-                RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
-                return (modules.Single(m => m.Assembly == name), hosts.Single(h => h.Assembly == name), assembly);
-            });
-    }
-
-    private static void Map(WebApplication app) => RegistryAlone.Run(
-        (modules, hosts) =>
-        {
-            modules.Add(Built.Value.Module);
-            hosts.Add(Built.Value.Mcp);
-            return app.MapApiLite();
-        });
 
     private sealed class Authorizer(DelegationLiveHost live, IServiceProvider services) : IAuthorizer
     {

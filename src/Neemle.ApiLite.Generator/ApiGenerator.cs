@@ -297,9 +297,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
                         case "ctx": callArgs.Add(Cs.Id("ctx")); continue;
                         case "abort": callArgs.Add(Cs.Id("ctx").Member("RequestAborted")); continue;
                         case "current":
-                            callArgs.Add(p.TypeFull == "System.Guid"
-                                ? EndpointEmit.GlobalTypeReference("System.Guid").Member("Parse").Call(Cs.Id("__uid"))
-                                : Cs.Id("__uid"));
+                            callArgs.Add(p.TypeFull == "System.Guid" ? CurrentUserEmit.Id : Cs.Id("__uid"));
                             continue;
                         case "pat":
                             if (!p.Nullable)

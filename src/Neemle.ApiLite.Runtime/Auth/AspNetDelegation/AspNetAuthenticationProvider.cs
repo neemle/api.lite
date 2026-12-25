@@ -11,11 +11,14 @@ namespace Neemle.ApiLite;
 /// <remarks>
 /// <para>
 /// Subject. The subject is mapped as the handler gave it. An MCP tool that needs a user parses it as a GUID, so a
-/// caller with any other subject is refused there with the tool error "Unauthorized" before anything runs and without
+/// caller with any other subject is refused there with a bad-request tool error before anything runs and without
 /// asking <c>IAuthorizer</c>, while a REST action guarded only by <c>[Authorize]</c> or <c>[RequirePermission]</c>
 /// serves that caller and <c>IAuthorizer</c> is asked about the subject text as sent. A GUID-typed
-/// <c>[CurrentUser]</c> and the model gates on REST need a GUID subject too. A host whose identity provider issues
-/// other subjects points <see cref="AspNetDelegationOptions.SubjectClaim"/> at a claim holding the user's GUID.
+/// <c>[CurrentUser]</c> and the model gates on REST need a GUID subject too, as do a route ownership hook and an
+/// audit record that takes the actor. An endpoint that needs the current user as a GUID answers 400 to any other
+/// subject, and where <c>ApiLiteActorEnter</c> is bound every authenticated endpoint needs one. A host whose
+/// identity provider issues other subjects points <see cref="AspNetDelegationOptions.SubjectClaim"/> at a claim
+/// holding the user's GUID.
 /// </para>
 /// <para>
 /// Default scheme. If the delegated scheme is ASP.NET's default authenticate scheme (named as the default, or the only
