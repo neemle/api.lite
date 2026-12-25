@@ -29,11 +29,14 @@ internal static class EnumReads
     private static CsBody Guarded(CsBody body) =>
         body with { Statements = new Values<CsStatement>(body.Statements.Select(Guarded).ToArray()) };
 
-    private static CsStatement Guarded(CsStatement statement) => statement switch
+    // Only a return has a cast for its whole expression.
+    private static CsStatement Guarded(CsStatement statement)
     {
-        { Kind: StatementKind.Return, Expression: { Kind: ExpressionKind.Cast } read } =>
-            statement with { Expression = CsEmit.TypeReference(Adapters).Member("DefinedEnum").Call(read) },
-        { Body: { } body } => statement with { Body = Guarded(body) },
-        _ => statement,
-    };
+        if (statement.Expression?.Kind == ExpressionKind.Cast)
+            return statement with
+            {
+                Expression = CsEmit.TypeReference(Adapters).Member("DefinedEnum").Call(statement.Expression),
+            };
+        return statement.Body is null ? statement : statement with { Body = Guarded(statement.Body) };
+    }
 }
