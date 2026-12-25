@@ -47,8 +47,8 @@ internal static class RestBodyProse
     // more derived type overrides is judged by the rules of the most derived property, which include its own.
     private static IEnumerable<Member> Members(ITypeSymbol body)
     {
-        var type = body is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } held
-            ? held.TypeArguments[0]
+        var type = body.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T
+            ? ((INamedTypeSymbol)body).TypeArguments[0]
             : body;
         var overriding = new Dictionary<IPropertySymbol, IPropertySymbol>(SymbolEqualityComparer.Default);
         for (var current = type as INamedTypeSymbol; current is not null; current = current.BaseType)
@@ -59,7 +59,8 @@ internal static class RestBodyProse
                 if (ApiParams.Read(property) is { HasConstraint: true } doc
                     && ValidationApiParamConflicts.Compare(derived, doc, ValidationKinds.All).Untwinned)
                     yield return new Member(
-                        current.ToDisplayString(), property.Name,
+                        // Without the annotation of the parameter: T and T? are one declaration.
+                        current.WithNullableAnnotation(NullableAnnotation.NotAnnotated).ToDisplayString(), property.Name,
                         ValidationGenerator.Place.Of(property.Locations.FirstOrDefault()));
             }
     }
