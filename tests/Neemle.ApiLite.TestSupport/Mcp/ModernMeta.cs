@@ -13,6 +13,10 @@ internal static class ModernMeta
     private const string Version = "\"" + VersionKey + "\":\"2026-07-28\"";
     private const string Capabilities = "\"" + CapabilitiesKey + "\":{}";
 
+    // Whether a header line marks its request modern: the name in any casing, the version exactly.
+    internal static bool SaysModern(string header, string value) =>
+        string.Equals(header, "MCP-Protocol-Version", StringComparison.OrdinalIgnoreCase) && value == "2026-07-28";
+
     internal static string Complete(string body)
     {
         try

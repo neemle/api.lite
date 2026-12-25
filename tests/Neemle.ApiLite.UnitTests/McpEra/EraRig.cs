@@ -77,7 +77,9 @@ internal sealed class EraRig
         if (Host is not null) context.Request.Host = new HostString(Host);
         if (parses is not null) context.Items[McpJsonRpc.ParseCountItem] = parses;
         var supplied = (headers ?? []).ToList();
-        if (!OmitMeta && body is not null && SaysModern(supplied)) body = ModernMeta.Complete(body);
+        if (!OmitMeta && body is not null
+            && supplied.Any(header => header.Values is [var value] && ModernMeta.SaysModern(header.Name, value)))
+            body = ModernMeta.Complete(body);
         context.Request.Method = "POST";
         context.Request.ContentType = contentType;
         context.Request.Body = requestBody ?? new MemoryStream(Encoding.UTF8.GetBytes(body ?? ""));
@@ -114,10 +116,6 @@ internal sealed class EraRig
                 yield return ("Mcp-Name", [nameText]);
         }
     }
-
-    private static bool SaysModern(List<(string Name, string[] Values)> supplied) => supplied.Any(header =>
-        string.Equals(header.Name, "MCP-Protocol-Version", StringComparison.OrdinalIgnoreCase)
-        && header.Values is ["2026-07-28"]);
 
     private static bool Has(List<(string Name, string[] Values)> supplied, string name) =>
         supplied.Any(header => string.Equals(header.Name, name, StringComparison.OrdinalIgnoreCase));

@@ -19,6 +19,8 @@ public static class McpJsonRpc
 
     internal const int MethodNotFoundCode = -32601;
 
+    internal const int InvalidParamsCode = -32602;
+
     internal const int UnsupportedProtocolVersionCode = -32022;
 
     public const string ToolNameRequired = "Invalid params: 'name' is required";

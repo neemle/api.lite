@@ -19,7 +19,7 @@ internal static class McpModernBodyChecks
         var root = peek.Document!.RootElement;
         if (McpRpcId.Read(root, scalarOnly: false) is null) return null;
         return Missing(Member(Member(root, "params"), MetaMember)) is { } member
-            ? Refuse(peek.Id, McpEventsPollAnswer.InvalidParams, "Invalid params: " + member)
+            ? Refuse(peek.Id, McpJsonRpc.InvalidParamsCode, "Invalid params: " + member)
             : null;
     }
 
