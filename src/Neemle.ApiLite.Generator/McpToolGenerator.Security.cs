@@ -109,7 +109,7 @@ public sealed partial class McpToolGenerator
 
     // A [CurrentPat] parameter the application's mapper fills: a class or an interface of the host's own.
     private static bool Mapped(ITypeSymbol type) =>
-        type.SpecialType == SpecialType.None
+        type.SpecialType is SpecialType.None or SpecialType.System_String
         && type.TypeKind is Microsoft.CodeAnalysis.TypeKind.Class or Microsoft.CodeAnalysis.TypeKind.Interface;
 
     private static string TokenName(ITypeSymbol token) => token.WithNullableAnnotation(NullableAnnotation.None)
@@ -130,10 +130,7 @@ public sealed partial class McpToolGenerator
         var local = $"__mapped{position}";
         reads.Add(Cs.Var(local, Gen.Generic(Gen.TypeRef(PatBindingType).Member("From"), TokenCsType(p.Type))
             .Call(Cs.Id("__pat"), Cs.Id(Scope))));
-        if (p.NullableAnnotation == NullableAnnotation.Annotated) return Cs.Id(local);
-        var held = $"__held{position}";
-        reads.Add(Guard(Gen.IsNot(Cs.Id(local), Gen.Capture(held)), Cs.Return(Refusal(UnauthorizedText))));
-        return Cs.Id(held);
+        return p.NullableAnnotation == NullableAnnotation.Annotated ? Cs.Id(local) : EndpointEmit.NotNull(Cs.Id(local));
     }
 
     // The token types a tool cannot run without a mapper for: one for each parameter the mapper fills that takes no null.

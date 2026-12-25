@@ -273,7 +273,6 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
                 var mapper = McpToolGenerator.MapperType(token);
                 var name = McpToolGenerator.MapperName(token);
                 types[name] = mapper;
-                needs.Add((name, site));
             }
             needs.AddRange(McpToolGenerator.DeclaredServices(tool, security, declarations)
                 .Select(service => (ModelHooks.Plain(service), site)));

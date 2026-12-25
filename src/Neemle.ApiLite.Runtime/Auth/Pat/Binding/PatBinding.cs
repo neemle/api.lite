@@ -9,7 +9,7 @@ public static class PatBinding
 {
     public static TPat? From<TPat>(McpCaller caller, IServiceProvider services)
         where TPat : class =>
-        caller.Principal is { CredentialKind: CredentialKind.Pat } principal
+        caller.Principal is { } principal
             ? services.GetService<IPatMapper<TPat>>()?.From(principal)?.Pat
             : null;
 }
