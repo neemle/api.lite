@@ -137,7 +137,7 @@ public sealed class JsonLiteBoundaryTests
         { "the same body behind a UTF-8 byte order mark", "application/json; charset=utf-8", [0xEF, 0xBB, 0xBF, .. Utf8(Canonical)] },
         { "an unknown member and a repeated key", "application/json", Added("\"extra\":{\"deep\":[1,2]},\"name\":\"second\"") },
         { "only one member present", "application/json", Utf8("""{"name":"only"}""") },
-        { "a member spelt with another case", "application/json", Added("\"Name\":\"upper\"") },
+        { "a member spelt with another case", "application/json", Utf8(Canonical[..^1] + ",\"Name\":\"upper\"}") },
         { "an enum value the type does not name", "application/json", Instead("\"shade\":1", "\"shade\":7") },
         { "an enum spelt as a string", "application/json", Instead("\"shade\":1", "\"shade\":\"Dark\"") },
         { "a number spelt as a string", "application/json", Instead("\"count\":3", "\"count\":\"3\"") },
