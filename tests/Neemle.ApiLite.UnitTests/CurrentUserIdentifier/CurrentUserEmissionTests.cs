@@ -5,28 +5,9 @@ namespace Neemle.ApiLite.Tests;
 [Trait("Layer", "Unit")]
 public sealed class CurrentUserEmissionTests
 {
-    private const string Declarations = """
-        [assembly: ApiLiteModel("docId", typeof(Guid), typeof(DocAccess), Permission = nameof(DocAccess.Permit))]
-        [assembly: ApiLiteModel("noteId", typeof(Guid), typeof(DocAccess))]
+    private const string Declarations = CurrentUserDeclarations.Models + """
         [assembly: ApiLiteModel("pageId", typeof(Guid), typeof(DocAccess), Parent = "noteId",
             ParentOf = nameof(DocAccess.NoteOf))]
-        [assembly: ApiLiteDenialAudit(typeof(NoteAudit), nameof(NoteAudit.Record))]
-        [assembly: System.Reflection.AssemblyMetadata("Neemle.ApiLite.ModelFreePermissions.v1", "p.read")]
-
-        """;
-
-    private const string Types = """
-        public sealed class DocAccess
-        {
-            public Task<bool> Permit(Guid caller, Guid id, string permission) => Task.FromResult(true);
-
-            public Task<Guid?> NoteOf(Guid id) => Task.FromResult<Guid?>(id);
-        }
-
-        public sealed class NoteAudit
-        {
-            public Task Record(Guid actor, string entityType, Guid entityId, string attempted) => Task.CompletedTask;
-        }
 
         """;
 
@@ -43,7 +24,7 @@ public sealed class CurrentUserEmissionTests
         """;
 
     private static readonly Lazy<string> Emitted =
-        new(() => ModelRestRun.Endpoints(Members, Declarations, Types));
+        new(() => ModelRestRun.Endpoints(Members, Declarations, CurrentUserDeclarations.Types));
 
     [Theory(DisplayName = "[SEC][UC-031] the refusal of a subject that is not a GUID is emitted on the endpoints that "
         + "need the current user as a GUID and on no other, and no endpoint parses the subject unguarded")]

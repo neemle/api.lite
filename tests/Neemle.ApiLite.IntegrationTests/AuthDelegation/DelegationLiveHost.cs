@@ -1,7 +1,6 @@
 using System.Net.Http.Headers;
 using System.Reflection;
 using System.Security.Claims;
-using System.Text;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -141,8 +140,7 @@ internal sealed class DelegationLiveHost : IAsyncDisposable
 
     internal async Task<(int Status, string Body, string Challenge)> Tool(string tool, string token)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/mcp");
-        request.Content = new StringContent(McpCallBody.Of(tool), Encoding.UTF8, "application/json");
+        using var request = McpCallBody.Post(tool);
         return await Send(request, token);
     }
 

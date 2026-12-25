@@ -1,4 +1,3 @@
-using System.Text;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -10,21 +9,11 @@ internal sealed class CurrentUserHost : IAsyncDisposable
 {
     internal const string Root = "/api/v1/who/";
 
-    private const string Source = """
-        using System;
-        using System.Collections.Generic;
-        using System.Threading.Tasks;
-        using Microsoft.AspNetCore.Http;
-        using Neemle.ApiLite;
-        using Neemle.ApiLite.Declarations;
-
+    private const string Source = ModelRestHosts.Usings + CurrentUserDeclarations.Models + """
         [assembly: ApiLiteModel("parcelId", typeof(Guid), typeof(ParcelAccess), Reach = nameof(ParcelAccess.Reach))]
-        [assembly: ApiLiteModel("docId", typeof(Guid), typeof(DocAccess), Permission = nameof(DocAccess.Permit))]
-        [assembly: ApiLiteModel("noteId", typeof(Guid), typeof(NoteAccess))]
         [assembly: ApiLiteGate(typeof(OwnedAttribute), Model = "parcelId", Method = nameof(ParcelAccess.Owns))]
-        [assembly: ApiLiteDenialAudit(typeof(NoteAudit), nameof(NoteAudit.Record))]
-        [assembly: System.Reflection.AssemblyMetadata("Neemle.ApiLite.ModelFreePermissions.v1", "p.read")]
 
+        """ + CurrentUserDeclarations.Types + """
         public sealed class OwnedAttribute : Attribute { }
 
         public sealed class ParcelAccess
@@ -39,30 +28,6 @@ internal sealed class CurrentUserHost : IAsyncDisposable
             {
                 Calls.Add(call);
                 return Task.FromResult(true);
-            }
-        }
-
-        public sealed class DocAccess
-        {
-            public List<string> Calls { get; } = [];
-
-            public Task<bool> Permit(Guid caller, Guid id, string permission)
-            {
-                Calls.Add("Permit:" + caller);
-                return Task.FromResult(true);
-            }
-        }
-
-        public sealed class NoteAccess;
-
-        public sealed class NoteAudit
-        {
-            public List<string> Calls { get; } = [];
-
-            public Task Record(Guid actor, string entityType, Guid entityId, string attempted, Guid noteId)
-            {
-                Calls.Add("Record:" + actor);
-                return Task.CompletedTask;
             }
         }
 
@@ -177,12 +142,7 @@ internal sealed class CurrentUserHost : IAsyncDisposable
         Send(new HttpRequestMessage(HttpMethod.Get, Root + path), user);
 
     internal Task<(int Status, string Body, string? Type)> Tool(string tool, string arguments, string? user) =>
-        Send(
-            new HttpRequestMessage(HttpMethod.Post, "/mcp")
-            {
-                Content = new StringContent(McpCallBody.Of(tool, arguments), Encoding.UTF8, "application/json"),
-            },
-            user);
+        Send(McpCallBody.Post(tool, arguments), user);
 
     public async ValueTask DisposeAsync()
     {
@@ -199,7 +159,7 @@ internal sealed class CurrentUserHost : IAsyncDisposable
         if (delegated) Delegate(registered);
         else registered.AddSingleton<IAuthenticator, SecHeaderAuthenticator>();
         registered.AddSingleton<IAuthorizer>(new Authorizer(this));
-        foreach (var type in new[] { "ParcelAccess", "DocAccess", "NoteAccess", "NoteAudit" })
+        foreach (var type in new[] { "ParcelAccess", "DocAccess", "NoteAudit" })
         {
             services[type] = Activator.CreateInstance(module.Assembly.GetType(type)!)!;
             registered.AddSingleton(module.Assembly.GetType(type)!, services[type]);
