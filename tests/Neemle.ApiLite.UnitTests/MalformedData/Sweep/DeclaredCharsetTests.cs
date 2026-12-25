@@ -47,4 +47,10 @@ public sealed class DeclaredCharsetTests
                           + "declared charset")]
     [MemberData(nameof(CharsetRows.Undecodable), MemberType = typeof(CharsetRows))]
     public Task Bytes_outside_the_charset_are_refused(string charset, byte[] body) => Refused(charset, body);
+
+    [Theory(DisplayName = "[SEC][APIL-208 AC15] the default JSON path refuses a body that sends a member twice")]
+    [InlineData("""{"a":1,"a":2}""")]
+    [InlineData("""{"x":[{"a":1,"\u0061":2}]}""")]
+    [InlineData("""{"\ud800":1}""")]
+    public Task A_repeated_member_is_refused(string body) => Refused("utf-8", Encoding.UTF8.GetBytes(body));
 }

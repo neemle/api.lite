@@ -30,6 +30,14 @@ public sealed class BodySweepTests(SweepHost sweep)
         """{"wide":"Infinity"}""", """{"narrow":"NaN"}""", """{"fields":{"a":"\ud800"}}""",
     ];
 
+    private static readonly string[] RepeatedMembers =
+    [
+        """{"name":"a","name":"b"}""", """{"na\u006de":"a","name":"b"}""", """{"part":{"label":"a","label":"b"}}""",
+        """{"parts":[{"label":"a","label":"b"}]}""", """{"loose":{"a":1,"a":2}}""", """{"loose":[[{"a":1,"a":2}]]}""",
+        """{"any":{"a":1,"a":2}}""", """{"byWide":{"a":1,"a":2}}""", """{"extra":1,"extra":2}""",
+        """{"extra":{"a":1,"a":2}}""", """{"fields":{"a":1,"a":null}}""",
+    ];
+
     private static readonly string[] NamesAndFields =
     [
         """{"\ud800":1}""", """{"name\ud800":1}""", """{"part":{"\ud800":1}}""", """{"fields":{"\ud800":1}}""",
@@ -60,6 +68,31 @@ public sealed class BodySweepTests(SweepHost sweep)
     }
 
     public static TheoryData<string, string> NameAndFieldRows() => PerMode(NamesAndFields);
+
+    public static TheoryData<string, string> RepeatedMemberRows() => PerMode(RepeatedMembers);
+
+    [Theory(DisplayName = "[SEC][APIL-208 AC15] a member sent twice, at any depth, answers 400 invalid JSON body "
+                          + "under both JSON modes")]
+    [MemberData(nameof(RepeatedMemberRows))]
+    public async Task A_repeated_member_is_refused(string mode, string body) =>
+        Refused(await Post(mode, SweepHost.Utf8(body)));
+
+    [Fact(DisplayName = "[SEC][APIL-208 AC15] under a context that matches names without case, two spellings of one "
+                        + "name are the same member sent twice")]
+    public async Task A_member_repeated_in_another_case_is_refused() =>
+        Refused(await Post("stj", SweepHost.Utf8("""{"name":"a","Name":"b"}""")));
+
+    [Theory(DisplayName = "[APIL-208 AC15] dictionary keys that differ only in case are two keys")]
+    [InlineData("jsonlite")]
+    [InlineData("stj")]
+    public async Task Keys_that_differ_in_case_are_accepted(string mode)
+    {
+        var body = Valid.Replace("\"byNarrow\":{\"a\":2}", "\"byNarrow\":{\"a\":2,\"A\":3}");
+
+        var answer = await Post(mode, SweepHost.Utf8(body));
+
+        Assert.Equal((200, true), (answer.Status, answer.Ran));
+    }
 
     private async Task<SweepHost.Answer> Post(string mode, byte[] body, string type = "application/json") =>
         await (await sweep.Rest(mode)).Post(Path, body, type);

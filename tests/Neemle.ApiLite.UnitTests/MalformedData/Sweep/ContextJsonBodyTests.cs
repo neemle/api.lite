@@ -64,6 +64,11 @@ public sealed class ContextJsonBodyTests
     [InlineData("{\"a\":[1e999]}")]
     [InlineData("{} {}")]
     [InlineData("{")]
+    [InlineData("{\"wide\":1,\"wide\":2}")]
+    [InlineData("{\"WIDE\":1,\"wide\":2}")]
+    [InlineData("{\"next\":{\"note\":\"a\",\"note\":\"b\"}}")]
+    [InlineData("{\"keyed\":{\"a\":1,\"a\":2}}")]
+    [InlineData("{\"other\":[{\"x\":1,\"x\":2}]}")]
     public Task A_bad_body_is_refused(string body) => Refused(Encoding.UTF8.GetBytes(body), "application/json");
 
     [Theory(DisplayName = "[SEC][APIL-208 AC15] a value that overflows the float or double member it is for is "
@@ -83,6 +88,7 @@ public sealed class ContextJsonBodyTests
     [InlineData("{\"narrow\":3.4e38,\"maybe\":null,\"other\":1e39}")]
     [InlineData("{\"narrow\":\"x\",\"many\":7,\"keyed\":[],\"next\":1,\"wide\":true}")]
     [InlineData("{\"skipped\":1e39,\"day\":1e39,\"other\":[{\"x\":1.5}]}")]
+    [InlineData("{\"keyed\":{\"a\":1,\"A\":2},\"other\":{\"x\":1,\"X\":2}}")]
     public Task A_value_in_range_is_accepted(string body) =>
         Accepted(Encoding.UTF8.GetBytes(body), "application/json");
 
