@@ -71,4 +71,32 @@ public sealed class ValidationNestedCollectionBclTests
         Assert.Equal(Enumerable.Range(0, types.Length).Select(i => "M" + i).Order(StringComparer.Ordinal), named);
         Assert.DoesNotContain("__valid", built.Text, Ordinal);
     }
+
+    private static Type[] Elements() => [.. typeof(object).Assembly.GetExportedTypes()
+        .Where(type => !type.IsGenericTypeDefinition && !type.IsByRefLike && !type.IsNested && !type.IsPointer
+            && !(type.IsAbstract && type.IsSealed) && type != typeof(void) && type.FullName is not null)
+        .OrderBy(type => type.FullName, StringComparer.Ordinal)];
+
+    [Fact(DisplayName = "[SEC][UC-025] an array and a list of every public type of the core library is refused as a "
+                        + "[Valid] member, once each, with no cascade")]
+    public void Every_core_library_element_type_is_refused()
+    {
+        var types = Elements();
+        var members = string.Concat(types.SelectMany((type, i) => new[]
+        {
+            $"[Valid] public global::{type.FullName} [] A{i} {{ get; set; }}\n",
+            $"[Valid] public List<global::{type.FullName}> L{i} {{ get; set; }}\n",
+        }));
+
+        var built = RunWithWatchdog(() => Build("public sealed class Host {\n" + members + "}"));
+
+        var named = built.Findings("APILITE042")
+            .Select(found => Regex.Match(found.GetMessage(), "on '([AL]\\d+)'").Groups[1].Value)
+            .Order(StringComparer.Ordinal).ToArray();
+        Assert.True(types.Length > 500, $"only {types.Length} element types were derived");
+        Assert.Equal(
+            Enumerable.Range(0, types.Length).SelectMany(i => new[] { "A" + i, "L" + i }).Order(StringComparer.Ordinal),
+            named);
+        Assert.DoesNotContain("__valid", built.Text, Ordinal);
+    }
 }

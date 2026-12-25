@@ -90,9 +90,10 @@ public sealed class ValidationNestedCollectionRestNameTests
         Assert.Equal(200, (await AuthOpenApiRuntime.Call(Built.Value, route, "POST", body)).Status);
     }
 
-    private static JsonElement Schemas(string source, BuildProperties? properties = null)
+    private static JsonElement Schemas(
+        string source, BuildProperties? properties = null, string declarations = "", bool stj = false)
     {
-        var text = AuthOpenApiRuntime.Generate(source, properties: properties).Text("ApiLite.OpenApi.g.cs");
+        var text = AuthOpenApiRuntime.Generate(source, stj, declarations, properties).Text("ApiLite.OpenApi.g.cs");
         var marker = "public const string Schemas = \"";
         var start = text.IndexOf(marker, StringComparison.Ordinal) + marker.Length;
         var end = text.IndexOf("\";", start, StringComparison.Ordinal);
@@ -148,5 +149,53 @@ public sealed class ValidationNestedCollectionRestNameTests
 
         Assert.Equal("TheItems[i].PostalCode", Published(Schemas(source, properties), "Order", "TheItems"));
         Assert.NotNull(assembly);
+    }
+
+    private const string Plain = """
+        namespace F
+        {
+            public class Entry
+            {
+                [Required(ErrorMessage = "{Field} is needed")] public string PostalCode { get; set; } = "";
+            }
+            public class Order { [Valid] public List<Entry>? TheItems { get; set; } }
+            [ApiController("")]
+            public class C { [Post("o")] public Task<IResult> O(Order body) => Task.FromResult(Results.Ok()); }
+        }
+        """;
+
+    private const string Web =
+        "namespace F { [JsonSerializable(typeof(Order))] "
+        + "[JsonSourceGenerationOptions(System.Text.Json.JsonSerializerDefaults.Web)] "
+        + "public partial class Wire : JsonSerializerContext { } }";
+
+    private const string Declared =
+        "namespace F { [JsonSerializable(typeof(Order))] public partial class Wire : JsonSerializerContext { } }";
+
+    [Theory(DisplayName = "[UC-026] [APIL-110 F5] under the stj context the REST path of an element is the key path "
+                          + "its naming policy publishes")]
+    [InlineData(Web, "theItems[0].postalCode is needed", "theItems[i].postalCode")]
+    [InlineData(Declared, "TheItems[0].PostalCode is needed", "TheItems[i].PostalCode")]
+    public async Task The_rest_path_follows_the_stj_naming_policy(string context, string message, string published)
+    {
+        var assembly = AuthOpenApiRuntime.Build(Plain, stj: true, declarations: context);
+        var order = assembly.GetType("F.Order")!;
+        var entry = assembly.GetType("F.Entry")!;
+        var list = Activator.CreateInstance(typeof(List<>).MakeGenericType(entry))!;
+        var add = list.GetType().GetMethod("Add")!;
+        add.Invoke(list, [Activator.CreateInstance(entry, null)]);
+        var body = Activator.CreateInstance(order)!;
+        order.GetProperty("TheItems")!.SetValue(body, list);
+
+        var validation = assembly.GetType("Neemle.ApiLite.Validation.GeneratedValidation")!;
+        var rest = validation.GetMethod("ValidateRest", [order]) ?? validation.GetMethod("Validate", [order]);
+        var refused = (string?)rest!.Invoke(null, [body]);
+
+        Assert.Equal(message, refused);
+        var schemas = Schemas(Plain, declarations: context, stj: true);
+        var member = published[..published.IndexOf('[')];
+        Assert.Equal(published, Published(schemas, "Order", member));
+        Assert.Equal(400, (await AuthOpenApiRuntime.Call(
+            assembly, "o", "POST", "{\"" + member + "\":[{}]}")).Status);
     }
 }

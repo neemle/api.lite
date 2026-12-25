@@ -110,4 +110,18 @@ public sealed class ValidationNestedCollectionDocsTests
         var doc = Regex.Replace(File.ReadAllText(LibraryTree.Path("docs", "diagnostics.md")), @"\s+", " ");
         return doc[doc.IndexOf("whose validator is not called.", Ordinal)..];
     }
+
+    [Theory(DisplayName = "[UC-025] [APIL-110] the attribute remarks state what the probes above show")]
+    [InlineData("It may also be a <c>T[]</c>, a <c>List&lt;T&gt;</c>, an <c>IReadOnlyList&lt;T&gt;</c> or an "
+                + "<c>IReadOnlyCollection&lt;T&gt;</c> of such a class, or an <c>Optional&lt;T&gt;</c> of one of "
+                + "those: each element is checked in index order, a null element and a null collection are skipped, "
+                + "and a <c>{Field}</c> placeholder of an element's rule names the index of the element "
+                + "(<c>items[2].name</c>).")]
+    [InlineData("is not cascaded: every <c>[Valid]</c> member on the cycle is left out, through a collection too.")]
+    public void The_remarks_state_the_behaviour(string sentence)
+    {
+        var text = File.ReadAllText(LibraryTree.Path("src", "Neemle.ApiLite.Runtime", "ValidAttribute.cs"));
+
+        Assert.Contains(sentence, Regex.Replace(text.Replace("///", ""), @"\s+", " "), Ordinal);
+    }
 }
