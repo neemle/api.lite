@@ -13,8 +13,12 @@ internal static class McpEndpoint
         app.ServiceProvider.GetRequiredService<McpBaseCatalogue>().Bind(host);
         var methods = app.ServiceProvider.GetRequiredService<McpModernMethodTable>();
         // The surface list is read once, here; the step runs the providers before the router, which then asks Authenticate.
+        var providers = options.Auth.Mcp.Providers;
         var step = new AuthChainStep(
-            AuthSurface.Mcp, options.Auth.Mcp.Providers, options.Auth.ProviderTimeout, walksAlongsideHost: !options.Auth.LegacyApplies);
+            AuthSurface.Mcp, providers, options.Auth.ProviderTimeout, walksAlongsideHost: !options.Auth.LegacyApplies)
+        {
+            Challenges = new ProviderChallenges(providers, urls),
+        };
         McpResourceMetadataEndpoint.Map(app, urls, McpResourceUrls.Advertised(options));
         app.MapPost(options.McpPath, async (HttpContext ctx) =>
         {
