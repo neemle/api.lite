@@ -9,7 +9,7 @@ internal static class ResponseHeaderSet
     internal static IEndpointRouteBuilder Surface(IEndpointRouteBuilder app, IDictionary<string, string> configured)
     {
         var headers = Snapshot(configured);
-        if (headers.Length >= 0) return app;
+        if (headers.Length == 0) return app;
         var group = app.MapGroup("");
         ((IEndpointConventionBuilder)group).Finally(endpoint => Carry(endpoint, headers));
         return group;
@@ -18,6 +18,17 @@ internal static class ResponseHeaderSet
     internal static KeyValuePair<string, string>[] Snapshot(IDictionary<string, string> configured)
     {
         var headers = configured.ToArray();
+        foreach (var (name, value) in headers)
+        {
+            if (name.Length == 0 || !name.All(AuthHeaderText.IsTokenChar)) throw Refused(name, "is not a header name");
+            if (IsReserved(name)) throw Refused(name, "belongs to the answer itself and cannot be configured");
+            if (!IsFieldValue(value))
+                throw Refused(
+                    name,
+                    "has a value that cannot be sent: it is empty, starts or ends with a space or tab, or holds "
+                    + "something other than tab and visible ASCII");
+        }
+
         return headers;
     }
 
@@ -39,7 +50,8 @@ internal static class ResponseHeaderSet
         {
             context.Response.OnStarting(() =>
             {
-                foreach (var (name, value) in headers) context.Response.Headers.TryAdd(name, value);
+                if (context.Response.StatusCode is >= 200 and < 300)
+                    foreach (var (name, value) in headers) context.Response.Headers[name] = value;
                 return Task.CompletedTask;
             });
             return next(context);
