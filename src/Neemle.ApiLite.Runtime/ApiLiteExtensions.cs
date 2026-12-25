@@ -87,7 +87,7 @@ public static class ApiLiteExtensions
             .Select(x => (x.Assembly, x.r, x.Surface, Present: registered.IsService(x.r.Service)))
             .Select(x => (x.Assembly, x.r, x.Surface, x.Present, Declined: x.Present && DeclinesLegacy(auth, x.r)))
             .Where(x => (!x.Present || x.Declined) && !ProvidedBy(auth, x.r, x.Surface))
-            .GroupBy(x => (Service: x.r.Service.FullName, x.Declined))
+            .GroupBy(x => (Service: Spelled(x.r.Service), x.Declined))
             .OrderBy(g => g.Key.Service, StringComparer.Ordinal)
             .Select(g => $"- {g.Key.Service}, needed by {string.Join("; ", g.Select(x => $"{x.Assembly}: {x.r.NeededBy}").Distinct(StringComparer.Ordinal))}. "
                 + (g.Key.Declined
@@ -95,6 +95,30 @@ public static class ApiLiteExtensions
                     : $"Register an implementation, for example builder.Services.AddSingleton<{g.Key.Service}, YourImplementation>()"
                         + ProviderHint(auth, g.Select(x => (x.r, x.Surface))))),
     ];
+
+    // A service as a C# type expression. FullName is one for a type that is no constructed generic; a constructed one it
+    // writes with arity marks and assembly-qualified arguments.
+    private static string Spelled(Type service) =>
+        service.IsConstructedGenericType ? Written(service) : service.FullName!;
+
+    private static string Written(Type type)
+    {
+        if (type.IsArray) return Written(type.GetElementType()!) + "[" + new string(',', type.GetArrayRank() - 1) + "]";
+        var levels = new Stack<Type>();
+        for (Type? level = type; level is not null; level = level.DeclaringType) levels.Push(level);
+        var arguments = type.GetGenericArguments();
+        var used = 0;
+        var names = new List<string>();
+        foreach (var level in levels)
+        {
+            var own = arguments[used..level.GetGenericArguments().Length];
+            used += own.Length;
+            var name = level.Name.Split('`')[0];
+            names.Add(own.Length == 0 ? name : name + "<" + string.Join(", ", own.Select(Written)) + ">");
+        }
+
+        return string.Join(".", new[] { type.Namespace }.Concat(names).Where(part => part is not null));
+    }
 
     // The registered IAuthenticator serves a surface only while no surface is configured: with any one configured the
     // others do not inherit it (UC-029), whether the configuration was Use, UseRegisteredAuthenticator or None.
