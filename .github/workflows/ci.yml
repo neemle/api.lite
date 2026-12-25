@@ -64,16 +64,25 @@ jobs:
       - name: Run stage curl-dev
         run: docker/test/run.sh curl-dev
 
-  # Stage 6: the stage-3 curl suite, unchanged, against the production image of the demo.
+  # Stage 6: the stage-3 curl suite, unchanged, against the production image of the demo. Then two NativeAOT probes of
+  # the validation rules, which use the same Dockerfile and docker only: the demo image built with a consumer's rules
+  # (APIL-134 AC 3(ii)) and the [Pattern] probe (APIL-151).
   curl-prod:
     name: 6 curl-prod
     needs: curl-dev
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - name: Run stage curl-prod
         run: docker/test/run.sh curl-prod
+      - name: Demo image with every validation rule, NativeAOT
+        run: bash tests/AotValidationProbe/run.sh
+      - name: Pattern probe, NativeAOT
+        run: |
+          work="$(mktemp -d)"
+          bash tests/AotPatternProbe/publish.sh "$work" apilite-aot-pattern:local
+          bash tests/AotPatternProbe/smoke.sh apilite-aot-pattern:local
 
   # Stage 7: the same suite against the root docker-compose.yml stack.
   prod:
