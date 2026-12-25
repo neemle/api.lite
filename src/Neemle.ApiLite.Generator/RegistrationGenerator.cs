@@ -265,6 +265,7 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
             if (b.AdmissionStage != ApiLiteBindings.Default.AdmissionStage) needs.Add((b.AdmissionStage, site));
             if (security.Authorize) needs.Add(("Neemle.ApiLite.IAuthenticator", site));
             if (security.Schemes is { } schemes) restricted.Add((site, schemes));
+            needs.AddRange(McpToolGenerator.RequiredMappers(tool).Select(mapper => (mapper, site)));
             needs.AddRange(McpToolGenerator.DeclaredServices(tool, security, declarations)
                 .Select(service => (ModelHooks.Plain(service), site)));
             if (security.Permission is not null && McpToolGenerator.AsksPlainQuestion(tool, declarations))
