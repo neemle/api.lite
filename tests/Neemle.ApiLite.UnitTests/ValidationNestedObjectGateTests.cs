@@ -28,8 +28,8 @@ public sealed class ValidationNestedObjectGateTests
     [InlineData("Pair")]
     [InlineData("Clearable<Pair>")]
     [InlineData("Box<Rule>")]
-    [InlineData("Rule[]")]
-    [InlineData("List<Rule>")]
+    [InlineData("IEnumerable<Rule>")]
+    [InlineData("Rule[][]")]
     [InlineData("IRule?")]
     [InlineData("object?")]
     public void A_type_the_marker_does_not_take_is_refused(string member)

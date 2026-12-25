@@ -233,9 +233,27 @@ internal static class EndpointEmit
 
     internal static IEnumerable<CsStatement> Query(string name, string queryType, bool required)
     {
+        if (queryType is "double" or "float" or "decimal") yield return Repeated(name, queryType, required);
+        foreach (var statement in QueryRead(name, queryType, required)) yield return statement;
+    }
+
+    private static CsStatement Repeated(string name, string queryType, bool required)
+    {
+        var count = Index(Ctx.Member("Request").Member("Query"), Cs.Literal(name)).Member("Count");
+        var message = required ? QueryRequiredError(name, queryType) : QueryInvalidError(name, queryType);
+        return Refuse(Cs.Binary(CsOperator.GreaterThan, count, Cs.Literal(1)), Text(Error(message), 400));
+    }
+
+    private static string QueryInvalidError(string paramName, string queryType) =>
+        $"query parameter '{paramName}' must be a valid {queryType}";
+
+    private static IEnumerable<CsStatement> QueryRead(string name, string queryType, bool required)
+    {
         if (!required)
         {
             yield return Cs.Var(name, QueryValue(name, queryType));
+            if (queryType is not ("string" or "multi"))
+                yield return Unparsed(name, QueryText(name), QueryInvalidError(name, queryType));
             yield break;
         }
         var held = "__q_" + name;
@@ -312,9 +330,7 @@ internal static class EndpointEmit
     {
         var inv = Global("System.Globalization.CultureInfo").Member("InvariantCulture");
         var integer = Global("System.Globalization.NumberStyles").Member("Integer");
-        var real = Cs.Binary(CsOperator.BitwiseOr,
-            Global("System.Globalization.NumberStyles").Member("Float"),
-            Global("System.Globalization.NumberStyles").Member("AllowThousands"));
+        var real = Global("System.Globalization.NumberStyles").Member("Float");
         CsExpression Dates(string style) => Global("System.Globalization.DateTimeStyles").Member(style);
 
         return queryType switch
@@ -323,8 +339,8 @@ internal static class EndpointEmit
             "bool" => TryParse("System.Boolean", variable, raw),
             "int" => TryParse("System.Int32", variable, raw, integer, inv),
             "long" => TryParse("System.Int64", variable, raw, integer, inv),
-            "double" => TryParse("System.Double", variable, raw, real, inv),
-            "float" => TryParse("System.Single", variable, raw, real, inv),
+            "double" => Finite("System.Double", variable, raw, real, inv),
+            "float" => Finite("System.Single", variable, raw, real, inv),
             "decimal" => TryParse("System.Decimal", variable, raw, real, inv),
             "datetime" => TryParse("System.DateTime", variable, raw, inv, Dates("RoundtripKind")),
             "dateonly" => TryParse("System.DateOnly", variable, raw, inv, Dates("None")),
@@ -336,7 +352,7 @@ internal static class EndpointEmit
     {
         var query = Ctx.Member("Request").Member("Query");
         var key = Cs.Literal(paramName);
-        var raw = Index(query, key).Member("ToString").Call();
+        var raw = QueryText(paramName);
         var v = "__qv_" + paramName;
 
         return queryType switch
@@ -355,11 +371,29 @@ internal static class EndpointEmit
             ? $"query parameter '{paramName}' is required"
             : $"query parameter '{paramName}' is required and must be a valid {queryType}";
 
-    private static CsExpression TryParse(string type, string variable, CsExpression raw, params CsExpression[] options) =>
-        Conditional(
-            Global(type).Member("TryParse").Call(new[] { raw }.Concat(options).Append(OutVar(variable)).ToArray()),
-            Cs.Id(variable),
-            Cast(Cs.Nullable(GlobalType(type)), Cs.Literal(null)));
+    private static CsExpression QueryText(string paramName) =>
+        Index(Ctx.Member("Request").Member("Query"), Cs.Literal(paramName)).Member("ToString").Call();
+
+    internal static CsStatement Unparsed(string local, CsExpression raw, string refusal)
+    {
+        var sent = Cs.Unary(CsOperator.Not, Global("System.String").Member("IsNullOrEmpty").Call(raw));
+        return Refuse(Cs.Binary(CsOperator.AndAlso, CsEmit.IsNull(Cs.Id(local)), sent), Text(Error(refusal), 400));
+    }
+
+    private static CsExpression TryParse(
+        string type, string variable, CsExpression raw, params CsExpression[] options) =>
+        ValueOrNull(type, variable, Attempt(type, variable, raw, options));
+
+    private static CsExpression Finite(
+        string type, string variable, CsExpression raw, params CsExpression[] options) =>
+        ValueOrNull(type, variable, Cs.Binary(CsOperator.AndAlso,
+            Attempt(type, variable, raw, options), Global(type).Member("IsFinite").Call(Cs.Id(variable))));
+
+    private static CsExpression Attempt(string type, string variable, CsExpression raw, CsExpression[] options) =>
+        Global(type).Member("TryParse").Call(new[] { raw }.Concat(options).Append(OutVar(variable)).ToArray());
+
+    private static CsExpression ValueOrNull(string type, string variable, CsExpression read) =>
+        Conditional(read, Cs.Id(variable), Cast(Cs.Nullable(GlobalType(type)), Cs.Literal(null)));
 
     internal static CsExpression RouteValue(string name) =>
         Cs.Binary(CsOperator.Coalesce,
