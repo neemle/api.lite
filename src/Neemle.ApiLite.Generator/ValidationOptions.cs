@@ -31,8 +31,8 @@ internal sealed record ValidationOptions(
         string property, string value, (string Default, string Other) accepted,
         ImmutableArray<Invalid>.Builder refused)
     {
-        if (value.Equals(accepted.Other, StringComparison.OrdinalIgnoreCase)) return true;
-        if (!value.Equals(accepted.Default, StringComparison.OrdinalIgnoreCase))
+        if (value.Equals(accepted.Other, StringComparison.Ordinal)) return true;
+        if (!value.Equals(accepted.Default, StringComparison.Ordinal) && value.Length == 0)
             refused.Add(new Invalid(
                 property, value, "'" + accepted.Default + "' or '" + accepted.Other + "'", accepted.Default));
         return false;
