@@ -40,7 +40,7 @@ public sealed class SecRestBodyAbuseTests
 
             [WireIgnore] public string Role { get; set; } = "user";
 
-            public int Count { get; set; }
+            public int Count { get; set; } = 0;
         }
 
         [ApiController("profiles")]

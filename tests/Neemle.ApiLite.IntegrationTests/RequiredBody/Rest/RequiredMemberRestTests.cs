@@ -21,7 +21,7 @@ public sealed class RequiredMemberRestTests(SweepHost sweep)
 
             public sealed record Order(
                 string Name, int Size, List<Line> Lines, Dictionary<string, int>? Prices = null,
-                [property: MinLength(2)] string? Code = null);
+                [property: MinLength(2)] string? Code = "ok");
 
             public sealed class Tagged
             {
