@@ -108,11 +108,7 @@ public sealed class RequiredMemberRestTests(SweepHost sweep)
     [Theory(DisplayName = "[APIL-211 AC17] a rule that refuses answers before a missing member")]
     [InlineData("jsonlite")]
     [InlineData("stj")]
-    public async Task A_rule_answers_first(string mode)
-    {
-        var answer = await Post(mode, """{"name":"a","lines":[],"code":"x"}""");
-
-        Assert.Equal((400, false), (answer.Status, answer.Ran));
-        Assert.DoesNotContain("is required", answer.Text, StringComparison.Ordinal);
-    }
+    public async Task A_rule_answers_first(string mode) => SweepHost.AssertRefused(
+        await Post(mode, """{"name":"a","lines":[],"code":"x"}"""),
+        "{\"error\":\"Code must be at least 2 characters\"}");
 }
