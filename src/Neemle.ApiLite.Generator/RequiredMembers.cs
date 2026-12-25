@@ -134,7 +134,7 @@ internal sealed class RequiredMembers
 
     // Whether a request must carry the member at all: the one predicate the check of REST bodies and the OpenAPI
     // document share.
-    internal bool Demands(INamedTypeSymbol owner, ISymbol member) => (Flags(owner, member) & Present) != 0;
+    internal bool Demands(INamedTypeSymbol owner, ISymbol member) => Flags(owner, member) != 0;
 
     private string Entry(INamedTypeSymbol owner, ISymbol member, int depth)
     {
