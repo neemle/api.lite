@@ -129,12 +129,17 @@ public sealed class ValidationApiParamConflictTests
     }
 
     private const string Rest = """
-        public class Base { [ApiParam("d", MaxLength = 3)] public string? Inherited { get; set; } }
+        public class Base
+        {
+            [ApiParam("d", MaxLength = 3)] public string? Inherited { get; set; }
+            [ApiParam("d", Maximum = 5)] public virtual int Checked { get; set; }
+        }
         public sealed class Body : Base
         {
             [ApiParam("d", Maximum = 3)] public int Loose { get; set; }
             [ApiParam("only words")] public int Told { get; set; }
             [Maximum(3), ApiParam("d", Maximum = 3)] public int Twinned { get; set; }
+            [Maximum(5)] public override int Checked { get; set; }
         }
         [ApiController("rest")]
         public sealed class Actions
