@@ -36,7 +36,7 @@ internal static class McpListenFrames
         writer.WriteEndObject();
     });
 
-    private static ReadOnlyMemory<byte> Message(Action<Utf8JsonWriter> members)
+    internal static ReadOnlyMemory<byte> Message(Action<Utf8JsonWriter> members)
     {
         var buffer = new ArrayBufferWriter<byte>();
         using (var writer = new Utf8JsonWriter(buffer))
@@ -50,7 +50,7 @@ internal static class McpListenFrames
         return buffer.WrittenMemory;
     }
 
-    private static void WriteMeta(Utf8JsonWriter writer, string id)
+    internal static void WriteMeta(Utf8JsonWriter writer, string id)
     {
         writer.WriteStartObject("_meta");
         writer.WritePropertyName(SubscriptionIdKey);
