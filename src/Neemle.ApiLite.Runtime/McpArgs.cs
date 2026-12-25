@@ -31,13 +31,11 @@ public readonly struct StrictNumeric<T> where T : struct
 public static class McpArgs
 {
     public static string? Str(JsonElement a, string name) =>
-        a.ValueKind == JsonValueKind.Object && a.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+        McpScalarReads.Member(a, name, out var v) ? McpScalarReads.Text(v) : null;
 
     // Any JSON value, read as a JsonLiteValue; absent and JSON null are both null, as every other argument reads them.
     public static Neemle.JsonLite.JsonLiteValue? ValueN(JsonElement a, string name) =>
-        a.ValueKind == JsonValueKind.Object && a.TryGetProperty(name, out var v) && v.ValueKind != JsonValueKind.Null
-            ? Neemle.JsonLite.JsonLiteValue.Parse(v.GetRawText())
-            : null;
+        McpScalarReads.Member(a, name, out var v) && v.ValueKind != JsonValueKind.Null ? McpScalarReads.Any(v) : null;
 
     public static string? StrNonBlank(JsonElement a, string name) =>
         Str(a, name) is { } s && !string.IsNullOrWhiteSpace(s) ? s : null;
@@ -57,11 +55,9 @@ public static class McpArgs
     {
         value = null;
         error = "";
-        if (a.ValueKind != JsonValueKind.Object || !a.TryGetProperty(name, out var v)) return true;
-        if (v.ValueKind == JsonValueKind.Null) return true;
-        if (v.ValueKind != JsonValueKind.String) { error = $"{name} must be a GUID or an empty string to clear"; return false; }
-        var s = v.GetString()!;
-        if (s.Length == 0 || Guid.TryParse(s, out _)) { value = s; return true; }
+        if (!McpScalarReads.Member(a, name, out var v) || v.ValueKind == JsonValueKind.Null) return true;
+        var s = McpScalarReads.Text(v);
+        if (s is not null && (s.Length == 0 || Guid.TryParse(s, out _))) { value = s; return true; }
         error = $"{name} must be a GUID or an empty string to clear";
         return false;
     }
@@ -77,14 +73,12 @@ public static class McpArgs
     {
         value = null;
         error = "";
-        if (a.ValueKind != JsonValueKind.Object || !a.TryGetProperty(name, out var v)) return true;
-        if (v.ValueKind == JsonValueKind.Null) return true;
-        if (v.ValueKind != JsonValueKind.String)
+        if (!McpScalarReads.Member(a, name, out var v) || v.ValueKind == JsonValueKind.Null) return true;
+        if (McpScalarReads.Text(v) is not { } s)
         {
             error = GuidRefusal(name, null);
             return false;
         }
-        var s = v.GetString()!;
         if (s.Length == 0) return true;
         if (Guid.TryParse(s, out var parsed))
         {
@@ -95,44 +89,42 @@ public static class McpArgs
         return false;
     }
 
+    private const string NothingWritten = "The whole call was refused and nothing was written.";
+
+    internal static string RepeatedMember(string at) =>
+        $"{at} appears more than once. Which occurrence wins is not defined, so one would hide the other. "
+        + NothingWritten;
+
     private static string GuidRefusal(string name, string? sent) =>
         $"{name} must be a UUID"
         + (sent is null ? "" : $"; got \"{Echo(sent)}\"")
-        + ". " + McpEmptyString.OptionalId + " A value that cannot be READ is refused rather than dropped: "
-        + "a dropped argument is indistinguishable from one that was never sent. Nothing was changed.";
+        + ". " + McpEmptyString.OptionalId + McpScalarReads.Dropped;
 
     public static int Int(JsonElement a, string name) => IntN(a, name) ?? 0;
 
-    public static int? IntN(JsonElement a, string name)
-    {
-        if (a.ValueKind != JsonValueKind.Object || !a.TryGetProperty(name, out var v)) return null;
-        if (v.ValueKind == JsonValueKind.Number) return v.GetInt32();
-        if (v.ValueKind == JsonValueKind.String && int.TryParse(v.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var i)) return i;
-        return null;
-    }
+    public static int? IntN(JsonElement a, string name) =>
+        McpScalarReads.Member(a, name, out var v) ? McpScalarReads.Int(v) : null;
 
     public static bool TryClearableInt(JsonElement a, string name, ref int? target, out string error)
     {
         error = "";
-        if (a.ValueKind != JsonValueKind.Object || !a.TryGetProperty(name, out var v)) return true;
-        if (v.ValueKind == JsonValueKind.Null) return true;
-        if (v.ValueKind == JsonValueKind.String && v.GetString()!.Length == 0) { target = null; return true; }
-        target = IntN(a, name) ?? target;
-        return true;
+        if (!McpScalarReads.Member(a, name, out var v) || v.ValueKind == JsonValueKind.Null) return true;
+        if (McpScalarReads.Text(v) is { Length: 0 }) { target = null; return true; }
+        if (McpScalarReads.Int(v) is { } read) { target = read; return true; }
+        error = ClearableRefusal(name, "a whole number", McpScalarReads.Sent(v));
+        return false;
     }
 
     public static bool TryClearableGuid(JsonElement a, string name, out Clearable<Guid> value, out string error)
     {
         value = Clearable<Guid>.Unchanged;
         error = "";
-        if (a.ValueKind != JsonValueKind.Object || !a.TryGetProperty(name, out var v)) return true;
-        if (v.ValueKind == JsonValueKind.Null) return true;
-        if (v.ValueKind != JsonValueKind.String)
+        if (!McpScalarReads.Member(a, name, out var v) || v.ValueKind == JsonValueKind.Null) return true;
+        if (McpScalarReads.Text(v) is not { } s)
         {
             error = ClearableRefusal(name, "a UUID", null);
             return false;
         }
-        var s = v.GetString()!;
         if (s.Length == 0)
         {
             value = Clearable<Guid>.Cleared;
@@ -151,35 +143,18 @@ public static class McpArgs
     {
         value = Clearable<int>.Unchanged;
         error = "";
-        if (a.ValueKind != JsonValueKind.Object || !a.TryGetProperty(name, out var v)) return true;
-        if (v.ValueKind == JsonValueKind.Null) return true;
-        if (v.ValueKind == JsonValueKind.Number)
-        {
-            if (v.TryGetInt32(out var number))
-            {
-                value = Clearable<int>.Of(number);
-                return true;
-            }
-            error = ClearableRefusal(name, "a whole number", v.GetRawText());
-            return false;
-        }
-        if (v.ValueKind != JsonValueKind.String)
-        {
-            error = ClearableRefusal(name, "a whole number", null);
-            return false;
-        }
-        var s = v.GetString()!;
-        if (s.Length == 0)
+        if (!McpScalarReads.Member(a, name, out var v) || v.ValueKind == JsonValueKind.Null) return true;
+        if (McpScalarReads.Text(v) is { Length: 0 })
         {
             value = Clearable<int>.Cleared;
             return true;
         }
-        if (int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed))
+        if (McpScalarReads.Int(v) is { } read)
         {
-            value = Clearable<int>.Of(parsed);
+            value = Clearable<int>.Of(read);
             return true;
         }
-        error = ClearableRefusal(name, "a whole number", s);
+        error = ClearableRefusal(name, "a whole number", McpScalarReads.Sent(v));
         return false;
     }
 
@@ -188,9 +163,8 @@ public static class McpArgs
     {
         value = StrictNumeric<int>.Unchanged;
         error = "";
-        if (a.ValueKind != JsonValueKind.Object || !a.TryGetProperty(name, out var v)) return true;
-        if (v.ValueKind == JsonValueKind.Null) return true;
-        if (v.ValueKind == JsonValueKind.String && v.GetString()!.Length == 0)
+        if (!McpScalarReads.Member(a, name, out var v) || v.ValueKind == JsonValueKind.Null) return true;
+        if (McpScalarReads.Text(v) is { Length: 0 })
         {
             value = StrictNumeric<int>.Cleared;
             return true;
@@ -200,10 +174,7 @@ public static class McpArgs
             value = StrictNumeric<int>.Of(number);
             return true;
         }
-        error = ClearableRefusal(
-            name, "a whole-number JSON value", v.ValueKind is JsonValueKind.String or JsonValueKind.Number
-                ? v.ValueKind == JsonValueKind.String ? v.GetString() : v.GetRawText()
-                : null);
+        error = ClearableRefusal(name, "a whole-number JSON value", McpScalarReads.Sent(v));
         return false;
     }
 
@@ -212,9 +183,8 @@ public static class McpArgs
     {
         value = StrictNumeric<double>.Unchanged;
         error = "";
-        if (a.ValueKind != JsonValueKind.Object || !a.TryGetProperty(name, out var v)) return true;
-        if (v.ValueKind == JsonValueKind.Null) return true;
-        if (v.ValueKind == JsonValueKind.String && v.GetString()!.Length == 0)
+        if (!McpScalarReads.Member(a, name, out var v) || v.ValueKind == JsonValueKind.Null) return true;
+        if (McpScalarReads.Text(v) is { Length: 0 })
         {
             value = StrictNumeric<double>.Cleared;
             return true;
@@ -224,10 +194,7 @@ public static class McpArgs
             value = StrictNumeric<double>.Of(number);
             return true;
         }
-        error = ClearableRefusal(
-            name, "a finite JSON number", v.ValueKind is JsonValueKind.String or JsonValueKind.Number
-                ? v.ValueKind == JsonValueKind.String ? v.GetString() : v.GetRawText()
-                : null);
+        error = ClearableRefusal(name, "a finite JSON number", McpScalarReads.Sent(v));
         return false;
     }
 
@@ -240,14 +207,14 @@ public static class McpArgs
     {
         value = null;
         error = "";
-        if (a.ValueKind != JsonValueKind.Object || !a.TryGetProperty(name, out var el)) return true;
+        if (!McpScalarReads.Member(a, name, out var el)) return true;
         switch (el.ValueKind)
         {
             case JsonValueKind.Null:
                 return true;
             case JsonValueKind.String:
             {
-                var one = el.GetString();
+                var one = McpScalarReads.Text(el);
                 if (string.IsNullOrWhiteSpace(one))
                 {
                     error = $"{name} must not be blank; " + McpEmptyString.SetBlankTail;
@@ -266,7 +233,7 @@ public static class McpArgs
                         error = $"{name} must be an array of strings (or a single string); got a {WireKind(item.ValueKind)} element.";
                         return false;
                     }
-                    var v = item.GetString();
+                    var v = McpScalarReads.Text(item);
                     if (string.IsNullOrWhiteSpace(v))
                     {
                         error = $"{name} must not contain blank values.";
@@ -302,7 +269,12 @@ public static class McpArgs
     {
         value = null;
         error = "";
-        if (a.ValueKind != JsonValueKind.Object || !a.TryGetProperty(name, out var el)) return true;
+        if (!McpScalarReads.Member(a, name, out var el)) return true;
+        if (el.ValueKind == JsonValueKind.Object && !JsonText.IsWellFormed(el))
+        {
+            error = $"{name} holds text that is not valid. " + NothingWritten;
+            return false;
+        }
         return TryConfiguredMapValue(el, name, allowsStringArrayValues, allowsObjectValues, out value, out error);
     }
 
@@ -329,7 +301,7 @@ public static class McpArgs
             };
             error = $"{name} must be {admitted}; got "
                   + $"{McpArgumentValidation.Article(got)} {got}. "
-                  + "The whole call was refused and nothing was written.";
+                  + NothingWritten;
             return false;
         }
 
@@ -344,9 +316,7 @@ public static class McpArgs
         {
             if (map.ContainsKey(entry.Name))
             {
-                duplicated ??= [];
-                var spelt = $"'{name}.{entry.Name}'";
-                if (!duplicated.Contains(spelt, StringComparer.Ordinal)) duplicated.Add(spelt);
+                (duplicated ??= []).Add($"'{name}.{entry.Name}'");
                 continue;
             }
 
@@ -393,26 +363,15 @@ public static class McpArgs
         out string error) =>
         TryConfiguredMap(a, name, allowsStringArrayValues, false, out value, out error);
 
-    public static bool TryGuidSetIgnoringUnreadable(JsonElement a, string name, out List<Guid>? value, out string error)
-    {
-        value = null;
-        error = "";
-        if (a.ValueKind != JsonValueKind.Object || !a.TryGetProperty(name, out var el)) return true;
-        if (el.ValueKind == JsonValueKind.Null) return true;
-        if (el.ValueKind != JsonValueKind.Array)
-        {
-            error = $"{name} must be an array of UUIDs; got a {WireKind(el.ValueKind)}. "
-                  + "A single value is not accepted in its place: the argument names a SET, and a bare value "
-                  + "would have to be guessed into one. Nothing was written.";
-            return false;
-        }
-        var list = new List<Guid>();
-        foreach (var item in el.EnumerateArray())
-            if (item.ValueKind == JsonValueKind.String && Guid.TryParse(item.GetString(), out var parsed))
-                list.Add(parsed);
-        value = list;
-        return true;
-    }
+    public static bool TryGuidSetIgnoringUnreadable(
+        JsonElement a, string name, out List<Guid>? value, out string error) =>
+        McpScalarReads.TryGuidSet(a, name, true, out value, out error);
+
+    public static bool TryGuidSet(JsonElement a, string name, out List<Guid>? value, out string error) =>
+        McpScalarReads.TryGuidSet(a, name, false, out value, out error);
+
+    public static bool TryReadable(JsonElement a, string name, string form, out string error) =>
+        McpScalarReads.TryReadable(a, name, form, out error);
 
     public delegate bool McpShapeReader<T>(JsonElement element, string path, out T? value, out string error);
 
@@ -442,8 +401,7 @@ public static class McpArgs
         out string error)
     {
         (value, error) = (null, "");
-        if (a.ValueKind != JsonValueKind.Object || !a.TryGetProperty(site.Name, out var el)
-            || el.ValueKind == JsonValueKind.Null) return true;
+        if (!McpScalarReads.Member(a, site.Name, out var el) || el.ValueKind == JsonValueKind.Null) return true;
         if (el.ValueKind != JsonValueKind.Array)
         {
             error = NotAnArray(site.Path, el.ValueKind);
@@ -455,9 +413,9 @@ public static class McpArgs
         {
             var at = $"{site.Path}[{index}]";
             if (site.Nulls && item.ValueKind == JsonValueKind.Null) list.Add(default!);
-            else if (item.ValueKind != JsonValueKind.Object)
+            else if (Unbindable(item, at, site.Path) is { } refused)
             {
-                error = NotAnObject(at, site.Path, item.ValueKind);
+                error = refused;
                 return false;
             }
             else if (!element(item, at, out var bound, out error)) return false;
@@ -466,6 +424,14 @@ public static class McpArgs
         }
         value = list;
         return true;
+    }
+
+    private static string? Unbindable(JsonElement item, string at, string path)
+    {
+        if (item.ValueKind != JsonValueKind.Object) return NotAnObject(at, path, item.ValueKind);
+        return McpArgumentValidation.Repeated(ArgumentNames(item)).FirstOrDefault() is { } twice
+            ? RepeatedMember($"{at}.{Echo(twice)}")
+            : null;
     }
 
     private static string NotAnArray(string path, JsonValueKind kind) =>
@@ -480,6 +446,13 @@ public static class McpArgs
         + "was never sent, and the caller would be told a list was imported that is shorter than the "
         + "one they gave.";
 
+    public static bool TryDeclaredMembers(JsonElement element, string path, string[] declared, out string error)
+    {
+        var unknown = ArgumentNames(element).Where(name => !declared.Contains(name)).Select(Echo);
+        error = McpArgumentValidation.Undeclared("member", "of " + path, declared, unknown) ?? "";
+        return error.Length == 0;
+    }
+
     public static string ShapeMemberUnreadable(string path, string member, string expected) =>
         $"{path} has no readable '{member}': it must be present and {expected}. "
         + "The whole call was refused and nothing was written — a member the element's own shape declares as "
@@ -493,14 +466,12 @@ public static class McpArgs
     {
         value = null;
         error = "";
-        if (a.ValueKind != JsonValueKind.Object || !a.TryGetProperty(name, out var v)) return true;
-        if (v.ValueKind == JsonValueKind.Null) return true;
-        if (v.ValueKind != JsonValueKind.String)
+        if (!McpScalarReads.Member(a, name, out var v) || v.ValueKind == JsonValueKind.Null) return true;
+        if (McpScalarReads.Text(v)?.Trim() is not { } s)
         {
             error = $"{name} must be a date string like 2026-08-01 (omit it to leave the date unset)";
             return false;
         }
-        var s = v.GetString()!.Trim();
         if (s.Length == 0) return true;
         if (DateTime.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed))
         {
@@ -512,17 +483,12 @@ public static class McpArgs
         return false;
     }
 
-    public static double? DblN(JsonElement a, string name)
-    {
-        if (a.ValueKind != JsonValueKind.Object || !a.TryGetProperty(name, out var v)) return null;
-        if (v.ValueKind == JsonValueKind.Number) return v.GetDouble();
-        if (v.ValueKind == JsonValueKind.String && double.TryParse(v.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var d)) return d;
-        return null;
-    }
+    public static double? DblN(JsonElement a, string name) =>
+        McpScalarReads.Member(a, name, out var v) ? McpScalarReads.Double(v) : null;
 
     public static bool? BoolN(JsonElement a, string name)
     {
-        if (a.ValueKind != JsonValueKind.Object || !a.TryGetProperty(name, out var v)) return null;
+        if (!McpScalarReads.Member(a, name, out var v)) return null;
         return v.ValueKind switch
         {
             JsonValueKind.True => true,
@@ -534,14 +500,14 @@ public static class McpArgs
     public static IEnumerable<string> ArgumentNames(JsonElement a)
     {
         if (a.ValueKind != JsonValueKind.Object) yield break;
-        foreach (var prop in a.EnumerateObject()) yield return prop.Name;
+        foreach (var prop in a.EnumerateObject()) yield return McpScalarReads.Name(prop);
     }
 
     public static IEnumerable<KeyValuePair<string, string>> ArgumentKinds(JsonElement a)
     {
         if (a.ValueKind != JsonValueKind.Object) yield break;
         foreach (var prop in a.EnumerateObject())
-            yield return new KeyValuePair<string, string>(prop.Name, WireKind(prop.Value.ValueKind));
+            yield return new KeyValuePair<string, string>(McpScalarReads.Name(prop), WireKind(prop.Value.ValueKind));
     }
 
     public static string WireKind(JsonValueKind kind) => kind switch

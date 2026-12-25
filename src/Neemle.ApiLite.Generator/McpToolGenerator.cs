@@ -48,6 +48,12 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
     private CsExpression Envelope(CsExpression kind, CsExpression message) =>
         Wire.Member("BuildToolErrorEnvelope").Call(kind, message);
 
+    private CsExpression Invalid(CsExpression message) =>
+        ToolError(message, Envelope(ErrorKind("Validation"), message));
+
+    private CsExpression Refused(Binder binder, CsExpression message) =>
+        binder.Helper == "TryGuidSet" || binder.TypeArg is not null ? Invalid(message) : ToolError(message);
+
     private CsExpression ErrorKind(string member) => Gen.TypeRef(B.OutcomeErrorKind).Member(member);
 
     private static CsStatement Guard(CsExpression condition, params CsStatement[] then) => Cs.If(condition, Cs.Body(then));
@@ -788,7 +794,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 }
                 else
                     guarded = Guard(Gen.Not(Call(Gen.OutVar($"__g{index}"))),
-                        Cs.Return(ToolError(Cs.Id($"__g{index}"))));
+                        Cs.Return(Refused(binder, Cs.Id($"__g{index}"))));
                 bindings.Add([guarded]);
                 slots[slot] = (local, binder.Helper, true);
                 return local;
@@ -799,7 +805,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 .ToList()));
             if (binder.Optional)
             {
-                bindings.Add([read]);
+                bindings.Add([.. McpReadGuards.Arguments(Args, names, binder.Helper, local, Invalid), read]);
                 slots[slot] = (local, binder.Helper, true);
                 return local;
             }
@@ -991,12 +997,12 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         {
             Refuse(spc, where,
                 $"Malformed declares a refusal literal for '{slot}', but no binding in this wrapper can ever return "
-                + "it. An OPTIONAL argument binds an absent value and an unreadable one to the SAME null and the "
-                + "action decides between them, so there is no refusal here to word — the one exception is an "
-                + "optional Guid, where this declaration is itself the request to read the argument strictly, and "
-                + "this slot is not one. Otherwise the slot is not bound as an argument at all. A diagnostic no "
-                + "caller can be shown is not a diagnostic, and leaving it declared claims a behaviour the wrapper "
-                + "does not have");
+                + "it. An OPTIONAL argument that is sent and cannot be read is refused in fixed words that name "
+                + "it, by this wrapper or by the checks before dispatch, so there is no refusal here to word — "
+                + "the one exception is an optional Guid, where this declaration is itself the wording to answer "
+                + "with, and this slot is not one. Otherwise the slot is not bound as an argument at all. A "
+                + "diagnostic no caller can be shown is not a diagnostic, and leaving it declared claims a behaviour "
+                + "the wrapper does not have");
             return null;
         }
 
@@ -1940,6 +1946,12 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         var bindings = new List<CsStatement>();
         var parts = new List<string>();
         var index = 0;
+        var declared = Positional(shape).Select(x => Cs.Literal(Casing.Camel(x.Name))).ToArray();
+        bindings.Add(Guard(
+            Gen.Not(Args.Member("TryDeclaredMembers").Call(
+                Cs.Id("__el"), Cs.Id("__path"), Gen.ArrayOf(Cs.Type<string>(), declared),
+                Gen.Out(Cs.Id("__err")))),
+            Cs.Return(Cs.Literal(false))));
         foreach (var member in Positional(shape))
         {
             var argument = Casing.Camel(member.Name);
@@ -1987,6 +1999,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 return null;
             }
 
+            if (binder.Optional) bindings.Add(McpReadGuards.Member(Args, argument, binder.Helper));
             bindings.Add(Cs.Var(local, Args.Member(binder.Helper).Call(Cs.Id("__el"), Cs.Literal(argument))));
             if (binder.Optional) parts.Add(local);
             else if (ScalarShape.TryGetValue(binder.Helper, out var expected))
@@ -2060,7 +2073,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
             return element.SpecialType == SpecialType.System_String
                 ? new Binder("TryStrSet", "array", true, true, BareString: true)
                 : element.ToDisplayString() == "System.Guid"
-                    ? new Binder("TryGuidSetIgnoringUnreadable", "array", true, true)
+                    ? new Binder("TryGuidSet", "array", true, true)
                     : (Binder?)null;
 
         return target.OriginalDefinition.ToDisplayString() switch

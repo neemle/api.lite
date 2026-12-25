@@ -12,7 +12,7 @@ public sealed class DemoFormTests
 {
     public static TheoryData<string, string> Unchanged => new()
     {
-        { "ApiLite.Endpoints.g.cs", "25a9b84f764f67cbcdfd9a88498e3f2cfc078a7eb1c5bfc37203888f245a6697" },
+        { "ApiLite.Endpoints.g.cs", "a2d8a263cb0733ee64b1bc51064128346876cd5a54e897fe72fe2c87db936bf5" },
         { "ApiLite.JsonCodecs.g.cs", "c92906eedb01f7d190f14f6cef0d15354037968e599ae5f20d1e55a5d4c35b70" },
         { "ApiLite.McpRegistration.g.cs", "da5108b55e61d6776a6b5d9f6805a6cb14509dfc7f5ac318dfa68bc239dac3e0" },
         { "ApiLite.OpenApi.g.cs", "44517b301dbbe6bd42c108aec815de5c1ded641c6568dae6fc2f40e1e1ba826e" },
@@ -22,7 +22,7 @@ public sealed class DemoFormTests
 
     private const string ToolsListGolden = "794acf0e28bded54a3ad1ef74c7b125320151b48720d8257df2bb00ddd3468f3";
 
-    private const string McpToolsGolden = "adc43ed9631c001a8335edf3fdd3c4004392b4609c754160c7bdf95eaa12a4ae";
+    private const string McpToolsGolden = "061475bcd2e0747d05f4f0d2618a634659299fce2b197341018c95462ded28c0";
 
     private const string TenancyLine = "    [McpTenancy(McpTenancyClass.TenantFree, Reason = \"the demo has no tenants\")]\n";
 

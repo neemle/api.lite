@@ -123,11 +123,58 @@ attributes `[Get]`, `[Post]`, `[Put]` and `[Delete]` take the route.
 the text of the placeholder. A `Guid`, `bool`, `int`, `long`, `double`, `float`, `decimal`, `DateTime` or `DateOnly` is
 parsed with the rules of a query parameter of that type (culture-independent): a value that does not parse answers `400`
 with `{"error":"route parameter 'id' must be a valid int"}` and the action does not run. The nullable form of the same
-types is `null` for a value that does not parse (the same `null` an unreadable optional `Guid?` has always been). The
-route placeholder of a declared model whose id is a `Guid`, an `int` or a `long` answers the same `400`, before the
-model is asked anything. The OpenAPI document states the type of the parameter: `integer` for `int` and `long`,
-`boolean`, `number` for `double`, `float` and `decimal`, and `string` otherwise. Any other type (an enum, a type of your
-own) does not compile: read it as a `string` and convert it in the action.
+types is `null` only for an absent or empty value; see **Unreadable values** below. The route placeholder of a declared
+model whose id is a `Guid`, an `int` or a `long` answers the same `400`, before the model is asked anything. The OpenAPI
+document states the type of the parameter: `integer` for `int` and `long`, `boolean`, `number` for `double`, `float` and
+`decimal`, and `string` otherwise. Any other type (an enum, a type of your own) does not compile: read it as a `string`
+and convert it in the action.
+
+**Unreadable values.** A value that is sent and cannot be read is refused; it is never taken for a value that was not
+sent, and the action does not run. A `double` or a `float` is read only when it is finite: `NaN`, `Infinity`,
+`-Infinity` and a number that overflows (`1e999`) cannot be read. A number is written with `.` as its decimal point and
+no group separator: `1,5` and `1,000` do not parse, on REST as on MCP, and neither does a `double`, `float` or `decimal`
+query parameter sent twice (`?d=1&d=2`).
+
+- REST, a repeated query key: a parameter that takes one value answers `400` when its key is sent more than once, a
+  `string` included (`{"error":"s was supplied more than once and takes a single value. ..."}`). A value that does not
+  parse once the occurrences are joined answers its parse refusal instead. A list parameter takes every occurrence.
+- REST, body charset: both JSON modes read the body in the declared charset, quoted or not, and answer `400` to one they
+  cannot read. The default mode also takes `utf8`.
+- REST, body: a member sent twice, at any depth, answers `400 {"error":"invalid JSON body"}` in both JSON modes.
+- REST, body: a `double` or `float` member, element or dictionary value that overflows (`1e999`, `1e39` into a `float`)
+  and a `JsonElement` member holding text that is not valid (a lone surrogate) answer
+  `400 {"error":"invalid JSON body"}`. Under `ApiLiteJson=stj` the whole body is checked before it is read: a lone
+  surrogate in any value or member name, bytes not valid in the declared charset (UTF-8 when none is declared) and a
+  number that overflows a `double` anywhere answer the same, and a charset the runtime does not know answers
+  `400 {"error":"request body must be JSON"}`. The body is read no deeper than the context allows, and a member the
+  serializer cannot read (no converter for its type) or one that throws while its value is set answers
+  `400 {"error":"invalid JSON body"}`.
+- REST, route and query: a non-empty value that does not parse for a nullable typed parameter answers `400` with
+  `{"error":"route parameter 'id' must be a valid int"}` or `{"error":"query parameter 'size' must be a valid int"}`. An
+  absent or empty value is `null`. A `string?` takes any text.
+- MCP, arguments: an optional `Guid?`, `int?` or `double?` argument that cannot be read answers a tool error that names
+  it (an optional `Guid?` with a `Malformed` literal answers that literal). An absent, JSON `null` or empty argument is
+  `null`. A `string` or `bool` argument of the wrong JSON kind is refused before dispatch, as before. An optional
+  `JsonLiteValue?` argument nested deeper than 64 levels answers a tool error that names it; a required one answers the
+  `Mask`.
+- MCP, `arguments` itself: it is a JSON object. Any other JSON value answers a tool error, also for a tool that needs
+  no argument; absent and `null` mean no arguments.
+- MCP, the call itself: a `tools/call` that sends `params`, `name` or `arguments` twice answers a tool error that names
+  the member (`'arguments' appears more than once. ...`) and no tool runs. A host that parses the request itself and
+  calls `McpHost.AnswerAsync` without the `McpJsonRpc` framing is not covered.
+- MCP, the request: a repeated `method`, `id` or `params._meta` is `-32600` Invalid Request. Malformed
+  `subscriptions/listen` and `events/list` parameters are `-32602` Invalid params (`400`): `params` and
+  `notifications` are objects, `toolsListChanged` is a boolean, `cursor` is a string.
+- MCP, two spellings of one argument (`Arguments = ["id = id | thingId"]`): sending both with different values answers a
+  tool error and no tool runs. A record in a list argument that has a member it does not declare is refused naming its
+  path.
+- MCP, records in a list argument: an optional `Guid?`, `int?`, `double?`, `bool?`, `string?` or `JsonLiteValue?`
+  member that holds a value of the wrong JSON kind, or one that cannot be read, answers a tool error that names the
+  member by its path (`lines[0].extra must be a whole number; got 1.5. ...`). An absent or JSON `null` member is `null`,
+  and so is an empty string for any of these types but `string?` and `JsonLiteValue?`, which keep it. A record that
+  sends a member twice answers a tool error that names it (`lines[0].count appears more than once. ...`).
+- MCP, a set of `Guid`: every element is a UUID string. Any other element, JSON `null` and `""` included, answers a tool
+  error that names it (`ids[1] must be a UUID; ...`).
 
 **Body parameters.** A body parameter may be a class, a struct (`record struct Point(int X)`), a collection or an array.
 A struct body is never `null`: an empty body, text that is not JSON and a JSON `null` answer `400`. Under

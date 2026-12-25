@@ -127,7 +127,7 @@ public sealed class McpToolEmissionTests
             + "System.Collections.Generic.List<Guid>? ids, DateTime? when, string name, int count")));
 
         foreach (var helper in new[]
-                 { "IntN(", "DblN(", "BoolN(", "TryStrSet(", "TryGuidSetIgnoringUnreadable(", "TryDate(" })
+                 { "IntN(", "DblN(", "BoolN(", "TryStrSet(", "TryGuidSet(", "TryDate(" })
             Assert.Contains("global::Neemle.ApiLite.McpArgs." + helper, text);
     }
 
