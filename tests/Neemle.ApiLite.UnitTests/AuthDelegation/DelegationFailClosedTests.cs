@@ -61,6 +61,29 @@ public sealed class DelegationFailClosedTests
         Assert.Equal((0, 0), (ran, later.Calls));
     }
 
+    [Theory(DisplayName = "[SEC][UC-031] on such a scheme a handler that blocks its thread is not interrupted; a "
+        + "success it gives at the bound is refused with 401, one tick before it is accepted")]
+    [InlineData(0, HttpStatusCode.Unauthorized, 0)]
+    [InlineData(1, HttpStatusCode.OK, 1)]
+    public async Task A_blocking_handler_is_refused_at_the_bound(int ticksShort, HttpStatusCode status, int runs)
+    {
+        using var unblock = new ManualResetEventSlim();
+        var scripts = new FakeSchemeScripts().On(Jwt, _ => Blocked(unblock));
+        var later = Later();
+        await using var host = await NotDefault(scripts, later);
+        using var client = Client(host);
+
+        var request = client.GetAsync(Protected);
+        await entered.Task;
+        time.Advance(Bound - (Tick * ticksShort));
+        Assert.False(await Finishes(request));
+        unblock.Set();
+        using var response = await request;
+
+        Assert.Equal(status, response.StatusCode);
+        Assert.Equal((runs, 0), (ran, later.Calls));
+    }
+
     [Theory(DisplayName = "[SEC][UC-031] on the default authenticate scheme a throwing handler gives the host's error, "
         + "not 401, and the action does not run")]
     [InlineData("named")]
@@ -97,6 +120,13 @@ public sealed class DelegationFailClosedTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("ran:" + User, await response.Content.ReadAsStringAsync());
         Assert.Equal((1, 1), (ran, scripts.Calls(Jwt)));
+    }
+
+    private Task<AuthenticateResult> Blocked(ManualResetEventSlim unblock)
+    {
+        entered.SetResult();
+        unblock.Wait(TimeSpan.FromSeconds(30));
+        return Task.FromResult(FakeSchemeScripts.Success(Jwt, ("sub", User)));
     }
 
     private async Task<AuthenticateResult> Gated()

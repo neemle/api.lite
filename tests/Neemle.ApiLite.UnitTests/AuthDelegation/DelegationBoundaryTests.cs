@@ -56,7 +56,8 @@ public sealed class DelegationBoundaryTests
     [InlineData("(500 by default), not 401; <c>ProviderTimeout</c> does not bound that call")]
     [InlineData("a late success is accepted")]
     [InlineData("do not make the delegated scheme the default authenticate scheme")]
-    [InlineData("A handler that blocks its thread is not interrupted by <c>ProviderTimeout</c>")]
+    [InlineData("a handler that blocks its thread is not interrupted by <c>ProviderTimeout</c>")]
+    [InlineData("a result it gives at or after the bound is then refused with 401")]
     public void The_limits_are_documented_on_the_type(string statement)
     {
         var source = File.ReadAllLines(Path.Combine(LibraryTree.Root, Folder, "AspNetAuthenticationProvider.cs"));

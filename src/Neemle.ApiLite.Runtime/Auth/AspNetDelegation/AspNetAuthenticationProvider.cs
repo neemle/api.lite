@@ -26,8 +26,9 @@ namespace Neemle.ApiLite;
 /// authenticate scheme.
 /// </para>
 /// <para>
-/// Blocking. A handler that blocks its thread is not interrupted by <c>ProviderTimeout</c>: the request is held for as
-/// long as the handler blocks.
+/// Blocking. On a scheme that is not the default authenticate scheme, a handler that blocks its thread is not
+/// interrupted by <c>ProviderTimeout</c>: the request is held for as long as the handler blocks, and a result it gives
+/// at or after the bound is then refused with 401.
 /// </para>
 /// </remarks>
 public sealed class AspNetAuthenticationProvider : IAuthenticationProvider
