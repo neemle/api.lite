@@ -201,7 +201,9 @@ public sealed class ValidationNestedCollectionBodyTests
 
             public sealed record Basket(
                 [property: Valid] IReadOnlyList<Entry>? Entries, [property: Valid] List<Entry>? Spares = null,
-                [property: Valid] List<Entry?>? Maybes = null);
+                [property: Valid] List<Entry?>? Maybes = null, List<Spot>? Spots = null);
+
+            public readonly record struct Spot(string? Name = null);
 
             public sealed class Thing { public string Seen { get; set; } = ""; }
 
@@ -277,6 +279,7 @@ public sealed class ValidationNestedCollectionBodyTests
     [Theory(DisplayName = "[UC-025] an MCP list of nullable elements takes a JSON null and the action receives it")]
     [InlineData("""{"entries":[{"name":"a"}],"maybes":[null,{"name":"b"},null]}""")]
     [InlineData("""{"entries":[{"name":"a"}],"maybes":[null]}""")]
+    [InlineData("""{"entries":[{"name":"a"}],"spots":[{"name":"x"},{}]}""")]
     public void Mcp_a_nullable_element_accepts_null(string arguments)
     {
         var result = Call(arguments);
@@ -290,6 +293,8 @@ public sealed class ValidationNestedCollectionBodyTests
     [InlineData("""{"entries":[{"name":"a"},null]}""", "entries[1] is a null")]
     [InlineData("""{"entries":[{}],"spares":[null]}""", "spares[0] is a null")]
     [InlineData("""{"entries":[{"name":"a"}],"maybes":[1]}""", "maybes[0] is a number")]
+    [InlineData("""{"entries":[{"name":"a"}],"spots":[{"name":"x"},null]}""", "spots[1] is a null")]
+    [InlineData("""{"entries":[{"name":"a"}],"spots":[3]}""", "spots[0] is a number")]
     [InlineData("""{"entries":[{"name":"a"}],"maybes":[null,"x"]}""", "maybes[1] is a string")]
     public void Mcp_a_null_or_foreign_element_is_refused_by_the_binder(string arguments, string message)
     {

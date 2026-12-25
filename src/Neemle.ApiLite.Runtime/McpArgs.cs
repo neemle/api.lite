@@ -430,7 +430,12 @@ public static class McpArgs
 
     public static bool TryNullableShapeSetAt<T>(
         JsonElement a, string path, McpShapeReader<T> element, out List<T>? value, out string error) =>
-        ReadShapeSet(a, (path[(path.LastIndexOf('.') + 1)..], path, true), element, out value, out error);
+        ReadShapeSet(a, (NameOf(path), path, true), element, out value, out error);
+
+    private static string NameOf(string path) =>
+        path[(path.LastIndexOf('.') + 1)..] is { Length: > 0 } name && name.IndexOfAny(['[', ']']) < 0
+            ? name
+            : throw new ArgumentException("the path must end in the name of the list member", nameof(path));
 
     private static bool ReadShapeSet<T>(
         JsonElement a, (string Name, string Path, bool Nulls) site, McpShapeReader<T> element, out List<T>? value,

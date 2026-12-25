@@ -1828,6 +1828,12 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
             "a set argument's ELEMENT is read as a string or Guid, or MEMBER BY MEMBER as a positional record — "
             + "the same three readings a lone argument has, one level further in. ";
 
+        if (IsFramework(element))
+            return vocabulary
+                + $"{element.ToDisplayString()} is a framework type, which has no declared member list to walk: a "
+                + "list of strings, a list of Guids or a list of positional records of this project is what a set "
+                + "argument can be";
+
         if (element is INamedTypeSymbol { TypeKind: Microsoft.CodeAnalysis.TypeKind.Class or Microsoft.CodeAnalysis.TypeKind.Struct })
             return vocabulary
                 + $"{element.ToDisplayString()} is a type with no public constructor whose parameters name its "
@@ -1853,14 +1859,18 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
     {
         if (SetElement(Unwrapped(type)) is not INamedTypeSymbol element) return null;
         if (element.SpecialType == SpecialType.System_String) return null;
-        if (element.ToDisplayString() == "System.Guid") return null;
+        if (element.ToDisplayString() == "System.Guid" || IsFramework(element)) return null;
         return Positional(element).Length > 0
             ? (INamedTypeSymbol)element.WithNullableAnnotation(NullableAnnotation.NotAnnotated)
             : null;
     }
 
+    private static bool IsFramework(ITypeSymbol type) =>
+        type.ContainingNamespace?.ToDisplayString() is { } space
+        && (space == "System" || space.StartsWith("System.", System.StringComparison.Ordinal));
+
     private static CsExpression Passed(ITypeSymbol type, string local) =>
-        SetElement(Unwrapped(type)) is not null && type.NullableAnnotation != NullableAnnotation.Annotated
+        SetElement(Unwrapped(type)) is not null
             ? new CsExpression(ExpressionKind.NullForgiving, "", new Values<CsExpression>(new[] { Cs.Id(local) }))
             : Cs.Id(local);
 
@@ -1985,7 +1995,8 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
             index++;
         }
 
-        built[method] = new Gen.Reader(method, shape.ToDisplayString(), bindings, parts.Select(Cs.Id).ToList());
+        built[method] = new Gen.Reader(
+            method, shape.ToDisplayString(), bindings, parts.Select(Cs.Id).ToList(), shape.IsValueType);
         return method;
     }
 

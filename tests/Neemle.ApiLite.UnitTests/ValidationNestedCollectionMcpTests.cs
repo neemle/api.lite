@@ -149,6 +149,79 @@ public sealed class ValidationNestedCollectionMcpTests
         Assert.All(methods, method => Assert.InRange(method.GetParameters().Length, 1, 5));
     }
 
+    private static readonly string[] Elements =
+        ["string", "string?", "Guid", "Item", "Item?", "Point", "int", "Guid?", "Color", "List<string>"];
+
+    private static readonly string[] Bound = ["string", "string?", "Guid", "Item", "Item?", "Point"];
+
+    private static readonly string[] Containers = ["List<{0}>", "IReadOnlyList<{0}>", "{0}[]"];
+
+    public static TheoryData<string, string, bool, bool> Matrix()
+    {
+        var data = new TheoryData<string, string, bool, bool>();
+        foreach (var element in Elements)
+            foreach (var container in Containers)
+                foreach (var nullable in new[] { false, true })
+                    foreach (var body in new[] { true, false })
+                        data.Add(element, container, nullable, body);
+        return data;
+    }
+
+    private static string Classified(string element, string container, bool nullable, bool body)
+    {
+        var type = string.Format(System.Globalization.CultureInfo.InvariantCulture, container, element)
+            + (nullable ? "?" : "");
+        var declared = "public readonly record struct Point(string? Name = null); public enum Color { Red } "
+            + (body
+                ? "public sealed record Basket(" + type + " Items" + (nullable ? " = null" : "") + ");"
+                : "public sealed record Basket(string? Unused = null);");
+        var source = Fixture
+            .Replace("public sealed record Basket([property: Valid] __MEMBER__ Items);", declared, Ordinal)
+            .Replace("One(Basket body)", body ? "One(Basket body)" : "One(" + type + " items"
+                + (nullable ? " = null" : "") + ")", Ordinal);
+        var compilation = GeneratorCompileHarness.Compile(
+            "CollectionMcpMatrix", source, GeneratorCompileHarness.ShippedReferences());
+        var run = GeneratorCompileHarness.Run(compilation, new McpToolGenerator(), new ValidationGenerator());
+        var broken = run.Output.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error
+            || (d.Severity == DiagnosticSeverity.Warning && d.Id.StartsWith("CS8", Ordinal))).ToArray();
+        if (broken.Length > 0) return "broken: " + string.Join(" | ", broken.Select(d => d.Id + " " + d.GetMessage()));
+        return run.Diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error && d.Id.StartsWith("APILITE", Ordinal))
+            ? "refused" : "clean";
+    }
+
+    [Theory(DisplayName = "[UC-025] [APIL-110 R1] every list shape either builds with no error and no nullable warning "
+                          + "or is refused by a generator diagnostic, as a body member and as a tool parameter")]
+    [MemberData(nameof(Matrix))]
+    public void A_list_shape_builds_clean_or_is_refused_by_a_diagnostic(
+        string element, string container, bool nullable, bool body)
+    {
+        var supported = !container.StartsWith("{0}", Ordinal) && Bound.Contains(element);
+
+        Assert.Equal(supported ? "clean" : "refused", Classified(element, container, nullable, body));
+    }
+
+    [Theory(DisplayName = "[SEC][UC-025] [APIL-110] a hand caller of the nullable reader gets an exception for a "
+                          + "path that does not end in a member name, never a silent null")]
+    [InlineData("body.items[0]")]
+    [InlineData("items[0]")]
+    [InlineData("outer.")]
+    [InlineData("")]
+    public void The_nullable_reader_refuses_a_path_without_a_member_name(string path)
+    {
+        Assert.Throws<ArgumentException>(() =>
+            McpArgs.TryNullableShapeSetAt<string>(Of("""{"a":[null]}"""), path, Name, out _, out _));
+    }
+
+    [Fact(DisplayName = "[UC-025] [APIL-110] the nullable reader reads the member a path ends in")]
+    public void The_nullable_reader_reads_the_last_segment_of_the_path()
+    {
+        var read = McpArgs.TryNullableShapeSetAt<string?>(
+            Of("""{"a":[null,{"n":"x"}]}"""), "body.a", Name, out var value, out _);
+
+        Assert.True(read);
+        Assert.Equal(new string?[] { null, "x" }, value);
+    }
+
     private static string Normalized(string member)
     {
         var compilation = GeneratorCompileHarness.Compile(
