@@ -57,7 +57,7 @@ public static class McpArgs
         error = "";
         if (!McpScalarReads.Member(a, name, out var v) || v.ValueKind == JsonValueKind.Null) return true;
         var s = McpScalarReads.Text(v);
-        if (s is not null && (s.Length == 0 || Guid.TryParse(s, out _))) { value = s; return true; }
+        if (s is not null && (s.Length == 0 || McpScalarReads.TryUuid(s, out _))) { value = s; return true; }
         error = $"{name} must be a GUID or an empty string to clear";
         return false;
     }
@@ -65,9 +65,11 @@ public static class McpArgs
     public static string? ClearableRef(Clearable<Guid> value) =>
         value.IsUnchanged ? null : value.IsCleared ? "" : value.Value!.Value.ToString();
 
-    public static Guid Gid(JsonElement a, string name) => Guid.TryParse(Str(a, name), out var g) ? g : Guid.Empty;
+    public static Guid Gid(JsonElement a, string name) =>
+        McpScalarReads.TryUuid(Str(a, name), out var g) ? g : Guid.Empty;
 
-    public static Guid? GidN(JsonElement a, string name) => Guid.TryParse(Str(a, name), out var g) ? g : (Guid?)null;
+    public static Guid? GidN(JsonElement a, string name) =>
+        McpScalarReads.TryUuid(Str(a, name), out var g) ? g : (Guid?)null;
 
     public static bool TryGuid(JsonElement a, string name, out Guid? value, out string error)
     {
@@ -80,7 +82,7 @@ public static class McpArgs
             return false;
         }
         if (s.Length == 0) return true;
-        if (Guid.TryParse(s, out var parsed))
+        if (McpScalarReads.TryUuid(s, out var parsed))
         {
             value = parsed;
             return true;
@@ -130,7 +132,7 @@ public static class McpArgs
             value = Clearable<Guid>.Cleared;
             return true;
         }
-        if (Guid.TryParse(s, out var parsed))
+        if (McpScalarReads.TryUuid(s, out var parsed))
         {
             value = Clearable<Guid>.Of(parsed);
             return true;
@@ -467,13 +469,14 @@ public static class McpArgs
         value = null;
         error = "";
         if (!McpScalarReads.Member(a, name, out var v) || v.ValueKind == JsonValueKind.Null) return true;
-        if (McpScalarReads.Text(v)?.Trim() is not { } s)
+        if (McpScalarReads.Text(v) is not { } s)
         {
             error = $"{name} must be a date string like 2026-08-01 (omit it to leave the date unset)";
             return false;
         }
         if (s.Length == 0) return true;
-        if (ApiParamChecks.StatesDate(s)
+        if (!ApiParamChecks.IsPadded(s)
+            && ApiParamChecks.StatesDate(s)
             && DateTime.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed))
         {
             value = parsed;
