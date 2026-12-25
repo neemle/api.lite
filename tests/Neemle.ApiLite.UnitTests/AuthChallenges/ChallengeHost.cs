@@ -35,6 +35,7 @@ internal static class ChallengeHost
         ChainHost host, string surface, string era = Legacy, Action<HttpContext>? prepare = null)
     {
         var (path, method, contentType, body) = Target(surface);
+        if (surface == Mcp && era == ModernEra) body = ModernMeta.Complete(body);
         return host.Send(path, method, contentType, body, context =>
         {
             if (surface == Mcp && era == ModernEra)
