@@ -172,7 +172,7 @@ public sealed class ValidationPresetTests
 
     [Fact(DisplayName = "[UC-025] [APIL-204 AC7] the presets add nothing to the OpenAPI document but the uri format "
                         + "of [Url]")]
-    public void The_document_does_not_change()
+    public void The_presets_add_only_the_uri_format_of_url()
     {
         var without = AuthOpenApiRuntime.Build(
             Regex.Replace(Rest, @"\[property: (Url|Email)[^\]]*\]\s*|, Email(?=\])", ""));

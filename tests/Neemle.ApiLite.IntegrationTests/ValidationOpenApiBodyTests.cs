@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
@@ -28,6 +29,30 @@ public sealed class ValidationOpenApiBodyTests
 
             public sealed record Seen(string Result);
 
+            [System.Text.Json.Serialization.JsonSerializable(typeof(Order))]
+            [System.Text.Json.Serialization.JsonSerializable(typeof(Seen))]
+            public sealed class ShopJson() : System.Text.Json.Serialization.JsonSerializerContext(null)
+            {
+                private static readonly System.Text.Json.JsonSerializerOptions Options = new()
+                {
+                    PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase,
+                    TypeInfoResolver = new System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver(),
+                };
+
+                public static ShopJson Default { get; } = new();
+
+                protected override System.Text.Json.JsonSerializerOptions? GeneratedSerializerOptions => null;
+
+                public override System.Text.Json.Serialization.Metadata.JsonTypeInfo? GetTypeInfo(System.Type type) =>
+                    Options.GetTypeInfo(type);
+
+                public System.Text.Json.Serialization.Metadata.JsonTypeInfo<Order> Order =>
+                    (System.Text.Json.Serialization.Metadata.JsonTypeInfo<Order>)Options.GetTypeInfo(typeof(Order));
+
+                public System.Text.Json.Serialization.Metadata.JsonTypeInfo<Seen> Seen =>
+                    (System.Text.Json.Serialization.Metadata.JsonTypeInfo<Seen>)Options.GetTypeInfo(typeof(Seen));
+            }
+
             [ApiController("orders")]
             public sealed class OrdersController
             {
@@ -44,6 +69,22 @@ public sealed class ValidationOpenApiBodyTests
     private static readonly Lazy<Assembly> Default = new(() => Build("false"));
 
     private static readonly Lazy<Assembly> Published = new(() => Build("true"));
+
+    // The same source on the System.Text.Json context path.
+    private static readonly Lazy<Assembly> ContextPath = new(() =>
+    {
+        var run = GeneratorCompileHarness.Run(
+            GeneratorCompileHarness.Compile("Shop", Source, GeneratorCompileHarness.PlatformReferences()),
+            new BuildProperties(new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["build_property.ApiLiteJson"] = "stj",
+            }),
+            new ApiGenerator(), new ValidationGenerator(), new OpenApiGenerator(), new JsonCodecGenerator());
+        EndpointRuntimeHarness.AssertNoErrors("generator", run.Diagnostics);
+        var assembly = GeneratorCompileHarness.EmitAndLoad(run);
+        RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
+        return assembly;
+    });
 
     private static JsonElement Order(Assembly assembly, string version = "3.0.3")
     {
@@ -109,5 +150,14 @@ public sealed class ValidationOpenApiBodyTests
         Assert.True(older.GetProperty("exclusiveMaximum").GetBoolean());
         Assert.Equal(5, newer.GetProperty("exclusiveMaximum").GetInt32());
         Assert.False(newer.TryGetProperty("maximum", out _));
+    }
+
+    [Fact(DisplayName = "[SEC][UC-026] on the System.Text.Json path the keyword is published and the request outside "
+                        + "it is a 400")]
+    public async Task The_context_path_agrees_with_its_document()
+    {
+        Assert.Equal(10, Order(ContextPath.Value).GetProperty("count").GetProperty("maximum").GetInt32());
+        Assert.Equal(200, await Post(ContextPath.Value, """{"count":10}"""));
+        Assert.Equal(400, await Post(ContextPath.Value, """{"count":11}"""));
     }
 }
