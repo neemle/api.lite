@@ -143,6 +143,8 @@ public sealed class SchemeDocumentTests
 
             [Authorize(Scheme = "a,b")] [Get("two")] public Task<IResult> Two() => null!;
 
+            [Authorize(Scheme = "a.b,c_d,e-f")] [Get("marks")] public Task<IResult> Marks() => null!;
+
             [Authorize] [Get("any")] public Task<IResult> Any() => null!;
         }
         """;
