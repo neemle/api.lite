@@ -1835,9 +1835,9 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
 
         if (element is INamedTypeSymbol collection && IsFrameworkCollection(collection))
             return vocabulary
-                + $"{element.ToDisplayString()} is a collection of the framework, so an element would have to be "
-                + "read as a list inside a list: what its constructor takes is a capacity or a source, not data a "
-                + "caller sends, and there is no declared member list to walk";
+                + $"{element.ToDisplayString()} is a collection of the .NET runtime libraries, so an element would "
+                + "have to be read as a list inside a list: what its constructor takes is a capacity or a source, "
+                + "not data a caller sends, and there is no declared member list to walk";
 
         if (element is INamedTypeSymbol { TypeKind: Microsoft.CodeAnalysis.TypeKind.Class or Microsoft.CodeAnalysis.TypeKind.Struct })
             return vocabulary
@@ -1874,17 +1874,21 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
     private static bool IsKeywordNullable(INamedTypeSymbol type) =>
         NullableValue(type) is { } nullable && nullable.TypeArguments[0].SpecialType != SpecialType.None;
 
+    private static string Hex(byte part) => part.ToString("x2");
+
+    private static readonly string[] FrameworkKeys =
+        ["b03f5f7f11d50a3a", "b77a5c561934e089", "7cec85d7bea7798e", "cc7b13ffcd2ddd51"];
+
     private static bool IsFrameworkCollection(INamedTypeSymbol type) =>
-        type.ContainingAssembly.Name.StartsWith("System", System.StringComparison.Ordinal)
+        FrameworkKeys.Contains(string.Concat(type.ContainingAssembly.Identity.PublicKeyToken.Select(Hex)))
         && type.AllInterfaces.Any(contract => contract.SpecialType == SpecialType.System_Collections_IEnumerable);
 
     private static CsExpression Passed(ITypeSymbol type, string local) =>
         SetElement(Unwrapped(type)) is not null
-            ? new CsExpression(ExpressionKind.NullForgiving, "", new Values<CsExpression>(new[] { Cs.Id(local) }))
+            ? EndpointEmit.NotNull(Cs.Id(local))
             : Cs.Id(local);
 
-    private static bool NullElements(ITypeSymbol type) =>
-        SetElement(Unwrapped(type))!.NullableAnnotation == NullableAnnotation.Annotated;
+    private static bool NullElements(ITypeSymbol type) => ValidTargets.IsAnnotated(SetElement(Unwrapped(type)));
 
     private static string SetReader(ITypeSymbol type) => NullElements(type) ? "TryNullableShapeSet" : "TryShapeSet";
 
@@ -1905,8 +1909,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
     private static string ElementArgument(ITypeSymbol type, INamedTypeSymbol shape) =>
         shape.ToDisplayString() + (NullElements(type) ? "?" : "");
 
-    private static bool OptionalSlot(ITypeSymbol type) =>
-        type.NullableAnnotation == NullableAnnotation.Annotated;
+    private static bool OptionalSlot(ITypeSymbol type) => ValidTargets.IsAnnotated(type);
 
     private static readonly Dictionary<string, string> ScalarShape = new(System.StringComparer.Ordinal)
     {

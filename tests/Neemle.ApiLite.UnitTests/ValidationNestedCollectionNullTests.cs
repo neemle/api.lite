@@ -1,6 +1,7 @@
 using System.Reflection;
 using Xunit;
 using static System.StringComparison;
+using static Neemle.ApiLite.Tests.GeneratedText;
 using static Neemle.ApiLite.Tests.ValidationNestedCollectionFixture;
 using static Neemle.ApiLite.Tests.ValidationNestedFixture;
 
@@ -45,13 +46,11 @@ public sealed class ValidationNestedCollectionNullTests
         #nullable restore
         """;
 
-    private static readonly Lazy<ValidationNestedFixture.Built> Fixture = new(() => Build(Types + Nulls));
+    private static readonly Probe P = new(Types + Nulls);
 
-    private static readonly Lazy<Assembly> Loaded = new(() => Fixture.Value.Load());
+    private static Assembly A => P.A;
 
-    private static Assembly A => Loaded.Value;
-
-    private static object Good => Line(A, "n");
+    private static object Good => P.Good;
 
     private static object Maybe(string type, string kind, params object?[] lines) =>
         New(A, type, ("Lines", Items(A, kind, "Line", lines)));
@@ -63,6 +62,8 @@ public sealed class ValidationNestedCollectionNullTests
     private static object Grids(params object?[] grids) => New(A, "Cube", ("Grids", Items(A, "ListOf", "Grid", grids)));
 
     private static object Cell(string? name) => New(A, "Cell", ("Name", name));
+
+    private static object Listed(params object?[] lines) => Optioned(A, Items(A, "ListOf", "Line", lines));
 
     [Theory(DisplayName = "[UC-025] [APIL-110 AC2] a null element of a nullable element type is skipped and takes "
                           + "its place in the index")]
@@ -78,10 +79,7 @@ public sealed class ValidationNestedCollectionNullTests
 
     [Theory(DisplayName = "[UC-025] [APIL-110 AC2] a null element of a non-nullable element type is refused with its "
                           + "runtime index")]
-    [InlineData("ArrayOf")]
-    [InlineData("ListOf")]
-    [InlineData("ReadOnlyListOf")]
-    [InlineData("CollectionOf")]
+    [MemberData(nameof(ContainerNames), MemberType = typeof(ValidationNestedCollectionFixture))]
     public void A_null_element_of_a_non_nullable_type_is_refused(string container)
     {
         Assert.Equal("lines[1] must not be null", One(A, Holding(A, container, Good, null)));
@@ -166,23 +164,14 @@ public sealed class ValidationNestedCollectionNullTests
     [Fact(DisplayName = "[UC-025] [APIL-110 AC9] a null element of an Optional list is refused as of a plain one")]
     public void An_optional_list_judges_a_null_element_the_same_way()
     {
-        object Of(string type, string element, params object?[] lines)
-        {
-            var closed = typeof(Optional<>).MakeGenericType(typeof(List<>).MakeGenericType(A.GetType("Probe.Line")!));
-            return New(A, type, ("Lines", closed.GetMethod("Of")!.Invoke(null, [Items(A, "ListOf", element, lines)])));
-        }
-
-        Assert.Equal("lines[1] must not be null", One(A, Of("Maybe", "Line", Good, null)));
-        Assert.Null(One(A, Of("Maybe", "Line", Good, Good)));
+        Assert.Equal("lines[1] must not be null", One(A, New(A, "Maybe", ("Lines", Listed(Good, null)))));
+        Assert.Null(One(A, New(A, "Maybe", ("Lines", Listed(Good, Good)))));
     }
 
     [Fact(DisplayName = "[UC-025] [APIL-110 AC9] an Optional list of nullable elements skips a null one")]
     public void An_optional_list_of_nullable_elements_skips_null()
     {
-        var closed = typeof(Optional<>).MakeGenericType(typeof(List<>).MakeGenericType(A.GetType("Probe.Line")!));
-        var wrapped = closed.GetMethod("Of")!.Invoke(null, [Items(A, "ListOf", "Line", Good, null, Good)]);
-
-        Assert.Null(One(A, New(A, "MaybeOptional", ("Lines", wrapped))));
+        Assert.Null(One(A, New(A, "MaybeOptional", ("Lines", Listed(Good, null, Good)))));
     }
 
     [Theory(DisplayName = "[UC-025] [APIL-110 AC2] the size bounds run before the elements, null ones included")]
@@ -211,11 +200,13 @@ public sealed class ValidationNestedCollectionNullTests
                         + "and a valid element builds no path")]
     public void The_shape_of_a_nullable_element_is_pinned()
     {
-        var text = System.Text.RegularExpressions.Regex.Replace(Fixture.Value.Text, @"\s+", "");
+        var text = Compact(P.Built.Text);
 
-        Assert.Contains("__validItemis{}__validHeld&&Validate(__validHeld,PathHole)is{}__validText", text, Ordinal);
-        Assert.Contains("(__validItemisnull)", text, Ordinal);
-        Assert.Contains("+\"]mustnotbenull\";", text, Ordinal);
+        Assert.Contains(
+            Compact("__validItem is { } __validHeld && Validate(__validHeld, PathHole) is { } __validText"),
+            text, Ordinal);
+        Assert.Contains(Compact("(__validItem is null)"), text, Ordinal);
+        Assert.Contains(Compact("+ \"] must not be null\";"), text, Ordinal);
     }
 
     private const string RestSource = """
@@ -231,6 +222,8 @@ public sealed class ValidationNestedCollectionNullTests
             public class MaybeArr { [Valid] public Entry?[]? Items { get; set; } }
             public class MaybeRo { [Valid] public IReadOnlyList<Entry?>? Items { get; set; } }
             public class MaybeCol { [Valid] public IReadOnlyCollection<Entry?>? Items { get; set; } }
+            public class Wrap { [Valid] public Optional<List<Entry>> Items { get; set; } }
+            public class WrapMaybe { [Valid] public Optional<List<Entry?>> Items { get; set; } }
             [ApiController("")]
             public class C
             {
@@ -242,52 +235,22 @@ public sealed class ValidationNestedCollectionNullTests
                 [Post("maybearr")] public Task<IResult> F(MaybeArr body) => Task.FromResult(Results.Ok());
                 [Post("mayberor")] public Task<IResult> G(MaybeRo body) => Task.FromResult(Results.Ok());
                 [Post("maybecol")] public Task<IResult> H(MaybeCol body) => Task.FromResult(Results.Ok());
-            }
-        }
-        """;
-
-    private const string WrapSource = """
-        #nullable enable
-        namespace F
-        {
-            public class Entry { [Required(ErrorMessage = "{Field} is needed")] public string? Name { get; set; } }
-            public class Wrap { [Valid] public Optional<List<Entry>> Items { get; set; } }
-            public class WrapMaybe { [Valid] public Optional<List<Entry?>> Items { get; set; } }
-            [ApiController("")]
-            public class C
-            {
                 [Post("wrap")] public Task<IResult> I(Wrap body) => Task.FromResult(Results.Ok());
                 [Post("wrapmaybe")] public Task<IResult> J(WrapMaybe body) => Task.FromResult(Results.Ok());
             }
         }
         """;
 
-    private const string WrapContext =
-        "namespace F { [JsonSerializable(typeof(Wrap))] [JsonSerializable(typeof(WrapMaybe))] "
-        + "[JsonSourceGenerationOptions(System.Text.Json.JsonSerializerDefaults.Web)] "
-        + "public partial class Wire : JsonSerializerContext { } }";
-
-    private const string WebContext =
-        "namespace F { [JsonSerializable(typeof(Many))] [JsonSerializable(typeof(Arr))] [JsonSerializable(typeof(Ro))] "
-        + "[JsonSerializable(typeof(Col))] [JsonSerializable(typeof(MaybeMany))] [JsonSerializable(typeof(MaybeArr))] "
-        + "[JsonSerializable(typeof(MaybeRo))] [JsonSerializable(typeof(MaybeCol))] "
-        + "[JsonSourceGenerationOptions(System.Text.Json.JsonSerializerDefaults.Web)] "
-        + "public partial class Wire : JsonSerializerContext { } }";
+    private static readonly string WebContext = Wire(
+        "F", "Many", "Arr", "Ro", "Col", "MaybeMany", "MaybeArr", "MaybeRo", "MaybeCol", "Wrap", "WrapMaybe");
 
     private static readonly Lazy<Assembly> Lite = new(() => AuthOpenApiRuntime.Build(RestSource));
 
     private static readonly Lazy<Assembly> Stj = new(
         () => AuthOpenApiRuntime.Build(RestSource, stj: true, declarations: WebContext));
 
-    private static readonly Lazy<Assembly> WrapLite = new(() => AuthOpenApiRuntime.Build(WrapSource));
-
-    private static readonly Lazy<Assembly> WrapStj = new(
-        () => AuthOpenApiRuntime.Build(WrapSource, stj: true, declarations: WrapContext));
-
     private static Task<(int Status, string Text)> Post(bool stj, string route, string body) =>
-        AuthOpenApiRuntime.Call(
-            route.StartsWith("wrap", Ordinal) ? (stj ? WrapStj.Value : WrapLite.Value) : stj ? Stj.Value : Lite.Value,
-            route, "POST", body);
+        AuthOpenApiRuntime.Call(stj ? Stj.Value : Lite.Value, route, "POST", body);
 
     private const string Third = """{"items":[{"name":"x"},null,{"name":"y"}]}""";
 
@@ -338,5 +301,73 @@ public sealed class ValidationNestedCollectionNullTests
 
         Assert.Equal(status, got);
         if (text.Length > 0) Assert.Equal(text, answer);
+    }
+
+    private static readonly string Basket = McpSource("FxCollection", string.Join("\n",
+        "public sealed record Entry(",
+        "    [property: Required(ErrorMessage = \"{Field} is needed\")] string? Name = null,",
+        "    [property: MaxLength(3)] string? Tag = null,",
+        "    [property: Check(typeof(Seen), \"Say\")] string? Note = null);",
+        "public static class Seen { " + SayMethod + " }",
+        "public sealed record Basket(",
+        "    [property: Valid] IReadOnlyList<Entry>? Entries, [property: Valid] List<Entry>? Spares = null,",
+        "    [property: Valid] List<Entry?>? Maybes = null, List<Spot>? Spots = null);",
+        "public readonly record struct Spot(string? Name = null);",
+        "public sealed class ThingController",
+        "{",
+        McpTool("basket.set"),
+        "    public Task<Outcome<Thing>> Set(Basket body) =>",
+        "        Task.FromResult(Outcome<Thing>.Ok(new Thing { Seen = \"packed\" }));",
+        "}"), true);
+
+    private static (bool Failed, string Text) Mcp(string arguments)
+    {
+        var result = McpCall(Basket, "FxCollection", "basket.set", arguments);
+        return (result.TryGetProperty("isError", out var flag) && flag.GetBoolean(), McpText(result));
+    }
+
+    [Theory(DisplayName = "[UC-025] an MCP body whose lists are absent, empty, valid or hold a null of a nullable "
+                          + "element type runs the action")]
+    [InlineData("""{"entries":[]}""")]
+    [InlineData("""{"entries":[{"name":"a"}],"spares":null}""")]
+    [InlineData("""{"entries":[{"name":"a"}],"spares":[{"name":"b","tag":"abc"}]}""")]
+    [InlineData("""{"entries":[{"name":"a"}],"maybes":[null,{"name":"b"},null]}""")]
+    [InlineData("""{"entries":[{"name":"a"}],"maybes":[null]}""")]
+    [InlineData("""{"entries":[{"name":"a"}],"spots":[{"name":"x"},{}]}""")]
+    public void Mcp_a_valid_list_runs_the_action(string arguments)
+    {
+        Assert.Equal((false, "packed"), Mcp(arguments));
+    }
+
+    [Theory(DisplayName = "[SEC][UC-025] an MCP list refuses a null element of a non-nullable type with the binder's "
+                          + "text, ahead of an earlier invalid element, and a non-object element of a nullable one")]
+    [InlineData("""{"entries":[{"name":"a"},null]}""", "entries[1] is a null")]
+    [InlineData("""{"entries":[{}],"spares":[null]}""", "spares[0] is a null")]
+    [InlineData("""{"entries":[{"name":"a"}],"maybes":[1]}""", "maybes[0] is a number")]
+    [InlineData("""{"entries":[{"name":"a"}],"spots":[{"name":"x"},null]}""", "spots[1] is a null")]
+    [InlineData("""{"entries":[{"name":"a"}],"spots":[3]}""", "spots[0] is a number")]
+    [InlineData("""{"entries":[{"name":"a"}],"maybes":[null,"x"]}""", "maybes[1] is a string")]
+    public void Mcp_a_null_or_foreign_element_is_refused_by_the_binder(string arguments, string message)
+    {
+        var (failed, text) = Mcp(arguments);
+
+        Assert.True(failed, text);
+        Assert.Contains(message, text, Ordinal);
+        Assert.Contains("must be an object", text, Ordinal);
+    }
+
+    [Theory(DisplayName = "[SEC][UC-025] an MCP body with an invalid element is a tool error naming its runtime index")]
+    [InlineData("""{"entries":[{"name":"a"}],"maybes":[null,{}]}""", "maybes[1].name is needed")]
+    [InlineData("""{"entries":[{"name":"a"},{"name":"b","note":"x\u0001y"}]}""", "unknown sku x\u0001y")]
+    [InlineData("""{"entries":[{"name":"a"},{"name":"b"},{}]}""", "entries[2].name is needed")]
+    [InlineData("""{"entries":[{"name":"a"}],"spares":[{"name":"b"},{"name":"c","tag":"long"}]}""",
+        "Tag must be at most 3 characters")]
+    public void Mcp_an_invalid_element_is_refused_with_its_index(string arguments, string message)
+    {
+        var (failed, text) = Mcp(arguments);
+
+        Assert.True(failed, text);
+        Assert.Contains(message, text, Ordinal);
+        Assert.DoesNotContain("packed", text, Ordinal);
     }
 }

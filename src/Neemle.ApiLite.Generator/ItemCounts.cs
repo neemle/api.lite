@@ -46,12 +46,8 @@ internal static class ItemCounts
               + $"{Text(Bound(maximum))} leave none)"
             : null;
 
-    private static string? SizeMember(ITypeSymbol type) => type switch
-    {
-        IArrayTypeSymbol { IsSZArray: true } => ByLength,
-        INamedTypeSymbol named when Counted.Contains(named.OriginalDefinition.ToDisplayString()) => ByCount,
-        _ => null,
-    };
+    private static string? SizeMember(ITypeSymbol type) =>
+        ElementOf(type) is null ? null : type is IArrayTypeSymbol ? ByLength : ByCount;
 
     private static int Bound(AttributeData attribute) => ValidationKind.IntArgument(attribute);
 

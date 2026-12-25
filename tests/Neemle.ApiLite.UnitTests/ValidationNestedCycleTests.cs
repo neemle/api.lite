@@ -37,7 +37,7 @@ public sealed class ValidationNestedCycleTests
         public sealed class D { [Required] public string? Code { get; set; } }
         """;
 
-    private static (Built Built, int Visited, int Distinct) Walked(string source, string root)
+    internal static (Built Built, int Visited, int Distinct) Walked(string source, string root)
     {
         var built = RunWithWatchdog(() => Build(source));
         var visited = RunWithWatchdog(

@@ -39,9 +39,12 @@ internal static class ValidationNestedFixture
         return made;
     }
 
-    internal static object Wrap(Assembly assembly, string type, object? inner, bool present = true)
+    internal static object Wrap(Assembly assembly, string type, object? inner, bool present = true) =>
+        Wrap(assembly.GetType("Probe." + type)!, inner, present);
+
+    internal static object Wrap(Type element, object? inner, bool present = true)
     {
-        var closed = typeof(Optional<>).MakeGenericType(assembly.GetType("Probe." + type)!);
+        var closed = typeof(Optional<>).MakeGenericType(element);
         return present ? closed.GetMethod("Of")!.Invoke(null, [inner])! : closed.GetProperty("Absent")!.GetValue(null)!;
     }
 

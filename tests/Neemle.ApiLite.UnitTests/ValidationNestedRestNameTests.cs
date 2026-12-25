@@ -74,7 +74,7 @@ public sealed class ValidationNestedRestNameTests
             Methods(Text()));
     }
 
-    private static object Make(Assembly assembly, string type, params (string Member, object? Value)[] values)
+    internal static object Make(Assembly assembly, string type, params (string Member, object? Value)[] values)
     {
         var clr = assembly.GetType("F." + type)!;
         var made = Activator.CreateInstance(clr)!;
@@ -82,7 +82,7 @@ public sealed class ValidationNestedRestNameTests
         return made;
     }
 
-    private static string? Validate(Assembly assembly, string name, object instance, params string[] path)
+    internal static string? Validate(Assembly assembly, string name, object instance, params string[] path)
     {
         var types = new[] { instance.GetType() }.Concat(path.Select(_ => typeof(string))).ToArray();
         return (string?)assembly.GetType("Neemle.ApiLite.Validation.GeneratedValidation")!

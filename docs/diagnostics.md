@@ -178,9 +178,9 @@ whose validator is not called. In the body of an MCP tool a `List<T>` or an `IRe
 bound and each element is checked (`entries[2].name is needed`), and an array or an `IReadOnlyCollection<T>` of them is
 not bound and is `APILITE007`. A JSON null element of such a list is accepted when the element is annotated as nullable
 (`List<Entry?>`) and the action receives it as null, and it is refused by the binder when the element is not. An
-element that is a collection of the framework (`List<List<string>>`) or a nullable of a built-in value (`List<int?>`)
-is not bound and is `APILITE007`, and a positional record of the host that implements `IEnumerable<T>` is bound like a
-record that does not.
+element that is a collection of the .NET runtime libraries (`List<List<string>>`) or a nullable of a built-in value
+(`List<int?>`) is not bound and is `APILITE007`, and a positional record of the host that implements `IEnumerable<T>`
+is bound like a record that does not.
 
 `[Required]`, `[Email]`, `[MinLength]` and
 `[MaxLength]` are not: one of them on a member of a type it does not take is ignored, as it always was, and reports

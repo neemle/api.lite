@@ -155,8 +155,10 @@ internal static class ValidationKinds
 
     internal static readonly IReadOnlyList<ValidationKind> Paired = [.. All.Where(kind => kind.Pair is not null)];
 
+    internal static bool IsSizeKind(string kind) => kind == MinItemsKind || kind == MaxItemsKind;
+
     internal static bool IsSizeAttribute(string? metadataName) =>
-        metadataName == MinItems.MetadataName || metadataName == MaxItems.MetadataName;
+        All.Any(kind => kind.MetadataName == metadataName && IsSizeKind(kind.Kind));
 
     internal static TemplatePlaceholder AllowedOf(string kind) =>
         All.SingleOrDefault(entry => entry.Kind == kind)?.Allowed ?? Unlisted;

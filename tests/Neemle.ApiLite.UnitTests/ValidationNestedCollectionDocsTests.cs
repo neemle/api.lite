@@ -1,6 +1,6 @@
-using System.Text.RegularExpressions;
 using Xunit;
 using static System.StringComparison;
+using static Neemle.ApiLite.Tests.ValidationNestedCollectionFixture;
 using static Neemle.ApiLite.Tests.ValidationNestedFixture;
 using static Neemle.ApiLite.Tests.ValidationWatchdog;
 
@@ -9,13 +9,6 @@ namespace Neemle.ApiLite.Tests;
 [Trait("Layer", "Unit")]
 public sealed class ValidationNestedCollectionDocsTests
 {
-    private const string Shared = """
-        public sealed class Line { [Required] public string? Name { get; set; } }
-        public sealed class Bad { public string? N { get; set; } }
-        public struct Pt { [Required] public string? P { get; set; } }
-        public sealed class Box<T> { [Required] public string? B { get; set; } }
-        """;
-
     private const string Takes =
         "It also takes a `T[]`, a `List<T>`, an `IReadOnlyList<T>` or an `IReadOnlyCollection<T>` of such a class";
 
@@ -42,17 +35,18 @@ public sealed class ValidationNestedCollectionDocsTests
         "An element is evaluated once, in the order of its rules, up to the first refusal: a `[Check]` method is "
         + "called once for it and the refusal keeps the path of the element.";
 
+    private static string Doc() =>
+        GeneratorCompileHarness.Flat(File.ReadAllText(LibraryTree.Path("docs", "diagnostics.md")));
+
     private static string Paragraph()
     {
-        var doc = File.ReadAllText(LibraryTree.Path("docs", "diagnostics.md"));
+        var doc = Doc();
         var start = doc.IndexOf("`[Valid]` is checked this way too", Ordinal);
-        var end = doc.IndexOf("whose validator is not called.", start, Ordinal);
-        return Regex.Replace(doc[start..end], @"\s+", " ");
+        return doc[start..doc.IndexOf("whose validator is not called.", start, Ordinal)];
     }
 
-    private static bool Refuses(string member) => RunWithWatchdog(() => Build(
-        Shared + "public sealed class Host { [Valid] public " + member + " Member { get; set; } }"))
-        .Findings("APILITE042").Length == 1;
+    private static bool Refuses(string member) =>
+        RunWithWatchdog(() => Hosted(member)).Findings("APILITE042").Length == 1;
 
     public static TheoryData<string, string, bool> Claims => new()
     {
@@ -102,12 +96,10 @@ public sealed class ValidationNestedCollectionDocsTests
     [Fact(DisplayName = "[UC-025] [APIL-110] the docs state the index in the path, from 0 and counting a null element")]
     public void The_docs_state_the_index()
     {
-        var doc = Regex.Replace(File.ReadAllText(LibraryTree.Path("docs", "diagnostics.md")), @"\s+", " ");
-
         Assert.Contains(
             "A `[Valid]` member that is a collection adds the index of the element, counted from 0 and counting a null "
             + "element, in brackets after its name: `lines[2].name is needed` from `Validate` and "
-            + "`the_items[2].zip_code is needed` on a REST body.", doc, Ordinal);
+            + "`the_items[2].zip_code is needed` on a REST body.", Doc(), Ordinal);
     }
 
     [Fact(DisplayName = "[UC-025] [APIL-110] the docs state which collections of an MCP body are bound, as the build "
@@ -119,17 +111,13 @@ public sealed class ValidationNestedCollectionDocsTests
             + "element is checked (`entries[2].name is needed`), and an array or an `IReadOnlyCollection<T>` of them "
             + "is not bound and is `APILITE007`. A JSON null element of such a list is accepted when the element is "
             + "annotated as nullable (`List<Entry?>`) and the action receives it as null, and it is refused by the "
-            + "binder when the element is not. An element that is a collection of the framework "
+            + "binder when the element is not. An element that is a collection of the .NET runtime libraries "
             + "(`List<List<string>>`) or a nullable of a built-in value (`List<int?>`) is not bound and is "
             + "`APILITE007`, and a positional record of the host that implements `IEnumerable<T>` is bound like a "
             + "record that does not.", Tail(), Ordinal);
     }
 
-    private static string Tail()
-    {
-        var doc = Regex.Replace(File.ReadAllText(LibraryTree.Path("docs", "diagnostics.md")), @"\s+", " ");
-        return doc[doc.IndexOf("whose validator is not called.", Ordinal)..];
-    }
+    private static string Tail() => Doc()[Doc().IndexOf("whose validator is not called.", Ordinal)..];
 
     [Theory(DisplayName = "[UC-025] [APIL-110] the attribute remarks state what the probes above show")]
     [InlineData("It may also be a <c>T[]</c>, a <c>List&lt;T&gt;</c>, an <c>IReadOnlyList&lt;T&gt;</c> or an "
@@ -144,6 +132,6 @@ public sealed class ValidationNestedCollectionDocsTests
     {
         var text = File.ReadAllText(LibraryTree.Path("src", "Neemle.ApiLite.Runtime", "ValidAttribute.cs"));
 
-        Assert.Contains(sentence, Regex.Replace(text.Replace("///", ""), @"\s+", " "), Ordinal);
+        Assert.Contains(sentence, GeneratorCompileHarness.Flat(text.Replace("///", "")), Ordinal);
     }
 }
