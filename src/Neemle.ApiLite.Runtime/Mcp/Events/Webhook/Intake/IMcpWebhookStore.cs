@@ -4,6 +4,10 @@ namespace Neemle.ApiLite;
 /// Where webhook subscriptions are kept. A host replaces it; the default holds them in this instance only. A stored
 /// subscription is one whose endpoint was verified.
 /// </summary>
+/// <remarks>
+/// The library never removes a subscription because it expired: removing expired records is the store's own task, at a
+/// time of its choosing. The built-in store does it when it lists the active ones.
+/// </remarks>
 public interface IMcpWebhookStore
 {
     /// <summary>
@@ -12,6 +16,10 @@ public interface IMcpWebhookStore
     /// </summary>
     bool IsDurable { get; }
 
+    /// <summary>
+    /// The subscription of that id, or null. An expired one may be returned: the library takes it for absent, so a
+    /// store need not filter it.
+    /// </summary>
     ValueTask<McpWebhookSubscription?> FindAsync(string id, CancellationToken cancellationToken = default);
 
     /// <summary>Adds the subscription, or replaces the one of the same id.</summary>
@@ -27,7 +35,9 @@ public interface IMcpWebhookStore
     ValueTask SaveCursorAsync(string id, string cursor, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Claims a subscription for one delivering owner: null while another holds it. Disposing the claim frees it.
+    /// Claims a subscription for one delivering owner: null while another holds it. Disposing the claim frees it. The
+    /// claim is on the id, not on a record: the id need not name a stored subscription, and a claim stays held when the
+    /// subscription of that id is removed or replaced.
     /// </summary>
     ValueTask<IAsyncDisposable?> TryClaimAsync(string id, CancellationToken cancellationToken = default);
 }
