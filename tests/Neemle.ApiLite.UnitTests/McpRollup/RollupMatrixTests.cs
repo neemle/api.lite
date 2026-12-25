@@ -34,7 +34,7 @@ public sealed class RollupMatrixTests
 
     // A hold that ends when it is cancelled, and a poll under a failure detector, wait for no length of time.
     private static readonly Regex NoWindow = new(
-        "Task[.]Delay[(](Timeout[.]Infinite(TimeSpan)?,|1, detector[.]Token[)])");
+        @"Task[.]Delay[(]\s*(Timeout[.]Infinite(TimeSpan)?\s*,|1,\s*detector[.]Token\s*[)])");
 
     [Theory(DisplayName = "[APIL-169 AC1] every use case of the tree has a security test")]
     [InlineData("040")]
@@ -67,13 +67,27 @@ public sealed class RollupMatrixTests
         var found = TreeFolders.SelectMany(Sources)
             .Concat(Directory.EnumerateFiles(
                 System.IO.Path.Combine(tests, "Neemle.ApiLite.TestSupport", "Mcp"), "*.cs", SearchOption.AllDirectories))
-            .SelectMany(file => File.ReadLines(file)
-                .Where(line => Clock.IsMatch(NoWindow.Replace(Literal.Replace(line, "\"\""), "")))
-                .Select(line => System.IO.Path.GetRelativePath(tests, file).Replace('\\', '/') + ": " + line.Trim()))
+            .SelectMany(file => Waiting(File.ReadLines(file))
+                .Select(line => System.IO.Path.GetRelativePath(tests, file).Replace('\\', '/') + ": " + line))
             .Order(StringComparer.Ordinal);
 
         Assert.Empty(found);
     }
+
+    [Theory(DisplayName = "[APIL-169 AC10] a hold written over lines is no window, and a timed wait is one")]
+    [InlineData("Task.Delay(\n    Timeout.InfiniteTimeSpan,\n    token);", 0)]
+    [InlineData("await Task.Delay(1, detector.Token);", 0)]
+    [InlineData("await Task.WhenAny(second, Task.Delay(Observed));", 1)]
+    public void A_wait_is_told_from_a_hold(string source, int windows) =>
+        Assert.Equal(windows, Waiting(source.Split('\n')).Count());
+
+    // The lines that wait on the clock, strings aside: a call that holds until it is cancelled is taken out first, over
+    // the whole text, because it can be written over several lines.
+    private static IEnumerable<string> Waiting(IEnumerable<string> lines) => NoWindow
+        .Replace(string.Join('\n', lines.Select(line => Literal.Replace(line, "\"\""))), "")
+        .Split('\n')
+        .Where(line => Clock.IsMatch(line))
+        .Select(line => line.Trim());
 
     private static IEnumerable<string> Sources(string folder) => Projects
         .Select(project => System.IO.Path.Combine(LibraryTree.Root, "tests", project, folder))
