@@ -295,7 +295,7 @@ now refused, on REST and MCP, also a stored value that a client sends back: `use
 trailing space, a quoted local part. `[Pattern("@")]` keeps the old leniency.
 
 **Phone numbers.** The library has no phone rule. A host checks a phone number with a `[Check]` method of its own;
-[demo-phone](../demo-phone/Contacts.cs) shows one over Google's libphonenumber.
+[demo-phone](../demo-phone/PhoneRules.cs) shows one over Google's libphonenumber.
 
 ## The host contract
 
