@@ -57,7 +57,7 @@ public sealed class ValidationOptionalClearableTests
     private static object? Value(string kind, string shape, string state)
     {
         var invalid = kind switch { "Required" => " ", "Email" => "abc", "Min" => "ab", _ => "abcd" };
-        var valid = kind switch { "Required" => "ok", "Email" => "a@b", "Min" => "abc", _ => "abc" };
+        var valid = kind switch { "Required" => "ok", "Email" => "a@b.c", "Min" => "abc", _ => "abc" };
         return (shape, state) switch
         {
             ("Text", "absent" or "null") => null,

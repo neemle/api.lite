@@ -51,8 +51,9 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
     private CsExpression Invalid(CsExpression message) =>
         ToolError(message, Envelope(ErrorKind("Validation"), message));
 
-    private CsExpression Refused(Binder binder, CsExpression message) =>
-        binder.Helper == "TryGuidSet" || binder.TypeArg is not null ? Invalid(message) : ToolError(message);
+    private CsExpression Refused(Binder binder, CsExpression message, bool required) =>
+        binder.Helper is "TryGuidSet" || binder.TypeArg is not null || required && binder.Helper is "TryDate"
+            ? Invalid(message) : ToolError(message);
 
     private CsExpression ErrorKind(string member) => Gen.TypeRef(B.OutcomeErrorKind).Member(member);
 
@@ -767,6 +768,9 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
 
             var index = bindings.Count;
             var local = $"__k{index}";
+            var demanded = !binder.Optional || names.Any(
+                n => groupedSpellings.ContainsKey(n) || requiredArguments.Contains(n, System.StringComparer.Ordinal));
+            var blank = McpReadGuards.Blank(Args, names, binder.Helper, demanded, Invalid);
             if (binder.Guard)
             {
                 if (names.Length != 1)
@@ -794,8 +798,8 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 }
                 else
                     guarded = Guard(Gen.Not(Call(Gen.OutVar($"__g{index}"))),
-                        Cs.Return(Refused(binder, Cs.Id($"__g{index}"))));
-                bindings.Add([guarded]);
+                        Cs.Return(Refused(binder, Cs.Id($"__g{index}"), demanded)));
+                bindings.Add([.. blank, guarded]);
                 slots[slot] = (local, binder.Helper, true);
                 return local;
             }
@@ -805,7 +809,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 .ToList()));
             if (binder.Optional)
             {
-                bindings.Add([.. McpReadGuards.Arguments(Args, names, binder.Helper, local, Invalid), read]);
+                bindings.Add([.. blank, .. McpReadGuards.Arguments(Args, names, binder.Helper, local, Invalid), read]);
                 slots[slot] = (local, binder.Helper, true);
                 return local;
             }
@@ -837,22 +841,18 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 if (maskEchoes)
                 {
                     Refuse(spc, where,
-                        $"'{slot}' is a REQUIRED argument whose bind failure is answered with the Mask, and this "
-                        + "tool's Mask echoes an argument. That refusal is emitted while the wrapper is still "
-                        + "reading its arguments, so the value the Mask names may not have been bound yet and the "
-                        + "caller would be handed the placeholder text itself. "
+                        $"'{slot}' is a REQUIRED argument and this tool's Mask echoes an argument. An echoing Mask "
+                        + "is admitted only where every required argument declares what its unreadable value answers. "
                         + (unfailable
                             ? $"Drop the echo from the Mask: this argument binds through {ArgsType}.{binder.Helper}, "
                               + "which cannot fail behind the pre-dispatch validators, so a Malformed literal here "
                               + "would be refused as a diagnostic no caller can be shown"
-                            : "Declare a Malformed literal for this argument — an unreadable value and a masked row "
-                              + "are different verdicts and this is the declaration that keeps them apart — or drop "
-                              + "the echo from the Mask"));
+                            : "Declare a Malformed literal for this argument, or drop the echo from the Mask"));
                     return null;
                 }
-                refusal = ToolError(Cs.Literal(mask));
+                refusal = Invalid(Cs.Literal(McpReadGuards.RequiredRefusal(names, binder.Helper)));
             }
-            bindings.Add([read, Guard(Gen.IsNot(Cs.Id(local), Gen.Capture(bound)), Cs.Return(refusal))]);
+            bindings.Add([.. blank, read, Guard(Gen.IsNot(Cs.Id(local), Gen.Capture(bound)), Cs.Return(refusal))]);
             slots[slot] = (bound, binder.Helper, false);
             return bound;
         }
@@ -1410,11 +1410,8 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
             slots, declarations, declaredPlan);
         if (SecurityGates(security) is not { } gates) return null;
         var body = new List<CsStatement>(gates.Authentication);
-        if (B.ActorEnter.Length > 0)
-            body.Add(new CsStatement(StatementKind.UsingDeclaration)
-            {
-                Resource = Cs.Var("__actor", Cs.RawExpression(B.ActorEnter).Call(Cs.Id("__uid"))),
-            });
+        body.AddRange(SubjectRefusal(security.Security, writeAudit is not null || denying.Length > 0));
+        if (B.ActorEnter.Length > 0) body.Add(ActorScope(security.Security));
         body.AddRange(bindings.SelectMany(x => x));
         body.AddRange(scopeEntries);
         body.AddRange(gates.Access);
@@ -1946,6 +1943,12 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         var bindings = new List<CsStatement>();
         var parts = new List<string>();
         var index = 0;
+        var declared = Positional(shape).Select(x => Cs.Literal(Casing.Camel(x.Name))).ToArray();
+        bindings.Add(Guard(
+            Gen.Not(Args.Member("TryDeclaredMembers").Call(
+                Cs.Id("__el"), Cs.Id("__path"), Gen.ArrayOf(Cs.Type<string>(), declared),
+                Gen.Out(Cs.Id("__err")))),
+            Cs.Return(Cs.Literal(false))));
         foreach (var member in Positional(shape))
         {
             var argument = Casing.Camel(member.Name);
