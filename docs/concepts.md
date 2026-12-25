@@ -314,12 +314,17 @@ public on both. There is no `[AllowAnonymous]` and no policy name.
 In this order, on both surfaces:
 
 1. Authentication. REST: `IAuthenticator`; no caller answers `401 {"error":"Unauthorized"}`. MCP: a caller whose
-   `McpCaller.UserId` is missing or is not a Guid is refused on a private tool with the tool error of kind `Forbidden`
-   and the text `Unauthorized`; nothing runs and nothing is audited. The refusal is the first statement of the MCP
-   wrapper, before any argument is read, and the generated host asks it of a private tool before it checks the call's
-   arguments (`McpHost.RequiresAuthentication`), so an anonymous caller learns nothing from an argument error. A host
-   that serves MCP through its own endpoint (see below) checks arguments in its own order: it puts the same refusal
-   before `ValidateShape`.
+   `McpCaller.UserId` is missing or is the empty Guid is refused on a private tool with the tool error of kind
+   `Forbidden` and the text `Unauthorized`. A caller whose subject is not a Guid is a bad request where the current
+   user is needed as a Guid, with the text `the current user's identifier is not a GUID`: MCP answers every private
+   tool with the tool error of kind `Validation`; REST answers `400 {"error":...}` on an endpoint with a `Guid`
+   `[CurrentUser]`, a model gate, a route ownership hook or a denial audit that takes the actor, and on every
+   authenticated endpoint where `ApiLiteActorEnter` is bound. Any other REST endpoint serves that caller, and
+   `IAuthorizer` is asked about the subject text as sent. In every refusal nothing runs and nothing is audited. On MCP
+   the generated host refuses a private tool before it checks the call's arguments
+   (`McpHost.RequiresAuthentication`), so such a caller learns nothing from an argument error. A host that serves MCP
+   through its own endpoint (see below) checks arguments in its own order: it puts the same refusal before
+   `ValidateShape`.
 2. The models. REST: the model gate of the route. It reads the id of the token the route names, asks the model's
    question (`Reach`, or the method of the gate the action carries), writes the id into the facts type when the host
    declares one, and asks `ParentOf` for each parent up the chain, writing each parent's id too; a parent that is not
@@ -471,6 +476,70 @@ value is read, cannot be read. `McpArgs.TryReadable(a, name, form, out error)` t
 
 An application's own checks go between these calls; for example a policy check before `ValidateShape`, a check of its
 own before `ValidateValues`, and `McpMarkupLeakGate` last, before the generated dispatcher runs the tool.
+
+## MCP eras, discovery, runtime tools and notifications
+
+`McpOptions.Eras` chooses what `POST McpPath` speaks: `Legacy` (revision `2025-06-18`: `initialize`, `ping`,
+`tools/list`, `tools/call`), `Modern` (revision `2026-07-28`) or `Both`, the default. A request is modern when the
+`MCP-Protocol-Version` header or the `_meta` protocol version of its body is `2026-07-28`; a marker newer than that, or
+one of an era that is not enabled, is answered `400` with `-32022` and the supported versions. A request without a modern
+marker is served as before.
+
+A modern request carries `MCP-Protocol-Version` and `Mcp-Method`, and `Mcp-Name` where the method names a thing; a
+missing or differing header is `400` with `-32020`. An unknown method is `404` with `-32601`, and an unknown tool is
+`-32602`. `server/discover` answers the supported versions, the capabilities and the instructions, with `ttlMs`
+(`McpOptions.CacheTtl`, 60 seconds by default; zero is allowed) and `cacheScope`.
+
+**Origin.** On both eras a request with an `Origin` header that is neither the request's own origin nor listed in
+`McpOptions.AllowedOrigins` is answered `403`. An entry is an `http` or `https` origin written `scheme://host[:port]`, or
+the literal `null`, and is never a null reference. `X-Forwarded-*` is not read: behind a TLS-terminating proxy configure
+ASP.NET forwarded headers or list the public origin. A forged `Host` header with an equal `Origin` passes, so a host on
+the open internet needs `AllowedOrigins` against DNS rebinding.
+
+**Changes a legacy client can see.** Four, all decided: the `Origin` rule above; `tools/list` on both eras leaves out
+tools the caller could not call, for hosts whose generated tools declare access; a modern marker newer than supported or
+naming a disabled era is `400` with `-32022`; `GET` and `DELETE` stay `405` with `Allow: POST`, unchanged. Everything
+else on the legacy era is served byte for byte as before.
+
+**Runtime tools.** `IMcpToolRegistry` is an overlay over the generated catalogue: it adds tools, replaces the spec of a
+generated tool and removes one. An added tool carries its spec, optionally an output schema, the access it declares
+(`McpToolSecurity`: public, authenticated or a permission, and an optional gate) and its handler; a tool that declares no
+access is refused. A replaced generated tool carries only the spec and the output schema: its gates and handler stay the
+host's. The registry is per process. A handler receives `IMcpProgress` through `McpToolInvocation.Progress`; a generated
+action does not report progress.
+
+**The visibility hook.** An `IMcpVisibilityHook` service (several are asked in registration order) receives the tool
+names the access rules left and may only remove names. It must decide per name: on `tools/call` it is asked with the one
+name, and a tool it removes is refused. While a hook is registered `cacheScope` is `private`. A hook that throws stops
+the chain and leaves only the tools open to every caller among those earlier hooks kept; when a hook cannot be built,
+none runs and only the tools open to every caller remain. A tool that must stay hidden even then needs an access that is
+not public, not a hook alone. An undeclared name answers unknown-tool while a hidden one answers the refusal, so the
+name of a protected tool can be probed. A generated host's `Catalogue` must be the same for every caller.
+
+**Change signals.** `IMcpChangeSignal` carries that something changed, and nothing else. The signal is not durable and is
+delivered at most once. A host that changes something the registry does not know about publishes `ToolsChanged` itself,
+and so does a host that replaces the registry. `Subscribe` takes an `Action<McpSignalKind>`: give it no async lambda. The
+handler runs on a pool thread, one call at a time, without the publisher's user or request; more than 64 pending signals
+are dropped and counted. Several instances register an `IMcpSignalDistributor` for outbound signals and call
+`McpSignalReceiver.Receive` for inbound ones; the host authenticates that bus, applies tool mutations to each instance,
+and replays only real differences. Without a distributor a stream on another instance learns of a change when `ttlMs`
+ends.
+
+**Listening.** `subscriptions/listen` opens a server-sent event stream; `server/discover` declares `listChanged` only
+with a registry and a change signal. Its request id is a string or number of at most 256 characters of raw JSON.
+Changes made before the acknowledgement are not replayed: a client calls `tools/list` after it. `McpOptions.MaxStreams`
+(100) is one limit for the process and there is no per-caller cap, so one caller can hold every stream slot; beyond the
+limit the answer is `503` with `Retry-After`. A client more than `McpOptions.StreamQueueFrames` (64) frames behind is
+disconnected. `McpOptions.KeepAlive` (15 seconds) is the interval of keep-alive comments. The library bounds no request
+body: the host's limit does.
+
+**Progress.** A `tools/call` with a `progressToken`, an event-stream `Accept` and a scalar id reserves one stream slot
+before the handler runs, so it is refused `503` while all slots are taken. The stream opens at the first accepted report.
+Reports are increasing and at most one per `McpOptions.ProgressMinInterval` (100 ms); a message is cut at 4096
+characters. `McpOptions.ProgressWriteTimeout` (10 seconds) bounds each blocked write; a response-body wrapper of the
+host must honour cancellation and abort for that bound to hold.
+
+**Events.** Poll, push and webhook delivery of the application's events: see [MCP events](mcp-events.md).
 
 ## Errors
 

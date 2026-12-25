@@ -63,6 +63,9 @@ that file; the numbers follow the history of the package, and `APILITE008` is no
 | `APILITE064` | Error | A served call names, in its route or in the arguments of its tool, a model that the project generating the call does not declare and another assembly does, so its caller is never asked about that model; a controller that skips resource gates, a referenced controller no generator emitted an endpoint for and a tool marked Unscoped with a Reason are not reported |
 | `APILITE065` | Error | A gate attribute is written with a named argument, or with a constructor argument other than one string, which never reaches the gate method; caller information, an optional argument at its default and an empty params array are not reported |
 | `APILITE066` | Error | A REST request body nests more than 64 levels deep or reaches more than 2000 types |
+| `APILITE052` | Error | Two [McpEvent] types declare one event name, compared without regard to case |
+| `APILITE053` | Error | An [McpEvent] type declares no access: put [Authorize] or [RequirePermission] on the type |
+| `APILITE068` | Error | The payload or arguments schema of an [McpEvent] type cannot be derived |
 
 ## APILITE041: an ErrorMessage or a Code a validation attribute cannot use
 
@@ -607,3 +610,19 @@ take a part of the body each, or leave out the members the request does not carr
 described). When the type is declared in a referenced assembly the message names it (`'Node' is declared in assembly
 Shop`): that assembly cannot be changed here, so take a body type of your own in the action and map it to the library's
 type, or ask the owner of that assembly to remove the nesting or narrow the type.
+
+## APILITE052, APILITE053 and APILITE068: event type declarations
+
+The three are reported in the project of the `[McpToolHost]`, for the `[McpEvent]` types it registers, its own and
+those of the assemblies it references.
+
+- APILITE052: two types declare one event name. Names are compared without regard to case and nothing else is changed:
+  a space, a soft hyphen or another composition of an accented letter makes another name. Remedy: give each type a name
+  of its own.
+- APILITE053: a type declares no access. Remedy: put `[Authorize]` (any signed-in caller) or `[RequirePermission("p")]`
+  on the type.
+- APILITE068: the payload record, or the record named by `Arguments`, cannot be described as a JSON schema; the message
+  carries the reason. Remedy: the ones an `[McpEnvelope]` record has.
+
+Suppressing a report does not remove the declaration. Where Events are on, the application still refuses to start,
+with no event type of the declaring host registered.
