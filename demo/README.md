@@ -39,7 +39,8 @@ chapter and ends with `demo ok` (exit code 0) or `demo FAILED` (exit code 1). CI
 | --- | --- |
 | `Items.cs` | the whole API: the item records, `ItemsController` and the one-line MCP host. Each action is declared once with `[Get]`/`[Post]`/`[Put]`/`[Delete]`; three of them are also MCP tools (`[McpTool]`). |
 | `Program.cs` | the host: `AddApiLite()`, the three services the demo itself owns (the store, the field registry and the authenticator), `MapApiLite()`, run. |
-| `Auth.cs` | who the caller is: an `IAuthenticator` that accepts one fixed bearer token (the library ships none on purpose), and `DemoProviders`, a provider list per surface with a personal access token and an ASP.NET-delegation provider; `CallerController`, whose one action takes `[CurrentPat]` on both surfaces. |
+| `Auth.cs` | who the caller is: an `IAuthenticator` that accepts one fixed bearer token (the library ships none on purpose), and `DemoProviders`, a provider list per surface with a personal access token and an ASP.NET-delegation provider. |
+| `Caller.cs` | `CallerController`, whose one action takes `[CurrentPat]` on both surfaces. |
 | `Fields.cs` | fields defined at run time: the in-memory field registry, the check that holds an item's values against it, and the `fields` controller. |
 | `DemoCheck.cs` | the `--check` mode: the demo calling itself over HTTP. |
 | `ApiLiteDemo.csproj` | one `PackageReference` and `PublishAot=true`; no `ApiLite*` build property. |
