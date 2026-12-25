@@ -76,7 +76,7 @@ A client that listens with `subscriptions/listen` and `eventsListChanged: true` 
 
 `events/subscribe` takes `name`, `arguments`, `delivery: {mode: "webhook", url, secret}`, `cursor`, `maxAgeMs` and
 `ttlMs`, and answers `id`, `refreshBefore`, `cursor` and `truncated`. The request needs a signed-in caller (`-32024`
-otherwise) and `Mcp-Name` equal to the event name.
+otherwise; a blank or all-zero user id names nobody) and `Mcp-Name` equal to the event name.
 
 - `url` is an absolute `https` URL.
 - `secret` is made by the client: `whsec_` and the base64 of 24 to 64 bytes. It is never echoed; the store holds it, and
@@ -84,9 +84,9 @@ otherwise) and `Mcp-Name` equal to the event name.
 - Params that cannot be taken answer HTTP `400` with `-32602`; a `ttlMs` of 0 or less is one of them.
 - A type without webhook delivery answers `-32026`.
 
-The `id` is derived from the caller's user id, the URL, the event name and the canonical arguments. Subscribing again
-with the same four is a refresh: the same `id`, a new end, the secret replaced, and the position taken from `cursor`
-(null or absent: from now).
+The `id` is derived from the caller's user id, the URL, the event name (in any casing) and the canonical arguments.
+Subscribing again with the same four is a refresh: the same `id`, a new end, the secret replaced, and
+the position taken from `cursor` (null or absent: from now).
 
 A new subscription is stored only after the endpoint is verified: the library POSTs
 `{"type":"verification","challenge":...}`, signed, and the endpoint answers a `2xx` whose JSON body holds the same
@@ -154,8 +154,9 @@ private sealed class RefusingWrapper(IMcpWebhookClient inner, Uri refused) : IMc
 }
 ```
 
-The default client uses `https` only, platform certificate trust, no redirects, no cookies and no credentials, and ends
-an attempt after `McpOptions.WebhookTimeoutMs`. The connect timeout is not verified by a test.
+The default client uses `https` only, platform certificate trust, no redirects, no cookies and no credentials, sends no
+trace context or baggage of the caller's activity, and ends an attempt after `McpOptions.WebhookTimeoutMs`. The connect
+timeout is not verified by a test.
 
 ## Limits
 
