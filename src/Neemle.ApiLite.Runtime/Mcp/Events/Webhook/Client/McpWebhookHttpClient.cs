@@ -49,7 +49,10 @@ public sealed class McpWebhookHttpClient : IMcpWebhookClient, IDisposable
         try
         {
             using var answer = await http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, attempt.Token);
-            var body = await ReadAsync(answer.Content, request.ResponseLimit, attempt.Token);
+            // Only a 2xx body is read, so that a refusal keeps its status when its body stalls or breaks.
+            var body = answer.IsSuccessStatusCode
+                ? await ReadAsync(answer.Content, request.ResponseLimit, attempt.Token)
+                : ReadOnlyMemory<byte>.Empty;
             return new(McpWebhookOutcome.Answered, (int)answer.StatusCode, body);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)

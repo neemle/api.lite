@@ -100,15 +100,17 @@ internal sealed class McpEventsStreamLoop(McpEventsStreamFeed feed, McpEventsStr
         foreach (var occurrence in batch.Events)
         {
             ending.ThrowIfCancellationRequested();
-            var open = Rendered(occurrence) is { } frame
-                ? await CheckedAsync(frame, ending)
-                : await FailedAsync();
+            var frame = Rendered(occurrence);
+            var open = frame is { } rendered ? await CheckedAsync(rendered, ending) : await FailedAsync();
             if (!open) return false;
+            // A delivered occurrence ends a run of failures.
+            failing &= frame is null;
             if (occurrence?.Cursor is { } passed) feed.Passed(passed);
         }
 
         feed.Delivered(batch);
-        failing = false;
+        // So does a read that answers nothing; a batch of nothing but unusable occurrences does not.
+        failing &= batch.Events.Count > 0;
         Schedule(batch.HasMore && batch.Events.Count > 0);
         return true;
     }

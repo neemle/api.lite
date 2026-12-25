@@ -133,8 +133,8 @@ public sealed class PushHttpTests : IAsyncLifetime, IAdmissionStage
     [InlineData("{\"name\":\"nothing\"}", "nothing", "text/event-stream", 200, "-32023")]
     [InlineData("{\"name\":\"private\"}", "private", "text/event-stream", 200, "-32024")]
     [InlineData("{\"name\":\"polled\"}", "polled", "text/event-stream", 200, "-32026")]
-    [InlineData("{\"name\":\"orders\",\"heartbeatMs\":\"1\"}", "orders", "text/event-stream", 200, "-32602")]
-    [InlineData("{\"name\":\"orders\",\"cursor\":\"AAAA\"}", "orders", "text/event-stream", 200, "-32602")]
+    [InlineData("{\"name\":\"orders\",\"heartbeatMs\":\"1\"}", "orders", "text/event-stream", 400, "-32602")]
+    [InlineData("{\"name\":\"orders\",\"cursor\":\"AAAA\"}", "orders", "text/event-stream", 400, "-32602")]
     public async Task Refusals_over_http(string parameters, string name, string accept, int status, string expected)
     {
         using var request = Request(parameters, name, accept);
