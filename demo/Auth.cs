@@ -10,6 +10,9 @@
 // DemoProviders, below, shows the other way: an ordered list of providers on each surface (--check chapters 10 and 11
 // run it on a second host). REST takes a personal access token or the token above; MCP takes a personal access token
 // or a sign-on token that an ASP.NET authentication handler of the demo's own accepts. The tokens are fixed demo values.
+//
+// CallerController, at the end, takes [CurrentPat]: on MCP the parameter holds what DemoPatMapper makes of the personal
+// access token of the call; on REST it is null.
 
 using System.Security.Claims;
 using System.Security.Cryptography;
@@ -51,6 +54,7 @@ public static class DemoProviders
                 SsoScheme, new AuthSchemeDescriptor("sso", OpenApiSecuritySchemeObject.Http("bearer"))));
         });
         services.AddSingleton<IAuthenticator, DemoAuthenticator>();
+        services.AddSingleton<IPatMapper<DemoPat>, DemoPatMapper>();
     }
 
     // The application's lookup. It compares in constant time; limiting how often a token may be guessed is also the
@@ -77,4 +81,31 @@ public sealed class DemoSsoHandler(
         return Task.FromResult(AuthenticateResult.Success(
             new AuthenticationTicket(new ClaimsPrincipal(identity), Scheme.Name)));
     }
+}
+
+// What a personal access token is to this application. The library never builds it: the application's mapper does.
+public sealed record DemoPat(string Id);
+
+public sealed class DemoPatMapper : IPatMapper<DemoPat>
+{
+    public PatMapping<DemoPat>? From(AuthPrincipal principal) =>
+        new PatMapping<DemoPat>(principal.Subject, new DemoPat(principal.CredentialId ?? "unnamed"));
+}
+
+public sealed record CallerToken(string Token);
+
+public static class CallerView
+{
+    public static string Render(CallerToken caller) => "token " + caller.Token;
+}
+
+// One public action on both surfaces that names the personal access token of its call, when it is handed one.
+[ApiController("caller")]
+public class CallerController
+{
+    [McpTool("caller.token", Description = "Name the personal access token of this call.",
+        Mask = "The token could not be read", View = typeof(CallerView))]
+    [Get("")]
+    public Task<Outcome<CallerToken>> Token([CurrentPat] DemoPat? pat) =>
+        Task.FromResult(Outcome<CallerToken>.Ok(new CallerToken(pat?.Id ?? "none")));
 }

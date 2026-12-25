@@ -23,7 +23,10 @@ public sealed class AuthOpenApiEmissionDemoTests
             .Replace(Escaped(Marker), Escaped(Alias), StringComparison.Ordinal)
             .Replace(""",\"401\":{\"description\":\"Unauthorized\"}""", "", StringComparison.Ordinal);
 
-        Assert.Equal(MergeBaseHash, DemoBuild.Hash(reverted));
+        var actual = DemoBuild.Hash(reverted);
+        Assert.True(
+            string.Equals(MergeBaseHash, actual, StringComparison.Ordinal),
+            "GOLDEN OpenApi-reverted " + actual);
     }
 
     [Fact(DisplayName = "[UC-030] [APIL-133 AC7] the document of /openapi-fields.json declares bearer, requires it of "
