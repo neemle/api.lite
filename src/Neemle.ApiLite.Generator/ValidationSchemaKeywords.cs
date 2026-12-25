@@ -95,7 +95,5 @@ internal static class ValidationSchemaKeywords
     private static IEnumerable<string> Bounds(
         IEnumerable<ValidationRule> rules, ValidationKind kind, string openApiVersion) =>
         Of(rules, kind.Kind)
-            .Where(rule => double.IsFinite(
-                double.Parse(rule.Args[3], NumberStyles.Float, CultureInfo.InvariantCulture)))
             .Select(rule => kind.SchemaBound(openApiVersion, rule.Args[3], rule.Args[4].Length > 0)!);
 }
