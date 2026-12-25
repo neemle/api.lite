@@ -18,11 +18,11 @@ internal static class McpEventTypeValidation
     }
 
     internal static McpRegistryException Refused(string? type, string reason) =>
-        new($"MCP event type '{Display(type)}' refused: {reason}");
+        new($"MCP event type '{McpDisplayName.Of(type)}' refused: {reason}");
 
     internal static McpRegistryException Collision(string added, string existing) =>
-        new($"MCP event type '{Display(added)}' refused: its name equals the registered '{Display(existing)}' "
-            + "when names are compared without regard to case");
+        new($"MCP event type '{McpDisplayName.Of(added)}' refused: its name equals the registered "
+            + $"'{McpDisplayName.Of(existing)}' when names are compared without regard to case");
 
     private static void Label(string? type, string? value, string what)
     {
@@ -44,7 +44,7 @@ internal static class McpEventTypeValidation
         if (text.Length > McpRegistryLimits.MaxSchemaBytes) throw TooLarge(type, what);
         var bytes = Utf8(type, what, text);
         if (bytes.Length > McpRegistryLimits.MaxSchemaBytes) throw TooLarge(type, what);
-        if (!IsObject(bytes)) throw Refused(type, $"has an {what} that is not a JSON object");
+        Shape(type, what, bytes);
     }
 
     private static McpRegistryException TooLarge(string type, string what) =>
@@ -53,16 +53,25 @@ internal static class McpEventTypeValidation
     private static byte[] Utf8(string type, string what, string text) =>
         McpWellFormedText.Utf8(text) ?? throw Refused(type, $"has a {what} that is not well-formed text");
 
-    private static bool IsObject(byte[] bytes)
+    private static void Shape(string type, string what, byte[] bytes)
+    {
+        const int levels = McpRegistryLimits.ListedSchemaMaxDepth;
+        using var document = Document(bytes);
+        if (document?.RootElement.ValueKind != JsonValueKind.Object)
+            throw Refused(type, $"has an {what} that is not a JSON object");
+        if (!McpEventArguments.FitsDepth(document.RootElement, levels))
+            throw Refused(type, $"has an {what} nested over {levels} levels");
+    }
+
+    private static JsonDocument? Document(byte[] bytes)
     {
         try
         {
-            using var document = JsonDocument.Parse(bytes);
-            return document.RootElement.ValueKind == JsonValueKind.Object;
+            return JsonDocument.Parse(bytes);
         }
         catch (JsonException)
         {
-            return false;
+            return null;
         }
     }
 
@@ -70,8 +79,4 @@ internal static class McpEventTypeValidation
     {
         if (McpToolValidation.AccessFlaw(type.Security) is { } flaw) throw Refused(type.Name, flaw);
     }
-
-    private static string Display(string? name) => string.IsNullOrEmpty(name)
-        ? "(no name)"
-        : string.Concat(name.Take(64).Select(c => char.IsControl(c) ? '?' : c));
 }

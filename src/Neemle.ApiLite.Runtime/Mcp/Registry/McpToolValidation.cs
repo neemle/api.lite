@@ -37,7 +37,7 @@ internal static class McpToolValidation
     }
 
     internal static McpRegistryException Refused(string? tool, string reason) =>
-        new($"MCP tool '{Display(tool)}' refused: {reason}");
+        new($"MCP tool '{McpDisplayName.Of(tool)}' refused: {reason}");
 
     // A name is not empty, at most MaxNameLength characters and holds no control character. The tool is the subject
     // of the refusal: for the tool's own name it is the same text.
@@ -60,9 +60,10 @@ internal static class McpToolValidation
         foreach (var arg in spec.Args)
         {
             Name(spec.Name, arg.Name, "argument name");
-            if (!seen.Add(arg.Name)) throw Refused(spec.Name, $"declares the argument '{Display(arg.Name)}' twice");
-            if (arg.Type is null) throw Refused(spec.Name, $"gives the argument '{Display(arg.Name)}' no type");
-            if (arg.Schema is not null) Schema(spec.Name, $"schema of '{Display(arg.Name)}'", arg.Schema, true);
+            var shown = McpDisplayName.Of(arg.Name);
+            if (!seen.Add(arg.Name)) throw Refused(spec.Name, $"declares the argument '{shown}' twice");
+            if (arg.Type is null) throw Refused(spec.Name, $"gives the argument '{shown}' no type");
+            if (arg.Schema is not null) Schema(spec.Name, $"schema of '{shown}'", arg.Schema, true);
         }
     }
 
@@ -74,9 +75,22 @@ internal static class McpToolValidation
         if (text.Length > McpRegistryLimits.MaxSchemaBytes) throw TooLarge(tool, what);
         var bytes = Utf8(tool, what, fragment ? "{" + text + "}" : text);
         if (bytes.Length - (fragment ? 2 : 0) > McpRegistryLimits.MaxSchemaBytes) throw TooLarge(tool, what);
+        Depth(tool, what, bytes, fragment);
+    }
+
+    private static void Depth(string tool, string what, byte[] bytes, bool fragment)
+    {
+        var levels = fragment ? McpRegistryLimits.ArgumentSchemaMaxDepth : McpRegistryLimits.ListedSchemaMaxDepth;
+        using var document = Document(tool, what, bytes);
+        if (!McpEventArguments.FitsDepth(document.RootElement, levels))
+            throw Refused(tool, $"has a {what} nested over {levels} levels");
+    }
+
+    private static JsonDocument Document(string tool, string what, byte[] bytes)
+    {
         try
         {
-            using var document = JsonDocument.Parse(bytes);
+            return JsonDocument.Parse(bytes);
         }
         catch (JsonException)
         {
@@ -110,9 +124,4 @@ internal static class McpToolValidation
             _ => none,
         };
     }
-
-    // The text a refusal prints of a name: it came from the host, and a control character must not reach a log line.
-    private static string Display(string? name) => string.IsNullOrEmpty(name)
-        ? "(no name)"
-        : string.Concat(name.Take(64).Select(c => char.IsControl(c) ? '?' : c));
 }
