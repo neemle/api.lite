@@ -2,17 +2,15 @@ namespace Neemle.ApiLite;
 
 internal sealed class McpListenRegistry : IDisposable
 {
-    private readonly object gate = new();
-
-    private readonly HashSet<McpListenSubscription> open = [];
+    private readonly McpOpenSet<McpListenSubscription> open = new();
 
     private readonly CancellationToken stopping;
 
     private McpSignalLink? link;
 
-    private TaskCompletionSource<McpListenSubscription> added = Announcement();
+    private long toolsChanges;
 
-    private long changes;
+    private long eventsChanges;
 
     private int dropped;
 
@@ -20,31 +18,13 @@ internal sealed class McpListenRegistry : IDisposable
 
     internal CancellationToken Stopping => stopping;
 
-    internal long Changes
-    {
-        get
-        {
-            lock (gate) return changes;
-        }
-    }
+    internal (long Tools, long Events) Changes => open.Read(_ => (toolsChanges, eventsChanges));
 
     internal int DroppedCount => Volatile.Read(ref dropped);
 
-    internal IReadOnlyList<McpListenSubscription> Open
-    {
-        get
-        {
-            lock (gate) return [.. open];
-        }
-    }
+    internal IReadOnlyList<McpListenSubscription> Open => open.Read<McpListenSubscription[]>(all => [.. all]);
 
-    internal Task<McpListenSubscription> NextAdded
-    {
-        get
-        {
-            lock (gate) return added.Task;
-        }
-    }
+    internal Task<McpListenSubscription> NextAdded => open.NextAdded;
 
     internal void Attach(IMcpChangeSignal signal, McpSignalStatus status, TimeProvider time) =>
         link = new McpSignalLink(signal, OnSignal, status, time);
@@ -53,44 +33,43 @@ internal sealed class McpListenRegistry : IDisposable
 
     internal Task Removal(McpListenSubscription subscription) => subscription.Removed;
 
-    internal void Add(McpListenSubscription subscription, long changesSeen)
-    {
-        TaskCompletionSource<McpListenSubscription> announced;
-        bool missed;
-        lock (gate)
-        {
-            open.Add(subscription);
-            missed = changes != changesSeen;
-            announced = added;
-            added = Announcement();
-        }
-
-        if (missed) subscription.NotifyToolsChanged();
-        announced.SetResult(subscription);
-    }
+    internal void Add(McpListenSubscription subscription, (long Tools, long Events) seen) =>
+        open.Add(subscription, () => Missed(subscription, seen));
 
     internal void Remove(McpListenSubscription subscription)
     {
-        lock (gate) open.Remove(subscription);
+        open.Remove(subscription);
         if (subscription.Dropped.IsCancellationRequested) Interlocked.Increment(ref dropped);
         subscription.MarkRemoved();
     }
 
     public void Dispose() => link?.Dispose();
 
-    private void OnSignal(McpSignalKind kind)
+    // The kinds that changed while the acknowledgement was written. The counters are compared under the lock of the
+    // open set; the answer runs outside it.
+    private Action Missed(McpListenSubscription subscription, (long Tools, long Events) seen)
     {
-        if (kind != McpSignalKind.ToolsChanged) return;
-        McpListenSubscription[] current;
-        lock (gate)
+        var (tools, events) = (toolsChanges != seen.Tools, eventsChanges != seen.Events);
+        return () =>
         {
-            changes++;
-            current = [.. open];
-        }
-
-        foreach (var subscription in current) subscription.NotifyToolsChanged();
+            if (tools) subscription.NotifyToolsChanged();
+            if (events) subscription.NotifyEventsChanged();
+        };
     }
 
-    private static TaskCompletionSource<McpListenSubscription> Announcement() =>
-        new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private void OnSignal(McpSignalKind kind)
+    {
+        if (kind is not (McpSignalKind.ToolsChanged or McpSignalKind.EventsChanged)) return;
+        var events = kind == McpSignalKind.EventsChanged;
+        var current = open.Read<McpListenSubscription[]>(all =>
+        {
+            if (events) eventsChanges++;
+            else toolsChanges++;
+            return [.. all];
+        });
+
+        foreach (var subscription in current)
+            if (events) subscription.NotifyEventsChanged();
+            else subscription.NotifyToolsChanged();
+    }
 }
