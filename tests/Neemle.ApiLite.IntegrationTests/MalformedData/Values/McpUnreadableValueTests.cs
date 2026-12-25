@@ -238,10 +238,10 @@ public sealed class McpUnreadableValueTests
     [InlineData("things.put", """{"weight":"-Infinity"}""", "weight")]
     [InlineData("things.put", """{"weight":"1e999"}""", "weight")]
     [InlineData("things.put", """{"weight":1e999}""", "weight")]
-    [InlineData("things.scale", """{"ratio":"NaN"}""", "Refused")]
-    [InlineData("things.scale", """{"ratio":"Infinity"}""", "Refused")]
-    [InlineData("things.scale", """{"ratio":"-Infinity"}""", "Refused")]
-    [InlineData("things.scale", """{"ratio":"1e999"}""", "Refused")]
+    [InlineData("things.scale", """{"ratio":"NaN"}""", "ratio must be a valid number")]
+    [InlineData("things.scale", """{"ratio":"Infinity"}""", "ratio must be a valid number")]
+    [InlineData("things.scale", """{"ratio":"-Infinity"}""", "ratio must be a valid number")]
+    [InlineData("things.scale", """{"ratio":"1e999"}""", "ratio must be a valid number")]
     [InlineData("things.scale", """{"ratio":1e999}""", "ratio")]
     [InlineData("things.lines", """{"lines":[{"count":1,"weight":"NaN"}]}""", "lines[0].weight must be")]
     [InlineData("things.lines", """{"lines":[{"count":1,"weight":"Infinity"}]}""", "lines[0].weight must be")]
@@ -304,10 +304,10 @@ public sealed class McpUnreadableValueTests
         await Invalid(tool, arguments.Replace("#", Objects(65), StringComparison.Ordinal), named);
     }
 
-    [Fact(DisplayName = "[SEC][APIL-207 AC13] a required JSON value nested deeper than 64 levels is refused with the "
-                        + "Mask and the action does not run")]
+    [Fact(DisplayName = "[SEC][APIL-207 AC13] a required JSON value nested deeper than 64 levels is refused naming it "
+                        + "as a validation error and the action does not run")]
     public Task A_required_value_nested_too_deep_is_refused() =>
-        Refused("things.must", "{\"any\":" + Arrays(65) + "}", "Refused");
+        Invalid("things.must", "{\"any\":" + Arrays(65) + "}", "any must be a valid json");
 
     [Theory(DisplayName = "[APIL-207 AC13] a JSON value nested 64 levels is read, and one not sent stays unsent")]
     [InlineData("things.raw")]

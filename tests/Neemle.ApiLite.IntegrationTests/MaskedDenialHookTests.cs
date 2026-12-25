@@ -509,6 +509,9 @@ public class MaskedDenialHookTests
 
                 public static string? Str(JsonElement a, string name) => Text(a, name);
 
+                public static bool OnlyEmpty(JsonElement a, params string[] names) =>
+                    names.Any(name => Text(a, name) is { } s && string.IsNullOrWhiteSpace(s));
+
                 private static string? Text(JsonElement a, string name) =>
                     a.ValueKind == JsonValueKind.Object
                     && a.TryGetProperty(name, out var v)
