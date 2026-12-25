@@ -90,6 +90,13 @@ public sealed class ValidationOptionsMatrixBodyTests
         """{"name":"abcd","code":"c","mail":"nobody","tag":"y","count":11,"kind":"z","site":"x" """
         + ""","lines":[{},{}]}""";
 
+    // What Broken breaks, in declaration order: the list both surfaces answer in a list cell.
+    private static readonly string[] BrokenRules =
+    [
+        "name|maxLength", "code|minLength", "mail|email", "tag|pattern", "count|maximum", "kind|oneOf", "site|url",
+        "lines[0].sku|required", "lines[1].sku|required",
+    ];
+
     private static readonly (string Errors, string Publish)[] Cells =
         [("first", "false"), ("first", "true"), ("list", "false"), ("list", "true")];
 
@@ -161,10 +168,20 @@ public sealed class ValidationOptionsMatrixBodyTests
             result.TryGetProperty("structuredContent", out var structured) ? structured.Clone() : default);
     }
 
-    private static string? Errors(JsonElement answer) =>
-        answer.ValueKind == JsonValueKind.Object && answer.TryGetProperty("errors", out var errors)
-            ? errors.GetRawText()
-            : null;
+    // The errors member as it is written, null where there is none; one that is there is an array and not empty.
+    private static string? Errors(JsonElement answer)
+    {
+        if (answer.ValueKind != JsonValueKind.Object || !answer.TryGetProperty("errors", out var errors)) return null;
+        Assert.Equal(JsonValueKind.Array, errors.ValueKind);
+        Assert.NotEqual(0, errors.GetArrayLength());
+        return errors.GetRawText();
+    }
+
+    private static string[] FieldsAndCodes(JsonElement answer) =>
+    [
+        .. answer.GetProperty("errors").EnumerateArray()
+            .Select(e => e.GetProperty("field").GetString() + "|" + e.GetProperty("code").GetString()),
+    ];
 
     private static (string Error, string? Errors) Refusal(string text)
     {
@@ -172,25 +189,27 @@ public sealed class ValidationOptionsMatrixBodyTests
         return (document.RootElement.GetProperty("error").GetString()!, Errors(document.RootElement));
     }
 
-    private static JsonElement DocumentProperties(Assembly assembly)
+    private static JsonElement DocumentForm(Assembly assembly)
     {
         var fragments = assembly.GetTypes().Single(t => t.Name.EndsWith("OpenApi", StringComparison.Ordinal));
         string Constant(string name) => (string)fragments.GetField(name)!.GetRawConstantValue()!;
         using var document = JsonDocument.Parse(OpenApiDocument.Compose(
             new OpenApiInfo("t", "1"), Constant("Paths"), Constant("Schemas"), []));
-        return document.RootElement.GetProperty("components").GetProperty("schemas").GetProperty("Form")
-            .GetProperty("properties").Clone();
+        return document.RootElement.GetProperty("components").GetProperty("schemas").GetProperty("Form").Clone();
     }
 
-    private static JsonElement ListedProperties(Assembly assembly)
+    private static JsonElement ListedInput(Assembly assembly)
     {
         var catalogue = (IReadOnlyList<McpToolSpec>)assembly.GetType("Matrix.MatrixMcp")!
             .GetMethod("GeneratedCatalogue", BindingFlags.NonPublic | BindingFlags.Static)!.Invoke(null, null)!;
         using var document = JsonDocument.Parse(
             McpToolsListJson.Render(catalogue, new Dictionary<string, string>(StringComparer.Ordinal)));
-        return document.RootElement.GetProperty("tools")[0].GetProperty("inputSchema").GetProperty("properties")
-            .Clone();
+        return document.RootElement.GetProperty("tools")[0].GetProperty("inputSchema").Clone();
     }
+
+    private static bool Requires(JsonElement schema, string member) =>
+        schema.TryGetProperty("required", out var required)
+        && required.EnumerateArray().Any(name => name.GetString() == member);
 
     [Theory(DisplayName = "[SEC][UC-026][UC-027] every cell refuses with the same text on both surfaces, and only a "
                           + "list cell carries the errors array")]
@@ -199,6 +218,7 @@ public sealed class ValidationOptionsMatrixBodyTests
     [InlineData("""{"name":"n","code":"c"}""", "Code must be at least 2 characters")]
     [InlineData("""{"name":"n","mail":"nobody"}""", "Mail must be a valid email")]
     [InlineData("""{"name":"n","count":11}""", "Count must be at most 10")]
+    [InlineData(Broken, "Name must be at most 3 characters")]
     public async Task Publication_never_changes_enforcement(string body, string text)
     {
         foreach (var (errors, publish) in Cells)
@@ -223,6 +243,9 @@ public sealed class ValidationOptionsMatrixBodyTests
         Assert.Equal("Name must be at most 3 characters", tool.Text);
         Assert.Contains("lines[1].sku", rest.Text, StringComparison.Ordinal);
         Assert.Contains("lines[1].sku", Errors(tool.Structured), StringComparison.Ordinal);
+        using var answered = JsonDocument.Parse(rest.Text);
+        Assert.Equal(BrokenRules, FieldsAndCodes(answered.RootElement));
+        Assert.Equal(BrokenRules, FieldsAndCodes(tool.Structured));
         Assert.Equal(rest, await Post(Cell("list", "true"), Broken));
         Assert.Equal(Errors(tool.Structured), Errors((await Call(Cell("list", "true"), Broken)).Structured));
     }
@@ -232,8 +255,12 @@ public sealed class ValidationOptionsMatrixBodyTests
     {
         foreach (var (errors, publish) in Cells)
         {
-            Assert.Equal(200, (await Post(Cell(errors, publish), Valid)).Status);
-            Assert.False((await Call(Cell(errors, publish), Valid)).Refused);
+            var rest = await Post(Cell(errors, publish), Valid);
+            var tool = await Call(Cell(errors, publish), Valid);
+
+            Assert.Equal(200, rest.Status);
+            Assert.Contains("ran", rest.Text, StringComparison.Ordinal);
+            Assert.Equal((false, "ran"), (tool.Refused, tool.Text));
         }
     }
 
@@ -244,7 +271,11 @@ public sealed class ValidationOptionsMatrixBodyTests
         foreach (var (errors, publish) in Cells)
         {
             var assembly = Cell(errors, publish);
-            foreach (var properties in new[] { DocumentProperties(assembly), ListedProperties(assembly) })
+            var (form, input) = (DocumentForm(assembly), ListedInput(assembly));
+            // [Required] is stated by the document whatever publication says, and never by tools/list.
+            Assert.True(Requires(form, "name"));
+            Assert.False(Requires(input, "name"));
+            foreach (var properties in new[] { form.GetProperty("properties"), input.GetProperty("properties") })
             {
                 foreach (var (member, keyword) in Gated)
                     Assert.Equal(publish == "true", properties.GetProperty(member).TryGetProperty(keyword, out _));
