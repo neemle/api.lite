@@ -116,6 +116,7 @@ public sealed class McpReaderThrowTests
     [InlineData("""{"a":7,"\uDC00bcdefgh":1}""")]
     [InlineData("""{"a":1,"a":7,"\uDC00bcdefgh":1}""")]
     [InlineData("""{"\uDC00bcdefgh":1,"a":7}""")]
+    [InlineData("""{"a":7,"\uD800":1}""")]
     public void An_ill_formed_name_does_not_hide_a_readable_argument(string json)
     {
         using var document = JsonDocument.Parse(json);

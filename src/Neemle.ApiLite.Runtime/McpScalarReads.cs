@@ -64,7 +64,7 @@ internal static class McpScalarReads
     internal static double? Double(JsonElement value)
     {
         if (value.ValueKind == JsonValueKind.Number)
-            return value.TryGetDouble(out var number) && double.IsFinite(number) ? number : null;
+            return McpArgumentValidation.Representable(value) ? value.GetDouble() : null;
         return double.TryParse(Text(value), NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed)
             && double.IsFinite(parsed) ? parsed : null;
     }
