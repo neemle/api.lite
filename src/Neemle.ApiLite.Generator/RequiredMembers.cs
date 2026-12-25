@@ -190,7 +190,7 @@ internal sealed class RequiredMembers
     private static IEnumerable<ExpressionSyntax> Statements(ConstructorDeclarationSyntax constructor) =>
         constructor.ExpressionBody is { } arrow
             ? [arrow.Expression]
-            : constructor.Body?.Statements.OfType<ExpressionStatementSyntax>().Select(s => s.Expression) ?? [];
+            : constructor.Body!.Statements.OfType<ExpressionStatementSyntax>().Select(s => s.Expression);
 
     private static string? Target(ExpressionSyntax left) => left switch
     {
@@ -204,25 +204,19 @@ internal sealed class RequiredMembers
         var suppressed = false;
         while (true)
         {
-            switch (value)
+            if (value.IsKind(SyntaxKind.SuppressNullableWarningExpression))
             {
-                case PostfixUnaryExpressionSyntax forced
-                    when forced.IsKind(SyntaxKind.SuppressNullableWarningExpression):
-                    suppressed = true;
-                    value = forced.Operand;
-                    break;
-                case ParenthesizedExpressionSyntax grouped:
-                    value = grouped.Expression;
-                    break;
-                case CastExpressionSyntax cast:
-                    value = cast.Expression;
-                    break;
-                default:
-                    var empty = value.IsKind(SyntaxKind.NullLiteralExpression)
-                        || value.IsKind(SyntaxKind.DefaultLiteralExpression)
-                        || value.IsKind(SyntaxKind.DefaultExpression);
-                    return !empty || (type.IsValueType && !suppressed);
+                suppressed = true;
+                value = ((PostfixUnaryExpressionSyntax)value).Operand;
             }
+            else if (value is ParenthesizedExpressionSyntax grouped) value = grouped.Expression;
+            else if (value is CastExpressionSyntax cast) value = cast.Expression;
+            else break;
         }
+
+        var empty = value.IsKind(SyntaxKind.NullLiteralExpression)
+            || value.IsKind(SyntaxKind.DefaultLiteralExpression)
+            || value.IsKind(SyntaxKind.DefaultExpression);
+        return !empty || (type.IsValueType && !suppressed);
     }
 }

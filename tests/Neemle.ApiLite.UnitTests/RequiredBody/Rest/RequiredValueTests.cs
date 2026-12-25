@@ -36,6 +36,7 @@ public sealed class RequiredValueTests
                     this.Tag = "t";
                     Mark = null!;
                     Once = "o";
+                    Holder.Shared = "s";
                     if (Tag.Length > 0) Gone = "g";
                 }
 
@@ -49,7 +50,22 @@ public sealed class RequiredValueTests
                 public string Mark { get; set; }
                 public string Gone { get; set; }
                 public string Once { get; init; }
+                public string Typed { get; set; } = default(string)!;
             }
+
+            public static class Holder
+            {
+                public static string Shared = "";
+            }
+
+            public class Twice
+            {
+                protected Twice() => Kind = "twice";
+                protected Twice(int size) => Kind = "sized";
+                public string Kind { get; set; }
+            }
+
+            public sealed class Either : Twice { }
 
             public sealed record Param(string A = null!, int B = default, string C = "c");
 
@@ -109,9 +125,13 @@ public sealed class RequiredValueTests
     [InlineData("jsonlite")]
     [InlineData("stj")]
     public void Only_a_real_value_makes_a_member_optional(string mode) => Assert.Equal(
-        "name:3,nick:3,size:2,code:3,cast:3,grouped:2,tag:2,mark:3,gone:3,once:3,kind:2",
+        "name:3,nick:3,size:2,code:3,cast:3,grouped:2,tag:2,mark:3,gone:3,once:3,typed:3,kind:2",
         Flags(Shape("Set", mode), "name", "nick", "size", "code", "cast", "grouped", "tag", "mark", "gone", "once",
-            "kind"));
+            "typed", "kind"));
+
+    [Fact(DisplayName = "[APIL-211 AC17] what one of several base constructors assigns is not taken as a value")]
+    public void An_unknown_base_constructor_gives_no_value() =>
+        Assert.Equal("kind:3", Flags(Shape("Either", "jsonlite"), "kind"));
 
     [Fact(DisplayName = "[APIL-211 AC17] a parameter default of null is no value")]
     public void A_null_parameter_default_is_no_value() =>
