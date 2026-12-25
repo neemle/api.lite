@@ -46,7 +46,7 @@ public sealed class ToolsCallDisposalTests
         var context = new DefaultHttpContext { RequestServices = provider };
         context.Request.Method = "POST";
         context.Request.ContentType = "application/json";
-        context.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes(Body));
+        context.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes(ModernMeta.Complete(Body)));
         context.Request.Headers["MCP-Protocol-Version"] = new StringValues(ToolsCallRig.ModernVersion);
         context.Request.Headers["Mcp-Method"] = new StringValues("tools/call");
         context.Request.Headers["Mcp-Name"] = new StringValues("pin_zeta");

@@ -23,9 +23,16 @@ internal sealed class McpSseWriter
 
     private readonly ITimer keepAlive;
 
-    internal McpSseWriter(HttpResponse response, McpOptions options, CancellationToken aborted)
+    private readonly McpOptions options;
+
+    private readonly Func<Task>? stalled;
+
+    internal McpSseWriter(
+        HttpResponse response, McpOptions options, CancellationToken aborted, Func<Task>? stalled = null)
     {
         this.response = response;
+        this.options = options;
+        this.stalled = stalled;
         interval = options.KeepAlive;
         closing = CancellationTokenSource.CreateLinkedTokenSource(aborted);
         Closed = closing.Token;
@@ -82,7 +89,7 @@ internal sealed class McpSseWriter
         if (!await gate.WaitAsync(TimeSpan.Zero)) return;
         try
         {
-            await TransmitAsync(McpSseFrame.KeepAlive);
+            await PingAsync();
         }
         catch (Exception)
         {
@@ -92,6 +99,17 @@ internal sealed class McpSseWriter
         {
             gate.Release();
         }
+    }
+
+    // A stream that says what to do with a stalled write bounds its keep-alive as it bounds its messages. The gate is
+    // held until both the cut and the write have ended, so the stream is not closed under either.
+    private async Task PingAsync()
+    {
+        var write = Task.FromResult(false);
+        Task<bool> Transmit() => write = TransmitAsync(McpSseFrame.KeepAlive);
+        if (stalled is null) await Transmit();
+        else await McpBoundedWrite.RunAsync(Transmit, options.ProgressWriteTimeout, options.TimeProvider, stalled);
+        await write;
     }
 
     private async Task<bool> TransmitAsync(ReadOnlyMemory<byte> frame)

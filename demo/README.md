@@ -60,6 +60,9 @@ chapter and ends with `demo ok` (exit code 0) or `demo FAILED` (exit code 1). CI
 | 9 | Any JSON value | `items.inspect` takes any JSON over REST and MCP and answers it as it was sent. |
 | 10 | Two providers per surface | on a second host (`DemoProviders` in `Auth.cs`): `/openapi.json` declares every scheme it references; REST serves a personal access token or the demo's bearer token, MCP a personal access token or a delegated bearer token; no credential is `401`; `[CurrentPat]` is `null` on REST and on MCP holds what the demo's `IPatMapper` made of the token. |
 | 11 | Independent surfaces | the REST-only bearer token is refused on MCP, and the MCP-only delegated token on REST. See [authentication](../docs/authentication.md). |
+| 12 | MCP discovery | a request of revision `2026-07-28` calls `server/discover`, which declares the revision, `listChanged` for tools and the events extension. |
+| 13 | Runtime tools | a `subscriptions/listen` stream receives `notifications/tools/list_changed` when the demo adds a tool through `IMcpToolRegistry`, and the tool is called. |
+| 14 | Events | `events/poll` reads an event the demo publishes through `IMcpEventSource`, of the type `Program.cs` declares. See [MCP events](../docs/mcp-events.md). |
 
 ## NativeAOT
 
