@@ -118,6 +118,67 @@ public sealed class DeliveryWorkerTests
         Assert.Contains("\"type\":\"terminated\"", Body(Assert.Single(rig.Endpoint.Requests)), StringComparison.Ordinal);
     }
 
+    [Fact(DisplayName = "[UC-045] [APIL-120 AC8] a store and a source registered as scoped are asked in a scope of "
+                        + "the delivery's own, and it delivers")]
+    public async Task Scoped_ports()
+    {
+        var store = new InMemoryMcpWebhookStore();
+        var source = new ScriptedSource
+        {
+            Answer = read => read.Cursor == "c0"
+                ? new([Occurrence("evt_1", "c1")], "c1", false, false)
+                : new([], read.Cursor ?? "c0", false, false),
+        };
+        using var rig = new DeliveryRig(register: collection =>
+        {
+            collection.AddScoped<IMcpWebhookStore>(_ => store);
+            collection.AddScoped<IMcpEventSource>(_ => source);
+        });
+        await rig.SubscribeAsync();
+
+        await rig.DeliverAsync();
+
+        Assert.Contains("evt_1", Body(Assert.Single(rig.Endpoint.Requests)), StringComparison.Ordinal);
+        Assert.Equal("c1", Assert.Single(await store.ListActiveAsync(rig.Clock.GetUtcNow())).Cursor);
+    }
+
+    [Theory(DisplayName = "[UC-045] [APIL-120 AC1] the age limit grows by the time since it was asked, up to "
+                          + "EventMaxAgeMsBound, so a later look leaves out nothing published since")]
+    [InlineData(86_400_000, 35)]
+    [InlineData(20_000, 20)]
+    public async Task The_age_limit_grows(int bound, int seconds)
+    {
+        var source = new ScriptedSource();
+        using var rig = new DeliveryRig(source: source, configure: options => options.EventMaxAgeMsBound = bound);
+        await rig.SubscribeAsync(more: "\"maxAgeMs\":5000");
+        rig.Clock.Manual.Advance(TimeSpan.FromSeconds(30));
+
+        await rig.DeliverAsync();
+
+        Assert.Equal(TimeSpan.FromSeconds(seconds), source.Reads[^1].MaxAge);
+    }
+
+    [Fact(DisplayName = "[SEC][UC-045] [APIL-120 AC8] a stop during the last attempt, answered by a client that does "
+                        + "not throw, drops nothing and keeps the position")]
+    public async Task A_stop_the_client_does_not_throw_on()
+    {
+        using var rig = new DeliveryRig(configure: options => options.WebhookMaxAttempts = 1);
+        await rig.SubscribeAsync();
+        await rig.Publish("evt_1");
+        var before = Assert.Single(await rig.HeldAsync()).Cursor;
+        using var stopping = new CancellationTokenSource();
+        rig.Endpoint.Answer = _ =>
+        {
+            stopping.Cancel();
+            return new(McpWebhookOutcome.ConnectionRefused);
+        };
+
+        await Task.WhenAll(await rig.Delivery.ScanAsync(stopping.Token)).WaitAsync(Bound);
+
+        Assert.Equal(0, rig.Delivery.Dropped);
+        Assert.Equal(before, Assert.Single(await rig.HeldAsync()).Cursor);
+    }
+
     [Fact(DisplayName = "[UC-045] [APIL-120 AC1] the age limit of a subscription applies to its replay only")]
     public async Task The_age_limit()
     {
