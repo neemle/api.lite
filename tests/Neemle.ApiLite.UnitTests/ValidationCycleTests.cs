@@ -1,5 +1,4 @@
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Text;
 using Neemle.ApiLite.Generator;
 using Xunit;
@@ -13,10 +12,6 @@ namespace Neemle.ApiLite.Tests;
 public sealed class ValidationCycleTests
 {
     private const string Id = "APILITE045";
-
-    private const string Self = """
-        public sealed class A { [Required] public string? Name { get; set; } [Valid] public A? Next { get; set; } }
-        """;
 
     private const string Two = """
         public sealed class A { [Required] public string? Name { get; set; } [Valid] public B? B { get; set; } }
@@ -54,9 +49,7 @@ public sealed class ValidationCycleTests
         public sealed class Leaf : Node { [Required] public string? Name { get; set; } }
         """;
 
-    private const string Separate = """
-        public sealed class A { [Required] public string? Name { get; set; } [Valid] public B? B { get; set; } }
-        public sealed class B { [Valid] public A? A { get; set; } }
+    private const string Separate = Two + "\n" + """
         public sealed class C { [Required] public string? Name { get; set; } [Valid] public C? Next { get; set; } }
         """;
 
@@ -97,13 +90,17 @@ public sealed class ValidationCycleTests
         return text[from..text.IndexOf(')', from)];
     }
 
-    private static string[] Ways(string source) =>
-        [.. RunWithWatchdog(() => Build(source)).Findings(Id).Select(Way).Order(StringComparer.Ordinal)];
+    private static string[] WaysOf(Built built) => [.. built.Findings(Id).Select(Way).Order(StringComparer.Ordinal)];
+
+    private static string[] Ways(string source) => WaysOf(RunWithWatchdog(() => Build(source)));
+
+    private static readonly string[] TwoWays =
+        ["Probe.A.B -> Probe.B.A -> Probe.A", "Probe.B.A -> Probe.A.B -> Probe.B"];
 
     public static TheoryData<string, string[]> Cycles => new()
     {
         { Self, ["Probe.A.Next -> Probe.A"] },
-        { Two, ["Probe.A.B -> Probe.B.A -> Probe.A", "Probe.B.A -> Probe.A.B -> Probe.B"] },
+        { Two, TwoWays },
         {
             Three,
             [
@@ -116,10 +113,7 @@ public sealed class ValidationCycleTests
         { NullableListed, ["Probe.A.Items -> Probe.A"] },
         { Wrapped, ["Probe.A.Next -> Probe.A"] },
         { Inherited, ["Probe.Leaf.Child -> Probe.Leaf"] },
-        {
-            Separate,
-            ["Probe.A.B -> Probe.B.A -> Probe.A", "Probe.B.A -> Probe.A.B -> Probe.B", "Probe.C.Next -> Probe.C"]
-        },
+        { Separate, [.. TwoWays, "Probe.C.Next -> Probe.C"] },
         { Around, ["Probe.A.Next -> Probe.A"] },
     };
 
@@ -130,7 +124,7 @@ public sealed class ValidationCycleTests
     {
         var built = RunWithWatchdog(() => Build(source));
 
-        Assert.Equal(ways, built.Findings(Id).Select(Way).Order(StringComparer.Ordinal));
+        Assert.Equal(ways, WaysOf(built));
         Assert.Equal(ways.Length, built.Run.Diagnostics.Length);
         Assert.All(built.Run.Diagnostics, d => Assert.Equal(DiagnosticSeverity.Error, d.Severity));
         Assert.Empty(built.Run.Output.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
@@ -186,9 +180,7 @@ public sealed class ValidationCycleTests
             public sealed class B { [Valid] public A? A { get; set; } }
             """;
 
-        Assert.Equal(
-            ["Probe.A.B -> Probe.B.A -> Probe.A", "Probe.B.A -> Probe.A.B -> Probe.B"],
-            Ways(Source));
+        Assert.Equal(TwoWays, Ways(Source));
     }
 
     [Fact(DisplayName = "[UC-025] a diamond and a target used twice are not reported, compile and cascade")]
@@ -243,10 +235,7 @@ public sealed class ValidationCycleTests
             + "public class Base<T> where T : class { [Valid] public T? Next { get; set; } }";
         var library = GeneratorCompileHarness.Compile(
             "CycleBase", Base, GeneratorCompileHarness.PlatformReferences());
-        if (!image) return library.ToMetadataReference();
-        using var stream = new MemoryStream();
-        Assert.True(library.Emit(stream).Success);
-        return MetadataReference.CreateFromImage(stream.ToArray());
+        return image ? GeneratorCompileHarness.ImageReference(library) : library.ToMetadataReference();
     }
 
     [Theory(DisplayName = "[SEC][UC-025] a [Valid] with no source in this compilation is reported at the holding type")]
@@ -283,10 +272,7 @@ public sealed class ValidationCycleTests
         var before = GeneratorCompileHarness.Parse(Usings + Self, path: "Model.cs");
         var compilation = GeneratorCompileHarness.Compile(
             "CycleIncremental", [before], GeneratorCompileHarness.PlatformReferences());
-        var driver = CSharpGeneratorDriver.Create(
-            [new ValidationGenerator().AsSourceGenerator()], optionsProvider: BuildProperties.None,
-            driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, true))
-            .RunGenerators(compilation);
+        var driver = ValidationDriver().RunGenerators(compilation);
         var after = GeneratorCompileHarness.Parse(
             Usings + Self + "\npublic sealed class Idle { }\n", path: "Model.cs");
 

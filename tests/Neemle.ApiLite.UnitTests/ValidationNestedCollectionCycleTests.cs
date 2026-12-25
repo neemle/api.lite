@@ -63,7 +63,7 @@ public sealed class ValidationNestedCollectionCycleTests
         var assembly = RunWithWatchdog(built.Load);
 
         Assert.NotEmpty(built.Run.Diagnostics);
-        Assert.All(built.Run.Diagnostics, d => Assert.Equal("APILITE045", d.Id));
+        AllAreCycles(built.Run.Diagnostics);
         Assert.DoesNotContain("Validate(__valid", built.Text, Ordinal);
         Assert.False(HasTwoArgument(assembly, "A"));
         Assert.Equal(own, One(assembly, New(assembly, "A")));

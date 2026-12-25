@@ -69,9 +69,9 @@ public sealed partial class ValidationGenerator
 
     private static SkippedRule AtHeir(IPropertySymbol p, INamedTypeSymbol t, string why)
     {
-        var place = Place.Of(t.Locations.First(location => location.IsInSource));
+        var place = Place.OfType(t);
         return new SkippedRule(
-            Member(p), t.ToDisplayString(), why, place.Path, place.Start, place.Length, place.StartLine,
+            ValidationFindings.Member(p), t.ToDisplayString(), why, place.Path, place.Start, place.Length, place.StartLine,
             place.StartColumn, place.EndLine, place.EndColumn);
     }
 

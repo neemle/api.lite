@@ -14,10 +14,6 @@ public sealed class ValidationNestedCycleTests
         public sealed class B { [Required] public string? Tag { get; set; } [Valid] public A? A { get; set; } }
         """;
 
-    private const string Self = """
-        public sealed class A { [Required] public string? Name { get; set; } [Valid] public A? Next { get; set; } }
-        """;
-
     private const string Three = """
         public sealed class A
         {
@@ -59,7 +55,7 @@ public sealed class ValidationNestedCycleTests
         Assert.Equal(distinct, found);
         Assert.Equal(distinct, visited);
         Assert.Equal(source == Diamond, built.Run.Diagnostics.IsEmpty);
-        Assert.All(built.Run.Diagnostics, d => Assert.Equal("APILITE045", d.Id));
+        AllAreCycles(built.Run.Diagnostics);
     }
 
     [Fact(DisplayName = "[SEC][UC-025] A to B to A: the generated code compiles, no nested call, no second overload")]

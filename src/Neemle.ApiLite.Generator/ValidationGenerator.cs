@@ -91,7 +91,7 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
             .Select(applied => applied.Attribute.ApplicationSyntaxReference)
             .FirstOrDefault(reference => reference is not null);
         return written is null
-            ? Place.Of(t.Locations.FirstOrDefault(location => location.IsInSource))
+            ? Place.OfType(t)
             : Place.Of(written);
     }
 
@@ -104,8 +104,8 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
         // skipped rules are still reported, where they are declared.
         var rules = Emittable(t, assembly) ? RestNamed(t, RuleSet(t, kinds), wire) : [];
         var skipped = SkippedRules(t, assembly, kinds, codec);
-        var bad = BadTemplates(t, assembly, kinds);
-        var refused = Refusals(t, assembly, kinds);
+        var bad = ValidationFindings.BadTemplates(t, assembly, kinds);
+        var refused = ValidationFindings.Refusals(t, assembly, kinds);
         return rules.Count == 0 && skipped.Count == 0 && bad.Count == 0 && refused.Count == 0
             ? null
             : new ValidatedType(
@@ -122,7 +122,7 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
         NoValidatorReason(t, assembly) is null;
 
     // Declared in this compilation: the containing assembly is its own and the declaration is in source.
-    private static bool InSource(INamedTypeSymbol t, IAssemblySymbol assembly) =>
+    internal static bool InSource(INamedTypeSymbol t, IAssemblySymbol assembly) =>
         SymbolEqualityComparer.Default.Equals(t.ContainingAssembly, assembly) && t.Locations.Any(l => l.IsInSource);
 
     // A validator overload is written for the type exactly when Read returns a model, and the REST endpoint calls it

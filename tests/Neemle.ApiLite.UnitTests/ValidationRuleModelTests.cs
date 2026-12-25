@@ -1,6 +1,5 @@
 using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
 using Neemle.ApiLite.Generator;
 using Xunit;
 
@@ -288,11 +287,6 @@ public sealed class ValidationRuleModelTests
         Assert.NotEqual(rule, Rule("a", "b"));
     }
 
-    private static GeneratorDriver Driver() => CSharpGeneratorDriver.Create(
-        [new ValidationGenerator().AsSourceGenerator()],
-        optionsProvider: BuildProperties.None,
-        driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, true));
-
     private static IncrementalStepRunReason[] Reasons(GeneratorDriver driver) =>
         [.. driver.GetRunResult().Results.Single().TrackedSteps[ValidationGenerator.ReadStep]
             .SelectMany(s => s.Outputs).Select(o => o.Reason)];
@@ -303,7 +297,7 @@ public sealed class ValidationRuleModelTests
         var before = GeneratorCompileHarness.Parse(Source, path: "Model.cs");
         var compilation = GeneratorCompileHarness.Compile(
             "ValidationRuleIncremental", [before], GeneratorCompileHarness.ShippedReferences());
-        var driver = Driver().RunGenerators(compilation);
+        var driver = ValidationNestedFixture.ValidationDriver().RunGenerators(compilation);
         var after = GeneratorCompileHarness.Parse(Source + "\npublic sealed class Idle { }\n", path: "Model.cs");
 
         driver = driver.RunGenerators(compilation.ReplaceSyntaxTree(before, after));
@@ -320,7 +314,7 @@ public sealed class ValidationRuleModelTests
         var before = GeneratorCompileHarness.Parse(Source, path: "Model.cs");
         var compilation = GeneratorCompileHarness.Compile(
             "ValidationRuleIncrementalControl", [before], GeneratorCompileHarness.ShippedReferences());
-        var driver = Driver().RunGenerators(compilation);
+        var driver = ValidationNestedFixture.ValidationDriver().RunGenerators(compilation);
         var after = GeneratorCompileHarness.Parse(Source.Replace("MinLength(7)", "MinLength(8)"), path: "Model.cs");
 
         driver = driver.RunGenerators(compilation.ReplaceSyntaxTree(before, after));
