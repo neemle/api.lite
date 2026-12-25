@@ -80,7 +80,7 @@ public sealed class DemoServedDocumentTests
                 return app.MapApiLite();
             }));
         using var client = host.Client();
-        using var response = await client.GetAsync(new ApiLiteOptions().OpenApiPath);
+        using var response = await client.GetAsync("/openapi.json");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
