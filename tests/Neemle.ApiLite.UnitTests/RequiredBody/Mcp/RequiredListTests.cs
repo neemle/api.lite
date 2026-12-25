@@ -128,10 +128,10 @@ public sealed class RequiredListTests
             new ApiLiteOptions());
 
         using var listed = JsonDocument.Parse(wire);
-        string?[] Required(string name) => listed.RootElement.GetProperty("result").GetProperty("tools")
+        string[] Required(string name) => listed.RootElement.GetProperty("result").GetProperty("tools")
             .EnumerateArray().Single(tool => tool.GetProperty("name").GetString() == name)
             .GetProperty("inputSchema").GetProperty("required")
-            .EnumerateArray().Select(x => x.GetString()).Order(StringComparer.Ordinal).ToArray();
+            .EnumerateArray().Select(x => x.GetString()!).Order(StringComparer.Ordinal).ToArray();
 
         Assert.Equal(["extra", "name", "rows", "tags"], Required("l.take"));
         Assert.Equal(["name"], Required("l.loose"));
@@ -163,7 +163,7 @@ public sealed class RequiredListTests
 
         using var document = JsonDocument.Parse(SecOpenApi.Document(assembly));
         var required = document.RootElement.GetProperty("components").GetProperty("schemas").GetProperty("Row")
-            .GetProperty("required").EnumerateArray().Select(x => x.GetString()).ToArray();
+            .GetProperty("required").EnumerateArray().Select(x => x.GetString()!).ToArray();
 
         Assert.Equal(["sku", "size"], required);
     }
