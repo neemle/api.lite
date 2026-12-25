@@ -382,7 +382,7 @@ and [MCP events](mcp-events.md).
 | `McpOptions.WebhookTtlMaxMs` | `86400000` | most grant that expires |
 | `McpOptions.WebhookReadMs` | `1000` | how often delivery reads |
 | `McpOptions.WebhookMaxAttempts` | `5` | attempts of one message |
-| `McpOptions.WebhookRetryBaseMs` | `1000` | wait before the second attempt, doubling |
+| `McpOptions.WebhookRetryBaseMs` | `1000` | base of the exponential backoff between attempts, with jitter, capped |
 
 ## The two JSON paths
 

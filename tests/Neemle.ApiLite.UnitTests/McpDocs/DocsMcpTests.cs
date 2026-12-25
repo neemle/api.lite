@@ -49,6 +49,23 @@ public sealed class DocsMcpTests
             stated.Select(row => row.Key + "=" + row.Value).Order(StringComparer.Ordinal));
     }
 
+    [Theory(DisplayName = "[APIL-123 AC2] every default the concepts and events pages state is the option's default")]
+    [InlineData("concepts.md", 6)]
+    [InlineData("mcp-events.md", 1)]
+    public void Defaults_in_prose_are_the_defaults(string page, int count)
+    {
+        var fresh = new McpOptions();
+        var defaults = Options().ToDictionary(
+            option => option.Name, option => Shown(option.GetValue(fresh)), StringComparer.Ordinal);
+        // "`McpOptions.X` (100)", "(`McpOptions.X`, 60 seconds by default" and "`McpOptions.X` (`Poll` by default".
+        var stated = Regex.Matches(
+            Prose(page),
+            @"`McpOptions\.([A-Za-z]+)`(?: \(|, )(?:`([A-Za-z]+)`|(\d+)( seconds| ms)?)(?= by default|\))");
+
+        Assert.Equal(count, stated.Count);
+        Assert.All(stated, match => Assert.Equal(defaults[match.Groups[1].Value], Stated(match)));
+    }
+
     [Fact(DisplayName = "[APIL-123 AC2] every public McpOptions member is named in a page")]
     public void Every_option_is_documented()
     {
@@ -106,6 +123,20 @@ public sealed class DocsMcpTests
     [InlineData("mcp-events.md", "the error reason tells that caller whether it connected")]
     [InlineData("mcp-events.md", "Covering DNS rebinding needs a check at connect time")]
     [InlineData("mcp-events.md", "The protocol's duty to validate callback URLs rests on the application")]
+    [InlineData("concepts.md", "`McpOptions.AllowedOrigins` is answered `403`")]
+    [InlineData("concepts.md", "`tools/list` on both eras leaves out tools the caller could not call")]
+    [InlineData("concepts.md", "naming a disabled era is `400` with `-32022`")]
+    [InlineData("mcp-events.md", "answered `-32602` with HTTP `400`")]
+    [InlineData("mcp-events.md", "after the last one a message is dropped and is not sent again")]
+    [InlineData("mcp-events.md", "a receiver removes repeats by `eventId`")]
+    [InlineData("mcp-events.md", "it goes on until the application's authorization")]
+    [InlineData("mcp-events.md", "delays the next `heartbeat` of `events/stream`")]
+    [InlineData("mcp-events.md", "it is authenticated, not encrypted")]
+    [InlineData("mcp-events.md", "A cursor is bound to the event type, not to the arguments")]
+    [InlineData("mcp-events.md", "There is no per-caller cap on streams")]
+    [InlineData("mcp-events.md", "keeps running after its stream slot is freed")]
+    [InlineData("mcp-events.md", "A claim has no renewal in the port")]
+    [InlineData("mcp-events.md", "endpoint suspension are not implemented")]
     public void Limits_are_stated(string page, string phrase) =>
         Assert.Contains(phrase, Prose(page), StringComparison.Ordinal);
 
@@ -118,6 +149,19 @@ public sealed class DocsMcpTests
         TimeProvider time => time == TimeProvider.System ? "TimeProvider.System" : "other",
         _ => Convert.ToString(value, CultureInfo.InvariantCulture)!,
     };
+
+    // The value of one match of a default in prose, written as Shown writes it.
+    private static string Stated(Match match)
+    {
+        if (match.Groups[2].Success) return match.Groups[2].Value;
+        var number = int.Parse(match.Groups[3].Value, CultureInfo.InvariantCulture);
+        return match.Groups[4].Value switch
+        {
+            " seconds" => (number * 1000).ToString(CultureInfo.InvariantCulture) + " ms",
+            " ms" => number.ToString(CultureInfo.InvariantCulture) + " ms",
+            _ => number.ToString(CultureInfo.InvariantCulture),
+        };
+    }
 
     private static string Unfenced(string markdown) =>
         Regex.Replace(markdown, @"^```.*?^```", "", RegexOptions.Multiline | RegexOptions.Singleline);
