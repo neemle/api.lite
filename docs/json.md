@@ -27,7 +27,10 @@ with its `JSONLITE` diagnostic at build time.
 - **Request body.** The body is read whole and decoded with the codec of its type. The checks around it are unchanged:
   a request without a JSON content type is answered `400 {"error":"request body must be JSON"}`, malformed JSON or a
   value of the wrong type `400 {"error":"invalid JSON body"}`, and a JSON `null` body
-  `400 {"error":"request body required"}`. A UTF-8 byte order mark is skipped.
+  `400 {"error":"request body required"}`. A UTF-8 byte order mark is skipped. A `double` or a `float` is read only when
+  it is finite, and the text of a `JsonElement` member only when it is valid; anything else is
+  `400 {"error":"invalid JSON body"}`. Under `ApiLiteJson=stj` the same answers come from a check of the whole body
+  before the context reads it ([configuration manual](configuration-manual.md)).
 - **OK value.** `Outcome<T>.Ok` is answered `200` and `Outcome<T>.Created` `201`, both with the value as the body, by
   `JsonLiteResult<T>` with `application/json; charset=utf-8`. The status is the outcome's `OkStatusCode`; an outcome type
   bound with `ApiLiteOutcome` that has no such property is answered `200`.
@@ -43,7 +46,9 @@ with its `JSONLITE` diagnostic at build time.
 
 The reader follows System.Text.Json's defaults: member names are matched case-sensitively, an unknown member is skipped,
 a repeated member takes the last value, comments and trailing commas are refused, and a number is read only from a JSON
-number. The writer uses the default encoder, so the bytes match what a System.Text.Json context with camelCase names
+number. A request body is stricter than the codec on one point: a member sent twice, at any depth, is
+`400 {"error":"invalid JSON body"}` in both JSON modes, before the action runs. Names are compared as they are matched,
+so under `ApiLiteJson=stj` with names matched without case, `name` and `Name` are one member sent twice. The writer uses the default encoder, so the bytes match what a System.Text.Json context with camelCase names
 writes for the same value. An `object` member is read as a `JsonElement` and written by what it holds.
 
 ## The value types of this package

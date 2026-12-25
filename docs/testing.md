@@ -23,7 +23,8 @@ The stages run in the order below and the first failure stops the run: a later s
    pre-compile runner's `--self-test`,
    `dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1`, `scripts/PackCheck` with
    `package artifacts`, `demo-guard-self-test` and `demo-guard`, then `dotnet run --project demo -c Release -- --check`,
-   whose output must hold the line `demo ok`. Implemented.
+   whose output must hold the line `demo ok`, then the same for the phone validator demo,
+   `dotnet run --project demo-phone -c Release -- --check` (step `demo-phone-check`). Implemented.
 - **3a, AI eval**: N/A, see below.
 - **3, `curl-dev`**: the curl suite against the dev/runtime build of the demo, in the test container: the
    self-tests of the harness and of its coverage check, `dotnet pack`, `dotnet build demo -c Release`, then the suite
@@ -165,9 +166,8 @@ list with one more verb, is not the same value). Only the headers of the final r
 (a `103`) or an earlier block of the header file is ignored. Every title carries the use case statement it verifies,
 `[UC-002.S1] ...`, and a security case also carries `[SEC]`, `[SEC][UC-004.S1] ...` (§701.4): forged, missing and
 malformed credentials, injection text and markup stored as data, mass assignment, boundary values, deep nesting and an
-oversized body, path-shaped ids, header and verb abuse. Each MCP tool has a security case. The suite does not assert
-what the spec leaves to the application: a path id that is not a GUID answers 500 today (OQ-003, decided: the
-application's), and no case depends on the answer.
+oversized body, path-shaped ids, header and verb abuse. Each MCP tool has a security case. A path id that is not a GUID
+answers `400` and the cases assert it; a `DELETE` without the token is answered `401` before the id is read.
 
 **A refusal changes nothing.** Every request, whichever helper sends it (`api`, or `send` for a preparation or
 readback request), reads the whole store the demo lists (`GET /api/v1/items` and `GET /api/v1/fields`) first. When the
@@ -453,8 +453,7 @@ Each §701.4 class, whether it applies, and where it is tested:
   (a request document that is not an object is `-32600`, text that is not valid is `-32700`; on the framing a method
   that is neither a string nor null is `-32600` with id `null`, after the `-32700` check).
 - Input differences that are recorded, not changed: a repeated key in a configured map is refused by MCP and is
-  last-wins on REST; `[Email]` is a presence check (a non-empty string without `@` is refused, any other string passes),
-  not address validation, so its refusal text "must be a valid email" says more than the check does.
+  last-wins on REST.
 - Memory and speed budgets of the input readers: `PerfJsonTextWidthTests` (`JsonText.IsWellFormed` keeps one traversal
   frame per open container, so that state follows the depth of a document, not its width; each string and member name
   is decoded once into a transient string, so allocation follows the decoded text and the peak the largest token) and
