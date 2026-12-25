@@ -14,9 +14,11 @@ public sealed class AuthOpenApiTransitionalAliasTests
         static string Fragment(string security) => string.Join(
             ",", Operation("/a", security), Operation("/b", security, "post"), Operation("/c", security, "delete"));
 
-        var result = SecuritySubstitution.Apply(Fragment(Alias), [Bearer("a"), Bearer("b"), Bearer("c")]);
+        var marked = "," + Operation("/d", Marker);
 
-        Assert.Equal(Fragment(Alias), result);
+        var result = SecuritySubstitution.Apply(Fragment(Alias) + marked, [Bearer("a"), Bearer("b"), Bearer("c")]);
+
+        Assert.Equal(Fragment(Alias) + "," + Operation("/d", """[{"a":[]},{"b":[]},{"c":[]}]"""), result);
     }
 
     [Fact(DisplayName = "[UC-030] [APIL-131 AC9] [APIL-133 AC5] [APIL-160 AC3] the generator emits the sentinel "

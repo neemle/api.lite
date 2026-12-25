@@ -48,10 +48,15 @@ public sealed class AuthOpenApiEmissionMarkerTests
 
     [Fact(DisplayName = "[SEC][UC-030] [APIL-133 AC5] a hand-written bearer requirement is served as written when "
                         + "bearer is declared")]
-    public void A_declared_bearer_is_not_rewritten() =>
+    public void A_declared_bearer_is_not_rewritten()
+    {
+        var served = Served(
+            Operation("/a", Alias) + "," + Operation("/b", Marker), Bearer("p"), Bearer("bearer"));
+
         Assert.Contains(
-            "\"paths\":{" + Operation("/a", Alias) + "},",
-            Served(Operation("/a", Alias), Bearer("p"), Bearer("bearer")), StringComparison.Ordinal);
+            "\"paths\":{" + Operation("/a", Alias) + "," + Operation("/b", """[{"p":[]},{"bearer":[]}]""") + "},",
+            served, StringComparison.Ordinal);
+    }
 
     [Fact(DisplayName = "[SEC][UC-030] [APIL-133 AC5] a hand-written bearer requirement is refused at start-up when "
                         + "bearer is not declared")]
