@@ -2,6 +2,8 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Neemle.ApiLite.Tests.OpenApiValidity;
+using Xunit;
 using static Neemle.ApiLite.Tests.ProviderHarness;
 
 namespace Neemle.ApiLite.Tests;
@@ -30,11 +32,38 @@ internal static class AuthOpenApiFixtures
     internal static ApiLiteModule Paths(string paths, params ApiLiteRequirement[] needs) =>
         new("AuthOpenApi", _ => { }, paths, "", needs);
 
+    internal static Action<ApiLiteOptions> Using(params IAuthenticationProvider[] providers) => options =>
+    {
+        foreach (var provider in providers) options.Auth.Rest.Use(provider);
+    };
+
     internal static ApiLiteOptions Rest(params IAuthenticationProvider[] providers)
     {
         var options = new ApiLiteOptions();
-        foreach (var provider in providers) options.Auth.Rest.Use(provider);
+        Using(providers)(options);
         return options;
+    }
+
+    internal static string Serve(ApiLiteModule module, Action<ApiLiteOptions> configure, params Type[] registered)
+    {
+        var document = "";
+        Isolated(() =>
+        {
+            ApiLiteRegistry.Register(module);
+            var routes = Build(configure, registered);
+            routes.MapApiLite();
+            document = Served(routes).GetAwaiter().GetResult();
+        });
+        return document;
+    }
+
+    internal static void ValidAndEveryOperationNames(
+        string document, IEnumerable<(string Verb, string Path)> operations, params string[] names)
+    {
+        var validation = OpenApiValidator.Validate(document);
+        Assert.Empty(validation.Errors);
+        foreach (var (verb, path) in operations)
+            Assert.Equal(names, validation.SecurityOf(verb, path).Select(r => Assert.Single(r.Schemes).Key));
     }
 
     internal static string Document(ApiLiteOptions options, string paths) =>

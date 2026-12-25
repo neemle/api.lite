@@ -15,16 +15,9 @@ public sealed class AuthOpenApiHandWrittenTests
     private const string Head =
         "Neemle.ApiLite: the OpenAPI document names security schemes that no REST provider declares:\n";
 
-    private static void ServedAs(string paths, string expected) => Isolated(() =>
-    {
-        ApiLiteRegistry.Register(Paths(paths));
-        var routes = Build(o => o.Auth.Rest.Use(Bearer("p")));
-
-        routes.MapApiLite();
-
-        var document = AuthOpenApiFixtures.Served(routes).GetAwaiter().GetResult();
-        Assert.Contains("\"paths\":{" + expected + "},\"components\"", document, StringComparison.Ordinal);
-    });
+    private static void ServedAs(string paths, string expected) => Assert.Contains(
+        "\"paths\":{" + expected + "},\"components\"", Serve(Paths(paths), Using(Bearer("p"))),
+        StringComparison.Ordinal);
 
     private static void Refused(string paths, string message) => Isolated(() =>
     {
@@ -50,7 +43,7 @@ public sealed class AuthOpenApiHandWrittenTests
         var schema = Nested(levels, "{}", """{"type":"object","properties":{"x":""", "}}");
         var body = "\"requestBody\":{\"content\":{\"application/json\":{\"schema\":" + schema + "}}},";
 
-        ServedAs(Operation("/a", Alias, "post", body), Operation("/a", """[{"p":[]}]""", "post", body));
+        ServedAs(Operation("/a", Marker, "post", body), Operation("/a", """[{"p":[]}]""", "post", body));
     }
 
     [Fact(DisplayName = "[SEC][UC-030] [APIL-131 AC4] a deeply nested security value is checked like any other")]
@@ -83,7 +76,7 @@ public sealed class AuthOpenApiHandWrittenTests
                         + "when its name starts with x-")]
     public void An_x_member_under_paths_is_a_path_item()
     {
-        ServedAs(Operation("x-docs", Alias), Operation("x-docs", """[{"p":[]}]"""));
+        ServedAs(Operation("x-docs", Marker), Operation("x-docs", """[{"p":[]}]"""));
         Refused(Operation("x-docs", """[{"ghost":[]}]"""), Head + "- get x-docs names the security scheme 'ghost'");
         Refused(Operation("x-docs", "{}"), Shapes + "- get x-docs");
     }

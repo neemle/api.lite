@@ -144,6 +144,7 @@ public sealed class ValidationNestedCollectionNullTests
         var bare = New(A, "Tree", ("Id", null));
         var tree = (object? child) => New(A, "Tree", ("Id", "r"), ("Children", Items(A, "ListOf", "Tree", child)));
 
+        Assert.Equal(2, P.Built.Findings("APILITE045").Length);
         Assert.Equal("children[0] must not be null", One(A, tree(null)));
         Assert.Null(One(A, tree(bare)));
         Assert.False(HasTwoArgument(A, "Tree"));
