@@ -217,17 +217,17 @@ public static class McpArgs
         + ". " + McpEmptyString.Clear + " A value that is neither is refused rather than guessed. Nothing was changed.";
 
     public static bool TryStrSet(JsonElement a, string name, out List<string>? value, out string error) =>
-        ReadStrings(a, name, (false, false), out value, out error);
+        TryStrSet(a, name, out value, out error, false);
 
     public static bool TryStrSet(
         JsonElement a, string name, out List<string>? value, out string error, bool emptyTaken) =>
-        ReadStrings(a, name, (emptyTaken, true), out value, out error);
+        ReadStrings(a, name, emptyTaken, out value, out error);
 
     public static bool TryStrList(JsonElement a, string name, out List<string>? value, out string error) =>
         TryStrSet(a, name, out value, out error, true);
 
     private static bool ReadStrings(
-        JsonElement a, string name, (bool EmptyTaken, bool AsSent) taken, out List<string>? value, out string error)
+        JsonElement a, string name, bool emptyTaken, out List<string>? value, out string error)
     {
         value = null;
         error = "";
@@ -244,7 +244,7 @@ public static class McpArgs
                     error = $"{name} must not be blank; " + McpEmptyString.SetBlankTail;
                     return false;
                 }
-                value = [taken.AsSent ? one : one.Trim()];
+                value = [one];
                 return true;
             }
             case JsonValueKind.Array:
@@ -263,9 +263,9 @@ public static class McpArgs
                         error = $"{name} must not contain blank values.";
                         return false;
                     }
-                    list.Add(taken.AsSent ? v : v.Trim());
+                    list.Add(v);
                 }
-                if (list.Count == 0 && !taken.EmptyTaken)
+                if (list.Count == 0 && !emptyTaken)
                 {
                     error = EmptySetArgumentMessage(name);
                     return false;
