@@ -30,6 +30,19 @@ public sealed class ValidationNestedCollectionDocsTests
         "`[MinItems]` or `[MaxItems]` on the same member is checked before its elements, "
         + "whatever the order of the attributes";
 
+    private const string NullElement =
+        "A null element is skipped when the element is annotated as nullable (`List<Line?>`) and is refused when it is "
+        + "not (`List<Line>`, also where nullable reference types are disabled), with `lines[1] must not be null`, and "
+        + "it is refused as well where the rules of the element are left out for a cycle.";
+
+    private const string Ordered =
+        "the other rules of the member run in the order of their attributes, so `[Valid, Check(...)]` checks the "
+        + "elements first and `[Check(...), Valid]` calls the method first.";
+
+    private const string Once =
+        "An element is evaluated once, in the order of its rules, up to the first refusal: a `[Check]` method is "
+        + "called once for it and the refusal keeps the path of the element.";
+
     private static string Paragraph()
     {
         var doc = File.ReadAllText(LibraryTree.Path("docs", "diagnostics.md"));
@@ -76,7 +89,10 @@ public sealed class ValidationNestedCollectionDocsTests
 
     [Theory(DisplayName = "[UC-025] [APIL-110] the docs state the order, the nulls, the size bounds and the index")]
     [InlineData(Sequence)]
-    [InlineData("A null element and a null collection are skipped, an empty collection passes")]
+    [InlineData("A null collection is skipped and an empty collection passes.")]
+    [InlineData(NullElement)]
+    [InlineData(Ordered)]
+    [InlineData(Once)]
     [InlineData(Bounds)]
     [InlineData("a cycle that goes through an array or a list is left out the same way")]
     public void The_docs_state_the_behaviour(string sentence)
@@ -102,7 +118,9 @@ public sealed class ValidationNestedCollectionDocsTests
         Assert.Contains(
             "In the body of an MCP tool a `List<T>` or an `IReadOnlyList<T>` of positional records is bound and each "
             + "element is checked (`entries[2].name is needed`), and an array or an `IReadOnlyCollection<T>` of them "
-            + "is not bound and is `APILITE007`.", Tail(), Ordinal);
+            + "is not bound and is `APILITE007`. A JSON null element of such a list is accepted when the element is "
+            + "annotated as nullable (`List<Entry?>`) and the action receives it as null, and it is refused by the "
+            + "binder when the element is not.", Tail(), Ordinal);
     }
 
     private static string Tail()
@@ -114,9 +132,11 @@ public sealed class ValidationNestedCollectionDocsTests
     [Theory(DisplayName = "[UC-025] [APIL-110] the attribute remarks state what the probes above show")]
     [InlineData("It may also be a <c>T[]</c>, a <c>List&lt;T&gt;</c>, an <c>IReadOnlyList&lt;T&gt;</c> or an "
                 + "<c>IReadOnlyCollection&lt;T&gt;</c> of such a class, or an <c>Optional&lt;T&gt;</c> of one of "
-                + "those: each element is checked in index order, a null element and a null collection are skipped, "
-                + "and a <c>{Field}</c> placeholder of an element's rule names the index of the element "
-                + "(<c>items[2].name</c>).")]
+                + "those: each element is checked in index order, a null collection is skipped, a null element is "
+                + "skipped when the element is annotated as nullable and refused when it is not, and a "
+                + "<c>{Field}</c> placeholder of an element's rule names the index of the element "
+                + "(<c>items[2].name</c>). An element is evaluated once, and <c>[MinItems]</c> and <c>[MaxItems]</c> "
+                + "are checked before the elements whatever the order of the attributes.")]
     [InlineData("is not cascaded: every <c>[Valid]</c> member on the cycle is left out, through a collection too.")]
     public void The_remarks_state_the_behaviour(string sentence)
     {

@@ -70,7 +70,7 @@ public sealed class ValidationNestedCollectionCycleTests
         var assembly = RunWithWatchdog(built.Load);
 
         Assert.Empty(built.Run.Diagnostics);
-        Assert.DoesNotContain("__valid", built.Text, Ordinal);
+        Assert.DoesNotContain("Validate(__valid", built.Text, Ordinal);
         Assert.False(HasTwoArgument(assembly, "A"));
         Assert.Equal(own, One(assembly, New(assembly, "A")));
     }

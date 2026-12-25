@@ -13,6 +13,8 @@ internal static class ValidTargets
 
     internal const string ShapeCollection = "collection";
 
+    internal const string ElementNullable = "nullable";
+
     internal const string Accepted =
         "a class or record class of this project, with no type parameters, that carries a validation attribute, or a "
         + "T[], List<T>, IReadOnlyList<T> or IReadOnlyCollection<T> of one";
@@ -41,13 +43,16 @@ internal static class ValidTargets
         : ItemCounts.IsIndexed(type) ? ShapeList
         : ShapeCollection;
 
+    internal static string NullsOf(ITypeSymbol type) =>
+        ItemCounts.ElementOf(type)?.NullableAnnotation == NullableAnnotation.Annotated ? ElementNullable : "";
+
     internal static MethodResolution Resolve(ValidationSite site)
     {
         var target = TargetOf(site.Type)!;
         var reason = ValidationGenerator.NoValidatorReason(target, site.From)
             ?? (Checks(target, site.From) ? null : NoRule);
         return reason is null
-            ? new MethodResolution(null, [Shown(target), ShapeOf(site.Type)])
+            ? new MethodResolution(null, [Shown(target), ShapeOf(site.Type), NullsOf(site.Type)])
             : new MethodResolution(
                 Accepted + " ('" + target.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)
                 + "' is not one: " + reason + ")",

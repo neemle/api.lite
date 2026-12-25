@@ -87,7 +87,7 @@ public sealed class ValidationNestedCollectionSecurityTests
         var answer = One(Loaded.Value, Body(type, element, container, items));
 
         Assert.Equal(element == "Spot" ? "items[0].name is bad" : "Name is not valid", answer);
-        Assert.Equal(element == "Spot" ? 2 : 1, (int)Calls.GetValue(null)!);
+        Assert.Equal(1, (int)Calls.GetValue(null)!);
     }
 
     [Theory(DisplayName = "[SEC][UC-025] a refused element in the middle of a hundred thousand ends the run at it")]
@@ -101,5 +101,110 @@ public sealed class ValidationNestedCollectionSecurityTests
         var answer = One(Loaded.Value, Body(type, element, container, items));
 
         Assert.Equal(element == "Spot" ? $"items[{at}].name is bad" : "Name is not valid", answer);
+    }
+
+    private const string OnceSource = """
+        #nullable enable
+        namespace F
+        {
+            public static class Seen
+            {
+                public static int Calls;
+                public static int Firsts;
+                public static HashSet<string> Codes = new();
+                public static bool Fine(string? value) { Calls++; return value != "bad"; }
+                public static bool Unique(string? value) => value is null || Codes.Add(value);
+                public static bool Flaky(string? value) => Firsts++ > 0;
+            }
+            public class Cell
+            {
+                [Check(typeof(Seen), "Fine", ErrorMessage = "{Field} is bad")] public string? Name { get; set; }
+            }
+            public class Row { [Valid] public List<Cell>? Cells { get; set; } }
+            public class Grid { [Valid] public List<Row>? Rows { get; set; } }
+            public class Cube { [Valid] public List<Grid>? Grids { get; set; } }
+            public class Entry
+            {
+                [Check(typeof(Seen), "Unique", ErrorMessage = "{Field} is taken")] public string? Code { get; set; }
+                [Required(ErrorMessage = "{Field} is needed")] public string? Qty { get; set; }
+            }
+            public class Rows { [Valid] public List<Entry>? Items { get; set; } }
+            public class Shaky
+            {
+                [Check(typeof(Seen), "Flaky", ErrorMessage = "{Field} is flaky")] public string? Tag { get; set; }
+            }
+            public class Flk { [Valid] public List<Shaky>? Items { get; set; } }
+            [ApiController("")]
+            public class C
+            {
+                [Post("l1")] public Task<IResult> A(Row body) => Task.FromResult(Results.Ok());
+                [Post("l2")] public Task<IResult> B(Grid body) => Task.FromResult(Results.Ok());
+                [Post("l3")] public Task<IResult> D(Cube body) => Task.FromResult(Results.Ok());
+                [Post("rows")] public Task<IResult> E(Rows body) => Task.FromResult(Results.Ok());
+                [Post("flk")] public Task<IResult> F(Flk body) => Task.FromResult(Results.Ok());
+            }
+        }
+        """;
+
+    private const string OnceContext =
+        "namespace F { [JsonSerializable(typeof(Row))] [JsonSerializable(typeof(Grid))] "
+        + "[JsonSerializable(typeof(Cube))] [JsonSerializable(typeof(Rows))] [JsonSerializable(typeof(Flk))] "
+        + "[JsonSourceGenerationOptions(System.Text.Json.JsonSerializerDefaults.Web)] "
+        + "public partial class Wire : JsonSerializerContext { } }";
+
+    private const string Deep = """{"grids":[{"rows":[{"cells":[{"name":"bad"}]}]}]}""";
+
+    private static readonly Lazy<Assembly> OnceLite = new(() => AuthOpenApiRuntime.Build(OnceSource));
+
+    private static readonly Lazy<Assembly> OnceStj = new(
+        () => AuthOpenApiRuntime.Build(OnceSource, stj: true, declarations: OnceContext));
+
+    private static async Task<(int Status, string Text, int Calls)> Once(bool stj, string route, string body)
+    {
+        var assembly = stj ? OnceStj.Value : OnceLite.Value;
+        var seen = assembly.GetType("F.Seen")!;
+        seen.GetField("Calls")!.SetValue(null, 0);
+        seen.GetField("Firsts")!.SetValue(null, 0);
+        ((HashSet<string>)seen.GetField("Codes")!.GetValue(null)!).Clear();
+        var (status, text) = await AuthOpenApiRuntime.Call(assembly, route, "POST", body);
+        return (status, text, (int)seen.GetField("Calls")!.GetValue(null)!);
+    }
+
+    [Theory(DisplayName = "[SEC][UC-025] [APIL-110 AC11] a refused element is evaluated once, with its whole path, at "
+                          + "one, two and three levels of collections, under both JSON modes")]
+    [InlineData(false, "l1", """{"cells":[{"name":"bad"},{"name":"ok"}]}""", "cells[0].name is bad")]
+    [InlineData(true, "l1", """{"cells":[{"name":"bad"},{"name":"ok"}]}""", "cells[0].name is bad")]
+    [InlineData(false, "l2", """{"rows":[{"cells":[{"name":"bad"}]}]}""", "rows[0].cells[0].name is bad")]
+    [InlineData(true, "l2", """{"rows":[{"cells":[{"name":"bad"}]}]}""", "rows[0].cells[0].name is bad")]
+    [InlineData(false, "l3", Deep, "grids[0].rows[0].cells[0].name is bad")]
+    [InlineData(true, "l3", Deep, "grids[0].rows[0].cells[0].name is bad")]
+    public async Task A_refused_element_is_evaluated_once(bool stj, string route, string body, string message)
+    {
+        var (status, text, calls) = await Once(stj, route, body);
+
+        Assert.Equal(400, status);
+        Assert.Equal("{\"error\":\"" + message + "\"}", text);
+        Assert.Equal(1, calls);
+    }
+
+    [Theory(DisplayName = "[SEC][UC-025] [APIL-110 AC11] a check that remembers its input and a required member answer "
+                          + "with the path of the element, not with a second evaluation's text")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_stateful_check_keeps_the_first_evaluations_answer(bool stj)
+    {
+        var (status, text, _) = await Once(stj, "rows", """{"items":[{"code":"c1"}]}""");
+
+        Assert.Equal((400, """{"error":"items[0].qty is needed"}"""), (status, text));
+    }
+
+    [Theory(DisplayName = "[SEC][UC-025] [APIL-110 AC11] a check that refuses only on its first call keeps the path")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_check_that_refuses_once_keeps_the_path(bool stj)
+    {
+        var (status, text, _) = await Once(stj, "flk", """{"items":[{"tag":"t"}]}""");
+
+        Assert.Equal((400, """{"error":"items[0].tag is flaky"}"""), (status, text));
     }
 }

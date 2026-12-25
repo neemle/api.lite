@@ -10,9 +10,11 @@ namespace Neemle.ApiLite.Validation;
 /// The member's type is a class or a record class of this project that has no type parameters and carries at least one
 /// validation attribute, or an <c>Optional&lt;T&gt;</c> of such a class. It may also be a <c>T[]</c>, a
 /// <c>List&lt;T&gt;</c>, an <c>IReadOnlyList&lt;T&gt;</c> or an <c>IReadOnlyCollection&lt;T&gt;</c> of such a class, or
-/// an <c>Optional&lt;T&gt;</c> of one of those: each element is checked in index order, a null element and a null
-/// collection are skipped, and a <c>{Field}</c> placeholder of an element's rule names the index of the element
-/// (<c>items[2].name</c>). A nested object without this attribute is not
+/// an <c>Optional&lt;T&gt;</c> of one of those: each element is checked in index order, a null collection is skipped,
+/// a null element is skipped when the element is annotated as nullable and refused when it is not, and a
+/// <c>{Field}</c> placeholder of an element's rule names the index of the element (<c>items[2].name</c>). An element
+/// is evaluated once, and <c>[MinItems]</c> and <c>[MaxItems]</c> are checked before the elements whatever the order
+/// of the attributes. A nested object without this attribute is not
 /// checked, and a null nested object is skipped: this attribute does not refuse it, so check it in the action. A member
 /// is checked by its declared type, so the extra rules of a derived instance are not run. On an
 /// <c>Optional&lt;T&gt;</c> the nested object is checked when it is present and not null. A cycle of nested objects

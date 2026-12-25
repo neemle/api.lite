@@ -152,8 +152,14 @@ that carries at least one validation attribute that is checked (a class whose on
 that one reaches a checked rule), and an `Optional<T>` of such a class. It also takes a `T[]`, a `List<T>`, an
 `IReadOnlyList<T>` or an `IReadOnlyCollection<T>` of such a class (an element annotated as nullable is the same class),
 and an `Optional<T>` of one of those: each element is checked in index order and the refusal is the first message of the
-first element that has one. A null element and a null collection are skipped, an empty collection passes, and a
-`[MinItems]` or `[MaxItems]` on the same member is checked before its elements, whatever the order of the attributes. A
+first element that has one. A null collection is skipped and an empty collection passes. A null element is skipped
+when the element is annotated as nullable (`List<Line?>`) and is refused when it is not (`List<Line>`, also where
+nullable reference types are disabled), with `lines[1] must not be null`, and it is refused as well where the rules of
+the element are left out for a cycle. `[MinItems]` or `[MaxItems]` on the same member is checked before its elements,
+whatever the order of the attributes; the other rules of the member run in the order of their attributes, so
+`[Valid, Check(...)]` checks the elements first and `[Check(...), Valid]` calls the method first. An element is
+evaluated once, in the order of its rules, up to the first refusal: a `[Check]` method is called once for it and the
+refusal keeps the path of the element. A
 member of any other type (a number or its nullable, `string`, an enum, a struct or its nullable, an interface, `object`,
 a generic class, any other collection such as an `IEnumerable<T>`, a `HashSet<T>` or a dictionary, a multidimensional
 array, an array or a list of arrays or lists, an array or a list of anything but such a class, an `Optional<T>` of any
@@ -169,7 +175,8 @@ checked by its declared type, so the extra rules of a derived instance are not r
 MCP tool is not bound: a constructor-bound member is `APILITE007` and a member the tool does not bind is `APILITE033`,
 whose validator is not called. In the body of an MCP tool a `List<T>` or an `IReadOnlyList<T>` of positional records is
 bound and each element is checked (`entries[2].name is needed`), and an array or an `IReadOnlyCollection<T>` of them is
-not bound and is `APILITE007`.
+not bound and is `APILITE007`. A JSON null element of such a list is accepted when the element is annotated as nullable
+(`List<Entry?>`) and the action receives it as null, and it is refused by the binder when the element is not.
 
 `[Required]`, `[Email]`, `[MinLength]` and
 `[MaxLength]` are not: one of them on a member of a type it does not take is ignored, as it always was, and reports

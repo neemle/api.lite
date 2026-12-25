@@ -421,40 +421,59 @@ public static class McpArgs
         TryShapeSetAt(a, name, name, element, out value, out error);
 
     public static bool TryShapeSetAt<T>(
-        JsonElement a, string name, string path, McpShapeReader<T> element, out List<T>? value, out string error)
+        JsonElement a, string name, string path, McpShapeReader<T> element, out List<T>? value, out string error) =>
+        ReadShapeSet(a, (name, path, false), element, out value, out error);
+
+    public static bool TryNullableShapeSet<T>(
+        JsonElement a, string name, McpShapeReader<T> element, out List<T>? value, out string error) =>
+        TryNullableShapeSetAt(a, name, name, element, out value, out error);
+
+    public static bool TryNullableShapeSetAt<T>(
+        JsonElement a, string name, string path, McpShapeReader<T> element, out List<T>? value, out string error) =>
+        ReadShapeSet(a, (name, path, true), element, out value, out error);
+
+    private static bool ReadShapeSet<T>(
+        JsonElement a, (string Name, string Path, bool Nulls) site, McpShapeReader<T> element, out List<T>? value,
+        out string error)
     {
-        value = null;
-        error = "";
-        if (a.ValueKind != JsonValueKind.Object || !a.TryGetProperty(name, out var el)) return true;
-        if (el.ValueKind == JsonValueKind.Null) return true;
+        (value, error) = (null, "");
+        if (a.ValueKind != JsonValueKind.Object || !a.TryGetProperty(site.Name, out var el)
+            || el.ValueKind == JsonValueKind.Null) return true;
         if (el.ValueKind != JsonValueKind.Array)
         {
-            error = $"{path} must be an array of objects; got a {WireKind(el.ValueKind)}. "
-                  + "A single value is not accepted in its place: the argument names a LIST of records, and a bare "
-                  + "value would have to be guessed into one. Nothing was written.";
+            error = NotAnArray(site.Path, el.ValueKind);
             return false;
         }
         var list = new List<T>();
         var index = 0;
         foreach (var item in el.EnumerateArray())
         {
-            var at = $"{path}[{index}]";
-            if (item.ValueKind != JsonValueKind.Object)
+            var at = $"{site.Path}[{index}]";
+            if (site.Nulls && item.ValueKind == JsonValueKind.Null) list.Add(default!);
+            else if (item.ValueKind != JsonValueKind.Object)
             {
-                error = $"{at} is a {WireKind(item.ValueKind)}, and every element of {path} must be an object. "
-                      + "The whole call was refused and nothing was written: an element this server cannot read is "
-                      + "rejected rather than skipped, because a skipped element is indistinguishable from one that "
-                      + "was never sent, and the caller would be told a list was imported that is shorter than the "
-                      + "one they gave.";
+                error = NotAnObject(at, site.Path, item.ValueKind);
                 return false;
             }
-            if (!element(item, at, out var bound, out error)) return false;
-            list.Add(bound!);
+            else if (!element(item, at, out var bound, out error)) return false;
+            else list.Add(bound!);
             index++;
         }
         value = list;
         return true;
     }
+
+    private static string NotAnArray(string path, JsonValueKind kind) =>
+        $"{path} must be an array of objects; got a {WireKind(kind)}. "
+        + "A single value is not accepted in its place: the argument names a LIST of records, and a bare "
+        + "value would have to be guessed into one. Nothing was written.";
+
+    private static string NotAnObject(string at, string path, JsonValueKind kind) =>
+        $"{at} is a {WireKind(kind)}, and every element of {path} must be an object. "
+        + "The whole call was refused and nothing was written: an element this server cannot read is "
+        + "rejected rather than skipped, because a skipped element is indistinguishable from one that "
+        + "was never sent, and the caller would be told a list was imported that is shorter than the "
+        + "one they gave.";
 
     public static string ShapeMemberUnreadable(string path, string member, string expected) =>
         $"{path} has no readable '{member}': it must be present and {expected}. "

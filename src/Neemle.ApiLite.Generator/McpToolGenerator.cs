@@ -699,9 +699,9 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
             {
                 if (ShapeReader(spc, where, slot, shapeElement, built, []) is not { } elementReader) return null;
                 reading = new Binder(
-                    "TryShapeSet", "array", true, true,
-                    TypeArg: shapeElement.ToDisplayString(), Extra: [Cs.Id(elementReader)]);
-                helpers.Add("TryShapeSetAt");
+                    SetReader(type), "array", true, true,
+                    TypeArg: ElementArgument(type, shapeElement), Extra: [Cs.Id(elementReader)]);
+                helpers.Add(SetReader(type) + "At");
             }
             if (reading is not { } binder) return null;
             if (binder is { Optional: true, Guard: false } && IsOptionalGuid(type) && malformed.ContainsKey(slot))
@@ -1854,8 +1854,22 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         if (SetElement(Unwrapped(type)) is not INamedTypeSymbol element) return null;
         if (element.SpecialType == SpecialType.System_String) return null;
         if (element.ToDisplayString() == "System.Guid") return null;
-        return Positional(element).Length > 0 ? element : null;
+        return Positional(element).Length > 0
+            ? (INamedTypeSymbol)element.WithNullableAnnotation(NullableAnnotation.NotAnnotated)
+            : null;
     }
+
+    internal static bool NullElements(ITypeSymbol type) =>
+        ShapeSetElement(type) is not null
+        && SetElement(Unwrapped(type))!.NullableAnnotation == NullableAnnotation.Annotated;
+
+    private static string SetReader(ITypeSymbol type) => NullElements(type) ? "TryNullableShapeSet" : "TryShapeSet";
+
+    private CsExpression SetAt(ITypeSymbol type, INamedTypeSymbol shape) =>
+        Gen.Generic(Args.Member(SetReader(type) + "At"), Gen.TypeOf(ElementArgument(type, shape)));
+
+    private static string ElementArgument(ITypeSymbol type, INamedTypeSymbol shape) =>
+        shape.ToDisplayString() + (NullElements(type) ? "?" : "");
 
     private static bool OptionalSlot(ITypeSymbol type) =>
         type.NullableAnnotation == NullableAnnotation.Annotated;
@@ -1900,7 +1914,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
             {
                 if (ShapeReader(spc, where, at, nested, built, walking) is not { } child) return null;
                 bindings.Add(Guard(
-                    Gen.Not(Gen.Generic(Args.Member("TryShapeSetAt"), Gen.TypeOf(nested.ToDisplayString())).Call(
+                    Gen.Not(SetAt(member.Type, nested).Call(
                         Cs.Id("__el"), Cs.Literal(argument),
                         Cs.Binary(CsOperator.Add, Cs.Id("__path"), Cs.Literal("." + argument)),
                         Cs.Id(child), Gen.OutVar(local), Gen.Out(Cs.Id("__err")))),

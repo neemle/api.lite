@@ -14,13 +14,13 @@ internal static class ValidEmit
 
     private const string Refusal = "__validText";
 
-    private const string First = "__validFirst";
+    private const string Held = "__validHeld";
 
     private const string Item = "__validItem";
 
-    private const string Each = "__validEach";
-
     private const string At = "__validAt";
+
+    private const string HoleText = "\"\\u0001\"";
 
     private const string Culture = "global::System.Globalization.CultureInfo";
 
@@ -33,11 +33,14 @@ internal static class ValidEmit
 
     private static CsStatement[] Single(ValidationRule rule, CsExpression subject)
     {
-        var prefix = Path(rule.Prefixed, rule.Wire + ".");
-        var call = Cs.Id(rule.Callee).Call(Cs.Id(Nested), prefix);
-        return [Cs.If(
-            Cs.Binary(CsOperator.AndAlso, Bound(subject, Nested), Bound(call, Refusal)),
-            Cs.Body(Cs.Return(Cs.Id(Refusal))))];
+        var callee = Cs.Id(rule.Callee);
+        var refused = rule.Prefixed
+            ? Bound(callee.Call(Cs.Id(Nested), Hole()), Refusal)
+            : Bound(callee.Call(Cs.Id(Nested), Cs.Literal(rule.Wire + ".")), Refusal);
+        var answer = rule.Prefixed
+            ? Cs.Id(Refusal).Member("Replace").Call(Hole(), Path(true, rule.Wire + "."))
+            : Cs.Id(Refusal);
+        return [Cs.If(Cs.Binary(CsOperator.AndAlso, Bound(subject, Nested), refused), Cs.Body(Cs.Return(answer)))];
     }
 
     private static CsStatement[] Elements(ValidationRule rule, CsExpression subject)
@@ -53,34 +56,42 @@ internal static class ValidEmit
             ExpressionKind.Index, "", new Values<CsExpression>(new[] { Cs.Id(Nested), Cs.Id(At) }));
         var more = Cs.Binary(CsOperator.LessThan, Cs.Id(At), Cs.Id(Nested).Member(size));
         var step = new Values<CsExpression>(new[] { Cs.PostIncrement(Cs.Id(At)) });
-        return [Cs.For(Cs.ForVar(At, Cs.Literal(0)), more, step, Cs.Body(Refused(rule, element)))];
+        var body = new[] { Cs.Var(Item, element) }.Concat(Refused(rule)).ToArray();
+        return [Cs.For(Cs.ForVar(At, Cs.Literal(0)), more, step, Cs.Body(body))];
     }
 
     private static CsStatement[] Counting(ValidationRule rule) =>
     [
         Cs.Var(At, Cs.Literal(0)),
-        Cs.ForEach(Each, Cs.Id(Nested), Cs.Body(Refused(rule, Cs.Id(Each)), Cs.Statement(Cs.PostIncrement(Cs.Id(At))))),
+        Cs.ForEach(
+            Item, Cs.Id(Nested),
+            Cs.Body(Refused(rule).Append(Cs.Statement(Cs.PostIncrement(Cs.Id(At)))).ToArray())),
     ];
 
-    private static CsStatement Refused(ValidationRule rule, CsExpression element)
+    private static IEnumerable<CsStatement> Refused(ValidationRule rule)
     {
-        var held = Bound(element, Item);
-        var bare = Cs.Id(rule.Callee).Call(Cs.Id(Item));
-        if (rule.Pathless)
-            return Cs.If(
-                Cs.Binary(CsOperator.AndAlso, held, Bound(bare, Refusal)), Cs.Body(Cs.Return(Cs.Id(Refusal))));
-        var named = Cs.Id(rule.Callee).Call(Cs.Id(Item), IndexedPath(rule));
-        return Cs.If(
-            Cs.Binary(CsOperator.AndAlso, held, Bound(bare, First)),
-            Cs.Body(Cs.Return(Cs.Binary(CsOperator.Coalesce, named, Cs.Id(First)))));
+        if (rule.RefusesNull)
+            yield return Cs.If(CsEmit.IsNull(Cs.Id(Item)), Cs.Body(Cs.Return(Named(rule, "] must not be null"))));
+        if (rule.Detached) yield break;
+        var subject = Cs.Id(rule.RefusesNull ? Item : Held);
+        var call = Cs.Id(rule.Callee).Call(rule.Pathless ? new[] { subject } : new[] { subject, Hole() });
+        var refused = Bound(call, Refusal);
+        yield return Cs.If(
+            rule.RefusesNull ? refused : Cs.Binary(CsOperator.AndAlso, Bound(Cs.Id(Item), Held), refused),
+            Cs.Body(Cs.Return(rule.Pathless
+                ? Cs.Id(Refusal)
+                : Cs.Id(Refusal).Member("Replace").Call(Hole(), Named(rule, "].")))));
     }
 
-    private static CsExpression IndexedPath(ValidationRule rule)
+    private static CsExpression Named(ValidationRule rule, string closing)
     {
         var index = Cs.Id(At).Member("ToString").Call(CsEmit.TypeReference(Culture).Member("InvariantCulture"));
         var opened = Cs.Binary(CsOperator.Add, Path(rule.Prefixed, rule.Wire + "["), index);
-        return Cs.Binary(CsOperator.Add, opened, Cs.Literal("]."));
+        return Cs.Binary(CsOperator.Add, opened, Cs.Literal(closing));
     }
+
+    private static CsExpression Hole() =>
+        new CsExpression(ExpressionKind.Literal, HoleText, Values<CsExpression>.Empty);
 
     internal static CsExpression Prefixed(IReadOnlyList<TemplateSegment> segments, string wire) => segments
         .Select(segment => segment.Placeholder == TemplatePlaceholder.Field
@@ -97,8 +108,14 @@ internal static class ValidEmit
             .Select(rule => rule.Args[0]);
         bool Closes(string name, ValidationRule rule) =>
             ValidTargets.Visit(rule.Args[0], Next, StringComparer.Ordinal).Contains(name);
+        IEnumerable<ValidationRule> Kept(string name, ValidationRule rule)
+        {
+            if (!IsValid(rule) || !Closes(name, rule)) return [rule];
+            if (rule.RefusesNull) return [rule with { Detached = true }];
+            return [];
+        }
         return [.. types.Select(type => (type.TypeFull,
-            Rules: type.Rules.Where(rule => !IsValid(rule) || !Closes(type.TypeFull, rule)).ToArray()))];
+            Rules: type.Rules.SelectMany(rule => Kept(type.TypeFull, rule)).ToArray()))];
     }
 
     internal static HashSet<string> RestTypes((string TypeFull, ValidationRule[] Rules)[] types) =>
@@ -154,7 +171,7 @@ internal static class ValidEmit
         Callee = IsValid(rule) && rest.Contains(rule.Args[0]) ? "ValidateRest" : "Validate",
     };
 
-    private static bool IsValid(ValidationRule rule) => rule.Kind == ValidationKinds.ValidKind;
+    private static bool IsValid(ValidationRule rule) => rule.Kind == ValidationKinds.ValidKind && !rule.Detached;
 
     private static CsExpression Path(bool prefixed, string text) => prefixed
         ? Cs.Binary(CsOperator.Add, Cs.Id(PathName), Cs.Literal(text))

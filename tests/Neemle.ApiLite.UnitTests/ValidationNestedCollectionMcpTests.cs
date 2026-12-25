@@ -79,4 +79,98 @@ public sealed class ValidationNestedCollectionMcpTests
         Assert.Contains("that type has no binder", refused.GetMessage(), Ordinal);
         Assert.DoesNotContain("GeneratedValidation.Validate(", text, Ordinal);
     }
+
+    [Theory(DisplayName = "[UC-025] [APIL-110 AC12] a list of nullable shapes an MCP tool binds builds with no error "
+                          + "and no nullable warning, and reads a null element")]
+    [InlineData("IReadOnlyList<Item?>")]
+    [InlineData("List<Item?>")]
+    public void A_list_of_nullable_shapes_builds_clean(string member)
+    {
+        var compilation = GeneratorCompileHarness.Compile(
+            "CollectionMcpNullable", Fixture.Replace("__MEMBER__", member + "?", Ordinal),
+            GeneratorCompileHarness.ShippedReferences());
+        var run = GeneratorCompileHarness.Run(compilation, new McpToolGenerator(), new ValidationGenerator());
+        var text = string.Concat(run.Output.SyntaxTrees.Select(tree => tree.ToString()));
+
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var blocking = run.Output.GetDiagnostics()
+            .Where(d => d.Severity == DiagnosticSeverity.Error || d.Id.StartsWith("CS86", Ordinal));
+        var shown = string.Join(" | ", blocking.Select(d => d.Id + " " + d.Location.GetLineSpan().StartLinePosition
+            + " " + d.GetMessage()));
+        Assert.True(shown.Length == 0, shown);
+        Assert.Contains("TryNullableShapeSet<global::FxCollectionReport.Item?>", text, Ordinal);
+        Assert.DoesNotContain("TryShapeSet<", text, Ordinal);
+        Assert.DoesNotContain("Item?(", text, Ordinal);
+    }
+
+    [Theory(DisplayName = "[UC-025] [APIL-110 AC12] a list of shapes that are not nullable keeps the reading that "
+                          + "refuses a null element")]
+    [InlineData("IReadOnlyList<Item>")]
+    [InlineData("List<Item>")]
+    public void A_list_of_non_nullable_shapes_keeps_the_strict_reading(string member)
+    {
+        var (_, text) = Generate(member);
+
+        Assert.Contains("TryShapeSet<global::FxCollectionReport.Item>", text, Ordinal);
+        Assert.DoesNotContain("TryNullableShapeSet", text, Ordinal);
+    }
+
+    private static System.Text.Json.JsonElement Of(string json) =>
+        System.Text.Json.JsonDocument.Parse(json).RootElement.Clone();
+
+    private static bool Name(System.Text.Json.JsonElement element, string at, out string? value, out string error)
+    {
+        value = element.GetProperty("n").GetString();
+        error = "";
+        return true;
+    }
+
+    [Fact(DisplayName = "[UC-025] [APIL-110 AC12] TryNullableShapeSet keeps a null element as null, in its place")]
+    public void The_nullable_reader_keeps_a_null_element()
+    {
+        var read = McpArgs.TryNullableShapeSet<string?>(
+            Of("""{"a":[null,{"n":"x"},null]}"""), "a", Name, out var value, out var error);
+
+        Assert.True(read);
+        Assert.Equal("", error);
+        Assert.Equal(new string?[] { null, "x", null }, value);
+    }
+
+    [Theory(DisplayName = "[SEC][UC-025] [APIL-110 AC12] the nullable reader still refuses a non-object element, with "
+                          + "the path of the element")]
+    [InlineData("""{"a":[{"n":"x"},1]}""", "outer.a[1] is a number")]
+    [InlineData("""{"a":[null,"s"]}""", "outer.a[1] is a string")]
+    [InlineData("""{"a":[[]]}""", "outer.a[0] is a array")]
+    public void The_nullable_reader_refuses_a_foreign_element(string json, string message)
+    {
+        var read = McpArgs.TryNullableShapeSetAt<string>(Of(json), "a", "outer.a", Name, out var value, out var error);
+
+        Assert.False(read);
+        Assert.Null(value);
+        Assert.Contains(message, error, Ordinal);
+        Assert.Contains("must be an object", error, Ordinal);
+    }
+
+    [Fact(DisplayName = "[SEC][UC-025] [APIL-110 AC12] the strict reader refuses a null element as it always did")]
+    public void The_strict_reader_refuses_a_null_element()
+    {
+        var json = Of("""{"a":[{"n":"x"},null]}""");
+
+        var read = McpArgs.TryShapeSet<string>(json, "a", Name, out var value, out var error);
+
+        Assert.False(read);
+        Assert.Null(value);
+        Assert.Contains("a[1] is a null", error, Ordinal);
+    }
+
+    [Theory(DisplayName = "[UC-025] [APIL-110 AC12] an absent or null list is no list, for both readers")]
+    [InlineData("{}")]
+    [InlineData("""{"a":null}""")]
+    public void An_absent_list_is_not_an_error(string json)
+    {
+        Assert.True(McpArgs.TryNullableShapeSet<string>(Of(json), "a", Name, out var nullable, out _));
+        Assert.True(McpArgs.TryShapeSet<string>(Of(json), "a", Name, out var strict, out _));
+        Assert.Null(nullable);
+        Assert.Null(strict);
+    }
 }

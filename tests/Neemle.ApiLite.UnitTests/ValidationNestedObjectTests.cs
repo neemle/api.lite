@@ -200,7 +200,8 @@ public sealed class ValidationNestedObjectTests
         var text = GeneratorCompileHarness.Flat(Fixture.Value.Text);
 
         Assert.Contains("Validate(__valid, \"custom.\")", text, Ordinal);
-        Assert.Contains("Validate(__valid, path + \"custom.\")", text, Ordinal);
+        Assert.Contains("Validate(__valid, \"\\u0001\")", text, Ordinal);
+        Assert.Contains("Replace(\"\\u0001\", path + \"custom.\")", text, Ordinal);
         Assert.Contains("d.Custom is { } __valid", text, Ordinal);
         Assert.Contains("return path + \"city\" + \" is needed\";", text, Ordinal);
         Assert.Contains("string path)", text, Ordinal);

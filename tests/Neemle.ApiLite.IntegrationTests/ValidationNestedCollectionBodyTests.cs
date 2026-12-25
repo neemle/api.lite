@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
+using Microsoft.CodeAnalysis;
 using Microsoft.Extensions.DependencyInjection;
 using Neemle.ApiLite.Generator;
 using Xunit;
@@ -15,6 +16,7 @@ public sealed class ValidationNestedCollectionBodyTests
     private const string RestSource = """
         using System;
         using System.Collections.Generic;
+        using System.Text.Json.Serialization;
         using System.Threading.Tasks;
         using Neemle.ApiLite;
         using Neemle.ApiLite.Validation;
@@ -37,7 +39,9 @@ public sealed class ValidationNestedCollectionBodyTests
             [property: Required] string? Customer = null,
             [property: Valid] IReadOnlyList<Item>? Items = null,
             [property: Valid] Optional<List<Item>> Extras = default,
-            [property: Valid] Item[]? Spares = null);
+            [property: Valid] Item[]? Spares = null,
+            [property: Valid] List<Item?>? Maybes = null,
+            [property: Valid, JsonPropertyName("the_items")] List<Item>? TheItems = null);
 
         public sealed record Bulk([property: Valid] List<Counted>? Rows = null);
 
@@ -92,7 +96,8 @@ public sealed class ValidationNestedCollectionBodyTests
     [InlineData("""{"customer":"c","items":null,"extras":null,"spares":null}""")]
     [InlineData("""{"customer":"c","items":[],"extras":[],"spares":[]}""")]
     [InlineData(Full)]
-    [InlineData("""{"customer":"c","items":[null,{"name":"a"},null],"spares":[null]}""")]
+    [InlineData("""{"customer":"c","maybes":[null,{"name":"a"},null]}""")]
+    [InlineData("""{"customer":"c","the_items":[{"name":"a"}]}""")]
     public async Task A_valid_or_absent_list_reaches_the_action(string body)
     {
         var answer = await Post("one", body);
@@ -104,7 +109,14 @@ public sealed class ValidationNestedCollectionBodyTests
     [Theory(DisplayName = "[SEC][UC-025] an invalid element is a 400 with the nested rule's text and its index")]
     [InlineData("""{"customer":"c","items":[{"name":"a"},{"name":"b"},{}]}""", "items[2].name is needed")]
     [InlineData("""{"customer":"c","items":[{"name":"a"},{"name":"b","tag":"long"}]}""", "items[1].tag is too long")]
-    [InlineData("""{"customer":"c","items":[null,null,{}]}""", "items[2].name is needed")]
+    [InlineData("""{"customer":"c","items":[null,null,{}]}""", "items[0] must not be null")]
+    [InlineData("""{"customer":"c","items":[{"name":"a"},null]}""", "items[1] must not be null")]
+    [InlineData("""{"customer":"c","items":[{}, null]}""", "items[0].name is needed")]
+    [InlineData("""{"customer":"c","extras":[{"name":"a"},null]}""", "extras[1] must not be null")]
+    [InlineData("""{"customer":"c","spares":[{"name":"a"},null]}""", "spares[1] must not be null")]
+    [InlineData("""{"customer":"c","maybes":[null,{"name":"a"},{}]}""", "maybes[2].name is needed")]
+    [InlineData("""{"customer":"c","the_items":[{"name":"a"},{}]}""", "the_items[1].name is needed")]
+    [InlineData("""{"customer":"c","the_items":[{"name":"a"},null]}""", "the_items[1] must not be null")]
     [InlineData("""{"customer":"c","extras":[{"name":"a"},{}]}""", "extras[1].name is needed")]
     [InlineData("""{"customer":"c","spares":[{},{}]}""", "spares[0].name is needed")]
     [InlineData("""{"items":[{}]}""", "Customer is required")]
@@ -182,7 +194,8 @@ public sealed class ValidationNestedCollectionBodyTests
                 [property: MaxLength(3)] string? Tag = null);
 
             public sealed record Basket(
-                [property: Valid] IReadOnlyList<Entry>? Entries, [property: Valid] List<Entry>? Spares = null);
+                [property: Valid] IReadOnlyList<Entry>? Entries, [property: Valid] List<Entry>? Spares = null,
+                [property: Valid] List<Entry?>? Maybes = null);
 
             public sealed class Thing { public string Seen { get; set; } = ""; }
 
@@ -224,6 +237,8 @@ public sealed class ValidationNestedCollectionBodyTests
             "NestedCollectionMcp", McpSource, GeneratorCompileHarness.ShippedReferences());
         var run = GeneratorCompileHarness.Run(compilation, new McpToolGenerator(), new ValidationGenerator());
         EndpointRuntimeHarness.AssertNoErrors("generator", run.Diagnostics);
+        Assert.Empty(run.Output.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Warning
+            && d.Id.StartsWith("CS86", Ordinal)).Select(d => d.ToString()));
         return GeneratorCompileHarness.EmitAndLoad(run).GetType("FxCollection.FixtureHost")!;
     });
 
@@ -253,7 +268,34 @@ public sealed class ValidationNestedCollectionBodyTests
         Assert.Equal("packed", Text(result));
     }
 
+    [Theory(DisplayName = "[UC-025] an MCP list of nullable elements takes a JSON null and the action receives it")]
+    [InlineData("""{"entries":[{"name":"a"}],"maybes":[null,{"name":"b"},null]}""")]
+    [InlineData("""{"entries":[{"name":"a"}],"maybes":[null]}""")]
+    public void Mcp_a_nullable_element_accepts_null(string arguments)
+    {
+        var result = Call(arguments);
+
+        Assert.False(result.TryGetProperty("isError", out _), $"expected an OK answer, got: {result}");
+        Assert.Equal("packed", Text(result));
+    }
+
+    [Theory(DisplayName = "[SEC][UC-025] an MCP list refuses a null element of a non-nullable type with the binder's "
+                          + "text, ahead of an earlier invalid element, and a non-object element of a nullable one")]
+    [InlineData("""{"entries":[{"name":"a"},null]}""", "entries[1] is a null")]
+    [InlineData("""{"entries":[{}],"spares":[null]}""", "spares[0] is a null")]
+    [InlineData("""{"entries":[{"name":"a"}],"maybes":[1]}""", "maybes[0] is a number")]
+    [InlineData("""{"entries":[{"name":"a"}],"maybes":[null,"x"]}""", "maybes[1] is a string")]
+    public void Mcp_a_null_or_foreign_element_is_refused_by_the_binder(string arguments, string message)
+    {
+        var result = Call(arguments);
+
+        Assert.True(result.TryGetProperty("isError", out var flag) && flag.GetBoolean(), $"got: {result}");
+        Assert.Contains(message, Text(result), Ordinal);
+        Assert.Contains("must be an object", Text(result), Ordinal);
+    }
+
     [Theory(DisplayName = "[SEC][UC-025] an MCP body with an invalid element is a tool error naming its runtime index")]
+    [InlineData("""{"entries":[{"name":"a"}],"maybes":[null,{}]}""", "maybes[1].name is needed")]
     [InlineData("""{"entries":[{"name":"a"},{"name":"b"},{}]}""", "entries[2].name is needed")]
     [InlineData("""{"entries":[{"name":"a"}],"spares":[{"name":"b"},{"name":"c","tag":"long"}]}""",
         "Tag must be at most 3 characters")]

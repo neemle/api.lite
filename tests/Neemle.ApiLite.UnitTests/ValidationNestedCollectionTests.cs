@@ -55,17 +55,6 @@ public sealed class ValidationNestedCollectionTests
         Assert.Equal("lines[0].name is needed", One(A, body));
     }
 
-    [Theory(DisplayName = "[UC-025] a null element is skipped, and it still takes its place in the index")]
-    [InlineData("ArrayOf")]
-    [InlineData("ListOf")]
-    [InlineData("ReadOnlyListOf")]
-    [InlineData("CollectionOf")]
-    public void A_null_element_is_skipped_and_counted(string container)
-    {
-        Assert.Null(One(A, Holding(A, container, null, Good, null)));
-        Assert.Equal("lines[3].name is needed", One(A, Holding(A, container, null, Good, null, Line(A, null))));
-    }
-
     [Theory(DisplayName = "[UC-025] a null collection and an empty one pass")]
     [InlineData("ArrayOf")]
     [InlineData("ListOf")]
@@ -184,7 +173,7 @@ public sealed class ValidationNestedCollectionTests
         Assert.Contains(Squeezed("for (var __validAt = 0; __validAt < __valid.Length; __validAt++)"), text, Ordinal);
         Assert.Contains(Squeezed("for (var __validAt = 0; __validAt < __valid.Count; __validAt++)"), text, Ordinal);
         Assert.Equal(2, Count(text, "foreach("));
-        Assert.Equal(2, Count(text, Squeezed("foreach (var __validEach in __valid)")));
+        Assert.Equal(2, Count(text, Squeezed("foreach (var __validItem in __valid)")));
         Assert.DoesNotContain("Linq", text, Ordinal);
         Assert.All(
             [".ToArray(", ".ToList(", ".Select(", ".Where(", ".Any(", ".Cast<", ".OfType<", ".Count()", ".Skip("],
@@ -198,19 +187,20 @@ public sealed class ValidationNestedCollectionTests
         var index = "__validAt.ToString(global::System.Globalization.CultureInfo.InvariantCulture)";
 
         Assert.Contains(Squeezed("path + \"lines[\" + " + index + " + \"].\""), text, Ordinal);
-        Assert.Contains(Squeezed("Validate(__validItem, \"lines[\" + " + index + " + \"].\")"), text, Ordinal);
+        Assert.Contains(Squeezed("Replace(\"\\u0001\", \"lines[\" + " + index + " + \"].\")"), text, Ordinal);
     }
 
-    [Fact(DisplayName = "[SEC][UC-025] an element of default texts is called with no path built, one of {Field} texts "
-                        + "is validated bare first and called with its path only when it is refused")]
+    [Fact(DisplayName = "[SEC][UC-025] an element is validated once: its path is a sentinel replaced only when the "
+                        + "element is refused, and a default-text element takes no path at all")]
     public void The_path_is_built_only_for_a_refused_element()
     {
         var text = Squeezed(Fixture.Value.Text);
+        var hole = "\"\\u0001\"";
 
         Assert.Contains(Squeezed("Validate(__validItem) is { } __validText"), text, Ordinal);
-        Assert.Contains(Squeezed("Validate(__validItem) is { } __validFirst"), text, Ordinal);
-        Assert.Contains(Squeezed("return Validate(__validItem, \"lines[\" + __validAt.ToString("), text, Ordinal);
-        Assert.Contains(Squeezed("?? __validFirst;"), text, Ordinal);
+        Assert.Contains(Squeezed("Validate(__validItem, " + hole + ") is { } __validText"), text, Ordinal);
+        Assert.Contains(Squeezed("return __validText.Replace(" + hole + ", \"lines[\" + "), text, Ordinal);
+        Assert.DoesNotContain("__validFirst", text, Ordinal);
     }
 
     private static string Squeezed(string text) => System.Text.RegularExpressions.Regex.Replace(text, @"\s+", "");
