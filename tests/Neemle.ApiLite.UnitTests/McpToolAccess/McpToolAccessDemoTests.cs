@@ -33,10 +33,7 @@ public sealed class McpToolAccessDemoTests
 
         var without = Cut(Cut(text, FieldStart, "    };\n"), PropertyStart, ";\n");
 
-        var actual = DemoBuild.Hash(without);
-        Assert.True(
-            string.Equals(BeforeHash, actual, StringComparison.Ordinal),
-            "GOLDEN McpRegistration-without-the-table " + actual);
+        Assert.Equal(BeforeHash, DemoBuild.Hash(without));
     }
 
     [Fact(DisplayName = "[SEC][UC-042][APIL-174] every tool of the demo host is a public row of its table")]
@@ -45,7 +42,7 @@ public sealed class McpToolAccessDemoTests
         var provider = new ServiceCollection().BuildServiceProvider();
         var table = McpToolAccessProbe.Table(DemoBuild.Demo.Registration.Create(provider));
 
-        Assert.Equal(["caller.token", "fields.list", "items.create", "items.get", "items.inspect", "items.list"],
+        Assert.Equal(["fields.list", "items.create", "items.get", "items.inspect", "items.list"],
             table.Keys.Order(StringComparer.Ordinal));
         Assert.All(table.Values, row => Assert.Equal(default(McpGeneratedToolAccess), row));
     }

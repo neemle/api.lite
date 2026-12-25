@@ -35,8 +35,7 @@ public sealed class DemoFormTests
     {
         var generated = DemoBuild.Demo.Generated;
 
-        var actual = DemoBuild.Hash(generated[hint]);
-        Assert.True(string.Equals(hash, actual, StringComparison.Ordinal), "GOLDEN " + hint + " " + actual);
+        Assert.Equal(hash, DemoBuild.Hash(generated[hint]));
     }
 
     [Fact(DisplayName = "the demo generates these files and no other")]
@@ -52,8 +51,7 @@ public sealed class DemoFormTests
     [Fact(DisplayName = "tools/list of the demo's host is byte-identical to the wire text before APIL-192")]
     public void Tools_list_is_unchanged()
     {
-        var actual = DemoBuild.Hash(DemoBuild.ToolsList(DemoBuild.Demo));
-        Assert.True(string.Equals(ToolsListGolden, actual, StringComparison.Ordinal), "GOLDEN tools-list " + actual);
+        Assert.Equal(ToolsListGolden, DemoBuild.Hash(DemoBuild.ToolsList(DemoBuild.Demo)));
     }
 
     [Fact(DisplayName = "the demo's MCP wrapper is the golden of the tree and holds no admission guard")]
@@ -61,10 +59,7 @@ public sealed class DemoFormTests
     {
         var wrapper = DemoBuild.Demo.Generated["ApiLite.McpTools.g.cs"];
 
-        var actual = DemoBuild.Hash(wrapper);
-        Assert.True(
-            string.Equals(McpToolsGolden, actual, StringComparison.Ordinal),
-            "GOLDEN ApiLite.McpTools.g.cs " + actual);
+        Assert.Equal(McpToolsGolden, DemoBuild.Hash(wrapper));
         Assert.DoesNotContain(AdmissionGuard, wrapper, StringComparison.Ordinal);
     }
 
