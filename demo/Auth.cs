@@ -44,7 +44,11 @@ public static class DemoProviders
 
     public static void Configure(IServiceCollection services)
     {
-        services.AddAuthentication().AddScheme<AuthenticationSchemeOptions, DemoSsoHandler>(SsoScheme, null);
+        // The sign-on scheme must not be the default one, or ASP.NET runs its handler before the library does
+        // (docs/authentication.md). A sole scheme becomes the default by itself, so a second one is registered.
+        services.AddAuthentication()
+            .AddScheme<AuthenticationSchemeOptions, DemoSsoHandler>(SsoScheme, null)
+            .AddScheme<AuthenticationSchemeOptions, DemoUnusedHandler>("demo-unused", null);
         services.AddApiLite(o =>
         {
             // With a prefix the PAT provider takes only its own tokens and passes every other one on.
@@ -81,6 +85,15 @@ public sealed class DemoSsoHandler(
         return Task.FromResult(AuthenticateResult.Success(
             new AuthenticationTicket(new ClaimsPrincipal(identity), Scheme.Name)));
     }
+}
+
+// The second scheme of the demo. Nothing names it; with it registered, ASP.NET picks no default scheme by itself.
+public sealed class DemoUnusedHandler(
+    IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder)
+    : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
+{
+    protected override Task<AuthenticateResult> HandleAuthenticateAsync() =>
+        Task.FromResult(AuthenticateResult.NoResult());
 }
 
 // What a personal access token is to this application. The library never builds it: the application's mapper does.
