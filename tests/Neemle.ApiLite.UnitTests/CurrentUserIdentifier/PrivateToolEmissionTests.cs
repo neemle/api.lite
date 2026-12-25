@@ -36,7 +36,7 @@ public sealed class PrivateToolEmissionTests
         public partial class PrivateMcp : McpHost;
         """;
 
-    [Fact]
+    [Fact(DisplayName = "[SEC][UC-031] a private tool's wrapper tells an unreadable subject from a missing user")]
     public void Private_wrapper_distinguishes_validation_from_authentication()
     {
         var references =
