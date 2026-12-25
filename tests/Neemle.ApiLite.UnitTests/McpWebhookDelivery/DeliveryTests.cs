@@ -316,7 +316,7 @@ public sealed class DeliveryTests
     }
 
     // The literal method of the Standard Webhooks scheme, written apart from the signer.
-    private static string Signature(McpWebhookRequest request)
+    internal static string Signature(McpWebhookRequest request)
     {
         var key = Convert.FromBase64String(IntakeRig.Secret["whsec_".Length..]);
         var signed = string.Create(

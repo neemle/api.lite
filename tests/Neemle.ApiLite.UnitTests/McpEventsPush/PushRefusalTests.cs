@@ -20,11 +20,11 @@ public sealed class PushRefusalTests
     [InlineData("{\"name\":\"orders\",\"maxAgeMs\":\"1\",\"maxAgeMs\":5}", "maxAgeMs")]
     [InlineData("{\"name\":\"orders\",\"heartbeatMs\":\"1\",\"heartbeatMs\":5}", "heartbeatMs")]
     public async Task Bad_params(string? parameters, string member) =>
-        await Refused(new PushAsk(parameters), 200, Failure(-32602, "Invalid params: " + member));
+        await Refused(new PushAsk(parameters), 400, Failure(-32602, "Invalid params: " + member));
 
     [Fact(DisplayName = "[SEC][UC-045] [APIL-116 AC6] arguments that are no object are -32602")]
     public async Task Bad_arguments() => await Refused(
-        new PushAsk(Params(more: "\"arguments\":[]")), 200,
+        new PushAsk(Params(more: "\"arguments\":[]")), 400,
         Failure(-32602, "Invalid params: arguments is not an object"));
 
     [Theory(DisplayName = "[SEC][UC-045] [APIL-116 AC6] an Accept without text/event-stream is 406")]
@@ -146,7 +146,7 @@ public sealed class PushRefusalTests
         var call = await rig.StartAsync(new PushAsk(Params()));
 
         Assert.Equal(Failure(code, message), await call.RefusedAsync());
-        Assert.Equal((200, 0, 0), (call.Context.Response.StatusCode, rig.Streams.Count, rig.Budget.Taken));
+        Assert.Equal((code == -32602 ? 400 : 200, 0, 0), (call.Context.Response.StatusCode, rig.Streams.Count, rig.Budget.Taken));
         Assert.Equal("application/json", call.Context.Response.ContentType);
     }
 

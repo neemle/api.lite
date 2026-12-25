@@ -636,4 +636,5 @@ those of the assemblies it references.
 - APILITE068: the payload record, or the record named by `Arguments`, cannot be described as a JSON schema; the message
   carries the reason. Remedy: the ones an `[McpEnvelope]` record has.
 
-A suppressed report does not register the type: the application then refuses to start where Events are on.
+Suppressing a report does not remove the declaration. Where Events are on, the application still refuses to start,
+with no event type of the declaring host registered.
