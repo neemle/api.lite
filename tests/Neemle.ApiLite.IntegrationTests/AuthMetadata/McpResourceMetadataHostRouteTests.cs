@@ -54,6 +54,22 @@ public sealed class McpResourceMetadataHostRouteTests
         Assert.StartsWith("{\"resource\":", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
     }
 
+    [Fact(DisplayName = "[UC-032] [APIL-139 AC16e] a host route of every method on the same path loses GET to the "
+        + "document and keeps the other methods")]
+    public async Task A_route_of_every_method_keeps_the_rest()
+    {
+        await using var host = await MetadataHost.Start(
+            o => o.Auth.Mcp.Use(MetadataHost.Provider("oauth2")),
+            before: app => app.Map(MetadataHost.WellKnown, () => Own));
+        using var client = MetadataHost.Client(host);
+
+        using var get = await client.GetAsync(MetadataHost.WellKnown);
+        using var post = await client.PostAsync(MetadataHost.WellKnown, null);
+
+        Assert.StartsWith("{\"resource\":", await get.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.Equal(Own, await post.Content.ReadAsStringAsync());
+    }
+
     [Fact(DisplayName = "[UC-032] [APIL-139 AC16e] with no qualifying provider the host's own route keeps answering")]
     public async Task An_own_route_stays_where_no_document_is_served()
     {

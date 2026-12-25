@@ -231,9 +231,9 @@ options.McpPath = "/mcp";
   `authorization_servers` member. The MCP authorization specification requires at least one there, so set it for MCP
   clients.
 - **Upgrading.** An application that already serves `GET` on this path itself, and has a provider for which the library
-  serves the document, must remove its own route: with two identical routes each `GET` on the path fails with `500`
-  (an ambiguous match). A wider route of the application that also covers the path, such as a catch-all, does not fail:
-  the library's route answers instead of it.
+  serves the document, must remove its own route: with two identical `GET` routes each `GET` on the path fails with
+  `500` (an ambiguous match). A route the application maps on the path for every method, or a wider route that also
+  covers it, such as a catch-all, does not fail: the library's route answers `GET` instead of it.
 - **Token audience.** The library currently checks no token audience for any provider, those marked
   `AsResourceServer()` included, until APIL-148 adds the check. Until then the application's provider must refuse a
   token that was not issued for this resource.
