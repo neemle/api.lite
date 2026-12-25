@@ -88,9 +88,11 @@ public sealed class OwnershipTests
         rig.Endpoint.Answer = _ => Status(500);
 
         var passes = await rig.Delivery.ScanAsync(CancellationToken.None);
-        await rig.RetryWaitAsync();
+        var wait = await rig.RetryWaitAsync();
+        // Expiry is set on the record: the manual clock fires every retry on its way, so it cannot jump past the grant.
         if (removed) await rig.Store.RemoveAsync(held.Id);
-        rig.Clock.Manual.Advance(removed ? TimeSpan.FromSeconds(2) : TimeSpan.FromHours(2));
+        else await rig.Store.SaveAsync(held with { RefreshBefore = rig.Clock.GetUtcNow() });
+        rig.Clock.Manual.Advance(wait);
         await rig.DrainAsync(Task.WhenAll(passes));
 
         Assert.Single(rig.Endpoint.Requests);
