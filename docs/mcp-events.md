@@ -120,11 +120,12 @@ subscription from its saved position and POSTs each occurrence as `{eventId, nam
 
 - A `2xx` ends a message. `410` and `413` are not retried. Anything else, a redirect included, is retried with the same
   `webhook-id` and a fresh timestamp and signature, up to `McpOptions.WebhookMaxAttempts`. The wait before a retry
-  grows exponentially: `McpOptions.WebhookRetryBaseMs`, doubled for each attempt made, plus a random part under the
-  base (jitter), capped at `2147483647` ms.
-- Delivery is a bounded number of attempts, not a guarantee: after the last one a message is dropped and is not sent
-  again. An occurrence can also arrive more than once. The `webhook-id` is the same only within one delivery: a later
-  pass sends the occurrence with a new one, so a receiver removes repeats by `eventId`.
+  grows exponentially: `McpOptions.WebhookRetryBaseMs`, doubled for each retry after the first, plus a random part under
+  the base (jitter), capped at `2147483647` ms.
+- Delivery is a bounded number of attempts, not a guarantee. After the final unsuccessful attempt the worker stops
+  retrying that message and advances the subscription cursor. An occurrence can also arrive more than once. The
+  `webhook-id` is the same only within one delivery: a later pass sends the occurrence with a new one, so a receiver
+  removes repeats by `eventId`.
 - Before each message the type's gate and access are asked for the stored caller, in a scope of its own. The admission
   stage is not asked: there is no request. A refusal, a removed type, a changed schema or a type that no longer offers
   webhook sends `{"type":"terminated","error":{...}}` and removes the subscription. A gate or authorizer that throws
