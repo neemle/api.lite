@@ -297,9 +297,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
                         case "ctx": callArgs.Add(Cs.Id("ctx")); continue;
                         case "abort": callArgs.Add(Cs.Id("ctx").Member("RequestAborted")); continue;
                         case "current":
-                            callArgs.Add(p.TypeFull == "System.Guid"
-                                ? EndpointEmit.GlobalTypeReference("System.Guid").Member("Parse").Call(Cs.Id("__uid"))
-                                : Cs.Id("__uid"));
+                            callArgs.Add(p.TypeFull == "System.Guid" ? CurrentUserEmit.Id : Cs.Id("__uid"));
                             continue;
                         case "pat":
                             if (!p.Nullable)
@@ -752,9 +750,9 @@ public sealed class ApiGenerator : IIncrementalGenerator
         bool SkipResourceGates = false, string? OutcomeOkTypeFull = null, bool OutcomeOkStatus = false,
         bool NamesRootModelToken = false)
     {
-        internal EquatableArray<string> HookTokens => SkipResourceGates ? EquatableArray<string>.Empty : RouteTokens;
+        internal EquatableArray<string> HookTokens => ModelHooks.HookTokens(SkipResourceGates, RouteTokens);
 
-        internal bool ModelHookRuns => Authorize && HookTokens.Length > 0;
+        internal bool ModelHookRuns => ModelHooks.Runs(Authorize, HookTokens);
     }
     internal sealed record PermissionDenialAuditDeclaration(
         string? EntityType, string? Attempted, string? EntityIdRouteParameter);

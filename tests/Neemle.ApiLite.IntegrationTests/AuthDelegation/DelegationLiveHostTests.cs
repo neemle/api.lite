@@ -134,7 +134,7 @@ public sealed class DelegationLiveHostTests
         foreach (var tool in new[] { mine, read })
         {
             Assert.Contains("\"isError\":true", tool.Body);
-            Assert.Contains("Unauthorized", tool.Body);
+            Assert.Contains("is not a GUID", tool.Body);
         }
 
         Assert.Equal(2, Ran);
@@ -142,7 +142,7 @@ public sealed class DelegationLiveHostTests
     }
 
     [Theory(DisplayName = "[SEC][UC-031] a subject that is not a GUID does not serve a GUID-typed [CurrentUser] or a "
-        + "model gate on REST: the request fails and nothing runs")]
+        + "model gate on REST: the request is answered 400 and nothing runs")]
     [InlineData("me")]
     [InlineData("parcels/3b2d1c0a-9f8e-4d7c-b6a5-948372615f0e")]
     public async Task The_guid_typed_sites_need_a_guid(string path)
@@ -152,7 +152,7 @@ public sealed class DelegationLiveHostTests
         var refused = await live.Get(Root + path, "alice");
         var served = await live.Get(Root + path, "good");
 
-        Assert.Equal(500, refused.Status);
+        Assert.Equal((400, CurrentUserRefusal.Body), (refused.Status, refused.Body));
         Assert.Equal(200, served.Status);
         Assert.Equal(1, Ran);
         Assert.Equal(path == "me" ? 0 : 1, Reached);
