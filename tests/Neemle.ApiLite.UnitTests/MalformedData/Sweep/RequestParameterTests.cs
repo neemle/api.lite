@@ -52,6 +52,15 @@ public sealed class RequestParameterTests
     public async Task Malformed_list_parameters_are_refused(string parameters) =>
         Invalid(await McpEventsList.HandleAsync(Call(McpEventsList.Method, parameters)));
 
+    [Theory(DisplayName = "[SEC][APIL-208 AC15] a parameter is absent, null or of its kind, and sent once")]
+    [InlineData("{}", true)]
+    [InlineData("""{"cursor":null}""", true)]
+    [InlineData("""{"cursor":"a"}""", true)]
+    [InlineData("""{"cursor":7}""", false)]
+    [InlineData("""{"cursor":"a","cursor":"b"}""", false)]
+    public void A_parameter_is_held_to_its_kind(string parameters, bool allowed) =>
+        Assert.Equal(allowed, McpRequestParams.Allows(Arguments(parameters), "cursor", out _, JsonValueKind.String));
+
     [Theory(DisplayName = "[SEC][APIL-208 AC15] a repeated method, id or params._meta is an invalid request and is "
                           + "not routed")]
     [InlineData("""{"jsonrpc":"2.0","id":1,"method":"tools/call","method":"ping"}""")]
