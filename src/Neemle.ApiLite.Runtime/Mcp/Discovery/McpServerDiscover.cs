@@ -23,7 +23,8 @@ internal static class McpServerDiscover
         return McpDiscoveryResult.Answer(call, McpCacheScope.Of(host, services), writer =>
         {
             WriteVersions(writer, options.Mcp.Eras);
-            WriteCapabilities(writer, tools, registry && signalled is true, events, signalled is true);
+            // MUTANT AC7: the events capability is always {}.
+            WriteCapabilities(writer, tools, registry && signalled is true, events, false);
             if (options.McpInstructions is { } instructions) writer.WriteString("instructions", instructions);
         }, !pending);
     }
