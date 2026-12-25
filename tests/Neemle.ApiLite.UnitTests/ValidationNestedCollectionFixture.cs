@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using Microsoft.CodeAnalysis;
 using Neemle.ApiLite.Generator;
@@ -135,10 +136,29 @@ internal static class ValidationNestedCollectionFixture
 
     internal static GeneratorCompileHarness.Outcome McpRun(
         string source, string assembly = "CollectionMcp", bool unique = true, params MetadataReference[] extra) =>
+        McpRunOn(source, assembly, unique, [.. GeneratorCompileHarness.ShippedReferences(), .. extra]);
+
+    internal static GeneratorCompileHarness.Outcome McpRunOn(
+        string source, string assembly, bool unique, MetadataReference[] references) =>
         GeneratorCompileHarness.Run(
-            GeneratorCompileHarness.Compile(
-                assembly, source, [.. GeneratorCompileHarness.ShippedReferences(), .. extra], uniqueName: unique),
+            GeneratorCompileHarness.Compile(assembly, source, references, uniqueName: unique),
             new McpToolGenerator(), new ValidationGenerator());
+
+    internal static MetadataReference[] PackReferences()
+    {
+        var packs = Path.Combine(
+            Path.GetFullPath(Path.Combine(RuntimeEnvironment.GetRuntimeDirectory(), "..", "..", "..")), "packs");
+        var collections = Directory.EnumerateFiles(packs, "System.Collections.dll", SearchOption.AllDirectories)
+            .Where(path => path.Contains("Microsoft.NETCore.App.Ref", StringComparison.Ordinal))
+            .Order(StringComparer.Ordinal).Last();
+        return
+        [
+            .. Directory.EnumerateFiles(Path.GetDirectoryName(collections)!, "*.dll")
+                .Concat(new[] { "Neemle.ApiLite.Runtime.dll", "Neemle.JsonLite.Runtime.dll" }
+                    .Select(name => Path.Combine(AppContext.BaseDirectory, name)))
+                .Select(path => (MetadataReference)MetadataReference.CreateFromFile(path)),
+        ];
+    }
 
     internal static JsonElement McpCall(string source, string space, string tool, string arguments)
     {

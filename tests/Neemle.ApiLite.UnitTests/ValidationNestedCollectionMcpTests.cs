@@ -173,9 +173,8 @@ public sealed class ValidationNestedCollectionMcpTests
                 + (nullable ? " = null" : "") + ")", Ordinal);
     }
 
-    private static string Judged(string source, string assembly, bool unique, params MetadataReference[] extra)
+    private static string Judged(GeneratorCompileHarness.Outcome run)
     {
-        var run = McpRun(source, assembly, unique, extra);
         var broken = Broken(run);
         if (broken.Length > 0) return "broken: " + broken;
         return run.Diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error && d.Id.StartsWith("APILITE", Ordinal))
@@ -183,17 +182,17 @@ public sealed class ValidationNestedCollectionMcpTests
     }
 
     private static string Classified(string element, string container, bool nullable, bool body) =>
-        Judged(Source(element, container, nullable, body, HostCollections), "CollectionMcpMatrix", true);
+        Judged(McpRun(Source(element, container, nullable, body, HostCollections), "CollectionMcpMatrix"));
 
     private static string Hosted(string assembly, bool library, string element, bool body)
     {
-        if (!library) return Judged(Source(element, "List<{0}>", true, body, HostCollections), assembly, false);
+        if (!library) return Judged(McpRun(Source(element, "List<{0}>", true, body, HostCollections), assembly, false));
         var host = GeneratorCompileHarness.Compile(
             assembly, HostCollections, GeneratorCompileHarness.ShippedReferences(), uniqueName: false);
         using var image = new MemoryStream();
         Assert.True(host.Emit(image).Success);
-        return Judged(Source(element, "List<{0}>", true, body, ""), "CollectionMcpMain", true,
-            MetadataReference.CreateFromImage(image.ToArray()));
+        return Judged(McpRun(Source(element, "List<{0}>", true, body, ""), "CollectionMcpMain", true,
+            MetadataReference.CreateFromImage(image.ToArray())));
     }
 
     [Theory(DisplayName = "[UC-025] [APIL-110 R1] every list shape either builds with no error and no nullable warning "
@@ -228,6 +227,18 @@ public sealed class ValidationNestedCollectionMcpTests
             foreach (var body in new[] { true, false })
                 Assert.Equal("clean", Hosted(assembly, library, element, body));
         Assert.Equal("refused", Hosted(assembly, false, "List<string>", true));
+    }
+
+    [Theory(DisplayName = "[UC-025] [APIL-110 R6] against the reference assemblies of the framework, where List<T> is "
+                          + "defined in System.Collections, a framework collection is refused and a host one is bound")]
+    [InlineData("List<string>", "refused")]
+    [InlineData("FxHost.Doc", "clean")]
+    [InlineData("FxHost.Money", "clean")]
+    public void A_framework_collection_of_the_reference_assemblies_is_refused(string element, string verdict)
+    {
+        var source = Source(element, "List<{0}>", true, true, HostCollections);
+
+        Assert.Equal(verdict, Judged(McpRunOn(source, "CollectionMcpPack", true, PackReferences())));
     }
 
     private static string Delivered(string list, string tool, string arguments) =>
