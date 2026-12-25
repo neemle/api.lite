@@ -17,7 +17,7 @@ implicit using):
 | `[assembly: ApiLiteDenialAudit(typeof(Service), nameof(Method))]` | assembly | the host method that files the row of a refused permission. |
 | `[assembly: ApiLiteWriteAudit(typeof(Service), nameof(Method))]` | assembly | the host method that records the success of an `[McpTool]` write that names `Audit`. |
 | `[Get(route)]`, `[Post(route)]`, `[Put(route)]`, `[Delete(route)]` | method | the method is an action answering that verb on `route` (joined to the controller's prefix in the route-prefix model, used as written otherwise). |
-| `[ApiParam(description)]` | parameter or property | on an action parameter: publishes a description and, optionally, constraints (`Values`, `MinLength`, `MaxLength`, `Minimum`, `Maximum`, `Format`, ...) in OpenAPI and enforces them in the endpoint. On a property of a body record: the description of that member's MCP argument, published in `tools/list` only (the OpenAPI body schema carries none); `APILITE014` refuses one that no `[McpTool]` publishes. |
+| `[ApiParam(description)]` | parameter or property | on an action parameter: publishes a description and, optionally, constraints (`Values`, `MinLength`, `MaxLength`, `Minimum`, `Maximum`, `Format`, ...) in OpenAPI and enforces them in the endpoint and in the MCP tool of the same method. On a property of a body record: the description of that member's MCP argument, published in `tools/list` only (the OpenAPI body schema carries none); `APILITE014` refuses one that no `[McpTool]` publishes. |
 | `[Authorize]` | method | the action requires an authenticated caller (`IAuthenticator`). |
 | `[RequirePermission(permission)]` | method | the action requires a permission: the `Permission` method of the root of the chain of the model its route names, or `IAuthorizer` when there is none. |
 | a gate attribute of your own | method | a class of the host's, declared with `[assembly: ApiLiteGate]`: replaces the default question of the model its route, or the tool's `[McpAccess]`, names by the gate's method (an owner check, a member check). Only a declared class is a gate. |
@@ -200,7 +200,7 @@ exact type of the body parameter:
 
 `[Minimum(bound)]` and `[Maximum(bound)]` check a number against a bound, inclusive unless `Exclusive = true`, in the type
 of the member (a `long` or a `ulong` is compared as that integer, never through a `double`; a `decimal` against a
-decimal; a `float` or a `double` as a `double`), and refuse a value past it with `{Name} must be at least {Min}` or
+decimal; a `float` against the bound rounded to `float`, a `double` as a `double`), and refuse a value past it with `{Name} must be at least {Min}` or
 `{Name} must be at most {Max}` (the `[ApiParam]` wording, and the same digits in `{Min}` and `{Max}`). With
 `Exclusive = true` the bound itself is refused too, and the text is `{Name} must be greater than {Min}` or
 `{Name} must be less than {Max}`. `ErrorMessage` and `Code` work as on the other attributes (`ErrorMessage` replaces
@@ -217,8 +217,8 @@ member of a type the attribute does not take is; so is a whole-number bound outs
 exactly, between two integers.
 
 `[OneOf("a", "b")]` and `[OneOf(typeof(Vocabulary))]` check a `string` against a closed set, compared as
-`ApiParamChecks.InSet` compares it (the value trimmed, ordinal ignore case), and refuse any other with
-`{Name} must be one of: {Values}`, the values joined with `, `. A null passes (`[Required]` refuses it); the empty
+`ApiParamChecks.InSet` compares it (the value as sent, ordinal: nothing is trimmed and no case is folded), and refuse
+any other with `{Name} must be one of: {Values}`, the values joined with `, `. A null passes (`[Required]` refuses it); the empty
 string is checked like any other. The vocabulary is read as `[ApiParam(ValuesFrom = ...)]` reads it: an enum, whose
 member names are the set. A set with no value, or a vocabulary `ValuesFrom` would refuse, is `APILITE042`, and so is
 `[OneOf]` on a member of any other type than `string` (an `Optional<string>` is taken).
@@ -227,8 +227,8 @@ member names are the set. A set with no value, or a vocabulary `ValuesFrom` woul
 `{Name} is not in the expected format`; `{Pattern}` is a placeholder of `ErrorMessage`. The match is `Regex.IsMatch` as
 .NET defines it: no anchors are added, so write `\A` and `\z` to match the whole value (`$` also matches before a final
 line feed), and `.` and a character class count UTF-16 code units, so a character outside the Basic Multilingual Plane
-is two. A null and an empty string are not tested (`[Required]` refuses them); on an `Optional<string>` the rule runs
-only when the member holds a value. The expression is built once for each distinct pattern, with the NonBacktracking
+is two. Every string the member holds is tested, the empty string included; a null is not (`[Required]` refuses it), and
+on an `Optional<string>` the rule runs only when the member holds a value. The expression is built once for each distinct pattern, with the NonBacktracking
 engine and `CultureInvariant`, so the request's culture does not change what matches and the time of a match grows
 linearly with the length of the value. `[Pattern]` checks a value of at most 1000 characters (UTF-16 code units). A
 longer value is refused with the rule's message, as a value that does not match is, and the expression is not run on it,
@@ -260,6 +260,25 @@ inherited from a referenced base class; it can come with either. A body can have
 added by another generator is made visible, and where the warning stops, are on the page
 [Generators that work with the ApiLite generators](peer-generators.md); the ids are in
 [diagnostics](diagnostics.md).
+
+### Values are checked as sent
+
+No check trims, folds or completes a value before it judges it, on REST or on MCP, and the action receives the value
+as sent. The elements of a set of strings, and a single string given for the set, reach the validator, a `[Check]`
+method and the action unchanged; a blank element, a blank single string and an empty array are refused.
+
+`[ApiParam]` constraints on a route or query parameter are checked by the endpoint and, when the same method is also an
+`[McpTool]`, by the tool: after authentication, tenancy admission and permission, with the endpoint's text in a
+`Validation` tool error. `Single` there means at most one element of the array, a set is checked element by element, and
+an argument that was not sent is not checked. A bound equal to the value is met: a `float` query parameter is compared
+with the bound rounded to `float`, a `decimal` one in `decimal` when `decimal` holds the bound. `ValuesFrom` is checked
+on neither surface, and `tools/list` carries no constraint keyword.
+
+A date or date-time that is read from a route, a query, an MCP argument or a `Format` constraint writes its year, month
+and day; a text that leaves one out (`5/6`, `10:30`) is refused, not completed from the server's clock. A `uuid` format
+refuses surrounding white space. A number that a request body reads into an enum is one that a member names, or on a
+`[Flags]` enum a combination of them (zero only when a member is zero); any other is
+`400 {"error":"invalid JSON body"}`. A converter of the application's own reads its values as it reads them.
 
 ### Email and URL formats
 
@@ -352,12 +371,17 @@ public on both. There is no `[AllowAnonymous]` and no policy name.
 In this order, on both surfaces:
 
 1. Authentication. REST: `IAuthenticator`; no caller answers `401 {"error":"Unauthorized"}`. MCP: a caller whose
-   `McpCaller.UserId` is missing or is not a Guid is refused on a private tool with the tool error of kind `Forbidden`
-   and the text `Unauthorized`; nothing runs and nothing is audited. The refusal is the first statement of the MCP
-   wrapper, before any argument is read, and the generated host asks it of a private tool before it checks the call's
-   arguments (`McpHost.RequiresAuthentication`), so an anonymous caller learns nothing from an argument error. A host
-   that serves MCP through its own endpoint (see below) checks arguments in its own order: it puts the same refusal
-   before `ValidateShape`.
+   `McpCaller.UserId` is missing or is the empty Guid is refused on a private tool with the tool error of kind
+   `Forbidden` and the text `Unauthorized`. A caller whose subject is not a Guid is a bad request where the current
+   user is needed as a Guid, with the text `the current user's identifier is not a GUID`: MCP answers every private
+   tool with the tool error of kind `Validation`; REST answers `400 {"error":...}` on an endpoint with a `Guid`
+   `[CurrentUser]`, a model gate, a route ownership hook or a denial audit that takes the actor, and on every
+   authenticated endpoint where `ApiLiteActorEnter` is bound. Any other REST endpoint serves that caller, and
+   `IAuthorizer` is asked about the subject text as sent. In every refusal nothing runs and nothing is audited. On MCP
+   the generated host refuses a private tool before it checks the call's arguments
+   (`McpHost.RequiresAuthentication`), so such a caller learns nothing from an argument error. A host that serves MCP
+   through its own endpoint (see below) checks arguments in its own order: it puts the same refusal before
+   `ValidateShape`.
 2. The models. REST: the model gate of the route. It reads the id of the token the route names, asks the model's
    question (`Reach`, or the method of the gate the action carries), writes the id into the facts type when the host
    declares one, and asks `ParentOf` for each parent up the chain, writing each parent's id too; a parent that is not
@@ -484,13 +508,14 @@ authentication, its own checks before a tool runs, its own handling of a tool's 
 | `McpToolIndex(tools)` | lookup tables over the catalogue (declared names, required arguments, required groups, argument contracts, the argument vocabulary) and the checks before dispatch: `ValidateShape` (`arguments` that is no object, duplicates, unknown names, kinds, required, required groups, in that order) and `ValidateValues` (numbers, maps). Each returns the refusal text or null; `McpArgumentValidation.RefusedBeforeDispatch` renders it. |
 | `McpMarkupLeakGate.Validate(tool, declared, arguments, isProse)` | optional: refuses a free-text argument that carries captured tool-call markup (a wrapper element, or a close tag naming a declared argument) outside a code span or fence. The host decides which arguments are free text. |
 
-`McpJsonRpc.ServeAsync` refuses in this order, and a request that is wrong in more than one way gets the earlier
-answer: a body that is not JSON, or that holds text that is not valid anywhere in the document (a lone surrogate
-escape, bytes that are not UTF-8), is `-32700`; a document that is not an object is `-32600`; a `method` that is
-present and neither a string nor `null` is `-32600` with id `null`, for a notification and for a request with an id
-alike (never `202`); an absent or `null` `method` is routed and a request with an id is answered `-32601`. A request
-refused by one of the first three is never routed. Last, a `tools/call` that sends `params`, `name` or `arguments`
-twice is not routed either: it is answered with a validation tool error that names the member.
+`McpJsonRpc.ServeAsync` refuses in this order, and a request that is wrong in more than one way gets the earlier answer:
+a body that is not JSON, or that holds text that is not valid anywhere in the document (a lone surrogate escape, bytes
+that are not UTF-8), is `-32700`; a document that is not an object is `-32600`; a `method` that is present and neither a
+string nor `null` is `-32600` with id `null`, for a notification and for a request with an id alike (never `202`), and
+so is a repeated `method`, `id` or `params._meta`; an absent or `null` `method` is routed and a request with an id is
+answered `-32601`. A request refused by one of the first three is never routed. Last, a `tools/call` that sends
+`params`, `name` or `arguments` twice is not routed either: it is answered with a validation tool error that names the
+member.
 
 `McpHost.AnswerAsync` refuses a request document that holds text that is not valid (a lone surrogate escape, bytes that
 are not UTF-8) with `-32700` before any argument is read, so a host that parsed the request itself is covered, and a

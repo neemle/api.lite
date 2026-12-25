@@ -75,10 +75,11 @@ internal static class EndpointEmit
     {
         yield return Cs.Var("__uid", Service("Neemle.ApiLite.IAuthenticator").Member("Authenticate").Call(Ctx));
         yield return Refuse(CsEmit.IsNull(Uid), Global(b.ApiHelpers).Member("Unauthorized").Call());
+        if (CurrentUserEmit.Takes(b, a)) yield return CurrentUserEmit.Refusal(Uid);
         if (b.ActorEnter.Length > 0)
             yield return new CsStatement(StatementKind.UsingDeclaration)
             {
-                Resource = Cs.Var("__actor", Cs.RawExpression(b.ActorEnter).Call(UidGuid())),
+                Resource = Cs.Var("__actor", Cs.RawExpression(b.ActorEnter).Call(CurrentUserEmit.Id)),
             };
         if (a.Hook is not { } hook) yield break;
         if (a.DenialAudit?.EntityIdParameter is { } entityId)
@@ -117,7 +118,7 @@ internal static class EndpointEmit
 
     private static CsExpression Question(ModelHookPlan hook, Dictionary<string, CsExpression> ids)
     {
-        var arguments = new List<CsExpression> { UidGuid(), ids[hook.Own.Token] };
+        var arguments = new List<CsExpression> { CurrentUserEmit.Id, ids[hook.Own.Token] };
         if (hook.Argument is { } argument) arguments.Add(Cs.Literal(argument));
         return Cs.Id(AccessLocal(hook.Own.Token)).Member(hook.Question!).Call(arguments.ToArray()).Await();
     }
@@ -166,7 +167,8 @@ internal static class EndpointEmit
             denied.Add(Cs.Statement(HookAudit(hook, ids, audit).Await()));
         denied.AddRange(Respond(Forbidden(b)));
         var allowed = root.Methods.Permission is { } method
-            ? Service(ModelHooks.Plain(root.Service)).Member(method).Call(UidGuid(), ids[root.Token], Cs.Literal(permission)).Await()
+            ? Service(ModelHooks.Plain(root.Service)).Member(method)
+                .Call(CurrentUserEmit.Id, ids[root.Token], Cs.Literal(permission)).Await()
             : PlainQuestion(permission);
         return Cs.If(Cs.Unary(CsOperator.Not, allowed), Cs.Body(denied.ToArray()));
     }
@@ -177,7 +179,7 @@ internal static class EndpointEmit
         var declared = hook.Audit!;
         var arguments = declared.Parameters.Select(p => p.Kind switch
         {
-            AuditParameterKind.Actor => UidGuid(),
+            AuditParameterKind.Actor => CurrentUserEmit.Id,
             AuditParameterKind.EntityType => Cs.Literal(audit.EntityType),
             AuditParameterKind.EntityId => audit.EntityId,
             AuditParameterKind.Attempted => Cs.Literal(audit.Attempted),
@@ -233,10 +235,12 @@ internal static class EndpointEmit
 
     internal static IEnumerable<CsStatement> Query(string name, string queryType, bool required)
     {
-        if (queryType is "double" or "float" or "decimal")
+        var number = queryType is "double" or "float" or "decimal";
+        if (number)
             yield return SuppliedOnce(
                 QueryValues(name), required ? QueryRequiredError(name, queryType) : QueryInvalidError(name, queryType));
         foreach (var statement in QueryRead(name, queryType, required)) yield return statement;
+        if (!number && queryType != "multi") yield return SuppliedOnce(QueryValues(name), ApiParams.Repeated(name));
     }
 
     private static CsStatement SuppliedOnce(CsExpression values, string message) => Refuse(
@@ -289,7 +293,7 @@ internal static class EndpointEmit
             yield return SuppliedOnce(value, ApiParams.Repeated(name));
 
         var subject = "__cv_" + name;
-        var refusals = Conditions(Cs.Id(subject), name, doc)
+        var refusals = Conditions(Cs.Id(subject), name, queryType, doc)
             .Select(c => Refuse(c.Condition, Text(Error(c.Message), 400)))
             .ToList();
         if (refusals.Count == 0) yield break;
@@ -302,7 +306,10 @@ internal static class EndpointEmit
             yield return Cs.Block(new[] { Cs.Var(subject, value) }.Concat(refusals).ToArray());
     }
 
-    private static IEnumerable<(CsExpression Condition, string Message)> Conditions(CsExpression subject, string name, ApiParamDoc doc)
+    // What refuses a value of a parameter with [ApiParam] constraints, and the text of each refusal: the one source for
+    // the endpoint and for the MCP tool of the same method.
+    internal static IEnumerable<(CsExpression Condition, string Message)> Conditions(
+        CsExpression subject, string name, string? queryType, ApiParamDoc doc)
     {
         var checks = Global("Neemle.ApiLite.ApiParamChecks");
         if (doc.Format is { } f)
@@ -322,10 +329,20 @@ internal static class EndpointEmit
             yield return (Cs.Binary(CsOperator.GreaterThan, subject.Member("Length"), Number(mx)), name + " must be at most " + Digits(mx) + " characters");
 
         if (doc.Minimum is { } mi)
-            yield return (Cs.Binary(CsOperator.LessThan, Cast(Cs.Type("double"), subject), Number(mi)), name + " must be at least " + Digits(mi));
+            yield return (Bounded(CsOperator.LessThan, subject, queryType, mi), name + " must be at least " + Digits(mi));
 
         if (doc.Maximum is { } ma)
-            yield return (Cs.Binary(CsOperator.GreaterThan, Cast(Cs.Type("double"), subject), Number(ma)), name + " must be at most " + Digits(ma));
+            yield return (Bounded(CsOperator.GreaterThan, subject, queryType, ma), name + " must be at most " + Digits(ma));
+    }
+
+    // A value equal to the declared bound is inside it: a float is compared with the bound rounded to float, a decimal
+    // in decimal when decimal holds the bound's digits, and every other number as a double.
+    private static CsExpression Bounded(CsOperator refusing, CsExpression subject, string? queryType, double bound)
+    {
+        if (queryType == "decimal" && NumericBounds.DecimalLiteral(Digits(bound)) is { } exact)
+            return Cs.Binary(refusing, subject, Literal(exact));
+        var single = queryType == "float" ? NumericBounds.SingleLiteral(bound) : null;
+        return Cs.Binary(refusing, Cast(Cs.Type("double"), subject), single is null ? Number(bound) : Literal(single));
     }
 
     internal static CsExpression Parsed(string queryType, string variable, CsExpression raw)
@@ -344,8 +361,8 @@ internal static class EndpointEmit
             "double" => Finite("System.Double", variable, raw, real, inv),
             "float" => Finite("System.Single", variable, raw, real, inv),
             "decimal" => TryParse("System.Decimal", variable, raw, real, inv),
-            "datetime" => TryParse("System.DateTime", variable, raw, inv, Dates("RoundtripKind")),
-            "dateonly" => TryParse("System.DateOnly", variable, raw, inv, Dates("None")),
+            "datetime" => Dated("System.DateTime", variable, raw, inv, Dates("RoundtripKind")),
+            "dateonly" => Dated("System.DateOnly", variable, raw, inv, Dates("None")),
             _ => raw,
         };
     }
@@ -384,12 +401,20 @@ internal static class EndpointEmit
         string type, string variable, CsExpression raw, params CsExpression[] options) =>
         ValueOrNull(type, variable, Attempt(type, variable, raw, options));
 
+    // A text that leaves out a part of its date is not read: .NET would complete it from the server's clock.
+    private static CsExpression Dated(
+        string type, string variable, CsExpression raw, params CsExpression[] options) =>
+        ValueOrNull(type, variable, Cs.Binary(CsOperator.AndAlso,
+            Global("Neemle.ApiLite.ApiParamChecks").Member("StatesDate").Call(raw),
+            Attempt(type, variable, raw, options)));
+
     private static CsExpression Finite(
         string type, string variable, CsExpression raw, params CsExpression[] options) =>
         ValueOrNull(type, variable, Cs.Binary(CsOperator.AndAlso,
             Attempt(type, variable, raw, options), Global(type).Member("IsFinite").Call(Cs.Id(variable))));
 
-    private static CsExpression Attempt(string type, string variable, CsExpression raw, CsExpression[] options) =>
+    internal static CsExpression Attempt(
+        string type, string variable, CsExpression raw, params CsExpression[] options) =>
         Global(type).Member("TryParse").Call(new[] { raw }.Concat(options).Append(OutVar(variable)).ToArray());
 
     private static CsExpression ValueOrNull(string type, string variable, CsExpression read) =>
@@ -399,10 +424,6 @@ internal static class EndpointEmit
         Cs.Binary(CsOperator.Coalesce,
             CsEmit.ConditionalMember(Index(Ctx.Member("Request").Member("RouteValues"), Cs.Literal(name)), "ToString").Call(),
             Cs.Literal(""));
-
-    private static CsExpression UidGuid() => GuidParse(Uid);
-
-    private static CsExpression GuidParse(CsExpression value) => Global("System.Guid").Member("Parse").Call(value);
 
     private static CsExpression Forbidden(ApiLiteBindings b) => Global(b.ApiHelpers).Member("Forbidden").Call();
 
@@ -515,8 +536,10 @@ internal static class EndpointEmit
 
     private static CsExpression Number(int value) => Cs.Literal(value);
 
-    private static CsExpression Number(double value) =>
-        new CsExpression(ExpressionKind.Literal, Digits(value), Values<CsExpression>.Empty);
+    private static CsExpression Number(double value) => Literal(Digits(value));
+
+    private static CsExpression Literal(string text) =>
+        new CsExpression(ExpressionKind.Literal, text, Values<CsExpression>.Empty);
 
     private static string Digits(int value) => value.ToString(CultureInfo.InvariantCulture);
 
