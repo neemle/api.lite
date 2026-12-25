@@ -26,7 +26,9 @@ internal static class McpWebhookHandshake
             client, new McpWebhookRequest(url, headers, body, ResponseLimit), cancellationToken);
         return answer.Outcome switch
         {
-            McpWebhookOutcome.Answered => Echoes(answer, challenge) ? null : ChallengeFailed,
+            McpWebhookOutcome.Answered => answer.Status is >= 200 and <= 299 || Echoes(answer, challenge)
+                ? null
+                : ChallengeFailed,
             McpWebhookOutcome.Timeout => TimedOut,
             McpWebhookOutcome.TlsError => TlsFailed,
             _ => ConnectionRefused,

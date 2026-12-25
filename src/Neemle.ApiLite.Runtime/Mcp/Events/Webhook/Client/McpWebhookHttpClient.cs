@@ -27,7 +27,7 @@ public sealed class McpWebhookHttpClient : IMcpWebhookClient, IDisposable
         this.options = options;
         var handler = new SocketsHttpHandler
         {
-            AllowAutoRedirect = false,
+            AllowAutoRedirect = true,
             UseCookies = false,
             MaxResponseDrainSize = McpWebhookHandshake.ResponseLimit,
             PooledConnectionLifetime = ConnectionLifetime,
@@ -44,7 +44,7 @@ public sealed class McpWebhookHttpClient : IMcpWebhookClient, IDisposable
         if (!Sendable(request)) return McpWebhookResponse.Refused;
         using var message = Message(request);
         using var deadline = new CancellationTokenSource(
-            TimeSpan.FromMilliseconds(options.WebhookTimeoutMs), options.TimeProvider);
+            Timeout.InfiniteTimeSpan, options.TimeProvider);
         using var attempt = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token, cancellationToken);
         try
         {
