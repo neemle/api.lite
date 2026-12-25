@@ -72,8 +72,11 @@ public sealed class MarkedMemberRunTests
         Assert.Equal(1, ran);
     }
 
-    [Fact(DisplayName = "[APIL-212 AC17] tools/list marks a member marked required as required")]
-    public async Task The_tool_list_marks_marked_members()
+    [Theory(DisplayName = "[APIL-212 AC17] tools/list marks a member marked required as required, unless a call may "
+                          + "send it under more than one name")]
+    [InlineData("m.batch", "count,labels,rows,title")]
+    [InlineData("m.spelt", "count,labels,rows")]
+    public async Task The_tool_list_marks_marked_members(string name, string expected)
     {
         using var provider = new ServiceCollection().BuildServiceProvider();
         using var request = JsonDocument.Parse("""{"jsonrpc":"2.0","id":2,"method":"tools/list"}""");
@@ -84,10 +87,10 @@ public sealed class MarkedMemberRunTests
 
         using var listed = JsonDocument.Parse(wire);
         var required = listed.RootElement.GetProperty("result").GetProperty("tools").EnumerateArray()
-            .Single(tool => tool.GetProperty("name").GetString() == "m.batch")
+            .Single(tool => tool.GetProperty("name").GetString() == name)
             .GetProperty("inputSchema").GetProperty("required")
             .EnumerateArray().Select(x => x.GetString()!).Order(StringComparer.Ordinal).ToArray();
 
-        Assert.Equal(["count", "labels", "rows", "title"], required);
+        Assert.Equal(expected, string.Join(",", required));
     }
 }
