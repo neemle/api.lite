@@ -1,5 +1,4 @@
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
 using Neemle.ApiLite.Generator;
 using Xunit;
 using static System.StringComparison;
@@ -489,11 +488,7 @@ public sealed class ValidationTemplateDiagnosticTests
         var before = GeneratorCompileHarness.Parse(source, path: SourcePath);
         var compilation = GeneratorCompileHarness.Compile(
             "TemplateCache", [before], GeneratorCompileHarness.ShippedReferences());
-        GeneratorDriver driver = CSharpGeneratorDriver.Create(
-            [new ValidationGenerator().AsSourceGenerator()],
-            optionsProvider: BuildProperties.None,
-            driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, true));
-        driver = driver.RunGenerators(compilation);
+        var driver = ValidationNestedFixture.ValidationDriver().RunGenerators(compilation);
         Assert.Single(driver.GetRunResult().Diagnostics, d => d.Id == Id);
 
         var edited = GeneratorCompileHarness.Parse(source + "// a comment after the types\n", path: SourcePath);

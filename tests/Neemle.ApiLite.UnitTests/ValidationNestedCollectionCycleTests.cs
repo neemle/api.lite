@@ -62,7 +62,8 @@ public sealed class ValidationNestedCollectionCycleTests
         var built = RunWithWatchdog(() => Build(source));
         var assembly = RunWithWatchdog(built.Load);
 
-        Assert.Empty(built.Run.Diagnostics);
+        Assert.NotEmpty(built.Run.Diagnostics);
+        AllAreCycles(built.Run.Diagnostics);
         Assert.DoesNotContain("Validate(__valid", built.Text, Ordinal);
         Assert.False(HasTwoArgument(assembly, "A"));
         Assert.Equal(own, One(assembly, New(assembly, "A")));
@@ -74,6 +75,7 @@ public sealed class ValidationNestedCollectionCycleTests
         var built = RunWithWatchdog(() => Build(Leaving));
         var assembly = RunWithWatchdog(built.Load);
 
+        Assert.Single(built.Findings("APILITE045"));
         Assert.True(HasTwoArgument(assembly, "D"));
         Assert.False(HasTwoArgument(assembly, "A"));
         Assert.Equal("Name is required", One(assembly, New(assembly, "A")));
