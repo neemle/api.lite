@@ -255,6 +255,10 @@ internal static class EndpointEmit
 
     private static IEnumerable<CsStatement> QueryRead(string name, string queryType, bool required)
     {
+        if (queryType is not ("string" or "multi"))
+            yield return AsSent(
+                QueryText(name),
+                required ? QueryRequiredError(name, queryType) : QueryInvalidError(name, queryType));
         if (!required)
         {
             yield return Cs.Var(name, QueryValue(name, queryType));
@@ -390,6 +394,10 @@ internal static class EndpointEmit
             : $"query parameter '{paramName}' is required and must be a valid {queryType}";
 
     private static CsExpression QueryText(string paramName) => QueryValues(paramName).Member("ToString").Call();
+
+    // A route or query value read as anything but text is judged as sent: a padded one is refused before it is parsed.
+    internal static CsStatement AsSent(CsExpression raw, string refusal) => Refuse(
+        Global("Neemle.ApiLite.ApiParamChecks").Member("IsPadded").Call(raw), Text(Error(refusal), 400));
 
     internal static CsStatement Unparsed(string local, CsExpression raw, string refusal)
     {
