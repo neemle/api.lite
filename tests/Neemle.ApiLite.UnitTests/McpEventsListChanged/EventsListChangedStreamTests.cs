@@ -77,6 +77,22 @@ public sealed class EventsListChangedStreamTests
         await both.CloseAsync();
     }
 
+    [Theory(DisplayName = "[SEC][UC-045] [APIL-167 AC2] a signal of a kind that is not defined notifies no stream")]
+    [InlineData(0)]
+    [InlineData(3)]
+    public async Task An_unknown_kind_reaches_nobody(int kind)
+    {
+        using var rig = new EventsListRig();
+        var call = await rig.OpenAsync(Both, BothHonoured);
+        var counted = rig.Registry.Changes;
+
+        rig.Signal.Publish((McpSignalKind)kind);
+
+        Assert.Equal(counted, rig.Registry.Changes);
+        await ListChangedRig.NothingElseAsync(call);
+        await call.CloseAsync();
+    }
+
     [Fact(DisplayName = "[UC-045] [APIL-167 AC5] one batch of changes is one notification")]
     public async Task A_batch_is_one_notification()
     {
