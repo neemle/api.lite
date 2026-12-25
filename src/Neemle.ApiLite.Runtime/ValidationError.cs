@@ -32,7 +32,11 @@ public sealed class ValidationErrorSink
     // Called by the generated Collect around a [Valid] member, and around each element of one.
     public void Enter(string member) => _path.Add((member, -1));
 
-    public void Enter(string member, int index) => _path.Add((member, index));
+    public void Enter(string member, int index)
+    {
+        _path.Add((member, index));
+        _ = Path(member);
+    }
 
     public void Leave() => _path.RemoveAt(_path.Count - 1);
 

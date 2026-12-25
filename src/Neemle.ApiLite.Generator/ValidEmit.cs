@@ -72,12 +72,13 @@ internal static class ValidEmit
         Stop(),
     ];
 
-    private static CsStatement Stop() => Cs.If(Cs.Id(Sink).Member("Truncated"), Cs.Body(Cs.Return()));
+    private static CsStatement Stop() => Cs.If(
+        Cs.Binary(CsOperator.LessThan, Cs.Id(Sink).Member("Count"), Cs.Literal(0)), Cs.Body(Cs.Return()));
 
     // What Validate does with one element, collected: a null its type refuses is one error with Validate's text.
     private static IEnumerable<CsStatement> Gathering(ValidationRule rule)
     {
-        if (rule.RefusesNull)
+        if (rule.RefusesNull && rule.Wire.Length == 0)
         {
             var index = Cs.Id(At).Member("ToString").Call(CsEmit.TypeReference(Culture).Member("InvariantCulture"));
             var element = Cs.Binary(
@@ -93,7 +94,8 @@ internal static class ValidEmit
         if (rule.Detached) yield break;
         yield return Cs.If(
             Bound(Cs.Id(Item), Held),
-            Cs.Body(Entered(rule, Cs.Id(Held), Cs.Literal(rule.Wire), Cs.Id(At))));
+            Cs.Body(Entered(
+                rule, Cs.Id(Held), Cs.Literal(rule.Wire), Cs.Binary(CsOperator.Add, Cs.Id(At), Cs.Literal(1)))));
     }
 
     private static CsStatement[] Indexing(ValidationRule rule, IEnumerable<CsStatement> each)
