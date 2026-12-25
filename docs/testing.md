@@ -23,7 +23,8 @@ The stages run in the order below and the first failure stops the run: a later s
    pre-compile runner's `--self-test`,
    `dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1`, `scripts/PackCheck` with
    `package artifacts`, `demo-guard-self-test` and `demo-guard`, then `dotnet run --project demo -c Release -- --check`,
-   whose output must hold the line `demo ok`. Implemented.
+   whose output must hold the line `demo ok`, then the same for the phone validator demo,
+   `dotnet run --project demo-phone -c Release -- --check` (step `demo-phone-check`). Implemented.
 - **3a, AI eval**: N/A, see below.
 - **3, `curl-dev`**: the curl suite against the dev/runtime build of the demo, in the test container: the
    self-tests of the harness and of its coverage check, `dotnet pack`, `dotnet build demo -c Release`, then the suite
@@ -165,9 +166,8 @@ list with one more verb, is not the same value). Only the headers of the final r
 (a `103`) or an earlier block of the header file is ignored. Every title carries the use case statement it verifies,
 `[UC-002.S1] ...`, and a security case also carries `[SEC]`, `[SEC][UC-004.S1] ...` (§701.4): forged, missing and
 malformed credentials, injection text and markup stored as data, mass assignment, boundary values, deep nesting and an
-oversized body, path-shaped ids, header and verb abuse. Each MCP tool has a security case. The suite does not assert
-what the spec leaves to the application: a path id that is not a GUID answers 500 today (OQ-003, decided: the
-application's), and no case depends on the answer.
+oversized body, path-shaped ids, header and verb abuse. Each MCP tool has a security case. A path id that is not a GUID
+answers `400` and the cases assert it; a `DELETE` without the token is answered `401` before the id is read.
 
 **A refusal changes nothing.** Every request, whichever helper sends it (`api`, or `send` for a preparation or
 readback request), reads the whole store the demo lists (`GET /api/v1/items` and `GET /api/v1/fields`) first. When the
@@ -262,8 +262,10 @@ call and a security case.
 `.github/workflows/ci.yml` has one job per stage that runs here, `unit`, `integration`, `curl-dev`, `curl-prod` and
 `prod`, in that order, then the security stages `8 sast` (after `1 unit`), `9 leak` (after `3 curl-dev`) and `10 dast`
 (after `6 curl-prod`), whose reports are kept as the workflow artifacts `sast-evidence`, `leak-evidence` and
-`dast-evidence` whatever the verdict. Each job runs `docker/test/run.sh <stage>` on an `ubuntu-latest` runner and nothing else: the
-workflow installs no .NET SDK and runs no `dotnet` command on the runner. A job `needs` the one before it, so the first
+`dast-evidence` whatever the verdict. Each job runs `docker/test/run.sh <stage>` on an `ubuntu-latest` runner, and
+`curl-prod` then runs two NativeAOT probes of the validation rules (`tests/AotValidationProbe/run.sh` and the two scripts
+of `tests/AotPatternProbe`), which use docker only: the workflow installs no .NET SDK and runs no `dotnet` command on the
+runner. A job `needs` the one before it, so the first
 failing stage stops the run and the later jobs are skipped (§701.5). Each job's log starts with the SDK and runtimes of
 its stage (see "The SDK each run used"). There is no separate demo job: the demo's `--check` is the last step of
 `integration`, after the pack, in the same container, as it is locally. `all` is not run in CI. The coverage gate runs
@@ -453,8 +455,7 @@ Each §701.4 class, whether it applies, and where it is tested:
   (a request document that is not an object is `-32600`, text that is not valid is `-32700`; on the framing a method
   that is neither a string nor null is `-32600` with id `null`, after the `-32700` check).
 - Input differences that are recorded, not changed: a repeated key in a configured map is refused by MCP and is
-  last-wins on REST; `[Email]` is a presence check (a non-empty string without `@` is refused, any other string passes),
-  not address validation, so its refusal text "must be a valid email" says more than the check does.
+  last-wins on REST.
 - Memory and speed budgets of the input readers: `PerfJsonTextWidthTests` (`JsonText.IsWellFormed` keeps one traversal
   frame per open container, so that state follows the depth of a document, not its width; each string and member name
   is decoded once into a transient string, so allocation follows the decoded text and the peak the largest token) and
@@ -763,6 +764,13 @@ sources they build are in `tests/PackConsumer`.
   refuses, so an empty list on either side fails too). With `ApiLiteRuntimeOnly=true`, and with the package
   reached through another project, the peer present: `CONSUMER_J_RUNTIMEONLY` (an APILITE031, an analyzer exception, a
   generated ApiLite file, or no peer tree at all, which would make the silence an empty build).
+
+- **Consumer V, the validation rules.** `ValidationBodies.cs` uses every validation attribute. It is built in the
+  compiler and with `ApiLitePreCompile=true`, without and with `ApiLiteValidationErrors=list` and
+  `ApiLitePublishValidation=true`. Codes: `CONSUMER_V_DIAGNOSTIC` (an ApiLite diagnostic), `CONSUMER_V_EQUAL` (the
+  runner's files and the compiler's differ), `CONSUMER_V_LIST` and `CONSUMER_V_PUBLISH` (the property did not reach the
+  generators) and `CONSUMER_V_PEER`: a second peer generator adds a validation attribute to an existing member and a new
+  property, the build must report the property alone and the program must accept a value the added rules would refuse.
 
 The other consumers (A to G) and the guards report as well. A consumer build that was expected to succeed and failed
 is reported in one form, `CONSUMER <row>: build exit <n>` with the last 30 lines of the build output, where `<row>` is
