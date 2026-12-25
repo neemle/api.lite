@@ -9,12 +9,13 @@ internal static class McpEndpoint
 {
     internal static void Map(IEndpointRouteBuilder app, ApiLiteMcpHostRegistration host, ApiLiteOptions options)
     {
-        McpResourceUrls.CheckStartUp(options);
+        var urls = McpResourceUrls.CheckStartUp(options);
         app.ServiceProvider.GetRequiredService<McpBaseCatalogue>().Bind(host);
         var methods = app.ServiceProvider.GetRequiredService<McpModernMethodTable>();
         // The surface list is read once, here; the step runs the providers before the router, which then asks Authenticate.
         var step = new AuthChainStep(
             AuthSurface.Mcp, options.Auth.Mcp.Providers, options.Auth.ProviderTimeout, walksAlongsideHost: !options.Auth.LegacyApplies);
+        McpResourceMetadataEndpoint.Map(app, urls, McpResourceUrls.Advertised(options));
         app.MapPost(options.McpPath, async (HttpContext ctx) =>
         {
             await step.RunAsync(ctx);
