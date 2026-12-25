@@ -89,7 +89,7 @@ public sealed class EventSourcePortTests
 
         var page = await source.ReadAsync(new McpEventRead("orders") { Cursor = first, MaxEvents = asked });
 
-        Assert.Equal((answered, more), (page.Events.Count, page.HasMore));
+        Assert.Equal((answered, more, false), (page.Events.Count, page.HasMore, page.Truncated));
     }
 
     [Theory(DisplayName = "[UC-045] [APIL-165 AC3] maxEvents 0, a negative one and the bound plus one are refused "

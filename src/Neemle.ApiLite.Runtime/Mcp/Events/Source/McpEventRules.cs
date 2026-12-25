@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using System.Text;
 using System.Text.Json;
 
 namespace Neemle.ApiLite;
@@ -9,8 +8,6 @@ internal sealed class McpEventRules(McpOptions options)
     private const int DataMaxDepth = 64;
     private const int DefaultMaxEvents = 100;
     private const int ShownName = 64;
-
-    private static readonly UTF8Encoding Strict = new(false, true);
 
     private readonly int payloadMaxBytes = options.EventPayloadMaxBytes;
     private readonly int maxEventsBound = options.EventMaxEventsBound;
@@ -61,22 +58,9 @@ internal sealed class McpEventRules(McpOptions options)
     }
 
     private static string Label(string value, string member) =>
-        McpToolValidation.NameFlaw(value, member) is null && IsWellFormed(value)
+        McpToolValidation.NameFlaw(value, member) is null && McpWellFormedText.Utf8(value) is not null
             ? value
             : throw McpEventRefusedException.Invalid(member);
-
-    private static bool IsWellFormed(string text)
-    {
-        try
-        {
-            Strict.GetByteCount(text);
-            return true;
-        }
-        catch (EncoderFallbackException)
-        {
-            return false;
-        }
-    }
 
     private static McpEventRefusedException Range(string member, int bound) =>
         new(member, $"Invalid params: {member} is between 1 and {bound}");

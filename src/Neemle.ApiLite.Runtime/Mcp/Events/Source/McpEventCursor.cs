@@ -17,9 +17,6 @@ internal sealed class McpEventCursor(byte[] key)
 
     private static ReadOnlySpan<byte> Label => "neemle.apilite.mcp.events.cursor.v1\0"u8;
 
-    internal static string Base64Url(ReadOnlySpan<byte> bytes) =>
-        Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
-
     internal string Write(string name, long position)
     {
         var text = Encoding.UTF8.GetBytes(name);
@@ -28,7 +25,7 @@ internal sealed class McpEventCursor(byte[] key)
         text.CopyTo(bytes, NameAt);
         BinaryPrimitives.WriteInt64BigEndian(bytes.AsSpan(NameAt + text.Length), position);
         Tag(bytes.AsSpan(0, bytes.Length - TagBytes)).CopyTo(bytes, bytes.Length - TagBytes);
-        return Base64Url(bytes);
+        return McpBase64Url.Encode(bytes);
     }
 
     internal bool TryRead(string cursor, string name, out long position)
@@ -50,7 +47,7 @@ internal sealed class McpEventCursor(byte[] key)
         Interlocked.Increment(ref decoded);
         var standard = cursor.Replace('-', '+').Replace('_', '/');
         var bytes = Convert.FromBase64String(standard.PadRight((standard.Length + 3) / 4 * 4, '='));
-        return Base64Url(bytes) == cursor ? bytes : null;
+        return McpBase64Url.Encode(bytes) == cursor ? bytes : null;
     }
 
     private static bool IsUrlSafe(char c) => char.IsAsciiLetterOrDigit(c) || c is '-' or '_';

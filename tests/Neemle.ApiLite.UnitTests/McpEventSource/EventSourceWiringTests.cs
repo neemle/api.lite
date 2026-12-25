@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -15,6 +16,48 @@ public sealed class EventSourceWiringTests
 
         public ValueTask<McpEventBatch> ReadAsync(
             McpEventRead read, CancellationToken cancellationToken = default) => default;
+    }
+
+    private sealed class FailingRandom(int draws) : McpRandomSource
+    {
+        private int drawn;
+
+        internal override void Fill(Span<byte> destination)
+        {
+            if (drawn++ >= draws) throw new CryptographicException("no randomness");
+            destination.Fill(1);
+        }
+    }
+
+    [Theory(DisplayName = "[SEC][UC-045] [APIL-165] a random source that fails makes no source: at the drawn key, at "
+        + "the position after it, and at the position under the host's key")]
+    [InlineData(false, 0)]
+    [InlineData(false, 1)]
+    [InlineData(true, 0)]
+    public void Construction_fails_closed(bool hostKey, int draws)
+    {
+        var options = new McpOptions { EventCursorKey = hostKey ? Key : default(ReadOnlyMemory<byte>) };
+        var random = new FailingRandom(draws);
+
+        var failure = Assert.Throws<CryptographicException>(() => new InMemoryMcpEventSource(options, random));
+
+        Assert.Equal("no randomness", failure.Message);
+    }
+
+    [Fact(DisplayName = "[SEC][UC-045] [APIL-165] when the random source fails after construction, a publication "
+        + "without an event id throws and stores nothing")]
+    public async Task A_publication_without_an_id_fails_closed()
+    {
+        var source = Source(random: new FailingRandom(1));
+        var first = await From(source);
+
+        await Assert.ThrowsAsync<CryptographicException>(() => Publish(source));
+        var rings = source.RingCount;
+        await Publish(source, id: "given");
+        await Assert.ThrowsAsync<CryptographicException>(() => Publish(source));
+
+        Assert.Equal(0, rings);
+        Assert.Equal(["given"], Ids(await Read(source, first)));
     }
 
     [Fact(DisplayName = "[UC-045] [APIL-165 AC3] the defaults of the event source options")]

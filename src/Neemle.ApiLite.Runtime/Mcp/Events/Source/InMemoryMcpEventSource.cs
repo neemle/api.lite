@@ -120,7 +120,7 @@ public sealed class InMemoryMcpEventSource : IMcpEventSource
     private McpEventOccurrence Occurrence(McpEventRingEntry entry, string name) =>
         new(entry.EventId, entry.Name, entry.Timestamp, entry.Data, Cursors.Write(name, entry.Position));
 
-    private string NewEventId() => "evt_" + McpEventCursor.Base64Url(Draw(IdBytes));
+    private string NewEventId() => "evt_" + McpBase64Url.Encode(Draw(IdBytes));
 
     private byte[] Draw(int count)
     {
