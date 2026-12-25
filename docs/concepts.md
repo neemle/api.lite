@@ -314,12 +314,20 @@ public on both. There is no `[AllowAnonymous]` and no policy name.
 In this order, on both surfaces:
 
 1. Authentication. REST: `IAuthenticator`; no caller answers `401 {"error":"Unauthorized"}`. MCP: a caller whose
-   `McpCaller.UserId` is missing or is not a Guid is refused on a private tool with the tool error of kind `Forbidden`
-   and the text `Unauthorized`; nothing runs and nothing is audited. The refusal is the first statement of the MCP
-   wrapper, before any argument is read, and the generated host asks it of a private tool before it checks the call's
-   arguments (`McpHost.RequiresAuthentication`), so an anonymous caller learns nothing from an argument error. A host
-   that serves MCP through its own endpoint (see below) checks arguments in its own order: it puts the same refusal
-   before `ValidateShape`.
+   `McpCaller.UserId` is missing or is the empty Guid is refused on a private tool with the tool error of kind
+   `Forbidden` and the text `Unauthorized`. A caller whose subject is not a Guid is a bad request where the current
+   user is needed as a Guid, with the text `the current user's identifier is not a GUID`: MCP answers every private
+   tool with the tool error of kind `Validation`; REST answers `400 {"error":...}` on an endpoint with a `Guid`
+   `[CurrentUser]`, a model gate, a route ownership hook or a denial audit that takes the actor, and on every
+   authenticated endpoint where `ApiLiteActorEnter` is bound. Any other REST endpoint serves that caller, and
+   `IAuthorizer` is asked about the subject text as sent. A public MCP tool opens no actor scope for a caller with no
+   GUID user (anonymous, not a Guid or the empty Guid). A public tool that names `Audit` or `AuditDenial` records the
+   actor, so with no GUID user it answers a subject that is not a Guid with the same tool error of kind `Validation`; an
+   anonymous caller is recorded as the empty Guid. In every refusal nothing runs and nothing is audited. On MCP
+   the generated host refuses a private tool before it checks the call's arguments
+   (`McpHost.RequiresAuthentication`), so such a caller learns nothing from an argument error. A host that serves MCP
+   through its own endpoint (see below) checks arguments in its own order: it puts the same refusal before
+   `ValidateShape`.
 2. The models. REST: the model gate of the route. It reads the id of the token the route names, asks the model's
    question (`Reach`, or the method of the gate the action carries), writes the id into the facts type when the host
    declares one, and asks `ParentOf` for each parent up the chain, writing each parent's id too; a parent that is not

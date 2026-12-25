@@ -50,7 +50,7 @@ public sealed class McpVisibilityGeneratedParityTests
         { "mixed.perm", "{}", null, false, Unauthorized },
         { "mixed.perm", "{}", Plain, false, Forbidden },
         { "mixed.perm", "{}", Granted, true, Ran },
-        { "class.a", "{}", VisibilityHost.NotAGuid, false, Unauthorized },
+        { "class.a", "{}", VisibilityHost.NotAGuid, false, CurrentUserRefusal.Text },
         { "role.noauth", "{\"tenantId\":\"" + Resource + "\"}", null, true, Ran },
     };
 
@@ -66,7 +66,7 @@ public sealed class McpVisibilityGeneratedParityTests
         Configure();
         var answer = CallOn(DeclaredPlainFixture, tool, arguments, caller);
 
-        var refused = answer.IsError && answer.Text is Unauthorized or Forbidden;
+        var refused = answer.IsError && answer.Text is Unauthorized or Forbidden or CurrentUserRefusal.Text;
         Assert.Equal(outcome, refused ? answer.Text : Ran);
         Assert.Equal(listed, shown);
         Assert.Equal(shown, !refused);

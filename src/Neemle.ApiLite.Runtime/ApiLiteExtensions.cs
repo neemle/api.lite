@@ -83,6 +83,7 @@ public static class ApiLiteExtensions
         .. modules
             .SelectMany(m => m.Requires.Select(r => (m.Assembly, r, Surface: AuthSurface.Rest)))
             .Concat((hosts ?? []).SelectMany(h => (h.Requires ?? []).Select(r => (h.Assembly, r, Surface: AuthSurface.Mcp))))
+            .Where(x => x.r.Schemes is null)
             .Select(x => (x.Assembly, x.r, x.Surface, Present: registered.IsService(x.r.Service)))
             .Select(x => (x.Assembly, x.r, x.Surface, x.Present, Declined: x.Present && DeclinesLegacy(auth, x.r)))
             .Where(x => (!x.Present || x.Declined) && !ProvidedBy(auth, x.r, x.Surface))
