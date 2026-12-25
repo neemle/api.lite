@@ -25,6 +25,24 @@ r5_unknown_id_with_token() {
   finish
 }
 
+r5_id_that_is_no_guid() {
+  begin R5 N UC-002.S2 'DELETE of an id that is no GUID, with the token, answers 400 and removes nothing'
+  seed_item kept 1
+  store_state
+  local before="$STORE"
+  bad_id DELETE -H "$TOKEN"
+  expect_store_unchanged "$before"
+  finish
+}
+
+r5_no_token_and_no_guid() {
+  begin R5 S UC-004.S1 'without a token a bad id is 401: authentication comes before the id is read'
+  api DELETE /api/v1/items/id
+  expect_status 401
+  expect_body '{"error":"Unauthorized"}'
+  finish
+}
+
 r5_no_token() {
   begin R5 S UC-004.S1 'DELETE without a token answers 401 {"error":"Unauthorized"} and the action does not run'
   seed_item kept 1
@@ -237,6 +255,7 @@ r10_markup_is_inert() {
 
 CASES_FIELDS=(
   r5_delete_with_token r5_unknown_id_with_token r5_no_token r5_unauthenticated_is_blind_to_the_id r5_forged_credentials
+  r5_id_that_is_no_guid r5_no_token_and_no_guid
   r6_define_fields r6_duplicate_key r6_bad_key_and_kind r6_refused_bodies r6_hostile_keys
   r7_list_fields r7_verb_refused r7_refused_keys_are_not_listed
   r10_inspect_object r10_inspect_array_and_number r10_null_is_a_value r10_not_json_and_malformed r10_deep_nesting

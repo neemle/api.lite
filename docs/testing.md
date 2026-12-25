@@ -165,9 +165,8 @@ list with one more verb, is not the same value). Only the headers of the final r
 (a `103`) or an earlier block of the header file is ignored. Every title carries the use case statement it verifies,
 `[UC-002.S1] ...`, and a security case also carries `[SEC]`, `[SEC][UC-004.S1] ...` (§701.4): forged, missing and
 malformed credentials, injection text and markup stored as data, mass assignment, boundary values, deep nesting and an
-oversized body, path-shaped ids, header and verb abuse. Each MCP tool has a security case. The suite does not assert
-what the spec leaves to the application: a path id that is not a GUID answers 500 today (OQ-003, decided: the
-application's), and no case depends on the answer.
+oversized body, path-shaped ids, header and verb abuse. Each MCP tool has a security case. A path id that is not a GUID
+answers `400` and the cases assert it; a `DELETE` without the token is answered `401` before the id is read.
 
 **A refusal changes nothing.** Every request, whichever helper sends it (`api`, or `send` for a preparation or
 readback request), reads the whole store the demo lists (`GET /api/v1/items` and `GET /api/v1/fields`) first. When the

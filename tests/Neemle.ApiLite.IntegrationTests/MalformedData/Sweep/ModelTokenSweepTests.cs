@@ -17,7 +17,7 @@ public sealed class ModelTokenSweepTests(SweepHost sweep)
         var answer = await site.Send(request);
 
         Assert.Equal(
-            (400, ValidationResponse.ErrorBody($"route parameter '{token}' must be a valid {kind}"), false),
+            (400, RouteRefusal.Body(token, kind), false),
             (answer.Status, answer.Text, answer.Ran));
         var host = site.Services.GetService(site.Assembly.GetType(access)!)!;
         Assert.Empty((ICollection)host.GetType().GetProperty("Calls")!.GetValue(host)!);

@@ -31,7 +31,7 @@ public sealed class ItemIdRouteTests(SweepHost sweep)
     public async Task A_bad_item_id_is_refused(string verb, string id) =>
         Assert.Equal(
             new SweepHost.Answer(
-                400, "application/json", """{"error":"route parameter 'id' must be a valid guid"}""", false),
+                400, "application/json", RouteRefusal.Body("id", "guid"), false),
             await Send(verb, id, SweepHost.User));
 
     [Theory(DisplayName = "[APIL-208 AC2] a well-formed id that matches nothing answers 404, a known one as before")]

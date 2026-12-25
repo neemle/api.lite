@@ -29,9 +29,12 @@ public sealed class RouteQuerySweepTests(SweepHost sweep)
         return rows;
     }
 
+    private async Task<SweepHost.Answer> Get(string path) =>
+        await (await sweep.Rest("jsonlite")).Get("/api/v1/sweep/" + path);
+
     private async Task Refused(string path, string message)
     {
-        var answer = await (await sweep.Rest("jsonlite")).Get("/api/v1/sweep/" + path);
+        var answer = await Get(path);
 
         Assert.Equal((400, ValidationResponse.ErrorBody(message), false), (answer.Status, answer.Text, answer.Ran));
     }
@@ -41,8 +44,12 @@ public sealed class RouteQuerySweepTests(SweepHost sweep)
     [MemberData(nameof(Values))]
     public async Task A_malformed_typed_value_is_refused(string kind, string value)
     {
-        await Refused($"rr/{kind}/{value}", $"route parameter 'v' must be a valid {kind}");
-        await Refused($"rn/{kind}/{value}", $"route parameter 'v' must be a valid {kind}");
+        foreach (var required in new[] { "rr", "rn" })
+        {
+            var answer = await Get($"{required}/{kind}/{value}");
+            Assert.Equal((400, RouteRefusal.Body("v", kind), false), (answer.Status, answer.Text, answer.Ran));
+        }
+
         await Refused($"qr/{kind}?v={value}", $"query parameter 'v' is required and must be a valid {kind}");
         await Refused($"qn/{kind}?v={value}", $"query parameter 'v' must be a valid {kind}");
     }
@@ -52,10 +59,7 @@ public sealed class RouteQuerySweepTests(SweepHost sweep)
     [InlineData("many?s=a&s=b", "s")]
     [InlineData("many?s=a&S=a", "s")]
     [InlineData("many?s=&s=", "s")]
-    [InlineData("many?d=1&d=5", "d")]
-    [InlineData("many?m=1&m=5", "m")]
     [InlineData("one?s=a&s=b&d=1", "s")]
-    [InlineData("one?s=a&d=1&d=5", "d")]
     public Task A_repeated_key_is_refused(string path, string name) => Refused(path, ApiParams.Repeated(name));
 
     [Theory(DisplayName = "[SEC][APIL-208 AC15] a repeated key whose joined text does not parse keeps the parse "
@@ -63,15 +67,18 @@ public sealed class RouteQuerySweepTests(SweepHost sweep)
     [InlineData("many?i=1&i=2", "query parameter 'i' must be a valid int")]
     [InlineData("many?g=" + Id + "&g=" + Id, "query parameter 'g' must be a valid guid")]
     [InlineData("many?b=true&b=true", "query parameter 'b' must be a valid bool")]
+    [InlineData("many?d=1&d=5", "query parameter 'd' must be a valid double")]
+    [InlineData("many?m=1&m=5", "query parameter 'm' must be a valid decimal")]
+    [InlineData("one?s=a&d=1&d=5", "query parameter 'd' is required and must be a valid double")]
     public Task A_repeated_key_that_does_not_parse_keeps_its_refusal(string path, string message) =>
         Refused(path, message);
 
     [Theory(DisplayName = "[APIL-208 AC15] a list parameter takes a repeated key, and one occurrence is unchanged")]
     [InlineData("many?tags=a&tags=b")]
-    [InlineData("many?s=a&d=1,5&m=2&i=3&b=true&g=" + Id)]
+    [InlineData("many?s=a&d=1.5&m=2&i=3&b=true&g=" + Id)]
     public async Task A_list_and_a_single_occurrence_are_unchanged(string path)
     {
-        var answer = await (await sweep.Rest("jsonlite")).Get("/api/v1/sweep/" + path);
+        var answer = await Get(path);
 
         Assert.Equal((200, true), (answer.Status, answer.Ran));
     }

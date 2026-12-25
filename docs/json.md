@@ -27,7 +27,10 @@ with its `JSONLITE` diagnostic at build time.
 - **Request body.** The body is read whole and decoded with the codec of its type. The checks around it are unchanged:
   a request without a JSON content type is answered `400 {"error":"request body must be JSON"}`, malformed JSON or a
   value of the wrong type `400 {"error":"invalid JSON body"}`, and a JSON `null` body
-  `400 {"error":"request body required"}`. A UTF-8 byte order mark is skipped.
+  `400 {"error":"request body required"}`. A UTF-8 byte order mark is skipped. A `double` or a `float` is read only when
+  it is finite, and the text of a `JsonElement` member only when it is valid; anything else is
+  `400 {"error":"invalid JSON body"}`. Under `ApiLiteJson=stj` the same answers come from a check of the whole body
+  before the context reads it ([configuration manual](configuration-manual.md)).
 - **OK value.** `Outcome<T>.Ok` is answered `200` and `Outcome<T>.Created` `201`, both with the value as the body, by
   `JsonLiteResult<T>` with `application/json; charset=utf-8`. The status is the outcome's `OkStatusCode`; an outcome type
   bound with `ApiLiteOutcome` that has no such property is answered `200`.
