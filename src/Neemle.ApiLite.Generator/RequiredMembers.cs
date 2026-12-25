@@ -127,10 +127,18 @@ internal sealed class RequiredMembers
     {
         var members = new List<string>();
         foreach (var member in codec.Members(type))
-            if (codec.Name(member) is { } name)
-                members.Add("\"" + JsonEncodedText.Encode(name) + "\":" + Entry(type, member, depth));
+        {
+            if (codec.Name(member) is not { } name) continue;
+            var entry = Entry(type, member, depth);
+            members.Add("\"" + JsonEncodedText.Encode(name) + "\":"
+                + (States(member) ? entry.Substring(0, entry.Length - 1) + ",1]" : entry));
+        }
+
         return "{" + string.Join(",", members) + "}";
     }
+
+    private bool States(ISymbol member) => wire.SystemTextJson && member.GetAttributes()
+        .Any(a => a.ClassName() == "System.Text.Json.Serialization.JsonPropertyNameAttribute");
 
     private string Entry(INamedTypeSymbol owner, ISymbol member, int depth)
     {
