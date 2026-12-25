@@ -82,9 +82,10 @@ public sealed partial class McpToolGenerator
     {
         if (security.Authorize || !recordsActor) return [];
         var subject = Cs.Id("__pat").Member("UserId");
+        var named = Cs.Binary(CsOperator.AndAlso,
+            NoGuidUser(), Gen.IsNot(subject, Cs.ConstantPattern(Cs.Literal(null))));
         var unreadable = Cs.Binary(CsOperator.AndAlso,
-            Gen.IsNot(subject, Cs.ConstantPattern(Cs.Literal(null))),
-            Cs.Unary(CsOperator.Not, EndpointEmit.Attempt("System.Guid", "__subject", subject)));
+            named, Cs.Unary(CsOperator.Not, EndpointEmit.Attempt("System.Guid", "__subject", subject)));
         return [Guard(unreadable, Cs.Return(Invalid(Cs.Literal(ValidationResponse.CurrentUserNotGuid))))];
     }
 
