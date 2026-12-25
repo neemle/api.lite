@@ -96,10 +96,24 @@ public static class ApiLiteExtensions
                         + ProviderHint(auth, g.Select(x => (x.r, x.Surface))))),
     ];
 
-    // A service as a C# type expression. FullName is one for a type that is no constructed generic; a constructed one it
-    // writes with arity marks and assembly-qualified arguments.
+    // The words C# reserves: a name that is one of them is written with @, which reflection leaves off.
+    private static readonly HashSet<string> ReservedWords = new(
+        ("abstract as base bool break byte case catch char checked class const continue decimal default delegate do "
+        + "double else enum event explicit extern false finally fixed float for foreach goto if implicit in int "
+        + "interface internal is lock long namespace new null object operator out override params private protected "
+        + "public readonly ref return sbyte sealed short sizeof stackalloc static string struct switch this throw true "
+        + "try typeof uint ulong unchecked unsafe ushort using virtual void volatile while").Split(' '),
+        StringComparer.Ordinal);
+
+    // A service as a C# type expression. FullName is one, reserved words apart, for a type that is no constructed
+    // generic; a constructed one it writes with arity marks and assembly-qualified arguments.
     private static string Spelled(Type service) =>
-        service.IsConstructedGenericType ? Written(service) : service.FullName!;
+        service.IsConstructedGenericType ? Written(service) : Escaped(service.FullName!);
+
+    private static string Escaped(string name) =>
+        string.Join('.', name.Split('.').Select(part => string.Join('+', part.Split('+').Select(Word))));
+
+    private static string Word(string name) => ReservedWords.Contains(name) ? "@" + name : name;
 
     private static string Written(Type type)
     {
@@ -113,11 +127,12 @@ public static class ApiLiteExtensions
         {
             var own = arguments[used..level.GetGenericArguments().Length];
             used += own.Length;
-            var name = level.Name.Split('`')[0];
+            var name = Word(level.Name.Split('`')[0]);
             names.Add(own.Length == 0 ? name : name + "<" + string.Join(", ", own.Select(Written)) + ">");
         }
 
-        return string.Join(".", new[] { type.Namespace }.Concat(names).Where(part => part is not null));
+        var space = new[] { type.Namespace }.Where(part => part is not null).Select(part => Escaped(part!));
+        return string.Join(".", space.Concat(names));
     }
 
     // The registered IAuthenticator serves a surface only while no surface is configured: with any one configured the
