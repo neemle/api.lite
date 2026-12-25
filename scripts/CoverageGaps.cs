@@ -16,7 +16,8 @@ using System.Xml.Linq;
 //                                                  one covered and one not, and checks that the gap is named
 //
 // Lines, branches and methods are merged over the files the way the gate merges them: a line by the file it is in and
-// its number, so a covered line 5 of one part of a partial class never hides an uncovered line 5 of another part.
+// its number, so a covered line 5 of one part of a partial class never hides an uncovered line 5 of another part; a
+// branch by its method too, so the branches of two methods on one line are counted apart.
 if (args.Length == 1 && args[0] == "selftest") return CoverageGaps.SelfTest(Console.Out);
 if (args.Length == 1) return CoverageGaps.Run(args[0], Console.Out);
 Console.Error.WriteLine("usage: CoverageGaps.cs <results-dir> | selftest");
@@ -64,9 +65,9 @@ internal static class CoverageGaps
         var said = text.ToString();
         var bad = new[]
         {
-            "P.Partial (A.cs, B.cs): lines 3/4, branches 1/2, methods 3/3", "lines: B.cs: 5", "branches: B.cs:6(1/2)",
+            "P.Partial (A.cs, B.cs): lines 3/4, branches 3/4, methods 3/3", "lines: B.cs: 5", "branches: B.cs:6(1/2)",
             "1 of 1 classes have a gap", "file A.cs: lines 1/1, branches 0/0, methods 1/1",
-            "file B.cs: lines 2/3, branches 1/2, methods 2/2",
+            "file B.cs: lines 2/3, branches 3/4, methods 2/2",
         }.Where(expected => !said.Contains(expected, StringComparison.Ordinal))
             .Select(expected => $"the output does not say '{expected}'").ToList();
         if (said.Contains("A.cs:5", StringComparison.Ordinal)) bad.Add("the covered line 5 of A.cs is named as a gap");
@@ -84,7 +85,8 @@ internal static class CoverageGaps
         + "<class name=\"P.Partial\" filename=\"B.cs\"><methods><method name=\"B\" signature=\"()\"><lines>"
         + "<line number=\"5\" hits=\"0\" /><line number=\"6\" hits=\"1\" branch=\"True\" "
         + "condition-coverage=\"50% (1/2)\" /></lines></method>"
-        + "<method name=\"C\" signature=\"()\"><lines><line number=\"7\" hits=\"1\" /></lines></method>"
+        + "<method name=\"C\" signature=\"()\"><lines><line number=\"6\" hits=\"1\" branch=\"True\" "
+        + "condition-coverage=\"100% (2/2)\" /><line number=\"7\" hits=\"1\" /></lines></method>"
         + "</methods></class></classes></package></packages></coverage>";
 
     // One class (the same name in every file of a partial class) over all the files that hold a part of it.
@@ -92,7 +94,7 @@ internal static class CoverageGaps
     {
         private readonly SortedSet<string> files = new(StringComparer.Ordinal);
         private readonly Dictionary<(string File, int Line), int> lines = [];
-        private readonly Dictionary<(string File, int Line), (int Hit, int Valid)> branches = [];
+        private readonly Dictionary<(string File, int Line, string Method), (int Hit, int Valid)> branches = [];
         private readonly Dictionary<string, bool> methods = [];
 
         internal bool HasGap => methods.Values.Any(c => !c) || lines.Values.Any(h => h == 0)
@@ -108,18 +110,19 @@ internal static class CoverageGaps
                 var covered = false;
                 foreach (var line in method.Descendants("line"))
                 {
-                    var at = (file, (int)line.Attribute("number")!);
+                    var number = (int)line.Attribute("number")!;
+                    var at = (file, number);
                     var hits = (int)line.Attribute("hits")!;
                     lines[at] = Math.Max(lines.GetValueOrDefault(at), hits);
                     covered |= hits > 0;
-                    AddBranch(at, (string?)line.Attribute("condition-coverage"));
+                    AddBranch((file, number, key), (string?)line.Attribute("condition-coverage"));
                 }
 
                 methods[key] = methods.GetValueOrDefault(key) | covered;
             }
         }
 
-        private void AddBranch((string File, int Line) at, string? text)
+        private void AddBranch((string File, int Line, string Method) at, string? text)
         {
             var match = Regex.Match(text ?? "", @"\((\d+)/(\d+)\)");
             if (!match.Success) return;
