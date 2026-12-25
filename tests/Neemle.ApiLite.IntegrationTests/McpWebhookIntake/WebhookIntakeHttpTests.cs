@@ -129,6 +129,8 @@ public sealed class WebhookIntakeHttpTests : IAsyncLifetime
         Assert.Equal(status, reply.Status);
         Assert.Contains("\"code\":" + code + ",", reply.Body, StringComparison.Ordinal);
         Assert.Same(before, Assert.Single(await HeldAsync()));
+        // Asked once, by the subscription made above.
+        Assert.Equal(1, endpoint.Asked);
     }
 
     [Theory(DisplayName = "[SEC][UC-045] [APIL-118 AC2] in the legacy era neither method is found, and nothing is "
