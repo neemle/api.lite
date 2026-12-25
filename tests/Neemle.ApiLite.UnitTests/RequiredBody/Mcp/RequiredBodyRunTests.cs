@@ -1,3 +1,4 @@
+using Neemle.ApiLite.Generator;
 using Xunit;
 
 namespace Neemle.ApiLite.Tests;
@@ -40,7 +41,8 @@ public sealed class RequiredBodyRunTests
         """;
 
     private static readonly Lazy<ModelMcpRun.Built> Shared = new(() => ModelMcpRun.Compile(
-        ModelMcpRun.Free(Tools.Replace("{TOOL}", ModelMcpRun.Tool, StringComparison.Ordinal)), loaded: true));
+        ModelMcpRun.Free(Tools.Replace("{TOOL}", ModelMcpRun.Tool, StringComparison.Ordinal)), true,
+        new ValidationGenerator()));
 
     private static (McpSecurityHarness.Answer Answer, int Ran) Call(string arguments, string tool = "p.take")
     {

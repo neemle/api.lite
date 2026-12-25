@@ -15,7 +15,7 @@ public sealed class DemoFormTests
         { "ApiLite.Endpoints.g.cs", "62f522d9a339c890e1d39a4bb690de2341c9d7e5c4c3de668fd1bfe5667eb227" },
         { "ApiLite.JsonCodecs.g.cs", "c92906eedb01f7d190f14f6cef0d15354037968e599ae5f20d1e55a5d4c35b70" },
         { "ApiLite.McpRegistration.g.cs", "da5108b55e61d6776a6b5d9f6805a6cb14509dfc7f5ac318dfa68bc239dac3e0" },
-        { "ApiLite.OpenApi.g.cs", "6ff3f47eaa0deed3be7b798463e93ec5381c6cf1d7b0de37b4632457fec73a85" },
+        { "ApiLite.OpenApi.g.cs", "937b4b0bed266e0ab42f18579b3fcda464093196d53c1454c4ef5170078794b9" },
         { "ApiLite.Registration.g.cs", "8c5818046bf2cba89b73cadaf4f464a8e085774b027596cc773d10b3ee334f78" },
         { "ApiLite.SeenMembers.g.cs", "81107a50db4bb10a0675fc0b4615d0ea22d8d1164bcf2e46da9f25e474ac32b9" },
     };

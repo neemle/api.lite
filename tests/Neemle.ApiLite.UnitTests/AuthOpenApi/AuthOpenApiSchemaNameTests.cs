@@ -117,7 +117,9 @@ public sealed class AuthOpenApiSchemaNameTests
         var document = SecOpenApi.Document(Generate("Names", source));
 
         Assert.Equal(["/numbers=Box:value", "/texts=Box_2:value"], Bodies(document));
-        Assert.Contains("\"Box_2\":{\"type\":\"object\",\"properties\":{\"value\":{\"type\":\"string\"}}}", document);
+        Assert.Contains(
+            "\"Box_2\":{\"type\":\"object\",\"properties\":{\"value\":{\"type\":\"string\"}},\"required\":[\"value\"]}",
+            document);
     }
 
     [Fact(DisplayName = "[UC-030] [APIL-131 AC1] configured-map points of two same-named types name the published "
