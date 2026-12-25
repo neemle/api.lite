@@ -48,6 +48,8 @@ public sealed class EventsListChangedOfferTests
     [InlineData("""{"notifications":{"eventsListChanged":false}}""")]
     [InlineData("""{"notifications":{"eventsListChanged":null}}""")]
     [InlineData("""{"notifications":{}}""")]
+    [InlineData("""{"notifications":null}""")]
+    [InlineData("""{"notifications":{"toolsListChanged":null}}""")]
     [InlineData("{}")]
     public async Task Not_opted_in(string parameters)
     {
