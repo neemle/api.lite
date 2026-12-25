@@ -1,5 +1,4 @@
 using Microsoft.CodeAnalysis;
-using Neemle.ApiLite.Generator;
 using Xunit;
 using static System.StringComparison;
 using static Neemle.ApiLite.Tests.ValidationNestedCollectionFixture;
@@ -14,12 +13,7 @@ public sealed class ValidationNestedObjectMcpTests
         "public sealed record Bound([property: Required] string Name, [property: Valid] Address? Home = null);",
         "public sealed record Loose(string Title) { [Valid] public Address? Home { get; init; } }",
         "__EXTRA__",
-        "public sealed class ReportController",
-        "{",
-        McpTool("report.one"),
-        "    public Task<Outcome<Thing>> One(__PARAMETER__) =>",
-        "        Task.FromResult(Outcome<Thing>.Ok(new Thing { Seen = \"ran\" }));",
-        "}"));
+        ReportController("__PARAMETER__")));
 
     private static string Source(string parameter, string extra = "") =>
         Fixture.Replace("__PARAMETER__", parameter, Ordinal).Replace("__EXTRA__", extra, Ordinal);
@@ -31,9 +25,7 @@ public sealed class ValidationNestedObjectMcpTests
 
     private static (Diagnostic[] Found, string Text) Generate(string parameter, string extra = "")
     {
-        var compilation = GeneratorCompileHarness.Compile(
-            "NestedMcpReport", Source(parameter, extra), GeneratorCompileHarness.ShippedReferences());
-        var run = GeneratorCompileHarness.Run(compilation, new McpToolGenerator(), new ValidationGenerator());
+        var run = McpRun(Source(parameter, extra), "NestedMcpReport");
         var text = string.Concat(run.Output.SyntaxTrees.Select(tree => tree.ToString())
             .Where(tree => !tree.Contains("static class GeneratedValidation", Ordinal)));
         return ([.. run.Diagnostics], text);

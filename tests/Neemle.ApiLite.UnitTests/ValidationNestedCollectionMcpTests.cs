@@ -14,12 +14,7 @@ public sealed class ValidationNestedCollectionMcpTests
     private static readonly string Fixture = McpSource("FxCollectionReport", string.Join("\n",
         "public sealed record Item([property: Required] string? Name = null);",
         "public sealed record Basket([property: Valid] __MEMBER__ Items);",
-        "public sealed class ReportController",
-        "{",
-        McpTool("report.one"),
-        "    public Task<Outcome<Thing>> One(Basket body) =>",
-        "        Task.FromResult(Outcome<Thing>.Ok(new Thing { Seen = \"ran\" }));",
-        "}"));
+        ReportController("Basket body")));
 
     private static (Diagnostic[] Found, string Text) Generate(string member)
     {
