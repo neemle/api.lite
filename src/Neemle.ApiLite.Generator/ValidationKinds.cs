@@ -110,7 +110,7 @@ internal static class ValidationKinds
     };
 
     internal static readonly ValidationKind OneOf = new(
-        Namespace + "OneOfAttribute", OneOfKind, "oneOf", "{Name} must be one of: {Values}", true,
+        Namespace + "OneOfAttribute", OneOfKind, "oneOf", "{Name} must be among: {Values}", true,
         IsString, (_, attribute) => OneOfSet.Values(attribute))
     {
         Allowed = TemplatePlaceholder.Name | TemplatePlaceholder.Field | TemplatePlaceholder.Values,
