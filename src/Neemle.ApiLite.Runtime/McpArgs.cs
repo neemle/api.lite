@@ -426,11 +426,11 @@ public static class McpArgs
 
     public static bool TryNullableShapeSet<T>(
         JsonElement a, string name, McpShapeReader<T> element, out List<T>? value, out string error) =>
-        TryNullableShapeSetAt(a, name, name, element, out value, out error);
+        ReadShapeSet(a, (name, name, true), element, out value, out error);
 
     public static bool TryNullableShapeSetAt<T>(
-        JsonElement a, string name, string path, McpShapeReader<T> element, out List<T>? value, out string error) =>
-        ReadShapeSet(a, (name, path, true), element, out value, out error);
+        JsonElement a, string path, McpShapeReader<T> element, out List<T>? value, out string error) =>
+        ReadShapeSet(a, (path[(path.LastIndexOf('.') + 1)..], path, true), element, out value, out error);
 
     private static bool ReadShapeSet<T>(
         JsonElement a, (string Name, string Path, bool Nulls) site, McpShapeReader<T> element, out List<T>? value,

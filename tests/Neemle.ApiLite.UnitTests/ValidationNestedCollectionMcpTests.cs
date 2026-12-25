@@ -103,6 +103,52 @@ public sealed class ValidationNestedCollectionMcpTests
         Assert.DoesNotContain("Item?(", text, Ordinal);
     }
 
+    private static string Blocking(string source)
+    {
+        var compilation = GeneratorCompileHarness.Compile(
+            "CollectionMcpWarnings", source, GeneratorCompileHarness.ShippedReferences());
+        var run = GeneratorCompileHarness.Run(compilation, new McpToolGenerator(), new ValidationGenerator());
+        return string.Join(" | ", run.Output.GetDiagnostics()
+            .Where(d => d.Severity == DiagnosticSeverity.Error
+                || (d.Severity == DiagnosticSeverity.Warning && d.Id.StartsWith("CS8", Ordinal)))
+            .Select(d => d.Id + " " + d.GetMessage()));
+    }
+
+    [Theory(DisplayName = "[UC-025] [APIL-110 R1] a body member that is a non-nullable list of any bound element shape "
+                          + "builds with no nullable warning, as a warnings-as-errors consumer needs")]
+    [InlineData("List<Item?>")]
+    [InlineData("IReadOnlyList<Item?>")]
+    [InlineData("List<Item>")]
+    [InlineData("IReadOnlyList<Item>")]
+    [InlineData("List<Item?>?")]
+    public void A_non_nullable_list_member_builds_without_a_warning(string member)
+    {
+        Assert.Equal("", Blocking(Fixture.Replace("__MEMBER__", member, Ordinal)));
+    }
+
+    [Theory(DisplayName = "[UC-025] [APIL-110 R1] a list of strings or Guids, as a body member and as a parameter, "
+                          + "builds with no nullable warning")]
+    [InlineData("public sealed record Basket(List<string> Tags, IReadOnlyList<Guid> Ids, List<Item> Items);")]
+    [InlineData("public sealed record Basket([property: Valid] List<Item> Items, IReadOnlyList<string>? Tags = null);")]
+    public void A_list_of_scalars_builds_without_a_warning(string basket)
+    {
+        var source = Fixture
+            .Replace("public sealed record Basket([property: Valid] __MEMBER__ Items);", basket, Ordinal)
+            .Replace("One(Basket body)", "One(Basket body, IReadOnlyList<string> ids, List<Guid> uids)", Ordinal);
+
+        Assert.Equal("", Blocking(source));
+    }
+
+    [Fact(DisplayName = "[UC-025] [APIL-110 R3] the public readers of a list of shapes take five parameters at most")]
+    public void The_nullable_readers_take_five_parameters()
+    {
+        var methods = typeof(McpArgs).GetMethods()
+            .Where(m => m.Name is "TryNullableShapeSet" or "TryNullableShapeSetAt").ToArray();
+
+        Assert.Equal(2, methods.Length);
+        Assert.All(methods, method => Assert.InRange(method.GetParameters().Length, 1, 5));
+    }
+
     private static string Normalized(string member)
     {
         var compilation = GeneratorCompileHarness.Compile(
@@ -183,7 +229,7 @@ public sealed class ValidationNestedCollectionMcpTests
     [InlineData("""{"a":[[]]}""", "outer.a[0] is a array")]
     public void The_nullable_reader_refuses_a_foreign_element(string json, string message)
     {
-        var read = McpArgs.TryNullableShapeSetAt<string>(Of(json), "a", "outer.a", Name, out var value, out var error);
+        var read = McpArgs.TryNullableShapeSetAt<string>(Of(json), "outer.a", Name, out var value, out var error);
 
         Assert.False(read);
         Assert.Null(value);

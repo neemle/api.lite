@@ -8,6 +8,8 @@ namespace Neemle.ApiLite.Generator;
 
 internal static class ValidEmit
 {
+    internal const string HoleField = "PathHole";
+
     private const string PathName = "path";
 
     private const string Nested = "__valid";
@@ -19,8 +21,6 @@ internal static class ValidEmit
     private const string Item = "__validItem";
 
     private const string At = "__validAt";
-
-    private const string HoleText = "\"\\u0001\"";
 
     private const string Culture = "global::System.Globalization.CultureInfo";
 
@@ -90,8 +90,13 @@ internal static class ValidEmit
         return Cs.Binary(CsOperator.Add, opened, Cs.Literal(closing));
     }
 
-    private static CsExpression Hole() =>
-        new CsExpression(ExpressionKind.Literal, HoleText, Values<CsExpression>.Empty);
+    private static CsExpression Hole() => Cs.Id(HoleField);
+
+    internal static bool UsesHole(ValidationRule rule) =>
+        IsValid(rule) && (rule.OfElements ? !rule.Pathless : rule.Prefixed);
+
+    internal static CsExpression NewHole() => CsEmit.TypeReference("global::System.Guid").Member("NewGuid").Call()
+        .Member("ToString").Call(Cs.Literal("N"));
 
     internal static CsExpression Prefixed(IReadOnlyList<TemplateSegment> segments, string wire) => segments
         .Select(segment => segment.Placeholder == TemplatePlaceholder.Field

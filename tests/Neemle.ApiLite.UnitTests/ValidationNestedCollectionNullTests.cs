@@ -212,7 +212,7 @@ public sealed class ValidationNestedCollectionNullTests
     {
         var text = System.Text.RegularExpressions.Regex.Replace(Fixture.Value.Text, @"\s+", "");
 
-        Assert.Contains("__validItemis{}__validHeld&&Validate(__validHeld,\"\\u0001\")is{}__validText", text, Ordinal);
+        Assert.Contains("__validItemis{}__validHeld&&Validate(__validHeld,PathHole)is{}__validText", text, Ordinal);
         Assert.Contains("(__validItemisnull)", text, Ordinal);
         Assert.Contains("+\"]mustnotbenull\";", text, Ordinal);
     }

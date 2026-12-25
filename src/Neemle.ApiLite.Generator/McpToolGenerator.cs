@@ -922,7 +922,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                     return null;
                 }
                 if (Bindable(p.Name, p.Type, p.Name, prose?.Description) is not { } scalar) return null;
-                callArgs.Add(Cs.Id(scalar));
+                callArgs.Add(Passed(p.Type, scalar));
                 continue;
             }
 
@@ -969,7 +969,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                     if (MemberProse(spc, where, p.Name, shape, field) is not { } read) return null;
                     if (Bindable($"{p.Name}.{field.Name}", field.Type, Casing.Camel(field.Name), read.Hint)
                         is not { } part) return null;
-                    parts.Add(Cs.Id(part));
+                    parts.Add(Passed(field.Type, part));
                 }
                 callArgs.Add(ValidatedBody(
                     notes, c, p, tool, shape, callArgs.Count,
@@ -1859,10 +1859,26 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
             : null;
     }
 
+    private static CsExpression Passed(ITypeSymbol type, string local) =>
+        SetElement(Unwrapped(type)) is not null && type.NullableAnnotation != NullableAnnotation.Annotated
+            ? new CsExpression(ExpressionKind.NullForgiving, "", new Values<CsExpression>(new[] { Cs.Id(local) }))
+            : Cs.Id(local);
+
     private static bool NullElements(ITypeSymbol type) =>
         SetElement(Unwrapped(type))!.NullableAnnotation == NullableAnnotation.Annotated;
 
     private static string SetReader(ITypeSymbol type) => NullElements(type) ? "TryNullableShapeSet" : "TryShapeSet";
+
+    private CsExpression NestedSet(
+        ITypeSymbol type, INamedTypeSymbol shape, string argument, (string Reader, string Local) bound)
+    {
+        var path = Cs.Binary(CsOperator.Add, Cs.Id("__path"), Cs.Literal("." + argument));
+        var tail = new[] { Cs.Id(bound.Reader), Gen.OutVar(bound.Local), Gen.Out(Cs.Id("__err")) };
+        var head = NullElements(type)
+            ? new[] { Cs.Id("__el"), path }
+            : new[] { Cs.Id("__el"), Cs.Literal(argument), path };
+        return SetAt(type, shape).Call([.. head, .. tail]);
+    }
 
     private CsExpression SetAt(ITypeSymbol type, INamedTypeSymbol shape) =>
         Gen.Generic(Args.Member(SetReader(type) + "At"), Gen.TypeOf(ElementArgument(type, shape)));
@@ -1913,10 +1929,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
             {
                 if (ShapeReader(spc, where, at, nested, built, walking) is not { } child) return null;
                 bindings.Add(Guard(
-                    Gen.Not(SetAt(member.Type, nested).Call(
-                        Cs.Id("__el"), Cs.Literal(argument),
-                        Cs.Binary(CsOperator.Add, Cs.Id("__path"), Cs.Literal("." + argument)),
-                        Cs.Id(child), Gen.OutVar(local), Gen.Out(Cs.Id("__err")))),
+                    Gen.Not(NestedSet(member.Type, nested, argument, (child, local))),
                     Cs.Return(Cs.Literal(false))));
                 if (OptionalSlot(member.Type)) parts.Add(local);
                 else

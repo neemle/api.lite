@@ -191,7 +191,13 @@ public sealed class ValidationNestedCollectionBodyTests
         {
             public sealed record Entry(
                 [property: Required(ErrorMessage = "{Field} is needed")] string? Name = null,
-                [property: MaxLength(3)] string? Tag = null);
+                [property: MaxLength(3)] string? Tag = null,
+                [property: Check(typeof(Say), "Text")] string? Note = null);
+
+            public static class Say
+            {
+                public static string? Text(string? value) => value is null or "ok" ? null : "unknown sku " + value;
+            }
 
             public sealed record Basket(
                 [property: Valid] IReadOnlyList<Entry>? Entries, [property: Valid] List<Entry>? Spares = null,
@@ -296,6 +302,7 @@ public sealed class ValidationNestedCollectionBodyTests
 
     [Theory(DisplayName = "[SEC][UC-025] an MCP body with an invalid element is a tool error naming its runtime index")]
     [InlineData("""{"entries":[{"name":"a"}],"maybes":[null,{}]}""", "maybes[1].name is needed")]
+    [InlineData("""{"entries":[{"name":"a"},{"name":"b","note":"x\u0001y"}]}""", "unknown sku x\u0001y")]
     [InlineData("""{"entries":[{"name":"a"},{"name":"b"},{}]}""", "entries[2].name is needed")]
     [InlineData("""{"entries":[{"name":"a"}],"spares":[{"name":"b"},{"name":"c","tag":"long"}]}""",
         "Tag must be at most 3 characters")]
