@@ -984,8 +984,8 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                         if (demanded)
                             lists.Add(aliases.TryGetValue(slot, out var spelt) ? spelt[0] : Casing.Camel(field.Name));
                         if (element.SpecialType == SpecialType.System_String)
-                            forced = new Binder(
-                                "TryStrSet", "array", true, true, BareString: true, Trailing: [Cs.Literal(demanded)]);
+                            forced = new Binder("TryStrSet", "array", true, true, BareString: true,
+                                Trailing: [Cs.Literal(demanded || McpReadGuards.AsksSent(field, !B.UsesJsonLite))]);
                     }
 
                     if (Bindable(slot, field.Type, Casing.Camel(field.Name), read.Hint, forced)
