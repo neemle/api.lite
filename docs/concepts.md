@@ -369,7 +369,7 @@ list mode. An `ErrorMessage` is a template that is read when the project builds:
 | Placeholder | Value | Attributes |
 | --- | --- | --- |
 | `{Name}` | the property's name | all |
-| `{Field}` | the path of the member from the body, by the names a request uses (`items[2].name`) | all |
+| `{Field}` | the path of the member from the body (`items[2].name`): JSON names on REST, camel-cased member names on MCP | all |
 | `{Min}` | the lower bound | `[MinLength]`, `[Minimum]`, `[MinItems]` |
 | `{Max}` | the upper bound | `[MaxLength]`, `[Maximum]`, `[MaxItems]` |
 | `{Values}` | the set, joined with `, ` | `[OneOf]` |
@@ -461,7 +461,8 @@ By default (`ApiLiteValidationErrors=first`) a body refusal is the first failed 
 attributes of a member in their order, nested objects in the place of their member. With `list` every failed rule is
 collected, up to 100; `error` stays the first one, and `"truncated": true` says that more failed. Within one member a
 `[Check]` and a `[Valid]` run only when no earlier rule of that member failed. `field` is the name a request uses: the
-JSON name on REST, the argument name on MCP. For this body type
+JSON name on REST, and on MCP the argument name the client sent, also where the tool reads the member under another name
+(`Arguments`). For this body type
 
 ```csharp
 public sealed class Line
@@ -500,16 +501,18 @@ The two properties, `ApiLiteValidationErrors` and `ApiLitePublishValidation`, ar
 
 ### Rules and ApiParam
 
-`[ApiParam]` states constraints on a route or query parameter, and the endpoint checks them; it is a shorter way to say
-what the validation rules say, and a library check of the input only, so what a caller may do with a value stays with the
-application. On a body member use the validation attributes. A member that states one constraint both ways is checked and
+`[ApiParam]` states constraints on a route or query parameter. The endpoint checks them, and so does the MCP tool of the
+same method. It is a shorter way to say what the validation rules say, and a library check of the input only, so what a
+caller may do with a value stays with the application. On a body member use the validation attributes. A member that states one constraint both ways is checked and
 published by the validation attribute: two different values are an error, the same value a warning
 ([APILITE047 and APILITE048](diagnostics.md#apilite047-and-apilite048-one-constraint-stated-twice-on-a-body-member)).
 
 ### Stated limits of validation
 
-- The name a rule holds for MCP is the camel-cased member name. The REST answer and the OpenAPI key use the codec's name.
-  The two differ for an acronym (`URL` is `uRL` and `url`) and under `[JsonPropertyName]`.
+- On MCP, `{Field}` in a message is the camel-cased member name, also where the tool reads the member under another
+  argument name; `errors[].field` gives the argument name. The REST answer and the OpenAPI key use the codec's name,
+  which differs from the camel-cased member name for an acronym (`URL` is `url` and `uRL`) and under
+  `[JsonPropertyName]`.
 - A `ulong` bound above `long.MaxValue` cannot be written.
 - `[Pattern]` adds no anchors, and `$` also matches before a final line feed. `[Pattern]`, `[MinLength]` and
   `[MaxLength]` count UTF-16 code units, while a schema's `minLength` and `maxLength` count code points, so a published
