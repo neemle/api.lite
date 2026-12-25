@@ -46,6 +46,8 @@ public sealed class McpOptions
 
     private int eventHeartbeatMaxMs = 60000;
 
+    private int webhookTimeoutMs = 10000;
+
     public bool Events { get; set; }
 
     public McpEventDelivery EventDelivery
@@ -141,6 +143,13 @@ public sealed class McpOptions
     {
         get => eventHeartbeatMaxMs;
         set => eventHeartbeatMaxMs = OverZero(value, nameof(EventHeartbeatMaxMs));
+    }
+
+    /// <summary>The milliseconds one attempt of the default webhook client may take.</summary>
+    public int WebhookTimeoutMs
+    {
+        get => webhookTimeoutMs;
+        set => webhookTimeoutMs = OverZero(value, nameof(WebhookTimeoutMs));
     }
 
     public TimeSpan CacheTtl

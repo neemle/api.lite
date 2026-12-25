@@ -15,6 +15,8 @@ internal static class McpServices
         services.TryAddSingleton<IMcpToolRegistry>(Registry);
         services.TryAddSingleton<IMcpEventTypeRegistry>(EventTypes);
         services.TryAddSingleton<IMcpEventSource>(EventSource);
+        services.TryAddSingleton<IMcpWebhookClient>(provider => new McpWebhookHttpClient(
+            provider.GetRequiredService<ApiLiteOptions>().Mcp));
         services.TryAddSingleton(_ => new McpIndexCache());
         services.TryAddSingleton(provider => new McpStreamBudget(
             provider.GetRequiredService<ApiLiteOptions>().Mcp.MaxStreams));

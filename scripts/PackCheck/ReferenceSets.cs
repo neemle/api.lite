@@ -23,6 +23,7 @@ internal static class ReferenceSets
         "Microsoft.Extensions.Hosting.Abstractions",
         "Microsoft.Extensions.Primitives", "Microsoft.Net.Http.Headers",
         "Neemle.JsonLite.Runtime", "System.Collections", "System.Collections.Immutable", "System.ComponentModel", "System.Linq", "System.Memory", "System.Runtime",
+        "System.Net.Http", "System.Net.Primitives", "System.Net.Security",
         "System.Runtime.InteropServices", "System.Security.Claims", "System.Security.Cryptography",
         "System.Text.Encoding.Extensions",
         "System.Text.Encodings.Web", "System.Text.Json", "System.Text.RegularExpressions", "System.Threading",
