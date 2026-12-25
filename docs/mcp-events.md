@@ -18,7 +18,8 @@ An event type has a name, a description, the delivery modes it offers, a JSON sc
 payload, and the access it requires. A type without access is refused; there is no open default.
 
 A host that serves MCP through a `[McpToolHost]` declares a type on the record of its payload. It is registered when the
-MCP path is mapped, with events on; one refused type leaves none registered and stops the start. From
+MCP path is mapped, with events on; one refused type leaves none registered and stops the start. With events on, the MCP
+host is constructed once at start-up, to read the types it declares. From
 `EventAttributeHttpTests`:
 
 ```csharp
@@ -64,8 +65,10 @@ heartbeat when quiet for the granted interval (`heartbeatMs`, held between `McpO
 `McpOptions.EventHeartbeatMaxMs`). The type's gate, the admission stage and the access are asked before every frame; a
 refusal, or a removed or changed type, ends the stream with `terminated`.
 
-A request that is wrong in `events/poll` or `events/stream` is answered `-32602` with HTTP `200`, as `tools/call` answers
-it; the two webhook methods answer HTTP `400` (below). Both carry `Mcp-Name` equal to the event name.
+A request that is wrong in `events/poll`, in `events/stream` before the stream opens, or in `subscriptions/listen` is
+answered `-32602` with HTTP `400`, as the two webhook methods answer. A refusal of the source at the first read of a
+stream is answered so too; a later one ends the stream with `terminated`. `events/poll` and `events/stream` carry
+`Mcp-Name` equal to the event name.
 
 A client that listens with `subscriptions/listen` and `eventsListChanged: true` receives
 `notifications/events/list_changed` when the set of types changes.
@@ -105,8 +108,10 @@ subscription; anyone else is answered `-32023` with `data.kind` `subscription`, 
 `IMcpWebhookStore` holds the subscriptions. The default is in memory and not durable: a restart forgets them, and each
 instance has its own. Several instances, and subscriptions without expiry, need a store of the host's own, which also
 grants the claim (`TryClaimAsync`) that lets one instance deliver a subscription at a time.
-A host's store keeps every member of a subscription, `MaxAgeMs` and `MaxAgeAskedAt` included: the age limit of a later
-read is worked out from the two. `SaveCursorAsync` clears `MaxAgeMs`.
+A host's store keeps every member of a subscription, `MaxAgeMs`, `MaxAgeAskedAt` and `Revision` included: the age limit
+of a later read is worked out from the first two, and `Revision` is new at each subscribe and refresh.
+`SaveCursorAsync` moves a position only from the one expected, and clears `MaxAgeMs`. `RemoveRevisionAsync` removes a
+subscription only while its `Revision` is unchanged. Each is one atomic step.
 
 ### Delivering
 
@@ -114,18 +119,20 @@ A host that offers webhook events runs a background worker. Every `McpOptions.We
 subscription from its saved position and POSTs each occurrence as `{eventId, name, timestamp, data, cursor}`.
 
 - A `2xx` ends a message. `410` and `413` are not retried. Anything else, a redirect included, is retried with the same
-  `webhook-id`, a fresh timestamp and signature, and waits that double from `McpOptions.WebhookRetryBaseMs`, up to
-  `McpOptions.WebhookMaxAttempts`; then the message is dropped.
-- Delivery is at least once. A receiver removes repeats of one message by `webhook-id`, and an occurrence that is
-  delivered again by its `eventId`: a later pass sends it with a new `webhook-id`.
+  `webhook-id` and a fresh timestamp and signature, up to `McpOptions.WebhookMaxAttempts`. The wait before a retry
+  grows exponentially: `McpOptions.WebhookRetryBaseMs`, doubled for each attempt made, plus a random part under the
+  base (jitter), capped at `2147483647` ms.
+- Delivery is a bounded number of attempts, not a guarantee: after the last one a message is dropped and is not sent
+  again. An occurrence can also arrive more than once. The `webhook-id` is the same only within one delivery: a later
+  pass sends the occurrence with a new one, so a receiver removes repeats by `eventId`.
 - Before each message the type's gate and access are asked for the stored caller, in a scope of its own. The admission
   stage is not asked: there is no request. A refusal, a removed type, a changed schema or a type that no longer offers
   webhook sends `{"type":"terminated","error":{...}}` and removes the subscription. A gate or authorizer that throws
   counts as a refusal.
 - A read that lost occurrences sends `{"type":"gap","cursor":...}` first.
-- Before every attempt the subscription is read again: removed or expired gets nothing more. Stopping the host, and
-  unsubscribing on the instance that delivers, cancel the attempt in flight; an unsubscribe on another instance is seen
-  before the next attempt.
+- Before every attempt the subscription is read again, in a scope of its own: removed or expired gets nothing more.
+  Stopping the host, and unsubscribing on the instance that delivers, cancel the attempt in flight; an unsubscribe on
+  another instance is seen before the next attempt.
 - A subscription's `maxAgeMs` limits what is replayed from the position asked for. Until that position first moves, the
   limit grows by the time since it was asked, up to `McpOptions.EventMaxAgeMsBound`.
 
@@ -183,9 +190,14 @@ timeout is not verified by a test.
 - An `events/stream` read of the source that ignores its cancellation token is not awaited when the stream ends: it keeps
   running after its stream slot is freed, so more than `McpOptions.MaxStreams` reads can run at once. A source of the
   host's own should honour the token.
-- A revoked credential takes effect at the next request.
-- A webhook refresh made while a message is being delivered keeps its own position. A retry already waiting is sent with
-  the refreshed secret.
+- A revoked credential takes effect at the next request. That is every later incoming request. Webhook delivery makes
+  none: it goes on until the application's authorization (the type's gate, the access asked of `IAuthorizer`) refuses
+  the stored caller.
+- A webhook refresh made while a message is being delivered keeps its own position: the worker moves a position only
+  from the one it read, in one step in the store. A retry already waiting is sent with the refreshed secret, and a
+  subscription refreshed while it is being ended stays.
+- A read of the source that is in progress delays the next `heartbeat` of `events/stream` until it returns. The
+  server-sent events keep-alive is not affected.
 - A claim has no renewal in the port: a lease that lapses during delivery can give a duplicate.
 - A saved cursor that the source refuses (a durable store over the in-memory source after a restart) stops that
   subscription's delivery; nothing is reported.

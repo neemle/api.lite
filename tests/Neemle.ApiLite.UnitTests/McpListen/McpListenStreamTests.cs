@@ -18,7 +18,6 @@ public sealed class McpListenStreamTests
     [InlineData("""{"notifications":{"toolsListChanged":false}}""", "{}")]
     [InlineData("""{"notifications":{}}""", "{}")]
     [InlineData("{}", "{}")]
-    [InlineData("\"none\"", "{}")]
     [InlineData(null, "{}")]
     public async Task The_acknowledgement_names_the_honoured_subset(string? parameters, string honoured)
     {
@@ -34,8 +33,11 @@ public sealed class McpListenStreamTests
         await call.CloseAsync();
     }
 
-    [Theory(DisplayName = "[SEC][UC-044] [APIL-167 AC3] a filter that is not an object, or an opt-in that is not a "
-                          + "boolean, is -32602 with HTTP 400 and takes no slot")]
+    [Theory(DisplayName = "[SEC][UC-044] [APIL-167 AC3] params or a filter that is not an object, or an opt-in that "
+                          + "is not a boolean, is -32602 with HTTP 400 and takes no slot")]
+    [InlineData("\"none\"", "params")]
+    [InlineData("1", "params")]
+    [InlineData("[]", "params")]
     [InlineData("""{"notifications":{"toolsListChanged":"true"}}""", "toolsListChanged is not a boolean")]
     [InlineData("""{"notifications":{"toolsListChanged":1}}""", "toolsListChanged is not a boolean")]
     [InlineData("""{"notifications":{"toolsListChanged":{}}}""", "toolsListChanged is not a boolean")]
