@@ -149,22 +149,10 @@ internal sealed class McpWebhookDelivery(IServiceProvider services, McpRandomSou
         IServiceProvider pass, McpWebhookSubscription subscription, string webhookId, byte[] body,
         CancellationToken stopping)
     {
-        if (Changed(pass, subscription, out var type) is { } gone)
+        if (Changed(pass, subscription, out _) is { } gone)
             return await TerminateAsync(pass, subscription, gone, stopping);
-        if (!await AdmittedAsync(subscription, type, stopping))
-            return await TerminateAsync(pass, subscription, McpEventsStreamEnd.Revoked, stopping);
         await PostAsync(pass, subscription, webhookId, body, stopping);
         return true;
-    }
-
-    // A scope of its own: there is no request whose services could be asked.
-    private async Task<bool> AdmittedAsync(
-        McpWebhookSubscription subscription, McpEventType type, CancellationToken stopping)
-    {
-        await using var scope = services.CreateAsyncScope();
-        return await McpRegistryGate.AdmitsAsync(type.Security!, new McpToolInvocation(
-            type.Name, scope.ServiceProvider, subscription.Caller, "null",
-            JsonElement.Parse(subscription.Arguments), stopping));
     }
 
     private async Task<bool> TerminateAsync(
@@ -186,7 +174,7 @@ internal sealed class McpWebhookDelivery(IServiceProvider services, McpRandomSou
         for (var attempt = 1; ; attempt++)
         {
             var headers = signer.Sign(
-                webhookId, options.TimeProvider.GetUtcNow().ToUnixTimeSeconds(), body, subscription.Id);
+                webhookId + "_" + attempt, options.TimeProvider.GetUtcNow().ToUnixTimeSeconds(), body, subscription.Id);
             var answer = await McpWebhookAttempt.SendAsync(
                 client, new McpWebhookRequest(subscription.Url, headers, body), stopping);
             if (answer is { Outcome: McpWebhookOutcome.Answered, Status: >= 200 and < 300 }) return;
