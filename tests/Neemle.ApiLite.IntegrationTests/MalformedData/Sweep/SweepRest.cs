@@ -24,6 +24,7 @@ internal static class SweepRest
         using System.Threading.Tasks;
         using Microsoft.AspNetCore.Http;
         using Neemle.ApiLite;
+        using Neemle.ApiLite.Validation;
 
         namespace Sweep
         {
@@ -58,6 +59,8 @@ internal static class SweepRest
                 public static SweepJson Default { get; } = new();
 
                 public JsonTypeInfo<Doc> Doc => Info<Doc>();
+
+                public JsonTypeInfo<Part> Part => Info<Part>();
             }
 
             [ApiController("sweep")]
