@@ -14,7 +14,7 @@ public sealed class DeclaredCharsetTests
     static DeclaredCharsetTests() =>
         JsonCodec<Word>.Register(
             (writer, value) => writer.WriteStringValue(value.Text),
-            (ref Utf8JsonReader reader, JsonLiteReadOptions options) => new Word(reader.GetString()));
+            (ref Utf8JsonReader reader, JsonLiteReadOptions options) => new Word(JsonElement.ParseValue(ref reader).ToString()));
 
     private static async Task Read(string declared, string charset)
     {
