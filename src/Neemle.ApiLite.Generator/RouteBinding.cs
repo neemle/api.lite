@@ -20,6 +20,7 @@ internal static class RouteBinding
             yield break;
         }
 
+        yield return EndpointEmit.AsSent(raw, Refusal(token, queryType));
         if (!required)
         {
             yield return Cs.Var(local, EndpointEmit.Parsed(queryType, parsed, raw));
