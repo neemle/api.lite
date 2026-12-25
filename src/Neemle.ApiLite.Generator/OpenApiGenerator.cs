@@ -206,7 +206,7 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
     // The keywords of the rules are written after the members of the property's schema, each led by a comma; a schema
     // with no member takes them without the first one.
     private static string Stating(string schema, string keywords) =>
-        schema.Length == 0 ? keywords.TrimStart(',') : schema + keywords;
+        schema.Length == 0 ? keywords : schema + keywords;
 
     private static Dictionary<string, string> PublishedNames(Schema[] schemas, HashSet<string> bodies)
     {
