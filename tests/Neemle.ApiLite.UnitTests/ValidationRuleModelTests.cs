@@ -215,15 +215,15 @@ public sealed class ValidationRuleModelTests
     }
 
     // APIL-95 appended the first strict pair after the four, so indices 0..3 above stay frozen and non-strict.
-    [Fact(DisplayName = "the registry holds exactly twelve entries: the four frozen ones, then [Minimum], [Maximum], "
-                        + "[OneOf], [Pattern], [MinItems], [MaxItems], [Check], [Valid]")]
-    public void The_registry_holds_twelve_entries()
+    [Fact(DisplayName = "the registry holds exactly thirteen entries: the four frozen ones, then [Minimum], [Maximum], "
+                        + "[OneOf], [Pattern], [MinItems], [MaxItems], [Check], [Valid], [Url]")]
+    public void The_registry_holds_thirteen_entries()
     {
-        Assert.Equal(12, ValidationKinds.All.Count);
+        Assert.Equal(13, ValidationKinds.All.Count);
         Assert.Equal(
             [Namespace + "MinimumAttribute", Namespace + "MaximumAttribute", Namespace + "OneOfAttribute",
                 Namespace + "PatternAttribute", Namespace + "MinItemsAttribute", Namespace + "MaxItemsAttribute",
-                Namespace + "CheckAttribute", Namespace + "ValidAttribute"],
+                Namespace + "CheckAttribute", Namespace + "ValidAttribute", Namespace + "UrlAttribute"],
             ValidationKinds.All.Skip(4).Select(kind => kind.MetadataName).ToArray());
         Assert.All(ValidationKinds.All.Take(4), kind => Assert.False(kind.Strict));
         Assert.All(ValidationKinds.All.Skip(4), kind => Assert.True(kind.Strict));
@@ -368,7 +368,8 @@ public sealed class ValidationRuleModelTests
         },
         { "required", "if (d.P is null)", [ValidationKinds.ShapeNullOnly], "P is required" },
         {
-            "email", "if (!string.IsNullOrEmpty(d.P) && !d.P.Contains('@'))", [], "P must be a valid email"
+            "email", "if (!string.IsNullOrEmpty(d.P) && !global::Neemle.ApiLite.ValidationFormats.IsEmail(d.P))", [],
+            "P must be a valid email"
         },
         { "minLength", "if ((d.P?.Length ?? 0) < 12)", ["12"], "P must be at least 12 characters" },
         { "maxLength", "if ((d.P?.Length ?? 0) > 34)", ["34"], "P must be at most 34 characters" },
@@ -419,7 +420,10 @@ public sealed class ValidationRuleModelTests
         { "required-value", 0, "if (d.P == default) { return \"P is required\"; }" },
         { "required-nullable", 0, "if (d.P is null || d.P.Value == default) { return \"P is required\"; }" },
         { "required-null", 0, "if (d.P is null) { return \"P is required\"; }" },
-        { "email", 0, "if (!string.IsNullOrEmpty(d.P) && !d.P.Contains('@')) { return \"P must be a valid email\"; }" },
+        {
+            "email", 0, "if (!string.IsNullOrEmpty(d.P) && !global::Neemle.ApiLite.ValidationFormats.IsEmail(d.P)) "
+                        + "{ return \"P must be a valid email\"; }"
+        },
         { "min", 21, "if ((d.P?.Length ?? 0) < 21) { return \"P must be at least 21 characters\"; }" },
         { "max", 43, "if ((d.P?.Length ?? 0) > 43) { return \"P must be at most 43 characters\"; }" },
         { "unheard-of", 5, "Validate(global::V.T d) { return null; }" },

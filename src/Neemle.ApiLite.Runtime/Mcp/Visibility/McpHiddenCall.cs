@@ -12,7 +12,8 @@ internal static class McpHiddenCall
 
     private static async Task<string> RefusalAsync(McpToolInvocation call)
     {
-        if (McpVisibility.UserOf(call.Caller) == Guid.Empty) return McpGateAdapter.Unauthorized(call.RpcId);
+        if (McpVisibility.UserOf(call.Caller) == Guid.Empty && !McpVisibility.SubjectIsNotGuid(call.Caller))
+            return McpGateAdapter.Unauthorized(call.RpcId);
         return await McpGateAdapter.RefusedByStageAsync(call) ?? McpGateAdapter.Forbidden(call.RpcId);
     }
 }
