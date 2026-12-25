@@ -191,8 +191,7 @@ internal static class ValidationEmit
             ValidationKinds.MaxItemsKind => CheckSize(
                 rule, Cs.Binary(CsOperator.GreaterThan, Size(rule, p), Cs.Literal(Bound(rule))),
                 new TemplateValues { Name = rule.Member, Max = Bound(rule) }, then),
-            ValidationKinds.CheckKind => CheckEmit.Call(
-                rule, p, Refusal(rule, new TemplateValues { Name = rule.Member }), text => then(rule, text)),
+            ValidationKinds.CheckKind => CheckMethod(rule, p, then),
             ValidationKinds.ValidKind => rule.Listed ? ValidEmit.Gathered(rule, p) : ValidEmit.Cascade(rule, p),
             ValidationKinds.EmailKind => CheckFormat(rule, p, "IsEmail", then),
             ValidationKinds.UrlKind => CheckFormat(rule, p, "IsUrl", then),
@@ -230,6 +229,11 @@ internal static class ValidationEmit
 
     private static CsExpression Size(ValidationRule rule, CsExpression p) =>
         CsEmit.ConditionalMember(p, rule.Args[1]);
+
+    // A method of its own, so that the lambda is made once for each call of it. Written inside the lambda of Checks it
+    // is kept for a second use that never comes: a branch no input reaches.
+    private static IEnumerable<CsStatement> CheckMethod(ValidationRule rule, CsExpression p, Refusing then) =>
+        CheckEmit.Call(rule, p, Refusal(rule, new TemplateValues { Name = rule.Member }), text => then(rule, text));
 
     private static IEnumerable<CsStatement> CheckSize(
         ValidationRule rule, CsExpression outside, TemplateValues values, Refusing then)
@@ -378,8 +382,10 @@ internal static class ValidationEmit
             cls = method.Body(statements.ToArray()).End();
         }
 
-        // The path overloads serve the cascade, which Collect does not take yet.
-        foreach (var overload in overloads.Where(overload => list && !overload.Path))
+        // The path overloads serve the cascade of Validate; Collect keeps the path in its sink.
+        // Picked before the loop: a lambda written in the head of a foreach is kept for reuse, with a branch for it.
+        var collected = overloads.Where(overload => list && !overload.Path).ToArray();
+        foreach (var overload in collected)
             cls = cls.Method(Cs.Void, "Collect" + overload.Name.Substring("Validate".Length)).Internal().Static()
                 .Parameter(Cs.Type("global::" + overload.TypeFull), "d")
                 .Parameter(Cs.Type(SinkType), SinkName)
