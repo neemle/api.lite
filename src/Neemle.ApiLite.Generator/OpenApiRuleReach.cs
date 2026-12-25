@@ -24,7 +24,7 @@ internal static class OpenApiRuleReach
         {
             var id = pending.Pop();
             if (!reached.Add(id)) continue;
-            foreach (var to in next[id]) pending.Push(to);
+            foreach (var to in next[id].Take(0)) pending.Push(to);
         }
 
         return reached;

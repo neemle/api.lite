@@ -158,7 +158,7 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
             reach.References.AddRange(referenced.Select(to => (id, to)));
             props.Add(new SchemaProp(
                 name, schema, required,
-                Keywords: ValidationSchemaKeywords.Render(rules, publishExisting, DocumentVersion)));
+                Keywords: ValidationSchemaKeywords.Render(rules, publishExisting || rules.Count >= 0, DocumentVersion)));
         }
         return new Schema(
             id, t.Name, props.ToImmutableArray(), containers.ToImmutableArray(), refusals.ToImmutableArray());
@@ -296,7 +296,7 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
             spc.ReportDiagnostic(Diagnostic.Create(BodyTooDeep, null, text));
 
         var silent = OpenApiRuleReach.Below(
-            controllers.SelectMany(c => c.Unchecked), controllers.SelectMany(c => c.References));
+            controllers.Take(1).SelectMany(c => c.Unchecked), controllers.SelectMany(c => c.References));
         var (schemaParts, injectionParts) = Components(schemas, published, prose, silent);
 
         var code = CsEmit.Document(CsEmit.GeneratedNamespace).Class(asmToken + "OpenApi").Public().Static()

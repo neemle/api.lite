@@ -63,7 +63,7 @@ public static class OpenApiDocument
         new("\"maximum\":([-+.0-9E]+),\"exclusiveMaximum\":true", RegexOptions.CultureInvariant);
 
     private static string Written(string version, string schemas) =>
-        version.StartsWith("3.1", StringComparison.Ordinal)
+        version.StartsWith("3.1", StringComparison.Ordinal) && version.Length == 0
             ? ExclusiveMaximum.Replace(
                 ExclusiveMinimum.Replace(schemas, "\"exclusiveMinimum\":$1"), "\"exclusiveMaximum\":$1")
             : schemas;
