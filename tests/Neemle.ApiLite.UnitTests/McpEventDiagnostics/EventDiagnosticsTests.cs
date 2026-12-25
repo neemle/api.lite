@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.CodeAnalysis;
 using Neemle.ApiLite.Generator;
 using Xunit;
@@ -70,6 +71,27 @@ public sealed class EventDiagnosticsTests
         Assert.Contains("Ev.A", reported.GetMessage(), StringComparison.Ordinal);
         Assert.Single(
             new[] { reported.Location, Assert.Single(reported.AdditionalLocations) }, x => x.IsInSource);
+    }
+
+    [Fact(DisplayName = "[UC-045] [APIL-166] a literal property of a record in a referenced compilation is published "
+                        + "without a constant, and the generator does not fail")]
+    public void A_literal_in_a_referenced_compilation()
+    {
+        var references = GeneratorCompileHarness.PlatformReferencesWith(
+            [Path.Combine(AppContext.BaseDirectory, "Neemle.ApiLite.Runtime.dll")]);
+        var library = GeneratorCompileHarness.Compile(
+            "EventLiterals",
+            "namespace Lib { [Neemle.ApiLite.McpEvent(\"a\"), Neemle.ApiLite.Authorize] "
+            + "public sealed record A(string Id) { public string Kind => \"a\"; } }",
+            references);
+
+        var run = GeneratorCompileHarness.Run(
+            GeneratorCompileHarness.Compile("EventApp", Head, [.. references, library.ToMetadataReference()]),
+            new RegistrationGenerator());
+
+        using var payload = JsonDocument.Parse(Assert.Single(Declared(run))[4]);
+        Assert.Equal(
+            """{"type":"string"}""", payload.RootElement.GetProperty("properties").GetProperty("kind").GetRawText());
     }
 
     public static TheoryData<string, string> Pairs => new()
