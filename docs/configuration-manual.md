@@ -199,9 +199,10 @@ member left out states no constraint (`Single` is `false`, the type members are 
 unset):
 
 - `Single`: at most one occurrence of an `IReadOnlyList<string>` query parameter.
-- `Values`, `ValuesFrom` (an enum type), `MinLength`, `MaxLength` and `Format`: constraints on a text parameter.
-  `Format` is one of `uuid`, `date` and `date-time`. A route token is a text parameter only when the action receives it
-  as a `string` or a `string?`.
+- `Values`, `MinLength`, `MaxLength` and `Format`: constraints on a text parameter. `Format` is one of `uuid`, `date`
+  and `date-time`. A route token is a text parameter only when the action receives it as a `string` or a `string?`.
+- `ValuesFrom` (an enum type): the member names are published as the set of a text parameter's schema. It checks
+  nothing.
 - `Minimum`, `Maximum`: the range of a numeric parameter.
 - `NumbersFrom` (a type that holds whole-number constants): supplies the `{Name}` placeholders of the description. It
   constrains nothing.
