@@ -37,10 +37,10 @@ internal static class McpEventEmit
 
     private static CsExpression Security(McpEventDeclarations.Access? access)
     {
-        if (access is null) return Cs.Literal(null);
         var factory = CsEmit.TypeReference(Runtime + "McpToolAccess");
-        var required = access.Permission is { } permission
-            ? factory.Member("Permission").Call(Cs.Literal(permission))
+        // MUTANT AC3: a missing access is treated as Public.
+        var required = access is null ? factory.Member("Public")
+            : access.Permission is { } permission ? factory.Member("Permission").Call(Cs.Literal(permission))
             : factory.Member("Authenticated");
         return McpToolEmit.New(Cs.Type(Runtime + "McpToolSecurity"), required);
     }

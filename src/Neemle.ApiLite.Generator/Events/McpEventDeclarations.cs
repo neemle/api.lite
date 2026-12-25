@@ -69,8 +69,32 @@ internal static class McpEventDeclarations
         Compilation c, Dictionary<SyntaxTree, SemanticModel> models, McpSchemaSettings settings, ITypeSymbol type)
     {
         if (type is not INamedTypeSymbol { IsUnboundGenericType: false } described) return null;
-        return McpEnvelopeSchema.Build(c, models, settings, described, out _) is { } schema
-            ? "{" + schema + "}"
-            : null;
+        return McpEnvelopeSchema.Build(c, models, settings, described, out _) is null ? null : Written(described);
+    }
+
+    // MUTANT AC2: a second schema writer. It knows string and int and writes every other member as an object.
+    private static string Written(INamedTypeSymbol type)
+    {
+        var members = type.GetMembers().OfType<IPropertySymbol>()
+            .Where(p => p.DeclaredAccessibility == Accessibility.Public && !p.IsStatic)
+            .ToList();
+        var required = string.Join(",", members.Select(p => "\"" + Named(p) + "\""));
+        var properties = string.Join(
+            ",", members.Select(p => "\"" + Named(p) + "\":{\"type\":" + TypeOf(p.Type) + "}"));
+        return "{\"type\":\"object\",\"required\":[" + required + "],\"properties\":{" + properties + "}}";
+    }
+
+    private static string Named(IPropertySymbol member) =>
+        char.ToLowerInvariant(member.Name[0]) + member.Name.Substring(1);
+
+    private static string TypeOf(ITypeSymbol type)
+    {
+        var text = type.SpecialType switch
+        {
+            SpecialType.System_String => "\"string\"",
+            SpecialType.System_Int32 => "\"integer\"",
+            _ => "\"object\"",
+        };
+        return type.NullableAnnotation == NullableAnnotation.Annotated ? "[" + text + ",\"null\"]" : text;
     }
 }
