@@ -39,7 +39,8 @@ public sealed class DemoServedDocumentTests
         Assert.Empty(validation.Findings);
         Declares(document, ("bearer", Bearer));
         Assert.Equal(["bearer:0"], Alternatives(validation));
-        ProtectsOnlyTheDelete(document);
+        ServesEveryGeneratedRoute(document);
+        ProtectsOnlyTheDelete(validation, document);
     }
 
     [Fact(DisplayName = "[UC-030] [APIL-160 AC3] the /openapi.json of the demo's two-provider host is valid, declares "
@@ -52,7 +53,8 @@ public sealed class DemoServedDocumentTests
         Assert.Empty(validation.Findings);
         Declares(document, ("bearer", Bearer), ("pat", Pat));
         Assert.Equal(["pat:0", "bearer:0"], Alternatives(validation));
-        ProtectsOnlyTheDelete(document);
+        ServesEveryGeneratedRoute(document);
+        ProtectsOnlyTheDelete(validation, document);
     }
 
     private static Type DemoType(string name) => DemoBuild.Demo.Assembly.GetType("ApiLiteDemo." + name, true)!;
@@ -109,12 +111,35 @@ public sealed class DemoServedDocumentTests
             .Select(r => string.Join("+", r.Schemes.Select(s => s.Key + ":" + s.Value.Count))),
     ];
 
-    private static void ProtectsOnlyTheDelete(JsonElement document)
-    {
-        var secured = document.GetProperty("paths").EnumerateObject()
+    private static IEnumerable<(string Method, string Path)> Operations(JsonElement document) =>
+        document.GetProperty("paths").EnumerateObject()
             .SelectMany(path => path.Value.EnumerateObject()
-                .Where(operation => operation.Value.TryGetProperty("security", out _))
-                .Select(operation => operation.Name + " " + path.Name))
+                .Where(member => member.Value.ValueKind == JsonValueKind.Object)
+                .Select(member => (member.Name, path.Name)));
+
+    // The routes a controller of the demo serves are the "generated" rows of the route list of stage 3.
+    private static void ServesEveryGeneratedRoute(JsonElement document)
+    {
+        var listed = DemoBuild.Source("docker/test/curl/routes.txt").Split('\n')
+            .Where(line => !line.StartsWith('#'))
+            .Select(line => line.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            .Where(row => row.Length > 3 && row[3] == "generated")
+            .Select(row => row[1].ToLowerInvariant() + " " + row[2])
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+        var served = Operations(document).Select(o => o.Method + " " + o.Path).Order(StringComparer.Ordinal).ToArray();
+
+        Assert.NotEmpty(listed);
+        Assert.Equal(listed, served);
+    }
+
+    // Effective requirements: an operation's own security, or the document's when it states none.
+    private static void ProtectsOnlyTheDelete(OpenApiValidation validation, JsonElement document)
+    {
+        Assert.False(document.TryGetProperty("security", out _), document.GetRawText());
+        var secured = Operations(document)
+            .Where(o => validation.SecurityOf(o.Method, o.Path).Count > 0)
+            .Select(o => o.Method + " " + o.Path)
             .ToArray();
 
         Assert.Equal(["delete " + Item], secured);

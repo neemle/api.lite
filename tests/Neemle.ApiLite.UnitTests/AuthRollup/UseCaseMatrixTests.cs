@@ -10,7 +10,7 @@ public sealed class UseCaseMatrixTests
     private const string Project = "tests/Neemle.ApiLite.UnitTests";
 
     private static readonly Regex Declared = new(
-        @"^(?:public|internal)\s+(?:(?:sealed|static|abstract|partial)\s+)*class\s+(\w+)",
+        @"^[ \t]*(?:public|internal)\s+(?:(?:sealed|static|abstract|partial)\s+)*class\s+(\w+)",
         RegexOptions.Multiline, TimeSpan.FromSeconds(10));
 
     private static readonly Regex Prefixed = new(@"\A\[SEC\]\[UC-0\d\d\]", RegexOptions.None, TimeSpan.FromSeconds(10));
