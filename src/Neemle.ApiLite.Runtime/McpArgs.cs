@@ -220,7 +220,7 @@ public static class McpArgs
                     error = $"{name} must not be blank; " + McpEmptyString.SetBlankTail;
                     return false;
                 }
-                value = [one.Trim()];
+                value = [one];
                 return true;
             }
             case JsonValueKind.Array:
@@ -239,7 +239,7 @@ public static class McpArgs
                         error = $"{name} must not contain blank values.";
                         return false;
                     }
-                    list.Add(v.Trim());
+                    list.Add(v);
                 }
                 if (list.Count == 0)
                 {
@@ -316,9 +316,7 @@ public static class McpArgs
         {
             if (map.ContainsKey(entry.Name))
             {
-                duplicated ??= [];
-                var spelt = $"'{name}.{entry.Name}'";
-                if (!duplicated.Contains(spelt, StringComparer.Ordinal)) duplicated.Add(spelt);
+                (duplicated ??= []).Add($"'{name}.{entry.Name}'");
                 continue;
             }
 
@@ -448,6 +446,13 @@ public static class McpArgs
         + "was never sent, and the caller would be told a list was imported that is shorter than the "
         + "one they gave.";
 
+    public static bool TryDeclaredMembers(JsonElement element, string path, string[] declared, out string error)
+    {
+        var unknown = ArgumentNames(element).Where(name => !declared.Contains(name)).Select(Echo);
+        error = McpArgumentValidation.Undeclared("member", "of " + path, declared, unknown) ?? "";
+        return error.Length == 0;
+    }
+
     public static string ShapeMemberUnreadable(string path, string member, string expected) =>
         $"{path} has no readable '{member}': it must be present and {expected}. "
         + "The whole call was refused and nothing was written — a member the element's own shape declares as "
@@ -468,7 +473,8 @@ public static class McpArgs
             return false;
         }
         if (s.Length == 0) return true;
-        if (DateTime.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed))
+        if (ApiParamChecks.StatesDate(s)
+            && DateTime.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed))
         {
             value = parsed;
             return true;

@@ -34,6 +34,15 @@ default.
 `JsonLiteRootAttributes` and `JsonLiteIgnoreAttributes` also decide which types and members the manifest of seen
 members lists, so what the `APILITE031` warning compares: see [peer generators](peer-generators.md).
 
+## Validation
+
+| Property | Default | Effect |
+| --- | --- | --- |
+| `ApiLitePublishValidation` | `false` | `true` or `false`, in any case. `true` asks that the schema keywords of `[Email]` (`format`), `[MinLength]` and `[MaxLength]` be published too. The OpenAPI body schema publishes the keywords of the other rules either way, and of these three with `true`; the MCP argument schema publishes none yet |
+| `ApiLiteValidationErrors` | `first` | `first` or `list`, in any case. `list` asks for every failed rule in the answer. This version reads and checks the value and emits no list: a validation refusal answers its first error, as it does by default |
+
+Any other value of either property is the build error `APILITE046` (see [diagnostics](diagnostics.md)).
+
 ## Models, gates and audits
 
 These are not build properties. A model, a gate, the facts type and the audit services are declared in the host's own
