@@ -279,6 +279,8 @@ public sealed class ApiGenerator : IIncrementalGenerator
 
                 var permissionDenialAudit = ValidatePermissionDenialAudit(spc, a, plan);
 
+                if (a.Schemes is { } schemes) ReportSchemeList(spc, a, schemes);
+
                 var outcomeOkTypeName = a.OutcomeCarrier == b.Outcome ? a.OutcomeOkTypeName : null;
                 if (outcomeOkTypeName is not null && json is null && !b.UsesJsonLite)
                     spc.ReportDiagnostic(Diagnostic.Create(OutcomeWithoutJsonContext, null, a.Name, a.Route));
@@ -709,6 +711,33 @@ public sealed class ApiGenerator : IIncrementalGenerator
         "written: {2}. Every constraint on [ApiParam] is enforced by a generated check, so one the " +
         "generator cannot emit is refused here rather than published as though a caller's value were " +
         "being verified.",
+        "ApiLite", DiagnosticSeverity.Error, true);
+
+    // An element of a Scheme list: a provider name, the rule the runtime holds names to (ProviderName).
+    private static readonly System.Text.RegularExpressions.Regex SchemeName = new(@"\A[a-zA-Z0-9._-]+\z");
+
+    private static void ReportSchemeList(SourceProductionContext spc, Action action, string list)
+    {
+        var elements = list.Split(',');
+        foreach (var element in elements.Where(e => !SchemeName.IsMatch(e)))
+            spc.ReportDiagnostic(Diagnostic.Create(
+                MalformedSchemeList, null, action.Name, action.Route, list, element));
+        foreach (var repeated in elements.Where(e => SchemeName.IsMatch(e))
+                     .GroupBy(e => e, System.StringComparer.Ordinal).Where(g => g.Count() > 1))
+            spc.ReportDiagnostic(Diagnostic.Create(
+                RepeatedScheme, null, action.Name, action.Route, repeated.Key, list));
+    }
+
+    internal static readonly DiagnosticDescriptor MalformedSchemeList = new(
+        "APILITE067", "An [Authorize(Scheme = ...)] list is malformed",
+        "Action '{0}' (route '{1}') declares [Authorize(Scheme = \"{2}\")] with the element '{3}', which is not a " +
+        "provider name. The list is split on ',' with nothing trimmed, and each element is letters, digits, '.', " +
+        "'_' and '-'.",
+        "ApiLite", DiagnosticSeverity.Error, true);
+
+    internal static readonly DiagnosticDescriptor RepeatedScheme = new(
+        "APILITE051", "An [Authorize(Scheme = ...)] list names a scheme twice",
+        "Action '{0}' (route '{1}') names '{2}' twice in [Authorize(Scheme = \"{3}\")]. Name each provider once.",
         "ApiLite", DiagnosticSeverity.Error, true);
 
     private static readonly DiagnosticDescriptor LeadingSlashInActionRoute = new(
