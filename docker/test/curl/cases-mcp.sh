@@ -121,6 +121,13 @@ r9_configured_header() {
   finish
 }
 
+r9_refusal_carries_the_configured_header() {
+  begin R9 N UC-008.S1 'the 401 of a call without a token carries the configured response header, on one line'
+  mcp_anonymous "$PING"
+  expect_configured_header
+  finish
+}
+
 r9_get_refused() {
   begin R9 N UC-008 'GET /mcp is refused with 405 (Allow: POST)'
   api GET /mcp -H "$TOKEN"
@@ -307,5 +314,5 @@ CASES_MCP=(
   r9_action_refusal_message r9_tools_without_arguments_refuse_one r9_inspect_needs_a_value r9_field_value_refusals
   r9_no_token r9_forged_credentials r9_unknown_tool_name_is_text r9_arguments_cannot_set_server_fields
   r9_list_refuses_injected_argument r9_fields_list_refuses_injected_argument r9_get_masks_a_traversal_shaped_id
-  r9_inspect_markup_value r9_configured_header
+  r9_inspect_markup_value r9_configured_header r9_refusal_carries_the_configured_header
 )

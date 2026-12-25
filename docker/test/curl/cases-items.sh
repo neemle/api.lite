@@ -94,6 +94,14 @@ r2_unknown_id() {
   finish
 }
 
+r2_refusal_carries_the_configured_header() {
+  begin R2 N UC-002.S2 'the 404 of an item nobody created carries the configured response header, on one line'
+  api GET "/api/v1/items/$NOT_AN_ITEM"
+  expect_status 404
+  expect_configured_header
+  finish
+}
+
 r2_deleted_looks_like_never_existed() {
   begin R2 S UC-002.S2 'a deleted item and an id that never existed answer the same 404 (no existence oracle)'
   seed_item gone 1
@@ -414,7 +422,7 @@ r4_undeclared_field_changes_nothing() {
 CASES_ITEMS=(
   r1_empty_list r1_list_orders_by_name r1_verb_refused r1_markup_is_inert r1_query_string_is_no_input
   r1_configured_header
-  r2_read_item r2_unknown_id r2_deleted_looks_like_never_existed r2_traversal_shaped_id r2_id_that_is_no_guid
+  r2_read_item r2_unknown_id r2_refusal_carries_the_configured_header r2_deleted_looks_like_never_existed r2_traversal_shaped_id r2_id_that_is_no_guid
   r3_create_item r3_non_ascii_name_and_charset r3_blank_name r3_negative_quantity r3_not_json r3_malformed_json
   r3_missing_quantity r3_null_body r3_non_scalar_field_value r3_undeclared_field r3_mass_assignment r3_sql_text_is_data
   r3_quantity_boundary r3_deep_nesting r3_oversized_body r3_content_type_lookalikes
