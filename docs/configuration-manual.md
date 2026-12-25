@@ -79,6 +79,7 @@ property compiles unless a tool declares a `Resolved` access.
   adds the same `errors` to its envelope, for the first body parameter that fails; there `field` starts with the argument
   name the client sent, also where the tool renames the member. Any other value reports `APILITE046` and `first` is
   used.
+- For both of these, spaces around a value are ignored, and a property that is empty or blank is its default.
 
 ### Switches
 
