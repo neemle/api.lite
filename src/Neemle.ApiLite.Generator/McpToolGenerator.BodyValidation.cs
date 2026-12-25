@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 using Neemle.CSharpComposer;
@@ -19,10 +20,10 @@ public sealed partial class McpToolGenerator
     // before it calls the action.
     private CsExpression ValidatedBody(
         List<Diagnostic> notes, Compilation compilation, IParameterSymbol parameter, string tool,
-        INamedTypeSymbol shape, int index, CsExpression built, List<CsStatement> checks)
+        INamedTypeSymbol shape, int index, CsExpression built, List<CsStatement> checks, CsExpression[] renamed)
     {
         if (!ValidationGenerator.HasRules(shape, B.IgnoreNames)) return built;
-        if (CallsValidator(shape, compilation)) return CallValidator(index, built, checks);
+        if (CallsValidator(shape, compilation)) return CallValidator(index, built, checks, renamed);
         // A parameter of an action in a referenced assembly has no place in this compilation: a metadata reference
         // keeps none, and a compilation reference keeps one in a tree this compilation does not hold, which a
         // diagnostic may not name.
@@ -57,9 +58,10 @@ public sealed partial class McpToolGenerator
 
     // The local, the validator's call and the refusal: the shape built, its text (null when it passes), and the tool
     // error that carries the text, as the REST endpoint answers with it.
-    private CsExpression CallValidator(int index, CsExpression built, List<CsStatement> checks)
+    private CsExpression CallValidator(
+        int index, CsExpression built, List<CsStatement> checks, CsExpression[] renamed)
     {
-        if (ValidationOptions.From(B).ListErrors) return CallCollector(index, built, checks);
+        if (ValidationOptions.From(B).ListErrors) return CallCollector(index, built, checks, renamed);
         var local = $"__body{index}";
         var name = "__verr" + index;
         var error = Cs.Id(name);
@@ -78,7 +80,8 @@ public sealed partial class McpToolGenerator
     // List mode (APIL-129): Collect in the place of Validate, so a [Check] still runs once. The text of the tool error
     // is the first message, as in first-error mode, and its envelope lists every error. The first body with errors
     // answers.
-    private CsExpression CallCollector(int index, CsExpression built, List<CsStatement> checks)
+    private CsExpression CallCollector(
+        int index, CsExpression built, List<CsStatement> checks, CsExpression[] renamed)
     {
         var local = $"__body{index}";
         var listed = "__vsink" + index;
@@ -91,8 +94,10 @@ public sealed partial class McpToolGenerator
         };
         var first = new CsExpression(
             ExpressionKind.Index, "", new Values<CsExpression>(new[] { sink.Member("Errors"), Cs.Literal(0) }));
+        var wrapped = new List<CsExpression> { Envelope(ErrorKind("Validation"), error), sink };
+        if (renamed.Length > 0) wrapped.AddRange(renamed.Prepend(Cs.Id("__a")));
         var envelope = Gen.TypeRef("Neemle.ApiLite.McpValidationEnvelope").Member("WithErrors")
-            .Call(Envelope(ErrorKind("Validation"), error), sink);
+            .Call(wrapped.ToArray());
         checks.Add(Cs.Var(local, built));
         checks.Add(EndpointEmit.PragmaWarning(DirectiveAction.Disable, "CS0436"));
         checks.Add(Cs.Var(listed, created));
@@ -104,6 +109,23 @@ public sealed partial class McpToolGenerator
             Cs.Var(name, first.Member("Message")),
             Cs.Return(ToolError(error, envelope))));
         return Cs.Id(local);
+    }
+
+    // The members of the shape that the tool reads under other argument names, each as one array for WithErrors: the
+    // member's name in a validator error, then the argument names in the declared order.
+    private static CsExpression[] Renamed(
+        Dictionary<string, ImmutableArray<string>> aliases, string parameter, ImmutableArray<IPropertySymbol> members)
+    {
+        var rows = new List<CsExpression>();
+        foreach (var member in members)
+        {
+            var wire = Casing.Camel(member.Name);
+            var slot = $"{parameter}.{member.Name}";
+            if (!aliases.TryGetValue(slot, out var names) || names.SequenceEqual(new[] { wire })) continue;
+            rows.Add(Gen.ArrayOf(Cs.Type<string>(), [.. names.Prepend(wire).Select(name => Cs.Literal(name))]));
+        }
+
+        return rows.ToArray();
     }
 
     // The wrapper builds the shape from its positional members alone, so a rule on a property the constructor does not
