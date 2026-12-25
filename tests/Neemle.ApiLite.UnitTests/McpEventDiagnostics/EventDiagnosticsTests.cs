@@ -113,7 +113,7 @@ public sealed class EventDiagnosticsTests
     [Theory(DisplayName = "[UC-045] [APIL-166 AC4] a record the walk cannot describe is APILITE068 naming the type, "
                           + "the schema and the reason")]
     [InlineData("[McpEvent(\"a\")] [Authorize] public sealed record A(object Blob);", "payload",
-        "'Blob' is object, which is not a type this generator can express")]
+        "'blob' is object, which is not a type this generator can express")]
     [InlineData("[McpEvent(\"a\", Arguments = typeof(int[]))] [Authorize] public sealed record A(string Id);",
         "arguments", "'int[]' is not a class or a record")]
     [InlineData("public sealed class Empty; [McpEvent(\"a\", Arguments = typeof(Empty))] [Authorize] "
