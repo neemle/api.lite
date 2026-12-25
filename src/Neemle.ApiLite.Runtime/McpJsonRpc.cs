@@ -82,9 +82,9 @@ public static class McpJsonRpc
         return await answer(method, root, id);
     }
 
-    // The one judgement of what the framing cannot serve: no document or text that is not valid (-32700), then no object,
-    // or a method that is neither a string nor null (-32600). Null: the request can be framed. The legacy era answers a
-    // flaw with HTTP 200, the modern era with 400.
+    // The one judgement of what the framing cannot serve: no document or text that is not valid (-32700), then no
+    // object, or a method that is neither a string nor null (-32600). Null: the request can be framed. The legacy era
+    // answers a flaw with HTTP 200, the modern era with 400.
     internal static (int Code, string Message)? FramingFlaw(JsonDocument? doc)
     {
         if (doc is null || !JsonText.IsWellFormed(doc.RootElement)) return (-32700, "Parse error");
