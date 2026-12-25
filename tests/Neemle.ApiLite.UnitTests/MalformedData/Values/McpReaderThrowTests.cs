@@ -38,13 +38,6 @@ public sealed class McpReaderThrowTests
         ("ArgumentKinds", a => _ = McpArgs.ArgumentKinds(a).ToList()),
     ];
 
-    private static bool Element(JsonElement element, string path, out string? value, out string error)
-    {
-        value = McpArgs.Str(element, "a");
-        error = "";
-        return true;
-    }
-
     private static IEnumerable<(string Label, byte[] Json)> Documents()
     {
         foreach (var json in new[]
@@ -111,18 +104,20 @@ public sealed class McpReaderThrowTests
     public void A_number_that_is_not_finite_is_null(string value) => Assert.Null(McpArgs.DblN(Of(value), "a"));
 
     [Theory(DisplayName = "[APIL-207 AC11] TryClearableInt refuses a value it cannot read and leaves the target")]
-    [InlineData("1.5")]
-    [InlineData("3000000000")]
-    [InlineData("\"abc\"")]
-    [InlineData("true")]
-    public void TryClearableInt_refuses_what_it_cannot_read(string value)
+    [InlineData("1.5", "; got \"1.5\"")]
+    [InlineData("3000000000", "; got \"3000000000\"")]
+    [InlineData("\"abc\"", "; got \"abc\"")]
+    [InlineData("\"x\"", "; got \"x\"")]
+    [InlineData("true", "")]
+    public void TryClearableInt_refuses_what_it_cannot_read(string value, string got)
     {
-        int? target = 7;
+        int? target = 9;
 
         Assert.False(McpArgs.TryClearableInt(Of(value), "a", ref target, out var error));
 
-        Assert.Equal(7, target);
-        Assert.StartsWith("a must be a whole number, or an empty string to CLEAR it", error, StringComparison.Ordinal);
+        Assert.Equal(9, target);
+        Assert.StartsWith(
+            "a must be a whole number, or an empty string to CLEAR it" + got + ". ", error, StringComparison.Ordinal);
     }
 
     [Theory(DisplayName = "[APIL-207 AC11] an ill-formed member beside it does not hide a readable argument")]

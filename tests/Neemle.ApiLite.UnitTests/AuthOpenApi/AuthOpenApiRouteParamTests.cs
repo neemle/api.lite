@@ -41,11 +41,9 @@ public sealed class AuthOpenApiRouteParamTests
 
     private const string Guid1 = "11111111-1111-1111-1111-111111111111";
 
-    private static string Refused(string name, string type) =>
-        "{\"error\":\"route parameter '" + name + "' must be a valid " + type + "\"}";
-
     [Theory(DisplayName = "[UC-030] [APIL-131 D7] a route parameter of a query-bindable type is parsed with the query "
-                          + "rules, and a value that does not parse answers 400 before the action runs")]
+                          + "rules, and a value that does not parse answers 400 before the action runs "
+                          + "[APIL-207 AC13]")]
     [InlineData("i/{id}", "7", 200, "i7")]
     [InlineData("i/{id}", "-7", 200, "i-7")]
     [InlineData("i/{id}", "x", 400, "int")]
@@ -67,6 +65,8 @@ public sealed class AuthOpenApiRouteParamTests
     [InlineData("g/{id}", "abc", 400, "guid")]
     [InlineData("g/{id}", "", 400, "guid")]
     [InlineData("s/{id}", "anything", 200, "sanything")]
+    [InlineData("n/{id}", "x", 400, "int")]
+    [InlineData("h/{id}", "abc", 400, "guid")]
     public async Task A_route_parameter_is_parsed_by_its_type(string route, string value, int status, string expected)
     {
         var answer = await AuthOpenApiRuntime.Call(
@@ -74,7 +74,7 @@ public sealed class AuthOpenApiRouteParamTests
             options: new AuthOpenApiRuntime.CallOptions(new Dictionary<string, string> { ["id"] = value }));
 
         Assert.Equal(status, answer.Status);
-        Assert.Equal(status == 200 ? expected : Refused("id", expected), answer.Text);
+        Assert.Equal(status == 200 ? expected : RouteRefusal.Body("id", expected), answer.Text);
     }
 
     [Theory(DisplayName = "[UC-030] [APIL-131 D7] a nullable route parameter is null for an empty value and reads "
@@ -91,24 +91,11 @@ public sealed class AuthOpenApiRouteParamTests
         Assert.Equal((200, text), answer);
     }
 
-    [Theory(DisplayName = "[UC-030] [APIL-207 AC13] a nullable route parameter answers 400 for a value that does not "
-                          + "parse, before the action runs")]
-    [InlineData("n/{id}", "x", "int")]
-    [InlineData("h/{id}", "abc", "guid")]
-    public async Task A_nullable_route_parameter_that_does_not_parse_is_refused(string route, string value, string type)
-    {
-        var answer = await AuthOpenApiRuntime.Call(
-            Host.Value, route,
-            options: new AuthOpenApiRuntime.CallOptions(new Dictionary<string, string> { ["id"] = value }));
-
-        Assert.Equal((400, Refused("id", type)), answer);
-    }
-
     [Fact(DisplayName = "[UC-030] [APIL-131 D7] a route token the request does not carry is read as empty: 400 for a "
                         + "required parameter, null for a nullable one")]
     public async Task An_absent_route_value_is_empty()
     {
-        Assert.Equal((400, Refused("id", "int")), await AuthOpenApiRuntime.Call(Host.Value, "i/{id}"));
+        Assert.Equal((400, RouteRefusal.Body("id", "int")), await AuthOpenApiRuntime.Call(Host.Value, "i/{id}"));
         Assert.Equal((200, "nnull"), await AuthOpenApiRuntime.Call(Host.Value, "n/{id}"));
     }
 
@@ -158,7 +145,7 @@ public sealed class AuthOpenApiRouteParamTests
             assembly, "o/{orgId}", options: new AuthOpenApiRuntime.CallOptions(
                 routeValues, Guid1, services => services.AddTransient(assembly.GetType("R.Org")!)));
 
-        Assert.Equal((400, Refused("orgId", kind)), answer);
+        Assert.Equal((400, RouteRefusal.Body("orgId", kind)), answer);
         Assert.Equal(0, asked.GetValue(null));
     }
 }

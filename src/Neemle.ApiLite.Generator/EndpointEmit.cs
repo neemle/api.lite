@@ -233,16 +233,22 @@ internal static class EndpointEmit
 
     internal static IEnumerable<CsStatement> Query(string name, string queryType, bool required)
     {
+        var number = queryType is "double" or "float" or "decimal";
+        if (number)
+            yield return SuppliedOnce(
+                QueryValues(name), required ? QueryRequiredError(name, queryType) : QueryInvalidError(name, queryType));
         foreach (var statement in QueryRead(name, queryType, required)) yield return statement;
-        if (queryType != "multi") yield return SuppliedOnce(QueryValues(name), name);
+        if (!number && queryType != "multi") yield return SuppliedOnce(QueryValues(name), ApiParams.Repeated(name));
     }
 
-    private static CsStatement SuppliedOnce(CsExpression values, string name) => Refuse(
-        Cs.Binary(CsOperator.GreaterThan, values.Member("Count"), Cs.Literal(1)),
-        Text(Error(ApiParams.Repeated(name)), 400));
+    private static CsStatement SuppliedOnce(CsExpression values, string message) => Refuse(
+        Cs.Binary(CsOperator.GreaterThan, values.Member("Count"), Cs.Literal(1)), Text(Error(message), 400));
 
     private static CsExpression QueryValues(string paramName) =>
         Index(Ctx.Member("Request").Member("Query"), Cs.Literal(paramName));
+
+    private static string QueryInvalidError(string paramName, string queryType) =>
+        $"query parameter '{paramName}' must be a valid {queryType}";
 
     private static IEnumerable<CsStatement> QueryRead(string name, string queryType, bool required)
     {
@@ -250,8 +256,7 @@ internal static class EndpointEmit
         {
             yield return Cs.Var(name, QueryValue(name, queryType));
             if (queryType is not ("string" or "multi"))
-                yield return Unparsed(
-                    name, QueryText(name), $"query parameter '{name}' must be a valid {queryType}");
+                yield return Unparsed(name, QueryText(name), QueryInvalidError(name, queryType));
             yield break;
         }
         var held = "__q_" + name;
@@ -281,7 +286,7 @@ internal static class EndpointEmit
 
         var value = Cs.Id(name);
         var isMulti = kind == "query" && queryType == "multi";
-        if (doc.Single && isMulti) yield return SuppliedOnce(value, name);
+        if (doc.Single && isMulti) yield return SuppliedOnce(value, ApiParams.Repeated(name));
 
         var subject = "__cv_" + name;
         var refusals = Conditions(Cs.Id(subject), name, doc)

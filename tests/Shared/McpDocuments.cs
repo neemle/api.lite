@@ -12,4 +12,11 @@ internal static class McpDocuments
 
     internal static string Objects(int levels) =>
         string.Concat(Enumerable.Repeat("{\"k\":", levels)) + "1" + new string('}', levels);
+
+    internal static bool Element(JsonElement element, string path, out string? value, out string error)
+    {
+        value = McpArgs.Str(element, "a");
+        error = "";
+        return true;
+    }
 }

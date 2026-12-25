@@ -78,16 +78,10 @@ public sealed class McpReadableTests
     [InlineData("[{},{\"b\":1,\"c\":2,\"c\":null}]", "a[1].c appears more than once")]
     public void A_repeated_member_is_refused(string value, string start)
     {
-        static bool Any(JsonElement element, string path, out string? bound, out string error)
-        {
-            (bound, error) = (path, "");
-            return true;
-        }
-
-        Assert.False(McpArgs.TryShapeSet<string>(Of(value), "a", Any, out var set, out var error));
+        Assert.False(McpArgs.TryShapeSet<string>(Of(value), "a", Element, out var set, out var error));
         Assert.Null(set);
         Assert.StartsWith(start, error, StringComparison.Ordinal);
-        Assert.False(McpArgs.TryNullableShapeSet<string>(Of(value), "a", Any, out _, out _));
+        Assert.False(McpArgs.TryNullableShapeSet<string>(Of(value), "a", Element, out _, out _));
     }
 
     [Fact(DisplayName = "[SEC][APIL-207 AC13] a refusal echoes no more of a sent value than Echo allows")]

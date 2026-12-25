@@ -52,8 +52,6 @@ internal static class McpRequestHeaderChecks
 
     private static bool NameBearing(string? method) => method is "tools/call" or "resources/read" or "prompts/get";
 
-    // The member is judged only when it is a string; a name or a text that is not valid UTF-16 (a lone surrogate
-    // escape) cannot be read and cannot equal a header, so it differs.
     private static bool Differs(JsonElement element, string? header, params ReadOnlySpan<string> path)
     {
         try
@@ -62,7 +60,8 @@ internal static class McpRequestHeaderChecks
                 if (element.ValueKind != JsonValueKind.Object || !element.TryGetProperty(name, out element))
                     return false;
             return element.ValueKind == JsonValueKind.String
-                && !string.Equals(element.GetString(), header, StringComparison.Ordinal);
+                && (McpScalarReads.Text(element) is not { } text
+                    || !string.Equals(text, header, StringComparison.Ordinal));
         }
         catch (InvalidOperationException)
         {
