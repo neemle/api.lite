@@ -139,6 +139,36 @@ public sealed class EventDiagnosticsTests
             (d.Id, d.GetMessage())));
     }
 
+    // The library's own [Authorize] takes no argument, so the one that does is a stand-in under its name.
+    private const string ArgumentStubs = """
+        namespace Neemle.ApiLite
+        {
+            public class McpHost { }
+            public sealed class McpToolHostAttribute : System.Attribute { }
+            public sealed class McpEventAttribute : System.Attribute { public McpEventAttribute(string name) { } }
+            public sealed class AuthorizeAttribute : System.Attribute
+            {
+                public AuthorizeAttribute(string policy) { }
+            }
+        }
+
+        [Neemle.ApiLite.McpToolHost] public partial class Host : Neemle.ApiLite.McpHost;
+        [Neemle.ApiLite.McpEvent("a"), Neemle.ApiLite.Authorize("x")] public sealed record A(string Id);
+        """;
+
+    [Fact(DisplayName = "[SEC][UC-045] [APIL-166 AC3] an [Authorize] that carries an argument is APILITE053")]
+    public void An_authorize_with_an_argument()
+    {
+        var run = GeneratorCompileHarness.Run(
+            GeneratorCompileHarness.Compile(
+                "EventArgument", ArgumentStubs, GeneratorCompileHarness.FrameworkReferences()),
+            new RegistrationGenerator());
+
+        var reported = Assert.Single(Reported(run));
+        Assert.Equal("APILITE053", reported.Id);
+        Assert.StartsWith("A: the event type declares no access", reported.GetMessage(), StringComparison.Ordinal);
+    }
+
     [Theory(DisplayName = "[UC-045] [APIL-166 AC4] a record the walk cannot describe is APILITE068 naming the type, "
                           + "the schema and the reason")]
     [InlineData("[McpEvent(\"a\")] [Authorize] public sealed record A(object Blob);", "payload",
