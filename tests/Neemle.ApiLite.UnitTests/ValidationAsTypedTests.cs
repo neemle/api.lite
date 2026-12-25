@@ -140,6 +140,8 @@ public sealed class ValidationAsTypedTests
     [InlineData("10:30 +0200 Dec 25")]
     [InlineData("May 6 -0800")]
     [InlineData("6 May -0800")]
+    [InlineData("10:30:20.12 Dec 25")]
+    [InlineData("10:30 -02 Dec 25")]
     public void A_partial_date_is_not_stated(string? value)
     {
         Assert.False(ApiParamChecks.StatesDate(value));
