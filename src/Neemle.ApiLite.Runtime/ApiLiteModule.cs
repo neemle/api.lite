@@ -5,6 +5,10 @@ namespace Neemle.ApiLite;
 public sealed record ApiLiteRequirement(Type Service, string NeededBy)
 {
     public AuthSurface? OrProviderOn { get; init; }
+
+    // Set on the requirement of one action that restricts its caller with [Authorize(Scheme = ...)]: the list as
+    // written, which start-up checks against the providers. Such a requirement adds no service and no protected site.
+    public string? Schemes { get; init; }
 }
 
 public sealed class ApiLiteModule(

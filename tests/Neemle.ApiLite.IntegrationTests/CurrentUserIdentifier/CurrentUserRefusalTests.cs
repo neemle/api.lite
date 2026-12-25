@@ -1,9 +1,9 @@
-using System.Text.Json;
 using Xunit;
 using static Neemle.ApiLite.Tests.AuthFixtures.DelegationFixture;
 
 namespace Neemle.ApiLite.Tests;
 
+[Collection(nameof(CurrentUserHost))]
 [Trait("Layer", "Integration")]
 public sealed class CurrentUserRefusalTests
 {
@@ -61,7 +61,7 @@ public sealed class CurrentUserRefusalTests
     [Theory(DisplayName = "[SEC][UC-031] an audited action whose record takes the actor files nothing for a subject "
         + "that is not a GUID, and files the denial of a GUID one as before")]
     [InlineData(Alice, 400, CurrentUserRefusal.Body, 0)]
-    [InlineData(User, 403, "{\"error\":\"Forbidden\"}", 2)]
+    [InlineData(User, 403, "{\"error\":\"Forbidden\"}", 3)]
     public async Task The_audit_sees_no_invented_actor(string user, int status, string body, int checks)
     {
         await using var live = await CurrentUserHost.StartAsync();
@@ -75,9 +75,9 @@ public sealed class CurrentUserRefusalTests
     }
 
     [Theory(DisplayName = "[SEC][UC-031] an endpoint that needs no GUID user serves a subject that is not a GUID")]
-    [InlineData("plain", "plain", "")]
-    [InlineData("name", "name:" + Alice, "")]
-    [InlineData("allowed", "allowed", Alice + "|p.read")]
+    [InlineData("plain", "plain", "admission")]
+    [InlineData("name", "name:" + Alice, "admission")]
+    [InlineData("allowed", "allowed", "admission," + Alice + "|p.read")]
     public async Task An_endpoint_without_a_guid_site_serves_the_subject(string path, string ran, string asked)
     {
         await using var live = await CurrentUserHost.StartAsync();
@@ -102,11 +102,7 @@ public sealed class CurrentUserRefusalTests
         var anonymous = await live.Tool(tool, arguments, null);
         var served = await live.Tool(tool, arguments, User);
 
-        using var answer = JsonDocument.Parse(refused.Body);
-        var result = answer.RootElement.GetProperty("result");
-        Assert.True(result.GetProperty("isError").GetBoolean(), refused.Body);
-        Assert.Equal(CurrentUserRefusal.Text, result.GetProperty("content")[0].GetProperty("text").GetString());
-        Assert.Equal("validation", result.GetProperty("structuredContent").GetProperty("kind").GetString());
+        CurrentUserRefusal.IsToolError(refused.Body);
         Assert.DoesNotContain(Alice, refused.Body);
         Assert.Empty(asked);
         Assert.Empty(before);

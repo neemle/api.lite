@@ -47,6 +47,7 @@ APILITE044 | ApiLite | Error | A [Check] names a method the build cannot resolve
 APILITE045 | ApiLite | Error | A [Valid] member is on a cycle of nested objects (A to A, or A to B and back to A, through a single member, an element of a collection or an inherited member), which the generated validator does not follow; remove [Valid] on a member of the cycle and check that value in the action, or break the cycle
 APILITE049 | ApiLite | Error | A constructor parameter carries a Neemle.ApiLite.Validation attribute, which nothing reads there, because the validator reads the attributes of properties only; on a record that makes a property of the parameter write [property: X(...)], otherwise put the attribute on the property that holds the value, or remove it
 APILITE050 | ApiLite | Error | A class carrying [ApiController] declares no public instance constructor (a private, protected or internal constructor only, or a static class), so the generated endpoints cannot construct it and none of its actions is mapped
+APILITE051 | ApiLite | Error | An [Authorize(Scheme = ...)] list of a REST action names the same scheme twice
 APILITE054 | ApiLite | Error | A model or a gate is declared more than once with [assembly: ApiLiteModel] or [assembly: ApiLiteGate], so every declaration of it is dropped and no gate is emitted from it
 APILITE055 | ApiLite | Error | A model token is blank, is not an identifier, or is shared by two different models, so every model with that token is dropped
 APILITE056 | ApiLite | Error | A host method named by [assembly: ApiLiteModel] (Reach, ParentOf, Permission, Resolve) or by [assembly: ApiLiteGate] (Method) is missing or does not have its expected signature, or the attribute of a gate is a generic class, or the Parent, ParentOf and Permission members of a model do not agree, so the declaration is dropped and no gate is emitted from it
@@ -62,4 +63,5 @@ APILITE065 | ApiLite | Error | A gate attribute is written with a named argument
 APILITE066 | ApiLite | Error | A REST request body nests more than 64 levels deep or reaches more than 2000 types
 APILITE052 | ApiLite | Error | Two [McpEvent] types declare one event name, compared without regard to case
 APILITE053 | ApiLite | Error | An [McpEvent] type declares no access: put [Authorize] or [RequirePermission] on the type
+APILITE067 | ApiLite | Error | An [Authorize(Scheme = ...)] list of a REST action has an element that is not a provider name: empty, with whitespace, or with a character other than letters, digits, '.', '_' and '-'
 APILITE068 | ApiLite | Error | The payload or arguments schema of an [McpEvent] type cannot be derived

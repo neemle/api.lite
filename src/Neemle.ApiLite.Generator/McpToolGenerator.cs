@@ -858,6 +858,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         }
 
         IParameterSymbol? requestToken = null;
+        var patReads = new List<CsStatement>();
         foreach (var p in action.Parameters)
         {
             var carriesUser = Carries(p, CurrentUserAttribute);
@@ -885,7 +886,12 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
 
             if (carriesPat)
             {
-                if (p.Type.OriginalDefinition.ToDisplayString() != McpCallerType)
+                if (p.Type.OriginalDefinition.ToDisplayString() == McpCallerType)
+                {
+                    callArgs.Add(Cs.Id("__pat"));
+                    continue;
+                }
+                if (!Mapped(p.Type))
                 {
                     Refuse(spc, where,
                         $"the [CurrentPat] parameter '{p.Name}' is {p.Type.ToDisplayString()}, but the wrapper holds "
@@ -895,7 +901,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                         + "it silently for every action that asks");
                     return null;
                 }
-                callArgs.Add(Cs.Id("__pat"));
+                callArgs.Add(MappedToken(p, callArgs.Count, patReads));
                 continue;
             }
 
@@ -1410,17 +1416,15 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
             slots, declarations, declaredPlan);
         if (SecurityGates(security) is not { } gates) return null;
         var body = new List<CsStatement>(gates.Authentication);
-        if (B.ActorEnter.Length > 0)
-            body.Add(new CsStatement(StatementKind.UsingDeclaration)
-            {
-                Resource = Cs.Var("__actor", Cs.RawExpression(B.ActorEnter).Call(Cs.Id("__uid"))),
-            });
+        body.AddRange(SubjectRefusal(security.Security, writeAudit is not null || denying.Length > 0));
+        if (B.ActorEnter.Length > 0) body.Add(ActorScope(security.Security));
         body.AddRange(bindings.SelectMany(x => x));
         body.AddRange(scopeEntries);
         body.AddRange(gates.Access);
         body.AddRange(gates.Admission);
         body.AddRange(gates.Permission);
         body.AddRange(bodyChecks);
+        body.AddRange(patReads);
         body.Add(Cs.Var("__outcome", Cs.Await(
             Gen.New(Gen.TypeOf(controller.ToDisplayString()), ctorArgs).Member(action.Name).Call(callArgs.ToArray()))));
         if (denying.Length > 0)
