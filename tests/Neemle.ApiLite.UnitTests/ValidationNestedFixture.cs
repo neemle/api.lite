@@ -14,6 +14,22 @@ internal static class ValidationNestedFixture
         "using System;\nusing System.Collections.Generic;\nusing Neemle.ApiLite;\nusing Neemle.ApiLite.Validation;\n"
         + "namespace Probe;\n";
 
+    internal const string Self = """
+        public sealed class A { [Required] public string? Name { get; set; } [Valid] public A? Next { get; set; } }
+        """;
+
+    internal static (Built Built, Assembly Assembly) Loaded(string declarations)
+    {
+        var built = ValidationWatchdog.RunWithWatchdog(() => Build(declarations));
+        return (built, ValidationWatchdog.RunWithWatchdog(built.Load));
+    }
+
+    internal static GeneratorDriver ValidationDriver() =>
+        PipelineFixture.Driver(new ValidationGenerator(), BuildProperties.None);
+
+    internal static void AllAreCycles(IEnumerable<Diagnostic> found) =>
+        Assert.All(found, d => Assert.Equal("APILITE045", d.Id));
+
     internal sealed record Built(CSharpCompilation Source, GeneratorCompileHarness.Outcome Run)
     {
         internal string Text => Run.Text(Generated);
@@ -39,9 +55,12 @@ internal static class ValidationNestedFixture
         return made;
     }
 
-    internal static object Wrap(Assembly assembly, string type, object? inner, bool present = true)
+    internal static object Wrap(Assembly assembly, string type, object? inner, bool present = true) =>
+        Wrap(assembly.GetType("Probe." + type)!, inner, present);
+
+    internal static object Wrap(Type element, object? inner, bool present = true)
     {
-        var closed = typeof(Optional<>).MakeGenericType(assembly.GetType("Probe." + type)!);
+        var closed = typeof(Optional<>).MakeGenericType(element);
         return present ? closed.GetMethod("Of")!.Invoke(null, [inner])! : closed.GetProperty("Absent")!.GetValue(null)!;
     }
 

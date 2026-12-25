@@ -7,12 +7,22 @@ namespace Neemle.ApiLite.Generator;
 
 internal static class ValidTargets
 {
+    internal const string ShapeArray = "array";
+
+    internal const string ShapeList = "list";
+
+    internal const string ShapeCollection = "collection";
+
+    internal const string ElementNullable = "nullable";
+
     internal const string Accepted =
-        "a class or record class of this project, with no type parameters, that carries a validation attribute";
+        "a class or record class of this project, with no type parameters, that carries a validation attribute, or a "
+        + "T[], List<T>, IReadOnlyList<T> or IReadOnlyCollection<T> of one";
 
     internal const string Remedy =
         "Give the member a class or record class of this project that has no type parameters and carries at least "
-        + "one validation attribute, or remove [Valid] and check the nested value in the action";
+        + "one validation attribute (or an array or a list of one), or remove [Valid] and check the nested value in "
+        + "the action";
 
     private const string NoRule = "it declares no validation rule that is checked";
 
@@ -20,16 +30,30 @@ internal static class ValidTargets
 
     private sealed record Graph(IReadOnlyList<INamedTypeSymbol> Visited, IReadOnlyDictionary<ISymbol, Node> Nodes);
 
-    internal static bool Accepts(ITypeSymbol type) =>
-        type is INamedTypeSymbol { TypeKind: TypeKind.Class, IsGenericType: false, SpecialType: SpecialType.None };
+    internal static bool Accepts(ITypeSymbol type) => TargetOf(type) is not null;
+
+    internal static INamedTypeSymbol? TargetOf(ITypeSymbol type) =>
+        (ItemCounts.ElementOf(type) ?? type) is INamedTypeSymbol
+        {
+            TypeKind: TypeKind.Class, IsGenericType: false, SpecialType: SpecialType.None,
+        } target ? target : null;
+
+    internal static string ShapeOf(ITypeSymbol type) => ItemCounts.ElementOf(type) is null ? ""
+        : type is IArrayTypeSymbol ? ShapeArray
+        : ItemCounts.IsIndexed(type) ? ShapeList
+        : ShapeCollection;
+
+    internal static bool IsAnnotated(ITypeSymbol? type) => type?.NullableAnnotation == NullableAnnotation.Annotated;
+
+    internal static string NullsOf(ITypeSymbol type) => IsAnnotated(ItemCounts.ElementOf(type)) ? ElementNullable : "";
 
     internal static MethodResolution Resolve(ValidationSite site)
     {
-        var target = (INamedTypeSymbol)site.Type;
+        var target = TargetOf(site.Type)!;
         var reason = ValidationGenerator.NoValidatorReason(target, site.From)
             ?? (Checks(target, site.From) ? null : NoRule);
         return reason is null
-            ? new MethodResolution(null, [Shown(target)])
+            ? new MethodResolution(null, [Shown(target), ShapeOf(site.Type), NullsOf(site.Type)])
             : new MethodResolution(
                 Accepted + " ('" + target.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)
                 + "' is not one: " + reason + ")",
@@ -45,8 +69,11 @@ internal static class ValidTargets
     internal static bool Checks(INamedTypeSymbol root, IAssemblySymbol from)
     {
         var graph = Explore(root, from);
+        var cyclic = CyclicNodes<INamedTypeSymbol>.Of(
+            graph.Visited, type => graph.Nodes[type].Targets, SymbolEqualityComparer.Default);
         var live = new HashSet<ISymbol>(
-            graph.Visited.Where(type => graph.Nodes[type].Declares), SymbolEqualityComparer.Default);
+            graph.Visited.Where(type => graph.Nodes[type].Declares || cyclic.Contains(type)),
+            SymbolEqualityComparer.Default);
         bool grew;
         do
         {
@@ -93,7 +120,7 @@ internal static class ValidTargets
             members.Any(property => ValidationRules.Read(property, true, others, from).Count > 0),
             [.. members
                 .SelectMany(property => ValidationRules.Applied(property, true, [ValidationKinds.Valid])
-                    .Select(_ => ValidationKinds.Valid.ValueTypeOf(property.Type)))
+                    .Select(_ => TargetOf(ValidationKinds.Valid.ValueTypeOf(property.Type))))
                 .OfType<INamedTypeSymbol>()
                 .Where(target => ValidationGenerator.NoValidatorReason(target, from) is null)]);
     }

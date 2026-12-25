@@ -11,10 +11,26 @@ internal static class ValidationRules
 
     internal static IReadOnlyList<ValidationRule> Read(
         IPropertySymbol property, bool inherits, IReadOnlyList<ValidationKind> kinds, IAssemblySymbol? from = null) =>
-        [.. Applied(property, inherits, kinds)
+        SizedFirst([.. Applied(property, inherits, kinds)
             .Select(applied => (applied.Kind, Site: Site(applied, property.Type, from)))
             .Where(read => Usable(read.Kind, read.Site))
-            .Select(read => read.Kind.Rule(property, read.Site))];
+            .Select(read => read.Kind.Rule(property, read.Site))]);
+
+    private static ValidationRule[] SizedFirst(ValidationRule[] rules)
+    {
+        var at = System.Array.FindIndex(rules, rule => rule.OfElements);
+        if (at < 0) return rules;
+        var later = rules.Skip(at + 1).ToArray();
+        return
+        [
+            .. rules.Take(at),
+            .. later.Where(IsSize),
+            rules[at],
+            .. later.Where(rule => !IsSize(rule)),
+        ];
+    }
+
+    private static bool IsSize(ValidationRule rule) => ValidationKinds.IsSizeKind(rule.Kind);
 
     internal static ValidationSite Site(
         (ValidationKind Kind, AttributeData Attribute, IPropertySymbol Declared) applied, ITypeSymbol type,

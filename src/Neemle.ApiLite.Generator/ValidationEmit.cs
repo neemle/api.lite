@@ -263,23 +263,33 @@ internal static class ValidationEmit
     internal static string Render((string TypeFull, ValidationRule[] Rules)[] types) =>
         Write(ValidEmit.Acyclic(types));
 
+    private static List<EquatableArray<string>> Sets((string TypeFull, ValidationRule[] Rules)[] types) =>
+        [.. types.SelectMany(t => t.Rules)
+            .Where(rule => rule.Kind == ValidationKinds.OneOfKind && rule.Args.Count > 0)
+            .Select(rule => rule.Args).Distinct()];
+
+    private static List<string> Patterns((string TypeFull, ValidationRule[] Rules)[] types) =>
+        [.. types.SelectMany(t => t.Rules)
+            .Where(rule => rule.Kind == ValidationKinds.PatternKind && rule.Args.Count > 0)
+            .Select(rule => rule.Args[0]).Distinct()];
+
     private static string Write((string TypeFull, ValidationRule[] Rules)[] types)
     {
         var cls = CsEmit.Document("Neemle.ApiLite.Validation").Class("GeneratedValidation").Internal().Static();
-        var sets = types.SelectMany(t => t.Rules)
-            .Where(rule => rule.Kind == ValidationKinds.OneOfKind && rule.Args.Count > 0)
-            .Select(rule => rule.Args).Distinct().ToList();
+        var sets = Sets(types);
         for (var i = 0; i < sets.Count; i++)
             cls = cls.Field(Cs.Array(Cs.Type<string>(), 1), SetName(i)).Private().Static().ReadOnly()
                 .Initialize(ArrayOf(sets[i])).End();
-        var patterns = types.SelectMany(t => t.Rules)
-            .Where(rule => rule.Kind == ValidationKinds.PatternKind && rule.Args.Count > 0)
-            .Select(rule => rule.Args[0]).Distinct().ToList();
+        var patterns = Patterns(types);
         for (var i = 0; i < patterns.Count; i++)
             cls = cls.Class(PatternName(i)).Private().Static()
                 .Field(Cs.Type(RegexType), "Value").Internal().Static().ReadOnly()
                 .Initialize(NewRegex(patterns[i])).End().End();
-        foreach (var overload in ValidEmit.Overloads(types))
+        var overloads = ValidEmit.Overloads(types);
+        if (overloads.Any(overload => overload.Rules.Any(ValidEmit.UsesHole)))
+            cls = cls.Field(Cs.Type<string>(), ValidEmit.HoleField).Private().Static().ReadOnly()
+                .Initialize(ValidEmit.NewHole()).End();
+        foreach (var overload in overloads)
         {
             var statements = overload.Rules.SelectMany(rule => Checks(rule, sets, patterns)).ToList();
             statements.Add(Cs.Return(Cs.Literal(null)));
@@ -293,10 +303,13 @@ internal static class ValidationEmit
     }
 
     internal static bool NeedsRest(ValidationRule rule) =>
-        rule.Rest.Length > 0 && rule.Rest != rule.Wire
-        && (rule.Kind == ValidationKinds.ValidKind
-            || MessageTemplate.Parse(rule.Template, ValidationKinds.AllowedOf(rule.Kind)).Segments
-                .Any(segment => segment.Placeholder == TemplatePlaceholder.Field));
+        rule.Rest.Length > 0 && rule.Rest != rule.Wire && (rule.Kind == ValidationKinds.ValidKind || NamesField(rule));
+
+    internal static bool NamesField(ValidationRule rule) =>
+        rule.RefusesNull
+        || (rule.Template.Length > 0
+        && MessageTemplate.Parse(rule.Template, ValidationKinds.AllowedOf(rule.Kind)).Segments
+            .Any(segment => segment.Placeholder == TemplatePlaceholder.Field));
 
     internal static string Render((string TypeFull, (string Prop, string Kind, int N)[] Rules)[] types) =>
         Render(types.Select(t => (t.TypeFull, t.Rules.Select(Legacy).ToArray())).ToArray());

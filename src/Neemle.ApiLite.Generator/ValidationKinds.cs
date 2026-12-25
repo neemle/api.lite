@@ -27,6 +27,8 @@ internal static class ValidationKinds
 
     private const string Namespace = "Neemle.ApiLite.Validation.";
 
+    private const TemplatePlaceholder Unlisted = TemplatePlaceholder.Name | TemplatePlaceholder.Field;
+
     internal static readonly ValidationKind Required = new(
         Namespace + "RequiredAttribute", RequiredKind, "required", "{Name} is required", false,
         type => RequiredShape(type) is not null, (type, _) => [RequiredShape(type)!])
@@ -153,11 +155,13 @@ internal static class ValidationKinds
 
     internal static readonly IReadOnlyList<ValidationKind> Paired = [.. All.Where(kind => kind.Pair is not null)];
 
+    internal static bool IsSizeKind(string kind) => kind == MinItemsKind || kind == MaxItemsKind;
+
     internal static bool IsSizeAttribute(string? metadataName) =>
-        metadataName == MinItems.MetadataName || metadataName == MaxItems.MetadataName;
+        All.Any(kind => kind.MetadataName == metadataName && IsSizeKind(kind.Kind));
 
     internal static TemplatePlaceholder AllowedOf(string kind) =>
-        All.Single(entry => entry.Kind == kind).Allowed;
+        All.SingleOrDefault(entry => entry.Kind == kind)?.Allowed ?? Unlisted;
 
     internal static bool IsValidationAttribute(INamedTypeSymbol? type) =>
         All.Any(kind => kind.MetadataName == AttributeNames.DisplayName(type));

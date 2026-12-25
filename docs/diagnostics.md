@@ -47,6 +47,7 @@ that file; the numbers follow the history of the package, and `APILITE008` is no
 | `APILITE042` | Error | A validation attribute of a strict kind is on a member of a type it does not take (a numeric bound on a string, for instance), so the rule is not emitted; an attribute of the four existing kinds on a type it does not take is still ignored without a report |
 | `APILITE043` | Error | A [Pattern] holds a pattern that is null or empty, longer than 1000 characters, or one the .NET NonBacktracking engine does not build (a syntax error, a backreference, a lookahead, a lookbehind, an atomic group, an automaton that is too large, or a compiler host without the engine), so the rule is not emitted |
 | `APILITE044` | Error | A [Check] names a method the build cannot resolve for a call (not found, not unique, not static or a static abstract or virtual member, not `static bool M(T)` or `static string? M(T)`, a parameter that does not take the member's type, declared in a generic type, not accessible from the generated code, a method of a referenced assembly that is not public, a method written by a source generator, which this one cannot see and which must be declared in source, a method or holder named with something that is not a C# identifier, or ErrorMessage given with the string? form, which owns the text), so the rule is not emitted. The generated validator calls the method as a direct static call, once for each evaluation, on a value that is present, and an exception it throws is not caught: the exception reaches the host's own error handling. The rule that messages never interpolate request values binds the generated and template messages only: the text a string? method returns is trusted application text, so it must not return request data, and the bool form is the recommended one |
+| `APILITE045` | Error | A [Valid] member is on a cycle of nested objects (A to A, or A to B and back to A, through a single member, an element of a collection or an inherited member), which the generated validator does not follow; remove [Valid] on a member of the cycle and check that value in the action, or break the cycle |
 | `APILITE049` | Error | A constructor parameter carries a Neemle.ApiLite.Validation attribute, which nothing reads there, because the validator reads the attributes of properties only; on a record that makes a property of the parameter write [property: X(...)], otherwise put the attribute on the property that holds the value, or remove it |
 | `APILITE050` | Error | A class carrying [ApiController] declares no public instance constructor (a private, protected or internal constructor only, or a static class), so the generated endpoints cannot construct it and none of its actions is mapped |
 | `APILITE054` | Error | A model or a gate is declared more than once with [assembly: ApiLiteModel] or [assembly: ApiLiteGate], so every declaration of it is dropped and no gate is emitted from it |
@@ -99,7 +100,9 @@ whose two names differ gets a second generated validator, `ValidateRest`, which 
 its path, one segment for each `[Valid]` member from the body down, joined by `.`, in the names of that surface:
 `home_address.zip_code is needed` on a REST body and `homeAddress.postalCode is needed` from `Validate`, which writes
 the camel-cased member names. `{Name}` and the default texts carry no path: `Code is required` is the refusal of a
-nested `[Required] Code`.
+nested `[Required] Code`. A `[Valid]` member that is a collection adds the index of the element, counted from 0
+and counting a null element, in brackets after its name: `lines[2].name is needed` from `Validate` and
+`the_items[2].zip_code is needed` on a REST body.
 
 A `Code` is refused unless it starts with an ASCII letter and holds ASCII letters, digits, `_`, `.` and `-` only
 (`^[A-Za-z][A-Za-z0-9_.-]*$`). An `ErrorMessage` or a `Code` that is not written, or written as `null`, is not set: the
@@ -147,17 +150,37 @@ once, at the `[MaxItems]`, and both rules stay written. Equal size bounds are ac
 one value, no member), is one error with the reason in place of the accepted types, and no check is written for it.
 `[Valid]` is checked this way too. It takes a class or record class declared in this project, with no type parameters,
 that carries at least one validation attribute that is checked (a class whose only rule is another `[Valid]` counts when
-that one reaches a checked rule), and an `Optional<T>` of such a class. A member of any other type (a number or its
-nullable, `string`, an enum, a struct or its nullable, an interface, `object`, an array, a `List<T>`, a generic class,
-an `Optional<T>` of any other type, a `Clearable<T>`), a class of a referenced assembly (the generated validator of this
-project cannot name an overload of it) and a class with no checked rule are each one error at the attribute, with the
-reason, and the rule is not emitted. Give the member a class of this project that carries a validation attribute, or
-remove `[Valid]` and check the nested value in the action. A cycle of `[Valid]` members (`A` to `B` and back to `A`, or
-`A` to `A`) is not cascaded: every `[Valid]` member on the cycle is left out of the generated validators, and nothing
-reports it yet. `[Valid]` skips a null nested object and does not refuse it: check it in the action. A member is
+that one reaches a checked rule), and an `Optional<T>` of such a class. It also takes a `T[]`, a `List<T>`, an
+`IReadOnlyList<T>` or an `IReadOnlyCollection<T>` of such a class (an element annotated as nullable is the same class),
+and an `Optional<T>` of one of those: each element is checked in index order and the refusal is the first message of the
+first element that has one. A null collection is skipped and an empty collection passes. A null element is skipped
+when the element is annotated as nullable (`List<Line?>`) and is refused when it is not (`List<Line>`, also where
+nullable reference types are disabled), with `lines[1] must not be null`. `[MinItems]` or `[MaxItems]` on the same
+member is checked before its elements, whatever the order of the attributes; the other rules of the member run in the
+order of their attributes, so
+`[Valid, Check(...)]` checks the elements first and `[Check(...), Valid]` calls the method first. An element is
+evaluated once, in the order of its rules, up to the first refusal: a `[Check]` method is called once for it and the
+refusal keeps the path of the element. A
+member of any other type (a number or its nullable, `string`, an enum, a struct or its nullable, an interface, `object`,
+a generic class, any other collection such as an `IEnumerable<T>`, a `HashSet<T>` or a dictionary, a multidimensional
+array, an array or a list of arrays or lists, an array or a list of anything but such a class, an `Optional<T>` of any
+other type, a `Clearable<T>`), a class of a referenced assembly (the generated validator of this project cannot name an
+overload of it) and a class with no checked rule, alone or as the element of an array or a list, are each one error at
+the attribute, with the reason, and the rule is not emitted. Give the member a class of this project that carries a
+validation attribute (or an array or a list of one), or remove `[Valid]` and check the nested value in the action. A
+cycle of `[Valid]` members (`A` to `B` and back to `A`, or `A` to `A`)
+is a build error, `APILITE045`, at every `[Valid]` member on the cycle; a cycle that goes through an array or a list is
+reported the same way.
+`[Valid]` skips a null nested object and does not refuse it: check it in the action. A member is
 checked by its declared type, so the extra rules of a derived instance are not run. A nested object in the body of an
 MCP tool is not bound: a constructor-bound member is `APILITE007` and a member the tool does not bind is `APILITE033`,
-whose validator is not called.
+whose validator is not called. In the body of an MCP tool a `List<T>` or an `IReadOnlyList<T>` of positional records is
+bound and each element is checked (`entries[2].name is needed`), and an array or an `IReadOnlyCollection<T>` of them is
+not bound and is `APILITE007`. A JSON null element of such a list is accepted when the element is annotated as nullable
+(`List<Entry?>`) and the action receives it as null, and it is refused by the binder when the element is not. An
+element that is a collection of the .NET runtime libraries (`List<List<string>>`) or a nullable of a built-in value
+(`List<int?>`) is not bound and is `APILITE007`, and a positional record of the host that implements `IEnumerable<T>`
+is bound like a record that does not.
 
 `[Required]`, `[Email]`, `[MinLength]` and
 `[MaxLength]` are not: one of them on a member of a type it does not take is ignored, as it always was, and reports
@@ -539,6 +562,19 @@ such text reaches the generated file. The rule that messages never interpolate r
 template messages only: the text a `string?` method returns is trusted application text, written verbatim into the
 refusal (and escaped like every other message), so returning request data discloses it. The `bool` form is the
 recommended one. Suppressing `APILITE044` with `NoWarn` builds the application without that rule.
+
+## APILITE045: a [Valid] member on a cycle of nested objects
+
+The generated validator does not follow a `[Valid]` member whose nested object leads back to the type that holds it,
+so each such member is one error: at its `[Valid]` attribute, or at the type that holds the member when the attribute is
+not written in the sources of this project. The message names the shortest path back, for instance
+`Shop.Order.Lines -> Shop.Line.Order -> Shop.Order`. A cycle counts through a single member, through an element of an
+array or a list (nullable or not), through an `Optional<T>` and through a member inherited from a base class. Two paths
+that meet in one type (`A` to `B` and to `C`, both of them to `D`) are not a cycle and are cascaded on both.
+
+Remove `[Valid]` on a member of the cycle and check that value in the action, or break the cycle. Suppressing
+`APILITE045` with `NoWarn` builds the application with validators that do not check the nested objects behind these
+members; a null element is still refused where the element type is not nullable.
 
 ## APILITE066: a request body nested too deep
 
