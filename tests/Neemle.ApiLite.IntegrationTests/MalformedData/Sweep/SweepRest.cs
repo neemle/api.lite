@@ -8,6 +8,23 @@ internal static class SweepRest
         ("float", "float"), ("decimal", "decimal"), ("datetime", "System.DateTime"), ("dateonly", "System.DateOnly"),
     ];
 
+    internal const string Counter = """
+        namespace Sweep
+        {
+            public static partial class Ran
+            {
+                public static int Times;
+
+                public static Task<IResult> Saw()
+                {
+                    Times++;
+                    return Task.FromResult(Results.Text("ran"));
+                }
+            }
+        }
+
+        """;
+
     private static readonly string Typed = string.Concat(Kinds.Select(k => $$"""
 
                 [Get("rr/{{k.Name}}/{v}")] public Task<IResult> R{{k.Name}}({{k.Type}} v) => Ran.Saw();
@@ -26,18 +43,11 @@ internal static class SweepRest
         using Neemle.ApiLite;
         using Neemle.ApiLite.Validation;
 
+        """ + Counter + """
         namespace Sweep
         {
-            public static class Ran
+            public static partial class Ran
             {
-                public static int Times;
-
-                public static Task<IResult> Saw()
-                {
-                    Times++;
-                    return Task.FromResult(Results.Text("ran"));
-                }
-
                 public static Task<Outcome<T>> Of<T>(T value)
                 {
                     Times++;

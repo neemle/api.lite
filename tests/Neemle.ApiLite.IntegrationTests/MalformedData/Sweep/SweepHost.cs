@@ -58,6 +58,9 @@ public sealed class SweepHost : IAsyncLifetime
 
     internal static byte[] Utf8(string text) => Encoding.UTF8.GetBytes(text);
 
+    internal static void AssertRefused(Answer answer, string body) =>
+        Assert.Equal((400, body, false), (answer.Status, answer.Text, answer.Ran));
+
     internal Task<Site> Rest(string mode) => Once("rest-" + mode, () => StartRest(mode));
 
     internal Task<Site> Mcp() => Once("mcp", StartMcp);

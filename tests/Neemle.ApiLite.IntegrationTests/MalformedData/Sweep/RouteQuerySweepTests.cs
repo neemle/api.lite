@@ -32,12 +32,8 @@ public sealed class RouteQuerySweepTests(SweepHost sweep)
     private async Task<SweepHost.Answer> Get(string path) =>
         await (await sweep.Rest("jsonlite")).Get("/api/v1/sweep/" + path);
 
-    private async Task Refused(string path, string message)
-    {
-        var answer = await Get(path);
-
-        Assert.Equal((400, ValidationResponse.ErrorBody(message), false), (answer.Status, answer.Text, answer.Ran));
-    }
+    private async Task Refused(string path, string message) =>
+        SweepHost.AssertRefused(await Get(path), ValidationResponse.ErrorBody(message));
 
     [Theory(DisplayName = "[SEC][APIL-208 AC15] a malformed route or query value of every typed parameter, "
                           + "required and nullable, answers 400 naming it, and the action does not run")]
@@ -46,8 +42,7 @@ public sealed class RouteQuerySweepTests(SweepHost sweep)
     {
         foreach (var required in new[] { "rr", "rn" })
         {
-            var answer = await Get($"{required}/{kind}/{value}");
-            Assert.Equal((400, RouteRefusal.Body("v", kind), false), (answer.Status, answer.Text, answer.Ran));
+            SweepHost.AssertRefused(await Get($"{required}/{kind}/{value}"), RouteRefusal.Body("v", kind));
         }
 
         await Refused($"qr/{kind}?v={value}", $"query parameter 'v' is required and must be a valid {kind}");

@@ -96,6 +96,9 @@ public sealed class HeaderMismatchTests
                           + "never an unhandled exception")]
     [InlineData("""{"jsonrpc":"2.0","id":7,"method":"\ud800"}""", MethodHeader)]
     [InlineData("""{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"\udc00"}}""", NameHeader)]
+    [InlineData("""{"jsonrpc":"2.0","id":7,"method":"tools/call","m\ud800zzzzzzzzzz":1}""", MethodHeader)]
+    [InlineData("""{"jsonrpc":"2.0","id":7,"method":"tools/call","p\ud800zzzzzzzzzz":1}""", NameHeader)]
+    [InlineData("""{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"n\ud800zzzzzzzzzz":1}}""", NameHeader)]
     public async Task A_lone_surrogate_is_a_mismatch(string body, string refused)
     {
         var answer = await new EraRig { OmitMcpHeaders = true }.RunAsync(

@@ -50,7 +50,7 @@ public sealed class BodySweepTests(SweepHost sweep)
         await (await sweep.Rest(mode)).Post(Path, body, type);
 
     private static void Refused(SweepHost.Answer answer, string body = Invalid) =>
-        Assert.Equal((400, body, false), (answer.Status, answer.Text, answer.Ran));
+        SweepHost.AssertRefused(answer, body);
 
     [Theory(DisplayName = "[SEC][APIL-208 AC14][APIL-208 AC15] a malformed body answers 400 invalid JSON body under "
                           + "both JSON modes, and the action does not run")]

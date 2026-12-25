@@ -2,24 +2,10 @@ namespace Neemle.ApiLite.Tests;
 
 internal static class SweepModels
 {
-    private const string Ran = """
+    internal static readonly string Scoped = ModelRestHosts.Usings + ModelRestHosts.LeaseVibe
+        + ModelRestHosts.LeaseVibeTypes + SweepRest.Counter + """
         namespace Sweep
         {
-            public static class Ran
-            {
-                public static int Times;
-
-                public static Task<IResult> Saw()
-                {
-                    Times++;
-                    return Task.FromResult(Results.Text("ran"));
-                }
-            }
-
-        """;
-
-    internal static readonly string Scoped = ModelRestHosts.Usings + ModelRestHosts.LeaseVibe
-        + ModelRestHosts.LeaseVibeTypes + Ran + """
             [ApiController]
             public sealed class ScopedController
             {
@@ -34,7 +20,9 @@ internal static class SweepModels
         """;
 
     internal static readonly string Numbered = ModelRestHosts.Usings + ModelRestHosts.SecondModels
-        + ModelRestHosts.SecondTypes + Ran + """
+        + ModelRestHosts.SecondTypes + SweepRest.Counter + """
+        namespace Sweep
+        {
             [ApiController]
             public sealed class NumberedController
             {

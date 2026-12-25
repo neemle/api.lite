@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using Microsoft.AspNetCore.Http;
 using Xunit;
@@ -11,7 +12,8 @@ public sealed class ContextJsonBodyTests
 {
     public sealed record Shape(
         float Narrow, double Wide, float? Maybe, List<float> Many, Dictionary<string, float> Keyed, Shape? Next,
-        string Note);
+        string Note, [property: JsonIgnore] float Skipped,
+        [property: JsonConverter(typeof(JsonStringEnumConverter))] DayOfWeek Day);
 
     private static readonly JsonTypeInfo Body =
         new JsonSerializerOptions(JsonSerializerDefaults.Web) { TypeInfoResolver = new DefaultJsonTypeInfoResolver() }
@@ -82,6 +84,7 @@ public sealed class ContextJsonBodyTests
     [InlineData("{\"wide\":1e39,\"note\":\"NaN\"}")]
     [InlineData("{\"narrow\":3.4e38,\"maybe\":null,\"other\":1e39}")]
     [InlineData("{\"narrow\":\"x\",\"many\":7,\"keyed\":[],\"next\":1,\"wide\":true}")]
+    [InlineData("{\"skipped\":1e39,\"day\":1e39,\"other\":[{\"x\":1.5}]}")]
     public Task A_value_in_range_is_accepted(string body) =>
         Accepted(Encoding.UTF8.GetBytes(body), "application/json");
 
