@@ -12,6 +12,8 @@ public
 #endif
 static class ValidationResponse
 {
+    internal const string CurrentUserNotGuid = "the current user's identifier is not a GUID";
+
     public static string ErrorBody(string message)
     {
         System.ArgumentNullException.ThrowIfNull(message);

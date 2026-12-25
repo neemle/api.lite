@@ -65,8 +65,8 @@ internal sealed class ListChangedRig : IDisposable
     }
 
     internal static string Notification(string id) => McpListenRig.Frame(
-        "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/tools/list_changed\",\"params\":{\"_meta\":{"
-        + "\"io.modelcontextprotocol/subscriptionId\":" + id + "}}}");
+        "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/tools/list_changed\",\"params\":{"
+        + PollWire.Meta(id) + "}}");
 
     internal static async Task NothingElseAsync(McpListenCall call)
     {
