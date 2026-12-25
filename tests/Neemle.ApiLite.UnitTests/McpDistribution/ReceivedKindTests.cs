@@ -12,7 +12,7 @@ public sealed class ReceivedKindTests
     {
         using var a = new DistributionInstance();
 
-        foreach (var kind in new[] { 0, -1, 2, int.MaxValue })
+        foreach (var kind in new[] { 0, -1, 3, int.MaxValue })
             a.Receiver.Receive((McpSignalKind)kind, Guid.NewGuid());
         a.Signal.Publish(DistributionInstance.Marker);
 
@@ -35,7 +35,7 @@ public sealed class ReceivedKindTests
         Assert.True(entered.Wait(DistributionInstance.Detector));
 
         for (var i = 0; i < InMemoryMcpChangeSignal.DefaultPendingLimit; i++)
-            a.Receiver.Receive((McpSignalKind)2, Guid.NewGuid());
+            a.Receiver.Receive((McpSignalKind)3, Guid.NewGuid());
         a.Tools.Add(Tool("runtime.a"));
         var dropped = a.Signal.DroppedCount;
         gate.Set();

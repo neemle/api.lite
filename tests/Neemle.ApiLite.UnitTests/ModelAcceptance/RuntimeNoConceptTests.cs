@@ -73,6 +73,7 @@ public sealed class RuntimeNoConceptTests
     private static readonly string[] Ports =
     [
         "IAdmissionStage", "IAuthenticationProvider", "IAuthenticator", "IAuthorizer", "IMcpChangeSignal",
+        "IMcpEventTypeRegistry",
         "IMcpProgress", "IMcpSignalDistributor", "IMcpToolRegistry", "IMcpVisibilityHook", "McpHost",
     ];
 
