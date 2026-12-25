@@ -46,10 +46,15 @@ internal static class McpToolValidation
     // of the refusal: for the tool's own name it is the same text.
     private static void Name(string? tool, string? value, string what)
     {
-        if (string.IsNullOrWhiteSpace(value)) throw Refused(tool, $"has an empty {what}");
+        if (NameFlaw(value, what) is { } flaw) throw Refused(tool, flaw);
+    }
+
+    internal static string? NameFlaw(string? value, string what)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return $"has an empty {what}";
         if (value.Length > McpRegistryLimits.MaxNameLength)
-            throw Refused(tool, $"has a {what} over {McpRegistryLimits.MaxNameLength} characters");
-        if (value.Any(char.IsControl)) throw Refused(tool, $"has a {what} with a control character");
+            return $"has a {what} over {McpRegistryLimits.MaxNameLength} characters";
+        return value.Any(char.IsControl) ? $"has a {what} with a control character" : null;
     }
 
     private static void Arguments(McpToolSpec spec)
@@ -100,21 +105,22 @@ internal static class McpToolValidation
 
     private static void Access(string name, McpToolSecurity? security)
     {
-        if (security is null) throw Refused(name, "declares no access (Public, Authenticated or a Permission)");
+        if (AccessFlaw(security) is { } flaw) throw Refused(name, flaw);
+    }
+
+    internal static string? AccessFlaw(McpToolSecurity? security)
+    {
+        const string none = "declares no access (Public, Authenticated or a Permission)";
+        if (security is null) return none;
         var access = security.Access;
-        switch (access.Kind)
+        return access.Kind switch
         {
-            case McpAccessKind.Public:
-            case McpAccessKind.Authenticated:
-                if (access.PermissionName is not null)
-                    throw Refused(name, "names a permission for an access that takes none");
-                break;
-            case McpAccessKind.Permission:
-                Name(name, access.PermissionName, "permission name");
-                break;
-            default:
-                throw Refused(name, "declares no access (Public, Authenticated or a Permission)");
-        }
+            McpAccessKind.Public or McpAccessKind.Authenticated => access.PermissionName is null
+                ? null
+                : "names a permission for an access that takes none",
+            McpAccessKind.Permission => NameFlaw(access.PermissionName, "permission name"),
+            _ => none,
+        };
     }
 
     // The text a refusal prints of a name: it came from the host, and a control character must not reach a log line.

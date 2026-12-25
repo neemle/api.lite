@@ -4,12 +4,14 @@ namespace Neemle.ApiLite;
 // pending kinds and at most one task that drains it, one call after the other, in the order published. Publish only
 // hands a kind to each queue and returns, so it never runs a subscriber and never waits for one. A subscriber that
 // throws is counted (FailedCount) and the next kind is still delivered; a subscriber that never returns holds one pool
-// thread of its own and nothing else, and its queue stops at the limit, where the overflow is dropped and counted
-// (DroppedCount) instead of growing without bound. The queue is a plain Queue under a lock the subscriber owns, held
-// only to move an item in or out, never while a handler runs.
+// thread of its own and nothing else, and its queue is bounded: past the limit a signal is dropped and counted
+// (DroppedCount) only when its kind is already waiting or is not a defined kind, so a kind is never lost to a burst
+// of another and the queue holds at most the limit plus one entry per defined kind. The queue is a plain Queue under
+// a lock the subscriber owns, held only to move an item in or out, never while a handler runs.
 public sealed class InMemoryMcpChangeSignal : IMcpChangeSignal
 {
-    // How many kinds one subscriber may have waiting behind the call it is in. Further ones are dropped and counted.
+    // How many kinds one subscriber may have waiting behind the call it is in. Past it a kind already waiting, or one
+    // that is not defined, is dropped and counted.
     public const int DefaultPendingLimit = 64;
 
     private readonly object gate = new();
@@ -86,11 +88,13 @@ public sealed class InMemoryMcpChangeSignal : IMcpChangeSignal
         private bool running;
         private bool disposed;
 
+        private bool Crowded(McpSignalKind kind) => !Enum.IsDefined(kind) || pending.Contains(kind);
+
         internal void Enqueue(McpSignalKind kind)
         {
             lock (queueGate)
             {
-                if (pending.Count >= owner.pendingLimit)
+                if (pending.Count >= owner.pendingLimit && Crowded(kind))
                 {
                     Interlocked.Increment(ref owner.dropped);
                     return;

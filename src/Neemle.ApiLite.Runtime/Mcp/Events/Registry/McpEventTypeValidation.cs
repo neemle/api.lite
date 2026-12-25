@@ -5,8 +5,6 @@ namespace Neemle.ApiLite;
 
 internal static class McpEventTypeValidation
 {
-    private const string NoAccess = "declares no access (Public, Authenticated or a Permission)";
-
     private static readonly UTF8Encoding Strict = new(false, true);
 
     internal static void Check(McpEventType? type, McpEventDelivery enabled)
@@ -31,10 +29,7 @@ internal static class McpEventTypeValidation
 
     private static void Label(string? type, string? value, string what)
     {
-        if (string.IsNullOrWhiteSpace(value)) throw Refused(type, $"has an empty {what}");
-        if (value.Length > McpRegistryLimits.MaxNameLength)
-            throw Refused(type, $"has a {what} over {McpRegistryLimits.MaxNameLength} characters");
-        if (value.Any(char.IsControl)) throw Refused(type, $"has a {what} with a control character");
+        if (McpToolValidation.NameFlaw(value, what) is { } flaw) throw Refused(type, flaw);
     }
 
     private static void Delivery(McpEventType type, McpEventDelivery enabled)
@@ -85,20 +80,7 @@ internal static class McpEventTypeValidation
 
     private static void Access(McpEventType type)
     {
-        if (type.Security?.Access is not { } access) throw Refused(type.Name, NoAccess);
-        switch (access.Kind)
-        {
-            case McpAccessKind.Public:
-            case McpAccessKind.Authenticated:
-                if (access.PermissionName is not null)
-                    throw Refused(type.Name, "names a permission for an access that takes none");
-                break;
-            case McpAccessKind.Permission:
-                Label(type.Name, access.PermissionName, "permission name");
-                break;
-            default:
-                throw Refused(type.Name, NoAccess);
-        }
+        if (McpToolValidation.AccessFlaw(type.Security) is { } flaw) throw Refused(type.Name, flaw);
     }
 
     private static string Display(string? name) => string.IsNullOrEmpty(name)
