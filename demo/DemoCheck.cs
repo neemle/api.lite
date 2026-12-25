@@ -17,6 +17,7 @@ namespace ApiLiteDemo;
 public static class DemoCheck
 {
     const string Items = "/api/v1/items";
+    const string Caller = "/api/v1/caller";
 
     public static async Task<bool> RunAsync(string baseUrl)
     {
@@ -144,6 +145,15 @@ public static class DemoCheck
             patMcp == HttpStatusCode.OK && ssoMcp == HttpStatusCode.OK && anonymousMcp == HttpStatusCode.Unauthorized,
             $"tools/call items.list -> token {(int)patMcp}, delegated {(int)ssoMcp}, none {(int)anonymousMcp}");
 
+        var seenRest = await AnswerAs(http, new HttpRequestMessage(HttpMethod.Get, Caller), DemoProviders.Pat);
+        var seenMcp = Text(await AnswerAs(http, new HttpRequestMessage(HttpMethod.Post, "/mcp")
+        {
+            Content = Json("""{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"caller.token","arguments":{}}}"""),
+        }, DemoProviders.Pat));
+        ok &= Secured(10, "[CurrentPat] is null on REST and holds what the application's mapper made of the token on MCP",
+            seenRest == """{"token":"none"}""" && seenMcp == "token demo-pat-1",
+            $"with the personal access token, GET {Caller} -> {seenRest}; tools/call caller.token -> \"{seenMcp}\"");
+
         var restOnly = await CallAs(http, DemoAuthenticator.Token);
         var mcpOnly = await DeleteAs(http, DemoProviders.Sso);
         ok &= Secured(11, "a credential of one surface's list is refused on the other",
@@ -163,6 +173,17 @@ public static class DemoCheck
         if (credential is not null) request.Headers.Authorization = new("Bearer", credential);
         using var response = await http.SendAsync(request);
         return response.StatusCode;
+    }
+
+    // The body answered to one request made with the given bearer credential.
+    static async Task<string> AnswerAs(HttpClient http, HttpRequestMessage request, string credential)
+    {
+        using (request)
+        {
+            request.Headers.Authorization = new("Bearer", credential);
+            using var response = await http.SendAsync(request);
+            return await response.Content.ReadAsStringAsync();
+        }
     }
 
     static async Task<HttpStatusCode> CallAs(HttpClient http, string? credential)
