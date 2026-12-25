@@ -103,6 +103,26 @@ public sealed class ValidationNestedCollectionMcpTests
         Assert.DoesNotContain("Item?(", text, Ordinal);
     }
 
+    [Fact(DisplayName = "[UC-025] [APIL-110 AC12] a list of nullable shapes nested in the element of a list builds "
+                        + "clean and reads a null at both levels")]
+    public void A_nested_list_of_nullable_shapes_builds_clean()
+    {
+        var source = Fixture.Replace(
+            "public sealed record Basket([property: Valid] __MEMBER__ Items);",
+            "public sealed record Group([property: Valid] List<Item?>? Members = null); "
+            + "public sealed record Basket([property: Valid] List<Group?>? Items = null);", Ordinal);
+        var compilation = GeneratorCompileHarness.Compile(
+            "CollectionMcpNested", source, GeneratorCompileHarness.ShippedReferences());
+        var run = GeneratorCompileHarness.Run(compilation, new McpToolGenerator(), new ValidationGenerator());
+        var text = string.Concat(run.Output.SyntaxTrees.Select(tree => tree.ToString()));
+
+        var blocking = run.Output.GetDiagnostics()
+            .Where(d => d.Severity == DiagnosticSeverity.Error || d.Id.StartsWith("CS86", Ordinal));
+        Assert.True(!blocking.Any(), string.Join(" | ", blocking.Select(d => d.Id + " " + d.GetMessage())));
+        Assert.Contains("TryNullableShapeSet<global::FxCollectionReport.Group?>", text, Ordinal);
+        Assert.Contains("TryNullableShapeSetAt<global::FxCollectionReport.Item?>", text, Ordinal);
+    }
+
     [Theory(DisplayName = "[UC-025] [APIL-110 AC12] a list of shapes that are not nullable keeps the reading that "
                           + "refuses a null element")]
     [InlineData("IReadOnlyList<Item>")]

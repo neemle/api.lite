@@ -1859,9 +1859,8 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
             : null;
     }
 
-    internal static bool NullElements(ITypeSymbol type) =>
-        ShapeSetElement(type) is not null
-        && SetElement(Unwrapped(type))!.NullableAnnotation == NullableAnnotation.Annotated;
+    private static bool NullElements(ITypeSymbol type) =>
+        SetElement(Unwrapped(type))!.NullableAnnotation == NullableAnnotation.Annotated;
 
     private static string SetReader(ITypeSymbol type) => NullElements(type) ? "TryNullableShapeSet" : "TryShapeSet";
 
