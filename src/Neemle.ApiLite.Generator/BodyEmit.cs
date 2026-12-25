@@ -21,11 +21,28 @@ internal static class BodyEmit
         foreach (var statement in Read(body, value)) yield return statement;
         foreach (var statement in Maps(body, value)) yield return statement;
         if (body.Validate)
-            foreach (var statement in Validation(body, value)) yield return statement;
-        if (body.Shape is not null)
-            yield return EndpointEmit.Refuse(
-                Cs.Unary(CsOperator.Not, CsEmit.IsNull(Cs.Id(Missing))), EndpointEmit.Text(Cs.Id(Missing), 400));
+        {
+            yield return EndpointEmit.PragmaWarning(DirectiveAction.Disable, "CS0436");
+            yield return body.ListErrors ? Collected(body, value) : Validation(body, value);
+            yield return EndpointEmit.PragmaWarning(DirectiveAction.Restore, "CS0436");
+        }
+        // In list mode the validator's answer already holds what is missing.
+        if (body.Shape is not null && !(body.Validate && body.ListErrors)) yield return Missed(body);
     }
+
+    private static CsStatement Missed(BodyBinding body)
+    {
+        if (!body.ListErrors)
+            return EndpointEmit.Refuse(
+                Cs.Unary(CsOperator.Not, CsEmit.IsNull(Cs.Id(Missing))), EndpointEmit.Text(Cs.Id(Missing), 400));
+        const string listed = "__listed";
+        return EndpointEmit.Refuse(
+            EndpointEmit.Is(Required("ListBody").Call(Cs.Id(Missing)), EndpointEmit.Bound(listed)),
+            EndpointEmit.Text(Cs.Id(listed), 400));
+    }
+
+    private static CsExpression Required(string member) =>
+        EndpointEmit.Global("Neemle.ApiLite.RequiredBody").Member(member);
 
     // The member the body leaves out or sends as null is looked for before the body is read, and answered after the
     // rules of the type: a rule that refuses says why in its own words.
@@ -36,7 +53,7 @@ internal static class BodyEmit
             ? [Cs.Literal(false)]
             : [Option(body, "PropertyNameCaseInsensitive"), Option(body, "MaxDepth"),
                 Option(body, "PropertyNamingPolicy")];
-        yield return Cs.Var(Missing, EndpointEmit.Global("Neemle.ApiLite.RequiredBody").Member("FindAsync")
+        yield return Cs.Var(Missing, Required(body.ListErrors ? "FindAllAsync" : "FindAsync")
             .Call([EndpointEmit.Ctx.Member("Request"), Cs.Literal(body.Shape), .. matching]).Await());
     }
 
@@ -62,7 +79,8 @@ internal static class BodyEmit
     private static CsBody InvalidJson(BodyBinding body)
     {
         var invalid = Cs.Literal(EndpointEmit.Error("invalid JSON body"));
-        var answer = body.Shape is null ? invalid : Cs.Binary(CsOperator.Coalesce, Cs.Id(Missing), invalid);
+        var missing = body.ListErrors ? Required("ListBody").Call(Cs.Id(Missing)) : Cs.Id(Missing);
+        var answer = body.Shape is null ? invalid : Cs.Binary(CsOperator.Coalesce, missing, invalid);
         return Cs.Body(EndpointEmit.Respond(EndpointEmit.Text(answer, 400)));
     }
 
@@ -102,18 +120,41 @@ internal static class BodyEmit
         }
     }
 
-    private static IEnumerable<CsStatement> Validation(BodyBinding body, CsExpression value)
+    private static CsExpression GeneratedValidator(string method) =>
+        EndpointEmit.Global("Neemle.ApiLite.Validation.GeneratedValidation").Member(method);
+
+    private static CsExpression Response(string member) =>
+        EndpointEmit.Global("Neemle.ApiLite.ValidationResponse").Member(member);
+
+    private static CsStatement Validation(BodyBinding body, CsExpression value)
     {
         var error = Cs.Id("__verr");
-        var message = EndpointEmit.Global("Neemle.ApiLite.ValidationResponse").Member("ErrorBody").Call(error);
-        var checkedValue = Instance(body, value);
-        yield return EndpointEmit.PragmaWarning(DirectiveAction.Disable, "CS0436");
-        yield return Cs.Block(
-            Cs.Var("__verr", EndpointEmit.Global("Neemle.ApiLite.Validation.GeneratedValidation")
-                .Member(body.Validator).Call(checkedValue)),
+        return Cs.Block(
+            Cs.Var("__verr", GeneratedValidator(body.Validator).Call(Instance(body, value))),
             EndpointEmit.Refuse(
                 EndpointEmit.Is(error, Cs.NotPattern(Cs.ConstantPattern(Cs.Literal(null)))),
-                EndpointEmit.Text(message, 400)));
-        yield return EndpointEmit.PragmaWarning(DirectiveAction.Restore, "CS0436");
+                EndpointEmit.Text(Response("ErrorBody").Call(error), 400)));
+    }
+
+    // List mode (APIL-127): every broken rule, up to the sink's cap. Collect stands in the place of Validate, so a
+    // [Check] still runs once.
+    private static CsStatement Collected(BodyBinding body, CsExpression value)
+    {
+        var sink = Cs.Id("__vsink");
+        var created = new CsExpression(ExpressionKind.New, "", Values<CsExpression>.Empty)
+        {
+            Type = EndpointEmit.GlobalType("Neemle.ApiLite.ValidationErrorSink"),
+        };
+        var collect = "Collect" + body.Validator.Substring("Validate".Length);
+        var statements = new List<CsStatement>
+        {
+            Cs.Var("__vsink", created),
+            Cs.Statement(GeneratedValidator(collect).Call(Instance(body, value), sink)),
+        };
+        if (body.Shape is not null) statements.Add(Cs.Statement(Required("AddTo").Call(sink, Cs.Id(Missing))));
+        statements.Add(EndpointEmit.Refuse(
+            Cs.Binary(CsOperator.GreaterThan, sink.Member("Count"), Cs.Literal(0)),
+            EndpointEmit.Text(Response("ErrorsBody").Call(sink), 400)));
+        return Cs.Block(statements.ToArray());
     }
 }

@@ -338,8 +338,12 @@ internal static class ApiParams
 
     internal static ApiParamCapacity CapacityOf(string kind, string? queryType, string typeFull)
     {
+        // A route token is text to a generated check only when the action receives it as a string: a number, a date or a
+        // flag is parsed before the check, so a constraint on text would not compile against it.
         if (kind == "route")
-            return typeFull is "System.Guid" or "System.Guid?" ? ApiParamCapacity.None : ApiParamCapacity.Text;
+            return typeFull is "System.Guid" or "System.Guid?" || queryType is not (null or "string")
+                ? ApiParamCapacity.None
+                : ApiParamCapacity.Text;
         if (kind != "query") return ApiParamCapacity.None;
         return queryType switch
         {
