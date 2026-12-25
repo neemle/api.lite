@@ -58,7 +58,8 @@ public sealed class ValidationNestedCycleTests
 
         Assert.Equal(distinct, found);
         Assert.Equal(distinct, visited);
-        Assert.Empty(built.Run.Diagnostics);
+        Assert.Equal(source == Diamond, built.Run.Diagnostics.IsEmpty);
+        Assert.All(built.Run.Diagnostics, d => Assert.Equal("APILITE045", d.Id));
     }
 
     [Fact(DisplayName = "[SEC][UC-025] A to B to A: the generated code compiles, no nested call, no second overload")]
@@ -67,6 +68,7 @@ public sealed class ValidationNestedCycleTests
         var built = RunWithWatchdog(() => Build(Two));
         var assembly = RunWithWatchdog(built.Load);
 
+        Assert.Equal(2, built.Findings("APILITE045").Length);
         Assert.DoesNotContain("__valid", built.Text, Ordinal);
         Assert.False(HasTwoArgument(assembly, "A"));
         Assert.False(HasTwoArgument(assembly, "B"));
@@ -82,6 +84,7 @@ public sealed class ValidationNestedCycleTests
         var built = RunWithWatchdog(() => Build(Self));
         var assembly = RunWithWatchdog(built.Load);
 
+        Assert.Single(built.Findings("APILITE045"));
         Assert.DoesNotContain("__valid", built.Text, Ordinal);
         var next = New(assembly, "A", ("Name", null));
         Assert.Null(One(assembly, New(assembly, "A", ("Name", "n"), ("Next", next))));
@@ -94,6 +97,7 @@ public sealed class ValidationNestedCycleTests
         var built = RunWithWatchdog(() => Build(Three));
         var assembly = RunWithWatchdog(built.Load);
 
+        Assert.Equal(3, built.Findings("APILITE045").Length);
         Assert.True(HasTwoArgument(assembly, "D"));
         Assert.False(HasTwoArgument(assembly, "B"));
         Assert.False(HasTwoArgument(assembly, "C"));

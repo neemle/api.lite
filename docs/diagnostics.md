@@ -47,6 +47,7 @@ that file; the numbers follow the history of the package, and `APILITE008` is no
 | `APILITE042` | Error | A validation attribute of a strict kind is on a member of a type it does not take (a numeric bound on a string, for instance), so the rule is not emitted; an attribute of the four existing kinds on a type it does not take is still ignored without a report |
 | `APILITE043` | Error | A [Pattern] holds a pattern that is null or empty, longer than 1000 characters, or one the .NET NonBacktracking engine does not build (a syntax error, a backreference, a lookahead, a lookbehind, an atomic group, an automaton that is too large, or a compiler host without the engine), so the rule is not emitted |
 | `APILITE044` | Error | A [Check] names a method the build cannot resolve for a call (not found, not unique, not static or a static abstract or virtual member, not `static bool M(T)` or `static string? M(T)`, a parameter that does not take the member's type, declared in a generic type, not accessible from the generated code, a method of a referenced assembly that is not public, a method written by a source generator, which this one cannot see and which must be declared in source, a method or holder named with something that is not a C# identifier, or ErrorMessage given with the string? form, which owns the text), so the rule is not emitted. The generated validator calls the method as a direct static call, once for each evaluation, on a value that is present, and an exception it throws is not caught: the exception reaches the host's own error handling. The rule that messages never interpolate request values binds the generated and template messages only: the text a string? method returns is trusted application text, so it must not return request data, and the bool form is the recommended one |
+| `APILITE045` | Error | A [Valid] member is on a cycle of nested objects (A to A, or A to B and back to A, through a single member, an element of a collection or an inherited member), which the generated validator does not follow; remove [Valid] on a member of the cycle and check that value in the action, or break the cycle |
 | `APILITE049` | Error | A constructor parameter carries a Neemle.ApiLite.Validation attribute, which nothing reads there, because the validator reads the attributes of properties only; on a record that makes a property of the parameter write [property: X(...)], otherwise put the attribute on the property that holds the value, or remove it |
 | `APILITE050` | Error | A class carrying [ApiController] declares no public instance constructor (a private, protected or internal constructor only, or a static class), so the generated endpoints cannot construct it and none of its actions is mapped |
 | `APILITE054` | Error | A model or a gate is declared more than once with [assembly: ApiLiteModel] or [assembly: ApiLiteGate], so every declaration of it is dropped and no gate is emitted from it |
@@ -154,9 +155,9 @@ that one reaches a checked rule), and an `Optional<T>` of such a class. It also 
 and an `Optional<T>` of one of those: each element is checked in index order and the refusal is the first message of the
 first element that has one. A null collection is skipped and an empty collection passes. A null element is skipped
 when the element is annotated as nullable (`List<Line?>`) and is refused when it is not (`List<Line>`, also where
-nullable reference types are disabled), with `lines[1] must not be null`, and it is refused as well where the rules of
-the element are left out for a cycle. `[MinItems]` or `[MaxItems]` on the same member is checked before its elements,
-whatever the order of the attributes; the other rules of the member run in the order of their attributes, so
+nullable reference types are disabled), with `lines[1] must not be null`. `[MinItems]` or `[MaxItems]` on the same
+member is checked before its elements, whatever the order of the attributes; the other rules of the member run in the
+order of their attributes, so
 `[Valid, Check(...)]` checks the elements first and `[Check(...), Valid]` calls the method first. An element is
 evaluated once, in the order of its rules, up to the first refusal: a `[Check]` method is called once for it and the
 refusal keeps the path of the element. A
@@ -168,8 +169,8 @@ overload of it) and a class with no checked rule, alone or as the element of an 
 the attribute, with the reason, and the rule is not emitted. Give the member a class of this project that carries a
 validation attribute (or an array or a list of one), or remove `[Valid]` and check the nested value in the action. A
 cycle of `[Valid]` members (`A` to `B` and back to `A`, or `A` to `A`)
-is not cascaded: every `[Valid]` member on the cycle is left out of the generated validators, and nothing reports it
-yet; a cycle that goes through an array or a list is left out the same way.
+is a build error, `APILITE045`, at every `[Valid]` member on the cycle; a cycle that goes through an array or a list is
+reported the same way.
 `[Valid]` skips a null nested object and does not refuse it: check it in the action. A member is
 checked by its declared type, so the extra rules of a derived instance are not run. A nested object in the body of an
 MCP tool is not bound: a constructor-bound member is `APILITE007` and a member the tool does not bind is `APILITE033`,
@@ -561,6 +562,19 @@ such text reaches the generated file. The rule that messages never interpolate r
 template messages only: the text a `string?` method returns is trusted application text, written verbatim into the
 refusal (and escaped like every other message), so returning request data discloses it. The `bool` form is the
 recommended one. Suppressing `APILITE044` with `NoWarn` builds the application without that rule.
+
+## APILITE045: a [Valid] member on a cycle of nested objects
+
+The generated validator does not follow a `[Valid]` member whose nested object leads back to the type that holds it,
+so each such member is one error: at its `[Valid]` attribute, or at the type that holds the member when the attribute is
+not written in the sources of this project. The message names the shortest path back, for instance
+`Shop.Order.Lines -> Shop.Line.Order -> Shop.Order`. A cycle counts through a single member, through an element of an
+array or a list (nullable or not), through an `Optional<T>` and through a member inherited from a base class. Two paths
+that meet in one type (`A` to `B` and to `C`, both of them to `D`) are not a cycle and are cascaded on both.
+
+Remove `[Valid]` on a member of the cycle and check that value in the action, or break the cycle. Suppressing
+`APILITE045` with `NoWarn` builds the application with validators that do not check the nested objects behind these
+members; a null element is still refused where the element type is not nullable.
 
 ## APILITE066: a request body nested too deep
 

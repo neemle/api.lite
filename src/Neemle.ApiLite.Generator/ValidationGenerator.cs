@@ -67,7 +67,32 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
         read ??= new ValidatedType(
             t.ToDisplayString(), ImmutableArray<ValidationRule>.Empty, ImmutableArray<SkippedRule>.Empty,
             ImmutableArray<BadTemplate>.Empty, ImmutableArray<RefusedRule>.Empty);
-        return read with { Parameters = parameters, Scope = ValidatorAccess.FileScope(t) };
+        return read with
+        {
+            Parameters = parameters, Scope = ValidatorAccess.FileScope(t), Valids = [.. Valids(t, read.Rules)],
+        };
+    }
+
+    private static IEnumerable<(string Member, Place At)> Valids(
+        INamedTypeSymbol t, IReadOnlyList<ValidationRule> rules)
+    {
+        var members = new HashSet<string>(
+            rules.Where(rule => rule.Kind == ValidationKinds.ValidKind).Select(rule => rule.Member),
+            System.StringComparer.Ordinal);
+        return RuleProperties(t).Where(property => members.Contains(property.Name))
+            .Select(property => (property.Name, ValidPlace(t, property)));
+    }
+
+    private static Place ValidPlace(INamedTypeSymbol t, IPropertySymbol property)
+    {
+        var written = ValidationRules.Applied(property, true, [ValidationKinds.Valid])
+            .Where(applied => SymbolEqualityComparer.Default.Equals(
+                applied.Declared.ContainingAssembly, t.ContainingAssembly))
+            .Select(applied => applied.Attribute.ApplicationSyntaxReference)
+            .FirstOrDefault(reference => reference is not null);
+        return written is null
+            ? Place.Of(t.Locations.FirstOrDefault(location => location.IsInSource))
+            : Place.Of(written);
     }
 
     private static ValidatedType? Read(
@@ -234,8 +259,9 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
         distinct = [.. distinct.Where(m => m.Rules.Count > 0)];
         if (distinct.Length == 0) return;
 
-        var code = ValidationEmit.Render(distinct.Select(m => (m.TypeFull, m.Rules.ToArray())).ToArray());
-        spc.AddSource("ApiLite.Validators.g.cs", code);
+        var types = distinct.Select(m => (m.TypeFull, m.Rules.ToArray())).ToArray();
+        ReportCycles(spc, distinct, types);
+        spc.AddSource("ApiLite.Validators.g.cs", ValidationEmit.Render(types));
     }
 
     private sealed record ValidatedType(
@@ -243,6 +269,8 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
         EquatableArray<BadTemplate> Bad, EquatableArray<RefusedRule> Refused)
     {
         internal EquatableArray<ParameterRule> Parameters { get; init; }
+
+        internal EquatableArray<(string Member, Place At)> Valids { get; init; }
 
         internal string Scope { get; init; } = "";
     }

@@ -34,6 +34,23 @@ public sealed partial class ValidationGenerator
         "The [{0}] on '{1}' names a method that cannot be resolved for a call. {2} The rule is not emitted.",
         "ApiLite", DiagnosticSeverity.Error, true);
 
+    internal static readonly DiagnosticDescriptor NestedCycle = new(
+        "APILITE045", "A [Valid] member is on a cycle of nested objects",
+        "The [Valid] on '{0}' is on a cycle of nested objects ({1}), so the generated validator does not follow it. "
+        + "Remove [Valid] on a member of the cycle and check that value in the action, or break the cycle.",
+        "ApiLite", DiagnosticSeverity.Error, true);
+
+    private static void ReportCycles(
+        SourceProductionContext spc, ValidatedType[] models, (string TypeFull, ValidationRule[] Rules)[] types)
+    {
+        var written = models.SelectMany(model => model.Valids
+                .Select(valid => (Key: (model.TypeFull, valid.Member), valid.At)))
+            .ToLookup(valid => valid.Key, valid => valid.At);
+        foreach (var (holder, rule, path) in ValidCycles.Find(types))
+            spc.ReportDiagnostic(Diagnostic.Create(
+                NestedCycle, written[(holder, rule.Member)].First().Where(), holder + "." + rule.Member, path));
+    }
+
     private const string TypeAdvice = "Give the member a type the attribute takes, or remove the attribute";
 
     private const string ArgumentAdvice = "Change what the attribute is written with, or remove the attribute";

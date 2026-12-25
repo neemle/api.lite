@@ -141,8 +141,10 @@ public sealed class ValidationNestedRestNameTests
                         + "so the endpoint of a type on a cycle still builds and checks its own rules")]
     public void A_cycle_adds_no_rest_validator()
     {
-        var text = Text();
+        var run = AuthOpenApiRuntime.Generate(Source);
+        var text = run.Text("ApiLite.Validators.g.cs");
 
+        Assert.Equal(2, run.Diagnostics.Count(d => d.Id == "APILITE045"));
         Assert.DoesNotContain("ValidateRest(global::F.Loop", text, StringComparison.Ordinal);
         Assert.DoesNotContain("ValidateRest(global::F.Back", text, StringComparison.Ordinal);
     }
