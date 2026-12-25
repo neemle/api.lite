@@ -35,8 +35,15 @@ internal static class ValidationApiParamConflicts
 
         Func<ValidationRule, bool> Of(string kind) => rule => rule.Kind == kind;
 
-        Pair(doc.Minimum is not null, "minimum", Of(ValidationKinds.MinimumKind), rule => Bound(rule, doc.Minimum!.Value));
-        Pair(doc.Maximum is not null, "maximum", Of(ValidationKinds.MaximumKind), rule => Bound(rule, doc.Maximum!.Value));
+        // A bound is compared with what the attribute was written with, which the rule's text no longer tells.
+        bool Bounds(string kind, double declared) => ValidationRules.Applied(property, true, kinds)
+            .Where(applied => applied.Kind.Kind == kind)
+            .All(applied => Bound(applied.Attribute, declared));
+
+        Pair(doc.Minimum is not null, "minimum", Of(ValidationKinds.MinimumKind),
+            _ => Bounds(ValidationKinds.MinimumKind, doc.Minimum!.Value));
+        Pair(doc.Maximum is not null, "maximum", Of(ValidationKinds.MaximumKind),
+            _ => Bounds(ValidationKinds.MaximumKind, doc.Maximum!.Value));
         Pair(doc.MinLength is not null, "minLength", Of(ValidationKinds.MinLengthKind),
             rule => Length(rule, doc.MinLength));
         Pair(doc.MaxLength is not null, "maxLength", Of(ValidationKinds.MaxLengthKind),
@@ -53,15 +60,15 @@ internal static class ValidationApiParamConflicts
         int.Parse(rule.Args[0], NumberStyles.Integer, CultureInfo.InvariantCulture) == declared;
 
     // Bounds are compared as numbers, so 5 is 5.0; an exclusive bound is never the inclusive one [ApiParam] states. A
-    // bound written as a whole number is compared as one, exactly: a double that is an integer holds that integer, and
-    // neither its shortest text nor its conversion to decimal writes all of it. Any other bound is the text of a double.
-    private static bool Bound(ValidationRule rule, double declared)
+    // long argument is compared exactly: a double that is an integer holds that integer, and no text or conversion of it
+    // writes all of it. A double argument is compared as a double.
+    private static bool Bound(AttributeData attribute, double declared)
     {
-        if (rule.Args[4].Length > 0) return false;
-        var written = rule.Args[3];
-        if (BigInteger.TryParse(written, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var whole))
-            return !double.IsInfinity(declared) && Math.Floor(declared) == declared && whole == new BigInteger(declared);
-        return double.Parse(written, NumberStyles.Float, CultureInfo.InvariantCulture) == declared;
+        if (NumericBounds.IsExclusive(attribute)) return false;
+        var written = attribute.ConstructorArguments.FirstOrDefault().Value;
+        return written is long whole
+            ? Math.Floor(declared) == declared && !double.IsInfinity(declared) && new BigInteger(declared) == whole
+            : Equals(written, declared);
     }
 
     private static string? Format(string kind) => kind switch
