@@ -24,6 +24,8 @@ public sealed class PatOptions
 
     public string? Prefix { get; init => field = value is null ? null : PatTokenText.Prefix(value, nameof(Prefix)); }
 
+    public bool AllowQueryToken { get; init; }
+
     public int MaxTokenLength
     {
         get;
