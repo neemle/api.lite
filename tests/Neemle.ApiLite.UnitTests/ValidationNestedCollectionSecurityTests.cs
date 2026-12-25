@@ -1,5 +1,6 @@
 using System.Reflection;
 using Xunit;
+using static System.StringComparison;
 using static Neemle.ApiLite.Tests.ValidationNestedCollectionFixture;
 using static Neemle.ApiLite.Tests.ValidationNestedFixture;
 
@@ -13,11 +14,7 @@ public sealed class ValidationNestedCollectionSecurityTests
     private const long Ceiling = 4096;
 
     private const string Source = """
-        public static class Counter
-        {
-            public static int Calls;
-            public static bool Fine(string? value) { Calls++; return value != "bad"; }
-        }
+        public static class Counter { __FINE__ }
         public sealed class Bare { [Check(typeof(Counter), "Fine")] public string? Name { get; set; } }
         public sealed class Spot
         {
@@ -33,7 +30,10 @@ public sealed class ValidationNestedCollectionSecurityTests
         public sealed class SpotCollection { [Valid] public IReadOnlyCollection<Spot>? Items { get; set; } }
         """;
 
-    private static readonly Lazy<Assembly> Loaded = new(() => Build(Source).Load());
+    private static string Filled(string source) =>
+        source.Replace("__FINE__", FineMethod, Ordinal).Replace("__SAY__", SayMethod, Ordinal);
+
+    private static readonly Lazy<Assembly> Loaded = new(() => Build(Filled(Source)).Load());
 
     public static TheoryData<string, string, string> Shapes()
     {
@@ -51,6 +51,9 @@ public sealed class ValidationNestedCollectionSecurityTests
 
     private static object Element(string element, string? name) => New(Loaded.Value, element, ("Name", name));
 
+    private static object?[] Okays(string element) =>
+        Enumerable.Repeat<object?>(Element(element, "ok"), Huge).ToArray();
+
     private static long Allocated(object body)
     {
         One(Loaded.Value, body);
@@ -66,8 +69,7 @@ public sealed class ValidationNestedCollectionSecurityTests
     [MemberData(nameof(Shapes))]
     public void A_huge_valid_list_allocates_nothing_per_element(string type, string element, string container)
     {
-        var good = Element(element, "ok");
-        var body = Body(type, element, container, Enumerable.Repeat<object?>(good, Huge).ToArray());
+        var body = Body(type, element, container, Okays(element));
         Calls.SetValue(null, 0);
 
         var spent = Allocated(body);
@@ -80,7 +82,7 @@ public sealed class ValidationNestedCollectionSecurityTests
     [MemberData(nameof(Shapes))]
     public void An_invalid_first_element_short_circuits(string type, string element, string container)
     {
-        var items = Enumerable.Repeat<object?>(Element(element, "ok"), Huge).ToArray();
+        var items = Okays(element);
         items[0] = Element(element, "bad");
         Calls.SetValue(null, 0);
 
@@ -95,7 +97,7 @@ public sealed class ValidationNestedCollectionSecurityTests
     [InlineData("SpotArray", "Spot", "ArrayOf", 99_999)]
     public void A_late_refusal_names_its_index(string type, string element, string container, int at)
     {
-        var items = Enumerable.Repeat<object?>(Element(element, "ok"), Huge).ToArray();
+        var items = Okays(element);
         items[at] = Element(element, "bad");
 
         var answer = One(Loaded.Value, Body(type, element, container, items));
@@ -109,13 +111,12 @@ public sealed class ValidationNestedCollectionSecurityTests
         {
             public static class Seen
             {
-                public static int Calls;
                 public static int Firsts;
                 public static HashSet<string> Codes = new();
-                public static bool Fine(string? value) { Calls++; return value != "bad"; }
+                __FINE__
                 public static bool Unique(string? value) => value is null || Codes.Add(value);
                 public static bool Flaky(string? value) => Firsts++ > 0;
-                public static string? Say(string? value) => value is null or "ok" ? null : "unknown sku " + value;
+                __SAY__
             }
             public class Tag
             {
@@ -163,10 +164,10 @@ public sealed class ValidationNestedCollectionSecurityTests
 
     private const string Deep = """{"grids":[{"rows":[{"cells":[{"name":"bad"}]}]}]}""";
 
-    private static readonly Lazy<Assembly> OnceLite = new(() => AuthOpenApiRuntime.Build(OnceSource));
+    private static readonly Lazy<Assembly> OnceLite = new(() => AuthOpenApiRuntime.Build(Filled(OnceSource)));
 
     private static readonly Lazy<Assembly> OnceStj = new(
-        () => AuthOpenApiRuntime.Build(OnceSource, stj: true, declarations: OnceContext));
+        () => AuthOpenApiRuntime.Build(Filled(OnceSource), stj: true, declarations: OnceContext));
 
     private static async Task<(int Status, string Text, int Calls)> Once(bool stj, string route, string body)
     {
@@ -231,10 +232,7 @@ public sealed class ValidationNestedCollectionSecurityTests
     }
 
     private const string EchoSource = """
-        public static class Echo
-        {
-            public static string? Say(string? value) => value is null or "ok" ? null : "unknown sku " + value;
-        }
+        public static class Echo { __SAY__ }
         public sealed class Sku { [Check(typeof(Echo), "Say")] public string? Code { get; set; } }
         public sealed class SkuQ
         {
@@ -249,7 +247,7 @@ public sealed class ValidationNestedCollectionSecurityTests
         public sealed class Level { [Valid] public List<Named>? Groups { get; set; } }
         """;
 
-    private static readonly Lazy<Assembly> Echoed = new(() => Build(EchoSource).Load());
+    private static readonly Lazy<Assembly> Echoed = new(() => Build(Filled(EchoSource)).Load());
 
     private static object Sku(string type, string code) => New(Echoed.Value, type, ("Code", code));
 
