@@ -17,7 +17,7 @@ implicit using):
 | `[assembly: ApiLiteDenialAudit(typeof(Service), nameof(Method))]` | assembly | the host method that files the row of a refused permission. |
 | `[assembly: ApiLiteWriteAudit(typeof(Service), nameof(Method))]` | assembly | the host method that records the success of an `[McpTool]` write that names `Audit`. |
 | `[Get(route)]`, `[Post(route)]`, `[Put(route)]`, `[Delete(route)]` | method | the method is an action answering that verb on `route` (joined to the controller's prefix in the route-prefix model, used as written otherwise). |
-| `[ApiParam(description)]` | parameter or property | on an action parameter: publishes a description and, optionally, constraints (`Values`, `MinLength`, `MaxLength`, `Minimum`, `Maximum`, `Format`, ...) in OpenAPI and enforces them in the endpoint and in the MCP tool of the same method. On a property of a body record: the description of that member's MCP argument, published in `tools/list` only (the OpenAPI body schema carries none); `APILITE014` refuses one that no `[McpTool]` publishes. |
+| `[ApiParam(description)]` | parameter or property | on an action parameter: publishes a description and, optionally, constraints (`Values`, `MinLength`, `MaxLength`, `Minimum`, `Maximum`, `Format`, ...) in OpenAPI and enforces them in the endpoint and in the MCP tool of the same method. On a property of a body record: the description of that member's MCP argument, published in `tools/list` only (the OpenAPI body schema carries none); `APILITE014` refuses one that no `[McpTool]` publishes. A constraint on such a property is checked by its validation attribute only ([APILITE047](diagnostics.md#apilite047-and-apilite048-one-constraint-stated-twice-on-a-body-member)). |
 | `[Authorize]` | method | the action requires an authenticated caller (`IAuthenticator`). |
 | `[RequirePermission(permission)]` | method | the action requires a permission: the `Permission` method of the root of the chain of the model its route names, or `IAuthorizer` when there is none. |
 | a gate attribute of your own | method | a class of the host's, declared with `[assembly: ApiLiteGate]`: replaces the default question of the model its route, or the tool's `[McpAccess]`, names by the gate's method (an owner check, a member check). Only a declared class is a gate. |
@@ -279,6 +279,24 @@ and day; a text that leaves one out (`5/6`, `10:30`) is refused, not completed f
 refuses surrounding white space. A number that a request body reads into an enum is one that a member names, or on a
 `[Flags]` enum a combination of them (zero only when a member is zero); any other is
 `400 {"error":"invalid JSON body"}`. A converter of the application's own reads its values as it reads them.
+
+### Rules in the OpenAPI document
+
+The property schema of a request body states the rules the validator checks on it: `enum`, `pattern` (the .NET text,
+which an ECMA-262 reader may read differently; with `maxLength` 1000, the longest value a `[Pattern]` takes),
+`minimum`, `maximum`, `minItems`, `maxItems` and `format: "uri"`. `format: "email"`, `minLength` and the `maxLength` of
+`[MaxLength]` are published when `ApiLitePublishValidation` is `true`. `[Check]` publishes nothing.
+
+A component schema states its rules only where every request body that reaches it is checked: it is the body of a type
+that has a validator, or a `[Valid]` member of a checked type. A component that is also reached another way (a member
+without `[Valid]`, a dictionary value, a collection or dictionary as the body, a type with no validator, anything below
+those, in any controller) states none.
+
+`tools/list` states the same keywords on the arguments of a body shape, exactly when the tool calls the shape's
+validator, with an exclusive bound in the JSON Schema form. `[Required]` adds nothing to `required`. The rules of nested
+objects and elements are enforced and not published, since the argument schema has no nested node. A catalogue written by
+hand publishes what it writes. `required` is published as before. With an OpenAPI version of `3.1.x`,
+`OpenApiDocument.Compose` writes an exclusive bound in the 3.1 form.
 
 ### Email and URL formats
 

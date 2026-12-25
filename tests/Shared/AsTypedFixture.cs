@@ -157,15 +157,18 @@ internal static class AsTypedFixture
         new JsonCodecGenerator()));
 
     // The source compiled by the generators, its bodies read by the emitted JSON codecs, loaded and registered.
-    internal static Assembly Load(string name, string source, params IIncrementalGenerator[] generators)
+    internal static Assembly Load(string name, string source, params IIncrementalGenerator[] generators) =>
+        Load(name, source, [], generators);
+
+    internal static Assembly Load(
+        string name, string source, (string Key, string Value)[] further,
+        params IIncrementalGenerator[] generators)
     {
+        var properties = further.ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
+        properties["build_property.ApiLiteJson"] = "jsonlite";
         var run = GeneratorCompileHarness.Run(
             GeneratorCompileHarness.Compile(name, source, GeneratorCompileHarness.PlatformReferences()),
-            new BuildProperties(new Dictionary<string, string>(StringComparer.Ordinal)
-            {
-                ["build_property.ApiLiteJson"] = "jsonlite",
-            }),
-            generators);
+            new BuildProperties(properties), generators);
         EndpointRuntimeHarness.AssertNoErrors("generator", run.Diagnostics);
         var assembly = GeneratorCompileHarness.EmitAndLoad(run);
         RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
@@ -195,13 +198,19 @@ internal static class AsTypedFixture
         return (answer.StatusCode, text.GetString()!);
     }
 
-    internal static async Task<(bool Refused, string Text)> Tool(
-        string tool, string arguments, IAdmissionStage? admission = null, Guid? user = null)
+    internal static Task<(bool Refused, string Text)> Tool(
+        string tool, string arguments, IAdmissionStage? admission = null, Guid? user = null) =>
+        Call(Built.Value, "Typed.TypedMcp", tool, arguments, admission, user);
+
+    // A tool of a generated host, called through its dispatcher.
+    internal static async Task<(bool Refused, string Text)> Call(
+        Assembly assembly, string hostName, string tool, string arguments, IAdmissionStage? admission = null,
+        Guid? user = null)
     {
         var collection = EndpointRuntimeHarness.BaseServices(null);
         if (admission is not null) collection.AddSingleton(admission);
         await using var services = collection.BuildServiceProvider();
-        var host = Activator.CreateInstance(Built.Value.GetType("Typed.TypedMcp")!)!;
+        var host = Activator.CreateInstance(assembly.GetType(hostName)!)!;
         var dispatch = host.GetType().GetMethod("GeneratedTool", BindingFlags.NonPublic | BindingFlags.Instance)!;
         using var parsed = JsonDocument.Parse(arguments);
         var userId = user ?? Caller;
