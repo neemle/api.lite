@@ -217,17 +217,17 @@ public static class McpArgs
         + ". " + McpEmptyString.Clear + " A value that is neither is refused rather than guessed. Nothing was changed.";
 
     public static bool TryStrSet(JsonElement a, string name, out List<string>? value, out string error) =>
-        ReadStrings(a, name, (false, false), out value, out error);
+        TryStrSet(a, name, out value, out error, false);
 
     public static bool TryStrSet(
         JsonElement a, string name, out List<string>? value, out string error, bool emptyTaken) =>
-        ReadStrings(a, name, (emptyTaken, true), out value, out error);
+        ReadStrings(a, name, emptyTaken, out value, out error);
 
     public static bool TryStrList(JsonElement a, string name, out List<string>? value, out string error) =>
         TryStrSet(a, name, out value, out error, true);
 
     private static bool ReadStrings(
-        JsonElement a, string name, (bool Empty, bool Padded) taken, out List<string>? value, out string error)
+        JsonElement a, string name, bool emptyTaken, out List<string>? value, out string error)
     {
         value = null;
         error = "";
@@ -239,13 +239,12 @@ public static class McpArgs
             case JsonValueKind.String:
             {
                 var one = McpScalarReads.Text(el);
-                var blank = $"{name} must not be blank; " + McpEmptyString.SetBlankTail;
-                if (Unfit(name, one, blank, taken.Padded) is { } refused)
+                if (string.IsNullOrWhiteSpace(one))
                 {
-                    error = refused;
+                    error = $"{name} must not be blank; " + McpEmptyString.SetBlankTail;
                     return false;
                 }
-                value = [one!];
+                value = [one];
                 return true;
             }
             case JsonValueKind.Array:
@@ -259,14 +258,14 @@ public static class McpArgs
                         return false;
                     }
                     var v = McpScalarReads.Text(item);
-                    if (Unfit(name, v, $"{name} must not contain blank values.", taken.Padded) is { } refused)
+                    if (string.IsNullOrWhiteSpace(v))
                     {
-                        error = refused;
+                        error = $"{name} must not contain blank values.";
                         return false;
                     }
-                    list.Add(v!);
+                    list.Add(v);
                 }
-                if (list.Count == 0 && !taken.Empty)
+                if (list.Count == 0 && !emptyTaken)
                 {
                     error = EmptySetArgumentMessage(name);
                     return false;
@@ -278,14 +277,6 @@ public static class McpArgs
                 error = $"{name} must be an array of strings (or a single string); got a {WireKind(el.ValueKind)}.";
                 return false;
         }
-    }
-
-    private static string? Unfit(string name, string? text, string blank, bool paddingTaken)
-    {
-        if (string.IsNullOrWhiteSpace(text)) return blank;
-        return paddingTaken || text.Trim().Length == text.Length
-            ? null
-            : $"{name} must not contain values with leading or trailing whitespace.";
     }
 
     public static bool TryScalarMap(
