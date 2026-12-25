@@ -208,7 +208,9 @@ The parameters of a method are not reported here: `APILITE006` reports one on a 
 `[McpTool]` method, and a parameter of any other method is no input the library reads. There `APILITE006` reports an
 ignored `property:` or `field:` target as well. A tool of a referenced library is reported at the host (the project that
 declares `[McpToolHost]`), without a source position. An ignored target is not stored in a binary, so the host cannot
-see one on a tool of a referenced library.
+see one on a tool of a referenced library. For such a tool, moving the rule to a body type helps only where that type
+is declared in a project the generators run in: one left in a library without them gets `APILITE030` and is not
+validated.
 
 ## APILITE040: a declared model route that authenticates nobody
 
@@ -459,8 +461,8 @@ different things and never the same member:
   type it does not take. `[Required]`, `[Email]`, `[MinLength]` or `[MaxLength]` on a type it does not take is no rule.
 - **APILITE033**: an MCP tool whose body shape has a validator but a rule on a member the tool never sets (the tool
   binds the positional members of the shape from its arguments and no other). The validator would read a value
-  nothing sets and refuse every call, so the tool does not call it, and none of the rules of that shape is checked,
-  the ones on bound members too. Make the member a constructor parameter of the type, or remove the rule and check the
+  nothing sets, and a rule that refuses that value, as `[Required]` does, would refuse every call, so the tool does not
+  call it, and none of the rules of that shape is checked, the ones on bound members too. Make the member a constructor parameter of the type, or remove the rule and check the
   value in the action. It is reported at the parameter, naming the rules left unchecked and the member never set.
 - **APILITE031**: a member of a type the generators read for any generated artifact (request bodies, the `T` of
   `Task<Outcome<T>>`, MCP argument and result shapes and the types reachable from them) that the generators never saw,
@@ -499,6 +501,16 @@ that property is passed to the compiler task alone, which is why it does promote
 default build. `#pragma warning disable` and an `.editorconfig` severity do not apply to it, as said above. Fixing its
 cause, as above, removes it in every mode. APILITE031 is reported by an analyzer that stays in the compiler in every
 mode, so its `#pragma` and `.editorconfig` apply in all of them.
+
+## APILITE032: a rule on a property the validator cannot read
+
+The cases are listed in [Which body types are validated](concepts.md#which-body-types-are-validated). Three things
+about the report:
+
+- A rule that a member of the same name hides is reported at each validated type below the hiding one, not once.
+- A public property takes the place of a base property of its JSON name whether or not it can be read: a `new` property
+  with a private getter, or with none, drops the rules of the base property and draws no `APILITE032`.
+- A validation attribute on an indexer of an interface is reported twice, at the interface and at the implementing type.
 
 ## APILITE043: a Pattern the validator cannot use
 

@@ -99,6 +99,12 @@ Each of these is a stated limit, pinned by a test of the analyzer or of the body
   not detected, as long as the attribute leaves the set of listed properties as it was. The attribute limit is pinned
   today for a type-level attribute (C# 12); a peer that adds an attribute to a property needs partial properties
   (C# 13).
+- A validation attribute that a peer adds to an existing member is such an attribute: `APILITE031` does not fire, and
+  neither the validator nor a published schema has the rule. The rules of a property that a peer adds are not read
+  either; `APILITE031` reports the property.
+- A `[Check]` method and the type of a `[Valid]` member have to be declared in source with their rules, since a peer's
+  output is not there when the ApiLite generators read: a method only a peer declares is `APILITE044`, and a `[Valid]`
+  member whose type has no rule in source is `APILITE042`.
 - A type a peer defines as a whole is in no manifest, because the ApiLite generators never saw it: it is not reported.
 - A type of a referenced assembly has no manifest entry, so it is never reported, and its own properties are not
   followed (its type arguments are). The same holds for a type of the compilation's own source that nothing above

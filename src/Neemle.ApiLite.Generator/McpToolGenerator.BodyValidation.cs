@@ -161,8 +161,9 @@ public sealed partial class McpToolGenerator
         "APILITE033", "A validation rule is on a member an MCP tool never sets",
         "Body parameter '{0}' of '{1}' has type '{2}', which has a validator, but the tool does not call it, so "
         + "none of the rules on {3} is checked: {4} {5} the tool never sets (it binds the positional members "
-        + "of a body shape from its arguments and no other), and a validator that read {6} would refuse every call. "
-        + "Make {7} of the type, or remove {8} and check {9} in the action.",
+        + "of a body shape from its arguments and no other), and a validator that read {6} would refuse every call "
+        + "wherever a rule refuses a value that was not sent. Make {7} of the type, or remove {8} and check {9} in "
+        + "the action.",
         "ApiLite", DiagnosticSeverity.Warning, true);
 
     private static string Quoted(IEnumerable<string> names) =>
