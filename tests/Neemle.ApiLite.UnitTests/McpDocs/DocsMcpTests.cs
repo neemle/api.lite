@@ -33,7 +33,7 @@ public sealed class DocsMcpTests
             .ToArray();
 
         Assert.NotEmpty(mentioned);
-        Assert.Empty(mentioned.Where(name => !names.Contains(name)));
+        Assert.DoesNotContain(mentioned, name => !names.Contains(name));
     }
 
     [Fact(DisplayName = "[APIL-123 AC2] every default the configuration manual states is the option's default")]
@@ -54,8 +54,8 @@ public sealed class DocsMcpTests
     {
         var pages = string.Concat(OptionPages.Select(Page));
 
-        Assert.Empty(Options().Select(option => option.Name)
-            .Where(name => !Regex.IsMatch(pages, @"\b" + name + @"\b")));
+        Assert.DoesNotContain(
+            Options().Select(option => option.Name), name => !Regex.IsMatch(pages, @"\b" + name + @"\b"));
     }
 
     [Theory(DisplayName = "[APIL-123 AC2] the diagnostics of the event declarations are in the diagnostics page")]
