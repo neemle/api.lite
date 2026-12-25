@@ -21,7 +21,7 @@ implicit using):
 | `[Authorize]` | method | the action requires an authenticated caller (`IAuthenticator`). |
 | `[RequirePermission(permission)]` | method | the action requires a permission: the `Permission` method of the root of the chain of the model its route names, or `IAuthorizer` when there is none. |
 | a gate attribute of your own | method | a class of the host's, declared with `[assembly: ApiLiteGate]`: replaces the default question of the model its route, or the tool's `[McpAccess]`, names by the gate's method (an owner check, a member check). Only a declared class is a gate. |
-| `[CurrentUser]`, `[CurrentPat]` | parameter | binds the authenticated user id, or the personal access token the request came with. |
+| `[CurrentUser]`, `[CurrentPat]` | parameter | binds the authenticated user id, or the request's credential: on MCP the caller (`McpCaller`) or, for a PAT caller, the host type `IPatMapper<TPat>` returns; `null` on REST. |
 | `CancellationToken` (no attribute) | parameter | the request's abort token, handed over by the framework: `RequestAborted` on REST, and on an `[McpTool]` the token of the request that carries the call (cancelled when the client aborts it). It is never an argument a caller sends, never in `inputSchema` or the OpenAPI document, and one is allowed per action. |
 | `[McpTool(name)]` | method | the action is also an MCP tool; see the attribute's members for its description, masking and view. |
 | `[McpAccess(class)]` | method | how an MCP tool's call is admitted to the models it names: `Bound` (the id is in an argument), `Resolved` (the model's `Resolve` turns an entity id into the model's id) or `Unscoped` (no model applies, with a `Reason`). A host that declares at least one model needs one on every tool; a host that declares none needs none (an `Unscoped` one is accepted and ignored, and a `Bound` or `Resolved` one names a model nobody declares: `APILITE026`). |
@@ -306,6 +306,16 @@ call reaches the admission stage with its request through it). `MapApiLite()` th
 
 ## Security and admission: REST and MCP
 
+The providers that name a caller, their order, the PAT provider and ASP.NET delegation are in
+[authentication](authentication.md). The attributes and options this adds:
+
+| Name | What it does |
+| --- | --- |
+| `[Authorize(Scheme = "a,b")]` | only the named providers may authenticate the caller of the action or tool |
+| `[CurrentPat]` on a host type | on MCP, filled by `IPatMapper<TPat>` for a PAT caller |
+| `options.Auth.Rest`, `options.Auth.Mcp` | the ordered provider list of each surface |
+| `options.Auth.ProviderTimeout` | the time one provider has; default 5 seconds |
+
 An action requires authentication when its class or method carries `[Authorize]`, when it carries `[RequirePermission]`,
 or when a parameter carries `[CurrentUser]`; its permission is the `[RequirePermission]` argument. The generators read
 this in one place (`ActionSecurity`), so an action that is both a REST endpoint and an `[McpTool]` is private on both or
@@ -314,12 +324,20 @@ public on both. There is no `[AllowAnonymous]` and no policy name.
 In this order, on both surfaces:
 
 1. Authentication. REST: `IAuthenticator`; no caller answers `401 {"error":"Unauthorized"}`. MCP: a caller whose
-   `McpCaller.UserId` is missing or is not a Guid is refused on a private tool with the tool error of kind `Forbidden`
-   and the text `Unauthorized`; nothing runs and nothing is audited. The refusal is the first statement of the MCP
-   wrapper, before any argument is read, and the generated host asks it of a private tool before it checks the call's
-   arguments (`McpHost.RequiresAuthentication`), so an anonymous caller learns nothing from an argument error. A host
-   that serves MCP through its own endpoint (see below) checks arguments in its own order: it puts the same refusal
-   before `ValidateShape`.
+   `McpCaller.UserId` is missing or is the empty Guid is refused on a private tool with the tool error of kind
+   `Forbidden` and the text `Unauthorized`. A caller whose subject is not a Guid is a bad request where the current
+   user is needed as a Guid, with the text `the current user's identifier is not a GUID`: MCP answers every private
+   tool with the tool error of kind `Validation`; REST answers `400 {"error":...}` on an endpoint with a `Guid`
+   `[CurrentUser]`, a model gate, a route ownership hook or a denial audit that takes the actor, and on every
+   authenticated endpoint where `ApiLiteActorEnter` is bound. Any other REST endpoint serves that caller, and
+   `IAuthorizer` is asked about the subject text as sent. A public MCP tool opens no actor scope for a caller with no
+   GUID user (anonymous, not a Guid or the empty Guid). A public tool that names `Audit` or `AuditDenial` records the
+   actor, so with no GUID user it answers a subject that is not a Guid with the same tool error of kind `Validation`; an
+   anonymous caller is recorded as the empty Guid. In every refusal nothing runs and nothing is audited. On MCP
+   the generated host refuses a private tool before it checks the call's arguments
+   (`McpHost.RequiresAuthentication`), so such a caller learns nothing from an argument error. A host that serves MCP
+   through its own endpoint (see below) checks arguments in its own order: it puts the same refusal before
+   `ValidateShape`.
 2. The models. REST: the model gate of the route. It reads the id of the token the route names, asks the model's
    question (`Reach`, or the method of the gate the action carries), writes the id into the facts type when the host
    declares one, and asks `ParentOf` for each parent up the chain, writing each parent's id too; a parent that is not
