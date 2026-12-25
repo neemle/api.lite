@@ -10,6 +10,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Neemle.ApiLite;
 
 namespace ApiLiteDemo;
@@ -179,11 +180,24 @@ public static class DemoCheck
 
     static HttpRequestMessage Modern(string method, string? name, string body)
     {
-        var request = new HttpRequestMessage(HttpMethod.Post, "/mcp") { Content = Json(body) };
+        var request = new HttpRequestMessage(HttpMethod.Post, "/mcp") { Content = Json(WithMeta(body)) };
         request.Headers.Add("MCP-Protocol-Version", "2026-07-28");
         request.Headers.Add("Mcp-Method", method);
         if (name is not null) request.Headers.Add("Mcp-Name", name);
         return request;
+    }
+
+    // Revision 2026-07-28: every request names its protocol version and the client's capabilities under params._meta.
+    static string WithMeta(string body)
+    {
+        var message = JsonNode.Parse(body)!.AsObject();
+        if (message["params"] is not JsonObject parameters) message["params"] = parameters = new JsonObject();
+        parameters["_meta"] = new JsonObject
+        {
+            ["io.modelcontextprotocol/protocolVersion"] = "2026-07-28",
+            ["io.modelcontextprotocol/clientCapabilities"] = new JsonObject(),
+        };
+        return message.ToJsonString();
     }
 
     static async Task<string> ModernAsync(HttpClient http, string method, string? name, string body)

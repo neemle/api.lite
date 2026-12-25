@@ -70,9 +70,11 @@ internal sealed class EventsHttpRig : IAsyncDisposable
 
     internal static HttpRequestMessage Request(string method, string? parameters, string? version, string? name)
     {
+        var body = PollWire.Request(method, parameters);
         var request = new HttpRequestMessage(HttpMethod.Post, "/mcp")
         {
-            Content = new StringContent(PollWire.Request(method, parameters), Encoding.UTF8, "application/json"),
+            Content = new StringContent(
+                version is null ? body : ModernMeta.Complete(body), Encoding.UTF8, "application/json"),
         };
         if (version is not null)
         {
