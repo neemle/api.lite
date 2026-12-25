@@ -2,6 +2,7 @@ using Neemle.ApiLite.Generator;
 using Xunit;
 using static System.StringComparison;
 using static Neemle.ApiLite.Tests.ValidationNestedCollectionFixture;
+using static Neemle.ApiLite.Tests.ValidationNestedCycleTests;
 using static Neemle.ApiLite.Tests.ValidationNestedFixture;
 using static Neemle.ApiLite.Tests.ValidationWatchdog;
 
@@ -90,11 +91,9 @@ public sealed class ValidationNestedCollectionCycleTests
     [InlineData(Bare, "A", 2)]
     public void The_walk_visits_each_distinct_type_once(string source, string root, int distinct)
     {
-        var built = RunWithWatchdog(() => Build(source));
-        var visited = RunWithWatchdog(
-            () => ValidTargets.Walk(built.Source.GetTypeByMetadataName("Probe." + root)!, built.Source.Assembly));
+        var walked = Walked(source, root);
 
-        Assert.Equal(distinct, visited.Count);
-        Assert.Equal(distinct, visited.Select(type => type.ToDisplayString()).Distinct().Count());
+        Assert.Equal(distinct, walked.Visited);
+        Assert.Equal(distinct, walked.Distinct);
     }
 }

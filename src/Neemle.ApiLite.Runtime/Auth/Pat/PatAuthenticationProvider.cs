@@ -38,9 +38,17 @@ public sealed class PatAuthenticationProvider : IAuthenticationProvider, IPatCre
         return await LookupAsync(context, presented.Token, cancellationToken);
     }
 
-    private static OpenApiSecuritySchemeObject SchemeOf(PatOptions options) => options.HeaderName is null
-        ? OpenApiSecuritySchemeObject.Http("bearer", "PAT")
-        : OpenApiSecuritySchemeObject.ApiKey(AuthParameterLocation.Header, options.HeaderName);
+    private static OpenApiSecuritySchemeObject SchemeOf(PatOptions options)
+    {
+        if (options.AllowQueryToken)
+        {
+            return OpenApiSecuritySchemeObject.ApiKey(AuthParameterLocation.Query, PatCarrier.QueryName);
+        }
+
+        return options.HeaderName is null
+            ? OpenApiSecuritySchemeObject.Http("bearer", "PAT")
+            : OpenApiSecuritySchemeObject.ApiKey(AuthParameterLocation.Header, options.HeaderName);
+    }
 
     private static bool Expired(HttpContext context, PatIdentity identity) =>
         identity.ExpiresAt is { } at && at <= context.RequestServices.GetRequiredService<TimeProvider>().GetUtcNow();
