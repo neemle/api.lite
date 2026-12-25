@@ -12,7 +12,11 @@ internal static class SecurityMarker
 
     // The parameterised form, for an action that declares [Authorize(Scheme = ...)]: the list as written stands between
     // the two. ':' and ',' are in no provider name, so the form names no scheme a provider could declare.
+#if APILITE_GENERATOR
+    internal const string ListPrefix = "[{\"" + SchemeName + "#";
+#else
     internal const string ListPrefix = "[{\"" + SchemeName + ":";
+#endif
 
     internal const string ListSuffix = "\":[]}]";
 }

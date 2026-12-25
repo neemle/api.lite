@@ -36,7 +36,9 @@ internal static class SecuritySubstitution
     private static string? Served(IReadOnlyList<IAuthenticationProvider> providers, string? list)
     {
         IAuthenticationProvider[] listed = [.. providers.Where(p => list is null || SchemeList.Permits(list, p.Name))];
-        return listed.Length == 0 ? null : RestSecurityJson.Alternatives(listed, []);
+        return list is null || listed.Length == 0
+            ? RestSecurityJson.Alternatives(listed, [])
+            : "[{" + string.Join(",", listed.Select(p => "\"" + p.Name + "\":[]")) + "}]";
     }
 
     private static string? Written(string value, Func<string?, string?> requirements)
