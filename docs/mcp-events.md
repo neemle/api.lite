@@ -105,6 +105,8 @@ subscription; anyone else is answered `-32023` with `data.kind` `subscription`, 
 `IMcpWebhookStore` holds the subscriptions. The default is in memory and not durable: a restart forgets them, and each
 instance has its own. Several instances, and subscriptions without expiry, need a store of the host's own, which also
 grants the claim (`TryClaimAsync`) that lets one instance deliver a subscription at a time.
+A host's store keeps every member of a subscription, `MaxAgeMs` and `MaxAgeAskedAt` included: the age limit of a later
+read is worked out from the two. `SaveCursorAsync` clears `MaxAgeMs`.
 
 ### Delivering
 
@@ -114,14 +116,18 @@ subscription from its saved position and POSTs each occurrence as `{eventId, nam
 - A `2xx` ends a message. `410` and `413` are not retried. Anything else, a redirect included, is retried with the same
   `webhook-id`, a fresh timestamp and signature, and waits that double from `McpOptions.WebhookRetryBaseMs`, up to
   `McpOptions.WebhookMaxAttempts`; then the message is dropped.
-- Delivery is at least once. A receiver removes duplicates by `webhook-id`.
+- Delivery is at least once. A receiver removes repeats of one message by `webhook-id`, and an occurrence that is
+  delivered again by its `eventId`: a later pass sends it with a new `webhook-id`.
 - Before each message the type's gate and access are asked for the stored caller, in a scope of its own. The admission
   stage is not asked: there is no request. A refusal, a removed type, a changed schema or a type that no longer offers
   webhook sends `{"type":"terminated","error":{...}}` and removes the subscription. A gate or authorizer that throws
   counts as a refusal.
 - A read that lost occurrences sends `{"type":"gap","cursor":...}` first.
-- Before every attempt the subscription is read again: removed or expired gets nothing more. Unsubscribing, and stopping
-  the host, cancel the attempt in flight.
+- Before every attempt the subscription is read again: removed or expired gets nothing more. Stopping the host, and
+  unsubscribing on the instance that delivers, cancel the attempt in flight; an unsubscribe on another instance is seen
+  before the next attempt.
+- A subscription's `maxAgeMs` limits what is replayed from the position asked for. Until that position first moves, the
+  limit grows by the time since it was asked, up to `McpOptions.EventMaxAgeMsBound`.
 
 ### Signing
 

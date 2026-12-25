@@ -12,17 +12,17 @@ internal static class McpSubscriptionsListen
 
     private const string EventsMember = "eventsListChanged";
 
-    private const string NotABoolean = "Invalid params: eventsListChanged is not a boolean";
+    private const string NotAnObject = "Invalid params: notifications is not an object";
 
     internal static async Task<IResult> HandleAsync(McpModernCall call)
     {
         if (McpStreamRequestId.Refusal(call) is { } refused) return refused;
         if (Repeated(call.Root) is { } twice)
             return McpEventsPollAnswer.Refused(call.Id, McpEventRefusedException.Invalid(twice));
-        if (Unreadable(call.Root))
+        if (Flaw(call.Root) is { } flaw)
             return McpEraResult.Json(
                 StatusCodes.Status400BadRequest,
-                McpWire.RpcError(call.Id, McpEventsPollAnswer.InvalidParams, NotABoolean));
+                McpWire.RpcError(call.Id, McpEventsPollAnswer.InvalidParams, flaw));
         var services = call.Http.RequestServices;
         var apiLite = services.GetRequiredService<ApiLiteOptions>();
         var options = apiLite.Mcp;
@@ -43,9 +43,20 @@ internal static class McpSubscriptionsListen
 
     private static JsonElement? Filter(JsonElement root) => Member(Member(root, "params"), "notifications");
 
-    // true opts in; false, null and an absent member do not; anything else is a wrong request, never dropped.
-    private static bool Unreadable(JsonElement root) => Member(Filter(root), EventsMember) is
-        { ValueKind: not (JsonValueKind.True or JsonValueKind.False or JsonValueKind.Null) };
+    // An absent or null filter asks for nothing. A filter that is not an object, or an opt-in that is not a boolean,
+    // is a wrong request, never dropped.
+    private static string? Flaw(JsonElement root)
+    {
+        if (Filter(root) is not { ValueKind: not JsonValueKind.Null } filter) return null;
+        if (filter.ValueKind != JsonValueKind.Object) return NotAnObject;
+        return NotABoolean(filter, ToolsMember) ?? NotABoolean(filter, EventsMember);
+    }
+
+    // true opts in; false, null and an absent member do not.
+    private static string? NotABoolean(JsonElement filter, string member) => Member(filter, member) is
+        { ValueKind: not (JsonValueKind.True or JsonValueKind.False or JsonValueKind.Null) }
+            ? "Invalid params: " + member + " is not a boolean"
+            : null;
 
     private static bool Wants(JsonElement root, string member) =>
         Member(Filter(root), member) is { ValueKind: JsonValueKind.True };
