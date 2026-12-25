@@ -8,7 +8,7 @@ namespace Neemle.ApiLite.Generator;
 
 // A method that is both an endpoint and a tool holds a route or query parameter to its [ApiParam] constraints on both:
 // the tool applies the endpoint's conditions to the bound argument and refuses with the endpoint's text. The checks join
-// the body validator's, after authentication, tenancy admission and permission, so a refused caller learns nothing.
+// the body validator's, after authentication, admission and permission, so a refused caller learns nothing.
 public sealed partial class McpToolGenerator
 {
     // Whether the endpoint generator reads an action from the method.
