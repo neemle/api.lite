@@ -4,7 +4,7 @@ namespace Neemle.ApiLite.Tests;
 [Trait("Layer", "Unit")]
 public sealed class PatAttackReviewTests
 {
-    [Fact]
+    [Fact(DisplayName = "[SEC][UC-031] [APIL-135 AC4] a synchronous lookup that outlives the bound is Failed")]
     public async Task Synchronous_lookup_that_outlives_the_bound_is_failed()
     {
         var time = new ManualTimeProvider();

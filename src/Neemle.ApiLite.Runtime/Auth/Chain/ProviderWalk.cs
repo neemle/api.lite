@@ -23,6 +23,7 @@ internal static class ProviderWalk
     private static async Task<ChainOutcome> CallAsync(
         HttpContext ctx, IAuthenticationProvider provider, TimeSpan bound, TimeProvider time)
     {
+        var started = time.GetTimestamp();
         using var expiry = new CancellationTokenSource(bound, time);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(expiry.Token, ctx.RequestAborted);
         Task<AuthResult>? pending = null;
@@ -31,7 +32,7 @@ internal static class ProviderWalk
             pending = provider.AuthenticateAsync(ctx, linked.Token);
             var result = await pending.WaitAsync(linked.Token);
             linked.Token.ThrowIfCancellationRequested();
-            return Classify(result);
+            return time.GetElapsedTime(started) < bound ? Classify(result) : ChainOutcome.Failed;
         }
         catch (Exception)
         {
