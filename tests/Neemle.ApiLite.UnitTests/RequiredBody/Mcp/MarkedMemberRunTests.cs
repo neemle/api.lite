@@ -17,7 +17,8 @@ public sealed class MarkedMemberRunTests
             [property: System.Text.Json.Serialization.JsonRequired] List<string>? Labels,
             [property: System.Text.Json.Serialization.JsonRequired] string? Title,
             [property: System.Text.Json.Serialization.JsonRequired] int? Count,
-            [property: System.Text.Json.Serialization.JsonRequired] List<Row>? Rows);
+            [property: System.Text.Json.Serialization.JsonRequired] List<Row>? Rows,
+            List<string>? Loose = null);
 
         [Authorize]
         public class BatchTools
@@ -63,6 +64,7 @@ public sealed class MarkedMemberRunTests
                           + "value")]
     [InlineData("m.batch", """{"labels":null,"title":null,"count":null,"rows":null}""")]
     [InlineData("m.batch", """{"labels":["a"],"title":"","count":2,"rows":[{"note":null}]}""")]
+    [InlineData("m.batch", """{"labels":[],"title":null,"count":null,"rows":null}""")]
     [InlineData("m.spelt", """{"labels":null,"caption":null,"count":null,"rows":[{"note":"n"}]}""")]
     public void A_marked_member_that_was_sent_runs(string tool, string arguments)
     {
@@ -70,6 +72,14 @@ public sealed class MarkedMemberRunTests
 
         Assert.False(answer.IsError, answer.Text);
         Assert.Equal(1, ran);
+    }
+
+    [Fact(DisplayName = "[SEC][APIL-212 AC18] a nullable string list that is not marked still refuses no values")]
+    public void An_unmarked_nullable_list_still_refuses_no_values()
+    {
+        var (answer, ran) = Call("""{"labels":null,"title":null,"count":null,"rows":null,"loose":[]}""");
+
+        Assert.Equal((true, McpArgs.EmptySetArgumentMessage("loose"), 0), (answer.IsError, answer.Text, ran));
     }
 
     [Theory(DisplayName = "[APIL-212 AC17] tools/list marks a member marked required as required, unless a call may "

@@ -76,7 +76,8 @@ public sealed partial class McpToolGenerator
                     : new[] { Casing.Camel(field.Name) },
                 BinderFor(field.Type)?.Helper))
             .ToList();
-        demanded.UnionWith(lists.Concat(marked.Select(member => member.Names[0])));
+        demanded.UnionWith(lists);
+        demanded.UnionWith(marked.Where(member => member.Names.Length == 1).Select(member => member.Names[0]));
         return ListsSent(parameter, lists).Concat(marked.Select((member, at) =>
         {
             var omitted = $"__omitted{parameter.Ordinal}_{at}";
