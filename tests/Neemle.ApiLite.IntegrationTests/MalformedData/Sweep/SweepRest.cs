@@ -45,7 +45,7 @@ internal static class SweepRest
                 }
             }
 
-            public sealed record Part(string Label);
+            public sealed record Part([property: Required] string Label);
 
             public sealed record Doc(
                 string Name, Guid Owner, DateOnly Due, DateTimeOffset At, int Count, double Wide, float Narrow,

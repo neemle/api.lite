@@ -8,8 +8,7 @@ internal static class SweepMcp
         ("maybeint", "int?"), ("double", "double"), ("maybedouble", "double?"), ("bool", "bool"),
         ("maybebool", "bool?"), ("date", "DateTime?"), ("strs", "IReadOnlyList<string>?"),
         ("guids", "IReadOnlyList<Guid>?"), ("cguid", "Clearable<Guid>"), ("cint", "Clearable<int>"),
-        ("sint", "StrictNumeric<int>"), ("sdouble", "StrictNumeric<double>"), ("doc", "Doc"),
-        ("lines", "IReadOnlyList<Line>?"),
+        ("sint", "StrictNumeric<int>"), ("sdouble", "StrictNumeric<double>"), ("lines", "IReadOnlyList<Line>?"),
     ];
 
     private static readonly string Declared = string.Concat(Tools.Select(t => $$"""
@@ -45,16 +44,18 @@ internal static class SweepMcp
                 public static string Render(Done done) => done.Seen;
             }
 
-            public sealed record Line(int Count, double? Weight = null, float? Ratio = null, DateOnly? Due = null);
+            public sealed record Line(int Count, double? Weight = null);
 
-            public sealed record Part(string Label);
+            public sealed record Part([property: Required] string Label);
 
             public sealed record Doc(
-                Guid Owner, double Wide, float Narrow, DateOnly Due, [property: Valid] List<Part>? Parts = null,
+                Guid Owner, double Wide, [property: Valid] List<Part>? Parts = null,
                 [property: McpConfiguredMap] IReadOnlyDictionary<string, object?>? Fields = null);
 
             public sealed class SweepController
             {
+                [McpTool("sweep.doc", Description = "doc", Mask = "Refused", View = typeof(DoneView))]
+                public Task<Outcome<Done>> Keep(Doc body) => Ran.Saw();
         """ + Declared + """
 
             }

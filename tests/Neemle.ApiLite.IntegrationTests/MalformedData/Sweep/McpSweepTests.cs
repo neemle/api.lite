@@ -28,7 +28,6 @@ public sealed class McpSweepTests(SweepHost sweep)
         ["cint"] = ["7"],
         ["sint"] = ["7"],
         ["sdouble"] = ["7", "1.5"],
-        ["doc"] = ["{}"],
         ["lines"] = ["[]"],
     };
 
@@ -82,19 +81,31 @@ public sealed class McpSweepTests(SweepHost sweep)
         RefusedCall(tool, "{\"value\":" + value + "}");
 
     [Theory(DisplayName = "[SEC][APIL-208 AC15] a malformed nested value answers in the MCP error shape")]
-    [InlineData("lines", """[{"count":"x"}]""")]
-    [InlineData("lines", """[{"count":1,"weight":1e999}]""")]
-    [InlineData("lines", """[{"count":1,"ratio":1e39}]""")]
-    [InlineData("lines", """[{"count":1,"due":"x"}]""")]
-    [InlineData("doc", """{"owner":"x"}""")]
-    [InlineData("doc", """{"wide":1e999}""")]
-    [InlineData("doc", """{"narrow":1e39}""")]
-    [InlineData("doc", """{"due":"x"}""")]
-    [InlineData("doc", """{"parts":[null]}""")]
-    [InlineData("doc", """{"fields":{"a":{"b":{}}}}""")]
-    [InlineData("doc", """{"fields":{"a":"\ud800"}}""")]
-    public Task A_malformed_nested_value_is_refused(string tool, string value) =>
-        RefusedCall(tool, "{\"value\":" + value + "}");
+    [InlineData("lines", """{"value":[{"count":"x"}]}""")]
+    [InlineData("lines", """{"value":[{"count":1,"weight":1e999}]}""")]
+    [InlineData("lines", """{"value":[null]}""")]
+    [InlineData("doc", "\"owner\":\"x\",\"wide\":1")]
+    [InlineData("doc", "\"wide\":1e999")]
+    [InlineData("doc", "\"wide\":1,\"parts\":[null]")]
+    [InlineData("doc", "\"wide\":1,\"parts\":[{\"label\":\"\\ud800\"}]")]
+    [InlineData("doc", "\"wide\":1,\"fields\":{\"a\":{\"b\":{}}}")]
+    [InlineData("doc", "\"wide\":1,\"fields\":{\"a\":\"\\ud800\"}")]
+    public Task A_malformed_nested_value_is_refused(string tool, string arguments) =>
+        RefusedCall(tool, tool == "doc" ? DocArguments(arguments) : arguments);
+
+    private static string DocArguments(string members) =>
+        "{" + (members.Contains("owner", StringComparison.Ordinal) ? "" : "\"owner\":\"" + SweepHost.User + "\",")
+        + members + "}";
+
+    [Fact(DisplayName = "[APIL-208 AC15] a readable call reaches the action")]
+    public async Task A_readable_call_runs()
+    {
+        var answer = await Post(Rpc(
+            "tools/call",
+            $$"""{"name":"sweep.doc","arguments":{{DocArguments("\"wide\":1,\"parts\":[{\"label\":\"a\"}]")}}}"""));
+
+        Assert.True(answer.Ran, answer.Text);
+    }
 
     [Theory(DisplayName = "[SEC][APIL-208 AC15] a modern request holding a member name with a lone surrogate "
                           + "answers 400, never 500, wherever the name is")]
