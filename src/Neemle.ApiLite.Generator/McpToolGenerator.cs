@@ -64,6 +64,18 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
 
     private static readonly string[] WireRequired = ["ToolError", "ToolText", "BuildToolErrorEnvelope"];
 
+    // The argument schema is JSON Schema, where an exclusive bound is the bound itself, as OpenAPI 3.1 states it.
+    private const string ArgumentSchemaVersion = "3.1.0";
+
+    // Whether the three keywords that change an already published list are written (ApiLitePublishValidation).
+    private bool PublishExisting { get; init; }
+
+    // The schema of an argument: the binder's own when the rules state no keyword, else the type the catalogue names
+    // followed by the keywords. A binder with a schema of its own reads a StrictNumeric, which no rule with a keyword
+    // takes.
+    private static string? Stating(Binder binder, string keywords) =>
+        keywords.Length == 0 ? binder.Schema : "\"type\":\"" + binder.Catalogue + "\"" + keywords;
+
     internal readonly record struct Declared(string Type, bool Required);
 
     private readonly record struct Binder(
@@ -89,10 +101,14 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         var bindings = context.AnalyzerConfigOptionsProvider.Select(static (o, _) => ApiLiteBindings.From(o.GlobalOptions));
         var declarations = DeclarationProvider.Read(context, context.Flag());
 
+        var publishExisting = ValidationOptions.Provider(context)
+            .Select(static (options, _) => options.PublishExisting);
+
         context.RegisterApiLiteOutput(
-            hosts.Combine(context.CompilationProvider).Combine(bindings).Combine(declarations),
-            static (spc, pair) => new McpToolGenerator(pair.Left.Right).Emit(
-                spc, pair.Left.Left.Left, pair.Left.Left.Right, pair.Right));
+            hosts.Combine(context.CompilationProvider).Combine(bindings).Combine(declarations)
+                .Combine(publishExisting),
+            static (spc, pair) => new McpToolGenerator(pair.Left.Left.Right) { PublishExisting = pair.Right }.Emit(
+                spc, pair.Left.Left.Left.Left, pair.Left.Left.Left.Right, pair.Left.Right));
 
         McpConstantStage.Register(context);
     }
@@ -698,7 +714,9 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         var helpers = new SortedSet<string>(System.StringComparer.Ordinal);
         var slots = new Dictionary<string, (string Expr, string Helper, bool Optional)>(System.StringComparer.Ordinal);
 
-        string? Bindable(string slot, ITypeSymbol type, string defaultName, string? hint = null, Binder? forced = null)
+        string? Bindable(
+            string slot, ITypeSymbol type, string defaultName, string? hint = null, Binder? forced = null,
+            string keywords = "")
         {
             var reading = forced ?? BinderFor(type);
             if (reading is null && ShapeSetElement(type) is { } shapeElement)
@@ -759,8 +777,8 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 }
 
                 boundNames.Add(new Bound(
-                    slot, n, binder.Catalogue, isRequired, binder.BareString, published, binder.Guard, binder.Schema,
-                    binder.ArrayValues,
+                    slot, n, binder.Catalogue, isRequired, binder.BareString, published, binder.Guard,
+                    Stating(binder, keywords), binder.ArrayValues,
                     binder.ObjectValues));
             }
             helpers.Add(binder.Helper);
@@ -950,6 +968,9 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
             if (BodyShapeOf(p.Type) is { } shape && Positional(shape) is { Length: > 0 } fields)
             {
                 var parts = new List<CsExpression>();
+                IReadOnlyList<ValidationRule> enforced = CallsValidator(shape, c)
+                    ? ValidationGenerator.Enforced(shape, c.Assembly)
+                    : [];
                 foreach (var field in fields)
                 {
                     if (ConfiguredMapContainer.Marks(field) is { } shaped)
@@ -976,7 +997,11 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                         return null;
                     }
                     if (MemberProse(spc, where, p.Name, shape, field) is not { } read) return null;
-                    if (Bindable($"{p.Name}.{field.Name}", field.Type, Casing.Camel(field.Name), read.Hint)
+                    var stated = ValidationSchemaKeywords.Render(
+                        [.. enforced.Where(rule => rule.Member == field.Name)], PublishExisting, ArgumentSchemaVersion);
+                    if (Bindable(
+                            $"{p.Name}.{field.Name}", field.Type, Casing.Camel(field.Name), read.Hint,
+                            keywords: stated)
                         is not { } part) return null;
                     parts.Add(Passed(field.Type, part));
                 }
