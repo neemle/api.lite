@@ -15,7 +15,7 @@ public sealed class PatQueryNoLeakTests
     private const string Marker = "marker-query-41d8";
     private const string Carried = "?access_token=" + Sentinel + "&trace=" + Marker;
 
-    private static ChainHost Start(PatLookups lookups, PatQueryLogCapture logs) => ChainHost.Start(
+    private static ChainHost Start(PatLookups lookups, PatLogCapture logs) => ChainHost.Start(
         options =>
         {
             options.Auth.Rest.Use(Provider(lookups, PatQueryKit.On()));
@@ -39,7 +39,7 @@ public sealed class PatQueryNoLeakTests
         await host.Send("/mcp", "POST", "application/json", McpBody, Carrying(query, token)),
     ];
 
-    private static string Observed(ChainReply reply, PatQueryLogCapture logs)
+    private static string Observed(ChainReply reply, PatLogCapture logs)
     {
         var text = new StringBuilder(reply.Body).Append(reply.Challenge).Append(logs.NotFramework);
         foreach (var (name, value) in reply.Context.Response.Headers)
@@ -93,7 +93,7 @@ public sealed class PatQueryNoLeakTests
     [InlineData("faulting")]
     public async Task A_query_token_leaves_no_trace(string outcome)
     {
-        var logs = new PatQueryLogCapture();
+        var logs = new PatLogCapture();
         var lookups = Lookups(outcome);
 
         var replies = await Both(Start(lookups, logs), Carried);
@@ -110,7 +110,7 @@ public sealed class PatQueryNoLeakTests
     [InlineData("too-long")]
     public async Task A_refused_query_token_leaves_no_trace(string refusal)
     {
-        var logs = new PatQueryLogCapture();
+        var logs = new PatLogCapture();
         var lookups = PatLookups.Accepting();
         var header = refusal == "two-carriers" ? Sentinel : null;
 
@@ -142,7 +142,7 @@ public sealed class PatQueryNoLeakTests
         + "and leaves out the framework's")]
     public void The_capture_sees_the_library_category()
     {
-        var logs = new PatQueryLogCapture();
+        var logs = new PatLogCapture();
         var host = Start(PatLookups.Accepting(), logs);
         var factory = host.Services.GetRequiredService<ILoggerFactory>();
 
