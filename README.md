@@ -204,7 +204,9 @@ against the SDK's own compiler, and checks that a runner with no compiler to loa
 
 `.github/workflows/ci.yml` runs the stages one job each through `docker/test/run.sh` (`unit`, `integration`, `curl-dev`,
 `curl-prod`, then `prod`, in that order, and the security stages `sast`, `leak` and `dast`), with no .NET SDK step and no
-`dotnet` command on the runner; the commands above are what the first two stages run inside the container.
+`dotnet` command on the runner; the commands above are what the first two stages run inside the container. A separate job,
+`quick build and pack`, runs the strict build and the pack without Docker on the shared self-hosted runners (on
+`ubuntu-latest` for a pull request from a fork).
 
 ## License
 
