@@ -124,6 +124,21 @@ public sealed class ContextJsonBodyTests
     public void A_readable_charset_is_told_apart(string? contentType, bool readable) =>
         Assert.Equal(readable, ContextJsonBody.HasReadableCharset(Request([], contentType)));
 
+    [Fact(DisplayName = "[SEC][APIL-208 AC14] a body deeper than the context reads is refused before its levels are "
+                        + "walked")]
+    public async Task A_body_too_deep_for_the_context_is_refused_early()
+    {
+        var request = Request(
+            Encoding.ASCII.GetBytes(new string('[', 1_000_000) + new string(']', 1_000_000)), "application/json");
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        var check = ContextJsonBody.CheckAsync(request, Body);
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        await Assert.ThrowsAnyAsync<JsonException>(() => check);
+        Assert.True(allocated < 16_000_000, allocated.ToString());
+    }
+
     [Fact(DisplayName = "[APIL-208 AC14] a quoted charset is unquoted for the reader that follows the check")]
     public async Task A_quoted_charset_is_unquoted()
     {
