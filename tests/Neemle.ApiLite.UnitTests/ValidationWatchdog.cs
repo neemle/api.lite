@@ -7,8 +7,9 @@ internal static class ValidationWatchdog
 {
     internal static readonly TimeSpan Limit = TimeSpan.FromSeconds(10);
 
-    internal static T RunWithWatchdog<T>(Func<T> work)
+    internal static T RunWithWatchdog<T>(Func<T> work, TimeSpan? limit = null)
     {
+        var bound = limit ?? Limit;
         T? result = default;
         Exception? failure = null;
         var worker = new Thread(() =>
@@ -27,9 +28,9 @@ internal static class ValidationWatchdog
             Name = "validation-watchdog",
         };
         worker.Start();
-        if (!worker.Join(Limit))
+        if (!worker.Join(bound))
             throw new XunitException(
-                $"no end within {Limit.TotalSeconds} s: a walk that never ends; its thread is abandoned");
+                $"no end within {bound.TotalSeconds} s: a walk that never ends; its thread is abandoned");
         if (failure is not null) ExceptionDispatchInfo.Capture(failure).Throw();
         return result!;
     }

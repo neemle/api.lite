@@ -13,6 +13,8 @@ public sealed class ValidationNestedCollectionSecurityTests
 
     private const long Ceiling = 4096;
 
+    private const int Warmups = 3;
+
     private const string Source = """
         public static class Counter { __FINE__ }
         public sealed class Bare { [Check(typeof(Counter), "Fine")] public string? Name { get; set; } }
@@ -22,11 +24,11 @@ public sealed class ValidationNestedCollectionSecurityTests
         }
         public sealed class BareArray { [Valid] public Bare[]? Items { get; set; } }
         public sealed class BareList { [Valid] public List<Bare>? Items { get; set; } }
-        public sealed class BareReadOnly { [Valid] public IReadOnlyList<Bare>? Items { get; set; } }
+        public sealed class BareReadOnlyList { [Valid] public IReadOnlyList<Bare>? Items { get; set; } }
         public sealed class BareCollection { [Valid] public IReadOnlyCollection<Bare>? Items { get; set; } }
         public sealed class SpotArray { [Valid] public Spot[]? Items { get; set; } }
         public sealed class SpotList { [Valid] public List<Spot>? Items { get; set; } }
-        public sealed class SpotReadOnly { [Valid] public IReadOnlyList<Spot>? Items { get; set; } }
+        public sealed class SpotReadOnlyList { [Valid] public IReadOnlyList<Spot>? Items { get; set; } }
         public sealed class SpotCollection { [Valid] public IReadOnlyCollection<Spot>? Items { get; set; } }
         """;
 
@@ -39,8 +41,7 @@ public sealed class ValidationNestedCollectionSecurityTests
     {
         var data = new TheoryData<string, string, string>();
         foreach (var element in new[] { "Bare", "Spot" })
-            foreach (var container in new[] { "Array", "List", "ReadOnly", "Collection" })
-                data.Add(element + container, element, container + "Of");
+            foreach (var container in Containers) data.Add(element + container[..^2], element, container);
         return data;
     }
 
@@ -56,9 +57,12 @@ public sealed class ValidationNestedCollectionSecurityTests
 
     private static long Allocated(object body)
     {
-        One(Loaded.Value, body);
+        var validate = Loaded.Value.GetType("Neemle.ApiLite.Validation.GeneratedValidation")!
+            .GetMethod("Validate", [body.GetType()])!;
+        object?[] arguments = [body];
+        for (var warm = 0; warm < Warmups; warm++) validate.Invoke(null, arguments);
         var before = GC.GetAllocatedBytesForCurrentThread();
-        var answer = One(Loaded.Value, body);
+        var answer = validate.Invoke(null, arguments);
         var spent = GC.GetAllocatedBytesForCurrentThread() - before;
         Assert.Null(answer);
         return spent;
@@ -74,7 +78,7 @@ public sealed class ValidationNestedCollectionSecurityTests
 
         var spent = Allocated(body);
 
-        Assert.Equal(2 * Huge, (int)Calls.GetValue(null)!);
+        Assert.Equal((Warmups + 1) * Huge, (int)Calls.GetValue(null)!);
         Assert.True(spent < Ceiling, $"{type} allocated {spent} bytes for {Huge} elements");
     }
 
@@ -155,12 +159,7 @@ public sealed class ValidationNestedCollectionSecurityTests
         }
         """;
 
-    private const string OnceContext =
-        "namespace F { [JsonSerializable(typeof(Row))] [JsonSerializable(typeof(Grid))] "
-        + "[JsonSerializable(typeof(Cube))] [JsonSerializable(typeof(Rows))] "
-        + "[JsonSerializable(typeof(Flk))] [JsonSerializable(typeof(Bag))] "
-        + "[JsonSourceGenerationOptions(System.Text.Json.JsonSerializerDefaults.Web)] "
-        + "public partial class Wire : JsonSerializerContext { } }";
+    private static readonly string OnceContext = Wire("F", "Row", "Grid", "Cube", "Rows", "Flk", "Bag");
 
     private const string Deep = """{"grids":[{"rows":[{"cells":[{"name":"bad"}]}]}]}""";
 

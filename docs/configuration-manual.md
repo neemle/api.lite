@@ -132,7 +132,8 @@ and convert it in the action.
 **Unreadable values.** A value that is sent and cannot be read is refused; it is never taken for a value that was not
 sent, and the action does not run. A `double` or a `float` is read only when it is finite: `NaN`, `Infinity`,
 `-Infinity` and a number that overflows (`1e999`) cannot be read. A number is written with `.` as its decimal point and
-no group separator: `1,5`, `1,000` and a number query parameter sent twice (`?d=1&d=2`) do not parse, on REST as on MCP.
+no group separator: `1,5` and `1,000` do not parse, on REST as on MCP, and neither does a `double`, `float` or `decimal`
+query parameter sent twice (`?d=1&d=2`).
 
 - REST, route and query: a non-empty value that does not parse for a nullable typed parameter answers `400` with
   `{"error":"route parameter 'id' must be a valid int"}` or `{"error":"query parameter 'size' must be a valid int"}`. An
@@ -144,6 +145,9 @@ no group separator: `1,5`, `1,000` and a number query parameter sent twice (`?d=
   `Mask`.
 - MCP, `arguments` itself: it is a JSON object. Any other JSON value answers a tool error, also for a tool that needs
   no argument; absent and `null` mean no arguments.
+- MCP, the call itself: a `tools/call` that sends `params`, `name` or `arguments` twice answers a tool error that names
+  the member (`'arguments' appears more than once. ...`) and no tool runs. A host that parses the request itself and
+  calls `McpHost.AnswerAsync` without the `McpJsonRpc` framing is not covered.
 - MCP, records in a list argument: an optional `Guid?`, `int?`, `double?`, `bool?`, `string?` or `JsonLiteValue?`
   member that holds a value of the wrong JSON kind, or one that cannot be read, answers a tool error that names the
   member by its path (`lines[0].extra must be a whole number; got 1.5. ...`). An absent or JSON `null` member is `null`,

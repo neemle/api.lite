@@ -34,12 +34,8 @@ internal static class ValidEmit
     private static CsStatement[] Single(ValidationRule rule, CsExpression subject)
     {
         var callee = Cs.Id(rule.Callee);
-        var refused = rule.Prefixed
-            ? Bound(callee.Call(Cs.Id(Nested), Hole()), Refusal)
-            : Bound(callee.Call(Cs.Id(Nested), Cs.Literal(rule.Wire + ".")), Refusal);
-        var answer = rule.Prefixed
-            ? Cs.Id(Refusal).Member("Replace").Call(Hole(), Path(true, rule.Wire + "."))
-            : Cs.Id(Refusal);
+        var refused = Bound(callee.Call(Cs.Id(Nested), rule.Prefixed ? Hole() : Cs.Literal(rule.Wire + ".")), Refusal);
+        var answer = Answer(rule.Prefixed, Path(true, rule.Wire + "."));
         return [Cs.If(Cs.Binary(CsOperator.AndAlso, Bound(subject, Nested), refused), Cs.Body(Cs.Return(answer)))];
     }
 
@@ -78,10 +74,11 @@ internal static class ValidEmit
         var refused = Bound(call, Refusal);
         yield return Cs.If(
             rule.RefusesNull ? refused : Cs.Binary(CsOperator.AndAlso, Bound(Cs.Id(Item), Held), refused),
-            Cs.Body(Cs.Return(rule.Pathless
-                ? Cs.Id(Refusal)
-                : Cs.Id(Refusal).Member("Replace").Call(Hole(), Named(rule, "].")))));
+            Cs.Body(Cs.Return(Answer(!rule.Pathless, Named(rule, "].")))));
     }
+
+    private static CsExpression Answer(bool replaced, CsExpression path) =>
+        replaced ? Cs.Id(Refusal).Member("Replace").Call(Hole(), path) : Cs.Id(Refusal);
 
     private static CsExpression Named(ValidationRule rule, string closing)
     {
@@ -108,14 +105,11 @@ internal static class ValidEmit
     internal static (string TypeFull, ValidationRule[] Rules)[] Acyclic(
         (string TypeFull, ValidationRule[] Rules)[] types)
     {
-        var edges = types.ToLookup(type => type.TypeFull, StringComparer.Ordinal);
-        IEnumerable<string> Next(string name) => edges[name].SelectMany(type => type.Rules).Where(IsValid)
-            .Select(rule => rule.Args[0]);
-        bool Closes(string name, ValidationRule rule) =>
-            ValidTargets.Visit(rule.Args[0], Next, StringComparer.Ordinal).Contains(name);
+        var closing = new HashSet<(string, ValidationRule)>(
+            ValidCycles.Find(types).Select(found => (found.Holder, found.Rule)));
         IEnumerable<ValidationRule> Kept(string name, ValidationRule rule)
         {
-            if (!IsValid(rule) || !Closes(name, rule)) return [rule];
+            if (!closing.Contains((name, rule))) return [rule];
             if (rule.RefusesNull) return [rule with { Detached = true }];
             return [];
         }

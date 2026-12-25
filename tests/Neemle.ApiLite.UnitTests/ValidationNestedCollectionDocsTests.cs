@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using Xunit;
 using static System.StringComparison;
 using static Neemle.ApiLite.Tests.ValidationNestedCollectionFixture;
@@ -26,8 +25,7 @@ public sealed class ValidationNestedCollectionDocsTests
 
     private const string NullElement =
         "A null element is skipped when the element is annotated as nullable (`List<Line?>`) and is refused when it is "
-        + "not (`List<Line>`, also where nullable reference types are disabled), with `lines[1] must not be null`, and "
-        + "it is refused as well where the rules of the element are left out for a cycle.";
+        + "not (`List<Line>`, also where nullable reference types are disabled), with `lines[1] must not be null`.";
 
     private const string Ordered =
         "the other rules of the member run in the order of their attributes, so `[Valid, Check(...)]` checks the "
@@ -38,7 +36,7 @@ public sealed class ValidationNestedCollectionDocsTests
         + "called once for it and the refusal keeps the path of the element.";
 
     private static string Doc() =>
-        Regex.Replace(File.ReadAllText(LibraryTree.Path("docs", "diagnostics.md")), @"\s+", " ");
+        GeneratorCompileHarness.Flat(File.ReadAllText(LibraryTree.Path("docs", "diagnostics.md")));
 
     private static string Paragraph()
     {
@@ -89,7 +87,7 @@ public sealed class ValidationNestedCollectionDocsTests
     [InlineData(Ordered)]
     [InlineData(Once)]
     [InlineData(Bounds)]
-    [InlineData("a cycle that goes through an array or a list is left out the same way")]
+    [InlineData("a cycle that goes through an array or a list is reported the same way")]
     public void The_docs_state_the_behaviour(string sentence)
     {
         Assert.Contains(sentence, Paragraph(), Ordinal);
@@ -113,7 +111,7 @@ public sealed class ValidationNestedCollectionDocsTests
             + "element is checked (`entries[2].name is needed`), and an array or an `IReadOnlyCollection<T>` of them "
             + "is not bound and is `APILITE007`. A JSON null element of such a list is accepted when the element is "
             + "annotated as nullable (`List<Entry?>`) and the action receives it as null, and it is refused by the "
-            + "binder when the element is not. An element that is a collection of the framework "
+            + "binder when the element is not. An element that is a collection of the .NET runtime libraries "
             + "(`List<List<string>>`) or a nullable of a built-in value (`List<int?>`) is not bound and is "
             + "`APILITE007`, and a positional record of the host that implements `IEnumerable<T>` is bound like a "
             + "record that does not.", Tail(), Ordinal);
@@ -129,11 +127,11 @@ public sealed class ValidationNestedCollectionDocsTests
                 + "<c>{Field}</c> placeholder of an element's rule names the index of the element "
                 + "(<c>items[2].name</c>). An element is evaluated once, and <c>[MinItems]</c> and <c>[MaxItems]</c> "
                 + "are checked before the elements whatever the order of the attributes.")]
-    [InlineData("is not cascaded: every <c>[Valid]</c> member on the cycle is left out, through a collection too.")]
+    [InlineData("is a build error, APILITE045, at every <c>[Valid]</c> member on the cycle, through a collection too.")]
     public void The_remarks_state_the_behaviour(string sentence)
     {
         var text = File.ReadAllText(LibraryTree.Path("src", "Neemle.ApiLite.Runtime", "ValidAttribute.cs"));
 
-        Assert.Contains(sentence, Regex.Replace(text.Replace("///", ""), @"\s+", " "), Ordinal);
+        Assert.Contains(sentence, GeneratorCompileHarness.Flat(text.Replace("///", "")), Ordinal);
     }
 }

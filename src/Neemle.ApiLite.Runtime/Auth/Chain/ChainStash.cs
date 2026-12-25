@@ -12,5 +12,9 @@ internal static class ChainStash
 
     internal static void Write(HttpContext ctx, ChainOutcome outcome) => ctx.Items[Key] = outcome;
 
-    internal static AuthChallenge? ChallengeOf(HttpContext ctx) => Read(ctx)?.Challenge;
+    internal static AuthChallenge? ChallengeOf(HttpContext ctx) =>
+        Read(ctx) is { } outcome
+        && (outcome.Verdict == ChainVerdict.Challenge || ctx.Response.Headers.WWWAuthenticate.Count == 0)
+            ? outcome.Challenge
+            : null;
 }

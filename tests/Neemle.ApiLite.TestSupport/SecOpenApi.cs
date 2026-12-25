@@ -8,10 +8,18 @@ internal static class SecOpenApi
 {
     internal static string Document(Assembly generated)
     {
+        var options = new ApiLiteOptions();
+        options.Auth.SeedLegacy();
+        return ApiLiteExtensions.OpenApiDocument(options, [Module(generated)]);
+    }
+
+    internal static ApiLiteModule Module(Assembly generated) => new(
+        generated.GetName().Name!, _ => { }, Fragment(generated, "Paths"), Fragment(generated, "Schemas"));
+
+    internal static string Fragment(Assembly generated, string name)
+    {
         var openApi = generated.GetTypes().Single(t => t.Namespace == "Neemle.ApiLite.Generated"
             && t.Name.EndsWith("OpenApi", StringComparison.Ordinal));
-        string Const(string name) => (string)openApi.GetField(name)!.GetRawConstantValue()!;
-        var module = new ApiLiteModule(generated.GetName().Name!, _ => { }, Const("Paths"), Const("Schemas"));
-        return ApiLiteExtensions.OpenApiDocument(new ApiLiteOptions(), [module]);
+        return (string)openApi.GetField(name)!.GetRawConstantValue()!;
     }
 }
