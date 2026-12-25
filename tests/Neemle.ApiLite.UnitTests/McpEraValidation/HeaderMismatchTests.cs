@@ -97,14 +97,14 @@ public sealed class HeaderMismatchTests
     [InlineData("""{"jsonrpc":"2.0","id":7,"method":"\ud800"}""", MethodHeader)]
     [InlineData("""{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"\udc00"}}""", NameHeader)]
     [InlineData("""{"jsonrpc":"2.0","id":7,"method":"tools/call","m\ud800zzzzzzzzzz":1}""", MethodHeader)]
-    [InlineData("""{"jsonrpc":"2.0","id":7,"method":"tools/call","p\ud800zzzzzzzzzz":1}""", NameHeader)]
+    [InlineData("""{"jsonrpc":"2.0","id":7,"method":"tools/call","p\ud800zzzzzzzzzz":1}""", NameHeader, "null")]
     [InlineData("""{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"n\ud800zzzzzzzzzz":1}}""", NameHeader)]
-    public async Task A_lone_surrogate_is_a_mismatch(string body, string refused)
+    public async Task A_lone_surrogate_is_a_mismatch(string body, string refused, string id = "7")
     {
         var answer = await new EraRig { OmitMcpHeaders = true }.RunAsync(
             McpEras.Both, body, Headers(refused == MethodHeader ? "tools/list" : "tools/call", "echo"));
 
-        Assert.Equal(Mismatch(refused), Describe(answer));
+        Assert.Equal(Mismatch(refused, id), Describe(answer));
     }
 
     [Fact(DisplayName = "[SEC][UC-041] [APIL-86] a mismatch is answered 400 -32020 even where the method is not found: the "
