@@ -977,7 +977,8 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                     if (MemberProse(spc, where, p.Name, shape, field) is not { } read) return null;
                     var slot = $"{p.Name}.{field.Name}";
                     Binder? forced = null;
-                    if (!OptionalSlot(field.Type) && SetElement(Unwrapped(field.Type)) is { } element)
+                    if (field.Type.NullableAnnotation == NullableAnnotation.NotAnnotated
+                        && SetElement(Unwrapped(field.Type)) is { } element)
                     {
                         lists.Add(aliases.TryGetValue(slot, out var spelt) ? spelt[0] : Casing.Camel(field.Name));
                         if (element.SpecialType == SpecialType.System_String)

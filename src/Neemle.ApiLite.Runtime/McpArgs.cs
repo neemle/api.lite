@@ -49,7 +49,7 @@ public static class McpArgs
         foreach (var name in names)
         {
             if (!McpScalarReads.Member(a, name, out var value) || value.ValueKind == JsonValueKind.Null) continue;
-            if (McpScalarReads.Text(value) is not { Length: 0 }) return false;
+            if (McpScalarReads.Text(value) is not { } text || !string.IsNullOrWhiteSpace(text)) return false;
             empty = true;
         }
 

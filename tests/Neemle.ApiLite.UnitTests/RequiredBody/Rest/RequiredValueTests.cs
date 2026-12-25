@@ -67,6 +67,12 @@ public sealed class RequiredValueTests
 
             public sealed class Either : Twice { }
 
+            public sealed class Outside
+            {
+                public extern Outside();
+                public string Kind { get; set; }
+            }
+
             public sealed record Param(string A = null!, int B = default, string C = "c");
 
             [JsonConverter(typeof(MoneyHand))]
@@ -132,6 +138,10 @@ public sealed class RequiredValueTests
     [Fact(DisplayName = "[APIL-211 AC17] what one of several base constructors assigns is not taken as a value")]
     public void An_unknown_base_constructor_gives_no_value() =>
         Assert.Equal("kind:3", Flags(Shape("Either", "jsonlite"), "kind"));
+
+    [Fact(DisplayName = "[APIL-211 AC17] a constructor with no body assigns nothing")]
+    public void A_bodyless_constructor_gives_no_value() =>
+        Assert.Equal("kind:3", Flags(Shape("Outside", "jsonlite"), "kind"));
 
     [Fact(DisplayName = "[APIL-211 AC17] a parameter default of null is no value")]
     public void A_null_parameter_default_is_no_value() =>

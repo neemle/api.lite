@@ -15,6 +15,10 @@ public sealed class RequiredListTests
         public sealed record Basket(
             string Name, List<string> Tags, List<Row> Rows, List<Guid>? Ids = null, List<string> Extra = null!);
 
+        #nullable disable
+        public sealed record Loose(string Name, List<string> Tags);
+        #nullable restore
+
         [Authorize]
         public class ListTools
         {
@@ -23,6 +27,9 @@ public sealed class RequiredListTests
 
             [McpTool("l.renamed", Description = "d", Mask = "Masked", Arguments = new[] { "basket.Tags = labels" }, {TOOL})]
             public Task<Outcome<Thing>> Renamed(Basket basket) => Act.Run();
+
+            [McpTool("l.loose", Description = "d", Mask = "Masked", {TOOL})]
+            public Task<Outcome<Thing>> Oblivious(Loose loose) => Act.Run();
         }
         """;
 
@@ -79,6 +86,15 @@ public sealed class RequiredListTests
         Assert.Equal(1, session.Ran);
     }
 
+    [Fact(DisplayName = "[APIL-212 AC17] a list declared where nullability is off may be left out, as on REST")]
+    public void An_oblivious_list_is_not_demanded()
+    {
+        var session = Start();
+
+        Assert.False(session.Call("l.loose", """{"name":"a"}""").IsError);
+        Assert.Equal(1, session.Ran);
+    }
+
     [Fact(DisplayName = "[APIL-212 AC17] the rules of the body answer before a missing list")]
     public void The_rules_answer_first()
     {
@@ -112,12 +128,13 @@ public sealed class RequiredListTests
             new ApiLiteOptions());
 
         using var listed = JsonDocument.Parse(wire);
-        var required = listed.RootElement.GetProperty("result").GetProperty("tools").EnumerateArray()
-            .Single(tool => tool.GetProperty("name").GetString() == "l.take")
+        string?[] Required(string name) => listed.RootElement.GetProperty("result").GetProperty("tools")
+            .EnumerateArray().Single(tool => tool.GetProperty("name").GetString() == name)
             .GetProperty("inputSchema").GetProperty("required")
             .EnumerateArray().Select(x => x.GetString()).Order(StringComparer.Ordinal).ToArray();
 
-        Assert.Equal(["extra", "name", "rows", "tags"], required);
+        Assert.Equal(["extra", "name", "rows", "tags"], Required("l.take"));
+        Assert.Equal(["name"], Required("l.loose"));
     }
 
     private const string Rest = """
