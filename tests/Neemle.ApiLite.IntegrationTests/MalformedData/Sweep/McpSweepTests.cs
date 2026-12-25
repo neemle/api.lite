@@ -171,8 +171,8 @@ public sealed class McpSweepTests(SweepHost sweep)
         Assert.Contains("-32700", answer.Text, StringComparison.Ordinal);
     }
 
-    [Theory(DisplayName = "[SEC][APIL-208 AC15] malformed events/list and subscriptions/listen parameters never "
-                          + "answer 401 or 500")]
+    [Theory(DisplayName = "[SEC][APIL-208 AC15] malformed events/list and subscriptions/listen parameters are "
+                          + "refused as invalid parameters or a parse error, never 401 or 500, and nothing runs")]
     [InlineData("events/list", "7")]
     [InlineData("events/list", """{"cursor":{}}""")]
     [InlineData("events/list", """{"cursor":"\ud800"}""")]
@@ -183,8 +183,11 @@ public sealed class McpSweepTests(SweepHost sweep)
     [InlineData("subscriptions/listen", """{"notifications":{"a\ud800zzzzzzzzzzzzzzzzzzzz":1}}""")]
     public async Task Malformed_event_parameters_are_not_server_errors(string method, string parameters)
     {
-        var status = await (await sweep.Mcp()).Status(Sent(Rpc(method, parameters), method));
+        var answer = await Post(Rpc(method, parameters), method).WaitAsync(TimeSpan.FromSeconds(30));
 
-        Assert.False(status is 401 or >= 500, status.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Refused(answer);
+        using var document = JsonDocument.Parse(answer.Text);
+        Assert.Contains(
+            document.RootElement.GetProperty("error").GetProperty("code").GetInt32(), new[] { -32602, -32700 });
     }
 }
