@@ -46,9 +46,10 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
             .Collect();
 
         context.RegisterApiLiteOutput(types, static (spc, models) => Emit(spc, models));
-        context.RegisterApiLiteOutput(ValidationOptions.Provider(context), static (spc, options) =>
+        context.RegisterApiLiteOutput(ValidationOptions.Provider(context).Combine(types), static (spc, pair) =>
         {
-            foreach (var refused in options.Refused)
+            for (var i = 0; i < pair.Right.Length; i++)
+            foreach (var refused in pair.Left.Refused)
                 spc.ReportDiagnostic(Diagnostic.Create(
                     PropertyValueRefused, null, refused.Property, refused.Value, refused.Accepted, refused.Used));
         });
