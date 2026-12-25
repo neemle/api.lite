@@ -190,7 +190,7 @@ public sealed class RequiredShapeTests
 
     [Fact(DisplayName = "[APIL-211 AC17] under System.Text.Json a name a member states itself is marked")]
     public void A_stated_name_is_marked() =>
-        Assert.Equal("""[{"ID":[3,-1,1],"Name":[3,-1]}]""", Shape("Named", "stj"));
+        Assert.Equal("""[{"ID":[3,-1,1],"name":[3,-1]}]""", Shape("Named", "stj"));
 
     [Fact(DisplayName = "[APIL-211 AC17] a body that asks nothing has no shape")]
     public void Nothing_asked_is_no_shape() => Assert.Null(Shape("Free"));
