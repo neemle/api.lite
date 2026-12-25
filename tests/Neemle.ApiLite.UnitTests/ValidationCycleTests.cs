@@ -161,6 +161,36 @@ public sealed class ValidationCycleTests
             Ways(Choices));
     }
 
+    [Fact(DisplayName = "[UC-025] the way back is found breadth first: of two ways the shorter one is named")]
+    public void The_way_back_is_not_found_depth_first()
+    {
+        const string Source = """
+            public sealed class A { [Required] public string? Name { get; set; } [Valid] public B? Go { get; set; } }
+            public sealed class B { [Valid] public D? Aa { get; set; } [Valid] public C? Bb { get; set; } }
+            public sealed class C { [Valid] public E? On { get; set; } }
+            public sealed class D { [Valid] public A? Back { get; set; } }
+            public sealed class E { [Valid] public A? Back { get; set; } }
+            """;
+
+        var way = RunWithWatchdog(() => Build(Source)).Findings(Id)
+            .Select(Way).Single(text => text.StartsWith("Probe.A.Go", Ordinal));
+
+        Assert.Equal("Probe.A.Go -> Probe.B.Aa -> Probe.D.Back -> Probe.A", way);
+    }
+
+    [Fact(DisplayName = "[UC-025] a cycle of [Valid] members that holds no other rule is reported as a cycle")]
+    public void A_cycle_without_another_validation_rule_is_reported()
+    {
+        const string Source = """
+            public sealed class A { [Valid] public B? B { get; set; } }
+            public sealed class B { [Valid] public A? A { get; set; } }
+            """;
+
+        Assert.Equal(
+            ["Probe.A.B -> Probe.B.A -> Probe.A", "Probe.B.A -> Probe.A.B -> Probe.B"],
+            Ways(Source));
+    }
+
     [Fact(DisplayName = "[UC-025] a diamond and a target used twice are not reported, compile and cascade")]
     public void A_diamond_is_silent_and_cascaded()
     {
