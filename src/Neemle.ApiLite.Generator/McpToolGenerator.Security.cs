@@ -77,7 +77,9 @@ public sealed partial class McpToolGenerator
             : [];
 
     internal static Gen.AccessRow AccessRow(string tool, IMethodSymbol action, ActionSecurity.Security security) =>
-        new(tool, security.Authorize, security.Permission, security.Gates.Count > 0 || AsksAModel(action));
+        new(
+            tool, security.Authorize, security.Permission, security.Gates.Count > 0 || AsksAModel(action),
+            security.Schemes);
 
     private CsStatement[]? Reject(SecurityInputs input, string reason)
     {
