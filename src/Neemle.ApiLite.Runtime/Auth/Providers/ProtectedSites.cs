@@ -11,7 +11,7 @@ internal readonly record struct ProtectedSites(int Count, string List)
     {
         var named = new List<string>();
         var more = 0;
-        foreach (var requirement in requirements.Where(r => r.Service == typeof(IAuthenticator)))
+        foreach (var requirement in requirements.Where(r => r.Service == typeof(IAuthenticator) && r.Schemes is null))
         {
             var (names, extra) = Split(requirement.NeededBy);
             named.AddRange(names);
