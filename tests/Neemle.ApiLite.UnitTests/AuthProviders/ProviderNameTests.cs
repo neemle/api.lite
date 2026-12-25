@@ -43,7 +43,7 @@ public sealed class ProviderNameTests
         Assert.Single(Refusals(options));
     }
 
-    [Fact(DisplayName = "[SEC][UC-029] names that differ only by case are distinct names")]
+    [Fact(DisplayName = "[SEC] names that differ only by case are distinct names")]
     public void Case_differing_names_are_distinct()
     {
         var options = new ApiLiteOptions();

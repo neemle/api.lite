@@ -44,7 +44,7 @@ public sealed class QueryBindingKindTests
         var code = Endpoints("""[Get("things")]""", "Read([CurrentUser] System.Guid userId, HttpContext ctx)");
 
         Assert.DoesNotContain("ctx.Request.Query", code, StringComparison.Ordinal);
-        Assert.Contains("__c.Read(global::System.Guid.Parse(__uid), ctx)", code, StringComparison.Ordinal);
+        Assert.Contains("__c.Read(__cu_guid, ctx)", code, StringComparison.Ordinal);
     }
 
 
