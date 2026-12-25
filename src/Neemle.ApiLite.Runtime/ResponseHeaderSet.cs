@@ -50,8 +50,7 @@ internal static class ResponseHeaderSet
         {
             context.Response.OnStarting(() =>
             {
-                if (context.Response.StatusCode is >= 200 and < 300)
-                    foreach (var (name, value) in headers) context.Response.Headers[name] = value;
+                foreach (var (name, value) in headers) context.Response.Headers.TryAdd(name, value);
                 return Task.CompletedTask;
             });
             return next(context);

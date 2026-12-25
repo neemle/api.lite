@@ -21,5 +21,5 @@ public sealed class ApiLiteOptions
     public ApiLiteAuthOptions Auth { get; } = new();
 
     public IDictionary<string, string> ResponseHeaders { get; } =
-        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["X-Content-Type-Options"] = "nosniff" };
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 }
