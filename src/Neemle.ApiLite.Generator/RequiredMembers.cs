@@ -49,7 +49,7 @@ internal sealed class RequiredMembers
     }
 
     private static ITypeSymbol Bare(ITypeSymbol type) =>
-        type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } wrapped
+        type is INamedTypeSymbol wrapped && wrapped.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T
             ? wrapped.TypeArguments[0]
             : type;
 
@@ -59,9 +59,9 @@ internal sealed class RequiredMembers
             : type.NullableAnnotation != NullableAnnotation.NotAnnotated;
 
     private static string? Wrapper(ITypeSymbol type) =>
-        type.OriginalDefinition.ToDisplayString() is var name
+        type is INamedTypeSymbol { TypeArguments.Length: 1 }
+        && type.OriginalDefinition.ToDisplayString() is var name
         && name.StartsWith("Neemle.ApiLite.", System.StringComparison.Ordinal)
-        && type is INamedTypeSymbol { TypeArguments.Length: 1 }
             ? name
             : null;
 
