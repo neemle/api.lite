@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using Xunit;
@@ -143,6 +144,51 @@ public sealed class EventSourceBoundsTests
         var batch = await Read(source, first);
 
         Assert.Equal(text, Assert.Single(batch.Events).Data.GetRawText());
+    }
+
+    [Fact(DisplayName = "[SEC][UC-045] [APIL-165 AC6] a published part of a larger value is copied: what the source "
+        + "holds and answers shares no memory with the value the part came from")]
+    public async Task A_part_of_a_value_is_copied()
+    {
+        var source = Source();
+        var first = await From(source);
+        var whole = Json("{\"pad\":\"" + new string('p', 4096) + "\",\"e\":{\"n\":1}}");
+        var part = whole.GetProperty("e");
+
+        var published = await source.PublishAsync(new McpEventPublication("orders", part));
+        var held = Assert.Single((await Read(source, first)).Events);
+
+        Assert.True(Shares(whole, part));
+        Assert.False(Shares(whole, published.Data));
+        Assert.False(Shares(whole, held.Data));
+        Assert.Equal("{\"n\":1}", held.Data.GetRawText());
+    }
+
+    private static bool Shares(JsonElement one, JsonElement two) =>
+        JsonMarshal.GetRawUtf8Value(one).Overlaps(JsonMarshal.GetRawUtf8Value(two));
+
+    [Theory(DisplayName = "[SEC][UC-045] [APIL-165 AC6] every kind of payload is kept as written, also one with the "
+        + "comments and trailing commas its parser let through")]
+    [InlineData("null")]
+    [InlineData("true")]
+    [InlineData("-1.50e+3")]
+    [InlineData("\"a\\u0041€\"")]
+    [InlineData("[1, /* two */ 2,]")]
+    [InlineData("{ \"a\" : 1, // one\n }")]
+    public async Task Every_payload_is_kept_as_written(string text)
+    {
+        var options = new JsonDocumentOptions
+        {
+            CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true,
+        };
+        var source = Source();
+        var first = await From(source);
+        using var document = JsonDocument.Parse(text, options);
+
+        await source.PublishAsync(new McpEventPublication("orders", document.RootElement));
+        var held = Assert.Single((await Read(source, first)).Events);
+
+        Assert.Equal(text, held.Data.GetRawText());
     }
 
     [Theory(DisplayName = "[SEC][UC-045] [APIL-165 AC6] an event type name and an event id follow the registry name "

@@ -120,7 +120,7 @@ public sealed class EventSourcePortTests
     }
 
     [Fact(DisplayName = "[UC-045] [APIL-165 AC3] an occurrence aged exactly maxAge is answered and one aged a "
-        + "millisecond more is not, without truncated; without maxAge any age is answered")]
+        + "millisecond more is not, which truncated says; without maxAge any age is answered")]
     public async Task The_age_window_is_inclusive()
     {
         var time = new ManualTimeProvider();
@@ -136,10 +136,102 @@ public sealed class EventSourcePortTests
         time.Advance(TimeSpan.FromDays(365));
         var any = await Read(source, first);
 
-        Assert.Single(exactly.Events);
-        Assert.Equal((0, false, false, exactly.Cursor),
+        Assert.Equal((1, false), (exactly.Events.Count, exactly.Truncated));
+        Assert.Equal((0, true, false, exactly.Cursor),
             (older.Events.Count, older.Truncated, older.HasMore, older.Cursor));
-        Assert.Single(any.Events);
+        Assert.Equal((1, false), (any.Events.Count, any.Truncated));
+    }
+
+    [Theory(DisplayName = "[UC-045] [APIL-165] truncated says that the age window left out an occurrence after the "
+        + "cursor: none, some and all of them")]
+    [InlineData(60, 0, "old,new", false)]
+    [InlineData(5, 0, "new", true)]
+    [InlineData(5, 10, "", true)]
+    public async Task The_age_window_is_reported(int maxAge, int later, string answered, bool truncated)
+    {
+        var time = new ManualTimeProvider();
+        var source = Source(o => o.TimeProvider = time);
+        var first = await From(source);
+        await Publish(source, id: "old");
+        time.Advance(TimeSpan.FromSeconds(10));
+        await Publish(source, id: "new");
+        time.Advance(TimeSpan.FromSeconds(later));
+
+        var batch = await source.ReadAsync(
+            new McpEventRead("orders") { Cursor = first, MaxAge = TimeSpan.FromSeconds(maxAge) });
+
+        Assert.Equal((answered, truncated, false), (string.Join(',', Ids(batch)), batch.Truncated, batch.HasMore));
+        Assert.Equal(await From(source), batch.Cursor);
+    }
+
+    [Fact(DisplayName = "[UC-045] [APIL-165] an occurrence left out by age is reported on the page that passes it "
+        + "and not on the next; one before the cursor is not reported")]
+    public async Task The_age_gap_is_reported_once()
+    {
+        var time = new ManualTimeProvider();
+        var source = Source(o => o.TimeProvider = time);
+        var first = await From(source);
+        var old = await Publish(source, id: "old");
+        time.Advance(TimeSpan.FromSeconds(10));
+        await Publish(source, id: "new1");
+        await Publish(source, id: "new2");
+        var read = new McpEventRead("orders") { Cursor = first, MaxAge = TimeSpan.FromSeconds(5), MaxEvents = 1 };
+
+        var one = await source.ReadAsync(read);
+        var two = await source.ReadAsync(read with { Cursor = one.Cursor });
+        var past = await source.ReadAsync(read with { Cursor = old.Cursor, MaxEvents = null });
+
+        Assert.Equal(("new1", true, true), (string.Join(',', Ids(one)), one.Truncated, one.HasMore));
+        Assert.Equal(("new2", false, false), (string.Join(',', Ids(two)), two.Truncated, two.HasMore));
+        Assert.Equal(("new1,new2", false), (string.Join(',', Ids(past)), past.Truncated));
+    }
+
+    [Fact(DisplayName = "[SEC][UC-045] [APIL-165 AC5] an old occurrence of other arguments does not make a read "
+        + "truncated")]
+    public async Task Another_argument_set_ages_unseen()
+    {
+        var time = new ManualTimeProvider();
+        var source = Source(o => o.TimeProvider = time);
+        var first = await From(source);
+        await Publish(source, arguments: "{\"owner\":\"bob\"}", id: "theirs");
+        time.Advance(TimeSpan.FromSeconds(10));
+        await Publish(source, id: "mine");
+
+        var batch = await source.ReadAsync(
+            new McpEventRead("orders") { Cursor = first, MaxAge = TimeSpan.FromSeconds(5) });
+
+        Assert.Equal(("mine", false), (string.Join(',', Ids(batch)), batch.Truncated));
+    }
+
+    [Fact(DisplayName = "[UC-045] [APIL-165] a read from now is never truncated by age")]
+    public async Task From_now_nothing_is_left_out()
+    {
+        var time = new ManualTimeProvider();
+        var source = Source(o => o.TimeProvider = time);
+        await Publish(source);
+        time.Advance(TimeSpan.FromSeconds(10));
+
+        var batch = await source.ReadAsync(new McpEventRead("orders") { MaxAge = TimeSpan.FromMilliseconds(1) });
+
+        Assert.Equal((0, false, false), (batch.Events.Count, batch.Truncated, batch.HasMore));
+    }
+
+    [Fact(DisplayName = "[SEC][UC-045] [APIL-165] only a publication makes a ring: reads of names never published "
+        + "keep nothing, also when their cursor is refused")]
+    public async Task A_read_makes_no_ring()
+    {
+        var source = Source();
+        var ahead = Source();
+        var beyond = (await Publish(ahead, "ghost")).Cursor;
+        for (var i = 0; i < 5; i++)
+            await Read(source, await From(source, $"n{i}"), $"n{i}");
+        await RefusedCursor(source, beyond, "ghost");
+        var before = source.RingCount;
+
+        await Publish(source);
+        await Read(source, null, "parcels");
+
+        Assert.Equal((0, 1), (before, source.RingCount));
     }
 
     [Theory(DisplayName = "[UC-045] [APIL-165 AC3] maxAge zero, a negative one and the bound plus one millisecond "

@@ -40,6 +40,14 @@ public sealed class InMemoryMcpEventSource : IMcpEventSource
 
     internal McpEventCursor Cursors { get; }
 
+    internal int RingCount
+    {
+        get
+        {
+            lock (gate) return rings.Count;
+        }
+    }
+
     /// <inheritdoc />
     public ValueTask<McpEventOccurrence> PublishAsync(
         McpEventPublication publication, CancellationToken cancellationToken = default)
@@ -75,12 +83,12 @@ public sealed class InMemoryMcpEventSource : IMcpEventSource
         var maxAge = rules.MaxAge(read.MaxAge);
         long? asked = read.Cursor is null ? null : Position(read.Cursor, read.Name);
         var now = time.GetUtcNow();
-        var (found, head, truncated) = Held(
-            read.Name, asked, entry => entry.Arguments == arguments && now - entry.Timestamp <= maxAge);
+        var (matching, head, lost) = Held(read.Name, asked, entry => entry.Arguments == arguments);
+        var found = matching.FindAll(entry => now - entry.Timestamp <= maxAge);
         var events = found.Take(max).Select(entry => Occurrence(entry, read.Name)).ToArray();
         var hasMore = found.Count > max;
         var next = Cursors.Write(read.Name, hasMore ? found[max - 1].Position : head);
-        return new McpEventBatch(events, next, truncated, hasMore);
+        return new McpEventBatch(events, next, lost || found.Count < matching.Count, hasMore);
     }
 
     private long Position(string cursor, string name) => Cursors.TryRead(cursor, name, out var position)
@@ -97,7 +105,7 @@ public sealed class InMemoryMcpEventSource : IMcpEventSource
         }
     }
 
-    private (List<McpEventRingEntry> Found, long Head, bool Truncated) Held(
+    private (List<McpEventRingEntry> Matching, long Head, bool Lost) Held(
         string name, long? asked, Func<McpEventRingEntry, bool> matches)
     {
         lock (gate)

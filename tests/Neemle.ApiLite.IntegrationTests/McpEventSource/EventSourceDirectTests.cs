@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Buffers.Text;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -75,6 +76,27 @@ public sealed class EventSourceDirectTests
             ("evt_-_v7-_v7-_v7-_v7-_v7-w", "orders", "{}", new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero)),
             (occurrence.EventId, occurrence.Name, occurrence.Data.GetRawText(), occurrence.Timestamp));
         Assert.NotEmpty(occurrence.Cursor);
+    }
+
+    [Fact(DisplayName = "[SEC][UC-045] APIL-165 a directly instantiated source reports the age gap, keeps its own "
+        + "copy of a payload and makes a ring only when something is published")]
+    public async Task The_source_reports_age_and_copies()
+    {
+        var time = new ManualTimeProvider();
+        var source = Source(o => o.TimeProvider = time);
+        var first = (await source.ReadAsync(new McpEventRead("orders"))).Cursor;
+        var rings = source.RingCount;
+        var whole = Json("{\"e\":{\"n\":1}}");
+        var part = whole.GetProperty("e");
+
+        var published = await source.PublishAsync(new McpEventPublication("orders", part));
+        time.Advance(TimeSpan.FromSeconds(2));
+        var aged = await source.ReadAsync(
+            new McpEventRead("orders") { Cursor = first, MaxAge = TimeSpan.FromSeconds(1) });
+
+        Assert.Equal((0, 1), (rings, source.RingCount));
+        Assert.Equal((0, true), (aged.Events.Count, aged.Truncated));
+        Assert.False(JsonMarshal.GetRawUtf8Value(whole).Overlaps(JsonMarshal.GetRawUtf8Value(published.Data)));
     }
 
     [Fact(DisplayName = "[SEC][UC-045] APIL-165 AC4 a directly instantiated source refuses every bad cursor")]

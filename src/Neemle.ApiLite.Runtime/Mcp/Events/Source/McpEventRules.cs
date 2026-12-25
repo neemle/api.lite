@@ -33,7 +33,7 @@ internal sealed class McpEventRules(McpOptions options)
         if (!McpEventArguments.FitsDepth(data, DataMaxDepth))
             throw Payload(name, $"is nested over {DataMaxDepth} levels");
         if (!JsonText.IsWellFormed(data)) throw Payload(name, "is not well-formed text");
-        return data.Clone();
+        return Copy(data);
     }
 
     internal int MaxEvents(int? asked)
@@ -48,6 +48,16 @@ internal sealed class McpEventRules(McpOptions options)
         return value > TimeSpan.Zero && value <= TimeSpan.FromMilliseconds(maxAgeMsBound)
             ? value
             : throw Range("maxAgeMs", maxAgeMsBound);
+    }
+
+    private static JsonElement Copy(JsonElement data)
+    {
+        var options = new JsonReaderOptions
+        {
+            CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true, MaxDepth = DataMaxDepth,
+        };
+        var reader = new Utf8JsonReader(JsonMarshal.GetRawUtf8Value(data), options);
+        return JsonElement.ParseValue(ref reader);
     }
 
     private static string Label(string value, string member) =>
