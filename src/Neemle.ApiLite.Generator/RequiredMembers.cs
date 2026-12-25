@@ -156,7 +156,7 @@ internal sealed class RequiredMembers
     {
         var type = OpenApiBodySchema.TypeOf(member);
         var attributes = member.GetAttributes();
-        var flags = IsMarked(member, attributes) ? Present : 0;
+        var flags = IsMarked(member, wire.SystemTextJson) ? Present : 0;
         if (OpenApiBodySchema.Converted(attributes)) return flags;
 
         var nullRule = NullRule(type);
@@ -166,10 +166,10 @@ internal sealed class RequiredMembers
         return flags;
     }
 
-    private bool IsMarked(ISymbol member, IEnumerable<AttributeData> attributes) =>
+    internal static bool IsMarked(ISymbol member, bool systemTextJson) =>
         member is IPropertySymbol { IsRequired: true } or IFieldSymbol { IsRequired: true }
-        || attributes.Any(a => System.Array.IndexOf(Marks, a.ClassName()) is var at
-            && (at == 0 || (at == 1 && !wire.SystemTextJson)));
+        || member.GetAttributes().Any(a => System.Array.IndexOf(Marks, a.ClassName()) is var at
+            && (at == 0 || (at == 1 && !systemTextJson)));
 
     // A member left out keeps a value the application chose: the default of the constructor parameter that binds it, its
     // initializer, or what the constructor assigns to it; null and default! are no value. The codec of the default JSON
