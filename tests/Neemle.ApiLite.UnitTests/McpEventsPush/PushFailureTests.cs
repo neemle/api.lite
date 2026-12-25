@@ -206,6 +206,54 @@ public sealed class PushFailureTests
         await call.CloseAsync();
     }
 
+    [Fact(DisplayName = "[SEC][UC-045] [APIL-116 AC11] batches of nothing but occurrences that cannot be rendered are "
+                        + "one failure run")]
+    public async Task A_run_across_batches()
+    {
+        var reads = 0;
+        var source = new PollSource(_ => ++reads switch
+        {
+            1 => Batch("c1"),
+            2 => Batch("c2", BrokenBatches.Occurrence("no data", "a")),
+            3 => Batch("c3", BrokenBatches.Occurrence("no data", "b")),
+            _ => Batch("c4", Occurrence("evt_1", "c4")),
+        });
+        using var rig = Sourced(source);
+        var call = await rig.ActiveAsync();
+
+        await rig.TickAsync();
+        Assert.Equal(Failed, await call.NextAsync());
+        await rig.TickAsync();
+        await rig.TickAsync();
+
+        Assert.Equal("evt_1", await call.EventIdAsync());
+        await call.CloseAsync();
+    }
+
+    [Fact(DisplayName = "[SEC][UC-045] [APIL-116 AC11] a delivered occurrence ends the failure run, so the next one "
+                        + "gives an error frame again")]
+    public async Task A_run_ends_at_a_delivery()
+    {
+        var reads = 0;
+        var source = new PollSource(_ => ++reads switch
+        {
+            1 => Batch("c1"),
+            2 => Batch(
+                "c2", BrokenBatches.Occurrence("no data", "a"), Occurrence("evt_g", "g"),
+                BrokenBatches.Occurrence("no data", "b")),
+            _ => Batch("c3", Occurrence("evt_1", "c3")),
+        });
+        using var rig = Sourced(source);
+        var call = await rig.ActiveAsync();
+
+        await rig.TickAsync();
+
+        Assert.Equal(Failed, await call.NextAsync());
+        Assert.Equal("evt_g", await call.EventIdAsync());
+        Assert.Equal(Failed, await call.NextAsync());
+        await call.CloseAsync();
+    }
+
     private static PollSource FailingAfterFirst(bool refusing)
     {
         var reads = 0;

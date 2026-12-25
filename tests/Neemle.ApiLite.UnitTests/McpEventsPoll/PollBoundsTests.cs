@@ -90,7 +90,7 @@ public sealed class PollBoundsTests
 
         var reply = await rig.PollAsync(Params(null, $"\"{member}\":{value}"));
 
-        Assert.Equal(200, reply.Status);
+        Assert.Equal(400, reply.Status);
         Assert.Contains("\"code\":-32602", reply.Body, StringComparison.Ordinal);
         Assert.Contains($"\"message\":\"Invalid params: {member}", reply.Body, StringComparison.Ordinal);
     }

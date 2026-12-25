@@ -327,8 +327,11 @@ public sealed class SubscribeTests
 
         var missing = await EraRig.NamedAsync(rig.Services, method, handler, body, []);
         var differing = await EraRig.NamedAsync(rig.Services, method, handler, body, ["polled"]);
+        var repeated = await EraRig.NamedAsync(rig.Services, method, handler, body, ["orders", "orders"]);
 
-        Assert.Equal((400, 400), (missing.Status, differing.Status));
+        Assert.Equal((400, 400, 400), (missing.Status, differing.Status, repeated.Status));
+        Assert.Contains("\"code\":-32020", repeated.Body, StringComparison.Ordinal);
+        Assert.Empty(await rig.HeldAsync());
         Assert.Contains("\"code\":-32020", missing.Body, StringComparison.Ordinal);
         Assert.Contains("\"code\":-32020", differing.Body, StringComparison.Ordinal);
         Assert.Empty(rig.Endpoint.Requests);

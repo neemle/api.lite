@@ -18,7 +18,7 @@ public sealed class McpListenRepeatedMemberTests
         var call = await rig.StartAsync(parameters);
 
         GoldenJson.AssertByteExact(PollWire.Failure(-32602, "Invalid params: " + member), await call.Sink.NextAsync());
-        Assert.Equal(StatusCodes.Status200OK, call.Context.Response.StatusCode);
+        Assert.Equal(StatusCodes.Status400BadRequest, call.Context.Response.StatusCode);
         await call.EndedAsync();
         Assert.Equal(0, rig.Budget.Taken);
     }
