@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using Microsoft.CodeAnalysis;
 using Neemle.ApiLite.Generator;
 using Xunit;
@@ -35,6 +36,8 @@ public sealed class ValidationApiParamConflictTests
     [InlineData(
         """[property: Minimum(9007199254740993), ApiParam("d", Minimum = 9007199254740992.0)] long V""",
         "APILITE047")]
+    [InlineData("""[property: Minimum(5), ApiParam("d", Minimum = 5.5)] int V""", "APILITE047")]
+    [InlineData("""[property: Maximum(5), ApiParam("d", Maximum = double.PositiveInfinity)] double V""", "APILITE047")]
     [InlineData("""[property: MinLength(2), ApiParam("d", MinLength = 2)] string V""", "APILITE048")]
     [InlineData("""[property: MinLength(2), ApiParam("d", MinLength = 3)] string V""", "APILITE047")]
     [InlineData("""[property: MaxLength(9), ApiParam("d", MaxLength = 9)] Optional<string> V""", "APILITE048")]
@@ -93,7 +96,7 @@ public sealed class ValidationApiParamConflictTests
 
     [Fact(DisplayName = "[UC-026] a tool accepts a constraint the validator states, publishes and checks the "
                         + "attribute's value and no hint")]
-    public void A_twinned_constraint_on_a_tool()
+    public async Task A_twinned_constraint_on_a_tool()
     {
         var run = Run(Shop, new McpToolGenerator(), new ValidationGenerator(), new JsonCodecGenerator());
 
@@ -107,6 +110,12 @@ public sealed class ValidationApiParamConflictTests
         var validate = assembly.GetType("Neemle.ApiLite.Validation.GeneratedValidation")!
             .GetMethod("Validate", [order])!;
         Assert.Equal("Count must be at most 10", validate.Invoke(null, [Activator.CreateInstance(order, 11)]));
+
+        RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
+        Task<(bool Refused, string Text)> Put(string arguments) =>
+            AsTypedFixture.Call(assembly, "Probe.ShopHost", "order.put", arguments);
+        Assert.Equal((true, "Count must be at most 10"), await Put("""{"count":11}"""));
+        Assert.Equal((false, "kept"), await Put("""{"count":10}"""));
     }
 
     [Theory(DisplayName = "[UC-026] a tool still refuses a constraint with no twin, and one whose validator it does not "
