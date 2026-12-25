@@ -39,7 +39,7 @@ internal static class ContextJsonWalk
     private static void Members(JsonElement value, JsonTypeInfo? info, Stack<(JsonElement, Type?)> pending)
     {
         var sent = new HashSet<string>(
-            info is { Kind: JsonTypeInfoKind.Object, Options.PropertyNameCaseInsensitive: true }
+            info is { Kind: JsonTypeInfoKind.Object } && info.Options.PropertyNameCaseInsensitive
                 ? StringComparer.OrdinalIgnoreCase
                 : StringComparer.Ordinal);
         foreach (var member in value.EnumerateObject())
