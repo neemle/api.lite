@@ -2,47 +2,24 @@ using Microsoft.CodeAnalysis;
 using Neemle.ApiLite.Generator;
 using Xunit;
 using static System.StringComparison;
+using static Neemle.ApiLite.Tests.ValidationNestedCollectionFixture;
 
 namespace Neemle.ApiLite.Tests;
 
 [Trait("Layer", "Unit")]
 public sealed class ValidationNestedObjectMcpTests
 {
-    private const string Fixture = """
-        using System;
-        using System.Threading.Tasks;
-        using Neemle.ApiLite;
-        using Neemle.ApiLite.Validation;
-
-        namespace FxNestedReport
-        {
-            public sealed record Address([property: Required] string? City = null);
-            public sealed record Bound([property: Required] string Name, [property: Valid] Address? Home = null);
-            public sealed record Loose(string Title) { [Valid] public Address? Home { get; init; } }
-            __EXTRA__
-            public sealed class Thing { public string Seen { get; set; } = ""; }
-            public static class ThingView { public static string Render(Thing thing) => thing.Seen; }
-            [System.Text.Json.Serialization.JsonSerializable(typeof(Thing))] public sealed class ThingJson { }
-            public sealed class ReportController
-            {
-                [McpTool("report.one", Description = "d", Mask = "Thing not found or access denied",
-                    View = typeof(ThingView), Serialized = typeof(ThingJson))]
-                public Task<Outcome<Thing>> One(__PARAMETER__) =>
-                    Task.FromResult(Outcome<Thing>.Ok(new Thing { Seen = "ran" }));
-            }
-            [McpToolHost]
-            public partial class FixtureHost
-            {
-                public FixtureHost() { }
-                private sealed record Arg(
-                    string Name, string Type, bool Required, string? Hint = null, bool AcceptsBareString = false);
-                private static readonly (string Name, string Desc, Arg[] Args)[] Tools =
-                {
-                    ("other.tool", "a tool this fixture does not generate", [new Arg("id", "string", true)]),
-                };
-            }
-        }
-        """;
+    private static readonly string Fixture = McpSource("FxNestedReport", string.Join("\n",
+        "public sealed record Address([property: Required] string? City = null);",
+        "public sealed record Bound([property: Required] string Name, [property: Valid] Address? Home = null);",
+        "public sealed record Loose(string Title) { [Valid] public Address? Home { get; init; } }",
+        "__EXTRA__",
+        "public sealed class ReportController",
+        "{",
+        McpTool("report.one"),
+        "    public Task<Outcome<Thing>> One(__PARAMETER__) =>",
+        "        Task.FromResult(Outcome<Thing>.Ok(new Thing { Seen = \"ran\" }));",
+        "}"));
 
     private static string Source(string parameter, string extra = "") =>
         Fixture.Replace("__PARAMETER__", parameter, Ordinal).Replace("__EXTRA__", extra, Ordinal);

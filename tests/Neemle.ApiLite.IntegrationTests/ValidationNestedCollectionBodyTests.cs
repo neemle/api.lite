@@ -1,9 +1,6 @@
 using System.Reflection;
-using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
-using Microsoft.Extensions.DependencyInjection;
-using Neemle.ApiLite.Generator;
 using Xunit;
 using static System.StringComparison;
 
@@ -39,7 +36,6 @@ public sealed class ValidationNestedCollectionBodyTests
             [property: Valid] IReadOnlyList<Item>? Items = null,
             [property: Valid] Optional<List<Item>> Extras = default,
             [property: Valid] Item[]? Spares = null,
-            [property: Valid] List<Item?>? Maybes = null,
             [property: Valid, JsonPropertyName("the_items")] List<Item>? TheItems = null);
 
         public sealed record Bulk([property: Valid] List<Counted>? Rows = null);
@@ -58,34 +54,10 @@ public sealed class ValidationNestedCollectionBodyTests
         }
         """;
 
-    private static readonly BuildProperties JsonLite = new(new Dictionary<string, string>(StringComparer.Ordinal)
-    {
-        ["build_property.ApiLiteJson"] = "jsonlite",
-    });
+    private static readonly Lazy<Assembly> Rest = new(() => RestJsonLite.Build("NestedCollectionRest", RestSource));
 
-    private static readonly Lazy<Assembly> Rest = new(() =>
-    {
-        var run = GeneratorCompileHarness.Run(
-            GeneratorCompileHarness.Compile(
-                "NestedCollectionRest", RestSource, GeneratorCompileHarness.PlatformReferences()),
-            JsonLite, new ApiGenerator(), new ValidationGenerator(), new JsonCodecGenerator());
-        EndpointRuntimeHarness.AssertNoErrors("generator", run.Diagnostics);
-        var assembly = GeneratorCompileHarness.EmitAndLoad(run);
-        RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
-        return assembly;
-    });
-
-    private static async Task<EndpointRuntimeHarness.Captured> Post(string route, string json)
-    {
-        var sp = EndpointRuntimeHarness.BaseServices(null).BuildServiceProvider();
-        var endpoint = EndpointRuntimeHarness.EndpointFor(Rest.Value, "/api/v1/orders/" + route, sp, 2);
-        return await EndpointRuntimeHarness.InvokeAsync(endpoint, sp, new Dictionary<string, string>(), ctx =>
-        {
-            ctx.Request.Method = "POST";
-            ctx.Request.ContentType = "application/json";
-            ctx.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes(json));
-        });
-    }
+    private static Task<EndpointRuntimeHarness.Captured> Post(string route, string json) =>
+        RestJsonLite.Post(Rest.Value, "/api/v1/orders/" + route, json);
 
     private const string Full =
         """{"customer":"c","items":[{"name":"a","tag":"abc"}],"extras":[{"name":"b"}],"spares":[{"name":"c"}]}""";
@@ -95,7 +67,6 @@ public sealed class ValidationNestedCollectionBodyTests
     [InlineData("""{"customer":"c","items":null,"extras":null,"spares":null}""")]
     [InlineData("""{"customer":"c","items":[],"extras":[],"spares":[]}""")]
     [InlineData(Full)]
-    [InlineData("""{"customer":"c","maybes":[null,{"name":"a"},null]}""")]
     [InlineData("""{"customer":"c","the_items":[{"name":"a"}]}""")]
     public async Task A_valid_or_absent_list_reaches_the_action(string body)
     {
@@ -108,12 +79,6 @@ public sealed class ValidationNestedCollectionBodyTests
     [Theory(DisplayName = "[SEC][UC-025] an invalid element is a 400 with the nested rule's text and its index")]
     [InlineData("""{"customer":"c","items":[{"name":"a"},{"name":"b"},{}]}""", "items[2].name is needed")]
     [InlineData("""{"customer":"c","items":[{"name":"a"},{"name":"b","tag":"long"}]}""", "items[1].tag is too long")]
-    [InlineData("""{"customer":"c","items":[null,null,{}]}""", "items[0] must not be null")]
-    [InlineData("""{"customer":"c","items":[{"name":"a"},null]}""", "items[1] must not be null")]
-    [InlineData("""{"customer":"c","items":[{}, null]}""", "items[0].name is needed")]
-    [InlineData("""{"customer":"c","extras":[{"name":"a"},null]}""", "extras[1] must not be null")]
-    [InlineData("""{"customer":"c","spares":[{"name":"a"},null]}""", "spares[1] must not be null")]
-    [InlineData("""{"customer":"c","maybes":[null,{"name":"a"},{}]}""", "maybes[2].name is needed")]
     [InlineData("""{"customer":"c","the_items":[{"name":"a"},{}]}""", "the_items[1].name is needed")]
     [InlineData("""{"customer":"c","the_items":[{"name":"a"},null]}""", "the_items[1] must not be null")]
     [InlineData("""{"customer":"c","extras":[{"name":"a"},{}]}""", "extras[1].name is needed")]

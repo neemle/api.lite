@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using Xunit;
 using static System.StringComparison;
 using static Neemle.ApiLite.Tests.ValidationNestedCollectionFixture;
@@ -38,7 +37,7 @@ public sealed class ValidationNestedCollectionDocsTests
         + "called once for it and the refusal keeps the path of the element.";
 
     private static string Doc() =>
-        Regex.Replace(File.ReadAllText(LibraryTree.Path("docs", "diagnostics.md")), @"\s+", " ");
+        GeneratorCompileHarness.Flat(File.ReadAllText(LibraryTree.Path("docs", "diagnostics.md")));
 
     private static string Paragraph()
     {
@@ -113,7 +112,7 @@ public sealed class ValidationNestedCollectionDocsTests
             + "element is checked (`entries[2].name is needed`), and an array or an `IReadOnlyCollection<T>` of them "
             + "is not bound and is `APILITE007`. A JSON null element of such a list is accepted when the element is "
             + "annotated as nullable (`List<Entry?>`) and the action receives it as null, and it is refused by the "
-            + "binder when the element is not. An element that is a collection of the framework "
+            + "binder when the element is not. An element that is a collection of the .NET runtime libraries "
             + "(`List<List<string>>`) or a nullable of a built-in value (`List<int?>`) is not bound and is "
             + "`APILITE007`, and a positional record of the host that implements `IEnumerable<T>` is bound like a "
             + "record that does not.", Tail(), Ordinal);
@@ -134,6 +133,6 @@ public sealed class ValidationNestedCollectionDocsTests
     {
         var text = File.ReadAllText(LibraryTree.Path("src", "Neemle.ApiLite.Runtime", "ValidAttribute.cs"));
 
-        Assert.Contains(sentence, Regex.Replace(text.Replace("///", ""), @"\s+", " "), Ordinal);
+        Assert.Contains(sentence, GeneratorCompileHarness.Flat(text.Replace("///", "")), Ordinal);
     }
 }

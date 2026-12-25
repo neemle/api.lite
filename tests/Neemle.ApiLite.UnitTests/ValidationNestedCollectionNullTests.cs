@@ -1,6 +1,7 @@
 using System.Reflection;
 using Xunit;
 using static System.StringComparison;
+using static Neemle.ApiLite.Tests.GeneratedText;
 using static Neemle.ApiLite.Tests.ValidationNestedCollectionFixture;
 using static Neemle.ApiLite.Tests.ValidationNestedFixture;
 
@@ -45,13 +46,11 @@ public sealed class ValidationNestedCollectionNullTests
         #nullable restore
         """;
 
-    private static readonly Lazy<ValidationNestedFixture.Built> Fixture = new(() => Build(Types + Nulls));
+    private static readonly Probe P = new(Types + Nulls);
 
-    private static readonly Lazy<Assembly> Loaded = new(() => Fixture.Value.Load());
+    private static Assembly A => P.A;
 
-    private static Assembly A => Loaded.Value;
-
-    private static object Good => Line(A, "n");
+    private static object Good => P.Good;
 
     private static object Maybe(string type, string kind, params object?[] lines) =>
         New(A, type, ("Lines", Items(A, kind, "Line", lines)));
@@ -64,11 +63,7 @@ public sealed class ValidationNestedCollectionNullTests
 
     private static object Cell(string? name) => New(A, "Cell", ("Name", name));
 
-    private static object Optioned(params object?[] lines)
-    {
-        var list = Items(A, "ListOf", "Line", lines);
-        return typeof(Optional<>).MakeGenericType(list.GetType()).GetMethod("Of")!.Invoke(null, [list])!;
-    }
+    private static object Listed(params object?[] lines) => Optioned(A, Items(A, "ListOf", "Line", lines));
 
     [Theory(DisplayName = "[UC-025] [APIL-110 AC2] a null element of a nullable element type is skipped and takes "
                           + "its place in the index")]
@@ -84,10 +79,7 @@ public sealed class ValidationNestedCollectionNullTests
 
     [Theory(DisplayName = "[UC-025] [APIL-110 AC2] a null element of a non-nullable element type is refused with its "
                           + "runtime index")]
-    [InlineData("ArrayOf")]
-    [InlineData("ListOf")]
-    [InlineData("ReadOnlyListOf")]
-    [InlineData("CollectionOf")]
+    [MemberData(nameof(ContainerNames), MemberType = typeof(ValidationNestedCollectionFixture))]
     public void A_null_element_of_a_non_nullable_type_is_refused(string container)
     {
         Assert.Equal("lines[1] must not be null", One(A, Holding(A, container, Good, null)));
@@ -171,14 +163,14 @@ public sealed class ValidationNestedCollectionNullTests
     [Fact(DisplayName = "[UC-025] [APIL-110 AC9] a null element of an Optional list is refused as of a plain one")]
     public void An_optional_list_judges_a_null_element_the_same_way()
     {
-        Assert.Equal("lines[1] must not be null", One(A, New(A, "Maybe", ("Lines", Optioned(Good, null)))));
-        Assert.Null(One(A, New(A, "Maybe", ("Lines", Optioned(Good, Good)))));
+        Assert.Equal("lines[1] must not be null", One(A, New(A, "Maybe", ("Lines", Listed(Good, null)))));
+        Assert.Null(One(A, New(A, "Maybe", ("Lines", Listed(Good, Good)))));
     }
 
     [Fact(DisplayName = "[UC-025] [APIL-110 AC9] an Optional list of nullable elements skips a null one")]
     public void An_optional_list_of_nullable_elements_skips_null()
     {
-        Assert.Null(One(A, New(A, "MaybeOptional", ("Lines", Optioned(Good, null, Good)))));
+        Assert.Null(One(A, New(A, "MaybeOptional", ("Lines", Listed(Good, null, Good)))));
     }
 
     [Theory(DisplayName = "[UC-025] [APIL-110 AC2] the size bounds run before the elements, null ones included")]
@@ -207,11 +199,13 @@ public sealed class ValidationNestedCollectionNullTests
                         + "and a valid element builds no path")]
     public void The_shape_of_a_nullable_element_is_pinned()
     {
-        var text = System.Text.RegularExpressions.Regex.Replace(Fixture.Value.Text, @"\s+", "");
+        var text = Compact(P.Built.Text);
 
-        Assert.Contains("__validItemis{}__validHeld&&Validate(__validHeld,PathHole)is{}__validText", text, Ordinal);
-        Assert.Contains("(__validItemisnull)", text, Ordinal);
-        Assert.Contains("+\"]mustnotbenull\";", text, Ordinal);
+        Assert.Contains(
+            Compact("__validItem is { } __validHeld && Validate(__validHeld, PathHole) is { } __validText"),
+            text, Ordinal);
+        Assert.Contains(Compact("(__validItem is null)"), text, Ordinal);
+        Assert.Contains(Compact("+ \"] must not be null\";"), text, Ordinal);
     }
 
     private const string RestSource = """
@@ -246,13 +240,8 @@ public sealed class ValidationNestedCollectionNullTests
         }
         """;
 
-    private const string WebContext =
-        "namespace F { [JsonSerializable(typeof(Many))] [JsonSerializable(typeof(Arr))] [JsonSerializable(typeof(Ro))] "
-        + "[JsonSerializable(typeof(Col))] [JsonSerializable(typeof(MaybeMany))] [JsonSerializable(typeof(MaybeArr))] "
-        + "[JsonSerializable(typeof(MaybeRo))] [JsonSerializable(typeof(MaybeCol))] "
-        + "[JsonSerializable(typeof(Wrap))] [JsonSerializable(typeof(WrapMaybe))] "
-        + "[JsonSourceGenerationOptions(System.Text.Json.JsonSerializerDefaults.Web)] "
-        + "public partial class Wire : JsonSerializerContext { } }";
+    private static readonly string WebContext = Wire(
+        "F", "Many", "Arr", "Ro", "Col", "MaybeMany", "MaybeArr", "MaybeRo", "MaybeCol", "Wrap", "WrapMaybe");
 
     private static readonly Lazy<Assembly> Lite = new(() => AuthOpenApiRuntime.Build(RestSource));
 

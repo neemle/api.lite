@@ -1,6 +1,7 @@
 using System.Reflection;
 using Xunit;
 using static System.StringComparison;
+using static Neemle.ApiLite.Tests.GeneratedText;
 using static Neemle.ApiLite.Tests.ValidationNestedCollectionFixture;
 using static Neemle.ApiLite.Tests.ValidationNestedFixture;
 
@@ -9,22 +10,17 @@ namespace Neemle.ApiLite.Tests;
 [Trait("Layer", "Unit")]
 public sealed class ValidationNestedCollectionTests
 {
-    private static readonly Lazy<Built> Fixture = new(() => Build(Types));
+    private static readonly Probe P = new(Types);
 
-    private static readonly Lazy<Assembly> Loaded = new(() => Fixture.Value.Load());
+    private static Assembly A => P.A;
 
-    private static Assembly A => Loaded.Value;
-
-    private static object Good => Line(A, "n");
+    private static object Good => P.Good;
 
     private static object Held() => New(A, "Holder", ("Lines", Items(
         A, "ListOf", "Line", Good, Good, Line(A, null))));
 
     [Theory(DisplayName = "[UC-025] each accepted collection type refuses the third element, with its runtime index")]
-    [InlineData("ArrayOf")]
-    [InlineData("ListOf")]
-    [InlineData("ReadOnlyListOf")]
-    [InlineData("CollectionOf")]
+    [MemberData(nameof(ContainerNames), MemberType = typeof(ValidationNestedCollectionFixture))]
     public void The_third_element_is_refused_with_its_index(string container)
     {
         var body = Holding(A, container, Good, Good, Line(A, null));
@@ -34,10 +30,7 @@ public sealed class ValidationNestedCollectionTests
     }
 
     [Theory(DisplayName = "[UC-025] the first refused element decides, whatever follows it")]
-    [InlineData("ArrayOf")]
-    [InlineData("ListOf")]
-    [InlineData("ReadOnlyListOf")]
-    [InlineData("CollectionOf")]
+    [MemberData(nameof(ContainerNames), MemberType = typeof(ValidationNestedCollectionFixture))]
     public void The_first_refused_element_decides(string container)
     {
         var body = Holding(A, container, Good, Line(A, "n", "toolong"), Line(A, null), Line(A, null));
@@ -56,10 +49,7 @@ public sealed class ValidationNestedCollectionTests
     }
 
     [Theory(DisplayName = "[UC-025] a null collection and an empty one pass")]
-    [InlineData("ArrayOf")]
-    [InlineData("ListOf")]
-    [InlineData("ReadOnlyListOf")]
-    [InlineData("CollectionOf")]
+    [MemberData(nameof(ContainerNames), MemberType = typeof(ValidationNestedCollectionFixture))]
     public void A_null_or_empty_collection_passes(string container)
     {
         Assert.Null(One(A, New(A, container)));
@@ -84,9 +74,7 @@ public sealed class ValidationNestedCollectionTests
     [Fact(DisplayName = "[UC-025] the size bounds of an Optional list run before its elements, once it is present")]
     public void The_size_bounds_of_an_optional_list_run_first()
     {
-        var wrapper = typeof(Optional<>).MakeGenericType(typeof(List<>).MakeGenericType(A.GetType("Probe.Line")!));
-        var make = wrapper.GetMethod("Of")!;
-        object Of(params object?[] lines) => make.Invoke(null, [Items(A, "ListOf", "Line", lines)])!;
+        object Of(params object?[] lines) => Optioned(A, Items(A, "ListOf", "Line", lines));
 
         Assert.Equal("Lines must have at least 2 items", One(A, New(A, "SizedMaybe", ("Lines", Of(Line(A, null))))));
         Assert.Equal(
@@ -108,10 +96,7 @@ public sealed class ValidationNestedCollectionTests
             "invalid" => Items(A, "ListOf", "Line", Good, Line(A, null)),
             _ => null,
         };
-        var wrapper = typeof(Optional<>).MakeGenericType(typeof(List<>).MakeGenericType(A.GetType("Probe.Line")!));
-        var field = state == "absent"
-            ? wrapper.GetProperty("Absent")!.GetValue(null)!
-            : wrapper.GetMethod("Of")!.Invoke(null, [list])!;
+        var field = Optioned(A, list, present: state != "absent");
 
         Assert.Equal(expected, One(A, New(A, "Maybe", ("Lines", field))));
     }
@@ -168,12 +153,12 @@ public sealed class ValidationNestedCollectionTests
     [Fact(DisplayName = "[SEC][UC-025] the loop is an index loop, a foreach only for IReadOnlyCollection, and no LINQ")]
     public void The_emitted_shape_is_a_loop_without_linq()
     {
-        var text = Squeezed(Fixture.Value.Text);
+        var text = Compact(P.Built.Text);
 
-        Assert.Contains(Squeezed("for (var __validAt = 0; __validAt < __valid.Length; __validAt++)"), text, Ordinal);
-        Assert.Contains(Squeezed("for (var __validAt = 0; __validAt < __valid.Count; __validAt++)"), text, Ordinal);
+        Assert.Contains(Compact("for (var __validAt = 0; __validAt < __valid.Length; __validAt++)"), text, Ordinal);
+        Assert.Contains(Compact("for (var __validAt = 0; __validAt < __valid.Count; __validAt++)"), text, Ordinal);
         Assert.Equal(2, Count(text, "foreach("));
-        Assert.Equal(2, Count(text, Squeezed("foreach (var __validItem in __valid)")));
+        Assert.Equal(2, Count(text, Compact("foreach (var __validItem in __valid)")));
         Assert.DoesNotContain("Linq", text, Ordinal);
         Assert.All(
             [".ToArray(", ".ToList(", ".Select(", ".Where(", ".Any(", ".Cast<", ".OfType<", ".Count()", ".Skip("],
@@ -183,30 +168,28 @@ public sealed class ValidationNestedCollectionTests
     [Fact(DisplayName = "[UC-025] the index is written with the invariant culture and between the brackets")]
     public void The_index_is_formatted_invariantly()
     {
-        var text = Squeezed(Fixture.Value.Text);
+        var text = Compact(P.Built.Text);
         var index = "__validAt.ToString(global::System.Globalization.CultureInfo.InvariantCulture)";
 
-        Assert.Contains(Squeezed("path + \"lines[\" + " + index + " + \"].\""), text, Ordinal);
-        Assert.Contains(Squeezed("Replace(PathHole, \"lines[\" + " + index + " + \"].\")"), text, Ordinal);
+        Assert.Contains(Compact("path + \"lines[\" + " + index + " + \"].\""), text, Ordinal);
+        Assert.Contains(Compact("Replace(PathHole, \"lines[\" + " + index + " + \"].\")"), text, Ordinal);
     }
 
     [Fact(DisplayName = "[SEC][UC-025] an element is validated once: its path is a sentinel replaced only when the "
                         + "element is refused, and a default-text element takes no path at all")]
     public void The_path_is_built_only_for_a_refused_element()
     {
-        var text = Squeezed(Fixture.Value.Text);
+        var text = Compact(P.Built.Text);
         var hole = "PathHole";
 
-        Assert.Contains(Squeezed("Validate(__validItem) is { } __validText"), text, Ordinal);
-        Assert.Contains(Squeezed("Validate(__validItem, " + hole + ") is { } __validText"), text, Ordinal);
-        Assert.Contains(Squeezed("return __validText.Replace(" + hole + ", \"lines[\" + "), text, Ordinal);
+        Assert.Contains(Compact("Validate(__validItem) is { } __validText"), text, Ordinal);
+        Assert.Contains(Compact("Validate(__validItem, " + hole + ") is { } __validText"), text, Ordinal);
+        Assert.Contains(Compact("return __validText.Replace(" + hole + ", \"lines[\" + "), text, Ordinal);
         Assert.DoesNotContain("__validFirst", text, Ordinal);
-        Assert.Contains("stringPathHole=global::System.Guid.NewGuid().ToString(\"N\");", text, Ordinal);
-        Assert.Equal(1, Count(text, "PathHole="));
+        Assert.Contains(Compact("string PathHole = global::System.Guid.NewGuid().ToString(\"N\");"), text, Ordinal);
+        Assert.Equal(1, Count(text, "PathHole ="));
         Assert.DoesNotContain("\\u0001", text, Ordinal);
     }
-
-    private static string Squeezed(string text) => System.Text.RegularExpressions.Regex.Replace(text, @"\s+", "");
 
     private static int Count(string text, string part) => text.Split(part).Length - 1;
 }

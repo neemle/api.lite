@@ -24,7 +24,7 @@ public sealed class ValidationNestedCollectionMcpTests
     private static (Diagnostic[] Found, string Text) Generate(string member)
     {
         var run = McpRun(Fixture.Replace("__MEMBER__", member, Ordinal));
-        return ([.. run.Diagnostics], string.Concat(run.Output.SyntaxTrees.Select(tree => tree.ToString())));
+        return ([.. run.Diagnostics], Text(run));
     }
 
     [Theory(DisplayName = "[UC-025] a list of shapes an MCP tool binds is validated, element by element")]
@@ -61,7 +61,7 @@ public sealed class ValidationNestedCollectionMcpTests
     public void A_list_of_nullable_shapes_builds_clean(string member)
     {
         var run = McpRun(Fixture.Replace("__MEMBER__", member + "?", Ordinal));
-        var text = string.Concat(run.Output.SyntaxTrees.Select(tree => tree.ToString()));
+        var text = Text(run);
 
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         Assert.Equal("", Broken(run));
@@ -121,8 +121,8 @@ public sealed class ValidationNestedCollectionMcpTests
 
     private static readonly string[] Undelivering =
     [
-        "List<string>", "SortedSet<string>", "System.Collections.Concurrent.ConcurrentBag<string>", "Names", "int",
-        "Color", "int?", "bool?", "double?",
+        "List<string>", "Stack<string>", "SortedSet<string>", "System.Collections.Concurrent.ConcurrentBag<string>",
+        "Names", "int", "Color", "int?", "bool?", "double?",
     ];
 
     private static readonly string[] Undecided =
@@ -288,7 +288,7 @@ public sealed class ValidationNestedCollectionMcpTests
             "public sealed record Basket([property: Valid] __MEMBER__ Items);",
             "public sealed record Group([property: Valid] List<Item?>? Members = null); "
             + "public sealed record Basket([property: Valid] List<Group?>? Items = null);", Ordinal));
-        var text = string.Concat(run.Output.SyntaxTrees.Select(tree => tree.ToString()));
+        var text = Text(run);
 
         Assert.Equal("", Broken(run));
         Assert.Contains("TryNullableShapeSet<global::FxCollectionReport.Group?>", text, Ordinal);
