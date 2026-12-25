@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 using Neemle.CSharpComposer;
@@ -60,6 +61,29 @@ public sealed partial class McpToolGenerator
                 Gen.Is(Args.Member("Unsent").Call(Cs.Id("__a"), Cs.Literal(names[at])), Gen.Capture(unsent)),
                 Cs.Return(Invalid(Cs.Id(unsent))));
         }
+    }
+
+    private IEnumerable<CsStatement> DemandedSent(
+        IParameterSymbol parameter, INamedTypeSymbol shape,
+        IReadOnlyDictionary<string, ImmutableArray<string>> aliases, IReadOnlyList<string> lists,
+        HashSet<string> demanded)
+    {
+        var marked = Positional(shape)
+            .Where(field => McpReadGuards.AsksSent(field, !B.UsesJsonLite))
+            .Select(field => (
+                Names: aliases.TryGetValue(parameter.Name + "." + field.Name, out var spelt)
+                    ? spelt.ToArray()
+                    : new[] { Casing.Camel(field.Name) },
+                BinderFor(field.Type)?.Helper))
+            .ToList();
+        demanded.UnionWith(lists);
+        demanded.UnionWith(marked.Where(member => member.Names.Length == 1).Select(member => member.Names[0]));
+        return ListsSent(parameter, lists).Concat(marked.Select((member, at) =>
+        {
+            var omitted = $"__omitted{parameter.Ordinal}_{at}";
+            var sent = McpReadGuards.Omitted(Args, Cs.Id("__a"), member.Names, member.Helper);
+            return Guard(Gen.Is(sent, Gen.Capture(omitted)), Cs.Return(Invalid(Cs.Id(omitted))));
+        }));
     }
 
     // The local, the validator's call and the refusal: the shape built, its text (null when it passes), and the tool

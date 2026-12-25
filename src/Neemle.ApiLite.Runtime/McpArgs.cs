@@ -396,6 +396,11 @@ public static class McpArgs
 
     public static string? Unsent(JsonElement a, string name) => McpScalarReads.Unsent(a, name);
 
+    public static string? Omitted(JsonElement a, bool blankOmits, params string[] names) =>
+        !names.Any(name => McpScalarReads.Member(a, name, out _)) || (blankOmits && OnlyEmpty(a, names))
+            ? string.Join(" or ", names) + " is required"
+            : null;
+
     public static bool TryReadable(JsonElement a, string name, string form, out string error) =>
         McpScalarReads.TryReadable(a, name, form, out error);
 
