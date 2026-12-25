@@ -205,9 +205,15 @@ public sealed class ResponseHeaderTests
         builder.Services.AddApiLite(options => options.ResponseHeaders["Retry-After"] = "1");
         await using var app = builder.Build();
 
-        Assert.Throws<InvalidOperationException>(() => Map(app));
+        var refused = Assert.Throws<InvalidOperationException>(() => Map(app));
 
+        Assert.Contains("'Retry-After'", refused.Message, StringComparison.Ordinal);
         Assert.Empty(((IEndpointRouteBuilder)app).DataSources);
+
+        app.Services.GetRequiredService<ApiLiteOptions>().ResponseHeaders.Remove("Retry-After");
+        Map(app);
+
+        Assert.NotEmpty(((IEndpointRouteBuilder)app).DataSources);
     }
 
     [Fact(DisplayName = "[APIL-209 AC4] a value holding a tab inside is sent, and a change after "
