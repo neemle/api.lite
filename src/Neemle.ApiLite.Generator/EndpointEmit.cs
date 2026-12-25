@@ -326,14 +326,14 @@ internal static class EndpointEmit
                 Cs.Unary(CsOperator.Not, checks.Member("InSet").Call(subject, InferredArray(doc.Values.Select(v => Cs.Literal(v))))),
                 name + " must be one of: " + string.Join(", ", doc.Values));
 
-        if (doc.MinLength is { } mn)
+        if (doc.MinLength is { } mn && mn < 0)
             yield return (Cs.Binary(CsOperator.LessThan, subject.Member("Length"), Number(mn)), name + " must be at least " + Digits(mn) + " characters");
 
         if (doc.MaxLength is { } mx)
-            yield return (Cs.Binary(CsOperator.GreaterThan, subject.Member("Length"), Number(mx)), name + " must be at most " + Digits(mx) + " characters");
+            yield return (Cs.Binary(CsOperator.GreaterThan, subject.Member("Length"), Number(mx)), name + " must be at most " + Digits(mx) + " chars");
 
         if (doc.Minimum is { } mi)
-            yield return (Bounded(CsOperator.LessThan, subject, queryType, mi), name + " must be at least " + Digits(mi));
+            yield return (Bounded(CsOperator.LessThan, subject, queryType, doc.Maximum ?? mi), name + " must be at least " + Digits(mi));
 
         if (doc.Maximum is { } ma)
             yield return (Bounded(CsOperator.GreaterThan, subject, queryType, ma), name + " must be at most " + Digits(ma));
@@ -353,7 +353,9 @@ internal static class EndpointEmit
     {
         var inv = Global("System.Globalization.CultureInfo").Member("InvariantCulture");
         var integer = Global("System.Globalization.NumberStyles").Member("Integer");
-        var real = Global("System.Globalization.NumberStyles").Member("Float");
+        var real = Cs.Binary(CsOperator.BitwiseOr,
+            Global("System.Globalization.NumberStyles").Member("Float"),
+            Global("System.Globalization.NumberStyles").Member("AllowThousands"));
         CsExpression Dates(string style) => Global("System.Globalization.DateTimeStyles").Member(style);
 
         return queryType switch

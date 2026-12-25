@@ -226,7 +226,7 @@ internal static class ApiParams
                       + "string constant already concatenates into this declaration, and every other kind has "
                       + "no single spelling this sentence could commit to that its reader would be able to see");
 
-            text.Append(member.Text);
+            text.Append('{').Append(named).Append('}');
             rendersNumber = true;
             i = close;
         }
@@ -341,7 +341,7 @@ internal static class ApiParams
         // A route token is text to a generated check only when the action receives it as a string: a number, a date or a
         // flag is parsed before the check, so a constraint on text would not compile against it.
         if (kind == "route")
-            return typeFull is "System.Guid" or "System.Guid?" || queryType is not (null or "string")
+            return typeFull is "System.Guid" or "System.Guid?"
                 ? ApiParamCapacity.None
                 : ApiParamCapacity.Text;
         if (kind != "query") return ApiParamCapacity.None;
