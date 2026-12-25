@@ -45,14 +45,17 @@ public sealed class PollCursorTests
         GoldenJson.AssertByteExact(Refusal, await RefusedAsync(after, await before.From()));
     }
 
-    [Theory(DisplayName = "[SEC][UC-045] [APIL-111 AC4] 547 and 548 characters answer the same refusal")]
-    [InlineData(547)]
-    [InlineData(548)]
-    public async Task Long_cursors(int length)
+    [Theory(DisplayName = "[SEC][UC-045] [APIL-111 AC4] 547 and 548 characters answer the same refusal, and only "
+                          + "547 is decoded")]
+    [InlineData(547, 1)]
+    [InlineData(548, 0)]
+    public async Task Long_cursors(int length, int decoded)
     {
         using var rig = new PollRig();
 
         GoldenJson.AssertByteExact(Refusal, await RefusedAsync(rig, new string('A', length)));
+
+        Assert.Equal(decoded, Assert.IsType<InMemoryMcpEventSource>(rig.Source).Cursors.Decoded);
     }
 
     [Fact(DisplayName = "[SEC][UC-045] [APIL-111 AC4] a verified cursor older than what the ring holds answers "
