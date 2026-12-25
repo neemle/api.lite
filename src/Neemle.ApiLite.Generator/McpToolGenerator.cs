@@ -1990,7 +1990,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 return null;
             }
 
-            if (binder.Optional) bindings.AddRange(McpReadGuards.Member(Args, argument, binder.Helper));
+            if (binder.Optional) bindings.Add(McpReadGuards.Member(Args, argument, binder.Helper));
             bindings.Add(Cs.Var(local, Args.Member(binder.Helper).Call(Cs.Id("__el"), Cs.Literal(argument))));
             if (binder.Optional) parts.Add(local);
             else if (ScalarShape.TryGetValue(binder.Helper, out var expected))

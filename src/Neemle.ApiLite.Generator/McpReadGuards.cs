@@ -23,12 +23,11 @@ internal static class McpReadGuards
         });
     }
 
-    internal static IEnumerable<CsStatement> Member(CsExpression args, string name, string helper)
+    internal static CsStatement Member(CsExpression args, string name, string helper)
     {
-        if (MemberForm(helper) is not { } form) yield break;
         var path = Cs.Binary(CsOperator.Add, Cs.Id("__path"), Cs.Literal("."));
-        yield return Cs.If(
-            Unread(args, Cs.Id("__el"), name, form, Gen.Out(Cs.Id("__err"))),
+        return Cs.If(
+            Unread(args, Cs.Id("__el"), name, MemberForm(helper), Gen.Out(Cs.Id("__err"))),
             Cs.Body(
                 Gen.Assign("__err", Cs.Binary(CsOperator.Add, path, Cs.Id("__err"))),
                 Cs.Return(Cs.Literal(false))));
@@ -47,10 +46,10 @@ internal static class McpReadGuards
         _ => null,
     };
 
-    private static string? MemberForm(string helper) => helper switch
+    private static string MemberForm(string helper) => helper switch
     {
         "BoolN" => "boolean",
         "Str" => "string",
-        _ => ParsedForm(helper),
+        _ => ParsedForm(helper)!,
     };
 }
