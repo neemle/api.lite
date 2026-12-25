@@ -109,7 +109,8 @@ public sealed partial class McpToolGenerator
 
     // A [CurrentPat] parameter the application's mapper fills: a class or an interface of the host's own.
     private static bool Mapped(ITypeSymbol type) =>
-        type.SpecialType == SpecialType.None && type.TypeKind is TypeKind.Class or TypeKind.Interface;
+        type.SpecialType == SpecialType.None
+        && type.TypeKind is Microsoft.CodeAnalysis.TypeKind.Class or Microsoft.CodeAnalysis.TypeKind.Interface;
 
     private static string TokenType(IParameterSymbol p) =>
         p.Type.WithNullableAnnotation(NullableAnnotation.None).ToDisplayString();
