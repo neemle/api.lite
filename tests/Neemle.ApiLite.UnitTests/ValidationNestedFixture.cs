@@ -1,0 +1,70 @@
+using System.Reflection;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Neemle.ApiLite.Generator;
+using Xunit;
+
+namespace Neemle.ApiLite.Tests;
+
+internal static class ValidationNestedFixture
+{
+    internal const string Generated = "ApiLite.Validators.g.cs";
+
+    internal const string Usings =
+        "using System;\nusing System.Collections.Generic;\nusing Neemle.ApiLite;\nusing Neemle.ApiLite.Validation;\n"
+        + "namespace Probe;\n";
+
+    internal sealed record Built(CSharpCompilation Source, GeneratorCompileHarness.Outcome Run)
+    {
+        internal string Text => Run.Text(Generated);
+
+        internal Assembly Load() => GeneratorCompileHarness.EmitAndLoad(Run);
+
+        internal Diagnostic[] Findings(string id) => [.. Run.Diagnostics.Where(d => d.Id == id)];
+    }
+
+    internal static Built Build(string declarations)
+    {
+        var compilation = GeneratorCompileHarness.Compile(
+            "Nested_" + Guid.NewGuid().ToString("N"), Usings + declarations,
+            GeneratorCompileHarness.PlatformReferences());
+        return new Built(compilation, GeneratorCompileHarness.Run(compilation, new ValidationGenerator()));
+    }
+
+    internal static object New(Assembly assembly, string type, params (string Member, object? Value)[] values)
+    {
+        var clr = assembly.GetType("Probe." + type)!;
+        var made = Activator.CreateInstance(clr)!;
+        foreach (var (member, value) in values) clr.GetProperty(member)!.SetValue(made, value);
+        return made;
+    }
+
+    internal static object Wrap(Assembly assembly, string type, object? inner, bool present = true)
+    {
+        var closed = typeof(Optional<>).MakeGenericType(assembly.GetType("Probe." + type)!);
+        return present ? closed.GetMethod("Of")!.Invoke(null, [inner])! : closed.GetProperty("Absent")!.GetValue(null)!;
+    }
+
+    internal static string? One(Assembly assembly, object instance) => Call(assembly, instance, []);
+
+    internal static string? Two(Assembly assembly, object instance, string path) => Call(assembly, instance, [path]);
+
+    private static string? Call(Assembly assembly, object instance, object[] extra)
+    {
+        var kinds = new[] { instance.GetType() }.Concat(extra.Select(_ => typeof(string))).ToArray();
+        var method = assembly.GetType("Neemle.ApiLite.Validation.GeneratedValidation")!.GetMethod("Validate", kinds)!;
+        try
+        {
+            return (string?)method.Invoke(null, [instance, .. extra]);
+        }
+        catch (TargetInvocationException thrown)
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(thrown.InnerException!).Throw();
+            throw;
+        }
+    }
+
+    internal static bool HasTwoArgument(Assembly assembly, string type) =>
+        assembly.GetType("Neemle.ApiLite.Validation.GeneratedValidation")!
+            .GetMethod("Validate", [assembly.GetType("Probe." + type)!, typeof(string)]) is not null;
+}

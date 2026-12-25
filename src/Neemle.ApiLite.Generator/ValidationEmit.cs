@@ -14,16 +14,20 @@ internal static class ValidationEmit
     private const string PatternHelper = "global::Neemle.ApiLite.ValidationPattern";
 
     private static CsStatement Refuse(CsExpression condition, ValidationRule rule, TemplateValues values) =>
-        Cs.If(condition, Cs.Body(Cs.Return(Cs.Literal(Message(rule, values)))));
+        Cs.If(condition, Cs.Body(Cs.Return(Refusal(rule, values))));
 
-    private static string Message(ValidationRule rule, TemplateValues values)
+    private static CsExpression Refusal(ValidationRule rule, TemplateValues values) => rule.Prefixed
+        ? ValidEmit.Prefixed(Segments(rule, values), rule.Wire)
+        : Cs.Literal(string.Concat(Segments(rule, values)
+            .Select(s => s.Placeholder == TemplatePlaceholder.Field ? rule.Wire : s.Text)));
+
+    private static IReadOnlyList<TemplateSegment> Segments(ValidationRule rule, TemplateValues values)
     {
         var parsed = MessageTemplate.Parse(rule.Template, ValidationKinds.AllowedOf(rule.Kind));
         if (parsed.Error is not null)
             throw new System.InvalidOperationException(
                 $"the template of the {rule.Kind} rule of {rule.Member} is not valid");
-        return string.Concat(MessageTemplate.Resolve(parsed.Segments, values)
-            .Select(s => s.Placeholder == TemplatePlaceholder.Field ? rule.Wire : s.Text));
+        return MessageTemplate.Resolve(parsed.Segments, values);
     }
 
     private static CsExpression Str(string method, CsExpression arg) =>
@@ -153,7 +157,8 @@ internal static class ValidationEmit
             ValidationKinds.MaxItemsKind => CheckSize(
                 rule, p, CsOperator.GreaterThan, new TemplateValues { Name = rule.Member, Max = Bound(rule) }),
             ValidationKinds.CheckKind => CheckEmit.Call(
-                rule, p, Message(rule, new TemplateValues { Name = rule.Member })),
+                rule, p, Refusal(rule, new TemplateValues { Name = rule.Member })),
+            ValidationKinds.ValidKind => ValidEmit.Cascade(rule, p),
             _ => Check(rule, p),
         });
 
@@ -255,7 +260,10 @@ internal static class ValidationEmit
         }
     }
 
-    internal static string Render((string TypeFull, ValidationRule[] Rules)[] types)
+    internal static string Render((string TypeFull, ValidationRule[] Rules)[] types) =>
+        Write(ValidEmit.Acyclic(types));
+
+    private static string Write((string TypeFull, ValidationRule[] Rules)[] types)
     {
         var cls = CsEmit.Document("Neemle.ApiLite.Validation").Class("GeneratedValidation").Internal().Static();
         var sets = types.SelectMany(t => t.Rules)
@@ -271,13 +279,14 @@ internal static class ValidationEmit
             cls = cls.Class(PatternName(i)).Private().Static()
                 .Field(Cs.Type(RegexType), "Value").Internal().Static().ReadOnly()
                 .Initialize(NewRegex(patterns[i])).End().End();
-        foreach (var t in types)
-        foreach (var (name, rules) in Validators(t.Rules))
+        foreach (var overload in ValidEmit.Overloads(types))
         {
-            var statements = rules.SelectMany(rule => Checks(rule, sets, patterns)).ToList();
+            var statements = overload.Rules.SelectMany(rule => Checks(rule, sets, patterns)).ToList();
             statements.Add(Cs.Return(Cs.Literal(null)));
-            cls = cls.Method(Cs.Nullable(Cs.Type<string>()), name).Public().Static()
-                .Parameter(Cs.Type("global::" + t.TypeFull), "d").Body(statements.ToArray()).End();
+            var method = cls.Method(Cs.Nullable(Cs.Type<string>()), overload.Name).Public().Static()
+                .Parameter(Cs.Type("global::" + overload.TypeFull), "d");
+            if (overload.Path) method = method.Parameter(Cs.Type<string>(), "path");
+            cls = method.Body(statements.ToArray()).End();
         }
 
         return cls.End().Render();
@@ -285,17 +294,9 @@ internal static class ValidationEmit
 
     internal static bool NeedsRest(ValidationRule rule) =>
         rule.Rest.Length > 0 && rule.Rest != rule.Wire
-        && MessageTemplate.Parse(rule.Template, ValidationKinds.AllowedOf(rule.Kind)).Segments
-            .Any(segment => segment.Placeholder == TemplatePlaceholder.Field);
-
-    private static ValidationRule RestNamed(ValidationRule rule) => rule with { Wire = rule.Rest };
-
-    private static IEnumerable<(string Name, ValidationRule[] Rules)> Validators(ValidationRule[] rules)
-    {
-        yield return ("Validate", rules);
-        if (rules.Any(NeedsRest))
-            yield return ("ValidateRest", [.. rules.Select(RestNamed)]);
-    }
+        && (rule.Kind == ValidationKinds.ValidKind
+            || MessageTemplate.Parse(rule.Template, ValidationKinds.AllowedOf(rule.Kind)).Segments
+                .Any(segment => segment.Placeholder == TemplatePlaceholder.Field));
 
     internal static string Render((string TypeFull, (string Prop, string Kind, int N)[] Rules)[] types) =>
         Render(types.Select(t => (t.TypeFull, t.Rules.Select(Legacy).ToArray())).ToArray());
