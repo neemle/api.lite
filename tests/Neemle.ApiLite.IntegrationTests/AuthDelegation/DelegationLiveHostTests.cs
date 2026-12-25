@@ -267,8 +267,4 @@ public sealed class DelegationLiveHostTests
         Assert.Throws<ArgumentException>(() => new AspNetDelegationOptions { Claims = [" "] });
         Assert.Throws<ArgumentException>(() => new AspNetDelegationOptions { SubjectClaim = " " });
     }
-
-    private static AspNetAuthenticationProvider Provider(
-        string scheme, string name, AspNetDelegationOptions? options = null) =>
-        new(scheme, new AuthSchemeDescriptor(name, OpenApiSecuritySchemeObject.Http("bearer")), options);
 }
