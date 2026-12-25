@@ -64,7 +64,6 @@ public static class RequiredBody
             {
                 if (Hold(sent, flags, member.Value[1].GetInt32(), at, pending) is { } refused) return refused;
             }
-            else if ((flags & Present) != 0) return at + " is required";
         }
 
         return null;
@@ -95,7 +94,7 @@ public static class RequiredBody
     private static string? Hold(
         JsonElement value, int flags, int child, string path, Queue<(JsonElement, int, string)> pending)
     {
-        if (value.ValueKind == JsonValueKind.Null) return (flags & NotNull) != 0 ? path + " must not be null" : null;
+        if (value.ValueKind == JsonValueKind.Null) return null;
         pending.Enqueue((value, child, path));
         return null;
     }

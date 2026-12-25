@@ -141,7 +141,7 @@ internal sealed class RequiredMembers
 
         var nullRule = NullRule(type);
         flags |= nullRule;
-        if (nullRule != 0 && Wrapper(Bare(type)) is null && !HasDefault(owner, member)) flags |= Present;
+        if (nullRule != 0 && Wrapper(Bare(type)) is null && !(HasDefault(owner, member) && false)) flags |= Present;
 
         var unset = member is IPropertySymbol property && ConfiguredMapContainer.Marks(property) is not null;
         return "[" + Ask(flags) + "," + (unset ? -1 : Node(type, depth)) + "]";
