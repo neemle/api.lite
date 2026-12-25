@@ -83,12 +83,12 @@ public sealed class ValidationOptionsMatrixBodyTests
         """;
 
     private const string Valid =
-        """{"name":"ab","code":"ab","mail":"a@b.co","tag":"x","count":5,"kind":"a","""
-        + """"site":"https://example.com","lines":[{"sku":"s"}]}""";
+        """{"name":"ab","code":"ab","mail":"a@b.co","tag":"x","count":5,"kind":"a" """
+        + ""","site":"https://example.com","lines":[{"sku":"s"}]}""";
 
     private const string Broken =
-        """{"name":"abcd","code":"c","mail":"nobody","tag":"y","count":11,"kind":"z","site":"x","""
-        + """"lines":[{},{}]}""";
+        """{"name":"abcd","code":"c","mail":"nobody","tag":"y","count":11,"kind":"z","site":"x" """
+        + ""","lines":[{},{}]}""";
 
     private static readonly (string Errors, string Publish)[] Cells =
         [("first", "false"), ("first", "true"), ("list", "false"), ("list", "true")];
