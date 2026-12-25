@@ -15,7 +15,7 @@ internal static class CurrentUserEmit
 
     internal static CsStatement Refusal(CsExpression subject) => EndpointEmit.Refuse(
         Cs.Unary(CsOperator.Not, EndpointEmit.Attempt("System.Guid", Local, subject)),
-        EndpointEmit.Text(EndpointEmit.Error(ValidationResponse.CurrentUserNotGuid), 400));
+        EndpointEmit.Text(EndpointEmit.Error(ValidationResponse.CurrentUserNotGuid), 401));
 
     private static bool HookTakes(EndpointAction a, ModelHookPlan hook) =>
         hook.Question is not null
