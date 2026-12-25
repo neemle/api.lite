@@ -13,6 +13,7 @@ internal static class McpServices
         services.TryAddSingleton(Receiver);
         services.TryAddSingleton(provider => new McpDistributorSlot(provider));
         services.TryAddSingleton<IMcpToolRegistry>(Registry);
+        services.TryAddSingleton<IMcpEventTypeRegistry>(EventTypes);
         services.TryAddSingleton(_ => new McpIndexCache());
         services.TryAddSingleton(provider => new McpStreamBudget(
             provider.GetRequiredService<ApiLiteOptions>().Mcp.MaxStreams));
@@ -25,6 +26,7 @@ internal static class McpServices
             ["tools/list"] = McpModernToolsList.HandleAsync,
             ["tools/call"] = McpModernToolsCall.HandleAsync,
             [McpSubscriptionsListen.Method] = McpSubscriptionsListen.HandleAsync,
+            [McpEventsList.Method] = McpEventsGate.Guard(McpEventsList.HandleAsync),
         }));
     }
 
@@ -54,6 +56,9 @@ internal static class McpServices
         return new McpSignalReceiver(signal as InMemoryMcpChangeSignal ?? throw new InvalidOperationException(
             $"Neemle.ApiLite: McpSignalReceiver needs the in-process signal; IMcpChangeSignal is {signal.GetType()}"));
     }
+
+    private static InMemoryMcpEventTypeRegistry EventTypes(IServiceProvider provider) => new(
+        () => provider.GetRequiredService<ApiLiteOptions>().Mcp.EventDelivery, provider.GetService<IMcpChangeSignal>());
 
     private static InMemoryMcpToolRegistry Registry(IServiceProvider provider)
     {
