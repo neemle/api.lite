@@ -76,8 +76,9 @@ property compiles unless a tool declares a `Resolved` access.
   REST body refusal keeps `error` as the first message and adds `errors`, one `field`, `code` and `message` per failed
   rule, at most 100, with `"truncated":true` when some were left out. The array covers the declarative rules of the body
   only; route, query and `[ApiParam]` refusals carry none. An MCP tool error keeps the first message as its text and
-  adds the same `errors` to its envelope, for the first body parameter that fails. Any other value reports `APILITE046`
-  and `first` is used.
+  adds the same `errors` to its envelope, for the first body parameter that fails; there `field` starts with the argument
+  name the client sent, also where the tool renames the member. Any other value reports `APILITE046` and `first` is
+  used.
 
 ### Switches
 
