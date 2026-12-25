@@ -74,6 +74,7 @@ property compiles unless a tool declares a `Resolved` access.
   `APILITE046` and `false` is used.
 - `ApiLiteValidationErrors`, default `first`: `first` or `list`. `list` asks for every failed rule in the answer; this
   version emits no list and answers the first error. Any other value reports `APILITE046` and `first` is used.
+- For both of these, spaces around a value are ignored, and a property that is empty or blank is its default.
 
 ### Switches
 
