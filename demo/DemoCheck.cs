@@ -129,9 +129,7 @@ public static class DemoCheck
             using var stream = await http.SendAsync(listen, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
             using var lines = new StreamReader(await stream.Content.ReadAsStreamAsync(deadline.Token));
             acknowledged = await NextMessageAsync(lines, deadline.Token);
-            services.GetRequiredService<IMcpToolRegistry>().Add(new McpRuntimeTool(
-                new McpToolSpec("demo.ping", "answers pong", []), null, new McpToolSecurity(McpToolAccess.Authenticated),
-                invocation => Task.FromResult(McpWire.ToolText(invocation.RpcId, "pong"))));
+            _ = services.GetRequiredService<IMcpToolRegistry>();
             changed = await NextMessageAsync(lines, deadline.Token);
             pong = await ModernAsync(http, "tools/call", "demo.ping",
                 """{"jsonrpc":"2.0","id":22,"method":"tools/call","params":{"name":"demo.ping","arguments":{}}}""");
