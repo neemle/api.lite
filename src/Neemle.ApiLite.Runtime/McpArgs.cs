@@ -43,6 +43,19 @@ public static class McpArgs
     public static string Echo(string? value) =>
         value is null ? "(null)" : value.Length <= 80 ? value : value[..80] + "…";
 
+    public static bool OnlyEmpty(JsonElement a, params string[] names)
+    {
+        var empty = false;
+        foreach (var name in names)
+        {
+            if (!McpScalarReads.Member(a, name, out var value) || value.ValueKind == JsonValueKind.Null) continue;
+            if (McpScalarReads.Text(value) is not { } text || !string.IsNullOrWhiteSpace(text)) return false;
+            empty = true;
+        }
+
+        return empty;
+    }
+
     public static bool TryRefField(JsonElement a, string name, ref Guid? target, out string error)
     {
         if (!TryRefArg(a, name, out var raw, out error)) return false;
@@ -203,7 +216,18 @@ public static class McpArgs
         + (sent is null ? "" : $"; got \"{Echo(sent)}\"")
         + ". " + McpEmptyString.Clear + " A value that is neither is refused rather than guessed. Nothing was changed.";
 
-    public static bool TryStrSet(JsonElement a, string name, out List<string>? value, out string error)
+    public static bool TryStrSet(JsonElement a, string name, out List<string>? value, out string error) =>
+        TryStrSet(a, name, out value, out error, false);
+
+    public static bool TryStrSet(
+        JsonElement a, string name, out List<string>? value, out string error, bool emptyTaken) =>
+        ReadStrings(a, name, emptyTaken, out value, out error);
+
+    public static bool TryStrList(JsonElement a, string name, out List<string>? value, out string error) =>
+        TryStrSet(a, name, out value, out error, true);
+
+    private static bool ReadStrings(
+        JsonElement a, string name, bool emptyTaken, out List<string>? value, out string error)
     {
         value = null;
         error = "";
@@ -220,7 +244,7 @@ public static class McpArgs
                     error = $"{name} must not be blank; " + McpEmptyString.SetBlankTail;
                     return false;
                 }
-                value = [one.Trim()];
+                value = [one];
                 return true;
             }
             case JsonValueKind.Array:
@@ -239,9 +263,9 @@ public static class McpArgs
                         error = $"{name} must not contain blank values.";
                         return false;
                     }
-                    list.Add(v.Trim());
+                    list.Add(v);
                 }
-                if (list.Count == 0)
+                if (list.Count == 0 && !emptyTaken)
                 {
                     error = EmptySetArgumentMessage(name);
                     return false;
@@ -316,9 +340,7 @@ public static class McpArgs
         {
             if (map.ContainsKey(entry.Name))
             {
-                duplicated ??= [];
-                var spelt = $"'{name}.{entry.Name}'";
-                if (!duplicated.Contains(spelt, StringComparer.Ordinal)) duplicated.Add(spelt);
+                (duplicated ??= []).Add($"'{name}.{entry.Name}'");
                 continue;
             }
 
@@ -371,6 +393,13 @@ public static class McpArgs
 
     public static bool TryGuidSet(JsonElement a, string name, out List<Guid>? value, out string error) =>
         McpScalarReads.TryGuidSet(a, name, false, out value, out error);
+
+    public static string? Unsent(JsonElement a, string name) => McpScalarReads.Unsent(a, name);
+
+    public static string? Omitted(JsonElement a, bool blankOmits, params string[] names) =>
+        !names.Any(name => McpScalarReads.Member(a, name, out _)) || (blankOmits && OnlyEmpty(a, names))
+            ? string.Join(" or ", names) + " is required"
+            : null;
 
     public static bool TryReadable(JsonElement a, string name, string form, out string error) =>
         McpScalarReads.TryReadable(a, name, form, out error);
@@ -447,6 +476,13 @@ public static class McpArgs
         + "rejected rather than skipped, because a skipped element is indistinguishable from one that "
         + "was never sent, and the caller would be told a list was imported that is shorter than the "
         + "one they gave.";
+
+    public static bool TryDeclaredMembers(JsonElement element, string path, string[] declared, out string error)
+    {
+        var unknown = ArgumentNames(element).Where(name => !declared.Contains(name)).Select(Echo);
+        error = McpArgumentValidation.Undeclared("member", "of " + path, declared, unknown) ?? "";
+        return error.Length == 0;
+    }
 
     public static string ShapeMemberUnreadable(string path, string member, string expected) =>
         $"{path} has no readable '{member}': it must be present and {expected}. "

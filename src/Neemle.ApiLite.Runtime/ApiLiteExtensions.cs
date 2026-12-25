@@ -61,19 +61,25 @@ public static class ApiLiteExtensions
         if (options.Auth.LegacyApplies && registered.IsService(typeof(IAuthenticator))) options.Auth.SeedLegacy();
 
         var document = ServedDocument(options, modules);
+        var surface = ResponseHeaderSet.Surface(app, options.ResponseHeaders);
 
-        // Every generated REST endpoint is mapped through one group that carries the awaited provider step and its marker.
+        MapRest(surface, options, modules);
+        surface.MapGet(options.OpenApiPath, (HttpContext ctx) => Results.Text(document, "application/json").ExecuteAsync(ctx));
+
+        if (hosts.Count == 1) McpEndpoint.Map(surface, hosts[0], options);
+        return app;
+    }
+
+    // Every generated REST endpoint is mapped through one group that carries the awaited provider step and its marker.
+    private static void MapRest(
+        IEndpointRouteBuilder surface, ApiLiteOptions options, IReadOnlyList<ApiLiteModule> modules)
+    {
         var step = new AuthChainStep(
             AuthSurface.Rest, options.Auth.Rest.Providers, options.Auth.ProviderTimeout, walksAlongsideHost: !options.Auth.LegacyApplies);
-        var rest = app.MapGroup("");
+        var rest = surface.MapGroup("");
         rest.AddEndpointFilter(step);
         rest.WithMetadata(step);
         foreach (var module in modules) module.MapEndpoints(rest);
-
-        app.MapGet(options.OpenApiPath, (HttpContext ctx) => Results.Text(document, "application/json").ExecuteAsync(ctx));
-
-        if (hosts.Count == 1) McpEndpoint.Map(app, hosts[0], options);
-        return app;
     }
 
     internal static IReadOnlyList<string> Missing(
