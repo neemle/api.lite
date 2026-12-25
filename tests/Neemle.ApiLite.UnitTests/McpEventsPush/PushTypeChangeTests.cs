@@ -20,9 +20,7 @@ public sealed class PushTypeChangeTests
         Change(rig, change);
         await rig.TickAsync();
 
-        Assert.Equal(Terminated(code, message, data), await call.NextAsync());
-        Assert.Equal(Completed(), await call.NextAsync());
-        await call.EndedAsync();
+        await call.TerminatedAsync(Terminated(code, message, data));
         Assert.Equal((0, 0), (rig.Streams.Count, rig.Budget.Taken));
     }
 
@@ -36,33 +34,30 @@ public sealed class PushTypeChangeTests
         Change(rig, "removed");
         await rig.TickAsync(30000);
 
-        Assert.Equal(Terminated(-32023, "NotFound", "{\"kind\":\"event\"}"), await call.NextAsync());
-        Assert.Equal(Completed(), await call.NextAsync());
-        await call.EndedAsync();
+        await call.TerminatedAsync(Terminated(-32023, "NotFound", "{\"kind\":\"event\"}"));
     }
 
     [Fact(DisplayName = "[SEC][UC-045] [APIL-116 AC10] a changed Security applies from the next delivery")]
     public async Task Security_changes()
     {
         using var rig = new PushRig();
-        var call = await rig.ActiveAsync(new PushAsk(Params()) { User = null });
+        var call = await rig.ActiveAsync(new PushAsk(PollRig.Params()) { User = null });
 
-        rig.Registry.Apply([McpEventTypeChange.Remove(Orders)]);
-        rig.Registry.Add(Type(new McpToolSecurity(McpToolAccess.Authenticated)));
+        rig.Registry.Apply([McpEventTypeChange.Remove(PollRig.Orders)]);
+        rig.Registry.Add(EventsCoreFixtures.Type(
+            PollRig.Orders, new McpToolSecurity(McpToolAccess.Authenticated), McpEventDelivery.Push));
         await rig.PublishAsync("evt_1");
         await rig.TickAsync();
 
-        Assert.Equal(
-            Terminated(-32024, "Forbidden", "{\"reason\":\"Access revoked\"}"), await call.NextAsync());
-        Assert.Equal(Completed(), await call.NextAsync());
-        await call.EndedAsync();
+        await call.TerminatedAsync(Terminated(-32024, "Forbidden", "{\"reason\":\"Access revoked\"}"));
     }
 
     private static void Change(PushRig rig, string change)
     {
-        rig.Registry.Apply([McpEventTypeChange.Remove(Orders)]);
+        rig.Registry.Apply([McpEventTypeChange.Remove(PollRig.Orders)]);
         if (change == "removed") return;
-        var type = Type(delivery: change == "push" ? McpEventDelivery.Poll : McpEventDelivery.Push);
+        var type = EventsCoreFixtures.Type(
+            PollRig.Orders, delivery: change == "push" ? McpEventDelivery.Poll : McpEventDelivery.Push);
         rig.Registry.Add(type with
         {
             InputSchema = change == "input" ? EventsCoreFixtures.PayloadObject : type.InputSchema,

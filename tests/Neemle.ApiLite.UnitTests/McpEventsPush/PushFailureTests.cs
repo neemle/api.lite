@@ -14,15 +14,13 @@ public sealed class PushFailureTests
                         + "text, heartbeats go on and delivery resumes from the same cursor")]
     public async Task A_failure_run()
     {
-        var source = new PushSource
+        var reads = 0;
+        var source = new PollSource(_ => ++reads switch
         {
-            Answer = (number, _, _) => number switch
-            {
-                1 => ValueTask.FromResult(PushSource.Batch("c1")),
-                4 => ValueTask.FromResult(PushSource.Batch("c4", PushSource.Occurrence("evt_1", "c4"))),
-                _ => throw new OperationCanceledException("secret"),
-            },
-        };
+            1 => Batch("c1"),
+            4 => Batch("c4", Occurrence("evt_1", "c4")),
+            _ => throw new OperationCanceledException("secret"),
+        });
         using var rig = Sourced(source);
         var call = await rig.ActiveAsync();
 
@@ -44,12 +42,7 @@ public sealed class PushFailureTests
     [Fact(DisplayName = "[SEC][UC-045] [APIL-116 AC11] heartbeats continue while the source fails")]
     public async Task Heartbeats_continue()
     {
-        var source = new PushSource
-        {
-            Answer = (number, _, _) => number == 1
-                ? ValueTask.FromResult(PushSource.Batch("c1"))
-                : throw new InvalidOperationException("secret"),
-        };
+        var source = FailingAfterFirst(false);
         using var rig = Sourced(source, options => options.EventHeartbeatMs = 1500);
         var call = await rig.ActiveAsync();
 
@@ -65,15 +58,10 @@ public sealed class PushFailureTests
     [Fact(DisplayName = "[SEC][UC-045] [APIL-116 AC11] an error frame that cannot be written ends the stream")]
     public async Task The_error_is_not_written()
     {
-        var source = new PushSource
-        {
-            Answer = (number, _, _) => number == 1
-                ? ValueTask.FromResult(PushSource.Batch("c1"))
-                : throw new InvalidOperationException("secret"),
-        };
+        var source = FailingAfterFirst(false);
         using var rig = Sourced(source);
         var writes = 0;
-        var call = await rig.ActiveAsync(new PushAsk(Params())
+        var call = await rig.ActiveAsync(new PushAsk(PollRig.Params())
         {
             Gate = _ => ++writes == 1 ? Task.CompletedTask : throw new IOException("gone"),
         });
@@ -87,20 +75,13 @@ public sealed class PushFailureTests
     [Fact(DisplayName = "[SEC][UC-045] [APIL-116 AC11] a refusal in flight terminates with its message")]
     public async Task A_refusal_in_flight()
     {
-        var source = new PushSource
-        {
-            Answer = (number, _, _) => number == 1
-                ? ValueTask.FromResult(PushSource.Batch("c1"))
-                : throw McpEventRefusedException.Invalid("cursor"),
-        };
+        var source = FailingAfterFirst(true);
         using var rig = Sourced(source);
         var call = await rig.ActiveAsync();
 
         await rig.TickAsync();
 
-        Assert.Equal(Terminated(-32602, "Invalid params: cursor"), await call.NextAsync());
-        Assert.Equal(Completed(), await call.NextAsync());
-        await call.EndedAsync();
+        await call.TerminatedAsync(Terminated(-32602, "Invalid params: cursor"));
     }
 
     [Fact(DisplayName = "[SEC][UC-045] [APIL-116 AC11] a gap sends active truncated before the remaining events and "
@@ -133,7 +114,7 @@ public sealed class PushFailureTests
         await rig.PublishAsync("evt_1");
         await rig.PublishAsync("evt_2");
 
-        var call = await rig.OpenAsync(new PushAsk(Params(from, "\"maxAgeMs\":500")));
+        var call = await rig.OpenAsync(new PushAsk(PollRig.Params(from, "\"maxAgeMs\":500")));
         var active = await call.ParamsAsync("active");
         var replayed = (await call.EventIdAsync(), await call.EventIdAsync());
         await rig.PublishAsync("evt_live");
@@ -145,6 +126,16 @@ public sealed class PushFailureTests
         await call.CloseAsync();
     }
 
-    private static PushRig Sourced(PushSource source, Action<McpOptions>? configure = null) =>
+    private static PollSource FailingAfterFirst(bool refusing)
+    {
+        var reads = 0;
+        return new PollSource(_ => ++reads == 1
+            ? Batch("c1")
+            : throw (refusing
+                ? McpEventRefusedException.Invalid("cursor")
+                : new InvalidOperationException("secret")));
+    }
+
+    private static PushRig Sourced(PollSource source, Action<McpOptions>? configure = null) =>
         new(configure, services => services.AddSingleton<IMcpEventSource>(source));
 }

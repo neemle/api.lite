@@ -12,8 +12,16 @@ internal static class McpEventsPollAnswer
     internal const int NotFound = -32023;
     internal const int Forbidden = -32024;
     internal const int Unsupported = -32026;
+    internal const string NotFoundText = "NotFound";
+    internal const string ForbiddenText = "Forbidden";
+    internal const string InternalText = "Internal error";
 
     internal static IResult Error(string id, int code, string message) => Json(McpWire.RpcError(id, code, message));
+
+    internal static IResult Refused(string id, McpEventRefusedException refused) =>
+        Error(id, InvalidParams, refused.Message);
+
+    internal static IResult Failed(string id) => Error(id, InternalError, InternalText);
 
     internal static IResult NoDelivery(string id, string mode) => DataError(
         id, StatusCodes.Status200OK, Unsupported, nameof(Unsupported), writer => DeliveryMode(writer, mode));

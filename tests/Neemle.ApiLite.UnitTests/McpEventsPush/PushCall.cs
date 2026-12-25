@@ -4,26 +4,23 @@ using Xunit;
 
 namespace Neemle.ApiLite.Tests;
 
-internal sealed class PushCall(
-    DefaultHttpContext context, McpListenSink sink, McpListenLifetime lifetime, Task run)
+internal sealed class PushCall(McpListenCall call)
 {
     private const string Head = "event: message\ndata: ";
 
-    internal DefaultHttpContext Context => context;
+    internal DefaultHttpContext Context => call.Context;
 
-    internal McpListenSink Sink => sink;
+    internal McpListenSink Sink => call.Sink;
 
-    internal McpListenLifetime Lifetime => lifetime;
+    internal McpListenLifetime Lifetime => call.Lifetime;
 
-    internal Task Run => run;
-
-    internal PushResponse Response { get; init; } = null!;
+    internal Task Run => call.Run;
 
     internal Task Removed { get; set; } = Task.CompletedTask;
 
     internal async Task<string> NextAsync()
     {
-        var frame = await sink.NextAsync();
+        var frame = await Sink.NextAsync();
         Assert.StartsWith(Head, frame, StringComparison.Ordinal);
         Assert.EndsWith("\n\n", frame, StringComparison.Ordinal);
         return frame[Head.Length..^2];
@@ -38,18 +35,28 @@ internal sealed class PushCall(
 
     internal async Task<string> EventIdAsync() => (await ParamsAsync("event")).GetProperty("eventId").GetString()!;
 
-    internal Task EndedAsync() => run.WaitAsync(McpListenRig.Detector);
+    internal async Task CompletedAsync(string id = "1") =>
+        Assert.Equal(McpListenRig.Completed(id), await Sink.NextAsync());
+
+    internal async Task TerminatedAsync(string terminated)
+    {
+        Assert.Equal(terminated, await NextAsync());
+        await CompletedAsync();
+        await EndedAsync();
+        await Removed.WaitAsync(McpListenRig.Detector);
+    }
+
+    internal Task EndedAsync() => call.EndedAsync();
 
     internal async Task<string> RefusedAsync()
     {
         await EndedAsync();
-        return await sink.NextAsync();
+        return await Sink.NextAsync();
     }
 
     internal async Task CloseAsync()
     {
-        lifetime.Disconnect();
-        await EndedAsync();
+        await call.CloseAsync();
         await Removed.WaitAsync(McpListenRig.Detector);
     }
 }

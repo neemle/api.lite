@@ -16,26 +16,15 @@ internal static class McpEventsPoll
         }
         catch (McpEventRefusedException refused)
         {
-            return McpEventsPollAnswer.Error(call.Id, McpEventsPollAnswer.InvalidParams, refused.Message);
+            return McpEventsPollAnswer.Refused(call.Id, refused);
         }
     }
 
-    private static async Task<IResult> ServeAsync(McpModernCall call, McpEventsPollRequest request)
-    {
-        var services = call.Http.RequestServices;
-        var types = services.GetRequiredService<IMcpEventTypeRegistry>().Snapshot().Types;
-        if (!types.TryGetValue(request.Name, out var type))
-            return McpEventsPollAnswer.Error(call.Id, McpEventsPollAnswer.NotFound, "NotFound");
-        var invocation = new McpToolInvocation(
-            type.Name, services, call.Caller, call.Id, request.Arguments, call.Http.RequestAborted);
-        if (await McpRegistryGate.RefusedAsync(type.Security!, invocation) is { } refused)
-            return refused.Length == 0
-                ? Results.Empty
-                : McpEventsPollAnswer.Error(call.Id, McpEventsPollAnswer.Forbidden, "Forbidden");
-        return type.Delivery.HasFlag(McpEventDelivery.Poll)
-            ? await ReadAsync(call, type.Name, request)
-            : McpEventsPollAnswer.NoDelivery(call.Id, "poll");
-    }
+    private static Task<IResult> ServeAsync(McpModernCall call, McpEventsPollRequest request) =>
+        McpEventsAccess.AdmittedAsync(call, request.Name, request.Arguments, async type =>
+            type.Delivery.HasFlag(McpEventDelivery.Poll)
+                ? await ReadAsync(call, type.Name, request)
+                : McpEventsPollAnswer.NoDelivery(call.Id, "poll"));
 
     private static async Task<IResult> ReadAsync(McpModernCall call, string type, McpEventsPollRequest request)
     {
@@ -50,7 +39,7 @@ internal static class McpEventsPoll
         catch (Exception error) when (error is not McpEventRefusedException)
         {
             call.Http.RequestAborted.ThrowIfCancellationRequested();
-            return McpEventsPollAnswer.Error(call.Id, McpEventsPollAnswer.InternalError, "Internal error");
+            return McpEventsPollAnswer.Failed(call.Id);
         }
     }
 }

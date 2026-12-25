@@ -33,6 +33,8 @@ internal sealed class PollRig : IDisposable
 
     internal ManualTimeProvider Clock { get; } = new();
 
+    internal IServiceProvider Services => provider;
+
     internal IMcpEventTypeRegistry Registry => provider.GetRequiredService<IMcpEventTypeRegistry>();
 
     internal IMcpEventSource Source => provider.GetRequiredService<IMcpEventSource>();

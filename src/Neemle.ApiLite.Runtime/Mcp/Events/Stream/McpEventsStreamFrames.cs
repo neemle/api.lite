@@ -23,8 +23,7 @@ internal static class McpEventsStreamFrames
         Notification(id, "heartbeat", writer => writer.WriteString("cursor", cursor));
 
     internal static ReadOnlyMemory<byte> Failed(string id) =>
-        Notification(id, "error", writer => Error(
-            writer, new McpEventsStreamEnd(McpEventsPollAnswer.InternalError, "Internal error")));
+        Notification(id, "error", writer => Error(writer, McpEventsStreamEnd.Failed));
 
     internal static ReadOnlyMemory<byte> Terminated(string id, McpEventsStreamEnd end) =>
         Notification(id, "terminated", writer => Error(writer, end));

@@ -39,9 +39,9 @@ internal sealed class McpEventsStreamBody(McpEventsSubscription subscription) : 
         await StreamAsync(context, writer => ServeAsync(writer, feed, lease, first));
     }
 
-    private IResult Failure(Exception error) => error is McpEventRefusedException
-        ? McpEventsPollAnswer.Error(subscription.Id, McpEventsPollAnswer.InvalidParams, error.Message)
-        : McpEventsPollAnswer.Error(subscription.Id, McpEventsPollAnswer.InternalError, "Internal error");
+    private IResult Failure(Exception error) => error is McpEventRefusedException refused
+        ? McpEventsPollAnswer.Refused(subscription.Id, refused)
+        : McpEventsPollAnswer.Failed(subscription.Id);
 
     private Task FullAsync(HttpContext context)
     {
@@ -56,18 +56,9 @@ internal sealed class McpEventsStreamBody(McpEventsSubscription subscription) : 
 
     private async Task StreamAsync(HttpContext context, Func<McpEventsStreamWire, Task> serve)
     {
-        var aborted = context.RequestAborted;
-        using var cut = CancellationTokenSource.CreateLinkedTokenSource(aborted);
-        context.RequestAborted = cut.Token;
-        try
-        {
-            await new McpSseBody(options, writer => serve(new McpEventsStreamWire(writer, context, cut, options)))
-                .WriteAsync(context);
-        }
-        finally
-        {
-            context.RequestAborted = aborted;
-        }
+        using var cut = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
+        await new McpSseBody(options, writer => serve(new McpEventsStreamWire(writer, context, cut, options)))
+            .WriteUntilAsync(context, cut.Token);
     }
 
     private async Task ServeAsync(

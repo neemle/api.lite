@@ -20,17 +20,27 @@ internal sealed class PollHttpRig : IAsyncDisposable
 
     internal IMcpToolRegistry Tools => host.Services.GetRequiredService<IMcpToolRegistry>();
 
-    internal static async Task<PollHttpRig> StartAsync()
+    internal IServiceProvider Services => host.Services;
+
+    internal Uri BaseAddress => host.BaseAddress;
+
+    internal static async Task<PollHttpRig> StartAsync(
+        Action<McpOptions>? configure = null, Action<IServiceCollection>? services = null)
     {
         var started = await LoopbackMcpHost.StartAsync(
-            collection => collection.AddApiLite(options =>
+            collection =>
             {
-                options.McpServerName = "poll-server";
-                options.Version = "1.0.0";
-                options.Mcp.Events = true;
-                options.Mcp.EventDelivery = McpEventDelivery.Poll | McpEventDelivery.Push;
-                options.Mcp.TimeProvider = new ManualTimeProvider();
-            }),
+                services?.Invoke(collection);
+                collection.AddApiLite(options =>
+                {
+                    options.McpServerName = "poll-server";
+                    options.Version = "1.0.0";
+                    options.Mcp.Events = true;
+                    options.Mcp.EventDelivery = McpEventDelivery.Poll | McpEventDelivery.Push;
+                    options.Mcp.TimeProvider = new ManualTimeProvider();
+                    configure?.Invoke(options.Mcp);
+                });
+            },
             app => McpEndpoint.Map(
                 app, new("apil111.http", nameof(EventsHttpHost), _ => new EventsHttpHost()),
                 app.Services.GetRequiredService<ApiLiteOptions>()));
@@ -45,11 +55,10 @@ internal sealed class PollHttpRig : IAsyncDisposable
 
     internal Task<(int Status, string Body)> LegacyAsync(string method) => PostAsync(method, null, null, null);
 
-    private async Task<(int Status, string Body)> PostAsync(
-        string method, string? parameters, string? version, string? name)
+    internal static HttpRequestMessage Request(string method, string? parameters, string? version, string? name)
     {
         var tail = parameters is null ? "" : ",\"params\":" + parameters;
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/mcp")
+        var request = new HttpRequestMessage(HttpMethod.Post, "/mcp")
         {
             Content = new StringContent(
                 $"{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{method}\"{tail}}}", Encoding.UTF8, "application/json"),
@@ -61,6 +70,16 @@ internal sealed class PollHttpRig : IAsyncDisposable
         }
 
         if (name is not null) request.Headers.Add("Mcp-Name", name);
+        return request;
+    }
+
+    internal Task<HttpResponseMessage> OpenAsync(HttpRequestMessage request) =>
+        client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+
+    private async Task<(int Status, string Body)> PostAsync(
+        string method, string? parameters, string? version, string? name)
+    {
+        using var request = Request(method, parameters, version, name);
         using var response = await client.SendAsync(request);
         return ((int)response.StatusCode, await response.Content.ReadAsStringAsync());
     }

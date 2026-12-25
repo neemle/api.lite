@@ -26,12 +26,12 @@ public sealed class PushLifetimeTests
     public async Task Stopping()
     {
         using var rig = new PushRig();
-        var call = await rig.ActiveAsync(new PushAsk(Params()) { Id = "\"s-1\"" });
+        var call = await rig.ActiveAsync(new PushAsk(PollRig.Params()) { Id = "\"s-1\"" });
         await rig.Clock.ArmedAsync();
 
         await rig.Stopping.CancelAsync();
 
-        Assert.Equal(Completed("\"s-1\""), await call.NextAsync());
+        await call.CompletedAsync("\"s-1\"");
         await call.EndedAsync();
         Assert.Equal((0, 0), (rig.Streams.Count, rig.Budget.Taken));
     }
@@ -42,44 +42,27 @@ public sealed class PushLifetimeTests
     [InlineData(false)]
     public async Task A_read_that_hangs(bool stopping)
     {
-        var hanging = new TaskCompletionSource();
-        var source = new PushSource
-        {
-            Answer = async (number, _, token) =>
-            {
-                if (number == 1) return PushSource.Batch("c");
-                hanging.TrySetResult();
-                await Task.Delay(Timeout.InfiniteTimeSpan, token);
-                return PushSource.Batch("c");
-            },
-        };
+        var source = new PushHangingSource(1);
         using var rig = new PushRig(services: services => services.AddSingleton<IMcpEventSource>(source));
         var call = await rig.ActiveAsync();
         await rig.TickAsync();
-        await hanging.Task.WaitAsync(McpListenRig.Detector);
+        await source.Hanging.Task.WaitAsync(McpListenRig.Detector);
 
         if (stopping) await rig.Stopping.CancelAsync();
         else call.Lifetime.Disconnect();
         await call.EndedAsync();
 
         Assert.Equal(stopping ? 1 : 0, call.Sink.Unread);
-        if (stopping) Assert.Equal(Completed(), await call.NextAsync());
+        if (stopping) await call.CompletedAsync();
         Assert.Equal((0, 0), (rig.Streams.Count, rig.Budget.Taken));
     }
 
     [Fact(DisplayName = "[SEC][UC-045] [APIL-116 AC5] a client that leaves during the first read keeps no slot")]
     public async Task Gone_during_the_first_read()
     {
-        var source = new PushSource
-        {
-            Answer = async (_, _, token) =>
-            {
-                await Task.Delay(Timeout.InfiniteTimeSpan, token);
-                return PushSource.Batch("c");
-            },
-        };
+        var source = new PushHangingSource(0);
         using var rig = new PushRig(services: services => services.AddSingleton<IMcpEventSource>(source));
-        var call = await rig.StartAsync(new PushAsk(Params()));
+        var call = await rig.StartAsync(new PushAsk(PollRig.Params()));
 
         call.Lifetime.Disconnect();
 

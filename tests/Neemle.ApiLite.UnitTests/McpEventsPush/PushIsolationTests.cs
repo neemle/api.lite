@@ -14,9 +14,9 @@ public sealed class PushIsolationTests
     public async Task Arguments_isolate()
     {
         using var rig = new PushRig();
-        var a = await rig.ActiveAsync(new PushAsk(Params(more: "\"arguments\":" + RegionA)));
+        var a = await rig.ActiveAsync(new PushAsk(PollRig.Params(more: "\"arguments\":" + RegionA)));
         var b = await rig.ActiveAsync(
-            new PushAsk(Params(more: "\"arguments\":" + RegionB)) { User = EventsCoreFixtures.Other });
+            new PushAsk(PollRig.Params(more: "\"arguments\":" + RegionB)) { User = EventsCoreFixtures.Other });
         await rig.Clock.ArmedAsync();
         await rig.Clock.ArmedAsync();
 

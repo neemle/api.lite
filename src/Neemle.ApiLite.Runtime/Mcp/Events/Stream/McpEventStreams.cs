@@ -6,7 +6,7 @@ internal sealed class McpEventStreams
 
     private readonly HashSet<TaskCompletionSource> open = [];
 
-    private TaskCompletionSource<Task> added = Announcement();
+    private readonly McpAnnouncement<Task> added = new();
 
     internal int Count
     {
@@ -20,7 +20,7 @@ internal sealed class McpEventStreams
     {
         get
         {
-            lock (gate) return added.Task;
+            lock (gate) return added.Next;
         }
     }
 
@@ -31,8 +31,7 @@ internal sealed class McpEventStreams
         lock (gate)
         {
             open.Add(stream);
-            announced = added;
-            added = Announcement();
+            announced = added.Take();
         }
 
         announced.SetResult(stream.Task);
@@ -44,7 +43,4 @@ internal sealed class McpEventStreams
         lock (gate) open.Remove(stream);
         stream.SetResult();
     }
-
-    private static TaskCompletionSource<Task> Announcement() =>
-        new(TaskCreationOptions.RunContinuationsAsynchronously);
 }

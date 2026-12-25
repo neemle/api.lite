@@ -5,9 +5,9 @@ namespace Neemle.ApiLite;
 internal sealed record McpEventsSubscription(
     string Id, McpCaller Caller, IServiceProvider Services, McpEventType Type, McpEventsStreamRequest Request)
 {
-    internal Task<string?> RefusedAsync(McpToolSecurity security, CancellationToken token) =>
+    private Task<string?> RefusedAsync(McpToolSecurity security, CancellationToken token) =>
         McpRegistryGate.RefusedAsync(
-            security, new McpToolInvocation(Type.Name, Services, Caller, Id, Request.Arguments, token));
+            security, new McpToolInvocation(Type.Name, Services, Caller, Id, Request.Read.Arguments, token));
 
     internal McpEventsStreamEnd? Changed(out McpEventType current)
     {
@@ -26,11 +26,7 @@ internal sealed record McpEventsSubscription(
         return await RefusedAsync(current.Security!, token) is null ? null : McpEventsStreamEnd.Revoked;
     }
 
-    internal McpEventRead Read(string? cursor, bool replaying) => new(Type.Name)
-    {
-        Arguments = Request.Arguments,
-        Cursor = cursor,
-        MaxAge = replaying && Request.MaxAgeMs is { } age ? TimeSpan.FromMilliseconds(age) : null,
-        Caller = Caller,
-    };
+    internal McpEventRead Read(string? cursor, bool replaying) =>
+        (Request.Read with { Cursor = cursor, MaxAgeMs = replaying ? Request.Read.MaxAgeMs : null })
+            .Read(Type.Name, Caller);
 }

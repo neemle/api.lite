@@ -10,7 +10,7 @@ internal sealed class McpListenRegistry : IDisposable
 
     private McpSignalLink? link;
 
-    private TaskCompletionSource<McpListenSubscription> added = Announcement();
+    private readonly McpAnnouncement<McpListenSubscription> added = new();
 
     private long changes;
 
@@ -42,7 +42,7 @@ internal sealed class McpListenRegistry : IDisposable
     {
         get
         {
-            lock (gate) return added.Task;
+            lock (gate) return added.Next;
         }
     }
 
@@ -61,8 +61,7 @@ internal sealed class McpListenRegistry : IDisposable
         {
             open.Add(subscription);
             missed = changes != changesSeen;
-            announced = added;
-            added = Announcement();
+            announced = added.Take();
         }
 
         if (missed) subscription.NotifyToolsChanged();
@@ -90,7 +89,4 @@ internal sealed class McpListenRegistry : IDisposable
 
         foreach (var subscription in current) subscription.NotifyToolsChanged();
     }
-
-    private static TaskCompletionSource<McpListenSubscription> Announcement() =>
-        new(TaskCreationOptions.RunContinuationsAsynchronously);
 }

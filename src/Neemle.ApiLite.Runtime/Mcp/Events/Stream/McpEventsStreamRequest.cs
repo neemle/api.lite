@@ -2,8 +2,7 @@ using System.Text.Json;
 
 namespace Neemle.ApiLite;
 
-internal sealed record McpEventsStreamRequest(
-    string Name, JsonElement Arguments, string? Cursor, int? MaxAgeMs, long? HeartbeatMs)
+internal sealed record McpEventsStreamRequest(McpEventsPollRequest Read, long? HeartbeatMs)
 {
     private const string Heartbeat = "heartbeatMs";
 
@@ -11,9 +10,10 @@ internal sealed record McpEventsStreamRequest(
     {
         var found = McpEventsPollRequest.Params(root);
         var name = McpEventsPollRequest.Named(root) ?? throw McpEventRefusedException.Invalid("name");
-        return new(
-            name, McpEventsPollRequest.Given(found).Clone(), McpEventsPollRequest.From(found),
-            McpEventsPollRequest.Whole(found, "maxAgeMs"), Asked(found));
+        var read = new McpEventsPollRequest(
+            name, McpEventsPollRequest.Given(found).Clone(), McpEventsPollRequest.From(found), null,
+            McpEventsPollRequest.Whole(found, "maxAgeMs"));
+        return new(read, Asked(found));
     }
 
     internal TimeSpan Granted(McpOptions options) => TimeSpan.FromMilliseconds(Math.Min(

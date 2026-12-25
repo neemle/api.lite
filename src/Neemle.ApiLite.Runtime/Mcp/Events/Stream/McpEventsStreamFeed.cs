@@ -6,7 +6,7 @@ internal sealed class McpEventsStreamFeed(IMcpEventSource source, McpEventsSubsc
 
     internal McpEventsSubscription Subscription => subscription;
 
-    internal string? Cursor { get; private set; } = subscription.Request.Cursor;
+    internal string? Cursor { get; private set; } = subscription.Request.Read.Cursor;
 
     internal async ValueTask<McpEventBatch> ReadAsync(CancellationToken token)
     {

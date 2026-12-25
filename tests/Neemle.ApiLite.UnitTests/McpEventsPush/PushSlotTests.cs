@@ -17,7 +17,7 @@ public sealed class PushSlotTests
         await listen.Sink.NextAsync();
         var events = await rig.ActiveAsync();
 
-        var refused = await rig.StartAsync(new PushAsk(Params()));
+        var refused = await rig.StartAsync(new PushAsk(PollRig.Params()));
 
         Assert.Equal(
             "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32025,\"message\":\"ResourceExhausted\","
@@ -39,7 +39,7 @@ public sealed class PushSlotTests
         var readers = new List<string?>();
         var source = Endless(readers);
         using var rig = new PushRig(services: services => services.AddSingleton<IMcpEventSource>(source));
-        var slow = await rig.OpenAsync(new PushAsk(Params())
+        var slow = await rig.OpenAsync(new PushAsk(PollRig.Params())
         {
             User = EventsCoreFixtures.Other,
             Gate = Stalling(entered),
@@ -64,14 +64,11 @@ public sealed class PushSlotTests
         await quick.CloseAsync();
     }
 
-    private static PushSource Endless(List<string?> readers) => new()
+    private static PollSource Endless(List<string?> readers) => new(read =>
     {
-        Answer = (_, read, _) =>
-        {
-            lock (readers) readers.Add(read.Caller!.UserId);
-            return ValueTask.FromResult(PushSource.Batch("c", PushSource.Occurrence("evt", "c")));
-        },
-    };
+        lock (readers) readers.Add(read.Caller!.UserId);
+        return Batch("c", Occurrence("evt", "c"));
+    });
 
     private static Func<CancellationToken, Task> Stalling(TaskCompletionSource entered)
     {
@@ -97,7 +94,7 @@ public sealed class PushSlotTests
         await rig.PublishAsync("evt_1");
         await rig.PublishAsync("evt_2");
 
-        var call = await rig.StartAsync(new PushAsk(Params(from))
+        var call = await rig.StartAsync(new PushAsk(PollRig.Params(from))
         {
             Gate = _ => ++writes == failing ? throw new IOException("gone") : Task.CompletedTask,
         });

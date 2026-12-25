@@ -21,17 +21,9 @@ internal sealed class McpListenBody(
             return;
         }
 
-        var aborted = context.RequestAborted;
-        using var ended = CancellationTokenSource.CreateLinkedTokenSource(aborted, subscription.Dropped);
-        context.RequestAborted = ended.Token;
-        try
-        {
-            await new McpSseBody(options, writer => ServeAsync(writer, lease)).WriteAsync(context);
-        }
-        finally
-        {
-            context.RequestAborted = aborted;
-        }
+        using var ended = CancellationTokenSource.CreateLinkedTokenSource(
+            context.RequestAborted, subscription.Dropped);
+        await new McpSseBody(options, writer => ServeAsync(writer, lease)).WriteUntilAsync(context, ended.Token);
 
         if (subscription.Dropped.IsCancellationRequested) context.Abort();
     }
