@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -57,9 +58,19 @@ public sealed class PushHttpTests : IAsyncLifetime, IAdmissionStage
         var added = Streams.NextAdded;
         using var response = await OpenAsync(stored, "orders");
         await added.WaitAsync(detector.Token);
+        using var lines = new StreamReader(await response.Content.ReadAsStreamAsync(detector.Token));
+        var seen = new StringBuilder();
+
+        // The shutdown is asked once the replay has arrived, so that it cuts none of it.
+        while (!seen.ToString().Contains("\"eventId\":\"evt_3\"", StringComparison.Ordinal))
+        {
+            var line = await lines.ReadLineAsync(detector.Token);
+            Assert.NotNull(line);
+            seen.Append(line).Append('\n');
+        }
 
         rig.Services.GetRequiredService<IHostApplicationLifetime>().StopApplication();
-        var frames = (await response.Content.ReadAsStringAsync(detector.Token)).Split("\n\n");
+        var frames = seen.Append(await lines.ReadToEndAsync(detector.Token)).ToString().Split("\n\n");
 
         Assert.Equal("text/event-stream", response.Content.Headers.ContentType!.ToString());
         Assert.Equal(6, frames.Length);
