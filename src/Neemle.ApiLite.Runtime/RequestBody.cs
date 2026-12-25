@@ -17,18 +17,30 @@ internal static class RequestBody
         Stream body, CancellationToken cancellationToken, Encoding? charset = null)
     {
         using var buffer = new MemoryStream();
-        await body.CopyToAsync(buffer, cancellationToken);
-        return Utf8Text(buffer.ToArray(), charset);
+        return await TryCopyAsync(body, buffer, cancellationToken) ? Utf8Text(buffer.ToArray(), charset) : null;
     }
 
     // The request body as bytes, left readable from its start for the reader that follows.
     internal static async Task<byte[]> BufferAsync(HttpRequest request)
     {
         var sent = new MemoryStream();
-        await request.Body.CopyToAsync(sent, request.HttpContext.RequestAborted);
+        if (!await TryCopyAsync(request.Body, sent, request.HttpContext.RequestAborted)) sent.SetLength(0);
         sent.Position = 0;
         request.Body = sent;
         return sent.ToArray();
+    }
+
+    private static async Task<bool> TryCopyAsync(Stream body, Stream into, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await body.CopyToAsync(into, cancellationToken);
+            return true;
+        }
+        catch (InvalidDataException)
+        {
+            return false;
+        }
     }
 
     internal static async Task<byte[]?> ReadDeclaredAsync(HttpRequest request, CancellationToken cancellationToken) =>
