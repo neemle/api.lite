@@ -91,6 +91,10 @@ public static class McpArgs
 
     private const string NothingWritten = "The whole call was refused and nothing was written.";
 
+    internal static string RepeatedMember(string at) =>
+        $"{at} appears more than once. Which occurrence wins is not defined, so one would hide the other. "
+        + NothingWritten;
+
     private static string GuidRefusal(string name, string? sent) =>
         $"{name} must be a UUID"
         + (sent is null ? "" : $"; got \"{Echo(sent)}\"")
@@ -428,8 +432,7 @@ public static class McpArgs
     {
         if (item.ValueKind != JsonValueKind.Object) return NotAnObject(at, path, item.ValueKind);
         return McpArgumentValidation.Repeated(ArgumentNames(item)).FirstOrDefault() is { } twice
-            ? $"{at}.{Echo(twice)} appears more than once. Which occurrence wins is not defined, so one would hide "
-              + "the other. " + NothingWritten
+            ? RepeatedMember($"{at}.{Echo(twice)}")
             : null;
     }
 
