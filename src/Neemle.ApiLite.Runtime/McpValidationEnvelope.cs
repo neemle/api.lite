@@ -49,7 +49,8 @@ public static class McpValidationEnvelope
             foreach (var property in envelope.EnumerateObject())
             {
                 // The two names written here are not copied, so a host's own wire cannot make one appear twice.
-                if (!property.NameEquals("errors") && !property.NameEquals("truncated")) property.WriteTo(writer);
+                if (!property.NameEquals("errors") && !property.NameEquals("truncated") && !property.NameEquals("kind"))
+                    property.WriteTo(writer);
             }
             writer.WriteStartArray("errors");
             foreach (var error in sink.Errors)
@@ -57,7 +58,8 @@ public static class McpValidationEnvelope
                 writer.WriteStartObject();
                 writer.WriteString("field", Named(error.Field, arguments, renamed));
                 writer.WriteString("code", error.Code);
-                writer.WriteString("message", error.Message);
+                writer.WritePropertyName("message");
+                writer.WriteRawValue("\"" + error.Message + "\"", skipInputValidation: true);
                 writer.WriteEndObject();
             }
 
