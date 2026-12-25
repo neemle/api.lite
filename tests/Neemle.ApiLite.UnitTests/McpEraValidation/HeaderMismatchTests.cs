@@ -46,14 +46,19 @@ public sealed class HeaderMismatchTests
         else Assert.Equal(Mismatch(VersionHeader), Describe(answer));
     }
 
-    [Fact(DisplayName = "[SEC][UC-041] [APIL-86] a meta version that is no string is not judged: the header decides")]
-    public async Task A_meta_version_that_is_no_string_is_not_judged()
+    [Fact(DisplayName = "[SEC][UC-041] [APIL-86] a meta version that is no string is no mismatch: it is refused -32602 "
+                        + "as a missing field")]
+    public async Task A_meta_version_that_is_no_string_is_refused_as_missing()
     {
         const string body = """{"jsonrpc":"2.0","id":7,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":20260728}}}""";
 
         var answer = await new EraRig().RunAsync(McpEras.Both, body, [ModernHeader]);
 
-        Assert.Equal([ServedList], answer.Served);
+        Assert.Equal(
+            "400 {\"jsonrpc\":\"2.0\",\"id\":7,\"error\":{\"code\":-32602,"
+            + "\"message\":\"Invalid params: io.modelcontextprotocol/protocolVersion\"}}",
+            Describe(answer));
+        Assert.Empty(answer.Served);
     }
 
     [Fact(DisplayName = "[SEC][UC-041] [APIL-86] a notification that disagrees with its headers is refused 400 with id "
