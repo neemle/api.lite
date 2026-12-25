@@ -156,7 +156,8 @@ query parameter sent twice (`?d=1&d=2`).
   is in wire names with indexes (`lines[1].sku`). A member is required when it is non-nullable and has no value of its
   own to keep, value types included, or is marked `required`, `[JsonRequired]` or `[JsonLiteRequired]`. A value of its
   own is a constructor parameter default, an initializer, or, for a settable member, an assignment the constructor makes
-  in its own body; `null!` and `default!` are no value. Nullable members, nullable-oblivious references, `Optional<T>`,
+  in its own body; `null!` and `default!` are no value. A value the constructor only gets through `: this(...)`, or one of several base
+  constructors assigns, is not seen: such a member stays required. Nullable members, nullable-oblivious references, `Optional<T>`,
   `Clearable<T>`, `StrictNumeric<T>` and any-JSON members may be left out. JSON `null` stays a value for an element of a
   list or dictionary of any-JSON or of those wrappers, and for a key of a `[McpConfiguredMap]` container. Under
   `ApiLiteJson=stj` nothing is asked of a type that has its own converter, on the type or typed in the context's
