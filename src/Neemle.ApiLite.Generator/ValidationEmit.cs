@@ -15,8 +15,26 @@ internal static class ValidationEmit
 
     private const string FormatsHelper = "global::Neemle.ApiLite.ValidationFormats";
 
-    private static CsStatement Refuse(CsExpression condition, ValidationRule rule, TemplateValues values) =>
-        Cs.If(condition, Cs.Body(Cs.Return(Refusal(rule, values))));
+    private const string SinkName = "sink";
+
+    private const string SinkType = "global::Neemle.ApiLite.ValidationErrorSink";
+
+    // What a refusal does, the one difference between the two entry points (APIL-126): the first-error validator returns
+    // the text, the collecting one adds it to the sink and stops once the sink had to drop an error. The conditions and
+    // the texts are the same code, so the first collected message is what Validate returns.
+    private delegate CsStatement[] Refusing(ValidationRule rule, CsExpression text);
+
+    private static CsStatement[] Returned(ValidationRule rule, CsExpression text) => [Cs.Return(text)];
+
+    private static CsStatement[] Collected(ValidationRule rule, CsExpression text) =>
+    [
+        Cs.Statement(Cs.Id(SinkName).Member("Add").Call(Cs.Literal(rule.Wire), Cs.Literal(rule.Code), text)),
+        Cs.If(Cs.Id(SinkName).Member("Truncated"), Cs.Body(Cs.Return())),
+    ];
+
+    private static CsStatement Refuse(
+        CsExpression condition, ValidationRule rule, TemplateValues values, Refusing refusing) =>
+        Cs.If(condition, Cs.Body(refusing(rule, Refusal(rule, values))));
 
     private static CsExpression Refusal(ValidationRule rule, TemplateValues values) => rule.Prefixed
         ? ValidEmit.Prefixed(Segments(rule, values), rule.Wire)
@@ -147,37 +165,70 @@ internal static class ValidationEmit
         }
     }
 
-    private static IEnumerable<CsStatement> Checks(
-        ValidationRule rule, List<EquatableArray<string>> sets, List<string> patterns) =>
+    // The statements of each generated overload, from the rules and the static fields they share.
+    private sealed record Shared(List<EquatableArray<string>> Sets, List<string> Patterns);
+
+    private static IEnumerable<CsStatement> Checks(ValidationRule rule, Shared shared, Refusing then) =>
         Guarded(rule, p => rule.Kind switch
         {
-            ValidationKinds.OneOfKind => CheckSet(rule, p, sets),
-            ValidationKinds.PatternKind => CheckPattern(rule, p, patterns),
+            ValidationKinds.OneOfKind => CheckSet(rule, p, shared.Sets, then),
+            ValidationKinds.PatternKind => CheckPattern(rule, p, shared.Patterns, then),
             ValidationKinds.MinItemsKind => CheckSize(
-                rule, p, CsOperator.LessThan, new TemplateValues { Name = rule.Member, Min = Bound(rule) }),
+                rule, Cs.Binary(CsOperator.LessThan, Size(rule, p), Cs.Literal(Bound(rule))),
+                new TemplateValues { Name = rule.Member, Min = Bound(rule) }, then),
             ValidationKinds.MaxItemsKind => CheckSize(
-                rule, p, CsOperator.GreaterThan, new TemplateValues { Name = rule.Member, Max = Bound(rule) }),
+                rule, Cs.Binary(CsOperator.GreaterThan, Size(rule, p), Cs.Literal(Bound(rule))),
+                new TemplateValues { Name = rule.Member, Max = Bound(rule) }, then),
             ValidationKinds.CheckKind => CheckEmit.Call(
-                rule, p, Refusal(rule, new TemplateValues { Name = rule.Member })),
+                rule, p, Refusal(rule, new TemplateValues { Name = rule.Member }), text => then(rule, text)),
             ValidationKinds.ValidKind => ValidEmit.Cascade(rule, p),
-            ValidationKinds.EmailKind => CheckFormat(rule, p, "IsEmail"),
-            ValidationKinds.UrlKind => CheckFormat(rule, p, "IsUrl"),
-            _ => Check(rule, p),
+            ValidationKinds.EmailKind => CheckFormat(rule, p, "IsEmail", then),
+            ValidationKinds.UrlKind => CheckFormat(rule, p, "IsUrl", then),
+            _ => Check(rule, p, then),
         });
 
-    private static IEnumerable<CsStatement> CheckSize(
-        ValidationRule rule, CsExpression p, CsOperator refusing, TemplateValues values)
+    // The body of a collecting method: every rule of the type in declaration order, [Valid] aside (APIL-153). A [Check]
+    // that follows another rule of its member runs only while that member has added nothing, so the host's method is
+    // handed only values the first-error validator would hand it.
+    private static IEnumerable<CsStatement> Collecting(ValidationRule[] rules, Shared shared)
     {
-        yield return Refuse(
-            Cs.Binary(refusing, CsEmit.ConditionalMember(p, rule.Args[1]), Cs.Literal(Bound(rule))), rule, values);
+        var members = rules.Where(rule => rule.Kind != ValidationKinds.ValidKind)
+            .GroupBy(rule => rule.Member, System.StringComparer.Ordinal).Select(group => group.ToArray()).ToArray();
+        for (var at = 0; at < members.Length; at++)
+        {
+            var own = members[at];
+            var before = "__before" + at.ToString(CultureInfo.InvariantCulture);
+            var count = Cs.Id(SinkName).Member("Count");
+            if (own.Skip(1).Any(rule => rule.Kind == ValidationKinds.CheckKind))
+                yield return Cs.Var(before, count);
+            for (var i = 0; i < own.Length; i++)
+            {
+                var statements = Checks(own[i], shared, Collected);
+                if (i > 0 && own[i].Kind == ValidationKinds.CheckKind)
+                    yield return Cs.If(
+                        Cs.Binary(CsOperator.Equal, count, Cs.Id(before)), Cs.Body(statements.ToArray()));
+                else
+                    foreach (var statement in statements) yield return statement;
+            }
+        }
     }
 
-    private static IEnumerable<CsStatement> CheckFormat(ValidationRule rule, CsExpression p, string test)
+    private static CsExpression Size(ValidationRule rule, CsExpression p) =>
+        CsEmit.ConditionalMember(p, rule.Args[1]);
+
+    private static IEnumerable<CsStatement> CheckSize(
+        ValidationRule rule, CsExpression outside, TemplateValues values, Refusing then)
+    {
+        yield return Refuse(outside, rule, values, then);
+    }
+
+    private static IEnumerable<CsStatement> CheckFormat(
+        ValidationRule rule, CsExpression p, string test, Refusing then)
     {
         var matches = CsEmit.TypeReference(FormatsHelper).Member(test).Call(p);
         yield return Refuse(
             Cs.Binary(CsOperator.AndAlso, TestsValue(p), Cs.Unary(CsOperator.Not, matches)),
-            rule, new TemplateValues { Name = rule.Member });
+            rule, new TemplateValues { Name = rule.Member }, then);
     }
 
     private static string PatternName(int index) => "Pattern" + index.ToString(CultureInfo.InvariantCulture);
@@ -186,7 +237,7 @@ internal static class ValidationEmit
         Cs.Unary(CsOperator.Not, Str("IsNullOrEmpty", p));
 
     private static IEnumerable<CsStatement> CheckPattern(
-        ValidationRule rule, CsExpression p, List<string> patterns)
+        ValidationRule rule, CsExpression p, List<string> patterns, Refusing then)
     {
         if (rule.Args.Count == 0) yield break;
         var regex = CsEmit.TypeReference(PatternName(patterns.IndexOf(rule.Args[0]))).Member("Value");
@@ -194,7 +245,7 @@ internal static class ValidationEmit
         // Every held value is matched, the empty string included: only a null is left to [Required].
         yield return Refuse(
             Cs.Binary(CsOperator.AndAlso, CsEmit.IsHeld(p), Cs.Unary(CsOperator.Not, matches)),
-            rule, new TemplateValues { Name = rule.Member, Pattern = rule.Args[0] });
+            rule, new TemplateValues { Name = rule.Member, Pattern = rule.Args[0] }, then);
     }
 
     private static CsExpression EngineOptions() => System.Enum.GetValues(typeof(RegexOptions)).Cast<RegexOptions>()
@@ -231,46 +282,49 @@ internal static class ValidationEmit
         };
 
     private static IEnumerable<CsStatement> CheckSet(
-        ValidationRule rule, CsExpression p, List<EquatableArray<string>> sets)
+        ValidationRule rule, CsExpression p, List<EquatableArray<string>> sets, Refusing then)
     {
         yield return Refuse(
             OutsideSet(p, SetName(sets.IndexOf(rule.Args))),
-            rule, new TemplateValues { Name = rule.Member, Values = rule.Args });
+            rule, new TemplateValues { Name = rule.Member, Values = rule.Args }, then);
     }
 
-    private static IEnumerable<CsStatement> Check(ValidationRule rule, CsExpression p)
+    private static IEnumerable<CsStatement> Check(ValidationRule rule, CsExpression p, Refusing then)
     {
         var values = new TemplateValues { Name = rule.Member };
         switch (rule.Kind)
         {
             case ValidationKinds.RequiredKind:
-                yield return Refuse(Missing(p, rule.Args[0]), rule, values);
+                yield return Refuse(Missing(p, rule.Args[0]), rule, values, then);
                 break;
             case ValidationKinds.MinLengthKind:
                 yield return Refuse(
                     Cs.Binary(CsOperator.LessThan, LengthOrZero(p), Cs.Literal(Bound(rule))),
-                    rule, values with { Min = Bound(rule) });
+                    rule, values with { Min = Bound(rule) }, then);
                 break;
             case ValidationKinds.MaxLengthKind:
                 yield return Refuse(
                     Cs.Binary(CsOperator.GreaterThan, LengthOrZero(p), Cs.Literal(Bound(rule))),
-                    rule, values with { Max = Bound(rule) });
+                    rule, values with { Max = Bound(rule) }, then);
                 break;
             case ValidationKinds.MinimumKind:
                 yield return Refuse(
                     OutOfRange(rule, p, CsOperator.LessThan, CsOperator.GreaterThanOrEqual),
-                    rule, values with { Min = new BoundText(rule.Args[3]) });
+                    rule, values with { Min = new BoundText(rule.Args[3]) }, then);
                 break;
             case ValidationKinds.MaximumKind:
                 yield return Refuse(
                     OutOfRange(rule, p, CsOperator.GreaterThan, CsOperator.LessThanOrEqual),
-                    rule, values with { Max = new BoundText(rule.Args[3]) });
+                    rule, values with { Max = new BoundText(rule.Args[3]) }, then);
                 break;
         }
     }
 
-    internal static string Render((string TypeFull, ValidationRule[] Rules)[] types) =>
-        Write(ValidEmit.Acyclic(types));
+    internal static string Render((string TypeFull, ValidationRule[] Rules)[] types) => Render(types, false);
+
+    // With `list` (ApiLiteValidationErrors=list) every type also gets Collect, and CollectRest where it has ValidateRest.
+    internal static string Render((string TypeFull, ValidationRule[] Rules)[] types, bool list) =>
+        Write(ValidEmit.Acyclic(types), list);
 
     private static List<EquatableArray<string>> Sets((string TypeFull, ValidationRule[] Rules)[] types) =>
         [.. types.SelectMany(t => t.Rules)
@@ -282,7 +336,7 @@ internal static class ValidationEmit
             .Where(rule => rule.Kind == ValidationKinds.PatternKind && rule.Args.Count > 0)
             .Select(rule => rule.Args[0]).Distinct()];
 
-    private static string Write((string TypeFull, ValidationRule[] Rules)[] types)
+    private static string Write((string TypeFull, ValidationRule[] Rules)[] types, bool list)
     {
         var cls = CsEmit.Document("Neemle.ApiLite.Validation").Class("GeneratedValidation").Internal().Static();
         var sets = Sets(types);
@@ -294,13 +348,14 @@ internal static class ValidationEmit
             cls = cls.Class(PatternName(i)).Private().Static()
                 .Field(Cs.Type(RegexType), "Value").Internal().Static().ReadOnly()
                 .Initialize(NewRegex(patterns[i])).End().End();
-        var overloads = ValidEmit.Overloads(types);
+        var overloads = ValidEmit.Overloads(types, list);
         if (overloads.Any(overload => overload.Rules.Any(ValidEmit.UsesHole)))
             cls = cls.Field(Cs.Type<string>(), ValidEmit.HoleField).Private().Static().ReadOnly()
                 .Initialize(ValidEmit.NewHole()).End();
+        var shared = new Shared(sets, patterns);
         foreach (var overload in overloads)
         {
-            var statements = overload.Rules.SelectMany(rule => Checks(rule, sets, patterns)).ToList();
+            var statements = overload.Rules.SelectMany(rule => Checks(rule, shared, Returned)).ToList();
             statements.Add(Cs.Return(Cs.Literal(null)));
             var method = cls.Method(Cs.Nullable(Cs.Type<string>()), overload.Name).Public().Static()
                 .Parameter(Cs.Type("global::" + overload.TypeFull), "d");
@@ -308,11 +363,20 @@ internal static class ValidationEmit
             cls = method.Body(statements.ToArray()).End();
         }
 
+        // The path overloads serve the cascade, which Collect does not take yet.
+        foreach (var overload in overloads.Where(overload => list && !overload.Path))
+            cls = cls.Method(Cs.Void, "Collect" + overload.Name.Substring("Validate".Length)).Internal().Static()
+                .Parameter(Cs.Type("global::" + overload.TypeFull), "d")
+                .Parameter(Cs.Type(SinkType), SinkName)
+                .Body(Collecting(overload.Rules, shared).ToArray()).End();
+
         return cls.End().Render();
     }
 
-    internal static bool NeedsRest(ValidationRule rule) =>
-        rule.Rest.Length > 0 && rule.Rest != rule.Wire && (rule.Kind == ValidationKinds.ValidKind || NamesField(rule));
+    // In list mode every error carries its field, so any REST name that differs needs the REST overloads.
+    internal static bool NeedsRest(ValidationRule rule, bool list) =>
+        rule.Rest.Length > 0 && rule.Rest != rule.Wire
+        && (list || rule.Kind == ValidationKinds.ValidKind || NamesField(rule));
 
     internal static bool NamesField(ValidationRule rule) =>
         rule.RefusesNull
