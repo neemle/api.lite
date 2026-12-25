@@ -76,6 +76,7 @@ property compiles unless a tool declares a `Resolved` access.
   rule, at most 100, with `"truncated":true` when some were left out. The array covers the declarative rules of the body
   only; route, query and `[ApiParam]` refusals carry none. An MCP tool still answers its first error. Any other value
   reports `APILITE046` and `first` is used.
+- For both of these, spaces around a value are ignored, and a property that is empty or blank is its default.
 
 ### Switches
 
