@@ -50,4 +50,16 @@ public sealed class PublicToolActorTests
         Assert.Equal([ran, record + NoUser], anonymous);
         Assert.Equal(["actor:" + User, ran, record + User], live.Ran());
     }
+
+    [Fact(DisplayName = "[SEC][UC-010] a public tool called by a host's own endpoint with a GUID user for a subject "
+        + "that is not a GUID runs and records that user")]
+    public async Task An_own_endpoint_user_is_the_actor()
+    {
+        await using var live = await CurrentUserHost.StartAsync(actorScope: true, delegated: true);
+
+        var served = await live.OwnEndpoint("auth0|abc", Guid.Parse(User));
+
+        Assert.Contains("\"text\":\"written\"", served);
+        Assert.Equal(["actor:" + User, "write", "audit:" + User], live.Ran());
+    }
 }
