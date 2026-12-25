@@ -100,6 +100,10 @@ public sealed class ContextJsonBodyTests
     [InlineData("application/json; charset=utf-16", true)]
     [InlineData("application/json; charset=bogus", false)]
     [InlineData("application/json; charset=\"\"", false)]
+    [InlineData("application/json; charset=utf-7", false)]
+    [InlineData("application/json; charset=unicode-1-1-utf-7", false)]
+    [InlineData("application/json; charset=x-unicode-2-0-utf-7", false)]
+    [InlineData("application/json; charset=csUnicode11UTF7", false)]
     public void An_unknown_charset_is_told_apart(string? contentType, bool known) =>
         Assert.Equal(known, ContextJsonBody.HasKnownCharset(Request([], contentType)));
 }

@@ -98,37 +98,48 @@ public sealed class BodySweepTests(SweepHost sweep)
         Assert.Equal(413, (await (await sweep.Rest(mode)).Send(request)).Status);
     }
 
-    [Theory(DisplayName = "[SEC][APIL-208 AC14] a charset the runtime does not know answers 400 request body must be "
-                          + "JSON")]
-    [InlineData("application/json; charset=bogus")]
-    [InlineData("application/json; charset=\"\"")]
-    public async Task An_unknown_charset_is_refused(string type) =>
-        Refused(await Post("stj", SweepHost.Utf8(Valid), type), """{"error":"request body must be JSON"}""");
+    public static TheoryData<string, string> UnknownCharsets() => PerMode(
+    [
+        "application/json; charset=bogus", "application/json; charset=\"\"", "application/json; charset=utf-7",
+        "application/json; charset=x-unicode-2-0-utf-7",
+    ]);
+
+    [Theory(DisplayName = "[SEC][APIL-208 AC14] a charset the runtime cannot read answers 400 request body must be "
+                          + "JSON under both JSON modes")]
+    [MemberData(nameof(UnknownCharsets))]
+    public async Task An_unknown_charset_is_refused(string mode, string type) =>
+        Refused(await Post(mode, SweepHost.Utf8(Valid), type), """{"error":"request body must be JSON"}""");
 
     [Theory(DisplayName = "[APIL-208 AC14] a valid body in a declared charset is still accepted")]
-    [InlineData("utf-8", false)]
-    [InlineData("utf-16", false)]
-    [InlineData("utf-16", true)]
-    [InlineData("iso-8859-1", false)]
-    public async Task A_valid_declared_charset_is_accepted(string charset, bool preamble)
+    [InlineData("jsonlite", "utf-8", false)]
+    [InlineData("jsonlite", "utf-16", false)]
+    [InlineData("jsonlite", "utf-16", true)]
+    [InlineData("jsonlite", "iso-8859-1", false)]
+    [InlineData("stj", "utf-8", false)]
+    [InlineData("stj", "utf-16", false)]
+    [InlineData("stj", "utf-16", true)]
+    [InlineData("stj", "iso-8859-1", false)]
+    public async Task A_valid_declared_charset_is_accepted(string mode, string charset, bool preamble)
     {
         var encoding = Encoding.GetEncoding(charset);
         byte[] body = [.. preamble ? encoding.GetPreamble() : [], .. encoding.GetBytes(Valid)];
 
-        var answer = await Post("stj", body, "application/json; charset=" + charset);
+        var answer = await Post(mode, body, "application/json; charset=" + charset);
 
         Assert.Equal((200, true), (answer.Status, answer.Ran));
-        Assert.Contains("\\u00E9", answer.Text, StringComparison.OrdinalIgnoreCase);
+        Assert.Matches("é|\\\\u00[Ee]9", answer.Text);
     }
 
     [Theory(DisplayName = "[SEC][APIL-208 AC14] bytes or escapes not valid in the declared charset answer 400")]
-    [InlineData("us-ascii", new byte[] { 0xC3, 0xA9 })]
-    [InlineData("utf-16", new byte[] { 0x00, 0xD8 })]
-    public async Task Bytes_not_valid_in_the_declared_charset_are_refused(string charset, byte[] bad)
+    [InlineData("jsonlite", "us-ascii", new byte[] { 0xC3, 0xA9 })]
+    [InlineData("jsonlite", "utf-16", new byte[] { 0x00, 0xD8 })]
+    [InlineData("stj", "us-ascii", new byte[] { 0xC3, 0xA9 })]
+    [InlineData("stj", "utf-16", new byte[] { 0x00, 0xD8 })]
+    public async Task Bytes_not_valid_in_the_declared_charset_are_refused(string mode, string charset, byte[] bad)
     {
         var encoding = Encoding.GetEncoding(charset);
         byte[] body = [.. encoding.GetBytes("{\"name\":\""), .. bad, .. encoding.GetBytes("\"}")];
 
-        Refused(await Post("stj", body, "application/json; charset=" + charset));
+        Refused(await Post(mode, body, "application/json; charset=" + charset));
     }
 }

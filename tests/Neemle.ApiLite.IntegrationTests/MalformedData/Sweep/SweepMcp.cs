@@ -56,6 +56,10 @@ internal static class SweepMcp
             {
                 [McpTool("sweep.doc", Description = "doc", Mask = "Refused", View = typeof(DoneView))]
                 public Task<Outcome<Done>> Keep(Doc body) => Ran.Saw();
+
+                [McpTool("sweep.alias", Description = "alias", Mask = "Refused", View = typeof(DoneView),
+                    Arguments = ["id = id | thingId"])]
+                public Task<Outcome<Done>> Find(Guid id) => Ran.Saw();
         """ + Declared + """
 
             }

@@ -98,6 +98,32 @@ public sealed class McpSweepTests(SweepHost sweep)
         "{" + (members.Contains("owner", StringComparison.Ordinal) ? "" : "\"owner\":\"" + SweepHost.User + "\",")
         + members + "}";
 
+    private const string OtherId = "66666666-6666-6666-6666-666666666666";
+
+    [Theory(DisplayName = "[SEC][APIL-208 AC15] two spellings of one argument with different values, and an unknown "
+                          + "member of a list record, are refused by name")]
+    [InlineData("alias", $$"""{"id":"zzz","thingId":"{{OtherId}}"}""", "appears more than once")]
+    [InlineData("alias", $$"""{"id":"{{SweepHost.User}}","thingId":"{{OtherId}}"}""", "appears more than once")]
+    [InlineData("lines", """{"value":[{"count":1,"wieght":5}]}""", "wieght")]
+    public async Task A_dropped_value_is_refused(string tool, string arguments, string named)
+    {
+        var answer = await Post(Rpc("tools/call", $$"""{"name":"sweep.{{tool}}","arguments":{{arguments}}}"""));
+
+        Assert.False(answer.Ran, "the action ran: " + answer.Text);
+        Assert.Contains(named, answer.Text, StringComparison.Ordinal);
+        Assert.Contains("\"isError\":true", answer.Text, StringComparison.Ordinal);
+    }
+
+    [Theory(DisplayName = "[APIL-208 AC15] one spelling, or two with the same value, reaches the action")]
+    [InlineData($$"""{"thingId":"{{OtherId}}"}""")]
+    [InlineData($$"""{"id":"{{OtherId}}","thingId":"{{OtherId}}"}""")]
+    public async Task One_value_runs(string arguments)
+    {
+        var answer = await Post(Rpc("tools/call", $$"""{"name":"sweep.alias","arguments":{{arguments}}}"""));
+
+        Assert.True(answer.Ran, answer.Text);
+    }
+
     [Fact(DisplayName = "[APIL-208 AC15] a readable call reaches the action")]
     public async Task A_readable_call_runs()
     {
