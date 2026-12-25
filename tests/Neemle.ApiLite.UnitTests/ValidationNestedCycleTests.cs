@@ -14,10 +14,6 @@ public sealed class ValidationNestedCycleTests
         public sealed class B { [Required] public string? Tag { get; set; } [Valid] public A? A { get; set; } }
         """;
 
-    private const string Self = """
-        public sealed class A { [Required] public string? Name { get; set; } [Valid] public A? Next { get; set; } }
-        """;
-
     private const string Three = """
         public sealed class A
         {
@@ -58,7 +54,8 @@ public sealed class ValidationNestedCycleTests
 
         Assert.Equal(distinct, found);
         Assert.Equal(distinct, visited);
-        Assert.Empty(built.Run.Diagnostics);
+        Assert.Equal(source == Diamond, built.Run.Diagnostics.IsEmpty);
+        AllAreCycles(built.Run.Diagnostics);
     }
 
     [Fact(DisplayName = "[SEC][UC-025] A to B to A: the generated code compiles, no nested call, no second overload")]
@@ -67,6 +64,7 @@ public sealed class ValidationNestedCycleTests
         var built = RunWithWatchdog(() => Build(Two));
         var assembly = RunWithWatchdog(built.Load);
 
+        Assert.Equal(2, built.Findings("APILITE045").Length);
         Assert.DoesNotContain("__valid", built.Text, Ordinal);
         Assert.False(HasTwoArgument(assembly, "A"));
         Assert.False(HasTwoArgument(assembly, "B"));
@@ -82,6 +80,7 @@ public sealed class ValidationNestedCycleTests
         var built = RunWithWatchdog(() => Build(Self));
         var assembly = RunWithWatchdog(built.Load);
 
+        Assert.Single(built.Findings("APILITE045"));
         Assert.DoesNotContain("__valid", built.Text, Ordinal);
         var next = New(assembly, "A", ("Name", null));
         Assert.Null(One(assembly, New(assembly, "A", ("Name", "n"), ("Next", next))));
@@ -94,6 +93,7 @@ public sealed class ValidationNestedCycleTests
         var built = RunWithWatchdog(() => Build(Three));
         var assembly = RunWithWatchdog(built.Load);
 
+        Assert.Equal(3, built.Findings("APILITE045").Length);
         Assert.True(HasTwoArgument(assembly, "D"));
         Assert.False(HasTwoArgument(assembly, "B"));
         Assert.False(HasTwoArgument(assembly, "C"));
@@ -104,8 +104,7 @@ public sealed class ValidationNestedCycleTests
     [Fact(DisplayName = "[UC-025] a diamond and a target used twice are not cycles: both paths cascade")]
     public void A_diamond_is_cascaded_on_both_paths()
     {
-        var built = RunWithWatchdog(() => Build(Diamond));
-        var assembly = RunWithWatchdog(built.Load);
+        var (_, assembly) = Loaded(Diamond);
         var bad = New(assembly, "D", ("Code", null));
 
         Assert.Equal("Code is required", One(assembly, New(assembly, "A", ("B", New(assembly, "B", ("D", bad))))));

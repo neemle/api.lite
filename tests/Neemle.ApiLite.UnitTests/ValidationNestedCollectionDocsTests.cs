@@ -25,8 +25,7 @@ public sealed class ValidationNestedCollectionDocsTests
 
     private const string NullElement =
         "A null element is skipped when the element is annotated as nullable (`List<Line?>`) and is refused when it is "
-        + "not (`List<Line>`, also where nullable reference types are disabled), with `lines[1] must not be null`, and "
-        + "it is refused as well where the rules of the element are left out for a cycle.";
+        + "not (`List<Line>`, also where nullable reference types are disabled), with `lines[1] must not be null`.";
 
     private const string Ordered =
         "the other rules of the member run in the order of their attributes, so `[Valid, Check(...)]` checks the "
@@ -88,7 +87,7 @@ public sealed class ValidationNestedCollectionDocsTests
     [InlineData(Ordered)]
     [InlineData(Once)]
     [InlineData(Bounds)]
-    [InlineData("a cycle that goes through an array or a list is left out the same way")]
+    [InlineData("a cycle that goes through an array or a list is reported the same way")]
     public void The_docs_state_the_behaviour(string sentence)
     {
         Assert.Contains(sentence, Paragraph(), Ordinal);
@@ -128,7 +127,7 @@ public sealed class ValidationNestedCollectionDocsTests
                 + "<c>{Field}</c> placeholder of an element's rule names the index of the element "
                 + "(<c>items[2].name</c>). An element is evaluated once, and <c>[MinItems]</c> and <c>[MaxItems]</c> "
                 + "are checked before the elements whatever the order of the attributes.")]
-    [InlineData("is not cascaded: every <c>[Valid]</c> member on the cycle is left out, through a collection too.")]
+    [InlineData("is a build error, APILITE045, at every <c>[Valid]</c> member on the cycle, through a collection too.")]
     public void The_remarks_state_the_behaviour(string sentence)
     {
         var text = File.ReadAllText(LibraryTree.Path("src", "Neemle.ApiLite.Runtime", "ValidAttribute.cs"));

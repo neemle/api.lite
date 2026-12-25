@@ -162,6 +162,14 @@ internal static class ValidationNestedCollectionFixture
     internal static string McpTool(string name) => "[McpTool(\"" + name + "\", Description = \"d\", "
         + "Mask = \"Thing not found or access denied\", View = typeof(ThingView), Serialized = typeof(ThingJson))]";
 
+    internal static string ReportController(string parameter) => string.Join("\n",
+        "public sealed class ReportController",
+        "{",
+        McpTool("report.one"),
+        "    public Task<Outcome<Thing>> One(" + parameter + ") =>",
+        "        Task.FromResult(Outcome<Thing>.Ok(new Thing { Seen = \"ran\" }));",
+        "}");
+
     internal static string McpSource(string space, string body, bool runner = false, string trailing = "") =>
         McpHeader + "namespace " + space + "\n{\n" + McpCommon + "\n" + body + (runner ? "\n" + McpRunner : "")
         + "\n}\n" + trailing;
