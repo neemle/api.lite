@@ -81,7 +81,7 @@ internal static class McpScalarReads
     internal static string? Unsent(JsonElement a, string name)
     {
         if (!Member(a, name, out var value)) return name + " is required";
-        return null;
+        return value.ValueKind == JsonValueKind.Null ? name + " must not be null" : null;
     }
 
     private static string? Fault(JsonElement value) => JsonText.Fault(Encoding.UTF8.GetBytes(value.GetRawText()));

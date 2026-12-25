@@ -992,11 +992,11 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                         is not { } part) return null;
                     parts.Add(Passed(field.Type, part));
                 }
-                bodyChecks.AddRange(ListsSent(p, lists));
                 callArgs.Add(ValidatedBody(
                     notes, c, p, tool, shape, callArgs.Count,
                     Gen.New(Gen.TypeOf(shape.ToDisplayString()), parts.ToArray()), bodyChecks));
                 demandedLists.UnionWith(lists);
+                bodyChecks.AddRange(ListsSent(p, lists));
                 continue;
             }
 
