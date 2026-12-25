@@ -73,18 +73,29 @@ public sealed class RequiredBodyRunTests
         Assert.Equal(0, ran);
     }
 
+    private const string NoRows =
+        "crates[0] has no readable 'rows': it must be present and an array of objects. The whole call was refused "
+        + "and nothing was written — a member the element's own shape declares as required is refused rather than "
+        + "defaulted, because a value this server invented is indistinguishable from one the caller sent.";
+
+    private const string NullElement =
+        ". The whole call was refused and nothing was written: an element this server cannot read is rejected "
+        + "rather than skipped, because a skipped element is indistinguishable from one that was never sent, and "
+        + "the caller would be told a list was imported that is shorter than the one they gave.";
+
     [Theory(DisplayName = "[SEC][APIL-212 AC17] a list of records left out or null inside the body is refused and the "
                           + "action does not run")]
-    [InlineData("""{"name":"ab","tags":[],"crates":[{}]}""", "crates[0] has no readable 'rows'")]
-    [InlineData("""{"name":"ab","tags":[],"crates":[{"rows":null}]}""", "crates[0] has no readable 'rows'")]
-    [InlineData("""{"name":"ab","tags":[],"crates":[null]}""", "crates[0]")]
-    [InlineData("""{"name":"ab","tags":[],"crates":[{"rows":[null]}]}""", "crates[0].rows[0]")]
-    public void A_nested_list_left_out_is_refused(string arguments, string named)
+    [InlineData("""{"name":"ab","tags":[],"crates":[{}]}""", NoRows)]
+    [InlineData("""{"name":"ab","tags":[],"crates":[{"rows":null}]}""", NoRows)]
+    [InlineData("""{"name":"ab","tags":[],"crates":[null]}""",
+        "crates[0] is a null, and every element of crates must be an object" + NullElement)]
+    [InlineData("""{"name":"ab","tags":[],"crates":[{"rows":[null]}]}""",
+        "crates[0].rows[0] is a null, and every element of crates[0].rows must be an object" + NullElement)]
+    public void A_nested_list_left_out_is_refused(string arguments, string message)
     {
         var (answer, ran) = Call(arguments);
 
-        Assert.True(answer.IsError, answer.Text);
-        Assert.StartsWith(named, answer.Text, StringComparison.Ordinal);
+        IdentifierRefusalTests.AssertInvalid(answer, message);
         Assert.Equal(0, ran);
     }
 }
