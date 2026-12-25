@@ -109,6 +109,7 @@ public sealed class IdentifierRefusalTests
     [InlineData("i.aliased", "{\"thingId\":\"\"}", "id or thingId is required")]
     [InlineData("i.aliased", "{\"id\":\"\",\"thingId\":null}", "id or thingId is required")]
     [InlineData("i.dated", "{\"due\":\"\"}", "due is required")]
+    [InlineData("i.dated", "{\"due\":\"  \"}", "due is required")]
     [InlineData("i.listed", "{\"key\":\"\",\"count\":1,\"flag\":true}", "key is required")]
     [InlineData("i.listed", "{\"key\":\"" + Id + "\",\"count\":\"\",\"flag\":true}", "count is required")]
     [InlineData("i.literal", "{\"key\":\"\"}", "key is required")]
