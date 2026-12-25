@@ -189,10 +189,8 @@ public sealed class ValidationNestedCollectionMcpTests
         if (!library) return Judged(McpRun(Source(element, "List<{0}>", true, body, HostCollections), assembly, false));
         var host = GeneratorCompileHarness.Compile(
             assembly, HostCollections, GeneratorCompileHarness.ShippedReferences(), uniqueName: false);
-        using var image = new MemoryStream();
-        Assert.True(host.Emit(image).Success);
         return Judged(McpRun(Source(element, "List<{0}>", true, body, ""), "CollectionMcpMain", true,
-            MetadataReference.CreateFromImage(image.ToArray())));
+            GeneratorCompileHarness.ImageReference(host)));
     }
 
     [Theory(DisplayName = "[UC-025] [APIL-110 R1] every list shape either builds with no error and no nullable warning "
