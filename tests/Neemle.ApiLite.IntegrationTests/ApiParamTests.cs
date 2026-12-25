@@ -129,8 +129,8 @@ public sealed class ApiParamTests
 
     [Theory(DisplayName = "an enumerated query parameter refuses a value outside the published set")]
     [InlineData("?phase=open", 200, "")]
-    [InlineData("?phase=CLOSED", 200, "")]
-    [InlineData("?phase=%20open%20", 200, "")]
+    [InlineData("?phase=CLOSED", 400, "phase must be one of: open, closed")]
+    [InlineData("?phase=%20open%20", 400, "phase must be one of: open, closed")]
     [InlineData("", 200, "")]
     [InlineData("?phase=nope", 400, "phase must be one of: open, closed")]
     [InlineData("?phase=", 400, "phase must be one of: open, closed")]
