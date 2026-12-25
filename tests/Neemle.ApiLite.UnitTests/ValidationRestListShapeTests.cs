@@ -127,6 +127,7 @@ public sealed class ValidationRestListShapeTests
         Assert.Contains("GeneratedValidation.CollectRest(body, __vsink)", code, Ordinal);
         Assert.Contains("global::Neemle.ApiLite.ValidationResponse.ErrorsBody(__vsink)", code, Ordinal);
         Assert.DoesNotContain("__verr", code, Ordinal);
+        Assert.DoesNotContain("GeneratedValidation.Validate", code, Ordinal);
     }
 
     [Theory(DisplayName = "[UC-027] the default mode emits the first-error endpoint, the same bytes as with no property")]
