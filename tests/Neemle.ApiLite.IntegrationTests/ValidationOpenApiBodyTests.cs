@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
@@ -23,9 +24,34 @@ public sealed class ValidationOpenApiBodyTests
                 [property: Maximum(10)] int Count = 0,
                 [property: OneOf("a", "b")] string? Kind = null,
                 [property: Pattern("^x+$")] string? Code = null,
-                [property: MaxLength(3)] string? Short = null);
+                [property: MaxLength(3)] string? Short = null,
+                [property: Maximum(5, Exclusive = true)] int Rank = 0);
 
             public sealed record Seen(string Result);
+
+            [System.Text.Json.Serialization.JsonSerializable(typeof(Order))]
+            [System.Text.Json.Serialization.JsonSerializable(typeof(Seen))]
+            public sealed class ShopJson() : System.Text.Json.Serialization.JsonSerializerContext(null)
+            {
+                private static readonly System.Text.Json.JsonSerializerOptions Options = new()
+                {
+                    PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase,
+                    TypeInfoResolver = new System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver(),
+                };
+
+                public static ShopJson Default { get; } = new();
+
+                protected override System.Text.Json.JsonSerializerOptions? GeneratedSerializerOptions => null;
+
+                public override System.Text.Json.Serialization.Metadata.JsonTypeInfo? GetTypeInfo(System.Type type) =>
+                    Options.GetTypeInfo(type);
+
+                public System.Text.Json.Serialization.Metadata.JsonTypeInfo<Order> Order =>
+                    (System.Text.Json.Serialization.Metadata.JsonTypeInfo<Order>)Options.GetTypeInfo(typeof(Order));
+
+                public System.Text.Json.Serialization.Metadata.JsonTypeInfo<Seen> Seen =>
+                    (System.Text.Json.Serialization.Metadata.JsonTypeInfo<Seen>)Options.GetTypeInfo(typeof(Seen));
+            }
 
             [ApiController("orders")]
             public sealed class OrdersController
@@ -44,12 +70,28 @@ public sealed class ValidationOpenApiBodyTests
 
     private static readonly Lazy<Assembly> Published = new(() => Build("true"));
 
-    private static JsonElement Order(Assembly assembly)
+    // The same source on the System.Text.Json context path.
+    private static readonly Lazy<Assembly> ContextPath = new(() =>
+    {
+        var run = GeneratorCompileHarness.Run(
+            GeneratorCompileHarness.Compile("Shop", Source, GeneratorCompileHarness.PlatformReferences()),
+            new BuildProperties(new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["build_property.ApiLiteJson"] = "stj",
+            }),
+            new ApiGenerator(), new ValidationGenerator(), new OpenApiGenerator(), new JsonCodecGenerator());
+        EndpointRuntimeHarness.AssertNoErrors("generator", run.Diagnostics);
+        var assembly = GeneratorCompileHarness.EmitAndLoad(run);
+        RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
+        return assembly;
+    });
+
+    private static JsonElement Order(Assembly assembly, string version = "3.0.3")
     {
         var fragments = assembly.GetTypes().Single(t => t.Name.EndsWith("OpenApi", StringComparison.Ordinal));
         string Constant(string name) => (string)fragments.GetField(name)!.GetRawConstantValue()!;
         using var document = JsonDocument.Parse(OpenApiDocument.Compose(
-            new OpenApiInfo("t", "1"), Constant("Paths"), Constant("Schemas"), []));
+            new OpenApiInfo("t", "1", version), Constant("Paths"), Constant("Schemas"), []));
         return document.RootElement.GetProperty("components").GetProperty("schemas").GetProperty("Order")
             .GetProperty("properties").Clone();
     }
@@ -90,9 +132,32 @@ public sealed class ValidationOpenApiBodyTests
     [InlineData("""{"code":"xy"}""", 400)]
     [InlineData("""{"short":"abc"}""", 200)]
     [InlineData("""{"short":"abcd"}""", 400)]
+    [InlineData("""{"rank":4}""", 200)]
+    [InlineData("""{"rank":5}""", 400)]
     public async Task The_endpoint_refuses_what_the_document_excludes(string body, int status)
     {
         Assert.Equal(status, await Post(Default.Value, body));
         Assert.Equal(status, await Post(Published.Value, body));
+    }
+
+    [Fact(DisplayName = "[UC-026] composed as 3.1 the served document states an exclusive bound as the bound itself")]
+    public void The_document_composed_as_3_1()
+    {
+        var older = Order(Default.Value).GetProperty("rank");
+        var newer = Order(Default.Value, "3.1.0").GetProperty("rank");
+
+        Assert.Equal(5, older.GetProperty("maximum").GetInt32());
+        Assert.True(older.GetProperty("exclusiveMaximum").GetBoolean());
+        Assert.Equal(5, newer.GetProperty("exclusiveMaximum").GetInt32());
+        Assert.False(newer.TryGetProperty("maximum", out _));
+    }
+
+    [Fact(DisplayName = "[SEC][UC-026] on the System.Text.Json path the keyword is published and the request outside "
+                        + "it is a 400")]
+    public async Task The_context_path_agrees_with_its_document()
+    {
+        Assert.Equal(10, Order(ContextPath.Value).GetProperty("count").GetProperty("maximum").GetInt32());
+        Assert.Equal(200, await Post(ContextPath.Value, """{"count":10}"""));
+        Assert.Equal(400, await Post(ContextPath.Value, """{"count":11}"""));
     }
 }

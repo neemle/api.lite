@@ -43,19 +43,25 @@ internal static class RestBodyProse
                 .Where(p => ParameterRoles.Of(p, action.Tokens) == ParameterRole.Body))
             .SelectMany(p => Members(p.Type))]);
 
-    // The properties of a body type, inherited ones included, that carry a constraint with no twin.
+    // The properties of a body type, inherited ones included, that carry a constraint with no twin. A declaration that a
+    // more derived type overrides is judged by the rules of the most derived property, which include its own.
     private static IEnumerable<Member> Members(ITypeSymbol body)
     {
         var type = body is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } held
             ? held.TypeArguments[0]
             : body;
+        var overriding = new Dictionary<IPropertySymbol, IPropertySymbol>(SymbolEqualityComparer.Default);
         for (var current = type as INamedTypeSymbol; current is not null; current = current.BaseType)
             foreach (var property in current.GetMembers().OfType<IPropertySymbol>())
+            {
+                var derived = overriding.TryGetValue(property, out var above) ? above : property;
+                if (property.OverriddenProperty is { } overridden) overriding[overridden] = derived;
                 if (ApiParams.Read(property) is { HasConstraint: true } doc
-                    && ValidationApiParamConflicts.Compare(property, doc, ValidationKinds.All).Untwinned)
+                    && ValidationApiParamConflicts.Compare(derived, doc, ValidationKinds.All).Untwinned)
                     yield return new Member(
                         current.ToDisplayString(), property.Name,
                         ValidationGenerator.Place.Of(property.Locations.FirstOrDefault()));
+            }
     }
 
     private sealed record Member(string Type, string Name, ValidationGenerator.Place At);
