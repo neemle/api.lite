@@ -42,6 +42,8 @@ public sealed class ModelMcpEmitTests
     private static readonly Lazy<ModelMcpRun.Built> Shared = new(() =>
         ModelMcpRun.Compile(ModelMcpHosts.Source(Tools.Replace("{TOOL}", ModelMcpRun.Tool, StringComparison.Ordinal))));
 
+    private const string IdParse = @"global::System\.Guid\.TryParse\((?!__pat\.UserId)";
+
     private static string Wrapper(string tool) =>
         System.Text.RegularExpressions.Regex.Replace(ModelMcpRun.Wrapper(Shared.Value, tool), @"\s+", "");
 
@@ -60,7 +62,7 @@ public sealed class ModelMcpEmitTests
 
         var unauthorized = At(text, "\"Unauthorized\"");
         var resolve = At(text, ".TenantResolve(\"parcel\",");
-        var parse = At(text, "global::System.Guid.TryParse(");
+        var parse = System.Text.RegularExpressions.Regex.Match(text, IdParse).Index;
         var reach = At(text, ".CanAccessTenant(__uid,");
         var scope = At(text, ".CanAccessScope(__uid,");
         var parent = At(text, ".ScopeTenantId(");
@@ -77,7 +79,7 @@ public sealed class ModelMcpEmitTests
         var text = Wrapper("e.two");
 
         Assert.Equal(2, System.Text.RegularExpressions.Regex.Count(text, @"\.CanAccessTenant\(__uid,"));
-        Assert.Equal(2, System.Text.RegularExpressions.Regex.Count(text, @"global::System\.Guid\.TryParse\("));
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Count(text, IdParse));
     }
 
     [Fact(DisplayName = "a host gate replaces the Reach question and carries its string argument")]
