@@ -18,26 +18,27 @@ public sealed class EventSourceWiringTests
             McpEventRead read, CancellationToken cancellationToken = default) => default;
     }
 
-    private sealed class FailingRandom(int draws) : McpRandomSource
+    private sealed class FailingRandom(int first, int failures = int.MaxValue) : McpRandomSource
     {
         private int drawn;
 
         internal override void Fill(Span<byte> destination)
         {
-            if (drawn++ >= draws) throw new CryptographicException("no randomness");
+            var past = drawn++ - first;
+            if (past >= 0 && past < failures) throw new CryptographicException("no randomness");
             destination.Fill(1);
         }
     }
 
-    [Theory(DisplayName = "[SEC][UC-045] [APIL-165] a random source that fails makes no source: at the drawn key, at "
-        + "the position after it, and at the position under the host's key")]
+    [Theory(DisplayName = "[SEC][UC-045] [APIL-165] one failed draw makes no source: of the drawn key, of the "
+        + "position after it, and of the position under the host's key")]
     [InlineData(false, 0)]
     [InlineData(false, 1)]
     [InlineData(true, 0)]
     public void Construction_fails_closed(bool hostKey, int draws)
     {
         var options = new McpOptions { EventCursorKey = hostKey ? Key : default(ReadOnlyMemory<byte>) };
-        var random = new FailingRandom(draws);
+        var random = new FailingRandom(draws, 1);
 
         var failure = Assert.Throws<CryptographicException>(() => new InMemoryMcpEventSource(options, random));
 
