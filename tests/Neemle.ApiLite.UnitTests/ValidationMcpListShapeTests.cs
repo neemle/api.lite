@@ -135,6 +135,11 @@ public sealed class ValidationMcpListShapeTests
                 [McpTool("t.renamed", Description = "renamed", Mask = "Refused", View = typeof(DoneView),
                     Arguments = ["body.Name = title"])]
                 public Task<Outcome<Done>> Renamed(Body body) => Task.FromResult(Outcome<Done>.Ok(new Done("ran")));
+
+                // An entry that gives a member its own name renames nothing.
+                [McpTool("t.same", Description = "same", Mask = "Refused", View = typeof(DoneView),
+                    Arguments = ["body.Name = name"])]
+                public Task<Outcome<Done>> Same(Body body) => Task.FromResult(Outcome<Done>.Ok(new Done("ran")));
             }
 
             [McpToolHost]
@@ -168,6 +173,7 @@ public sealed class ValidationMcpListShapeTests
         // Only the tool that renames a member hands the arguments over.
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(
             code, @"__a,\s*new\s+string\s*\[\]\s*\{\s*""name"",\s*""title""\s*\}"));
+        Assert.DoesNotMatch(@"""name"",\s*""name""", code);
     }
 
     [Theory(DisplayName = "[UC-027] the default wrapper is the first-error one, the same bytes as with no property")]
