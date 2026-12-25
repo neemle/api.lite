@@ -88,12 +88,16 @@ public sealed class ValidationAsTypedTests
         Assert.Equal(expected, Validate(type, value));
 
     [Theory(DisplayName = "[UC-025] a query value at its own bound is inside it, in the type of the parameter")]
-    [InlineData("single", "?f=1.1")]
-    [InlineData("exact", "?m=9.070368868759527")]
-    [InlineData("ratio", "?ratio=1.1")]
-    [InlineData("wide", "?w=3.4e38&n=0.000000000000000000000000001")]
-    public async Task A_value_at_the_bound_is_accepted(string path, string query) =>
-        Assert.Equal(200, (await AsTypedFixture.Rest(path, query)).Status);
+    [InlineData("single", "?f=1.1", new object[] { 1.1f })]
+    [InlineData("exact", "?m=9.070368868759527", new object[] { "9.070368868759527" })]
+    [InlineData("ratio", "?ratio=1.1", new object[] { 1.1 })]
+    [InlineData("wide", "?w=3.4e38&n=0.000000000000000000000000001",
+        new object[] { 3.4e38f, "0.000000000000000000000000001" })]
+    public async Task A_value_at_the_bound_is_accepted(string path, string query, object[] bound) =>
+        Assert.Equal(
+            (200, "ran:" + string.Concat(
+                bound.Select(v => " " + Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture)))),
+            await AsTypedFixture.Rest(path, query));
 
     [Theory(DisplayName = "[UC-025] a query value beyond its bound is refused")]
     [InlineData("single", "?f=1.1000001", "f must be at most 1.1")]
