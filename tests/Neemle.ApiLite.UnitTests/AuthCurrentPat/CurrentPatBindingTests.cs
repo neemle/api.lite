@@ -16,6 +16,11 @@ public interface ISampleToken
 
 public sealed record SampleToken(string Owner) : ISampleToken;
 
+public static class SampleEnvelope<T>
+{
+    public sealed class Token;
+}
+
 // APIL-138: a [CurrentPat] parameter of a host type on an MCP tool, filled by the application's IPatMapper<TPat>.
 [Collection("McpSecurity")]
 [Trait("Layer", "Unit")]
@@ -216,5 +221,27 @@ public sealed class CurrentPatBindingTests
         Assert.Contains("PatTools.Required (MCP tool pat.required)", refused.Message);
         Assert.DoesNotContain("SamplePat", refused.Message);
         Start(s => s.AddSingleton<IPatMapper<ISampleToken>>(Tokens()));
+    }
+
+    [Fact(DisplayName = "[UC-031] [APIL-138 AC3] a missing mapper is written as the C# type to register, a token nested "
+        + "in a generic class included")]
+    public void A_missing_mapper_is_written_in_csharp()
+    {
+        var registered = new ServiceCollection().BuildServiceProvider().GetRequiredService<IServiceProviderIsService>();
+        var module = new ApiLiteModule(
+            "spelled", _ => { }, "", "",
+            [
+                new ApiLiteRequirement(typeof(IPatMapper<SampleEnvelope<int>.Token>), "Tools.Run"),
+                new ApiLiteRequirement(typeof(IPatMapper<SampleEnvelope<int>.Token[]>), "Tools.Zip"),
+            ]);
+
+        var refused = ApiLiteExtensions.Missing(registered, [module]).ToList();
+        var missing = Assert.Single(refused, line => line.Contains("needed by spelled: Tools.Run"));
+
+        Assert.Contains(refused, line => line.Contains("IPatMapper<Neemle.ApiLite.Tests.SampleEnvelope<System.Int32>.Token[]>"));
+
+        Assert.Contains(
+            "AddSingleton<Neemle.ApiLite.IPatMapper<Neemle.ApiLite.Tests.SampleEnvelope<System.Int32>.Token>, "
+            + "YourImplementation>()", missing);
     }
 }

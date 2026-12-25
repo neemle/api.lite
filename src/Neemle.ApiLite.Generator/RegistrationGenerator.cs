@@ -256,6 +256,8 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
         ModelDeclarations declarations)
     {
         var needs = new List<(string Service, string Site)>();
+        // A mapper's type is taken from its symbol: a token nested in a generic class is no name to read back.
+        var types = new Dictionary<string, CsType>(System.StringComparer.Ordinal);
         var restricted = new List<(string Site, string Schemes)>();
         foreach (var (tool, security) in tools)
         {
@@ -266,7 +268,13 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
             if (security.Authorize) needs.Add(("Neemle.ApiLite.IAuthenticator", site));
             if (security.Schemes is { } schemes)
                 restricted.Add(($"{tool.ContainingType.ToDisplayString()}.{tool.Name} (MCP tool {ToolName(tool)})", schemes));
-            needs.AddRange(McpToolGenerator.RequiredMappers(tool).Select(mapper => (mapper, site)));
+            foreach (var token in McpToolGenerator.RequiredTokens(tool))
+            {
+                var mapper = McpToolGenerator.MapperType(token);
+                var name = McpToolGenerator.MapperName(token);
+                types[name] = mapper;
+                needs.Add((name, site));
+            }
             needs.AddRange(McpToolGenerator.DeclaredServices(tool, security, declarations)
                 .Select(service => (ModelHooks.Plain(service), site)));
             if (security.Permission is not null && McpToolGenerator.AsksPlainQuestion(tool, declarations))
@@ -279,7 +287,7 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
         return needs.GroupBy(n => n.Service, System.StringComparer.Ordinal)
             .OrderBy(g => g.Key, System.StringComparer.Ordinal)
             .Select(g => New(
-                Runtime + "ApiLiteRequirement", TypeOf(TypeOfName(g.Key)),
+                Runtime + "ApiLiteRequirement", TypeOf(types.TryGetValue(g.Key, out var typed) ? typed : TypeOfName(g.Key)),
                 Cs.Literal(Sites(g.Select(x => x.Site)))))
             .Concat(Restrictions(restricted))
             .ToList();
