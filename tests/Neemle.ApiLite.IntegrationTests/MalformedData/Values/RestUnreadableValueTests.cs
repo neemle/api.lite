@@ -25,8 +25,8 @@ public sealed class RestUnreadableValueTests
     [InlineData("nd/{v}", "1e999", "double")]
     [InlineData("nf/{v}", "NaN", "float")]
     [InlineData("nf/{v}", "1e999", "float")]
-    public async Task A_route_number_that_is_not_finite_is_refused(string route, string value, string type) =>
-        Assert.Equal(Refusal($"route parameter 'v' must be a valid {type}"), await Get(route, value));
+    public Task A_route_number_that_is_not_finite_is_refused(string route, string value, string type) =>
+        RefusesRoute(route, value, type);
 
     [Theory(DisplayName = "[SEC][APIL-207 AC12] a required query double or float that is not finite answers 400")]
     [InlineData("?d=NaN&f=1", "d", "double")]
@@ -35,10 +35,8 @@ public sealed class RestUnreadableValueTests
     [InlineData("?d=1e999&f=1", "d", "double")]
     [InlineData("?d=1&f=NaN", "f", "float")]
     [InlineData("?d=1&f=1e39", "f", "float")]
-    public async Task A_required_query_number_that_is_not_finite_is_refused(string query, string name, string type) =>
-        Assert.Equal(
-            Refusal($"query parameter '{name}' is required and must be a valid {type}"),
-            await Get("qr", query: query));
+    public Task A_required_query_number_that_is_not_finite_is_refused(string query, string name, string type) =>
+        RefusesRequiredQuery("qr", query, name, type);
 
     [Theory(DisplayName = "[SEC][APIL-207 AC13] a non-empty route value that does not parse for a nullable typed "
                           + "parameter answers 400 naming it, and the action does not run")]
@@ -52,8 +50,8 @@ public sealed class RestUnreadableValueTests
     [InlineData("nt/{v}", "x", "datetime")]
     [InlineData("no/{v}", "x", "dateonly")]
     [InlineData("ng/{v}", "abc", "guid")]
-    public async Task An_unreadable_nullable_route_value_is_refused(string route, string value, string type) =>
-        Assert.Equal(Refusal($"route parameter 'v' must be a valid {type}"), await Get(route, value));
+    public Task An_unreadable_nullable_route_value_is_refused(string route, string value, string type) =>
+        RefusesRoute(route, value, type);
 
     [Theory(DisplayName = "[APIL-207 AC13] an empty or absent route value of a nullable typed parameter stays null")]
     [InlineData("ni/{v}")]
@@ -90,8 +88,8 @@ public sealed class RestUnreadableValueTests
     [InlineData("?t=x", "t", "datetime")]
     [InlineData("?o=x", "o", "dateonly")]
     [InlineData("?g=abc", "g", "guid")]
-    public async Task An_unreadable_nullable_query_value_is_refused(string query, string name, string type) =>
-        Assert.Equal(Refusal($"query parameter '{name}' must be a valid {type}"), await Get("q", query: query));
+    public Task An_unreadable_nullable_query_value_is_refused(string query, string name, string type) =>
+        RefusesQuery(query, name, type);
 
     [Theory(DisplayName = "[APIL-207 AC13] an absent or empty query value of a nullable typed parameter stays null, "
                           + "and a nullable string takes any text")]

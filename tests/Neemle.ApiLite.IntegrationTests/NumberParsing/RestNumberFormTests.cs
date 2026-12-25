@@ -16,8 +16,8 @@ public sealed class RestNumberFormTests
     [InlineData("nd/{v}", "1,5", "double")]
     [InlineData("nf/{v}", "1,000", "float")]
     [InlineData("nm/{v}", "1,5", "decimal")]
-    public async Task A_route_number_with_a_group_separator_is_refused(string route, string value, string type) =>
-        Assert.Equal(Refusal($"route parameter 'v' must be a valid {type}"), await Get(route, value));
+    public Task A_route_number_with_a_group_separator_is_refused(string route, string value, string type) =>
+        RefusesRoute(route, value, type);
 
     [Theory(DisplayName = "[SEC][APIL-152] a required query number with a group separator, or sent twice, answers 400 "
                           + "and the action does not run")]
@@ -28,11 +28,9 @@ public sealed class RestNumberFormTests
     [InlineData("qr", "?d=1&f=1&f=2", "f", "float")]
     [InlineData("qm", "?m=1,5", "m", "decimal")]
     [InlineData("qm", "?m=1&m=2", "m", "decimal")]
-    public async Task A_required_query_number_with_a_group_separator_is_refused(
+    public Task A_required_query_number_with_a_group_separator_is_refused(
         string route, string query, string name, string type) =>
-        Assert.Equal(
-            Refusal($"query parameter '{name}' is required and must be a valid {type}"),
-            await Get(route, query: query));
+        RefusesRequiredQuery(route, query, name, type);
 
     [Theory(DisplayName = "[SEC][APIL-152] a nullable query number with a group separator, or sent twice, answers 400 "
                           + "and the action does not run")]
@@ -44,9 +42,9 @@ public sealed class RestNumberFormTests
     [InlineData("?f=1&f=2", "f", "float")]
     [InlineData("?m=1,5", "m", "decimal")]
     [InlineData("?m=1&m=2", "m", "decimal")]
-    public async Task A_nullable_query_number_with_a_group_separator_is_refused(
+    public Task A_nullable_query_number_with_a_group_separator_is_refused(
         string query, string name, string type) =>
-        Assert.Equal(Refusal($"query parameter '{name}' must be a valid {type}"), await Get("q", query: query));
+        RefusesQuery(query, name, type);
 
     [Theory(DisplayName = "[APIL-152] a number written with a point or an exponent is read as before")]
     [InlineData("d/{v}", "1.5", "1.5")]

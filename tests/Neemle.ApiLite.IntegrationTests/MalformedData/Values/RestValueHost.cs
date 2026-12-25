@@ -89,5 +89,16 @@ internal static class RestValueHost
         return new Answer(answer.StatusCode, answer.Text, Times != before);
     }
 
-    internal static Answer Refusal(string message) => new(400, "{\"error\":\"" + message + "\"}", false);
+    private static Answer Refusal(string message) => new(400, "{\"error\":\"" + message + "\"}", false);
+
+    internal static async Task RefusesRoute(string route, string value, string type) =>
+        Assert.Equal(Refusal($"route parameter 'v' must be a valid {type}"), await Get(route, value));
+
+    internal static async Task RefusesRequiredQuery(string route, string query, string name, string type) =>
+        Assert.Equal(
+            Refusal($"query parameter '{name}' is required and must be a valid {type}"),
+            await Get(route, query: query));
+
+    internal static async Task RefusesQuery(string query, string name, string type) =>
+        Assert.Equal(Refusal($"query parameter '{name}' must be a valid {type}"), await Get("q", query: query));
 }
