@@ -5,8 +5,6 @@ namespace Neemle.ApiLite;
 
 internal static class PatCarrier
 {
-    private const string Scheme = "Bearer";
-
     internal static PatPresented Read(HttpRequest request, PatOptions options) => options.HeaderName is null
         ? OfValues(request.Headers.Authorization, options, bearer: true)
         : OfValues(request.Headers[options.HeaderName], options, bearer: false);
@@ -31,7 +29,7 @@ internal static class PatCarrier
     {
         var space = value.IndexOf(' ');
         var scheme = space < 0 ? value : value[..space];
-        if (!scheme.Equals(Scheme, StringComparison.OrdinalIgnoreCase))
+        if (!OpenApiSecuritySchemeObject.IsBearer(scheme))
         {
             return PatPresented.Anonymous;
         }

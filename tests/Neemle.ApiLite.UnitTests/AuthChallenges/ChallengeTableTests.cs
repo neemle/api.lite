@@ -10,8 +10,8 @@ public sealed class ChallengeTableTests
 {
     private static readonly TimeSpan Bound = TimeSpan.FromSeconds(10);
 
-    private static AdvertisedProvider Passes(string name, params string[] scopes) =>
-        AdvertisedProvider.Of(name, FakeAuthStep.Anonymous(), scopes);
+    private static MetadataProviders.Described Passes(string name, params string[] scopes) =>
+        Advertised(name, FakeAuthStep.Anonymous(), scopes);
 
     [Fact(DisplayName = "[SEC][UC-032] [APIL-140 AC3] REST with no credential answers 401 with the challenge of the "
         + "list's first provider that has one, without resource_metadata")]
@@ -35,7 +35,7 @@ public sealed class ChallengeTableTests
     public async Task Rejected_names_the_provider_that_rejected(string surface, string expected)
     {
         var host = ChallengeHost.Start(
-            surface, Passes("first", "read"), AdvertisedProvider.Of("second", FakeAuthStep.Failed(), "write"));
+            surface, Passes("first", "read"), Advertised("second", FakeAuthStep.Failed(), "write"));
 
         var reply = await Ask(host, surface);
 
@@ -45,25 +45,19 @@ public sealed class ChallengeTableTests
 
     [Theory(DisplayName = "[SEC][UC-033] [APIL-140 AC3] a provider that throws, faults, answers null or an undefined "
         + "kind answers 401 with its scheme token only")]
-    [InlineData(Rest, "throw")]
-    [InlineData(Mcp, "throw")]
-    [InlineData(Rest, "fault")]
-    [InlineData(Mcp, "fault")]
-    [InlineData(Rest, "null")]
-    [InlineData(Mcp, "null")]
-    [InlineData(Rest, "undefined")]
-    [InlineData(Mcp, "undefined")]
+    [InlineData(Rest, "throws")]
+    [InlineData(Mcp, "throws")]
+    [InlineData(Rest, "faults")]
+    [InlineData(Mcp, "faults")]
+    [InlineData(Rest, "no answer")]
+    [InlineData(Mcp, "no answer")]
+    [InlineData(Rest, "undefined kind")]
+    [InlineData(Mcp, "undefined kind")]
     public async Task Broken_names_the_token_only(string surface, string kind)
     {
-        IAuthenticationProvider behaviour = kind switch
-        {
-            "throw" => new FakeAuthenticationProvider("a", FakeAuthStep.Throw(new InvalidOperationException("no"))),
-            "fault" => new FakeAuthenticationProvider("a", FakeAuthStep.Fault(new InvalidOperationException("no"))),
-            "null" => ScriptedProvider.NoAnswer(),
-            _ => ScriptedProvider.Undefined(),
-        };
+        var behaviour = ScriptedProvider.Failing(kind);
         var host = ChallengeHost.Start(
-            surface, new AdvertisedProvider(AdvertisedProvider.OAuth("first", "read"), behaviour));
+            surface, Behaving(behaviour));
 
         var reply = await Ask(host, surface);
 
@@ -80,7 +74,7 @@ public sealed class ChallengeTableTests
         var time = new ManualTimeProvider();
         var deaf = ScriptedProvider.Deaf(new TaskCompletionSource<AuthResult?>());
         var host = ChallengeHost.Start(
-            surface, time, new AdvertisedProvider(AdvertisedProvider.OAuth("first", "read"), deaf));
+            surface, time, Behaving(deaf));
 
         var (request, context) = await Begin(host, surface);
         time.Advance(Bound);
@@ -104,7 +98,7 @@ public sealed class ChallengeTableTests
             return Task.FromResult<AuthResult?>(AuthResult.Failed());
         });
         var host = ChallengeHost.Start(
-            surface, time, new AdvertisedProvider(AdvertisedProvider.OAuth("first", "read"), late));
+            surface, time, Behaving(late));
 
         var reply = await Ask(host, surface);
 
@@ -140,7 +134,7 @@ public sealed class ChallengeTableTests
     {
         var own = new AuthChallenge("Bearer") { Realm = "app", Scope = "offline_access" };
         var host = ChallengeHost.Start(
-            surface, AdvertisedProvider.Of("first", FakeAuthStep.Challenge(own), "read"));
+            surface, Advertised("first", FakeAuthStep.Challenge(own), "read"));
 
         var reply = await Ask(host, surface, era);
 

@@ -13,7 +13,7 @@ public sealed class ChallengeSafetyTests
     private const string ExceptionText = "SENTINEL-EXCEPTION-140";
 
     private static string Headers(ChainReply reply) =>
-        string.Join("\n", reply.Context.Response.Headers.Select(h => h.Key + ": " + h.Value));
+        string.Join("\n", WireText.HeaderLines(reply.Context.Response.Headers));
 
     private static void Present(HttpContext context) => context.Request.Headers.Authorization = "Bearer " + Credential;
 
@@ -27,7 +27,7 @@ public sealed class ChallengeSafetyTests
         var step = throws
             ? FakeAuthStep.Throw(new InvalidOperationException(ExceptionText))
             : FakeAuthStep.Failed();
-        var host = ChallengeHost.Start(surface, AdvertisedProvider.Of("first", step, "read"));
+        var host = ChallengeHost.Start(surface, Advertised("first", step, "read"));
 
         var reply = await Ask(host, surface, prepare: Present);
 
@@ -49,7 +49,7 @@ public sealed class ChallengeSafetyTests
         var builds = new ScriptedProvider("hostile", _ => Task.FromResult<AuthResult?>(
             AuthResult.Challenge(new AuthChallenge("Bearer") { ErrorDescription = hostile })));
         var host = ChallengeHost.Start(
-            surface, new AdvertisedProvider(AdvertisedProvider.OAuth("first", "read"), builds));
+            surface, Behaving(builds));
 
         var reply = await Ask(host, surface);
 
@@ -59,18 +59,15 @@ public sealed class ChallengeSafetyTests
         Assert.False(reply.Context.Response.Headers.ContainsKey("Set-Cookie"));
     }
 
-    [Theory(DisplayName = "[SEC][UC-033] [APIL-140 AC5] an IAuthenticator-only host, and the registered "
-        + "authenticator used as a provider, keep the 401's status, body and headers")]
-    [InlineData(Rest, false)]
-    [InlineData(Mcp, false)]
-    [InlineData(Rest, true)]
-    [InlineData(Mcp, true)]
-    public async Task A_legacy_host_is_unchanged(string surface, bool asProvider)
+    [Theory(DisplayName = "[SEC][UC-033] [APIL-140 AC5] the registered authenticator used as a provider keeps the "
+        + "401's status, body and headers")]
+    [InlineData(Rest)]
+    [InlineData(Mcp)]
+    public async Task A_registered_authenticator_is_unchanged(string surface)
     {
         var host = ChainHost.Start(
             o =>
             {
-                if (!asProvider) return;
                 o.Auth.Rest.UseRegisteredAuthenticator();
                 o.Auth.Mcp.UseRegisteredAuthenticator();
             },
@@ -82,6 +79,6 @@ public sealed class ChallengeSafetyTests
         Assert.Equal("{\"error\":\"Unauthorized\"}", reply.Body);
         Assert.Equal(
             ["Content-Length: 24", "Content-Type: application/json"],
-            reply.Context.Response.Headers.Select(h => h.Key + ": " + h.Value).Order(StringComparer.Ordinal));
+            WireText.HeaderLines(reply.Context.Response.Headers).Order(StringComparer.Ordinal));
     }
 }

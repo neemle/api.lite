@@ -38,9 +38,11 @@ internal static class McpResourceMetadataDocument
             .Where(scope => scope != RefreshScope);
     }
 
+    internal static IEnumerable<string> Once(IEnumerable<string> values) => values.Distinct(StringComparer.Ordinal);
+
     private static void Member(Utf8JsonWriter json, string name, IEnumerable<string> values)
     {
-        var once = values.Distinct(StringComparer.Ordinal).ToArray();
+        var once = Once(values).ToArray();
         if (once.Length == 0) return;
         json.WriteStartArray(name);
         foreach (var value in once) json.WriteStringValue(value);

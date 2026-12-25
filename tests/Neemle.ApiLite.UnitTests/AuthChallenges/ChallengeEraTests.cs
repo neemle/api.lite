@@ -9,7 +9,7 @@ namespace Neemle.ApiLite.Tests;
 public sealed class ChallengeEraTests
 {
     private static ChainHost Answering(FakeAuthStep step) =>
-        ChallengeHost.Start(Mcp, AdvertisedProvider.Of("oauth2", step));
+        ChallengeHost.Start(Mcp, Advertised("oauth2", step));
 
     [Theory(DisplayName = "[SEC][UC-032] [APIL-140 AC1] [APIL-140 AC7] a rejected credential on POST /mcp answers "
         + "401 with the exact challenge in both eras, a forged Host header changing nothing")]

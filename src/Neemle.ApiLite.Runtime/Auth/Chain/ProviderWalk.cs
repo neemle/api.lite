@@ -18,7 +18,7 @@ internal static class ProviderWalk
             if (outcome.Verdict != ChainVerdict.Anonymous) return outcome;
         }
 
-        return ChainOutcome.AnonymousWith(challenges?.Missing());
+        return ChainOutcome.Anonymous.With(challenges?.Missing());
     }
 
     private static async Task<ChainOutcome> CallAsync(
@@ -51,12 +51,12 @@ internal static class ProviderWalk
         AuthResultKind.Authenticated => ChainOutcome.Authenticated(result.Principal!),
         AuthResultKind.Anonymous => ChainOutcome.Anonymous,
         AuthResultKind.Challenge => ChainOutcome.Challenged(result.ChallengeToSend!),
-        AuthResultKind.Failed => ChainOutcome.FailedWith(challenges?.Rejected(provider)),
+        AuthResultKind.Failed => ChainOutcome.Failed.With(challenges?.Rejected(provider)),
         _ => Broken(provider, challenges),
     };
 
     private static ChainOutcome Broken(IAuthenticationProvider provider, ProviderChallenges? challenges) =>
-        ChainOutcome.FailedWith(challenges?.Broken(provider));
+        ChainOutcome.Failed.With(challenges?.Broken(provider));
 
     // A provider that was given up on may still finish, or fail, later. Awaiting it here reads its exception, so a late
     // failure is not left unobserved, and its late result goes nowhere.

@@ -12,7 +12,7 @@ public sealed class ChallengeDefaultTests
 
     private static (string? Missing, string? Rejected, string? Broken) Rows(AuthSchemeDescriptor descriptor)
     {
-        var provider = new AdvertisedProvider(descriptor, new FakeAuthenticationProvider("a"));
+        var provider = MetadataProviders.Provider(descriptor);
         var challenges = new ProviderChallenges([provider]);
         return (
             challenges.Missing()?.Render(),
@@ -95,8 +95,8 @@ public sealed class ChallengeDefaultTests
         + "for an advertised provider")]
     public async Task A_walk_without_challenges_is_plain()
     {
-        var passes = AdvertisedProvider.Of("first", FakeAuthStep.Anonymous());
-        var refuses = AdvertisedProvider.Of("second", FakeAuthStep.Failed());
+        var passes = ChallengeHost.Advertised("first", FakeAuthStep.Anonymous());
+        var refuses = ChallengeHost.Advertised("second", FakeAuthStep.Failed());
         var bound = TimeSpan.FromMinutes(1);
 
         var anonymous = await ProviderWalk.RunAsync(new DefaultHttpContext(), [passes], bound, TimeProvider.System);

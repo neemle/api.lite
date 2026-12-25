@@ -2,8 +2,6 @@ namespace Neemle.ApiLite;
 
 internal sealed class ProviderChallenges
 {
-    private const string BearerToken = "Bearer";
-
     private const string InvalidToken = "invalid_token";
 
     private readonly Dictionary<IAuthenticationProvider, (AuthChallenge? Rejected, AuthChallenge? Broken)> byProvider =
@@ -35,14 +33,13 @@ internal sealed class ProviderChallenges
         new(TokenOf(descriptor)) { Error = error, ResourceMetadata = metadataUrl, Scope = ScopeOf(descriptor) };
 
     private static string TokenOf(AuthSchemeDescriptor descriptor) =>
-        descriptor.SecurityScheme.Scheme is { } written
-            && !written.Equals(BearerToken, StringComparison.OrdinalIgnoreCase)
-                ? written
-                : BearerToken;
+        descriptor.SecurityScheme.Scheme is { } written && !OpenApiSecuritySchemeObject.IsBearer(written)
+            ? written
+            : OpenApiSecuritySchemeObject.BearerToken;
 
     private static string? ScopeOf(AuthSchemeDescriptor descriptor)
     {
-        var scopes = McpResourceMetadataDocument.ScopesOf(descriptor).Distinct(StringComparer.Ordinal);
+        var scopes = McpResourceMetadataDocument.Once(McpResourceMetadataDocument.ScopesOf(descriptor));
         var joined = string.Join(' ', scopes);
         return joined.Length == 0 ? null : joined;
     }

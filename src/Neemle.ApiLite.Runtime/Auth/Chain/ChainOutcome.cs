@@ -32,9 +32,6 @@ internal sealed class ChainOutcome
 
     internal static ChainOutcome Challenged(AuthChallenge challenge) => new(ChainVerdict.Challenge, null, challenge);
 
-    internal static ChainOutcome AnonymousWith(AuthChallenge? challenge) =>
-        challenge is null ? Anonymous : new(ChainVerdict.Anonymous, null, challenge);
-
-    internal static ChainOutcome FailedWith(AuthChallenge? challenge) =>
-        challenge is null ? Failed : new(ChainVerdict.Failed, null, challenge);
+    internal ChainOutcome With(AuthChallenge? challenge) =>
+        challenge is null ? this : new(Verdict, null, challenge);
 }

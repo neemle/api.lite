@@ -10,11 +10,10 @@ namespace Neemle.ApiLite.Tests;
 [Trait("Layer", "Integration")]
 public sealed class ChallengeHttpTests
 {
-    private const string Legacy = "legacy";
-    private const string Modern = "modern";
+    private const string Legacy = WireText.LegacyEra;
+    private const string Modern = WireText.ModernEra;
     private const string Protected = "/api/v1/challenge/protected";
-    private const string Metadata =
-        "resource_metadata=\"https://api.example/.well-known/oauth-protected-resource/mcp\"";
+    private const string Metadata = WireText.MetadataParameter;
 
     private static AuthSchemeDescriptor Scoped() => MetadataHost.Descriptor("oauth2");
 
@@ -44,8 +43,7 @@ public sealed class ChallengeHttpTests
     {
         var request = new HttpRequestMessage(HttpMethod.Post, "/mcp")
         {
-            Content = new StringContent(
-                """{"jsonrpc":"2.0","id":1,"method":"tools/list"}""", Encoding.UTF8, "application/json"),
+            Content = new StringContent(WireText.ToolsList, Encoding.UTF8, "application/json"),
         };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", "presented");
         if (era == Legacy) return request;
