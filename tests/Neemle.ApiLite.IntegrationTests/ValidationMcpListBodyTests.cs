@@ -196,8 +196,8 @@ public sealed class ValidationMcpListBodyTests
         Assert.Equal(new[] { error }, Errors(listed.Structured));
     }
 
-    [Theory(DisplayName = "[SEC][UC-027] arguments that are no object list errors exactly when first-error mode answers "
-                          + "with a validator text")]
+    [Theory(DisplayName = "[SEC][UC-027] arguments that are no object list errors exactly when first-error mode "
+                          + "answers with a validator text")]
     [InlineData("[]")]
     [InlineData("1")]
     [InlineData("\"x\"")]
