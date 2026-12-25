@@ -136,6 +136,19 @@ public sealed class AuthOpenApiServedTests
         ValidAndProtectedBy(validation, "pat");
     }
 
+    [Fact(DisplayName = "[UC-030] [APIL-133 AC6] over real HTTP an apiKey host names its scheme on every protected "
+                        + "operation, never bearer")]
+    public async Task An_api_key_host_serves_its_scheme()
+    {
+        var key = new AuthOpenApiServedProvider(
+            "key", OpenApiSecuritySchemeObject.ApiKey(AuthParameterLocation.Header, "X-Key"));
+
+        var (validation, schemes) = await Get(o => o.Auth.Rest.Use(key));
+
+        Assert.Equal("""{"key":{"type":"apiKey","name":"X-Key","in":"header"}}""", schemes.GetRawText());
+        ValidAndProtectedBy(validation, "key");
+    }
+
     [Fact(DisplayName = "[UC-030] [APIL-131 AC6] over real HTTP three providers are three alternatives, and an MCP "
                         + "provider is absent")]
     public async Task Three_providers_are_served_as_alternatives()

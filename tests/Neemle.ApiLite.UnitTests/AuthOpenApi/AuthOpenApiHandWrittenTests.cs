@@ -50,7 +50,7 @@ public sealed class AuthOpenApiHandWrittenTests
         var schema = Nested(levels, "{}", """{"type":"object","properties":{"x":""", "}}");
         var body = "\"requestBody\":{\"content\":{\"application/json\":{\"schema\":" + schema + "}}},";
 
-        ServedAs(Operation("/a", Alias, "post", body), Operation("/a", """[{"p":[]}]""", "post", body));
+        ServedAs(Operation("/a", Marker, "post", body), Operation("/a", """[{"p":[]}]""", "post", body));
     }
 
     [Fact(DisplayName = "[SEC][UC-030] [APIL-131 AC4] a deeply nested security value is checked like any other")]
@@ -83,7 +83,7 @@ public sealed class AuthOpenApiHandWrittenTests
                         + "when its name starts with x-")]
     public void An_x_member_under_paths_is_a_path_item()
     {
-        ServedAs(Operation("x-docs", Alias), Operation("x-docs", """[{"p":[]}]"""));
+        ServedAs(Operation("x-docs", Marker), Operation("x-docs", """[{"p":[]}]"""));
         Refused(Operation("x-docs", """[{"ghost":[]}]"""), Head + "- get x-docs names the security scheme 'ghost'");
         Refused(Operation("x-docs", "{}"), Shapes + "- get x-docs");
     }

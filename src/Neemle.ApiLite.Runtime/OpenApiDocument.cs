@@ -37,8 +37,9 @@ public static class OpenApiDocument
         ArgumentNullException.ThrowIfNull(securitySchemes);
         var schemes = string.Join(",", securitySchemes.Select(s =>
             Q(s.Name) + ":{\"type\":" + Q(s.Type) + ",\"scheme\":" + Q(s.Scheme) + "}"));
+        var requirements = string.Join(",", securitySchemes.Select(s => "{" + Q(s.Name) + ":[]}"));
         return "{\"openapi\":" + Q(info.OpenApi) + ",\"info\":{\"title\":" + Q(info.Title) + ",\"version\":" + Q(info.Version) + "},"
-            + "\"paths\":{" + paths + "},"
+            + "\"paths\":{" + SecuritySubstitution.Replace(paths, "[" + requirements + "]") + "},"
             + "\"components\":{\"securitySchemes\":{" + schemes + "},"
             + "\"schemas\":{" + schemas + "}}}";
     }
