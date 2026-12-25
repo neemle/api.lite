@@ -73,7 +73,9 @@ public sealed class RuntimeNoConceptTests
     private static readonly string[] Ports =
     [
         "IAdmissionStage", "IAuthenticationProvider", "IAuthenticator", "IAuthorizer", "IMcpChangeSignal",
-        "IMcpProgress", "IMcpSignalDistributor", "IMcpToolRegistry", "IMcpVisibilityHook", "McpHost",
+        "IMcpEventTypeRegistry",
+        "IMcpProgress", "IMcpSignalDistributor", "IMcpToolRegistry", "IMcpVisibilityHook", "IPatCredentialProvider",
+        "IPatMapper`1", "McpHost",
     ];
 
     private static Type[] Declarations => [.. Types.Where(t => Expected.Contains(t.Name) && IsDeclaration(t))];
