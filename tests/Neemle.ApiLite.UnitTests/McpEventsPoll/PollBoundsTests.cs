@@ -57,7 +57,7 @@ public sealed class PollBoundsTests
         await rig.Publish("evt_2");
 
         var first = await rig.PollAsync(Params(from, "\"maxEvents\":1"));
-        var second = await rig.PollAsync(Params(Result(first.Body).GetProperty("cursor").GetString()));
+        var second = await rig.PollAsync(Params(Cursor(first.Body)));
 
         Assert.Equal(["evt_1"], Ids(first.Body));
         Assert.True(HasMore(first.Body));

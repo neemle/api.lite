@@ -8,20 +8,18 @@ internal sealed class McpEventsStreamFeed(IMcpEventSource source, McpEventsSubsc
 
     internal string? Cursor { get; private set; } = subscription.Request.Read.Cursor;
 
-    internal async ValueTask<McpEventsStreamBatch> ReadAsync(CancellationToken token)
+    internal async ValueTask<McpEventBatch> ReadAsync(CancellationToken token)
     {
-        var batch = Rendered(await source.ReadAsync(subscription.Read(Cursor, replaying), token));
+        var batch = await source.ReadAsync(subscription.Read(Cursor, replaying), token);
+        ArgumentNullException.ThrowIfNull(batch);
+        ArgumentNullException.ThrowIfNull(batch.Events);
+        ArgumentNullException.ThrowIfNull(batch.Cursor);
         replaying &= batch.HasMore;
         return batch;
     }
 
-    internal string Activate(McpEventsStreamBatch batch) =>
-        Cursor = batch.Events.Count == 0 ? batch.Cursor : Cursor ?? batch.Cursor;
+    internal string ActiveCursor(McpEventBatch batch) =>
+        batch.Events.Count == 0 ? batch.Cursor : Cursor ?? batch.Cursor;
 
     internal void Passed(string cursor) => Cursor = cursor;
-
-    private McpEventsStreamBatch Rendered(McpEventBatch batch) => new(
-        batch.Cursor, batch.Truncated, batch.HasMore,
-        [.. batch.Events.Select(x =>
-            (McpEventsStreamFrames.Event(subscription.Id, subscription.Type.Name, x), x.Cursor))]);
 }

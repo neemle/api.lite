@@ -91,7 +91,7 @@ public sealed class PushAccessTests
         var checks = new McpChecks();
         using var rig = Checked(checks);
         var writes = new StrongBox<int>();
-        var call = await rig.ActiveAsync(new PushAsk(Params()) { Gate = FailsAt(2, writes) });
+        var call = await rig.ActiveAsync(new PushAsk(Params()) { Gate = FailsWhen(write => write > 1, writes) });
 
         checks.Denying = "gate";
         await rig.PublishAsync("evt_1");

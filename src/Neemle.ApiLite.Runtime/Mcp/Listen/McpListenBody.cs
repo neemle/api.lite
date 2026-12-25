@@ -13,7 +13,8 @@ internal sealed class McpListenBody(
     internal const string RetryAfterSeconds = "5";
 
     public Task WriteAsync(HttpContext context) =>
-        McpStreamSlot.LeasedAsync(context, budget, subscription.Caller, Refusal, lease => ListenAsync(context, lease));
+        McpStreamSlot.LeasedAsync(
+            context, budget, subscription.Caller, () => Full(subscription.Id), lease => ListenAsync(context, lease));
 
     private async Task ListenAsync(HttpContext context, McpStreamLease lease)
     {
@@ -24,21 +25,11 @@ internal sealed class McpListenBody(
         if (subscription.Dropped.IsCancellationRequested) context.Abort();
     }
 
-    private IResult Refusal() => McpEraResult.Json(
-        StatusCodes.Status503ServiceUnavailable, McpWire.RpcError(subscription.Id, RefusedCode, RefusedText));
+    internal static IResult Full(string id) => McpEraResult.Json(
+        StatusCodes.Status503ServiceUnavailable, McpWire.RpcError(id, RefusedCode, RefusedText));
 
-    private async Task<bool> AcceptedAsync(McpSseWriter writer)
-    {
-        using var ending = CancellationTokenSource.CreateLinkedTokenSource(writer.Closed, registry.Stopping);
-        try
-        {
-            return await accepted.WaitAsync(ending.Token);
-        }
-        catch (OperationCanceledException) when (ending.IsCancellationRequested)
-        {
-            return false;
-        }
-    }
+    private Task<bool> AcceptedAsync(McpSseWriter writer) =>
+        McpStreamEnding.UntilAsync(writer.Closed, registry.Stopping, accepted.WaitAsync, false);
 
     private async Task ServeAsync(McpSseWriter writer, McpStreamLease lease)
     {

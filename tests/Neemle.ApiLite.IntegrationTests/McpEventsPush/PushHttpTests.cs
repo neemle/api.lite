@@ -1,5 +1,4 @@
 using System.Net;
-using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -164,9 +163,7 @@ public sealed class PushHttpTests : IAsyncLifetime, IAdmissionStage
     private async Task<string> PublishThreeAsync()
     {
         var from = await rig.Source.ReadAsync(new McpEventRead("orders"));
-        for (var i = 1; i <= 3; i++)
-            await rig.Source.PublishAsync(
-                new McpEventPublication("orders", JsonElement.Parse("{}")) { EventId = "evt_" + i });
+        for (var i = 1; i <= 3; i++) await rig.PublishAsync("evt_" + i);
         return "{\"name\":\"orders\",\"cursor\":\"" + from.Cursor + "\"}";
     }
 }

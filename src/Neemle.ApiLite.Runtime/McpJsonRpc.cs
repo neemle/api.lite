@@ -52,7 +52,12 @@ public static class McpJsonRpc
     {
         if (body is null) return null;
         if (ctx.Items.TryGetValue(ParseCountItem, out var count)) Interlocked.Increment(ref ((StrongBox<int>)count!).Value);
-        try { return JsonDocument.Parse(body); }
+        return Parsed(body);
+    }
+
+    internal static JsonDocument? Parsed(ReadOnlyMemory<byte> json)
+    {
+        try { return JsonDocument.Parse(json); }
         catch (JsonException) { return null; }
     }
 

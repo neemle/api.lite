@@ -90,7 +90,7 @@ public sealed class PollHeaderTests
         using var rig = new PollRig();
 
         var reply = await EraRig.NamedAsync(
-            rig.Services, "events/list", McpEventsList.HandleAsync, McpDispatch.Request("events/list", null), []);
+            rig.Services, "events/list", McpEventsList.HandleAsync, PollWire.Request("events/list", null), []);
 
         Assert.Equal(200, reply.Status);
     }

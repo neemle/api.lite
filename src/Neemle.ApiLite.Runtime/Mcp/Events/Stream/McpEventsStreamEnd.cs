@@ -4,24 +4,27 @@ namespace Neemle.ApiLite;
 
 internal sealed record McpEventsStreamEnd(int Code, string Message, Action<Utf8JsonWriter>? Data = null)
 {
-    private const string Unsupported = nameof(McpEventsPollAnswer.Unsupported);
-
     internal static McpEventsStreamEnd Removed { get; } = new(
         McpEventsPollAnswer.NotFound, McpEventsPollAnswer.NotFoundText, writer => writer.WriteString("kind", "event"));
 
     internal static McpEventsStreamEnd Revoked { get; } = new(
-        McpEventsPollAnswer.Forbidden, McpEventsPollAnswer.ForbiddenText,
+        McpEventsPollAnswer.Forbidden, ApiHelpers.ForbiddenText,
         writer => writer.WriteString("reason", "Access revoked"));
 
     internal static McpEventsStreamEnd Failed { get; } =
         new(McpEventsPollAnswer.InternalError, McpEventsPollAnswer.InternalText);
 
-    internal static McpEventsStreamEnd NoPush { get; } = new(
-        McpEventsPollAnswer.Unsupported, Unsupported,
-        writer => McpEventsPollAnswer.DeliveryMode(writer, "push"));
+    internal static McpEventsStreamEnd NoPush { get; } = NoDelivery("push");
+
+    internal static McpEventsStreamEnd NoDelivery(string mode) => new(
+        McpEventsPollAnswer.Unsupported, McpEventsPollAnswer.UnsupportedText, writer =>
+        {
+            writer.WriteString("feature", "deliveryMode");
+            writer.WriteString("value", mode);
+        });
 
     internal static McpEventsStreamEnd SchemaChanged(string feature) => new(
-        McpEventsPollAnswer.Unsupported, Unsupported, writer =>
+        McpEventsPollAnswer.Unsupported, McpEventsPollAnswer.UnsupportedText, writer =>
         {
             writer.WriteString("feature", feature);
             writer.WriteString("reason", "schema_changed");

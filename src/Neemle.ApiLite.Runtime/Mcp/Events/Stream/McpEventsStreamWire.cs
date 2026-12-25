@@ -14,12 +14,13 @@ internal sealed class McpEventsStreamWire(
     internal async Task<bool> SendAsync(ReadOnlyMemory<byte> json)
     {
         var sent = await McpBoundedWrite.RunAsync(
-            () => writer.WriteMessageAsync(json), options.ProgressWriteTimeout, options.TimeProvider, CutAsync);
+            () => writer.WriteMessageAsync(json), options.ProgressWriteTimeout, options.TimeProvider,
+            () => CutAsync(context, cut));
         SentAt = options.TimeProvider.GetTimestamp();
         return sent;
     }
 
-    private async Task CutAsync()
+    internal static async Task CutAsync(HttpContext context, CancellationTokenSource cut)
     {
         await cut.CancelAsync();
         context.Abort();

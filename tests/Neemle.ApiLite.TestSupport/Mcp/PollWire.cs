@@ -18,6 +18,27 @@ internal static class PollWire
     internal static string Params(string? cursor = null, string more = "", string name = DefaultName) =>
         "{\"name\":" + Quoted(name) + ",\"cursor\":" + Quoted(cursor) + (more.Length == 0 ? "" : "," + more) + "}";
 
+    internal static string Request(string method, string? parameters, string id = "1")
+    {
+        var tail = parameters is null ? "" : ",\"params\":" + parameters;
+        return $"{{\"jsonrpc\":\"2.0\",\"id\":{id},\"method\":\"{method}\"{tail}}}";
+    }
+
+    internal const string DeliveryPrefix = "{\"feature\":\"deliveryMode\",\"value\":\"";
+
+    internal const string InvalidRequest =
+        "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32600,\"message\":\"Invalid Request\"}}";
+
+    internal static string DeliveryData(string mode) => DeliveryPrefix + mode + "\"}";
+
+    internal static string Meta(string id) => "\"_meta\":{\"io.modelcontextprotocol/subscriptionId\":" + id + "}";
+
+    internal static string NoDelivery(string mode) =>
+        "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32026,\"message\":\"Unsupported\","
+        + "\"data\":" + DeliveryData(mode) + "}}";
+
+    internal static string Cursor(string body) => Result(body).GetProperty("cursor").GetString()!;
+
     internal static string Quoted(string? text) => JsonSerializer.Serialize(text);
 
     internal static string Event(int number) =>
@@ -31,8 +52,7 @@ internal static class PollWire
         + "\"data\":{\"limit\":\"streams\",\"max\":" + max + "}}}";
 
     internal static string Completed(string id) =>
-        "{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"result\":{\"resultType\":\"complete\",\"_meta\":{"
-        + "\"io.modelcontextprotocol/subscriptionId\":" + id + "}}}";
+        "{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"result\":{\"resultType\":\"complete\"," + Meta(id) + "}}";
 
     internal static JsonElement Result(string body)
     {

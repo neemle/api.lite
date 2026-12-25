@@ -16,20 +16,13 @@ internal static class McpEventsPoll
                 ? await ReadAsync(call, type.Name, request)
                 : McpEventsPollAnswer.NoDelivery(call.Id, "poll"));
 
-    private static async Task<IResult> ReadAsync(McpModernCall call, string type, McpEventsPollRequest request)
-    {
-        var services = call.Http.RequestServices;
-        try
+    private static Task<IResult> ReadAsync(McpModernCall call, string type, McpEventsPollRequest request) =>
+        McpEventsAccess.ReadingAsync(call, async () =>
         {
+            var services = call.Http.RequestServices;
             var source = services.GetRequiredService<IMcpEventSource>();
             var batch = await source.ReadAsync(request.Read(type, call.Caller), call.Http.RequestAborted);
             var next = services.GetRequiredService<ApiLiteOptions>().Mcp.EventNextPollMs;
             return McpEventsPollAnswer.Batch(call.Id, type, batch, next);
-        }
-        catch (Exception error) when (error is not McpEventRefusedException)
-        {
-            call.Http.RequestAborted.ThrowIfCancellationRequested();
-            return McpEventsPollAnswer.Failed(call.Id);
-        }
-    }
+        });
 }

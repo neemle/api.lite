@@ -39,8 +39,7 @@ public sealed class PushRefusalTests
     [InlineData("null")]
     [InlineData("true")]
     public async Task A_bad_id(string id) => await Refused(
-        new PushAsk(Params()) { Id = id }, 400,
-        "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32600,\"message\":\"Invalid Request\"}}");
+        new PushAsk(Params()) { Id = id }, 400, InvalidRequest);
 
     [Theory(DisplayName = "[SEC][UC-045] [APIL-116 AC6] a missing, repeated or different Mcp-Name is 400 -32020")]
     [InlineData]
@@ -49,7 +48,7 @@ public sealed class PushRefusalTests
     public async Task A_bad_name_header(params string[] names)
     {
         using var rig = new PushRig();
-        var body = McpDispatch.Request(McpEventsStream.Method, Params());
+        var body = PollWire.Request(McpEventsStream.Method, Params());
 
         var reply = await EraRig.NamedAsync(
             rig.Poll.Services, McpEventsStream.Method, McpEventsStream.HandleAsync, body, names);
@@ -94,10 +93,7 @@ public sealed class PushRefusalTests
 
         var call = await rig.StartAsync(new PushAsk(Params()));
 
-        Assert.Equal(
-            "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32026,\"message\":\"Unsupported\","
-            + "\"data\":{\"feature\":\"deliveryMode\",\"value\":\"push\"}}}",
-            await call.RefusedAsync());
+        Assert.Equal(NoDelivery("push"), await call.RefusedAsync());
         Assert.Equal(0, rig.Budget.Taken);
     }
 

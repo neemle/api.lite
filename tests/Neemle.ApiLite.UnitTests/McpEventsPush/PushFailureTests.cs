@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static Neemle.ApiLite.Tests.PollWire;
@@ -62,7 +61,7 @@ public sealed class PushFailureTests
     {
         var source = FailingAfterFirst(false);
         using var rig = Sourced(source);
-        var call = await rig.ActiveAsync(new PushAsk(Params()) { Gate = FailsAt(2) });
+        var call = await rig.ActiveAsync(new PushAsk(Params()) { Gate = FailsWhen(write => write > 1) });
 
         await rig.TickAsync();
         await call.EndedAsync();
@@ -124,14 +123,17 @@ public sealed class PushFailureTests
         await call.CloseAsync();
     }
 
-    public static TheoryData<string> Unrenderable => ["batch", "events", "occurrence", "data", "disposed"];
+    public static TheoryData<string> Unusable => ["no batch", "no events", "no cursor"];
 
-    [Theory(DisplayName = "[SEC][UC-045] [APIL-116 AC6] a first batch that cannot be rendered is -32603 and keeps "
-                          + "no slot")]
-    [MemberData(nameof(Unrenderable))]
-    public async Task The_first_batch_cannot_be_rendered(string shape)
+    public static TheoryData<string> Unrenderable =>
+        ["no occurrence", "no data", "disposed data", "no occurrence cursor"];
+
+    [Theory(DisplayName = "[SEC][UC-045] [APIL-116 AC6] a first batch that cannot be used is -32603 and keeps no "
+                          + "slot")]
+    [MemberData(nameof(Unusable))]
+    public async Task The_first_batch_cannot_be_used(string shape)
     {
-        using var rig = Sourced(new PollSource(_ => Broken(shape)));
+        using var rig = Sourced(new PollSource(_ => BrokenBatches.Of(shape)));
 
         var call = await rig.StartAsync(new PushAsk(Params()));
 
@@ -139,16 +141,16 @@ public sealed class PushFailureTests
         Assert.Equal((200, 0, 0), (call.Context.Response.StatusCode, rig.Streams.Count, rig.Budget.Taken));
     }
 
-    [Theory(DisplayName = "[SEC][UC-045] [APIL-116 AC11] a later batch that cannot be rendered gives one error, "
-                          + "nothing of it is sent and delivery resumes from the same cursor")]
-    [MemberData(nameof(Unrenderable))]
-    public async Task A_later_batch_cannot_be_rendered(string shape)
+    [Theory(DisplayName = "[SEC][UC-045] [APIL-116 AC11] a later batch that cannot be used gives one error and "
+                          + "delivery resumes from the same cursor")]
+    [MemberData(nameof(Unusable))]
+    public async Task A_later_batch_cannot_be_used(string shape)
     {
         var reads = 0;
         var source = new PollSource(_ => ++reads switch
         {
             1 => Batch("c1"),
-            2 or 3 => Broken(shape),
+            2 or 3 => BrokenBatches.Of(shape),
             _ => Batch("c4", Occurrence("evt_1", "c4")),
         });
         using var rig = Sourced(source);
@@ -164,19 +166,44 @@ public sealed class PushFailureTests
         await call.CloseAsync();
     }
 
-    private static McpEventBatch Broken(string shape) => shape switch
+    [Theory(DisplayName = "[SEC][UC-045] [APIL-116 AC11] an occurrence that cannot be rendered gives the error frame "
+                          + "and is passed; the ones around it are delivered")]
+    [MemberData(nameof(Unrenderable))]
+    public async Task An_occurrence_cannot_be_rendered(string shape)
     {
-        "batch" => null!,
-        "events" => new McpEventBatch(null!, "c9", false, false),
-        "occurrence" => Batch("c9", Occurrence("evt_0", "c9"), null!),
-        "data" => Batch("c9", Occurrence("evt_0", "c9") with { Data = default }),
-        _ => Batch("c9", Occurrence("evt_0", "c9") with { Data = Disposed() }),
-    };
+        var reads = 0;
+        var source = new PollSource(_ => ++reads switch
+        {
+            1 => Batch("c1"),
+            2 => Batch(
+                "c9", Occurrence("evt_g", "g"), BrokenBatches.Occurrence(shape, "b"), Occurrence("evt_h", "h")),
+            _ => Batch("c10", Occurrence("evt_1", "c10")),
+        });
+        using var rig = Sourced(source);
+        var call = await rig.ActiveAsync();
 
-    private static JsonElement Disposed()
+        await rig.TickAsync();
+        Assert.Equal("evt_g", await call.EventIdAsync());
+        Assert.Equal(Failed, await call.NextAsync());
+        Assert.Equal("evt_h", await call.EventIdAsync());
+        await rig.TickAsync();
+
+        Assert.Equal("evt_1", await call.EventIdAsync());
+        Assert.Equal([null, "c1", "c9"], source.Reads.Select(x => x.Cursor));
+        await call.CloseAsync();
+    }
+
+    [Fact(DisplayName = "[SEC][UC-045] [APIL-116 AC11] an occurrence of the first batch that cannot be rendered gives "
+                        + "the error frame after active and the stream stays open")]
+    public async Task An_occurrence_of_the_first_batch()
     {
-        using var document = JsonDocument.Parse("{}");
-        return document.RootElement;
+        using var rig = Sourced(new PollSource(_ => BrokenBatches.Of("no data")));
+        var call = await rig.ActiveAsync();
+
+        Assert.Equal(Failed, await call.NextAsync());
+
+        Assert.Equal((false, 1), (call.Run.IsCompleted, rig.Streams.Count));
+        await call.CloseAsync();
     }
 
     private static PollSource FailingAfterFirst(bool refusing)

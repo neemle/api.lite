@@ -42,11 +42,8 @@ internal sealed class PushRig : IDisposable
 
     internal McpStreamBudget Budget => rig.Services.GetRequiredService<McpStreamBudget>();
 
-    internal static string Meta(string id = "1") =>
-        "\"_meta\":{\"io.modelcontextprotocol/subscriptionId\":" + id + "}";
-
     internal static string Notification(string kind, string members) =>
-        "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/events/" + kind + "\",\"params\":{" + Meta()
+        "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/events/" + kind + "\",\"params\":{" + PollWire.Meta("1")
         + "," + members + "}}";
 
     internal static string Active(string cursor, bool truncated = false, int heartbeat = 30000) =>
@@ -63,14 +60,14 @@ internal sealed class PushRig : IDisposable
     internal static McpEventOccurrence Occurrence(string id, string cursor, string data = "{}") =>
         new(id, PollRig.Orders, DateTimeOffset.UnixEpoch, EventSourceRig.Json(data), cursor);
 
-    internal static Func<CancellationToken, Task> FailsAt(int write, StrongBox<int>? writes = null)
+    internal static Func<CancellationToken, Task> FailsWhen(Func<int, bool> failing, StrongBox<int>? writes = null)
     {
         var count = writes ?? new StrongBox<int>();
-        return _ => ++count.Value >= write ? throw new IOException("gone") : Task.CompletedTask;
+        return _ => failing(++count.Value) ? throw new IOException("gone") : Task.CompletedTask;
     }
 
     internal Task<McpEventOccurrence> PublishAsync(string id, string data = "{}", string? arguments = null) =>
-        EventSourceRig.Publish(Source, PollRig.Orders, arguments, data, id);
+        rig.Publish(id, data, arguments);
 
     internal Task<string> HeadAsync() => EventSourceRig.From(Source);
 
@@ -78,7 +75,8 @@ internal sealed class PushRig : IDisposable
     {
         var (context, sink, lifetime) = McpListenRig.StreamContext(rig.Services, ask.Gate, ask.Accept);
         rig.Services.GetRequiredService<IHttpContextAccessor>().HttpContext = context;
-        var request = McpDispatch.Request(ask.Method, ask.Parameters, ask.Id);
+        if (ask.Flush is not null) sink.FlushGate = ask.Flush;
+        var request = PollWire.Request(ask.Method, ask.Parameters, ask.Id);
         var result = await McpDispatch.HandleAsync(context, request, ask.User);
         return new PushCall(new McpListenCall(context, sink, lifetime, result.ExecuteAsync(context)));
     }

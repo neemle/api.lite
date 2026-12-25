@@ -57,9 +57,8 @@ public sealed class PollDisplayNameTests
     {
         var argument = flaw switch { "long" => new string('a', 129), "control" => "a\n", _ => "arg" };
         var access = flaw == "permission" ? McpToolAccess.Permission("a\n") : McpToolAccess.Public;
-        var tool = new McpRuntimeTool(
-            new McpToolSpec("t", "a tool", [new(argument, "string", false, null)]), flaw == "output" ? "{" : null,
-            new McpToolSecurity(access), call => Task.FromResult(McpWire.ToolText(call.RpcId, "ran")));
+        var tool = RuntimeTools.Tool(
+            "t", flaw == "output" ? "{" : null, [new(argument, "string", false, null)], access);
 
         var refused = EventsCoreFixtures.Refusal(() => new InMemoryMcpToolRegistry(() => [], () => true).Add(tool));
 

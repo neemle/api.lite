@@ -6,16 +6,20 @@ internal static class McpStreamEnding
         CancellationToken closed, CancellationToken stopping, Func<CancellationToken, Task<bool>> serve,
         Func<Task> complete)
     {
+        if (await UntilAsync(closed, stopping, serve, true) && !closed.IsCancellationRequested) await complete();
+    }
+
+    internal static async Task<T> UntilAsync<T>(
+        CancellationToken closed, CancellationToken stopping, Func<CancellationToken, Task<T>> serve, T ended)
+    {
         using var ending = CancellationTokenSource.CreateLinkedTokenSource(closed, stopping);
-        var open = true;
         try
         {
-            open = await serve(ending.Token);
+            return await serve(ending.Token);
         }
         catch (OperationCanceledException) when (ending.IsCancellationRequested)
         {
+            return ended;
         }
-
-        if (open && !closed.IsCancellationRequested) await complete();
     }
 }

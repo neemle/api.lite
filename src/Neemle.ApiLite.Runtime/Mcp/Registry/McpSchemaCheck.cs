@@ -20,21 +20,9 @@ internal static class McpSchemaCheck
             ? McpRegistryLimits.ArgumentSchemaMaxDepth
             : McpRegistryLimits.ListedSchemaMaxDepth;
         var objectOnly = kind == McpSchemaKind.EventType;
-        using var document = Parsed(bytes);
+        using var document = McpJsonRpc.Parsed(bytes);
         if (document is null || (objectOnly && document.RootElement.ValueKind != JsonValueKind.Object))
             return objectOnly ? "that is not a JSON object" : "that is not valid JSON";
         return McpEventArguments.FitsDepth(document.RootElement, levels) ? null : $"nested over {levels} levels";
-    }
-
-    private static JsonDocument? Parsed(byte[] bytes)
-    {
-        try
-        {
-            return JsonDocument.Parse(bytes);
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
     }
 }

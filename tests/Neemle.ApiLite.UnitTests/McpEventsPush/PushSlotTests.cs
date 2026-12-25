@@ -62,6 +62,29 @@ public sealed class PushSlotTests
         await quick.CloseAsync();
     }
 
+    [Fact(DisplayName = "[SEC][UC-045] [APIL-116 AC4] an opening flush not finished within ProgressWriteTimeout "
+                        + "aborts the stream and frees its slot")]
+    public async Task A_stalled_opening()
+    {
+        var entered = new TaskCompletionSource();
+        using var rig = new PushRig();
+        var call = await rig.StartAsync(new PushAsk(Params())
+        {
+            Flush = token =>
+            {
+                entered.TrySetResult();
+                return Task.Delay(Timeout.InfiniteTimeSpan, token);
+            },
+        });
+        await entered.Task.WaitAsync(McpListenRig.Detector);
+
+        rig.Clock.Advance(7777);
+        await call.EndedAsync();
+
+        Assert.True(call.Lifetime.Aborted);
+        Assert.Equal((0, 0, 0), (call.Sink.Unread, rig.Streams.Count, rig.Budget.Taken));
+    }
+
     private static PollSource Endless(List<string?> readers) => new(read =>
     {
         lock (readers) readers.Add(read.Caller!.UserId);
@@ -91,7 +114,7 @@ public sealed class PushSlotTests
         await rig.PublishAsync("evt_1");
         await rig.PublishAsync("evt_2");
 
-        var call = await rig.StartAsync(new PushAsk(Params(from)) { Gate = FailsAt(failing) });
+        var call = await rig.StartAsync(new PushAsk(Params(from)) { Gate = FailsWhen(write => write == failing) });
         await call.EndedAsync();
 
         Assert.Equal((failing - 1, 0, 0), (call.Sink.Unread, rig.Streams.Count, rig.Budget.Taken));

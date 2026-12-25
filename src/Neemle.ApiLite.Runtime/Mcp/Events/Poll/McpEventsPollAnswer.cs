@@ -12,7 +12,7 @@ internal static class McpEventsPollAnswer
     internal const int Forbidden = -32024;
     internal const int Unsupported = -32026;
     internal const string NotFoundText = "NotFound";
-    internal const string ForbiddenText = "Forbidden";
+    internal const string UnsupportedText = nameof(Unsupported);
     internal const string InternalText = "Internal error";
 
     internal static IResult Error(string id, int code, string message) => Json(McpWire.RpcError(id, code, message));
@@ -22,8 +22,11 @@ internal static class McpEventsPollAnswer
 
     internal static IResult Failed(string id) => Error(id, InternalError, InternalText);
 
-    internal static IResult NoDelivery(string id, string mode) => DataError(
-        id, StatusCodes.Status200OK, Unsupported, nameof(Unsupported), writer => DeliveryMode(writer, mode));
+    internal static IResult NoDelivery(string id, string mode)
+    {
+        var end = McpEventsStreamEnd.NoDelivery(mode);
+        return DataError(id, StatusCodes.Status200OK, end.Code, end.Message, end.Data!);
+    }
 
     internal static IResult DataError(
         string id, int status, int code, string message, Action<Utf8JsonWriter> data) =>
@@ -37,12 +40,6 @@ internal static class McpEventsPollAnswer
         writer.WriteStartObject("data");
         data(writer);
         writer.WriteEndObject();
-    }
-
-    internal static void DeliveryMode(Utf8JsonWriter writer, string mode)
-    {
-        writer.WriteString("feature", "deliveryMode");
-        writer.WriteString("value", mode);
     }
 
     internal static void Occurrence(Utf8JsonWriter writer, string name, McpEventOccurrence occurrence)

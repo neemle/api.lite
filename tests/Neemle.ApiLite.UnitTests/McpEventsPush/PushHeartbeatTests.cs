@@ -62,9 +62,7 @@ public sealed class PushHeartbeatTests
 
         var call = await rig.StartAsync(new PushAsk(Params(more: "\"heartbeatMs\":" + asked)));
 
-        Assert.Equal(
-            "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32602,\"message\":\"Invalid params: heartbeatMs\"}}",
-            await call.RefusedAsync());
+        Assert.Equal(Failure(-32602, "Invalid params: heartbeatMs"), await call.RefusedAsync());
         Assert.Equal(0, rig.Budget.Taken);
     }
 

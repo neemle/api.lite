@@ -28,12 +28,12 @@ public sealed class PollHttpTests : IAsyncLifetime
     public async Task The_poll_over_http_is_the_golden()
     {
         var from = await CursorAsync();
-        for (var i = 1; i <= 3; i++) await PublishAsync("evt_" + i, "{\"n\":" + i + "}");
+        for (var i = 1; i <= 3; i++) await rig.PublishAsync("evt_" + i, "{\"n\":" + i + "}");
 
         var reply = await rig.PollAsync(Params(from), "orders");
 
         Assert.Equal(200, reply.Status);
-        var cursor = Result(reply.Body).GetProperty("cursor").GetString();
+        var cursor = Cursor(reply.Body);
         var events = string.Join(",", Enumerable.Range(1, 3).Select(Event));
         GoldenJson.AssertByteExact(
             Head + events + "],\"cursor\":\"" + cursor + "\",\"truncated\":false,\"hasMore\":false,"
@@ -66,10 +66,7 @@ public sealed class PollHttpTests : IAsyncLifetime
         var reply = await rig.PollAsync("{\"name\":\"pushed\"}", "pushed");
 
         Assert.Equal(200, reply.Status);
-        GoldenJson.AssertByteExact(
-            """{"jsonrpc":"2.0","id":1,"error":{"code":-32026,"message":"Unsupported","""
-            + "\"data\":{\"feature\":\"deliveryMode\",\"value\":\"poll\"}}}",
-            reply.Body);
+        GoldenJson.AssertByteExact(NoDelivery("poll"), reply.Body);
     }
 
     [Fact(DisplayName = "[SEC][UC-045] [APIL-111 AC10] over HTTP a differing Mcp-Name answers 400 -32020, and the "
@@ -91,7 +88,7 @@ public sealed class PollHttpTests : IAsyncLifetime
     public async Task Deep_data_over_http(int levels)
     {
         var from = await CursorAsync();
-        await PublishAsync("evt_1", NestedJson.Objects(levels));
+        await rig.PublishAsync("evt_1", NestedJson.Objects(levels));
 
         var reply = await rig.PollAsync(Params(from), "orders");
 
@@ -133,12 +130,6 @@ public sealed class PollHttpTests : IAsyncLifetime
     private async Task<string> CursorAsync()
     {
         var reply = await rig.PollAsync("{\"name\":\"orders\",\"cursor\":null}", "orders");
-        return Result(reply.Body).GetProperty("cursor").GetString()!;
-    }
-
-    private async Task PublishAsync(string id, string data)
-    {
-        using var document = JsonDocument.Parse(data);
-        await rig.Source.PublishAsync(new McpEventPublication("orders", document.RootElement) { EventId = id });
+        return Cursor(reply.Body);
     }
 }

@@ -36,7 +36,7 @@ internal sealed class EventsCoreRig : IDisposable
     internal Task<(int Status, string Body)> DiscoverAsync() => CallAsync("server/discover", null);
 
     internal Task<(int Status, string Body)> CallAsync(string method, string? user) => McpDispatch.CallAsync(
-        new DefaultHttpContext { RequestServices = provider }, McpDispatch.Request(method, null), user);
+        new DefaultHttpContext { RequestServices = provider }, PollWire.Request(method, null), user);
 
     internal async Task<string> CapabilitiesAsync()
     {

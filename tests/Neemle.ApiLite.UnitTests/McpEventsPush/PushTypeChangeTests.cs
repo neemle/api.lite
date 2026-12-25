@@ -12,7 +12,7 @@ public sealed class PushTypeChangeTests
     [InlineData("removed", -32023, "NotFound", "{\"kind\":\"event\"}")]
     [InlineData("input", -32026, "Unsupported", "{\"feature\":\"inputSchema\",\"reason\":\"schema_changed\"}")]
     [InlineData("payload", -32026, "Unsupported", "{\"feature\":\"payloadSchema\",\"reason\":\"schema_changed\"}")]
-    [InlineData("push", -32026, "Unsupported", "{\"feature\":\"deliveryMode\",\"value\":\"push\"}")]
+    [InlineData("push", -32026, "Unsupported", PollWire.DeliveryPrefix + "push\"}")]
     public async Task The_type_changes(string change, int code, string message, string data)
     {
         using var rig = new PushRig();

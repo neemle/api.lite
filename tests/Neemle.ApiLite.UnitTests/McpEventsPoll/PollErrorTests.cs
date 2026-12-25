@@ -121,10 +121,7 @@ public sealed class PollErrorTests
         var refused = await closed.PollAsync(Params());
 
         Assert.Equal(200, unsupported.Status);
-        GoldenJson.AssertByteExact(
-            """{"jsonrpc":"2.0","id":1,"error":{"code":-32026,"message":"Unsupported","""
-            + "\"data\":{\"feature\":\"deliveryMode\",\"value\":\"poll\"}}}",
-            unsupported.Body);
+        GoldenJson.AssertByteExact(NoDelivery("poll"), unsupported.Body);
         GoldenJson.AssertByteExact(Failure(-32024, "Forbidden"), refused.Body);
     }
 
@@ -157,7 +154,7 @@ public sealed class PollErrorTests
         using var rig = new PollRig(services: services => services.AddSingleton<IMcpEventSource>(source));
 
         await rig.PollAsync(
-            Params("held", "\"arguments\":{\"region\":\"a\"},\"maxEvents\":7,\"maxAgeMs\":9", "ORDERS"));
+            Params("held", "\"arguments\":" + RegionA + ",\"maxEvents\":7,\"maxAgeMs\":9", "ORDERS"));
         await rig.PollAsync(Params());
 
         var first = source.Reads[0];
@@ -166,7 +163,7 @@ public sealed class PollErrorTests
         Assert.Equal(PollRig.User, first.Caller!.UserId);
         var second = source.Reads[1];
         Assert.Equal((null, null, null), ((string?)second.Cursor, second.MaxEvents, second.MaxAge));
-        Assert.Equal(["{\"region\":\"a\"}", "{}"], arguments);
+        Assert.Equal([RegionA, "{}"], arguments);
     }
 
     private static PollRig Bounded() => new(options =>
@@ -175,17 +172,10 @@ public sealed class PollErrorTests
         options.EventArgumentsMaxDepth = 2;
     });
 
-    private static McpEventBatch Broken(string failure)
+    private static McpEventBatch Broken(string failure) => failure switch
     {
-        var empty = new McpEventOccurrence("evt_1", Orders, DateTimeOffset.UnixEpoch, default(JsonElement), "c");
-        return failure switch
-        {
-            "throws" => throw new InvalidOperationException("secret of the source"),
-            "cancels" => throw new OperationCanceledException("secret of the source"),
-            "no batch" => null!,
-            "no events" => new McpEventBatch(null!, "c", false, false),
-            "no occurrence" => new McpEventBatch([null!], "c", false, false),
-            _ => new McpEventBatch([empty], "c", false, false),
-        };
-    }
+        "throws" => throw new InvalidOperationException("secret of the source"),
+        "cancels" => throw new OperationCanceledException("secret of the source"),
+        _ => BrokenBatches.Of(failure),
+    };
 }

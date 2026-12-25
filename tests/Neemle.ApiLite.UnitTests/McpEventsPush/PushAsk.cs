@@ -11,4 +11,6 @@ internal sealed record PushAsk(string? Parameters)
     internal string Accept { get; init; } = "text/event-stream";
 
     internal Func<CancellationToken, Task>? Gate { get; init; }
+
+    internal Func<CancellationToken, Task>? Flush { get; init; }
 }

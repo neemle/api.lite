@@ -65,13 +65,14 @@ internal sealed class EventsHttpRig : IAsyncDisposable
     internal Task<(int Status, string Body)> PollAsync(string parameters, string name) =>
         PostAsync("events/poll", null, Version, parameters, name);
 
+    internal async Task PublishAsync(string id, string data = "{}") =>
+        await Source.PublishAsync(new McpEventPublication("orders", EventSources.Json(data)) { EventId = id });
+
     internal static HttpRequestMessage Request(string method, string? parameters, string? version, string? name)
     {
-        var tail = parameters is null ? "" : ",\"params\":" + parameters;
         var request = new HttpRequestMessage(HttpMethod.Post, "/mcp")
         {
-            Content = new StringContent(
-                $"{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{method}\"{tail}}}", Encoding.UTF8, "application/json"),
+            Content = new StringContent(PollWire.Request(method, parameters), Encoding.UTF8, "application/json"),
         };
         if (version is not null)
         {

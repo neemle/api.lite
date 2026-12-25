@@ -81,11 +81,13 @@ internal sealed class McpListenRig
     internal static ReadOnlyMemory<byte> Json(int number) =>
         System.Text.Encoding.UTF8.GetBytes("{\"n\":" + number + "}");
 
-    internal static string Frame(string json) => "event: message\ndata: " + json + "\n\n";
+    internal const string Head = "event: message\ndata: ";
+
+    internal static string Frame(string json) => Head + json + "\n\n";
 
     internal static string Acknowledged(string id, string honoured) => Frame(
-        "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/subscriptions/acknowledged\",\"params\":{\"_meta\":{"
-        + "\"io.modelcontextprotocol/subscriptionId\":" + id + "},\"notifications\":" + honoured + "}}");
+        "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/subscriptions/acknowledged\",\"params\":{"
+        + PollWire.Meta(id) + ",\"notifications\":" + honoured + "}}");
 
     internal static string Completed(string id) => Frame(PollWire.Completed(id));
 }

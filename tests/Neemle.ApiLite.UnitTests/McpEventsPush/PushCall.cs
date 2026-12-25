@@ -6,8 +6,6 @@ namespace Neemle.ApiLite.Tests;
 
 internal sealed class PushCall(McpListenCall call)
 {
-    private const string Head = "event: message\ndata: ";
-
     internal DefaultHttpContext Context => call.Context;
 
     internal McpListenSink Sink => call.Sink;
@@ -21,9 +19,9 @@ internal sealed class PushCall(McpListenCall call)
     internal async Task<string> NextAsync()
     {
         var frame = await Sink.NextAsync();
-        Assert.StartsWith(Head, frame, StringComparison.Ordinal);
+        Assert.StartsWith(McpListenRig.Head, frame, StringComparison.Ordinal);
         Assert.EndsWith("\n\n", frame, StringComparison.Ordinal);
-        return frame[Head.Length..^2];
+        return frame[McpListenRig.Head.Length..^2];
     }
 
     internal async Task<JsonElement> ParamsAsync(string kind)

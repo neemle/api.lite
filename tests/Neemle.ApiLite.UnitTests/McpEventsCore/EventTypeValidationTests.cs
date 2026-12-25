@@ -160,12 +160,19 @@ public sealed class EventTypeValidationTests
         Refused(Type("wide") with { InputSchema = bytes }, "wide", "over 65536 bytes");
     }
 
-    [Fact(DisplayName = "[UC-045] [APIL-108 AC4] a schema nested deeper than the parser reads is refused, not thrown "
-                        + "at list time")]
-    public void A_deep_schema_is_refused()
+    [Theory(DisplayName = "[UC-045] [APIL-108 AC4] a schema nested deeper than the parser reads is refused, not "
+                          + "thrown at list time")]
+    [InlineData(65)]
+    [InlineData(100)]
+    public void A_deep_schema_is_refused(int levels)
     {
-        var deep = string.Concat(Enumerable.Repeat("{\"a\":", 100)) + "1" + new string('}', 100);
+        var registry = Registry();
 
-        Refused(Type("deep") with { InputSchema = deep }, "deep", "not a JSON object");
+        var refused = Refusal(() => registry.Add(Type("deep") with { InputSchema = NestedJson.Objects(levels) }));
+
+        Assert.Equal(
+            "MCP event type 'deep' refused: has an input schema that is not a JSON object", refused.Message);
+        Assert.Equal(0, registry.Version);
+        Assert.Empty(signal.Published);
     }
 }

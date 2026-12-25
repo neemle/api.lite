@@ -30,12 +30,8 @@ internal sealed record McpEventsPollRequest(
     internal static JsonElement? Member(JsonElement parameters, string member) =>
         parameters.TryGetProperty(member, out var value) && value.ValueKind != JsonValueKind.Null ? value : null;
 
-    private static JsonElement Given(JsonElement parameters) => Member(parameters, "arguments") switch
-    {
-        null => NoArguments,
-        { ValueKind: JsonValueKind.Object } arguments => arguments,
-        _ => throw McpEventArguments.Refused("is not an object"),
-    };
+    private static JsonElement Given(JsonElement parameters) =>
+        McpEventArguments.Present(Member(parameters, "arguments")) ?? NoArguments;
 
     private static string? From(JsonElement parameters) => Member(parameters, "cursor") switch
     {

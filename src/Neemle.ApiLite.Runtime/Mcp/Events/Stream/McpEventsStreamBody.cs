@@ -1,3 +1,4 @@
+using System.Text;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -14,31 +15,43 @@ internal sealed class McpEventsStreamBody(McpEventsSubscription subscription) : 
     private readonly McpOptions options = subscription.Services.GetRequiredService<ApiLiteOptions>().Mcp;
 
     public Task WriteAsync(HttpContext context) => McpStreamSlot.LeasedAsync(
-        context, services.GetRequiredService<McpStreamBudget>(), subscription.Caller, Full,
+        context, services.GetRequiredService<McpStreamBudget>(), subscription.Call.Caller, Full,
         lease => OpenAsync(context, lease));
 
     private async Task OpenAsync(HttpContext context, McpStreamLease lease)
     {
-        McpEventsStreamFeed feed;
-        McpEventsStreamBatch first;
-        try
+        var stopping = services.GetRequiredService<McpListenRegistry>().Stopping;
+        McpEventsStreamFeed? feed = null;
+        McpEventBatch? first = null;
+        var call = subscription.Call;
+        var answer = await McpEventsAccess.RefusingAsync(call, () => McpEventsAccess.ReadingAsync(call, async () =>
         {
             feed = new McpEventsStreamFeed(services.GetRequiredService<IMcpEventSource>(), subscription);
-            first = await feed.ReadAsync(context.RequestAborted);
-        }
-        catch (Exception error)
-        {
-            context.RequestAborted.ThrowIfCancellationRequested();
-            await Failure(error).ExecuteAsync(context);
-            return;
-        }
-
-        await StreamAsync(context, writer => ServeAsync(writer, feed, lease, first));
+            first = await FirstAsync(feed, context.RequestAborted, stopping);
+            return first is null ? Ended() : Results.Empty;
+        }));
+        await answer.ExecuteAsync(context);
+        if (first is not { } batch) return;
+        await StreamAsync(context, wire => ServeAsync(wire, feed!, lease, batch));
     }
 
-    private IResult Failure(Exception error) => error is McpEventRefusedException refused
-        ? McpEventsPollAnswer.Refused(subscription.Id, refused)
-        : McpEventsPollAnswer.Failed(subscription.Id);
+    private static async Task<McpEventBatch?> FirstAsync(
+        McpEventsStreamFeed feed, CancellationToken aborted, CancellationToken stopping)
+    {
+        using var opening = CancellationTokenSource.CreateLinkedTokenSource(aborted, stopping);
+        try
+        {
+            return await feed.ReadAsync(opening.Token);
+        }
+        catch (Exception) when (stopping.IsCancellationRequested)
+        {
+            aborted.ThrowIfCancellationRequested();
+            return null;
+        }
+    }
+
+    private IResult Ended() => McpEraResult.Json(
+        StatusCodes.Status200OK, Encoding.UTF8.GetString(McpListenFrames.Completed(subscription.Id).Span));
 
     private IResult Full() => McpEventsPollAnswer.DataError(
         subscription.Id, StatusCodes.Status503ServiceUnavailable, ExhaustedCode, ExhaustedText, writer =>
@@ -50,12 +63,14 @@ internal sealed class McpEventsStreamBody(McpEventsSubscription subscription) : 
     private async Task StreamAsync(HttpContext context, Func<McpEventsStreamWire, Task> serve)
     {
         using var cut = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
-        await new McpSseBody(options, writer => serve(new McpEventsStreamWire(writer, context, cut, options)))
-            .WriteUntilAsync(context, cut.Token);
+        var body = new McpSseBody(
+            options, writer => serve(new McpEventsStreamWire(writer, context, cut, options)),
+            () => McpEventsStreamWire.CutAsync(context, cut));
+        await body.WriteUntilAsync(context, cut.Token);
     }
 
     private async Task ServeAsync(
-        McpEventsStreamWire wire, McpEventsStreamFeed feed, McpStreamLease lease, McpEventsStreamBatch first)
+        McpEventsStreamWire wire, McpEventsStreamFeed feed, McpStreamLease lease, McpEventBatch first)
     {
         var streams = services.GetRequiredService<McpEventStreams>();
         var stream = streams.Add();

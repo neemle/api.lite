@@ -14,7 +14,6 @@ internal static class McpEventsStream
     private static Task<IResult> ServeAsync(McpModernCall call, McpEventsStreamRequest request) =>
         McpEventsAccess.AdmittedAsync(call, request.Read.Name, request.Read.Arguments, type => Task.FromResult(
             type.Delivery.HasFlag(McpEventDelivery.Push)
-                ? McpEraResult.Stream(new McpEventsStreamBody(new McpEventsSubscription(
-                    call.Id, call.Caller, call.Http.RequestServices, type, request)))
+                ? McpEraResult.Stream(new McpEventsStreamBody(new McpEventsSubscription(call, type, request)))
                 : McpEventsPollAnswer.NoDelivery(call.Id, "push")));
 }
