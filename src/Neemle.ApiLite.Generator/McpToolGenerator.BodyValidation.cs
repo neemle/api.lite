@@ -17,13 +17,27 @@ public sealed partial class McpToolGenerator
 {
     // The expression the action receives for a body shape: the built shape itself when no call is emitted, otherwise a
     // local of the built shape whose validation is added to checks, which the wrapper writes after its admission and
-    // before it calls the action.
+    // before it calls the action. The checks of the demanded lists follow the rules; in list mode they join the rules'
+    // errors, with or without a validator.
     private CsExpression ValidatedBody(
         List<Diagnostic> notes, Compilation compilation, IParameterSymbol parameter, string tool,
-        INamedTypeSymbol shape, int index, CsExpression built, List<CsStatement> checks, CsExpression[] renamed)
+        INamedTypeSymbol shape, int index, CsExpression built, List<CsStatement> checks, ShapeArguments extras)
     {
-        if (!ValidationGenerator.HasRules(shape, B.IgnoreNames)) return built;
-        if (CallsValidator(shape, compilation)) return CallValidator(index, built, checks, renamed);
+        var listing = ValidationOptions.From(B).ListErrors;
+        var ruled = ValidationGenerator.HasRules(shape, B.IgnoreNames);
+        var called = ruled && CallsValidator(shape, compilation);
+        if (ruled && !called) ReportUnchecked(notes, compilation, parameter, tool, shape);
+        if (listing && (called || extras.Lists.Count > 0))
+            return CallCollector(index, built, checks, extras, called);
+        var passed = called ? CallValidator(index, built, checks) : built;
+        checks.AddRange(ListsSent(extras));
+        return passed;
+    }
+
+    private static void ReportUnchecked(
+        List<Diagnostic> notes, Compilation compilation, IParameterSymbol parameter, string tool,
+        INamedTypeSymbol shape)
+    {
         // A parameter of an action in a referenced assembly has no place in this compilation: a metadata reference
         // keeps none, and a compilation reference keeps one in a tree this compilation does not hold, which a
         // diagnostic may not name.
@@ -46,22 +60,23 @@ public sealed partial class McpToolGenerator
                 ? ReferenceRemedy.Told(UnboundBodyRule, where, tail, arguments)
                 : Diagnostic.Create(UnboundBodyRule, where, arguments));
         }
-        return built;
     }
 
     // A non-nullable list member of the shape has no value of its own, so a call that leaves it out or sends null is
     // refused and tools/list publishes it as required; the other members of a shape are refused where they are bound.
     // It follows the rules of the shape, which answer first.
-    private IEnumerable<CsStatement> ListsSent(IParameterSymbol parameter, IReadOnlyList<string> names)
+    private IEnumerable<CsStatement> ListsSent(ShapeArguments extras)
     {
-        for (var at = 0; at < names.Count; at++)
+        for (var at = 0; at < extras.Lists.Count; at++)
         {
-            var unsent = $"__unsent{parameter.Ordinal}_{at}";
-            yield return Guard(
-                Gen.Is(Args.Member("Unsent").Call(Cs.Id("__a"), Cs.Literal(names[at])), Gen.Capture(unsent)),
-                Cs.Return(Invalid(Cs.Id(unsent))));
+            var unsent = $"__unsent{extras.Ordinal}_{at}";
+            yield return Guard(Unsent(extras.Lists[at].Argument, unsent), Cs.Return(Invalid(Cs.Id(unsent))));
         }
     }
+
+    private CsExpression Unsent(string argument, string captured) =>
+        Gen.Is(Args.Member("Unsent").Call(Cs.Id("__a"), Cs.Literal(argument)), Gen.Capture(captured));
+
     // Whether the wrapper calls the validator for the shape: the one predicate behind the call and behind what
     // tools/list states about the shape's members.
     private static bool CallsValidator(INamedTypeSymbol shape, Compilation compilation) =>
@@ -71,10 +86,8 @@ public sealed partial class McpToolGenerator
 
     // The local, the validator's call and the refusal: the shape built, its text (null when it passes), and the tool
     // error that carries the text, as the REST endpoint answers with it.
-    private CsExpression CallValidator(
-        int index, CsExpression built, List<CsStatement> checks, CsExpression[] renamed)
+    private CsExpression CallValidator(int index, CsExpression built, List<CsStatement> checks)
     {
-        if (ValidationOptions.From(B).ListErrors) return CallCollector(index, built, checks, renamed);
         var local = $"__body{index}";
         var name = "__verr" + index;
         var error = Cs.Id(name);
@@ -92,36 +105,61 @@ public sealed partial class McpToolGenerator
 
     // List mode (APIL-129): Collect in the place of Validate, so a [Check] still runs once. The text of the tool error
     // is the first message, as in first-error mode, and its envelope lists every error. The first body with errors
-    // answers.
+    // answers. A demanded list the call leaves out is one more error, after those of the rules; a shape with no
+    // validator to call collects only those.
     private CsExpression CallCollector(
-        int index, CsExpression built, List<CsStatement> checks, CsExpression[] renamed)
+        int index, CsExpression built, List<CsStatement> checks, ShapeArguments extras, bool called)
     {
         var local = $"__body{index}";
         var listed = "__vsink" + index;
         var sink = Cs.Id(listed);
-        var name = "__verr" + index;
-        var error = Cs.Id(name);
-        var created = new CsExpression(ExpressionKind.New, "", Values<CsExpression>.Empty)
+        var create = Cs.Var(listed, new CsExpression(ExpressionKind.New, "", Values<CsExpression>.Empty)
         {
             Type = EndpointEmit.GlobalType("Neemle.ApiLite.ValidationErrorSink"),
-        };
+        });
+        checks.AddRange(called ? Collecting(local, built, create, sink) : [create]);
+        checks.AddRange(UnsentAdded(extras, sink));
+        checks.Add(ListedRefusal(index, sink, extras.Renamed));
+        return called ? Cs.Id(local) : built;
+    }
+
+    private static CsStatement[] Collecting(string local, CsExpression built, CsStatement create, CsExpression sink) =>
+    [
+        Cs.Var(local, built),
+        EndpointEmit.PragmaWarning(DirectiveAction.Disable, "CS0436"),
+        create,
+        Cs.Statement(Gen.TypeRef("Neemle.ApiLite.Validation.GeneratedValidation")
+            .Member("Collect").Call(Cs.Id(local), sink)),
+        EndpointEmit.PragmaWarning(DirectiveAction.Restore, "CS0436"),
+    ];
+
+    private IEnumerable<CsStatement> UnsentAdded(ShapeArguments extras, CsExpression sink)
+    {
+        for (var at = 0; at < extras.Lists.Count; at++)
+        {
+            var (member, argument) = extras.Lists[at];
+            var unsent = $"__unsent{extras.Ordinal}_{at}";
+            yield return Guard(
+                Unsent(argument, unsent),
+                Cs.Statement(Gen.TypeRef("Neemle.ApiLite.RequiredBody").Member("AddTo")
+                    .Call(sink, Cs.Literal(member), Cs.Id(unsent))));
+        }
+    }
+
+    private CsStatement ListedRefusal(int index, CsExpression sink, CsExpression[] renamed)
+    {
+        var name = "__verr" + index;
+        var error = Cs.Id(name);
         var first = new CsExpression(
             ExpressionKind.Index, "", new Values<CsExpression>(new[] { sink.Member("Errors"), Cs.Literal(0) }));
         var wrapped = new List<CsExpression> { Envelope(ErrorKind("Validation"), error), sink };
         if (renamed.Length > 0) wrapped.AddRange(renamed.Prepend(Cs.Id("__a")));
         var envelope = Gen.TypeRef("Neemle.ApiLite.McpValidationEnvelope").Member("WithErrors")
             .Call(wrapped.ToArray());
-        checks.Add(Cs.Var(local, built));
-        checks.Add(EndpointEmit.PragmaWarning(DirectiveAction.Disable, "CS0436"));
-        checks.Add(Cs.Var(listed, created));
-        checks.Add(Cs.Statement(Gen.TypeRef("Neemle.ApiLite.Validation.GeneratedValidation")
-            .Member("Collect").Call(Cs.Id(local), sink)));
-        checks.Add(EndpointEmit.PragmaWarning(DirectiveAction.Restore, "CS0436"));
-        checks.Add(Guard(
+        return Guard(
             Cs.Binary(CsOperator.GreaterThan, sink.Member("Count"), Cs.Literal(0)),
             Cs.Var(name, first.Member("Message")),
-            Cs.Return(ToolError(error, envelope))));
-        return Cs.Id(local);
+            Cs.Return(ToolError(error, envelope)));
     }
 
     // The members of the shape that the tool reads under other argument names, each as one array for WithErrors: the

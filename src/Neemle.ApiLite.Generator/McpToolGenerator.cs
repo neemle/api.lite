@@ -970,7 +970,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
             if (BodyShapeOf(p.Type) is { } shape && Positional(shape) is { Length: > 0 } fields)
             {
                 var parts = new List<CsExpression>();
-                var lists = new List<string>();
+                var lists = new List<(string Member, string Argument)>();
                 var called = CallsValidator(shape, c);
                 IReadOnlyList<ValidationRule> enforced =
                     called ? ValidationGenerator.Enforced(shape, c.Assembly) : [];
@@ -1006,7 +1006,10 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                     {
                         var demanded = field.Type.NullableAnnotation == NullableAnnotation.NotAnnotated;
                         if (demanded)
-                            lists.Add(aliases.TryGetValue(slot, out var spelt) ? spelt[0] : Casing.Camel(field.Name));
+                        {
+                            var wire = Casing.Camel(field.Name);
+                            lists.Add((wire, aliases.TryGetValue(slot, out var spelt) ? spelt[0] : wire));
+                        }
                         if (element.SpecialType == SpecialType.System_String)
                             forced = new Binder(
                                 "TryStrSet", "array", true, true, BareString: true, Trailing: [Cs.Literal(demanded)]);
@@ -1021,9 +1024,8 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 callArgs.Add(ValidatedBody(
                     notes, c, p, tool, shape, callArgs.Count,
                     Gen.New(Gen.TypeOf(shape.ToDisplayString()), parts.ToArray()), bodyChecks,
-                    Renamed(aliases, p.Name, fields)));
-                demandedLists.UnionWith(lists);
-                bodyChecks.AddRange(ListsSent(p, lists));
+                    new ShapeArguments(Renamed(aliases, p.Name, fields), p.Ordinal, lists)));
+                demandedLists.UnionWith(lists.Select(x => x.Argument));
                 continue;
             }
 

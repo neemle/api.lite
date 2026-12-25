@@ -186,7 +186,9 @@ query parameter sent twice (`?d=1&d=2`).
   constructor parameter with no default binds it. A known limit: the codec of the default JSON path sets every
   `init` member, so there a left-out one would lose its initializer and is refused as required instead (send the
   member); `ApiLiteJson=stj` keeps the declared default. The fix belongs in `Neemle.JsonLite`. A rule of the type
-  that refuses answers first, with its own text.
+  that refuses answers first, with its own text. With `ApiLiteValidationErrors=list` every missing or `null` member is
+  an entry of `errors` with the code `required`, after the errors of the rules; a field a rule has already reported
+  keeps the rule's entry. MCP does the same for the required body lists below.
 - MCP, required body members: a non-nullable list member of a body that is left out, or sent as `null`, answers the
   same text as a tool error of kind `Validation`, after the rules of the body; `tools/list` marks it `required`, and
   an empty list is taken. The other members are refused where they are bound. A list that is an action parameter of
