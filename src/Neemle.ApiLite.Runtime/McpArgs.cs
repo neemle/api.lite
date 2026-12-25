@@ -370,6 +370,8 @@ public static class McpArgs
     public static bool TryGuidSet(JsonElement a, string name, out List<Guid>? value, out string error) =>
         McpScalarReads.TryGuidSet(a, name, false, out value, out error);
 
+    public static string? Unsent(JsonElement a, string name, bool required) => McpScalarReads.Unsent(a, name, required);
+
     public static bool TryReadable(JsonElement a, string name, string form, out string error) =>
         McpScalarReads.TryReadable(a, name, form, out error);
 

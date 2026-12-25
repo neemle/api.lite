@@ -977,6 +977,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 callArgs.Add(ValidatedBody(
                     notes, c, p, tool, shape, callArgs.Count,
                     Gen.New(Gen.TypeOf(shape.ToDisplayString()), parts.ToArray()), bodyChecks));
+                bodyChecks.AddRange(ListsSent(c, p, shape, fields, aliases));
                 continue;
             }
 

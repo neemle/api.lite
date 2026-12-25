@@ -102,12 +102,26 @@ internal sealed class RequiredMembers
         return "{" + string.Join(",", members) + "}";
     }
 
+    // Whether a request must carry the member at all: the one predicate the check of REST bodies and the OpenAPI
+    // document share.
+    internal static bool Demands(
+        OpenApiWireSettings wire, IAssemblySymbol host, INamedTypeSymbol owner, ISymbol member) =>
+        (new RequiredMembers(wire, host).Flags(owner, member) & Present) != 0;
+
     private string Entry(INamedTypeSymbol owner, ISymbol member, int depth)
+    {
+        var flags = Ask(Flags(owner, member));
+        return "[" + flags + ","
+            + (OpenApiBodySchema.Converted(member.GetAttributes()) ? -1 : Node(OpenApiBodySchema.TypeOf(member), depth))
+            + "]";
+    }
+
+    private int Flags(INamedTypeSymbol owner, ISymbol member)
     {
         var type = OpenApiBodySchema.TypeOf(member);
         var attributes = member.GetAttributes();
         var flags = IsMarked(member, attributes) ? Present : 0;
-        if (OpenApiBodySchema.Converted(attributes)) return "[" + Ask(flags) + ",-1]";
+        if (OpenApiBodySchema.Converted(attributes)) return flags;
 
         var wrapper = Wrapper(Bare(type));
         if (wrapper == "Neemle.ApiLite.Optional<T>")
@@ -118,7 +132,7 @@ internal sealed class RequiredMembers
         else if (wrapper is null && !OpenApiBodySchema.IsAnyJson(Bare(type)) && !AllowsNull(type))
             flags |= HasDefault(owner, member) ? NotNull : NotNull | Present;
 
-        return "[" + Ask(flags) + "," + Node(type, depth) + "]";
+        return flags;
     }
 
     private bool IsMarked(ISymbol member, IEnumerable<AttributeData> attributes) =>

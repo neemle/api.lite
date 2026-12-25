@@ -158,6 +158,10 @@ query parameter sent twice (`?d=1&d=2`).
   marked. A known limit: the codec of the default JSON path sets every `init` member, so there a left-out one would lose
   its initializer and is refused as required instead (send the member); `ApiLiteJson=stj` keeps the declared default. The
   fix belongs in `Neemle.JsonLite`. A rule of the type that refuses answers first, with its own text.
+- MCP, required body members: a list member of a body that is left out though it has no default, or sent as `null` where
+  its type has none, answers the same text as a tool error of kind `Validation`, after the rules of the body; the other
+  members are refused where they are bound. A list that is an action parameter of its own is not covered: left out, it is
+  still `null`. The OpenAPI document lists every required member of a body type in `required`.
 - REST, route and query: a non-empty value that does not parse for a nullable typed parameter answers `400` with
   `{"error":"route parameter 'id' must be a valid int"}` or `{"error":"query parameter 'size' must be a valid int"}`. An
   absent or empty value is `null`. A `string?` takes any text.

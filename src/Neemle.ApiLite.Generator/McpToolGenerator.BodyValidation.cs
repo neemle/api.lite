@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 using Neemle.CSharpComposer;
@@ -46,6 +47,31 @@ public sealed partial class McpToolGenerator
             return built;
         }
         return CallValidator(index, built, checks);
+    }
+
+    // A list member of the shape that the call leaves out, though it has no default, or sends as null, though its type
+    // has none: the other members of a shape are refused where they are bound. It follows the rules of the shape, which
+    // answer first.
+    private IEnumerable<CsStatement> ListsSent(
+        Compilation compilation, IParameterSymbol parameter, INamedTypeSymbol shape,
+        ImmutableArray<IPropertySymbol> fields, Dictionary<string, ImmutableArray<string>> aliases)
+    {
+        var lists = fields.Where(f => SetElement(Unwrapped(f.Type)) is not null && !OptionalSlot(f.Type)).ToList();
+        for (var at = 0; at < lists.Count; at++)
+        {
+            var field = lists[at];
+            var name = aliases.TryGetValue($"{parameter.Name}.{field.Name}", out var spelt)
+                ? spelt[0]
+                : Casing.Camel(field.Name);
+            var required = WireMembers.Parameter(field, shape, compilation.Assembly, false)
+                is not { HasExplicitDefaultValue: true };
+            var unsent = $"__unsent{parameter.Ordinal}_{at}";
+            yield return Guard(
+                Gen.Is(
+                    Args.Member("Unsent").Call(Cs.Id("__a"), Cs.Literal(name), Cs.Literal(required)),
+                    Gen.Capture(unsent)),
+                Cs.Return(Invalid(Cs.Id(unsent))));
+        }
     }
 
     // The local, the validator's call and the refusal: the shape built, its text (null when it passes), and the tool
