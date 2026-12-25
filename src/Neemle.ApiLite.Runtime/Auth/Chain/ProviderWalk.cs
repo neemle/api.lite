@@ -29,7 +29,9 @@ internal static class ProviderWalk
         try
         {
             pending = provider.AuthenticateAsync(ctx, linked.Token);
-            return Classify(await pending.WaitAsync(linked.Token));
+            var result = await pending.WaitAsync(linked.Token);
+            linked.Token.ThrowIfCancellationRequested();
+            return Classify(result);
         }
         catch (Exception)
         {

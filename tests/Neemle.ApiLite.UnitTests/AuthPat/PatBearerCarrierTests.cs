@@ -38,6 +38,16 @@ public sealed class PatBearerCarrierTests
         Assert.Equal([Token], lookups.Tokens);
     }
 
+    [Fact(DisplayName = "[SEC][UC-031] [APIL-135 AC3] a tab after the separating space belongs to the token: Failed, "
+        + "and the delegate is not called")]
+    public async Task A_tab_before_the_token_is_failed()
+    {
+        var (result, lookups) = await Offer(Header("Authorization", "Bearer \t" + Token));
+
+        Assert.Equal(AuthResultKind.Failed, result.Kind);
+        Assert.Equal(0, lookups.Calls);
+    }
+
     [Theory(DisplayName = "[UC-031] [APIL-135 AC5] a credential of another scheme is Anonymous and is not looked up")]
     [InlineData("Basic dXNlcjpwYXNz")]
     [InlineData("Basic")]
