@@ -42,6 +42,21 @@ public sealed class DeliveryTests
         });
     }
 
+    [Fact(DisplayName = "[SEC][UC-045] [APIL-120 AC6] two successive messages are judged each in a DI scope of its own")]
+    public async Task Each_message_is_judged_in_its_own_scope()
+    {
+        using var rig = new DeliveryRig();
+        await rig.SubscribeAsync();
+        await rig.Publish("evt_1");
+        await rig.Publish("evt_2");
+
+        await rig.DeliverAsync();
+
+        Assert.Equal(2, rig.Endpoint.Requests.Count);
+        Assert.Equal(2, rig.Asked.Count);
+        Assert.NotSame(rig.Asked[0].Services, rig.Asked[1].Services);
+    }
+
     [Fact(DisplayName = "[SEC][UC-045] [APIL-120 AC1] [APIL-120 AC6] a subscription with arguments is read and gated "
                         + "with them")]
     public async Task The_arguments_of_a_subscription()
