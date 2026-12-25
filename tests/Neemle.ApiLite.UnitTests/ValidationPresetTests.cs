@@ -20,7 +20,8 @@ public sealed class ValidationPresetTests
         public sealed record Contact(
             [property: Required, Email] string Mail = null,
             [property: Url] string Site = null,
-            [property: Email(ErrorMessage = "{Field} is no address", Code = "no-mail")] Optional<string> Backup = default,
+            [property: Email(ErrorMessage = "{Field} is no address", Code = "no-mail")]
+            Optional<string> Backup = default,
             [property: Url(ErrorMessage = "{Field} is no link of {Name}", Code = "no-link")]
             Optional<string> Home = default);
 
