@@ -24,8 +24,7 @@ public sealed class DelegationNoInteractionTests
 
         Assert.Equal(kind, result.Kind);
         Assert.Null(result.ChallengeToSend);
-        Assert.Equal((0, 0, 0, 0), recorder.Interactions);
-        Assert.Equal(1, recorder.Authentications);
+        AssertOnlyAuthenticated();
     }
 
     [Fact(DisplayName = "[SEC][UC-031][SEC][UC-033] a throwing handler leaves the provider as its exception: no "
@@ -36,8 +35,7 @@ public sealed class DelegationNoInteractionTests
 
         await Assert.ThrowsAsync<InvalidOperationException>(Ask);
 
-        Assert.Equal((0, 0, 0, 0), recorder.Interactions);
-        Assert.Equal(1, recorder.Authentications);
+        AssertOnlyAuthenticated();
     }
 
     [Fact(DisplayName = "[SEC][UC-031] stated limit: protocol validation is the host handler's and this fake handler "
@@ -47,6 +45,12 @@ public sealed class DelegationNoInteractionTests
         var result = await Claimed(("sub", User), ("exp", "1"), ("iss", "https://untrusted.example.com"));
 
         Assert.Equal(User, PrincipalOf(result).Subject);
+    }
+
+    private void AssertOnlyAuthenticated()
+    {
+        Assert.Equal((0, 0, 0, 0), recorder.Interactions);
+        Assert.Equal(1, recorder.Authentications);
     }
 
     private Task<AuthResult> Ask() => Authenticate(Provider(), recorder.AddTo(Services(scripts)));
