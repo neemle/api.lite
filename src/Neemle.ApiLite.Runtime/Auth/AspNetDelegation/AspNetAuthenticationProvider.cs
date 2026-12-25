@@ -23,14 +23,16 @@ namespace Neemle.ApiLite;
 /// pipeline, ASP.NET calls the handler before this library does. A handler that throws then ends the request with the
 /// host's error handling (500 by default), not 401; <c>ProviderTimeout</c> does not bound that call, so a slow handler
 /// delays the request and a late success is accepted. The same limit applies when the default authenticate scheme
-/// forwards to the delegated scheme, or the delegated scheme forwards to the default. To avoid it, do not make the
-/// delegated scheme the default authenticate scheme, and let neither of the two forward to the other.
+/// forwards to the delegated scheme, or the delegated scheme forwards to the default, whether directly or
+/// through a chain of forwards, and when both forward to a third scheme. To avoid it, do not make the
+/// delegated scheme the default authenticate scheme, and let no forwarding, direct or chained, lead the two to
+/// the same handler.
 /// </para>
 /// <para>
 /// Blocking. On a scheme that ASP.NET does not run before this library (not the default authenticate scheme, and with
-/// no forwarding between it and the default in either direction), a handler that blocks its thread is not interrupted
-/// by <c>ProviderTimeout</c>: the request is held for as long as the handler blocks, and a result it gives at or after
-/// the bound is then refused with 401.
+/// no forwarding that leads it and the default to the same handler), a handler that blocks its thread is not
+/// interrupted by <c>ProviderTimeout</c>: the request is held for as long as the handler blocks, and a result it gives
+/// at or after the bound is then refused with 401.
 /// </para>
 /// </remarks>
 public sealed class AspNetAuthenticationProvider : IAuthenticationProvider
