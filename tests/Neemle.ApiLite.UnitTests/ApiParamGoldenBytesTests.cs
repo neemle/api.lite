@@ -1,6 +1,5 @@
 using System.Reflection;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -16,7 +15,7 @@ namespace Neemle.ApiLite.Tests;
 // parameter nodes of the served document. A statement is compared token by token (layout is not pinned), and a string
 // literal by its value.
 [Trait("Layer", "Unit")]
-public sealed partial class ApiParamGoldenBytesTests
+public sealed class ApiParamGoldenBytesTests
 {
     private const string Source = """
         using System;
@@ -105,6 +104,11 @@ public sealed partial class ApiParamGoldenBytesTests
 
     private const string FirstUuid = "00000000-0000-0000-0000-000000000001";
 
+    // Written out here: a text taken from the generator would follow a change to it.
+    private const string Twice =
+        "one was supplied more than once and takes a single value. Which occurrence wins is not defined, and a later "
+        + "occurrence would silently override what an earlier one asked for — so this is refused rather than guessed.";
+
     private static readonly Lazy<(Assembly Assembly, Compilation Output)> Built = new(() =>
     {
         var run = GeneratorCompileHarness.Run(
@@ -176,15 +180,30 @@ public sealed partial class ApiParamGoldenBytesTests
     private static string Every(string name, string local, params Refusal[] refusals) =>
         $"if ({local} is {{ }}) {{ foreach (var __cv_{name} in {local}) {{ {Returns(refusals)} }} }}";
 
-    private static string Tokens(IEnumerable<SyntaxToken> tokens) =>
-        string.Join(" ", tokens.Select(t => t.IsKind(SyntaxKind.StringLiteralToken) ? "«" + t.ValueText + "»" : t.Text))
-            .Replace(" , }", " }", StringComparison.Ordinal);
+    // A comma before a closing brace is layout, so that token is dropped; a literal keeps its text.
+    private static string Tokens(IEnumerable<SyntaxToken> tokens)
+    {
+        var all = tokens.ToArray();
+        return string.Join(" ", all
+            .Where((t, i) => !(t.IsKind(SyntaxKind.CommaToken) && i + 1 < all.Length
+                && all[i + 1].IsKind(SyntaxKind.CloseBraceToken)))
+            .Select(t => t.IsKind(SyntaxKind.StringLiteralToken) ? "«" + t.ValueText + "»" : t.Text));
+    }
 
     private static string Expected(string statement) =>
         Tokens(SyntaxFactory.ParseStatement(statement).DescendantTokens());
 
-    [GeneratedRegex(@"^(\w+)\??\.Count > 1$")]
-    private static partial Regex SingleCondition();
+    // The count test of a Single parameter, name.Count > 1 or name?.Count > 1, read from the syntax.
+    private static bool IsSingleCount(ExpressionSyntax condition) =>
+        condition is BinaryExpressionSyntax { Right: LiteralExpressionSyntax { Token.ValueText: "1" } } binary
+        && binary.IsKind(SyntaxKind.GreaterThanExpression)
+        && binary.Left is
+            MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax, Name.Identifier.ValueText: "Count" }
+            or ConditionalAccessExpressionSyntax
+            {
+                Expression: IdentifierNameSyntax,
+                WhenNotNull: MemberBindingExpressionSyntax { Name.Identifier.ValueText: "Count" },
+            };
 
     // A statement that holds a parameter to its constraints: the block of a bound value, the loop over a repeated one,
     // the test of a value that may be absent and the count of a Single parameter.
@@ -195,7 +214,7 @@ public sealed partial class ApiParamGoldenBytesTests
             && (local.StartsWith("__cv_", StringComparison.Ordinal)
                 || local.StartsWith("__cs_", StringComparison.Ordinal)),
         ForEachStatementSyntax each => each.Identifier.Text.StartsWith("__cv_", StringComparison.Ordinal),
-        IfStatementSyntax test => SingleCondition().IsMatch(test.Condition.ToString())
+        IfStatementSyntax test => IsSingleCount(test.Condition)
             || (test.Condition is IsPatternExpressionSyntax
                 && test.DescendantTokens().Any(t => t.Text.StartsWith("__cv_", StringComparison.Ordinal))),
         _ => false,
@@ -227,7 +246,7 @@ public sealed partial class ApiParamGoldenBytesTests
             Optional("word", Set("word", "open", "closed")),
             Required("name", Shortest("name", 2), Longest("name", 3)),
             Each("tags", Shortest("tags", 1), Longest("tags", 3)),
-            Answered("one.Count > 1", ApiParams.Repeated("one")),
+            Answered("one.Count > 1", Twice),
             Each("one", Set("one", "a", "b")),
             Optional("both", Ordered),
             Optional("range", Least("range", "5", "5"), Most("range", "2", "2")),
@@ -256,7 +275,7 @@ public sealed partial class ApiParamGoldenBytesTests
             Bound("word", "__k1", Set("word", "open", "closed")),
             Bound("name", "__b2", Shortest("name", 2), Longest("name", 3)),
             Every("tags", "__k3", Shortest("tags", 1), Longest("tags", 3)),
-            Returned("__k4?.Count > 1", ApiParams.Repeated("one")),
+            Returned("__k4?.Count > 1", Twice),
             Every("one", "__k4", Set("one", "a", "b")),
             Bound("both", "__k0", Ordered),
             Bound("range", "__k1", Least("range", "5", "5"), Most("range", "2", "2")),
@@ -281,6 +300,13 @@ public sealed partial class ApiParamGoldenBytesTests
         return (answer.StatusCode, answer.Text);
     }
 
+    // The action ran: 200, and the answer holds what that action alone writes.
+    private static void Ran(string action, (int Status, string Body) answer)
+    {
+        Assert.Equal(200, answer.Status);
+        Assert.Contains("ran:" + action, answer.Body, StringComparison.Ordinal);
+    }
+
     [Theory(DisplayName = "[SEC][UC-026] a value at its bound, a canonical format and an absent optional value run "
                           + "the action")]
     [InlineData("formats", "")]
@@ -298,15 +324,14 @@ public sealed partial class ApiParamGoldenBytesTests
     [InlineData("wide", "")]
     [InlineData("wide", "?big=2&part=0.5&money=1")]
     [InlineData("wide", "?big=4&part=1.1&money=9.070368868759527")]
-    public async Task A_value_inside_runs(string path, string query) =>
-        Assert.Equal(200, (await Call(path, query)).Status);
+    public async Task A_value_inside_runs(string path, string query) => Ran(path, await Call(path, query));
 
     [Theory(DisplayName = "[SEC][UC-026] a text at its length bound and a value of its set run the action")]
     [InlineData("ab", "?name=ab")]
     [InlineData("abcd", "?name=abc&word=open")]
     [InlineData("ab", "?name=ab&word=closed&tags=a&tags=abc&one=b")]
     public async Task A_text_inside_runs(string key, string query) =>
-        Assert.Equal(200, (await Call("text/{key}", query, key)).Status);
+        Ran("text", await Call("text/{key}", query, key));
 
     [Theory(DisplayName = "[SEC][UC-026] a text outside its constraint is refused with the exact body")]
     [InlineData("a", "?name=ab", "key must be at least 2 characters")]
@@ -326,7 +351,7 @@ public sealed partial class ApiParamGoldenBytesTests
     [Fact(DisplayName = "[SEC][UC-026] a Single parameter sent twice is refused before its values are checked")]
     public async Task A_single_parameter_sent_twice_is_refused() =>
         Assert.Equal(
-            (400, "{\"error\":\"" + ApiParams.Repeated("one") + "\"}"),
+            (400, "{\"error\":\"" + Twice + "\"}"),
             await Call("text/{key}", "?name=ab&one=c&one=c", "ab"));
 
     [Theory(DisplayName = "[SEC][UC-026] a number, a format or a set outside its constraint is refused with the "
@@ -427,7 +452,7 @@ public sealed partial class ApiParamGoldenBytesTests
         Assert.Equal("[" + string.Join(",", nodes) + "]", parameters.GetRawText());
     }
 
-    private static string[] Refusals(string type, string constraint)
+    private static GeneratorCompileHarness.Outcome RouteToken(string type, string constraint)
     {
         var source = $$"""
             using System.Threading.Tasks;
@@ -445,11 +470,13 @@ public sealed partial class ApiParamGoldenBytesTests
                 }
             }
             """;
-        var run = GeneratorCompileHarness.Run(
+        return GeneratorCompileHarness.Run(
             GeneratorCompileHarness.Compile("RouteToken", source, GeneratorCompileHarness.PlatformReferences()),
             new ApiGenerator());
-        return [.. run.Diagnostics.Where(d => d.Id == "APILITE012").Select(d => d.GetMessage())];
     }
+
+    private static string[] Refusals(string type, string constraint) =>
+        [.. RouteToken(type, constraint).Diagnostics.Where(d => d.Id == "APILITE012").Select(d => d.GetMessage())];
 
     [Theory(DisplayName = "[SEC][UC-026] a text constraint on a route token that is not a string is APILITE012: the "
                           + "check it would emit does not compile")]
@@ -472,8 +499,14 @@ public sealed partial class ApiParamGoldenBytesTests
     [Theory(DisplayName = "[UC-026] a string route token takes a text constraint")]
     [InlineData("string")]
     [InlineData("string?")]
-    public void A_string_route_token_takes_a_text_constraint(string type) =>
-        Assert.Empty(Refusals(type, "MinLength = 1"));
+    public void A_string_route_token_takes_a_text_constraint(string type)
+    {
+        var run = RouteToken(type, "MinLength = 1");
+
+        EndpointRuntimeHarness.AssertNoErrors("generator", run.Diagnostics);
+        EndpointRuntimeHarness.AssertNoErrors("compilation", run.Output.GetDiagnostics());
+        Assert.DoesNotContain(run.Diagnostics, d => d.Id == "APILITE012");
+    }
 
     [Theory(DisplayName = "[UC-026] the capacity of a route token follows the type it is read as")]
     [InlineData("string", "string", true)]
