@@ -121,10 +121,7 @@ public sealed class PollErrorTests
         var refused = await closed.PollAsync(Params());
 
         Assert.Equal(200, unsupported.Status);
-        GoldenJson.AssertByteExact(
-            """{"jsonrpc":"2.0","id":1,"error":{"code":-32026,"message":"Unsupported","""
-            + "\"data\":{\"feature\":\"deliveryMode\",\"value\":\"poll\"}}}",
-            unsupported.Body);
+        GoldenJson.AssertByteExact(NoDelivery("poll"), unsupported.Body);
         GoldenJson.AssertByteExact(Failure(-32024, "Forbidden"), refused.Body);
     }
 

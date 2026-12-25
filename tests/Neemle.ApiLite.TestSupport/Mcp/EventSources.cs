@@ -6,6 +6,11 @@ internal static class EventSources
 {
     internal static byte[] Key => [.. Enumerable.Range(0, 32).Select(i => (byte)i)];
 
+    internal static JsonDocumentOptions Lenient => new()
+    {
+        CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true,
+    };
+
     internal static JsonElement Json(string text, int depth = 64)
     {
         using var document = JsonDocument.Parse(text, new JsonDocumentOptions { MaxDepth = depth });

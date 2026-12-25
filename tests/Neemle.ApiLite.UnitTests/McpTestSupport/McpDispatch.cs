@@ -8,12 +8,6 @@ namespace Neemle.ApiLite.Tests;
 
 internal static class McpDispatch
 {
-    internal static string Request(string method, string? parameters, string id = "1")
-    {
-        var tail = parameters is null ? "" : ",\"params\":" + parameters;
-        return $"{{\"jsonrpc\":\"2.0\",\"id\":{id},\"method\":\"{method}\"{tail}}}";
-    }
-
     internal static async Task<IResult> HandleAsync(DefaultHttpContext context, string request, string? user)
     {
         using var document = JsonDocument.Parse(request);

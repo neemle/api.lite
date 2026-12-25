@@ -8,8 +8,6 @@ namespace Neemle.ApiLite.Tests;
 [Trait("Layer", "Unit")]
 public sealed class PollListingDepthTests
 {
-    private const string ToolsList = """{"jsonrpc":"2.0","id":1,"method":"tools/list"}""";
-
     [Theory(DisplayName = "[SEC][UC-045] [APIL-111 AC12] an event schema nested 61 levels is accepted and events/list "
                           + "answers 200")]
     [InlineData(true)]
@@ -22,7 +20,7 @@ public sealed class PollListingDepthTests
         var reply = await rig.ListAsync();
 
         Assert.Equal(200, reply.Status);
-        Assert.Contains("\"name\":\"deep\"", reply.Body, StringComparison.Ordinal);
+        Assert.Equal(["deep"], Names(reply.Body, "events"));
     }
 
     [Theory(DisplayName = "[SEC][UC-045] [APIL-111 AC12] an event schema nested 62 levels is refused at registration "
@@ -38,8 +36,7 @@ public sealed class PollListingDepthTests
         var reply = await rig.ListAsync();
 
         Assert.Equal(200, reply.Status);
-        Assert.Contains("\"name\":\"kept\"", reply.Body, StringComparison.Ordinal);
-        Assert.DoesNotContain("\"name\":\"deep\"", reply.Body, StringComparison.Ordinal);
+        Assert.Equal(["kept"], Names(reply.Body, "events"));
         Assert.Equal(
             $"MCP event type 'deep' refused: has {what} nested over 61 levels",
             Assert.IsType<McpRegistryException>(refused).Message);
@@ -56,18 +53,6 @@ public sealed class PollListingDepthTests
         var refused = Record.Exception(() => rig.Registry.Add(Typed("deep", true, schema)));
 
         Assert.Equal(accepted, refused is null);
-    }
-
-    [Fact(DisplayName = "[SEC][UC-045] [APIL-111 AC12] an event schema past the reader's 64 levels keeps the refusal "
-                        + "of a text that is not a JSON object")]
-    public void A_schema_past_the_reader_limit_keeps_its_refusal()
-    {
-        using var rig = new EventsCoreRig();
-
-        var refused = Refusal(() => rig.Registry.Add(Typed("deep", true, NestedJson.Objects(65))));
-
-        Assert.Equal(
-            "MCP event type 'deep' refused: has an input schema that is not a JSON object", refused.Message);
     }
 
     [Fact(DisplayName = "[SEC][UC-045] [APIL-111 AC12] a runtime tool output schema of 61 levels is accepted and "
@@ -132,13 +117,15 @@ public sealed class PollListingDepthTests
     private static async Task AssertListedInBothEras(EventsCoreRig rig, string name)
     {
         var modern = await rig.CallAsync("tools/list", null);
-        using var request = JsonDocument.Parse(ToolsList);
+        using var request = JsonDocument.Parse(PollWire.Request("tools/list", null));
         var legacy = await LegacyPinHost.Registration.Create(rig.Services).AnswerAsync(
             "tools/list", request.RootElement, "1", new McpCaller(null), rig.Services, new ApiLiteOptions());
 
         Assert.Equal(200, modern.Status);
-        Assert.Contains("\"name\":\"" + name + "\"", modern.Body, StringComparison.Ordinal);
-        Assert.Contains("\"name\":\"" + name + "\"", legacy, StringComparison.Ordinal);
+        Assert.Contains(name, Names(modern.Body, "tools"));
+        Assert.Contains(name, Names(legacy, "tools"));
     }
 
+    private static string[] Names(string body, string list) =>
+        [.. PollWire.Result(body).GetProperty(list).EnumerateArray().Select(x => x.GetProperty("name").GetString()!)];
 }

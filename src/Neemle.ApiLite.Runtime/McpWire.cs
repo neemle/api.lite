@@ -5,17 +5,8 @@ namespace Neemle.ApiLite;
 
 public static class McpWire
 {
-    public static string Envelope(string id, string resultJson)
-    {
-        using var ms = new MemoryStream();
-        using var w = new Utf8JsonWriter(ms);
-        w.WriteStartObject();
-        w.WriteString("jsonrpc", "2.0");
-        w.WritePropertyName("id"); w.WriteRawValue(id);
-        w.WritePropertyName("result"); w.WriteRawValue(resultJson);
-        w.WriteEndObject(); w.Flush();
-        return Encoding.UTF8.GetString(ms.ToArray());
-    }
+    public static string Envelope(string id, string resultJson) =>
+        McpRpcFrame.Value(id, "result", w => w.WriteRawValue(resultJson));
 
     public static string ToToolResult<T>(
         string id, Outcome<T> outcome, Func<T?, string> onOk, Func<T?, string>? onStructured = null) =>
@@ -44,45 +35,15 @@ public static class McpWire
         return Encoding.UTF8.GetString(ms.ToArray());
     }
 
-    public static string ToolText(string id, string text, string? structuredContentJson = null)
-    {
-        using var ms = new MemoryStream();
-        using var w = new Utf8JsonWriter(ms);
-        w.WriteStartObject();
-        w.WriteString("jsonrpc", "2.0");
-        w.WritePropertyName("id"); w.WriteRawValue(id);
-        w.WritePropertyName("result"); w.WriteStartObject();
-        w.WritePropertyName("content"); w.WriteStartArray();
-        w.WriteStartObject(); w.WriteString("type", "text"); w.WriteString("text", text); w.WriteEndObject();
-        w.WriteEndArray();
-        if (structuredContentJson is not null)
-        {
-            w.WritePropertyName("structuredContent");
-            w.WriteRawValue(structuredContentJson);
-        }
-        w.WriteEndObject(); w.WriteEndObject(); w.Flush();
-        return Encoding.UTF8.GetString(ms.ToArray());
-    }
+    public static string ToolText(string id, string text, string? structuredContentJson = null) =>
+        McpRpcFrame.Write(id, "result", w => WriteContent(w, text, structuredContentJson));
 
-    public static string ToolError(string id, string message, string? structuredContentJson = null)
-    {
-        using var ms = new MemoryStream();
-        using var w = new Utf8JsonWriter(ms);
-        w.WriteStartObject();
-        w.WriteString("jsonrpc", "2.0");
-        w.WritePropertyName("id"); w.WriteRawValue(id);
-        w.WritePropertyName("result"); w.WriteStartObject(); w.WriteBoolean("isError", true);
-        w.WritePropertyName("content"); w.WriteStartArray();
-        w.WriteStartObject(); w.WriteString("type", "text"); w.WriteString("text", message); w.WriteEndObject();
-        w.WriteEndArray();
-        if (structuredContentJson is not null)
+    public static string ToolError(string id, string message, string? structuredContentJson = null) =>
+        McpRpcFrame.Write(id, "result", w =>
         {
-            w.WritePropertyName("structuredContent");
-            w.WriteRawValue(structuredContentJson);
-        }
-        w.WriteEndObject(); w.WriteEndObject(); w.Flush();
-        return Encoding.UTF8.GetString(ms.ToArray());
-    }
+            w.WriteBoolean("isError", true);
+            WriteContent(w, message, structuredContentJson);
+        });
 
     public static string WithNotice(string response, string field, string code, string messageKey, string message, string prose)
     {
@@ -146,6 +107,17 @@ public static class McpWire
         return Encoding.UTF8.GetString(ms.ToArray());
     }
 
+    private static void WriteContent(Utf8JsonWriter w, string text, string? structuredContentJson)
+    {
+        w.WritePropertyName("content");
+        w.WriteStartArray();
+        WriteProse(w, text);
+        w.WriteEndArray();
+        if (structuredContentJson is null) return;
+        w.WritePropertyName("structuredContent");
+        w.WriteRawValue(structuredContentJson);
+    }
+
     private static void WriteProse(Utf8JsonWriter w, string prose)
     {
         w.WriteStartObject(); w.WriteString("type", "text"); w.WriteString("text", prose); w.WriteEndObject();
@@ -161,17 +133,11 @@ public static class McpWire
         w.WriteEndObject();
     }
 
-    public static string RpcError(string id, int code, string message)
+    public static string RpcError(string id, int code, string message) => McpRpcFrame.Write(id, "error", w =>
     {
-        using var ms = new MemoryStream();
-        using var w = new Utf8JsonWriter(ms);
-        w.WriteStartObject();
-        w.WriteString("jsonrpc", "2.0");
-        w.WritePropertyName("id"); w.WriteRawValue(id);
-        w.WritePropertyName("error"); w.WriteStartObject(); w.WriteNumber("code", code); w.WriteString("message", message); w.WriteEndObject();
-        w.WriteEndObject(); w.Flush();
-        return Encoding.UTF8.GetString(ms.ToArray());
-    }
+        w.WriteNumber("code", code);
+        w.WriteString("message", message);
+    });
 
     public static string J(string s)
     {

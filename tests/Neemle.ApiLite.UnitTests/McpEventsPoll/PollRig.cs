@@ -51,24 +51,20 @@ internal sealed class PollRig : IDisposable
     {
         var more = arguments is null ? "" : "\"arguments\":" + arguments;
         var reply = await PollAsync(PollWire.Params(more: more), User);
-        return PollWire.Result(reply.Body).GetProperty("cursor").GetString()!;
+        return PollWire.Cursor(reply.Body);
     }
 
-    internal Task<(int Status, string Body)> PollAsync(
-        string? parameters, string? user = User, DefaultHttpContext? context = null) =>
-        CallAsync("events/poll", parameters, user, context ?? new DefaultHttpContext());
+    internal Task<(int Status, string Body)> PollAsync(string? parameters, string? user = User) =>
+        CallAsync("events/poll", parameters, user);
 
-    internal Task<(int Status, string Body)> ListAsync(string? user) =>
-        CallAsync("events/list", null, user, new DefaultHttpContext());
+    internal Task<(int Status, string Body)> ListAsync(string? user) => CallAsync("events/list", null, user);
 
     public void Dispose() => provider.Dispose();
 
-    private Task<(int Status, string Body)> CallAsync(
-        string method, string? parameters, string? user, DefaultHttpContext context)
+    private Task<(int Status, string Body)> CallAsync(string method, string? parameters, string? user)
     {
-        context.RequestServices = provider;
-        context.RequestAborted = Aborted;
+        var context = new DefaultHttpContext { RequestServices = provider, RequestAborted = Aborted };
         provider.GetRequiredService<IHttpContextAccessor>().HttpContext = context;
-        return McpDispatch.CallAsync(context, McpDispatch.Request(method, parameters), user);
+        return McpDispatch.CallAsync(context, PollWire.Request(method, parameters), user);
     }
 }

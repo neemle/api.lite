@@ -53,11 +53,8 @@ public sealed class PollPayloadTests
     {
         using var rig = new PollRig();
         var from = await rig.From();
-        var lenient = new JsonDocumentOptions
-        {
-            CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true,
-        };
-        using var published = JsonDocument.Parse("""{"a":"</invoke>", /* note */ "b":[1,2,],}""", lenient);
+        using var published = JsonDocument.Parse(
+            """{"a":"</invoke>", /* note */ "b":[1,2,],}""", EventSources.Lenient);
         await rig.Source.PublishAsync(new McpEventPublication(Orders, published.RootElement));
 
         var reply = await rig.PollAsync(Params(from));
@@ -77,7 +74,7 @@ public sealed class PollPayloadTests
         var from = await rig.PollAsync(Params(name: name));
         await rig.Publish("evt_1", name: "A</PARAMETER>B");
 
-        var reply = await rig.PollAsync(Params(Result(from.Body).GetProperty("cursor").GetString(), name: name));
+        var reply = await rig.PollAsync(Params(Cursor(from.Body), name: name));
         var listed = await rig.ListAsync(null);
 
         var polled = Assert.Single(Events(reply.Body)).GetProperty("name").GetString();

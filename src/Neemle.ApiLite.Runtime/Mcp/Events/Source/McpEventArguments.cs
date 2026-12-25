@@ -8,14 +8,19 @@ internal static class McpEventArguments
 {
     internal static string Key(JsonElement? arguments, int maxBytes, int maxDepth)
     {
-        if (arguments is not { } value || value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
-            return "{}";
-        if (value.ValueKind != JsonValueKind.Object) throw Refused("is not an object");
+        if (Present(arguments) is not { } value) return "{}";
         if (JsonMarshal.GetRawUtf8Value(value).Length > maxBytes) throw Refused($"is over {maxBytes} bytes");
         if (!FitsDepth(value, maxDepth)) throw Refused($"is nested over {maxDepth} levels");
         if (!JsonText.IsWellFormed(value)) throw Refused("is not well-formed text");
         return Canonical(value);
     }
+
+    internal static JsonElement? Present(JsonElement? arguments) => arguments switch
+    {
+        null or { ValueKind: JsonValueKind.Null or JsonValueKind.Undefined } => null,
+        { ValueKind: JsonValueKind.Object } value => value,
+        _ => throw Refused("is not an object"),
+    };
 
     internal static bool FitsDepth(JsonElement element, int levels) => element.ValueKind switch
     {
@@ -24,7 +29,7 @@ internal static class McpEventArguments
         _ => true,
     };
 
-    internal static McpEventRefusedException Refused(string reason) =>
+    private static McpEventRefusedException Refused(string reason) =>
         new("arguments", $"Invalid params: arguments {reason}");
 
     private static string Canonical(JsonElement value)

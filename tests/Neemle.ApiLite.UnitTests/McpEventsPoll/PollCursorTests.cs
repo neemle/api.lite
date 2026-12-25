@@ -22,7 +22,7 @@ public sealed class PollCursorTests
         rig.Registry.Add(EventsCoreFixtures.Type("refunds"));
         var own = await rig.From();
         var other = await rig.PollAsync(Params(name: "refunds"));
-        var foreign = Result(other.Body).GetProperty("cursor").GetString()!;
+        var foreign = Cursor(other.Body);
         var forged = own[..^2] + (own[^2] == 'A' ? 'B' : 'A') + own[^1];
 
         GoldenJson.AssertByteExact(EventSourceRig.Refusal, await RefusedAsync(rig, forged));

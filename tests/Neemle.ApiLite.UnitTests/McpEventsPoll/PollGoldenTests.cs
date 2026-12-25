@@ -10,7 +10,7 @@ namespace Neemle.ApiLite.Tests;
 public sealed class PollGoldenTests
 {
     private static string Tail(string body, int next = 30000) =>
-        "],\"cursor\":\"" + Result(body).GetProperty("cursor").GetString()
+        "],\"cursor\":\"" + Cursor(body)
         + "\",\"truncated\":false,\"hasMore\":false,\"nextPollMs\":" + next + "}}";
 
     [Fact(DisplayName = "[UC-045] [APIL-111 AC1] a poll after three publications answers exactly the golden JSON, the "
@@ -22,7 +22,7 @@ public sealed class PollGoldenTests
         for (var i = 1; i <= 3; i++) await rig.Publish($"evt_{i}", "{\"n\":" + i + "}");
 
         var reply = await rig.PollAsync(Params(from));
-        var again = await rig.PollAsync(Params(Result(reply.Body).GetProperty("cursor").GetString()));
+        var again = await rig.PollAsync(Params(Cursor(reply.Body)));
 
         Assert.Equal(200, reply.Status);
         GoldenJson.AssertByteExact(Head + Event(1) + "," + Event(2) + "," + Event(3) + Tail(reply.Body), reply.Body);
@@ -40,7 +40,7 @@ public sealed class PollGoldenTests
 
         var reply = await rig.PollAsync(parameters);
         await rig.Publish("evt_2");
-        var next = await rig.PollAsync(Params(Result(reply.Body).GetProperty("cursor").GetString()));
+        var next = await rig.PollAsync(Params(Cursor(reply.Body)));
 
         GoldenJson.AssertByteExact(Head + Tail(reply.Body), reply.Body);
         Assert.Equal(["evt_2"], Ids(next.Body));

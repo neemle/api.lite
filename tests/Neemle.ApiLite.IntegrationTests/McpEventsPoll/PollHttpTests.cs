@@ -33,7 +33,7 @@ public sealed class PollHttpTests : IAsyncLifetime
         var reply = await rig.PollAsync(Params(from), "orders");
 
         Assert.Equal(200, reply.Status);
-        var cursor = Result(reply.Body).GetProperty("cursor").GetString();
+        var cursor = Cursor(reply.Body);
         var events = string.Join(",", Enumerable.Range(1, 3).Select(Event));
         GoldenJson.AssertByteExact(
             Head + events + "],\"cursor\":\"" + cursor + "\",\"truncated\":false,\"hasMore\":false,"
@@ -66,10 +66,7 @@ public sealed class PollHttpTests : IAsyncLifetime
         var reply = await rig.PollAsync("{\"name\":\"pushed\"}", "pushed");
 
         Assert.Equal(200, reply.Status);
-        GoldenJson.AssertByteExact(
-            """{"jsonrpc":"2.0","id":1,"error":{"code":-32026,"message":"Unsupported","""
-            + "\"data\":{\"feature\":\"deliveryMode\",\"value\":\"poll\"}}}",
-            reply.Body);
+        GoldenJson.AssertByteExact(NoDelivery("poll"), reply.Body);
     }
 
     [Fact(DisplayName = "[SEC][UC-045] [APIL-111 AC10] over HTTP a differing Mcp-Name answers 400 -32020, and the "
@@ -133,7 +130,7 @@ public sealed class PollHttpTests : IAsyncLifetime
     private async Task<string> CursorAsync()
     {
         var reply = await rig.PollAsync("{\"name\":\"orders\",\"cursor\":null}", "orders");
-        return Result(reply.Body).GetProperty("cursor").GetString()!;
+        return Cursor(reply.Body);
     }
 
     private async Task PublishAsync(string id, string data)

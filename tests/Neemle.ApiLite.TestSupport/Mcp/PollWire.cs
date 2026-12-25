@@ -14,6 +14,21 @@ internal static class PollWire
     internal static string Params(string? cursor = null, string more = "", string name = DefaultName) =>
         "{\"name\":" + Quoted(name) + ",\"cursor\":" + Quoted(cursor) + (more.Length == 0 ? "" : "," + more) + "}";
 
+    internal static string Request(string method, string? parameters, string id = "1")
+    {
+        var tail = parameters is null ? "" : ",\"params\":" + parameters;
+        return $"{{\"jsonrpc\":\"2.0\",\"id\":{id},\"method\":\"{method}\"{tail}}}";
+    }
+
+    internal static string DeliveryData(string mode) =>
+        "{\"feature\":\"deliveryMode\",\"value\":\"" + mode + "\"}";
+
+    internal static string NoDelivery(string mode) =>
+        "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32026,\"message\":\"Unsupported\","
+        + "\"data\":" + DeliveryData(mode) + "}}";
+
+    internal static string Cursor(string body) => Result(body).GetProperty("cursor").GetString()!;
+
     internal static string Quoted(string? text) => JsonSerializer.Serialize(text);
 
     internal static string Event(int number) =>

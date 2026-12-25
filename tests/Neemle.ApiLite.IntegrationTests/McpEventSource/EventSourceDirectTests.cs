@@ -133,7 +133,8 @@ public sealed class EventSourceDirectTests
             Assert.Equal("arguments", await Publication(source, new("o", data) { Arguments = Json(arguments) }));
         foreach (var payload in new[] { default, Json("\"" + new string('s', 200) + "\""), Json("[\"\\ud800\"]") })
             Assert.Equal("data", await Publication(source, new("o", payload)));
-        Assert.Equal("data", await Publication(Source(), new("o", Deep(65))));
+        var deep = Json(new string('[', 65) + new string(']', 65), 65);
+        Assert.Equal("data", await Publication(Source(), new("o", deep)));
         Assert.Equal("name", await Publication(source, new("", data)));
         Assert.Equal("name", await Request(source, new("a" + (char)0xD800)));
         Assert.Equal("eventId", await Publication(source, new("o", data) { EventId = "\n" }));
@@ -141,13 +142,6 @@ public sealed class EventSourceDirectTests
             Assert.Equal("maxEvents", await Request(source, new("o") { MaxEvents = events }));
         foreach (var age in new[] { 0, 11 })
             Assert.Equal("maxAgeMs", await Request(source, new("o") { MaxAge = TimeSpan.FromMilliseconds(age) }));
-    }
-
-    private static JsonElement Deep(int levels)
-    {
-        using var document = JsonDocument.Parse(
-            new string('[', levels) + new string(']', levels), new JsonDocumentOptions { MaxDepth = levels });
-        return document.RootElement.Clone();
     }
 
     [Fact(DisplayName = "[SEC][UC-045] APIL-165 AC3 AC4 the options refuse a short key and every value out of range")]
