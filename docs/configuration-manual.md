@@ -229,6 +229,8 @@ A constraint the parameter's type cannot honour is `APILITE012`. `[AuditPermissi
   segment or a leading `~`.
 - `McpServerName` (`api`): the MCP `serverInfo.name`.
 - `McpInstructions` (none): the MCP `instructions`; left out of `initialize` while it is null.
+- `ResponseHeaders` (empty): headers `MapApiLite()` puts on the answers of the endpoints it maps, see
+  [Response headers](#response-headers).
 
 The application registers what it needs, and `MapApiLite()` refuses to start naming any service an action or controller
 needs that is missing: `IAuthenticator` for an `[Authorize]` action, the service class of every model whose method a
@@ -261,6 +263,28 @@ Four defaults decide who is let in, and none of them adds a check of its own:
   ([concepts](concepts.md#security-and-admission-rest-and-mcp)).
 - **A host that declares no model.** Nothing is gated by a model: no route token is read, no MCP tool needs an access
   declaration, and an action is as open as its `[Authorize]` and `[RequirePermission]` make it.
+
+## Response headers
+
+`options.ResponseHeaders` is a name to value map, names compared without case. It is empty by default, and the library
+then adds no header of its own. It is read once, when `MapApiLite()` maps the endpoints. For example:
+
+```csharp
+services.AddApiLite(o => o.ResponseHeaders["X-Content-Type-Options"] = "nosniff");
+```
+
+- **Where they are written.** On every answer of the generated REST endpoints, the OpenAPI document, `POST McpPath`
+  and the protected-resource metadata, refusals included. They are sent to anonymous callers too, so put nothing in a
+  value that such a caller may not read.
+- **Where they are not.** On an endpoint the application maps itself, and on an answer routing gives before any of
+  those endpoints is reached (`404`, `405`). Use the application's own middleware for those.
+- **Collisions.** A header the answer already carries under the same name is kept as it is; the configured value is not
+  added to it.
+- **Refused entries.** `MapApiLite()` refuses to start, maps nothing and names the header (not its value) when a name is
+  not an HTTP token; when it is `Content-Type`, `Content-Length`, `Content-Encoding`, `Transfer-Encoding`, `Trailer`,
+  `TE`, `Connection`, `Keep-Alive`, `Upgrade`, `WWW-Authenticate` or `Retry-After`, in any case; or when a value is
+  empty, starts or ends with a space or a tab, or holds anything but tab and visible ASCII.
+- **CORS.** This is no CORS policy and answers no preflight. Configure CORS with ASP.NET Core's own.
 
 ## OpenAPI
 

@@ -110,6 +110,17 @@ r9_json_rpc_refusals() {
   finish
 }
 
+r9_configured_header() {
+  begin R9 P UC-008.S5 'an MCP answer and a 202 carry the response header the demo configures, on one line each'
+  rpc 2 ping '{}'
+  expect_status 200
+  expect_configured_header
+  api POST /mcp -H "$JSON" -H "$TOKEN" -d '{"jsonrpc":"2.0","method":"notifications/initialized"}'
+  expect_status 202
+  expect_configured_header
+  finish
+}
+
 r9_get_refused() {
   begin R9 N UC-008 'GET /mcp is refused with 405 (Allow: POST)'
   api GET /mcp -H "$TOKEN"
@@ -296,5 +307,5 @@ CASES_MCP=(
   r9_action_refusal_message r9_tools_without_arguments_refuse_one r9_inspect_needs_a_value r9_field_value_refusals
   r9_no_token r9_forged_credentials r9_unknown_tool_name_is_text r9_arguments_cannot_set_server_fields
   r9_list_refuses_injected_argument r9_fields_list_refuses_injected_argument r9_get_masks_a_traversal_shaped_id
-  r9_inspect_markup_value
+  r9_inspect_markup_value r9_configured_header
 )

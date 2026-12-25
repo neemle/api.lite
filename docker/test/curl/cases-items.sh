@@ -2,6 +2,11 @@
 # Stage-3 curl cases: R1 GET /api/v1/items, R2 GET /api/v1/items/{id}, R3 POST /api/v1/items, R4 PUT /api/v1/items/{id}
 # (routes.txt). One function per case; each ends in the verdict of finish (lib.sh). Sourced by run-suite.sh.
 
+expect_configured_header() {
+  expect_header x-content-type-options nosniff
+  [ "$(grep -ci '^x-content-type-options:' <<< "$HEADERS")" = 1 ] || fail "the header is not on exactly one line"
+}
+
 # --- R1 GET /api/v1/items ---------------------------------------------------------------------------------------------
 
 r1_empty_list() {
@@ -23,6 +28,14 @@ r1_list_orders_by_name() {
   expect_has "{\"id\":\"$alpha\",\"name\":\"alpha\",\"quantity\":1,\"fields\":{}}"
   expect_has '"name":"bravo"'
   [[ "${BODY%%\"bravo\"*}" == *'"alpha"'* ]] || fail "alpha does not come before bravo: ${BODY:0:300}"
+  finish
+}
+
+r1_configured_header() {
+  begin R1 P UC-001.S1 'GET /api/v1/items carries the response header the demo configures, on one line'
+  api GET /api/v1/items
+  expect_status 200
+  expect_configured_header
   finish
 }
 
@@ -400,6 +413,7 @@ r4_undeclared_field_changes_nothing() {
 
 CASES_ITEMS=(
   r1_empty_list r1_list_orders_by_name r1_verb_refused r1_markup_is_inert r1_query_string_is_no_input
+  r1_configured_header
   r2_read_item r2_unknown_id r2_deleted_looks_like_never_existed r2_traversal_shaped_id r2_id_that_is_no_guid
   r3_create_item r3_non_ascii_name_and_charset r3_blank_name r3_negative_quantity r3_not_json r3_malformed_json
   r3_missing_quantity r3_null_body r3_non_scalar_field_value r3_undeclared_field r3_mass_assignment r3_sql_text_is_data
