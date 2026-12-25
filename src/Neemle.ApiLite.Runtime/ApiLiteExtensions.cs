@@ -42,7 +42,8 @@ public static class ApiLiteExtensions
                 "Neemle.ApiLite: more than one MCP host is registered (" + string.Join(", ", hosts.Select(h => h.Host))
                 + "); MapApiLite serves exactly one");
 
-        var refused = AuthStartup.Refusals(options.Auth, modules, hosts);
+        var refused = AspNetDelegationStartup.Refusals(
+            options.Auth, services, AuthStartup.Refusals(options.Auth, modules, hosts));
         if (refused.Count > 0)
             throw new InvalidOperationException(
                 "Neemle.ApiLite: the authentication providers cannot start:\n" + string.Join("\n", refused.Select(r => "- " + r)));

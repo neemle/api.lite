@@ -30,8 +30,7 @@ internal static class ValidationRules
         ];
     }
 
-    private static bool IsSize(ValidationRule rule) =>
-        rule.Kind == ValidationKinds.MinItemsKind || rule.Kind == ValidationKinds.MaxItemsKind;
+    private static bool IsSize(ValidationRule rule) => ValidationKinds.IsSizeKind(rule.Kind);
 
     internal static ValidationSite Site(
         (ValidationKind Kind, AttributeData Attribute, IPropertySymbol Declared) applied, ITypeSymbol type,

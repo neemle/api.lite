@@ -2,6 +2,7 @@ using System.Reflection;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using Neemle.ApiLite.Tests.AuthFixtures;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -39,8 +40,7 @@ internal static class MetadataHost
                 mcpHost ?? new ApiLiteMcpHostRegistration("apil139", nameof(EmptyHost), _ => new EmptyHost()),
                 () => map(app)));
 
-    internal static HttpClient Client(LoopbackMcpHost host) =>
-        new() { BaseAddress = host.BaseAddress, Timeout = TimeSpan.FromSeconds(10) };
+    internal static HttpClient Client(LoopbackMcpHost host) => host.Client(10);
 
     internal static AuthSchemeDescriptor Descriptor(string kind) => kind switch
     {

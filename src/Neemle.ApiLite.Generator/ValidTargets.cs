@@ -43,8 +43,9 @@ internal static class ValidTargets
         : ItemCounts.IsIndexed(type) ? ShapeList
         : ShapeCollection;
 
-    internal static string NullsOf(ITypeSymbol type) =>
-        ItemCounts.ElementOf(type)?.NullableAnnotation == NullableAnnotation.Annotated ? ElementNullable : "";
+    internal static bool IsAnnotated(ITypeSymbol? type) => type?.NullableAnnotation == NullableAnnotation.Annotated;
+
+    internal static string NullsOf(ITypeSymbol type) => IsAnnotated(ItemCounts.ElementOf(type)) ? ElementNullable : "";
 
     internal static MethodResolution Resolve(ValidationSite site)
     {

@@ -64,9 +64,46 @@ internal static class ValidationNestedCollectionFixture
 
     internal static object Plain(Assembly assembly, string? name) => New(assembly, "Plain", ("Name", name));
 
+    public static TheoryData<string> ContainerNames()
+    {
+        var data = new TheoryData<string>();
+        foreach (var name in Containers) data.Add(name);
+        return data;
+    }
+
+    internal sealed class Probe
+    {
+        private readonly Lazy<Built> built;
+
+        private readonly Lazy<Assembly> loaded;
+
+        internal Probe(string declarations)
+        {
+            built = new(() => Build(declarations));
+            loaded = new(() => built.Value.Load());
+        }
+
+        internal Built Built => built.Value;
+
+        internal Assembly A => loaded.Value;
+
+        internal object Good => Line(A, "n");
+    }
+
+    internal static string Wire(string space, params string[] types) => "namespace " + space + " { "
+        + string.Concat(types.Select(type => "[JsonSerializable(typeof(" + type + "))] "))
+        + "[JsonSourceGenerationOptions(System.Text.Json.JsonSerializerDefaults.Web)] "
+        + "public partial class Wire : JsonSerializerContext { } }";
+
+    internal static string Text(GeneratorCompileHarness.Outcome run) =>
+        string.Concat(run.Output.SyntaxTrees.Select(tree => tree.ToString()));
+
+    internal static object Optioned(Assembly assembly, object? list, bool present = true) =>
+        Wrap(typeof(List<>).MakeGenericType(assembly.GetType("Probe.Line")!), list, present);
+
     internal static object Items(Assembly assembly, string container, string element, params object?[] items)
     {
-        var type = assembly.GetType("Probe." + element)!;
+        var type = assembly.GetType(element.Contains('.', StringComparison.Ordinal) ? element : "Probe." + element)!;
         if (container == "ArrayOf") return Array(type, items);
         var queue = container == "CollectionOf";
         var list = Activator.CreateInstance((queue ? typeof(Queue<>) : typeof(List<>)).MakeGenericType(type))!;

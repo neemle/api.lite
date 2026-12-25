@@ -79,7 +79,7 @@ public sealed class ValidationNestedCollectionBclTests
 
     [Fact(DisplayName = "[SEC][UC-025] an array and a list of every public type of the core library is refused as a "
                         + "[Valid] member, once each, with no cascade")]
-    public async Task Every_core_library_element_type_is_refused()
+    public void Every_core_library_element_type_is_refused()
     {
         var types = Elements();
         var members = string.Concat(types.SelectMany((type, i) => new[]
@@ -88,9 +88,8 @@ public sealed class ValidationNestedCollectionBclTests
             $"[Valid] public List<global::{type.FullName}> L{i} {{ get; set; }}\n",
         }));
 
-        var work = Task.Run(() => Build("public sealed class Host {\n" + members + "}"));
-        Assert.Same(work, await Task.WhenAny(work, Task.Delay(TimeSpan.FromSeconds(120))));
-        var built = await work;
+        var built = RunWithWatchdog(
+            () => Build("public sealed class Host {\n" + members + "}"), TimeSpan.FromSeconds(120));
 
         var named = built.Findings("APILITE042")
             .Select(found => Regex.Match(found.GetMessage(), "on '([AL]\\d+)'").Groups[1].Value)

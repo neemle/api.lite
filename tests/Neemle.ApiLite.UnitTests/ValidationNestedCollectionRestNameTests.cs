@@ -2,6 +2,8 @@ using System.Reflection;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Xunit;
+using static Neemle.ApiLite.Tests.ValidationNestedCollectionFixture;
+using static Neemle.ApiLite.Tests.ValidationNestedRestNameTests;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -37,28 +39,10 @@ public sealed class ValidationNestedCollectionRestNameTests
 
     private static readonly Lazy<Assembly> Built = new(() => AuthOpenApiRuntime.Build(Source));
 
-    private static object Make(string type, params (string Member, object? Value)[] values)
-    {
-        var clr = Built.Value.GetType("F." + type)!;
-        var made = Activator.CreateInstance(clr)!;
-        foreach (var (member, value) in values) clr.GetProperty(member)!.SetValue(made, value);
-        return made;
-    }
+    private static object Entries(Assembly assembly, params string[] codes) => Items(
+        assembly, "ListOf", "F.Entry", [.. codes.Select(code => Make(assembly, "Entry", ("PostalCode", code)))]);
 
-    private static object Entries(params string[] codes)
-    {
-        var type = Built.Value.GetType("F.Entry")!;
-        var list = Activator.CreateInstance(typeof(List<>).MakeGenericType(type))!;
-        var add = list.GetType().GetMethod("Add")!;
-        foreach (var code in codes) add.Invoke(list, [Make("Entry", ("PostalCode", code))]);
-        return list;
-    }
-
-    private static object Third() => Make("Order", ("TheItems", Entries("a", "b", "")));
-
-    private static string? Validate(string name, object instance) => (string?)Built.Value
-        .GetType("Neemle.ApiLite.Validation.GeneratedValidation")!.GetMethod(name, [instance.GetType()])!
-        .Invoke(null, [instance]);
+    private static object Third() => Make(Built.Value, "Order", ("TheItems", Entries(Built.Value, "a", "b", "")));
 
     [Fact(DisplayName = "[UC-025] the MCP validator names the list with the MCP name and the REST validator with the "
                         + "REST name, the index between them and the member")]
@@ -66,8 +50,8 @@ public sealed class ValidationNestedCollectionRestNameTests
     {
         var order = Third();
 
-        Assert.Equal("theItems[2].postalCode is needed", Validate("Validate", order));
-        Assert.Equal("the_items[2].zip_code is needed", Validate("ValidateRest", order));
+        Assert.Equal("theItems[2].postalCode is needed", Validate(Built.Value, "Validate", order));
+        Assert.Equal("the_items[2].zip_code is needed", Validate(Built.Value, "ValidateRest", order));
     }
 
     [Theory(DisplayName = "[UC-025] a REST body is refused with the REST path of its third element")]
@@ -118,7 +102,7 @@ public sealed class ValidationNestedCollectionRestNameTests
     {
         var schemas = Schemas(Source);
         var order = Third();
-        var validator = Regex.Replace(Validate("ValidateRest", order)!, @"\[\d+\]", "[i]");
+        var validator = Regex.Replace(Validate(Built.Value, "ValidateRest", order)!, @"\[\d+\]", "[i]");
 
         Assert.Equal("the_items[i].zip_code", Published(schemas, "Order", "the_items"));
         Assert.StartsWith(Published(schemas, "Order", "the_items"), validator, StringComparison.Ordinal);
@@ -129,10 +113,12 @@ public sealed class ValidationNestedCollectionRestNameTests
                         + "member otherwise than the schema does (the L01 stated limit)")]
     public void The_mcp_name_of_a_renamed_member_is_the_stated_limit()
     {
-        var order = Make("Order", ("TheItems", Entries("")));
+        var order = Make(Built.Value, "Order", ("TheItems", Entries(Built.Value, "")));
         var published = Published(Schemas(Source), "Order", "the_items");
 
-        Assert.NotEqual(published, Regex.Replace(Validate("Validate", order)!, @"\[\d+\]", "[i]")[..published.Length]);
+        var mcp = Regex.Replace(Validate(Built.Value, "Validate", order)!, @"\[\d+\]", "[i]");
+
+        Assert.NotEqual(published, mcp[..published.Length]);
     }
 
     [Fact(DisplayName = "[UC-026] [APIL-110 F5] under the declared-name policy the REST path and the key path agree")]
@@ -166,28 +152,21 @@ public sealed class ValidationNestedCollectionRestNameTests
         }
         """;
 
-    private const string Web =
-        "namespace F { [JsonSerializable(typeof(Order))] "
-        + "[JsonSourceGenerationOptions(System.Text.Json.JsonSerializerDefaults.Web)] "
-        + "public partial class Wire : JsonSerializerContext { } }";
+    private static readonly string Web = Wire("F", "Order");
 
     private const string Declared =
         "namespace F { [JsonSerializable(typeof(Order))] public partial class Wire : JsonSerializerContext { } }";
 
     [Theory(DisplayName = "[UC-026] [APIL-110 F5] under the stj context the REST path of an element is the key path "
                           + "its naming policy publishes")]
-    [InlineData(Web, "theItems[0].postalCode is needed", "theItems[i].postalCode")]
-    [InlineData(Declared, "TheItems[0].PostalCode is needed", "TheItems[i].PostalCode")]
-    public async Task The_rest_path_follows_the_stj_naming_policy(string context, string message, string published)
+    [InlineData(true, "theItems[0].postalCode is needed", "theItems[i].postalCode")]
+    [InlineData(false, "TheItems[0].PostalCode is needed", "TheItems[i].PostalCode")]
+    public async Task The_rest_path_follows_the_stj_naming_policy(bool web, string message, string published)
     {
+        var context = web ? Web : Declared;
         var assembly = AuthOpenApiRuntime.Build(Plain, stj: true, declarations: context);
         var order = assembly.GetType("F.Order")!;
-        var entry = assembly.GetType("F.Entry")!;
-        var list = Activator.CreateInstance(typeof(List<>).MakeGenericType(entry))!;
-        var add = list.GetType().GetMethod("Add")!;
-        add.Invoke(list, [Activator.CreateInstance(entry, null)]);
-        var body = Activator.CreateInstance(order)!;
-        order.GetProperty("TheItems")!.SetValue(body, list);
+        var body = Make(assembly, "Order", ("TheItems", Items(assembly, "ListOf", "F.Entry", Make(assembly, "Entry"))));
 
         var validation = assembly.GetType("Neemle.ApiLite.Validation.GeneratedValidation")!;
         var rest = validation.GetMethod("ValidateRest", [order]) ?? validation.GetMethod("Validate", [order]);
