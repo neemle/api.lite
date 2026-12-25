@@ -968,9 +968,9 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
             if (BodyShapeOf(p.Type) is { } shape && Positional(shape) is { Length: > 0 } fields)
             {
                 var parts = new List<CsExpression>();
-                IReadOnlyList<ValidationRule> enforced = CallsValidator(shape, c)
-                    ? ValidationGenerator.Enforced(shape, c.Assembly)
-                    : [];
+                var called = CallsValidator(shape, c);
+                IReadOnlyList<ValidationRule> enforced =
+                    called ? ValidationGenerator.Enforced(shape, c.Assembly) : [];
                 foreach (var field in fields)
                 {
                     if (ConfiguredMapContainer.Marks(field) is { } shaped)
@@ -996,7 +996,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                             + (ClearableRefusal(field.Type) ?? SetRefusal(field.Type) ?? "that type has no binder"));
                         return null;
                     }
-                    if (MemberProse(spc, where, p.Name, shape, field) is not { } read) return null;
+                    if (MemberProse(spc, where, p.Name, shape, field, called) is not { } read) return null;
                     var stated = ValidationSchemaKeywords.Render(
                         [.. enforced.Where(rule => rule.Member == field.Name)], PublishExisting, ArgumentSchemaVersion);
                     if (Bindable(
@@ -1535,7 +1535,8 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
     }
 
     private static MemberHint? MemberProse(
-        SourceProductionContext spc, ToolSite where, string parameter, INamedTypeSymbol shape, IPropertySymbol member)
+        SourceProductionContext spc, ToolSite where, string parameter, INamedTypeSymbol shape, IPropertySymbol member,
+        bool called)
     {
         if (ApiParams.Read(member) is not { } prose) return new MemberHint(null);
         var at = $"parameter '{parameter}', on member '{member.Name}' of the body shape {shape.ToDisplayString()}";
@@ -1549,7 +1550,11 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
             return null;
         }
 
-        if (prose.HasConstraint)
+        // Every constraint has a rule of the validator the wrapper calls: that rule is checked, so the [ApiParam] only
+        // describes the member (ValidationGenerator says whether the two agree).
+        var twinned = prose.HasConstraint && called
+            && !ValidationApiParamConflicts.Compare(member, prose, ValidationKinds.All).Untwinned;
+        if (prose.HasConstraint && !twinned)
         {
             Refuse(spc, where,
                 $"the [ApiParam] declared for {at} carries a CONSTRAINT (Values, ValuesFrom, MinLength, MaxLength, "
@@ -1564,6 +1569,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
 
         if (prose.Description.Trim().Length == 0)
         {
+            if (twinned) return new MemberHint(null);
             Refuse(spc, where,
                 $"the [ApiParam] declared for {at} says NOTHING — no description, and nothing it constrains. On a "
                 + "body member the description is the only thing this attribute can publish, so an empty one is a "
@@ -2545,7 +2551,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         "{0}",
         "ApiLite", DiagnosticSeverity.Error, true);
 
-    private static readonly DiagnosticDescriptor ProseNeverPublished = new(
+    internal static readonly DiagnosticDescriptor ProseNeverPublished = new(
         "APILITE014", "An [ApiParam] on a property reaches no published MCP argument",
         "'{0}.{1}' carries [ApiParam], and no MCP tool publishes it. A property-targeted [ApiParam] has exactly one "
         + "reader: the member-by-member binding of a BODY SHAPE, on an [McpTool] action whose Description makes the "

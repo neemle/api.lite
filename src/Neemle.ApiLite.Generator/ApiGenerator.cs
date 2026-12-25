@@ -30,6 +30,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
         ApiPipeline.EmitControllers(context, standDown, bindings, declarations, ApiPipeline.Buildable(read));
         ReportParameterProblems(context, standDown, bindings);
         InertToolParameters.Register(context, standDown);
+        RestBodyProse.Register(context, standDown);
     }
 
     private static void ReportParameterProblems(
