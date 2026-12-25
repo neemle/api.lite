@@ -77,17 +77,22 @@ public sealed class ValidationPresetTests
         Assert.Equal((mail, site, backup, home), (Read("mail"), Read("site"), Read("backup"), Read("home")));
     }
 
+    public static readonly TheoryData<string, string> Refused = new()
+    {
+        { """{}""", "Mail is required" },
+        { """{"mail":null}""", "Mail is required" },
+        { """{"mail":""}""", "Mail is required" },
+        { """{"mail":"a@b"}""", "Mail must be a valid email" },
+        { """{"mail":"a@b.c","site":" "}""", "Site must be a valid URL" },
+        { """{"mail":"a@b.c","site":"example.com"}""", "Site must be a valid URL" },
+        { """{"mail":"a@b.c","backup":"a@b"}""", "backup is no address" },
+        { """{"mail":"a@b.c","backup":"  "}""", "backup is no address" },
+        { """{"mail":"a@b.c","home":"ftp://x.com"}""", "home is no link of Home" },
+    };
+
     [Theory(DisplayName = "[SEC][UC-025] [APIL-204 AC3 AC5] a refused value is a REST 400 with the default or the "
         + "custom text")]
-    [InlineData("""{}""", "Mail is required")]
-    [InlineData("""{"mail":null}""", "Mail is required")]
-    [InlineData("""{"mail":""}""", "Mail is required")]
-    [InlineData("""{"mail":"a@b"}""", "Mail must be a valid email")]
-    [InlineData("""{"mail":"a@b.c","site":" "}""", "Site must be a valid URL")]
-    [InlineData("""{"mail":"a@b.c","site":"example.com"}""", "Site must be a valid URL")]
-    [InlineData("""{"mail":"a@b.c","backup":"a@b"}""", "backup is no address")]
-    [InlineData("""{"mail":"a@b.c","backup":"  "}""", "backup is no address")]
-    [InlineData("""{"mail":"a@b.c","home":"ftp://x.com"}""", "home is no link of Home")]
+    [MemberData(nameof(Refused))]
     public async Task Rest_refuses_the_value(string body, string message)
     {
         var answer = await AuthOpenApiRuntime.Call(Built.Value, Route, "POST", body);
@@ -112,10 +117,7 @@ public sealed class ValidationPresetTests
 
     [Theory(DisplayName = "[SEC][UC-025] [APIL-204 AC5] a refused value is an MCP tool error with the default or "
         + "the custom text")]
-    [InlineData("""{"mail":"a@b"}""", "Mail must be a valid email")]
-    [InlineData("""{"mail":"a@b.c","site":"example.com"}""", "Site must be a valid URL")]
-    [InlineData("""{"mail":"a@b.c","backup":"a@b"}""", "backup is no address")]
-    [InlineData("""{"mail":"a@b.c","home":"ftp://x.com"}""", "home is no link of Home")]
+    [MemberData(nameof(Refused))]
     public void Mcp_refuses_the_value(string arguments, string message)
     {
         var (failed, text) = Mcp(arguments);
