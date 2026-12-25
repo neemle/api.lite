@@ -20,6 +20,19 @@ public sealed class McpOptions
 
     private TimeSpan progressWriteTimeout = TimeSpan.FromSeconds(10);
 
+    private McpEventDelivery eventDelivery = McpEventDelivery.Poll;
+
+    public bool Events { get; set; }
+
+    public McpEventDelivery EventDelivery
+    {
+        get => eventDelivery;
+        set => eventDelivery = McpEventDeliveries.Valid(value)
+            ? value
+            : throw new ArgumentOutOfRangeException(
+                nameof(value), value, "EventDelivery is a non-empty set of Poll, Push and Webhook");
+    }
+
     public TimeSpan CacheTtl
     {
         get => cacheTtl;
