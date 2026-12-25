@@ -252,7 +252,7 @@ public sealed class McpUnreadableValueTests
     [Theory(DisplayName = "[SEC][APIL-207 AC13] every spelling of an aliased optional argument is read or refused")]
     [InlineData("""{"size":"x"}""", "size must be a whole number")]
     [InlineData("""{"limit":"x"}""", "limit must be a whole number")]
-    [InlineData("""{"size":3,"limit":"x"}""", "limit must be a whole number")]
+    [InlineData("""{"size":3,"limit":"x"}""", "'size' (or its alias 'limit') appears more than once")]
     public Task An_unreadable_alias_is_refused(string arguments, string named) =>
         Refused("things.page", arguments, named);
 

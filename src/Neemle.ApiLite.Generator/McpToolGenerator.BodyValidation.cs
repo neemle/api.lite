@@ -22,6 +22,7 @@ public sealed partial class McpToolGenerator
         INamedTypeSymbol shape, int index, CsExpression built, List<CsStatement> checks)
     {
         if (!ValidationGenerator.HasRules(shape, B.IgnoreNames)) return built;
+        if (CallsValidator(shape, compilation)) return CallValidator(index, built, checks);
         // A parameter of an action in a referenced assembly has no place in this compilation: a metadata reference
         // keeps none, and a compilation reference keeps one in a tree this compilation does not hold, which a
         // diagnostic may not name.
@@ -34,19 +35,25 @@ public sealed partial class McpToolGenerator
                 ApiGenerator.UncheckedBodyValidation, where, !IsOwn(parameter, compilation), parameter.Name,
                 Carrier(parameter.ContainingSymbol.Name, parameter, compilation), route, shape.ToDisplayString(),
                 reason));
-            return built;
         }
-        if (!ValidationGenerator.HasValidator(shape, compilation.Assembly)) return built;
-        if (UnboundRules(shape) is { } loose)
+        else if (ValidationGenerator.HasValidator(shape, compilation.Assembly))
         {
+            // A validator the wrapper does not call: a rule is on a member the tool never sets.
+            var loose = UnboundRules(shape)!;
             var arguments = UnboundArguments(parameter.Name, route, shape, loose);
             notes.Add(InheritedFrom(shape, loose, compilation) is { } tail
                 ? ReferenceRemedy.Told(UnboundBodyRule, where, tail, arguments)
                 : Diagnostic.Create(UnboundBodyRule, where, arguments));
-            return built;
         }
-        return CallValidator(index, built, checks);
+        return built;
     }
+
+    // Whether the wrapper calls the validator for the shape: the one predicate behind the call and behind what
+    // tools/list states about the shape's members.
+    private static bool CallsValidator(INamedTypeSymbol shape, Compilation compilation) =>
+        ValidationGenerator.NoValidatorReason(shape, compilation.Assembly) is null
+        && ValidationGenerator.HasValidator(shape, compilation.Assembly)
+        && UnboundRules(shape) is null;
 
     // The local, the validator's call and the refusal: the shape built, its text (null when it passes), and the tool
     // error that carries the text, as the REST endpoint answers with it.

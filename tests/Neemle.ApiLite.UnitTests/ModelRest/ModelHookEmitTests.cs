@@ -35,7 +35,7 @@ public sealed class ModelHookEmitTests
         var text = Tenant("");
 
         var read = At(text, "var __rv_tenantId = global::System.Guid.TryParse(ctx.Request.RouteValues[\"tenantId\"]");
-        var ask = At(text, "!await __tenantIdAccess.CanAccessTenant(global::System.Guid.Parse(__uid), __tenantId)");
+        var ask = At(text, "!await __tenantIdAccess.CanAccessTenant(__cu_guid, __tenantId)");
         var refuse = At(text, "global::Neemle.ApiLite.ApiHelpers.Forbidden().ExecuteAsync(ctx)");
         var stamp = At(text, "global::LvFacts.Of(ctx).TenantId = __tenantId;");
         var admit = At(text, "IAdmissionStage");
@@ -57,9 +57,9 @@ public sealed class ModelHookEmitTests
 
     [Theory(DisplayName = "a declared gate attribute substitutes the Reach question, owner-style and member-style "
                           + "host methods alike, and passes its string argument when the host method takes one")]
-    [InlineData("[LvOwner]", "TenantOwner(global::System.Guid.Parse(__uid), __tenantId)")]
-    [InlineData("[LvMember]", "IsTenantMember(global::System.Guid.Parse(__uid), __tenantId)")]
-    [InlineData("[LvKeyed(\"billing\")]", "TenantKeyed(global::System.Guid.Parse(__uid), __tenantId, \"billing\")")]
+    [InlineData("[LvOwner]", "TenantOwner(__cu_guid, __tenantId)")]
+    [InlineData("[LvMember]", "IsTenantMember(__cu_guid, __tenantId)")]
+    [InlineData("[LvKeyed(\"billing\")]", "TenantKeyed(__cu_guid, __tenantId, \"billing\")")]
     public void A_gate_replaces_the_default_question(string gate, string call)
     {
         var text = Tenant(gate);
@@ -75,7 +75,7 @@ public sealed class ModelHookEmitTests
     {
         var text = Scope("");
 
-        var gate = At(text, "!await __scopeIdAccess.CanAccessScope(global::System.Guid.Parse(__uid), __scopeId)");
+        var gate = At(text, "!await __scopeIdAccess.CanAccessScope(__cu_guid, __scopeId)");
         var own = At(text, "global::LvFacts.Of(ctx).ScopeId = __scopeId;");
         var read = At(text, "var __scopeIdParent = await __scopeIdAccess.ScopeTenantId(__scopeId);");
         var refuse = At(text, "if (__scopeIdParent is null)");
@@ -90,8 +90,8 @@ public sealed class ModelHookEmitTests
         var root = Tenant("[RequirePermission(\"p.read\")]");
         var child = Scope("[RequirePermission(\"p.read\")]");
 
-        Assert.Contains("TenantPermission(global::System.Guid.Parse(__uid), __tenantId, \"p.read\")", root);
-        Assert.Contains("TenantPermission(global::System.Guid.Parse(__uid), __scopeIdParent!.Value, \"p.read\")", child);
+        Assert.Contains("TenantPermission(__cu_guid, __tenantId, \"p.read\")", root);
+        Assert.Contains("TenantPermission(__cu_guid, __scopeIdParent!.Value, \"p.read\")", child);
         Assert.DoesNotContain("HasPermissionAsync", root + child);
         Assert.True(At(root, "IAdmissionStage") < At(root, "TenantPermission"));
     }
@@ -110,7 +110,7 @@ public sealed class ModelHookEmitTests
             RootWithoutPermission + ModelRestHosts.LeaseVibeFacts);
 
         Assert.Contains("IAuthorizer>().HasPermissionAsync(__uid, \"p.read\")", text);
-        Assert.Contains("CanAccessTenant(global::System.Guid.Parse(__uid), __tenantId)", text);
+        Assert.Contains("CanAccessTenant(__cu_guid, __tenantId)", text);
         Assert.DoesNotContain("TenantPermission", text);
     }
 
@@ -138,12 +138,13 @@ public sealed class ModelHookEmitTests
             "x/{tenantId}/{id}");
 
         Assert.Contains(
-            "GetRequiredService<global::LvAudit>().Record(global::System.Guid.Parse(__uid), \"entity\", "
+            "GetRequiredService<global::LvAudit>().Record(__cu_guid, \"entity\", "
             + "__ea_id, \"read\", __tenantId);",
             text);
         Assert.DoesNotContain("GetValueOrDefault", text);
         var parse = At(text, "var __ev_id = global::System.Guid.TryParse(ctx.Request.RouteValues[\"id\"]");
-        var refuse = At(text, "route parameter 'id' must be a valid guid");
+        Assert.True(At(text, "ApiParamChecks.IsPadded(ctx.Request.RouteValues[\"id\"]") < parse);
+        var refuse = text.IndexOf("route parameter 'id' must be a valid guid", parse, StringComparison.Ordinal);
         Assert.True(parse < refuse && refuse < At(text, "var __ea_id = __ev_id.Value;"));
         Assert.True(At(text, "var __ea_id = __ev_id.Value;") < At(text, "var __tenantId = "));
         Assert.True(At(text, "var __ea_id = __ev_id.Value;") < At(text, "LvAudit"));
@@ -159,7 +160,7 @@ public sealed class ModelHookEmitTests
             ModelRestHosts.SecondModels, ModelRestHosts.SecondTypes);
 
         var text = ModelRestRun.Action(run.Text("ApiLite.Endpoints.g.cs"), "x/{orgId}");
-        Assert.Contains("Record(global::System.Guid.Parse(__uid), \"e\", global::System.Guid.Empty, \"a\", __orgId, default);", text);
+        Assert.Contains("Record(__cu_guid, \"e\", global::System.Guid.Empty, \"a\", __orgId, default);", text);
     }
 
     [Theory(DisplayName = "the id is read with the declared id type: Guid, string, int and long")]
