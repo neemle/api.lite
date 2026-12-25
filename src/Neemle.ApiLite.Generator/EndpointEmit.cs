@@ -333,7 +333,7 @@ internal static class EndpointEmit
                     ValidationEmit.Message(rule, new TemplateValues { Name = name, Min = doc.MinLength.Value })),
                 ValidationKinds.MaxLengthKind => (
                     Cs.Binary(CsOperator.GreaterThan, subject.Member("Length"), Number(doc.MaxLength!.Value)),
-                    ValidationEmit.Message(rule, new TemplateValues { Name = name, Max = doc.MaxLength.Value })),
+                    name + " must be at most " + Digits(doc.MaxLength.Value) + " Characters"),
                 ValidationKinds.MinimumKind => (
                     Bounded(CsOperator.LessThan, subject, queryType, doc.Minimum!.Value),
                     ValidationEmit.Message(rule, new TemplateValues { Name = name, Min = new BoundText(rule.Args[3]) })),

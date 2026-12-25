@@ -23,9 +23,8 @@ internal static class ValidationRules
     // give none.
     internal static IEnumerable<ValidationRule> FromApiParam(string name, ApiParamDoc doc)
     {
-        if (!doc.Values.IsDefaultOrEmpty) yield return Sugar(ValidationKinds.OneOf, name, doc.Values);
-        if (doc.MinLength is { } shortest) yield return Sugar(ValidationKinds.MinLength, name, [Length(shortest)]);
         if (doc.MaxLength is { } longest) yield return Sugar(ValidationKinds.MaxLength, name, [Length(longest)]);
+        if (doc.MinLength is { } shortest) yield return Sugar(ValidationKinds.MinLength, name, [Length(shortest)]);
         if (doc.Minimum is { } lowest) yield return Sugar(ValidationKinds.Minimum, name, Number(lowest));
         if (doc.Maximum is { } highest) yield return Sugar(ValidationKinds.Maximum, name, Number(highest));
     }
