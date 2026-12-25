@@ -268,7 +268,7 @@ as sent. The elements of a set of strings, and a single string given for the set
 method and the action unchanged; a blank element, a blank single string and an empty array are refused.
 
 `[ApiParam]` constraints on a route or query parameter are checked by the endpoint and, when the same method is also an
-`[McpTool]`, by the tool: after authentication, tenancy admission and permission, with the endpoint's text in a
+`[McpTool]`, by the tool: after authentication, admission and permission, with the endpoint's text in a
 `Validation` tool error. `Single` there means at most one element of the array, a set is checked element by element, and
 an argument that was not sent is not checked. A bound equal to the value is met: a `float` query parameter is compared
 with the bound rounded to `float`, a `decimal` one in `decimal` when `decimal` holds the bound. `ValuesFrom` is checked
