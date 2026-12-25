@@ -262,8 +262,10 @@ call and a security case.
 `.github/workflows/ci.yml` has one job per stage that runs here, `unit`, `integration`, `curl-dev`, `curl-prod` and
 `prod`, in that order, then the security stages `8 sast` (after `1 unit`), `9 leak` (after `3 curl-dev`) and `10 dast`
 (after `6 curl-prod`), whose reports are kept as the workflow artifacts `sast-evidence`, `leak-evidence` and
-`dast-evidence` whatever the verdict. Each job runs `docker/test/run.sh <stage>` on an `ubuntu-latest` runner and nothing else: the
-workflow installs no .NET SDK and runs no `dotnet` command on the runner. A job `needs` the one before it, so the first
+`dast-evidence` whatever the verdict. Each job runs `docker/test/run.sh <stage>` on an `ubuntu-latest` runner, and
+`curl-prod` then runs two NativeAOT probes of the validation rules (`tests/AotValidationProbe/run.sh` and the two scripts
+of `tests/AotPatternProbe`), which use docker only: the workflow installs no .NET SDK and runs no `dotnet` command on the
+runner. A job `needs` the one before it, so the first
 failing stage stops the run and the later jobs are skipped (§701.5). Each job's log starts with the SDK and runtimes of
 its stage (see "The SDK each run used"). There is no separate demo job: the demo's `--check` is the last step of
 `integration`, after the pack, in the same container, as it is locally. `all` is not run in CI. The coverage gate runs
