@@ -53,16 +53,15 @@ internal static class McpEventDeclarations
             Schema(c, models, settings, type));
     }
 
-    // Read from the event type itself, as the library reads the access of an action: a permission first, else a plain
-    // [Authorize]. An [Authorize] that carries an argument states a rule this reader does not know, so it is no access.
+    // Read from the event type itself. An [Authorize] that carries an argument states a rule this reader does not know,
+    // so the type has no access, whatever stands beside it. Else a permission first, else a plain [Authorize].
     private static Access? AccessOf(INamedTypeSymbol type)
     {
+        var authorized = type.GetAttributes().Where(x => x.ClassName() == ActionSecurity.AuthorizeAttribute).ToList();
+        if (authorized.Any(x => x.ConstructorArguments.Length + x.NamedArguments.Length > 0)) return null;
         if (ApiGenerator.HasAttr(type, ActionSecurity.PermissionAttribute))
             return new Access(ApiGenerator.AttrArg(type, ActionSecurity.PermissionAttribute) ?? "");
-        return type.GetAttributes().Any(x => x.ClassName() == ActionSecurity.AuthorizeAttribute
-                && x.ConstructorArguments.Length + x.NamedArguments.Length == 0)
-            ? new Access(null)
-            : null;
+        return authorized.Count > 0 ? new Access(null) : null;
     }
 
     // The schema walk of the tools, so an event type and an [McpEnvelope] with the same members publish one text.

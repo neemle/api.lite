@@ -25,14 +25,14 @@ public sealed class EventDeclarationSchemaTests
 
     // Written from the schema rules: every member required in declaration order, a nullable one with a null type.
     private const string AlertListed =
-        """{"name":"alert.raised","description":"","delivery":["poll","push"],"""
-        + """"inputSchema":{"type":"object","required":[],"properties":{}},"""
-        + """"payloadSchema":{"type":"object","required":["text"],"properties":{"text":{"type":"string"}}}}""";
+        """{"name":"alert.raised","description":"","delivery":["poll","push"]"""
+        + ""","inputSchema":{"type":"object","required":[],"properties":{}}"""
+        + ""","payloadSchema":{"type":"object","required":["text"],"properties":{"text":{"type":"string"}}}}""";
 
     private const string OrderListed =
-        """{"name":"orders.created","description":"An order was created","delivery":["poll"],"""
-        + """"inputSchema":{"type":"object","required":["region"],"properties":{"region":{"type":"string"}}},"""
-        + """"payloadSchema":{"type":"object","required":["orderId","quantity","note"],"properties":"""
+        """{"name":"orders.created","description":"An order was created","delivery":["poll"]"""
+        + ""","inputSchema":{"type":"object","required":["region"],"properties":{"region":{"type":"string"}}}"""
+        + ""","payloadSchema":{"type":"object","required":["orderId","quantity","note"],"properties":"""
         + """{"orderId":{"type":"string"},"quantity":{"type":"integer"},"note":{"type":["string","null"]}}}}""";
 
     private const string Head = """{"jsonrpc":"2.0","id":1,"result":{"resultType":"complete","events":[""";

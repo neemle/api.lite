@@ -62,13 +62,17 @@ internal static partial class UnaskedGate
             }
         }
 
-        // The permission on an event type is read from the type, so it is asked. A type that also serves an action or a
-        // tool, or that a served class inherits or derives from, keeps the finding: there it looks like a protection of
-        // that call, and it is none.
+        // The access of an event type is read from the type itself, so it is asked. A type that declares a verb action
+        // of its own keeps the finding: there the attribute looks like a protection of that route, and it is none.
+        private static bool OnlyAnEventType(INamedTypeSymbol type) =>
+            McpEventDeclarations.Carries(type) && !ApiGenerator.VerbActions(type).Any();
+
+        // The same for the permission. A type that serves an action or a tool, or that a served class inherits or
+        // derives from, keeps the finding too.
         private bool OnEventType(Use use) => use.Place == Place.Type && AskedForEvents((INamedTypeSymbol)use.Target);
 
         private bool AskedForEvents(INamedTypeSymbol type) =>
-            McpEventDeclarations.Carries(type) && !_served.Reads(type) && !_served.InheritedBy(type).Any();
+            OnlyAnEventType(type) && !_served.Reads(type) && !_served.InheritedBy(type).Any();
 
         private string Derivation(INamedTypeSymbol type)
         {
