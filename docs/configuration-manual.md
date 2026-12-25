@@ -132,7 +132,8 @@ and convert it in the action.
 **Unreadable values.** A value that is sent and cannot be read is refused; it is never taken for a value that was not
 sent, and the action does not run. A `double` or a `float` is read only when it is finite: `NaN`, `Infinity`,
 `-Infinity` and a number that overflows (`1e999`) cannot be read. A number is written with `.` as its decimal point and
-no group separator: `1,5`, `1,000` and a number query parameter sent twice (`?d=1&d=2`) do not parse, on REST as on MCP.
+no group separator: `1,5` and `1,000` do not parse, on REST as on MCP, and neither does a `double`, `float` or `decimal`
+query parameter sent twice (`?d=1&d=2`).
 
 - REST, a repeated query key: a parameter that takes one value answers `400` when its key is sent more than once, a
   `string` included (`{"error":"s was supplied more than once and takes a single value. ..."}`). A value that does not

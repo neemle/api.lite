@@ -244,8 +244,9 @@ internal static class EndpointEmit
     private static CsStatement SuppliedOnce(CsExpression values, string message) => Refuse(
         Cs.Binary(CsOperator.GreaterThan, values.Member("Count"), Cs.Literal(1)), Text(Error(message), 400));
 
-    private static CsExpression QueryValues(string paramName) =>
-        Index(Ctx.Member("Request").Member("Query"), Cs.Literal(paramName));
+    private static CsExpression QueryCollection => Ctx.Member("Request").Member("Query");
+
+    private static CsExpression QueryValues(string paramName) => Index(QueryCollection, Cs.Literal(paramName));
 
     private static string QueryInvalidError(string paramName, string queryType) =>
         $"query parameter '{paramName}' must be a valid {queryType}";
@@ -286,7 +287,8 @@ internal static class EndpointEmit
 
         var value = Cs.Id(name);
         var isMulti = kind == "query" && queryType == "multi";
-        if (doc.Single && isMulti) yield return SuppliedOnce(value, ApiParams.Repeated(name));
+        if (doc.Single && isMulti)
+            yield return SuppliedOnce(value, ApiParams.Repeated(name));
 
         var subject = "__cv_" + name;
         var refusals = Conditions(Cs.Id(subject), name, doc)
@@ -352,7 +354,6 @@ internal static class EndpointEmit
 
     internal static CsExpression QueryValue(string paramName, string queryType)
     {
-        var query = Ctx.Member("Request").Member("Query");
         var key = Cs.Literal(paramName);
         var raw = QueryText(paramName);
         var v = "__qv_" + paramName;
@@ -361,9 +362,9 @@ internal static class EndpointEmit
         {
             "multi" => Global("System.Linq.Enumerable").Member("ToList").Call(
                 Global("System.Linq.Enumerable").Member("Select").Call(
-                    Index(query, key),
+                    QueryValues(paramName),
                     Cs.Lambda(Cs.Binary(CsOperator.Coalesce, Cs.Id("__qs"), Cs.Literal("")), Cs.LambdaParameter("__qs")) with { IsStatic = true })),
-            "string" => Conditional(query.Member("TryGetValue").Call(key, OutVar(v)), Cs.Id(v).Member("ToString").Call(), Cs.Literal(null)),
+            "string" => Conditional(QueryCollection.Member("TryGetValue").Call(key, OutVar(v)), Cs.Id(v).Member("ToString").Call(), Cs.Literal(null)),
             _ => Parsed(queryType, v, raw),
         };
     }
