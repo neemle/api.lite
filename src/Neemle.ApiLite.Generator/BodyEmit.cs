@@ -21,7 +21,11 @@ internal static class BodyEmit
         foreach (var statement in Read(body, value)) yield return statement;
         foreach (var statement in Maps(body, value)) yield return statement;
         if (body.Validate)
-            foreach (var statement in Validation(body, value)) yield return statement;
+        {
+            yield return EndpointEmit.PragmaWarning(DirectiveAction.Disable, "CS0436");
+            yield return body.ListErrors ? Collected(body, value) : Validation(body, value);
+            yield return EndpointEmit.PragmaWarning(DirectiveAction.Restore, "CS0436");
+        }
         if (body.Shape is not null)
             yield return EndpointEmit.Refuse(
                 Cs.Unary(CsOperator.Not, CsEmit.IsNull(Cs.Id(Missing))), EndpointEmit.Text(Cs.Id(Missing), 400));
@@ -102,18 +106,37 @@ internal static class BodyEmit
         }
     }
 
-    private static IEnumerable<CsStatement> Validation(BodyBinding body, CsExpression value)
+    private static CsExpression GeneratedValidator(string method) =>
+        EndpointEmit.Global("Neemle.ApiLite.Validation.GeneratedValidation").Member(method);
+
+    private static CsExpression Response(string member) =>
+        EndpointEmit.Global("Neemle.ApiLite.ValidationResponse").Member(member);
+
+    private static CsStatement Validation(BodyBinding body, CsExpression value)
     {
         var error = Cs.Id("__verr");
-        var message = EndpointEmit.Global("Neemle.ApiLite.ValidationResponse").Member("ErrorBody").Call(error);
-        var checkedValue = Instance(body, value);
-        yield return EndpointEmit.PragmaWarning(DirectiveAction.Disable, "CS0436");
-        yield return Cs.Block(
-            Cs.Var("__verr", EndpointEmit.Global("Neemle.ApiLite.Validation.GeneratedValidation")
-                .Member(body.Validator).Call(checkedValue)),
+        return Cs.Block(
+            Cs.Var("__verr", GeneratedValidator(body.Validator).Call(Instance(body, value))),
             EndpointEmit.Refuse(
                 EndpointEmit.Is(error, Cs.NotPattern(Cs.ConstantPattern(Cs.Literal(null)))),
-                EndpointEmit.Text(message, 400)));
-        yield return EndpointEmit.PragmaWarning(DirectiveAction.Restore, "CS0436");
+                EndpointEmit.Text(Response("ErrorBody").Call(error), 400)));
+    }
+
+    // List mode (APIL-127): every broken rule, up to the sink's cap. Collect stands in the place of Validate, so a
+    // [Check] still runs once.
+    private static CsStatement Collected(BodyBinding body, CsExpression value)
+    {
+        var sink = Cs.Id("__vsink");
+        var created = new CsExpression(ExpressionKind.New, "", Values<CsExpression>.Empty)
+        {
+            Type = EndpointEmit.GlobalType("Neemle.ApiLite.ValidationErrorSink"),
+        };
+        var collect = "Collect" + body.Validator.Substring("Validate".Length);
+        return Cs.Block(
+            Cs.Var("__vsink", created),
+            Cs.Statement(GeneratedValidator(collect).Call(Instance(body, value), sink)),
+            EndpointEmit.Refuse(
+                Cs.Binary(CsOperator.GreaterThan, sink.Member("Count"), Cs.Literal(0)),
+                EndpointEmit.Text(Response("ErrorsBody").Call(sink), 400)));
     }
 }
