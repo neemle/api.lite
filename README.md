@@ -162,7 +162,8 @@ points the generated code at them instead.
 
 ## Building and checking
 
-Every check runs in Docker; the host needs Docker with Compose and no .NET SDK:
+On your machine every check runs in Docker; the host needs Docker with Compose and no .NET SDK. CI also runs the strict
+build and the pack once outside Docker (the job `quick build and pack`, below).
 
 ```
 docker/test/run.sh implemented

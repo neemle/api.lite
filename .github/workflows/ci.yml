@@ -23,16 +23,17 @@ permissions:
 # The job quick is not a stage: the strict build and the pack, run without Docker, with an SDK that setup-dotnet installs
 # for global.json, on the shared self-hosted runners (hel1-small), and on ubuntu-latest for a pull request from a fork.
 # It needs no job and no job needs it, so it reports a compile or packaging error while the stages wait for a runner. A
-# newer run of the same ref cancels it, and only it. It uploads nothing and is no stage's evidence. The repository defines
-# no style check, so it runs none.
+# newer run of the same pull request cancels it, and only it. A push run is never cancelled: each pushed commit has a
+# concurrency group of its own. It uploads nothing and is no stage's evidence. The repository defines no style check, so
+# it runs none.
 jobs:
   quick:
     name: quick build and pack
     runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","hel1-small"]') || 'ubuntu-latest' }}
     timeout-minutes: 15
     concurrency:
-      group: ci-quick-${{ github.ref }}
-      cancel-in-progress: true
+      group: ci-quick-${{ github.event_name == 'push' && github.sha || github.ref }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73

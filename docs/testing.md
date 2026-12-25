@@ -275,8 +275,9 @@ One job, `quick build and pack`, is not a stage. It installs the SDK for `global
 `dotnet build Neemle.ApiLite.slnx -c Release -warnaserror` and the `dotnet pack` of stage 2 without Docker, on the shared
 self-hosted runners (labels `self-hosted`, `hel1-small`), which have no Docker, so no stage runs there. For a pull request
 from a fork it runs on `ubuntu-latest` instead. It needs no job and no job needs it, so it reports a compile or packaging
-error while the stages wait for a runner; a newer run of the same ref cancels it. It runs no test, no package check and
-uploads nothing, so it replaces no stage and is no stage's evidence. The repository defines no style check.
+error while the stages wait for a runner; a newer run of the same pull request cancels it, and a push run is never
+cancelled. It runs no test, no package check and uploads nothing, so it replaces no stage and is no stage's evidence. The
+repository defines no style check.
 
 ## Security stages
 

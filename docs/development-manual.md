@@ -217,7 +217,7 @@ one job that is not a stage, `quick build and pack`:
 
 - **`quick build and pack`** runs the strict build and the pack of the package without Docker, with `setup-dotnet`, on
   the shared self-hosted runners, or on `ubuntu-latest` for a pull request from a fork (15 minutes at most). It neither
-  `needs` a job nor is needed by one, and a newer run of the same ref cancels it;
+  `needs` a job nor is needed by one; a newer run of the same pull request cancels it, and a push run is never cancelled;
 - **`1 unit`** runs `docker/test/run.sh unit` on an `ubuntu-latest` runner (30 minutes at most);
 - **`2 integration`** runs `docker/test/run.sh integration` the same way (45 minutes at most), and `needs` the first
   job, so a failing `1 unit` skips it.
