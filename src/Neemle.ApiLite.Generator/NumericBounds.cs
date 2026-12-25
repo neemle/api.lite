@@ -162,7 +162,7 @@ internal static class NumericBounds
         SpecialType.System_UInt64 when bound >= 0 => [ShapeUnsigned, flag, Whole(bound) + "UL", Whole(bound)],
         SpecialType.System_UInt64 or SpecialType.System_Decimal => [ShapeDecimal, flag, Whole(bound) + "m", Whole(bound)],
         // Every long is a finite float.
-        SpecialType.System_Single => [ShapeDouble, flag, SingleLiteral(bound)!, Whole(bound)],
+        SpecialType.System_Single => [ShapeDouble, flag, EndpointEmit.Digits((double)bound) + "D", Whole(bound)],
         SpecialType.System_Double => [ShapeDouble, flag, EndpointEmit.Digits((double)bound) + "D", Whole(bound)],
         _ => [ShapeLong, flag, Whole(bound) + "L", Whole(bound)],
     };
@@ -177,7 +177,7 @@ internal static class NumericBounds
         var decimalBound = inner.SpecialType is SpecialType.System_Single or SpecialType.System_Double
             ? null : DecimalLiteral(text);
         if (decimalBound is { } held) return [ShapeDecimal, flag, held, text];
-        var single = inner.SpecialType == SpecialType.System_Single ? SingleLiteral(bound) : null;
+        string? single = null;
         return [ShapeDouble, flag, single ?? DoubleLiteral(bound, text), text];
     }
 
