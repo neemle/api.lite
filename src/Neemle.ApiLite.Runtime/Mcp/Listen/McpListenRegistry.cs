@@ -8,7 +8,9 @@ internal sealed class McpListenRegistry : IDisposable
 
     private McpSignalLink? link;
 
-    private long changes;
+    private long toolsChanges;
+
+    private long eventsChanges;
 
     private int dropped;
 
@@ -16,7 +18,7 @@ internal sealed class McpListenRegistry : IDisposable
 
     internal CancellationToken Stopping => stopping;
 
-    internal long Changes => open.Read(_ => changes);
+    internal (long Tools, long Events) Changes => open.Read(_ => (toolsChanges, eventsChanges));
 
     internal int DroppedCount => Volatile.Read(ref dropped);
 
@@ -31,8 +33,8 @@ internal sealed class McpListenRegistry : IDisposable
 
     internal Task Removal(McpListenSubscription subscription) => subscription.Removed;
 
-    internal void Add(McpListenSubscription subscription, long changesSeen) =>
-        open.Add(subscription, () => changes != changesSeen ? subscription.NotifyToolsChanged : null);
+    internal void Add(McpListenSubscription subscription, (long Tools, long Events) seen) =>
+        open.Add(subscription, () => Missed(subscription, seen));
 
     internal void Remove(McpListenSubscription subscription)
     {
@@ -43,15 +45,31 @@ internal sealed class McpListenRegistry : IDisposable
 
     public void Dispose() => link?.Dispose();
 
+    // The kinds that changed while the acknowledgement was written. The counters are compared under the lock of the
+    // open set; the answer runs outside it.
+    private Action Missed(McpListenSubscription subscription, (long Tools, long Events) seen)
+    {
+        var (tools, events) = (toolsChanges != seen.Tools, eventsChanges != seen.Events);
+        return () =>
+        {
+            if (tools) subscription.NotifyToolsChanged();
+            if (events) subscription.NotifyEventsChanged();
+        };
+    }
+
     private void OnSignal(McpSignalKind kind)
     {
-        if (kind != McpSignalKind.ToolsChanged) return;
+        if (kind is not (McpSignalKind.ToolsChanged or McpSignalKind.EventsChanged)) return;
+        var events = kind == McpSignalKind.EventsChanged;
         var current = open.Read<McpListenSubscription[]>(all =>
         {
-            changes++;
+            if (events) eventsChanges++;
+            else toolsChanges++;
             return [.. all];
         });
 
-        foreach (var subscription in current) subscription.NotifyToolsChanged();
+        foreach (var subscription in current)
+            if (events) subscription.NotifyEventsChanged();
+            else subscription.NotifyToolsChanged();
     }
 }
