@@ -1,0 +1,65 @@
+namespace Neemle.ApiLite.Tests;
+
+internal static class SweepMcp
+{
+    internal static readonly (string Name, string Type)[] Tools =
+    [
+        ("guid", "Guid"), ("maybeguid", "Guid?"), ("str", "string"), ("maybestr", "string?"), ("int", "int"),
+        ("maybeint", "int?"), ("double", "double"), ("maybedouble", "double?"), ("bool", "bool"),
+        ("maybebool", "bool?"), ("date", "DateTime?"), ("strs", "IReadOnlyList<string>?"),
+        ("guids", "IReadOnlyList<Guid>?"), ("cguid", "Clearable<Guid>"), ("cint", "Clearable<int>"),
+        ("sint", "StrictNumeric<int>"), ("sdouble", "StrictNumeric<double>"), ("doc", "Doc"),
+        ("lines", "IReadOnlyList<Line>?"),
+    ];
+
+    private static readonly string Declared = string.Concat(Tools.Select(t => $$"""
+
+                [McpTool("sweep.{{t.Name}}", Description = "{{t.Name}}", Mask = "Refused", View = typeof(DoneView))]
+                public Task<Outcome<Done>> T{{t.Name}}({{t.Type}} value) => Ran.Saw();
+        """));
+
+    internal static readonly string Source = """
+        using System;
+        using System.Collections.Generic;
+        using System.Threading.Tasks;
+        using Neemle.ApiLite;
+
+        namespace SweepTools
+        {
+            public static class Ran
+            {
+                public static int Times;
+
+                public static Task<Outcome<Done>> Saw()
+                {
+                    Times++;
+                    return Task.FromResult(Outcome<Done>.Ok(new Done("ran")));
+                }
+            }
+
+            public sealed record Done(string Seen);
+
+            public static class DoneView
+            {
+                public static string Render(Done done) => done.Seen;
+            }
+
+            public sealed record Line(int Count, double? Weight = null, float? Ratio = null, DateOnly? Due = null);
+
+            public sealed record Part(string Label);
+
+            public sealed record Doc(
+                Guid Owner, double Wide, float Narrow, DateOnly Due, [property: Valid] List<Part>? Parts = null,
+                [property: McpConfiguredMap] IReadOnlyDictionary<string, object?>? Fields = null);
+
+            public sealed class SweepController
+            {
+        """ + Declared + """
+
+            }
+
+            [McpToolHost]
+            public partial class SweepMcpHost : McpHost;
+        }
+        """;
+}

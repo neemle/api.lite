@@ -1,0 +1,91 @@
+namespace Neemle.ApiLite.Tests;
+
+internal static class SweepRest
+{
+    internal static readonly (string Name, string Type)[] Kinds =
+    [
+        ("guid", "System.Guid"), ("bool", "bool"), ("int", "int"), ("long", "long"), ("double", "double"),
+        ("float", "float"), ("decimal", "decimal"), ("datetime", "System.DateTime"), ("dateonly", "System.DateOnly"),
+    ];
+
+    private static readonly string Typed = string.Concat(Kinds.Select(k => $$"""
+
+                [Get("rr/{{k.Name}}/{v}")] public Task<IResult> R{{k.Name}}({{k.Type}} v) => Ran.Saw();
+                [Get("rn/{{k.Name}}/{v}")] public Task<IResult> N{{k.Name}}({{k.Type}}? v) => Ran.Saw();
+                [Get("qr/{{k.Name}}")] public Task<IResult> Qr{{k.Name}}({{k.Type}} v) => Ran.Saw();
+                [Get("qn/{{k.Name}}")] public Task<IResult> Qn{{k.Name}}({{k.Type}}? v) => Ran.Saw();
+        """));
+
+    internal static readonly string Source = """
+        using System;
+        using System.Collections.Generic;
+        using System.Text.Json;
+        using System.Text.Json.Serialization.Metadata;
+        using System.Threading.Tasks;
+        using Microsoft.AspNetCore.Http;
+        using Neemle.ApiLite;
+
+        namespace Sweep
+        {
+            public static class Ran
+            {
+                public static int Times;
+
+                public static Task<IResult> Saw()
+                {
+                    Times++;
+                    return Task.FromResult(Results.Text("ran"));
+                }
+
+                public static Task<Outcome<T>> Of<T>(T value)
+                {
+                    Times++;
+                    return Task.FromResult(Outcome<T>.Ok(value));
+                }
+            }
+
+            public sealed record Part(string Label);
+
+            public sealed record Doc(
+                string Name, Guid Owner, DateOnly Due, DateTimeOffset At, int Count, double Wide, float Narrow,
+                double? MaybeWide, float? MaybeNarrow, List<double> Wides, List<float> Narrows,
+                Dictionary<string, double> ByWide, Dictionary<string, float> ByNarrow, JsonElement Loose,
+                object? Any, Part Part, [property: Valid] List<Part>? Parts = null,
+                [property: McpConfiguredMap] IReadOnlyDictionary<string, object?>? Fields = null);
+
+            public sealed class SweepJson : Neemle.ApiLite.Tests.ReflectiveJsonContext
+            {
+                public static SweepJson Default { get; } = new();
+
+                public JsonTypeInfo<Doc> Doc => Info<Doc>();
+            }
+
+            [ApiController("sweep")]
+            public sealed class SweepController
+            {
+                [Post("doc")] public Task<Outcome<Doc>> Echo(Doc body) => Ran.Of(body);
+
+                [Get("items/{id}")] public Task<IResult> Read(Guid id) => Find(id);
+
+                [Put("items/{id}")] public Task<IResult> Replace(Guid id, Part body) => Find(id);
+
+                [Authorize] [Delete("items/{id}")] public Task<IResult> Remove(Guid id) => Find(id);
+
+                [Get("many")]
+                public Task<IResult> Many(
+                    string? s, double? d, decimal? m, int? i, Guid? g, bool? b, IReadOnlyList<string> tags) => Ran.Saw();
+
+                [Get("one")] public Task<IResult> One(string s, double d) => Ran.Saw();
+
+                private static Task<IResult> Find(Guid id) =>
+                    id == Guid.Empty
+                        ? Ran.Saw()
+                        : Task.FromResult(Results.Json(
+                            new Dictionary<string, string> { ["error"] = "Item not found" }, statusCode: 404));
+
+        """ + Typed + """
+
+            }
+        }
+        """;
+}

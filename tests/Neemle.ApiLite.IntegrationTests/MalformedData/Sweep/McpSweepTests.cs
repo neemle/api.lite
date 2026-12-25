@@ -1,0 +1,128 @@
+using System.Text.Json;
+using Xunit;
+
+namespace Neemle.ApiLite.Tests;
+
+[Collection(nameof(SweepHost))]
+public sealed class McpSweepTests(SweepHost sweep)
+{
+    private const string Modern = "2026-07-28";
+
+    private static readonly string[] Junk =
+    [
+        "\"x\"", "7", "1.5", "1e999", "true", "{}", "[]", "[null]", "[7]", "\"\\ud800\"", "{\"\\ud800\":1}",
+    ];
+
+    private static readonly Dictionary<string, string[]> Readable = new()
+    {
+        ["str"] = ["\"x\""],
+        ["maybestr"] = ["\"x\""],
+        ["int"] = ["7"],
+        ["maybeint"] = ["7"],
+        ["double"] = ["7", "1.5"],
+        ["maybedouble"] = ["7", "1.5"],
+        ["bool"] = ["true"],
+        ["maybebool"] = ["true"],
+        ["strs"] = ["[]", "\"x\""],
+        ["guids"] = ["[]"],
+        ["cint"] = ["7"],
+        ["sint"] = ["7"],
+        ["sdouble"] = ["7", "1.5"],
+        ["doc"] = ["{}"],
+        ["lines"] = ["[]"],
+    };
+
+    public static TheoryData<string, string> Arguments()
+    {
+        var rows = new TheoryData<string, string>();
+        foreach (var (tool, _) in SweepMcp.Tools)
+        foreach (var value in Junk.Except(Readable.GetValueOrDefault(tool, []))) rows.Add(tool, value);
+        return rows;
+    }
+
+    private static HttpRequestMessage Sent(string body, string? method, string? name = null)
+    {
+        var request = SweepHost.Request(HttpMethod.Post, "/mcp", SweepHost.Utf8(body));
+        request.Headers.Add(SecHeaderAuthenticator.Header, SweepHost.User);
+        request.Headers.TryAddWithoutValidation("Accept", "application/json, text/event-stream");
+        if (method is not null)
+        {
+            request.Headers.Add("MCP-Protocol-Version", Modern);
+            request.Headers.Add("Mcp-Method", method);
+        }
+
+        if (name is not null) request.Headers.Add("Mcp-Name", name);
+        return request;
+    }
+
+    private async Task<SweepHost.Answer> Post(string body, string? method = null, string? name = null) =>
+        await (await sweep.Mcp()).Send(Sent(body, method, name));
+
+    private static string Rpc(string method, string parameters) =>
+        "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"" + method + "\",\"params\":" + parameters + "}";
+
+    private static void Refused(SweepHost.Answer answer)
+    {
+        Assert.False(answer.Status is 401 or >= 500, answer.Status + " " + answer.Text);
+        Assert.False(answer.Ran, "the action ran: " + answer.Text);
+        using var document = JsonDocument.Parse(answer.Text);
+        var root = document.RootElement;
+        if (root.TryGetProperty("error", out var error))
+            Assert.NotEqual(-32603, error.GetProperty("code").GetInt32());
+        else Assert.True(root.GetProperty("result").GetProperty("isError").GetBoolean(), answer.Text);
+    }
+
+    private async Task RefusedCall(string tool, string arguments) =>
+        Refused(await Post(Rpc("tools/call", $$"""{"name":"sweep.{{tool}}","arguments":{{arguments}}}""")));
+
+    [Theory(DisplayName = "[SEC][APIL-208 AC15] a malformed value of every argument binder answers in the MCP error "
+                          + "shape and the action does not run")]
+    [MemberData(nameof(Arguments))]
+    public Task A_malformed_argument_is_refused(string tool, string value) =>
+        RefusedCall(tool, "{\"value\":" + value + "}");
+
+    [Theory(DisplayName = "[SEC][APIL-208 AC15] a malformed nested value answers in the MCP error shape")]
+    [InlineData("lines", """[{"count":"x"}]""")]
+    [InlineData("lines", """[{"count":1,"weight":1e999}]""")]
+    [InlineData("lines", """[{"count":1,"ratio":1e39}]""")]
+    [InlineData("lines", """[{"count":1,"due":"x"}]""")]
+    [InlineData("doc", """{"owner":"x"}""")]
+    [InlineData("doc", """{"wide":1e999}""")]
+    [InlineData("doc", """{"narrow":1e39}""")]
+    [InlineData("doc", """{"due":"x"}""")]
+    [InlineData("doc", """{"parts":[null]}""")]
+    [InlineData("doc", """{"fields":{"a":{"b":{}}}}""")]
+    [InlineData("doc", """{"fields":{"a":"\ud800"}}""")]
+    public Task A_malformed_nested_value_is_refused(string tool, string value) =>
+        RefusedCall(tool, "{\"value\":" + value + "}");
+
+    [Theory(DisplayName = "[SEC][APIL-208 AC15] a modern request holding a member name with a lone surrogate "
+                          + "answers 400, never 500, wherever the name is")]
+    [InlineData("""{"jsonrpc":"2.0","id":1,"method":"tools/call","p\ud800zzzzzzzzzz":1,"params":{}}""")]
+    [InlineData("""{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{},"p\ud800zzzzzzzzzz":1}""")]
+    [InlineData("""{"jsonrpc":"2.0","id":1,"method":"tools/call","m\ud800zzzzzzzzzz":1}""")]
+    [InlineData("""{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"n\ud800zzzzzzzzzz":1}}""")]
+    public async Task A_lone_surrogate_name_answers_400(string body)
+    {
+        var answer = await Post(body, "tools/call", "sweep.str");
+
+        Assert.Equal((400, false), (answer.Status, answer.Ran));
+    }
+
+    [Theory(DisplayName = "[SEC][APIL-208 AC15] malformed events/list and subscriptions/listen parameters never "
+                          + "answer 401 or 500")]
+    [InlineData("events/list", "7")]
+    [InlineData("events/list", """{"cursor":{}}""")]
+    [InlineData("events/list", """{"cursor":"\ud800"}""")]
+    [InlineData("events/list", """{"a\ud800zzzzzzzzzz":1}""")]
+    [InlineData("subscriptions/listen", "7")]
+    [InlineData("subscriptions/listen", """{"notifications":7}""")]
+    [InlineData("subscriptions/listen", """{"notifications":"\ud800"}""")]
+    [InlineData("subscriptions/listen", """{"notifications":{"a\ud800zzzzzzzzzzzzzzzzzzzz":1}}""")]
+    public async Task Malformed_event_parameters_are_not_server_errors(string method, string parameters)
+    {
+        var status = await (await sweep.Mcp()).Status(Sent(Rpc(method, parameters), method));
+
+        Assert.False(status is 401 or >= 500, status.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    }
+}
