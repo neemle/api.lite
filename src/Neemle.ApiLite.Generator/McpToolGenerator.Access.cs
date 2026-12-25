@@ -302,7 +302,8 @@ public sealed partial class McpToolGenerator
         if (!use.Optional || use.Helper == HelperOf(IdKind.Text))
             yield return Guard(
                 use.Optional ? Cs.Binary(CsOperator.AndAlso, present, absent) : absent,
-                Cs.Return(Invalid(Cs.Literal($"{use.Argument} must not be empty"))));
+                Cs.Return(Invalid(Cs.Literal(
+                    use.Optional ? $"{use.Argument} must not be empty" : $"{use.Argument} is required"))));
         if (kind == IdKind.Text)
         {
             yield return Cs.Var(local, Gen.Conditional(absent, Cs.Literal(null), Cs.Id(text)));

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
 using Neemle.ApiLite.Generator;
 using Xunit;
 
@@ -57,6 +58,7 @@ public sealed class RequiredListTests
     [InlineData("l.take", """{"name":"a","tags":[],"rows":null}""", "rows must not be null")]
     [InlineData("l.take", """{"name":"a","tags":[],"rows":[],"extra":null}""", "extra must not be null")]
     [InlineData("l.renamed", """{"name":"a","rows":[]}""", "labels is required")]
+    [InlineData("l.take", """{"name":"a","tags":[],"rows":[]}""", "extra is required")]
     public void A_missing_list_is_refused(string tool, string arguments, string message)
     {
         var session = Start();
@@ -66,8 +68,9 @@ public sealed class RequiredListTests
     }
 
     [Theory(DisplayName = "[APIL-212 AC17] lists that are sent, and nullable or defaulted ones left out, run the action")]
-    [InlineData("""{"name":"a","tags":[],"rows":[]}""")]
-    [InlineData("""{"name":"a","tags":["x"],"rows":[{"sku":"s"}],"ids":null,"extra":[]}""")]
+    [InlineData("""{"name":"a","tags":[],"rows":[],"extra":[]}""")]
+    [InlineData("""{"name":"a","tags":"x","rows":[],"extra":[]}""")]
+    [InlineData("""{"name":"a","tags":["x"],"rows":[{"sku":"s"}],"ids":null,"extra":["y"]}""")]
     public void Sent_lists_run(string arguments)
     {
         var session = Start();
@@ -82,21 +85,39 @@ public sealed class RequiredListTests
         var wrapper = ModelMcpRun.Compile(Source(Ruled)).Tools;
 
         var rules = wrapper.IndexOf("GeneratedValidation.Validate", StringComparison.Ordinal);
-        var lists = wrapper.IndexOf("McpArgs.Unsent(__a, \"tags\", true)", StringComparison.Ordinal);
+        var lists = wrapper.IndexOf("McpArgs.Unsent(__a, \"tags\")", StringComparison.Ordinal);
 
         Assert.True(rules >= 0 && lists > rules, wrapper);
     }
 
     [Theory(DisplayName = "[APIL-212 AC17] a member is told apart as left out, null or sent")]
-    [InlineData("{}", true, "tags is required")]
-    [InlineData("{}", false, null)]
-    [InlineData("""{"tags":null}""", false, "tags must not be null")]
-    [InlineData("""{"tags":[]}""", true, null)]
-    public void The_runtime_names_what_is_unsent(string arguments, bool required, string? message)
+    [InlineData("{}", "tags is required")]
+    [InlineData("""{"tags":null}""", "tags must not be null")]
+    [InlineData("""{"tags":[]}""", null)]
+    public void The_runtime_names_what_is_unsent(string arguments, string? message)
     {
         using var document = JsonDocument.Parse(arguments);
 
-        Assert.Equal(message, McpArgs.Unsent(document.RootElement, "tags", required));
+        Assert.Equal(message, McpArgs.Unsent(document.RootElement, "tags"));
+    }
+
+    [Fact(DisplayName = "[APIL-212 AC17] tools/list marks every list member a call must send as required")]
+    public async Task The_tool_list_marks_demanded_lists()
+    {
+        using var provider = new ServiceCollection().BuildServiceProvider();
+        using var request = JsonDocument.Parse("""{"jsonrpc":"2.0","id":2,"method":"tools/list"}""");
+
+        var wire = await Shared.Value.Registration.Create(provider).AnswerAsync(
+            "tools/list", request.RootElement.Clone(), "2", new McpCaller(Guid.NewGuid().ToString()), provider,
+            new ApiLiteOptions());
+
+        using var listed = JsonDocument.Parse(wire);
+        var required = listed.RootElement.GetProperty("result").GetProperty("tools").EnumerateArray()
+            .Single(tool => tool.GetProperty("name").GetString() == "l.take")
+            .GetProperty("inputSchema").GetProperty("required")
+            .EnumerateArray().Select(x => x.GetString()).Order(StringComparer.Ordinal).ToArray();
+
+        Assert.Equal(["extra", "name", "rows", "tags"], required);
     }
 
     private const string Rest = """

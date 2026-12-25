@@ -217,7 +217,7 @@ public sealed class ModelMcpRootPermissionTests
 
     [Theory(DisplayName = "an empty id, an id that is no id and an empty parent are refused before any "
         + "permission is asked")]
-    [InlineData("p.text", "{\"ws\":\"\"}", "ws must not be empty")]
+    [InlineData("p.text", "{\"ws\":\"\"}", "ws is required")]
     [InlineData("p.text", "{\"ws\":\"not-an-id\"}", "ws must be a valid guid")]
     [InlineData("p.text", "{\"ws\":\"00000000-0000-0000-0000-000000000000\"}", "ws must be a valid guid")]
     [InlineData("p.scope", "{\"scopeId\":\"33333333-3333-3333-3333-333333333333\"}", null)]

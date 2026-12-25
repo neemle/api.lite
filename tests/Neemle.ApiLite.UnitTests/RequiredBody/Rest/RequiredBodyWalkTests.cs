@@ -44,6 +44,17 @@ public sealed class RequiredBodyWalkTests
     public async Task Names_follow_the_case_rule(string body, bool ignoreCase, string? violation) =>
         Assert.Equal(violation is null ? null : ValidationResponse.ErrorBody(violation), await Find(body, ignoreCase));
 
+    [Fact(DisplayName = "[SEC][APIL-211 AC17] a body deeper than 64 levels is walked as deep as its context allows")]
+    public async Task A_deep_body_is_walked_to_the_context_depth()
+    {
+        var body = "{\"extra\":" + McpDocuments.Arrays(70) + "}";
+        var request = Request(Encoding.UTF8.GetBytes(body), "application/json");
+
+        var found = await RequiredBody.FindAsync(request, Shape, false, 100);
+
+        Assert.Equal(ValidationResponse.ErrorBody("name is required"), found);
+    }
+
     [Fact(DisplayName = "[APIL-211 AC17] bytes that are not text are left to the reader, and the body stays readable")]
     public async Task The_body_is_left_as_sent()
     {

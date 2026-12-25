@@ -31,6 +31,11 @@ internal static class RequestBody
         return sent.ToArray();
     }
 
+    internal static async Task<byte[]?> ReadDeclaredAsync(HttpRequest request, CancellationToken cancellationToken) =>
+        TryCharset(request.ContentType, lenient: true, out var charset)
+            ? await ReadUtf8Async(request.Body, cancellationToken, charset)
+            : null;
+
     internal static bool TryCharset(string? contentType, bool lenient, out Encoding? charset)
     {
         charset = null;

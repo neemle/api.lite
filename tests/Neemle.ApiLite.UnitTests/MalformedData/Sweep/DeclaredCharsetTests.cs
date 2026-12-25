@@ -48,9 +48,24 @@ public sealed class DeclaredCharsetTests
     [MemberData(nameof(CharsetRows.Undecodable), MemberType = typeof(CharsetRows))]
     public Task Bytes_outside_the_charset_are_refused(string charset, byte[] body) => Refused(charset, body);
 
-    [Theory(DisplayName = "[SEC][APIL-208 AC15] the default JSON path refuses a body that sends a member twice")]
+    [Theory(DisplayName = "[SEC][APIL-208 AC15] the default JSON path refuses a member sent twice, unreadable text "
+                          + "and a number beyond range anywhere in the body")]
     [InlineData("""{"a":1,"a":2}""")]
     [InlineData("""{"x":[{"a":1,"\u0061":2}]}""")]
     [InlineData("""{"\ud800":1}""")]
-    public Task A_repeated_member_is_refused(string body) => Refused("utf-8", Encoding.UTF8.GetBytes(body));
+    [InlineData("""{"x":"\ud800"}""")]
+    [InlineData("""{"x":{"y":["\udc00"]}}""")]
+    [InlineData("""{"x":[1e999]}""")]
+    [InlineData("""{"x":-1e999}""")]
+    public Task A_faulty_body_is_refused(string body) => Refused("utf-8", Encoding.UTF8.GetBytes(body));
+
+    [Fact(DisplayName = "[APIL-208 AC15] the default JSON path reads escaped text and the largest numbers")]
+    public async Task A_sound_body_is_read()
+    {
+        const string body = """{"x":"\u00e9","n":1.7e308,"b":[true,null,{}]}""";
+
+        var read = await JsonLiteHttp.ReadBodyAsync<Word>(Request(Encoding.UTF8.GetBytes(body), "application/json"));
+
+        Assert.Equal(body, read.Text);
+    }
 }
