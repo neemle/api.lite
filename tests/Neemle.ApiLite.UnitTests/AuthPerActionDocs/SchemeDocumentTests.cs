@@ -97,8 +97,8 @@ public sealed class SchemeDocumentTests
         Assert.Equal(Neemle.ApiLite.SecurityMarker.ListPrefix, Neemle.ApiLite.Generator.SecurityMarker.ListPrefix);
         Assert.Equal(Neemle.ApiLite.SecurityMarker.ListSuffix, Neemle.ApiLite.Generator.SecurityMarker.ListSuffix);
         Assert.Equal(
-            Listing("a,b"),
-            Neemle.ApiLite.SecurityMarker.ListPrefix + "a,b" + Neemle.ApiLite.SecurityMarker.ListSuffix);
+            Neemle.ApiLite.SecurityMarker.ListPrefix + "a,b" + Neemle.ApiLite.SecurityMarker.ListSuffix,
+            Listing("a,b"));
     }
 
     [Fact(DisplayName = "[UC-030] [APIL-147 AC1] [AC6] the served document lists a restricted action's providers, "
