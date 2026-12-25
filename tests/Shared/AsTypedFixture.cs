@@ -53,8 +53,16 @@ internal static class AsTypedFixture
                 private static Task<Outcome<Done>> All(IReadOnlyList<string>? values) =>
                     Saw(string.Join("|", values ?? Array.Empty<string>()));
 
+                private static Task<Outcome<Done>> Got(params IFormattable?[] values) => Saw(string.Concat(
+                    Array.ConvertAll(values, value => value is null
+                        ? "" : " " + value.ToString(null, System.Globalization.CultureInfo.InvariantCulture))));
+
                 [Post("body")]
-                public Task<Outcome<Done>> Keep(Body body) => Saw(body.Color + "|" + body.Code);
+                public Task<Outcome<Done>> Keep(Body body) => Saw(body.Color + "|" + body.Code + string.Concat(
+                    Array.ConvertAll(
+                        new IFormattable?[] { body.Top, body.Bottom, body.Big, body.Least, body.Most },
+                        value => value is null
+                            ? "" : " " + value.ToString(null, System.Globalization.CultureInfo.InvariantCulture))));
 
                 [Post("tag")]
                 [McpTool("t.tag", Description = "tag", Mask = "Refused", View = typeof(DoneView))]
@@ -112,7 +120,7 @@ internal static class AsTypedFixture
                 [Get("ratio")]
                 [McpTool("t.ratio", Description = "ratio", Mask = "Refused", View = typeof(DoneView))]
                 public Task<Outcome<Done>> Ratio([ApiParam("r", Minimum = 1.1, Maximum = 1.1)] double? ratio) =>
-                    Saw("ratio");
+                    Got(ratio);
 
                 [Get("alias")]
                 [McpTool("t.alias", Description = "alias", Mask = "Refused", View = typeof(DoneView),
@@ -126,29 +134,42 @@ internal static class AsTypedFixture
 
                 [Get("single")]
                 public Task<Outcome<Done>> Narrow([ApiParam("f", Minimum = 1.1, Maximum = 1.1)] float? f) =>
-                    Saw("f");
+                    Got(f);
 
                 [Get("exact")]
                 public Task<Outcome<Done>> Exact(
-                    [ApiParam("m", Minimum = 9.070368868759527, Maximum = 9.070368868759527)] decimal? m) => Saw("m");
+                    [ApiParam("m", Minimum = 9.070368868759527, Maximum = 9.070368868759527)] decimal? m) => Got(m);
 
                 [Get("wide")]
                 public Task<Outcome<Done>> Wide(
                     [ApiParam("w", Maximum = 1e39)] float? w, [ApiParam("n", Minimum = 1e-30)] decimal? n) =>
-                    Saw("w");
+                    Got(w, n);
 
                 [Get("scalars")]
                 [McpTool("t.scalars", Description = "scalars", Mask = "Refused", View = typeof(DoneView))]
-                public Task<Outcome<Done>> Scalars(Guid? gid, bool? flag, int? n, double? d) => Saw("scalars");
+                public Task<Outcome<Done>> Scalars(Guid? gid, bool? flag, int? n, double? d) =>
+                    Got(gid, flag is null ? null : (int?)Convert.ToInt32(flag.Value), n, d);
 
                 [Get("more")]
-                public Task<Outcome<Done>> More(long? big, decimal? money, float? f, Guid owner) => Saw("more");
+                public Task<Outcome<Done>> More(long? big, decimal? money, float? f, Guid owner) =>
+                    Got(big, money, f, owner);
 
                 [Get("key/{mode}")]
-                public Task<Outcome<Done>> Key(Guid mode) => Saw("key");
+                public Task<Outcome<Done>> Key(Guid mode) => Got(mode);
 
                 [Get("num/{mode}")]
-                public Task<Outcome<Done>> Num(int mode) => Saw("num");
+                public Task<Outcome<Done>> Num(int mode) => Got(mode);
+
+                [Get("at/{mode}")]
+                [McpTool("t.at", Description = "at", Mask = "Refused", View = typeof(DoneView))]
+                public Task<Outcome<Done>> At([ApiParam("a", Values = new[] { "a" })] string mode) => Saw(mode);
+
+                [Authorize]
+                [RequirePermission("typed.read")]
+                [Get("permitted")]
+                [McpTool("t.permitted", Description = "permitted", Mask = "Refused", View = typeof(DoneView))]
+                public Task<Outcome<Done>> Permitted([ApiParam("p", Values = new[] { "a" })] string mode) =>
+                    Saw(mode);
 
                 [Get("on")]
                 public Task<Outcome<Done>> On(DateOnly? on) => Saw(on?.ToString("yyyy-MM-dd") ?? "-");
@@ -165,7 +186,7 @@ internal static class AsTypedFixture
 
     internal static readonly Guid Caller = Guid.Parse("44444444-4444-4444-4444-444444444444");
 
-    private static readonly Lazy<Assembly> Built = new(() => Load(
+    internal static readonly Lazy<Assembly> Built = new(() => Load(
         "AsTyped", Source, new ApiGenerator(), new ValidationGenerator(), new McpToolGenerator(),
         new JsonCodecGenerator()));
 
