@@ -107,6 +107,17 @@ public sealed class McpResourceMetadataDocumentTests
         Assert.Equal(Start + End, Written(descriptor, Bearer(metadata, "second")));
     }
 
+    [Fact(DisplayName = "[UC-032] [APIL-139 AC13 AC18] without ResourceMetadata the flow scopes are listed, "
+        + "offline_access excepted")]
+    public void No_metadata_still_leaves_out_offline_access()
+    {
+        var written = Written(OAuth2(flows: Client("read", "offline_access")));
+
+        Assert.Equal(Start + """
+            "scopes_supported":["read"],
+            """ + End, written);
+    }
+
     [Fact(DisplayName = "[UC-032] [APIL-139] a scope that only resembles offline_access is advertised")]
     public void Look_alike_scopes_stay()
     {

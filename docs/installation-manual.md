@@ -223,7 +223,8 @@ options.McpPath = "/mcp";
 
 - **Route groups.** The document is mapped at the origin root also when `MapApiLite()` is called on a route group; the
   group's prefix is not put in front of it. Two route groups that answer the same host and each call `MapApiLite()` map
-  the document twice on one path, and each `GET` on it then fails with `500`.
+  the document twice on one path, and each `GET` on it then fails with `500`. One `MapApiLite()` call is the supported
+  use.
 - **Reverse proxy.** The document's path starts at the origin root, outside the prefix. A proxy that routes by prefix
   must forward `/.well-known/oauth-protected-resource/<prefix>/<mcp path>` to the application unchanged.
 - **Start-up.** `MapApiLite()` refuses to start an MCP host until `PublicBaseUrl` is set when an MCP provider is marked
