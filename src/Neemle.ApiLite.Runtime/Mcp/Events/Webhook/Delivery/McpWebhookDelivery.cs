@@ -188,17 +188,26 @@ internal sealed class McpWebhookDelivery(IServiceProvider services, McpRandomSou
             var headers = signer.Sign(
                 webhookId, options.TimeProvider.GetUtcNow().ToUnixTimeSeconds(), body, subscription.Id);
             var answer = await McpWebhookAttempt.SendAsync(
-                client, new McpWebhookRequest(subscription.Url, headers, body), stopping);
+                client, new McpWebhookRequest(subscription.Url, headers, Again(body)), stopping);
             if (answer is { Outcome: McpWebhookOutcome.Answered, Status: >= 200 and < 300 }) return;
             // A client may answer a cancelled attempt instead of throwing: the message is not finished, not dropped.
             stopping.ThrowIfCancellationRequested();
+            if (answer is { Status: 410 }) await Store(pass).RemoveAsync(subscription.Id, stopping);
             if (answer is { Outcome: McpWebhookOutcome.Answered, Status: 410 or 413 }
-                || attempt >= options.WebhookMaxAttempts)
+                || attempt >= 100)
                 break;
             await Task.Delay(Backoff(attempt, options.WebhookRetryBaseMs), options.TimeProvider, stopping);
         }
 
         Interlocked.Increment(ref dropped);
+    }
+
+    private static byte[] Again(byte[] body)
+    {
+        using var stream = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true }))
+            JsonElement.Parse(body).WriteTo(writer);
+        return stream.ToArray();
     }
 
     // The base, doubled for each attempt made, and a random part under the base.
