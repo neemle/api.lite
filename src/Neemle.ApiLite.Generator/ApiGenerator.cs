@@ -767,7 +767,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
 
     private static ImmutableArray<EndpointEmit.MapValueCheck> MapValueChecks(ITypeSymbol type) =>
         type is INamedTypeSymbol named
-            ? DeclaredTypes.Chain(named).Where(t => t.TypeKind != TypeKind.Interface)
+            ? DeclaredTypes.Chain(named).Where(t => t.BaseType is not null)
                 .SelectMany(t => t.GetMembers().OfType<IPropertySymbol>())
                 .Where(x => WireMembers.IsRequestMember(x) && WireMembers.GetterReachable(x))
                 .GroupBy(x => x.Name, System.StringComparer.Ordinal)
