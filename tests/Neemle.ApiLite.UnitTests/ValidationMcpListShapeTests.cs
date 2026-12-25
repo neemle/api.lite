@@ -63,6 +63,53 @@ public sealed class ValidationMcpListShapeTests
     public void Another_envelope_is_unchanged(string envelope) =>
         Assert.Equal(envelope, McpValidationEnvelope.WithErrors(envelope, Sink(("f", "c", "m"))));
 
+    private static string[] Fields(string envelope)
+    {
+        using var document = JsonDocument.Parse(envelope);
+        return [.. document.RootElement.GetProperty("errors").EnumerateArray()
+            .Select(error => error.GetProperty("field").GetString()!)];
+    }
+
+    [Theory(DisplayName = "[SEC][UC-027] the field of a renamed member is the argument the client sent, else the first "
+                          + "one listed")]
+    [InlineData("""{"b":1,"c":2}""", "b")]
+    [InlineData("""{"c":2}""", "c")]
+    [InlineData("""{"b":null,"c":2}""", "c")]
+    [InlineData("""{"c":null}""", "c")]
+    [InlineData("""{"b":null,"c":null}""", "b")]
+    [InlineData("{}", "b")]
+    [InlineData("[]", "b")]
+    public void A_renamed_field_is_the_argument_sent(string arguments, string name)
+    {
+        using var document = JsonDocument.Parse(arguments);
+        var sink = Sink(("a", "c", "m"), ("a[1].x", "c", "m"), ("a.y", "c", "m"), ("ab", "c", "m"));
+
+        var envelope = McpValidationEnvelope.WithErrors(
+            Bound("m"), sink, document.RootElement, new[] { "a", "b", "c" });
+
+        Assert.Equal(new[] { name, name + "[1].x", name + ".y", "ab" }, Fields(envelope));
+    }
+
+    [Fact(DisplayName = "[UC-027] two members that swap their names are renamed once each, and a row with no spelling "
+                        + "keeps the member's name")]
+    public void Swapped_names_are_applied_once()
+    {
+        using var document = JsonDocument.Parse("{}");
+
+        var envelope = McpValidationEnvelope.WithErrors(
+            Bound("m"), Sink(("a", "c", "m"), ("b", "c", "m"), ("z", "c", "m")), document.RootElement,
+            new[] { "a", "b" }, new[] { "b", "a" }, new[] { "z" });
+
+        Assert.Equal(new[] { "b", "a", "z" }, Fields(envelope));
+    }
+
+    [Fact(DisplayName = "[UC-027] errors or truncated of a host's own envelope are replaced, never written twice")]
+    public void A_host_member_of_the_same_name_is_replaced() =>
+        Assert.Equal(
+            """{"kind":"v","errors":[{"field":"f","code":"c","message":"m"}]}""",
+            McpValidationEnvelope.WithErrors(
+                """{"errors":1,"kind":"v","truncated":true}""", Sink(("f", "c", "m"))));
+
     private const string Source = """
         using System.Threading.Tasks;
         using Neemle.ApiLite;
@@ -84,6 +131,10 @@ public sealed class ValidationMcpListShapeTests
             {
                 [McpTool("t.body", Description = "body", Mask = "Refused", View = typeof(DoneView))]
                 public Task<Outcome<Done>> Keep(Body body) => Task.FromResult(Outcome<Done>.Ok(new Done("ran")));
+
+                [McpTool("t.renamed", Description = "renamed", Mask = "Refused", View = typeof(DoneView),
+                    Arguments = ["body.Name = title"])]
+                public Task<Outcome<Done>> Renamed(Body body) => Task.FromResult(Outcome<Done>.Ok(new Done("ran")));
             }
 
             [McpToolHost]
@@ -114,6 +165,9 @@ public sealed class ValidationMcpListShapeTests
         Assert.Contains("GeneratedValidation.Collect(__body0, __vsink0)", code, Ordinal);
         Assert.Contains("global::Neemle.ApiLite.McpValidationEnvelope.WithErrors(", code, Ordinal);
         Assert.DoesNotContain("GeneratedValidation.Validate(", code, Ordinal);
+        // Only the tool that renames a member hands the arguments over.
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(
+            code, @"__a,\s*new\s+string\s*\[\]\s*\{\s*""name"",\s*""title""\s*\}"));
     }
 
     [Theory(DisplayName = "[UC-027] the default wrapper is the first-error one, the same bytes as with no property")]

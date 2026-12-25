@@ -53,6 +53,10 @@ public sealed class ValidationMcpListBodyTests
                 [McpTool("t.body", Description = "body", Mask = "Refused", View = typeof(DoneView))]
                 public Task<Outcome<Done>> Keep(Body body) => Saw();
 
+                [McpTool("t.renamed", Description = "renamed", Mask = "Refused", View = typeof(DoneView),
+                    Arguments = ["body.Name = title | headline", "body.Lines = rows"])]
+                public Task<Outcome<Done>> Renamed(Body body) => Saw();
+
                 [Authorize]
                 [Post("gated")]
                 [McpTool("t.gated", Description = "gated", Mask = "Refused", View = typeof(DoneView))]
@@ -176,6 +180,35 @@ public sealed class ValidationMcpListBodyTests
         Assert.Equal((first.Refused, first.Text), (listed.Refused, listed.Text));
         Assert.Equal("Name is required", first.Text);
         Assert.True(Lists(listed.Structured));
+    }
+
+    [Theory(DisplayName = "[SEC][UC-027] field is the argument the client sent where a tool renames a member")]
+    [InlineData("{}", "title|required")]
+    [InlineData("""{"headline":""}""", "headline|required")]
+    [InlineData("""{"title":null,"headline":null}""", "title|required")]
+    [InlineData("""{"title":"n","rows":[{}]}""", "rows[0].sku|required")]
+    public async Task A_renamed_member_is_named_as_sent(string arguments, string error)
+    {
+        var listed = Read(await Call(Listed.Value, "t.renamed", arguments));
+        var first = Read(await Call(First.Value, "t.renamed", arguments));
+
+        Assert.Equal((first.Refused, first.Text), (listed.Refused, listed.Text));
+        Assert.Equal(new[] { error }, Errors(listed.Structured));
+    }
+
+    [Theory(DisplayName = "[SEC][UC-027] arguments that are no object list errors exactly when first-error mode answers "
+                          + "with a validator text")]
+    [InlineData("[]")]
+    [InlineData("1")]
+    [InlineData("\"x\"")]
+    [InlineData("null")]
+    public async Task Arguments_that_are_no_object(string arguments)
+    {
+        var listed = Read(await Call(Listed.Value, "t.body", arguments));
+        var first = Read(await Call(First.Value, "t.body", arguments));
+
+        Assert.Equal((first.Refused, first.Text), (listed.Refused, listed.Text));
+        Assert.Equal(first.Text == "Name is required", Lists(listed.Structured));
     }
 
     [Theory(DisplayName = "[SEC][UC-027] a call refused before the validator is the same in both modes and lists "
