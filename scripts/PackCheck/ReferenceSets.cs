@@ -16,6 +16,7 @@ internal static class ReferenceSets
 
     static readonly string[] RuntimeReferences =
     [
+        "Microsoft.AspNetCore.Authorization.Policy",
         "Microsoft.AspNetCore.Http", "Microsoft.AspNetCore.Http.Abstractions", "Microsoft.AspNetCore.Http.Extensions",
         "Microsoft.AspNetCore.Http.Features", "Microsoft.AspNetCore.Http.Results", "Microsoft.AspNetCore.Routing",
         "Microsoft.Extensions.DependencyInjection.Abstractions", "Microsoft.Extensions.Features",
