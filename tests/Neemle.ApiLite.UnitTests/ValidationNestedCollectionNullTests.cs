@@ -29,6 +29,8 @@ public sealed class ValidationNestedCollectionNullTests
             [Required] public string? Id { get; set; }
             [Valid] public List<Twig?>? Children { get; set; }
         }
+        public sealed class Hold { [Valid] public List<Plain>? Items { get; set; } }
+        public sealed class Outer { [Valid] public List<Hold>? Holds { get; set; } }
         public static class Marks { public static bool Reject(List<Line>? lines) => false; }
         public sealed class ElementsFirst
         {
@@ -116,6 +118,16 @@ public sealed class ValidationNestedCollectionNullTests
             One(A, Grids(Rows(Cells(Cell("a"), Cell("b"), null)))));
         Assert.Equal("grids[1] must not be null", One(A, Grids(Rows(Cells(Cell("a"))), null)));
         Assert.Null(One(A, Grids(Rows(Cells(Cell("a"))))));
+    }
+
+    [Fact(DisplayName = "[UC-025] [APIL-110 AC2] a null element of a holder whose rules name no field still gets the "
+                        + "path of the holder")]
+    public void A_holder_of_default_texts_still_names_its_null_element_with_the_path()
+    {
+        var hold = New(A, "Hold", ("Items", Items(A, "ListOf", "Plain", Plain(A, "n"), null)));
+        var outer = New(A, "Outer", ("Holds", Items(A, "ListOf", "Hold", hold)));
+
+        Assert.Equal("holds[0].items[1] must not be null", One(A, outer));
     }
 
     [Fact(DisplayName = "[UC-025] [APIL-110 AC2] a null element is refused where the element type declares no rule "
