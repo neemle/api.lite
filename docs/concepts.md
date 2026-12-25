@@ -451,7 +451,8 @@ answer: a body that is not JSON, or that holds text that is not valid anywhere i
 escape, bytes that are not UTF-8), is `-32700`; a document that is not an object is `-32600`; a `method` that is
 present and neither a string nor `null` is `-32600` with id `null`, for a notification and for a request with an id
 alike (never `202`); an absent or `null` `method` is routed and a request with an id is answered `-32601`. A request
-refused by one of the first three is never routed.
+refused by one of the first three is never routed. Last, a `tools/call` that sends `params`, `name` or `arguments`
+twice is not routed either: it is answered with a validation tool error that names the member.
 
 `McpHost.AnswerAsync` refuses a request document that holds text that is not valid (a lone surrogate escape, bytes that
 are not UTF-8) with `-32700` before any argument is read, so a host that parsed the request itself is covered, and a
