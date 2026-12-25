@@ -14,7 +14,10 @@ public sealed class McpRepeatedEnvelopeTests
         var rows = new TheoryData<string, string, bool>();
         foreach (var modern in new[] { false, true })
         {
-            rows.Add("arguments", Body($$$"""{"name":"count.it","arguments":{{{Unreadable}}},"arguments":{}}"""), modern);
+            rows.Add(
+                "arguments",
+                Body($$$"""{"name":"count.it","arguments":{{{Unreadable}}},"arguments":{}}"""),
+                modern);
             rows.Add("name", Body("""{"name":"other","name":"count.it","arguments":{}}"""), modern);
             rows.Add(
                 "params",
