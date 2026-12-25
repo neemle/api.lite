@@ -19,6 +19,7 @@ public sealed class McpListenStreamTests
     [InlineData("""{"notifications":{}}""", "{}")]
     [InlineData("{}", "{}")]
     [InlineData(null, "{}")]
+    [InlineData("null", "{}")]
     public async Task The_acknowledgement_names_the_honoured_subset(string? parameters, string honoured)
     {
         var rig = new McpListenRig();
