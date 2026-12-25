@@ -4,55 +4,27 @@ using Microsoft.CodeAnalysis;
 using Neemle.ApiLite.Generator;
 using Xunit;
 using static System.StringComparison;
+using static Neemle.ApiLite.Tests.ValidationNestedCollectionFixture;
 
 namespace Neemle.ApiLite.Tests;
 
 [Trait("Layer", "Unit")]
 public sealed class ValidationNestedCollectionMcpTests
 {
-    private const string Fixture = """
-        using System;
-        using System.Collections.Generic;
-        using System.Threading.Tasks;
-        using Neemle.ApiLite;
-        using Neemle.ApiLite.Validation;
-
-        namespace FxCollectionReport
-        {
-            public sealed record Item([property: Required] string? Name = null);
-            public sealed record Basket([property: Valid] __MEMBER__ Items);
-            public sealed class Thing { public string Seen { get; set; } = ""; }
-            public static class ThingView { public static string Render(Thing thing) => thing.Seen; }
-            [System.Text.Json.Serialization.JsonSerializable(typeof(Thing))] public sealed class ThingJson { }
-            public sealed class ReportController
-            {
-                [McpTool("report.one", Description = "d", Mask = "Thing not found or access denied",
-                    View = typeof(ThingView), Serialized = typeof(ThingJson))]
-                public Task<Outcome<Thing>> One(Basket body) =>
-                    Task.FromResult(Outcome<Thing>.Ok(new Thing { Seen = "ran" }));
-            }
-            [McpToolHost]
-            public partial class FixtureHost
-            {
-                public FixtureHost() { }
-                private sealed record Arg(
-                    string Name, string Type, bool Required, string? Hint = null, bool AcceptsBareString = false);
-                private static readonly (string Name, string Desc, Arg[] Args)[] Tools =
-                {
-                    ("other.tool", "a tool this fixture does not generate", [new Arg("id", "string", true)]),
-                };
-            }
-        }
-        """;
+    private static readonly string Fixture = McpSource("FxCollectionReport", string.Join("\n",
+        "public sealed record Item([property: Required] string? Name = null);",
+        "public sealed record Basket([property: Valid] __MEMBER__ Items);",
+        "public sealed class ReportController",
+        "{",
+        McpTool("report.one"),
+        "    public Task<Outcome<Thing>> One(Basket body) =>",
+        "        Task.FromResult(Outcome<Thing>.Ok(new Thing { Seen = \"ran\" }));",
+        "}"));
 
     private static (Diagnostic[] Found, string Text) Generate(string member)
     {
-        var compilation = GeneratorCompileHarness.Compile(
-            "CollectionMcpReport", Fixture.Replace("__MEMBER__", member, Ordinal),
-            GeneratorCompileHarness.ShippedReferences());
-        var run = GeneratorCompileHarness.Run(compilation, new McpToolGenerator(), new ValidationGenerator());
-        var text = string.Concat(run.Output.SyntaxTrees.Select(tree => tree.ToString()));
-        return ([.. run.Diagnostics], text);
+        var run = McpRun(Fixture.Replace("__MEMBER__", member, Ordinal));
+        return ([.. run.Diagnostics], string.Concat(run.Output.SyntaxTrees.Select(tree => tree.ToString())));
     }
 
     [Theory(DisplayName = "[UC-025] a list of shapes an MCP tool binds is validated, element by element")]
@@ -88,32 +60,14 @@ public sealed class ValidationNestedCollectionMcpTests
     [InlineData("List<Item?>")]
     public void A_list_of_nullable_shapes_builds_clean(string member)
     {
-        var compilation = GeneratorCompileHarness.Compile(
-            "CollectionMcpNullable", Fixture.Replace("__MEMBER__", member + "?", Ordinal),
-            GeneratorCompileHarness.ShippedReferences());
-        var run = GeneratorCompileHarness.Run(compilation, new McpToolGenerator(), new ValidationGenerator());
+        var run = McpRun(Fixture.Replace("__MEMBER__", member + "?", Ordinal));
         var text = string.Concat(run.Output.SyntaxTrees.Select(tree => tree.ToString()));
 
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
-        var blocking = run.Output.GetDiagnostics()
-            .Where(d => d.Severity == DiagnosticSeverity.Error || d.Id.StartsWith("CS86", Ordinal));
-        var shown = string.Join(" | ", blocking.Select(d => d.Id + " " + d.Location.GetLineSpan().StartLinePosition
-            + " " + d.GetMessage()));
-        Assert.True(shown.Length == 0, shown);
+        Assert.Equal("", Broken(run));
         Assert.Contains("TryNullableShapeSet<global::FxCollectionReport.Item?>", text, Ordinal);
         Assert.DoesNotContain("TryShapeSet<", text, Ordinal);
         Assert.DoesNotContain("Item?(", text, Ordinal);
-    }
-
-    private static string Blocking(string source)
-    {
-        var compilation = GeneratorCompileHarness.Compile(
-            "CollectionMcpWarnings", source, GeneratorCompileHarness.ShippedReferences());
-        var run = GeneratorCompileHarness.Run(compilation, new McpToolGenerator(), new ValidationGenerator());
-        return string.Join(" | ", run.Output.GetDiagnostics()
-            .Where(d => d.Severity == DiagnosticSeverity.Error
-                || (d.Severity == DiagnosticSeverity.Warning && d.Id.StartsWith("CS8", Ordinal)))
-            .Select(d => d.Id + " " + d.GetMessage()));
     }
 
     [Theory(DisplayName = "[UC-025] [APIL-110 R1] a body member that is a non-nullable list of any bound element shape "
@@ -125,7 +79,7 @@ public sealed class ValidationNestedCollectionMcpTests
     [InlineData("List<Item?>?")]
     public void A_non_nullable_list_member_builds_without_a_warning(string member)
     {
-        Assert.Equal("", Blocking(Fixture.Replace("__MEMBER__", member, Ordinal)));
+        Assert.Equal("", Broken(McpRun(Fixture.Replace("__MEMBER__", member, Ordinal))));
     }
 
     [Theory(DisplayName = "[UC-025] [APIL-110 R1] a list of strings or Guids, as a body member and as a parameter, "
@@ -138,7 +92,7 @@ public sealed class ValidationNestedCollectionMcpTests
             .Replace("public sealed record Basket([property: Valid] __MEMBER__ Items);", basket, Ordinal)
             .Replace("One(Basket body)", "One(Basket body, IReadOnlyList<string> ids, List<Guid> uids)", Ordinal);
 
-        Assert.Equal("", Blocking(source));
+        Assert.Equal("", Broken(McpRun(source)));
     }
 
     [Fact(DisplayName = "[UC-025] [APIL-110 R3] the public readers of a list of shapes take five parameters at most")]
@@ -158,18 +112,50 @@ public sealed class ValidationNestedCollectionMcpTests
 
     private static readonly string[] Containers = ["List<{0}>", "IReadOnlyList<{0}>", "{0}[]"];
 
-    public static TheoryData<string, string, bool, bool> Matrix()
+    private static readonly string[] Delivering =
+    [
+        "Tuple<string, string>", "Tuple<string, int>", "Version", "System.Net.Cookie",
+        "System.Net.Http.Headers.NameValueHeaderValue", "System.Shop.Line", "Guid?", "FxHost.Doc", "FxHost.Sku",
+        "FxHost.Code", "FxHost.Labelled", "FxHost.Money", "FxHost.Span2", "FxHost.Outer",
+    ];
+
+    private static readonly string[] Undelivering =
+        ["List<string>", "LinkedList<string>", "Names", "int", "Color", "int?", "bool?", "double?"];
+
+    private static readonly string[] Undecided =
+    [
+        "KeyValuePair<string, string>", "TimeSpan", "ValueTuple<string, string>", "Uri", "DateTimeOffset", "DateTime",
+        "long", "object",
+    ];
+
+    private static readonly string[] HostAssemblies =
+        ["SystemsAdmin.Api", "System.Shop.Api", "Systematic", "SystemX.Contracts"];
+
+    private static TheoryData<string, string, bool, bool> Rows(
+        IEnumerable<string> elements, IEnumerable<string> containers, bool[] nullables)
     {
         var data = new TheoryData<string, string, bool, bool>();
-        foreach (var element in Elements)
-            foreach (var container in Containers)
-                foreach (var nullable in new[] { false, true })
-                    foreach (var body in new[] { true, false })
-                        data.Add(element, container, nullable, body);
+        foreach (var element in elements)
+            foreach (var container in containers)
+                foreach (var nullable in nullables)
+                    foreach (var body in new[] { true, false }) data.Add(element, container, nullable, body);
         return data;
     }
 
-    private static string Classified(string element, string container, bool nullable, bool body)
+    public static TheoryData<string, string, bool, bool> Matrix() => Rows(Elements, Containers, [false, true]);
+
+    public static TheoryData<string, string, bool, bool> Probed() =>
+        Rows(Delivering.Concat(Undelivering).Concat(Undecided), Containers.Take(2), [true]);
+
+    public static TheoryData<string, bool> Hosts()
+    {
+        var data = new TheoryData<string, bool>();
+        foreach (var name in HostAssemblies)
+            foreach (var library in new[] { false, true }) data.Add(name, library);
+        return data;
+    }
+
+    private static string Source(string element, string container, bool nullable, bool body, string host)
     {
         var type = string.Format(System.Globalization.CultureInfo.InvariantCulture, container, element)
             + (nullable ? "?" : "");
@@ -177,20 +163,34 @@ public sealed class ValidationNestedCollectionMcpTests
             + (body
                 ? "public sealed record Basket(" + type + " Items" + (nullable ? " = null" : "") + ");"
                 : "public sealed record Basket(string? Unused = null);");
-        var source = (Fixture + " namespace System.Shop { public sealed record Line(string? Name = null); } "
-            + "namespace FxCollectionReport { public sealed class Names : List<string> { } } "
-            + ValidationNestedCollectionFixture.HostCollections)
+        return (Fixture + ShopLine + "namespace FxCollectionReport { public sealed class Names : List<string> { } } "
+            + host)
             .Replace("public sealed record Basket([property: Valid] __MEMBER__ Items);", declared, Ordinal)
             .Replace("One(Basket body)", body ? "One(Basket body)" : "One(" + type + " items"
                 + (nullable ? " = null" : "") + ")", Ordinal);
-        var compilation = GeneratorCompileHarness.Compile(
-            "CollectionMcpMatrix", source, GeneratorCompileHarness.ShippedReferences());
-        var run = GeneratorCompileHarness.Run(compilation, new McpToolGenerator(), new ValidationGenerator());
-        var broken = run.Output.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error
-            || (d.Severity == DiagnosticSeverity.Warning && d.Id.StartsWith("CS8", Ordinal))).ToArray();
-        if (broken.Length > 0) return "broken: " + string.Join(" | ", broken.Select(d => d.Id + " " + d.GetMessage()));
+    }
+
+    private static string Judged(string source, string assembly, bool unique, params MetadataReference[] extra)
+    {
+        var run = McpRun(source, assembly, unique, extra);
+        var broken = Broken(run);
+        if (broken.Length > 0) return "broken: " + broken;
         return run.Diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error && d.Id.StartsWith("APILITE", Ordinal))
             ? "refused" : "clean";
+    }
+
+    private static string Classified(string element, string container, bool nullable, bool body) =>
+        Judged(Source(element, container, nullable, body, HostCollections), "CollectionMcpMatrix", true);
+
+    private static string Hosted(string assembly, bool library, string element, bool body)
+    {
+        if (!library) return Judged(Source(element, "List<{0}>", true, body, HostCollections), assembly, false);
+        var host = GeneratorCompileHarness.Compile(
+            assembly, HostCollections, GeneratorCompileHarness.ShippedReferences(), uniqueName: false);
+        using var image = new MemoryStream();
+        Assert.True(host.Emit(image).Success);
+        return Judged(Source(element, "List<{0}>", true, body, ""), "CollectionMcpMain", true,
+            MetadataReference.CreateFromImage(image.ToArray()));
     }
 
     [Theory(DisplayName = "[UC-025] [APIL-110 R1] every list shape either builds with no error and no nullable warning "
@@ -202,32 +202,6 @@ public sealed class ValidationNestedCollectionMcpTests
         var supported = !container.StartsWith("{0}", Ordinal) && Bound.Contains(element);
 
         Assert.Equal(supported ? "clean" : "refused", Classified(element, container, nullable, body));
-    }
-
-    private static readonly string[] Delivering =
-    [
-        "Tuple<string, string>", "Tuple<string, int>", "Version", "System.Net.Cookie",
-        "System.Net.Http.Headers.NameValueHeaderValue", "System.Shop.Line", "Guid?", "FxHost.Doc", "FxHost.Sku",
-        "FxHost.Code", "FxHost.Labelled", "FxHost.Money", "FxHost.Span2", "FxHost.Outer",
-    ];
-
-    private static readonly string[] Undelivering =
-        ["List<string>", "Names", "int", "Color", "int?", "bool?", "double?"];
-
-    private static readonly string[] Undecided =
-    [
-        "KeyValuePair<string, string>", "TimeSpan", "ValueTuple<string, string>", "Uri", "DateTimeOffset", "DateTime",
-        "long", "object",
-    ];
-
-    public static TheoryData<string, string, bool, bool> Probed()
-    {
-        var data = new TheoryData<string, string, bool, bool>();
-        foreach (var element in Delivering.Concat(Undelivering).Concat(Undecided))
-            foreach (var container in Containers.Take(2))
-                foreach (var body in new[] { true, false })
-                    data.Add(element, container, true, body);
-        return data;
     }
 
     [Theory(DisplayName = "[UC-025] [APIL-110 B1] an element that delivered data on main still builds, one that "
@@ -242,21 +216,19 @@ public sealed class ValidationNestedCollectionMcpTests
         else Assert.DoesNotContain("broken", outcome, Ordinal);
     }
 
-    private static string Delivered(string list, string tool, string arguments)
+    [Theory(DisplayName = "[UC-025] [APIL-110 R6] a host collection type is bound whatever its assembly is called, in "
+                          + "its own assembly or in a library, while a framework collection stays refused")]
+    [MemberData(nameof(Hosts))]
+    public void A_host_collection_in_an_assembly_named_like_the_framework_is_bound(string assembly, bool library)
     {
-        var compilation = GeneratorCompileHarness.Compile(
-            "CollectionMcpDelivery", ValidationNestedCollectionFixture.Delivery.Replace("__LIST__", list, Ordinal)
-                + ValidationNestedCollectionFixture.HostCollections,
-            GeneratorCompileHarness.ShippedReferences());
-        var run = GeneratorCompileHarness.Run(compilation, new McpToolGenerator(), new ValidationGenerator());
-        var host = GeneratorCompileHarness.EmitAndLoad(run).GetType("FxDeliver.FixtureHost")!;
-        using var parsed = JsonDocument.Parse(arguments);
-        var caller = Guid.NewGuid();
-        var started = host.GetMethod("Run")!.Invoke(Activator.CreateInstance(host), [
-            tool, null, new McpCaller(caller.ToString()), "1", caller, parsed.RootElement]);
-        using var answer = JsonDocument.Parse(((Task<string>)started!).GetAwaiter().GetResult());
-        return answer.RootElement.GetProperty("result").GetProperty("content")[0].GetProperty("text").GetString()!;
+        foreach (var element in new[] { "FxHost.Doc", "FxHost.Sku", "FxHost.Labelled", "FxHost.Money" })
+            foreach (var body in new[] { true, false })
+                Assert.Equal("clean", Hosted(assembly, library, element, body));
+        Assert.Equal("refused", Hosted(assembly, false, "List<string>", true));
     }
+
+    private static string Delivered(string list, string tool, string arguments) =>
+        McpText(McpCall(Delivery(list), "FxDeliver", tool, arguments));
 
     [Theory(DisplayName = "[UC-025] [APIL-110 B1] the shapes that delivered data on main deliver the same data, as a "
                           + "body member and as a tool parameter")]
@@ -280,38 +252,10 @@ public sealed class ValidationNestedCollectionMcpTests
         Assert.Equal(expected, Delivered(list, "report.two", arguments));
     }
 
-    [Theory(DisplayName = "[SEC][UC-025] [APIL-110] a hand caller of the nullable reader gets an exception for a "
-                          + "path that does not end in a member name, never a silent null")]
-    [InlineData("body.items[0]")]
-    [InlineData("items[0]")]
-    [InlineData("outer.")]
-    [InlineData("")]
-    public void The_nullable_reader_refuses_a_path_without_a_member_name(string path)
-    {
-        Assert.Throws<ArgumentException>(() =>
-            McpArgs.TryNullableShapeSetAt<string>(Of("""{"a":[null]}"""), path, Name, out _, out _));
-    }
-
-    [Fact(DisplayName = "[UC-025] [APIL-110] the nullable reader reads the member a path ends in")]
-    public void The_nullable_reader_reads_the_last_segment_of_the_path()
-    {
-        var read = McpArgs.TryNullableShapeSetAt<string?>(
-            Of("""{"a":[null,{"n":"x"}]}"""), "body.a", Name, out var value, out _);
-
-        Assert.True(read);
-        Assert.Equal(new string?[] { null, "x" }, value);
-    }
-
-    private static string Normalized(string member)
-    {
-        var compilation = GeneratorCompileHarness.Compile(
-            "CollectionMcpSchema", Fixture.Replace("__MEMBER__", member + "?", Ordinal),
-            GeneratorCompileHarness.ShippedReferences());
-        var run = GeneratorCompileHarness.Run(compilation, new McpToolGenerator(), new ValidationGenerator());
-        return string.Concat(run.Output.SyntaxTrees.Where(tree => !tree.FilePath.Contains("Validators", Ordinal))
-                .Select(tree => tree.ToString()))
+    private static string Normalized(string member) =>
+        string.Concat(McpRun(Fixture.Replace("__MEMBER__", member + "?", Ordinal)).Output.SyntaxTrees
+            .Where(tree => !tree.FilePath.Contains("Validators", Ordinal)).Select(tree => tree.ToString()))
             .Replace("TryNullableShapeSet", "TryShapeSet", Ordinal).Replace("Item?", "Item", Ordinal);
-    }
 
     [Theory(DisplayName = "[UC-025] [APIL-110 AC12] the published tool schema and the rest of the wrapper of a list of "
                           + "nullable shapes are those of the list of shapes")]
@@ -326,18 +270,13 @@ public sealed class ValidationNestedCollectionMcpTests
                         + "clean and reads a null at both levels")]
     public void A_nested_list_of_nullable_shapes_builds_clean()
     {
-        var source = Fixture.Replace(
+        var run = McpRun(Fixture.Replace(
             "public sealed record Basket([property: Valid] __MEMBER__ Items);",
             "public sealed record Group([property: Valid] List<Item?>? Members = null); "
-            + "public sealed record Basket([property: Valid] List<Group?>? Items = null);", Ordinal);
-        var compilation = GeneratorCompileHarness.Compile(
-            "CollectionMcpNested", source, GeneratorCompileHarness.ShippedReferences());
-        var run = GeneratorCompileHarness.Run(compilation, new McpToolGenerator(), new ValidationGenerator());
+            + "public sealed record Basket([property: Valid] List<Group?>? Items = null);", Ordinal));
         var text = string.Concat(run.Output.SyntaxTrees.Select(tree => tree.ToString()));
 
-        var blocking = run.Output.GetDiagnostics()
-            .Where(d => d.Severity == DiagnosticSeverity.Error || d.Id.StartsWith("CS86", Ordinal));
-        Assert.True(!blocking.Any(), string.Join(" | ", blocking.Select(d => d.Id + " " + d.GetMessage())));
+        Assert.Equal("", Broken(run));
         Assert.Contains("TryNullableShapeSet<global::FxCollectionReport.Group?>", text, Ordinal);
         Assert.Contains("TryNullableShapeSetAt<global::FxCollectionReport.Item?>", text, Ordinal);
     }
@@ -354,10 +293,29 @@ public sealed class ValidationNestedCollectionMcpTests
         Assert.DoesNotContain("TryNullableShapeSet", text, Ordinal);
     }
 
-    private static System.Text.Json.JsonElement Of(string json) =>
-        System.Text.Json.JsonDocument.Parse(json).RootElement.Clone();
+    [Theory(DisplayName = "[SEC][UC-025] [APIL-110] a hand caller of the nullable reader gets an exception for a "
+                          + "path that does not end in a member name, never a silent null")]
+    [InlineData("body.items[0]")]
+    [InlineData("items[0]")]
+    [InlineData("outer.")]
+    [InlineData("")]
+    public void The_nullable_reader_refuses_a_path_without_a_member_name(string path)
+    {
+        Assert.Throws<ArgumentException>(() =>
+            McpArgs.TryNullableShapeSetAt<string>(Element("""{"a":[null]}"""), path, Name, out _, out _));
+    }
 
-    private static bool Name(System.Text.Json.JsonElement element, string at, out string? value, out string error)
+    [Fact(DisplayName = "[UC-025] [APIL-110] the nullable reader reads the member a path ends in")]
+    public void The_nullable_reader_reads_the_last_segment_of_the_path()
+    {
+        var read = McpArgs.TryNullableShapeSetAt<string?>(
+            Element("""{"a":[null,{"n":"x"}]}"""), "body.a", Name, out var value, out _);
+
+        Assert.True(read);
+        Assert.Equal(new string?[] { null, "x" }, value);
+    }
+
+    private static bool Name(JsonElement element, string at, out string? value, out string error)
     {
         value = element.GetProperty("n").GetString();
         error = "";
@@ -368,7 +326,7 @@ public sealed class ValidationNestedCollectionMcpTests
     public void The_nullable_reader_keeps_a_null_element()
     {
         var read = McpArgs.TryNullableShapeSet<string?>(
-            Of("""{"a":[null,{"n":"x"},null]}"""), "a", Name, out var value, out var error);
+            Element("""{"a":[null,{"n":"x"},null]}"""), "a", Name, out var value, out var error);
 
         Assert.True(read);
         Assert.Equal("", error);
@@ -382,7 +340,7 @@ public sealed class ValidationNestedCollectionMcpTests
     [InlineData("""{"a":[[]]}""", "outer.a[0] is a array")]
     public void The_nullable_reader_refuses_a_foreign_element(string json, string message)
     {
-        var read = McpArgs.TryNullableShapeSetAt<string>(Of(json), "outer.a", Name, out var value, out var error);
+        var read = McpArgs.TryNullableShapeSetAt<string>(Element(json), "outer.a", Name, out var value, out var error);
 
         Assert.False(read);
         Assert.Null(value);
@@ -393,7 +351,7 @@ public sealed class ValidationNestedCollectionMcpTests
     [Fact(DisplayName = "[SEC][UC-025] [APIL-110 AC12] the strict reader refuses a null element as it always did")]
     public void The_strict_reader_refuses_a_null_element()
     {
-        var json = Of("""{"a":[{"n":"x"},null]}""");
+        var json = Element("""{"a":[{"n":"x"},null]}""");
 
         var read = McpArgs.TryShapeSet<string>(json, "a", Name, out var value, out var error);
 
@@ -407,8 +365,8 @@ public sealed class ValidationNestedCollectionMcpTests
     [InlineData("""{"a":null}""")]
     public void An_absent_list_is_not_an_error(string json)
     {
-        Assert.True(McpArgs.TryNullableShapeSet<string>(Of(json), "a", Name, out var nullable, out _));
-        Assert.True(McpArgs.TryShapeSet<string>(Of(json), "a", Name, out var strict, out _));
+        Assert.True(McpArgs.TryNullableShapeSet<string>(Element(json), "a", Name, out var nullable, out _));
+        Assert.True(McpArgs.TryShapeSet<string>(Element(json), "a", Name, out var strict, out _));
         Assert.Null(nullable);
         Assert.Null(strict);
     }
