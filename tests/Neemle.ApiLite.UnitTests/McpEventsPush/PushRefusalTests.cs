@@ -13,6 +13,12 @@ public sealed class PushRefusalTests
     [InlineData("{\"name\":5}", "name")]
     [InlineData("{\"name\":\"orders\",\"cursor\":5}", "cursor")]
     [InlineData("{\"name\":\"orders\",\"maxAgeMs\":\"1\"}", "maxAgeMs")]
+    [InlineData("{\"name\":\"orders\"},\"params\":{\"name\":\"orders\"}", "params")]
+    [InlineData("{\"name\":\"orders\",\"name\":\"orders\"}", "name")]
+    [InlineData("{\"name\":\"orders\",\"arguments\":{\"region\":\"a\"},\"arguments\":{}}", "arguments")]
+    [InlineData("{\"name\":\"orders\",\"cursor\":\"c\",\"cursor\":null}", "cursor")]
+    [InlineData("{\"name\":\"orders\",\"maxAgeMs\":\"1\",\"maxAgeMs\":5}", "maxAgeMs")]
+    [InlineData("{\"name\":\"orders\",\"heartbeatMs\":\"1\",\"heartbeatMs\":5}", "heartbeatMs")]
     public async Task Bad_params(string? parameters, string member) =>
         await Refused(new PushAsk(parameters), 200, Failure(-32602, "Invalid params: " + member));
 

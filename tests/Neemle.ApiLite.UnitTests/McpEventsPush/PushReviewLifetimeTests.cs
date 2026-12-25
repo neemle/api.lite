@@ -4,9 +4,11 @@ using static Neemle.ApiLite.Tests.PollWire;
 
 namespace Neemle.ApiLite.Tests;
 
+[Trait("Layer", "Unit")]
 public sealed class PushReviewLifetimeTests
 {
-    [Fact]
+    // 803 provenance: APIL-116, pass FULL, round 1.
+    [Fact(DisplayName = "[SEC][UC-045] [APIL-116 AC5] shutdown cancels the first read and releases the slot")]
     public async Task Shutdown_cancels_the_first_read_and_releases_the_slot()
     {
         var source = new PushHangingSource(0);
@@ -19,8 +21,7 @@ public sealed class PushReviewLifetimeTests
         try
         {
             await rig.Stopping.CancelAsync();
-            var finished = await Task.WhenAny(call.Run, Task.Delay(200));
-            Assert.Same(call.Run, finished);
+            await call.Run.WaitAsync(McpListenRig.Detector);
             Assert.Equal(0, rig.Budget.Taken);
         }
         finally

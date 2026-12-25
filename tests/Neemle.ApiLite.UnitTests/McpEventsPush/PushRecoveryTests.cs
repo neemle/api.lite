@@ -83,6 +83,38 @@ public sealed class PushRecoveryTests
         await call.CloseAsync();
     }
 
+    [Fact(DisplayName = "[SEC][UC-045] [APIL-116 AC11] maxAgeMs stays in force while the replayed batch is not "
+                        + "delivered, and ends once it is")]
+    public async Task The_age_limit_outlasts_a_failed_delivery()
+    {
+        var types = new FailingTypeRegistry();
+        var reads = 0;
+        var source = new PollSource(_ =>
+        {
+            types.Failing = ++reads == 1;
+            return Batch("c1", Occurrence("evt_1", "c1"));
+        });
+        using var rig = Registered(types, services => services.AddSingleton<IMcpEventSource>(source));
+        var writes = 0;
+        var call = await rig.ActiveAsync(new PushAsk(Params("c0", "\"maxAgeMs\":5000"))
+        {
+            Gate = _ =>
+            {
+                if (++writes == 2) types.Failing = false;
+                return Task.CompletedTask;
+            },
+        });
+
+        Assert.Equal(Failed, await call.NextAsync());
+        Assert.Equal("evt_1", await call.EventIdAsync());
+        await rig.TickAsync();
+        Assert.Equal("evt_1", await call.EventIdAsync());
+
+        var age = TimeSpan.FromMilliseconds(5000);
+        Assert.Equal(new TimeSpan?[] { age, age, null }, source.Reads.Select(x => x.MaxAge));
+        await call.CloseAsync();
+    }
+
     [Fact(DisplayName = "[SEC][UC-045] [APIL-116 AC4] an occurrence is rendered only when it is its turn to be "
                         + "written")]
     public async Task One_occurrence_at_a_time()

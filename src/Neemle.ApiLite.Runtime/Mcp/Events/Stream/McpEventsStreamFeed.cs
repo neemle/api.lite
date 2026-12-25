@@ -14,7 +14,6 @@ internal sealed class McpEventsStreamFeed(IMcpEventSource source, McpEventsSubsc
         ArgumentNullException.ThrowIfNull(batch);
         ArgumentNullException.ThrowIfNull(batch.Events);
         ArgumentNullException.ThrowIfNull(batch.Cursor);
-        replaying &= batch.HasMore;
         return batch;
     }
 
@@ -22,4 +21,10 @@ internal sealed class McpEventsStreamFeed(IMcpEventSource source, McpEventsSubsc
         batch.Events.Count == 0 ? batch.Cursor : Cursor ?? batch.Cursor;
 
     internal void Passed(string cursor) => Cursor = cursor;
+
+    internal void Delivered(McpEventBatch batch)
+    {
+        Passed(batch.Cursor);
+        replaying &= batch.HasMore;
+    }
 }

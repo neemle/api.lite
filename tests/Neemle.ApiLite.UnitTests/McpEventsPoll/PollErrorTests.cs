@@ -125,13 +125,20 @@ public sealed class PollErrorTests
         GoldenJson.AssertByteExact(Failure(-32024, "Forbidden"), refused.Body);
     }
 
-    [Theory(DisplayName = "[SEC][UC-045] [APIL-111 AC3] a params member of the wrong shape answers -32602 naming it")]
+    [Theory(DisplayName = "[SEC][UC-045] [APIL-111 AC3] a params member of the wrong shape, or sent twice, answers "
+                          + "-32602 naming it")]
     [InlineData(null, "params")]
     [InlineData("[]", "params")]
     [InlineData("{}", "name")]
     [InlineData("{\"name\":5}", "name")]
     [InlineData("{\"name\":\"orders\",\"cursor\":5}", "cursor")]
     [InlineData("{\"name\":\"orders\",\"cursor\":{}}", "cursor")]
+    [InlineData("{\"name\":\"orders\"},\"params\":{\"name\":\"orders\"}", "params")]
+    [InlineData("{\"name\":\"orders\",\"name\":\"orders\"}", "name")]
+    [InlineData("{\"name\":\"orders\",\"arguments\":{\"region\":\"a\"},\"arguments\":{}}", "arguments")]
+    [InlineData("{\"name\":\"orders\",\"cursor\":\"c\",\"cursor\":null}", "cursor")]
+    [InlineData("{\"name\":\"orders\",\"maxEvents\":\"abc\",\"maxEvents\":5}", "maxEvents")]
+    [InlineData("{\"name\":\"orders\",\"maxAgeMs\":\"abc\",\"maxAgeMs\":5}", "maxAgeMs")]
     public async Task A_wrong_shape(string? parameters, string member)
     {
         using var rig = new PollRig();

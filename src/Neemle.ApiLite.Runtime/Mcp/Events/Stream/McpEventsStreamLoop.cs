@@ -107,7 +107,7 @@ internal sealed class McpEventsStreamLoop(McpEventsStreamFeed feed, McpEventsStr
             if (occurrence?.Cursor is { } passed) feed.Passed(passed);
         }
 
-        feed.Passed(batch.Cursor);
+        feed.Delivered(batch);
         failing = false;
         Schedule(batch.HasMore && batch.Events.Count > 0);
         return true;
