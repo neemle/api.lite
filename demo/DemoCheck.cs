@@ -17,6 +17,7 @@ namespace ApiLiteDemo;
 public static class DemoCheck
 {
     const string Items = "/api/v1/items";
+    const string Caller = "/api/v1/caller";
 
     // The event type of chapter 14, declared in Program.cs.
     public const string ItemAdded = "items.added";
@@ -259,14 +260,24 @@ public static class DemoCheck
         var ssoMcp = await CallAs(http, DemoProviders.Sso);
         var anonymousMcp = await CallAs(http, null);
         ok &= Secured(10, "MCP serves a personal access token and a delegated bearer token, and refuses no credential",
-            patMcp == HttpStatusCode.OK && ssoMcp == HttpStatusCode.OK && anonymousMcp == HttpStatusCode.Unauthorized,
-            $"tools/call items.list -> token {(int)patMcp}, delegated {(int)ssoMcp}, none {(int)anonymousMcp}");
+            patMcp is (HttpStatusCode.OK, true) && ssoMcp is (HttpStatusCode.OK, true)
+            && anonymousMcp.Status == HttpStatusCode.Unauthorized,
+            $"tools/call items.list -> token {(int)patMcp.Status}, delegated {(int)ssoMcp.Status}, none {(int)anonymousMcp.Status}");
+
+        var seenRest = await AnswerAs(http, new HttpRequestMessage(HttpMethod.Get, Caller), DemoProviders.Pat);
+        var seenMcp = Text(await AnswerAs(http, new HttpRequestMessage(HttpMethod.Post, "/mcp")
+        {
+            Content = Json("""{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"caller.token","arguments":{}}}"""),
+        }, DemoProviders.Pat));
+        ok &= Secured(10, "[CurrentPat] is null on REST and holds what the application's mapper made of the token on MCP",
+            seenRest == """{"token":"none"}""" && seenMcp == "token demo-pat-1",
+            $"with the personal access token, GET {Caller} -> {seenRest}; tools/call caller.token -> \"{seenMcp}\"");
 
         var restOnly = await CallAs(http, DemoAuthenticator.Token);
         var mcpOnly = await DeleteAs(http, DemoProviders.Sso);
         ok &= Secured(11, "a credential of one surface's list is refused on the other",
-            restOnly == HttpStatusCode.Unauthorized && mcpOnly == HttpStatusCode.Unauthorized,
-            $"REST-only bearer on MCP -> {(int)restOnly}, MCP-only delegated token on REST -> {(int)mcpOnly}");
+            restOnly.Status == HttpStatusCode.Unauthorized && mcpOnly == HttpStatusCode.Unauthorized,
+            $"REST-only bearer on MCP -> {(int)restOnly.Status}, MCP-only delegated token on REST -> {(int)mcpOnly}");
 
         await app.StopAsync();
         return ok;
@@ -283,7 +294,19 @@ public static class DemoCheck
         return response.StatusCode;
     }
 
-    static async Task<HttpStatusCode> CallAs(HttpClient http, string? credential)
+    // The body answered to one request made with the given bearer credential.
+    static async Task<string> AnswerAs(HttpClient http, HttpRequestMessage request, string credential)
+    {
+        using (request)
+        {
+            request.Headers.Authorization = new("Bearer", credential);
+            using var response = await http.SendAsync(request);
+            return await response.Content.ReadAsStringAsync();
+        }
+    }
+
+    // The status of one tools/call, and whether the tool served it: a JSON-RPC error and a tool error come with 200 too.
+    static async Task<(HttpStatusCode Status, bool Served)> CallAs(HttpClient http, string? credential)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, "/mcp")
         {
@@ -291,7 +314,11 @@ public static class DemoCheck
         };
         if (credential is not null) request.Headers.Authorization = new("Bearer", credential);
         using var response = await http.SendAsync(request);
-        return response.StatusCode;
+        if (response.StatusCode != HttpStatusCode.OK) return (response.StatusCode, false);
+        using var reply = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var served = Walk(reply.RootElement, "result", "content") is not null
+            && Walk(reply.RootElement, "result", "isError") is not { ValueKind: JsonValueKind.True };
+        return (response.StatusCode, served);
     }
 
     static bool Secured(int chapter, string title, bool passed, string detail) =>

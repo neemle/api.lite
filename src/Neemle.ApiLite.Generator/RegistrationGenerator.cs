@@ -91,7 +91,7 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
                 needs.Add((b.AdmissionStage, site));
                 if (!a.Authorize) continue;
                 needs.Add(("Neemle.ApiLite.IAuthenticator", site));
-                if (a.Schemes is { } schemes) restricted.Add((site, schemes));
+                if (a.Schemes is { } schemes) restricted.Add((RestrictedSite(c, a), schemes));
                 var plan = ModelHooks.Plan(a, declarations);
                 if (plan is not null)
                     needs.AddRange(plan.Services(a.Permission is not null).Select(service => (ModelHooks.Plain(service), site)));
@@ -276,6 +276,8 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
         ModelDeclarations declarations)
     {
         var needs = new List<(string Service, string Site)>();
+        // A mapper's type is taken from its symbol: a token nested in a generic class is no name to read back.
+        var types = new Dictionary<string, CsType>(System.StringComparer.Ordinal);
         var restricted = new List<(string Site, string Schemes)>();
         foreach (var (tool, security) in tools)
         {
@@ -284,8 +286,15 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
             // REST refuses to start. The default stage is registered by AddApiLite, so it asks nothing of the host.
             if (b.AdmissionStage != ApiLiteBindings.Default.AdmissionStage) needs.Add((b.AdmissionStage, site));
             if (security.Authorize) needs.Add(("Neemle.ApiLite.IAuthenticator", site));
-            if (security.Schemes is { } schemes) restricted.Add((site, schemes));
-            needs.AddRange(McpToolGenerator.RequiredMappers(tool).Select(mapper => (mapper, site)));
+            if (security.Schemes is { } schemes)
+                restricted.Add(($"{tool.ContainingType.ToDisplayString()}.{tool.Name} (MCP tool {ToolName(tool)})", schemes));
+            foreach (var token in McpToolGenerator.RequiredTokens(tool))
+            {
+                var mapper = McpToolGenerator.MapperType(token);
+                var name = McpToolGenerator.MapperName(token);
+                types[name] = mapper;
+                needs.Add((name, site));
+            }
             needs.AddRange(McpToolGenerator.DeclaredServices(tool, security, declarations)
                 .Select(service => (ModelHooks.Plain(service), site)));
             if (security.Permission is not null && McpToolGenerator.AsksPlainQuestion(tool, declarations))
@@ -297,11 +306,17 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
         }
         return needs.GroupBy(n => n.Service, System.StringComparer.Ordinal)
             .OrderBy(g => g.Key, System.StringComparer.Ordinal)
-            .Select(g => New(Runtime + "ApiLiteRequirement", TypeOf(TypeOfName(g.Key)),
+            .Select(g => New(
+                Runtime + "ApiLiteRequirement", TypeOf(types.TryGetValue(g.Key, out var typed) ? typed : TypeOfName(g.Key)),
                 Cs.Literal(Sites(g.Select(x => x.Site)))))
             .Concat(Restrictions(restricted))
             .ToList();
     }
+
+    // A restricted action is named apart from every other: two controllers of one name, and the overloads of one method,
+    // are told apart by the namespace, the verb and the route.
+    private static string RestrictedSite(ApiGenerator.Controller c, ApiGenerator.Action a) =>
+        $"{SymbolNames.Qualified(c.Namespace, c.Type)}.{a.Name} ({a.Verb.ToUpperInvariant()} {a.Route})";
 
     // One requirement per restricted action, beside the grouped ones: start-up checks its list against the providers.
     private static IEnumerable<CsExpression> Restrictions(IEnumerable<(string Site, string Schemes)> restricted) =>

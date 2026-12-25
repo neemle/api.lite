@@ -10,6 +10,9 @@
 // DemoProviders, below, shows the other way: an ordered list of providers on each surface (--check chapters 10 and 11
 // run it on a second host). REST takes a personal access token or the token above; MCP takes a personal access token
 // or a sign-on token that an ASP.NET authentication handler of the demo's own accepts. The tokens are fixed demo values.
+//
+// CallerController (Caller.cs) takes [CurrentPat]: on MCP the parameter holds what DemoPatMapper, at the end of this
+// file, makes of the personal access token of the call; on REST it is null.
 
 using System.Security.Claims;
 using System.Security.Cryptography;
@@ -41,7 +44,11 @@ public static class DemoProviders
 
     public static void Configure(IServiceCollection services)
     {
-        services.AddAuthentication().AddScheme<AuthenticationSchemeOptions, DemoSsoHandler>(SsoScheme, null);
+        // The sign-on scheme must not be the default one, or ASP.NET runs its handler before the library does
+        // (docs/authentication.md). A sole scheme becomes the default by itself, so a second one is registered.
+        services.AddAuthentication()
+            .AddScheme<AuthenticationSchemeOptions, DemoSsoHandler>(SsoScheme, null)
+            .AddScheme<AuthenticationSchemeOptions, DemoUnusedHandler>("demo-unused", null);
         services.AddApiLite(o =>
         {
             // With a prefix the PAT provider takes only its own tokens and passes every other one on.
@@ -51,6 +58,7 @@ public static class DemoProviders
                 SsoScheme, new AuthSchemeDescriptor("sso", OpenApiSecuritySchemeObject.Http("bearer"))));
         });
         services.AddSingleton<IAuthenticator, DemoAuthenticator>();
+        services.AddSingleton<IPatMapper<DemoPat>, DemoPatMapper>();
     }
 
     // The application's lookup. It compares in constant time; limiting how often a token may be guessed is also the
@@ -77,4 +85,22 @@ public sealed class DemoSsoHandler(
         return Task.FromResult(AuthenticateResult.Success(
             new AuthenticationTicket(new ClaimsPrincipal(identity), Scheme.Name)));
     }
+}
+
+// The second scheme of the demo. Nothing names it; with it registered, ASP.NET picks no default scheme by itself.
+public sealed class DemoUnusedHandler(
+    IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder)
+    : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
+{
+    protected override Task<AuthenticateResult> HandleAuthenticateAsync() =>
+        Task.FromResult(AuthenticateResult.NoResult());
+}
+
+// What a personal access token is to this application. The library never builds it: the application's mapper does.
+public sealed record DemoPat(string Id);
+
+public sealed class DemoPatMapper : IPatMapper<DemoPat>
+{
+    public PatMapping<DemoPat>? From(AuthPrincipal principal) =>
+        new PatMapping<DemoPat>(principal.Subject, new DemoPat(principal.CredentialId ?? "unnamed"));
 }
