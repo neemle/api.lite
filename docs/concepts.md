@@ -125,7 +125,8 @@ as absent (`Guid`, `DateTime`, `DateTimeOffset`, `Int16`, `Int32`, `Int64`, `UIn
 on a `bool?`, an enum with `?` or a `DateOnly?`, for which only null is absent (`false`, the first member of the enum
 and the default date are present); `[Required]` on an `Optional<T>` is a meaningless combination, adds no rule and is
 not reported; `[Email]`, `[MinLength]`, `[MaxLength]`, `[OneOf]`, `[Pattern]` and
-`[Url]` on a `string`; `[Minimum]` and `[Maximum]` on a
+`[Url]` on a `string` (all of these but `[Required]` also on an `Optional<string>`, see
+[Optional and Clearable members](#optional-and-clearable-members)); `[Minimum]` and `[Maximum]` on a
 `byte`, `sbyte`, `short`, `ushort`, `int`, `uint`, `long`, `ulong`, `float`, `double` or `decimal`, or the nullable
 of one of them; `[MinItems]` and `[MaxItems]` on a `T[]`, `List<T>`, `IReadOnlyList<T>` or `IReadOnlyCollection<T>`
 (`[OneOf]`, `[Pattern]`, `[Url]`, `[Minimum]`, `[Maximum]`, `[MinItems]` or `[MaxItems]` on a member of a type it
@@ -208,7 +209,7 @@ either text), and `{Min}` is the placeholder of `[Minimum]`, `{Max}` of `[Maximu
 refuses it); on an `Optional<T>` or a `Clearable<T>` the rule runs only when the member holds a value. A `float` or
 `double` that is NaN or an infinity is refused by each of the two with that rule's message. The bound is written with the
 `(long)` or the `(double)` constructor: a `ulong` bound above `long.MaxValue` cannot be written either way without losing
-digits, and is a stated limit (L29), not worked around. A `(double)` bound on a `decimal` or an integer member is
+digits: a [stated limit](#stated-limits-of-validation), not worked around. A `(double)` bound on a `decimal` or an integer member is
 compared exactly, through its shortest round-trip text. A `(double)` bound that is NaN or an infinity, or that decimal
 cannot hold (outside its range, or with more digits than it keeps) on a member compared in decimal, is `APILITE042`, as a
 member of a type the attribute does not take is; so is a whole-number bound outside the range of an integer member
@@ -333,6 +334,194 @@ trailing space, a quoted local part. `[Pattern("@")]` keeps the old leniency.
 
 **Phone numbers.** The library has no phone rule. A host checks a phone number with a `[Check]` method of its own;
 [demo-phone](../demo-phone/PhoneRules.cs) shows one over Google's libphonenumber.
+
+### Attribute reference
+
+Every attribute of `Neemle.ApiLite.Validation`, the member types it checks, its default text, the code it answers with
+in [list mode](#first-error-or-every-error), the keyword a schema states for it and how far that keyword says what the
+validator checks (`exact`, `approximate` or `none`). `T?` below is `Nullable<T>`.
+
+| Attribute | Member types | Default text | Code | Schema keyword | Fidelity |
+| --- | --- | --- | --- | --- | --- |
+| `[Required]` | `string`; `Guid`, `DateTime`, `DateTimeOffset`, the integer types up to 64 bits, `float`, `double`, `decimal` and their `T?`; `bool?`, an enum with `?`, `DateOnly?`; a collection that has `[MinItems]` or `[MaxItems]` | `{Name} is required` | `required` | `required`, in the OpenAPI body schema only | approximate |
+| `[Email]` | `string` | `{Name} must be a valid email` | `email` | `format: "email"`, with `ApiLitePublishValidation` | approximate |
+| `[MinLength]` | `string` | `{Name} must be at least {Min} characters` | `minLength` | `minLength`, with `ApiLitePublishValidation` | approximate |
+| `[MaxLength]` | `string` | `{Name} must be at most {Max} characters` | `maxLength` | `maxLength`, with `ApiLitePublishValidation` | approximate |
+| `[Minimum]` | the integer types up to 64 bits, `float`, `double`, `decimal` and their `T?` | `{Name} must be at least {Min}`, or `greater than` with `Exclusive` | `minimum` | `minimum`, or `exclusiveMinimum` | approximate |
+| `[Maximum]` | as `[Minimum]` | `{Name} must be at most {Max}`, or `less than` with `Exclusive` | `maximum` | `maximum`, or `exclusiveMaximum` | approximate |
+| `[OneOf]` | `string` | `{Name} must be one of: {Values}` | `oneOf` | `enum` | exact |
+| `[Pattern]` | `string` | `{Name} is not in the expected format` | `pattern` | `pattern`, and `maxLength: 1000` | approximate |
+| `[Url]` | `string` | `{Name} must be a valid URL` | `url` | `format: "uri"` | approximate |
+| `[MinItems]` | `T[]`, `List<T>`, `IReadOnlyList<T>`, `IReadOnlyCollection<T>` | `{Name} must have at least {Min} items` | `minItems` | `minItems` | exact |
+| `[MaxItems]` | as `[MinItems]` | `{Name} must have at most {Max} items` | `maxItems` | `maxItems` | exact |
+| `[Check]` | any type | `{Name} is not valid` | `check` | none | none |
+| `[Valid]` | a class of this project that has a rule, or one of the four collections of it | the nested rule's | the nested rule's | none of its own | none |
+
+`[Required]`, `[Email]`, `[MinLength]` and `[MaxLength]` on a member of another type make no rule and are not
+reported. The others report it: `APILITE042`, or `APILITE044` for a `[Check]` whose method does not take the member.
+
+### Messages and codes
+
+Every attribute but `[Valid]` takes an `ErrorMessage`, which replaces the default text, and a `Code`, which replaces the
+default code. The answer of the default first-error mode carries the text alone; the code is in the `errors` array of the
+list mode. An `ErrorMessage` is a template that is read when the project builds:
+
+| Placeholder | Value | Attributes |
+| --- | --- | --- |
+| `{Name}` | the property's name | all |
+| `{Field}` | the path of the member from the body, by the names a request uses (`items[2].name`) | all |
+| `{Min}` | the lower bound | `[MinLength]`, `[Minimum]`, `[MinItems]` |
+| `{Max}` | the upper bound | `[MaxLength]`, `[Maximum]`, `[MaxItems]` |
+| `{Values}` | the set, joined with `, ` | `[OneOf]` |
+| `{Pattern}` | the regular expression | `[Pattern]` |
+
+`{{` and `}}` are a literal brace. A placeholder the attribute does not take, a brace with no partner, `{}`, a format
+specifier such as `{Min:N0}`, a blank text and a `Code` that does not start with a letter or holds anything but letters,
+digits, `_`, `.` and `-` are [APILITE041](diagnostics.md#apilite041-an-errormessage-or-a-code-a-validation-attribute-cannot-use).
+No placeholder holds a value of the request.
+
+```csharp
+public sealed record Payload(
+    [property: Required(ErrorMessage = "Give {Name} as {Field}", Code = "need")] string? Name,
+    [property: Email(ErrorMessage = "{Field} is no address", Code = "mail")] string? Mail,
+    [property: MinLength(5, ErrorMessage = "{Field} needs {Min} or more", Code = "short")] string? Code,
+    [property: MaxLength(3, ErrorMessage = "{Field} holds {Max} at most", Code = "long")] string? Tag);
+```
+
+A `code` of `abc` is refused with `code needs 5 or more`, a `tag` of `abcd` with `tag holds 3 at most`.
+
+### Optional and Clearable members
+
+Every rule but `[Required]` also checks the value inside an `Optional<T>` or a `Clearable<T>`, when the rule takes `T`:
+on an `Optional<T>` when the member was sent and is not null, on a `Clearable<T>` when a value is set. `[Required]` on
+either adds no rule, since a member that may be absent is what the wrapper is for.
+
+```csharp
+public sealed record Profile(
+    [property: Email(ErrorMessage = "{Field} is no address")] Optional<string> ContactMail = default,
+    [property: MinLength(3)] Optional<string> Code = default,
+    [property: MaxLength(3)] Optional<string> Tag = default,
+    [property: Email, MinLength(3), MaxLength(9)] Clearable<int> Level = default);
+```
+
+The three attributes of `Level` make no rule: none of them takes an `int`.
+
+### Nested objects and collections
+
+A nested object is checked only where its member carries `[Valid]`; its rules run in the position of that member. In a
+collection each element is checked in index order, a null collection is skipped, a null element is skipped when its type
+is annotated as nullable and refused (`<path> must not be null`) when it is not. `[MinItems]` and `[MaxItems]` run
+before the elements. A cycle of `[Valid]` members is the build error
+[APILITE045](diagnostics.md#apilite045-a-valid-member-on-a-cycle-of-nested-objects). An MCP tool binds a list of objects
+and checks each element; it does not bind a single nested object.
+
+```csharp
+public sealed record Item(
+    [property: Required(ErrorMessage = "{Field} is needed")] string? Name = null,
+    [property: MaxLength(3, ErrorMessage = "{Field} is too long")] string? Tag = null);
+
+public sealed record Order(
+    [property: Required] string? Customer = null,
+    [property: Valid] IReadOnlyList<Item>? Items = null,
+    [property: Valid] Optional<List<Item>> Extras = default,
+    [property: Valid] Item[]? Spares = null,
+    [property: Valid, JsonPropertyName("the_items")] List<Item>? TheItems = null);
+```
+
+`{"customer":"c","items":[{"name":"a"},{"name":"b"},{}]}` is answered `items[2].name is needed`, and
+`{"customer":"c","the_items":[{"name":"a"},null]}` is answered `the_items[1] must not be null`.
+
+### Check methods
+
+`[Check(nameof(Method))]` calls a static method of the type that declares the member, `[Check(typeof(Holder),
+nameof(Method))]` one of another type. The method is `static bool M(T)`, where `false` refuses with the rule's message,
+or `static string? M(T)`, where a text refuses with that text and `null` passes. The generated validator calls it
+directly, once, with the member's value, a null included; inside an `Optional<T>` or a `Clearable<T>` it is called as
+the other rules are. Put `[Required]` before it, or let the method accept null. What the build cannot resolve is
+[APILITE044](diagnostics.md#apilite044-a-check-the-build-cannot-resolve).
+
+```csharp
+public sealed record Payload(
+    [property: Check(typeof(Rules), nameof(Rules.Sane))] string? Name,
+    [property: Check(typeof(Rules), nameof(Rules.Say))] string? Note,
+    [property: Check(typeof(Rules), nameof(Rules.Explode))] string? Boom);
+```
+
+The text a `string?` method returns is answered as it is: it is application text, so the method must not put into it what
+a caller may not read.
+
+An exception of the method is not caught. It is turned into neither a pass nor a refusal, over REST and over `tools/call`,
+and ends in the host's own handling of an unhandled exception. A Production host with no handler of its own answers `500`
+with an empty body. In Development a host's developer exception page answers with the exception's text; that is the
+host's behaviour and no contract of this library.
+
+### First error or every error
+
+By default (`ApiLiteValidationErrors=first`) a body refusal is the first failed rule: members in declaration order, the
+attributes of a member in their order, nested objects in the place of their member. With `list` every failed rule is
+collected, up to 100; `error` stays the first one, and `"truncated": true` says that more failed. Within one member a
+`[Check]` and a `[Valid]` run only when no earlier rule of that member failed. `field` is the name a request uses: the
+JSON name on REST, the argument name on MCP. For this body type
+
+```csharp
+public sealed class Line
+{
+    [Required, JsonPropertyName("item_sku")] public string? Sku { get; set; }
+}
+
+public sealed class Body
+{
+    [Required, JsonPropertyName("user_name")] public string? Name { get; set; }
+
+    [MinLength(2, ErrorMessage = "say \"{Field}\" \\ twice")] public string? Tag { get; set; }
+
+    [Required, Pattern("^x+$"), Check(typeof(Rules), nameof(Rules.Explodes))]
+    public string? Code { get; set; }
+
+    [Valid] public List<Line>? Lines { get; set; }
+}
+```
+
+the request `{"tag":"a","code":"y","lines":[{"item_sku":"s"},{}]}` is answered `400` with (line breaks added)
+
+```json
+{"error":"Name is required","errors":[
+{"field":"user_name","code":"required","message":"Name is required"},
+{"field":"tag","code":"minLength","message":"say \"tag\" \\ twice"},
+{"field":"code","code":"pattern","message":"Code is not in the expected format"},
+{"field":"lines[1].item_sku","code":"required","message":"Sku is required"}]}
+```
+
+and in the default mode `{"error":"Name is required"}`. An MCP tool error keeps the first text and carries the same
+`errors` in its envelope. The array covers the rules of the body only: a refusal made before the validator runs (a body
+that is not JSON, a route, query or `[ApiParam]` constraint, an argument that cannot be read) is the same in both modes.
+The two properties, `ApiLiteValidationErrors` and `ApiLitePublishValidation`, are in
+[build properties](build-properties.md#validation).
+
+### Rules and ApiParam
+
+`[ApiParam]` states constraints on a route or query parameter, and the endpoint checks them; it is a shorter way to say
+what the validation rules say, and a library check of the input only, so what a caller may do with a value stays with the
+application. On a body member use the validation attributes. A member that states one constraint both ways is checked and
+published by the validation attribute: two different values are an error, the same value a warning
+([APILITE047 and APILITE048](diagnostics.md#apilite047-and-apilite048-one-constraint-stated-twice-on-a-body-member)).
+
+### Stated limits of validation
+
+- The name a rule holds for MCP is the camel-cased member name. The REST answer and the OpenAPI key use the codec's name.
+  The two differ for an acronym (`URL` is `uRL` and `url`) and under `[JsonPropertyName]`.
+- A `ulong` bound above `long.MaxValue` cannot be written.
+- `[Pattern]` adds no anchors, and `$` also matches before a final line feed. `[Pattern]`, `[MinLength]` and
+  `[MaxLength]` count UTF-16 code units, while a schema's `minLength` and `maxLength` count code points, so a published
+  length is not exact for text outside the Basic Multilingual Plane.
+- The text of a `string?` check is trusted application text and is answered unchanged.
+- A validation attribute that another source generator adds to an existing member is not seen.
+- With `ApiLiteJson=stj` the runtime ships no converter that reads an `Optional<T>` or a `Clearable<T>`: without one in
+  the application's context a plain value for such a member is `400 {"error":"invalid JSON body"}`. The validator is the
+  same text on both paths. The list form under `stj` is tested on REST only.
+- An MCP tool does not bind an `Optional<T>` member of a body shape (the build refuses the tool). A `Clearable` of a
+  type bound by `ApiLiteClearable` is not recognised by the validator and gets no rule.
+- The list form has in-process endpoint tests only; it has not been checked with `curl` against a running service.
 
 ## The host contract
 
