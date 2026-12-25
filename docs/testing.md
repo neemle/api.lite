@@ -130,7 +130,7 @@ The files in `docker/test/curl/`:
   template, kind, the use cases of the route). Kind is `generated` (an action of a controller, so also in
   `/openapi.json`), `library` (mapped by `MapApiLite()`) or `app` (mapped by `demo/Program.cs`; its last column is the
   call as the sources spell it, which the check matches against every `Map` call).
-- `tools.txt`: the five MCP tools of SPEC-010 10.2, served on R9.
+- `tools.txt`: the MCP tools of the demo, served on R9.
 - `lib.sh`, `lifecycle.sh`, `proc.sh`: the harness (cases, assertions, `run_cases`), the life of a case and the journals
   of the subshells (`lifecycle.sh`, sourced by `lib.sh`), and the demo process (address ownership, readiness). A case is
   `begin <route> <P|N|S> <UC-###.S#> <text>`, `api <verb> <path> ...` (one `curl`), `expect_*` assertions and
@@ -149,7 +149,7 @@ The files in `docker/test/curl/`:
   `suite_status` the run errors, and `outside_case_failures` both (status 1 for a run error too). A journal that cannot
   be read is a run error and keeps what it holds.
 - `cases-items.sh`, `cases-fields.sh`, `cases-documents.sh`, `cases-mcp.sh`: the cases, one function per case, for
-  R1-R4, for R5-R7 and R10, for R8 and R11, and for R9 and the five tools.
+  R1-R4, for R5-R7 and R10, for R8 and R11, and for R9, R12 and the six tools.
 - `jsonwalk.awk` (run through `jsonwalk.sh`), `cs-strip.awk`, `coverage.sh`: the strict JSON reader, the lexer for the
   scan of the C# sources, and the coverage check; `self-test.sh`, `selftest-lib.sh`, `harness-selftest.sh`,
   `plumbing-selftest.sh`, `round4-selftest.sh`, `coverage-selftest.sh`, `cyclomatic-selftest.sh`, `cyclomatic.awk`
