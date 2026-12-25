@@ -394,6 +394,9 @@ not reported.
   authenticates (`[Authorize]`, `[RequirePermission]` or `[CurrentUser]`), on a controller that does not set
   `SkipResourceGates`, whose route names the token of the gate's own model. Make the route name that token, add
   `[Authorize]`, remove `SkipResourceGates`, or remove the gate.
+- **APILITE014** is also reported, in a project with no `[McpToolHost]`, for an `[ApiParam]` constraint on a property of
+  a REST body, which nothing checks there. State it with the matching validation attribute (`[Minimum]`, `[Maximum]`,
+  `[MinLength]`, `[MaxLength]`, `[OneOf]`, `[Email]` or `[Url]`), or remove it.
 - **APILITE026 with `declared: none`** is reported for a model that this project does not declare, whether or not a
   referenced library does. The project that declares `[McpToolHost]` reads the declarations of its own compilation, so
   it declares the model itself, with `[assembly: ApiLiteModel]`; the library's declaration does not stand for it. A host
