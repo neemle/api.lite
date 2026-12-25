@@ -33,20 +33,23 @@ public readonly record struct ConfiguredMapBody(
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(container);
 
-        var bytes = await RequestBody.ReadUtf8Async(request.Body, default);
-        if (bytes is null) return new(ConfiguredMapBodyStatus.Unreadable, null, null);
+        var bytes = await RequestBody.ReadDeclaredAsync(request, request.HttpContext.RequestAborted);
+        if (bytes is null) return NotRead;
         JsonDocument parsed;
         try { parsed = JsonDocument.Parse(bytes); }
-        catch (JsonException) { return new(ConfiguredMapBodyStatus.Unreadable, null, null); }
+        catch (JsonException) { return NotRead; }
 
         using var body = parsed;
-        if (!JsonText.IsWellFormed(body.RootElement)) return new(ConfiguredMapBodyStatus.Unreadable, null, null);
+        if (!JsonText.IsWellFormed(body.RootElement)) return NotRead;
         if (body.RootElement.ValueKind != JsonValueKind.Object) return new(ConfiguredMapBodyStatus.NotAnObject, null, null);
         if (!McpArgs.TryConfiguredMap(
                 body.RootElement, container, allowsStringArrayValues, allowsObjectValues, out var supplied, out var refusal))
             return new(ConfiguredMapBodyStatus.Refused, null, refusal);
+        if (JsonText.Fault(bytes) is not null) return NotRead;
         return supplied is null
             ? new(ConfiguredMapBodyStatus.Absent, null, null)
             : new(ConfiguredMapBodyStatus.Supplied, supplied, null);
     }
+
+    private static ConfiguredMapBody NotRead => new(ConfiguredMapBodyStatus.Unreadable, null, null);
 }

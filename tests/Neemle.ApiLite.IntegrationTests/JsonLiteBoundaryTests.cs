@@ -126,27 +126,32 @@ public sealed class JsonLiteBoundaryTests
 
     private static byte[] Utf8(string text) => Encoding.UTF8.GetBytes(text);
 
+    private static byte[] Instead(string member, string other) =>
+        Utf8(Canonical.Replace(member, other, StringComparison.Ordinal));
+
+    private static byte[] Added(string members) => Utf8("{" + members + "," + Canonical[1..]);
+
     public static TheoryData<string, string, byte[]> Requests => new()
     {
         { "every supported shape, escaping included", "application/json", Utf8(Canonical) },
         { "the same body behind a UTF-8 byte order mark", "application/json; charset=utf-8", [0xEF, 0xBB, 0xBF, .. Utf8(Canonical)] },
-        { "an unknown member and a repeated key", "application/json", Utf8("""{"extra":{"deep":[1,2]},"name":"first","name":"second"}""") },
+        { "an unknown member and a repeated key", "application/json", Added("\"extra\":{\"deep\":[1,2]},\"name\":\"second\"") },
         { "only one member present", "application/json", Utf8("""{"name":"only"}""") },
-        { "a member spelt with another case", "application/json", Utf8("""{"Name":"upper","count":1}""") },
-        { "an enum value the type does not name", "application/json", Utf8("""{"shade":7}""") },
-        { "an enum spelt as a string", "application/json", Utf8("""{"shade":"Dark"}""") },
-        { "a number spelt as a string", "application/json", Utf8("""{"count":"3"}""") },
-        { "null for a value type", "application/json", Utf8("""{"count":null}""") },
-        { "a number out of range", "application/json", Utf8("""{"count":3000000000}""") },
-        { "a fraction for an integer", "application/json", Utf8("""{"count":1.5}""") },
-        { "a malformed GUID", "application/json", Utf8("""{"owner":"not-a-guid"}""") },
-        { "a date spelt in ISO 8601 and a time of day without seconds", "application/json", Utf8("""{"due":"2027-01-31","opens":"7:05"}""") },
-        { "a date that does not exist", "application/json", Utf8("""{"due":"2026-02-30"}""") },
-        { "a date and time where a date belongs", "application/json", Utf8("""{"due":"2026-12-01T00:00:00"}""") },
-        { "a date as an object of its parts", "application/json", Utf8("""{"due":{"year":2026,"month":12,"day":1}}""") },
-        { "a time of day past midnight", "application/json", Utf8("""{"opens":"24:00:00"}""") },
-        { "a trailing comma", "application/json", Utf8("""{"name":"a",}""") },
-        { "a comment", "application/json", Utf8("""{"name":"a" /* c */}""") },
+        { "a member spelt with another case", "application/json", Utf8(Canonical[..^1] + ",\"Name\":\"upper\"}") },
+        { "an enum value the type does not name", "application/json", Instead("\"shade\":1", "\"shade\":7") },
+        { "an enum spelt as a string", "application/json", Instead("\"shade\":1", "\"shade\":\"Dark\"") },
+        { "a number spelt as a string", "application/json", Instead("\"count\":3", "\"count\":\"3\"") },
+        { "null for a value type", "application/json", Instead("\"count\":3", "\"count\":null") },
+        { "a number out of range", "application/json", Instead("\"count\":3", "\"count\":3000000000") },
+        { "a fraction for an integer", "application/json", Instead("\"count\":3", "\"count\":1.5") },
+        { "a malformed GUID", "application/json", Instead("\"owner\":\"0b4f8c55-2d1c-4c7a-9a35-6f2f9d2a7e11\"", "\"owner\":\"not-a-guid\"") },
+        { "a date spelt in ISO 8601 and a time of day without seconds", "application/json", Instead("\"due\":\"2026-12-01\",\"opens\":\"09:30:00\"", "\"due\":\"2027-01-31\",\"opens\":\"7:05\"") },
+        { "a date that does not exist", "application/json", Instead("\"due\":\"2026-12-01\"", "\"due\":\"2026-02-30\"") },
+        { "a date and time where a date belongs", "application/json", Instead("\"due\":\"2026-12-01\"", "\"due\":\"2026-12-01T00:00:00\"") },
+        { "a date as an object of its parts", "application/json", Instead("\"due\":\"2026-12-01\"", "\"due\":{\"year\":2026,\"month\":12,\"day\":1}") },
+        { "a time of day past midnight", "application/json", Instead("\"opens\":\"09:30:00\"", "\"opens\":\"24:00:00\"") },
+        { "a trailing comma", "application/json", Utf8(Canonical[..^1] + ",}") },
+        { "a comment", "application/json", Utf8(Canonical[..^1] + " /* c */}") },
         { "truncated JSON", "application/json", Utf8("""{"name":""") },
         { "two values", "application/json", Utf8("""{"name":"a"} {}""") },
         { "an empty body", "application/json", [] },

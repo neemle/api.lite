@@ -48,7 +48,7 @@ public sealed class McpVisibilityRuntimeParityTests
         var listed = await McpVisibility.Listed(access, false, invocation);
         var answer = rig.Call(Tool, caller);
 
-        var refused = answer.IsError && answer.Text is "Unauthorized" or "Forbidden";
+        var refused = answer.IsError && answer.Text is "Unauthorized" or "Forbidden" or CurrentUserRefusal.Text;
         Assert.True(listed == expectedListed, label + ": listed " + listed);
         Assert.True(listed == !refused, label + ": the call answered " + answer.Text);
     }

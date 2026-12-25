@@ -213,14 +213,14 @@ public class ScopeMutateGateTests
         var emitted = Generated.Value.Source;
 
         Assert.Equal(
-            1, Count(emitted, "await __scopeIdAccess.CanMutateScope(global::System.Guid.Parse(__uid), __scopeId)"));
+            1, Count(emitted, "await __scopeIdAccess.CanMutateScope(__cu_guid, __scopeId)"));
         Assert.Equal(
-            1, Count(emitted, "await __scopeIdAccess.CanAccessScope(global::System.Guid.Parse(__uid), __scopeId)"));
+            1, Count(emitted, "await __scopeIdAccess.CanAccessScope(__cu_guid, __scopeId)"));
         Assert.Equal(2, Count(emitted, "global::Neemle.ApiLite.RequestFacts.Of(ctx).ScopeId = __scopeId;"));
         Assert.Equal(2, Count(emitted, "await __scopeIdAccess.ScopeTenantId(__scopeId)"));
-        Assert.DoesNotContain("CanAccessScope(global::System.Guid.Parse(__uid), __scopeId) || ", emitted);
-        Assert.DoesNotContain("CanMutateScope(global::System.Guid.Parse(__uid), __scopeId) || ", emitted);
-        Assert.DoesNotContain("CanAccessScope(global::System.Guid.Parse(__uid), __scopeId) && ", emitted);
+        Assert.DoesNotContain("CanAccessScope(__cu_guid, __scopeId) || ", emitted);
+        Assert.DoesNotContain("CanMutateScope(__cu_guid, __scopeId) || ", emitted);
+        Assert.DoesNotContain("CanAccessScope(__cu_guid, __scopeId) && ", emitted);
     }
 
     private static int Count(string haystack, string needle)

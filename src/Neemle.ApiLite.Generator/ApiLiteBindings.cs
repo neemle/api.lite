@@ -35,6 +35,10 @@ internal sealed record ApiLiteBindings
     public string Json { get; init; } = JsonLite;
     internal const string JsonLite = "jsonlite";
     internal const string JsonStj = "stj";
+
+    // As written by the build; ValidationOptions says what each means and whether it is accepted.
+    public string PublishValidation { get; init; } = "false";
+    public string ValidationErrors { get; init; } = "first";
     public bool PreCompile { get; init; }
 
     // The ignore attributes the codec reads, in the order it reads them (the emitter's defaults,
@@ -90,6 +94,8 @@ internal sealed record ApiLiteBindings
             ActorEnter = Optional(nameof(ActorEnter), Default.ActorEnter),
             UniqueViolationCatch = Optional(nameof(UniqueViolationCatch), Default.UniqueViolationCatch),
             Json = json,
+            PublishValidation = Read(nameof(PublishValidation), Default.PublishValidation),
+            ValidationErrors = Read(nameof(ValidationErrors), Default.ValidationErrors),
             IgnoreNames = IgnoreOf(json, options),
         };
     }
