@@ -137,7 +137,7 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
         if (host.ContainingType is not null || host.IsGenericType || !DerivesFrom(host, McpHostBase)) return;
         if (b.McpToolSpec != ApiLiteBindings.Default.McpToolSpec) return;
         var events = McpEventDeclarations.Read(c, b);
-        McpEventDiagnostics.Report(spc, events);
+        McpEventDiagnostics.Report(spc, c, events);
         var served = AnyTool(c);
         if (!served && events.Count == 0) return;
         if (!host.InstanceConstructors.Any(x => x.DeclaredAccessibility == Accessibility.Public && x.Parameters.Length == 0)) return;
