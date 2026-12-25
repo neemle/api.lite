@@ -46,6 +46,20 @@ public sealed class McpOptions
 
     private int eventHeartbeatMaxMs = 60000;
 
+    private int webhookTimeoutMs = 10000;
+
+    private int webhookTtlMs = 3600000;
+
+    private int webhookTtlMinMs = 60000;
+
+    private int webhookTtlMaxMs = 86400000;
+
+    private int webhookReadMs = 1000;
+
+    private int webhookMaxAttempts = 5;
+
+    private int webhookRetryBaseMs = 1000;
+
     public bool Events { get; set; }
 
     public McpEventDelivery EventDelivery
@@ -141,6 +155,55 @@ public sealed class McpOptions
     {
         get => eventHeartbeatMaxMs;
         set => eventHeartbeatMaxMs = OverZero(value, nameof(EventHeartbeatMaxMs));
+    }
+
+    /// <summary>The milliseconds one attempt of the default webhook client may take.</summary>
+    public int WebhookTimeoutMs
+    {
+        get => webhookTimeoutMs;
+        set => webhookTimeoutMs = OverZero(value, nameof(WebhookTimeoutMs));
+    }
+
+    /// <summary>The milliseconds a webhook subscription is granted when it asks for none.</summary>
+    public int WebhookTtlMs
+    {
+        get => webhookTtlMs;
+        set => webhookTtlMs = OverZero(value, nameof(WebhookTtlMs));
+    }
+
+    /// <summary>The fewest milliseconds a webhook subscription is granted.</summary>
+    public int WebhookTtlMinMs
+    {
+        get => webhookTtlMinMs;
+        set => webhookTtlMinMs = OverZero(value, nameof(WebhookTtlMinMs));
+    }
+
+    /// <summary>The most milliseconds a webhook subscription that expires is granted.</summary>
+    public int WebhookTtlMaxMs
+    {
+        get => webhookTtlMaxMs;
+        set => webhookTtlMaxMs = OverZero(value, nameof(WebhookTtlMaxMs));
+    }
+
+    /// <summary>The milliseconds between two looks for occurrences to deliver to webhooks.</summary>
+    public int WebhookReadMs
+    {
+        get => webhookReadMs;
+        set => webhookReadMs = OverZero(value, nameof(WebhookReadMs));
+    }
+
+    /// <summary>The most attempts of one webhook message.</summary>
+    public int WebhookMaxAttempts
+    {
+        get => webhookMaxAttempts;
+        set => webhookMaxAttempts = OverZero(value, nameof(WebhookMaxAttempts));
+    }
+
+    /// <summary>The milliseconds before the second attempt of a webhook message; each later wait doubles.</summary>
+    public int WebhookRetryBaseMs
+    {
+        get => webhookRetryBaseMs;
+        set => webhookRetryBaseMs = OverZero(value, nameof(WebhookRetryBaseMs));
     }
 
     public TimeSpan CacheTtl

@@ -9,12 +9,8 @@ internal sealed record McpEventsSubscription(McpModernCall Call, McpEventType Ty
     internal McpEventsStreamEnd? Changed(out McpEventType current)
     {
         current = McpEventsAccess.Find(Services, Type.Name)!;
-        if (current is null) return McpEventsStreamEnd.Removed;
-        if (!string.Equals(current.InputSchema, Type.InputSchema, StringComparison.Ordinal))
-            return McpEventsStreamEnd.SchemaChanged("inputSchema");
-        if (!string.Equals(current.PayloadSchema, Type.PayloadSchema, StringComparison.Ordinal))
-            return McpEventsStreamEnd.SchemaChanged("payloadSchema");
-        return current.Delivery.HasFlag(McpEventDelivery.Push) ? null : McpEventsStreamEnd.NoPush;
+        return McpEventsStreamEnd.Changed(
+            current, Type.InputSchema, Type.PayloadSchema, McpEventDelivery.Push, McpEventsStreamEnd.NoPush);
     }
 
     internal async Task<McpEventsStreamEnd?> DeniedAsync(CancellationToken token)

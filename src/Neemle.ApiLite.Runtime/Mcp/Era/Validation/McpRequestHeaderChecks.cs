@@ -55,7 +55,8 @@ internal static class McpRequestHeaderChecks
 
     private static bool NameBearing(string? method, bool events) =>
         method is "tools/call" or "resources/read" or "prompts/get"
-        || (events && method is McpEventsPoll.Method or McpEventsStream.Method);
+        || (events && method is McpEventsPoll.Method or McpEventsStream.Method
+            or McpEventsSubscribe.Method or McpEventsUnsubscribe.Method);
 
     // The member is judged only when it is a string; text that is not valid UTF-16 (a lone surrogate escape) cannot be
     // read and cannot equal a header, so it differs.

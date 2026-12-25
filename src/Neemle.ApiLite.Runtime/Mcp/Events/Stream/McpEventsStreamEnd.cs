@@ -16,6 +16,22 @@ internal sealed record McpEventsStreamEnd(int Code, string Message, Action<Utf8J
 
     internal static McpEventsStreamEnd NoPush { get; } = NoDelivery("push");
 
+    internal static McpEventsStreamEnd NoWebhook { get; } = NoDelivery("webhook");
+
+    // What a change of the subscribed type ends a subscription with, or null; missing is the end of a type that no
+    // longer offers the delivery.
+    internal static McpEventsStreamEnd? Changed(
+        McpEventType? current, string inputSchema, string payloadSchema, McpEventDelivery delivery,
+        McpEventsStreamEnd missing)
+    {
+        if (current is null) return Removed;
+        if (!string.Equals(current.InputSchema, inputSchema, StringComparison.Ordinal))
+            return SchemaChanged("inputSchema");
+        if (!string.Equals(current.PayloadSchema, payloadSchema, StringComparison.Ordinal))
+            return SchemaChanged("payloadSchema");
+        return current.Delivery.HasFlag(delivery) ? null : missing;
+    }
+
     internal static McpEventsStreamEnd NoDelivery(string mode) => new(
         McpEventsPollAnswer.Unsupported, McpEventsPollAnswer.UnsupportedText, writer =>
         {
