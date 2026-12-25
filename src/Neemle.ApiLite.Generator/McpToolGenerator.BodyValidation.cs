@@ -59,6 +59,7 @@ public sealed partial class McpToolGenerator
     // error that carries the text, as the REST endpoint answers with it.
     private CsExpression CallValidator(int index, CsExpression built, List<CsStatement> checks)
     {
+        if (ValidationOptions.From(B).ListErrors) return CallCollector(index, built, checks);
         var local = $"__body{index}";
         var name = "__verr" + index;
         var error = Cs.Id(name);
@@ -71,6 +72,37 @@ public sealed partial class McpToolGenerator
         checks.Add(EndpointEmit.PragmaWarning(DirectiveAction.Restore, "CS0436"));
         checks.Add(Guard(Gen.IsNot(error, Cs.ConstantPattern(Cs.Literal(null))),
             Cs.Return(ToolError(error, Envelope(ErrorKind("Validation"), error)))));
+        return Cs.Id(local);
+    }
+
+    // List mode (APIL-129): Collect in the place of Validate, so a [Check] still runs once. The text of the tool error
+    // is the first message, as in first-error mode, and its envelope lists every error. The first body with errors
+    // answers.
+    private CsExpression CallCollector(int index, CsExpression built, List<CsStatement> checks)
+    {
+        var local = $"__body{index}";
+        var listed = "__vsink" + index;
+        var sink = Cs.Id(listed);
+        var name = "__verr" + index;
+        var error = Cs.Id(name);
+        var created = new CsExpression(ExpressionKind.New, "", Values<CsExpression>.Empty)
+        {
+            Type = EndpointEmit.GlobalType("Neemle.ApiLite.ValidationErrorSink"),
+        };
+        var first = new CsExpression(
+            ExpressionKind.Index, "", new Values<CsExpression>(new[] { sink.Member("Errors"), Cs.Literal(0) }));
+        var envelope = Gen.TypeRef("Neemle.ApiLite.McpValidationEnvelope").Member("WithErrors")
+            .Call(Envelope(ErrorKind("Validation"), error), sink);
+        checks.Add(Cs.Var(local, built));
+        checks.Add(EndpointEmit.PragmaWarning(DirectiveAction.Disable, "CS0436"));
+        checks.Add(Cs.Var(listed, created));
+        checks.Add(Cs.Statement(Gen.TypeRef("Neemle.ApiLite.Validation.GeneratedValidation")
+            .Member("Collect").Call(Cs.Id(local), sink)));
+        checks.Add(EndpointEmit.PragmaWarning(DirectiveAction.Restore, "CS0436"));
+        checks.Add(Guard(
+            Cs.Binary(CsOperator.GreaterThan, sink.Member("Count"), Cs.Literal(0)),
+            Cs.Var(name, first.Member("Message")),
+            Cs.Return(ToolError(error, envelope))));
         return Cs.Id(local);
     }
 
