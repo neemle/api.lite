@@ -51,6 +51,20 @@ public sealed class IdentifierRefusalTests
             [McpAccess(McpAccessClass.Unscoped, Reason = "a required date")]
             [McpTool("i.dated", Description = "d", Required = new[] { "due" }, {MASK})]
             public Task<Outcome<Thing>> Dated(System.DateTime? due) => Act.Run();
+
+            [McpAccess(McpAccessClass.Unscoped, Reason = "required nullable arguments")]
+            [McpTool("i.listed", Description = "d", Required = new[] { "key", "count", "flag" }, {MASK})]
+            public Task<Outcome<Thing>> Listed(Guid? key, int? count, bool? flag, double? ratio = null) => Act.Run();
+
+            [McpAccess(McpAccessClass.Unscoped, Reason = "a required id with a declared literal")]
+            [McpTool("i.literal", Description = "d", Required = new[] { "key" },
+                Malformed = new[] { "key = bad key" }, {MASK})]
+            public Task<Outcome<Thing>> Literal(Guid? key) => Act.Run();
+
+            [McpAccess(McpAccessClass.Unscoped, Reason = "one of two spellings")]
+            [McpTool("i.grouped", Description = "d", Arguments = new[] { "code = code | number" },
+                RequiredGroups = new[] { "code | number" }, {MASK})]
+            public Task<Outcome<Thing>> Grouped(int? code) => Act.Run();
         }
         """;
 
@@ -75,12 +89,12 @@ public sealed class IdentifierRefusalTests
         + "validation tool error naming it, nothing is asked and the action does not run")]
     [InlineData("i.text", "{\"ws\":\"not-a-guid\"}", "ws must be a valid guid")]
     [InlineData("i.text", "{\"ws\":\"00000000-0000-0000-0000-000000000000\"}", "ws must be a valid guid")]
-    [InlineData("i.text", "{\"ws\":\"\"}", "ws must not be empty")]
+    [InlineData("i.text", "{\"ws\":\"\"}", "ws is required")]
     [InlineData("i.optionaltext", "{\"ws\":\"\"}", "ws must not be empty")]
     [InlineData("i.job", "{\"jobId\":\"12x\"}", "jobId must be a valid long")]
-    [InlineData("i.job", "{\"jobId\":\"\"}", "jobId must not be empty")]
+    [InlineData("i.job", "{\"jobId\":\"\"}", "jobId is required")]
     [InlineData("i.intp", "{\"p\":\"x\"}", "p must be a valid int")]
-    [InlineData("i.org", "{\"orgId\":\"\"}", "orgId must not be empty")]
+    [InlineData("i.org", "{\"orgId\":\"\"}", "orgId is required")]
     [InlineData("i.tenant", "{\"tenantId\":\"00000000-0000-0000-0000-000000000000\"}", "tenantId must be a valid guid")]
     [InlineData("i.tenant", "{\"tenantId\":\"not-a-guid\"}", "tenantId must be a valid guid")]
     [InlineData("i.typed", "{\"id\":\"x\",\"count\":1,\"weight\":1}", "id must be a valid guid")]
@@ -88,6 +102,17 @@ public sealed class IdentifierRefusalTests
     [InlineData("i.typed", "{\"id\":\"" + Id + "\",\"count\":1,\"weight\":\"NaN\"}", "weight must be a valid number")]
     [InlineData("i.aliased", "{\"thingId\":\"x\"}", "id or thingId must be a valid guid")]
     [InlineData("i.declared", "{\"id\":\"x\"}", "bad id")]
+    [InlineData("i.declared", "{\"id\":\"\"}", "id is required")]
+    [InlineData("i.typed", "{\"id\":\"\",\"count\":1,\"weight\":1}", "id is required")]
+    [InlineData("i.typed", "{\"id\":\"" + Id + "\",\"count\":\"\",\"weight\":1}", "count is required")]
+    [InlineData("i.typed", "{\"id\":\"" + Id + "\",\"count\":1,\"weight\":\"\"}", "weight is required")]
+    [InlineData("i.aliased", "{\"thingId\":\"\"}", "id or thingId is required")]
+    [InlineData("i.aliased", "{\"id\":\"\",\"thingId\":null}", "id or thingId is required")]
+    [InlineData("i.dated", "{\"due\":\"\"}", "due is required")]
+    [InlineData("i.listed", "{\"key\":\"\",\"count\":1,\"flag\":true}", "key is required")]
+    [InlineData("i.listed", "{\"key\":\"" + Id + "\",\"count\":\"\",\"flag\":true}", "count is required")]
+    [InlineData("i.literal", "{\"key\":\"\"}", "key is required")]
+    [InlineData("i.grouped", "{\"code\":\"\"}", "code or number is required")]
     public void An_unreadable_value_is_a_validation_error(string tool, string arguments, string message)
     {
         var session = Start();
@@ -107,7 +132,7 @@ public sealed class IdentifierRefusalTests
         var answer = session.Call("i.dated", "{\"due\":\"soon\"}");
 
         Assert.Equal((true, "validation"), (answer.IsError, answer.Kind));
-        Assert.StartsWith("due must be a date string", answer.Text, StringComparison.Ordinal);
+        Assert.StartsWith("due is not a date: \"soon\".", answer.Text, StringComparison.Ordinal);
         Assert.Equal(0, session.Ran);
     }
 
@@ -115,6 +140,8 @@ public sealed class IdentifierRefusalTests
     [InlineData("i.typed", "{\"id\":\"" + Id + "\",\"count\":\"2\",\"weight\":1.5}")]
     [InlineData("i.aliased", "{\"thingId\":\"" + Id + "\"}")]
     [InlineData("i.dated", "{\"due\":\"2026-08-01\"}")]
+    [InlineData("i.listed", "{\"key\":\"" + Id + "\",\"count\":1,\"flag\":false,\"ratio\":\"\"}")]
+    [InlineData("i.grouped", "{\"number\":2}")]
     public void Readable_values_run(string tool, string arguments)
     {
         var session = Start();

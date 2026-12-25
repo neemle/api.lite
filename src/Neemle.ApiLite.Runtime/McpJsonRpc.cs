@@ -25,7 +25,7 @@ public static class McpJsonRpc
 
     public static Task<IResult> ServeAsync(
         HttpContext ctx, Func<string?, JsonElement, string, Task<string>> answer, Action<string>? onRequestId = null) =>
-        ServeAsync(ctx, () => RequestBody.ReadUtf8Async(ctx.Request.Body, ctx.RequestAborted), answer, onRequestId);
+        ServeAsync(ctx, () => RequestBody.ReadDeclaredAsync(ctx.Request, ctx.RequestAborted), answer, onRequestId);
 
     internal static Task<IResult> ServeAsync(
         HttpContext ctx, Func<Task<byte[]?>> readBody, Func<string?, JsonElement, string, Task<string>> answer,

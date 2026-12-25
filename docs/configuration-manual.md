@@ -139,26 +139,31 @@ query parameter sent twice (`?d=1&d=2`).
   `string` included (`{"error":"s was supplied more than once and takes a single value. ..."}`). A value that does not
   parse once the occurrences are joined answers its parse refusal instead. A list parameter takes every occurrence.
 - REST, body charset: both JSON modes read the body in the declared charset, quoted or not, and answer `400` to one they
-  cannot read. The default mode also takes `utf8`.
+  cannot read. The default mode also takes `utf8`. `POST McpPath` reads its body the same way and answers a charset it
+  cannot read, or bytes outside it, as a `-32700` parse error.
 - REST, body: a member sent twice, at any depth, answers `400 {"error":"invalid JSON body"}` in both JSON modes.
-- REST, body: a `double` or `float` member, element or dictionary value that overflows (`1e999`, `1e39` into a `float`)
-  and a `JsonElement` member holding text that is not valid (a lone surrogate) answer
-  `400 {"error":"invalid JSON body"}`. Under `ApiLiteJson=stj` the whole body is checked before it is read: a lone
-  surrogate in any value or member name, bytes not valid in the declared charset (UTF-8 when none is declared) and a
-  number that overflows a `double` anywhere answer the same, and a charset the runtime does not know answers
-  `400 {"error":"request body must be JSON"}`. The body is read no deeper than the context allows, and a member the
-  serializer cannot read (no converter for its type) or one that throws while its value is set answers
+- REST, body: unreadable content anywhere in a body, in a member the type declares or not, answers
+  `400 {"error":"invalid JSON body"}` in both JSON modes: a lone surrogate in any value or member name, bytes not valid
+  in the declared charset (UTF-8 when none is declared) and a number that overflows a `double`. So does a `double` or
+  `float` member, element or dictionary value that overflows (`1e999`, `1e39` into a `float`). A well-formed member the
+  type does not declare is skipped.
+- REST, body under `ApiLiteJson=stj`: the whole body is checked before it is read, a charset the runtime does not know
+  answers `400 {"error":"request body must be JSON"}`, the body is read no deeper than the context allows, and a member
+  the serializer cannot read (no converter for its type) or one that throws while its value is set answers
   `400 {"error":"invalid JSON body"}`.
 - REST, route and query: a non-empty value that does not parse for a nullable typed parameter answers `400` with
   `{"error":"route parameter 'id' must be a valid int"}` or `{"error":"query parameter 'size' must be a valid int"}`. An
   absent or empty value is `null`. A `string?` takes any text.
 - MCP, arguments: an optional `Guid?`, `int?` or `double?` argument that cannot be read answers a tool error that names
   it (an optional `Guid?` with a `Malformed` literal answers that literal). An absent, JSON `null` or empty argument is
-  `null`. A `string` or `bool` argument of the wrong JSON kind is refused before dispatch, as before. An optional
+  `null`. A required id, number or date sent as an empty string (required by its type, by `Required` or by
+  `RequiredGroups`) answers a `Validation` tool error `<name> is required` and nothing runs. A `string` or `bool` argument of the wrong JSON kind is refused before dispatch, as before. An optional
   `JsonLiteValue?` argument nested deeper than 64 levels answers a tool error that names it.
 - MCP, a required `Guid`, `int`, `double` or `JsonLiteValue` argument that cannot be read answers a tool error of kind
   `Validation` that names it (`id must be a valid guid`), or its `Malformed` literal when it declares one. So does an id
   a model is asked about that is empty, unreadable or `Guid.Empty`. Neither answers `Forbidden` or the `Mask`.
+- MCP, a `JsonLiteValue` argument that holds an object with a repeated member, or a number that overflows a `double`,
+  is refused like any other argument that cannot be read.
 - MCP, `arguments` itself: it is a JSON object. Any other JSON value answers a tool error, also for a tool that needs
   no argument; absent and `null` mean no arguments.
 - MCP, the call itself: a `tools/call` that sends `params`, `name` or `arguments` twice answers a tool error that names
