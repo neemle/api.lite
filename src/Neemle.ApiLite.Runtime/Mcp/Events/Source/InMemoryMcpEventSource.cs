@@ -6,6 +6,10 @@ namespace Neemle.ApiLite;
 /// The default event source: a bounded ring of occurrences per event type, held by this instance. Another instance or
 /// a restart holds other rings, also under the same cursor key; several instances need a source of the host's own.
 /// </summary>
+/// <remarks>
+/// When the clock reads earlier than it did for the occurrence before of the same event type, the new occurrence takes
+/// that one's time.
+/// </remarks>
 public sealed class InMemoryMcpEventSource : IMcpEventSource
 {
     private const int KeyBytes = 32;
@@ -71,7 +75,7 @@ public sealed class InMemoryMcpEventSource : IMcpEventSource
         var arguments = rules.Arguments(publication.Arguments);
         var data = rules.Data(publication.Name, publication.Data);
         var id = publication.EventId is { } given ? rules.EventId(given) : NewEventId();
-        var draft = new McpEventRingEntry(id, publication.Name, time.GetUtcNow(), data, arguments);
+        var draft = new McpEventRingEntry(id, publication.Name, data, arguments);
         return Occurrence(Store(draft), publication.Name);
     }
 
@@ -101,7 +105,7 @@ public sealed class InMemoryMcpEventSource : IMcpEventSource
         {
             if (!rings.TryGetValue(draft.Name, out var ring))
                 rings.Add(draft.Name, ring = new McpEventRing(start));
-            return ring.Add(draft, capacity);
+            return ring.Add(draft, time.GetUtcNow(), capacity);
         }
     }
 

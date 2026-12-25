@@ -86,6 +86,28 @@ public sealed class EventSourceDirectTests
         Assert.False(JsonMarshal.GetRawUtf8Value(whole).Overlaps(JsonMarshal.GetRawUtf8Value(published.Data)));
     }
 
+    [Fact(DisplayName = "[UC-045] APIL-165 a directly instantiated source does not turn its timestamps back with "
+        + "the clock")]
+    public async Task The_source_keeps_its_timestamps_in_order()
+    {
+        var later = new DateTimeOffset(2026, 1, 1, 0, 0, 10, TimeSpan.Zero);
+        var clock = new SetClock { Now = later };
+        var source = Source(o => o.TimeProvider = clock);
+
+        var one = await source.PublishAsync(new McpEventPublication("orders", Json("{}")));
+        clock.Now = later.AddSeconds(-10);
+        var two = await source.PublishAsync(new McpEventPublication("orders", Json("{}")));
+
+        Assert.Equal((later, later), (one.Timestamp, two.Timestamp));
+    }
+
+    private sealed class SetClock : TimeProvider
+    {
+        internal DateTimeOffset Now { get; set; }
+
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
     [Fact(DisplayName = "[SEC][UC-045] APIL-165 AC4 a directly instantiated source refuses every bad cursor")]
     public async Task The_source_refuses_bad_cursors()
     {
