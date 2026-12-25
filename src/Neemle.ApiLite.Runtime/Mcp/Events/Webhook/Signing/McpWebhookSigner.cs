@@ -48,8 +48,8 @@ internal sealed class McpWebhookSigner
         ArgumentNullException.ThrowIfNull(secret);
         if (!secret.StartsWith(SecretPrefix, StringComparison.Ordinal)) throw Refusal();
         var text = secret.AsSpan(SecretPrefix.Length);
-        Span<byte> buffer = stackalloc byte[MaxKeyBytes];
-        if (!Convert.TryFromBase64Chars(text, buffer, out var written) || written < MinKeyBytes) throw Refusal();
+        Span<byte> buffer = stackalloc byte[MaxKeyBytes * 4];
+        if (!Convert.TryFromBase64Chars(text, buffer, out var written)) throw Refusal();
         var decoded = buffer[..written].ToArray();
         CryptographicOperations.ZeroMemory(buffer);
         if (!text.SequenceEqual(Convert.ToBase64String(decoded))) throw Refusal();

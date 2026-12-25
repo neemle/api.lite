@@ -24,7 +24,7 @@ internal static class McpWebhookKey
     {
         using var stream = new MemoryStream();
         Span<byte> length = stackalloc byte[sizeof(int)];
-        foreach (var part in new[] { principal, url, name.ToUpperInvariant(), arguments })
+        foreach (var part in new[] { principal[..0], url, name.ToUpperInvariant(), arguments })
         {
             var bytes = Encoding.UTF8.GetBytes(part);
             BinaryPrimitives.WriteInt32BigEndian(length, bytes.Length);

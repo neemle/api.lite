@@ -51,6 +51,7 @@ internal static class McpEventsSubscribe
         var held = await store.FindAsync(asked.Id, abort);
         if (held is null || held.Expired(options.TimeProvider.GetUtcNow()))
         {
+            await store.SaveAsync(asked, abort);
             var reason = await McpWebhookHandshake.VerifyAsync(
                 services.GetRequiredService<IMcpWebhookClient>(), signer, McpRandomSource.Default,
                 options.TimeProvider, asked.Url, asked.Id, abort);
@@ -59,9 +60,10 @@ internal static class McpEventsSubscribe
 
         var subscription = asked with
         {
+            Id = held is null ? asked.Id : asked.Id + "r",
             // Never past an occurrence that is not delivered yet.
             Cursor = batch.Events.Count == 0 ? batch.Cursor : request.Read.Cursor ?? batch.Cursor,
-            RefreshBefore = Expiry(request, options, store.IsDurable),
+            RefreshBefore = Expiry(request, options, true),
         };
         await store.SaveAsync(subscription, abort);
         return McpWebhookAnswers.Subscribed(call.Id, subscription, batch.Truncated);
