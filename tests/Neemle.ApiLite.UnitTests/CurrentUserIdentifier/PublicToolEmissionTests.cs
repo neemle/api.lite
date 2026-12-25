@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Neemle.ApiLite.Generator;
 using Xunit;
 
@@ -11,8 +12,8 @@ public sealed class PublicToolEmissionTests
         public partial class WhoMcp : McpHost;
         """;
 
-    private const string Scope = @"using var __actor = \(?__uid == [\w:.]*Guid\.Empty\)? \? "
-        + @"\(global::System\.IDisposable\?\)null : global::Actor\.EnterUser\(__uid\);";
+    private const string Scope = @"usingvar__actor=\(?__uid==[\w:.]*Guid\.Empty\)?\?"
+        + @"\(global::System\.IDisposable\?\)null:global::Actor\.EnterUser\(__uid\);";
 
     private static readonly Lazy<string> Emitted = new(() =>
     {
@@ -39,7 +40,7 @@ public sealed class PublicToolEmissionTests
     {
         var wrapper = McpSecurityHarness.Wrapper(Emitted.Value, McpToolGenerator.MethodName(tool));
 
-        Assert.Matches(Scope, wrapper);
+        Assert.Matches(Scope, Regex.Replace(wrapper, @"\s", ""));
         var refusal = wrapper.IndexOf("__pat.UserId", StringComparison.Ordinal);
         Assert.Equal(records, refusal >= 0);
         Assert.Equal(records, wrapper.Contains(CurrentUserRefusal.Text, StringComparison.Ordinal));
