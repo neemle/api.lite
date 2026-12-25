@@ -122,6 +122,7 @@ public static class DemoCheck
         listen.Headers.Add("Accept", "text/event-stream");
         var acknowledged = "";
         var changed = "";
+        var pong = "";
         try
         {
             using var stream = await http.SendAsync(listen, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
@@ -131,31 +132,44 @@ public static class DemoCheck
                 new McpToolSpec("demo.ping", "answers pong", []), null, new McpToolSecurity(McpToolAccess.Authenticated),
                 invocation => Task.FromResult(McpWire.ToolText(invocation.RpcId, "pong"))));
             changed = await NextMessageAsync(lines, deadline.Token);
+            pong = await ModernAsync(http, "tools/call", "demo.ping",
+                """{"jsonrpc":"2.0","id":22,"method":"tools/call","params":{"name":"demo.ping","arguments":{}}}""");
         }
         catch (Exception)
         {
-            // A registry call that throws, or a message that does not come, fails the step below.
+            // A registry call or a request that throws, or a message that does not come, fails the step below.
         }
 
-        var pong = await ModernAsync(http, "tools/call", "demo.ping",
-            """{"jsonrpc":"2.0","id":22,"method":"tools/call","params":{"name":"demo.ping","arguments":{}}}""");
         ok &= Step(13, "subscriptions/listen is told of a tool added at run time",
             acknowledged.Contains("notifications/subscriptions/acknowledged")
             && changed.Contains("notifications/tools/list_changed") && pong.Contains("pong"),
             "the stream is acknowledged, IMcpToolRegistry adds demo.ping, the stream receives "
             + "notifications/tools/list_changed and demo.ping answers \"pong\"");
 
-        var before = await ModernAsync(http, "events/poll", ItemAdded,
-            """{"jsonrpc":"2.0","id":23,"method":"events/poll","params":{"name":"items.added","cursor":null}}""");
-        var cursor = CursorOf(before);
-        using var data = JsonDocument.Parse("""{"name":"anchors"}""");
-        await services.GetRequiredService<IMcpEventSource>()
-            .PublishAsync(new McpEventPublication(ItemAdded, data.RootElement.Clone()));
-        var after = await ModernAsync(http, "events/poll", ItemAdded,
-            """{"jsonrpc":"2.0","id":24,"method":"events/poll","params":{"name":"items.added","cursor":""" + "\"" + cursor + "\"}}");
-        ok &= Step(14, "events/poll reads what the application published",
-            cursor is not null && before.Contains("\"events\":[]") && after.Contains("\"name\":\"items.added\"")
-            && after.Contains("\"data\":{\"name\":\"anchors\"}"),
+        var polled = false;
+        try
+        {
+            var before = await ModernAsync(http, "events/poll", ItemAdded,
+                """{"jsonrpc":"2.0","id":23,"method":"events/poll","params":{"name":"items.added","cursor":null}}""");
+            // Without a cursor there is nothing to poll from.
+            if (CursorOf(before) is { } cursor)
+            {
+                using var data = JsonDocument.Parse("""{"name":"anchors"}""");
+                await services.GetRequiredService<IMcpEventSource>()
+                    .PublishAsync(new McpEventPublication(ItemAdded, data.RootElement.Clone()));
+                var after = await ModernAsync(http, "events/poll", ItemAdded,
+                    """{"jsonrpc":"2.0","id":24,"method":"events/poll","params":{"name":"items.added","cursor":"""
+                    + "\"" + cursor + "\"}}");
+                polled = before.Contains("\"events\":[]") && after.Contains("\"name\":\"items.added\"")
+                    && after.Contains("\"data\":{\"name\":\"anchors\"}");
+            }
+        }
+        catch (Exception)
+        {
+            // A poll or a publish that throws fails the step below.
+        }
+
+        ok &= Step(14, "events/poll reads what the application published", polled,
             "a poll from now answers no event; after IMcpEventSource publishes, the poll from its cursor answers "
             + "items.added with {\"name\":\"anchors\"}");
 
@@ -191,7 +205,9 @@ public static class DemoCheck
         try
         {
             using var doc = JsonDocument.Parse(body);
-            return Walk(doc.RootElement, "result", "cursor")?.GetString();
+            return Walk(doc.RootElement, "result", "cursor") is { ValueKind: JsonValueKind.String } cursor
+                ? cursor.GetString()
+                : null;
         }
         catch (JsonException)
         {
