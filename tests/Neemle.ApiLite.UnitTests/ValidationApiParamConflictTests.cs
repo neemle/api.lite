@@ -79,6 +79,29 @@ public sealed class ValidationApiParamConflictTests
         Assert.All(run.Diagnostics, d => Assert.NotEqual(Location.None, d.Location));
     }
 
+    [Theory(DisplayName = "[UC-026] rules of one keyword are equal only if all are, and a set read from an enum can "
+                          + "differ from [OneOf]")]
+    [InlineData(
+        """
+        public class Wider { [Maximum(5)] public virtual int N { get; set; } }
+        public sealed class Body : Wider
+        {
+            [Maximum(3), ApiParam("d", Maximum = 3)] public override int N { get; set; }
+        }
+        """)]
+    [InlineData(
+        """
+        public enum Phase { open, closed }
+        public sealed record Body([property: OneOf("open"), ApiParam("d", ValuesFrom = typeof(Phase))] string V);
+        """)]
+    public void One_differing_statement_is_an_error(string source)
+    {
+        var ids = Ids(Run(source, new ValidationGenerator()));
+
+        Assert.Contains("APILITE047", ids);
+        Assert.DoesNotContain("APILITE048", ids);
+    }
+
     private const string Shop = """
         public sealed record Done(string Seen);
         public static class DoneView { public static string Render(Done done) => done.Seen; }
