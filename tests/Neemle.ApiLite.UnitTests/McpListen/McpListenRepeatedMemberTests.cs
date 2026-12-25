@@ -7,10 +7,11 @@ namespace Neemle.ApiLite.Tests;
 public sealed class McpListenRepeatedMemberTests
 {
     [Theory(DisplayName = "[SEC][UC-044] [APIL-111] a listen request that sends a params member it reads twice is "
-                          + "-32602 naming it, with no slot taken")]
+                          + "-32602 with HTTP 400 naming it, with no slot taken")]
     [InlineData("{},\"params\":{}", "params")]
     [InlineData("{\"notifications\":{},\"notifications\":{\"toolsListChanged\":true}}", "notifications")]
     [InlineData("{\"notifications\":{\"toolsListChanged\":true,\"toolsListChanged\":false}}", "toolsListChanged")]
+    [InlineData("{\"notifications\":{\"eventsListChanged\":true,\"eventsListChanged\":false}}", "eventsListChanged")]
     public async Task A_member_sent_twice(string parameters, string member)
     {
         var rig = new McpListenRig();

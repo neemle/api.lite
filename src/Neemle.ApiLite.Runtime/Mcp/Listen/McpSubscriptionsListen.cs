@@ -14,6 +14,8 @@ internal static class McpSubscriptionsListen
 
     private const string NotAnObject = "Invalid params: notifications is not an object";
 
+    private const string ParamsNotAnObject = "Invalid params: params";
+
     internal static async Task<IResult> HandleAsync(McpModernCall call)
     {
         if (McpStreamRequestId.Refusal(call) is { } refused) return refused;
@@ -43,10 +45,12 @@ internal static class McpSubscriptionsListen
 
     private static JsonElement? Filter(JsonElement root) => Member(Member(root, "params"), "notifications");
 
-    // An absent or null filter asks for nothing. A filter that is not an object, or an opt-in that is not a boolean,
-    // is a wrong request, never dropped.
+    // Absent or null params, or an absent or null filter, ask for nothing. Params or a filter that is not an object,
+    // or an opt-in that is not a boolean, is a wrong request, never dropped.
     private static string? Flaw(JsonElement root)
     {
+        if (Member(root, "params") is { ValueKind: not (JsonValueKind.Object or JsonValueKind.Null) })
+            return ParamsNotAnObject;
         if (Filter(root) is not { ValueKind: not JsonValueKind.Null } filter) return null;
         if (filter.ValueKind != JsonValueKind.Object) return NotAnObject;
         return NotABoolean(filter, ToolsMember) ?? NotABoolean(filter, EventsMember);
