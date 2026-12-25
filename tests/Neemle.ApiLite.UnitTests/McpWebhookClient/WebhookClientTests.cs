@@ -77,6 +77,34 @@ public sealed class WebhookClientTests
         Assert.Equal((McpWebhookOutcome.Answered, read), (answer.Outcome, Encoding.UTF8.GetString(answer.Body.Span)));
     }
 
+    [Theory(DisplayName = "[SEC][UC-045] [APIL-171 AC3] a refusing status stays that status when its body never ends")]
+    [InlineData(500)]
+    [InlineData(410)]
+    public async Task A_refusal_does_not_wait_for_its_body(int status)
+    {
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var tls = LoopbackTls.Create();
+        await using var endpoint = await WebhookEndpoint.StartAsync(tls, async (context, _) =>
+        {
+            context.Response.StatusCode = status;
+            await context.Response.WriteAsync("ab");
+            await context.Response.Body.FlushAsync();
+            await release.Task;
+        });
+        using var client = new McpWebhookHttpClient(new McpOptions(), tls.Validate);
+        try
+        {
+            var answer = await client.SendAsync(Request(endpoint.Url, 4096)).WaitAsync(Bound);
+
+            Assert.Equal(
+                (McpWebhookOutcome.Answered, status, 0), (answer.Outcome, answer.Status, answer.Body.Length));
+        }
+        finally
+        {
+            release.SetResult();
+        }
+    }
+
     [Theory(DisplayName = "[SEC][UC-045] [APIL-171 AC2] a redirect is not followed")]
     [InlineData(301)]
     [InlineData(302)]
@@ -191,16 +219,22 @@ public sealed class WebhookClientTests
         });
         using var client = new McpWebhookHttpClient(new McpOptions { TimeProvider = clock }, tls.Validate);
 
-        var sending = client.SendAsync(Request(endpoint.Url));
-        await arrived.Task.WaitAsync(Bound);
-        clock.Advance(TimeSpan.FromMilliseconds(9999));
-        var early = sending.IsCompleted;
-        clock.Advance(TimeSpan.FromMilliseconds(1));
-        var answer = await sending.WaitAsync(Bound);
-        release.SetResult();
+        try
+        {
+            var sending = client.SendAsync(Request(endpoint.Url));
+            await arrived.Task.WaitAsync(Bound);
+            clock.Advance(TimeSpan.FromMilliseconds(9999));
+            var early = sending.IsCompleted;
+            clock.Advance(TimeSpan.FromMilliseconds(1));
+            var answer = await sending.WaitAsync(Bound);
 
-        Assert.False(early);
-        Assert.Equal(McpWebhookOutcome.Timeout, answer.Outcome);
+            Assert.False(early);
+            Assert.Equal(McpWebhookOutcome.Timeout, answer.Outcome);
+        }
+        finally
+        {
+            release.SetResult();
+        }
     }
 
     [Fact(DisplayName = "[UC-045] [APIL-171 AC4] a caller that gives up gets its cancellation, not a timeout")]
@@ -217,12 +251,18 @@ public sealed class WebhookClientTests
         using var client = new McpWebhookHttpClient(new McpOptions(), tls.Validate);
         using var caller = new CancellationTokenSource();
 
-        var sending = client.SendAsync(Request(endpoint.Url), caller.Token);
-        await arrived.Task.WaitAsync(Bound);
-        await caller.CancelAsync();
+        try
+        {
+            var sending = client.SendAsync(Request(endpoint.Url), caller.Token);
+            await arrived.Task.WaitAsync(Bound);
+            await caller.CancelAsync();
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => sending);
-        release.SetResult();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => sending);
+        }
+        finally
+        {
+            release.SetResult();
+        }
     }
 
     [Fact(DisplayName = "[UC-045] [APIL-171 AC1] a missing request or missing options are refused")]

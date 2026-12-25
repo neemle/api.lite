@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Xunit;
@@ -63,6 +64,17 @@ public sealed class DeliveryWorkerTests
             inner.TryClaimAsync(id, cancellationToken);
     }
 
+    private sealed class CountingStage : IAdmissionStage
+    {
+        internal int Asked { get; private set; }
+
+        public ValueTask<bool> AdmitAsync(HttpContext ctx)
+        {
+            Asked++;
+            return ValueTask.FromResult(true);
+        }
+    }
+
     private static McpEventOccurrence Occurrence(string id, string cursor) =>
         new(id, "orders", Start, EventSourceRig.Json("{}"), cursor);
 
@@ -102,6 +114,54 @@ public sealed class DeliveryWorkerTests
         Assert.Equal("{\"type\":\"gap\",\"cursor\":\"c5\"}", Body(Assert.Single(rig.Endpoint.Requests)));
         Assert.Equal("c5", Assert.Single(await rig.HeldAsync()).Cursor);
         Assert.Equal(2, source.Reads.Count);
+    }
+
+    [Fact(DisplayName = "[SEC][UC-045] [APIL-120 AC6] delivery gives the gate and the source the stored arguments and "
+                        + "asks no admission stage")]
+    public async Task The_stored_arguments()
+    {
+        var source = new ScriptedSource();
+        var stage = new CountingStage();
+        using var rig = new DeliveryRig(
+            source: source, register: services => services.AddSingleton<IAdmissionStage>(stage));
+        await rig.SubscribeAsync(more: "\"arguments\":{\"region\":\"eu\"}");
+        var asked = stage.Asked;
+        source.Reads.Clear();
+        source.Answer = _ => new([Occurrence("evt_1", "c1")], "c1", false, false);
+
+        await rig.DeliverAsync();
+
+        var held = Assert.Single(await rig.HeldAsync());
+        Assert.Equal("{\"region\":\"eu\"}", held.Arguments);
+        Assert.NotEmpty(rig.Asked);
+        Assert.All(rig.Asked, call => Assert.Equal(held.Arguments, call.Arguments.GetRawText()));
+        Assert.NotEmpty(source.Reads);
+        Assert.All(source.Reads, read => Assert.Equal(held.Arguments, read.Arguments?.GetRawText()));
+        Assert.Single(rig.Endpoint.Requests);
+        Assert.Equal((1, 1), (asked, stage.Asked));
+    }
+
+    [Fact(DisplayName = "[UC-045] [APIL-120 AC4] [APIL-120 AC7] a gap message keeps its id across retries and is "
+                        + "signed over the bytes sent")]
+    public async Task A_retried_gap()
+    {
+        var source = new ScriptedSource();
+        using var rig = new DeliveryRig(source: source);
+        await rig.SubscribeAsync();
+        source.Answer = _ => new([], "c5", true, false);
+        rig.Endpoint.Answer = _ => Status(rig.Endpoint.Requests.Count < 3 ? 500 : 204);
+
+        await rig.DeliverAsync();
+
+        var sent = rig.Endpoint.Requests;
+        Assert.Equal(3, sent.Count);
+        Assert.StartsWith("msg_gap_", Header(sent[0], "webhook-id"), StringComparison.Ordinal);
+        Assert.Single(sent.Select(request => Header(request, "webhook-id")).Distinct());
+        Assert.All(sent, request =>
+        {
+            Assert.Equal("{\"type\":\"gap\",\"cursor\":\"c5\"}", Body(request));
+            Assert.Equal(DeliveryTests.Signature(request), Header(request, "webhook-signature"));
+        });
     }
 
     [Fact(DisplayName = "[SEC][UC-045] [APIL-120 AC6] [APIL-120 AC7] a refused gap message is the terminated one")]
