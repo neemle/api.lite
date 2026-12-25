@@ -4,7 +4,7 @@ namespace Neemle.ApiLite;
 // compared ordinally. An element that is no provider name is refused at start-up, never repaired.
 internal static class SchemeList
 {
-    internal static string[] Names(string list) => list.Split(',');
+    internal static string[] Names(string list) => list.Split(',', StringSplitOptions.TrimEntries);
 
     // Read on the request path and once per restricted tool of a tool list, so it allocates nothing.
     internal static bool Permits(string list, string? principalScheme)
@@ -13,7 +13,7 @@ internal static class SchemeList
         var names = list.AsSpan();
         foreach (var name in names.Split(','))
         {
-            if (names[name].SequenceEqual(principalScheme)) return true;
+            if (names[name].Trim().Equals(principalScheme, StringComparison.OrdinalIgnoreCase)) return true;
         }
 
         return false;

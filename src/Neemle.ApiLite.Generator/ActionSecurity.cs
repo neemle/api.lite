@@ -31,7 +31,7 @@ internal static partial class ActionSecurity
         return new Security(
             authorize, permission, DenialAudits(method), GateUses(method, declarations),
             ApiGenerator.HasSkipResourceGates(method.ContainingType), TokensOf(declarations, routeTokens),
-            SchemesOf(method) ?? SchemesOf(method.ContainingType));
+            SchemesOf(method.ContainingType) ?? SchemesOf(method));
     }
 
     // The Scheme of the symbol's [Authorize], as written: the method's replaces the class's, and one that names none
