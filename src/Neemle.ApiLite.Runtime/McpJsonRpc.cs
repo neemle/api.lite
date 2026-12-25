@@ -83,11 +83,24 @@ public static class McpJsonRpc
         Func<string?, JsonElement, string, Task<string>> answer) =>
         async (method, root, id) =>
         {
-            var answered = await answer(method, root, id);
+            var answered = RepeatedEnvelope(method, root, id) ?? await answer(method, root, id);
             // An empty answer means something else (an admission stage) already answered the HTTP response: write
             // nothing.
             return answered.Length == 0 ? Results.Empty : Json(answered);
         };
+
+    internal static string? RepeatedEnvelope(string? method, JsonElement root, string id)
+    {
+        if (method != "tools/call") return null;
+        root.TryGetProperty("params", out var parameters);
+        var twice = Twice(root, "params") ?? Twice(parameters, "name", "arguments");
+        return twice is null
+            ? null
+            : McpArgumentValidation.RefusedBeforeDispatch(id, McpArgs.RepeatedMember($"'{twice}'"));
+    }
+
+    private static string? Twice(JsonElement element, params string[] members) =>
+        McpArgumentValidation.Repeated(McpArgs.ArgumentNames(element)).FirstOrDefault(name => members.Contains(name));
 
     // The same framing for a host that dispatches on the typed request: it never holds the request document.
     public static Task<IResult> ServeAsync(

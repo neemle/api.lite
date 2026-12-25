@@ -144,6 +144,9 @@ no group separator: `1,5`, `1,000` and a number query parameter sent twice (`?d=
   `Mask`.
 - MCP, `arguments` itself: it is a JSON object. Any other JSON value answers a tool error, also for a tool that needs
   no argument; absent and `null` mean no arguments.
+- MCP, the call itself: a `tools/call` that sends `params`, `name` or `arguments` twice answers a tool error that names
+  the member (`'arguments' appears more than once. ...`) and no tool runs. A host that parses the request itself and
+  calls `McpHost.AnswerAsync` without the `McpJsonRpc` framing is not covered.
 - MCP, records in a list argument: an optional `Guid?`, `int?`, `double?`, `bool?`, `string?` or `JsonLiteValue?`
   member that holds a value of the wrong JSON kind, or one that cannot be read, answers a tool error that names the
   member by its path (`lines[0].extra must be a whole number; got 1.5. ...`). An absent or JSON `null` member is `null`,

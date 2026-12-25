@@ -24,6 +24,7 @@ internal static class McpModernToolsCall
     // the answer is a string, and the IResult is built from it alone.
     internal static Task<string> AnswerAsync(McpModernCall call)
     {
+        if (McpJsonRpc.RepeatedEnvelope(call.Method, call.Root, call.Id) is { } twice) return Task.FromResult(twice);
         var services = call.Http.RequestServices;
         var host = services.GetRequiredService<McpBaseCatalogue>().Create(services);
         return host.Call(call.Root, call.Id, call.Caller, services, UnknownTool);
