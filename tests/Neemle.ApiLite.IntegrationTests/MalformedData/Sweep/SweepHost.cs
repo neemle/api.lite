@@ -4,6 +4,7 @@ using System.Text;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Neemle.ApiLite.Generator;
+using Neemle.ApiLite.Tests.AuthFixtures;
 using Xunit;
 
 namespace Neemle.ApiLite.Tests;
@@ -105,8 +106,7 @@ public sealed class SweepHost : IAsyncLifetime
     {
         var host = await LoopbackMcpHost.StartAsync(services => Register(services, assembly), map);
         hosts.Add(host);
-        var client = new HttpClient { BaseAddress = host.BaseAddress, Timeout = TimeSpan.FromSeconds(30) };
-        return new Site(client, assembly, ran) { Services = host.Services };
+        return new Site(host.Client(), assembly, ran) { Services = host.Services };
     }
 
     private static void Register(IServiceCollection services, Assembly assembly)
