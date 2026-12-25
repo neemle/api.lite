@@ -14,9 +14,6 @@ internal sealed class RequiredMembers
 {
     private const int Present = 1;
     private const int NotNull = 2;
-    // Deeper than the JSON reader goes, so an expanding generic type ends here; one that branches ends at the number of
-    // types a body is described with.
-    private const int MaxDepth = 64;
 
     private static readonly string[] Marks =
     [
@@ -31,6 +28,8 @@ internal sealed class RequiredMembers
     private readonly OpenApiBodySchema codec;
     private readonly List<string> nodes = [];
     private readonly Dictionary<string, int> known = new(System.StringComparer.Ordinal);
+    private readonly Queue<(INamedTypeSymbol Type, int Index, int Depth)> pending = new();
+    private int objects;
     private bool asks;
 
     private RequiredMembers(OpenApiWireSettings wire, IAssemblySymbol host)
@@ -44,6 +43,8 @@ internal sealed class RequiredMembers
     {
         var walk = new RequiredMembers(wire, host);
         walk.Node(body, 0);
+        while (walk.pending.TryDequeue(out var next))
+            walk.nodes[next.Index] = walk.Object(next.Type, next.Depth + 1);
         return walk.asks ? "[" + string.Join(",", walk.nodes) + "]" : null;
     }
 
@@ -80,6 +81,8 @@ internal sealed class RequiredMembers
         && (OpenApiBodySchema.Converted(type.GetAttributes())
             || wire.Shape.Listed.Any(listed => listed.Type == OpenApiBodySchema.Identity(type)));
 
+    // The body graph is walked as the OpenAPI document walks it: object types in the order they are first met, each once,
+    // with the same two limits, so what is cut here is a body APILITE066 refuses.
     private int Node(ITypeSymbol declared, int depth)
     {
         var type = Bare(declared);
@@ -90,16 +93,24 @@ internal sealed class RequiredMembers
         if (OpenApiBodySchema.IsAnyJson(type) || OpenApiBodySchema.IsFieldObject(type)
             || OpenApiBodySchema.Scalar(type) is not null || OwnForm(type))
             return -1;
-        var id = type.WithNullableAnnotation(NullableAnnotation.NotAnnotated).ToDisplayString(Annotated);
-        if (known.TryGetValue(id, out var index)) return index;
         var element = OpenApiBodySchema.DictionaryValue(type) ?? OpenApiBodySchema.Item(type);
         var named = element is null ? OpenApiBodySchema.Referable(type) : null;
-        if ((element is null && named is null) || depth >= MaxDepth || nodes.Count >= OpenApiBodySchema.MaxTypes)
+        if (element is null && named is null) return -1;
+        var id = type.WithNullableAnnotation(NullableAnnotation.NotAnnotated).ToDisplayString(Annotated);
+        var key = element is null ? id : id + "@" + depth;
+        if (known.TryGetValue(key, out var index)) return index;
+        if (depth >= OpenApiBodySchema.MaxDepth || (element is null && objects >= OpenApiBodySchema.MaxTypes))
             return -1;
         index = nodes.Count;
-        known.Add(id, index);
+        known.Add(key, index);
         nodes.Add("");
-        nodes[index] = element is null ? Object(named!, depth + 1) : Element(element, depth + 1);
+        if (element is null)
+        {
+            objects++;
+            pending.Enqueue((named!, index, depth));
+        }
+        else nodes[index] = Element(element, depth + 1);
+
         return index;
     }
 
