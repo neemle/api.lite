@@ -79,7 +79,8 @@ internal static class ValidationSchemaKeywords
     private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
 
     private static IEnumerable<string> Sizes(IEnumerable<ValidationRule> rules, ValidationKind kind) =>
-        Counts(rules, kind.Kind).Select(count => Member(kind.SchemaKeyword!, Number(count)));
+        Counts(rules, kind.Kind).Select(count =>
+            Member(kind.SchemaKeyword!, Number(kind == ValidationKinds.MaxItems ? count + 1 : count)));
 
     // maxLength is one member, the smallest length that applies.
     private static IEnumerable<string> Longest(IReadOnlyList<ValidationRule> rules)

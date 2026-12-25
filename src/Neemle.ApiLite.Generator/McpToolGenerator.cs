@@ -65,7 +65,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
     private static readonly string[] WireRequired = ["ToolError", "ToolText", "BuildToolErrorEnvelope"];
 
     // The argument schema is JSON Schema, where an exclusive bound is the bound itself, as OpenAPI 3.1 states it.
-    private const string ArgumentSchemaVersion = "3.1.0";
+    private const string ArgumentSchemaVersion = "3.0.3";
 
     // Whether the three keywords that change an already published list are written (ApiLitePublishValidation).
     private bool PublishExisting { get; init; }
