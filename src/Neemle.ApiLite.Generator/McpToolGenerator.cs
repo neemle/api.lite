@@ -928,6 +928,9 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                     return null;
                 }
                 if (Bindable(p.Name, p.Type, p.Name, prose?.Description) is not { } scalar) return null;
+                if (prose is { HasCheckedConstraint: true } && HasVerb(action)
+                    && ParameterRoles.QueryTypeOf(p.Type) is { } checkedAs)
+                    bodyChecks.AddRange(ArgumentChecks(scalar, p.Name, checkedAs, prose));
                 callArgs.Add(Passed(p.Type, scalar));
                 continue;
             }
@@ -1946,6 +1949,12 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         var bindings = new List<CsStatement>();
         var parts = new List<string>();
         var index = 0;
+        var declared = Positional(shape).Select(x => Cs.Literal(Casing.Camel(x.Name))).ToArray();
+        bindings.Add(Guard(
+            Gen.Not(Args.Member("TryDeclaredMembers").Call(
+                Cs.Id("__el"), Cs.Id("__path"), Gen.ArrayOf(Cs.Type<string>(), declared),
+                Gen.Out(Cs.Id("__err")))),
+            Cs.Return(Cs.Literal(false))));
         foreach (var member in Positional(shape))
         {
             var argument = Casing.Camel(member.Name);

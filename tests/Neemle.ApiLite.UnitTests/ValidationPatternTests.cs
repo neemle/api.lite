@@ -141,7 +141,7 @@ public sealed class ValidationPatternTests
         var body = generated[generated.IndexOf("Validate(", Ordinal)..];
 
         Assert.Contains(
-            "if (!string.IsNullOrEmpty(d.V) && !global::Neemle.ApiLite.ValidationPattern.IsMatch(Pattern0.Value, d.V))",
+            "if (d.V is { } && !global::Neemle.ApiLite.ValidationPattern.IsMatch(Pattern0.Value, d.V))",
             body, Ordinal);
         Assert.DoesNotContain("new", body, Ordinal);
         Assert.Contains(
@@ -177,8 +177,12 @@ public sealed class ValidationPatternTests
     [Fact(DisplayName = "[UC-025] a null value passes: [Required] is what refuses it")]
     public void A_null_value_passes() => Assert.Null(Check(One("^a+$").Assembly, null));
 
-    [Fact(DisplayName = "[UC-025] the empty string is not tested by [Pattern]")]
-    public void The_empty_string_is_not_tested() => Assert.Null(Check(One("^a+$").Assembly, ""));
+    [Fact(DisplayName = "[UC-025] the empty string is tested by [Pattern] like any other value")]
+    public void The_empty_string_is_tested()
+    {
+        Assert.Equal(Format, Check(One("^a+$").Assembly, ""));
+        Assert.Null(Check(One("^a*$").Assembly, ""));
+    }
 
     [Fact(DisplayName = "[UC-025] a custom text takes {Name}, {Field} and {Pattern}, and a value is expanded once")]
     public void A_custom_text()
@@ -228,7 +232,7 @@ public sealed class ValidationPatternTests
 
         Assert.Null(Set(default));
         Assert.Null(Set(Optional<string>.Of(null)));
-        Assert.Null(Set(Optional<string>.Of("")));
+        Assert.Equal(Format, Set(Optional<string>.Of("")));
         Assert.Null(Set(Optional<string>.Of("aa")));
         Assert.Equal(Format, Set(Optional<string>.Of("b")));
     }
