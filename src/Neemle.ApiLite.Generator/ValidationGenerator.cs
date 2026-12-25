@@ -91,6 +91,13 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
             foreach (var (keyword, equal) in ValidationApiParamConflicts.Compare(property, doc, kinds).Twins)
                 yield return new ApiParamConflict(t.ToDisplayString(), property.Name, keyword, equal, at);
         }
+
+        foreach (var parameter in t.GetMembers().OfType<IMethodSymbol>().SelectMany(method => method.Parameters))
+        {
+            if (!parameter.GetAttributes().Any(a => a.AttributeClass?.Name == "ApiParamAttribute")) continue;
+            yield return new ApiParamConflict(t.ToDisplayString(), parameter.Name, "maximum", false,
+                Place.Of(parameter.Locations.FirstOrDefault()));
+        }
     }
 
     private static IEnumerable<(string Member, Place At)> Valids(
