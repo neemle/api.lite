@@ -60,8 +60,7 @@ public sealed class RequestParameterTests
     [InlineData("""{"jsonrpc":"2.0","method":"ping","method":"ping"}""")]
     public async Task A_repeated_protocol_member_is_refused(string body)
     {
-        var context = new DefaultHttpContext();
-        context.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes(body));
+        var context = ContextJsonBodyTests.Request(Encoding.UTF8.GetBytes(body), null).HttpContext;
         var routed = false;
 
         var result = await McpJsonRpc.ServeAsync(context, (_, _, _) =>

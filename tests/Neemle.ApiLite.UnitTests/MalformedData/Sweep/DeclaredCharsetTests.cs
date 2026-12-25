@@ -1,8 +1,8 @@
 using System.Text;
 using System.Text.Json;
-using Microsoft.AspNetCore.Http;
 using Neemle.JsonLite;
 using Xunit;
+using static Neemle.ApiLite.Tests.ContextJsonBodyTests;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -15,14 +15,6 @@ public sealed class DeclaredCharsetTests
         JsonCodec<Word>.Register(
             (writer, value) => writer.WriteStringValue(value.Text),
             (ref Utf8JsonReader reader, JsonLiteReadOptions options) => new Word(reader.GetString()));
-
-    private static HttpRequest Request(byte[] body, string contentType)
-    {
-        var request = new DefaultHttpContext().Request;
-        request.ContentType = contentType;
-        request.Body = new MemoryStream(body);
-        return request;
-    }
 
     [Theory(DisplayName = "[SEC][APIL-208 AC15] the default JSON path reads a body in its declared charset")]
     [InlineData("application/json; charset=utf-8", "utf-8")]

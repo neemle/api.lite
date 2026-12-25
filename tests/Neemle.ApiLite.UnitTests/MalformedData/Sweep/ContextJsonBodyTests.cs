@@ -19,7 +19,7 @@ public sealed class ContextJsonBodyTests
         new JsonSerializerOptions(JsonSerializerDefaults.Web) { TypeInfoResolver = new DefaultJsonTypeInfoResolver() }
             .GetTypeInfo(typeof(Shape));
 
-    private static HttpRequest Request(byte[] body, string? contentType)
+    internal static HttpRequest Request(byte[] body, string? contentType)
     {
         var request = new DefaultHttpContext().Request;
         request.ContentType = contentType;
