@@ -6,26 +6,13 @@ namespace Neemle.ApiLite.Tests;
 [Trait("Layer", "Unit")]
 public sealed class PatQueryConflictTests
 {
-    private const string Plain = "?access_token=" + Token;
     private const string Bearer = "Bearer " + HeaderToken;
 
-    private static void Refused((AuthResult Result, PatLookups Lookups) offer)
-    {
-        Assert.Equal(AuthResultKind.Failed, offer.Result.Kind);
-        Assert.Equal(0, offer.Lookups.Calls);
-    }
+    private static void Refused((AuthResult Result, PatLookups Lookups) offer) =>
+        Unread(offer, AuthResultKind.Failed);
 
-    private static void Took((AuthResult Result, PatLookups Lookups) offer, string token)
-    {
-        Assert.Equal(AuthResultKind.Authenticated, offer.Result.Kind);
-        Assert.Equal([token], offer.Lookups.Tokens);
-    }
-
-    private static void Ignored((AuthResult Result, PatLookups Lookups) offer)
-    {
-        Assert.Equal(AuthResultKind.Anonymous, offer.Result.Kind);
-        Assert.Equal(0, offer.Lookups.Calls);
-    }
+    private static void Ignored((AuthResult Result, PatLookups Lookups) offer) =>
+        Unread(offer, AuthResultKind.Anonymous);
 
     [Theory(DisplayName = "[SEC][UC-031] [APIL-159 AC2] a token in the Bearer header and in the query is Failed, "
         + "the same token twice included, and the delegate is never called")]
@@ -102,7 +89,7 @@ public sealed class PatQueryConflictTests
     {
         var context = authorization is null ? Query(Plain) : Query(Plain).And("Authorization", authorization);
 
-        Took(await Offer(context, On()), Token);
+        Accepted(await Offer(context, On()), Token);
     }
 
     [Fact(DisplayName = "[SEC][UC-031] [APIL-159 AC5] another Authorization scheme and no query token is Anonymous")]
@@ -120,7 +107,7 @@ public sealed class PatQueryConflictTests
     {
         var context = Query("?access_token=pat_query").And(name, value);
 
-        Took(await Offer(context, On(header, "pat_")), "pat_query");
+        Accepted(await Offer(context, On(header, "pat_")), "pat_query");
     }
 
     [Theory(DisplayName = "[SEC][UC-031] [APIL-159 AC5] with a prefix a non-prefixed or empty query value is not "
@@ -131,7 +118,7 @@ public sealed class PatQueryConflictTests
     {
         var context = Query(query).And("Authorization", "Bearer pat_header");
 
-        Took(await Offer(context, On(prefix: "pat_")), "pat_header");
+        Accepted(await Offer(context, On(prefix: "pat_")), "pat_header");
     }
 
     [Theory(DisplayName = "[SEC][UC-031] [APIL-159 AC5] with a prefix, two prefixed carriers are Failed")]

@@ -1,7 +1,7 @@
 using System.Net;
-using System.Text;
 using Xunit;
 using static Neemle.ApiLite.Tests.PatLiveHost;
+using static Neemle.ApiLite.Tests.PatLiveRequests;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -14,29 +14,8 @@ public sealed class PatQueryLiveHostTests
 
     private static PatOptions Carrier(bool on) => new() { AllowQueryToken = on };
 
-    private static HttpRequestMessage Request(
-        bool mcp, string query = "", string? authorization = null, string header = "Authorization")
-    {
-        var request = mcp
-            ? new HttpRequestMessage(HttpMethod.Post, "/mcp" + query)
-            {
-                Content = new StringContent(Initialize, Encoding.UTF8, "application/json"),
-            }
-            : new HttpRequestMessage(HttpMethod.Get, ProtectedPath + query);
-        if (authorization is not null)
-        {
-            request.Headers.TryAddWithoutValidation(header, authorization);
-        }
-
-        return request;
-    }
-
-    private static async Task<HttpStatusCode> Send(PatLiveHost live, HttpRequestMessage request)
-    {
-        using var message = request;
-        using var response = await live.Client.SendAsync(message);
-        return response.StatusCode;
-    }
+    private static async Task<HttpStatusCode> Send(PatLiveHost live, HttpRequestMessage request) =>
+        (await PatLiveRequests.Send(live, request)).Status;
 
     [Theory(DisplayName = "[UC-031] [APIL-159 AC7] over real HTTP with the carrier on a query token and a header "
         + "token each authenticate, on REST and on MCP, and no later provider is asked", Timeout = 60000)]
