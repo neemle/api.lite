@@ -10,12 +10,15 @@ namespace Neemle.ApiLite.Tests;
 [Trait("Layer", "Unit")]
 public sealed class AuthOpenApiEmissionMarkerTests
 {
-    private static string Served(string paths, params IAuthenticationProvider[] providers)
+    private static string Served(string paths, params IAuthenticationProvider[] providers) =>
+        Served(Paths(paths), providers);
+
+    private static string Served(ApiLiteModule module, params IAuthenticationProvider[] providers)
     {
         var document = "";
         Isolated(() =>
         {
-            ApiLiteRegistry.Register(Paths(paths));
+            ApiLiteRegistry.Register(module);
             var routes = Build(o =>
             {
                 foreach (var provider in providers) o.Auth.Rest.Use(provider);
@@ -36,7 +39,7 @@ public sealed class AuthOpenApiEmissionMarkerTests
                         + "protected operation names it, never bearer, in a valid document")]
     public void An_api_key_host_names_its_scheme()
     {
-        var validation = OpenApiValidator.Validate(Served(AuthOpenApiEmissionSource.Paths, Key("key")));
+        var validation = OpenApiValidator.Validate(Served(AuthOpenApiEmissionSource.Module, Key("key")));
 
         Assert.Empty(validation.Findings);
         (string Verb, string Path)[] secured =

@@ -39,13 +39,18 @@ internal static class AuthOpenApiEmissionSource
         }
         """;
 
-    private static readonly Lazy<string> Built = new(() =>
+    private static readonly Lazy<ApiLiteModule> Built = new(() =>
     {
         var compilation = GeneratorCompileHarness.Compile(
             "AuthOpenApiEmission", Controllers, GeneratorCompileHarness.PlatformReferences());
         var run = GeneratorCompileHarness.Run(compilation, new OpenApiGenerator());
-        return SecOpenApi.Fragment(GeneratorCompileHarness.EmitAndLoad(run), "Paths");
+        var assembly = GeneratorCompileHarness.EmitAndLoad(run);
+        return new ApiLiteModule(
+            "AuthOpenApiEmission", _ => { }, SecOpenApi.Fragment(assembly, "Paths"),
+            SecOpenApi.Fragment(assembly, "Schemas"), []);
     });
 
-    internal static string Paths => Built.Value;
+    internal static ApiLiteModule Module => Built.Value;
+
+    internal static string Paths => Module.OpenApiPaths;
 }
