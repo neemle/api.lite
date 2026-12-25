@@ -32,5 +32,6 @@ public sealed class ValidationErrorSink
         }
 
         _errors.Add(new ValidationError(field, code, message));
+        Truncated = _errors.Count >= Cap;
     }
 }

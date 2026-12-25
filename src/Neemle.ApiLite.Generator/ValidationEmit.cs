@@ -195,7 +195,7 @@ internal static class ValidationEmit
     private static IEnumerable<CsStatement> Collecting(ValidationRule[] rules, Shared shared)
     {
         var members = rules.Where(rule => rule.Kind != ValidationKinds.ValidKind)
-            .GroupBy(rule => rule.Member, System.StringComparer.Ordinal).Select(group => group.ToArray()).ToArray();
+            .GroupBy(rule => rule.Member, System.StringComparer.Ordinal).Select(group => group.ToArray()).Reverse().ToArray();
         for (var at = 0; at < members.Length; at++)
         {
             var own = members[at];
@@ -372,12 +372,14 @@ internal static class ValidationEmit
 
         // The path overloads serve the cascade, which Collect does not take yet.
         // Picked before the loop: a lambda written in the head of a foreach is kept for reuse, with a branch for it.
-        var collected = overloads.Where(overload => list && !overload.Path).ToArray();
+        var collected = overloads.Where(overload => !overload.Path).ToArray();
         foreach (var overload in collected)
             cls = cls.Method(Cs.Void, "Collect" + overload.Name.Substring("Validate".Length)).Internal().Static()
                 .Parameter(Cs.Type("global::" + overload.TypeFull), "d")
                 .Parameter(Cs.Type(SinkType), SinkName)
-                .Body(new[] { StopWhenTruncated() }.Concat(Collecting(overload.Rules, shared)).ToArray()).End();
+                .Body(new[] { StopWhenTruncated() }.Concat(Collecting(
+                    overloads.First(o => o.Name == "Validate" && !o.Path && o.TypeFull == overload.TypeFull).Rules,
+                    shared)).ToArray()).End();
 
         return cls.End().Render();
     }
