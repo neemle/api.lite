@@ -13,12 +13,22 @@ internal static class BodyEmit
         yield return EndpointEmit.Refuse(
             Cs.Unary(CsOperator.Not, EndpointEmit.Global("Microsoft.AspNetCore.Http.HttpRequestJsonExtensions")
                 .Member("HasJsonContentType").Call(EndpointEmit.Ctx.Member("Request"))),
-            EndpointEmit.Text(EndpointEmit.Error("request body must be JSON"), 400));
+            NotJson());
+        if (body.JsonContext is not null)
+            yield return EndpointEmit.Refuse(
+                Cs.Unary(CsOperator.Not, ContextBody("HasKnownCharset").Call(EndpointEmit.Ctx.Member("Request"))),
+                NotJson());
         foreach (var statement in Read(body, value)) yield return statement;
         foreach (var statement in Maps(body, value)) yield return statement;
         if (!body.Validate) yield break;
         foreach (var statement in Validation(body, value)) yield return statement;
     }
+
+    private static CsExpression NotJson() =>
+        EndpointEmit.Text(EndpointEmit.Error("request body must be JSON"), 400);
+
+    private static CsExpression ContextBody(string member) =>
+        EndpointEmit.Global("Neemle.ApiLite.ContextJsonBody").Member(member);
 
     private static IEnumerable<CsStatement> Read(BodyBinding body, CsExpression value)
     {
@@ -32,8 +42,11 @@ internal static class BodyEmit
         var invalid = Cs.Catch(
             EndpointEmit.GlobalType("System.Text.Json.JsonException"),
             Cs.Body(EndpointEmit.Respond(EndpointEmit.Text(EndpointEmit.Error("invalid JSON body"), 400))));
-        yield return Cs.Try(
-            Cs.Body(EndpointEmit.Assign(value, EndpointEmit.NotNull(read))), new Values<CsCatch>(new[] { invalid }));
+        var assign = EndpointEmit.Assign(value, EndpointEmit.NotNull(read));
+        var attempt = body.JsonContext is null
+            ? Cs.Body(assign)
+            : Cs.Body(Cs.Statement(ContextBody("CheckAsync").Call(request).Await()), assign);
+        yield return Cs.Try(attempt, new Values<CsCatch>(new[] { invalid }));
         if (!body.ValueType)
             yield return EndpointEmit.Refuse(
                 CsEmit.IsNull(value), EndpointEmit.Text(EndpointEmit.Error("request body required"), 400));

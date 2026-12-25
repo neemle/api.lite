@@ -233,6 +233,19 @@ internal static class EndpointEmit
 
     internal static IEnumerable<CsStatement> Query(string name, string queryType, bool required)
     {
+        foreach (var statement in QueryRead(name, queryType, required)) yield return statement;
+        if (queryType != "multi") yield return SuppliedOnce(QueryValues(name), name);
+    }
+
+    private static CsStatement SuppliedOnce(CsExpression values, string name) => Refuse(
+        Cs.Binary(CsOperator.GreaterThan, values.Member("Count"), Cs.Literal(1)),
+        Text(Error(ApiParams.Repeated(name)), 400));
+
+    private static CsExpression QueryValues(string paramName) =>
+        Index(Ctx.Member("Request").Member("Query"), Cs.Literal(paramName));
+
+    private static IEnumerable<CsStatement> QueryRead(string name, string queryType, bool required)
+    {
         if (!required)
         {
             yield return Cs.Var(name, QueryValue(name, queryType));
@@ -268,8 +281,7 @@ internal static class EndpointEmit
 
         var value = Cs.Id(name);
         var isMulti = kind == "query" && queryType == "multi";
-        if (doc.Single && isMulti)
-            yield return Refuse(Cs.Binary(CsOperator.GreaterThan, value.Member("Count"), Cs.Literal(1)), Text(Error(ApiParams.Repeated(name)), 400));
+        if (doc.Single && isMulti) yield return SuppliedOnce(value, name);
 
         var subject = "__cv_" + name;
         var refusals = Conditions(Cs.Id(subject), name, doc)
@@ -356,8 +368,7 @@ internal static class EndpointEmit
             ? $"query parameter '{paramName}' is required"
             : $"query parameter '{paramName}' is required and must be a valid {queryType}";
 
-    private static CsExpression QueryText(string paramName) =>
-        Index(Ctx.Member("Request").Member("Query"), Cs.Literal(paramName)).Member("ToString").Call();
+    private static CsExpression QueryText(string paramName) => QueryValues(paramName).Member("ToString").Call();
 
     internal static CsStatement Unparsed(string local, CsExpression raw, string refusal)
     {

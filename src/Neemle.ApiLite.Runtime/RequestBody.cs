@@ -14,7 +14,11 @@ internal static class RequestBody
     {
         using var buffer = new MemoryStream();
         await body.CopyToAsync(buffer, cancellationToken);
-        var bytes = buffer.ToArray();
+        return Utf8Text(buffer.ToArray());
+    }
+
+    internal static byte[]? Utf8Text(byte[] bytes)
+    {
         if (bytes.AsSpan().StartsWith(ByteOrderMark)) bytes = bytes[3..];
         return Utf8.IsValid(bytes) ? bytes : null;
     }
