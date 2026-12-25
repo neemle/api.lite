@@ -1,22 +1,11 @@
-using Neemle.ApiLite.Tests.OpenApiValidity;
 using Xunit;
-using static Neemle.ApiLite.Tests.AuthOpenApiFixtures;
+using static Neemle.ApiLite.Tests.PatKit;
 
 namespace Neemle.ApiLite.Tests;
 
 [Trait("Layer", "Unit")]
 public sealed class PatDescriptorTests
 {
-    private static PatAuthenticationProvider Pat(PatOptions? options = null) =>
-        new(PatLookups.Accepting().Ask, options);
-
-    private static string Declared(PatAuthenticationProvider provider)
-    {
-        var document = Document(Rest(provider), Operation("/a", Marker));
-        Assert.Empty(OpenApiValidator.Validate(document).Errors);
-        return Schemes(document);
-    }
-
     [Fact(DisplayName = "[UC-031] [APIL-135 AC5] by default the descriptor is http bearer with bearerFormat PAT")]
     public void The_default_descriptor_is_http_bearer()
     {

@@ -50,7 +50,7 @@ public sealed class AuthPrincipal
         init => field = CopyClaims(value);
     } = new ReadOnlyDictionary<string, IReadOnlyList<string>>(new Dictionary<string, IReadOnlyList<string>>());
 
-    private static IReadOnlyList<string> Copy(IReadOnlyList<string>? source, string name)
+    internal static IReadOnlyList<string> Copy(IReadOnlyList<string>? source, string name)
     {
         ArgumentNullException.ThrowIfNull(source, name);
         var copy = source.ToArray();

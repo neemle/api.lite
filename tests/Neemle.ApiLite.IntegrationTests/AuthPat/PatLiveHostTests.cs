@@ -1,7 +1,7 @@
 using System.Net;
-using System.Text;
 using Xunit;
 using static Neemle.ApiLite.Tests.PatLiveHost;
+using static Neemle.ApiLite.Tests.PatLiveRequests;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -11,37 +11,13 @@ public sealed class PatLiveHostTests
 {
     private const string Sentinel = "sentinel-pat-live-77c1d0e4";
 
-    private static HttpRequestMessage Rest(string? token = null, string query = "")
-    {
-        var request = new HttpRequestMessage(HttpMethod.Get, ProtectedPath + query);
-        if (token is not null)
-        {
-            request.Headers.TryAddWithoutValidation("Authorization", "Bearer " + token);
-        }
+    private static HttpRequestMessage Rest(string? token = null, string query = "") =>
+        Request(mcp: false, query, Bearing(token));
 
-        return request;
-    }
+    private static HttpRequestMessage Mcp(string? token = null, string query = "") =>
+        Request(mcp: true, query, Bearing(token));
 
-    private static HttpRequestMessage Mcp(string? token = null, string query = "")
-    {
-        var request = new HttpRequestMessage(HttpMethod.Post, "/mcp" + query)
-        {
-            Content = new StringContent(Initialize, Encoding.UTF8, "application/json"),
-        };
-        if (token is not null)
-        {
-            request.Headers.TryAddWithoutValidation("Authorization", "Bearer " + token);
-        }
-
-        return request;
-    }
-
-    private static async Task<(HttpStatusCode Status, string Body)> Send(PatLiveHost live, HttpRequestMessage request)
-    {
-        using var message = request;
-        using var response = await live.Client.SendAsync(message);
-        return (response.StatusCode, await response.Content.ReadAsStringAsync());
-    }
+    private static string? Bearing(string? token) => token is null ? null : "Bearer " + token;
 
     [Fact(DisplayName = "[UC-031] [APIL-135 AC1] over real HTTP a valid token authenticates on the REST action "
         + "(PAT second) and on MCP (PAT first) with the delegate's subject", Timeout = 60000)]
