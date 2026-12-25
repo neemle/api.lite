@@ -19,7 +19,7 @@ internal sealed class McpSseBody(McpOptions options, Func<McpSseWriter, Task> pr
 
     public async Task WriteAsync(HttpContext context)
     {
-        var writer = new McpSseWriter(context.Response, options, context.RequestAborted);
+        var writer = new McpSseWriter(context.Response, options, context.RequestAborted, stalled);
         try
         {
             await SwappedAsync(context, writer.Closed, () => ProduceAsync(writer));

@@ -26,7 +26,7 @@ internal sealed class McpEventsStreamBody(McpEventsSubscription subscription) : 
         var call = subscription.Call;
         async Task<IResult> ReadFirstAsync()
         {
-            feed = new McpEventsStreamFeed(services.GetRequiredService<IMcpEventSource>(), subscription);
+            feed = new McpEventsStreamFeed(services.GetRequiredService<IMcpEventSource>(), subscription, options);
             first = await FirstAsync(feed, context.RequestAborted, stopping);
             return first is null ? Ended() : Results.Empty;
         }
