@@ -43,8 +43,15 @@ internal static class WireMembers
         var declarations = perDeclaration ? [property] : Chain(property);
         var setter = declarations.Select(declared => declared.SetMethod).FirstOrDefault(set => set is not null);
         return (setter is not null && (setter.DeclaredAccessibility == Accessibility.Public || included))
-            || Binds(Constructor(owner, host, perDeclaration), property);
+            || Parameter(property, owner, host, perDeclaration) is not null;
     }
+
+    // The parameter of the constructor the codec calls that binds the property, if one does.
+    internal static IParameterSymbol? Parameter(
+        IPropertySymbol property, INamedTypeSymbol owner, IAssemblySymbol host, bool perDeclaration) =>
+        Constructor(owner, host, perDeclaration)?.Parameters.FirstOrDefault(parameter =>
+            string.Equals(parameter.Name, property.Name, System.StringComparison.OrdinalIgnoreCase)
+            && SymbolEqualityComparer.Default.Equals(parameter.Type, property.Type));
 
     private static IEnumerable<IPropertySymbol> Chain(IPropertySymbol property)
     {
@@ -52,7 +59,7 @@ internal static class WireMembers
             yield return declared;
     }
 
-    private static IMethodSymbol? Constructor(INamedTypeSymbol owner, IAssemblySymbol host, bool systemTextJson)
+    internal static IMethodSymbol? Constructor(INamedTypeSymbol owner, IAssemblySymbol host, bool systemTextJson)
     {
         var all = owner.InstanceConstructors.Where(c => !c.IsImplicitlyDeclared || c.Parameters.Length == 0).ToList();
         var marked = all.Where(c => c.GetAttributes().Any(a => Marks(a, systemTextJson))).ToList();
@@ -81,12 +88,6 @@ internal static class WireMembers
         constructor.DeclaredAccessibility == Accessibility.Public
         || (constructor.DeclaredAccessibility is Accessibility.Internal or Accessibility.ProtectedOrInternal
             && constructor.ContainingAssembly.GivesAccessTo(host));
-
-    private static bool Binds(IMethodSymbol? constructor, IPropertySymbol property) =>
-        constructor is not null
-        && constructor.Parameters.Any(parameter =>
-            string.Equals(parameter.Name, property.Name, System.StringComparison.OrdinalIgnoreCase)
-            && SymbolEqualityComparer.Default.Equals(parameter.Type, property.Type));
 
     // A getter the code generated into this compilation can call: public, or internal in the assembly the property's
     // type is declared in (a type with no source here is of another assembly, whose internals are out of reach).

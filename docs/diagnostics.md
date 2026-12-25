@@ -50,6 +50,7 @@ that file; the numbers follow the history of the package, and `APILITE008` is no
 | `APILITE045` | Error | A [Valid] member is on a cycle of nested objects (A to A, or A to B and back to A, through a single member, an element of a collection or an inherited member), which the generated validator does not follow; remove [Valid] on a member of the cycle and check that value in the action, or break the cycle |
 | `APILITE049` | Error | A constructor parameter carries a Neemle.ApiLite.Validation attribute, which nothing reads there, because the validator reads the attributes of properties only; on a record that makes a property of the parameter write [property: X(...)], otherwise put the attribute on the property that holds the value, or remove it |
 | `APILITE050` | Error | A class carrying [ApiController] declares no public instance constructor (a private, protected or internal constructor only, or a static class), so the generated endpoints cannot construct it and none of its actions is mapped |
+| `APILITE051` | Error | An [Authorize(Scheme = ...)] list of a REST action names the same scheme twice |
 | `APILITE054` | Error | A model or a gate is declared more than once with [assembly: ApiLiteModel] or [assembly: ApiLiteGate], so every declaration of it is dropped and no gate is emitted from it |
 | `APILITE055` | Error | A model token is blank, is not an identifier, or is shared by two different models, so every model with that token is dropped |
 | `APILITE056` | Error | A host method named by [assembly: ApiLiteModel] (Reach, ParentOf, Permission, Resolve) or by [assembly: ApiLiteGate] (Method) is missing or does not have its expected signature, or the attribute of a gate is a generic class, or the Parent, ParentOf and Permission members of a model do not agree, so the declaration is dropped and no gate is emitted from it |
@@ -63,12 +64,13 @@ that file; the numbers follow the history of the package, and `APILITE008` is no
 | `APILITE064` | Error | A served call names, in its route or in the arguments of its tool, a model that the project generating the call does not declare and another assembly does, so its caller is never asked about that model; a controller that skips resource gates, a referenced controller no generator emitted an endpoint for and a tool marked Unscoped with a Reason are not reported |
 | `APILITE065` | Error | A gate attribute is written with a named argument, or with a constructor argument other than one string, which never reaches the gate method; caller information, an optional argument at its default and an empty params array are not reported |
 | `APILITE066` | Error | A REST request body nests more than 64 levels deep or reaches more than 2000 types |
+| `APILITE067` | Error | An [Authorize(Scheme = ...)] list of a REST action has an element that is not a provider name: empty, with whitespace, or with a character other than letters, digits, '.', '_' and '-' |
 
 ## APILITE041: an ErrorMessage or a Code a validation attribute cannot use
 
-`[Required]`, `[Email]`, `[MinLength]`, `[MaxLength]`, `[Minimum]`, `[Maximum]`, `[OneOf]`, `[Pattern]`, `[MinItems]`
-and `[MaxItems]` take an `ErrorMessage` and a `Code`. The message is read as a template at build time and written into
-the generated validator as a
+`[Required]`, `[Email]`, `[Url]`, `[MinLength]`, `[MaxLength]`, `[Minimum]`, `[Maximum]`, `[OneOf]`, `[Pattern]`,
+`[MinItems]` and `[MaxItems]` take an `ErrorMessage` and a `Code`. The message is read as a template at build time and
+written into the generated validator as a
 literal, so a template that cannot be read is refused at the attribute instead of being replaced by the default text of
 the kind. One error is reported for each attribute that has a problem, at the attribute, naming the property and the offending token;
 when both the `ErrorMessage` and the `Code` are bad, the `ErrorMessage` is the one named. The rule of that attribute is
@@ -145,7 +147,7 @@ once, at the `[MaxItems]`, and both rules stay written. Equal size bounds are ac
 `[MinItems]` and `[MaxItems]` are checked this way (each takes `T[]`, `List<T>`, `IReadOnlyList<T>` and
 `IReadOnlyCollection<T>`). `[Minimum]` and `[Maximum]` are checked this way (they take `byte`, `sbyte`, `short`,
 `ushort`, `int`, `uint`, `long`, `ulong`, `float`, `double` and `decimal`, and the nullable of each), and so are
-`[OneOf]` and `[Pattern]` (each takes
+`[OneOf]`, `[Pattern]` and `[Url]` (each takes
 `string`). A set of `[OneOf]` with no value, and a vocabulary `[ApiParam]` `ValuesFrom` would refuse (not an enum, `[Flags]`, two names for
 one value, no member), is one error with the reason in place of the accepted types, and no check is written for it.
 `[Valid]` is checked this way too. It takes a class or record class declared in this project, with no type parameters,
@@ -443,17 +445,17 @@ These are warnings about a type the generators read whose generated artifacts do
 different things and never the same member:
 
 - **APILITE030**: the generators saw a validation rule on the body type (`[Required]`, `[MinLength]`, `[MaxLength]`,
-  `[Email]`, `[Minimum]`, `[Maximum]`, `[OneOf]`, `[Pattern]`, `[MinItems]`, `[MaxItems]`, `[Check]` or `[Valid]` on a
-  property of the type or of a base type, or on a property of an interface it implements) but cannot write a validator
-  for the type, so the endpoint accepts the body unchecked. That is the case for a type declared in a referenced
-  assembly, a generic type, a
+  `[Email]`, `[Url]`, `[Minimum]`, `[Maximum]`, `[OneOf]`, `[Pattern]`, `[MinItems]`, `[MaxItems]`, `[Check]` or
+  `[Valid]` on a property of the type or of a base type, or on a property of an interface it implements) but cannot
+  write a validator for the type, so the endpoint accepts the body unchecked. That is the case for a type declared in a
+  referenced assembly, a generic type, a
   type the generated code cannot name (private, protected, file-local or obsolete as an error), and a type nested in a
   generic type or in such a type. A `protected internal` or `internal` type is validated. It is reported at the body
   parameter of the action, once for each route the action has. On an MCP tool it is reported at the parameter of a body shape that gets
   no validator too. A rule whose argument or member type the validator cannot use counts as a rule: a refused pattern,
   an invalid `ErrorMessage` or `Code`, a `[Check]` whose method the build cannot resolve for the member, or
-  `[Minimum]`, `[Maximum]`, `[OneOf]`, `[Pattern]`, `[MinItems]`, `[MaxItems]` or `[Valid]` on a member of a type it
-  does not take. `[Required]`, `[Email]`, `[MinLength]` or `[MaxLength]` on a type it does not take is no rule.
+  `[Url]`, `[Minimum]`, `[Maximum]`, `[OneOf]`, `[Pattern]`, `[MinItems]`, `[MaxItems]` or `[Valid]` on a member of a
+  type it does not take. `[Required]`, `[Email]`, `[MinLength]` or `[MaxLength]` on a type it does not take is no rule.
 - **APILITE033**: an MCP tool whose body shape has a validator but a rule on a member the tool never sets (the tool
   binds the positional members of the shape from its arguments and no other). The validator would read a value
   nothing sets and refuse every call, so the tool does not call it, and none of the rules of that shape is checked,
@@ -607,3 +609,13 @@ take a part of the body each, or leave out the members the request does not carr
 described). When the type is declared in a referenced assembly the message names it (`'Node' is declared in assembly
 Shop`): that assembly cannot be changed here, so take a body type of your own in the action and map it to the library's
 type, or ask the owner of that assembly to remove the nesting or narrow the type.
+
+## APILITE051 and APILITE067: a Scheme list the build refuses
+
+`[Authorize(Scheme = "a,b")]` lists the providers, by name, that may authenticate the caller of an action. The list is
+split on `,` and nothing is trimmed or case-folded, so `"a, b"` holds the element `' b'`. APILITE067 reports an element
+that is not a provider name (empty, with whitespace, or with a character other than letters, digits, `.`, `_` and `-`);
+APILITE051 reports a name written twice. Both are reported for REST actions. Whether a listed name is a registered
+provider is not known at build time: `MapApiLite` refuses to start when it is not, on REST and on MCP.
+
+Remedy: write each provider name once, separated by `,` alone, for example `"key,jwt"`.

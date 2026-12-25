@@ -135,19 +135,62 @@ sent, and the action does not run. A `double` or a `float` is read only when it 
 no group separator: `1,5` and `1,000` do not parse, on REST as on MCP, and neither does a `double`, `float` or `decimal`
 query parameter sent twice (`?d=1&d=2`).
 
+- REST, a repeated query key: a parameter that takes one value answers `400` when its key is sent more than once, a
+  `string` included (`{"error":"s was supplied more than once and takes a single value. ..."}`). A value that does not
+  parse once the occurrences are joined answers its parse refusal instead. A list parameter takes every occurrence.
+- REST, body charset: both JSON modes read the body in the declared charset, quoted or not, and answer `400` to one they
+  cannot read. The default mode also takes `utf8`. `POST McpPath` reads its body the same way and answers a charset it
+  cannot read, or bytes outside it, as a `-32700` parse error.
+- REST, body: a member sent twice, at any depth, answers `400 {"error":"invalid JSON body"}` in both JSON modes.
+- REST, body: unreadable content anywhere in a body, in a member the type declares or not, answers
+  `400 {"error":"invalid JSON body"}` in both JSON modes: a lone surrogate in any value or member name, bytes not valid
+  in the declared charset (UTF-8 when none is declared) and a number that overflows a `double`. So does a `double` or
+  `float` member, element or dictionary value that overflows (`1e999`, `1e39` into a `float`). A well-formed member the
+  type does not declare is skipped.
+- REST, body under `ApiLiteJson=stj`: the whole body is checked before it is read, a charset the runtime does not know
+  answers `400 {"error":"request body must be JSON"}`, the body is read no deeper than the context allows, and a member
+  the serializer cannot read (no converter for its type) or one that throws while its value is set answers
+  `400 {"error":"invalid JSON body"}`.
+- REST, body: a required member left out answers `400 {"error":"<path> is required"}`, and JSON `null` for a member, a
+  list element or a dictionary value whose type has no null answers `400 {"error":"<path> must not be null"}`; the
+  path is in wire names with indexes (`lines[1].sku`). A member is required when it is non-nullable and has no value
+  of its own to keep, value types included, or is marked `required`, `[JsonRequired]` or `[JsonLiteRequired]`. A
+  value of its own is a constructor parameter default, an initializer, or, for a settable member, an assignment the
+  constructor makes in its own body; `null!` and `default!` are no value. A value the constructor only gets through
+  `: this(...)`, or one of several base constructors assigns, is not seen: such a member stays required. Nullable
+  members, nullable-oblivious references, `Optional<T>`, `Clearable<T>`, `StrictNumeric<T>` and any-JSON members may
+  be left out. JSON `null` stays a value for an element of a list or dictionary of any-JSON or of those wrappers,
+  and for a key of a `[McpConfiguredMap]` container. Under `ApiLiteJson=stj` nothing is asked of a type that has its
+  own converter, on the type or typed in the context's `Converters`; a `JsonConverterFactory` listed there is not
+  asked which types it converts. A member of a referenced assembly's type is required only when marked, or when a
+  constructor parameter with no default binds it. A known limit: the codec of the default JSON path sets every
+  `init` member, so there a left-out one would lose its initializer and is refused as required instead (send the
+  member); `ApiLiteJson=stj` keeps the declared default. The fix belongs in `Neemle.JsonLite`. A rule of the type
+  that refuses answers first, with its own text.
 - REST, route and query: a non-empty value that does not parse for a nullable typed parameter answers `400` with
   `{"error":"route parameter 'id' must be a valid int"}` or `{"error":"query parameter 'size' must be a valid int"}`. An
   absent or empty value is `null`. A `string?` takes any text.
 - MCP, arguments: an optional `Guid?`, `int?` or `double?` argument that cannot be read answers a tool error that names
   it (an optional `Guid?` with a `Malformed` literal answers that literal). An absent, JSON `null` or empty argument is
-  `null`. A `string` or `bool` argument of the wrong JSON kind is refused before dispatch, as before. An optional
-  `JsonLiteValue?` argument nested deeper than 64 levels answers a tool error that names it; a required one answers the
-  `Mask`.
+  `null`. A required id, number or date sent as an empty string (required by its type, by `Required` or by
+  `RequiredGroups`) answers a `Validation` tool error `<name> is required` and nothing runs. A `string` or `bool` argument of the wrong JSON kind is refused before dispatch, as before. An optional
+  `JsonLiteValue?` argument nested deeper than 64 levels answers a tool error that names it.
+- MCP, a required `Guid`, `int`, `double` or `JsonLiteValue` argument that cannot be read answers a tool error of kind
+  `Validation` that names it (`id must be a valid guid`), or its `Malformed` literal when it declares one. So does an id
+  a model is asked about that is empty, unreadable or `Guid.Empty`. Neither answers `Forbidden` or the `Mask`.
+- MCP, a `JsonLiteValue` argument that holds an object with a repeated member, or a number that overflows a `double`,
+  is refused like any other argument that cannot be read.
 - MCP, `arguments` itself: it is a JSON object. Any other JSON value answers a tool error, also for a tool that needs
   no argument; absent and `null` mean no arguments.
 - MCP, the call itself: a `tools/call` that sends `params`, `name` or `arguments` twice answers a tool error that names
   the member (`'arguments' appears more than once. ...`) and no tool runs. A host that parses the request itself and
   calls `McpHost.AnswerAsync` without the `McpJsonRpc` framing is not covered.
+- MCP, the request: a repeated `method`, `id` or `params._meta` is `-32600` Invalid Request. Malformed
+  `subscriptions/listen` and `events/list` parameters are `-32602` Invalid params (`400`): `params` and
+  `notifications` are objects, `toolsListChanged` is a boolean, `cursor` is a string.
+- MCP, two spellings of one argument (`Arguments = ["id = id | thingId"]`): sending both with different values answers a
+  tool error and no tool runs. A record in a list argument that has a member it does not declare is refused naming its
+  path.
 - MCP, records in a list argument: an optional `Guid?`, `int?`, `double?`, `bool?`, `string?` or `JsonLiteValue?`
   member that holds a value of the wrong JSON kind, or one that cannot be read, answers a tool error that names the
   member by its path (`lines[0].extra must be a whole number; got 1.5. ...`). An absent or JSON `null` member is `null`,
