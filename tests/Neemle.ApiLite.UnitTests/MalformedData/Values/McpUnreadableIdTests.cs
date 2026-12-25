@@ -9,18 +9,18 @@ public sealed class McpUnreadableIdTests
         [Authorize]
         public class IdTools
         {
-            [McpAccess(McpAccessClass.Bound, Model = "tenantId", Arg = "tenantId", AbsentReason = "lists across all")]
+            [McpAccess(McpAccessClass.Bound, Model = "scopeId", Arg = "scopeId", AbsentReason = "lists across all")]
             [McpTool("v.bound", Description = "d", Mask = "Masked", View = typeof(ThingView),
                 Serialized = typeof(MmJson))]
-            public Task<Outcome<Thing>> Bound(Guid? tenantId) => Act.Run();
+            public Task<Outcome<Thing>> Bound(Guid? scopeId) => Act.Run();
 
             [McpAccess(McpAccessClass.Bound, Model = "projectId", Arg = "p", AbsentReason = "lists across all")]
             [McpTool("v.number", Description = "d", Mask = "Masked", View = typeof(ThingView),
                 Serialized = typeof(MmJson))]
             public Task<Outcome<Thing>> Number(int? p) => Act.Run();
 
-            [McpAccess(McpAccessClass.Bound, Model = "tenantId", Arg = "root")]
-            [McpAccess(McpAccessClass.Resolved, Model = "tenantId", Kind = ResolvableKinds.Parcel, IdArg = "id")]
+            [McpAccess(McpAccessClass.Bound, Model = "scopeId", Arg = "root")]
+            [McpAccess(McpAccessClass.Resolved, Model = "orgId", Kind = ResolvableKinds.Parcel, IdArg = "id")]
             [McpTool("v.resolved", Description = "d", Mask = "Masked", View = typeof(ThingView),
                 Serialized = typeof(MmJson))]
             public Task<Outcome<Thing>> Resolved(Guid root, Guid? id = null) => Act.Run();
@@ -32,7 +32,7 @@ public sealed class McpUnreadableIdTests
 
     [Theory(DisplayName = "[SEC][APIL-207 AC13] a sent, unreadable optional id of a Bound or Resolved tool is a "
                           + "validation error, no model is asked and the action does not run")]
-    [InlineData("v.bound", "{\"tenantId\":\"xyz\"}", "tenantId must be a UUID; got \"xyz\".")]
+    [InlineData("v.bound", "{\"scopeId\":\"xyz\"}", "scopeId must be a UUID; got \"xyz\".")]
     [InlineData("v.number", "{\"p\":\"xyz\"}", "p must be a whole number; got \"xyz\".")]
     [InlineData("v.resolved", "{\"root\":\"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa\",\"id\":\"xyz\"}",
         "id must be a UUID; got \"xyz\".")]
