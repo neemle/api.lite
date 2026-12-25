@@ -83,6 +83,18 @@ public sealed class PollHeaderTests
         GoldenJson.AssertByteExact(Failure(-32601, "Method not found: events/poll"), reply.Body);
     }
 
+    [Fact(DisplayName = "[UC-045] [APIL-111 AC10] where Events is offered a method that carries no name needs no "
+                        + "Mcp-Name")]
+    public async Task Another_method_needs_no_name()
+    {
+        using var rig = new PollRig();
+
+        var reply = await EraRig.NamedAsync(
+            rig.Services, "events/list", McpEventsList.HandleAsync, McpDispatch.Request("events/list", null), []);
+
+        Assert.Equal(200, reply.Status);
+    }
+
     private static Task<EraAnswer> RouteAsync(PollRig rig, string body, string[] names) =>
         EraRig.NamedAsync(rig.Services, McpEventsPoll.Method, McpEventsPoll.HandleAsync, body, names);
 }
