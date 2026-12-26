@@ -32,7 +32,9 @@ public class McpStrictSetBinderTests
     {
         var entry = Catalogue(Emit(Fixture()));
 
-        Assert.Contains("new(\"labels\", \"array\", false, null, true, null)", entry, StringComparison.Ordinal);
+        Assert.Contains(
+            "new(\"labels\", \"array\", false, null, true, null, RequiredByTool: true)",
+            entry, StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "the two set kinds bind through two different helpers, so neither reads the other's shape")]
@@ -392,6 +394,8 @@ public class McpStrictSetBinderTests
                 public static bool TryShapeSet<T>(object a, string name, McpShapeReader<T> element, out List<T>? value, out string error) { value = null; error = ""; return true; }
                 public static bool TryShapeSetAt<T>(object a, string name, string path, McpShapeReader<T> element, out List<T>? value, out string error) { value = null; error = ""; return true; }
                 public static string ShapeMemberUnreadable(string path, string member, string expected) => "";
+                public static bool TryDeclaredMembers(object element, string path, string[] declared, out string error)
+                    { error = ""; return true; }
                 public static string? Str(object a, string name) => null;
             }
         }

@@ -17,7 +17,7 @@ implicit using):
 | `[assembly: ApiLiteDenialAudit(typeof(Service), nameof(Method))]` | assembly | the host method that files the row of a refused permission. |
 | `[assembly: ApiLiteWriteAudit(typeof(Service), nameof(Method))]` | assembly | the host method that records the success of an `[McpTool]` write that names `Audit`. |
 | `[Get(route)]`, `[Post(route)]`, `[Put(route)]`, `[Delete(route)]` | method | the method is an action answering that verb on `route` (joined to the controller's prefix in the route-prefix model, used as written otherwise). |
-| `[ApiParam(description)]` | parameter or property | on an action parameter: publishes a description and, optionally, constraints (`Values`, `MinLength`, `MaxLength`, `Minimum`, `Maximum`, `Format`, ...) in OpenAPI and enforces them in the endpoint. On a property of a body record: the description of that member's MCP argument, published in `tools/list` only (the OpenAPI body schema carries none); `APILITE014` refuses one that no `[McpTool]` publishes. |
+| `[ApiParam(description)]` | parameter or property | on an action parameter: publishes a description and, optionally, constraints (`Values`, `MinLength`, `MaxLength`, `Minimum`, `Maximum`, `Format`, ...) in OpenAPI and enforces them in the endpoint and in the MCP tool of the same method. On a property of a body record: the description of that member's MCP argument, published in `tools/list` only (the OpenAPI body schema carries none); in a project with an `[McpToolHost]`, `APILITE014` refuses one that no `[McpTool]` publishes, and in one without, only a constraint that no validation attribute states, on a property of a REST body. A constraint on such a property is checked by its validation attribute only ([APILITE047](diagnostics.md#apilite047-and-apilite048-one-constraint-stated-twice-on-a-body-member)). |
 | `[Authorize]` | method | the action requires an authenticated caller (`IAuthenticator`). |
 | `[RequirePermission(permission)]` | method | the action requires a permission: the `Permission` method of the root of the chain of the model its route names, or `IAuthorizer` when there is none. |
 | a gate attribute of your own | method | a class of the host's, declared with `[assembly: ApiLiteGate]`: replaces the default question of the model its route, or the tool's `[McpAccess]`, names by the gate's method (an owner check, a member check). Only a declared class is a gate. |
@@ -125,7 +125,8 @@ as absent (`Guid`, `DateTime`, `DateTimeOffset`, `Int16`, `Int32`, `Int64`, `UIn
 on a `bool?`, an enum with `?` or a `DateOnly?`, for which only null is absent (`false`, the first member of the enum
 and the default date are present); `[Required]` on an `Optional<T>` is a meaningless combination, adds no rule and is
 not reported; `[Email]`, `[MinLength]`, `[MaxLength]`, `[OneOf]`, `[Pattern]` and
-`[Url]` on a `string`; `[Minimum]` and `[Maximum]` on a
+`[Url]` on a `string` (all of these but `[Required]` also on an `Optional<string>`, see
+[Optional and Clearable members](#optional-and-clearable-members)); `[Minimum]` and `[Maximum]` on a
 `byte`, `sbyte`, `short`, `ushort`, `int`, `uint`, `long`, `ulong`, `float`, `double` or `decimal`, or the nullable
 of one of them; `[MinItems]` and `[MaxItems]` on a `T[]`, `List<T>`, `IReadOnlyList<T>` or `IReadOnlyCollection<T>`
 (`[OneOf]`, `[Pattern]`, `[Url]`, `[Minimum]`, `[Maximum]`, `[MinItems]` or `[MaxItems]` on a member of a type it
@@ -200,7 +201,7 @@ exact type of the body parameter:
 
 `[Minimum(bound)]` and `[Maximum(bound)]` check a number against a bound, inclusive unless `Exclusive = true`, in the type
 of the member (a `long` or a `ulong` is compared as that integer, never through a `double`; a `decimal` against a
-decimal; a `float` or a `double` as a `double`), and refuse a value past it with `{Name} must be at least {Min}` or
+decimal; a `float` against the bound rounded to `float`, a `double` as a `double`), and refuse a value past it with `{Name} must be at least {Min}` or
 `{Name} must be at most {Max}` (the `[ApiParam]` wording, and the same digits in `{Min}` and `{Max}`). With
 `Exclusive = true` the bound itself is refused too, and the text is `{Name} must be greater than {Min}` or
 `{Name} must be less than {Max}`. `ErrorMessage` and `Code` work as on the other attributes (`ErrorMessage` replaces
@@ -208,7 +209,7 @@ either text), and `{Min}` is the placeholder of `[Minimum]`, `{Max}` of `[Maximu
 refuses it); on an `Optional<T>` or a `Clearable<T>` the rule runs only when the member holds a value. A `float` or
 `double` that is NaN or an infinity is refused by each of the two with that rule's message. The bound is written with the
 `(long)` or the `(double)` constructor: a `ulong` bound above `long.MaxValue` cannot be written either way without losing
-digits, and is a stated limit (L29), not worked around. A `(double)` bound on a `decimal` or an integer member is
+digits: a [stated limit](#stated-limits-of-validation), not worked around. A `(double)` bound on a `decimal` or an integer member is
 compared exactly, through its shortest round-trip text. A `(double)` bound that is NaN or an infinity, or that decimal
 cannot hold (outside its range, or with more digits than it keeps) on a member compared in decimal, is `APILITE042`, as a
 member of a type the attribute does not take is; so is a whole-number bound outside the range of an integer member
@@ -217,8 +218,8 @@ member of a type the attribute does not take is; so is a whole-number bound outs
 exactly, between two integers.
 
 `[OneOf("a", "b")]` and `[OneOf(typeof(Vocabulary))]` check a `string` against a closed set, compared as
-`ApiParamChecks.InSet` compares it (the value trimmed, ordinal ignore case), and refuse any other with
-`{Name} must be one of: {Values}`, the values joined with `, `. A null passes (`[Required]` refuses it); the empty
+`ApiParamChecks.InSet` compares it (the value as sent, ordinal: nothing is trimmed and no case is folded), and refuse
+any other with `{Name} must be one of: {Values}`, the values joined with `, `. A null passes (`[Required]` refuses it); the empty
 string is checked like any other. The vocabulary is read as `[ApiParam(ValuesFrom = ...)]` reads it: an enum, whose
 member names are the set. A set with no value, or a vocabulary `ValuesFrom` would refuse, is `APILITE042`, and so is
 `[OneOf]` on a member of any other type than `string` (an `Optional<string>` is taken).
@@ -227,8 +228,8 @@ member names are the set. A set with no value, or a vocabulary `ValuesFrom` woul
 `{Name} is not in the expected format`; `{Pattern}` is a placeholder of `ErrorMessage`. The match is `Regex.IsMatch` as
 .NET defines it: no anchors are added, so write `\A` and `\z` to match the whole value (`$` also matches before a final
 line feed), and `.` and a character class count UTF-16 code units, so a character outside the Basic Multilingual Plane
-is two. A null and an empty string are not tested (`[Required]` refuses them); on an `Optional<string>` the rule runs
-only when the member holds a value. The expression is built once for each distinct pattern, with the NonBacktracking
+is two. Every string the member holds is tested, the empty string included; a null is not (`[Required]` refuses it), and
+on an `Optional<string>` the rule runs only when the member holds a value. The expression is built once for each distinct pattern, with the NonBacktracking
 engine and `CultureInvariant`, so the request's culture does not change what matches and the time of a match grows
 linearly with the length of the value. `[Pattern]` checks a value of at most 1000 characters (UTF-16 code units). A
 longer value is refused with the rule's message, as a value that does not match is, and the expression is not run on it,
@@ -260,6 +261,49 @@ inherited from a referenced base class; it can come with either. A body can have
 added by another generator is made visible, and where the warning stops, are on the page
 [Generators that work with the ApiLite generators](peer-generators.md); the ids are in
 [diagnostics](diagnostics.md).
+
+### Values are checked as sent
+
+No check trims, folds or completes a value before it judges it, on REST or on MCP, and the action receives the value
+as sent. The elements of a set of strings, and a single string given for the set, reach the validator, a `[Check]`
+method and the action unchanged; a blank element, a blank single string and an empty array are refused.
+
+A route value, a query value or an MCP argument that is read as a number, a boolean, a date or a UUID, and carries white
+space or a NUL character at either end (`?count=%205`), is refused: `400` on REST, a tool error on MCP. A request body
+takes no padding there either, with one known limit: an enum written as a number in a string (`" 1"`) is trimmed by the
+JSON codec (`Neemle.JsonLite`) before it is read.
+
+`[ApiParam]` constraints on a route or query parameter are checked by the endpoint and, when the same method is also an
+`[McpTool]`, by the tool: after authentication, admission and permission, with the endpoint's text in a
+`Validation` tool error. `Single` there means at most one element of the array, a set is checked element by element, and
+an argument that was not sent is not checked. A bound equal to the value is met: a `float` query parameter is compared
+with the bound rounded to `float`, a `decimal` one in `decimal` when `decimal` holds the bound. A `long` one is compared
+as a `double`, a stated limit: a value within rounding of a bound beyond 2^53 may pass. `ValuesFrom` is checked
+on neither surface. `tools/list` carries no keyword for these `[ApiParam]` constraints.
+
+A date or date-time that is read from a route, a query, an MCP argument or a `Format` constraint writes its year, month
+and day; a text that leaves one out (`5/6`, `10:30`) is refused, not completed from the server's clock. A `uuid`,
+`date` or `date-time` format refuses surrounding white space. A number that a request body reads into an enum is one
+that a member names, or on a `[Flags]` enum a combination of them (zero only when a member is zero); any other is
+`400 {"error":"invalid JSON body"}`. A converter of the application's own reads its values as it reads them.
+
+### Rules in the OpenAPI document
+
+The property schema of a request body states the rules the validator checks on it: `enum`, `pattern` (the .NET text,
+which an ECMA-262 reader may read differently; with `maxLength` 1000, the longest value a `[Pattern]` takes),
+`minimum`, `maximum`, `minItems`, `maxItems` and `format: "uri"`. `format: "email"`, `minLength` and the `maxLength` of
+`[MaxLength]` are published when `ApiLitePublishValidation` is `true`. `[Check]` publishes nothing.
+
+A component schema states its rules only where every request body that reaches it is checked: it is the body of a type
+that has a validator, or a `[Valid]` member of a checked type. A component that is also reached another way (a member
+without `[Valid]`, a dictionary value, a collection or dictionary as the body, a type with no validator, anything below
+those, in any controller) states none. `required` is published as
+before. With an OpenAPI version of `3.1.x`, `OpenApiDocument.Compose` writes an exclusive bound in the 3.1 form.
+
+`tools/list` states the same keywords on the arguments of a body shape, exactly when the tool calls the shape's
+validator, with an exclusive bound in the JSON Schema form. `[Required]` adds nothing to `required`. The rules of nested
+objects and elements are enforced and not published, since the argument schema has no nested node. A catalogue written by
+hand publishes what it writes.
 
 ### Email and URL formats
 
@@ -296,6 +340,201 @@ trailing space, a quoted local part. `[Pattern("@")]` keeps the old leniency.
 
 **Phone numbers.** The library has no phone rule. A host checks a phone number with a `[Check]` method of its own;
 [demo-phone](../demo-phone/PhoneRules.cs) shows one over Google's libphonenumber.
+
+### Attribute reference
+
+Every attribute of `Neemle.ApiLite.Validation`, the member types it checks, its default text, the code it answers with
+in [list mode](#first-error-or-every-error), the keyword a schema states for it and how far that keyword says what the
+validator checks (`exact`, `approximate` or `none`). `T?` below is `Nullable<T>`.
+
+| Attribute | Member types | Default text | Code | Schema keyword | Fidelity |
+| --- | --- | --- | --- | --- | --- |
+| `[Required]` | `string`; `Guid`, `DateTime`, `DateTimeOffset`, the integer types up to 64 bits, `float`, `double`, `decimal` and their `T?`; `bool?`, an enum with `?`, `DateOnly?`; a collection that has `[MinItems]` or `[MaxItems]` | `{Name} is required` | `required` | `required`, in the OpenAPI body schema only | approximate |
+| `[Email]` | `string` | `{Name} must be a valid email` | `email` | `format: "email"`, with `ApiLitePublishValidation` | approximate |
+| `[MinLength]` | `string` | `{Name} must be at least {Min} characters` | `minLength` | `minLength`, with `ApiLitePublishValidation` | approximate |
+| `[MaxLength]` | `string` | `{Name} must be at most {Max} characters` | `maxLength` | `maxLength`, with `ApiLitePublishValidation` | approximate |
+| `[Minimum]` | the integer types up to 64 bits, `float`, `double`, `decimal` and their `T?` | `{Name} must be at least {Min}`, or `greater than` with `Exclusive` | `minimum` | `minimum`, or `exclusiveMinimum` | approximate |
+| `[Maximum]` | as `[Minimum]` | `{Name} must be at most {Max}`, or `less than` with `Exclusive` | `maximum` | `maximum`, or `exclusiveMaximum` | approximate |
+| `[OneOf]` | `string` | `{Name} must be one of: {Values}` | `oneOf` | `enum` | exact |
+| `[Pattern]` | `string` | `{Name} is not in the expected format` | `pattern` | `pattern`, and `maxLength: 1000` | approximate |
+| `[Url]` | `string` | `{Name} must be a valid URL` | `url` | `format: "uri"` | approximate |
+| `[MinItems]` | `T[]`, `List<T>`, `IReadOnlyList<T>`, `IReadOnlyCollection<T>` | `{Name} must have at least {Min} items` | `minItems` | `minItems` | exact |
+| `[MaxItems]` | as `[MinItems]` | `{Name} must have at most {Max} items` | `maxItems` | `maxItems` | exact |
+| `[Check]` | any type | `{Name} is not valid` | `check` | none | none |
+| `[Valid]` | a class of this project that has a rule, or one of the four collections of it | the nested rule's | the nested rule's | none of its own | none |
+
+`[Required]`, `[Email]`, `[MinLength]` and `[MaxLength]` on a member of another type make no rule and are not
+reported. The others report it: `APILITE042`, or `APILITE044` for a `[Check]` whose method does not take the member.
+
+### Messages and codes
+
+Every attribute but `[Valid]` takes a `Code`, which replaces the default code, and an `ErrorMessage`, which replaces the
+default text. On a `[Check]` whose method is `static string?` the method owns the text, so `ErrorMessage` there is the
+build error [APILITE044](diagnostics.md#apilite044-a-check-the-build-cannot-resolve). The answer of the default
+first-error mode carries the text alone; the code is in the `errors` array of the list mode. An `ErrorMessage` is a
+template that is read when the project builds:
+
+| Placeholder | Value | Attributes |
+| --- | --- | --- |
+| `{Name}` | the property's name | all |
+| `{Field}` | the path of the member from the body (`items[2].name`): JSON names on REST, camel-cased member names on MCP | all |
+| `{Min}` | the lower bound | `[MinLength]`, `[Minimum]`, `[MinItems]` |
+| `{Max}` | the upper bound | `[MaxLength]`, `[Maximum]`, `[MaxItems]` |
+| `{Values}` | the set, joined with `, ` | `[OneOf]` |
+| `{Pattern}` | the regular expression | `[Pattern]` |
+
+`{{` and `}}` are a literal brace. A placeholder the attribute does not take, a brace with no partner, `{}`, a format
+specifier such as `{Min:N0}`, a blank text and a `Code` that does not start with a letter or holds anything but letters,
+digits, `_`, `.` and `-` are [APILITE041](diagnostics.md#apilite041-an-errormessage-or-a-code-a-validation-attribute-cannot-use).
+No placeholder holds a value of the request.
+
+```csharp
+public sealed record Payload(
+    [property: Required(ErrorMessage = "Give {Name} as {Field}", Code = "need")] string? Name,
+    [property: Email(ErrorMessage = "{Field} is no address", Code = "mail")] string? Mail,
+    [property: MinLength(5, ErrorMessage = "{Field} needs {Min} or more", Code = "short")] string? Code,
+    [property: MaxLength(3, ErrorMessage = "{Field} holds {Max} at most", Code = "long")] string? Tag);
+```
+
+A `code` of `abc` is refused with `code needs 5 or more`, a `tag` of `abcd` with `tag holds 3 at most`.
+
+### Optional and Clearable members
+
+Every rule but `[Required]` also checks the value inside an `Optional<T>` or a `Clearable<T>`, when the rule takes `T`:
+on an `Optional<T>` when the member was sent and is not null, on a `Clearable<T>` when a value is set. `[Required]` on
+either adds no rule, since a member that may be absent is what the wrapper is for.
+
+```csharp
+public sealed record Profile(
+    [property: Email(ErrorMessage = "{Field} is no address")] Optional<string> ContactMail = default,
+    [property: MinLength(3)] Optional<string> Code = default,
+    [property: MaxLength(3)] Optional<string> Tag = default,
+    [property: Email, MinLength(3), MaxLength(9)] Clearable<int> Level = default);
+```
+
+The three attributes of `Level` make no rule: none of them takes an `int`.
+
+### Nested objects and collections
+
+A nested object is checked only where its member carries `[Valid]`; its rules run in the position of that member. In a
+collection each element is checked in index order, a null collection is skipped, a null element is skipped when its type
+is annotated as nullable and refused (`<path> must not be null`) when it is not. `[MinItems]` and `[MaxItems]` run
+before the elements. A cycle of `[Valid]` members is the build error
+[APILITE045](diagnostics.md#apilite045-a-valid-member-on-a-cycle-of-nested-objects). An MCP tool binds a list of objects
+and checks each element; it does not bind a single nested object.
+
+```csharp
+public sealed record Item(
+    [property: Required(ErrorMessage = "{Field} is needed")] string? Name = null,
+    [property: MaxLength(3, ErrorMessage = "{Field} is too long")] string? Tag = null);
+
+public sealed record Order(
+    [property: Required] string? Customer = null,
+    [property: Valid] IReadOnlyList<Item>? Items = null,
+    [property: Valid] Optional<List<Item>> Extras = default,
+    [property: Valid] Item[]? Spares = null,
+    [property: Valid, JsonPropertyName("the_items")] List<Item>? TheItems = null);
+```
+
+`{"customer":"c","items":[{"name":"a"},{"name":"b"},{}]}` is answered `items[2].name is needed`, and
+`{"customer":"c","the_items":[{"name":"a"},null]}` is answered `the_items[1] must not be null`.
+
+### Check methods
+
+`[Check(nameof(Method))]` calls a static method of the type that declares the member, `[Check(typeof(Holder),
+nameof(Method))]` one of another type. The method is `static bool M(T)`, where `false` refuses with the rule's message,
+or `static string? M(T)`, where a text refuses with that text and `null` passes. `T` may be any type that takes the
+member's value: the member's type, a base class or an interface of it, `object`, or the `Nullable` of a value type the
+member is. The generated validator calls the method directly, once, with the member's value, a null included; inside an
+`Optional<T>` or a `Clearable<T>` it is called as the other rules are. Where `[Required]` takes the member's type, put
+it before the check; elsewhere the method handles null itself. What the build cannot resolve is
+[APILITE044](diagnostics.md#apilite044-a-check-the-build-cannot-resolve).
+
+```csharp
+public sealed record Payload(
+    [property: Check(typeof(Rules), nameof(Rules.Sane))] string? Name,
+    [property: Check(typeof(Rules), nameof(Rules.Say))] string? Note,
+    [property: Check(typeof(Rules), nameof(Rules.Explode))] string? Boom);
+```
+
+The text a `string?` method returns is answered as it is: it is application text, so the method must not put into it what
+a caller may not read.
+
+An exception of the method is not caught. It is turned into neither a pass nor a refusal, over REST and over `tools/call`,
+and ends in the host's own handling of an unhandled exception. A Production host with no handler of its own answers `500`
+with an empty body. In Development a host's developer exception page answers with the exception's text; that is the
+host's behaviour and no contract of this library.
+
+### First error or every error
+
+By default (`ApiLiteValidationErrors=first`) a body refusal is the first failed rule: members in declaration order, the
+attributes of a member in their order, nested objects in the place of their member. With `list` every failed rule is
+collected, up to 100; `error` stays the first one, and `"truncated": true` says that more failed. Within one member a
+`[Check]` and a `[Valid]` run only when no earlier rule of that member failed. `field` is the name a request uses: the
+JSON name on REST, and on MCP the argument name the client sent, also where the tool reads the member under another name
+(`Arguments`). For this body type
+
+```csharp
+public sealed class Line
+{
+    [Required, JsonPropertyName("item_sku")] public string? Sku { get; set; }
+}
+
+public sealed class Body
+{
+    [Required, JsonPropertyName("user_name")] public string? Name { get; set; }
+
+    [MinLength(2, ErrorMessage = "say \"{Field}\" \\ twice")] public string? Tag { get; set; }
+
+    [Required, Pattern("^x+$"), Check(typeof(Rules), nameof(Rules.Explodes))]
+    public string? Code { get; set; }
+
+    [Valid] public List<Line>? Lines { get; set; }
+}
+```
+
+the request `{"tag":"a","code":"y","lines":[{"item_sku":"s"},{}]}` is answered `400` with (line breaks added)
+
+```json
+{"error":"Name is required","errors":[
+{"field":"user_name","code":"required","message":"Name is required"},
+{"field":"tag","code":"minLength","message":"say \"tag\" \\ twice"},
+{"field":"code","code":"pattern","message":"Code is not in the expected format"},
+{"field":"lines[1].item_sku","code":"required","message":"Sku is required"}]}
+```
+
+and in the default mode `{"error":"Name is required"}`. An MCP tool error keeps the first text and carries the same
+`errors` in its envelope. The array covers the rules of the body only: a refusal made before the validator runs (a body
+that is not JSON, a route, query or `[ApiParam]` constraint, an argument that cannot be read) is the same in both modes.
+The two properties, `ApiLiteValidationErrors` and `ApiLitePublishValidation`, are in
+[build properties](build-properties.md#validation).
+
+### Rules and ApiParam
+
+`[ApiParam]` states constraints on a route or query parameter. The endpoint checks them, and so does the MCP tool of the
+same method. It is a shorter way to say what the validation rules say, and a library check of the input only, so what a
+caller may do with a value stays with the application. On a body member use the validation attributes. A member that states one constraint both ways is checked and
+published by the validation attribute: two different values are an error, the same value a warning
+([APILITE047 and APILITE048](diagnostics.md#apilite047-and-apilite048-one-constraint-stated-twice-on-a-body-member)).
+
+### Stated limits of validation
+
+- On MCP, `{Field}` in a message is the camel-cased member name, also where the tool reads the member under another
+  argument name; `errors[].field` gives the argument name. The REST answer and the OpenAPI key use the codec's name,
+  which differs from the camel-cased member name for an acronym (`URL` is `url` and `uRL`) and under
+  `[JsonPropertyName]`.
+- A `ulong` bound above `long.MaxValue` cannot be written.
+- `[Pattern]` adds no anchors, and `$` also matches before a final line feed. `[Pattern]`, `[MinLength]` and
+  `[MaxLength]` count UTF-16 code units, while a schema's `minLength` and `maxLength` count code points, so a published
+  length is not exact for text outside the Basic Multilingual Plane.
+- The text of a `string?` check is trusted application text and is answered unchanged.
+- A validation attribute that another source generator adds to an existing member is not seen.
+- With `ApiLiteJson=stj` the runtime ships no converter that reads an `Optional<T>` or a `Clearable<T>`: without one in
+  the application's context a plain value for such a member is `400 {"error":"invalid JSON body"}`. The validator is the
+  same text on both paths. The list form under `stj` is tested on REST only.
+- An MCP tool does not bind an `Optional<T>` member of a body shape (the build refuses the tool). A `Clearable` of a
+  type bound by `ApiLiteClearable` is not recognised by the validator and gets no rule.
+- The list form has in-process endpoint tests only; it has not been checked with `curl` against a running service.
 
 ## The host contract
 
@@ -376,14 +615,17 @@ In this order, on both surfaces:
    and `ParentOf` is asked for each parent right after the question of the model, so a tool whose first `[McpAccess]`
    names a root argument and a later one a child under another root asks the root argument first. A refusal is the tool
    error of kind `Forbidden` with the text `Forbidden`. An id that is not an id of the declared type, or is the empty
-   `Guid`, is refused the same way before any model is asked. An optional `Guid?` or `int?` id that was sent and
+   `Guid`, is not a refusal of access: it is a tool error of kind `Validation` that names the argument
+   (`<argument> must be a valid guid|int|long`, `<argument> is required` for a required id sent as an empty string, or
+   `<argument> must not be empty` for an optional string id sent as one), answered
+   before any model is asked. An optional `Guid?` or `int?` id that was sent and
    cannot be read is not an absent one: it is a tool error of kind `Validation` that names it, also before any model is
    asked (an optional `Guid?` with a `Malformed` literal answers that literal). An absent optional argument of a
    `Bound` access asks nothing, but a `Resolved` access always calls `Resolve` (with the empty string for an absent id)
    and a `null` answer refuses, and a parent that is not found refuses. A controller declared
    `SkipResourceGates = true` has no default question on MCP, as on REST (REST runs no gate for it at all): its tool is
    asked no `Reach`. Its ids are still read:
-   an id that is empty, malformed or missing though required is refused as `Forbidden`, `Resolve` is still called for a
+   an id that is empty or malformed is that `Validation` tool error, `Resolve` is still called for a
    `Resolved` access, and `ParentOf` is still asked up the chain when the tool carries a permission, or a gate on that
    model. A gate attribute on such a tool is still asked on MCP (on REST it is an error, `APILITE004` or `APILITE020`),
    for its own model only, and writes the facts; the admission stage is then shown only the arguments of the gated
@@ -492,13 +734,14 @@ authentication, its own checks before a tool runs, its own handling of a tool's 
 | `McpToolIndex(tools)` | lookup tables over the catalogue (declared names, required arguments, required groups, argument contracts, the argument vocabulary) and the checks before dispatch: `ValidateShape` (`arguments` that is no object, duplicates, unknown names, kinds, required, required groups, in that order) and `ValidateValues` (numbers, maps). Each returns the refusal text or null; `McpArgumentValidation.RefusedBeforeDispatch` renders it. |
 | `McpMarkupLeakGate.Validate(tool, declared, arguments, isProse)` | optional: refuses a free-text argument that carries captured tool-call markup (a wrapper element, or a close tag naming a declared argument) outside a code span or fence. The host decides which arguments are free text. |
 
-`McpJsonRpc.ServeAsync` refuses in this order, and a request that is wrong in more than one way gets the earlier
-answer: a body that is not JSON, or that holds text that is not valid anywhere in the document (a lone surrogate
-escape, bytes that are not UTF-8), is `-32700`; a document that is not an object is `-32600`; a `method` that is
-present and neither a string nor `null` is `-32600` with id `null`, for a notification and for a request with an id
-alike (never `202`); an absent or `null` `method` is routed and a request with an id is answered `-32601`. A request
-refused by one of the first three is never routed. Last, a `tools/call` that sends `params`, `name` or `arguments`
-twice is not routed either: it is answered with a validation tool error that names the member.
+`McpJsonRpc.ServeAsync` refuses in this order, and a request that is wrong in more than one way gets the earlier answer:
+a body that is not JSON, or that holds text that is not valid anywhere in the document (a lone surrogate escape, bytes
+that are not UTF-8), is `-32700`; a document that is not an object is `-32600`; a `method` that is present and neither a
+string nor `null` is `-32600` with id `null`, for a notification and for a request with an id alike (never `202`), and
+so is a repeated `method`, `id` or `params._meta`; an absent or `null` `method` is routed and a request with an id is
+answered `-32601`. A request refused by one of the first three is never routed. Last, a `tools/call` that sends
+`params`, `name` or `arguments` twice is not routed either: it is answered with a validation tool error that names the
+member.
 
 `McpHost.AnswerAsync` refuses a request document that holds text that is not valid (a lone surrogate escape, bytes that
 are not UTF-8) with `-32700` before any argument is read, so a host that parsed the request itself is covered, and a

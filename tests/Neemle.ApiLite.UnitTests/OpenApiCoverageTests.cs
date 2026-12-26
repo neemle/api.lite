@@ -84,7 +84,10 @@ public sealed class OpenApiCoverageTests
             "\"Doc\":{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"},\"any\":{},"
             + "\"numbers\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"}},"
             + "\"bag\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"}}}}", schemas);
-        Assert.Contains("\"Skipped\":{\"type\":\"object\",\"properties\":{\"count\":{\"type\":\"integer\"}}}", schemas);
+        Assert.Contains(
+            "\"Skipped\":{\"type\":\"object\",\"properties\":{\"count\":{\"type\":\"integer\"}},"
+            + "\"required\":[\"count\"]}",
+            schemas);
     }
 
     [Theory(DisplayName = "a member name is camelCased by its first letter, and an empty name stays empty")]

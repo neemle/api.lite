@@ -19,4 +19,7 @@ public sealed class ApiLiteOptions
     public McpOptions Mcp { get; } = new();
 
     public ApiLiteAuthOptions Auth { get; } = new();
+
+    public IDictionary<string, string> ResponseHeaders { get; } =
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 }

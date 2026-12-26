@@ -40,6 +40,14 @@ r8_document_is_static() {
   finish
 }
 
+r8_configured_header() {
+  begin R8 P UC-007.S1 'GET /openapi.json carries the response header the demo configures, on one line'
+  api GET /openapi.json
+  expect_status 200
+  expect_configured_header
+  finish
+}
+
 r8_verb_and_path_refused() {
   begin R8 N UC-001.AC1 'POST /openapi.json is refused with 405 (Allow: GET); a path next to it is 404'
   api POST /openapi.json -H "$JSON" -d '{}'
@@ -106,6 +114,6 @@ r11_hostile_key_never_reaches_the_document() {
 
 CASES_DOCUMENTS=(
   r8_document_lists_every_route r8_configured_map_container r8_document_is_static r8_verb_and_path_refused
-  r8_field_keys_are_not_listed r8_bearer_only_where_needed
+  r8_field_keys_are_not_listed r8_bearer_only_where_needed r8_configured_header
   r11_expanded_document r11_verb_refused r11_hostile_key_never_reaches_the_document
 )
