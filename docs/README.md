@@ -7,6 +7,7 @@
 | [Build properties](build-properties.md) | every `ApiLite*` property, its default and when to set it |
 | [Pre-compile mode](precompile.md) | running the generators before the compiler with the packaged runner |
 | [Diagnostics](diagnostics.md) | every `APILITE###` diagnostic the generators report |
+| [MCP events](mcp-events.md) | the Events extension: event types, the source, poll, push and webhook delivery, what the application owns and the limits |
 | [Authentication](authentication.md) | providers, the two surfaces and the chain, personal access tokens, ASP.NET delegation, per-action schemes, what the host owns |
 | [Dynamic fields](dynamic-fields.md) | fields defined at run time: the `[McpConfiguredMap]` container, what is generated for it, the application's seam and the limits |
 | [JSON](json.md) | how request bodies, `Outcome<T>` values and MCP envelopes are read and written, the codec roots and the `ApiLiteJson` switch |

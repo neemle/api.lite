@@ -11,6 +11,7 @@ internal static class McpEndpoint
     {
         var urls = McpResourceUrls.CheckStartUp(options);
         app.ServiceProvider.GetRequiredService<McpBaseCatalogue>().Bind(host);
+        McpEventSeed.Register(app.ServiceProvider, host, options);
         var methods = app.ServiceProvider.GetRequiredService<McpModernMethodTable>();
         // The surface list is read once, here; the step runs the providers before the router, which then asks Authenticate.
         var providers = options.Auth.Mcp.Providers;

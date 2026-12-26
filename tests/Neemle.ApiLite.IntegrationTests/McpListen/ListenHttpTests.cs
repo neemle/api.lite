@@ -118,8 +118,9 @@ public sealed class ListenHttpTests : IAsyncLifetime
         var request = new HttpRequestMessage(HttpMethod.Post, "/mcp")
         {
             Content = new StringContent(
-                $$$"""{"jsonrpc":"2.0","id":{{{id}}},"method":"subscriptions/listen","params":{"notifications":"""
-                + """{"toolsListChanged":true}}}""",
+                ModernMeta.Complete(
+                    $$$"""{"jsonrpc":"2.0","id":{{{id}}},"method":"subscriptions/listen","params":{"notifications":"""
+                    + """{"toolsListChanged":true}}}"""),
                 Encoding.UTF8, "application/json"),
         };
         request.Headers.Add("MCP-Protocol-Version", "2026-07-28");

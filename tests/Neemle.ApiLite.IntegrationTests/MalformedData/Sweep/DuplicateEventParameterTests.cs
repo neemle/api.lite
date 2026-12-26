@@ -11,7 +11,7 @@ public sealed class DuplicateEventParameterTests(SweepHost sweep)
         const string body =
             """{"jsonrpc":"2.0","id":1,"method":"events/list","params":{"cursor":7,"cursor":"ok"}}""";
 
-        var request = SweepHost.Request(HttpMethod.Post, "/mcp", SweepHost.Utf8(body));
+        var request = SweepHost.Request(HttpMethod.Post, "/mcp", SweepHost.Utf8(ModernMeta.Complete(body)));
         request.Headers.Add(SecHeaderAuthenticator.Header, SweepHost.User);
         request.Headers.TryAddWithoutValidation("Accept", "application/json, text/event-stream");
         request.Headers.Add("MCP-Protocol-Version", "2026-07-28");

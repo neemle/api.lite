@@ -355,11 +355,14 @@ internal static partial class McpEnvelopeSchema
             ? Literal(stated.ConstructorArguments[0].Value)
             : null;
 
+    // A literal of a referenced compilation is in a tree this one does not hold. It is not read, so the constant is
+    // left out, as for the same library seen through metadata.
     private static string? Written(
         Compilation c, Dictionary<SyntaxTree, SemanticModel> models, IPropertySymbol p)
     {
         if (p.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax()
-            is not PropertyDeclarationSyntax { ExpressionBody.Expression: LiteralExpressionSyntax literal })
+                is not PropertyDeclarationSyntax { ExpressionBody.Expression: LiteralExpressionSyntax literal }
+            || !c.ContainsSyntaxTree(literal.SyntaxTree))
             return null;
 
         if (!models.TryGetValue(literal.SyntaxTree, out var model))
