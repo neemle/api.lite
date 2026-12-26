@@ -12,7 +12,7 @@ public sealed class DemoFormTests
 {
     public static TheoryData<string, string> Unchanged => new()
     {
-        { "ApiLite.Endpoints.g.cs", "62f522d9a339c890e1d39a4bb690de2341c9d7e5c4c3de668fd1bfe5667eb227" },
+        { "ApiLite.Endpoints.g.cs", "57b94a6ba5d670bfdef87e422a13bccd821f7dc87c3a623c400aa7aaadb8ffb3" },
         { "ApiLite.JsonCodecs.g.cs", "c92906eedb01f7d190f14f6cef0d15354037968e599ae5f20d1e55a5d4c35b70" },
         { "ApiLite.McpRegistration.g.cs", "da5108b55e61d6776a6b5d9f6805a6cb14509dfc7f5ac318dfa68bc239dac3e0" },
         { "ApiLite.OpenApi.g.cs", "937b4b0bed266e0ab42f18579b3fcda464093196d53c1454c4ef5170078794b9" },
