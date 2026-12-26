@@ -133,7 +133,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
                     return new AParam(p.Name, t, "body", BodyTypeName(p.Type), validate, InertValidation: inert,
                         Maps: MapValueChecks(underlying ?? p.Type), Underlying: underlying is not null,
                         ValueBody: p.Type.IsValueType && underlying is null, RestValidator: rest,
-                        Shape: wire is null ? null : RequiredMembers.Shape(p.Type, wire, s.ContainingAssembly));
+                        Shape: null);
                 }
                 if (role == ParameterRole.Current)
                     return new AParam(p.Name, t, "current", null, InertValidation: inert);
