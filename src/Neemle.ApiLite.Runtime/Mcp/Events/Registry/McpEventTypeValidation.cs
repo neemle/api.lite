@@ -1,12 +1,7 @@
-using System.Text;
-using System.Text.Json;
-
 namespace Neemle.ApiLite;
 
 internal static class McpEventTypeValidation
 {
-    private static readonly UTF8Encoding Strict = new(false, true);
-
     internal static void Check(McpEventType? type, McpEventDelivery enabled)
     {
         if (type is null) throw Refused(null, "is missing");
@@ -21,11 +16,11 @@ internal static class McpEventTypeValidation
     }
 
     internal static McpRegistryException Refused(string? type, string reason) =>
-        new($"MCP event type '{Display(type)}' refused: {reason}");
+        new($"MCP event type '{McpDisplayName.Of(type)}' refused: {reason}");
 
     internal static McpRegistryException Collision(string added, string existing) =>
-        new($"MCP event type '{Display(added)}' refused: its name equals the registered '{Display(existing)}' "
-            + "when names are compared without regard to case");
+        new($"MCP event type '{McpDisplayName.Of(added)}' refused: its name equals the registered "
+            + $"'{McpDisplayName.Of(existing)}' when names are compared without regard to case");
 
     private static void Label(string? type, string? value, string what)
     {
@@ -44,46 +39,15 @@ internal static class McpEventTypeValidation
     private static void Schema(string type, string what, string? text)
     {
         if (text is null) throw Refused(type, $"has no {what}");
-        if (text.Length > McpRegistryLimits.MaxSchemaBytes) throw TooLarge(type, what);
-        var bytes = Utf8(type, what, text);
-        if (bytes.Length > McpRegistryLimits.MaxSchemaBytes) throw TooLarge(type, what);
-        if (!IsObject(bytes)) throw Refused(type, $"has an {what} that is not a JSON object");
+        if (McpSchemaCheck.Flaw(text, McpSchemaKind.EventType) is { } flaw)
+            throw Refused(type, $"has {McpToolValidation.WithArticle(what)} {flaw}");
     }
 
-    private static McpRegistryException TooLarge(string type, string what) =>
-        Refused(type, $"has an {what} over {McpRegistryLimits.MaxSchemaBytes} bytes");
-
-    private static byte[] Utf8(string type, string what, string text)
-    {
-        try
-        {
-            return Strict.GetBytes(text);
-        }
-        catch (EncoderFallbackException)
-        {
-            throw Refused(type, $"has a {what} that is not well-formed text");
-        }
-    }
-
-    private static bool IsObject(byte[] bytes)
-    {
-        try
-        {
-            using var document = JsonDocument.Parse(bytes);
-            return document.RootElement.ValueKind == JsonValueKind.Object;
-        }
-        catch (JsonException)
-        {
-            return false;
-        }
-    }
+    private static byte[] Utf8(string type, string what, string text) =>
+        McpWellFormedText.Utf8(text) ?? throw Refused(type, $"has a {what} that is not well-formed text");
 
     private static void Access(McpEventType type)
     {
         if (McpToolValidation.AccessFlaw(type.Security) is { } flaw) throw Refused(type.Name, flaw);
     }
-
-    private static string Display(string? name) => string.IsNullOrEmpty(name)
-        ? "(no name)"
-        : string.Concat(name.Take(64).Select(c => char.IsControl(c) ? '?' : c));
 }
