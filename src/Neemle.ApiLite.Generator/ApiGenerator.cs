@@ -155,7 +155,8 @@ public sealed class ApiGenerator : IIncrementalGenerator
                 security.Permission, security.DenialAudits, ps, OutcomeCarrier(m.ReturnType),
                 OutcomeOkTypeName(m.ReturnType), security.ModelTokens, security.Gates, security.SkipResourceGates,
                 OutcomeShape(m.ReturnType)?.TypeArguments[0].ToDisplayString(), OutcomeCarriesOkStatus(m.ReturnType),
-                declarations.Models.Any(x => x.Parent is null && security.ModelTokens.Contains(x.Token))));
+                declarations.Models.Any(x => x.Parent is null && security.ModelTokens.Contains(x.Token)),
+                security.Schemes));
         }
         return new Controller(s.ContainingNamespace.DeclaredName(), s.Name, deps, actions.ToImmutableArray());
     }
@@ -351,7 +352,8 @@ public sealed class ApiGenerator : IIncrementalGenerator
                     isOutcome ? outcomeOkTypeName : null,
                     isOutcome && b.UsesJsonLite ? a.OutcomeOkTypeFull : null,
                     isOutcome && a.OutcomeOkStatus,
-                    plan));
+                    plan,
+                    a.Schemes));
             }
         }
 
@@ -748,7 +750,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
         string? OutcomeCarrier = null, string? OutcomeOkTypeName = null,
         EquatableArray<string> RouteTokens = default, EquatableArray<GateUse> Gates = default,
         bool SkipResourceGates = false, string? OutcomeOkTypeFull = null, bool OutcomeOkStatus = false,
-        bool NamesRootModelToken = false)
+        bool NamesRootModelToken = false, string? Schemes = null)
     {
         internal EquatableArray<string> HookTokens => ModelHooks.HookTokens(SkipResourceGates, RouteTokens);
 
