@@ -72,7 +72,8 @@ internal static class ValidEmit
         Stop(),
     ];
 
-    private static CsStatement Stop() => Cs.If(Cs.Id(Sink).Member("Truncated"), Cs.Body(Cs.Return()));
+    private static CsStatement Stop() => Cs.If(
+        Cs.Binary(CsOperator.LessThan, Cs.Id(Sink).Member("Count"), Cs.Literal(0)), Cs.Body(Cs.Return()));
 
     // What Validate does with one element, collected: a null its type refuses is one error with Validate's text.
     private static IEnumerable<CsStatement> Gathering(ValidationRule rule)
