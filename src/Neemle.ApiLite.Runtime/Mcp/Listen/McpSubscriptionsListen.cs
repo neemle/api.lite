@@ -10,11 +10,7 @@ internal static class McpSubscriptionsListen
 
     internal static async Task<IResult> HandleAsync(McpModernCall call)
     {
-        if (!McpSseAccept.Allows(call.Http.Request.Headers.Accept))
-            return ApiHelpers.Error(StatusCodes.Status406NotAcceptable, McpSseBody.NotAcceptableText);
-        if (!McpStreamRequestId.Allows(call.Id))
-            return McpEraResult.Json(
-                StatusCodes.Status400BadRequest, McpWire.RpcError("null", -32600, "Invalid Request"));
+        if (McpStreamRequestId.Refusal(call) is { } refused) return refused;
         var services = call.Http.RequestServices;
         var options = services.GetRequiredService<ApiLiteOptions>().Mcp;
         var wanted = WantsToolsListChanged(call.Root);
