@@ -4,11 +4,15 @@ internal sealed class McpEventRing(long start)
 {
     private readonly Queue<McpEventRingEntry> entries = new();
 
+    private DateTimeOffset latest;
+
     internal long Head { get; private set; } = start;
 
-    internal McpEventRingEntry Add(McpEventRingEntry draft, int capacity)
+    // The caller holds the source's lock and has read now under it.
+    internal McpEventRingEntry Add(McpEventRingEntry draft, DateTimeOffset now, int capacity)
     {
-        var entry = draft with { Position = ++Head };
+        if (now > latest) latest = now;
+        var entry = draft with { Position = ++Head, Timestamp = latest };
         entries.Enqueue(entry);
         if (entries.Count > capacity) entries.Dequeue();
         return entry;
