@@ -235,10 +235,12 @@ internal static class EndpointEmit
 
     internal static IEnumerable<CsStatement> Query(string name, string queryType, bool required)
     {
-        if (queryType is "double" or "float" or "decimal")
+        var number = queryType is "double" or "float" or "decimal";
+        if (number)
             yield return SuppliedOnce(
                 QueryValues(name), required ? QueryRequiredError(name, queryType) : QueryInvalidError(name, queryType));
         foreach (var statement in QueryRead(name, queryType, required)) yield return statement;
+        if (!number && queryType != "multi") yield return SuppliedOnce(QueryValues(name), ApiParams.Repeated(name));
     }
 
     private static CsStatement SuppliedOnce(CsExpression values, string message) => Refuse(

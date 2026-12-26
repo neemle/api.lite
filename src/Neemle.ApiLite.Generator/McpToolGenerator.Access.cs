@@ -302,7 +302,8 @@ public sealed partial class McpToolGenerator
         if (!use.Optional || use.Helper == HelperOf(IdKind.Text))
             yield return Guard(
                 use.Optional ? Cs.Binary(CsOperator.AndAlso, present, absent) : absent,
-                Cs.Return(Refusal(ForbiddenText)));
+                Cs.Return(Invalid(Cs.Literal(
+                    use.Optional ? $"{use.Argument} must not be empty" : $"{use.Argument} is required"))));
         if (kind == IdKind.Text)
         {
             yield return Cs.Var(local, Gen.Conditional(absent, Cs.Literal(null), Cs.Id(text)));
@@ -315,11 +316,11 @@ public sealed partial class McpToolGenerator
     private IEnumerable<CsStatement> ParseNumber(DeclaredUse use, IdKind kind, string text, CsExpression absent)
     {
         var local = Local(use);
-        var type = kind switch
+        var (type, word) = kind switch
         {
-            IdKind.Int => "System.Int32",
-            IdKind.Long => "System.Int64",
-            _ => "System.Guid",
+            IdKind.Int => ("System.Int32", "int"),
+            IdKind.Long => ("System.Int64", "long"),
+            _ => ("System.Guid", "guid"),
         };
         var parsed = $"__v{use.Index}";
         var parse = kind == IdKind.Guid
@@ -332,8 +333,8 @@ public sealed partial class McpToolGenerator
                 Cs.Binary(CsOperator.Equal, Cs.Id(parsed), Gen.TypeRef(type).Member("Empty")))
             : Gen.Not(parse);
         yield return Cs.Var(local, Cast(Cs.Nullable(Cs.Type("global::" + type)), Cs.Literal(null)));
-        yield return Guard(
-            Gen.Not(absent), Guard(bad, Cs.Return(Refusal(ForbiddenText))), Gen.Assign(local, Cs.Id(parsed)));
+        var refusal = Cs.Return(Invalid(Cs.Literal($"{use.Argument} must be a valid {word}")));
+        yield return Guard(Gen.Not(absent), Guard(bad, refusal), Gen.Assign(local, Cs.Id(parsed)));
     }
 
     private IEnumerable<CsStatement> CheckStatements(SecurityInputs input, DeclaredUse use)
