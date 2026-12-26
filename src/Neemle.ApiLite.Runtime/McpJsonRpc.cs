@@ -19,13 +19,15 @@ public static class McpJsonRpc
 
     internal const int MethodNotFoundCode = -32601;
 
+    internal const int InvalidParamsCode = -32602;
+
     internal const int UnsupportedProtocolVersionCode = -32022;
 
     public const string ToolNameRequired = "Invalid params: 'name' is required";
 
     public static Task<IResult> ServeAsync(
         HttpContext ctx, Func<string?, JsonElement, string, Task<string>> answer, Action<string>? onRequestId = null) =>
-        ServeAsync(ctx, () => RequestBody.ReadUtf8Async(ctx.Request.Body, ctx.RequestAborted), answer, onRequestId);
+        ServeAsync(ctx, () => RequestBody.ReadDeclaredAsync(ctx.Request, ctx.RequestAborted), answer, onRequestId);
 
     internal static Task<IResult> ServeAsync(
         HttpContext ctx, Func<Task<byte[]?>> readBody, Func<string?, JsonElement, string, Task<string>> answer,
@@ -52,7 +54,12 @@ public static class McpJsonRpc
     {
         if (body is null) return null;
         if (ctx.Items.TryGetValue(ParseCountItem, out var count)) Interlocked.Increment(ref ((StrongBox<int>)count!).Value);
-        try { return JsonDocument.Parse(body); }
+        return Parsed(body);
+    }
+
+    internal static JsonDocument? Parsed(ReadOnlyMemory<byte> json)
+    {
+        try { return JsonDocument.Parse(json); }
         catch (JsonException) { return null; }
     }
 
@@ -60,11 +67,9 @@ public static class McpJsonRpc
         HttpContext ctx, JsonDocument? doc, Func<string?, JsonElement, string, Task<IResult>> answer,
         Action<string>? onRequestId = null)
     {
-        if (doc is null) return Json(McpWire.RpcError("null", -32700, "Parse error"));
-        var root = doc.RootElement;
-        if (!JsonText.IsWellFormed(root)) return Json(McpWire.RpcError("null", -32700, "Parse error"));
-        if (root.ValueKind != JsonValueKind.Object) return Json(McpWire.RpcError("null", -32600, "Invalid Request"));
-        if (!TryMethod(root, out var method)) return Json(McpWire.RpcError("null", -32600, "Invalid Request"));
+        if (FramingFlaw(doc) is { } flaw) return Json(McpWire.RpcError("null", flaw.Code, flaw.Message));
+        var root = doc!.RootElement;
+        TryMethod(root, out var method);
         var id = McpRpcId.Read(root, scalarOnly: false);
         if (id is null)
         {
@@ -79,6 +84,19 @@ public static class McpJsonRpc
         return await answer(method, root, id);
     }
 
+    // The one judgement of what the framing cannot serve: no document or text that is not valid (-32700), then no
+    // object, a method that is neither a string nor null, or a method, id or params._meta sent twice (-32600). Null: the
+    // request can be framed. The legacy era answers a flaw with HTTP 200, the modern era with 400.
+    internal static (int Code, string Message)? FramingFlaw(JsonDocument? doc)
+    {
+        if (doc is null || !JsonText.IsWellFormed(doc.RootElement)) return (-32700, "Parse error");
+        var root = doc.RootElement;
+        return root.ValueKind == JsonValueKind.Object && TryMethod(root, out _)
+            && TwiceInRequest(root, ["method", "id"], ["_meta"]) is null
+                ? null
+                : (-32600, "Invalid Request");
+    }
+
     private static Func<string?, JsonElement, string, Task<IResult>> Framed(
         Func<string?, JsonElement, string, Task<string>> answer) =>
         async (method, root, id) =>
@@ -89,17 +107,21 @@ public static class McpJsonRpc
             return answered.Length == 0 ? Results.Empty : Json(answered);
         };
 
-    internal static string? RepeatedEnvelope(string? method, JsonElement root, string id)
+    internal static string? RepeatedEnvelope(string? method, JsonElement root, string id) =>
+        method == "tools/call" && RepeatedParameter(root, "name", "arguments") is { } twice
+            ? McpArgumentValidation.RefusedBeforeDispatch(id, McpArgs.RepeatedMember($"'{twice}'"))
+            : null;
+
+    internal static string? RepeatedParameter(JsonElement root, params string[] members) =>
+        TwiceInRequest(root, ["params"], members);
+
+    private static string? TwiceInRequest(JsonElement root, string[] own, string[] ofParams)
     {
-        if (method != "tools/call") return null;
         root.TryGetProperty("params", out var parameters);
-        var twice = Twice(root, "params") ?? Twice(parameters, "name", "arguments");
-        return twice is null
-            ? null
-            : McpArgumentValidation.RefusedBeforeDispatch(id, McpArgs.RepeatedMember($"'{twice}'"));
+        return Twice(root, own) ?? Twice(parameters, ofParams);
     }
 
-    private static string? Twice(JsonElement element, params string[] members) =>
+    internal static string? Twice(JsonElement element, params string[] members) =>
         McpArgumentValidation.Repeated(McpArgs.ArgumentNames(element)).FirstOrDefault(name => members.Contains(name));
 
     // The same framing for a host that dispatches on the typed request: it never holds the request document.

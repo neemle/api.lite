@@ -15,7 +15,7 @@ r8_document_lists_every_route() {
   expect_header content-type "$JSON_PLAIN"
   expect_has '{"openapi":"3.0.3","info":{"title":"api.lite demo","version":"0.1.0"},"paths":{'
   local path
-  for path in /api/v1/items '/api/v1/items/{id}' /api/v1/items/inspect /api/v1/fields; do
+  for path in /api/v1/items '/api/v1/items/{id}' /api/v1/items/inspect /api/v1/fields /api/v1/caller; do
     expect_has "\"$path\":{"
   done
   expect_has '"description":"item id"'
@@ -37,6 +37,14 @@ r8_document_is_static() {
   expect_status 200
   asserted
   cmp -s "$BODY_FILE" "$OPENAPI_BEFORE" || fail "the document changed after fields were defined"
+  finish
+}
+
+r8_configured_header() {
+  begin R8 P UC-007.S1 'GET /openapi.json carries the response header the demo configures, on one line'
+  api GET /openapi.json
+  expect_status 200
+  expect_configured_header
   finish
 }
 
@@ -106,6 +114,6 @@ r11_hostile_key_never_reaches_the_document() {
 
 CASES_DOCUMENTS=(
   r8_document_lists_every_route r8_configured_map_container r8_document_is_static r8_verb_and_path_refused
-  r8_field_keys_are_not_listed r8_bearer_only_where_needed
+  r8_field_keys_are_not_listed r8_bearer_only_where_needed r8_configured_header
   r11_expanded_document r11_verb_refused r11_hostile_key_never_reaches_the_document
 )

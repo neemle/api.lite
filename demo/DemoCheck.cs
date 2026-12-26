@@ -10,6 +10,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Neemle.ApiLite;
 
 namespace ApiLiteDemo;
@@ -17,8 +18,12 @@ namespace ApiLiteDemo;
 public static class DemoCheck
 {
     const string Items = "/api/v1/items";
+    const string Caller = "/api/v1/caller";
 
-    public static async Task<bool> RunAsync(string baseUrl)
+    // The event type of chapter 14, declared in Program.cs.
+    public const string ItemAdded = "items.added";
+
+    public static async Task<bool> RunAsync(string baseUrl, IServiceProvider services)
     {
         using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
         var ok = true;
@@ -96,8 +101,242 @@ public static class DemoCheck
             refusal is null ? "MapApiLite() started without an IAuthenticator" : "MapApiLite() refused: " + refusal.Replace("\n", " "));
 
         ok &= await DynamicFieldsAsync(http);
+        ok &= await ProvidersAsync();
+        ok &= await ModernMcpAsync(http, services);
         return ok;
     }
+
+    // Chapters 12 to 14. The modern MCP era (revision 2026-07-28) on the same POST /mcp; the chapters above speak the
+    // legacy era, which is unchanged: server/discover, a listening stream that is told of a tool the application adds
+    // at run time (IMcpToolRegistry), and a poll of an event type of the demo. Each call names its revision and its
+    // method in headers, and what it calls where that has a name.
+    static async Task<bool> ModernMcpAsync(HttpClient http, IServiceProvider services)
+    {
+        var discovery = await ModernAsync(http, "server/discover", null, """{"jsonrpc":"2.0","id":20,"method":"server/discover"}""");
+        var ok = Step(12, "MCP 2026-07-28 server/discover",
+            discovery.Contains("\"2026-07-28\"") && discovery.Contains("\"tools\":{\"listChanged\":true}")
+            && discovery.Contains("\"io.modelcontextprotocol/events\""),
+            "the server declares revision 2026-07-28, tools with listChanged and the events extension");
+
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var listen = Modern("subscriptions/listen", null,
+            """{"jsonrpc":"2.0","id":21,"method":"subscriptions/listen","params":{"notifications":{"toolsListChanged":true}}}""");
+        listen.Headers.Add("Accept", "text/event-stream");
+        var acknowledged = "";
+        var changed = "";
+        var pong = "";
+        try
+        {
+            using var stream = await http.SendAsync(listen, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
+            using var lines = new StreamReader(await stream.Content.ReadAsStreamAsync(deadline.Token));
+            acknowledged = await NextMessageAsync(lines, deadline.Token);
+            services.GetRequiredService<IMcpToolRegistry>().Add(new McpRuntimeTool(
+                new McpToolSpec("demo.ping", "answers pong", []), null, new McpToolSecurity(McpToolAccess.Authenticated),
+                invocation => Task.FromResult(McpWire.ToolText(invocation.RpcId, "pong"))));
+            changed = await NextMessageAsync(lines, deadline.Token);
+            pong = await ModernAsync(http, "tools/call", "demo.ping",
+                """{"jsonrpc":"2.0","id":22,"method":"tools/call","params":{"name":"demo.ping","arguments":{}}}""");
+        }
+        catch (Exception)
+        {
+            // A registry call or a request that throws, or a message that does not come, fails the step below.
+        }
+
+        ok &= Step(13, "subscriptions/listen is told of a tool added at run time",
+            acknowledged.Contains("notifications/subscriptions/acknowledged")
+            && changed.Contains("notifications/tools/list_changed") && pong.Contains("pong"),
+            "the stream is acknowledged, IMcpToolRegistry adds demo.ping, the stream receives "
+            + "notifications/tools/list_changed and demo.ping answers \"pong\"");
+
+        var polled = false;
+        try
+        {
+            var before = await ModernAsync(http, "events/poll", ItemAdded,
+                """{"jsonrpc":"2.0","id":23,"method":"events/poll","params":{"name":"items.added","cursor":null}}""");
+            // Without a cursor there is nothing to poll from.
+            if (CursorOf(before) is { } cursor)
+            {
+                using var data = JsonDocument.Parse("""{"name":"anchors"}""");
+                await services.GetRequiredService<IMcpEventSource>()
+                    .PublishAsync(new McpEventPublication(ItemAdded, data.RootElement.Clone()));
+                var after = await ModernAsync(http, "events/poll", ItemAdded,
+                    """{"jsonrpc":"2.0","id":24,"method":"events/poll","params":{"name":"items.added","cursor":"""
+                    + "\"" + cursor + "\"}}");
+                polled = before.Contains("\"events\":[]") && after.Contains("\"name\":\"items.added\"")
+                    && after.Contains("\"data\":{\"name\":\"anchors\"}");
+            }
+        }
+        catch (Exception)
+        {
+            // A poll or a publish that throws fails the step below.
+        }
+
+        ok &= Step(14, "events/poll reads what the application published", polled,
+            "a poll from now answers no event; after IMcpEventSource publishes, the poll from its cursor answers "
+            + "items.added with {\"name\":\"anchors\"}");
+
+        return ok;
+    }
+
+    static HttpRequestMessage Modern(string method, string? name, string body)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, "/mcp") { Content = Json(WithMeta(body)) };
+        request.Headers.Add("MCP-Protocol-Version", "2026-07-28");
+        request.Headers.Add("Mcp-Method", method);
+        if (name is not null) request.Headers.Add("Mcp-Name", name);
+        return request;
+    }
+
+    // Revision 2026-07-28: every request names its protocol version and the client's capabilities under params._meta.
+    static string WithMeta(string body)
+    {
+        var message = JsonNode.Parse(body)!.AsObject();
+        if (message["params"] is not JsonObject parameters) message["params"] = parameters = new JsonObject();
+        parameters["_meta"] = new JsonObject
+        {
+            ["io.modelcontextprotocol/protocolVersion"] = "2026-07-28",
+            ["io.modelcontextprotocol/clientCapabilities"] = new JsonObject(),
+        };
+        return message.ToJsonString();
+    }
+
+    static async Task<string> ModernAsync(HttpClient http, string method, string? name, string body)
+    {
+        using var request = Modern(method, name, body);
+        using var response = await http.SendAsync(request);
+        return await response.Content.ReadAsStringAsync();
+    }
+
+    // The next message of a server-sent event stream; event names and keep-alive comments are passed over.
+    static async Task<string> NextMessageAsync(StreamReader lines, CancellationToken cancellationToken)
+    {
+        while (await lines.ReadLineAsync(cancellationToken) is { } line)
+            if (line.StartsWith("data: ", StringComparison.Ordinal)) return line["data: ".Length..];
+        return "";
+    }
+
+    static string? CursorOf(string body)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            return Walk(doc.RootElement, "result", "cursor") is { ValueKind: JsonValueKind.String } cursor
+                ? cursor.GetString()
+                : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    static bool Step(int chapter, string title, bool passed, string detail) =>
+        Report(chapter, title, passed, (passed ? "PASS " : "") + detail);
+
+    // Chapters 10 and 11. The same application on a second host with two providers on each surface (DemoProviders in
+    // Auth.cs): what the OpenAPI document declares, which credential each surface serves and which it refuses.
+    static async Task<bool> ProvidersAsync()
+    {
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Logging.ClearProviders();
+        DemoProviders.Configure(builder.Services);
+        builder.Services.AddSingleton<ItemStore>();
+        builder.Services.AddSingleton<FieldRegistry>();
+        await using var app = builder.Build();
+        app.MapApiLite();
+        await app.StartAsync();
+        using var http = new HttpClient { BaseAddress = new Uri(app.Urls.First()) };
+
+        using var openapi = JsonDocument.Parse(await http.GetStringAsync("/openapi.json"));
+        var declared = Walk(openapi.RootElement, "components", "securitySchemes") is { } schemes
+            ? schemes.EnumerateObject().Select(s => s.Name).Order(StringComparer.Ordinal).ToList()
+            : [];
+        var used = openapi.RootElement.GetProperty("paths").EnumerateObject()
+            .SelectMany(path => path.Value.EnumerateObject())
+            .SelectMany(operation => Walk(operation.Value, "security") is { } security
+                ? security.EnumerateArray()
+                : Enumerable.Empty<JsonElement>())
+            .SelectMany(requirement => requirement.EnumerateObject().Select(s => s.Name))
+            .Distinct().Order(StringComparer.Ordinal).ToList();
+        var ok = Secured(10, "the OpenAPI document declares every security scheme it references",
+            declared.SequenceEqual(["bearer", "pat"]) && used.SequenceEqual(declared),
+            $"declared {string.Join(", ", declared)}; referenced {string.Join(", ", used)}");
+
+        var patRest = await DeleteAs(http, DemoProviders.Pat);
+        var bearerRest = await DeleteAs(http, DemoAuthenticator.Token);
+        var anonymousRest = await DeleteAs(http, null);
+        ok &= Secured(10, "REST serves a personal access token and a bearer token, and refuses no credential",
+            patRest == HttpStatusCode.OK && bearerRest == HttpStatusCode.OK && anonymousRest == HttpStatusCode.Unauthorized,
+            $"DELETE {Items}/{{id}} -> token {(int)patRest}, bearer {(int)bearerRest}, none {(int)anonymousRest}");
+
+        var patMcp = await CallAs(http, DemoProviders.Pat);
+        var ssoMcp = await CallAs(http, DemoProviders.Sso);
+        var anonymousMcp = await CallAs(http, null);
+        ok &= Secured(10, "MCP serves a personal access token and a delegated bearer token, and refuses no credential",
+            patMcp is (HttpStatusCode.OK, true) && ssoMcp is (HttpStatusCode.OK, true)
+            && anonymousMcp.Status == HttpStatusCode.Unauthorized,
+            $"tools/call items.list -> token {(int)patMcp.Status}, delegated {(int)ssoMcp.Status}, none {(int)anonymousMcp.Status}");
+
+        var seenRest = await AnswerAs(http, new HttpRequestMessage(HttpMethod.Get, Caller), DemoProviders.Pat);
+        var seenMcp = Text(await AnswerAs(http, new HttpRequestMessage(HttpMethod.Post, "/mcp")
+        {
+            Content = Json("""{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"caller.token","arguments":{}}}"""),
+        }, DemoProviders.Pat));
+        ok &= Secured(10, "[CurrentPat] is null on REST and holds what the application's mapper made of the token on MCP",
+            seenRest == """{"token":"none"}""" && seenMcp == "token demo-pat-1",
+            $"with the personal access token, GET {Caller} -> {seenRest}; tools/call caller.token -> \"{seenMcp}\"");
+
+        var restOnly = await CallAs(http, DemoAuthenticator.Token);
+        var mcpOnly = await DeleteAs(http, DemoProviders.Sso);
+        ok &= Secured(11, "a credential of one surface's list is refused on the other",
+            restOnly.Status == HttpStatusCode.Unauthorized && mcpOnly == HttpStatusCode.Unauthorized,
+            $"REST-only bearer on MCP -> {(int)restOnly.Status}, MCP-only delegated token on REST -> {(int)mcpOnly}");
+
+        await app.StopAsync();
+        return ok;
+    }
+
+    // Creates an item (a public action) and deletes it, an [Authorize] action, with the given bearer credential.
+    static async Task<HttpStatusCode> DeleteAs(HttpClient http, string? credential)
+    {
+        var made = await http.PostAsync(Items, Json("""{"name":"nuts","quantity":1}"""));
+        var id = IdOf(await made.Content.ReadAsStringAsync());
+        using var request = new HttpRequestMessage(HttpMethod.Delete, $"{Items}/{id}");
+        if (credential is not null) request.Headers.Authorization = new("Bearer", credential);
+        using var response = await http.SendAsync(request);
+        return response.StatusCode;
+    }
+
+    // The body answered to one request made with the given bearer credential.
+    static async Task<string> AnswerAs(HttpClient http, HttpRequestMessage request, string credential)
+    {
+        using (request)
+        {
+            request.Headers.Authorization = new("Bearer", credential);
+            using var response = await http.SendAsync(request);
+            return await response.Content.ReadAsStringAsync();
+        }
+    }
+
+    // The status of one tools/call, and whether the tool served it: a JSON-RPC error and a tool error come with 200 too.
+    static async Task<(HttpStatusCode Status, bool Served)> CallAs(HttpClient http, string? credential)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/mcp")
+        {
+            Content = Json("""{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"items.list","arguments":{}}}"""),
+        };
+        if (credential is not null) request.Headers.Authorization = new("Bearer", credential);
+        using var response = await http.SendAsync(request);
+        if (response.StatusCode != HttpStatusCode.OK) return (response.StatusCode, false);
+        using var reply = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var served = Walk(reply.RootElement, "result", "content") is not null
+            && Walk(reply.RootElement, "result", "isError") is not { ValueKind: JsonValueKind.True };
+        return (response.StatusCode, served);
+    }
+
+    static bool Secured(int chapter, string title, bool passed, string detail) =>
+        Report(chapter, "[SEC][UC-029] " + title, passed, (passed ? "PASS " : "") + detail);
 
     // Chapters 7 and 8. Fields defined at run time (Fields.cs): NewItem.Fields is the [McpConfiguredMap] container.
     static async Task<bool> DynamicFieldsAsync(HttpClient http)

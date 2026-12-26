@@ -160,9 +160,9 @@ public sealed class ValidationNumericRangeTests
         yield return new Row("decimal", "Minimum(long.MinValue)", "-9223372036854775808m", null);
         yield return new Row("decimal", "Minimum(long.MinValue)", "-9223372036854775809m", Text("Minimum", "-9223372036854775808"));
 
-        // A float compares as a double: the float 1.1f is a little above the double 1.1.
+        // A float compares with the bound rounded to float: 1.1f is the bound, though above the double 1.1.
         yield return new Row("float", "Minimum(1.1)", "1.1f", null);
-        yield return new Row("float", "Maximum(1.1)", "1.1f", Text("Maximum", "1.1"));
+        yield return new Row("float", "Maximum(1.1)", "1.1f", null);
 
         // The (double) constructor on an integral member: exact, in decimal.
         yield return new Row("int", "Minimum(1.5)", "1", Text("Minimum", "1.5"));
@@ -441,7 +441,9 @@ public sealed class ValidationNumericRangeTests
         Assert.Equal(TemplatePlaceholder.Name | TemplatePlaceholder.Field | TemplatePlaceholder.Max, maximum.Allowed);
         Assert.Equal("minimum", minimum.SchemaKeyword);
         Assert.Equal("maximum", maximum.SchemaKeyword);
-        Assert.All(ValidationKinds.All.Take(4), kind => Assert.Null(kind.SchemaKeyword));
+        Assert.Equal(
+            new[] { null, "format", "minLength", "maxLength" },
+            ValidationKinds.All.Take(4).Select(kind => kind.SchemaKeyword));
         Assert.True(minimum.SeesInner);
         Assert.True(maximum.SeesInner);
         foreach (var name in new[] { "byte", "sbyte", "short", "ushort", "int", "uint", "long", "ulong", "float", "double", "decimal" })

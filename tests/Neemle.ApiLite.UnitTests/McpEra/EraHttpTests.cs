@@ -151,6 +151,7 @@ public sealed class EraHttpTests
 
     private static async Task<WireReply> Post(HttpClient client, string body, params (string Name, string Value)[] headers)
     {
+        if (headers.Contains((Version, "2026-07-28"))) body = ModernMeta.Complete(body);
         using var request = new HttpRequestMessage(HttpMethod.Post, "/mcp")
         {
             Content = new StringContent(body, Encoding.UTF8, "application/json"),

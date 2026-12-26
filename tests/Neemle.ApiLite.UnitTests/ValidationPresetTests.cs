@@ -136,8 +136,8 @@ public sealed class ValidationPresetTests
         Assert.Contains(condition, run.Text("ApiLite.Validators.g.cs"), Ordinal);
     }
 
-    [Fact(DisplayName = "[UC-025] [APIL-204 AC3 AC7] the registry row of [Url]: names, code, text, strictness, no "
-        + "schema keyword")]
+    [Fact(DisplayName = "[UC-025] [APIL-204 AC3 AC7] the registry row of [Url]: names, code, text, strictness, the "
+        + "format keyword")]
     public void The_registry_row_of_url()
     {
         var url = ValidationKinds.Url;
@@ -146,7 +146,7 @@ public sealed class ValidationPresetTests
         Assert.Equal(
             ("Neemle.ApiLite.Validation.UrlAttribute", "url", "url", "{Name} must be a valid URL", true, "string"),
             (url.MetadataName, url.Kind, url.Code, url.Template, url.Strict, url.AcceptedTypes));
-        Assert.Null(url.SchemaKeyword);
+        Assert.Equal("format", url.SchemaKeyword);
     }
 
     [Fact(DisplayName = "[UC-025] [APIL-204 AC3] [Url] carries the text and the code written on it")]
@@ -170,15 +170,17 @@ public sealed class ValidationPresetTests
         Assert.Equal(codes, string.Join(",", ValidationRules.Read(property, true).Select(rule => rule.Code)));
     }
 
-    [Fact(DisplayName = "[UC-025] [APIL-204 AC7] the presets leave the OpenAPI document byte for byte as it was")]
-    public void The_document_does_not_change()
+    [Fact(DisplayName = "[UC-025] [APIL-204 AC7] the presets add nothing to the OpenAPI document but the uri format "
+                        + "of [Url]")]
+    public void The_presets_add_only_the_uri_format_of_url()
     {
         var without = AuthOpenApiRuntime.Build(
             Regex.Replace(Rest, @"\[property: (Url|Email)[^\]]*\]\s*|, Email(?=\])", ""));
         var document = SecOpenApi.Document(Built.Value);
 
         Assert.Contains("\"backup\"", document, Ordinal);
-        Assert.Equal(SecOpenApi.Document(without), document);
+        Assert.Equal(2, Regex.Matches(document, "\"format\":\"uri\"").Count);
+        Assert.Equal(SecOpenApi.Document(without), document.Replace(",\"format\":\"uri\"", "", Ordinal));
     }
 
     [Theory(DisplayName = "[SEC][UC-025] [APIL-204 AC6] [Url] where it cannot be checked is one build error")]

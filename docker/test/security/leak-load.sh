@@ -17,7 +17,7 @@
 # The routes of routes.txt the round drives, and the ones it leaves out and why: R6 (POST /api/v1/fields) defines a
 # field
 # that stays for the life of the demo, which would grow the store with every round.
-readonly LEAK_DRIVEN_ROUTES="R1 R2 R3 R4 R5 R7 R8 R9 R10 R11"
+readonly LEAK_DRIVEN_ROUTES="R1 R2 R3 R4 R5 R7 R8 R9 R10 R11 R12"
 readonly LEAK_LEFT_OUT_ROUTES="R6"
 readonly LEAK_JSON='content-type: application/json'
 readonly LEAK_TOKEN='authorization: Bearer demo-token'
@@ -63,6 +63,7 @@ leak_documents() {
   leak_call 200 GET /api/v1/fields
   leak_call 200 GET /openapi.json
   leak_call 200 GET /openapi-fields.json
+  leak_call 200 GET /api/v1/caller
 }
 
 leak_mcp() {
