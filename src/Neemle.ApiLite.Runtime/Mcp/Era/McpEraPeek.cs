@@ -30,7 +30,7 @@ internal sealed class McpEraPeek : IDisposable
         byte[]? bytes;
         try
         {
-            bytes = await RequestBody.ReadUtf8Async(context.Request.Body, context.RequestAborted);
+            bytes = await RequestBody.ReadDeclaredAsync(context.Request, context.RequestAborted);
         }
         catch (Exception failure)
         {
