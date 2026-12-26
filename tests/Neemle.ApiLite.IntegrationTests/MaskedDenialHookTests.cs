@@ -105,7 +105,11 @@ public class MaskedDenialHookTests
     {
         var answered = Invoke($$"""{"scopeId":"{{Scope}}"}""");
 
-        AssertMasked(answered.Wire, ScopeMask);
+        using var document = JsonDocument.Parse(answered.Wire);
+        var result = document.RootElement.GetProperty("result");
+        Assert.True(result.GetProperty("isError").GetBoolean());
+        Assert.Equal("key must be a valid string", result.GetProperty("content")[0].GetProperty("text").GetString());
+        Assert.Equal("validation", result.GetProperty("structuredContent").GetProperty("kind").GetString());
         Assert.Empty(answered.Denials);
     }
 
@@ -508,6 +512,9 @@ public class MaskedDenialHookTests
                     Text(a, name) is { } s && Guid.TryParse(s, out var g) ? g : (Guid?)null;
 
                 public static string? Str(JsonElement a, string name) => Text(a, name);
+
+                public static bool OnlyEmpty(JsonElement a, params string[] names) =>
+                    names.Any(name => Text(a, name) is { } s && string.IsNullOrWhiteSpace(s));
 
                 private static string? Text(JsonElement a, string name) =>
                     a.ValueKind == JsonValueKind.Object

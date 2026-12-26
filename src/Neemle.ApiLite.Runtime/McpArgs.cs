@@ -43,6 +43,19 @@ public static class McpArgs
     public static string Echo(string? value) =>
         value is null ? "(null)" : value.Length <= 80 ? value : value[..80] + "…";
 
+    public static bool OnlyEmpty(JsonElement a, params string[] names)
+    {
+        var empty = false;
+        foreach (var name in names)
+        {
+            if (!McpScalarReads.Member(a, name, out var value) || value.ValueKind == JsonValueKind.Null) continue;
+            if (McpScalarReads.Text(value) is not { } text || !string.IsNullOrWhiteSpace(text)) return false;
+            empty = true;
+        }
+
+        return empty;
+    }
+
     public static bool TryRefField(JsonElement a, string name, ref Guid? target, out string error)
     {
         if (!TryRefArg(a, name, out var raw, out error)) return false;
@@ -316,9 +329,7 @@ public static class McpArgs
         {
             if (map.ContainsKey(entry.Name))
             {
-                duplicated ??= [];
-                var spelt = $"'{name}.{entry.Name}'";
-                if (!duplicated.Contains(spelt, StringComparer.Ordinal)) duplicated.Add(spelt);
+                (duplicated ??= []).Add($"'{name}.{entry.Name}'");
                 continue;
             }
 
@@ -447,6 +458,13 @@ public static class McpArgs
         + "rejected rather than skipped, because a skipped element is indistinguishable from one that "
         + "was never sent, and the caller would be told a list was imported that is shorter than the "
         + "one they gave.";
+
+    public static bool TryDeclaredMembers(JsonElement element, string path, string[] declared, out string error)
+    {
+        var unknown = ArgumentNames(element).Where(name => !declared.Contains(name)).Select(Echo);
+        error = McpArgumentValidation.Undeclared("member", "of " + path, declared, unknown) ?? "";
+        return error.Length == 0;
+    }
 
     public static string ShapeMemberUnreadable(string path, string member, string expected) =>
         $"{path} has no readable '{member}': it must be present and {expected}. "
