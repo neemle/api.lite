@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Stage-3 curl cases: R9 POST /mcp, the JSON-RPC endpoint MapApiLite serves, and its five tools (routes.txt, tools.txt).
+# Stage-3 curl cases: R9 POST /mcp, the JSON-RPC endpoint MapApiLite serves, and its six tools (routes.txt, tools.txt).
 # One function per case; each ends in the verdict of finish (lib.sh). Sourced by run-suite.sh after cases-documents.sh.
 
 PING='{"jsonrpc":"2.0","id":1,"method":"ping"}'
@@ -28,7 +28,7 @@ r9_ping_and_notification() {
 }
 
 r9_tools_list() {
-  begin R9 P UC-008.S3 'tools/list lists the five tools and none of the REST-only actions'
+  begin R9 P UC-008.S3 'tools/list lists the six tools and none of the REST-only actions'
   rpc 3 tools/list '{}'
   expect_status 200
   local tool
@@ -307,6 +307,56 @@ r9_inspect_markup_value() {
   finish
 }
 
+# --- caller.token, and R12 GET /api/v1/caller: one [CurrentPat] action on both surfaces ------------------------------
+
+r9_caller_token() {
+  begin R9 P UC-031 'caller.token answers that the call came with no personal access token'
+  tool_call 25 caller.token '{}'
+  expect_tool_ok
+  expect_has '"text":"token none"'
+  finish
+}
+
+r9_caller_token_refuses_an_argument() {
+  begin R9 N UC-031 'caller.token declares no argument and refuses one'
+  tool_call 26 caller.token '{"x":1}'
+  expect_tool_error
+  expect_has "Unknown argument for tool"
+  finish
+}
+
+r9_caller_token_is_not_an_argument() {
+  begin R9 S UC-031 'a token sent as the argument pat is refused and not echoed'
+  tool_call 27 caller.token '{"pat":"pat_demo-personal-access"}'
+  expect_tool_error
+  expect_lacks 'pat_demo'
+  finish
+}
+
+r12_no_token_is_null() {
+  begin R12 P UC-031 'GET /api/v1/caller answers 200 and names no token'
+  api GET /api/v1/caller
+  expect_status 200
+  expect_body '{"token":"none"}'
+  finish
+}
+
+r12_verb_refused() {
+  begin R12 N UC-031 'POST /api/v1/caller is refused with 405 (Allow: GET)'
+  api POST /api/v1/caller -H "$JSON" -d '{}'
+  expect_status 405
+  expect_header allow GET
+  finish
+}
+
+r12_rest_hands_no_token() {
+  begin R12 S UC-031 'a token in the header is handed to no REST parameter and is not echoed'
+  api GET /api/v1/caller -H 'authorization: Bearer pat_demo-personal-access'
+  expect_status 200
+  expect_body '{"token":"none"}'
+  finish
+}
+
 CASES_MCP=(
   r9_initialize r9_ping_and_notification r9_tools_list r9_items_create r9_items_get_and_list r9_items_inspect
   r9_fields_round_trip
@@ -315,4 +365,6 @@ CASES_MCP=(
   r9_no_token r9_forged_credentials r9_unknown_tool_name_is_text r9_arguments_cannot_set_server_fields
   r9_list_refuses_injected_argument r9_fields_list_refuses_injected_argument r9_get_masks_a_traversal_shaped_id
   r9_inspect_markup_value r9_configured_header r9_refusal_carries_the_configured_header
+  r9_caller_token r9_caller_token_refuses_an_argument r9_caller_token_is_not_an_argument
+  r12_no_token_is_null r12_verb_refused r12_rest_hands_no_token
 )
