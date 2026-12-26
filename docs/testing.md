@@ -263,14 +263,22 @@ call and a security case.
 `.github/workflows/ci.yml` has one job per stage that runs here, `unit`, `integration`, `curl-dev`, `curl-prod` and
 `prod`, in that order, then the security stages `8 sast` (after `1 unit`), `9 leak` (after `3 curl-dev`) and `10 dast`
 (after `6 curl-prod`), whose reports are kept as the workflow artifacts `sast-evidence`, `leak-evidence` and
-`dast-evidence` whatever the verdict. Each job runs `docker/test/run.sh <stage>` on an `ubuntu-latest` runner and nothing else: the
-workflow installs no .NET SDK and runs no `dotnet` command on the runner. A job `needs` the one before it, so the first
-failing stage stops the run and the later jobs are skipped (§701.5). Each job's log starts with the SDK and runtimes of
+`dast-evidence` whatever the verdict. Each of these stage jobs runs `docker/test/run.sh <stage>` on an `ubuntu-latest`
+runner and nothing else: it installs no .NET SDK and runs no `dotnet` command on the runner. A stage job `needs` the one
+before it, so the first failing stage stops the run and the later stage jobs are skipped (§701.5). Each job's log starts with the SDK and runtimes of
 its stage (see "The SDK each run used"). There is no separate demo job: the demo's `--check` is the last step of
 `integration`, after the pack, in the same container, as it is locally. `all` is not run in CI. The coverage gate runs
 inside `unit` and `integration`, so it has no job. The first two job names (`1 unit`, `2 integration`) replace
 `1 build and test`, `2 package` and `3 demo`: a branch-protection rule that requires the old names has to be changed
 with this workflow.
+
+One job, `quick build and pack`, is not a stage. It installs the SDK for `global.json` with `setup-dotnet` and runs
+`dotnet build Neemle.ApiLite.slnx -c Release -warnaserror` and the `dotnet pack` of stage 2 without Docker, on the shared
+self-hosted runners (labels `self-hosted`, `hel1-small`), which have no Docker, so no stage runs there. For a pull request
+from a fork it runs on `ubuntu-latest` instead. It needs no job and no job needs it, so it reports a compile or packaging
+error while the stages wait for a runner; a newer run of the same pull request cancels it, and a push run is never
+cancelled. It runs no test, no package check and uploads nothing, so it replaces no stage and is no stage's evidence. The
+repository defines no style check.
 
 ## Security stages
 

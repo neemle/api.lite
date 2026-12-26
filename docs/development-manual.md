@@ -212,14 +212,18 @@ or changing a dependency changes what the package declares, which `PackCheck pac
 
 `.github/workflows/ci.yml` runs on every push to `main` and on every pull request. It has one job per stage that runs
 there (`unit`, `integration`, `curl-dev`, `curl-prod`, `prod`; each after `unit` `needs` the one before), in the order
-of the stages in [Testing](testing.md#ci), and three security jobs, `8 sast`, `9 leak` and `10 dast`, described below:
+of the stages in [Testing](testing.md#ci), three security jobs, `8 sast`, `9 leak` and `10 dast`, described below, and
+one job that is not a stage, `quick build and pack`:
 
+- **`quick build and pack`** runs the strict build and the pack of the package without Docker, with `setup-dotnet`, on
+  the shared self-hosted runners, or on `ubuntu-latest` for a pull request from a fork (15 minutes at most). It neither
+  `needs` a job nor is needed by one; a newer run of the same pull request cancels it, and a push run is never cancelled;
 - **`1 unit`** runs `docker/test/run.sh unit` on an `ubuntu-latest` runner (30 minutes at most);
 - **`2 integration`** runs `docker/test/run.sh integration` the same way (45 minutes at most), and `needs` the first
   job, so a failing `1 unit` skips it.
 
-Each job checks out the repository and runs that one command, and nothing else: the workflow installs no .NET SDK and
-runs no `dotnet` command on the runner. Everything runs in the test image, as it does on a developer's machine.
+Each stage job checks out the repository and runs that one command, and nothing else: it installs no .NET SDK and runs no
+`dotnet` command on the runner. Every stage runs in the test image, as it does on a developer's machine.
 
 The image tag depends on `CI`. When `CI` is exactly `true`, which GitHub Actions sets, `run.sh` names the test image
 `apilite-test:local`. Anywhere else the tag is made per worktree, so that worktrees do not share an image; see
