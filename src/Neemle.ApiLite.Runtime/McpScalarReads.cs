@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using Neemle.JsonLite;
 
@@ -58,7 +59,9 @@ internal static class McpScalarReads
     internal static int? Int(JsonElement value)
     {
         if (value.ValueKind == JsonValueKind.Number) return value.TryGetInt32(out var number) ? number : null;
-        return int.TryParse(Text(value), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
+        var text = Text(value);
+        return !ApiParamChecks.IsPadded(text)
+            && int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
             ? parsed : null;
     }
 
@@ -66,16 +69,33 @@ internal static class McpScalarReads
     {
         if (value.ValueKind == JsonValueKind.Number)
             return McpArgumentValidation.Representable(value) ? value.GetDouble() : null;
-        return double.TryParse(Text(value), NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed)
+        var text = Text(value);
+        return !ApiParamChecks.IsPadded(text)
+            && double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed)
             && double.IsFinite(parsed) ? parsed : null;
+    }
+
+    // Every MCP read of a UUID: a padded text is none.
+    internal static bool TryUuid(string? text, out Guid value)
+    {
+        value = Guid.Empty;
+        return !ApiParamChecks.IsPadded(text) && Guid.TryParse(text, out value);
     }
 
     internal static JsonLiteValue? Any(JsonElement value)
     {
-        if (!JsonText.IsWellFormed(value)) return null;
+        if (!JsonText.IsWellFormed(value) || Fault(value) is not null) return null;
         try { return JsonLiteValue.Parse(value.GetRawText()); }
         catch (JsonException) { return null; }
     }
+
+    internal static string? Unsent(JsonElement a, string name)
+    {
+        if (!Member(a, name, out var value)) return name + " is required";
+        return value.ValueKind == JsonValueKind.Null ? name + " must not be null" : null;
+    }
+
+    private static string? Fault(JsonElement value) => JsonText.Fault(Encoding.UTF8.GetBytes(value.GetRawText()));
 
     internal static bool TryReadable(JsonElement a, string name, string form, out string error)
     {
@@ -83,7 +103,9 @@ internal static class McpScalarReads
         error = "";
         if (!Member(a, name, out var value) || value.ValueKind == JsonValueKind.Null) return true;
         if (Readable(value, form)) return true;
-        error = $"{name} must be {expected}; got {Got(value, form is "integer" or "number")}." + Dropped;
+        error = form == "json" && JsonText.IsWellFormed(value) && Fault(value) == JsonText.SentTwice
+            ? McpArgs.RepeatedMember($"A member of '{name}'")
+            : $"{name} must be {expected}; got {Got(value, form is "integer" or "number")}." + Dropped;
         return false;
     }
 
@@ -105,7 +127,7 @@ internal static class McpScalarReads
         if (Text(value) is { Length: 0 }) return true;
         return form switch
         {
-            "uuid" => Guid.TryParse(Text(value), out _),
+            "uuid" => TryUuid(Text(value), out _),
             "integer" => Int(value) is not null,
             "number" => Double(value) is not null,
             "json" => Any(value) is not null,
@@ -137,7 +159,7 @@ internal static class McpScalarReads
         var list = new List<Guid>();
         foreach (var item in set.EnumerateArray())
         {
-            if (Guid.TryParse(Text(item), out var parsed)) list.Add(parsed);
+            if (TryUuid(Text(item), out var parsed)) list.Add(parsed);
             else if (!skip)
             {
                 error = $"{name}[{list.Count}] must be a UUID; got {Got(item, false)}. Every element of "

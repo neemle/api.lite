@@ -237,7 +237,7 @@ public sealed class McpAuthorizationTests
         var authenticated = Run("tenant.perm", arguments, User.ToString());
 
         AssertRefused(anonymous, "Unauthorized");
-        Assert.Equal("Masked answer", authenticated.Text);
+        Assert.Equal("tenantId must be a valid guid", authenticated.Text);
     }
 
     [Fact(DisplayName = "[SEC][APIL-27][F11] the empty tenant id is refused like a text that is no id: the "
@@ -246,7 +246,8 @@ public sealed class McpAuthorizationTests
     {
         var answer = Run("tenant.perm", $$"""{"tenantId":"{{Guid.Empty}}"}""", User.ToString());
 
-        AssertRefused(answer, "Forbidden");
+        IdentifierRefusalTests.AssertInvalid(answer, "tenantId must be a valid guid");
+        Assert.Equal(0, McpSecurityFixtures.Ran);
         Assert.Empty(Asked);
     }
 
