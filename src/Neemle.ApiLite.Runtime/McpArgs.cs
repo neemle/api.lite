@@ -222,7 +222,7 @@ public static class McpArgs
                     error = $"{name} must not be blank; " + McpEmptyString.SetBlankTail;
                     return false;
                 }
-                value = [one];
+                value = [one.Trim()];
                 return true;
             }
             case JsonValueKind.Array:
@@ -241,7 +241,7 @@ public static class McpArgs
                         error = $"{name} must not contain blank values.";
                         return false;
                     }
-                    list.Add(v);
+                    list.Add(v.Trim());
                 }
                 if (list.Count == 0)
                 {

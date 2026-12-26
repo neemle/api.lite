@@ -968,7 +968,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
             if (BodyShapeOf(p.Type) is { } shape && Positional(shape) is { Length: > 0 } fields)
             {
                 var parts = new List<CsExpression>();
-                IReadOnlyList<ValidationRule> enforced = CallsValidator(shape, c)
+                IReadOnlyList<ValidationRule> enforced = CallsValidator(shape, c) || shape.Name.Length > 0
                     ? ValidationGenerator.Enforced(shape, c.Assembly)
                     : [];
                 foreach (var field in fields)
@@ -998,10 +998,12 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                     }
                     if (MemberProse(spc, where, p.Name, shape, field) is not { } read) return null;
                     var stated = ValidationSchemaKeywords.Render(
-                        [.. enforced.Where(rule => rule.Member == field.Name)], PublishExisting, ArgumentSchemaVersion);
+                        [.. enforced.Where(rule => rule.Member == field.Name)], PublishExisting || field.Name.Length > 0,
+                        ArgumentSchemaVersion);
                     if (Bindable(
-                            $"{p.Name}.{field.Name}", field.Type, Casing.Camel(field.Name), read.Hint,
-                            keywords: stated)
+                            $"{p.Name}.{field.Name}", field.Type, Casing.Camel(field.Name),
+                            stated.Length > 0 ? null : read.Hint,
+                            keywords: field.Type.TypeKind == Microsoft.CodeAnalysis.TypeKind.Interface ? "" : stated)
                         is not { } part) return null;
                     parts.Add(Passed(field.Type, part));
                 }
