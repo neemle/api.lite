@@ -68,7 +68,7 @@ public sealed class ValidationOpenApiGoldenTests
 
     internal static readonly string Tail = Line(
         """
-        },"required":["title"]},"Note":{"type":"object","properties":{"text":{"type":"string"}}}}}}
+        },"required":["title","count"]},"Note":{"type":"object","properties":{"text":{"type":"string"}}}}}}
         """);
 
     [Fact(DisplayName = "[UC-026] the document of the four attributes, [ApiParam] parameters and a nested type "

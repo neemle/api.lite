@@ -26,6 +26,11 @@ public sealed class ValidationOpenApiBodyTests
         "items":{"type":"array","items":{"type":"string"},"maxItems":2}
         """);
 
+    // The further members' record also has to carry the rank: a number with no default.
+    private static readonly string AddedTail = Golden.Line("""
+        },"required":["title","count","rank"]},"Note":{"type":"object","properties":{"text":{"type":"string"}}}}}}
+        """);
+
     private static BuildProperties Publishing(string value) => new(new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["build_property.ApiLitePublishValidation"] = value,
@@ -39,7 +44,7 @@ public sealed class ValidationOpenApiBodyTests
                 "title":{"type":"string"},"mail":{"type":"string"},"code":{"type":"string"},
                 "count":{"type":"integer"},"extra":{"$ref":"#/components/schemas/Note"},
                 """)
-            + AddedSchemas + Golden.Tail,
+            + AddedSchemas + AddedTail,
             Golden.Document(Added, BuildProperties.None));
 
     [Fact(DisplayName = "[UC-026] ApiLitePublishValidation adds the e-mail format, minLength and maxLength")]
@@ -51,7 +56,7 @@ public sealed class ValidationOpenApiBodyTests
                 "code":{"type":"string","minLength":2},
                 "count":{"type":"integer"},"extra":{"$ref":"#/components/schemas/Note"},
                 """)
-            + AddedSchemas + Golden.Tail,
+            + AddedSchemas + AddedTail,
             Golden.Document(Added, Publishing("true")));
 
     private const string Reach = """
