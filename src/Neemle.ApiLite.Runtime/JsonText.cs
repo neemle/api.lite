@@ -8,6 +8,12 @@ namespace Neemle.ApiLite;
 // document up front, as it refuses text that does not parse.
 internal static class JsonText
 {
+    internal const string SentTwice = "The request body sends a member twice.";
+
+    internal const string NotValidText = "The request body holds text that is not valid.";
+
+    internal const string NotFinite = "The request body holds a number that is not finite.";
+
     // The walk keeps one frame per open array or object, each holding its enumerator and nothing of its siblings, so
     // its traversal state is as large as the depth of the document, never as wide, and a depth that a caller allowed by
     // parsing with a larger MaxDepth than the default 64 costs no call-stack depth. Each string and member name is
@@ -35,6 +41,45 @@ internal static class JsonText
         catch (InvalidOperationException)
         {
             return false;
+        }
+    }
+
+    internal static string? Fault(ReadOnlySpan<byte> utf8)
+    {
+        var reader = new Utf8JsonReader(utf8, new JsonReaderOptions { MaxDepth = int.MaxValue });
+        var open = new Stack<HashSet<string>>();
+        while (reader.Read())
+        {
+            switch (reader.TokenType)
+            {
+                case JsonTokenType.StartObject:
+                    open.Push(new HashSet<string>(StringComparer.Ordinal));
+                    break;
+                case JsonTokenType.EndObject:
+                    open.Pop();
+                    break;
+                case JsonTokenType.PropertyName when !open.Peek().Add(Decoded(ref reader)):
+                    return SentTwice;
+                case JsonTokenType.String when reader.ValueIsEscaped:
+                    _ = Decoded(ref reader);
+                    break;
+                case JsonTokenType.Number when !(reader.TryGetDouble(out var number) & double.IsFinite(number)):
+                    return NotFinite;
+            }
+        }
+
+        return null;
+    }
+
+    private static string Decoded(ref Utf8JsonReader reader)
+    {
+        try
+        {
+            return reader.GetString()!;
+        }
+        catch (InvalidOperationException failure)
+        {
+            throw new JsonException(NotValidText, failure);
         }
     }
 
