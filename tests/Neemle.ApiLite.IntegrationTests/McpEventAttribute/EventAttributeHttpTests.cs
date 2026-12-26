@@ -33,28 +33,25 @@ public sealed class EventAttributeHttpTests : IAsyncLifetime
 
     private HttpClient client = null!;
 
+    private LoopbackMcpHost openHost = null!;
+
+    private HttpClient openClient = null!;
+
     public async Task InitializeAsync()
     {
         var registration = Load();
-        host = await LoopbackMcpHost.StartAsync(
-            services =>
-            {
-                services.AddApiLite(options =>
-                {
-                    options.Mcp.Events = true;
-                    options.Mcp.EventDelivery = McpEventDelivery.Poll | McpEventDelivery.Push;
-                });
-                services.AddSingleton<IAuthenticator, SecHeaderAuthenticator>();
-                services.AddSingleton<IAuthorizer, GrantsHolder>();
-            },
-            app => McpEndpoint.Map(app, registration, app.Services.GetRequiredService<ApiLiteOptions>()));
-        client = new HttpClient { BaseAddress = host.BaseAddress, Timeout = TimeSpan.FromSeconds(10) };
+        host = await StartAsync(registration, authenticated: true);
+        client = ClientOf(host);
+        openHost = await StartAsync(registration, authenticated: false);
+        openClient = ClientOf(openHost);
     }
 
     public async Task DisposeAsync()
     {
         client.Dispose();
+        openClient.Dispose();
         await host.DisposeAsync();
+        await openHost.DisposeAsync();
     }
 
     [Theory(DisplayName = "[SEC][UC-045] [APIL-114 AC1] over HTTP a declared permission type is listed to its holder "
@@ -94,13 +91,49 @@ public sealed class EventAttributeHttpTests : IAsyncLifetime
         Assert.Equal("text/event-stream", opened.Content.Headers.ContentType!.MediaType);
     }
 
-    private async Task<HttpResponseMessage> SendAsync(string method, string? parameters, string? user, string? name)
+    [Theory(DisplayName = "[SEC][UC-045] [APIL-114 AC3] over HTTP a host with an authenticator answers 401 to an "
+                          + "anonymous caller of the events methods")]
+    [InlineData("events/list", null, null)]
+    [InlineData("events/poll", Named, "alert.raised")]
+    [InlineData("events/stream", Named, "alert.raised")]
+    public async Task Unauthorized(string method, string? parameters, string? name)
+    {
+        using var response = await SendAsync(client, method, parameters, null, name);
+
+        Assert.Equal(401, (int)response.StatusCode);
+        Assert.Equal("{\"error\":\"Unauthorized\"}", await response.Content.ReadAsStringAsync());
+    }
+
+    // A host with an authenticator refuses a caller it cannot name before any method (UC-008 S1), so an anonymous
+    // caller reaches the event gate only on a host that has none.
+    private Task<HttpResponseMessage> SendAsync(string method, string? parameters, string? user, string? name) =>
+        SendAsync(user is null ? openClient : client, method, parameters, user, name);
+
+    private static async Task<HttpResponseMessage> SendAsync(
+        HttpClient target, string method, string? parameters, string? user, string? name)
     {
         using var request = EventsHttpRig.Request(method, parameters, EventsHttpRig.Version, name);
         if (user is not null) request.Headers.Add(SecHeaderAuthenticator.Header, user);
         if (method == "events/stream") request.Headers.Add("Accept", "text/event-stream");
-        return await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+        return await target.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
     }
+
+    private static Task<LoopbackMcpHost> StartAsync(ApiLiteMcpHostRegistration registration, bool authenticated) =>
+        LoopbackMcpHost.StartAsync(
+            services =>
+            {
+                services.AddApiLite(options =>
+                {
+                    options.Mcp.Events = true;
+                    options.Mcp.EventDelivery = McpEventDelivery.Poll | McpEventDelivery.Push;
+                });
+                if (authenticated) services.AddSingleton<IAuthenticator, SecHeaderAuthenticator>();
+                services.AddSingleton<IAuthorizer, GrantsHolder>();
+            },
+            app => McpEndpoint.Map(app, registration, app.Services.GetRequiredService<ApiLiteOptions>()));
+
+    private static HttpClient ClientOf(LoopbackMcpHost started) =>
+        new() { BaseAddress = started.BaseAddress, Timeout = TimeSpan.FromSeconds(10) };
 
     private static ApiLiteMcpHostRegistration Load()
     {
