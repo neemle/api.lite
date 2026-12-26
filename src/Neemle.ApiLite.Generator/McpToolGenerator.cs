@@ -1001,8 +1001,9 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                         [.. enforced.Where(rule => rule.Member == field.Name)], PublishExisting || field.Name.Length > 0,
                         ArgumentSchemaVersion);
                     if (Bindable(
-                            $"{p.Name}.{field.Name}", field.Type, Casing.Camel(field.Name), stated.Length > 0 ? null : read.Hint,
-                            keywords: field.Type.TypeKind == TypeKind.Interface ? "" : stated)
+                            $"{p.Name}.{field.Name}", field.Type, Casing.Camel(field.Name),
+                            stated.Length > 0 ? null : read.Hint,
+                            keywords: field.Type.TypeKind == Microsoft.CodeAnalysis.TypeKind.Interface ? "" : stated)
                         is not { } part) return null;
                     parts.Add(Passed(field.Type, part));
                 }
