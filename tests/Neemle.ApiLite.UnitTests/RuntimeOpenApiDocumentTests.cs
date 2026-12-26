@@ -109,12 +109,14 @@ public sealed class RuntimeOpenApiDocumentTests
         Assert.Throws<ArgumentNullException>(() => OpenApiDocument.ExpandConfiguredMaps("", [], null!));
     }
 
-    [Theory(DisplayName = "a value is in a set ignoring case and white space, and a missing value is in none")]
-    [InlineData(" A ", true)]
-    [InlineData("b", true)]
+    [Theory(DisplayName = "a value is in a set only as it is written, and a missing value is in none")]
+    [InlineData(" A ", false)]
+    [InlineData("b", false)]
+    [InlineData("a", true)]
+    [InlineData("B", true)]
     [InlineData("c", false)]
     [InlineData(null, false)]
-    public void In_set_ignores_case_and_white_space(string? value, bool expected) =>
+    public void In_set_is_ordinal(string? value, bool expected) =>
         Assert.Equal(expected, ApiParamChecks.InSet(value, ["a", "B"]));
 
     [Theory(DisplayName = "the formats uuid, date and date-time are checked, any other format accepts nothing")]
