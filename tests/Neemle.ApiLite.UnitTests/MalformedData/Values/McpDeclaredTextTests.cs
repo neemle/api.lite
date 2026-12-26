@@ -21,7 +21,10 @@ public sealed class McpDeclaredTextTests
         var host = new ToolsCallRoutineTests.CountingHost();
         await using var rig = await StartAsync(host);
 
-        var reply = await rig.SendAsync(Request(Encoding.GetEncoding(charset.Trim('"')).GetBytes(Call), charset, modern));
+        // A modern request states its protocol version and capabilities under params._meta, or it is refused unread.
+        var call = modern ? ModernMeta.Complete(Call) : Call;
+
+        var reply = await rig.SendAsync(Request(Encoding.GetEncoding(charset.Trim('"')).GetBytes(call), charset, modern));
 
         using var answer = JsonDocument.Parse(reply.Body);
         Assert.Equal("é", answer.RootElement.GetProperty("id").GetString());

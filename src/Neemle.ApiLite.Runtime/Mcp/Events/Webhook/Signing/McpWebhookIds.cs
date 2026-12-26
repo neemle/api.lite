@@ -10,6 +10,6 @@ internal static class McpWebhookIds
         ArgumentNullException.ThrowIfNull(source);
         Span<byte> bytes = stackalloc byte[IdBytes];
         source.Fill(bytes);
-        return Prefix + Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        return Prefix + McpBase64Url.Encode(bytes);
     }
 }
