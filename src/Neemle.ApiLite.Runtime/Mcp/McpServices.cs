@@ -14,6 +14,7 @@ internal static class McpServices
         services.TryAddSingleton(provider => new McpDistributorSlot(provider));
         services.TryAddSingleton<IMcpToolRegistry>(Registry);
         services.TryAddSingleton<IMcpEventTypeRegistry>(EventTypes);
+        services.TryAddSingleton<IMcpEventSource>(EventSource);
         services.TryAddSingleton(_ => new McpIndexCache());
         services.TryAddSingleton(provider => new McpStreamBudget(
             provider.GetRequiredService<ApiLiteOptions>().Mcp.MaxStreams));
@@ -27,6 +28,7 @@ internal static class McpServices
             ["tools/call"] = McpModernToolsCall.HandleAsync,
             [McpSubscriptionsListen.Method] = McpSubscriptionsListen.HandleAsync,
             [McpEventsList.Method] = McpEventsGate.Guard(McpEventsList.HandleAsync),
+            [McpEventsPoll.Method] = McpEventsGate.Guard(McpEventsPoll.HandleAsync),
         }));
     }
 
@@ -59,6 +61,9 @@ internal static class McpServices
 
     private static InMemoryMcpEventTypeRegistry EventTypes(IServiceProvider provider) => new(
         () => provider.GetRequiredService<ApiLiteOptions>().Mcp.EventDelivery, provider.GetService<IMcpChangeSignal>());
+
+    private static InMemoryMcpEventSource EventSource(IServiceProvider provider) =>
+        new(provider.GetRequiredService<ApiLiteOptions>().Mcp);
 
     private static InMemoryMcpToolRegistry Registry(IServiceProvider provider)
     {
