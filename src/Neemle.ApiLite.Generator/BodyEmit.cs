@@ -19,12 +19,12 @@ internal static class BodyEmit
             Cs.Unary(CsOperator.Not, ContextBody(charset).Call(EndpointEmit.Ctx.Member("Request"))), NotJson());
         foreach (var statement in Find(body)) yield return statement;
         foreach (var statement in Read(body, value)) yield return statement;
-        foreach (var statement in Maps(body, value)) yield return statement;
-        if (body.Validate)
-            foreach (var statement in Validation(body, value)) yield return statement;
         if (body.Shape is not null)
             yield return EndpointEmit.Refuse(
                 Cs.Unary(CsOperator.Not, CsEmit.IsNull(Cs.Id(Missing))), EndpointEmit.Text(Cs.Id(Missing), 400));
+        foreach (var statement in Maps(body, value)) yield return statement;
+        if (body.Validate)
+            foreach (var statement in Validation(body, value)) yield return statement;
     }
 
     // The member the body leaves out or sends as null is looked for before the body is read, and answered after the
