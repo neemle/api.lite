@@ -83,7 +83,7 @@ public sealed class ApiGeneratorParameterShapeTests
             $"[Authorize][Get(\"u\")] public Task A([CurrentUser] {type} user) => Task.CompletedTask;")
             .Text("ApiLite.Endpoints.g.cs"));
 
-        Assert.Contains("global::System.Guid.Parse(__uid)", Text("Guid"));
+        Assert.Contains("__cu_guid", Text("Guid"));
         var other = Text("string");
         Assert.DoesNotContain("Guid.Parse", other);
         Assert.Contains("__uid", other);
