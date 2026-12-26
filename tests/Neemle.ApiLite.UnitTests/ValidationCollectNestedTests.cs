@@ -122,6 +122,31 @@ public sealed class ValidationCollectNestedTests
             [Valid] public List<Shelf>? Shelves { get; set; }
         }
 
+        public sealed class Rack(params Shelf[] shelves) : IReadOnlyList<Shelf>
+        {
+            public int Reads { get; private set; }
+
+            public int Count => shelves.Length;
+
+            public Shelf this[int index]
+            {
+                get
+                {
+                    Reads++;
+                    return shelves[index];
+                }
+            }
+
+            public IEnumerator<Shelf> GetEnumerator() => throw new NotSupportedException();
+
+            IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+        }
+
+        public sealed class Depot
+        {
+            [Valid] public IReadOnlyList<Shelf>? Shelves { get; set; }
+        }
+
         public sealed class Mixed
         {
             [Required] public string? First { get; set; }
@@ -171,6 +196,9 @@ public sealed class ValidationCollectNestedTests
 
             public static object Stacked(Endless first, Endless second) =>
                 new Store { Shelves = new() { new Shelf { Lines = first }, new Shelf { Lines = second } } };
+
+            public static object Racked(Endless first, Endless second) =>
+                new Depot { Shelves = new Rack(new Shelf { Lines = first }, new Shelf { Lines = second }) };
 
             public static object SentNull() => new Patch
             {
@@ -314,6 +342,19 @@ public sealed class ValidationCollectNestedTests
         Assert.Equal((ValidationErrorSink.Cap, true), (sink.Count, sink.Truncated));
         Assert.Equal("shelves[0].lines[0].amount", sink.Errors[0].Field);
         Assert.Equal((101, 0), (Reads(first), Reads(second)));
+    }
+
+    [Fact(DisplayName = "[SEC][UC-027] the level above reads no further element once the cap is reached below it",
+        Timeout = 10_000)]
+    public async Task The_cap_ends_the_outer_loop()
+    {
+        var body = Make("Racked", Created("Endless"), Created("Endless"));
+        var shelves = body.GetType().GetProperty("Shelves")!.GetValue(body)!;
+
+        var sink = await Task.Run(() => Collect(body));
+
+        Assert.Equal((ValidationErrorSink.Cap, true), (sink.Count, sink.Truncated));
+        Assert.Equal(1, Reads(shelves));
     }
 
     [Fact(DisplayName = "[SEC][UC-027] walking a hundred thousand valid elements builds no path text")]
