@@ -46,6 +46,9 @@ public sealed class ValidationOptionsMatrixBodyTests
             // Read by the ApiLiteJson=stj row only.
             [System.Text.Json.Serialization.JsonSerializable(typeof(Form))]
             [System.Text.Json.Serialization.JsonSerializable(typeof(Done))]
+            // The generator reads a context's naming from this attribute, so it states what the options below do.
+            [System.Text.Json.Serialization.JsonSourceGenerationOptions(
+                PropertyNamingPolicy = System.Text.Json.Serialization.JsonKnownNamingPolicy.CamelCase)]
             public sealed class MatrixJson() : System.Text.Json.Serialization.JsonSerializerContext(null)
             {
                 private static readonly System.Text.Json.JsonSerializerOptions Options = new()
@@ -216,8 +219,8 @@ public sealed class ValidationOptionsMatrixBodyTests
     [InlineData("{}", "Name is required")]
     [InlineData("""{"name":"abcd"}""", "Name must be at most 3 characters")]
     [InlineData("""{"name":"n","code":"c"}""", "Code must be at least 2 characters")]
-    [InlineData("""{"name":"n","mail":"nobody"}""", "Mail must be a valid email")]
-    [InlineData("""{"name":"n","count":11}""", "Count must be at most 10")]
+    [InlineData("""{"name":"n","code":"ab","mail":"nobody"}""", "Mail must be a valid email")]
+    [InlineData("""{"name":"n","code":"ab","count":11}""", "Count must be at most 10")]
     [InlineData(Broken, "Name must be at most 3 characters")]
     public async Task Publication_never_changes_enforcement(string body, string text)
     {
