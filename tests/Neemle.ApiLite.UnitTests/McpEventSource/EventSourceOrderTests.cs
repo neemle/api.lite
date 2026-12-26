@@ -9,10 +9,6 @@ public sealed class EventSourceOrderTests
     private static readonly DateTimeOffset Start = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
     private static readonly TimeSpan Bound = TimeSpan.FromSeconds(60);
 
-    // How long the second publisher is given to overtake the held one. A source that takes the time under its lock
-    // keeps the second one waiting for all of it.
-    private static readonly TimeSpan Overtake = TimeSpan.FromSeconds(2);
-
     [Fact(DisplayName = "[UC-045] [APIL-165] a clock stepped back gives an occurrence the time of the one before it "
         + "of its event type, and the clock's again once it has passed that; another type keeps its own")]
     public async Task A_clock_stepped_back_does_not_turn_the_timestamps_back()
@@ -48,8 +44,11 @@ public sealed class EventSourceOrderTests
 
         var early = OnItsOwnThread(source);
         Assert.True(held.AtSeam.Wait(Bound));
-        var late = OnItsOwnThread(source);
-        await Task.WhenAny(late, Task.Delay(Overtake));
+        Thread? second = null;
+        var late = OnItsOwnThread(source, thread => Volatile.Write(ref second, thread));
+        // The held one is let go once the second has either overtaken it, or is blocked behind it, as it is in a
+        // source that takes the time under its lock. The bound only detects a failure.
+        Assert.True(SpinWait.SpinUntil(() => late.IsCompleted || Blocked(Volatile.Read(ref second)), Bound));
         held.Release.Set();
         await Task.WhenAll(early, late);
         var read = await Read(source, first);
@@ -59,8 +58,17 @@ public sealed class EventSourceOrderTests
         Assert.Equal(times.Order(), times);
     }
 
-    private static Task<McpEventOccurrence> OnItsOwnThread(IMcpEventSource source) =>
-        Task.Factory.StartNew(() => Publish(source), TaskCreationOptions.LongRunning).Unwrap();
+    private static Task<McpEventOccurrence> OnItsOwnThread(IMcpEventSource source, Action<Thread>? started = null) =>
+        Task.Factory.StartNew(
+            () =>
+            {
+                started?.Invoke(Thread.CurrentThread);
+                return Publish(source);
+            },
+            TaskCreationOptions.LongRunning).Unwrap();
+
+    private static bool Blocked(Thread? thread) =>
+        thread is not null && (thread.ThreadState & System.Threading.ThreadState.WaitSleepJoin) != 0;
 
     private sealed class SetClock : TimeProvider
     {
