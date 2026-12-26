@@ -29,6 +29,9 @@ public sealed class ValidationOpenApiBodyTests
 
             public sealed record Seen(string Result);
 
+            // The generator reads a context's naming from this attribute, so it states what the options below do.
+            [System.Text.Json.Serialization.JsonSourceGenerationOptions(
+                PropertyNamingPolicy = System.Text.Json.Serialization.JsonKnownNamingPolicy.CamelCase)]
             [System.Text.Json.Serialization.JsonSerializable(typeof(Order))]
             [System.Text.Json.Serialization.JsonSerializable(typeof(Seen))]
             public sealed class ShopJson() : System.Text.Json.Serialization.JsonSerializerContext(null)

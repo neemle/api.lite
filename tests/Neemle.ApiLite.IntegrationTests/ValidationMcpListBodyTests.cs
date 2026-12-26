@@ -71,7 +71,16 @@ public sealed class ValidationMcpListBodyTests
             }
 
             [McpToolHost]
-            public partial class ToolMcp : McpHost;
+            public partial class ToolMcp : McpHost
+            {
+                // No RegistrationGenerator runs here, so the host names its own tools.
+                protected override IReadOnlyList<McpToolSpec> Catalogue => GeneratedCatalogue();
+
+                protected override Task<string>? Dispatch(
+                    string name, IServiceProvider services, McpCaller caller, string id, Guid userId,
+                    System.Text.Json.JsonElement arguments) =>
+                    GeneratedTool(name, services, caller, id, userId, arguments);
+            }
         }
         """;
 
