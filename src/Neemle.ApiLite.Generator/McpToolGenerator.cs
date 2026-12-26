@@ -1943,6 +1943,12 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         var bindings = new List<CsStatement>();
         var parts = new List<string>();
         var index = 0;
+        var declared = Positional(shape).Select(x => Cs.Literal(Casing.Camel(x.Name))).ToArray();
+        bindings.Add(Guard(
+            Gen.Not(Args.Member("TryDeclaredMembers").Call(
+                Cs.Id("__el"), Cs.Id("__path"), Gen.ArrayOf(Cs.Type<string>(), declared),
+                Gen.Out(Cs.Id("__err")))),
+            Cs.Return(Cs.Literal(false))));
         foreach (var member in Positional(shape))
         {
             var argument = Casing.Camel(member.Name);

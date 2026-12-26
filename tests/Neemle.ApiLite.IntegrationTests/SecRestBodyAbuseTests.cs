@@ -186,19 +186,16 @@ public sealed class SecRestBodyAbuseTests
         Assert.Equal((1, 0), (at.Ran, over.Ran));
     }
 
-    [Theory(DisplayName = "[SEC][UC-003] a repeated member is read once, last value wins, and the action receives the "
-                          + "SAME value the validator judged, in both orders")]
-    [InlineData("""{"name":"ok","name":"","code":"c"}""", 400, "Name is required")]
-    [InlineData("""{"name":"","name":"ok","code":"c"}""", 200, "ran:ok|c|user|0")]
-    [InlineData("""{"name":"123456789","name":"short","code":"c"}""", 200, "ran:short|c|user|0")]
-    [InlineData("""{"name":"short","name":"123456789","code":"c"}""", 400, "Name must be at most 8 characters")]
-    public async Task A_repeated_member_is_validated_and_bound_as_one_value(string body, int status, string expected)
+    [Theory(DisplayName = "[SEC][UC-003] a repeated member is refused in both orders, and the action does not run")]
+    [InlineData("""{"name":"ok","name":"","code":"c"}""")]
+    [InlineData("""{"name":"","name":"ok","code":"c"}""")]
+    [InlineData("""{"name":"123456789","name":"short","code":"c"}""")]
+    [InlineData("""{"name":"short","name":"123456789","code":"c"}""")]
+    public async Task A_repeated_member_is_refused(string body)
     {
         var response = await Post(Json(body), "application/json");
 
-        Assert.Equal(status, response.Status);
-        Assert.Equal(status == 200 ? 1 : 0, response.Ran);
-        Assert.Contains(expected, response.Text, StringComparison.Ordinal);
+        Assert.Equal((400, "{\"error\":\"invalid JSON body\"}", 0), (response.Status, response.Text, response.Ran));
     }
 
     [Theory(DisplayName = "[SEC][UC-003] mass assignment: a member the codec leaves out ([WireIgnore] Role) cannot be "
