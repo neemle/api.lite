@@ -22,7 +22,7 @@ public sealed class DemoFormTests
 
     private const string ToolsListGolden = "794acf0e28bded54a3ad1ef74c7b125320151b48720d8257df2bb00ddd3468f3";
 
-    private const string McpToolsGolden = "061475bcd2e0747d05f4f0d2618a634659299fce2b197341018c95462ded28c0";
+    private const string McpToolsGolden = "7ef6bff9b9aa7d232475abcc2a3e64a22d04ca786f83fd8232a8f5d9199b336a";
 
     private const string TenancyLine = "    [McpTenancy(McpTenancyClass.TenantFree, Reason = \"the demo has no tenants\")]\n";
 

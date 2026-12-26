@@ -156,9 +156,12 @@ query parameter sent twice (`?d=1&d=2`).
   absent or empty value is `null`. A `string?` takes any text.
 - MCP, arguments: an optional `Guid?`, `int?` or `double?` argument that cannot be read answers a tool error that names
   it (an optional `Guid?` with a `Malformed` literal answers that literal). An absent, JSON `null` or empty argument is
-  `null`. A `string` or `bool` argument of the wrong JSON kind is refused before dispatch, as before. An optional
-  `JsonLiteValue?` argument nested deeper than 64 levels answers a tool error that names it; a required one answers the
-  `Mask`.
+  `null`. A required id, number or date sent as an empty string (required by its type, by `Required` or by
+  `RequiredGroups`) answers a `Validation` tool error `<name> is required` and nothing runs. A `string` or `bool` argument of the wrong JSON kind is refused before dispatch, as before. An optional
+  `JsonLiteValue?` argument nested deeper than 64 levels answers a tool error that names it.
+- MCP, a required `Guid`, `int`, `double` or `JsonLiteValue` argument that cannot be read answers a tool error of kind
+  `Validation` that names it (`id must be a valid guid`), or its `Malformed` literal when it declares one. So does an id
+  a model is asked about that is empty, unreadable or `Guid.Empty`. Neither answers `Forbidden` or the `Mask`.
 - MCP, a `JsonLiteValue` argument that holds an object with a repeated member, or a number that overflows a `double`,
   is refused like any other argument that cannot be read.
 - MCP, `arguments` itself: it is a JSON object. Any other JSON value answers a tool error, also for a tool that needs
