@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using Xunit;
 using static Neemle.ApiLite.Tests.ContextJsonBodyTests;
 
@@ -43,6 +44,21 @@ public sealed class RequiredBodyWalkTests
     [InlineData("""{"other":1}""", true, "name is required")]
     public async Task Names_follow_the_case_rule(string body, bool ignoreCase, string? violation) =>
         Assert.Equal(violation is null ? null : ValidationResponse.ErrorBody(violation), await Find(body, ignoreCase));
+
+    [Theory(DisplayName = "[APIL-211 AC17] a naming policy set on the options spells every name that states none "
+                          + "of its own")]
+    [InlineData("""{"name":"a","ID":1}""", null)]
+    [InlineData("""{"Name":"a","ID":1}""", "name is required")]
+    [InlineData("""{"name":"a"}""", "ID is required")]
+    public async Task A_naming_policy_spells_the_names(string body, string? violation)
+    {
+        var request = Request(Encoding.UTF8.GetBytes(body), "application/json");
+
+        var found = await RequiredBody.FindAsync(
+            request, """[{"Name":[3,-1],"ID":[3,-1,1]}]""", false, 0, JsonNamingPolicy.CamelCase);
+
+        Assert.Equal(violation is null ? null : ValidationResponse.ErrorBody(violation), found);
+    }
 
     [Fact(DisplayName = "[SEC][APIL-211 AC17] a body deeper than 64 levels is walked as deep as its context allows")]
     public async Task A_deep_body_is_walked_to_the_context_depth()

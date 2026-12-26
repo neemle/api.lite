@@ -81,6 +81,12 @@ public sealed class RequiredShapeTests
                 public Optional<List<string>> Items { get; set; }
             }
 
+            public sealed class Named
+            {
+                [JsonPropertyName("ID")] public int Id { get; set; }
+                public string Name { get; set; } = null!;
+            }
+
             public sealed class Free
             {
                 public string? Text { get; set; }
@@ -181,6 +187,10 @@ public sealed class RequiredShapeTests
         Assert.Equal(1002, Objects(
             string.Join(" ", types) + " public sealed class Root { " + string.Join(" ", members) + " }", "Root"));
     }
+
+    [Fact(DisplayName = "[APIL-211 AC17] under System.Text.Json a name a member states itself is marked")]
+    public void A_stated_name_is_marked() =>
+        Assert.Equal("""[{"ID":[3,-1,1],"name":[3,-1]}]""", Shape("Named", "stj"));
 
     [Fact(DisplayName = "[APIL-211 AC17] a body that asks nothing has no shape")]
     public void Nothing_asked_is_no_shape() => Assert.Null(Shape("Free"));

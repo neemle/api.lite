@@ -49,7 +49,7 @@ internal sealed class RequiredMembers
     }
 
     private static ITypeSymbol Bare(ITypeSymbol type) =>
-        type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } wrapped
+        type is INamedTypeSymbol wrapped && wrapped.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T
             ? wrapped.TypeArguments[0]
             : type;
 
@@ -59,9 +59,9 @@ internal sealed class RequiredMembers
             : type.NullableAnnotation != NullableAnnotation.NotAnnotated;
 
     private static string? Wrapper(ITypeSymbol type) =>
-        type.OriginalDefinition.ToDisplayString() is var name
+        type is INamedTypeSymbol { TypeArguments.Length: 1 }
+        && type.OriginalDefinition.ToDisplayString() is var name
         && name.StartsWith("Neemle.ApiLite.", System.StringComparison.Ordinal)
-        && type is INamedTypeSymbol { TypeArguments.Length: 1 }
             ? name
             : null;
 
@@ -127,10 +127,18 @@ internal sealed class RequiredMembers
     {
         var members = new List<string>();
         foreach (var member in codec.Members(type))
-            if (codec.Name(member) is { } name)
-                members.Add("\"" + JsonEncodedText.Encode(name) + "\":" + Entry(type, member, depth));
+        {
+            if (codec.Name(member) is not { } name) continue;
+            var entry = Entry(type, member, depth);
+            members.Add("\"" + JsonEncodedText.Encode(name) + "\":"
+                + (States(member) ? entry.Substring(0, entry.Length - 1) + ",1]" : entry));
+        }
+
         return "{" + string.Join(",", members) + "}";
     }
+
+    private bool States(ISymbol member) => wire.SystemTextJson && member.GetAttributes()
+        .Any(a => a.ClassName() == "System.Text.Json.Serialization.JsonPropertyNameAttribute");
 
     private string Entry(INamedTypeSymbol owner, ISymbol member, int depth)
     {
