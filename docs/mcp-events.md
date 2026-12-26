@@ -207,4 +207,6 @@ timeout is not verified by a test.
 - A claim has no renewal in the port: a lease that lapses during delivery can give a duplicate.
 - A saved cursor that the source refuses (a durable store over the in-memory source after a restart) stops that
   subscription's delivery; nothing is reported.
+- A system clock set forward while `events/stream` replays with `maxAgeMs` can age out an occurrence that was young
+  enough when the stream opened; `truncated` reports it.
 - Secret rotation with two signatures, `deliveryStatus` and endpoint suspension are not implemented.
