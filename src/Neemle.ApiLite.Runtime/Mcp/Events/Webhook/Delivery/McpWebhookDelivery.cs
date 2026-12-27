@@ -6,12 +6,14 @@ namespace Neemle.ApiLite;
 
 // Delivery to the webhook subscriptions. The event source has no publish notification, so each subscription is read from
 // its saved position every WebhookReadMs, one pass of a subscription at a time: the position is the backlog, and a
-// message that is being retried delays its own subscription only. Delivery is at least once.
+// message that is being retried delays its own subscription only. A pass holds the store's claim, so one instance
+// delivers a subscription at a time. Delivery is at least once.
 internal sealed class McpWebhookDelivery(IServiceProvider services, McpRandomSource random)
 {
     private const int MaxDoublings = 20;
 
     private readonly Dictionary<string, Task> passes = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, CancellationTokenSource> running = new(StringComparer.Ordinal);
     private long dropped;
 
     // The messages given up on: refused for good (410, 413) or out of attempts.
@@ -55,19 +57,34 @@ internal sealed class McpWebhookDelivery(IServiceProvider services, McpRandomSou
         return [.. passes.Values];
     }
 
+    // Ends the pass of a subscription this instance is delivering: the attempt in flight and every retry after it.
+    internal Task CancelAsync(string id)
+    {
+        lock (running) return running.TryGetValue(id, out var pass) ? pass.CancelAsync() : Task.CompletedTask;
+    }
+
     private async Task PassAsync(string id, CancellationToken stopping)
     {
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(stopping);
+        lock (running) running[id] = cancel;
         try
         {
+            // The claim is declared after the scope, so it is freed before the scope of the store ends.
             await using var scope = services.CreateAsyncScope();
             var pass = scope.ServiceProvider;
-            if (await Store(pass).FindAsync(id, stopping) is { } subscription && !Ended(subscription))
-                await DeliverAsync(pass, subscription, stopping);
+            await using var claim = await Store(pass).TryClaimAsync(id, cancel.Token);
+            if (claim is not null
+                && await Store(pass).FindAsync(id, cancel.Token) is { } subscription && !Ended(subscription))
+                await DeliverAsync(pass, subscription, cancel.Token);
         }
         catch (Exception)
         {
-            // Whatever a source, a store or the application's code throws ends this pass and keeps the position for
-            // the next one. Nothing of it is reported: it could hold the secret.
+            // Whatever a source, a store or the application's code throws, and a cancellation, ends this pass and
+            // keeps the position for the next one. Nothing of it is reported: it could hold the secret.
+        }
+        finally
+        {
+            lock (running) running.Remove(id);
         }
     }
 
@@ -96,14 +113,16 @@ internal sealed class McpWebhookDelivery(IServiceProvider services, McpRandomSou
                 return;
             foreach (var occurrence in batch.Events)
             {
-                if (Ended(subscription) || !await MessageAsync(
+                if (!await MessageAsync(
                         pass, subscription, McpWebhookIds.NewWebhookId(random),
-                        McpWebhookMessages.Event(subscription.Name, occurrence), stopping))
+                        McpWebhookMessages.Event(subscription.Name, occurrence), stopping)
+                    || !await MoveAsync(subscription.Id, cursor, occurrence.Cursor, stopping))
                     return;
-                cursor = await MoveAsync(pass, subscription.Id, cursor, occurrence.Cursor, stopping);
+                cursor = occurrence.Cursor;
             }
 
-            cursor = await MoveAsync(pass, subscription.Id, cursor, batch.Cursor, stopping);
+            if (!await MoveAsync(subscription.Id, cursor, batch.Cursor, stopping)) return;
+            cursor = batch.Cursor;
             maxAge = null;
         }
         while (batch.HasMore && batch.Events.Count > 0);
@@ -128,11 +147,20 @@ internal sealed class McpWebhookDelivery(IServiceProvider services, McpRandomSou
         return TimeSpan.FromTicks(Math.Max(age.Ticks, Math.Min(grown.Ticks, bound.Ticks)));
     }
 
-    private static async Task<string> MoveAsync(
-        IServiceProvider pass, string id, string from, string to, CancellationToken stopping)
+    // False: the subscription was removed, or a refresh moved it, during the pass; that position stands.
+    private async Task<bool> MoveAsync(string id, string from, string to, CancellationToken stopping)
     {
-        if (to != from) await Store(pass).SaveCursorAsync(id, to, stopping);
-        return to;
+        if (to == from) return true;
+        await using var scope = services.CreateAsyncScope();
+        return await Store(scope.ServiceProvider).SaveCursorAsync(id, from, to, stopping);
+    }
+
+    // Read in a scope of its own each time: a scoped store may keep what it has read, and would miss a removal or a
+    // new secret.
+    private async Task<McpWebhookSubscription?> HeldAsync(string id, CancellationToken stopping)
+    {
+        await using var scope = services.CreateAsyncScope();
+        return await Store(scope.ServiceProvider).FindAsync(id, stopping);
     }
 
     private static McpEventsStreamEnd? Changed(
@@ -144,7 +172,8 @@ internal sealed class McpWebhookDelivery(IServiceProvider services, McpRandomSou
             McpEventsStreamEnd.NoWebhook);
     }
 
-    // Before each message the type, its Gate and its Access are asked again. False: the subscription has ended.
+    // Before each message the type, its Gate and its Access are asked again. False: the subscription has ended, and the
+    // message is not finished.
     private async Task<bool> MessageAsync(
         IServiceProvider pass, McpWebhookSubscription subscription, string webhookId, byte[] body,
         CancellationToken stopping)
@@ -153,8 +182,7 @@ internal sealed class McpWebhookDelivery(IServiceProvider services, McpRandomSou
             return await TerminateAsync(pass, subscription, gone, stopping);
         if (!await AdmittedAsync(subscription, type, stopping))
             return await TerminateAsync(pass, subscription, McpEventsStreamEnd.Revoked, stopping);
-        await PostAsync(pass, subscription, webhookId, body, stopping);
-        return true;
+        return await PostAsync(pass, subscription.Id, webhookId, body, stopping);
     }
 
     // A scope of its own: there is no request whose services could be asked.
@@ -170,26 +198,30 @@ internal sealed class McpWebhookDelivery(IServiceProvider services, McpRandomSou
     private async Task<bool> TerminateAsync(
         IServiceProvider pass, McpWebhookSubscription subscription, McpEventsStreamEnd end, CancellationToken stopping)
     {
-        await PostAsync(pass, subscription, ControlId("terminated"), McpWebhookMessages.Terminated(end), stopping);
-        await Store(pass).RemoveAsync(subscription.Id, stopping);
+        await PostAsync(pass, subscription.Id, ControlId("terminated"), McpWebhookMessages.Terminated(end), stopping);
+        // Only the subscription that was judged: one refreshed since then stays.
+        await using var scope = services.CreateAsyncScope();
+        await Store(scope.ServiceProvider).RemoveRevisionAsync(subscription.Id, subscription.Revision, stopping);
         return false;
     }
 
-    // Every attempt of a message carries its id and its bytes, with a timestamp and a signature of its own.
-    private async Task PostAsync(
-        IServiceProvider pass, McpWebhookSubscription subscription, string webhookId, byte[] body,
-        CancellationToken stopping)
+    // Every attempt of a message carries its id and its bytes, with a timestamp and a signature of its own. The
+    // subscription is read again before each one: a refresh may have replaced its secret, and one that is removed or
+    // expired gets nothing more. False: it is gone.
+    private async Task<bool> PostAsync(
+        IServiceProvider pass, string id, string webhookId, byte[] body, CancellationToken stopping)
     {
         var options = Options;
         var client = pass.GetRequiredService<IMcpWebhookClient>();
-        var signer = new McpWebhookSigner(subscription.Secret);
         for (var attempt = 1; ; attempt++)
         {
-            var headers = signer.Sign(
-                webhookId, options.TimeProvider.GetUtcNow().ToUnixTimeSeconds(), body, subscription.Id);
+            if (await HeldAsync(id, stopping) is not { } subscription || Ended(subscription))
+                return false;
+            var headers = new McpWebhookSigner(subscription.Secret).Sign(
+                webhookId, options.TimeProvider.GetUtcNow().ToUnixTimeSeconds(), body, id);
             var answer = await McpWebhookAttempt.SendAsync(
                 client, new McpWebhookRequest(subscription.Url, headers, body), stopping);
-            if (answer is { Outcome: McpWebhookOutcome.Answered, Status: >= 200 and < 300 }) return;
+            if (answer is { Outcome: McpWebhookOutcome.Answered, Status: >= 200 and < 300 }) return true;
             // A client may answer a cancelled attempt instead of throwing: the message is not finished, not dropped.
             stopping.ThrowIfCancellationRequested();
             if (answer is { Outcome: McpWebhookOutcome.Answered, Status: 410 or 413 }
@@ -199,6 +231,7 @@ internal sealed class McpWebhookDelivery(IServiceProvider services, McpRandomSou
         }
 
         Interlocked.Increment(ref dropped);
+        return true;
     }
 
     // The base, doubled for each attempt made, and a random part under the base.
