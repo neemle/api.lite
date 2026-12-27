@@ -32,7 +32,9 @@ public class McpStrictSetBinderTests
     {
         var entry = Catalogue(Emit(Fixture()));
 
-        Assert.Contains("new(\"labels\", \"array\", false, null, true, null)", entry, StringComparison.Ordinal);
+        Assert.Contains(
+            "new(\"labels\", \"array\", false, null, true, null, RequiredByTool: true)",
+            entry, StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "the two set kinds bind through two different helpers, so neither reads the other's shape")]

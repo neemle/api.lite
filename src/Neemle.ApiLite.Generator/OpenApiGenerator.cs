@@ -94,14 +94,17 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
                 ModelHooks.Forbids(security, declarations), routeParams, bodySchema, queryParams.ToImmutableArray()));
         }
         var schemas = new List<Schema>();
-        for (var i = 0; i < body.Types.Count; i++) schemas.Add(ReadSchema(body, body.Types[i], s.ContainingAssembly));
+        var asked = new RequiredMembers(wire, s.ContainingAssembly);
+        for (var i = 0; i < body.Types.Count; i++)
+            schemas.Add(ReadSchema(body, body.Types[i], s.ContainingAssembly, asked));
         return new ControllerDoc(
             ops.ToImmutableArray(), schemas.ToImmutableArray(), body.Bodies.ToImmutableArray(),
             body.Overflows.ToImmutableArray());
     }
 
     private static Schema ReadSchema(
-        OpenApiBodySchema body, (INamedTypeSymbol Type, int Depth) found, IAssemblySymbol host)
+        OpenApiBodySchema body, (INamedTypeSymbol Type, int Depth) found, IAssemblySymbol host,
+        RequiredMembers asked)
     {
         var (t, depth) = found;
         var (props, containers, refusals) = (new List<SchemaProp>(), new List<string>(), new List<string>());
@@ -111,7 +114,8 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
         foreach (var member in body.Members(t))
         {
             if (body.Name(member) is not { } name) continue;
-            var required = HasAttr(member, "Neemle.ApiLite.Validation.RequiredAttribute");
+            var required = HasAttr(member, "Neemle.ApiLite.Validation.RequiredAttribute")
+                || asked.Demands(t, member);
             if (member is IPropertySymbol property && ConfiguredMapContainer.Marks(property) is { } shaped)
             {
                 var where = Where($"{t.Name}.{name}", member.ContainingAssembly, host);

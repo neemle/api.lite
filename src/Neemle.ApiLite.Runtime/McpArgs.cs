@@ -216,7 +216,18 @@ public static class McpArgs
         + (sent is null ? "" : $"; got \"{Echo(sent)}\"")
         + ". " + McpEmptyString.Clear + " A value that is neither is refused rather than guessed. Nothing was changed.";
 
-    public static bool TryStrSet(JsonElement a, string name, out List<string>? value, out string error)
+    public static bool TryStrSet(JsonElement a, string name, out List<string>? value, out string error) =>
+        TryStrSet(a, name, out value, out error, false);
+
+    public static bool TryStrSet(
+        JsonElement a, string name, out List<string>? value, out string error, bool emptyTaken) =>
+        ReadStrings(a, name, emptyTaken, out value, out error);
+
+    public static bool TryStrList(JsonElement a, string name, out List<string>? value, out string error) =>
+        TryStrSet(a, name, out value, out error, true);
+
+    private static bool ReadStrings(
+        JsonElement a, string name, bool emptyTaken, out List<string>? value, out string error)
     {
         value = null;
         error = "";
@@ -233,7 +244,7 @@ public static class McpArgs
                     error = $"{name} must not be blank; " + McpEmptyString.SetBlankTail;
                     return false;
                 }
-                value = [one.Trim()];
+                value = [one];
                 return true;
             }
             case JsonValueKind.Array:
@@ -252,9 +263,9 @@ public static class McpArgs
                         error = $"{name} must not contain blank values.";
                         return false;
                     }
-                    list.Add(v.Trim());
+                    list.Add(v);
                 }
-                if (list.Count == 0)
+                if (list.Count == 0 && !emptyTaken)
                 {
                     error = EmptySetArgumentMessage(name);
                     return false;
@@ -382,6 +393,13 @@ public static class McpArgs
 
     public static bool TryGuidSet(JsonElement a, string name, out List<Guid>? value, out string error) =>
         McpScalarReads.TryGuidSet(a, name, false, out value, out error);
+
+    public static string? Unsent(JsonElement a, string name) => McpScalarReads.Unsent(a, name);
+
+    public static string? Omitted(JsonElement a, bool blankOmits, params string[] names) =>
+        !names.Any(name => McpScalarReads.Member(a, name, out _)) || (blankOmits && OnlyEmpty(a, names))
+            ? string.Join(" or ", names) + " is required"
+            : null;
 
     public static bool TryReadable(JsonElement a, string name, string form, out string error) =>
         McpScalarReads.TryReadable(a, name, form, out error);

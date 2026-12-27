@@ -35,7 +35,7 @@ public static class McpToolsListJson
                     sb.Append('}');
                 }
                 sb.Append('}');
-                var req = args.Where(x => x.Required).Select(x => $"\"{McpWire.J(x.Name)}\"").ToArray();
+                var req = args.Where(x => x.Required || x.RequiredByTool).Select(x => $"\"{McpWire.J(x.Name)}\"").ToArray();
                 if (req.Length > 0) sb.Append($",\"required\":[{string.Join(',', req)}]");
             }
             sb.Append('}');

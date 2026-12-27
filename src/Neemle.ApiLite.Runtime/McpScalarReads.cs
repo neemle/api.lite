@@ -78,6 +78,12 @@ internal static class McpScalarReads
         catch (JsonException) { return null; }
     }
 
+    internal static string? Unsent(JsonElement a, string name)
+    {
+        if (!Member(a, name, out var value)) return name + " is required";
+        return value.ValueKind == JsonValueKind.Null ? name + " must not be null" : null;
+    }
+
     private static string? Fault(JsonElement value) => JsonText.Fault(Encoding.UTF8.GetBytes(value.GetRawText()));
 
     internal static bool TryReadable(JsonElement a, string name, string form, out string error)

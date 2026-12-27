@@ -167,6 +167,15 @@ query parameter sent twice (`?d=1&d=2`).
   `init` member, so there a left-out one would lose its initializer and is refused as required instead (send the
   member); `ApiLiteJson=stj` keeps the declared default. The fix belongs in `Neemle.JsonLite`. A rule of the type
   that refuses answers first, with its own text.
+- MCP, required body members: a non-nullable list member of a body that is left out, or sent as `null`, answers the
+  same text as a tool error of kind `Validation`, after the rules of the body; `tools/list` marks it `required`, and
+  an empty list is taken. A member marked `required` (`[JsonRequired]`) that may be `null` answers `<path> is required`
+  when a call leaves it out, at any depth, and takes `null` (a top-level list of strings takes `[]` too);
+  `tools/list` marks a top-level one of a single name `required`. The other members are refused where they are
+  bound. A list that is an action parameter of
+  its own is not covered: left out, it is still `null`. The OpenAPI document lists every required member of a body
+  type in `required`. The strings of a body's string list reach the action as sent, untrimmed; a blank one is
+  refused.
 - REST, route and query: a non-empty value that does not parse for a nullable typed parameter answers `400` with
   `{"error":"route parameter 'id' must be a valid int"}` or `{"error":"query parameter 'size' must be a valid int"}`. An
   absent or empty value is `null`. A `string?` takes any text.
@@ -196,6 +205,8 @@ query parameter sent twice (`?d=1&d=2`).
   member by its path (`lines[0].extra must be a whole number; got 1.5. ...`). An absent or JSON `null` member is `null`,
   and so is an empty string for any of these types but `string?` and `JsonLiteValue?`, which keep it. A record that
   sends a member twice answers a tool error that names it (`lines[0].count appears more than once. ...`).
+- MCP, a set of strings that is an action parameter: the strings reach the action as sent, untrimmed; a blank one is
+  refused.
 - MCP, a set of `Guid`: every element is a UUID string. Any other element, JSON `null` and `""` included, answers a tool
   error that names it (`ids[1] must be a UUID; ...`).
 

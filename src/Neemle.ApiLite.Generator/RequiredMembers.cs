@@ -32,7 +32,7 @@ internal sealed class RequiredMembers
     private int objects;
     private bool asks;
 
-    private RequiredMembers(OpenApiWireSettings wire, IAssemblySymbol host)
+    internal RequiredMembers(OpenApiWireSettings wire, IAssemblySymbol host)
     {
         this.wire = wire;
         this.host = host;
@@ -137,28 +137,39 @@ internal sealed class RequiredMembers
         return "{" + string.Join(",", members) + "}";
     }
 
+    // Whether a request must carry the member at all: the one predicate the check of REST bodies and the OpenAPI
+    // document share.
+    internal bool Demands(INamedTypeSymbol owner, ISymbol member) => (Flags(owner, member) & Present) != 0;
+
     private bool States(ISymbol member) => wire.SystemTextJson && member.GetAttributes()
         .Any(a => a.ClassName() == "System.Text.Json.Serialization.JsonPropertyNameAttribute");
 
     private string Entry(INamedTypeSymbol owner, ISymbol member, int depth)
     {
+        var flags = Ask(Flags(owner, member));
+        var unread = OpenApiBodySchema.Converted(member.GetAttributes())
+            || (member is IPropertySymbol property && ConfiguredMapContainer.Marks(property) is not null);
+        return "[" + flags + "," + (unread ? -1 : Node(OpenApiBodySchema.TypeOf(member), depth)) + "]";
+    }
+
+    private int Flags(INamedTypeSymbol owner, ISymbol member)
+    {
         var type = OpenApiBodySchema.TypeOf(member);
         var attributes = member.GetAttributes();
-        var flags = IsMarked(member, attributes) ? Present : 0;
-        if (OpenApiBodySchema.Converted(attributes)) return "[" + Ask(flags) + ",-1]";
+        var flags = IsMarked(member, wire.SystemTextJson) ? Present : 0;
+        if (OpenApiBodySchema.Converted(attributes)) return flags;
 
         var nullRule = NullRule(type);
         flags |= nullRule;
         if (nullRule != 0 && Wrapper(Bare(type)) is null && !HasDefault(owner, member)) flags |= Present;
 
-        var unset = member is IPropertySymbol property && ConfiguredMapContainer.Marks(property) is not null;
-        return "[" + Ask(flags) + "," + (unset ? -1 : Node(type, depth)) + "]";
+        return flags;
     }
 
-    private bool IsMarked(ISymbol member, IEnumerable<AttributeData> attributes) =>
+    internal static bool IsMarked(ISymbol member, bool systemTextJson) =>
         member is IPropertySymbol { IsRequired: true } or IFieldSymbol { IsRequired: true }
-        || attributes.Any(a => System.Array.IndexOf(Marks, a.ClassName()) is var at
-            && (at == 0 || (at == 1 && !wire.SystemTextJson)));
+        || member.GetAttributes().Any(a => System.Array.IndexOf(Marks, a.ClassName()) is var at
+            && (at == 0 || (at == 1 && !systemTextJson)));
 
     // A member left out keeps a value the application chose: the default of the constructor parameter that binds it, its
     // initializer, or what the constructor assigns to it; null and default! are no value. The codec of the default JSON

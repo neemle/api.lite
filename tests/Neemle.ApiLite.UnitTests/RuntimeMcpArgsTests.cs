@@ -254,7 +254,7 @@ public sealed class RuntimeMcpArgsTests
         Assert.Equal(4, set.Value);
     }
 
-    [Fact(DisplayName = "TryStrSet reads one string or an array of strings, trims, and refuses what is not a set")]
+    [Fact(DisplayName = "TryStrSet reads one string or an array of strings as sent, and refuses what is not a set")]
     public void TryStrSet_reads_a_set()
     {
         Assert.True(McpArgs.TryStrSet(NotAnObject, "a", out var value, out _));
@@ -263,9 +263,9 @@ public sealed class RuntimeMcpArgsTests
         Assert.True(McpArgs.TryStrSet(Of("null"), "a", out value, out _));
         Assert.Null(value);
         Assert.True(McpArgs.TryStrSet(Of("\" x \""), "a", out value, out _));
-        Assert.Equal(new[] { "x" }, value!);
+        Assert.Equal(new[] { " x " }, value!);
         Assert.True(McpArgs.TryStrSet(Of("[\" x \",\"y\"]"), "a", out value, out _));
-        Assert.Equal(new[] { "x", "y" }, value!);
+        Assert.Equal(new[] { " x ", "y" }, value!);
         Assert.False(McpArgs.TryStrSet(Of("\" \""), "a", out _, out var blank));
         Assert.StartsWith("a must not be blank; ", blank);
         Assert.False(McpArgs.TryStrSet(Of("[1]"), "a", out _, out var element));

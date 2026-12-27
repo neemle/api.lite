@@ -70,7 +70,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
     private readonly record struct Binder(
         string Helper, string Catalogue, bool Guard, bool Optional, bool BareString = false,
         string? TypeArg = null, CsExpression[]? Extra = null, string? Schema = null, bool ArrayValues = false,
-        bool ObjectValues = false);
+        bool ObjectValues = false, CsExpression[]? Trailing = null);
 
     private readonly record struct Bound(
         string Slot, string Argument, string Catalogue, bool Required, bool BareString, string? Hint, bool Guard,
@@ -693,6 +693,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
 
         var bindings = new List<CsStatement[]>();
         var bodyChecks = new List<CsStatement>();
+        var demandedLists = new HashSet<string>(System.StringComparer.Ordinal);
         var notes = new List<Diagnostic>();
         var callArgs = new List<CsExpression>();
         var boundNames = new List<Bound>();
@@ -788,6 +789,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                         .Concat(binder.Extra ?? [])
                         .Append(Gen.OutVar(local))
                         .Append(last)
+                        .Concat(binder.Trailing ?? [])
                         .ToArray());
                 CsStatement guarded;
                 if (malformed.TryGetValue(slot, out var declared))
@@ -947,6 +949,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
             if (BodyShapeOf(p.Type) is { } shape && Positional(shape) is { Length: > 0 } fields)
             {
                 var parts = new List<CsExpression>();
+                var lists = new List<string>();
                 foreach (var field in fields)
                 {
                     if (ConfiguredMapContainer.Marks(field) is { } shaped)
@@ -973,13 +976,26 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                         return null;
                     }
                     if (MemberProse(spc, where, p.Name, shape, field) is not { } read) return null;
-                    if (Bindable($"{p.Name}.{field.Name}", field.Type, Casing.Camel(field.Name), read.Hint)
+                    var slot = $"{p.Name}.{field.Name}";
+                    Binder? forced = null;
+                    if (SetElement(Unwrapped(field.Type)) is { } element)
+                    {
+                        var demanded = field.Type.NullableAnnotation == NullableAnnotation.NotAnnotated;
+                        if (demanded)
+                            lists.Add(aliases.TryGetValue(slot, out var spelt) ? spelt[0] : Casing.Camel(field.Name));
+                        if (element.SpecialType == SpecialType.System_String)
+                            forced = new Binder("TryStrSet", "array", true, true, BareString: true,
+                                Trailing: [Cs.Literal(demanded || McpReadGuards.AsksSent(field, !B.UsesJsonLite))]);
+                    }
+
+                    if (Bindable(slot, field.Type, Casing.Camel(field.Name), read.Hint, forced)
                         is not { } part) return null;
                     parts.Add(Passed(field.Type, part));
                 }
                 callArgs.Add(ValidatedBody(
                     notes, c, p, tool, shape, callArgs.Count,
                     Gen.New(Gen.TypeOf(shape.ToDisplayString()), parts.ToArray()), bodyChecks));
+                bodyChecks.AddRange(DemandedSent(p, shape, aliases, lists, demandedLists));
                 continue;
             }
 
@@ -1356,6 +1372,8 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                         OtherSpellings(spellings[x.Slot], x.Argument),
                     };
                     if (groupAnchors.Contains(x.Argument)) arguments.Add(Gen.Argument("GroupRequired", Cs.Literal(true)));
+                    if (demandedLists.Contains(x.Argument))
+                        arguments.Add(Gen.Argument("RequiredByTool", Cs.Literal(true)));
                     if (x.Schema is { } node)
                         arguments.Add(Gen.Argument("Schema", Cs.Literal(
                             node + (x.Hint is { Length: > 0 } hint ? ",\"description\":" + Literal(hint) : ""))));
@@ -1955,7 +1973,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
             var local = $"__m{index}";
             var bound = $"__b{index}";
             var at = $"{slot}.{member.Name}";
-
+            bindings.AddRange(McpReadGuards.MemberSent(Args, member, !B.UsesJsonLite, BinderFor(member.Type)?.Helper));
             if (ShapeSetElement(member.Type) is { } nested)
             {
                 if (ShapeReader(spc, where, at, nested, built, walking) is not { } child) return null;
