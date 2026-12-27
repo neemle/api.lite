@@ -53,9 +53,9 @@ public abstract class McpHost
     // this from the tools' [Authorize] and [RequirePermission]; the tool's wrapper refuses an anonymous caller too.
     protected virtual bool RequiresAuthentication(string tool) => false;
 
-    // A refusal the library decides with no code of the application asked: the fact, for the application to record. The
-    // actor is the caller's user id, Guid.Empty for a caller that has none. The library records and decides nothing
-    // here. The generated host overrides this when the project declares [assembly: ApiLiteDenialAudit].
+    // A refusal the library decides itself, no check of the application having refused: the fact, for the application to
+    // record. The actor is the caller's user id, Guid.Empty for a caller that has none. The library records and decides
+    // nothing here. The generated host overrides this when the project declares [assembly: ApiLiteDenialAudit].
     protected virtual Task ApiLiteRefused(IServiceProvider services, Guid actor, string entityType, string attempted) =>
         Task.CompletedTask;
 

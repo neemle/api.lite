@@ -767,8 +767,8 @@ MCP too.
 
 ### Refusals the library decides
 
-`McpHost` hands these refusals, which it decides itself with none of the application's checks asked, to the denial
-audit:
+`McpHost` hands these refusals, which the library decides itself, no check of the application having refused, to the
+denial audit:
 
 - a tool call whose caller no provider of the tool's `[Authorize(Scheme = "...")]` list named, an anonymous call
   included;
@@ -781,11 +781,19 @@ audit:
 - `events/subscribe` or `events/unsubscribe` of a registered event type, whatever its access, by a caller with no user
   id at all (none, a blank one or the empty Guid): a subscription needs one.
 
+The scheme and the no-user refusals of a tool call, and those of `events/subscribe` and `events/unsubscribe` with no
+user id at all, are decided before any check of the application is asked. The other refusals of an event type are not:
+the type's `Gate` and the `IAdmissionStage` are asked first, and a refusal of theirs is their own and is not handed over.
+The `[CurrentPat]` refusal is decided after the tool's gates.
+
 With `[assembly: ApiLiteDenialAudit]` declared by the project of the `McpHost`, its method is awaited before the refusal
 is answered: `actor` is the caller's user id, the empty Guid when it has none; `entityType` is `mcp.tool` or
 `mcp.event`; `entityId` is the empty Guid; `attempted` is the tool's name or the event type's name; a model token is its
 default. What to record, and whether to, is the service's. It is registered in the request's container, so it reads
 anything more about the caller from the request. An exception it throws is not caught, and nothing that was refused runs.
+At a re-check of an open `events/stream` the method is asked once; when it throws, the stream is still told it was revoked
+and ends, and the exception then leaves the request. The method is awaited to its end there also when the caller has left,
+so the request's services last as long as it runs.
 
 Every generated `McpHost` of such a project needs the service, and `MapApiLite()` refuses to start without it, also when
 the host declares nothing that is refused this way: a tool or an event type added at run time can be. The refusals reach

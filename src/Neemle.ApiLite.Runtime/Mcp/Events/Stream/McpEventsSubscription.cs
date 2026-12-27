@@ -13,12 +13,13 @@ internal sealed record McpEventsSubscription(McpModernCall Call, McpEventType Ty
             current, Type.InputSchema, Type.PayloadSchema, McpEventDelivery.Push, McpEventsStreamEnd.NoPush);
     }
 
-    internal async Task<McpEventsStreamEnd?> DeniedAsync(CancellationToken token)
+    // unasked: told of a refusal the library decided itself, which the caller of this method records.
+    internal async Task<McpEventsStreamEnd?> DeniedAsync(
+        Func<McpToolInvocation, Task> unasked, CancellationToken token)
     {
         if (Changed(out var current) is { } end) return end;
         // A type that has come to need a user refuses a caller with none as the opening would have, and is told so.
-        return await McpEventsAccess.RefusedAsync(
-            Call, current, Request.Read.Arguments, token, McpEventsAccess.HandOverAsync) is null
+        return await McpEventsAccess.RefusedAsync(Call, current, Request.Read.Arguments, token, unasked) is null
             ? null
             : McpEventsStreamEnd.Revoked;
     }

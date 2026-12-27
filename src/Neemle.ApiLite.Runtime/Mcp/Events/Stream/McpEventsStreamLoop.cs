@@ -1,3 +1,5 @@
+using System.Runtime.ExceptionServices;
+
 namespace Neemle.ApiLite;
 
 internal sealed class McpEventsStreamLoop(McpEventsStreamFeed feed, McpEventsStreamWire wire)
@@ -16,6 +18,10 @@ internal sealed class McpEventsStreamLoop(McpEventsStreamFeed feed, McpEventsStr
 
     private bool failing;
 
+    // What the application's denial audit threw at a re-check. It is no failure of the source: it ends the stream, and
+    // then leaves the request.
+    private ExceptionDispatchInfo? unrecorded;
+
     private long Quiet => Math.Max(wire.SentAt, beatFrom);
 
     internal async Task RunAsync(McpEventBatch first, CancellationToken stopping)
@@ -24,6 +30,7 @@ internal sealed class McpEventsStreamLoop(McpEventsStreamFeed feed, McpEventsStr
         if (!await wire.SendAsync(Active(cursor, first.Truncated))) return;
         feed.Passed(cursor);
         await McpStreamEnding.RunAsync(wire.Closed, stopping, ending => OpenAsync(first, ending), CompleteAsync);
+        unrecorded?.Throw();
     }
 
     private async Task<bool> OpenAsync(McpEventBatch first, CancellationToken ending)
@@ -143,9 +150,30 @@ internal sealed class McpEventsStreamLoop(McpEventsStreamFeed feed, McpEventsStr
 
     private async Task<bool> CheckedAsync(ReadOnlyMemory<byte> frame, CancellationToken ending)
     {
-        var end = await subscription.DeniedAsync(ending).WaitAsync(ending);
+        McpToolInvocation? unasked = null;
+        var end = await subscription.DeniedAsync(
+            call =>
+            {
+                unasked = call;
+                return Task.CompletedTask;
+            },
+            ending).WaitAsync(ending);
+        if (unasked is not null) await RecordAsync(unasked);
         ending.ThrowIfCancellationRequested();
         return end is null ? await wire.SendAsync(frame) : await TerminateAsync(end);
+    }
+
+    // The audit runs in the request's scope, so it is awaited to its end, also when the caller has left.
+    private async Task RecordAsync(McpToolInvocation refused)
+    {
+        try
+        {
+            await McpEventsAccess.HandOverAsync(refused);
+        }
+        catch (Exception failure)
+        {
+            unrecorded = ExceptionDispatchInfo.Capture(failure);
+        }
     }
 
     private async Task<bool> TerminateAsync(McpEventsStreamEnd end)
