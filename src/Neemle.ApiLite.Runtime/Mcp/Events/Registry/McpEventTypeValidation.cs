@@ -1,12 +1,9 @@
-using System.Text;
 using System.Text.Json;
 
 namespace Neemle.ApiLite;
 
 internal static class McpEventTypeValidation
 {
-    private static readonly UTF8Encoding Strict = new(false, true);
-
     internal static void Check(McpEventType? type, McpEventDelivery enabled)
     {
         if (type is null) throw Refused(null, "is missing");
@@ -53,17 +50,8 @@ internal static class McpEventTypeValidation
     private static McpRegistryException TooLarge(string type, string what) =>
         Refused(type, $"has an {what} over {McpRegistryLimits.MaxSchemaBytes} bytes");
 
-    private static byte[] Utf8(string type, string what, string text)
-    {
-        try
-        {
-            return Strict.GetBytes(text);
-        }
-        catch (EncoderFallbackException)
-        {
-            throw Refused(type, $"has a {what} that is not well-formed text");
-        }
-    }
+    private static byte[] Utf8(string type, string what, string text) =>
+        McpWellFormedText.Utf8(text) ?? throw Refused(type, $"has a {what} that is not well-formed text");
 
     private static bool IsObject(byte[] bytes)
     {

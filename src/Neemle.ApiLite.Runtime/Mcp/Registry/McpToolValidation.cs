@@ -1,4 +1,3 @@
-using System.Text;
 using System.Text.Json;
 
 namespace Neemle.ApiLite;
@@ -8,8 +7,6 @@ namespace Neemle.ApiLite;
 // is refused here rather than found when the list is rendered.
 internal static class McpToolValidation
 {
-    private static readonly UTF8Encoding Strict = new(false, true);
-
     // The parts of an entry ADDED at run time (or replacing a runtime entry) beyond its published surface: the access
     // it declares and its handler. There is no open default.
     internal static void RuntimeParts(string name, McpRuntimeTool tool)
@@ -88,17 +85,8 @@ internal static class McpToolValidation
     }
 
     // Strict: text with a lone surrogate has no UTF-8 form, and tools/list would publish a replacement character.
-    private static byte[] Utf8(string tool, string what, string text)
-    {
-        try
-        {
-            return Strict.GetBytes(text);
-        }
-        catch (EncoderFallbackException)
-        {
-            throw Refused(tool, $"has a {what} that is not valid JSON text");
-        }
-    }
+    private static byte[] Utf8(string tool, string what, string text) =>
+        McpWellFormedText.Utf8(text) ?? throw Refused(tool, $"has a {what} that is not valid JSON text");
 
     private static McpRegistryException TooLarge(string tool, string what) =>
         Refused(tool, $"has a {what} over {McpRegistryLimits.MaxSchemaBytes} bytes");
