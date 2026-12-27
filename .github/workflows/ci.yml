@@ -34,7 +34,6 @@ jobs:
   # pack, PackCheck and the demo's --check against the packed package. Nothing is published.
   integration:
     name: 2 integration
-    needs: unit
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:

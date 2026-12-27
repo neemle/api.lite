@@ -30,8 +30,7 @@ public static class RequiredBody
     public static void AddTo(ValidationErrorSink sink, string field, string message)
     {
         ArgumentNullException.ThrowIfNull(sink);
-        if (sink.Errors.All(known => !string.Equals(known.Field, field, StringComparison.Ordinal)))
-            sink.Add(field, Code, message);
+        sink.Add(field, Code, message);
     }
 
     public static void AddTo(ValidationErrorSink sink, IReadOnlyList<ValidationError> missing)
@@ -46,15 +45,13 @@ public static class RequiredBody
     {
         ArgumentNullException.ThrowIfNull(missing);
         if (missing.Count == 0) return null;
-        var sink = new ValidationErrorSink();
-        AddTo(sink, missing);
-        return ValidationResponse.ErrorsBody(sink);
+        return ValidationResponse.ErrorBody(missing[0].Message);
     }
 
     // Every such member, one more than a sink holds at most, so that a longer list is told as truncated.
     public static Task<IReadOnlyList<ValidationError>> FindAllAsync(
         HttpRequest request, string shape, bool ignoreCase, int maxDepth = 0, JsonNamingPolicy? naming = null) =>
-        SearchAsync(request, shape, new Spelling(ignoreCase, naming), maxDepth, ValidationErrorSink.Cap + 1);
+        SearchAsync(request, shape, new Spelling(ignoreCase, naming), maxDepth, ValidationErrorSink.Cap);
 
     // The one walk behind both: it goes no further than the entries asked for.
     private static async Task<IReadOnlyList<ValidationError>> SearchAsync(
