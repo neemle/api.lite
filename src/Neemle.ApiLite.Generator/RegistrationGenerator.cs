@@ -307,8 +307,10 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
             if (security.Authorize) needs.Add(("Neemle.ApiLite.IAuthenticator", site));
             if (security.Schemes is { } schemes)
                 restricted.Add(($"{tool.ContainingType.ToDisplayString()}.{tool.Name} (MCP tool {ToolName(tool)})", schemes));
-            // A call refused for its provider is handed to the declared audit.
-            if (declarations.Audit is { } refusals && security.Schemes is not null)
+            // A call refused for its provider, or for want of a token the action cannot run without, is handed to the
+            // declared audit.
+            if (declarations.Audit is { } refusals
+                && (security.Schemes is not null || McpToolGenerator.RequiredTokens(tool).Any()))
                 needs.Add((ModelHooks.Plain(refusals.Service), site));
             foreach (var token in McpToolGenerator.RequiredTokens(tool))
             {

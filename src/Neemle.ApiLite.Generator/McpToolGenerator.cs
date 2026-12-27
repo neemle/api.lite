@@ -921,7 +921,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                         + "it silently for every action that asks");
                     return null;
                 }
-                callArgs.Add(MappedToken(p, callArgs.Count, patReads));
+                callArgs.Add(MappedToken(p, callArgs.Count, patReads, (declarations.Audit, tool)));
                 continue;
             }
 

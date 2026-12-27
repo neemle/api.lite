@@ -19,6 +19,9 @@ public sealed partial class McpToolGenerator
 
     private const string AuthorizerType = "Neemle.ApiLite.IAuthorizer";
 
+    // McpHost.RefusedTool, which the generator cannot reference; the tests of both surfaces of a refusal hold them equal.
+    internal const string RefusedTool = "mcp.tool";
+
     // A refusal the library decides itself, handed to the [assembly: ApiLiteDenialAudit] method by parameter name. It
     // names no entity and no id of a model: the entity id is Guid.Empty and a model token is left at its default.
     internal static CsExpression RefusalRecord(
@@ -143,15 +146,21 @@ public sealed partial class McpToolGenerator
         Cs.Generic("global::" + PatMapperType, TokenCsType(token));
 
     // The mapper is read after every gate of the tool. A parameter that takes no null answers Unauthorized when there is
-    // nothing to hand it, and the action does not run.
-    private CsExpression MappedToken(IParameterSymbol p, int position, List<CsStatement> reads)
+    // nothing to hand it, and the action does not run; that refusal is handed to the declared denial audit.
+    private CsExpression MappedToken(
+        IParameterSymbol p, int position, List<CsStatement> reads, (AuditDeclaration? Audit, string Tool) refusal)
     {
         var local = $"__mapped{position}";
         reads.Add(Cs.Var(local, Gen.Generic(Gen.TypeRef(PatBindingType).Member("From"), TokenCsType(p.Type))
             .Call(Cs.Id("__pat"), Cs.Id(Scope))));
         if (p.NullableAnnotation == NullableAnnotation.Annotated) return Cs.Id(local);
         var held = $"__held{position}";
-        reads.Add(Guard(Gen.IsNot(Cs.Id(local), Gen.Capture(held)), Cs.Return(Refusal(UnauthorizedText))));
+        var refused = new List<CsStatement>();
+        if (refusal.Audit is { } audit)
+            refused.Add(Cs.Statement(Cs.Await(RefusalRecord(
+                audit, Cs.Id(Scope), Cs.Id("__uid"), Cs.Literal(RefusedTool), Cs.Literal(refusal.Tool)))));
+        refused.Add(Cs.Return(Refusal(UnauthorizedText)));
+        reads.Add(Guard(Gen.IsNot(Cs.Id(local), Gen.Capture(held)), [.. refused]));
         return Cs.Id(held);
     }
 
