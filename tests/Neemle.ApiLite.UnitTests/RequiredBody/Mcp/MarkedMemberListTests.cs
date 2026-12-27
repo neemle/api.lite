@@ -21,6 +21,11 @@ public sealed class MarkedMemberListTests
             [property: System.Text.Json.Serialization.JsonRequired] string? Title,
             [property: Neemle.ApiLite.Validation.Required, System.Text.Json.Serialization.JsonRequired] string? Name);
 
+        public sealed record Row(
+            [property: System.Text.Json.Serialization.JsonRequired] string? Note = null, string? Free = null);
+
+        public sealed record Nested(List<Row>? Rows, List<string> Tags);
+
         [Authorize]
         public class BatchTools
         {
@@ -33,6 +38,9 @@ public sealed class MarkedMemberListTests
 
             [McpTool("m.ruled", Description = "d", Mask = "Masked", {TOOL})]
             public Task<Outcome<Thing>> Checked(Ruled batch) => Act.Run();
+
+            [McpTool("m.nested", Description = "d", Mask = "Masked", {TOOL})]
+            public Task<Outcome<Thing>> Inner(Nested batch) => Act.Run();
         }
         """;
 
@@ -94,6 +102,17 @@ public sealed class MarkedMemberListTests
         Assert.Equal(["code", "name", "title"], errors.Select(error => error.Field));
         Assert.Equal("title is required", errors[^1].Message);
         Assert.Equal(errors[0].Message, answer.Text);
+    }
+
+    [Fact(DisplayName = "[APIL-129] in list mode a marked member left out inside a list element is refused where it is "
+                        + "bound: one message and no errors")]
+    public void A_nested_marked_member_left_out_is_a_single_error()
+    {
+        var (answer, ran) = Call("m.nested", """{"tags":[],"rows":[{}]}""");
+
+        IdentifierRefusalTests.AssertInvalid(answer, "rows[0].note is required");
+        Assert.DoesNotContain("\"errors\"", answer.Wire, StringComparison.Ordinal);
+        Assert.Equal(0, ran);
     }
 
     [Theory(DisplayName = "[APIL-212][APIL-129] in list mode a marked member sent as null is taken")]
