@@ -119,6 +119,8 @@
       <_ApiLiteOption Include="ApiLiteActorEnter=$([MSBuild]::Escape('$(ApiLiteActorEnter)'))" />
       <_ApiLiteOption Include="ApiLiteUniqueViolationCatch=$([MSBuild]::Escape('$(ApiLiteUniqueViolationCatch)'))" />
       <_ApiLiteOption Include="ApiLiteJson=$([MSBuild]::Escape('$(ApiLiteJson)'))" />
+      <_ApiLiteOption Include="ApiLitePublishValidation=$([MSBuild]::Escape('$(ApiLitePublishValidation)'))" />
+      <_ApiLiteOption Include="ApiLiteValidationErrors=$([MSBuild]::Escape('$(ApiLiteValidationErrors)'))" />
       <_ApiLiteOption Include="JsonLiteRootAttributes=$([MSBuild]::Escape('$(JsonLiteRootAttributes)'))" />
       <_ApiLiteOption Include="JsonLiteNaming=$([MSBuild]::Escape('$(JsonLiteNaming)'))" />
       <_ApiLiteOption Include="JsonLiteEnumStyle=$([MSBuild]::Escape('$(JsonLiteEnumStyle)'))" />
@@ -131,6 +133,18 @@
     <WriteLinesToFile File="$(_ApiLiteWorkDir)sources.txt" Lines="@(_ApiLiteSource)" Overwrite="true" WriteOnlyWhenDifferent="true" />
     <WriteLinesToFile File="$(_ApiLiteWorkDir)refs.txt" Lines="@(_ApiLiteReference)" Overwrite="true" WriteOnlyWhenDifferent="true" />
     <WriteLinesToFile File="$(_ApiLiteWorkDir)options.txt" Lines="@(_ApiLiteOption);@(_ApiLiteRunnerProbeOption)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <!-- The runner reads options.txt one option a line, so a line break inside a property value would be a further
+         option that no property set. The lines are read back and counted: ReadLinesFromFile splits them where the
+         runner does and leaves out blank ones, so a break that only ends a value adds nothing. -->
+    <ReadLinesFromFile File="$(_ApiLiteWorkDir)options.txt">
+      <Output TaskParameter="Lines" ItemName="_ApiLiteWrittenLine" />
+    </ReadLinesFromFile>
+    <ItemGroup>
+      <_ApiLiteGivenLine Include="@(_ApiLiteOption);@(_ApiLiteRunnerProbeOption)" />
+    </ItemGroup>
+    <Error Condition="'@(_ApiLiteWrittenLine->Count())' != '@(_ApiLiteGivenLine->Count())'"
+           Code="PRECOMPILE009"
+           Text="A build property the pre-compile runner reads holds a line break inside its value. The runner takes one option a line, so the text after the break would be read as another option. Write the value of each ApiLite* and JsonLite* property on one line; $(_ApiLiteWorkDir)options.txt shows the broken one." />
     <Exec Command="&quot;$(_ApiLiteDotnet)&quot; &quot;$(_ApiLiteRunnerDll)&quot; &quot;$(_ApiLiteGenDir)&quot; &quot;$(_ApiLiteWorkDir)sources.txt&quot; &quot;$(_ApiLiteWorkDir)refs.txt&quot; &quot;@$(_ApiLiteWorkDir)options.txt&quot; &quot;LangVersion=$(LangVersion)&quot; &quot;DefineConstants=$(DefineConstants)&quot; &quot;Nullable=$(Nullable)&quot; &quot;AssemblyName=$(AssemblyName)&quot; &quot;OutputType=$(OutputType)&quot; &quot;AllowUnsafeBlocks=$(AllowUnsafeBlocks)&quot; &quot;GenerateDocumentationFile=$(GenerateDocumentationFile)&quot;"
           StandardOutputImportance="low" />
     <ItemGroup>

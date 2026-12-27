@@ -32,15 +32,15 @@ public sealed class RegistrationRequirementTests
 
     [Theory(DisplayName = "an authenticated tool that declares a model asks that model's service and the authenticator, "
                           + "and one that declares none, is unscoped or sits on a host that declares no model asks "
-                          + "only the authenticator")]
+                          + "only the authenticator, beside the denial audit every host of a declaring project needs")]
     [InlineData(true, "[McpAccess(McpAccessClass.Bound, Model = \"tenantId\", Arg = \"tenantId\")]",
-        "MmAccess,Neemle.ApiLite.IAuthenticator", "")]
+        "MmAccess,MmAudit,Neemle.ApiLite.IAuthenticator", "")]
     [InlineData(true, "[McpAccess(McpAccessClass.Bound, Model = \"scopeId\", Arg = \"tenantId\")]",
-        "MmAccess,Neemle.ApiLite.IAuthenticator", "")]
-    [InlineData(true, "", "Neemle.ApiLite.IAuthenticator", "APILITE022")]
+        "MmAccess,MmAudit,Neemle.ApiLite.IAuthenticator", "")]
+    [InlineData(true, "", "MmAudit,Neemle.ApiLite.IAuthenticator", "APILITE022")]
     [InlineData(false, "", "Neemle.ApiLite.IAuthenticator", "")]
     [InlineData(true, "[McpAccess(McpAccessClass.Unscoped, Reason = \"nothing to ask\")]",
-        "Neemle.ApiLite.IAuthenticator", "")]
+        "MmAudit,Neemle.ApiLite.IAuthenticator", "")]
     public void A_declared_model_asks_its_service(bool declaring, string access, string services, string refused)
     {
         var built = Build(declaring, access);

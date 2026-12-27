@@ -127,6 +127,25 @@ public static class JsonLiteAdapters
         return WellFormed(JsonElement.ParseValue(ref reader));
     }
 
+    // Set while JsonLiteHttp.ReadBodyAsync decodes a request body: only what a client sends is held to the enum's values.
+    [ThreadStatic]
+    private static bool readingRequest;
+
+    internal static T AsRequest<T>(Func<T> read)
+    {
+        var before = readingRequest;
+        readingRequest = true;
+        try { return read(); }
+        finally { readingRequest = before; }
+    }
+
+    // Every number an emitted codec reads as an enum passes here.
+    public static TEnum DefinedEnum<TEnum>(TEnum value) where TEnum : struct, Enum =>
+        !readingRequest || Enum.IsDefined(value)
+        || EnumValues.Defines(typeof(TEnum), EnumValues.Bits(value, Type.GetTypeCode(typeof(TEnum)) == TypeCode.UInt64))
+            ? value
+            : throw new JsonLiteException(EnumValues.NotDefined);
+
     public static void WriteDouble(Utf8JsonWriter writer, double value) => writer.WriteNumberValue(value);
 
     public static double ReadDouble(ref Utf8JsonReader reader, JsonLiteReadOptions options) =>

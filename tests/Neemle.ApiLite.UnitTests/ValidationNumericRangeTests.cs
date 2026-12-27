@@ -148,7 +148,8 @@ public sealed class ValidationNumericRangeTests
         yield return new Row("decimal", "Maximum(1E-28)", "0.0000000000000000000000000002m", Text("Maximum", "1E-28"));
         yield return new Row("int", "Minimum(123.45678901234567)", "123", Text("Minimum", "123.45678901234567"));
         yield return new Row("int", "Minimum(123.45678901234567)", "124", null);
-        yield return new Row("long", "Minimum(7.313342809416E+19)", "long.MaxValue", Text("Minimum", "7.313342809416E+19"), true);
+        yield return new Row(
+            "long", "Minimum(7.313342809416E+19)", "long.MaxValue", Text("Minimum", "73133428094160003072"), true);
 
         // The limits of the three types.
         yield return new Row("float", "Minimum(float.MinValue)", "float.MinValue", null);
@@ -160,9 +161,9 @@ public sealed class ValidationNumericRangeTests
         yield return new Row("decimal", "Minimum(long.MinValue)", "-9223372036854775808m", null);
         yield return new Row("decimal", "Minimum(long.MinValue)", "-9223372036854775809m", Text("Minimum", "-9223372036854775808"));
 
-        // A float compares as a double: the float 1.1f is a little above the double 1.1.
+        // A float compares with the bound rounded to float: 1.1f is the bound, though above the double 1.1.
         yield return new Row("float", "Minimum(1.1)", "1.1f", null);
-        yield return new Row("float", "Maximum(1.1)", "1.1f", Text("Maximum", "1.1"));
+        yield return new Row("float", "Maximum(1.1)", "1.1f", null);
 
         // The (double) constructor on an integral member: exact, in decimal.
         yield return new Row("int", "Minimum(1.5)", "1", Text("Minimum", "1.5"));
@@ -170,7 +171,8 @@ public sealed class ValidationNumericRangeTests
         yield return new Row("int", "Maximum(1.5)", "1", null);
         yield return new Row("int", "Maximum(1.5)", "2", Text("Maximum", "1.5"));
         yield return new Row("long", "Minimum(9.223372036854775E+18)", "long.MaxValue", null);
-        yield return new Row("long", "Maximum(9.223372036854775E+18)", "long.MaxValue", Text("Maximum", "9.223372036854775E+18"));
+        yield return new Row(
+            "long", "Maximum(9.223372036854775E+18)", "long.MaxValue", Text("Maximum", "9223372036854774784"));
         yield return new Row("ulong", "Maximum(1.8446744073709552E+19)", "ulong.MaxValue", null, true);
         yield return new Row("byte", "Minimum(-0.5)", "0", null);
         yield return new Row("byte", "Maximum(-0.5)", "0", Text("Maximum", "-0.5"));
@@ -441,7 +443,9 @@ public sealed class ValidationNumericRangeTests
         Assert.Equal(TemplatePlaceholder.Name | TemplatePlaceholder.Field | TemplatePlaceholder.Max, maximum.Allowed);
         Assert.Equal("minimum", minimum.SchemaKeyword);
         Assert.Equal("maximum", maximum.SchemaKeyword);
-        Assert.All(ValidationKinds.All.Take(4), kind => Assert.Null(kind.SchemaKeyword));
+        Assert.Equal(
+            new[] { null, "format", "minLength", "maxLength" },
+            ValidationKinds.All.Take(4).Select(kind => kind.SchemaKeyword));
         Assert.True(minimum.SeesInner);
         Assert.True(maximum.SeesInner);
         foreach (var name in new[] { "byte", "sbyte", "short", "ushort", "int", "uint", "long", "ulong", "float", "double", "decimal" })

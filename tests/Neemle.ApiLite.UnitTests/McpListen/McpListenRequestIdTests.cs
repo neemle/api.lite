@@ -8,8 +8,7 @@ public sealed class McpListenRequestIdTests
 {
     private const string Honoured = """{"toolsListChanged":true}""";
 
-    private const string Refusal =
-        """{"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"Invalid Request"}}""";
+    private const string Refusal = PollWire.InvalidRequest;
 
     public static TheoryData<string> Accepted => new() { "-1", "1.5", "\"sub-1\"", Text(256), Number(256) };
 

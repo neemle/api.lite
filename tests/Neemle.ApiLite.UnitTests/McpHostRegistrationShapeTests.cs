@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Neemle.ApiLite.Generator;
 using Xunit;
 using static Neemle.ApiLite.Tests.McpSecurityHarness;
@@ -39,8 +40,10 @@ public sealed class McpHostRegistrationShapeTests
 
     private static string Registration(string? stage)
     {
+        // Without the denial audit: a project that declares one needs its service in every host (APIL-111).
+        var source = Regex.Replace(DeclaredVariant(Stage), @"\[assembly: ApiLiteDenialAudit\([^\]]*\]", "");
         var compilation = GeneratorCompileHarness.Compile(
-            "Sec" + Guid.NewGuid().ToString("N"), DeclaredVariant(Stage),
+            "Sec" + Guid.NewGuid().ToString("N"), source,
             GeneratorCompileHarness.PlatformReferencesWith(
                 new[] { "Neemle.ApiLite.Runtime.dll", "Neemle.ApiLite.UnitTests.dll" }
                     .Select(f => Path.Combine(AppContext.BaseDirectory, f))), uniqueName: false);

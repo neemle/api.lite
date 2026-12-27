@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.Linq;
+using System.Numerics;
 using Microsoft.CodeAnalysis;
 
 namespace Neemle.ApiLite.Generator;
@@ -147,10 +148,10 @@ internal static class NumericBounds
 
     private static double AsDouble(object bound) => bound is double real ? real : (long)bound;
 
-    // The bound as the decimal it is compared as: a (long) bound is exact, and a (double) bound is read through the digits
-    // of its shortest text, which decimal holds for every bound that has no Problem (the caller's precondition).
+    // The bound as the decimal it is compared as: a (long) bound is exact, and a (double) bound is its ExactLiteral,
+    // which there is for every bound that has no Problem (the caller's precondition).
     private static decimal AsDecimal(object bound) => bound is double real
-        ? decimal.Parse(DecimalLiteral(EndpointEmit.Digits(real))!.TrimEnd('m'), NumberStyles.Float, CultureInfo.InvariantCulture)
+        ? Number(ExactLiteral(real)!.TrimEnd('m'))
         : (long)bound;
 
     private static string Whole(long value) => value.ToString(CultureInfo.InvariantCulture);
@@ -161,23 +162,53 @@ internal static class NumericBounds
     {
         SpecialType.System_UInt64 when bound >= 0 => [ShapeUnsigned, flag, Whole(bound) + "UL", Whole(bound)],
         SpecialType.System_UInt64 or SpecialType.System_Decimal => [ShapeDecimal, flag, Whole(bound) + "m", Whole(bound)],
-        SpecialType.System_Single or SpecialType.System_Double =>
-            [ShapeDouble, flag, EndpointEmit.Digits((double)bound) + "D", Whole(bound)],
+        // Every long is a finite float.
+        SpecialType.System_Single => [ShapeDouble, flag, SingleLiteral(bound)!, Whole(bound)],
+        SpecialType.System_Double => [ShapeDouble, flag, EndpointEmit.Digits((double)bound) + "D", Whole(bound)],
         _ => [ShapeLong, flag, Whole(bound) + "L", Whole(bound)],
     };
 
-    // A bound written with the (double) constructor. A float or a double member compares as a double. Any other member
-    // compares in decimal, exactly, through the shortest round-trip text of the bound, when decimal holds that value;
-    // a bound it cannot hold (outside its range, or more digits than it keeps) is compared in double instead.
+    // A bound written with the (double) constructor. A float member compares with the bound rounded to float, so that a
+    // value that is the bound's own digits is the bound; a double member compares as a double. Any other member
+    // compares in decimal, with the ExactLiteral of the bound; a bound decimal cannot hold (outside its range, or more
+    // digits than it keeps) is compared in double instead.
     private static EquatableArray<string> Real(ITypeSymbol inner, string flag, double bound)
     {
         var text = EndpointEmit.Digits(bound);
         var decimalBound = inner.SpecialType is SpecialType.System_Single or SpecialType.System_Double
-            ? null : DecimalLiteral(text);
-        return decimalBound is { } held
-            ? [ShapeDecimal, flag, held, text]
-            : [ShapeDouble, flag, DoubleLiteral(bound, text), text];
+            ? null : ExactLiteral(bound);
+        if (decimalBound is { } held) return [ShapeDecimal, flag, held, Named(bound)];
+        var single = inner.SpecialType == SpecialType.System_Single ? SingleLiteral(bound) : null;
+        return [ShapeDouble, flag, single ?? DoubleLiteral(bound, text), text];
     }
+
+    // The bound as the decimal literal it is compared with, or null when decimal does not hold it. A whole-number bound
+    // is the integer its double holds, every digit of it: the shortest round-trip text can name a neighbour (2^58 reads
+    // 288230376151711740, four below), and a value equal to the bound would be refused. A bound with a fraction is read
+    // as its shortest round-trip text, the digits it was written with.
+    internal static string? ExactLiteral(double bound)
+    {
+        if (double.IsInfinity(bound) || Math.Floor(bound) != bound) return DecimalLiteral(EndpointEmit.Digits(bound));
+        var whole = new BigInteger(bound).ToString(CultureInfo.InvariantCulture);
+        return decimal.TryParse(whole, NumberStyles.Integer, CultureInfo.InvariantCulture, out _) ? whole + "m" : null;
+    }
+
+    // The bound as a refusal and a published schema name it where it is compared in decimal: its shortest round-trip
+    // text, or, where that text writes another number than the one compared, the digits of the one compared.
+    internal static string Named(double bound)
+    {
+        var text = EndpointEmit.Digits(bound);
+        if (ExactLiteral(bound)?.TrimEnd('m') is not { } compared) return text;
+        // The shortest text of the largest double decimal holds is inside decimal's range too: the parse cannot fail.
+        return Number(text) == Number(compared) ? text : compared;
+    }
+
+    // The same for a query parameter, where only a long and a decimal are compared in decimal.
+    internal static string Named(string? queryType, double bound) =>
+        queryType is "long" or "decimal" ? Named(bound) : EndpointEmit.Digits(bound);
+
+    private static decimal Number(string text) =>
+        decimal.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture);
 
     // The text of the bound as a decimal literal, or null when decimal does not hold the digits of the bound's shortest
     // round-trip text. The parse refuses a value outside the range of decimal and rounds one that has more than 28
@@ -185,7 +216,7 @@ internal static class NumericBounds
     // decision is on the digits, not on a cast of the decimal back to a double (that cast is not exact: it refuses a
     // bound decimal holds, and accepts one the parse rounded). Equal digits are the same number: a rounding of the parse
     // moves the value by less than 1E-28, which cannot give the digits of a text of other magnitude.
-    private static string? DecimalLiteral(string text)
+    internal static string? DecimalLiteral(string text)
     {
         if (!decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var held)) return null;
         var literal = held.ToString(CultureInfo.InvariantCulture);
@@ -202,6 +233,10 @@ internal static class NumericBounds
         return mantissa.Replace(".", "").Trim('0');
     }
 
+    // The bound as a float literal, the same digits with the suffix F, or null when float has no finite form of it.
+    internal static string? SingleLiteral(double bound) =>
+        float.IsFinite((float)bound) ? EndpointEmit.Digits(bound) + "F" : null;
+
     private static string DoubleLiteral(double bound, string text) =>
         double.IsNaN(bound) ? "double.NaN"
         : double.IsPositiveInfinity(bound) ? "double.PositiveInfinity"
@@ -209,8 +244,8 @@ internal static class NumericBounds
         : text + "D";
 }
 
-// A bound as the message writes it: the text is the one EndpointEmit.Digits gives for a double bound, and the exact
-// digits of a long bound, whatever the culture the generator runs in.
+// A bound as the message writes it: the text NumericBounds.Named gives for a double bound, and the exact digits of
+// a long bound, whatever the culture the generator runs in.
 internal sealed class BoundText(string text) : IFormattable
 {
     public string ToString(string? format, IFormatProvider? formatProvider) => text;
