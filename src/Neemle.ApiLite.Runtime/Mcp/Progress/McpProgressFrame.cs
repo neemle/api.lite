@@ -49,20 +49,9 @@ internal static class McpProgressFrame
 
     private static string? Text(string? message) => message is null ? null : Clean(Capped(message));
 
-    private static string? Clean(string text) => WellFormed(text) ? Neutralized(text) : null;
+    private static string? Clean(string text) => McpWellFormedText.Utf8(text) is null ? null : Neutralized(text);
 
     private static string Capped(string text) => text.Length <= MaxMessageChars
         ? text
         : text[..(char.IsHighSurrogate(text[MaxMessageChars - 1]) ? MaxMessageChars - 1 : MaxMessageChars)];
-
-    private static bool WellFormed(string text)
-    {
-        for (var at = 0; at < text.Length;)
-        {
-            if (Rune.DecodeFromUtf16(text.AsSpan(at), out _, out var used) != OperationStatus.Done) return false;
-            at += used;
-        }
-
-        return true;
-    }
 }

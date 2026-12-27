@@ -22,8 +22,8 @@ internal sealed record ValidationKind(
     // kind that is not strict never refuses a type, so it needs none.
     internal string AcceptedTypes { get; init; } = "";
 
-    // The JSON Schema keyword the rule is published as, or null for a rule that has none (APIL-95). Registered here and
-    // published by nothing yet: the schema leaf (L20) reads it.
+    // The JSON Schema keyword the rule is published as, or null for a rule that has none (APIL-95). Registered here,
+    // rendered by ValidationSchemaKeywords, and published by no document yet.
     internal string? SchemaKeyword { get; init; }
 
     // The default text of the rule when the attribute is written with Exclusive = true (APIL-97), or null for a kind that

@@ -29,8 +29,9 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         var registry = kinds;
-        var codec = context.AnalyzerConfigOptionsProvider.Select(
-            static (o, _) => OpenApiWireSettings.From(o.GlobalOptions));
+        var codec = context.AnalyzerConfigOptionsProvider.Select(static (o, _) =>
+            (Wire: OpenApiWireSettings.From(o.GlobalOptions),
+                List: ValidationOptions.From(ApiLiteBindings.From(o.GlobalOptions)).ListErrors));
         var types = context.SyntaxProvider.CreateSyntaxProvider(
                 static (n, _) => n is TypeDeclarationSyntax t && MayHaveRules(t),
                 static (ctx, _) => (TypeDeclarationSyntax)ctx.Node)
@@ -40,12 +41,21 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
             // value carries an IAssemblySymbol.
             .ReadNodesUnlessStoodDown(context.Flag(), context.CompilationProvider, (c, pair, cancellation) =>
                 c.ReadDeclared<INamedTypeSymbol, ValidatedType?>(
-                    pair.Left, cancellation, t => ReadDeclaration(c, t, registry, pair.Right.In(c))))
+                    pair.Left, cancellation,
+                    t => ReadDeclaration(c, t, registry, (pair.Right.Wire.In(c), pair.Right.List))))
             .WithTrackingName(ReadStep)
             .Where(static x => x is not null)
             .Collect();
 
-        context.RegisterApiLiteOutput(types, static (spc, models) => Emit(spc, models));
+        context.RegisterApiLiteOutput(
+            types.Combine(ValidationOptions.Provider(context)),
+            static (spc, pair) => Emit(spc, pair.Left, pair.Right.ListErrors));
+        context.RegisterApiLiteOutput(ValidationOptions.Provider(context), static (spc, options) =>
+        {
+            foreach (var refused in options.Refused)
+                spc.ReportDiagnostic(Diagnostic.Create(
+                    PropertyValueRefused, null, refused.Property, refused.Value, refused.Accepted, refused.Used));
+        });
     }
 
     private static bool MayHaveRules(TypeDeclarationSyntax t) =>
@@ -59,18 +69,33 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
         list?.Parameters.Any(p => p.AttributeLists.Count > 0) == true;
 
     private static ValidatedType? ReadDeclaration(
-        Compilation compilation, INamedTypeSymbol t, IReadOnlyList<ValidationKind> kinds, OpenApiWireSettings wire)
+        Compilation compilation, INamedTypeSymbol t, IReadOnlyList<ValidationKind> kinds,
+        (OpenApiWireSettings Wire, bool List) naming)
     {
-        var read = Read(t, t.ContainingAssembly!, kinds, wire.Ignore, wire);
+        var read = Read(t, t.ContainingAssembly!, kinds, naming.Wire.Ignore, naming);
         var parameters = ConstructorParameterRules.Read(compilation, t, kinds).ToImmutableArray();
-        if (read is null && parameters.Length == 0) return null;
+        var conflicts = Conflicts(t, kinds).ToImmutableArray();
+        if (read is null && parameters.Length == 0 && conflicts.Length == 0) return null;
         read ??= new ValidatedType(
             t.ToDisplayString(), ImmutableArray<ValidationRule>.Empty, ImmutableArray<SkippedRule>.Empty,
             ImmutableArray<BadTemplate>.Empty, ImmutableArray<RefusedRule>.Empty);
         return read with
         {
             Parameters = parameters, Scope = ValidatorAccess.FileScope(t), Valids = [.. Valids(t, read.Rules)],
+            Conflicts = conflicts,
         };
+    }
+
+    // The keywords a property of the type states both by a validation attribute and by its [ApiParam], at the property.
+    private static IEnumerable<ApiParamConflict> Conflicts(INamedTypeSymbol t, IReadOnlyList<ValidationKind> kinds)
+    {
+        foreach (var property in t.GetMembers().OfType<IPropertySymbol>())
+        {
+            if (ApiParams.Read(property) is not { } doc) continue;
+            var at = Place.Of(property.Locations.FirstOrDefault());
+            foreach (var (keyword, equal) in ValidationApiParamConflicts.Compare(property, doc, kinds).Twins)
+                yield return new ApiParamConflict(t.ToDisplayString(), property.Name, keyword, equal, at);
+        }
     }
 
     private static IEnumerable<(string Member, Place At)> Valids(
@@ -95,14 +120,19 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
             : Place.Of(written);
     }
 
+    // The rules the server checks on a body of the type: those of the validator written for it, and none where no
+    // validator is written. The OpenAPI document publishes from these.
+    internal static IReadOnlyList<ValidationRule> Enforced(INamedTypeSymbol type, IAssemblySymbol assembly) =>
+        Read(type, assembly, ValidationKinds.All, WireIgnore.Default) is { } model ? model.Rules : [];
+
     private static ValidatedType? Read(
         INamedTypeSymbol t, IAssemblySymbol assembly, IReadOnlyList<ValidationKind> kinds, WireIgnore codec,
-        OpenApiWireSettings? wire = null)
+        (OpenApiWireSettings Wire, bool List)? naming = null)
     {
         if (!InSource(t, assembly)) return null;
         // A type no overload is written for (generic, or nested in a generic type) has no rules in its model, but its
         // skipped rules are still reported, where they are declared.
-        var rules = Emittable(t, assembly) ? RestNamed(t, RuleSet(t, kinds), wire) : [];
+        var rules = Emittable(t, assembly) ? RestNamed(t, RuleSet(t, kinds), naming) : [];
         var skipped = SkippedRules(t, assembly, kinds, codec);
         var bad = ValidationFindings.BadTemplates(t, assembly, kinds);
         var refused = ValidationFindings.Refusals(t, assembly, kinds);
@@ -136,20 +166,20 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
         INamedTypeSymbol type, IAssemblySymbol assembly, IReadOnlyList<ValidationKind> kinds) =>
         Read(type, assembly, kinds, WireIgnore.Default) is { Rules.Count: > 0 };
 
-    internal static bool HasRestValidator(INamedTypeSymbol type, OpenApiWireSettings wire) =>
+    internal static bool HasRestValidator(INamedTypeSymbol type, OpenApiWireSettings wire, bool list = false) =>
         ValidEmit.RestTypes(ValidEmit.Acyclic([.. ValidTargets.Walk(type, type.ContainingAssembly)
             .Select(reached => (ValidTargets.Shown(reached),
-                RestNamed(reached, RuleSet(reached, ValidationKinds.All), wire).ToArray()))]))
+                RestNamed(reached, RuleSet(reached, ValidationKinds.All), (wire, list)).ToArray()))]), list)
             .Contains(ValidTargets.Shown(type));
 
     private static bool NamesRest(ValidationRule rule) =>
         rule.Template.Contains("{Field}") || rule.Kind == ValidationKinds.ValidKind;
 
     private static List<ValidationRule> RestNamed(
-        INamedTypeSymbol t, List<ValidationRule> rules, OpenApiWireSettings? wire)
+        INamedTypeSymbol t, List<ValidationRule> rules, (OpenApiWireSettings Wire, bool List)? naming)
     {
-        if (wire is null || !rules.Any(NamesRest)) return rules;
-        var codec = new OpenApiBodySchema(wire, t.ContainingAssembly);
+        if (naming is not { } named || !(named.List || rules.Any(NamesRest))) return rules;
+        var codec = new OpenApiBodySchema(named.Wire, t.ContainingAssembly);
         var properties = RuleProperties(t).GroupBy(p => p.Name).ToDictionary(g => g.Key, g => g.First());
         return [.. rules.Select(rule => rule with { Rest = codec.Name(properties[rule.Member]) ?? rule.Wire })];
     }
@@ -247,7 +277,7 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
         for (var x = p; x is not null; x = x.OverriddenProperty) yield return x;
     }
 
-    private static void Emit(SourceProductionContext spc, ImmutableArray<ValidatedType?> models)
+    private static void Emit(SourceProductionContext spc, ImmutableArray<ValidatedType?> models, bool list)
     {
         var distinct = models.Where(m => m is not null).Select(m => m!)
             .GroupBy(m => (m.TypeFull, m.Scope)).Select(g => g.First()).ToArray();
@@ -256,12 +286,16 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
         ReportRefusals(spc, distinct.SelectMany(m => m.Refused).Distinct());
         ConstructorParameterRules.Report(
             spc, models.Where(m => m is not null).SelectMany(m => m!.Parameters).Distinct());
+        foreach (var conflict in models.Where(m => m is not null).SelectMany(m => m!.Conflicts).Distinct())
+            spc.ReportDiagnostic(Diagnostic.Create(
+                conflict.Equal ? ApiParamRepeatsRule : ApiParamContradictsRule, conflict.At.Where(), conflict.Type,
+                conflict.Member, conflict.Keyword));
         distinct = [.. distinct.Where(m => m.Rules.Count > 0)];
         if (distinct.Length == 0) return;
 
         var types = distinct.Select(m => (m.TypeFull, m.Rules.ToArray())).ToArray();
         ReportCycles(spc, distinct, types);
-        spc.AddSource("ApiLite.Validators.g.cs", ValidationEmit.Render(types));
+        spc.AddSource("ApiLite.Validators.g.cs", ValidationEmit.Render(types, list));
     }
 
     private sealed record ValidatedType(
@@ -271,6 +305,8 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
         internal EquatableArray<ParameterRule> Parameters { get; init; }
 
         internal EquatableArray<(string Member, Place At)> Valids { get; init; }
+
+        internal EquatableArray<ApiParamConflict> Conflicts { get; init; }
 
         internal string Scope { get; init; } = "";
     }

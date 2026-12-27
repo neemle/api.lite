@@ -85,6 +85,6 @@ public sealed class AuthOpenApiCodecEnumTests
             await Posted(
                 assembly,
                 "{\"marked\":\"DarkGreen\",\"maybe\":\"DarkGreen\",\"spelled\":\"DarkGreen\",\"named\":\"DarkGreen\","
-                + "\"plain\":" + sent + "}"));
+                + "\"plain\":" + sent + ",\"own\":" + sent + "}"));
     }
 }

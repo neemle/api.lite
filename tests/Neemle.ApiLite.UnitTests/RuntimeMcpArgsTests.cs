@@ -254,7 +254,7 @@ public sealed class RuntimeMcpArgsTests
         Assert.Equal(4, set.Value);
     }
 
-    [Fact(DisplayName = "TryStrSet reads one string or an array of strings, trims, and refuses what is not a set")]
+    [Fact(DisplayName = "TryStrSet reads one string or an array of strings as sent, and refuses what is not a set")]
     public void TryStrSet_reads_a_set()
     {
         Assert.True(McpArgs.TryStrSet(NotAnObject, "a", out var value, out _));
@@ -263,9 +263,9 @@ public sealed class RuntimeMcpArgsTests
         Assert.True(McpArgs.TryStrSet(Of("null"), "a", out value, out _));
         Assert.Null(value);
         Assert.True(McpArgs.TryStrSet(Of("\" x \""), "a", out value, out _));
-        Assert.Equal(new[] { "x" }, value!);
+        Assert.Equal(new[] { " x " }, value!);
         Assert.True(McpArgs.TryStrSet(Of("[\" x \",\"y\"]"), "a", out value, out _));
-        Assert.Equal(new[] { "x", "y" }, value!);
+        Assert.Equal(new[] { " x ", "y" }, value!);
         Assert.False(McpArgs.TryStrSet(Of("\" \""), "a", out _, out var blank));
         Assert.StartsWith("a must not be blank; ", blank);
         Assert.False(McpArgs.TryStrSet(Of("[1]"), "a", out _, out var element));
@@ -321,14 +321,14 @@ public sealed class RuntimeMcpArgsTests
         Assert.StartsWith("outer.a must be an array of objects", at);
     }
 
-    [Fact(DisplayName = "TryDate reads a date string, treats absent, null and blank as unset, and refuses the rest")]
+    [Fact(DisplayName = "TryDate reads a date string, treats absent and null as unset, and refuses the rest")]
     public void TryDate_reads_dates()
     {
         Assert.True(McpArgs.TryDate(NotAnObject, "a", out var value, out _));
         Assert.Null(value);
         Assert.True(McpArgs.TryDate(Of("1"), "b", out value, out _));
         Assert.True(McpArgs.TryDate(Of("null"), "a", out value, out _));
-        Assert.True(McpArgs.TryDate(Of("\"  \""), "a", out value, out _));
+        Assert.False(McpArgs.TryDate(Of("\"  \""), "a", out value, out _));
         Assert.Null(value);
         Assert.True(McpArgs.TryDate(Of("\"2026-08-01\""), "a", out value, out _));
         Assert.Equal(new DateTime(2026, 8, 1), value);

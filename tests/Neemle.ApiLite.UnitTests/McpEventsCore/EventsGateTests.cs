@@ -12,7 +12,7 @@ public sealed class EventsGateTests
     private const string NotFound =
         """{"jsonrpc":"2.0","id":1,"error":{"code":-32601,"message":"Method not found: events/list"}}""";
 
-    private const string Extension = """{"io.modelcontextprotocol/events":{}}""";
+    private const string Extension = """{"io.modelcontextprotocol/events":{"listChanged":true}}""";
 
     private static string Extensions(string capabilities)
     {
@@ -77,14 +77,14 @@ public sealed class EventsGateTests
         Assert.Equal(advertised ? Extension : "none", Extensions(await rig.CapabilitiesAsync()));
     }
 
-    [Fact(DisplayName = "[UC-045] [APIL-108 AC3] the extension sits beside the tools capability and declares no "
-                        + "listChanged: the fan-out of the list change is a later leaf")]
+    [Fact(DisplayName = "[UC-045] [APIL-108 AC3] the extension sits beside the tools capability and declares its "
+                        + "listChanged")]
     public async Task The_extension_sits_beside_tools()
     {
         using var rig = new EventsCoreRig();
 
         Assert.Equal(
-            """{"tools":{"listChanged":true},"extensions":{"io.modelcontextprotocol/events":{}}}""",
+            """{"tools":{"listChanged":true},"extensions":{"io.modelcontextprotocol/events":{"listChanged":true}}}""",
             await rig.CapabilitiesAsync());
     }
 
@@ -94,7 +94,9 @@ public sealed class EventsGateTests
         using var rig = new EventsCoreRig(services: services => services.RemoveAll<IMcpToolRegistry>());
         rig.Services.GetRequiredService<McpBaseCatalogue>().Bind(new("none", "none", _ => new EmptyHost()));
 
-        Assert.Equal("""{"extensions":{"io.modelcontextprotocol/events":{}}}""", await rig.CapabilitiesAsync());
+        Assert.Equal(
+            """{"extensions":{"io.modelcontextprotocol/events":{"listChanged":true}}}""",
+            await rig.CapabilitiesAsync());
     }
 
     [Fact(DisplayName = "[UC-045] [APIL-108 AC3] the extension id and the specification version are the pinned ones")]

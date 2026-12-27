@@ -44,10 +44,11 @@ internal sealed class VisibilityRig : IAsyncDisposable
 
     internal async Task<(int Status, string Body)> PostAsync(string method, string? user, string? modernVersion)
     {
+        var body = $$"""{"jsonrpc":"2.0","id":1,"method":"{{method}}"}""";
+        if (modernVersion == ModernVersion) body = ModernMeta.Complete(body);
         using var request = new HttpRequestMessage(HttpMethod.Post, "/mcp")
         {
-            Content = new StringContent(
-                $$"""{"jsonrpc":"2.0","id":1,"method":"{{method}}"}""", Encoding.UTF8, "application/json"),
+            Content = new StringContent(body, Encoding.UTF8, "application/json"),
         };
         if (modernVersion is not null)
         {

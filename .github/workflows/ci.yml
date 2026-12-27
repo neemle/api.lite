@@ -34,7 +34,6 @@ jobs:
   # pack, PackCheck and the demo's --check against the packed package. Nothing is published.
   integration:
     name: 2 integration
-    needs: unit
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -56,7 +55,6 @@ jobs:
   # Stage 3: pack, build the demo (dev/runtime build), start it and drive every route with curl.
   curl-dev:
     name: 3 curl-dev
-    needs: integration
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -64,21 +62,28 @@ jobs:
       - name: Run stage curl-dev
         run: docker/test/run.sh curl-dev
 
-  # Stage 6: the stage-3 curl suite, unchanged, against the production image of the demo.
+  # Stage 6: the stage-3 curl suite, unchanged, against the production image of the demo. Then two NativeAOT probes of
+  # the validation rules, which use the same Dockerfile and docker only: the demo image built with a consumer's rules
+  # (APIL-134 AC 3(ii)) and the [Pattern] probe (APIL-151).
   curl-prod:
     name: 6 curl-prod
-    needs: curl-dev
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - name: Run stage curl-prod
         run: docker/test/run.sh curl-prod
+      - name: Demo image with every validation rule, NativeAOT
+        run: bash tests/AotValidationProbe/run.sh
+      - name: Pattern probe, NativeAOT
+        run: |
+          work="$(mktemp -d)"
+          bash tests/AotPatternProbe/publish.sh "$work" apilite-aot-pattern:local
+          bash tests/AotPatternProbe/smoke.sh apilite-aot-pattern:local
 
   # Stage 7: the same suite against the root docker-compose.yml stack.
   prod:
     name: 7 prod
-    needs: curl-prod
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -91,7 +96,6 @@ jobs:
   # kept as a workflow artifact whatever the verdict, so a red run can be read.
   sast:
     name: 8 sast
-    needs: unit
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -115,7 +119,6 @@ jobs:
   # verdict.
   leak:
     name: 9 leak
-    needs: curl-dev
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -140,7 +143,6 @@ jobs:
   # definition and once for the MCP route. Fails at an alert of risk High. The reports are kept whatever the verdict.
   dast:
     name: 10 dast
-    needs: curl-prod
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:

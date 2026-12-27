@@ -22,6 +22,13 @@
 //   7  Dynamic fields, declared: fields defined at run time (Fields.cs) sit in one [McpConfiguredMap] container, which
 //      OpenAPI and the MCP argument schema publish as an object of scalars.
 //   8  Dynamic fields, values: a value round-trips over REST and MCP; an undeclared or ill-typed one is refused on both.
+//   9  Any JSON value round-trips over REST and MCP.
+//  10  Two providers on each surface (DemoProviders in Auth.cs): the OpenAPI schemes, a personal access token and a
+//      bearer token served, no credential refused, and [CurrentPat] null on REST, mapped on MCP.
+//  11  A credential of one surface's list is refused on the other.
+//  12  The modern MCP era: server/discover.
+//  13  subscriptions/listen is told of a tool added at run time through IMcpToolRegistry.
+//  14  events/poll reads an event of the demo's own type, published through IMcpEventSource.
 //
 // What the whole setup is
 //   AddApiLite() registers the defaults the library ships (the open admission stage, the options below). MapApiLite()
@@ -47,6 +54,8 @@ builder.Services.AddApiLite(o =>
     o.Title = "api.lite demo";
     o.Version = "0.1.0";
     o.McpServerName = "apilite-demo";
+    o.ResponseHeaders["X-Content-Type-Options"] = "nosniff";
+    o.Mcp.Events = true;
 });
 builder.Services.AddSingleton<ItemStore>();
 builder.Services.AddSingleton<FieldRegistry>();
@@ -54,6 +63,9 @@ builder.Services.AddSingleton<IAuthenticator, DemoAuthenticator>();
 
 var app = builder.Build();
 app.MapApiLite();
+app.Services.GetRequiredService<IMcpEventTypeRegistry>().Add(new McpEventType(
+    DemoCheck.ItemAdded, "an item was added", McpEventDelivery.Poll, """{"type":"object"}""",
+    """{"type":"object","properties":{"name":{"type":"string"}}}""", new McpToolSecurity(McpToolAccess.Authenticated)));
 app.MapGet(FieldsOpenApi.Path, (HttpContext ctx) =>
     Results.Text(FieldsOpenApi.Document(ctx.RequestServices.GetRequiredService<FieldRegistry>()), "application/json").ExecuteAsync(ctx));
 
@@ -64,7 +76,7 @@ if (!check)
 }
 
 await app.StartAsync();
-var ok = await DemoCheck.RunAsync(app.Urls.First());
+var ok = await DemoCheck.RunAsync(app.Urls.First(), app.Services);
 await app.StopAsync();
 Console.WriteLine(ok ? "demo ok" : "demo FAILED");
 return ok ? 0 : 1;

@@ -68,7 +68,7 @@ internal sealed class ToolsCallRig : IAsyncDisposable
 
     internal static HttpRequestMessage ModernRequest(string body, string tool, string? user = null)
     {
-        var request = Legacy(body, user);
+        var request = Legacy(ModernMeta.Complete(body), user);
         request.Headers.Add("MCP-Protocol-Version", ModernVersion);
         request.Headers.Add("Mcp-Method", "tools/call");
         request.Headers.Add("Mcp-Name", tool);

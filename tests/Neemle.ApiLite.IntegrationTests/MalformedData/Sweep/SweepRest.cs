@@ -59,12 +59,27 @@ internal static class SweepRest
 
         """ + Part + """
 
-            public sealed record Doc(
-                string Name, Guid Owner, DateOnly Due, DateTimeOffset At, int Count, double Wide, float Narrow,
-                double? MaybeWide, float? MaybeNarrow, List<double> Wides, List<float> Narrows,
-                Dictionary<string, double> ByWide, Dictionary<string, float> ByNarrow, JsonElement Loose,
-                object? Any, Part Part, [property: Valid] List<Part>? Parts = null,
-                [property: McpConfiguredMap] IReadOnlyDictionary<string, object?>? Fields = null);
+            public sealed class Doc
+            {
+                public string Name { get; set; } = "";
+                public Guid Owner { get; set; } = Guid.Empty;
+                public DateOnly Due { get; set; } = DateOnly.MinValue;
+                public DateTimeOffset At { get; set; } = DateTimeOffset.MinValue;
+                public int Count { get; set; } = 0;
+                public double Wide { get; set; } = 0;
+                public float Narrow { get; set; } = 0;
+                public double? MaybeWide { get; set; }
+                public float? MaybeNarrow { get; set; }
+                public List<double> Wides { get; set; } = new();
+                public List<float> Narrows { get; set; } = new();
+                public Dictionary<string, double> ByWide { get; set; } = new();
+                public Dictionary<string, float> ByNarrow { get; set; } = new();
+                public JsonElement Loose { get; set; }
+                public object? Any { get; set; }
+                public Part Part { get; set; } = new("a");
+                [Valid] public List<Part>? Parts { get; set; }
+                [McpConfiguredMap] public IReadOnlyDictionary<string, object?>? Fields { get; set; }
+            }
 
             public sealed class SweepJson : Neemle.ApiLite.Tests.ReflectiveJsonContext
             {

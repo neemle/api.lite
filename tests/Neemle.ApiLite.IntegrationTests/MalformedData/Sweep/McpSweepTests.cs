@@ -41,7 +41,9 @@ public sealed class McpSweepTests(SweepHost sweep)
 
     private static HttpRequestMessage Sent(string body, string? method, string? name = null)
     {
-        var request = SweepHost.Request(HttpMethod.Post, "/mcp", SweepHost.Utf8(body));
+        // A modern request carries the two per-request _meta fields, so that it reaches what the row is about.
+        var sent = method is null ? body : ModernMeta.Complete(body);
+        var request = SweepHost.Request(HttpMethod.Post, "/mcp", SweepHost.Utf8(sent));
         request.Headers.Add(SecHeaderAuthenticator.Header, SweepHost.User);
         request.Headers.TryAddWithoutValidation("Accept", "application/json, text/event-stream");
         if (method is not null)

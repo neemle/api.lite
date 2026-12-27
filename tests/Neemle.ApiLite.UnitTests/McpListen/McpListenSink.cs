@@ -9,6 +9,8 @@ internal sealed class McpListenSink : Stream
 
     internal Func<CancellationToken, Task> Gate { get; set; } = _ => Task.CompletedTask;
 
+    internal Func<CancellationToken, Task> FlushGate { get; set; } = _ => Task.CompletedTask;
+
     internal int Unread => frames.Reader.Count;
 
     public override bool CanRead => false;
@@ -38,7 +40,7 @@ internal sealed class McpListenSink : Stream
         frames.Writer.TryWrite(Encoding.UTF8.GetString(buffer.Span));
     }
 
-    public override Task FlushAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    public override Task FlushAsync(CancellationToken cancellationToken) => FlushGate(cancellationToken);
 
     public override void Flush() => throw new NotSupportedException();
 

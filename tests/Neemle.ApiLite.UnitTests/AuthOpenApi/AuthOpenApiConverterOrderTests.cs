@@ -96,7 +96,7 @@ public sealed class AuthOpenApiConverterOrderTests
         await Reads(assembly, color, size);
         Assert.Equal(Members(Form(color), Form(size)), Listed(assembly));
         Assert.Equal(
-            "{\"type\":\"object\",\"properties\":{\"Color\":" + Form(color) + "}}",
+            "{\"type\":\"object\",\"properties\":{\"Color\":" + Form(color) + "},\"required\":[\"Color\"]}",
             Component(SecOpenApi.Document(assembly), "Inner"));
     }
 

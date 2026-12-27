@@ -76,6 +76,7 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
 
         var needs = new List<(string Service, string Site)>();
         var types = new Dictionary<string, CsType>(System.StringComparer.Ordinal);
+        var restricted = new List<(string Site, string Schemes)>();
         foreach (var seam in controllers.OrderBy(s => s.Controller.Namespace + "." + s.Controller.Type, System.StringComparer.Ordinal))
         {
             var c = seam.Controller;
@@ -90,6 +91,7 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
                 needs.Add((b.AdmissionStage, site));
                 if (!a.Authorize) continue;
                 needs.Add(("Neemle.ApiLite.IAuthenticator", site));
+                if (a.Schemes is { } schemes) restricted.Add((RestrictedSite(c, a), schemes));
                 var plan = ModelHooks.Plan(a, declarations);
                 if (plan is not null)
                     needs.AddRange(plan.Services(a.Permission is not null).Select(service => (ModelHooks.Plain(service), site)));
@@ -113,7 +115,7 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
                 Cs.Lambda(CsEmit.TypeReference(generated + token + "Endpoints").Member("MapApi").Call(Cs.Id("app")), Cs.LambdaParameter("app")) with { IsStatic = true },
                 CsEmit.TypeReference(generated + token + "OpenApi").Member("Paths"),
                 CsEmit.TypeReference(generated + token + "OpenApi").Member("Schemas"),
-            }.Concat(requirements).ToArray());
+            }.Concat(requirements).Concat(Restrictions(restricted)).ToArray());
 
         var code = CsEmit.Document(CsEmit.GeneratedNamespace).Class(token + "Registration").Internal().Static()
             .Method(Cs.Void, "Register").Internal().Static().Attribute(Cs.Attribute(Cs.Type(ModuleInitializer)))
@@ -136,15 +138,23 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
         if (hostNames.Length != 1 || c.GetTypeByMetadataName(hostNames[0]) is not { } host) return;
         if (host.ContainingType is not null || host.IsGenericType || !DerivesFrom(host, McpHostBase)) return;
         if (b.McpToolSpec != ApiLiteBindings.Default.McpToolSpec) return;
-        if (!AnyTool(c)) return;
+        var events = McpEventDeclarations.Read(c, b);
+        McpEventDiagnostics.Report(spc, c, events);
+        var served = AnyTool(c);
+        if (!served && events.Count == 0) return;
         if (!host.InstanceConstructors.Any(x => x.DeclaredAccessibility == Accessibility.Public && x.Parameters.Length == 0)) return;
 
         var tools = new SecuredTools(
             McpToolGenerator.Actions(c).Select(t => (Tool: t, Security: ActionSecurity.Of(t, declarations))));
-        spc.AddSource(
-            McpHint,
-            McpHostSource(
-                host, McpRegistration(host, c, b, declarations, tools), AuthenticatedTools(tools), ToolAccess(tools)));
+        var registration = McpRegistration(host, c, b, declarations, tools);
+        var cls = McpHostClass(host);
+        cls = served
+            ? WithTools(cls, host, registration, AuthenticatedTools(tools), ToolAccess(tools))
+            : WithRegistration(cls, registration);
+        if (events.Count > 0)
+            cls = cls.Property(McpEventEmit.ListType, "EventTypes").Protected().Override()
+                .Expression(McpEventEmit.Array(events)).End();
+        spc.AddSource(McpHint, cls.End().Render());
     }
 
     private static CsExpression McpRegistration(
@@ -186,22 +196,34 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
         "global::System.Collections.Generic.IReadOnlyDictionary", Cs.Type<string>(),
         Cs.Type(Runtime + "McpGeneratedToolAccess"));
 
-    private static string McpHostSource(
-        INamedTypeSymbol host, CsExpression registration, CsExpression authenticated, CsExpression access)
+    private static TypeBuilder<FileBuilder> McpHostClass(INamedTypeSymbol host)
     {
         var document = Cs.Document().Header(CsEmit.Header).Nullable(NullableMode.Enable);
         if (!host.ContainingNamespace.IsGlobalNamespace)
             document = document.Namespace(host.ContainingNamespace.ToDisplayString());
-        var cls = document.Class(host.Name).Partial()
+        return document.Class(host.Name).Partial();
+    }
+
+    private static TypeBuilder<FileBuilder> WithRegistration(
+        TypeBuilder<FileBuilder> cls, CsExpression registration) =>
+        cls.Method(Cs.Void, "ApiLiteRegister").Internal().Static().Attribute(Cs.Attribute(Cs.Type(ModuleInitializer)))
+            .Body(Cs.Statement(CsEmit.TypeReference(Runtime + "ApiLiteRegistry").Member("RegisterMcpHost")
+                .Call(registration))).End();
+
+    // What a host with tools is given: the catalogue, the schemas and the access table, and the dispatcher. A host
+    // with event types only is given none of them, so McpHost's empty defaults stand.
+    private static TypeBuilder<FileBuilder> WithTools(
+        TypeBuilder<FileBuilder> cls, INamedTypeSymbol host, CsExpression registration, CsExpression authenticated,
+        CsExpression access)
+    {
+        var fields = cls
             .Field(CatalogueType, "ApiLiteCatalogue").Private().Static().ReadOnly()
             .Initialize(Cs.Id("GeneratedCatalogue").Call()).End()
             .Field(SchemasType, "ApiLiteOutputSchemas").Private().Static().ReadOnly()
             .Initialize(Cs.Id("GeneratedOutputSchemas").Call()).End()
             .Field(AccessTableType, "ApiLiteToolAccess").Private().Static().ReadOnly()
-            .Initialize(access).End()
-            .Method(Cs.Void, "ApiLiteRegister").Internal().Static().Attribute(Cs.Attribute(Cs.Type(ModuleInitializer)))
-            .Body(Cs.Statement(CsEmit.TypeReference(Runtime + "ApiLiteRegistry").Member("RegisterMcpHost")
-                .Call(registration))).End()
+            .Initialize(access).End();
+        var members = WithRegistration(fields, registration)
             .Property(CatalogueType, "Catalogue").Protected().Override().Expression(Cs.Id("ApiLiteCatalogue")).End()
             .Property(SchemasType, "OutputSchemas").Protected().Override()
             .Expression(Cs.Id("ApiLiteOutputSchemas")).End()
@@ -209,7 +231,7 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
             .Expression(Cs.Id("ApiLiteToolAccess")).End()
             .Method(Cs.Type<bool>(), "RequiresAuthentication").Protected().Override()
             .Parameter(Cs.Type<string>(), "tool").Expression(authenticated).End();
-        return WithDispatch(cls, host).End().Render();
+        return WithDispatch(members, host);
     }
 
     // The override of the seven-parameter Dispatch (the one that carries the request's token) is the generator's
@@ -254,6 +276,9 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
         ModelDeclarations declarations)
     {
         var needs = new List<(string Service, string Site)>();
+        // A mapper's type is taken from its symbol: a token nested in a generic class is no name to read back.
+        var types = new Dictionary<string, CsType>(System.StringComparer.Ordinal);
+        var restricted = new List<(string Site, string Schemes)>();
         foreach (var (tool, security) in tools)
         {
             var site = $"{tool.ContainingType.Name}.{tool.Name} (MCP tool {ToolName(tool)})";
@@ -261,6 +286,15 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
             // REST refuses to start. The default stage is registered by AddApiLite, so it asks nothing of the host.
             if (b.AdmissionStage != ApiLiteBindings.Default.AdmissionStage) needs.Add((b.AdmissionStage, site));
             if (security.Authorize) needs.Add(("Neemle.ApiLite.IAuthenticator", site));
+            if (security.Schemes is { } schemes)
+                restricted.Add(($"{tool.ContainingType.ToDisplayString()}.{tool.Name} (MCP tool {ToolName(tool)})", schemes));
+            foreach (var token in McpToolGenerator.RequiredTokens(tool))
+            {
+                var mapper = McpToolGenerator.MapperType(token);
+                var name = McpToolGenerator.MapperName(token);
+                types[name] = mapper;
+                needs.Add((name, site));
+            }
             needs.AddRange(McpToolGenerator.DeclaredServices(tool, security, declarations)
                 .Select(service => (ModelHooks.Plain(service), site)));
             if (security.Permission is not null && McpToolGenerator.AsksPlainQuestion(tool, declarations))
@@ -272,10 +306,26 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
         }
         return needs.GroupBy(n => n.Service, System.StringComparer.Ordinal)
             .OrderBy(g => g.Key, System.StringComparer.Ordinal)
-            .Select(g => New(Runtime + "ApiLiteRequirement", TypeOf(TypeOfName(g.Key)),
+            .Select(g => New(
+                Runtime + "ApiLiteRequirement", TypeOf(types.TryGetValue(g.Key, out var typed) ? typed : TypeOfName(g.Key)),
                 Cs.Literal(Sites(g.Select(x => x.Site)))))
+            .Concat(Restrictions(restricted))
             .ToList();
     }
+
+    // A restricted action is named apart from every other: two controllers of one name, and the overloads of one method,
+    // are told apart by the namespace, the verb and the route.
+    private static string RestrictedSite(ApiGenerator.Controller c, ApiGenerator.Action a) =>
+        $"{SymbolNames.Qualified(c.Namespace, c.Type)}.{a.Name} ({a.Verb.ToUpperInvariant()} {a.Route})";
+
+    // One requirement per restricted action, beside the grouped ones: start-up checks its list against the providers.
+    private static IEnumerable<CsExpression> Restrictions(IEnumerable<(string Site, string Schemes)> restricted) =>
+        restricted.Distinct().Select(r => New(
+            Runtime + "ApiLiteRequirement", TypeOf(TypeOfName("Neemle.ApiLite.IAuthenticator")),
+            Cs.Literal(r.Site)) with
+        {
+            Initializer = McpToolEmit.Initializer(Cs.Assign(Cs.Id("Schemes"), Cs.Literal(r.Schemes))),
+        });
 
     private static string? ToolName(IMethodSymbol tool) =>
         tool.GetAttributes().First(x => x.ClassName() == McpToolGenerator.ToolAttribute)
