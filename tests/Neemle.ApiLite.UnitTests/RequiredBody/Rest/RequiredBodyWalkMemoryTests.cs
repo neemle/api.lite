@@ -84,6 +84,14 @@ public sealed class RequiredBodyWalkMemoryTests
     public async Task Another_kind_is_not_looked_into(string shape, string body) =>
         Assert.Null(await RequiredBody.FindAsync(Request(Encoding.UTF8.GetBytes(body)), shape, false));
 
+    [Theory(DisplayName = "[APIL-72 F-72-1] a member of a nested object sent as null is named by its whole path")]
+    [InlineData("""[{"lines":[0,1]},[2,2],{"sku":[3,-1]}]""", """{"lines":[{"sku":null}]}""",
+        "lines[0].sku must not be null")]
+    public async Task A_nested_null_member_is_named(string shape, string body, string violation) =>
+        Assert.Equal(
+            ValidationResponse.ErrorBody(violation),
+            await RequiredBody.FindAsync(Request(Encoding.UTF8.GetBytes(body)), shape, false));
+
     private static HttpRequest Request(byte[] body)
     {
         var context = new DefaultHttpContext();
