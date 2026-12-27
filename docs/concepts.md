@@ -511,10 +511,12 @@ After the entries of the rules, with the code `required`, the array lists requir
 [configuration manual](configuration-manual.md)). On REST these are every such member left out, at any depth, and every
 member, list element or dictionary value sent as `null` where its type has none. On MCP these are a non-nullable list
 member of the body that is left out or `null`, and a top-level member marked `required` that may be `null` and is left
-out (an explicit `null` is taken; for a number, a boolean, a UUID or a date a blank string counts as left out). A field a
-rule has reported keeps the rule's entry. A body with no validator lists its missing members too, and so, on REST, does
-a JSON body the reader refuses. Every other refusal made before the validator runs (a body that is not JSON, a route,
-query or `[ApiParam]` constraint, an argument that cannot be read) is the same in both modes and carries no `errors`.
+out (an explicit `null` is taken; for a number, a boolean, a UUID or a date a blank string counts as left out). On MCP, a
+required member missing inside a list element, a marked one included, is not an entry: the call gets the single error and
+no `errors` (a `[Required]` rule in a `[Valid]` element is a rule and keeps its entry). A field a rule has reported keeps
+the rule's entry. A body with no validator lists its missing members too, and so, on REST, does a JSON body the reader
+refuses. Every other refusal made before the validator runs (a body that is not JSON, a route, query or `[ApiParam]`
+constraint, an argument that cannot be read) is the same in both modes and carries no `errors`.
 
 The two properties, `ApiLiteValidationErrors` and `ApiLitePublishValidation`, are in
 [build properties](build-properties.md#validation).
