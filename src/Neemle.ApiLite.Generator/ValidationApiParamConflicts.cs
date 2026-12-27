@@ -49,8 +49,8 @@ internal static class ValidationApiParamConflicts
         Pair(doc.MaxLength is not null, "maxLength", Of(ValidationKinds.MaxLengthKind),
             rule => Length(rule, doc.MaxLength));
         // A set as InSet reads it: ordinal, the values as written, their order and repeats aside.
-        Pair(!doc.Values.IsDefaultOrEmpty || doc.ValuesFrom is not null, "values", Of(ValidationKinds.OneOfKind),
-            rule => new HashSet<string>(doc.PublishedValues, StringComparer.Ordinal).SetEquals(rule.Args));
+        Pair(!doc.Values.IsDefaultOrEmpty, "values", Of(ValidationKinds.OneOfKind),
+            rule => new HashSet<string>(doc.PublishedValues, StringComparer.OrdinalIgnoreCase).SetEquals(rule.Args));
         Pair(doc.Format is not null, "format", rule => Format(rule.Kind) is not null,
             rule => Format(rule.Kind) == doc.Format);
         return (twins, untwinned);
@@ -64,7 +64,6 @@ internal static class ValidationApiParamConflicts
     // writes all of it. A double argument is compared as a double.
     private static bool Bound(AttributeData attribute, double declared)
     {
-        if (NumericBounds.IsExclusive(attribute)) return false;
         var written = attribute.ConstructorArguments.FirstOrDefault().Value;
         return written is long whole
             ? Math.Floor(declared) == declared && !double.IsInfinity(declared) && new BigInteger(declared) == whole

@@ -1552,9 +1552,9 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
 
         // Every constraint has a rule of the validator the wrapper calls: that rule is checked, so the [ApiParam] only
         // describes the member (ValidationGenerator says whether the two agree).
-        var twinned = prose.HasConstraint && called
+        var twinned = prose.HasConstraint && (called || member.Name.Length > 0)
             && !ValidationApiParamConflicts.Compare(member, prose, ValidationKinds.All).Untwinned;
-        if (prose.HasConstraint && !twinned)
+        if (prose.HasConstraint && (!twinned || called))
         {
             Refuse(spc, where,
                 $"the [ApiParam] declared for {at} carries a CONSTRAINT (Values, ValuesFrom, MinLength, MaxLength, "
