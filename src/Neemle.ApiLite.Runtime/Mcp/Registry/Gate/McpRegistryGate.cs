@@ -5,9 +5,11 @@ internal static class McpRegistryGate
     internal static bool NeedsUser(McpRuntimeTool? tool) =>
         tool is not null && tool.Security!.Access.Kind != McpAccessKind.Public;
 
-    internal static async Task<string?> RefusedAsync(McpRuntimeTool tool, McpToolInvocation call)
+    internal static Task<string?> RefusedAsync(McpRuntimeTool tool, McpToolInvocation call) =>
+        RefusedAsync(tool.Security!, call);
+
+    internal static async Task<string?> RefusedAsync(McpToolSecurity security, McpToolInvocation call)
     {
-        var security = tool.Security!;
         if (!await HostAdmitsAsync(security.Gate, call)) return McpGateAdapter.Forbidden(call.RpcId);
         if (await McpGateAdapter.RefusedByStageAsync(call) is { } refused) return refused;
         return await AllowsAsync(security.Access, call) ? null : McpGateAdapter.Forbidden(call.RpcId);
