@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 
 namespace Neemle.ApiLite;
@@ -22,8 +23,16 @@ internal static class McpWebhookAnswers
         }
     }
 
-    internal static Task<IResult> Unauthenticated(string id) => Task.FromResult(
-        McpEventsPollAnswer.Error(id, McpEventsPollAnswer.Forbidden, ApiHelpers.ForbiddenText));
+    // A subscription needs a signed-in caller. The library refuses one without itself, none of the application's
+    // checks asked, so for a type the server has the fact is handed to the declared denial audit before the answer.
+    internal static async Task<IResult> UnauthenticatedAsync(McpModernCall call, string name, JsonElement arguments)
+    {
+        var services = call.Http.RequestServices;
+        if (McpEventsAccess.Find(services, name) is { } type)
+            await McpEventsAccess.HandOverAsync(new McpToolInvocation(
+                type.Name, services, call.Caller, call.Id, arguments, call.Http.RequestAborted));
+        return McpEventsPollAnswer.Error(call.Id, McpEventsPollAnswer.Forbidden, ApiHelpers.ForbiddenText);
+    }
 
     internal static IResult Unverified(string id, string reason) => McpEventsPollAnswer.DataError(
         id, StatusCodes.Status200OK, CallbackEndpointError, CallbackEndpointText,

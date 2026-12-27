@@ -777,7 +777,9 @@ audit:
   whose access is not public;
 - a tool call whose non-nullable `[CurrentPat]` token is not there;
 - `events/poll`, `events/stream` or `events/subscribe` of an event type that needs a caller, by a caller with no GUID
-  user id.
+  user id, and the end of an `events/stream` that such a caller opened before the type came to need one;
+- `events/subscribe` or `events/unsubscribe` of a registered event type, whatever its access, by a caller with no user
+  id at all (none, a blank one or the empty Guid): a subscription needs one.
 
 With `[assembly: ApiLiteDenialAudit]` declared by the project of the `McpHost`, its method is awaited before the refusal
 is answered: `actor` is the caller's user id, the empty Guid when it has none; `entityType` is `mcp.tool` or
@@ -789,9 +791,30 @@ Every generated `McpHost` of such a project needs the service, and `MapApiLite()
 the host declares nothing that is refused this way: a tool or an event type added at run time can be. The refusals reach
 the service through `McpHost.ApiLiteRefused`, which the generated host overrides; a host that overrides it itself, or
 derives from a class that does, keeps that override. The `[CurrentPat]` refusal is written into the generated tool and
-goes to the declared service either way. A call with invalid arguments to a tool that the caller's list does not hold is
-answered as a refusal instead of an argument error, and is not handed over. REST needs none of this: the application's
-middleware sees the `401` and the endpoint's `AuthorizeAttribute`.
+goes to the declared service either way.
+
+No other refusal is handed over:
+
+- one that the application's own code answered, or failed to answer by throwing: a `Gate`, `IAuthorizer`,
+  `IAdmissionStage`, a model's `Resolve`, `ParentOf` or gate question, a visibility hook. A denied permission of an
+  action with `[AuditPermissionDenial]` is filed by that declaration;
+- a call with invalid arguments to a tool that the caller's list does not hold, answered as a refusal instead of an
+  argument error;
+- an all-zero id of a `Guid` model on a tool with `[RequirePermission]`, answered `Forbidden` before anything is asked;
+- a public tool that records its actor, called by a subject that is not a GUID;
+- a generated tool that a host's own endpoint calls itself, past `McpHost`: only its `[CurrentPat]` refusal is handed
+  over;
+- a permission of an event type added at run time where no `IAuthorizer` is registered;
+- a webhook subscription that ends at a delivery because the type or its checks no longer admit it: there is no request
+  to ask the service in;
+- `events/subscribe` or `events/unsubscribe` with no user id of a name that no type has, and `events/unsubscribe` of a
+  subscription the caller does not have;
+- a refusal for capacity (the stream limits), and one made before a method is read: `Origin` (`403`), authentication
+  (`401`), the protocol headers and the content type.
+
+`tools/list` and `events/list` leave entries out and refuse nothing. REST hands over nothing of the above: the only row
+it files is the denied permission of `[AuditPermissionDenial]`, and the application's middleware sees the `401`, `400`
+and `403` and the endpoint's `AuthorizeAttribute`.
 
 Module initializers run when their assembly is loaded. NativeAOT runs all of them at start-up (the curl suite runs
 against the NativeAOT demo in stages 6 and 7, see [the demo image](demo-image.md)); on the JIT runtime an assembly that

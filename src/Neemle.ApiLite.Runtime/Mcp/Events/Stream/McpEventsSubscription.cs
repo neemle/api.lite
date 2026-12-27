@@ -16,7 +16,9 @@ internal sealed record McpEventsSubscription(McpModernCall Call, McpEventType Ty
     internal async Task<McpEventsStreamEnd?> DeniedAsync(CancellationToken token)
     {
         if (Changed(out var current) is { } end) return end;
-        return await McpEventsAccess.RefusedAsync(Call, current, Request.Read.Arguments, token) is null
+        // A type that has come to need a user refuses a caller with none as the opening would have, and is told so.
+        return await McpEventsAccess.RefusedAsync(
+            Call, current, Request.Read.Arguments, token, McpEventsAccess.HandOverAsync) is null
             ? null
             : McpEventsStreamEnd.Revoked;
     }

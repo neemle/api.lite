@@ -53,7 +53,8 @@ internal static class McpEventsAccess
             : McpEventsPollAnswer.Error(call.Id, McpEventsPollAnswer.Forbidden, ApiHelpers.ForbiddenText);
     }
 
-    private static Task HandOverAsync(McpToolInvocation call) =>
+    // A refusal of an event type that the library decided, told to the served host, which may record it.
+    internal static Task HandOverAsync(McpToolInvocation call) =>
         call.Services.GetRequiredService<McpBaseCatalogue>().Served(call.Services)
             ?.HandRefusalAsync(call, McpHost.RefusedEvent) ?? Task.CompletedTask;
 }

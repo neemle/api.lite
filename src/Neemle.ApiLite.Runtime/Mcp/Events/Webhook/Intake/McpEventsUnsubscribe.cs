@@ -18,7 +18,8 @@ internal static class McpEventsUnsubscribe
         var read = McpEventsPollRequest.Parse(call.Root, paged: false);
         var delivery = McpWebhookParams.Delivery(call.Root.GetProperty("params"));
         var url = McpWebhookParams.Text(delivery, "url");
-        if (McpWebhookKey.Principal(call.Caller) is not { } principal) return McpWebhookAnswers.Unauthenticated(call.Id);
+        if (McpWebhookKey.Principal(call.Caller) is not { } principal)
+            return McpWebhookAnswers.UnauthenticatedAsync(call, read.Name, read.Arguments);
         var services = call.Http.RequestServices;
         var options = services.GetRequiredService<ApiLiteOptions>().Mcp;
         var arguments = McpEventArguments.Key(

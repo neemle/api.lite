@@ -13,7 +13,8 @@ internal static class McpEventsSubscribe
 
     private static Task<IResult> ServeAsync(McpModernCall call, McpWebhookSubscribeRequest request)
     {
-        if (McpWebhookKey.Principal(call.Caller) is not { } principal) return McpWebhookAnswers.Unauthenticated(call.Id);
+        if (McpWebhookKey.Principal(call.Caller) is not { } principal)
+            return McpWebhookAnswers.UnauthenticatedAsync(call, request.Read.Name, request.Read.Arguments);
         return McpEventsAccess.AdmittedAsync(call, request.Read.Name, request.Read.Arguments, async type =>
             type.Delivery.HasFlag(McpEventDelivery.Webhook)
                 ? await AcceptAsync(call, type, principal, request)
