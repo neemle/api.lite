@@ -527,7 +527,7 @@ Every `APILITE###` is listed in [diagnostics](diagnostics.md). `APILITE001`, `AP
   validator.
 
 The pre-compile runner's own errors are `PRECOMPILE000` to `PRECOMPILE006` ([pre-compile mode](precompile.md)), and the
-build-property guards are `PRECOMPILE007` and `PRECOMPILE008`.
+build-property guards are `PRECOMPILE007`, `PRECOMPILE008` and `PRECOMPILE009`.
 
 ## Versioning
 
