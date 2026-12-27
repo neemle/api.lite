@@ -71,7 +71,8 @@ public sealed class ModelMcpDeclaredAuditTests
         Assert.Equal([Row(null, null, "acme", Guid.Empty)], Rows(session));
     }
 
-    [Fact(DisplayName = "a granted permission, a refused access question and an empty parent file no row")]
+    [Fact(DisplayName = "a granted permission and a refused access question file no row; an empty parent files the "
+        + "library's refusal and no permission row")]
     public void Nothing_else_files_a_row()
     {
         var session = Start();
@@ -86,8 +87,25 @@ public sealed class ModelMcpDeclaredAuditTests
         session = Start();
         session.ScopeTenants[S] = Guid.Empty;
         session.Call("a.scope", $"{{\"scopeId\":\"{S}\",\"item\":\"{Item}\"}}");
-        Assert.Empty(Rows(session));
+        Assert.Equal([Unasked("a.scope")], Rows(session));
     }
+
+    [Fact(DisplayName = "[SEC][APIL-137] a Resolved id that resolves to the empty id hands the library's refusal to the "
+        + "declared service")]
+    public void An_empty_resolved_root_is_handed_over()
+    {
+        var session = Start();
+        session.SetLog("Resolved", Guid.Empty);
+
+        var answer = session.Call("p.resolved", $"{{\"id\":\"{A}\"}}");
+
+        Assert.Equal("Forbidden", answer.Text);
+        Assert.Equal([Unasked("p.resolved")], Rows(session));
+    }
+
+    // The row of a refusal the library decides: the tool's name, no entity and no id of a model.
+    private static string Unasked(string tool) =>
+        $"audit:{PermissionSession.Caller}:mcp.tool:{Guid.Empty}:{tool}:t={Guid.Empty};s={Guid.Empty};o=;p=0";
 
     [Fact(DisplayName = "APILITE034: a host that declares no denial audit service cannot file the row of a tool that "
         + "asks for one")]

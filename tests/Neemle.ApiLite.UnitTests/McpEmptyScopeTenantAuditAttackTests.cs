@@ -51,6 +51,9 @@ Assert.Equal("forbidden", answer.Kind);
 
 Assert.Equal(0, Ran);
 Assert.Empty(Asked);
-Assert.Empty(Denials);
+// No permission was asked, so none is filed as denied: the one record is the library's own refusal (APIL-137).
+Assert.Equal(
+new PermissionDenialAudit(user, Guid.Empty, null, "mcp.tool", Guid.Empty, "scope.audit"),
+Assert.Single(Denials));
 }
 }
