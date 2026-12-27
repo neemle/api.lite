@@ -33,10 +33,18 @@ internal static class McpVisibleTools
     {
         if (request.View.Runtime(call.Name)?.Security is { } security)
             return McpVisibility.Listed(security.Access, security.Gate is not null, call, request.Memo);
+        if (!SchemePermits(request.Rows, call)) return Task.FromResult(false);
         return request.Rows.TryGetValue(call.Name, out var row)
             ? McpVisibility.Listed(row.Access, row.ResourceBound, call, request.Memo)
             : Task.FromResult(true);
     }
+
+    // The one scheme predicate of the list and of the call: the provider that named this caller against the providers
+    // the tool's action allows.
+    internal static bool SchemePermits(
+        IReadOnlyDictionary<string, McpGeneratedToolAccess> rows, McpToolInvocation call) =>
+        !rows.TryGetValue(call.Name, out var row) || row.Schemes is null
+            || SchemeList.Permits(row.Schemes, call.Caller.Principal?.Scheme);
 
     internal static async Task<IReadOnlySet<string>> KeptAsync(McpVisibleRequest request, IReadOnlyList<string> visible)
     {

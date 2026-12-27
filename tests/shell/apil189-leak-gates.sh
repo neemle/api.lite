@@ -106,6 +106,7 @@ case "$method $path" in
       reply="{\"id\":\"$id\",\"name\":\"x\",\"quantity\":1,\"fields\":{}}"; status=200
     fi ;;
   "GET /api/v1/items" | "GET /api/v1/fields" | "GET /openapi.json" | "GET /openapi-fields.json") status=200 ;;
+  "GET /api/v1/caller") status=200 ;;
   "POST /api/v1/items/inspect" | "POST /api/v1/fields") status=200 ;;
   "POST /mcp") if [ "$token" = yes ]; then status=200; else status=401; fi ;;
   "GET /api/v1/items/"* | "PUT /api/v1/items/"*) [ ! -e "$FAKE_STORE/item-$id" ] || status=200 ;;

@@ -21,7 +21,7 @@ implicit using):
 | `[Authorize]` | method | the action requires an authenticated caller (`IAuthenticator`). |
 | `[RequirePermission(permission)]` | method | the action requires a permission: the `Permission` method of the root of the chain of the model its route names, or `IAuthorizer` when there is none. |
 | a gate attribute of your own | method | a class of the host's, declared with `[assembly: ApiLiteGate]`: replaces the default question of the model its route, or the tool's `[McpAccess]`, names by the gate's method (an owner check, a member check). Only a declared class is a gate. |
-| `[CurrentUser]`, `[CurrentPat]` | parameter | binds the authenticated user id, or the personal access token the request came with. |
+| `[CurrentUser]`, `[CurrentPat]` | parameter | binds the authenticated user id, or the request's credential: on MCP the caller (`McpCaller`) or, for a PAT caller, the host type `IPatMapper<TPat>` returns; `null` on REST. |
 | `CancellationToken` (no attribute) | parameter | the request's abort token, handed over by the framework: `RequestAborted` on REST, and on an `[McpTool]` the token of the request that carries the call (cancelled when the client aborts it). It is never an argument a caller sends, never in `inputSchema` or the OpenAPI document, and one is allowed per action. |
 | `[McpTool(name)]` | method | the action is also an MCP tool; see the attribute's members for its description, masking and view. |
 | `[McpAccess(class)]` | method | how an MCP tool's call is admitted to the models it names: `Bound` (the id is in an argument), `Resolved` (the model's `Resolve` turns an entity id into the model's id) or `Unscoped` (no model applies, with a `Reason`). A host that declares at least one model needs one on every tool; a host that declares none needs none (an `Unscoped` one is accepted and ignored, and a `Bound` or `Resolved` one names a model nobody declares: `APILITE026`). |
@@ -582,6 +582,16 @@ call reaches the admission stage with its request through it). `MapApiLite()` th
    requires of its caller is in [Security and admission](#security-and-admission-rest-and-mcp).
 
 ## Security and admission: REST and MCP
+
+The providers that name a caller, their order, the PAT provider and ASP.NET delegation are in
+[authentication](authentication.md). The attributes and options this adds:
+
+| Name | What it does |
+| --- | --- |
+| `[Authorize(Scheme = "a,b")]` | only the named providers may authenticate the caller of the action or tool |
+| `[CurrentPat]` on a host type | on MCP, filled by `IPatMapper<TPat>` for a PAT caller |
+| `options.Auth.Rest`, `options.Auth.Mcp` | the ordered provider list of each surface |
+| `options.Auth.ProviderTimeout` | the time one provider has; default 5 seconds |
 
 An action requires authentication when its class or method carries `[Authorize]`, when it carries `[RequirePermission]`,
 or when a parameter carries `[CurrentUser]`; its permission is the `[RequirePermission]` argument. The generators read
