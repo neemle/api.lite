@@ -89,7 +89,8 @@ public sealed class CurrentPatBindingTests
         IPatMapper<ISampleToken>? tokens = null)
     {
         McpSecurityFixtures.Reset();
-        var services = new ServiceCollection().AddSingleton<IAdmissionStage, McpSecurityFixtures.Stage>();
+        var services = new ServiceCollection().AddSingleton<IAdmissionStage, McpSecurityFixtures.Stage>()
+            .AddSingleton<McpSecurityFixtures.DeclaredAudit>();
         if (pats is not null) services.AddSingleton(pats);
         if (tokens is not null) services.AddSingleton(tokens);
         var provider = services.BuildServiceProvider();
@@ -209,7 +210,12 @@ public sealed class CurrentPatBindingTests
 
     private static void Start(Action<IServiceCollection>? services = null) => ChainHost.Start(
         o => o.Auth.Mcp.Use(new FakeAuthenticationProvider("pat", FakeAuthStep.Anonymous())),
-        rest: false, mcpHost: Built.Value.Registration, configureServices: services);
+        rest: false, mcpHost: Built.Value.Registration,
+        configureServices: collection =>
+        {
+            collection.AddSingleton<McpSecurityFixtures.DeclaredAudit>();
+            services?.Invoke(collection);
+        });
 
     [Fact(DisplayName = "[SEC][UC-031] [APIL-138 AC3] MapApiLite refuses a non-nullable token parameter with no "
         + "mapper, naming the service and the tool; a nullable one asks for none")]
