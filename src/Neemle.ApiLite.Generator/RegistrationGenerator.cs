@@ -165,7 +165,10 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
             with { IsStatic = true };
         var registered = new List<CsExpression>
             { Cs.Literal(c.AssemblyName ?? "App"), Cs.Literal(host.ToDisplayString()), create };
-        var requirements = McpRequirements(host.ToDisplayString(), tools, events, b, declarations);
+        var needed = McpRequirements(tools, b, declarations);
+        if (declarations.Audit is { } audit)
+            AddRefusalNeeds(needed.Needs, ModelHooks.Plain(audit.Service), host.ToDisplayString(), events);
+        var requirements = Grouped(needed);
         if (requirements.Count > 0) registered.Add(McpToolEmit.ArrayOf(
             Cs.Type(Runtime + "ApiLiteRequirement"), requirements.ToArray()));
         return New(Runtime + "ApiLiteMcpHostRegistration", registered.ToArray());
@@ -304,9 +307,7 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
 
     // The services a private MCP tool needs that no default supplies, named by the tool, grouped by service: the same
     // services (IAuthenticator, IAuthorizer, the declared audit) the REST endpoints with the same attributes need.
-    private static List<CsExpression> McpRequirements(
-        string host, SecuredTools tools, IReadOnlyList<McpEventDeclarations.Declared> events, ApiLiteBindings b,
-        ModelDeclarations declarations)
+    private static McpNeeds McpRequirements(SecuredTools tools, ApiLiteBindings b, ModelDeclarations declarations)
     {
         var needs = new List<(string Service, string Site)>();
         // A mapper's type is taken from its symbol: a token nested in a generic class is no name to read back.
@@ -342,16 +343,23 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
                 needs.Add((ModelHooks.Plain(audit.Service), site));
             if (McpToolGenerator.WriteAuditService(tool, declarations) is { } written) needs.Add((written, site));
         }
-        if (declarations.Audit is { } declared)
-            AddRefusalNeeds(needs, ModelHooks.Plain(declared.Service), host, events);
-        return needs.GroupBy(n => n.Service, System.StringComparer.Ordinal)
+        return new McpNeeds(needs, types, restricted);
+    }
+
+    // What a host's tools ask for, before the sites are grouped by service.
+    private sealed record McpNeeds(
+        List<(string Service, string Site)> Needs, Dictionary<string, CsType> Types,
+        List<(string Site, string Schemes)> Restricted);
+
+    private static List<CsExpression> Grouped(McpNeeds needed) =>
+        needed.Needs.GroupBy(n => n.Service, System.StringComparer.Ordinal)
             .OrderBy(g => g.Key, System.StringComparer.Ordinal)
             .Select(g => New(
-                Runtime + "ApiLiteRequirement", TypeOf(types.TryGetValue(g.Key, out var typed) ? typed : TypeOfName(g.Key)),
+                Runtime + "ApiLiteRequirement",
+                TypeOf(needed.Types.TryGetValue(g.Key, out var typed) ? typed : TypeOfName(g.Key)),
                 Cs.Literal(Sites(g.Select(x => x.Site)))))
-            .Concat(Restrictions(restricted))
+            .Concat(Restrictions(needed.Restricted))
             .ToList();
-    }
 
     // A caller with no user id who is refused an event type that needs one is handed to the declared audit. So is the
     // refusal of a tool or an event type added at run time, which no build sees: every host of a declaring project
