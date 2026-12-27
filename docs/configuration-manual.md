@@ -416,6 +416,9 @@ The host class decides:
 - `AuditDenial`: declared when a tool uses `AuditDenial`, with `[McpDenialRows]` naming the entity types it builds a row
   for. The host class needs nothing else for access: the models a tool names are decided by the declared models and
   gates, and a success audit by `[assembly: ApiLiteWriteAudit]`.
+- `ApiLiteRefused`: written by the generator when the project declares `[assembly: ApiLiteDenialAudit]`, to hand that
+  service the refusals the library decides itself ([concepts](concepts.md#refusals-the-library-decides)). A class that
+  overrides it keeps its own.
 - `Catalogue`, `OutputSchemas`, `ToolAccess`, `RequiresAuthentication` and `Dispatch`: overridden by the code the
   generator writes for the class, together with the fields `ApiLiteCatalogue`, `ApiLiteOutputSchemas` and
   `ApiLiteToolAccess` and the method `ApiLiteRegister`. A member of the host named like one of them does not build,
