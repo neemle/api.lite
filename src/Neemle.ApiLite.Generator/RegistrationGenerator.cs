@@ -252,7 +252,8 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
 
     private static bool DeclaresRefusals(INamedTypeSymbol host)
     {
-        for (var type = host; type is not null && type.ToDisplayString() != McpHostBase; type = type.BaseType)
+        // The caller has established that the host derives from McpHost, so the walk ends there.
+        for (var type = host; type!.ToDisplayString() != McpHostBase; type = type.BaseType)
             if (type.GetMembers("ApiLiteRefused").OfType<IMethodSymbol>().Any(OverridesRefusalHook)) return true;
         return false;
     }
