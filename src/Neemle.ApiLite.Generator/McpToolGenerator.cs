@@ -929,7 +929,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 }
                 if (Bindable(p.Name, p.Type, p.Name, prose?.Description) is not { } scalar) return null;
                 if (prose is { HasCheckedConstraint: true } && HasVerb(action)
-                    && ParameterRoles.QueryTypeOf(p.Type) is { } checkedAs)
+                    && ParameterRoles.QueryTypeOf(p.Type) is { } checkedAs && checkedAs.Length == 0)
                     bodyChecks.AddRange(ArgumentChecks(scalar, p.Name, checkedAs, prose));
                 callArgs.Add(Passed(p.Type, scalar));
                 continue;
