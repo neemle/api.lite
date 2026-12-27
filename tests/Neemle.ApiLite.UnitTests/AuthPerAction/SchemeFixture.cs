@@ -90,7 +90,7 @@ internal static class SchemeFixture
         var built = Built.Value;
         var module = ApiLiteRegistry.Modules.Single(m => m.Assembly == built.Assembly.GetName().Name);
         return LoopbackMcpHost.StartAsync(
-            services => services.AddApiLite(options),
+            services => services.AddSingleton<McpSecurityFixtures.DeclaredAudit>().AddApiLite(options),
             app => RegistryAlone.Run((modules, hosts) =>
             {
                 modules.Add(module);
