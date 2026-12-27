@@ -20,12 +20,15 @@ public sealed class ValidationOpenApiBodyTests
 
         namespace Shop
         {
+            public sealed record Line([property: Maximum(10)] int Qty = 0);
+
             public sealed record Order(
                 [property: Maximum(10)] int Count = 0,
                 [property: OneOf("a", "b")] string? Kind = null,
                 [property: Pattern("^x+$")] string? Code = null,
                 [property: MaxLength(3)] string? Short = null,
-                [property: Maximum(5, Exclusive = true)] int Rank = 0);
+                [property: Maximum(5, Exclusive = true)] int Rank = 0,
+                [property: Valid] Line? Item = null);
 
             public sealed record Seen(string Result);
 
@@ -89,13 +92,13 @@ public sealed class ValidationOpenApiBodyTests
         return assembly;
     });
 
-    private static JsonElement Order(Assembly assembly, string version = "3.0.3")
+    private static JsonElement Order(Assembly assembly, string version = "3.0.3", string component = "Order")
     {
         var fragments = assembly.GetTypes().Single(t => t.Name.EndsWith("OpenApi", StringComparison.Ordinal));
         string Constant(string name) => (string)fragments.GetField(name)!.GetRawConstantValue()!;
         using var document = JsonDocument.Parse(OpenApiDocument.Compose(
             new OpenApiInfo("t", "1", version), Constant("Paths"), Constant("Schemas"), []));
-        return document.RootElement.GetProperty("components").GetProperty("schemas").GetProperty("Order")
+        return document.RootElement.GetProperty("components").GetProperty("schemas").GetProperty(component)
             .GetProperty("properties").Clone();
     }
 
@@ -162,5 +165,16 @@ public sealed class ValidationOpenApiBodyTests
         Assert.Equal(10, Order(ContextPath.Value).GetProperty("count").GetProperty("maximum").GetInt32());
         Assert.Equal(200, await Post(ContextPath.Value, """{"count":10}"""));
         Assert.Equal(400, await Post(ContextPath.Value, """{"count":11}"""));
+    }
+
+    [Fact(DisplayName = "[SEC][UC-026] on the System.Text.Json path a [Valid] component publishes its keyword and the "
+                        + "request outside it is a 400")]
+    public async Task The_context_path_agrees_on_a_nested_component()
+    {
+        var line = Order(ContextPath.Value, component: "Line");
+
+        Assert.Equal(10, line.GetProperty("qty").GetProperty("maximum").GetInt32());
+        Assert.Equal(200, await Post(ContextPath.Value, """{"item":{"qty":10}}"""));
+        Assert.Equal(400, await Post(ContextPath.Value, """{"item":{"qty":11}}"""));
     }
 }
