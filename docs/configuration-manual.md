@@ -72,8 +72,13 @@ property compiles unless a tool declares a `Resolved` access.
   `[MinLength]` and `[MaxLength]` be published in the OpenAPI body schema and in the `tools/list` argument schema too,
   beside the keywords of the other rules, which both publish either way. Any other value reports
   `APILITE046` and `false` is used.
-- `ApiLiteValidationErrors`, default `first`: `first` or `list`. `list` asks for every failed rule in the answer; this
-  version emits no list and answers the first error. Any other value reports `APILITE046` and `first` is used.
+- `ApiLiteValidationErrors`, default `first`: `first` or `list`. `list` asks for every failed rule in the answer: a
+  REST body refusal keeps `error` as the first message and adds `errors`, one `field`, `code` and `message` per failed
+  rule, at most 100, with `"truncated":true` when some were left out. Members whose paths read the same count as one
+  entry, and `truncated` may then be left out. The array covers the declarative rules of the body
+  only; route, query and `[ApiParam]` refusals carry none. A `[Check]` or `[Valid]` that follows another rule of its
+  member is skipped when an earlier rule of that member failed. An MCP tool still answers its first error. Any other
+  value reports `APILITE046` and `first` is used.
 - For both of these, spaces around a value are ignored, and a property that is empty or blank is its default.
 
 ### Switches
