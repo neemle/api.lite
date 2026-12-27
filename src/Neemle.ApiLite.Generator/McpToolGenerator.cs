@@ -52,8 +52,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         ToolError(message, Envelope(ErrorKind("Validation"), message));
 
     private CsExpression Refused(Binder binder, CsExpression message, bool required) =>
-        binder.Helper is "TryGuidSet" || binder.TypeArg is not null || required && binder.Helper is "TryDate"
-            ? Invalid(message) : ToolError(message);
+        binder.Helper is "TryGuidSet" || binder.TypeArg is not null ? Invalid(message) : ToolError(message);
 
     private CsExpression ErrorKind(string member) => Gen.TypeRef(B.OutcomeErrorKind).Member(member);
 
@@ -834,7 +833,8 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
             if (malformed.TryGetValue(slot, out var own))
             {
                 malformedUsed.Add(slot);
-                refusal = ToolError(Cs.Literal(own), Envelope(ErrorKind("Validation"), Cs.Literal(own)));
+                _ = own;
+                refusal = Invalid(Cs.Literal(McpReadGuards.RequiredRefusal(names, binder.Helper)));
             }
             else
             {
@@ -850,7 +850,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                             : "Declare a Malformed literal for this argument, or drop the echo from the Mask"));
                     return null;
                 }
-                refusal = Invalid(Cs.Literal(McpReadGuards.RequiredRefusal(names, binder.Helper)));
+                refusal = ToolError(Cs.Literal(mask));
             }
             bindings.Add([.. blank, read, Guard(Gen.IsNot(Cs.Id(local), Gen.Capture(bound)), Cs.Return(refusal))]);
             slots[slot] = (bound, binder.Helper, false);

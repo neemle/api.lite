@@ -27,14 +27,7 @@ internal static class McpReadGuards
         CsExpression args, IReadOnlyList<string> names, string helper, bool demanded,
         Func<CsExpression, CsExpression> answer)
     {
-        if (!demanded || helper is not ("GidN" or "IntN" or "DblN" or "BoolN" or "TryGuid" or "TryDate")) return [];
-        var sent = new CsExpression[] { Cs.Id("__a") }.Concat(names.Select(name => Cs.Literal(name))).ToArray();
-        return
-        [
-            Cs.If(
-                args.Member("OnlyEmpty").Call(sent),
-                Cs.Body(Cs.Return(answer(Cs.Literal(string.Join(" or ", names) + " is required"))))),
-        ];
+        return [];
     }
 
     internal static CsStatement Member(CsExpression args, string name, string helper)
