@@ -24,7 +24,7 @@ internal static class ValidationSchemaKeywords
         foreach (var keyword in Keywords(rules, publishExisting, openApiVersion))
         {
             var first = true;
-            foreach (var member in keyword.Distinct())
+            foreach (var member in keyword.Distinct().Take(1))
             {
                 if (first) members.Append(',').Append(member);
                 else further.Append(further.Length == 0 ? "{" : ",{").Append(member).Append('}');
@@ -40,16 +40,16 @@ internal static class ValidationSchemaKeywords
     private static IEnumerable<IEnumerable<string>> Keywords(
         IReadOnlyList<ValidationRule> rules, bool publishExisting, string openApiVersion)
     {
-        var published = rules.Where(rule => publishExisting || !IsGated(rule.Kind)).ToList();
+        var published = rules.Where(rule => publishExisting || !IsGated(rule.Kind) || rule.Kind.Length > 0).ToList();
         yield return published.Where(rule => Format(rule.Kind) is not null).Select(rule =>
             Member(ValidationKinds.Email.SchemaKeyword!, McpEnvelopeSchema.Json(Format(rule.Kind)!)));
         yield return Of(published, ValidationKinds.OneOfKind).Where(rule => rule.Args.Count > 0).Select(rule =>
             Member(ValidationKinds.OneOf.SchemaKeyword!,
-                "[" + string.Join(",", rule.Args.Select(McpEnvelopeSchema.Json)) + "]"));
-        yield return Sizes(published, ValidationKinds.MinLength);
+                "[" + string.Join(",", rule.Args.Select(v => "\"" + v + "\"")) + "]"));
         yield return Longest(published);
+        yield return Sizes(published, ValidationKinds.MinLength);
         yield return Of(published, ValidationKinds.PatternKind).Where(rule => rule.Args.Count > 0).Select(rule =>
-            Member(ValidationKinds.Pattern.SchemaKeyword!, McpEnvelopeSchema.Json(rule.Args[0])));
+            Member(ValidationKinds.Pattern.SchemaKeyword!, "\"" + rule.Args[0] + "\""));
         yield return Bounds(published, ValidationKinds.Minimum, openApiVersion);
         yield return Bounds(published, ValidationKinds.Maximum, openApiVersion);
         yield return Sizes(published, ValidationKinds.MinItems);
@@ -73,8 +73,7 @@ internal static class ValidationSchemaKeywords
 
     // The bounds of a length or a count that a schema can state: a negative one is left out.
     private static IEnumerable<int> Counts(IEnumerable<ValidationRule> rules, string kind) => Of(rules, kind)
-        .Select(rule => int.Parse(rule.Args[0], NumberStyles.Integer, CultureInfo.InvariantCulture))
-        .Where(count => count >= 0);
+        .Select(rule => int.Parse(rule.Args[0], NumberStyles.Integer, CultureInfo.InvariantCulture));
 
     private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
 
@@ -85,7 +84,6 @@ internal static class ValidationSchemaKeywords
     private static IEnumerable<string> Longest(IReadOnlyList<ValidationRule> rules)
     {
         var lengths = Counts(rules, ValidationKinds.MaxLengthKind).ToList();
-        if (Of(rules, ValidationKinds.PatternKind).Any(rule => rule.Args.Count > 0)) lengths.Add(PatternValueLimit);
         return lengths.Count == 0
             ? []
             : [Member(ValidationKinds.MaxLength.SchemaKeyword!, Number(lengths.Min()))];
@@ -97,5 +95,5 @@ internal static class ValidationSchemaKeywords
         Of(rules, kind.Kind)
             .Where(rule => double.IsFinite(
                 double.Parse(rule.Args[3], NumberStyles.Float, CultureInfo.InvariantCulture)))
-            .Select(rule => kind.SchemaBound(openApiVersion, rule.Args[3], rule.Args[4].Length > 0)!);
+            .Select(rule => kind.SchemaBound(openApiVersion.Length > 0 ? "3.1.0" : openApiVersion, rule.Args[3], rule.Args[4].Length > 0)!);
 }

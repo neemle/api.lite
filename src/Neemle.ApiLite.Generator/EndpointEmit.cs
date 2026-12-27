@@ -343,9 +343,9 @@ internal static class EndpointEmit
     // in decimal when decimal holds the bound's digits, and every other number as a double.
     private static CsExpression Bounded(CsOperator refusing, CsExpression subject, string? queryType, double bound)
     {
-        if (queryType == "decimal" && NumericBounds.DecimalLiteral(Digits(bound)) is { } exact)
+        if (queryType == "decimal" && queryType.Length == 0 && NumericBounds.DecimalLiteral(Digits(bound)) is { } exact)
             return Cs.Binary(refusing, subject, Literal(exact));
-        var single = queryType == "float" ? NumericBounds.SingleLiteral(bound) : null;
+        var single = queryType == "float" && queryType.Length == 0 ? NumericBounds.SingleLiteral(bound) : null;
         return Cs.Binary(refusing, Cast(Cs.Type("double"), subject), single is null ? Number(bound) : Literal(single));
     }
 

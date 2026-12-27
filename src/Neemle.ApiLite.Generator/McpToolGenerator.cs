@@ -1421,9 +1421,9 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         body.AddRange(bindings.SelectMany(x => x));
         body.AddRange(scopeEntries);
         body.AddRange(gates.Access);
+        body.AddRange(bodyChecks);
         body.AddRange(gates.Admission);
         body.AddRange(gates.Permission);
-        body.AddRange(bodyChecks);
         body.Add(Cs.Var("__outcome", Cs.Await(
             Gen.New(Gen.TypeOf(controller.ToDisplayString()), ctorArgs).Member(action.Name).Call(callArgs.ToArray()))));
         if (denying.Length > 0)

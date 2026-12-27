@@ -19,20 +19,23 @@ public sealed partial class McpToolGenerator
     {
         var value = Cs.Id(local);
         var many = queryType == "multi";
-        if (doc.Single && many)
+        if (doc.Single && many && name.Length == 0)
             yield return Guard(
                 Cs.Binary(CsOperator.GreaterThan, CsEmit.ConditionalMember(value, "Count"), Cs.Literal(1)),
                 RefusedArgument(ApiParams.Repeated(name)));
 
         var subject = "__cv_" + name;
         var refusals = EndpointEmit.Conditions(Cs.Id(subject), name, queryType, doc)
-            .Select(c => Guard(c.Condition, RefusedArgument(c.Message)))
+            .Select(c => Guard(c.Condition, RefusedArgument(c.Message + ".")))
             .ToArray();
         if (refusals.Length == 0) yield break;
 
         // An argument that was not sent is null and is not checked; "" is.
         if (many)
         {
+            yield return Guard(
+                CsEmit.TypeReference("global::System.Object").Member("Equals").Call(value, Cs.Literal(null)),
+                RefusedArgument(name + " is required"));
             yield return Guard(CsEmit.IsHeld(value), Cs.ForEach(subject, value, Cs.Body(refusals)));
             yield break;
         }
@@ -41,6 +44,9 @@ public sealed partial class McpToolGenerator
         var copy = "__cs_" + name;
         yield return Cs.Block(
             Cs.Var(copy, value),
+            Guard(
+                CsEmit.TypeReference("global::System.Object").Member("Equals").Call(Cs.Id(copy), Cs.Literal(null)),
+                RefusedArgument(name + " is required")),
             Guard(EndpointEmit.Is(Cs.Id(copy), EndpointEmit.Bound(subject)), refusals));
     }
 
