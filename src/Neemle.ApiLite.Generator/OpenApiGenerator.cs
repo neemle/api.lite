@@ -91,7 +91,8 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
                 .ToImmutableArray();
             ops.Add(new Op(
                 verb.ToLowerInvariant(), route, $"{s.Name}_{m.Name}", s.Name, security.Authorize,
-                ModelHooks.Forbids(security, declarations), routeParams, bodySchema, queryParams.ToImmutableArray()));
+                ModelHooks.Forbids(security, declarations), routeParams, bodySchema, queryParams.ToImmutableArray(),
+                security.Schemes));
         }
         var schemas = new List<Schema>();
         for (var i = 0; i < body.Types.Count; i++) schemas.Add(ReadSchema(body, body.Types[i], s.ContainingAssembly));
@@ -243,7 +244,7 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
                         + ",\"required\":" + (qp.Required ? "true" : "false") + ",\"schema\":" + schema + "}");
                 }
                 if (ps.Count > 0) fields.Add("\"parameters\":[" + string.Join(",", ps) + "]");
-                if (o.Auth) fields.Add("\"security\":" + SecurityMarker.Sentinel);
+                if (o.Auth) fields.Add("\"security\":" + Marker(o.Schemes));
                 if (o.BodySchema is not null)
                     fields.Add("\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{"
                         + Resolved(o.BodySchema, published) + "}}}}");
@@ -293,7 +294,13 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
         s.GetAttributes().Any(a => a.ClassName() == name);
 
 
-    private static string Q(string s) => "\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+    private static string Marker(string? schemes) => schemes is null
+        ? SecurityMarker.Sentinel
+        : SecurityMarker.ListPrefix + Escaped(schemes) + SecurityMarker.ListSuffix;
+
+    private static string Q(string s) => "\"" + Escaped(s) + "\"";
+
+    private static string Escaped(string s) => s.Replace("\\", "\\\\").Replace("\"", "\\\"");
 
     private static readonly DiagnosticDescriptor ConfiguredMapContainerNotDeclarable = new(
         "APILITE017", "A property carries [McpConfiguredMap] where no configured-map container can be declared",
@@ -310,7 +317,8 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
         EquatableArray<string> Overflows);
     private sealed record Op(
         string Verb, string Route, string OperationId, string Tag, bool Auth, bool Forbids,
-        EquatableArray<RouteParam> RouteParams, string? BodySchema, EquatableArray<QueryParam> QueryParams);
+        EquatableArray<RouteParam> RouteParams, string? BodySchema, EquatableArray<QueryParam> QueryParams,
+        string? Schemes);
     private sealed record RouteParam(string Name, ApiParamDoc? Doc, string Type);
     private sealed record QueryParam(string Name, string Type, bool IsArray, bool Required, ApiParamDoc? Doc);
     private sealed record Schema(
