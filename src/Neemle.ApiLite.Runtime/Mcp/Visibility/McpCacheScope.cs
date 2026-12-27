@@ -14,5 +14,5 @@ internal static class McpCacheScope
         !hooked && view.SameForEveryCaller(rows) ? Shared : PerCaller;
 
     internal static bool ForEveryCaller(McpGeneratedToolAccess row) =>
-        !row.ResourceBound && row.Access.Kind == McpAccessKind.Public;
+        row.Schemes is null && !row.ResourceBound && row.Access.Kind == McpAccessKind.Public;
 }
