@@ -86,7 +86,7 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
                         queryType == "multi" ? "string" : OapiType(p.Type),
                         queryType == "multi" && doc?.Single != true,
                         queryType != "multi" && !ApiGenerator.IsOptionalQuery(p.Type),
-                        doc));
+                        doc, queryType));
                     continue;
                 }
                 if (bodySchema is not null) continue;
@@ -275,7 +275,7 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
                         + ApiParams.SchemaKeywordsJson(rp.Doc) + "}}");
                 foreach (var qp in o.QueryParams)
                 {
-                    var keywords = ApiParams.SchemaKeywordsJson(qp.Doc);
+                    var keywords = ApiParams.SchemaKeywordsJson(qp.Doc, qp.Binds);
                     var schema = qp.IsArray
                         ? "{\"type\":\"array\",\"items\":{\"type\":" + Q(qp.Type) + keywords + "}}"
                         : "{\"type\":" + Q(qp.Type) + keywords + "}";
@@ -366,7 +366,8 @@ public sealed class OpenApiGenerator : IIncrementalGenerator
         EquatableArray<RouteParam> RouteParams, string? BodySchema, EquatableArray<QueryParam> QueryParams,
         string? Schemes);
     private sealed record RouteParam(string Name, ApiParamDoc? Doc, string Type);
-    private sealed record QueryParam(string Name, string Type, bool IsArray, bool Required, ApiParamDoc? Doc);
+    private sealed record QueryParam(
+        string Name, string Type, bool IsArray, bool Required, ApiParamDoc? Doc, string Binds);
     private sealed record Schema(
         string Id, string Name, EquatableArray<SchemaProp> Props, EquatableArray<string> Containers,
         EquatableArray<string> Refusals);

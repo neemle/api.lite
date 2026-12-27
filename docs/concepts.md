@@ -210,8 +210,9 @@ refuses it); on an `Optional<T>` or a `Clearable<T>` the rule runs only when the
 `double` that is NaN or an infinity is refused by each of the two with that rule's message. The bound is written with the
 `(long)` or the `(double)` constructor: a `ulong` bound above `long.MaxValue` cannot be written either way without losing
 digits: a [stated limit](#stated-limits-of-validation), not worked around. A `(double)` bound on a `decimal` or an integer member is
-compared exactly: a whole-number one as the integer the `double` holds, every digit of it (the message writes the shortest
-round-trip text, which can name a neighbour), one with a fraction through its shortest round-trip text. A `(double)` bound that is NaN or an infinity, or that decimal
+compared exactly: a whole-number one as the integer the `double` holds, every digit of it (where the shortest
+round-trip text would name a neighbour, the refusal and the schema write that integer), one with a fraction through
+its shortest round-trip text. A `(double)` bound that is NaN or an infinity, or that decimal
 cannot hold (outside its range, or with more digits than it keeps) on a member compared in decimal, is `APILITE042`, as a
 member of a type the attribute does not take is; so is a whole-number bound outside the range of an integer member
 (`[Maximum(300)]` on a `byte`, `[Minimum(-1)]` on a `uint`), and a `[Minimum]` above the `[Maximum]` of the same member
@@ -280,8 +281,8 @@ JSON codec (`Neemle.JsonLite`) before it is read.
 an argument that was not sent is not checked. A bound equal to the value is met: a `float` query parameter is compared
 with the bound rounded to `float`, a `long` or a `decimal` one in `decimal` when `decimal` holds the bound. The bound is
 the `double` the attribute holds, read as on a `[Maximum]` body member: a whole number is the integer the `double` holds
-(2^58 is `288230376151711744`, also where the refusal writes `2.8823037615171174E+17`), a fraction is its shortest
-round-trip text. A number that a `double` cannot hold, such as `9007199254740993`, is rounded by the compiler before it
+(2^58 is compared, and written in the refusal and the OpenAPI document, as `288230376151711744`), a fraction is its
+shortest round-trip text. A number that a `double` cannot hold, such as `9007199254740993`, is rounded by the compiler before it
 is read. `ValuesFrom` is checked on neither surface. `tools/list` carries no keyword for these `[ApiParam]`
 constraints.
 

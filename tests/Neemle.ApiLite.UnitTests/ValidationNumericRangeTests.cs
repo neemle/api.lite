@@ -148,7 +148,8 @@ public sealed class ValidationNumericRangeTests
         yield return new Row("decimal", "Maximum(1E-28)", "0.0000000000000000000000000002m", Text("Maximum", "1E-28"));
         yield return new Row("int", "Minimum(123.45678901234567)", "123", Text("Minimum", "123.45678901234567"));
         yield return new Row("int", "Minimum(123.45678901234567)", "124", null);
-        yield return new Row("long", "Minimum(7.313342809416E+19)", "long.MaxValue", Text("Minimum", "7.313342809416E+19"), true);
+        yield return new Row(
+            "long", "Minimum(7.313342809416E+19)", "long.MaxValue", Text("Minimum", "73133428094160003072"), true);
 
         // The limits of the three types.
         yield return new Row("float", "Minimum(float.MinValue)", "float.MinValue", null);
@@ -170,7 +171,8 @@ public sealed class ValidationNumericRangeTests
         yield return new Row("int", "Maximum(1.5)", "1", null);
         yield return new Row("int", "Maximum(1.5)", "2", Text("Maximum", "1.5"));
         yield return new Row("long", "Minimum(9.223372036854775E+18)", "long.MaxValue", null);
-        yield return new Row("long", "Maximum(9.223372036854775E+18)", "long.MaxValue", Text("Maximum", "9.223372036854775E+18"));
+        yield return new Row(
+            "long", "Maximum(9.223372036854775E+18)", "long.MaxValue", Text("Maximum", "9223372036854774784"));
         yield return new Row("ulong", "Maximum(1.8446744073709552E+19)", "ulong.MaxValue", null, true);
         yield return new Row("byte", "Minimum(-0.5)", "0", null);
         yield return new Row("byte", "Maximum(-0.5)", "0", Text("Maximum", "-0.5"));

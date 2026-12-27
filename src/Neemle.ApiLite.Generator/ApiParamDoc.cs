@@ -451,7 +451,7 @@ internal static class ApiParams
     internal static string DescriptionJson(ApiParamDoc? doc) =>
         doc is null || doc.Description.Length == 0 ? "" : ",\"description\":" + J(doc.Description);
 
-    internal static string SchemaKeywordsJson(ApiParamDoc? doc)
+    internal static string SchemaKeywordsJson(ApiParamDoc? doc, string? queryType = null)
     {
         if (doc is null) return "";
         var sb = new StringBuilder();
@@ -460,8 +460,8 @@ internal static class ApiParams
             sb.Append(",\"enum\":[").Append(string.Join(",", doc.PublishedValues.Select(J))).Append(']');
         if (doc.MinLength is { } mn) sb.Append(",\"minLength\":").Append(N(mn));
         if (doc.MaxLength is { } mx) sb.Append(",\"maxLength\":").Append(N(mx));
-        if (doc.Minimum is { } mi) sb.Append(",\"minimum\":").Append(N(mi));
-        if (doc.Maximum is { } ma) sb.Append(",\"maximum\":").Append(N(ma));
+        if (doc.Minimum is { } mi) sb.Append(",\"minimum\":").Append(NumericBounds.Named(queryType, mi));
+        if (doc.Maximum is { } ma) sb.Append(",\"maximum\":").Append(NumericBounds.Named(queryType, ma));
         return sb.ToString();
     }
 
@@ -498,6 +498,4 @@ internal static class ApiParams
     }
 
     private static string N(int v) => v.ToString(CultureInfo.InvariantCulture);
-
-    private static string N(double v) => v.ToString("R", CultureInfo.InvariantCulture);
 }

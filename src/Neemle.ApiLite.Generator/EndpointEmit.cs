@@ -345,10 +345,18 @@ internal static class EndpointEmit
                     ValidationEmit.Message(rule, new TemplateValues { Name = name, Max = doc.MaxLength.Value })),
                 ValidationKinds.MinimumKind => (
                     Bounded(CsOperator.LessThan, subject, queryType, doc.Minimum!.Value),
-                    ValidationEmit.Message(rule, new TemplateValues { Name = name, Min = new BoundText(rule.Args[3]) })),
+                    ValidationEmit.Message(rule, new TemplateValues
+                    {
+                        Name = name,
+                        Min = new BoundText(NumericBounds.Named(queryType, doc.Minimum!.Value)),
+                    })),
                 _ => (
                     Bounded(CsOperator.GreaterThan, subject, queryType, doc.Maximum!.Value),
-                    ValidationEmit.Message(rule, new TemplateValues { Name = name, Max = new BoundText(rule.Args[3]) })),
+                    ValidationEmit.Message(rule, new TemplateValues
+                    {
+                        Name = name,
+                        Max = new BoundText(NumericBounds.Named(queryType, doc.Maximum!.Value)),
+                    })),
             };
     }
 
