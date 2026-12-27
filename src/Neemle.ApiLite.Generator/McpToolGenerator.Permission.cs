@@ -18,11 +18,23 @@ public sealed partial class McpToolGenerator
         foreach (var ask in asks.Where(a => ModelHooks.IsGuid(a.Root.IdType)))
             yield return Guard(
                 Cs.Binary(CsOperator.Equal, ask.Value, Gen.TypeRef("System.Guid").Member("Empty")),
-                Cs.Return(Refusal(ForbiddenText)));
+                EmptyRootRefusal(input));
         var plain = PlainAsk(plan, asks, input);
         for (var n = 0; n < asks.Count; n++)
             yield return RootCheck(permission, row, input, asks, n);
         if (plain is not null) yield return plain(permission);
+    }
+
+    // An empty id a ParentOf or a Resolve answered: the library refuses it with no permission asked, so it is handed to
+    // the declared denial audit like the refusals McpHost decides.
+    private CsStatement[] EmptyRootRefusal(SecurityInputs input)
+    {
+        var refused = new List<CsStatement>();
+        if (input.Declarations.Audit is { } audit)
+            refused.Add(Cs.Statement(Cs.Await(RefusalRecord(
+                audit, Cs.Id(Scope), Cs.Id("__uid"), Cs.Literal(RefusedTool), Cs.Literal(input.Tool)))));
+        refused.Add(Cs.Return(Refusal(ForbiddenText)));
+        return [.. refused];
     }
 
     private static List<RootAsk> RootAsks(SecurityInputs input, DeclaredPlan plan) =>

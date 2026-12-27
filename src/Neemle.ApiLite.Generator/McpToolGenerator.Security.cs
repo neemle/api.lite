@@ -55,7 +55,7 @@ public sealed partial class McpToolGenerator
     private sealed record SecurityInputs(
         Reporter Reporter, Compilation Compilation, ActionSecurity.Security Security,
         IReadOnlyDictionary<string, (string Expr, string Helper, bool Optional)> Slots,
-        ModelDeclarations Declarations, DeclaredPlan Declared);
+        ModelDeclarations Declarations, DeclaredPlan Declared, string Tool);
 
     private sealed record DenialRow(string EntityType, string Attempted, CsExpression EntityId);
 
