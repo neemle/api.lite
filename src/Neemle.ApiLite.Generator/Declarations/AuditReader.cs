@@ -61,7 +61,8 @@ internal static class AuditReader
                 continue;
             }
 
-            parameters.Add(new AuditParameter(parameter.Name, slot.Kind, slot.Model));
+            parameters.Add(new AuditParameter(parameter.Name, slot.Kind, slot.Model, slot.Type.IsReferenceType
+                && slot.Kind == AuditParameterKind.Model));
             if (parameter.RefKind != RefKind.None || !DeclaredTypes.Same(parameter.Type, slot.Type))
                 issues.Add("has the parameter '" + parameter.Name + "' of type '" + DeclaredTypes.Short(parameter.Type)
                     + "' where a by-value '" + DeclaredTypes.Short(slot.Type) + "' is required");

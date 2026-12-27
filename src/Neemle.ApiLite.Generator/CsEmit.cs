@@ -24,6 +24,11 @@ internal static class CsEmit
     internal static CsExpression Default() =>
         new CsExpression(ExpressionKind.Default, "", Values<CsExpression>.Empty);
 
+    // What the declared denial audit is passed for a model this call does not name: the default of the id's type.
+    // The generated file is nullable-enabled, so a text id's is null-forgiven or it warns CS8625.
+    internal static CsExpression Unnamed(AuditParameter parameter) =>
+        parameter.Reference ? EndpointEmit.NotNull(Default()) : Default();
+
     internal static CsExpression IsNull(CsExpression value) =>
         new CsExpression(ExpressionKind.Is, "", new Values<CsExpression>(new[] { value }))
         {

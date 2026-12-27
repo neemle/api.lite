@@ -192,7 +192,7 @@ internal static class EndpointEmit
             AuditParameterKind.EntityType => Cs.Literal(audit.EntityType),
             AuditParameterKind.EntityId => audit.EntityId,
             AuditParameterKind.Attempted => Cs.Literal(audit.Attempted),
-            _ => ids.TryGetValue(p.Model!, out var id) ? id : CsEmit.Default(),
+            _ => ids.TryGetValue(p.Model!, out var id) ? id : CsEmit.Unnamed(p),
         }).ToArray();
         return Service(ModelHooks.Plain(declared.Service)).Member(declared.Method).Call(arguments);
     }

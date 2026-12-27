@@ -101,15 +101,16 @@ public sealed partial class McpToolGenerator
             AuditParameterKind.EntityType => Cs.Literal(row.EntityType),
             AuditParameterKind.EntityId => row.EntityId,
             AuditParameterKind.Attempted => Cs.Literal(row.Attempted),
-            _ => ChainId(ask.Use, chain, p.Model!),
+            _ => ChainId(ask.Use, chain, p),
         }).ToArray();
         return ServiceOf(audit.Service).Member(audit.Method).Call(arguments);
     }
 
-    private static CsExpression ChainId(DeclaredUse use, ImmutableArray<ModelDeclaration> chain, string token)
+    private static CsExpression ChainId(
+        DeclaredUse use, ImmutableArray<ModelDeclaration> chain, AuditParameter parameter)
     {
-        var step = chain.ToList().FindIndex(m => m.Token == token);
-        if (step < 0) return CsEmit.Default();
+        var step = chain.ToList().FindIndex(m => m.Token == parameter.Model);
+        if (step < 0) return CsEmit.Unnamed(parameter);
         var local = step == 0 ? Present(use) : Cs.Id(ParentLocal(use, step));
         return Plain(ModelHooks.Kind(chain[step].IdType), local);
     }

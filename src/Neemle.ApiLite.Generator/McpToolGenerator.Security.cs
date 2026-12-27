@@ -34,7 +34,7 @@ public sealed partial class McpToolGenerator
             AuditParameterKind.EntityType => entityType,
             AuditParameterKind.EntityId => Gen.TypeRef("System.Guid").Member("Empty"),
             AuditParameterKind.Attempted => attempted,
-            _ => CsEmit.Default(),
+            _ => CsEmit.Unnamed(p),
         }).ToArray();
         return Gen.Generic(
                 Gen.TypeRef(Resolver).Member("GetRequiredService"), Gen.TypeOf(ModelHooks.Plain(audit.Service)))
