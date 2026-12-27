@@ -151,7 +151,6 @@ internal static class BodyEmit
             Cs.Var("__vsink", created),
             Cs.Statement(GeneratedValidator(collect).Call(Instance(body, value), sink)),
         };
-        if (body.Shape is not null) statements.Add(Cs.Statement(Required("AddTo").Call(sink, Cs.Id(Missing))));
         statements.Add(EndpointEmit.Refuse(
             Cs.Binary(CsOperator.GreaterThan, sink.Member("Count"), Cs.Literal(0)),
             EndpointEmit.Text(Response("ErrorsBody").Call(sink), 400)));
