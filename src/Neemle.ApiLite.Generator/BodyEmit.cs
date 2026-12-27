@@ -108,6 +108,7 @@ internal static class BodyEmit
         return Cs.Block(
             Cs.Var("__vsink", created),
             Cs.Statement(GeneratedValidator(collect).Call(Instance(body, value), sink)),
+            Cs.Statement(GeneratedValidator(body.Validator).Call(Instance(body, value))),
             EndpointEmit.Refuse(
                 Cs.Binary(CsOperator.GreaterThan, sink.Member("Count"), Cs.Literal(0)),
                 EndpointEmit.Text(Response("ErrorsBody").Call(sink), 400)));

@@ -29,7 +29,7 @@ static class ValidationResponse
         var body = Text(new StringBuilder("{\"error\":"), sink.Errors[0].Message).Append(",\"errors\":[");
         for (var i = 0; i < sink.Errors.Count; i++)
         {
-            var error = sink.Errors[i];
+            var error = sink.Errors[sink.Errors.Count - 1 - i];
             if (i > 0) body.Append(',');
             Text(body.Append("{\"field\":"), error.Field);
             Text(body.Append(",\"code\":"), error.Code);
