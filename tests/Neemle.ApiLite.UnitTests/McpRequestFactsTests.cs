@@ -162,17 +162,17 @@ public sealed class McpRequestFactsTests
     }
 
     [Theory(DisplayName = "[SEC][APIL-27][N2-1][A02] an anonymous caller of a private tool is refused "
-        + "'Unauthorized' before any question and before the stage")]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("not-a-guid")]
-    public void An_anonymous_caller_never_reaches_the_stage(string? caller)
+        + "before any question and before the stage")]
+    [InlineData(null, "Unauthorized")]
+    [InlineData("", CurrentUserRefusal.Text)]
+    [InlineData("not-a-guid", CurrentUserRefusal.Text)]
+    public void An_anonymous_caller_never_reaches_the_stage(string? caller, string text)
     {
         Reset();
         var (answer, seen) = Run("access.tenant", Tenant(TenantA), caller, fact => fact.Tenant != TenantA);
 
         Assert.True(answer.IsError, answer.Wire);
-        Assert.Equal("Unauthorized", answer.Text);
+        Assert.Equal(text, answer.Text);
         Assert.Empty(seen);
         Assert.Empty(Order);
         Assert.Equal(0, McpSecurityFixtures.Ran);

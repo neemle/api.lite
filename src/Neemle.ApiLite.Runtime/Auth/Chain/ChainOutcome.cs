@@ -8,7 +8,7 @@ internal enum ChainVerdict
     Failed,
 }
 
-// What the provider chain decided for one request. It holds the principal or the challenge a provider supplied and
+// What the provider chain decided for one request. It holds the principal or the challenge to send and
 // nothing else: no exception, no message and no credential ever reaches it.
 internal sealed class ChainOutcome
 {
@@ -31,4 +31,7 @@ internal sealed class ChainOutcome
     internal static ChainOutcome Authenticated(AuthPrincipal principal) => new(ChainVerdict.Authenticated, principal, null);
 
     internal static ChainOutcome Challenged(AuthChallenge challenge) => new(ChainVerdict.Challenge, null, challenge);
+
+    internal ChainOutcome With(AuthChallenge? challenge) =>
+        challenge is null ? this : new(Verdict, null, challenge);
 }

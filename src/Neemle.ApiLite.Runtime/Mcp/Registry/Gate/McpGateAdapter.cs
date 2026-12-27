@@ -8,6 +8,11 @@ internal static class McpGateAdapter
 
     internal static string Forbidden(string rpcId) => AdmissionRefusal.Refused(rpcId, ApiHelpers.ForbiddenText);
 
+    internal static string NoUser(McpToolInvocation call) =>
+        McpVisibility.SubjectIsNotGuid(call.Caller)
+            ? McpArgumentValidation.RefusedBeforeDispatch(call.RpcId, ValidationResponse.CurrentUserNotGuid)
+            : Unauthorized(call.RpcId);
+
     internal static async Task<string?> RefusedByStageAsync(McpToolInvocation call)
     {
         if (call.Services.GetService<IAdmissionStage>() is not { } stage) return null;

@@ -116,7 +116,8 @@ public static class FieldsOpenApi
             OpenApiDocument.ConfiguredMapPoints([Neemle.ApiLite.Generated.ApiLiteDemoOpenApi.ConfiguredMaps]),
             new ConfiguredMapExpansion("The fields defined now.", [new ConfiguredMapVariant("Item", keys)]));
         return OpenApiDocument.Compose(
-            new OpenApiInfo("api.lite demo", "0.1.0"), Neemle.ApiLite.Generated.ApiLiteDemoOpenApi.Paths, schemas, []);
+            new OpenApiInfo("api.lite demo", "0.1.0"), Neemle.ApiLite.Generated.ApiLiteDemoOpenApi.Paths, schemas,
+            [new OpenApiSecurityScheme("bearer", "http", "bearer")]);
     }
 
     static string Type(string kind) => kind switch

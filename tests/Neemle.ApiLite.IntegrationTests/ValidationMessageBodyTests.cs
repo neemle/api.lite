@@ -121,13 +121,13 @@ public sealed class ValidationMessageBodyTests
         return GeneratorCompileHarness.EmitAndLoad(run).GetType("Probe.FixtureHost")!;
     });
 
-    private const string Valid = """{"name":"n","mail":"a@b","code":"abcde","tag":"ab"}""";
+    private const string Valid = """{"name":"n","mail":"a@b.c","code":"abcde","tag":"ab"}""";
 
     private static string With(string member, string value)
     {
         var body = new Dictionary<string, string>
         {
-            ["name"] = "n", ["mail"] = "a@b", ["code"] = "abcde", ["tag"] = "ab",
+            ["name"] = "n", ["mail"] = "a@b.c", ["code"] = "abcde", ["tag"] = "ab",
         };
         body[member] = value;
         return JsonSerializer.Serialize(body);

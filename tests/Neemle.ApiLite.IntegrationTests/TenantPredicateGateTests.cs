@@ -278,15 +278,15 @@ public class TenantPredicateGateTests
         var emitted = Generated.Value.Source;
 
         Assert.Equal(
-            1, Count(emitted, "await __tenantIdAccess.TenantOwner(global::System.Guid.Parse(__uid), __tenantId)"));
+            1, Count(emitted, "await __tenantIdAccess.TenantOwner(__cu_guid, __tenantId)"));
         Assert.Equal(
-            1, Count(emitted, "await __tenantIdAccess.IsTenantMember(global::System.Guid.Parse(__uid), __tenantId)"));
+            1, Count(emitted, "await __tenantIdAccess.IsTenantMember(__cu_guid, __tenantId)"));
         Assert.Equal(
-            1, Count(emitted, "await __tenantIdAccess.CanAccessTenant(global::System.Guid.Parse(__uid), __tenantId)"));
+            1, Count(emitted, "await __tenantIdAccess.CanAccessTenant(__cu_guid, __tenantId)"));
         Assert.Equal(3, Count(emitted, "global::Neemle.ApiLite.RequestFacts.Of(ctx).TenantId = __tenantId;"));
-        Assert.DoesNotContain("CanAccessTenant(global::System.Guid.Parse(__uid), __tenantId) || ", emitted);
-        Assert.DoesNotContain("CanAccessTenant(global::System.Guid.Parse(__uid), __tenantId) && ", emitted);
-        Assert.DoesNotContain("IsTenantMember(global::System.Guid.Parse(__uid), __tenantId) || ", emitted);
+        Assert.DoesNotContain("CanAccessTenant(__cu_guid, __tenantId) || ", emitted);
+        Assert.DoesNotContain("CanAccessTenant(__cu_guid, __tenantId) && ", emitted);
+        Assert.DoesNotContain("IsTenantMember(__cu_guid, __tenantId) || ", emitted);
     }
 
     private static int Count(string haystack, string needle)

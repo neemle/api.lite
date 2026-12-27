@@ -43,6 +43,12 @@ public sealed class AuthOpenApiStartupTests
             + "- delete /c names the security scheme 'P'\n- delete /c names the security scheme 'other'");
     }
 
+    [Fact(DisplayName = "[SEC][UC-030] [APIL-133 AC5] a hand-written bearer requirement is refused at start-up when "
+                        + "a provider is configured and bearer is not declared")]
+    public void An_undeclared_bearer_is_refused() =>
+        Refused(
+            Operation("/a", Alias), o => o.Auth.Rest.Use(Bearer("p")), "- get /a names the security scheme 'bearer'");
+
     [Theory(DisplayName = "[SEC][UC-030] [APIL-131 AC4] with no REST provider a marker is not rewritten away: its "
                           + "name is refused as undeclared")]
     [InlineData(Alias, "bearer")]

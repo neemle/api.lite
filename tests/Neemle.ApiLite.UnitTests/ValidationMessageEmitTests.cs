@@ -22,7 +22,7 @@ public sealed class ValidationMessageEmitTests
         public sealed class Custom
         {
             [Required(ErrorMessage = "Give {Name} as {Field}", Code = "need-name")] public string Name { get; set; } = "n";
-            [Email(ErrorMessage = "{Name} ({Field}) is no address", Code = "no-mail")] public string Mail { get; set; } = "a@b";
+            [Email(ErrorMessage = "{Name} ({Field}) is no address", Code = "no-mail")] public string Mail { get; set; } = "a@b.c";
             [MinLength(5, ErrorMessage = "{Field} needs {Min} or more, {Name}", Code = "too-short")] public string Short { get; set; } = "abcde";
             [MaxLength(3, ErrorMessage = "{Field} holds {Max} at most, {{{Name}}}", Code = "too-long")] public string Long { get; set; } = "ab";
             [Required(ErrorMessage = "{Name} is {Field}")] public string UserEmailAddress { get; set; } = "u";
@@ -53,7 +53,7 @@ public sealed class ValidationMessageEmitTests
         public sealed class Coded
         {
             [Required(Code = "need")] public string A { get; set; } = "a";
-            [Email(Code = "mail")] public string B { get; set; } = "a@b";
+            [Email(Code = "mail")] public string B { get; set; } = "a@b.c";
             [MinLength(2, Code = "short")] public string C { get; set; } = "ab";
             [MaxLength(2, Code = "long", ErrorMessage = "{Name} is long")] public string D { get; set; } = "ab";
         }
@@ -61,7 +61,7 @@ public sealed class ValidationMessageEmitTests
         public sealed class Uncoded
         {
             [Required] public string A { get; set; } = "a";
-            [Email] public string B { get; set; } = "a@b";
+            [Email] public string B { get; set; } = "a@b.c";
             [MinLength(2)] public string C { get; set; } = "ab";
             [MaxLength(2, ErrorMessage = "{Name} is long")] public string D { get; set; } = "ab";
         }

@@ -22,8 +22,8 @@ public sealed class ValidationNestedMemberTypeTests
         { "int", "a number or its nullable" },
         { "int?", "a number or its nullable" },
         { "Kind", "an enum" },
-        { "Addr[]", "an array" },
-        { "System.Collections.Generic.List<Addr>", "a `List<T>`" },
+        { "Addr[][]", "an array or a list of arrays or lists" },
+        { "System.Collections.Generic.IEnumerable<Addr>", "any other collection" },
         { "System.Uri", "a class of a referenced assembly" },
         { "Optional<Bad>", Phrase },
         { "Optional<Gen<int>>", Phrase },
@@ -34,8 +34,8 @@ public sealed class ValidationNestedMemberTypeTests
         { "Optional<object>", Phrase },
         { "Optional<IFace>", Phrase },
         { "Optional<Kind>", Phrase },
-        { "Optional<Addr[]>", Phrase },
-        { "Optional<System.Collections.Generic.List<Addr>>", Phrase },
+        { "Optional<Addr[][]>", Phrase },
+        { "Optional<System.Collections.Generic.IEnumerable<Addr>>", Phrase },
         { "Optional<System.Uri>", Phrase },
         { "Optional<Optional<Addr>>", Phrase },
         { "Clearable<int>", "a `Clearable<T>`" },
@@ -46,6 +46,8 @@ public sealed class ValidationNestedMemberTypeTests
     public static TheoryData<string> Taken => new()
     {
         "Addr", "Addr?", "Rec", "Addr.Inner", "Abs", "Optional<Addr>", "Optional<Rec>", "Optional<Addr.Inner>",
+        "Addr[]", "System.Collections.Generic.List<Addr>", "Optional<Addr[]>",
+        "Optional<System.Collections.Generic.List<Addr>>",
     };
 
     private static GeneratorCompileHarness.Outcome Generate(string member) => AuthOpenApiRuntime.Generate(

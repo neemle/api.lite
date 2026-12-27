@@ -80,8 +80,9 @@ public sealed class AuthOpenApiGeneratedRouteTests
 
         Assert.Equal(
             "Neemle.ApiLite: the OpenAPI document names security schemes that no REST provider declares:\n"
-            + "- get /x-ray names the security scheme 'bearer'\n- post /x-events names the security scheme 'bearer'\n"
-            + "- get /list names the security scheme 'bearer'",
+            + "- get /x-ray names the security scheme '@apilite.rest'\n"
+            + "- post /x-events names the security scheme '@apilite.rest'\n"
+            + "- get /list names the security scheme '@apilite.rest'",
             thrown.Message);
         Assert.Empty(routes.DataSources);
     });

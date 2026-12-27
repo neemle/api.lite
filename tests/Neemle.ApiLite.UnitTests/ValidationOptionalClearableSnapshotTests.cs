@@ -53,7 +53,7 @@ public sealed class ValidationOptionalClearableSnapshotTests
                 }
                 if (d.Note.IsPresent && d.Note.Value is { })
                 {
-                    if (!string.IsNullOrEmpty(d.Note.Value) && !d.Note.Value.Contains('@'))
+                    if (!string.IsNullOrEmpty(d.Note.Value) && !global::Neemle.ApiLite.ValidationFormats.IsEmail(d.Note.Value))
                     {
                         return "Note must be a valid email";
                     }

@@ -190,7 +190,8 @@ public class McpCatalogueBindingSeamTests
         var withoutOwn = Run(Source("thing.read", null, RequiredCatalogue)).Generated;
         var withOwn = Run(Source("thing.read", null, RequiredCatalogue, OwnLiteralEntry)).Generated;
 
-        Assert.Equal(3, Occurrences(Compact(withoutOwn), Compact(masked)));
+        Assert.Equal(2, Occurrences(Compact(withoutOwn), Compact(masked)));
+        Assert.Contains("\"id must be a valid guid\"", withoutOwn, StringComparison.Ordinal);
         Assert.Equal(2, Occurrences(Compact(withOwn), Compact(masked)));
 
         Assert.Contains(

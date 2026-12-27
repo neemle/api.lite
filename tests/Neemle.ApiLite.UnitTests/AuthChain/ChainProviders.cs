@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Http;
+using Neemle.ApiLite.Tests.AuthFixtures;
 
 namespace Neemle.ApiLite.Tests;
 
@@ -24,6 +25,17 @@ internal sealed class ScriptedProvider(string name, Func<CancellationToken, Task
         new(name, _ => Task.FromResult<AuthResult?>(AuthResult.OfUndefinedKind(99)));
 
     internal static ScriptedProvider NoAnswer(string name = "null") => new(name, _ => Task.FromResult<AuthResult?>(null));
+
+    internal static IAuthenticationProvider Failing(string how) => how switch
+    {
+        "throws" => Scripted(FakeAuthStep.Throw(new InvalidOperationException("boom"))),
+        "faults" => Scripted(FakeAuthStep.Fault(new InvalidOperationException("boom"))),
+        "failed" => Scripted(FakeAuthStep.Failed()),
+        "undefined kind" => Undefined(),
+        _ => NoAnswer(),
+    };
+
+    private static FakeAuthenticationProvider Scripted(FakeAuthStep step) => new("a", step);
 
     // Waits for the source and nothing else: it never looks at its token.
     internal static ScriptedProvider Deaf(TaskCompletionSource<AuthResult?> source, string name = "deaf") =>

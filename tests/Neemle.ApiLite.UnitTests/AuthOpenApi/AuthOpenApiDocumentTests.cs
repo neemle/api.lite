@@ -14,26 +14,14 @@ public sealed class AuthOpenApiDocumentTests
     private static readonly string Protected = string.Join(
         ",", Operation("/a", Marker), Operation("/b", Marker, "post"), Operation("/c", Marker, "delete"));
 
-    private static string Serve(Action<ApiLiteOptions> configure, params Type[] registered)
-    {
-        var document = "";
-        Isolated(() =>
-        {
-            ApiLiteRegistry.Register(Paths(Protected, new ApiLiteRequirement(typeof(IAuthenticator), "Things.All")));
-            var routes = Build(configure, registered);
-            routes.MapApiLite();
-            document = Served(routes).GetAwaiter().GetResult();
-        });
-        return document;
-    }
+    private static readonly (string Verb, string Path)[] Operations = [("get", "/a"), ("post", "/b"), ("delete", "/c")];
 
-    private static void ValidAndEveryOperationNames(string document, params string[] names)
-    {
-        var validation = OpenApiValidator.Validate(document);
-        Assert.Empty(validation.Errors);
-        foreach (var (verb, path) in new[] { ("get", "/a"), ("post", "/b"), ("delete", "/c") })
-            Assert.Equal(names, validation.SecurityOf(verb, path).Select(r => Assert.Single(r.Schemes).Key));
-    }
+    private static string Serve(Action<ApiLiteOptions> configure, params Type[] registered) =>
+        AuthOpenApiFixtures.Serve(
+            Paths(Protected, new ApiLiteRequirement(typeof(IAuthenticator), "Things.All")), configure, registered);
+
+    private static void ValidAndEveryOperationNames(string document, params string[] names) =>
+        AuthOpenApiFixtures.ValidAndEveryOperationNames(document, Operations, names);
 
     [Fact(DisplayName = "[UC-030] [APIL-131 AC1] a host with only an IAuthenticator serves a valid document that "
                         + "declares bearer as an http bearer scheme")]

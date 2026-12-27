@@ -5,6 +5,9 @@ internal static class McpVisibility
     internal static Guid UserOf(McpCaller caller) =>
         Guid.TryParse(caller.UserId, out var parsed) ? parsed : Guid.Empty;
 
+    internal static bool SubjectIsNotGuid(McpCaller caller) =>
+        caller.UserId is { } subject && !Guid.TryParse(subject, out _);
+
     internal static async Task<bool> Allows(
         McpToolAccess access, McpToolInvocation call, McpPermissionMemo? memo = null) =>
         access.Kind switch

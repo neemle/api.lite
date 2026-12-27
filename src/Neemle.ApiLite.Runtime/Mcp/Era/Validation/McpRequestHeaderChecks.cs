@@ -31,9 +31,8 @@ internal static class McpRequestHeaderChecks
         if (peek.MetaVersion is { } meta && meta != McpJsonRpc.ModernProtocolVersion) return McpJsonRpc.ProtocolVersionHeader;
         if (peek.Document?.RootElement is not { ValueKind: JsonValueKind.Object } root) return null;
         var method = Single(headers, MethodHeader);
-        if (Differs(root, "method", method)) return MethodHeader;
-        var parameters = root.TryGetProperty("params", out var found) ? found : default;
-        return NameBearing(method) && Differs(parameters, "name", Single(headers, NameHeader)) ? NameHeader : null;
+        if (Differs(root, method, "method")) return MethodHeader;
+        return NameBearing(method) && Differs(root, Single(headers, NameHeader), "params", "name") ? NameHeader : null;
     }
 
     internal static IResult Missing(string header, string id) =>
@@ -53,16 +52,16 @@ internal static class McpRequestHeaderChecks
 
     private static bool NameBearing(string? method) => method is "tools/call" or "resources/read" or "prompts/get";
 
-    // The member is judged only when it is a string; text that is not valid UTF-16 (a lone surrogate escape) cannot be
-    // read and cannot equal a header, so it differs.
-    private static bool Differs(JsonElement parent, string name, string? header)
+    private static bool Differs(JsonElement element, string? header, params ReadOnlySpan<string> path)
     {
-        if (parent.ValueKind != JsonValueKind.Object || !parent.TryGetProperty(name, out var member)
-            || member.ValueKind != JsonValueKind.String)
-            return false;
         try
         {
-            return !string.Equals(member.GetString(), header, StringComparison.Ordinal);
+            foreach (var name in path)
+                if (element.ValueKind != JsonValueKind.Object || !element.TryGetProperty(name, out element))
+                    return false;
+            return element.ValueKind == JsonValueKind.String
+                && (McpScalarReads.Text(element) is not { } text
+                    || !string.Equals(text, header, StringComparison.Ordinal));
         }
         catch (InvalidOperationException)
         {

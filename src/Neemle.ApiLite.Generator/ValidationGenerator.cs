@@ -67,7 +67,32 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
         read ??= new ValidatedType(
             t.ToDisplayString(), ImmutableArray<ValidationRule>.Empty, ImmutableArray<SkippedRule>.Empty,
             ImmutableArray<BadTemplate>.Empty, ImmutableArray<RefusedRule>.Empty);
-        return read with { Parameters = parameters, Scope = ValidatorAccess.FileScope(t) };
+        return read with
+        {
+            Parameters = parameters, Scope = ValidatorAccess.FileScope(t), Valids = [.. Valids(t, read.Rules)],
+        };
+    }
+
+    private static IEnumerable<(string Member, Place At)> Valids(
+        INamedTypeSymbol t, IReadOnlyList<ValidationRule> rules)
+    {
+        var members = new HashSet<string>(
+            rules.Where(rule => rule.Kind == ValidationKinds.ValidKind).Select(rule => rule.Member),
+            System.StringComparer.Ordinal);
+        return RuleProperties(t).Where(property => members.Contains(property.Name))
+            .Select(property => (property.Name, ValidPlace(t, property)));
+    }
+
+    private static Place ValidPlace(INamedTypeSymbol t, IPropertySymbol property)
+    {
+        var written = ValidationRules.Applied(property, true, [ValidationKinds.Valid])
+            .Where(applied => SymbolEqualityComparer.Default.Equals(
+                applied.Declared.ContainingAssembly, t.ContainingAssembly))
+            .Select(applied => applied.Attribute.ApplicationSyntaxReference)
+            .FirstOrDefault(reference => reference is not null);
+        return written is null
+            ? Place.OfType(t)
+            : Place.Of(written);
     }
 
     private static ValidatedType? Read(
@@ -79,8 +104,8 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
         // skipped rules are still reported, where they are declared.
         var rules = Emittable(t, assembly) ? RestNamed(t, RuleSet(t, kinds), wire) : [];
         var skipped = SkippedRules(t, assembly, kinds, codec);
-        var bad = BadTemplates(t, assembly, kinds);
-        var refused = Refusals(t, assembly, kinds);
+        var bad = ValidationFindings.BadTemplates(t, assembly, kinds);
+        var refused = ValidationFindings.Refusals(t, assembly, kinds);
         return rules.Count == 0 && skipped.Count == 0 && bad.Count == 0 && refused.Count == 0
             ? null
             : new ValidatedType(
@@ -97,7 +122,7 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
         NoValidatorReason(t, assembly) is null;
 
     // Declared in this compilation: the containing assembly is its own and the declaration is in source.
-    private static bool InSource(INamedTypeSymbol t, IAssemblySymbol assembly) =>
+    internal static bool InSource(INamedTypeSymbol t, IAssemblySymbol assembly) =>
         SymbolEqualityComparer.Default.Equals(t.ContainingAssembly, assembly) && t.Locations.Any(l => l.IsInSource);
 
     // A validator overload is written for the type exactly when Read returns a model, and the REST endpoint calls it
@@ -234,8 +259,9 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
         distinct = [.. distinct.Where(m => m.Rules.Count > 0)];
         if (distinct.Length == 0) return;
 
-        var code = ValidationEmit.Render(distinct.Select(m => (m.TypeFull, m.Rules.ToArray())).ToArray());
-        spc.AddSource("ApiLite.Validators.g.cs", code);
+        var types = distinct.Select(m => (m.TypeFull, m.Rules.ToArray())).ToArray();
+        ReportCycles(spc, distinct, types);
+        spc.AddSource("ApiLite.Validators.g.cs", ValidationEmit.Render(types));
     }
 
     private sealed record ValidatedType(
@@ -243,6 +269,8 @@ public sealed partial class ValidationGenerator : IIncrementalGenerator
         EquatableArray<BadTemplate> Bad, EquatableArray<RefusedRule> Refused)
     {
         internal EquatableArray<ParameterRule> Parameters { get; init; }
+
+        internal EquatableArray<(string Member, Place At)> Valids { get; init; }
 
         internal string Scope { get; init; } = "";
     }

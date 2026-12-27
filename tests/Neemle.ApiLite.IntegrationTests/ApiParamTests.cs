@@ -176,7 +176,7 @@ public sealed class ApiParamTests
     [InlineData("?size=200", 200, "")]
     [InlineData("?size=0", 400, "size must be at least 1")]
     [InlineData("?size=201", 400, "size must be at most 200")]
-    [InlineData("?size=abc", 200, "")]
+    [InlineData("?size=abc", 400, "query parameter 'size' must be a valid int")]
     public async Task Numeric_bounds_are_enforced(string query, int status, string message)
     {
         var run = await Invoke(

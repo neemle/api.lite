@@ -64,10 +64,14 @@ public sealed class OpenApiSecuritySchemeObject
     public static OpenApiSecuritySchemeObject OpenIdConnect(string url) =>
         new(AuthSchemeKind.OpenIdConnect) { OpenIdConnectUrl = AuthDescriptorText.Url(url, nameof(url)) };
 
+    internal const string BearerToken = "Bearer";
+
+    internal static bool IsBearer(string scheme) => scheme.Equals(BearerToken, StringComparison.OrdinalIgnoreCase);
+
     private static void CheckBearerFormat(string scheme, string bearerFormat)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(bearerFormat);
-        if (!scheme.Equals("bearer", StringComparison.OrdinalIgnoreCase))
+        if (!IsBearer(scheme))
         {
             throw new ArgumentException("Only the bearer scheme takes a bearer format.", nameof(bearerFormat));
         }

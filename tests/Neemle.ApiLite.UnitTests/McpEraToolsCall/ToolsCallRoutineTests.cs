@@ -97,7 +97,7 @@ public sealed partial class ToolsCallRoutineTests
     [GeneratedRegex(@"\.Call\(", RegexOptions.CultureInvariant)]
     private static partial Regex CallSite();
 
-    private sealed class CountingHost : McpHost
+    internal sealed class CountingHost : McpHost
     {
         internal List<string> Dispatched { get; } = [];
 

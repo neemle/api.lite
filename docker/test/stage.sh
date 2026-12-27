@@ -206,6 +206,15 @@ coverage() {
   step coverage-exclusion-guard dotnet run --project scripts/CoverageGate -- guard "$repo"
 }
 
+demo_check() {
+  local name="$1"
+  step "$name" dotnet run --project "$2" -c Release -- --check
+  current="$name"
+  # The demo reports every check and ends with "demo ok" only when all of them passed.
+  grep -qx 'demo ok' "$results/$name.log"
+  current=""
+}
+
 # Empty means every test; the selection is an iteration aid and never the stage's verdict.
 filter=()
 if [ -n "${APILITE_TEST_FILTER:-}" ]; then filter=(--filter "$APILITE_TEST_FILTER"); fi
@@ -244,11 +253,8 @@ case "$stage" in
     step packcheck-package dotnet run --project scripts/PackCheck -- package artifacts
     step packcheck-demo-guard-self-test dotnet run --project scripts/PackCheck -- demo-guard-self-test
     step packcheck-demo-guard dotnet run --project scripts/PackCheck -- demo-guard
-    step demo-check dotnet run --project demo -c Release -- --check
-    current="demo-check"
-    # The demo reports every check and ends with "demo ok" only when all of them passed.
-    grep -qx 'demo ok' "$results/demo-check.log"
-    current=""
+    demo_check demo-check demo
+    demo_check demo-phone-check demo-phone
     ;;
   curl-dev)
     # The stage-3 curl suite (docker/test/curl, docs/testing.md): the self-tests of its harness and of its

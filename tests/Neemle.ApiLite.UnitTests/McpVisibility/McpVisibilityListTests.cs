@@ -23,7 +23,7 @@ public sealed class McpVisibilityListTests
     }
 
     [Fact(DisplayName = "[SEC][UC-042][APIL-104 AC1] a caller whose id is not a Guid is no user: it sees the Public "
-                        + "tool only, as the call routine answers it Unauthorized")]
+                        + "tool only, as the call routine refuses it")]
     public async Task A_caller_that_is_no_user_sees_the_public_tool_only()
     {
         Assert.Equal([Open], await NamesAsync(Standard(), NotAGuid, new Granting()));

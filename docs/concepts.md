@@ -35,7 +35,8 @@ implicit using):
 | `[McpSchemaFragment(schema)]` | property | the JSON schema of the property, written once by hand and published verbatim, for a value whose shape the generator cannot derive; refused where a schema can be derived or the property also states a constant. |
 | `[WireIgnore]` | property or field | the member is left out of the JSON object the codecs write: always (the default), or under the `Condition` (`WhenWritingDefault`, `WhenWritingNull`). The schema of an envelope does not require a member left out under a condition and does not describe one left out always. |
 
-Request-body DTOs may use the validation attributes of `Neemle.ApiLite.Validation` (`Required`, `Email`, `MaxLength`,
+Request-body DTOs may use the validation attributes of `Neemle.ApiLite.Validation` (`Required`, `Email`, `Url`,
+`MaxLength`,
 `MinLength`, `Minimum`, `Maximum`, `OneOf`, `Pattern`, `MinItems`, `MaxItems`, `Check`, which names a static method
 the build resolves, see [APILITE044](diagnostics.md#apilite044-a-check-the-build-cannot-resolve), and `Valid`, which
 checks a nested object with its own rules, see
@@ -45,9 +46,8 @@ On a constructor parameter one of them checks nothing and is `APILITE049`: a rec
 parameter writes `[property: Required]`. On a parameter of a REST action or of an `[McpTool]` method it is `APILITE006`,
 with an ignored `property:` or `field:` target too; a tool of a referenced library is reported at the host, without a
 source position. Which bodies those rules are checked on is stated in
-[Which body types are validated](#which-body-types-are-validated). `[Email]` is a presence check, not address
-validation: the generated validator refuses a string that does not contain `@` and accepts every other string, so a host
-that needs a real address checks it itself.
+[Which body types are validated](#which-body-types-are-validated). What `[Email]` and `[Url]` accept is stated in
+[Email and URL formats](#email-and-url-formats).
 
 ## Routes, models and gates
 
@@ -124,11 +124,13 @@ as absent (`Guid`, `DateTime`, `DateTimeOffset`, `Int16`, `Int32`, `Int64`, `UIn
 `SByte`, `Single`, `Double` and `Decimal`; not an enum, `bool`, `Half` or `Int128`), or on a nullable of such a type, or
 on a `bool?`, an enum with `?` or a `DateOnly?`, for which only null is absent (`false`, the first member of the enum
 and the default date are present); `[Required]` on an `Optional<T>` is a meaningless combination, adds no rule and is
-not reported; `[Email]`, `[MinLength]`, `[MaxLength]`, `[OneOf]` and `[Pattern]` on a `string`; `[Minimum]` and `[Maximum]` on a
+not reported; `[Email]`, `[MinLength]`, `[MaxLength]`, `[OneOf]`, `[Pattern]` and
+`[Url]` on a `string`; `[Minimum]` and `[Maximum]` on a
 `byte`, `sbyte`, `short`, `ushort`, `int`, `uint`, `long`, `ulong`, `float`, `double` or `decimal`, or the nullable
 of one of them; `[MinItems]` and `[MaxItems]` on a `T[]`, `List<T>`, `IReadOnlyList<T>` or `IReadOnlyCollection<T>`
-(`[OneOf]`, `[Pattern]`, `[Minimum]`, `[Maximum]`, `[MinItems]` or `[MaxItems]` on a member of a type it does not
-take is `APILITE042`); `[Required]` on a collection that also carries `[MinItems]` or `[MaxItems]`, for which only
+(`[OneOf]`, `[Pattern]`, `[Url]`, `[Minimum]`, `[Maximum]`, `[MinItems]` or `[MaxItems]` on a member of a type it
+does not take is `APILITE042`); `[Required]`
+on a collection that also carries `[MinItems]` or `[MaxItems]`, for which only
 null is absent. `[Check]` and `[Valid]` make a rule by the conditions of their own sections
 ([APILITE044](diagnostics.md#apilite044-a-check-the-build-cannot-resolve) and
 [APILITE042](diagnostics.md#apilite042-a-validation-attribute-on-a-member-of-a-type-it-does-not-take)),
@@ -245,8 +247,8 @@ dictionary and an `IEnumerable<T>` included; so is a negative bound, and a `[Min
 same member (equal bounds state one size). The check runs on the body after it has been read, so it does not limit how
 much of a request is read. An MCP body shape binds a `List<T>` or an `IReadOnlyList<T>` and no other of the four, and
 the size checked is that of the list the binder built: an empty set of strings is refused by the binder before the
-validator, a single string given for the set is one element, and an entry of a set of `Guid` that cannot be read is
-dropped and not counted.
+validator, a single string given for the set is one element, and an entry of a set of `Guid` that is not a UUID string
+is refused by the binder before the validator, so no entry is dropped and every entry is counted.
 
 Four warnings are about a body that is not checked completely. `APILITE030` is a validation rule the generators saw but
 could not emit a validator for. `APILITE033` is a rule on a member an MCP tool never sets. `APILITE031` is a public
@@ -258,6 +260,42 @@ inherited from a referenced base class; it can come with either. A body can have
 added by another generator is made visible, and where the warning stops, are on the page
 [Generators that work with the ApiLite generators](peer-generators.md); the ids are in
 [diagnostics](diagnostics.md).
+
+### Email and URL formats
+
+`[Email]` and `[Url]` check a `string` and refuse with `{Name} must be a valid email` (code `email`) or
+`{Name} must be a valid URL` (code `url`); `ErrorMessage` and `Code` work as on the other attributes. A null and an
+empty string pass (`[Required]` refuses them), a string of whitespace is refused, and an `Optional<string>` is checked
+when it holds a value. The value is checked as the client sent it: nothing is trimmed, normalised, case-folded or
+converted to punycode, and the action receives the string unchanged. The same two checks are
+`Neemle.ApiLite.ValidationFormats.IsEmail` and `IsUrl` for a host's own code (both answer `false` for null and `""`).
+
+A domain name, in both, is labels joined by `.`: each label 1 to 63 characters (code points) of Unicode letters, marks
+and decimal digits, `-`, U+200C, U+200D and U+00B7, not starting or ending with `-` and not starting with a mark.
+`xn--` labels pass as ASCII. It is a syntax check: not full IDNA2008, no look-alike check and no DNS lookup.
+
+**Email.** Exactly one `@`. The address is at most 254 octets of UTF-8 and the part before `@` 1 to 64 octets. That
+part is a dot-atom: ASCII letters, digits and ``!#$%&'*+-/=?^_`{|}~``, single dots between them, U+200C, U+200D and any
+non-ASCII character that is no control, format, separator, private-use or unassigned character. The domain has two or
+more labels and its last label is not all digits. Refused: a quoted local part, an IP address as the domain, a display
+name, whitespace anywhere, a trailing dot and an unpaired surrogate.
+
+**URL.** At most 2048 characters (UTF-16 code units). `http://` or `https://`, in any case. The host is a domain name
+(one label is enough, at most 253 characters (UTF-16 code units), no trailing dot), a dotted-quad IPv4 address (each
+part 0 to 255 with no leading zero; required when the last label is all digits) or an IPv6 address in brackets; an
+optional port 1 to 65535; no user name and no password. Refused anywhere: whitespace, control characters, format
+characters other than U+200C and U+200D, an unpaired surrogate, `\`, `<`, `>` and `"`.
+
+`[Url]` checks the form only. It is **not a guard against server-side request forgery**: `http://127.0.0.1` passes, so a
+host that fetches the address decides which hosts it may reach. `[Url]` on a member of another type is `APILITE042`;
+`[Email]` on another type is ignored, as before.
+
+**Behaviour change.** `[Email]` used to refuse only a string without `@`. A value that passed for that reason alone is
+now refused, on REST and MCP, also a stored value that a client sends back: `user@localhost`, `john..doe@x.com`, a
+trailing space, a quoted local part. `[Pattern("@")]` keeps the old leniency.
+
+**Phone numbers.** The library has no phone rule. A host checks a phone number with a `[Check]` method of its own;
+[demo-phone](../demo-phone/PhoneRules.cs) shows one over Google's libphonenumber.
 
 ## The host contract
 
@@ -314,12 +352,20 @@ public on both. There is no `[AllowAnonymous]` and no policy name.
 In this order, on both surfaces:
 
 1. Authentication. REST: `IAuthenticator`; no caller answers `401 {"error":"Unauthorized"}`. MCP: a caller whose
-   `McpCaller.UserId` is missing or is not a Guid is refused on a private tool with the tool error of kind `Forbidden`
-   and the text `Unauthorized`; nothing runs and nothing is audited. The refusal is the first statement of the MCP
-   wrapper, before any argument is read, and the generated host asks it of a private tool before it checks the call's
-   arguments (`McpHost.RequiresAuthentication`), so an anonymous caller learns nothing from an argument error. A host
-   that serves MCP through its own endpoint (see below) checks arguments in its own order: it puts the same refusal
-   before `ValidateShape`.
+   `McpCaller.UserId` is missing or is the empty Guid is refused on a private tool with the tool error of kind
+   `Forbidden` and the text `Unauthorized`. A caller whose subject is not a Guid is a bad request where the current
+   user is needed as a Guid, with the text `the current user's identifier is not a GUID`: MCP answers every private
+   tool with the tool error of kind `Validation`; REST answers `400 {"error":...}` on an endpoint with a `Guid`
+   `[CurrentUser]`, a model gate, a route ownership hook or a denial audit that takes the actor, and on every
+   authenticated endpoint where `ApiLiteActorEnter` is bound. Any other REST endpoint serves that caller, and
+   `IAuthorizer` is asked about the subject text as sent. A public MCP tool opens no actor scope for a caller with no
+   GUID user (anonymous, not a Guid or the empty Guid). A public tool that names `Audit` or `AuditDenial` records the
+   actor, so with no GUID user it answers a subject that is not a Guid with the same tool error of kind `Validation`; an
+   anonymous caller is recorded as the empty Guid. In every refusal nothing runs and nothing is audited. On MCP
+   the generated host refuses a private tool before it checks the call's arguments
+   (`McpHost.RequiresAuthentication`), so such a caller learns nothing from an argument error. A host that serves MCP
+   through its own endpoint (see below) checks arguments in its own order: it puts the same refusal before
+   `ValidateShape`.
 2. The models. REST: the model gate of the route. It reads the id of the token the route names, asks the model's
    question (`Reach`, or the method of the gate the action carries), writes the id into the facts type when the host
    declares one, and asks `ParentOf` for each parent up the chain, writing each parent's id too; a parent that is not
@@ -330,11 +376,17 @@ In this order, on both surfaces:
    and `ParentOf` is asked for each parent right after the question of the model, so a tool whose first `[McpAccess]`
    names a root argument and a later one a child under another root asks the root argument first. A refusal is the tool
    error of kind `Forbidden` with the text `Forbidden`. An id that is not an id of the declared type, or is the empty
-   `Guid`, is refused the same way before any model is asked; an absent optional argument of a `Bound` access asks
-   nothing, but a `Resolved` access always calls `Resolve` (with the empty string for an absent id) and a `null` answer
-   refuses, and a parent that is not found refuses. A controller declared `SkipResourceGates = true` has no default
-   question on MCP, as on REST (REST runs no gate for it at all): its tool is asked no `Reach`. Its ids are still read:
-   an id that is empty, malformed or missing though required is refused as `Forbidden`, `Resolve` is still called for a
+   `Guid`, is not a refusal of access: it is a tool error of kind `Validation` that names the argument
+   (`<argument> must be a valid guid|int|long`, `<argument> is required` for a required id sent as an empty string, or
+   `<argument> must not be empty` for an optional string id sent as one), answered
+   before any model is asked. An optional `Guid?` or `int?` id that was sent and
+   cannot be read is not an absent one: it is a tool error of kind `Validation` that names it, also before any model is
+   asked (an optional `Guid?` with a `Malformed` literal answers that literal). An absent optional argument of a
+   `Bound` access asks nothing, but a `Resolved` access always calls `Resolve` (with the empty string for an absent id)
+   and a `null` answer refuses, and a parent that is not found refuses. A controller declared
+   `SkipResourceGates = true` has no default question on MCP, as on REST (REST runs no gate for it at all): its tool is
+   asked no `Reach`. Its ids are still read:
+   an id that is empty or malformed is that `Validation` tool error, `Resolve` is still called for a
    `Resolved` access, and `ParentOf` is still asked up the chain when the tool carries a permission, or a gate on that
    model. A gate attribute on such a tool is still asked on MCP (on REST it is an error, `APILITE004` or `APILITE020`),
    for its own model only, and writes the facts; the admission stage is then shown only the arguments of the gated
@@ -440,15 +492,17 @@ authentication, its own checks before a tool runs, its own handling of a tool's 
 | `McpJsonRpc.Route(method, id, initialize, toolsList, toolsCall)` | answers `initialize`, `ping`, `notifications/initialized`, `tools/list` and `tools/call`, and `-32601` for any other method. |
 | `McpJsonRpc.InitializeResult(name, version, instructions)` | the `initialize` result: protocol version, the tools capability, server name and version, and the optional instructions. |
 | `McpToolsListJson.Render(tools, outputSchemas)` | the `tools/list` result: each tool's input schema from its argument specs (a schema node verbatim, otherwise type and hint), and its output schema when one is declared. An output schema that is not valid JSON throws. |
-| `McpToolIndex(tools)` | lookup tables over the catalogue (declared names, required arguments, required groups, argument contracts, the argument vocabulary) and the checks before dispatch: `ValidateShape` (duplicates, unknown names, kinds, required, required groups, in that order) and `ValidateValues` (numbers, maps). Each returns the refusal text or null; `McpArgumentValidation.RefusedBeforeDispatch` renders it. |
+| `McpToolIndex(tools)` | lookup tables over the catalogue (declared names, required arguments, required groups, argument contracts, the argument vocabulary) and the checks before dispatch: `ValidateShape` (`arguments` that is no object, duplicates, unknown names, kinds, required, required groups, in that order) and `ValidateValues` (numbers, maps). Each returns the refusal text or null; `McpArgumentValidation.RefusedBeforeDispatch` renders it. |
 | `McpMarkupLeakGate.Validate(tool, declared, arguments, isProse)` | optional: refuses a free-text argument that carries captured tool-call markup (a wrapper element, or a close tag naming a declared argument) outside a code span or fence. The host decides which arguments are free text. |
 
-`McpJsonRpc.ServeAsync` refuses in this order, and a request that is wrong in more than one way gets the earlier
-answer: a body that is not JSON, or that holds text that is not valid anywhere in the document (a lone surrogate
-escape, bytes that are not UTF-8), is `-32700`; a document that is not an object is `-32600`; a `method` that is
-present and neither a string nor `null` is `-32600` with id `null`, for a notification and for a request with an id
-alike (never `202`); an absent or `null` `method` is routed and a request with an id is answered `-32601`. A request
-refused by one of the first three is never routed.
+`McpJsonRpc.ServeAsync` refuses in this order, and a request that is wrong in more than one way gets the earlier answer:
+a body that is not JSON, or that holds text that is not valid anywhere in the document (a lone surrogate escape, bytes
+that are not UTF-8), is `-32700`; a document that is not an object is `-32600`; a `method` that is present and neither a
+string nor `null` is `-32600` with id `null`, for a notification and for a request with an id alike (never `202`), and
+so is a repeated `method`, `id` or `params._meta`; an absent or `null` `method` is routed and a request with an id is
+answered `-32601`. A request refused by one of the first three is never routed. Last, a `tools/call` that sends
+`params`, `name` or `arguments` twice is not routed either: it is answered with a validation tool error that names the
+member.
 
 `McpHost.AnswerAsync` refuses a request document that holds text that is not valid (a lone surrogate escape, bytes that
 are not UTF-8) with `-32700` before any argument is read, so a host that parsed the request itself is covered, and a
@@ -457,7 +511,13 @@ every method and before routing, so it neither dispatches a tool nor answers a r
 `method`, the request and the `id` as the caller's framing read them: it checks none of them against each other and no
 `jsonrpc` member, and the framing (`McpJsonRpc.ServeAsync`) is what reads the method and the id from the request. The
 public readers that take a `JsonElement` the caller parsed (`McpArgs`, `McpMarkupLeakGate`) read what they are given:
-a host that calls them without `AnswerAsync` or `McpJsonRpc.ServeAsync` refuses such a document itself first.
+a host that calls them without `AnswerAsync` or `McpJsonRpc.ServeAsync` refuses such a document itself first. No
+`McpArgs` reader throws on a JSON value it is given: text that is not valid, a number that is fractional, out of
+range or not finite where a whole or finite number is read, and a value nested deeper than 64 levels where any JSON
+value is read, cannot be read. `McpArgs.TryReadable(a, name, form, out error)` tells a value that was not sent
+(`true`) from one that cannot be read (`false`, with the refusal); `form` is `uuid`, `integer`, `number`, `boolean`,
+`string` or `json`. `McpArgs.TryGuidSet` refuses a set with an element that is not a UUID string, and
+`McpArgs.TryGuidSetIgnoringUnreadable` skips such an element.
 
 An application's own checks go between these calls; for example a policy check before `ValidateShape`, a check of its
 own before `ValidateValues`, and `McpMarkupLeakGate` last, before the generated dispatcher runs the tool.

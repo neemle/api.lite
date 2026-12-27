@@ -69,6 +69,18 @@ public sealed class McpHookCallTests
         Assert.Equal(0, McpSecurityFixtures.Ran);
     }
 
+    [Fact(DisplayName = "[SEC][UC-031] a caller whose subject is not a GUID is refused a removed Public tool "
+                        + "'Forbidden', never 'Unauthorized'")]
+    public async Task A_subject_that_is_not_a_guid_is_forbidden()
+    {
+        await using var rig = await StartAsync(StubHook.Removing(Open));
+
+        var reply = await rig.CallAsync(modern: true, NotAGuid, Open, RuntimeFixture.Valid);
+
+        Assert.Equal("Forbidden", reply.Text());
+        Assert.Equal(0, McpSecurityFixtures.Ran);
+    }
+
     [Theory(DisplayName = "[SEC][UC-042][APIL-164 AC4] when the hook throws any exception type only the tools open to "
                           + "every caller can still be called: a Public tool runs, an Authenticated one is refused "
                           + "'Forbidden', the text is not on the wire")]

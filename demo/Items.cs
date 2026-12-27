@@ -78,7 +78,7 @@ public class ItemsController(ItemStore store, FieldRegistry registry)
     public Task<Outcome<ItemList>> List() => Task.FromResult(Outcome<ItemList>.Ok(store.All()));
 
     [McpTool("items.get", Description = "Read one item by id.", Mask = "Item not found",
-        View = typeof(ItemView))]
+        View = typeof(ItemView), Malformed = ["id = id must be a valid UUID"])]
     [Get("{id}")]
     public Task<Outcome<Item>> Get([ApiParam("item id")] Guid id) =>
         Task.FromResult(store.Find(id) is { } item ? Outcome<Item>.Ok(item) : Outcome<Item>.NotFound("Item not found"));

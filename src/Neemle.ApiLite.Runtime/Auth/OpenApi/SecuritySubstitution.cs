@@ -4,20 +4,18 @@ namespace Neemle.ApiLite;
 
 internal static class SecuritySubstitution
 {
-    internal static string Apply(string paths, IReadOnlyList<IAuthenticationProvider> providers)
+    internal static string Apply(string paths, IReadOnlyList<IAuthenticationProvider> providers) =>
+        providers.Count == 0 ? paths : Replace(paths, RestSecurityJson.Alternatives(providers, []));
+
+    internal static string Replace(string paths, string requirements)
     {
-        if (providers.Count == 0) return paths;
+        if (!paths.Contains(SecurityMarker.SchemeName, StringComparison.Ordinal)) return paths;
         var source = Encoding.UTF8.GetBytes("{" + paths + "}");
         var marked = OperationSecurityReader.Read(source)
-            .Where(o => IsMarker(Encoding.UTF8.GetString(source, o.Start, o.Length)))
+            .Where(o => Encoding.UTF8.GetString(source, o.Start, o.Length) == SecurityMarker.Sentinel)
             .ToArray();
-        return marked.Length == 0
-            ? paths
-            : Splice(source, marked, Encoding.UTF8.GetBytes(RestSecurityJson.Alternatives(providers, [])));
+        return marked.Length == 0 ? paths : Splice(source, marked, Encoding.UTF8.GetBytes(requirements));
     }
-
-    private static bool IsMarker(string security) =>
-        security is SecurityMarker.Sentinel or SecurityMarker.TransitionalBearerAlias;
 
     private static string Splice(byte[] source, IReadOnlyList<OperationSecurity> marked, byte[] replacement)
     {

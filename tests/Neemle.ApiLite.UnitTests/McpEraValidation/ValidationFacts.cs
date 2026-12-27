@@ -10,7 +10,7 @@ internal static class ValidationFacts
     internal const string Modern = "2026-07-28";
     internal const string MethodHeader = "Mcp-Method";
     internal const string NameHeader = "Mcp-Name";
-    internal const string ToolsList = """{"jsonrpc":"2.0","id":7,"method":"tools/list"}""";
+    internal const string ToolsList = WireText.ToolsList;
     internal const string ToolsCall = """{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"echo"}}""";
     internal const string Forbidden = "403 {\"error\":\"Forbidden\"}";
     internal const string ServedList = "modern:tools/list:7:caller-1";

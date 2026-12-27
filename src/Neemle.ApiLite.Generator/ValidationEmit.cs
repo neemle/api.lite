@@ -13,6 +13,8 @@ internal static class ValidationEmit
 
     private const string PatternHelper = "global::Neemle.ApiLite.ValidationPattern";
 
+    private const string FormatsHelper = "global::Neemle.ApiLite.ValidationFormats";
+
     private static CsStatement Refuse(CsExpression condition, ValidationRule rule, TemplateValues values) =>
         Cs.If(condition, Cs.Body(Cs.Return(Refusal(rule, values))));
 
@@ -44,11 +46,6 @@ internal static class ValidationEmit
             CsOperator.OrElse, CsEmit.IsNull(p), Cs.Binary(CsOperator.Equal, p.Member("Value"), CsEmit.Default())),
         _ => CsEmit.IsNull(p),
     };
-
-    private static CsExpression NotAnEmail(CsExpression p) => Cs.Binary(
-        CsOperator.AndAlso,
-        Cs.Unary(CsOperator.Not, Str("IsNullOrEmpty", p)),
-        Cs.Unary(CsOperator.Not, p.Member("Contains").Call(Cs.Literal('@'))));
 
     private static CsExpression Cast(CsType type, CsExpression value) =>
         new CsExpression(ExpressionKind.Cast, "", new Values<CsExpression>(new[] { value })) { Type = type };
@@ -159,6 +156,8 @@ internal static class ValidationEmit
             ValidationKinds.CheckKind => CheckEmit.Call(
                 rule, p, Refusal(rule, new TemplateValues { Name = rule.Member })),
             ValidationKinds.ValidKind => ValidEmit.Cascade(rule, p),
+            ValidationKinds.EmailKind => CheckFormat(rule, p, "IsEmail"),
+            ValidationKinds.UrlKind => CheckFormat(rule, p, "IsUrl"),
             _ => Check(rule, p),
         });
 
@@ -169,9 +168,17 @@ internal static class ValidationEmit
             Cs.Binary(refusing, CsEmit.ConditionalMember(p, rule.Args[1]), Cs.Literal(Bound(rule))), rule, values);
     }
 
+    private static IEnumerable<CsStatement> CheckFormat(ValidationRule rule, CsExpression p, string test)
+    {
+        var matches = CsEmit.TypeReference(FormatsHelper).Member(test).Call(p);
+        yield return Refuse(
+            Cs.Binary(CsOperator.AndAlso, TestsValue(p), Cs.Unary(CsOperator.Not, matches)),
+            rule, new TemplateValues { Name = rule.Member });
+    }
+
     private static string PatternName(int index) => "Pattern" + index.ToString(CultureInfo.InvariantCulture);
 
-    private static CsExpression PatternTestsValue(CsExpression p) =>
+    private static CsExpression TestsValue(CsExpression p) =>
         Cs.Unary(CsOperator.Not, Str("IsNullOrEmpty", p));
 
     private static IEnumerable<CsStatement> CheckPattern(
@@ -181,7 +188,7 @@ internal static class ValidationEmit
         var regex = CsEmit.TypeReference(PatternName(patterns.IndexOf(rule.Args[0]))).Member("Value");
         var matches = CsEmit.TypeReference(PatternHelper).Member("IsMatch").Call(regex, p);
         yield return Refuse(
-            Cs.Binary(CsOperator.AndAlso, PatternTestsValue(p), Cs.Unary(CsOperator.Not, matches)),
+            Cs.Binary(CsOperator.AndAlso, TestsValue(p), Cs.Unary(CsOperator.Not, matches)),
             rule, new TemplateValues { Name = rule.Member, Pattern = rule.Args[0] });
     }
 
@@ -234,9 +241,6 @@ internal static class ValidationEmit
             case ValidationKinds.RequiredKind:
                 yield return Refuse(Missing(p, rule.Args[0]), rule, values);
                 break;
-            case ValidationKinds.EmailKind:
-                yield return Refuse(NotAnEmail(p), rule, values);
-                break;
             case ValidationKinds.MinLengthKind:
                 yield return Refuse(
                     Cs.Binary(CsOperator.LessThan, LengthOrZero(p), Cs.Literal(Bound(rule))),
@@ -263,23 +267,33 @@ internal static class ValidationEmit
     internal static string Render((string TypeFull, ValidationRule[] Rules)[] types) =>
         Write(ValidEmit.Acyclic(types));
 
+    private static List<EquatableArray<string>> Sets((string TypeFull, ValidationRule[] Rules)[] types) =>
+        [.. types.SelectMany(t => t.Rules)
+            .Where(rule => rule.Kind == ValidationKinds.OneOfKind && rule.Args.Count > 0)
+            .Select(rule => rule.Args).Distinct()];
+
+    private static List<string> Patterns((string TypeFull, ValidationRule[] Rules)[] types) =>
+        [.. types.SelectMany(t => t.Rules)
+            .Where(rule => rule.Kind == ValidationKinds.PatternKind && rule.Args.Count > 0)
+            .Select(rule => rule.Args[0]).Distinct()];
+
     private static string Write((string TypeFull, ValidationRule[] Rules)[] types)
     {
         var cls = CsEmit.Document("Neemle.ApiLite.Validation").Class("GeneratedValidation").Internal().Static();
-        var sets = types.SelectMany(t => t.Rules)
-            .Where(rule => rule.Kind == ValidationKinds.OneOfKind && rule.Args.Count > 0)
-            .Select(rule => rule.Args).Distinct().ToList();
+        var sets = Sets(types);
         for (var i = 0; i < sets.Count; i++)
             cls = cls.Field(Cs.Array(Cs.Type<string>(), 1), SetName(i)).Private().Static().ReadOnly()
                 .Initialize(ArrayOf(sets[i])).End();
-        var patterns = types.SelectMany(t => t.Rules)
-            .Where(rule => rule.Kind == ValidationKinds.PatternKind && rule.Args.Count > 0)
-            .Select(rule => rule.Args[0]).Distinct().ToList();
+        var patterns = Patterns(types);
         for (var i = 0; i < patterns.Count; i++)
             cls = cls.Class(PatternName(i)).Private().Static()
                 .Field(Cs.Type(RegexType), "Value").Internal().Static().ReadOnly()
                 .Initialize(NewRegex(patterns[i])).End().End();
-        foreach (var overload in ValidEmit.Overloads(types))
+        var overloads = ValidEmit.Overloads(types);
+        if (overloads.Any(overload => overload.Rules.Any(ValidEmit.UsesHole)))
+            cls = cls.Field(Cs.Type<string>(), ValidEmit.HoleField).Private().Static().ReadOnly()
+                .Initialize(ValidEmit.NewHole()).End();
+        foreach (var overload in overloads)
         {
             var statements = overload.Rules.SelectMany(rule => Checks(rule, sets, patterns)).ToList();
             statements.Add(Cs.Return(Cs.Literal(null)));
@@ -293,10 +307,13 @@ internal static class ValidationEmit
     }
 
     internal static bool NeedsRest(ValidationRule rule) =>
-        rule.Rest.Length > 0 && rule.Rest != rule.Wire
-        && (rule.Kind == ValidationKinds.ValidKind
-            || MessageTemplate.Parse(rule.Template, ValidationKinds.AllowedOf(rule.Kind)).Segments
-                .Any(segment => segment.Placeholder == TemplatePlaceholder.Field));
+        rule.Rest.Length > 0 && rule.Rest != rule.Wire && (rule.Kind == ValidationKinds.ValidKind || NamesField(rule));
+
+    internal static bool NamesField(ValidationRule rule) =>
+        rule.RefusesNull
+        || (rule.Template.Length > 0
+        && MessageTemplate.Parse(rule.Template, ValidationKinds.AllowedOf(rule.Kind)).Segments
+            .Any(segment => segment.Placeholder == TemplatePlaceholder.Field));
 
     internal static string Render((string TypeFull, (string Prop, string Kind, int N)[] Rules)[] types) =>
         Render(types.Select(t => (t.TypeFull, t.Rules.Select(Legacy).ToArray())).ToArray());

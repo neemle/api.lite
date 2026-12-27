@@ -72,9 +72,37 @@ public sealed partial class McpToolGenerator
     // A call whose caller is no user (McpCaller.UserId missing or not a Guid reaches the wrapper as Guid.Empty).
     private CsStatement[] Authentication(ActionSecurity.Security security) =>
         security.Authorize
-            ? [Guard(Cs.Binary(CsOperator.Equal, Cs.Id("__uid"), Gen.TypeRef("System.Guid").Member("Empty")),
-                Cs.Return(Refusal(UnauthorizedText)))]
+            ? [Guard(NoGuidUser(), Cs.Return(
+                Gen.Conditional(UnreadableSubject(), SubjectNotGuid(), Refusal(UnauthorizedText))))]
             : [];
+
+    private static CsExpression NoGuidUser() =>
+        Cs.Binary(CsOperator.Equal, Cs.Id("__uid"), Gen.TypeRef("System.Guid").Member("Empty"));
+
+    private static CsExpression UnreadableSubject()
+    {
+        var subject = Cs.Id("__pat").Member("UserId");
+        return Cs.Binary(CsOperator.AndAlso,
+            Gen.IsNot(subject, Cs.ConstantPattern(Cs.Literal(null))),
+            Cs.Unary(CsOperator.Not, EndpointEmit.Attempt("System.Guid", "__subject", subject)));
+    }
+
+    private CsExpression SubjectNotGuid() => Invalid(Cs.Literal(ValidationResponse.CurrentUserNotGuid));
+
+    private CsStatement[] SubjectRefusal(ActionSecurity.Security security, bool recordsActor) =>
+        !security.Authorize && recordsActor
+            ? [Guard(Cs.Binary(CsOperator.AndAlso, NoGuidUser(), UnreadableSubject()), Cs.Return(SubjectNotGuid()))]
+            : [];
+
+    private CsStatement ActorScope(ActionSecurity.Security security)
+    {
+        var enter = Cs.RawExpression(B.ActorEnter).Call(Cs.Id("__uid"));
+        var noScope = Cast(Cs.Nullable(EndpointEmit.GlobalType("System.IDisposable")), Cs.Literal(null));
+        return new CsStatement(StatementKind.UsingDeclaration)
+        {
+            Resource = Cs.Var("__actor", security.Authorize ? enter : Gen.Conditional(NoGuidUser(), noScope, enter)),
+        };
+    }
 
     internal static Gen.AccessRow AccessRow(string tool, IMethodSymbol action, ActionSecurity.Security security) =>
         new(tool, security.Authorize, security.Permission, security.Gates.Count > 0 || AsksAModel(action));

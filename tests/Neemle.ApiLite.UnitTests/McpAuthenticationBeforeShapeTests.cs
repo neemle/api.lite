@@ -13,7 +13,7 @@ public sealed class McpAuthenticationBeforeShapeTests
     private const string Bad = """{"unknownArgument":true}""";
 
     [Theory(DisplayName = "[SEC][APIL-27][A02] an anonymous, empty, malformed or Guid.Empty caller of every kind of "
-        + "private tool is refused 'Unauthorized' before its arguments are checked")]
+        + "private tool is refused before its arguments are checked")]
     [InlineData("mixed.auth")]
     [InlineData("mixed.perm")]
     [InlineData("mixed.current")]
@@ -22,15 +22,20 @@ public sealed class McpAuthenticationBeforeShapeTests
     [InlineData("role.owner")]
     public void An_anonymous_caller_of_a_private_tool_learns_nothing_from_the_arguments(string tool)
     {
-        foreach (var caller in new string?[] { null, "", "not-a-guid", "00000000-0000-0000-0000-000000000000" })
+        foreach (var (caller, text, kind) in new (string?, string, string)[]
+        {
+            (null, "Unauthorized", "forbidden"), ("", CurrentUserRefusal.Text, "validation"),
+            ("not-a-guid", CurrentUserRefusal.Text, "validation"),
+            ("00000000-0000-0000-0000-000000000000", "Unauthorized", "forbidden"),
+        })
         {
             Reset();
 
             var answer = CallOn(DeclaredFixture, tool, Bad, caller);
 
             Assert.True(answer.IsError, answer.Wire);
-            Assert.Equal("Unauthorized", answer.Text);
-            Assert.Equal("forbidden", answer.Kind);
+            Assert.Equal(text, answer.Text);
+            Assert.Equal(kind, answer.Kind);
             Assert.Empty(Order);
             Assert.Equal(0, Ran);
         }

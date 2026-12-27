@@ -27,11 +27,14 @@ internal sealed class AuthChainStep : IEndpointFilter
         Providers = providers;
         this.bound = bound;
         this.walksAlongsideHost = walksAlongsideHost;
+        Challenges = new ProviderChallenges(providers);
     }
 
     internal AuthSurface Surface { get; }
 
     internal IReadOnlyList<IAuthenticationProvider> Providers { get; }
+
+    internal ProviderChallenges Challenges { get; init; }
 
     public async ValueTask<object?> InvokeAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {
@@ -53,6 +56,6 @@ internal sealed class AuthChainStep : IEndpointFilter
         }
 
         var time = ctx.RequestServices.GetRequiredService<TimeProvider>();
-        ChainStash.Write(ctx, await ProviderWalk.RunAsync(ctx, Providers, bound, time));
+        ChainStash.Write(ctx, await ProviderWalk.RunAsync(ctx, Providers, bound, time, Challenges));
     }
 }

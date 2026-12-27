@@ -79,7 +79,7 @@ public sealed class ValidationOptionalClearableBodyTests
     {
         { "{}", """{"mail":false,"code":false,"tag":false,"level":"unchanged"}""" },
         { """{"contactMail":null,"code":null,"tag":null}""", """{"mail":true,"code":true,"tag":true,"level":"unchanged"}""" },
-        { """{"contactMail":"a@b","code":"abc","tag":"abc"}""", """{"mail":true,"code":true,"tag":true,"level":"unchanged"}""" },
+        { """{"contactMail":"a@b.c","code":"abc","tag":"abc"}""", """{"mail":true,"code":true,"tag":true,"level":"unchanged"}""" },
         { """{"contactMail":"","code":"abcdef","tag":""}""", """{"mail":true,"code":true,"tag":true,"level":"unchanged"}""" },
         { """{"level":5}""", """{"mail":false,"code":false,"tag":false,"level":"set"}""" },
         { """{"level":""}""", """{"mail":false,"code":false,"tag":false,"level":"cleared"}""" },

@@ -41,7 +41,7 @@ public class McpStrictSetBinderTests
         var body = Wrapper(Emit(Fixture()), "ThingUpdateTool");
 
         Assert.Contains(
-            "global::Neemle.ApiLite.McpArgs.TryGuidSetIgnoringUnreadable(__a, \"mentions\", out var",
+            "global::Neemle.ApiLite.McpArgs.TryGuidSet(__a, \"mentions\", out var",
             body, StringComparison.Ordinal);
         Assert.Contains("global::Neemle.ApiLite.McpArgs.TryStrSet(__a, \"labels\", out var", body, StringComparison.Ordinal);
         Assert.DoesNotContain(
@@ -109,10 +109,13 @@ public class McpStrictSetBinderTests
         Assert.Equal($"{First},{Second}", Mentions(Ok($$"""{"mentions":["{{First}}","{{Second}}"]}""")));
     }
 
-    [Fact(DisplayName = "an entry that is not a UUID is IGNORED, as the set reader states")]
-    public void A_non_uuid_entry_is_ignored_not_refused()
+    [Fact(DisplayName = "an entry that is not a UUID is REFUSED by its index, and the action does not run")]
+    public void A_non_uuid_entry_is_refused()
     {
-        Assert.Equal($"{First}", Mentions(Ok($$"""{"mentions":["{{First}}","not-a-uuid",7,null]}""")));
+        var refusal = Error($$"""{"mentions":["{{First}}","not-a-uuid",7,null]}""");
+
+        Assert.Contains("mentions[1] must be a UUID", refusal, StringComparison.Ordinal);
+        Assert.DoesNotContain("mentions=", refusal, StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "an EMPTY array binds to an empty set, which is not the same answer as omitting it")]
@@ -384,9 +387,13 @@ public class McpStrictSetBinderTests
             {
                 public static bool TryStrSet(object a, string name, out List<string>? value, out string error) { value = null; error = ""; return true; }
                 public static bool TryGuidSetIgnoringUnreadable(object a, string name, out List<Guid>? value, out string error) { value = null; error = ""; return true; }
+                public static bool TryGuidSet(object a, string name, out List<Guid>? value, out string error)
+                    { value = null; error = ""; return true; }
                 public static bool TryShapeSet<T>(object a, string name, McpShapeReader<T> element, out List<T>? value, out string error) { value = null; error = ""; return true; }
                 public static bool TryShapeSetAt<T>(object a, string name, string path, McpShapeReader<T> element, out List<T>? value, out string error) { value = null; error = ""; return true; }
                 public static string ShapeMemberUnreadable(string path, string member, string expected) => "";
+                public static bool TryDeclaredMembers(object element, string path, string[] declared, out string error)
+                    { error = ""; return true; }
                 public static string? Str(object a, string name) => null;
             }
         }

@@ -34,7 +34,8 @@ internal static class MetadataProviders
 
     internal static Described Provider(AuthSchemeDescriptor descriptor) => new(descriptor);
 
-    internal sealed class Described(AuthSchemeDescriptor descriptor) : IAuthenticationProvider
+    internal sealed class Described(AuthSchemeDescriptor descriptor, IAuthenticationProvider? behaviour = null)
+        : IAuthenticationProvider
     {
         private int calls;
 
@@ -47,7 +48,7 @@ internal static class MetadataProviders
         public Task<AuthResult> AuthenticateAsync(HttpContext context, CancellationToken cancellationToken)
         {
             Interlocked.Increment(ref calls);
-            return Task.FromResult(AuthResult.Failed());
+            return behaviour?.AuthenticateAsync(context, cancellationToken) ?? Task.FromResult(AuthResult.Failed());
         }
     }
 }

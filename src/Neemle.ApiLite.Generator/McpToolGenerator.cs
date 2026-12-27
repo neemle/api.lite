@@ -48,6 +48,13 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
     private CsExpression Envelope(CsExpression kind, CsExpression message) =>
         Wire.Member("BuildToolErrorEnvelope").Call(kind, message);
 
+    private CsExpression Invalid(CsExpression message) =>
+        ToolError(message, Envelope(ErrorKind("Validation"), message));
+
+    private CsExpression Refused(Binder binder, CsExpression message, bool required) =>
+        binder.Helper is "TryGuidSet" || binder.TypeArg is not null || required && binder.Helper is "TryDate"
+            ? Invalid(message) : ToolError(message);
+
     private CsExpression ErrorKind(string member) => Gen.TypeRef(B.OutcomeErrorKind).Member(member);
 
     private static CsStatement Guard(CsExpression condition, params CsStatement[] then) => Cs.If(condition, Cs.Body(then));
@@ -699,9 +706,9 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
             {
                 if (ShapeReader(spc, where, slot, shapeElement, built, []) is not { } elementReader) return null;
                 reading = new Binder(
-                    "TryShapeSet", "array", true, true,
-                    TypeArg: shapeElement.ToDisplayString(), Extra: [Cs.Id(elementReader)]);
-                helpers.Add("TryShapeSetAt");
+                    SetReader(type), "array", true, true,
+                    TypeArg: ElementArgument(type, shapeElement), Extra: [Cs.Id(elementReader)]);
+                helpers.Add(SetReader(type) + "At");
             }
             if (reading is not { } binder) return null;
             if (binder is { Optional: true, Guard: false } && IsOptionalGuid(type) && malformed.ContainsKey(slot))
@@ -761,6 +768,9 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
 
             var index = bindings.Count;
             var local = $"__k{index}";
+            var demanded = !binder.Optional || names.Any(
+                n => groupedSpellings.ContainsKey(n) || requiredArguments.Contains(n, System.StringComparer.Ordinal));
+            var blank = McpReadGuards.Blank(Args, names, binder.Helper, demanded, Invalid);
             if (binder.Guard)
             {
                 if (names.Length != 1)
@@ -788,8 +798,8 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 }
                 else
                     guarded = Guard(Gen.Not(Call(Gen.OutVar($"__g{index}"))),
-                        Cs.Return(ToolError(Cs.Id($"__g{index}"))));
-                bindings.Add([guarded]);
+                        Cs.Return(Refused(binder, Cs.Id($"__g{index}"), demanded)));
+                bindings.Add([.. blank, guarded]);
                 slots[slot] = (local, binder.Helper, true);
                 return local;
             }
@@ -799,7 +809,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 .ToList()));
             if (binder.Optional)
             {
-                bindings.Add([read]);
+                bindings.Add([.. blank, .. McpReadGuards.Arguments(Args, names, binder.Helper, local, Invalid), read]);
                 slots[slot] = (local, binder.Helper, true);
                 return local;
             }
@@ -831,22 +841,18 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 if (maskEchoes)
                 {
                     Refuse(spc, where,
-                        $"'{slot}' is a REQUIRED argument whose bind failure is answered with the Mask, and this "
-                        + "tool's Mask echoes an argument. That refusal is emitted while the wrapper is still "
-                        + "reading its arguments, so the value the Mask names may not have been bound yet and the "
-                        + "caller would be handed the placeholder text itself. "
+                        $"'{slot}' is a REQUIRED argument and this tool's Mask echoes an argument. An echoing Mask "
+                        + "is admitted only where every required argument declares what its unreadable value answers. "
                         + (unfailable
                             ? $"Drop the echo from the Mask: this argument binds through {ArgsType}.{binder.Helper}, "
                               + "which cannot fail behind the pre-dispatch validators, so a Malformed literal here "
                               + "would be refused as a diagnostic no caller can be shown"
-                            : "Declare a Malformed literal for this argument — an unreadable value and a masked row "
-                              + "are different verdicts and this is the declaration that keeps them apart — or drop "
-                              + "the echo from the Mask"));
+                            : "Declare a Malformed literal for this argument, or drop the echo from the Mask"));
                     return null;
                 }
-                refusal = ToolError(Cs.Literal(mask));
+                refusal = Invalid(Cs.Literal(McpReadGuards.RequiredRefusal(names, binder.Helper)));
             }
-            bindings.Add([read, Guard(Gen.IsNot(Cs.Id(local), Gen.Capture(bound)), Cs.Return(refusal))]);
+            bindings.Add([.. blank, read, Guard(Gen.IsNot(Cs.Id(local), Gen.Capture(bound)), Cs.Return(refusal))]);
             slots[slot] = (bound, binder.Helper, false);
             return bound;
         }
@@ -922,7 +928,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                     return null;
                 }
                 if (Bindable(p.Name, p.Type, p.Name, prose?.Description) is not { } scalar) return null;
-                callArgs.Add(Cs.Id(scalar));
+                callArgs.Add(Passed(p.Type, scalar));
                 continue;
             }
 
@@ -969,7 +975,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                     if (MemberProse(spc, where, p.Name, shape, field) is not { } read) return null;
                     if (Bindable($"{p.Name}.{field.Name}", field.Type, Casing.Camel(field.Name), read.Hint)
                         is not { } part) return null;
-                    parts.Add(Cs.Id(part));
+                    parts.Add(Passed(field.Type, part));
                 }
                 callArgs.Add(ValidatedBody(
                     notes, c, p, tool, shape, callArgs.Count,
@@ -991,12 +997,12 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         {
             Refuse(spc, where,
                 $"Malformed declares a refusal literal for '{slot}', but no binding in this wrapper can ever return "
-                + "it. An OPTIONAL argument binds an absent value and an unreadable one to the SAME null and the "
-                + "action decides between them, so there is no refusal here to word — the one exception is an "
-                + "optional Guid, where this declaration is itself the request to read the argument strictly, and "
-                + "this slot is not one. Otherwise the slot is not bound as an argument at all. A diagnostic no "
-                + "caller can be shown is not a diagnostic, and leaving it declared claims a behaviour the wrapper "
-                + "does not have");
+                + "it. An OPTIONAL argument that is sent and cannot be read is refused in fixed words that name "
+                + "it, by this wrapper or by the checks before dispatch, so there is no refusal here to word — "
+                + "the one exception is an optional Guid, where this declaration is itself the wording to answer "
+                + "with, and this slot is not one. Otherwise the slot is not bound as an argument at all. A "
+                + "diagnostic no caller can be shown is not a diagnostic, and leaving it declared claims a behaviour "
+                + "the wrapper does not have");
             return null;
         }
 
@@ -1404,11 +1410,8 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
             slots, declarations, declaredPlan);
         if (SecurityGates(security) is not { } gates) return null;
         var body = new List<CsStatement>(gates.Authentication);
-        if (B.ActorEnter.Length > 0)
-            body.Add(new CsStatement(StatementKind.UsingDeclaration)
-            {
-                Resource = Cs.Var("__actor", Cs.RawExpression(B.ActorEnter).Call(Cs.Id("__uid"))),
-            });
+        body.AddRange(SubjectRefusal(security.Security, writeAudit is not null || denying.Length > 0));
+        if (B.ActorEnter.Length > 0) body.Add(ActorScope(security.Security));
         body.AddRange(bindings.SelectMany(x => x));
         body.AddRange(scopeEntries);
         body.AddRange(gates.Access);
@@ -1828,6 +1831,17 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
             "a set argument's ELEMENT is read as a string or Guid, or MEMBER BY MEMBER as a positional record — "
             + "the same three readings a lone argument has, one level further in. ";
 
+        if (element is INamedTypeSymbol keyword && IsKeywordNullable(keyword))
+            return vocabulary
+                + $"{element.ToDisplayString()} is a nullable of a built-in value, whose generated reader cannot be "
+                + "spelt, and a number or a boolean is read as an argument of its own, not as the member of a record";
+
+        if (element is INamedTypeSymbol collection && IsFrameworkCollection(collection))
+            return vocabulary
+                + $"{element.ToDisplayString()} is a collection of the .NET runtime libraries, so an element would "
+                + "have to be read as a list inside a list: what its constructor takes is a capacity or a source, "
+                + "not data a caller sends, and there is no declared member list to walk";
+
         if (element is INamedTypeSymbol { TypeKind: Microsoft.CodeAnalysis.TypeKind.Class or Microsoft.CodeAnalysis.TypeKind.Struct })
             return vocabulary
                 + $"{element.ToDisplayString()} is a type with no public constructor whose parameters name its "
@@ -1854,11 +1868,51 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         if (SetElement(Unwrapped(type)) is not INamedTypeSymbol element) return null;
         if (element.SpecialType == SpecialType.System_String) return null;
         if (element.ToDisplayString() == "System.Guid") return null;
-        return Positional(element).Length > 0 ? element : null;
+        if (IsFrameworkCollection(element) || IsKeywordNullable(element)) return null;
+        return Positional(element).Length > 0
+            ? (INamedTypeSymbol)element.WithNullableAnnotation(NullableAnnotation.NotAnnotated)
+            : null;
     }
 
-    private static bool OptionalSlot(ITypeSymbol type) =>
-        type.NullableAnnotation == NullableAnnotation.Annotated;
+    private static bool IsKeywordNullable(INamedTypeSymbol type) =>
+        NullableValue(type) is { } nullable && nullable.TypeArguments[0].SpecialType != SpecialType.None;
+
+    private static string Hex(byte part) => part.ToString("x2");
+
+    private static readonly string[] FrameworkKeys =
+        ["b03f5f7f11d50a3a", "b77a5c561934e089", "7cec85d7bea7798e", "cc7b13ffcd2ddd51"];
+
+    private static bool IsFrameworkCollection(INamedTypeSymbol type) =>
+        FrameworkKeys.Contains(string.Concat(type.ContainingAssembly.Identity.PublicKeyToken.Select(Hex)))
+        && type.AllInterfaces.Any(contract => contract.SpecialType == SpecialType.System_Collections_IEnumerable);
+
+    private static CsExpression Passed(ITypeSymbol type, string local) =>
+        SetElement(Unwrapped(type)) is not null
+            ? EndpointEmit.NotNull(Cs.Id(local))
+            : Cs.Id(local);
+
+    private static bool NullElements(ITypeSymbol type) => ValidTargets.IsAnnotated(SetElement(Unwrapped(type)));
+
+    private static string SetReader(ITypeSymbol type) => NullElements(type) ? "TryNullableShapeSet" : "TryShapeSet";
+
+    private CsExpression NestedSet(
+        ITypeSymbol type, INamedTypeSymbol shape, string argument, (string Reader, string Local) bound)
+    {
+        var path = Cs.Binary(CsOperator.Add, Cs.Id("__path"), Cs.Literal("." + argument));
+        var tail = new[] { Cs.Id(bound.Reader), Gen.OutVar(bound.Local), Gen.Out(Cs.Id("__err")) };
+        var head = NullElements(type)
+            ? new[] { Cs.Id("__el"), path }
+            : new[] { Cs.Id("__el"), Cs.Literal(argument), path };
+        return SetAt(type, shape).Call([.. head, .. tail]);
+    }
+
+    private CsExpression SetAt(ITypeSymbol type, INamedTypeSymbol shape) =>
+        Gen.Generic(Args.Member(SetReader(type) + "At"), Gen.TypeOf(ElementArgument(type, shape)));
+
+    private static string ElementArgument(ITypeSymbol type, INamedTypeSymbol shape) =>
+        shape.ToDisplayString() + (NullElements(type) ? "?" : "");
+
+    private static bool OptionalSlot(ITypeSymbol type) => ValidTargets.IsAnnotated(type);
 
     private static readonly Dictionary<string, string> ScalarShape = new(System.StringComparer.Ordinal)
     {
@@ -1889,6 +1943,12 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         var bindings = new List<CsStatement>();
         var parts = new List<string>();
         var index = 0;
+        var declared = Positional(shape).Select(x => Cs.Literal(Casing.Camel(x.Name))).ToArray();
+        bindings.Add(Guard(
+            Gen.Not(Args.Member("TryDeclaredMembers").Call(
+                Cs.Id("__el"), Cs.Id("__path"), Gen.ArrayOf(Cs.Type<string>(), declared),
+                Gen.Out(Cs.Id("__err")))),
+            Cs.Return(Cs.Literal(false))));
         foreach (var member in Positional(shape))
         {
             var argument = Casing.Camel(member.Name);
@@ -1900,10 +1960,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
             {
                 if (ShapeReader(spc, where, at, nested, built, walking) is not { } child) return null;
                 bindings.Add(Guard(
-                    Gen.Not(Gen.Generic(Args.Member("TryShapeSetAt"), Gen.TypeOf(nested.ToDisplayString())).Call(
-                        Cs.Id("__el"), Cs.Literal(argument),
-                        Cs.Binary(CsOperator.Add, Cs.Id("__path"), Cs.Literal("." + argument)),
-                        Cs.Id(child), Gen.OutVar(local), Gen.Out(Cs.Id("__err")))),
+                    Gen.Not(NestedSet(member.Type, nested, argument, (child, local))),
                     Cs.Return(Cs.Literal(false))));
                 if (OptionalSlot(member.Type)) parts.Add(local);
                 else
@@ -1939,6 +1996,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                 return null;
             }
 
+            if (binder.Optional) bindings.Add(McpReadGuards.Member(Args, argument, binder.Helper));
             bindings.Add(Cs.Var(local, Args.Member(binder.Helper).Call(Cs.Id("__el"), Cs.Literal(argument))));
             if (binder.Optional) parts.Add(local);
             else if (ScalarShape.TryGetValue(binder.Helper, out var expected))
@@ -1959,7 +2017,8 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
             index++;
         }
 
-        built[method] = new Gen.Reader(method, shape.ToDisplayString(), bindings, parts.Select(Cs.Id).ToList());
+        built[method] = new Gen.Reader(
+            method, shape.ToDisplayString(), bindings, parts.Select(Cs.Id).ToList(), shape.IsValueType);
         return method;
     }
 
@@ -2011,7 +2070,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
             return element.SpecialType == SpecialType.System_String
                 ? new Binder("TryStrSet", "array", true, true, BareString: true)
                 : element.ToDisplayString() == "System.Guid"
-                    ? new Binder("TryGuidSetIgnoringUnreadable", "array", true, true)
+                    ? new Binder("TryGuidSet", "array", true, true)
                     : (Binder?)null;
 
         return target.OriginalDefinition.ToDisplayString() switch

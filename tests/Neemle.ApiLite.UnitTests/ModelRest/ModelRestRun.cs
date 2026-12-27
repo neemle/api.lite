@@ -21,14 +21,22 @@ internal static class ModelRestRun
     }
 
     internal static GeneratorCompileHarness.Outcome Run(
-        string members, string declarations, string types, string attributes = "") =>
-        GeneratorCompileHarness.Run(Compile(members, declarations, types, attributes), new ApiGenerator());
+        string members, string declarations, string types, string attributes = "",
+        params IIncrementalGenerator[] generators) =>
+        GeneratorCompileHarness.Run(
+            Compile(members, declarations, types, attributes),
+            generators.Length == 0 ? [new ApiGenerator()] : generators);
+
+    internal static GeneratorCompileHarness.Outcome Errorless(GeneratorCompileHarness.Outcome run)
+    {
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.DoesNotContain(run.Output.GetDiagnostics(), d => d.Severity == DiagnosticSeverity.Error);
+        return run;
+    }
 
     internal static string Endpoints(string members, string declarations, string types, string attributes = "")
     {
-        var run = Run(members, declarations, types, attributes);
-        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
-        Assert.DoesNotContain(run.Output.GetDiagnostics(), d => d.Severity == DiagnosticSeverity.Error);
+        var run = Errorless(Run(members, declarations, types, attributes));
         return run.Text("ApiLite.Endpoints.g.cs");
     }
 

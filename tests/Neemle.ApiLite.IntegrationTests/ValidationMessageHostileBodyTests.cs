@@ -356,7 +356,7 @@ public sealed class ValidationMessageHostileBodyTests
 
     [Theory(DisplayName = "[SEC][UC-024] a body that breaks no rule reaches the action over REST and MCP whatever the hostile text says")]
     [InlineData("Required", "")]
-    [InlineData("Email", "a@b")]
+    [InlineData("Email", "a@b.c")]
     [InlineData("MinLength", "abcde")]
     [InlineData("MaxLength", "ab")]
     public async Task A_valid_body_runs_the_action(string kind, string valid)

@@ -15,8 +15,11 @@ public sealed class McpToolIndex
         Vocabulary = [.. tools.SelectMany(t => t.Args).Select(x => x.Name).Distinct(StringComparer.Ordinal)];
         Required = Arguments(tools, x => x.Required);
         RequiredGroups = Arguments(tools, x => x.GroupRequired);
+        spelled = Arguments(tools, x => x.SatisfiedBy is { Count: > 0 });
         Contracts = tools.ToDictionary(t => t.Name, McpArgumentValidation.Contracts, StringComparer.Ordinal);
     }
+
+    private readonly IReadOnlyDictionary<string, IReadOnlyList<McpRequiredArgument>> spelled;
 
     public IReadOnlyList<McpToolSpec> Tools { get; }
 
@@ -30,7 +33,17 @@ public sealed class McpToolIndex
 
     public IReadOnlyDictionary<string, IReadOnlyDictionary<string, McpArgumentContract>> Contracts { get; }
 
-    public string? ValidateShape(string toolName, JsonElement arguments)
+    public string? ValidateShape(string toolName, JsonElement arguments) =>
+        NotAnObject(toolName, arguments.ValueKind) ?? ValidateMembers(toolName, arguments);
+
+    private static string? NotAnObject(string toolName, JsonValueKind kind)
+    {
+        if (kind is JsonValueKind.Object or JsonValueKind.Null or JsonValueKind.Undefined) return null;
+        var sent = McpArgs.WireKind(kind);
+        return $"Tool '{toolName}': 'arguments' must be a JSON object; got {Article(sent)} {sent}. Nothing was run.";
+    }
+
+    private string? ValidateMembers(string toolName, JsonElement arguments)
     {
         if (ValidateNoDuplicates(toolName, McpArgs.ArgumentNames(arguments)) is { } duplicate) return duplicate;
         if (Declared.TryGetValue(toolName, out var declared)
@@ -41,6 +54,8 @@ public sealed class McpToolIndex
             && ValidateRequired(toolName, required, McpArgs.ArgumentKinds(arguments)) is { } missing) return missing;
         if (RequiredGroups.TryGetValue(toolName, out var groups)
             && ValidateRequiredGroup(toolName, groups, McpArgs.ArgumentKinds(arguments)) is { } group) return group;
+        if (spelled.TryGetValue(toolName, out var aliased)
+            && ValidateSpellings(toolName, aliased, arguments) is { } twice) return twice;
         return null;
     }
 

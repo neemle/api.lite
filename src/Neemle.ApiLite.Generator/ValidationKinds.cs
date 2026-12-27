@@ -24,8 +24,11 @@ internal static class ValidationKinds
     internal const string MaxItemsKind = "maxItems";
     internal const string CheckKind = "check";
     internal const string ValidKind = "valid";
+    internal const string UrlKind = "url";
 
     private const string Namespace = "Neemle.ApiLite.Validation.";
+
+    private const TemplatePlaceholder Unlisted = TemplatePlaceholder.Name | TemplatePlaceholder.Field;
 
     internal static readonly ValidationKind Required = new(
         Namespace + "RequiredAttribute", RequiredKind, "required", "{Name} is required", false,
@@ -148,16 +151,27 @@ internal static class ValidationKinds
         Resolve = ValidTargets.Resolve,
     };
 
+    internal static readonly ValidationKind Url = new(
+        Namespace + "UrlAttribute", UrlKind, "url", "{Name} must be a valid URL", true,
+        IsString, (_, _) => [])
+    {
+        AcceptedTypes = "string",
+    };
+
     internal static readonly IReadOnlyList<ValidationKind> All =
-        [Required, Email, MinLength, MaxLength, Minimum, Maximum, OneOf, Pattern, MinItems, MaxItems, Check, Valid];
+    [
+        Required, Email, MinLength, MaxLength, Minimum, Maximum, OneOf, Pattern, MinItems, MaxItems, Check, Valid, Url,
+    ];
 
     internal static readonly IReadOnlyList<ValidationKind> Paired = [.. All.Where(kind => kind.Pair is not null)];
 
+    internal static bool IsSizeKind(string kind) => kind == MinItemsKind || kind == MaxItemsKind;
+
     internal static bool IsSizeAttribute(string? metadataName) =>
-        metadataName == MinItems.MetadataName || metadataName == MaxItems.MetadataName;
+        All.Any(kind => kind.MetadataName == metadataName && IsSizeKind(kind.Kind));
 
     internal static TemplatePlaceholder AllowedOf(string kind) =>
-        All.Single(entry => entry.Kind == kind).Allowed;
+        All.SingleOrDefault(entry => entry.Kind == kind)?.Allowed ?? Unlisted;
 
     internal static bool IsValidationAttribute(INamedTypeSymbol? type) =>
         All.Any(kind => kind.MetadataName == AttributeNames.DisplayName(type));

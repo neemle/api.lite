@@ -22,7 +22,7 @@ public class TenantResolutionHookTests
         + ".AdmitAsync(ctx))";
 
     private const string TenantCheck =
-        "if (!await __tenantIdAccess.CanAccessTenant(global::System.Guid.Parse(__uid), __tenantId))";
+        "if (!await __tenantIdAccess.CanAccessTenant(__cu_guid, __tenantId))";
 
     public enum TokenShape { Tenant, Scope, Neither }
 

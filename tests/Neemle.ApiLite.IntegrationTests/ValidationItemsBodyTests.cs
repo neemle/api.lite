@@ -221,17 +221,31 @@ public sealed class ValidationItemsBodyTests
     private const string Two = "\"22222222-2222-2222-2222-222222222222\"";
     private const string Junk = "\"junk\",7,null";
 
-    [Theory(DisplayName = "[SEC][UC-025] a Guid set is counted after the binder dropped what it cannot read")]
-    [InlineData(One + "," + Junk, "Ids must have at least 2 items")]
-    [InlineData(One + "," + Two + "," + Junk, null)]
-    [InlineData(One + "," + Two + "," + One + "," + Junk, null)]
-    [InlineData(One + "," + Two + "," + One + "," + Two + "," + Junk, "Ids must have at most 3 items")]
-    public void Mcp_a_guid_set_is_counted_without_its_junk(string ids, string? message)
+    [Theory(DisplayName = "[SEC][UC-025] a Guid set is counted with every entry it was sent")]
+    [InlineData(One, "Ids must have at least 2 items")]
+    [InlineData(One + "," + Two, null)]
+    [InlineData(One + "," + Two + "," + One, null)]
+    [InlineData(One + "," + Two + "," + One + "," + Two, "Ids must have at most 3 items")]
+    public void Mcp_a_guid_set_is_counted(string ids, string? message)
     {
         var result = Call("""{"colors":["a","b"],"ids":[""" + ids + "]}");
 
         Assert.Equal(message is not null, result.TryGetProperty("isError", out var flag) && flag.GetBoolean());
         Assert.Contains(message ?? "painted", Text(result), Ordinal);
+    }
+
+    [Theory(DisplayName = "[SEC][UC-025] a Guid set with an entry that is not a UUID is refused naming it")]
+    [InlineData(One + "," + Junk)]
+    [InlineData(One + "," + Two + "," + Junk)]
+    [InlineData(One + "," + Two + "," + One + "," + Junk)]
+    [InlineData(One + "," + Two + "," + One + "," + Two + "," + Junk)]
+    public void Mcp_a_guid_set_with_junk_is_refused(string ids)
+    {
+        var result = Call("""{"colors":["a","b"],"ids":[""" + ids + "]}");
+
+        Assert.True(result.TryGetProperty("isError", out var flag) && flag.GetBoolean(), $"got: {result}");
+        Assert.Contains("ids[", Text(result), Ordinal);
+        Assert.DoesNotContain("painted", Text(result), Ordinal);
     }
 
     [Fact(DisplayName = "[UC-025] the two attributes keep the ErrorMessage and Code they are given")]

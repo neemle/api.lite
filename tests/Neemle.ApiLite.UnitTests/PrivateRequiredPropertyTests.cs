@@ -1,5 +1,4 @@
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Text;
 using Neemle.ApiLite.Generator;
 using Xunit;
@@ -178,11 +177,7 @@ public sealed class PrivateRequiredPropertyTests
         var before = GeneratorCompileHarness.Parse(source, path: "Rows.cs");
         var compilation = GeneratorCompileHarness.Compile(
             "PrivateRequiredCache", [before], GeneratorCompileHarness.ShippedReferences());
-        GeneratorDriver driver = CSharpGeneratorDriver.Create(
-            [new ValidationGenerator().AsSourceGenerator()],
-            optionsProvider: BuildProperties.None,
-            driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, true));
-        driver = driver.RunGenerators(compilation);
+        var driver = ValidationNestedFixture.ValidationDriver().RunGenerators(compilation);
 
         var edited = GeneratorCompileHarness.Parse(source + "\n// a comment after the types\n", path: "Rows.cs");
         driver = driver.RunGenerators(compilation.ReplaceSyntaxTree(before, edited));

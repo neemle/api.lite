@@ -215,15 +215,15 @@ public sealed class ValidationRuleModelTests
     }
 
     // APIL-95 appended the first strict pair after the four, so indices 0..3 above stay frozen and non-strict.
-    [Fact(DisplayName = "the registry holds exactly twelve entries: the four frozen ones, then [Minimum], [Maximum], "
-                        + "[OneOf], [Pattern], [MinItems], [MaxItems], [Check], [Valid]")]
-    public void The_registry_holds_twelve_entries()
+    [Fact(DisplayName = "the registry holds exactly thirteen entries: the four frozen ones, then [Minimum], [Maximum], "
+                        + "[OneOf], [Pattern], [MinItems], [MaxItems], [Check], [Valid], [Url]")]
+    public void The_registry_holds_thirteen_entries()
     {
-        Assert.Equal(12, ValidationKinds.All.Count);
+        Assert.Equal(13, ValidationKinds.All.Count);
         Assert.Equal(
             [Namespace + "MinimumAttribute", Namespace + "MaximumAttribute", Namespace + "OneOfAttribute",
                 Namespace + "PatternAttribute", Namespace + "MinItemsAttribute", Namespace + "MaxItemsAttribute",
-                Namespace + "CheckAttribute", Namespace + "ValidAttribute"],
+                Namespace + "CheckAttribute", Namespace + "ValidAttribute", Namespace + "UrlAttribute"],
             ValidationKinds.All.Skip(4).Select(kind => kind.MetadataName).ToArray());
         Assert.All(ValidationKinds.All.Take(4), kind => Assert.False(kind.Strict));
         Assert.All(ValidationKinds.All.Skip(4), kind => Assert.True(kind.Strict));
@@ -288,11 +288,6 @@ public sealed class ValidationRuleModelTests
         Assert.NotEqual(rule, Rule("a", "b"));
     }
 
-    private static GeneratorDriver Driver() => CSharpGeneratorDriver.Create(
-        [new ValidationGenerator().AsSourceGenerator()],
-        optionsProvider: BuildProperties.None,
-        driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, true));
-
     private static IncrementalStepRunReason[] Reasons(GeneratorDriver driver) =>
         [.. driver.GetRunResult().Results.Single().TrackedSteps[ValidationGenerator.ReadStep]
             .SelectMany(s => s.Outputs).Select(o => o.Reason)];
@@ -303,7 +298,7 @@ public sealed class ValidationRuleModelTests
         var before = GeneratorCompileHarness.Parse(Source, path: "Model.cs");
         var compilation = GeneratorCompileHarness.Compile(
             "ValidationRuleIncremental", [before], GeneratorCompileHarness.ShippedReferences());
-        var driver = Driver().RunGenerators(compilation);
+        var driver = ValidationNestedFixture.ValidationDriver().RunGenerators(compilation);
         var after = GeneratorCompileHarness.Parse(Source + "\npublic sealed class Idle { }\n", path: "Model.cs");
 
         driver = driver.RunGenerators(compilation.ReplaceSyntaxTree(before, after));
@@ -320,7 +315,7 @@ public sealed class ValidationRuleModelTests
         var before = GeneratorCompileHarness.Parse(Source, path: "Model.cs");
         var compilation = GeneratorCompileHarness.Compile(
             "ValidationRuleIncrementalControl", [before], GeneratorCompileHarness.ShippedReferences());
-        var driver = Driver().RunGenerators(compilation);
+        var driver = ValidationNestedFixture.ValidationDriver().RunGenerators(compilation);
         var after = GeneratorCompileHarness.Parse(Source.Replace("MinLength(7)", "MinLength(8)"), path: "Model.cs");
 
         driver = driver.RunGenerators(compilation.ReplaceSyntaxTree(before, after));
@@ -373,7 +368,8 @@ public sealed class ValidationRuleModelTests
         },
         { "required", "if (d.P is null)", [ValidationKinds.ShapeNullOnly], "P is required" },
         {
-            "email", "if (!string.IsNullOrEmpty(d.P) && !d.P.Contains('@'))", [], "P must be a valid email"
+            "email", "if (!string.IsNullOrEmpty(d.P) && !global::Neemle.ApiLite.ValidationFormats.IsEmail(d.P))", [],
+            "P must be a valid email"
         },
         { "minLength", "if ((d.P?.Length ?? 0) < 12)", ["12"], "P must be at least 12 characters" },
         { "maxLength", "if ((d.P?.Length ?? 0) > 34)", ["34"], "P must be at most 34 characters" },
@@ -424,7 +420,10 @@ public sealed class ValidationRuleModelTests
         { "required-value", 0, "if (d.P == default) { return \"P is required\"; }" },
         { "required-nullable", 0, "if (d.P is null || d.P.Value == default) { return \"P is required\"; }" },
         { "required-null", 0, "if (d.P is null) { return \"P is required\"; }" },
-        { "email", 0, "if (!string.IsNullOrEmpty(d.P) && !d.P.Contains('@')) { return \"P must be a valid email\"; }" },
+        {
+            "email", 0, "if (!string.IsNullOrEmpty(d.P) && !global::Neemle.ApiLite.ValidationFormats.IsEmail(d.P)) "
+                        + "{ return \"P must be a valid email\"; }"
+        },
         { "min", 21, "if ((d.P?.Length ?? 0) < 21) { return \"P must be at least 21 characters\"; }" },
         { "max", 43, "if ((d.P?.Length ?? 0) > 43) { return \"P must be at most 43 characters\"; }" },
         { "unheard-of", 5, "Validate(global::V.T d) { return null; }" },

@@ -10,7 +10,9 @@ internal static class McpToolEmit
 {
     internal sealed record Tool(string Name, string Method, IReadOnlyList<CsStatement> Body);
 
-    internal sealed record Reader(string Method, string Type, IReadOnlyList<CsStatement> Bindings, IReadOnlyList<CsExpression> Args);
+    internal sealed record Reader(
+        string Method, string Type, IReadOnlyList<CsStatement> Bindings, IReadOnlyList<CsExpression> Args,
+        bool Value = false);
 
     internal sealed record Schema(string Tool, string Json);
 
@@ -43,7 +45,7 @@ internal static class McpToolEmit
         {
             var statements = new List<CsStatement>
             {
-                Assign("__v", Cs.Literal(null)),
+                Assign("__v", reader.Value ? CsEmit.Default() : Cs.Literal(null)),
                 Assign("__err", Cs.Literal("")),
             };
             statements.AddRange(reader.Bindings);
@@ -52,7 +54,7 @@ internal static class McpToolEmit
             cls = cls.Method(Cs.Type<bool>(), reader.Method).Private().Static()
                 .Parameter(Cs.Type(JsonElement), "__el")
                 .Parameter(Cs.Type<string>(), "__path")
-                .Parameter(TypeOf(reader.Type).Nullable(), "__v", "out")
+                .Parameter(reader.Value ? TypeOf(reader.Type) : TypeOf(reader.Type).Nullable(), "__v", "out")
                 .Parameter(Cs.Type<string>(), "__err", "out")
                 .Body(statements.ToArray()).End();
         }

@@ -17,4 +17,12 @@ internal sealed record ValidationRule(
     internal bool Prefixed { get; init; }
 
     internal string Callee { get; init; } = "Validate";
+
+    internal bool Pathless { get; init; }
+
+    internal bool Detached { get; init; }
+
+    internal bool OfElements => Kind == ValidationKinds.ValidKind && Args[1].Length > 0;
+
+    internal bool RefusesNull => OfElements && Args[2] != ValidTargets.ElementNullable;
 }

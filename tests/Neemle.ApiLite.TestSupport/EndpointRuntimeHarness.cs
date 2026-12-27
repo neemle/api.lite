@@ -65,10 +65,15 @@ internal static class EndpointRuntimeHarness
     internal static List<RouteEndpoint> Endpoints(Assembly generated, IServiceProvider sp)
     {
         var builder = new CollectingEndpointRouteBuilder(sp);
+        MapApi(generated, builder);
+        return builder.DataSources.SelectMany(d => d.Endpoints).OfType<RouteEndpoint>().ToList();
+    }
+
+    internal static void MapApi(Assembly generated, IEndpointRouteBuilder builder)
+    {
         var endpointsType = generated.GetTypes()
             .Single(t => t.Namespace == "Neemle.ApiLite.Generated" && t.Name.EndsWith("Endpoints", StringComparison.Ordinal));
         endpointsType.GetMethod("MapApi", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, [builder]);
-        return builder.DataSources.SelectMany(d => d.Endpoints).OfType<RouteEndpoint>().ToList();
     }
 
     internal static RouteEndpoint EndpointFor(Assembly generated, string route, IServiceProvider sp, int expectedCount)

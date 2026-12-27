@@ -90,6 +90,13 @@ internal static class GeneratorCompileHarness
             .Select(a => (MetadataReference)TestMetadataCache.FromFile(a.Location))
     ];
 
+    public static MetadataReference ImageReference(CSharpCompilation library)
+    {
+        using var stream = new MemoryStream();
+        Assert.True(library.Emit(stream).Success);
+        return MetadataReference.CreateFromImage(stream.ToArray());
+    }
+
     public static string Flat(string generated) => System.Text.RegularExpressions.Regex.Replace(generated, @"\s+", " ");
 
     public static SyntaxTree Parse(string source, CSharpParseOptions? options = null, string path = "") =>

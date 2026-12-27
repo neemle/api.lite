@@ -113,7 +113,7 @@ public abstract class McpHost
     {
         if (McpVisibility.UserOf(call.Caller) == Guid.Empty
             && (McpRegistryGate.NeedsUser(runtime) || RequiresAuthentication(call.Name)))
-            return McpGateAdapter.Unauthorized(call.RpcId);
+            return McpGateAdapter.NoUser(call);
         var invalid = declared.ValidateShape(call.Name, call.Arguments)
             ?? declared.ValidateValues(call.Name, call.Arguments);
         if (await McpHiddenCall.RefusedAsync(visible, call, invalid is not null) is { } hidden) return hidden;

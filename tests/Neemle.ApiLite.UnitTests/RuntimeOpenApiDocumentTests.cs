@@ -13,12 +13,13 @@ public sealed class RuntimeOpenApiDocumentTests
     {
         var document = OpenApiDocument.Compose(
             new OpenApiInfo("T \"x\"", "2"), "\"/a\":{}", "\"S\":{}",
-            [new OpenApiSecurityScheme("bearer", "http", "bearer"), new OpenApiSecurityScheme("k", "apiKey", "q")]);
+            [new OpenApiSecurityScheme("bearer", "http", "bearer"), new OpenApiSecurityScheme(
+                "k", OpenApiSecuritySchemeObject.ApiKey(AuthParameterLocation.Query, "q"))]);
 
         Assert.Equal(
             "{\"openapi\":\"3.0.3\",\"info\":{\"title\":\"T \\\"x\\\"\",\"version\":\"2\"},\"paths\":{\"/a\":{}},"
             + "\"components\":{\"securitySchemes\":{\"bearer\":{\"type\":\"http\",\"scheme\":\"bearer\"},"
-            + "\"k\":{\"type\":\"apiKey\",\"scheme\":\"q\"}},\"schemas\":{\"S\":{}}}}",
+            + "\"k\":{\"type\":\"apiKey\",\"name\":\"q\",\"in\":\"query\"}},\"schemas\":{\"S\":{}}}}",
             document);
         Assert.Contains(
             "\"openapi\":\"3.1.0\"", OpenApiDocument.Compose(new OpenApiInfo("t", "v", "3.1.0"), "", "", []));

@@ -60,6 +60,9 @@ public sealed class JsonCodecGenerator : IIncrementalGenerator
         ["Neemle.ApiLite.ConfiguredFieldMap"] = Adapter("WriteConfiguredFieldMap", "ReadConfiguredFieldMap"),
         ["Neemle.ApiLite.FieldObjectValue"] = Adapter("WriteFieldObjectValue", "ReadFieldObjectValue"),
         ["System.Object"] = Adapter("WriteObject", "ReadObject"),
+        ["System.Double"] = Adapter("WriteDouble", "ReadDouble"),
+        ["System.Single"] = Adapter("WriteSingle", "ReadSingle"),
+        ["System.Text.Json.JsonElement"] = Adapter("WriteElement", "ReadElement"),
     }.ToImmutableDictionary(StringComparer.Ordinal);
 
     private static JsonLiteAdapter Adapter(string write, string read) =>

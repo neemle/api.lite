@@ -33,18 +33,38 @@ internal static class ModelHooks
 {
     private const string GuidType = "global::System.Guid";
 
-    internal static ModelHookPlan? Plan(ApiGenerator.Action action, ModelDeclarations declarations)
+    internal static ModelHookPlan? Plan(ApiGenerator.Action action, ModelDeclarations declarations) =>
+        action.ModelHookRuns
+            ? Plan(action.HookTokens[0], action.Gates, action.PermissionDenialAudits, declarations)
+            : null;
+
+    internal static EquatableArray<string> HookTokens(bool skipsGates, EquatableArray<string> routeTokens) =>
+        skipsGates ? EquatableArray<string>.Empty : routeTokens;
+
+    internal static bool Runs(bool authorize, EquatableArray<string> hookTokens) => authorize && hookTokens.Length > 0;
+
+    internal static bool Forbids(ActionSecurity.Security security, ModelDeclarations declarations)
     {
-        if (!action.ModelHookRuns) return null;
-        var own = declarations.Find(action.HookTokens[0])!;
-        var gate = action.Gates.FirstOrDefault(g => string.Equals(g.Model, own.Token, StringComparison.OrdinalIgnoreCase));
+        var tokens = HookTokens(security.SkipResourceGates, security.ModelTokens);
+        return security.Permission is not null
+            || Runs(security.Authorize, tokens)
+            && Plan(tokens[0], security.Gates, security.DenialAudits, declarations)
+                is { Question: not null } or { Chain.Count: > 1 };
+    }
+
+    private static ModelHookPlan? Plan(
+        string token, EquatableArray<GateUse> gates,
+        EquatableArray<ApiGenerator.PermissionDenialAuditDeclaration> audits, ModelDeclarations declarations)
+    {
+        var own = declarations.Find(token)!;
+        var gate = gates.FirstOrDefault(g => string.Equals(g.Model, own.Token, StringComparison.OrdinalIgnoreCase));
         var hostGate = gate is null
             ? null
             : declarations.Gates.First(g => g.Attribute == gate.Attribute && g.Model == gate.Model);
         var methods = own.Methods;
         var active = hostGate is not null || methods.Reach is not null || methods.ParentOf is not null
             || methods.Permission is not null || declarations.Facts is not null || !IsGuid(own.IdType)
-            || (declarations.Audit is not null && !action.PermissionDenialAudits.IsDefaultOrEmpty);
+            || (declarations.Audit is not null && !audits.IsDefaultOrEmpty);
         if (!active) return null;
         var chain = new List<ModelDeclaration> { own };
         while (chain[chain.Count - 1].Parent is { } parent) chain.Add(declarations.Find(parent)!);

@@ -271,10 +271,10 @@ r9_fields_list_refuses_injected_argument() {
 }
 
 r9_get_masks_a_traversal_shaped_id() {
-  begin R9 S UC-009.S4 'items.get of a path-shaped id is the masked refusal, which leaks no file and no trace'
+  begin R9 S UC-009.S4 'items.get of a path-shaped id says it is not a UUID, and leaks no file and no trace'
   tool_call 23 items.get '{"id":"../../etc/passwd"}'
   expect_tool_error
-  expect_has '"text":"Item not found"'
+  expect_has '"text":"id must be a valid UUID"'
   expect_lacks 'passwd'
   expect_no_trace
   finish

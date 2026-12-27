@@ -1,0 +1,3 @@
+<Project>
+  <Import Project="$(MSBuildThisFileDirectory)../demo/Directory.Build.targets" />
+</Project>

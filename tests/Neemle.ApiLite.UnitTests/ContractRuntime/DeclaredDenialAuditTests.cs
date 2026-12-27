@@ -40,7 +40,7 @@ public sealed class DeclaredDenialAuditTests
 
         Assert.Contains(
             "await ctx.RequestServices.GetRequiredService<" + Service + ">().Record("
-            + "global::System.Guid.Parse(__uid), __tenantId, \"entity\", global::System.Guid.Empty, \"read\");",
+            + "__cu_guid, __tenantId, \"entity\", global::System.Guid.Empty, \"read\");",
             endpoints, StringComparison.Ordinal);
         Assert.Contains("typeof(" + Service + ")", registration, StringComparison.Ordinal);
     }

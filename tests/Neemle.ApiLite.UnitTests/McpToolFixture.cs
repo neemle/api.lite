@@ -136,6 +136,11 @@ internal static class McpToolFixture
                     return true;
                 }
                 public static string ShapeMemberUnreadable(string path, string argument, string expected) => "";
+                public static bool TryDeclaredMembers(object element, string path, string[] declared, out string error)
+                {
+                    error = "";
+                    return true;
+                }
                 public static bool TryStrSet(object a, string name, out string[]? value, out string error)
                 {
                     value = null;
@@ -144,6 +149,12 @@ internal static class McpToolFixture
                 }
                 public static bool TryGuidSetIgnoringUnreadable(
                     object a, string name, out Guid[]? value, out string error)
+                {
+                    value = null;
+                    error = "";
+                    return true;
+                }
+                public static bool TryGuidSet(object a, string name, out Guid[]? value, out string error)
                 {
                     value = null;
                     error = "";

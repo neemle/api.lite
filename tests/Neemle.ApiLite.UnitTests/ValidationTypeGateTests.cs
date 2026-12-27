@@ -89,7 +89,7 @@ public sealed class ValidationTypeGateTests
 
     private static ValidationGenerator.RefusedRule[] Refusals(
         Compilation compilation, string type, ValidationKind kind) =>
-        [.. ValidationGenerator.Refusals(Type(compilation, type), compilation.Assembly, [kind])];
+        [.. ValidationFindings.Refusals(Type(compilation, type), compilation.Assembly, [kind])];
 
     public static TheoryData<string, bool> Members() => new()
     {
@@ -270,13 +270,13 @@ public sealed class ValidationTypeGateTests
         // APIL-95: [Minimum] and [Maximum] are the strict pair; the four before them are not.
         Assert.All(
             ValidationKinds.All.Where(kind => kind.Kind is not ("minimum" or "maximum" or "oneOf" or "pattern"
-                or "minItems" or "maxItems" or "check" or "valid")),
+                or "minItems" or "maxItems" or "check" or "valid" or "url")),
             kind => Assert.False(kind.Strict));
         Assert.Equal(
-            ["check", "maxItems", "maximum", "minItems", "minimum", "oneOf", "pattern", "valid"],
+            ["check", "maxItems", "maximum", "minItems", "minimum", "oneOf", "pattern", "url", "valid"],
             ValidationKinds.All.Where(kind => kind.Strict).Select(kind => kind.Kind).Order().ToArray());
         Assert.Equal(4, ValidationKinds.All.Count(kind => !kind.Strict));
-        Assert.Empty(ValidationGenerator.Refusals(body, compilation.Assembly, ValidationKinds.All));
+        Assert.Empty(ValidationFindings.Refusals(body, compilation.Assembly, ValidationKinds.All));
         Assert.Empty(ValidationRules.Read(Property(compilation, "Body", "Mail"), true));
         Assert.Empty(ValidationRules.Read(Property(compilation, "Body", "Short"), true));
         Assert.Empty(ValidationRules.Read(Property(compilation, "Body", "Loose"), true));
@@ -475,8 +475,8 @@ public sealed class ValidationTypeGateTests
             AcceptedTypes = "Animal",
         };
 
-        var owner = ValidationGenerator.Refusals(Type(compilation, "Owner"), compilation.Assembly, [pet]);
-        var dogOwner = ValidationGenerator.Refusals(Type(compilation, "DogOwner"), compilation.Assembly, [pet]);
+        var owner = ValidationFindings.Refusals(Type(compilation, "Owner"), compilation.Assembly, [pet]);
+        var dogOwner = ValidationFindings.Refusals(Type(compilation, "DogOwner"), compilation.Assembly, [pet]);
 
         Assert.Empty(owner);
         var refused = Assert.Single(dogOwner);

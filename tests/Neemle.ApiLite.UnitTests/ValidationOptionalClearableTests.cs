@@ -57,7 +57,7 @@ public sealed class ValidationOptionalClearableTests
     private static object? Value(string kind, string shape, string state)
     {
         var invalid = kind switch { "Required" => " ", "Email" => "abc", "Min" => "ab", _ => "abcd" };
-        var valid = kind switch { "Required" => "ok", "Email" => "a@b", "Min" => "abc", _ => "abc" };
+        var valid = kind switch { "Required" => "ok", "Email" => "a@b.c", "Min" => "abc", _ => "abc" };
         return (shape, state) switch
         {
             ("Text", "absent" or "null") => null,
@@ -417,7 +417,7 @@ public sealed class ValidationOptionalClearableTests
     {
         var compilation = Compile(Members);
 
-        var refusals = ValidationGenerator.Refusals(Type(compilation, "Body"), compilation.Assembly, [Positive()]);
+        var refusals = ValidationFindings.Refusals(Type(compilation, "Body"), compilation.Assembly, [Positive()]);
 
         Assert.Equal(
             ["OptText", "OptLong", "ClrGuid", "Nested", "Twice", "Items", "Alike", "Many"],
@@ -433,7 +433,7 @@ public sealed class ValidationOptionalClearableTests
     {
         var compilation = Compile(Members);
 
-        Assert.Empty(ValidationGenerator.Refusals(Type(compilation, "Box`1"), compilation.Assembly, [Positive()]));
+        Assert.Empty(ValidationFindings.Refusals(Type(compilation, "Box`1"), compilation.Assembly, [Positive()]));
     }
 
     // ------------------------------------------------------------------------------------------------------------

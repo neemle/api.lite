@@ -40,13 +40,13 @@ public sealed class ValidationGoldenBytesTests
             [Required] public bool? Flag { get; set; } = false;
             [Required] public State? Choice { get; set; } = State.Ready;
             [Required] public DateOnly? Day { get; set; } = new DateOnly(2026, 1, 1);
-            [Required, Email, MinLength(5), MaxLength(40)] public string Contact { get; set; } = "a@bc.de";
+            [Required, Email, MinLength(6), MaxLength(40)] public string Contact { get; set; } = "a@bc.de";
         }
 
         public sealed class Alpha
         {
             [Required] public string Name { get; set; } = "n";
-            [Email] public string Mail { get; set; } = "a@b";
+            [Email] public string Mail { get; set; } = "a@b.c";
             [MaxLength(8)] public string Tag { get; set; } = "t";
         }
 
@@ -121,13 +121,13 @@ public sealed class ValidationGoldenBytesTests
                 {
                     return "Contact is required";
                 }
-                if (!string.IsNullOrEmpty(d.Contact) && !d.Contact.Contains('@'))
+                if (!string.IsNullOrEmpty(d.Contact) && !global::Neemle.ApiLite.ValidationFormats.IsEmail(d.Contact))
                 {
                     return "Contact must be a valid email";
                 }
-                if ((d.Contact?.Length ?? 0) < 5)
+                if ((d.Contact?.Length ?? 0) < 6)
                 {
-                    return "Contact must be at least 5 characters";
+                    return "Contact must be at least 6 characters";
                 }
                 if ((d.Contact?.Length ?? 0) > 40)
                 {
@@ -146,7 +146,7 @@ public sealed class ValidationGoldenBytesTests
                 {
                     return "Name is required";
                 }
-                if (!string.IsNullOrEmpty(d.Mail) && !d.Mail.Contains('@'))
+                if (!string.IsNullOrEmpty(d.Mail) && !global::Neemle.ApiLite.ValidationFormats.IsEmail(d.Mail))
                 {
                     return "Mail must be a valid email";
                 }
@@ -205,7 +205,7 @@ public sealed class ValidationGoldenBytesTests
     [InlineData("", "Contact is required")]
     [InlineData("ab", "Contact must be a valid email")]
     [InlineData("xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "Contact must be a valid email")]
-    [InlineData("a@b", "Contact must be at least 5 characters")]
+    [InlineData("a@b.c", "Contact must be at least 6 characters")]
     public void The_first_failing_attribute_of_one_property_names_the_error(string contact, string message)
     {
         var assembly = GeneratorCompileHarness.EmitAndLoad(Run());
