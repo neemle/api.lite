@@ -74,7 +74,7 @@ public sealed class ValidationOneOfTests
         """public sealed class Body { [OneOf("A", "B")] public string? V { get; set; } }"""));
 
     [Theory(DisplayName = "[UC-025] the emitted check agrees with ApiParamChecks.InSet on every value: "
-                          + "trim and ordinal ignore case")]
+                          + "ordinal, as sent")]
     [InlineData("")]
     [InlineData(" ")]
     [InlineData("A")]
@@ -152,8 +152,8 @@ public sealed class ValidationOneOfTests
 
     [Theory(DisplayName = "[UC-025] a vocabulary type is the member names of the enum, compared as InSet does")]
     [InlineData("open", true)]
-    [InlineData(" CLOSED ", true)]
-    [InlineData("Archived", true)]
+    [InlineData(" CLOSED ", false)]
+    [InlineData("Archived", false)]
     [InlineData("deleted", false)]
     [InlineData("0", false)]
     [InlineData("", false)]
@@ -283,7 +283,8 @@ public sealed class ValidationOneOfTests
                           + "a present one is checked")]
     [InlineData(false, null, true)]
     [InlineData(true, null, true)]
-    [InlineData(true, " B ", true)]
+    [InlineData(true, " B ", false)]
+    [InlineData(true, "B", true)]
     [InlineData(true, "d", false)]
     [InlineData(true, "", false)]
     public void An_optional_string_is_checked_when_present(bool present, string? value, bool accepted)

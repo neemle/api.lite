@@ -24,6 +24,8 @@
     <CompilerVisibleProperty Include="ApiLiteOutcomeErrorKind" />
     <CompilerVisibleProperty Include="ApiLiteActorEnter" />
     <CompilerVisibleProperty Include="ApiLiteUniqueViolationCatch" />
+    <CompilerVisibleProperty Include="ApiLitePublishValidation" />
+    <CompilerVisibleProperty Include="ApiLiteValidationErrors" />
     <CompilerVisibleProperty Include="ApiLitePreCompile" />
   </ItemGroup>
 

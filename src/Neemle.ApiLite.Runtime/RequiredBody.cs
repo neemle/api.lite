@@ -4,105 +4,200 @@ using Microsoft.AspNetCore.Http;
 
 namespace Neemle.ApiLite;
 
-// The first required member a request body leaves out, or sends as null where its type has none, as the answer the
-// endpoint gives. A body the walk cannot read is the codec's to refuse.
+// The required members a request body leaves out, or sends as null where its type has none: the first as the answer the
+// endpoint gives, and in list mode (ApiLiteValidationErrors=list) every one as an entry of errors. A body the walk
+// cannot read is the codec's to refuse.
 [EditorBrowsable(EditorBrowsableState.Never)]
 public static class RequiredBody
 {
     private const int Present = 1;
     private const int NotNull = 2;
 
+    // The code of an entry, the one [Required] answers with.
+    private const string Code = "required";
+
+    // How the body's member names are matched with those of the shape.
+    private readonly record struct Spelling(bool IgnoreCase, JsonNamingPolicy? Naming);
+
     public static async Task<string?> FindAsync(
         HttpRequest request, string shape, bool ignoreCase, int maxDepth = 0, JsonNamingPolicy? naming = null)
     {
+        var found = await SearchAsync(request, shape, new Spelling(ignoreCase, naming), maxDepth, 1);
+        return found.Count == 0 ? null : ValidationResponse.ErrorBody(found[0].Message);
+    }
+
+    // A field a rule of the type has already reported keeps the rule's entry: the rule says why in its own words.
+    public static void AddTo(ValidationErrorSink sink, string field, string message)
+    {
+        ArgumentNullException.ThrowIfNull(sink);
+        if (sink.Errors.All(known => !string.Equals(known.Field, field, StringComparison.Ordinal)))
+            sink.Add(field, Code, message);
+    }
+
+    public static void AddTo(ValidationErrorSink sink, IReadOnlyList<ValidationError> missing)
+    {
+        ArgumentNullException.ThrowIfNull(missing);
+        foreach (var error in missing) AddTo(sink, error.Field, error.Message);
+    }
+
+    // The list-mode answer for a body no validator collects from, or one that cannot be read; null when nothing is
+    // missing.
+    public static string? ListBody(IReadOnlyList<ValidationError> missing)
+    {
+        ArgumentNullException.ThrowIfNull(missing);
+        if (missing.Count == 0) return null;
+        var sink = new ValidationErrorSink();
+        AddTo(sink, missing);
+        return ValidationResponse.ErrorsBody(sink);
+    }
+
+    // Every such member, one more than a sink holds at most, so that a longer list is told as truncated.
+    public static Task<IReadOnlyList<ValidationError>> FindAllAsync(
+        HttpRequest request, string shape, bool ignoreCase, int maxDepth = 0, JsonNamingPolicy? naming = null) =>
+        SearchAsync(request, shape, new Spelling(ignoreCase, naming), maxDepth, ValidationErrorSink.Cap + 1);
+
+    // The one walk behind both: it goes no further than the entries asked for.
+    private static async Task<IReadOnlyList<ValidationError>> SearchAsync(
+        HttpRequest request, string shape, Spelling spelling, int maxDepth, int limit)
+    {
         var sent = await RequestBody.BufferAsync(request);
         RequestBody.TryCharset(request.ContentType, lenient: true, out var charset);
-        if (RequestBody.Utf8Text(sent, charset) is not { } utf8) return null;
+        if (RequestBody.Utf8Text(sent, charset) is not { } utf8) return [];
         try
         {
             using var document = JsonDocument.Parse(utf8, new JsonDocumentOptions
             {
                 CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true, MaxDepth = maxDepth,
             });
-            if (!JsonText.IsWellFormed(document.RootElement)) return null;
+            if (!JsonText.IsWellFormed(document.RootElement)) return [];
             using var nodes = JsonDocument.Parse(shape);
-            var found = Walk(document.RootElement, nodes.RootElement, ignoreCase, naming);
-            return found is null ? null : ValidationResponse.ErrorBody(found);
+            var found = Walk(document.RootElement, nodes.RootElement, spelling);
+            return [.. found.Take(limit)];
         }
         catch (JsonException)
         {
-            return null;
+            return [];
         }
     }
 
-    private static string? Walk(JsonElement root, JsonElement nodes, bool ignoreCase, JsonNamingPolicy? naming)
+    // A value waiting to be looked into, with its node of the shape. Each: Value is a list or a dictionary whose
+    // elements are what waits, as one entry however many they are.
+    private readonly record struct Waiting(JsonElement Value, int Node, string Path, bool Each);
+
+    // An element of a list or a value of a dictionary, with what its path is made of: most of them need none.
+    private readonly record struct Item(JsonElement Value, int Index, JsonProperty Entry)
     {
-        var pending = new Queue<(JsonElement Value, int Node, string Path)>();
-        pending.Enqueue((root, 0, ""));
-        while (pending.TryDequeue(out var next))
+        public string At(string path) =>
+            Index < 0 ? Under(path, McpArgs.Echo(Entry.Name)) : path + "[" + Index + "]";
+    }
+
+    // What one walk goes by and what it still has to look into.
+    private readonly record struct Walking(JsonElement Nodes, Spelling Spelling, Queue<Waiting> Pending);
+
+    // Read lazily: the walk goes no further than the entries that are taken. The body is walked level by level.
+    private static IEnumerable<ValidationError> Walk(JsonElement root, JsonElement nodes, Spelling spelling)
+    {
+        var walk = new Walking(nodes, spelling, new Queue<Waiting>());
+        walk.Pending.Enqueue(new Waiting(root, 0, "", false));
+        while (walk.Pending.TryDequeue(out var next))
         {
-            if (next.Node < 0) continue;
-            var node = nodes[next.Node];
-            var found = node.ValueKind == JsonValueKind.Array
-                ? Elements(next.Value, node, next.Path, pending)
-                : Members(next.Value, node, next.Path, ignoreCase, naming, pending);
-            if (found is not null) return found;
+            var found = next.Each ? Turns(next, walk) : Look(next.Value, next.Node, next.Path, walk);
+            foreach (var error in found) yield return error;
         }
-
-        return null;
     }
 
-    private static string? Members(
-        JsonElement value, JsonElement node, string path, bool ignoreCase, JsonNamingPolicy? naming,
-        Queue<(JsonElement, int, string)> pending)
+    // The elements of a list or dictionary that are looked into, each in its turn and only then given a path.
+    private static IEnumerable<ValidationError> Turns(Waiting held, Walking walk)
     {
-        if (value.ValueKind != JsonValueKind.Object) return null;
+        foreach (var item in Items(held.Value))
+        {
+            if (!Looks(item.Value, held.Node, walk.Nodes)) continue;
+            foreach (var error in Look(item.Value, held.Node, item.At(held.Path), walk)) yield return error;
+        }
+    }
+
+    private static IEnumerable<ValidationError> Look(JsonElement value, int index, string path, Walking walk)
+    {
+        var node = walk.Nodes[index];
+        return node.ValueKind == JsonValueKind.Array
+            ? Elements(value, node, path, walk)
+            : Members(value, node, path, walk);
+    }
+
+    private static IEnumerable<ValidationError> Members(JsonElement value, JsonElement node, string path, Walking walk)
+    {
+        if (value.ValueKind != JsonValueKind.Object) yield break;
+        var naming = walk.Spelling.Naming;
         foreach (var member in node.EnumerateObject())
         {
             var flags = member.Value[0].GetInt32();
             var spelt = naming is null || member.Value.GetArrayLength() > 2
                 ? member.Name
                 : naming.ConvertName(member.Name);
-            var at = Under(path, spelt);
-            if (TryFind(value, spelt, ignoreCase, out var sent))
+            if (TryFind(value, spelt, walk.Spelling.IgnoreCase, out var sent))
             {
-                if (Hold(sent, flags, member.Value[1].GetInt32(), at, pending) is { } refused) return refused;
+                if (Hold(sent, member.Value, path, spelt, walk) is { } refused) yield return refused;
             }
-            else if ((flags & Present) != 0) return at + " is required";
+            else if ((flags & Present) != 0)
+            {
+                var at = Under(path, spelt);
+                yield return new ValidationError(at, Code, at + " is required");
+            }
         }
-
-        return null;
     }
 
-    private static string? Elements(
-        JsonElement value, JsonElement node, string path, Queue<(JsonElement, int, string)> pending)
+    // The nulls are told at once; the elements that are looked into wait in the queue as one entry.
+    private static IEnumerable<ValidationError> Elements(
+        JsonElement value, JsonElement node, string path, Walking walk)
     {
         var flags = node[0].GetInt32();
         var child = node[1].GetInt32();
+        var waits = false;
+        foreach (var item in Items(value))
+        {
+            if (item.Value.ValueKind != JsonValueKind.Null) waits |= Looks(item.Value, child, walk.Nodes);
+            else if ((flags & NotNull) != 0) yield return NullRefused(item.At(path));
+        }
+
+        if (waits) walk.Pending.Enqueue(new Waiting(value, child, path, true));
+    }
+
+    private static IEnumerable<Item> Items(JsonElement value)
+    {
         if (value.ValueKind == JsonValueKind.Array)
         {
             var index = 0;
-            foreach (var element in value.EnumerateArray())
-                if (Hold(element, flags, child, path + "[" + index++ + "]", pending) is { } refused)
-                    return refused;
+            foreach (var element in value.EnumerateArray()) yield return new Item(element, index++, default);
         }
         else if (value.ValueKind == JsonValueKind.Object)
         {
-            foreach (var entry in value.EnumerateObject())
-                if (Hold(entry.Value, flags, child, Under(path, McpArgs.Echo(entry.Name)), pending) is { } refused)
-                    return refused;
+            foreach (var entry in value.EnumerateObject()) yield return new Item(entry.Value, -1, entry);
         }
-
-        return null;
     }
 
-    private static string? Hold(
-        JsonElement value, int flags, int child, string path, Queue<(JsonElement, int, string)> pending)
+    // A member that was sent is given a path only where one is used: a null its type has no place for, or a value the
+    // walk looks into. The rule is the member's [flags, child] of the shape.
+    private static ValidationError? Hold(JsonElement value, JsonElement rule, string path, string name, Walking walk)
     {
-        if (value.ValueKind == JsonValueKind.Null) return (flags & NotNull) != 0 ? path + " must not be null" : null;
-        pending.Enqueue((value, child, path));
+        if (value.ValueKind == JsonValueKind.Null)
+            return (rule[0].GetInt32() & NotNull) != 0 ? NullRefused(Under(path, name)) : null;
+        var child = rule[1].GetInt32();
+        if (Looks(value, child, walk.Nodes))
+            walk.Pending.Enqueue(new Waiting(value, child, Under(path, name), false));
         return null;
     }
+
+    // What the walk looks into: an object, as the members of one or as a dictionary, and an array where a list is
+    // expected. Nothing else is queued.
+    private static bool Looks(JsonElement value, int child, JsonElement nodes) =>
+        child >= 0 && value.ValueKind switch
+        {
+            JsonValueKind.Object => true,
+            JsonValueKind.Array => nodes[child].ValueKind == JsonValueKind.Array,
+            _ => false,
+        };
+
+    private static ValidationError NullRefused(string path) => new(path, Code, path + " must not be null");
 
     private static string Under(string path, string name) => path.Length == 0 ? name : path + "." + name;
 
