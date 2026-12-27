@@ -423,7 +423,8 @@ The host class decides:
   [migrating to model declarations](migration-model-declaration.md#what-now-stops-a-build-that-passed)).
   The generated `Dispatch` is the overload that takes the request's `CancellationToken`; a class that overrides a
   `Dispatch` of `McpHost` (either overload) keeps it, and the generator writes none (a six-parameter one is reached
-  through the default body of the other).
+  through the default body of the other). A class with its own `Dispatch` is handed `userId` as `Guid.Empty` for a
+  subject that is not a GUID, so it reads the principal's subject, `caller.UserId`, before it uses `userId`.
 
 An application that serves its own endpoint declares a `[McpToolHost]` class that does not derive from `McpHost`
 ([concepts](concepts.md#serving-mcp-from-your-own-endpoint)).
