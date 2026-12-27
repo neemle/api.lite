@@ -1,5 +1,5 @@
 # The route inventory of the demo, the list stage 3 (docker/test/run.sh curl-dev) holds itself to: SPEC-010 10.1 of the
-# requirements-of-record spec (R1..R11), one row per route.
+# requirements-of-record spec (R1..R12), one row per route.
 #   id   method   path template   kind   use cases of the route (SPEC-007)   [source call, app rows only]
 # kind: generated = a method of a controller in demo/*.cs, so it is also in the served /openapi.json;
 #       library   = mapped by MapApiLite() itself;
@@ -19,3 +19,4 @@ R8 GET /openapi.json library UC-007,UC-012
 R9 POST /mcp library UC-008,UC-009,UC-010,UC-013,UC-019
 R10 POST /api/v1/items/inspect generated UC-001,UC-002,UC-003,UC-009,UC-010,UC-017,UC-019
 R11 GET /openapi-fields.json app UC-012,UC-020 MapGet(FieldsOpenApi.Path
+R12 GET /api/v1/caller generated UC-031
