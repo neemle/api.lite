@@ -147,7 +147,7 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
         var tools = new SecuredTools(
             McpToolGenerator.Actions(c).Select(t => (Tool: t, Security: ActionSecurity.Of(t, declarations))));
         var registration = McpRegistration(host, c, b, declarations, tools);
-        var cls = McpHostClass(host);
+        var cls = WithRefusals(McpHostClass(host), host, declarations);
         cls = served
             ? WithTools(cls, host, registration, AuthenticatedTools(tools), ToolAccess(tools))
             : WithRegistration(cls, registration);
@@ -234,6 +234,24 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
         return WithDispatch(members, host);
     }
 
+    // The override that hands a refusal the library decides to the declared denial audit. None without a declaration,
+    // and none where the host wrote an override of its own.
+    private static TypeBuilder<FileBuilder> WithRefusals(
+        TypeBuilder<FileBuilder> cls, INamedTypeSymbol host, ModelDeclarations declarations)
+    {
+        if (declarations.Audit is not { } audit || DeclaresRefusals(host)) return cls;
+        return cls.Method(Cs.Type("global::System.Threading.Tasks.Task"), "ApiLiteRefused").Protected().Override()
+            .Parameter(Cs.Type("global::System.IServiceProvider"), "services")
+            .Parameter(Cs.Type("global::System.Guid"), "actor").Parameter(Cs.Type<string>(), "entityType")
+            .Parameter(Cs.Type<string>(), "attempted")
+            .Expression(McpToolGenerator.RefusalRecord(
+                audit, Cs.Id("services"), Cs.Id("actor"), Cs.Id("entityType"), Cs.Id("attempted")))
+            .End();
+    }
+
+    private static bool DeclaresRefusals(INamedTypeSymbol host) =>
+        host.GetMembers("ApiLiteRefused").OfType<IMethodSymbol>().Any(m => m.IsOverride);
+
     // The override of the seven-parameter Dispatch (the one that carries the request's token) is the generator's
     // unless the host wrote a Dispatch of its own with the library's parameters: the host's is then the dispatcher,
     // and emitting another would either not compile or, for the six-parameter one, bypass the host's.
@@ -288,6 +306,9 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
             if (security.Authorize) needs.Add(("Neemle.ApiLite.IAuthenticator", site));
             if (security.Schemes is { } schemes)
                 restricted.Add(($"{tool.ContainingType.ToDisplayString()}.{tool.Name} (MCP tool {ToolName(tool)})", schemes));
+            // A call refused for its provider is handed to the declared audit.
+            if (declarations.Audit is { } refusals && security.Schemes is not null)
+                needs.Add((ModelHooks.Plain(refusals.Service), site));
             foreach (var token in McpToolGenerator.RequiredTokens(tool))
             {
                 var mapper = McpToolGenerator.MapperType(token);

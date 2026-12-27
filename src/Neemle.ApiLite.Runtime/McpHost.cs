@@ -15,6 +15,9 @@ public abstract class McpHost
 
     internal static readonly UnknownTool LegacyUnknownTool = new(-32601, "Unknown MCP tool");
 
+    // The entity type of a refused tool call, as ApiLiteRefused is handed it.
+    internal const string RefusedTool = "mcp.tool";
+
     private static readonly IReadOnlyDictionary<string, string> NoSchemas = new Dictionary<string, string>(StringComparer.Ordinal);
 
     private static readonly IReadOnlyDictionary<string, McpGeneratedToolAccess> NoToolAccess =
@@ -48,6 +51,15 @@ public abstract class McpHost
     // arguments are read, so an anonymous caller learns nothing from an argument error. The generated host overrides
     // this from the tools' [Authorize] and [RequirePermission]; the tool's wrapper refuses an anonymous caller too.
     protected virtual bool RequiresAuthentication(string tool) => false;
+
+    // A refusal the library decides with no code of the application asked: the fact, for the application to record. The
+    // actor is the caller's user id, Guid.Empty for a caller that has none. The library records and decides nothing
+    // here. The generated host overrides this when the project declares [assembly: ApiLiteDenialAudit].
+    protected virtual Task ApiLiteRefused(IServiceProvider services, Guid actor, string entityType, string attempted) =>
+        Task.CompletedTask;
+
+    internal Task HandRefusalAsync(McpToolInvocation call, string entityType) =>
+        ApiLiteRefused(call.Services, McpVisibility.UserOf(call.Caller), entityType, call.Name);
 
     internal IReadOnlyList<McpToolSpec> BaseTools => Catalogue;
 
@@ -119,7 +131,11 @@ public abstract class McpHost
     {
         // A caller of a provider the tool does not allow is answered as a call with no credential is.
         if (runtime is null && !McpVisibleTools.SchemePermits(visible.Rows, call))
+        {
+            await HandRefusalAsync(call, RefusedTool);
             return McpGateAdapter.Unauthorized(call.RpcId);
+        }
+
         if (McpVisibility.UserOf(call.Caller) == Guid.Empty
             && (McpRegistryGate.NeedsUser(runtime) || RequiresAuthentication(call.Name)))
             return McpGateAdapter.NoUser(call);

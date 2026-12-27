@@ -18,6 +18,25 @@ public sealed partial class McpToolGenerator
     internal const string ForbiddenText = "Forbidden";
 
     private const string AuthorizerType = "Neemle.ApiLite.IAuthorizer";
+
+    // A refusal the library decides itself, handed to the [assembly: ApiLiteDenialAudit] method by parameter name. It
+    // names no entity and no id of a model: the entity id is Guid.Empty and a model token is left at its default.
+    internal static CsExpression RefusalRecord(
+        AuditDeclaration audit, CsExpression services, CsExpression actor, CsExpression entityType,
+        CsExpression attempted)
+    {
+        var arguments = audit.Parameters.Select(p => p.Kind switch
+        {
+            AuditParameterKind.Actor => actor,
+            AuditParameterKind.EntityType => entityType,
+            AuditParameterKind.EntityId => Gen.TypeRef("System.Guid").Member("Empty"),
+            AuditParameterKind.Attempted => attempted,
+            _ => CsEmit.Default(),
+        }).ToArray();
+        return Gen.Generic(
+                Gen.TypeRef(Resolver).Member("GetRequiredService"), Gen.TypeOf(ModelHooks.Plain(audit.Service)))
+            .Call(services).Member(audit.Method).Call(arguments);
+    }
     private const string RefusalType = "Neemle.ApiLite.AdmissionRefusal";
     private const string McpCallerType = "Neemle.ApiLite.McpCaller";
     private const string HttpContextType = "Microsoft.AspNetCore.Http.HttpContext";
