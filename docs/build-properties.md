@@ -34,6 +34,16 @@ default.
 `JsonLiteRootAttributes` and `JsonLiteIgnoreAttributes` also decide which types and members the manifest of seen
 members lists, so what the `APILITE031` warning compares: see [peer generators](peer-generators.md).
 
+## Validation
+
+| Property | Default | Effect |
+| --- | --- | --- |
+| `ApiLitePublishValidation` | `false` | `true` or `false`, in any case. `true` asks that the schema keywords of `[Email]` (`format`), `[MinLength]` and `[MaxLength]` be published too. The OpenAPI body schema publishes the keywords of the other rules either way, and of these three with `true`; the `tools/list` argument schema does the same |
+| `ApiLiteValidationErrors` | `first` | `first` or `list`, in any case. `list` asks for every failed rule in the answer: a REST body refusal answers `{"error":"<first message>","errors":[{"field","code","message"}]}`, and an MCP tool error keeps the first message as its text and adds the same `errors` to its envelope, with `"truncated":true` when more than 100 rules failed. Members whose paths read the same count as one entry, and `truncated` may then be left out. The array covers the declarative rules of the body only, and the first message is what `first` answers. A `[Check]` or `[Valid]` that follows another rule of its member is skipped when an earlier rule of that member failed |
+
+Spaces around a value are ignored, and a property that is not set, empty or blank is its default. Any other value of
+either property is the build error `APILITE046` (see [diagnostics](diagnostics.md)).
+
 ## Models, gates and audits
 
 These are not build properties. A model, a gate, the facts type and the audit services are declared in the host's own

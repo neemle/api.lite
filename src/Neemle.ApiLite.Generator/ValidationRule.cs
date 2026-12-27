@@ -22,6 +22,9 @@ internal sealed record ValidationRule(
 
     internal bool Detached { get; init; }
 
+    // The rule as a collecting method writes it (list mode): its field is the path the sink holds.
+    internal bool Listed { get; init; }
+
     internal bool OfElements => Kind == ValidationKinds.ValidKind && Args[1].Length > 0;
 
     internal bool RefusesNull => OfElements && Args[2] != ValidTargets.ElementNullable;

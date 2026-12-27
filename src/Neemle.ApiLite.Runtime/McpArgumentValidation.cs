@@ -495,9 +495,15 @@ public static class McpArgumentValidation
             }
         }
         return MapRefusal(null, null, offending, badElements, unrepresentable, badObjects) is { } message
-            ? "{\"error\":\"" + JsonEncodedText.Encode(message, System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping) + "\"}"
+            ? "{\"error\":\"" + JsonEncodedText.Encode(
+                Scalars(message), System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping) + "\"}"
             : null;
     }
+
+    // A key or a value of a request can hold a lone surrogate, which is no Unicode text and which the encoder refuses
+    // with an exception: the UTF-8 round trip writes U+FFFD in its place and leaves every other character as it was.
+    private static string Scalars(string text) =>
+        System.Text.Encoding.UTF8.GetString(System.Text.Encoding.UTF8.GetBytes(text));
 
     public static string? MapRefusal(
         string? toolName,
