@@ -53,7 +53,8 @@ internal sealed class DiscoveryRig : IAsyncDisposable
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, "/mcp")
         {
-            Content = new StringContent(body, Encoding.UTF8, "application/json"),
+            Content = new StringContent(
+                modernMethod is null ? body : ModernMeta.Complete(body), Encoding.UTF8, "application/json"),
         };
         if (modernMethod is not null)
         {

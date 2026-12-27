@@ -156,7 +156,8 @@ public sealed class ToolsCallGoldenTests
     public async Task Other_methods_stay_unregistered()
     {
         await using var rig = await ToolsCallRig.StartAsync(LegacyPinHost.Registration);
-        using var request = ToolsCallRig.Legacy("""{"jsonrpc":"2.0","id":9,"method":"resources/list"}""");
+        using var request = ToolsCallRig.Legacy(
+            ModernMeta.Complete("""{"jsonrpc":"2.0","id":9,"method":"resources/list"}"""));
         request.Headers.Add("MCP-Protocol-Version", ToolsCallRig.ModernVersion);
         request.Headers.Add("Mcp-Method", "resources/list");
 

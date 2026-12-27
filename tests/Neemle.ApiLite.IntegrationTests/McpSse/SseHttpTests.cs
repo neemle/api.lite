@@ -154,7 +154,7 @@ public sealed class SseHttpTests : IAsyncLifetime
         var request = new HttpRequestMessage(HttpMethod.Post, "/mcp")
         {
             Content = new StringContent(
-                $"{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{method}\"{parameters}}}",
+                ModernMeta.Complete($"{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{method}\"{parameters}}}"),
                 Encoding.UTF8, "application/json"),
         };
         request.Headers.Add("MCP-Protocol-Version", Modern);

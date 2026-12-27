@@ -55,7 +55,7 @@ internal sealed class DistributedHost : IAsyncDisposable
         using var request = new HttpRequestMessage(HttpMethod.Post, "/mcp")
         {
             Content = new StringContent(
-                $$$"""{"jsonrpc":"2.0","id":1,"method":"{{{method}}}","params":{{{parameters}}}}""",
+                ModernMeta.Complete($$$"""{"jsonrpc":"2.0","id":1,"method":"{{{method}}}","params":{{{parameters}}}}"""),
                 Encoding.UTF8, "application/json"),
         };
         request.Headers.Add("MCP-Protocol-Version", "2026-07-28");
