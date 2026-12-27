@@ -27,7 +27,7 @@ public sealed partial class McpToolGenerator
         var ruled = ValidationGenerator.HasRules(shape, B.IgnoreNames);
         var called = ruled && CallsValidator(shape, compilation);
         if (ruled && !called) ReportUnchecked(notes, compilation, parameter, tool, shape);
-        if (listing && (called || extras.Lists.Count + extras.Marked.Count > 0))
+        if (listing && called)
             return CallCollector(index, built, checks, extras, called);
         var passed = called ? CallValidator(index, built, checks) : built;
         checks.AddRange(DemandedSent(extras));
@@ -147,7 +147,7 @@ public sealed partial class McpToolGenerator
             Type = EndpointEmit.GlobalType("Neemle.ApiLite.ValidationErrorSink"),
         });
         checks.AddRange(called ? Collecting(local, built, create, sink) : [create]);
-        checks.AddRange(DemandedAdded(extras, sink));
+        checks.InsertRange(checks.Count - 2, DemandedAdded(extras, sink));
         checks.Add(ListedRefusal(index, sink, extras.Renamed));
         return called ? Cs.Id(local) : built;
     }
