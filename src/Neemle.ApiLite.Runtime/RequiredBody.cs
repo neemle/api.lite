@@ -134,12 +134,15 @@ public static class RequiredBody
             var spelt = naming is null || member.Value.GetArrayLength() > 2
                 ? member.Name
                 : naming.ConvertName(member.Name);
-            var at = Under(path, spelt);
             if (TryFind(value, spelt, walk.Spelling.IgnoreCase, out var sent))
             {
-                if (Hold(sent, flags, member.Value[1].GetInt32(), at, walk) is { } refused) yield return refused;
+                if (Hold(sent, member.Value, path, spelt, walk) is { } refused) yield return refused;
             }
-            else if ((flags & Present) != 0) yield return new ValidationError(at, Code, at + " is required");
+            else if ((flags & Present) != 0)
+            {
+                var at = Under(path, spelt);
+                yield return new ValidationError(at, Code, at + " is required");
+            }
         }
     }
 
@@ -172,10 +175,15 @@ public static class RequiredBody
         }
     }
 
-    private static ValidationError? Hold(JsonElement value, int flags, int child, string path, Walking walk)
+    // A member that was sent is given a path only where one is used: a null its type has no place for, or a value the
+    // walk looks into. The rule is the member's [flags, child] of the shape.
+    private static ValidationError? Hold(JsonElement value, JsonElement rule, string path, string name, Walking walk)
     {
-        if (value.ValueKind == JsonValueKind.Null) return (flags & NotNull) != 0 ? NullRefused(path) : null;
-        if (Looks(value, child, walk.Nodes)) walk.Pending.Enqueue(new Waiting(value, child, path, false));
+        if (value.ValueKind == JsonValueKind.Null)
+            return (rule[0].GetInt32() & NotNull) != 0 ? NullRefused(Under(path, name)) : null;
+        var child = rule[1].GetInt32();
+        if (Looks(value, child, walk.Nodes))
+            walk.Pending.Enqueue(new Waiting(value, child, Under(path, name), false));
         return null;
     }
 
