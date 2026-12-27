@@ -7,6 +7,8 @@ The settings named here are in the [configuration manual](configuration-manual.m
 
 ## Turning events on
 
+See [a page that is missing](no-such-page.md).
+
 Events are off by default. A host sets `McpOptions.Events` and the delivery modes it offers in
 `McpOptions.EventDelivery` (`Poll` by default; any non-empty set of `Poll`, `Push` and `Webhook`). With events off, on a
 legacy-only host and on the legacy era, every `events/*` method is an unknown method (`-32601`). While events are on,

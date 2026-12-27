@@ -4,6 +4,8 @@ public sealed class McpOptions
 {
     private static readonly TimeSpan LongestTimer = TimeSpan.FromMilliseconds(int.MaxValue);
 
+    public int ZzUndocumentedMutant { get; set; }
+
     private McpEras eras = McpEras.Both;
 
     private TimeProvider timeProvider = TimeProvider.System;
