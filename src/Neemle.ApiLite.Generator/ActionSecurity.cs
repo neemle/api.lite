@@ -13,7 +13,7 @@ internal static partial class ActionSecurity
 
     internal sealed partial record Security(
         bool Authorize, string? Permission, ImmutableArray<ApiGenerator.PermissionDenialAuditDeclaration> DenialAudits,
-        EquatableArray<GateUse> Gates, bool SkipResourceGates, EquatableArray<string> ModelTokens);
+        EquatableArray<GateUse> Gates, bool SkipResourceGates, EquatableArray<string> ModelTokens, string? Schemes);
 
     internal static Security Of(IMethodSymbol method) => Of(method, ModelDeclarations.Empty);
 
@@ -30,8 +30,17 @@ internal static partial class ActionSecurity
             || method.Parameters.Any(p => ApiGenerator.HasAttr(p, CurrentUserAttribute));
         return new Security(
             authorize, permission, DenialAudits(method), GateUses(method, declarations),
-            ApiGenerator.HasSkipResourceGates(method.ContainingType), TokensOf(declarations, routeTokens));
+            ApiGenerator.HasSkipResourceGates(method.ContainingType), TokensOf(declarations, routeTokens),
+            SchemesOf(method) ?? SchemesOf(method.ContainingType));
     }
+
+    // The Scheme of the symbol's [Authorize], as written: the method's replaces the class's, and one that names none
+    // keeps it.
+    private static string? SchemesOf(ISymbol symbol) =>
+        symbol.GetAttributes()
+            .Where(x => x.ClassName() == AuthorizeAttribute)
+            .SelectMany(x => x.NamedArguments)
+            .FirstOrDefault(n => n.Key == "Scheme").Value.Value as string;
 
     internal static ImmutableArray<string> TokensOf(
         ModelDeclarations declarations, ImmutableHashSet<string> routeTokens) =>

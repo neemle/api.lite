@@ -5,3 +5,4 @@ items.get
 items.create
 items.inspect
 fields.list
+caller.token
