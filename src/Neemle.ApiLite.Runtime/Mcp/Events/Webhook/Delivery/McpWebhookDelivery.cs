@@ -230,7 +230,6 @@ internal sealed class McpWebhookDelivery(IServiceProvider services, McpRandomSou
             var headers = new McpWebhookSigner(subscription.Secret).Sign(
                 webhookId, options.TimeProvider.GetUtcNow().ToUnixTimeSeconds(), body, id);
             // The client may be the application's and look at no token: after a cancel nothing is handed to it.
-            stopping.ThrowIfCancellationRequested();
             var answer = await McpWebhookAttempt.SendAsync(
                 client, new McpWebhookRequest(subscription.Url, headers, body), stopping);
             if (answer is { Outcome: McpWebhookOutcome.Answered, Status: >= 200 and < 300 }) return true;
