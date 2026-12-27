@@ -254,7 +254,7 @@ public sealed class ApiParamGoldenBytesTests
             Required("count", Least("count", "2", "2"), Most("count", "4", "4")),
             Optional("most", Least("most", "2", "2"), Most("most", "4", "4")),
             Optional("ratio", Least("ratio", "0.5", "0.5"), Most("ratio", "1.5", "1.5")),
-            Optional("big", Least("big", "2", "2"), Most("big", "4", "4")),
+            Optional("big", Least("big", "2m", "2", false), Most("big", "4m", "4", false)),
             Optional("part", Least("part", "0.5F", "0.5"), Most("part", "1.1F", "1.1")),
             Optional("money", Least("money", "1m", "1", false),
                 Most("money", "9.070368868759527m", "9.070368868759527", false)),
