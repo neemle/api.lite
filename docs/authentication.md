@@ -19,6 +19,11 @@ A provider implements `IAuthenticationProvider`:
 The principal of an authenticated result names the provider that made it: `AuthPrincipal.Scheme` is the provider's
 `Name`.
 
+The principal's subject is the user id on both surfaces, and the providers of a host share one namespace of user ids: no
+provider name is added to a subject, and `IAuthorizer.HasPermissionAsync(userId, permission)` is not told which provider
+answered. Two providers that answer the same subject for different people give them one identity. Keeping the subjects
+apart is the application's job: in its PAT lookup, in the claim it names as `SubjectClaim`, or in a provider of its own.
+
 Every value of a scheme descriptor and of its resource metadata (URLs with their query, scope names and descriptions,
 bearer format, parameter names) is published verbatim in served documents, so put no secret into any of them. URLs with
 userinfo or a fragment are refused; a query is not inspected. Flow, refresh and `openIdConnect` URLs are absolute `http`
@@ -177,6 +182,13 @@ delegated scheme the default, and let no forwarding, direct or chained, lead the
 **What the host application owns.** Protection against token guessing and lookup load (rate limiting and lockout) is the
 host application's duty for delegated schemes too: the library has neither and asks the handler for the requests it
 passes on.
+
+**Cross-site request forgery.** A handler that reads a credential the browser sends by itself, a cookie for one, lets
+another site make requests in the user's name. Protection against that is the host application's duty, on REST and on
+MCP: the library adds no antiforgery check and does not warn about such a scheme. REST checks no `Origin` header; an
+action with a body parameter refuses a request that is not declared as JSON (`400`), and an action without one has no
+such guard. The MCP endpoint that `MapApiLite()` maps refuses a request whose `Origin` header is neither its own origin
+nor listed in `McpOptions.AllowedOrigins` (`403`).
 
 ## OpenAPI
 

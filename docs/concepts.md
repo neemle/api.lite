@@ -607,6 +607,10 @@ The providers that name a caller, their order, the PAT provider and ASP.NET dele
 | `options.Auth.Rest`, `options.Auth.Mcp` | the ordered provider list of each surface |
 | `options.Auth.ProviderTimeout` | the time one provider has; default 5 seconds |
 
+The subjects of all providers share one namespace of user ids: the subject a provider answers is the user id on both
+surfaces, with no provider name added, so keeping the subjects of different providers apart is the application's job
+([authentication](authentication.md#providers)).
+
 An action requires authentication when its class or method carries `[Authorize]`, when it carries `[RequirePermission]`,
 or when a parameter carries `[CurrentUser]`; its permission is the `[RequirePermission]` argument. The generators read
 this in one place (`ActionSecurity`), so an action that is both a REST endpoint and an `[McpTool]` is private on both or
