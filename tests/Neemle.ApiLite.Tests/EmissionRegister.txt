@@ -11,3 +11,4 @@ McpToolEmit.cs	composer	assembles the MCP dispatcher document
 RegistrationGenerator.cs	composer	the registration seam (module initializer, MCP host overrides) is emitted through Neemle.CSharpComposer
 MessageTemplate.cs	json-text	resolves validation message templates to message text, which is data in string constants, not C# code
 RouteTokenReader.cs	json-text	writes the OpenAPI path template of a route, which is string data, not C# code
+ValidationSchemaKeywords.cs	json-text	builds the JSON schema keywords of validation rules, which are data inside string constants, not C# code

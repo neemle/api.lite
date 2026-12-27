@@ -143,7 +143,8 @@ public sealed class ModelHookEmitTests
             text);
         Assert.DoesNotContain("GetValueOrDefault", text);
         var parse = At(text, "var __ev_id = global::System.Guid.TryParse(ctx.Request.RouteValues[\"id\"]");
-        var refuse = At(text, "route parameter 'id' must be a valid guid");
+        Assert.True(At(text, "ApiParamChecks.IsPadded(ctx.Request.RouteValues[\"id\"]") < parse);
+        var refuse = text.IndexOf("route parameter 'id' must be a valid guid", parse, StringComparison.Ordinal);
         Assert.True(parse < refuse && refuse < At(text, "var __ea_id = __ev_id.Value;"));
         Assert.True(At(text, "var __ea_id = __ev_id.Value;") < At(text, "var __tenantId = "));
         Assert.True(At(text, "var __ea_id = __ev_id.Value;") < At(text, "LvAudit"));

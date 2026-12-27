@@ -136,8 +136,8 @@ public sealed class ValidationPresetTests
         Assert.Contains(condition, run.Text("ApiLite.Validators.g.cs"), Ordinal);
     }
 
-    [Fact(DisplayName = "[UC-025] [APIL-204 AC3 AC7] the registry row of [Url]: names, code, text, strictness, no "
-        + "schema keyword")]
+    [Fact(DisplayName = "[UC-025] [APIL-204 AC3 AC7] the registry row of [Url]: names, code, text, strictness, the "
+        + "format keyword")]
     public void The_registry_row_of_url()
     {
         var url = ValidationKinds.Url;
@@ -146,7 +146,7 @@ public sealed class ValidationPresetTests
         Assert.Equal(
             ("Neemle.ApiLite.Validation.UrlAttribute", "url", "url", "{Name} must be a valid URL", true, "string"),
             (url.MetadataName, url.Kind, url.Code, url.Template, url.Strict, url.AcceptedTypes));
-        Assert.Null(url.SchemaKeyword);
+        Assert.Equal("format", url.SchemaKeyword);
     }
 
     [Fact(DisplayName = "[UC-025] [APIL-204 AC3] [Url] carries the text and the code written on it")]

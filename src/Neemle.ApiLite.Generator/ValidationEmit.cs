@@ -187,8 +187,9 @@ internal static class ValidationEmit
         if (rule.Args.Count == 0) yield break;
         var regex = CsEmit.TypeReference(PatternName(patterns.IndexOf(rule.Args[0]))).Member("Value");
         var matches = CsEmit.TypeReference(PatternHelper).Member("IsMatch").Call(regex, p);
+        // Every held value is matched, the empty string included: only a null is left to [Required].
         yield return Refuse(
-            Cs.Binary(CsOperator.AndAlso, TestsValue(p), Cs.Unary(CsOperator.Not, matches)),
+            Cs.Binary(CsOperator.AndAlso, CsEmit.IsHeld(p), Cs.Unary(CsOperator.Not, matches)),
             rule, new TemplateValues { Name = rule.Member, Pattern = rule.Args[0] });
     }
 

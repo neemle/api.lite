@@ -142,6 +142,10 @@ query parameter sent twice (`?d=1&d=2`).
   cannot read. The default mode also takes `utf8`. `POST McpPath` reads its body the same way and answers a charset it
   cannot read, or bytes outside it, as a `-32700` parse error.
 - REST, body: a member sent twice, at any depth, answers `400 {"error":"invalid JSON body"}` in both JSON modes.
+- REST, body: a number read into an enum that the enum does not define answers `400 {"error":"invalid JSON body"}` in
+  both JSON modes; a `[Flags]` enum takes any combination of its members.
+- Dates: a `DateTime` or `DateOnly` route or query value, and a `DateTime?` MCP argument, write the year, the month and
+  the day. A text that leaves one out is refused, never completed from the server's clock.
 - REST, body: unreadable content anywhere in a body, in a member the type declares or not, answers
   `400 {"error":"invalid JSON body"}` in both JSON modes: a lone surrogate in any value or member name, bytes not valid
   in the declared charset (UTF-8 when none is declared) and a number that overflows a `double`. So does a `double` or
