@@ -74,7 +74,7 @@ public sealed class RuntimeNoConceptTests
     [
         "IAdmissionStage", "IAuthenticationProvider", "IAuthenticator", "IAuthorizer", "IMcpChangeSignal",
         "IMcpEventSource", "IMcpEventTypeRegistry",
-        "IMcpProgress", "IMcpSignalDistributor", "IMcpToolRegistry", "IMcpVisibilityHook", "IMcpWebhookClient",
+        "IMcpProgress", "IMcpSignalDistributor", "IMcpToolRegistry", "IMcpVisibilityHook", "IMcpWebhookClient", "IMcpWebhookStore",
         "IPatCredentialProvider",
         "IPatMapper`1", "McpHost",
     ];
