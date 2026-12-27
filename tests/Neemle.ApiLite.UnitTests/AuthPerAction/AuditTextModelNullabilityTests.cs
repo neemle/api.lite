@@ -43,12 +43,12 @@ public sealed class AuditTextModelNullabilityTests
         var run = GeneratorCompileHarness.Run(
             GeneratorCompileHarness.Compile(
                 "TextAudit", ModelMcpRun.Source(Classes, ModelMcpHosts.Models, ModelMcpHosts.Types), references),
-            new McpToolGenerator(), new RegistrationGenerator(), new ApiGenerator());
+            new ApiGenerator(), new OpenApiGenerator(), new McpToolGenerator(), new RegistrationGenerator());
         var diagnostics = run.Output.GetDiagnostics();
 
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         Assert.DoesNotContain(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
-        Assert.Empty(diagnostics.Where(d => d.Id == "CS8625").Select(d => d.ToString()));
+        Assert.DoesNotContain(diagnostics, d => d.Id == "CS8625");
         Assert.All(
             new[] { "ApiLite.Endpoints.g.cs", "ApiLite.McpTools.g.cs", RegistrationGenerator.McpHint },
             file => Assert.Contains("default!", run.Text(file), StringComparison.Ordinal));
