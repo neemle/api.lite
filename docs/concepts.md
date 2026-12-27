@@ -465,6 +465,26 @@ and ends in the host's own handling of an unhandled exception. A Production host
 with an empty body. In Development a host's developer exception page answers with the exception's text; that is the
 host's behaviour and no contract of this library.
 
+### Members left out or sent as null
+
+In the default first-error mode a REST body that leaves out a required member is answered
+`400 {"error":"<path> is required"}`, and one that sends JSON `null` for a member, a list element or a dictionary value
+that takes no `null` is answered `400 {"error":"<path> must not be null"}`; the action does not run. No validation
+attribute or validator is needed. The path is in JSON names with indexes (`lines[1].sku`, `prices.x` for a dictionary
+value; a key longer than 80 characters is cut). A member is required when it is marked (`required`, `[JsonRequired]`, or
+`[JsonLiteRequired]` on the `jsonlite` path), or when it is non-nullable, a value type included, and has no value of its
+own to keep, such as a constructor parameter default or an initializer. A non-nullable member takes no `null` even when
+it may be left out. `Optional<T>`, `Clearable<T>`, `StrictNumeric<T>` and any-JSON members are required only when
+marked, and take `null`, except an `Optional<T>` of a non-nullable value type. A member with its own `[JsonConverter]`
+(the string-enum converter aside) is required only when marked, and its `null` is not judged here. The limits for
+constructors, `init` members, referenced assemblies and `stj` converters are under **Unreadable values** in the
+[configuration manual](configuration-manual.md). One such member is named, one nearer the top of the body before one
+nested deeper. A `[McpConfiguredMap]` check or a validation rule that refuses answers first, with its own text:
+`[MinLength(2)]` on a left-out `string Code` answers `Code must be at least 2 characters`, not `code is required`. A
+body the JSON reader refuses is answered with the member's text where one is found, and `invalid JSON body` where none
+is. `ApiLiteValidationErrors=list` is the next section's subject; what an MCP tool call answers is under **MCP, required
+body members** in the manual.
+
 ### First error or every error
 
 By default (`ApiLiteValidationErrors=first`) a body refusal is the first failed rule: members in declaration order, the
