@@ -33,7 +33,7 @@ internal static class AuthHeaderText
 
     private static bool IsPrintableAscii(char c) => c >= ' ' && c <= '~';
 
-    private static bool IsTokenChar(char c) => char.IsAsciiLetterOrDigit(c) || TokenSymbols.Contains(c);
+    internal static bool IsTokenChar(char c) => char.IsAsciiLetterOrDigit(c) || TokenSymbols.Contains(c);
 
     private static bool HasUnescapedQuote(string value)
     {

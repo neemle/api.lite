@@ -262,8 +262,10 @@ call and a security case.
 `.github/workflows/ci.yml` has one job per stage that runs here, `unit`, `integration`, `curl-dev`, `curl-prod` and
 `prod`, in that order, then the security stages `8 sast` (after `1 unit`), `9 leak` (after `3 curl-dev`) and `10 dast`
 (after `6 curl-prod`), whose reports are kept as the workflow artifacts `sast-evidence`, `leak-evidence` and
-`dast-evidence` whatever the verdict. Each job runs `docker/test/run.sh <stage>` on an `ubuntu-latest` runner and nothing else: the
-workflow installs no .NET SDK and runs no `dotnet` command on the runner. A job `needs` the one before it, so the first
+`dast-evidence` whatever the verdict. Each job runs `docker/test/run.sh <stage>` on an `ubuntu-latest` runner, and
+`curl-prod` then runs two NativeAOT probes of the validation rules (`tests/AotValidationProbe/run.sh` and the two scripts
+of `tests/AotPatternProbe`), which use docker only: the workflow installs no .NET SDK and runs no `dotnet` command on the
+runner. A job `needs` the one before it, so the first
 failing stage stops the run and the later jobs are skipped (§701.5). Each job's log starts with the SDK and runtimes of
 its stage (see "The SDK each run used"). There is no separate demo job: the demo's `--check` is the last step of
 `integration`, after the pack, in the same container, as it is locally. `all` is not run in CI. The coverage gate runs
@@ -762,6 +764,13 @@ sources they build are in `tests/PackConsumer`.
   refuses, so an empty list on either side fails too). With `ApiLiteRuntimeOnly=true`, and with the package
   reached through another project, the peer present: `CONSUMER_J_RUNTIMEONLY` (an APILITE031, an analyzer exception, a
   generated ApiLite file, or no peer tree at all, which would make the silence an empty build).
+
+- **Consumer V, the validation rules.** `ValidationBodies.cs` uses every validation attribute. It is built in the
+  compiler and with `ApiLitePreCompile=true`, without and with `ApiLiteValidationErrors=list` and
+  `ApiLitePublishValidation=true`. Codes: `CONSUMER_V_DIAGNOSTIC` (an ApiLite diagnostic), `CONSUMER_V_EQUAL` (the
+  runner's files and the compiler's differ), `CONSUMER_V_LIST` and `CONSUMER_V_PUBLISH` (the property did not reach the
+  generators) and `CONSUMER_V_PEER`: a second peer generator adds a validation attribute to an existing member and a new
+  property, the build must report the property alone and the program must accept a value the added rules would refuse.
 
 The other consumers (A to G) and the guards report as well. A consumer build that was expected to succeed and failed
 is reported in one form, `CONSUMER <row>: build exit <n>` with the last 30 lines of the build output, where `<row>` is

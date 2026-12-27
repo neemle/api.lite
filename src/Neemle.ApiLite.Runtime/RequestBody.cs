@@ -21,6 +21,16 @@ internal static class RequestBody
         return Utf8Text(buffer.ToArray(), charset);
     }
 
+    // The request body as bytes, left readable from its start for the reader that follows.
+    internal static async Task<byte[]> BufferAsync(HttpRequest request)
+    {
+        var sent = new MemoryStream();
+        await request.Body.CopyToAsync(sent, request.HttpContext.RequestAborted);
+        sent.Position = 0;
+        request.Body = sent;
+        return sent.ToArray();
+    }
+
     internal static async Task<byte[]?> ReadDeclaredAsync(HttpRequest request, CancellationToken cancellationToken) =>
         TryCharset(request.ContentType, lenient: true, out var charset)
             ? await ReadUtf8Async(request.Body, cancellationToken, charset)

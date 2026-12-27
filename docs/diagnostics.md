@@ -1,8 +1,8 @@
 # Diagnostics
 
 The generators and the analyzer report these diagnostics at build time. `APILITE001`, `APILITE003`, `APILITE030`,
-`APILITE031`, `APILITE032` and `APILITE033` are warnings (they fail a build that treats warnings as errors);
-every other one is an error. The table is taken from the release-tracking file of the generator assembly,
+`APILITE031`, `APILITE032`, `APILITE033` and `APILITE048` are warnings (they fail a build that treats warnings as
+errors); every other one is an error. The table is taken from the release-tracking file of the generator assembly,
 `src/Neemle.ApiLite.Generator/AnalyzerReleases.Unshipped.md`: the severity and the text of each row are the ones in
 that file; the numbers follow the history of the package, and `APILITE008` is not used.
 
@@ -48,6 +48,9 @@ that file; the numbers follow the history of the package, and `APILITE008` is no
 | `APILITE043` | Error | A [Pattern] holds a pattern that is null or empty, longer than 1000 characters, or one the .NET NonBacktracking engine does not build (a syntax error, a backreference, a lookahead, a lookbehind, an atomic group, an automaton that is too large, or a compiler host without the engine), so the rule is not emitted |
 | `APILITE044` | Error | A [Check] names a method the build cannot resolve for a call (not found, not unique, not static or a static abstract or virtual member, not `static bool M(T)` or `static string? M(T)`, a parameter that does not take the member's type, declared in a generic type, not accessible from the generated code, a method of a referenced assembly that is not public, a method written by a source generator, which this one cannot see and which must be declared in source, a method or holder named with something that is not a C# identifier, or ErrorMessage given with the string? form, which owns the text), so the rule is not emitted. The generated validator calls the method as a direct static call, once for each evaluation, on a value that is present, and an exception it throws is not caught: the exception reaches the host's own error handling. The rule that messages never interpolate request values binds the generated and template messages only: the text a string? method returns is trusted application text, so it must not return request data, and the bool form is the recommended one |
 | `APILITE045` | Error | A [Valid] member is on a cycle of nested objects (A to A, or A to B and back to A, through a single member, an element of a collection or an inherited member), which the generated validator does not follow; remove [Valid] on a member of the cycle and check that value in the action, or break the cycle |
+| `APILITE046` | Error | The ApiLitePublishValidation or ApiLiteValidationErrors build property holds a value it does not accept |
+| `APILITE047` | Error | A body member states a constraint by a validation attribute and by [ApiParam] with two different values; the validation attribute is what is checked and published |
+| `APILITE048` | Warning | A body member states the same constraint by a validation attribute and by [ApiParam]; remove it from [ApiParam] |
 | `APILITE049` | Error | A constructor parameter carries a Neemle.ApiLite.Validation attribute, which nothing reads there, because the validator reads the attributes of properties only; on a record that makes a property of the parameter write [property: X(...)], otherwise put the attribute on the property that holds the value, or remove it |
 | `APILITE050` | Error | A class carrying [ApiController] declares no public instance constructor (a private, protected or internal constructor only, or a static class), so the generated endpoints cannot construct it and none of its actions is mapped |
 | `APILITE054` | Error | A model or a gate is declared more than once with [assembly: ApiLiteModel] or [assembly: ApiLiteGate], so every declaration of it is dropped and no gate is emitted from it |
@@ -205,7 +208,9 @@ The parameters of a method are not reported here: `APILITE006` reports one on a 
 `[McpTool]` method, and a parameter of any other method is no input the library reads. There `APILITE006` reports an
 ignored `property:` or `field:` target as well. A tool of a referenced library is reported at the host (the project that
 declares `[McpToolHost]`), without a source position. An ignored target is not stored in a binary, so the host cannot
-see one on a tool of a referenced library.
+see one on a tool of a referenced library. For such a tool, moving the rule to a body type helps only where that type
+is declared in a project the generators run in: one left in a library without them gets `APILITE030` and is not
+validated.
 
 ## APILITE040: a declared model route that authenticates nobody
 
@@ -389,6 +394,9 @@ not reported.
   authenticates (`[Authorize]`, `[RequirePermission]` or `[CurrentUser]`), on a controller that does not set
   `SkipResourceGates`, whose route names the token of the gate's own model. Make the route name that token, add
   `[Authorize]`, remove `SkipResourceGates`, or remove the gate.
+- **APILITE014** is also reported, in a project with no `[McpToolHost]`, for an `[ApiParam]` constraint on a property of
+  a REST body, which nothing checks there. State it with the matching validation attribute (`[Minimum]`, `[Maximum]`,
+  `[MinLength]`, `[MaxLength]`, `[OneOf]`, `[Email]` or `[Url]`), or remove it.
 - **APILITE026 with `declared: none`** is reported for a model that this project does not declare, whether or not a
   referenced library does. The project that declares `[McpToolHost]` reads the declarations of its own compilation, so
   it declares the model itself, with `[assembly: ApiLiteModel]`; the library's declaration does not stand for it. A host
@@ -454,11 +462,12 @@ different things and never the same member:
   an invalid `ErrorMessage` or `Code`, a `[Check]` whose method the build cannot resolve for the member, or
   `[Url]`, `[Minimum]`, `[Maximum]`, `[OneOf]`, `[Pattern]`, `[MinItems]`, `[MaxItems]` or `[Valid]` on a member of a
   type it does not take. `[Required]`, `[Email]`, `[MinLength]` or `[MaxLength]` on a type it does not take is no rule.
-- **APILITE033**: an MCP tool whose body shape has a validator but a rule on a member the tool never sets (the tool
-  binds the positional members of the shape from its arguments and no other). The validator would read a value
-  nothing sets and refuse every call, so the tool does not call it, and none of the rules of that shape is checked,
-  the ones on bound members too. Make the member a constructor parameter of the type, or remove the rule and check the
-  value in the action. It is reported at the parameter, naming the rules left unchecked and the member never set.
+- **APILITE033**: an MCP tool whose body shape has a validator but a rule on a member the tool does not bind (the tool
+  binds the positional members of the shape from its arguments and no other). The tool does not call the validator
+  because it does not bind that member, whatever value the member is initialized with and whether or not its rule would
+  pass, so none of the rules of that shape is checked, the ones on bound members too. Make the member a constructor
+  parameter of the type, or remove the rule and check the value in the action. It is reported at the parameter, naming
+  the rules left unchecked and the member.
 - **APILITE031**: a member of a type the generators read for any generated artifact (request bodies, the `T` of
   `Task<Outcome<T>>`, MCP argument and result shapes and the types reachable from them) that the generators never saw,
   because another generator added it to the type after they read it; the artifacts generated for that type (JSON codec,
@@ -496,6 +505,16 @@ that property is passed to the compiler task alone, which is why it does promote
 default build. `#pragma warning disable` and an `.editorconfig` severity do not apply to it, as said above. Fixing its
 cause, as above, removes it in every mode. APILITE031 is reported by an analyzer that stays in the compiler in every
 mode, so its `#pragma` and `.editorconfig` apply in all of them.
+
+## APILITE032: a rule on a property the validator cannot read
+
+The cases are listed in [Which body types are validated](concepts.md#which-body-types-are-validated). Three things
+about the report:
+
+- A rule that a member of the same name hides is reported at each validated type below the hiding one, not once.
+- A public property takes the place of a base property of its JSON name whether or not it can be read: a `new` property
+  with a private getter, or with none, drops the rules of the base property and draws no `APILITE032`.
+- A validation attribute on an indexer of an interface is reported twice, at the interface and at the implementing type.
 
 ## APILITE043: a Pattern the validator cannot use
 
@@ -575,6 +594,36 @@ that meet in one type (`A` to `B` and to `C`, both of them to `D`) are not a cyc
 Remove `[Valid]` on a member of the cycle and check that value in the action, or break the cycle. Suppressing
 `APILITE045` with `NoWarn` builds the application with validators that do not check the nested objects behind these
 members; a null element is still refused where the element type is not nullable.
+
+## APILITE046: a validation build property holds a value it does not accept
+
+`ApiLitePublishValidation` takes `true` or `false` and `ApiLiteValidationErrors` takes `first` or `list`, in any case
+and with spaces around them; a property that is not set, empty or blank is its default (`false`, `first`). Any other
+value is reported once for each property, the message naming the property, the value, the accepted values and the
+default, which is used.
+
+Remedy: set the property to one of the accepted values, or remove it.
+
+## APILITE014: an [ApiParam] on a property that nothing reads
+
+In a project with no `[McpToolHost]`, `APILITE014` on a property of a REST body means that its `[ApiParam]` constraint
+was checked by nothing. State the constraint with a validation attribute, for example `[MaxLength(3)]`, and keep
+`[ApiParam]` for the description only, or remove it.
+
+## APILITE047 and APILITE048: one constraint stated twice on a body member
+
+On a property of a body record, `Minimum`, `Maximum`, `MinLength`, `MaxLength`, `Values` or `ValuesFrom` and `Format`
+of `[ApiParam]` have a twin in `[Minimum]`, `[Maximum]`, `[MinLength]`, `[MaxLength]`, `[OneOf]`, `[Email]` (the format
+`email`) and `[Url]` (the format `uri`). The validation attribute is what is checked and published; nothing of the
+`[ApiParam]` constraint is emitted. Bounds are compared as numbers (an exclusive bound always differs), sets exactly,
+their order and repeats aside. Two values are `APILITE047`, an error; the same value is `APILITE048`, a warning.
+
+A tool that calls the shape's validator accepts an `[ApiParam]` whose every constraint has a twin. In a project with no
+`[McpToolHost]`, a constraint with no twin on a property of a REST body is `APILITE014`: nothing would check it.
+Only the properties of the root body type, inherited ones included, are reported this way; the properties of a nested
+object or of an element are not.
+
+Remedy: remove the constraint from `[ApiParam]` and keep the validation attribute.
 
 ## APILITE066: a request body nested too deep
 
