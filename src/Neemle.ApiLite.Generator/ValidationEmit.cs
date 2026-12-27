@@ -23,6 +23,10 @@ internal static class ValidationEmit
         : Cs.Literal(string.Concat(Segments(rule, values)
             .Select(s => s.Placeholder == TemplatePlaceholder.Field ? rule.Wire : s.Text)));
 
+    // The text of a rule that has no path: what an [ApiParam] check of a route or query parameter answers with.
+    internal static string Message(ValidationRule rule, TemplateValues values) =>
+        string.Concat(Segments(rule, values).Select(s => s.Text));
+
     private static IReadOnlyList<TemplateSegment> Segments(ValidationRule rule, TemplateValues values)
     {
         var parsed = MessageTemplate.Parse(rule.Template, ValidationKinds.AllowedOf(rule.Kind));
