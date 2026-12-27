@@ -170,15 +170,17 @@ public sealed class ValidationPresetTests
         Assert.Equal(codes, string.Join(",", ValidationRules.Read(property, true).Select(rule => rule.Code)));
     }
 
-    [Fact(DisplayName = "[UC-025] [APIL-204 AC7] the presets leave the OpenAPI document byte for byte as it was")]
-    public void The_document_does_not_change()
+    [Fact(DisplayName = "[UC-025] [APIL-204 AC7] the presets add nothing to the OpenAPI document but the uri format "
+                        + "of [Url]")]
+    public void The_presets_add_only_the_uri_format_of_url()
     {
         var without = AuthOpenApiRuntime.Build(
             Regex.Replace(Rest, @"\[property: (Url|Email)[^\]]*\]\s*|, Email(?=\])", ""));
         var document = SecOpenApi.Document(Built.Value);
 
         Assert.Contains("\"backup\"", document, Ordinal);
-        Assert.Equal(SecOpenApi.Document(without), document);
+        Assert.Equal(2, Regex.Matches(document, "\"format\":\"uri\"").Count);
+        Assert.Equal(SecOpenApi.Document(without), document.Replace(",\"format\":\"uri\"", "", Ordinal));
     }
 
     [Theory(DisplayName = "[SEC][UC-025] [APIL-204 AC6] [Url] where it cannot be checked is one build error")]

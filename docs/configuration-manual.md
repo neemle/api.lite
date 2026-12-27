@@ -69,7 +69,8 @@ property compiles unless a tool declares a `Resolved` access.
 ### Validation
 
 - `ApiLitePublishValidation`, default `false`: `true` or `false`. `true` asks that the schema keywords of `[Email]`,
-  `[MinLength]` and `[MaxLength]` be published too; this version publishes no keyword yet. Any other value reports
+  `[MinLength]` and `[MaxLength]` be published in the OpenAPI body schema too, beside the keywords of the other rules,
+  which it publishes either way; the MCP argument schema publishes none yet. Any other value reports
   `APILITE046` and `false` is used.
 - `ApiLiteValidationErrors`, default `first`: `first` or `list`. `list` asks for every failed rule in the answer; this
   version emits no list and answers the first error. Any other value reports `APILITE046` and `first` is used.

@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace Neemle.ApiLite;
 
@@ -49,8 +50,23 @@ public static class OpenApiDocument
         return "{\"openapi\":" + Q(info.OpenApi) + ",\"info\":{\"title\":" + Q(info.Title) + ",\"version\":" + Q(info.Version) + "},"
             + "\"paths\":{" + SecuritySubstitution.Replace(paths, requirements) + "},"
             + "\"components\":{\"securitySchemes\":{" + schemes + "},"
-            + "\"schemas\":{" + schemas + "}}}";
+            + "\"schemas\":{" + Written(info.OpenApi, schemas) + "}}}";
     }
+
+    // The generator writes an exclusive bound as OpenAPI 3.0 states it, a flag beside the bound. 3.1 takes the bound
+    // itself under the exclusive keyword. A quote inside a JSON string is escaped, so the pair matched here is only
+    // ever a pair of members.
+    private static readonly Regex ExclusiveMinimum =
+        new("\"minimum\":([-+.0-9E]+),\"exclusiveMinimum\":true", RegexOptions.CultureInvariant);
+
+    private static readonly Regex ExclusiveMaximum =
+        new("\"maximum\":([-+.0-9E]+),\"exclusiveMaximum\":true", RegexOptions.CultureInvariant);
+
+    private static string Written(string version, string schemas) =>
+        version.StartsWith("3.1", StringComparison.Ordinal)
+            ? ExclusiveMaximum.Replace(
+                ExclusiveMinimum.Replace(schemas, "\"exclusiveMinimum\":$1"), "\"exclusiveMaximum\":$1")
+            : schemas;
 
     private static string Component(OpenApiSecurityScheme scheme)
     {
