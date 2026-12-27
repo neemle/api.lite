@@ -32,6 +32,11 @@ public sealed partial class ValidationGenerator
         "The [{0}] on '{1}' names a method that cannot be resolved for a call. {2} The rule is not emitted.",
         "ApiLite", DiagnosticSeverity.Error, true);
 
+    internal static readonly DiagnosticDescriptor PropertyValueRefused = new(
+        "APILITE046", "A validation build property holds a value it does not accept",
+        "{0} is '{1}'; it must be {2}. '{3}' is used.",
+        "ApiLite", DiagnosticSeverity.Error, true);
+
     internal static readonly DiagnosticDescriptor NestedCycle = new(
         "APILITE045", "A [Valid] member is on a cycle of nested objects",
         "The [Valid] on '{0}' is on a cycle of nested objects ({1}), so the generated validator does not follow it. "
