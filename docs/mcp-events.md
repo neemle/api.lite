@@ -201,9 +201,10 @@ timeout is not verified by a test.
   none: it goes on until the application's authorization (the type's gate, the access asked of `IAuthorizer`) refuses
   the stored caller.
 - A webhook refresh made while a message is being delivered keeps its own position only when it changes the cursor: the
-  worker moves a position only from the one it read, in one step in the store, so a refresh that sends the same cursor
-  does not stop a running delivery from advancing it. A retry already waiting is sent with the refreshed secret, and a
-  subscription refreshed while it is being ended stays.
+  worker moves a position only from the one it read, in one step in the store, so a refresh that stores the same cursor
+  does not stop a running delivery from advancing it. A refresh stores the cursor it sends; when it sends none, or its
+  read of the source answers no occurrence, it stores the cursor that read answers. A retry already waiting is sent with
+  the refreshed secret, and a subscription refreshed while it is being ended stays.
 - A read of the source that is in progress delays the next `heartbeat` of `events/stream` until it returns. The
   server-sent events keep-alive is not affected.
 - A claim has no renewal in the port: a lease that lapses during delivery can give a duplicate.
