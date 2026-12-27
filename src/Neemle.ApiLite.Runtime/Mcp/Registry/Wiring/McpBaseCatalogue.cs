@@ -10,6 +10,9 @@ internal sealed class McpBaseCatalogue(IServiceProvider provider)
 
     internal McpHost Create(IServiceProvider services) => Host?.Create(services) ?? new NoHost();
 
+    // An instance of the host the endpoint bound, for what only a served host is told; none before the path is mapped.
+    internal McpHost? Served(IServiceProvider services) => mapped?.Create(services);
+
     // The host the catalogue reads: the one the endpoint bound, else the only one registered, else none.
     internal ApiLiteMcpHostRegistration? Host => mapped ?? (ApiLiteRegistry.McpHosts is [var only] ? only : null);
 

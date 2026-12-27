@@ -15,8 +15,9 @@ public abstract class McpHost
 
     internal static readonly UnknownTool LegacyUnknownTool = new(-32601, "Unknown MCP tool");
 
-    // The entity type of a refused tool call, as ApiLiteRefused is handed it.
+    // The entity types of a refused tool call and of a refused use of an event type, as ApiLiteRefused is handed them.
     internal const string RefusedTool = "mcp.tool";
+    internal const string RefusedEvent = "mcp.event";
 
     private static readonly IReadOnlyDictionary<string, string> NoSchemas = new Dictionary<string, string>(StringComparer.Ordinal);
 

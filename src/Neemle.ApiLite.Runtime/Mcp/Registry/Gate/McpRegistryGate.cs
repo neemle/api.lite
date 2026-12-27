@@ -8,11 +8,16 @@ internal static class McpRegistryGate
     internal static Task<string?> RefusedAsync(McpRuntimeTool tool, McpToolInvocation call) =>
         RefusedAsync(tool.Security!, call);
 
-    internal static async Task<string?> RefusedAsync(McpToolSecurity security, McpToolInvocation call)
+    // unasked: told of the one refusal here that no code of the application decided, that of a caller with no user id
+    // where the access needs one. Nobody is asked about such a caller.
+    internal static async Task<string?> RefusedAsync(
+        McpToolSecurity security, McpToolInvocation call, Func<McpToolInvocation, Task>? unasked = null)
     {
         if (!await HostAdmitsAsync(security.Gate, call)) return McpGateAdapter.Forbidden(call.RpcId);
         if (await McpGateAdapter.RefusedByStageAsync(call) is { } refused) return refused;
-        return await AllowsAsync(security.Access, call) ? null : McpGateAdapter.Forbidden(call.RpcId);
+        if (await AllowsAsync(security.Access, call)) return null;
+        if (unasked is not null && McpVisibility.UserOf(call.Caller) == Guid.Empty) await unasked(call);
+        return McpGateAdapter.Forbidden(call.RpcId);
     }
 
     // Gate and Access alone, for work that runs outside a request: an admission stage has no request to judge.

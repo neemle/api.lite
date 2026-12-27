@@ -35,9 +35,10 @@ internal static class McpEventsAccess
         services.GetRequiredService<IMcpEventTypeRegistry>().Snapshot().Types.GetValueOrDefault(name);
 
     internal static Task<string?> RefusedAsync(
-        McpModernCall call, McpEventType type, JsonElement arguments, CancellationToken token) =>
+        McpModernCall call, McpEventType type, JsonElement arguments, CancellationToken token,
+        Func<McpToolInvocation, Task>? unasked = null) =>
         McpRegistryGate.RefusedAsync(type.Security!, new McpToolInvocation(
-            type.Name, call.Http.RequestServices, call.Caller, call.Id, arguments, token));
+            type.Name, call.Http.RequestServices, call.Caller, call.Id, arguments, token), unasked);
 
     internal static async Task<IResult> AdmittedAsync(
         McpModernCall call, string name, JsonElement arguments, Func<McpEventType, Task<IResult>> serve)
@@ -45,10 +46,14 @@ internal static class McpEventsAccess
         if (Find(call.Http.RequestServices, name) is not { } type)
             return McpEventsPollAnswer.Error(
                 call.Id, McpEventsPollAnswer.NotFound, McpEventsPollAnswer.NotFoundText);
-        if (await RefusedAsync(call, type, arguments, call.Http.RequestAborted) is not { } refused)
+        if (await RefusedAsync(call, type, arguments, call.Http.RequestAborted, HandOverAsync) is not { } refused)
             return await serve(type);
         return refused.Length == 0
             ? Results.Empty
             : McpEventsPollAnswer.Error(call.Id, McpEventsPollAnswer.Forbidden, ApiHelpers.ForbiddenText);
     }
+
+    private static Task HandOverAsync(McpToolInvocation call) =>
+        call.Services.GetRequiredService<McpBaseCatalogue>().Served(call.Services)
+            ?.HandRefusalAsync(call, McpHost.RefusedEvent) ?? Task.CompletedTask;
 }

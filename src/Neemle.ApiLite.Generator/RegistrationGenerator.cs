@@ -146,7 +146,7 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
 
         var tools = new SecuredTools(
             McpToolGenerator.Actions(c).Select(t => (Tool: t, Security: ActionSecurity.Of(t, declarations))));
-        var registration = McpRegistration(host, c, b, declarations, tools);
+        var registration = McpRegistration(host, c, b, declarations, tools, events);
         var cls = WithRefusals(McpHostClass(host), host, declarations);
         cls = served
             ? WithTools(cls, host, registration, AuthenticatedTools(tools), ToolAccess(tools))
@@ -159,13 +159,14 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
 
     private static CsExpression McpRegistration(
         INamedTypeSymbol host, Compilation c, ApiLiteBindings b, ModelDeclarations declarations,
-        SecuredTools tools)
+        SecuredTools tools, IReadOnlyList<McpEventDeclarations.Declared> events)
     {
         var create = Cs.Lambda(New("global::" + host.ToDisplayString()), Cs.LambdaParameter("services"))
             with { IsStatic = true };
         var registered = new List<CsExpression>
             { Cs.Literal(c.AssemblyName ?? "App"), Cs.Literal(host.ToDisplayString()), create };
         var requirements = McpRequirements(tools, b, declarations);
+        requirements.AddRange(EventRequirements(events, declarations));
         if (requirements.Count > 0) registered.Add(McpToolEmit.ArrayOf(
             Cs.Type(Runtime + "ApiLiteRequirement"), requirements.ToArray()));
         return New(Runtime + "ApiLiteMcpHostRegistration", registered.ToArray());
@@ -332,6 +333,18 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
                 Cs.Literal(Sites(g.Select(x => x.Site)))))
             .Concat(Restrictions(restricted))
             .ToList();
+    }
+
+    // A caller with no user id who is refused an event type that needs one is handed to the declared audit.
+    private static IEnumerable<CsExpression> EventRequirements(
+        IReadOnlyList<McpEventDeclarations.Declared> events, ModelDeclarations declarations)
+    {
+        if (declarations.Audit is not { } audit) yield break;
+        var sites = events.Where(e => e.Access is not null).Select(e => $"{e.Type.Name} (MCP event {e.Name})").ToList();
+        if (sites.Count > 0)
+            yield return New(
+                Runtime + "ApiLiteRequirement", TypeOf(TypeOfName(ModelHooks.Plain(audit.Service))),
+                Cs.Literal(Sites(sites)));
     }
 
     // A restricted action is named apart from every other: two controllers of one name, and the overloads of one method,
