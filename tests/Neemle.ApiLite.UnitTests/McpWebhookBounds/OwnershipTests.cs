@@ -170,6 +170,32 @@ public sealed class OwnershipTests
         Assert.DoesNotContain(lines.Written, line => line.Contains(IntakeRig.Secret, StringComparison.Ordinal));
     }
 
+    [Fact(DisplayName = "[SEC][UC-045] [APIL-177 AC3] after shutdown nothing more is sent, also by a client that "
+                        + "ignores its token, and the unsent message is kept")]
+    public async Task Nothing_is_sent_after_shutdown()
+    {
+        using var rig = new DeliveryRig();
+        await rig.SubscribeAsync();
+        await rig.Publish("evt_1");
+        await rig.Publish("evt_2");
+        using var stopping = new CancellationTokenSource();
+        // The endpoint double looks at no token: it answers whatever it is sent, cancelled or not.
+        rig.Endpoint.Answer = _ =>
+        {
+            stopping.Cancel();
+            return Status(200);
+        };
+
+        await Task.WhenAll(await rig.Delivery.ScanAsync(stopping.Token)).WaitAsync(Bound);
+        var untilStopped = rig.Endpoint.Requests.Count;
+        rig.Endpoint.Answer = _ => Status(200);
+        await rig.DeliverAsync();
+
+        Assert.Equal(1, untilStopped);
+        Assert.Equal(2, rig.Endpoint.Requests.Count);
+        Assert.Contains("evt_2", Body(rig.Endpoint.Requests[1]), StringComparison.Ordinal);
+    }
+
     [Fact(DisplayName = "[SEC][UC-045] [APIL-177 AC3] an unsubscribe aborts the attempt in flight")]
     public async Task Unsubscribe_during_an_attempt()
     {
