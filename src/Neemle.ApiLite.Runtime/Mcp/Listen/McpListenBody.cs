@@ -33,9 +33,11 @@ internal sealed class McpListenBody(
 
     private async Task ServeAsync(McpSseWriter writer, McpStreamLease lease)
     {
-        if (subscription.ToolsListChanged && !await AcceptedAsync(writer)) subscription.Decline();
+        var wanted = subscription.ToolsListChanged || subscription.EventsListChanged;
+        if (wanted && !await AcceptedAsync(writer)) subscription.Decline();
         var changesSeen = registry.Changes;
-        var acknowledged = McpListenFrames.Acknowledged(subscription.Id, subscription.ToolsListChanged);
+        var acknowledged = McpListenFrames.Acknowledged(
+            subscription.Id, subscription.ToolsListChanged, subscription.EventsListChanged);
         if (!await writer.WriteMessageAsync(acknowledged)) return;
         registry.Add(subscription, changesSeen);
         try
