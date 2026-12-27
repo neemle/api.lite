@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.Linq;
+using System.Numerics;
 using Microsoft.CodeAnalysis;
 
 namespace Neemle.ApiLite.Generator;
@@ -147,10 +148,10 @@ internal static class NumericBounds
 
     private static double AsDouble(object bound) => bound is double real ? real : (long)bound;
 
-    // The bound as the decimal it is compared as: a (long) bound is exact, and a (double) bound is read through the digits
-    // of its shortest text, which decimal holds for every bound that has no Problem (the caller's precondition).
+    // The bound as the decimal it is compared as: a (long) bound is exact, and a (double) bound is its ExactLiteral,
+    // which there is for every bound that has no Problem (the caller's precondition).
     private static decimal AsDecimal(object bound) => bound is double real
-        ? decimal.Parse(DecimalLiteral(EndpointEmit.Digits(real))!.TrimEnd('m'), NumberStyles.Float, CultureInfo.InvariantCulture)
+        ? decimal.Parse(ExactLiteral(real)!.TrimEnd('m'), NumberStyles.Float, CultureInfo.InvariantCulture)
         : (long)bound;
 
     private static string Whole(long value) => value.ToString(CultureInfo.InvariantCulture);
@@ -169,16 +170,27 @@ internal static class NumericBounds
 
     // A bound written with the (double) constructor. A float member compares with the bound rounded to float, so that a
     // value that is the bound's own digits is the bound; a double member compares as a double. Any other member
-    // compares in decimal, exactly, through the shortest round-trip text of the bound, when decimal holds that value;
-    // a bound it cannot hold (outside its range, or more digits than it keeps) is compared in double instead.
+    // compares in decimal, with the ExactLiteral of the bound; a bound decimal cannot hold (outside its range, or more
+    // digits than it keeps) is compared in double instead.
     private static EquatableArray<string> Real(ITypeSymbol inner, string flag, double bound)
     {
         var text = EndpointEmit.Digits(bound);
         var decimalBound = inner.SpecialType is SpecialType.System_Single or SpecialType.System_Double
-            ? null : DecimalLiteral(text);
+            ? null : ExactLiteral(bound);
         if (decimalBound is { } held) return [ShapeDecimal, flag, held, text];
         var single = inner.SpecialType == SpecialType.System_Single ? SingleLiteral(bound) : null;
         return [ShapeDouble, flag, single ?? DoubleLiteral(bound, text), text];
+    }
+
+    // The bound as the decimal literal it is compared with, or null when decimal does not hold it. A whole-number bound
+    // is the integer its double holds, every digit of it: the shortest round-trip text can name a neighbour (2^58 reads
+    // 288230376151711740, four below), and a value equal to the bound would be refused. A bound with a fraction is read
+    // as its shortest round-trip text, the digits it was written with.
+    internal static string? ExactLiteral(double bound)
+    {
+        if (double.IsInfinity(bound) || Math.Floor(bound) != bound) return DecimalLiteral(EndpointEmit.Digits(bound));
+        var whole = new BigInteger(bound).ToString(CultureInfo.InvariantCulture);
+        return decimal.TryParse(whole, NumberStyles.Integer, CultureInfo.InvariantCulture, out _) ? whole + "m" : null;
     }
 
     // The text of the bound as a decimal literal, or null when decimal does not hold the digits of the bound's shortest

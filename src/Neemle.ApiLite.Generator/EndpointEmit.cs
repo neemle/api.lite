@@ -353,12 +353,12 @@ internal static class EndpointEmit
     }
 
     // A value equal to the declared bound is inside it: a float is compared with the bound rounded to float, a long and
-    // a decimal in decimal when decimal holds the bound's digits, and every other number as a double. A long is not cast
-    // to double, which rounds it from 2^53 on. A bound decimal does not hold is beyond its range or finer than its 28
-    // places, where the cast moves no long across it.
+    // a decimal in decimal when decimal holds the bound (NumericBounds.ExactLiteral), and every other number as a
+    // double. A long is not cast to double, which rounds it from 2^53 on. A bound decimal does not hold is beyond its
+    // range or finer than its 28 places, where the cast moves no long across it.
     private static CsExpression Bounded(CsOperator refusing, CsExpression subject, string? queryType, double bound)
     {
-        if (queryType is "long" or "decimal" && NumericBounds.DecimalLiteral(Digits(bound)) is { } exact)
+        if (queryType is "long" or "decimal" && NumericBounds.ExactLiteral(bound) is { } exact)
             return Cs.Binary(refusing, subject, Literal(exact));
         var single = queryType == "float" ? NumericBounds.SingleLiteral(bound) : null;
         return Cs.Binary(refusing, Cast(Cs.Type("double"), subject), single is null ? Number(bound) : Literal(single));

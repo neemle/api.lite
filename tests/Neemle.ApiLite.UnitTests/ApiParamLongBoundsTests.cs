@@ -8,8 +8,8 @@ using Xunit;
 namespace Neemle.ApiLite.Tests;
 
 // APIL-115: a long is never rounded to a double to be compared with its bound, so a value next to a bound of 2^53 or
-// more is judged as sent. A bound is the double the attribute holds, read as its shortest round-trip digits, which are
-// the digits of the refusal.
+// more is judged as sent. A whole-number bound is the integer the attribute's double holds, so a value equal to it is
+// accepted also where the shortest round-trip digits of the refusal name a neighbour.
 [Trait("Layer", "Unit")]
 public sealed class ApiParamLongBoundsTests
 {
@@ -55,6 +55,22 @@ public sealed class ApiParamLongBoundsTests
                 public Task<Outcome<Done>> Unheld(
                     [ApiParam("h", Maximum = 1e30)] long? huge,
                     [ApiParam("s", Minimum = 1e-30)] long? small) => Saw(huge ?? small);
+
+                // 2^57 and 2^58, whose shortest round-trip digits are not the number the double holds.
+                [Get("p57")]
+                public Task<Outcome<Done>> P57(
+                    [ApiParam("t", Maximum = 144115188075855872)] long? top,
+                    [ApiParam("b", Minimum = -144115188075855872)] long? bottom) => Saw(top ?? bottom);
+
+                [Get("p58")]
+                public Task<Outcome<Done>> P58(
+                    [ApiParam("t", Maximum = 288230376151711744)] long? top,
+                    [ApiParam("b", Minimum = -288230376151711744)] long? bottom,
+                    [ApiParam("f", Minimum = 288230376151711744)] long? floor) => Saw(top ?? bottom ?? floor);
+
+                [Get("sum")]
+                public Task<Outcome<Done>> Sum([ApiParam("t", Maximum = 288230376151711744)] decimal? top) =>
+                    Task.FromResult(Outcome<Done>.Ok(new Done("ran:" + top)));
             }
         }
         """;
@@ -67,6 +83,10 @@ public sealed class ApiParamLongBoundsTests
         public sealed class Bottom { [Minimum(-9007199254740992.0)] public long? V { get; set; } }
         public sealed class Unsigned { [Maximum(9007199254740992.0)] public ulong V { get; set; } }
         public sealed class Money { [Maximum(9007199254740992.0)] public decimal V { get; set; } }
+        public sealed class Top58 { [Maximum(288230376151711744.0)] public long V { get; set; } }
+        public sealed class Bottom57 { [Minimum(-144115188075855872.0)] public long? V { get; set; } }
+        public sealed class Unsigned57 { [Maximum(144115188075855872.0)] public ulong V { get; set; } }
+        public sealed class Money58 { [Maximum(288230376151711744.0)] public decimal V { get; set; } }
         """;
 
     private static readonly Lazy<Assembly> Application = new(() => AsTypedFixture.Load(
@@ -97,6 +117,16 @@ public sealed class ApiParamLongBoundsTests
     [InlineData("power", "?top=4611686018427388001", "top must be at most 4.611686018427388E+18")]
     [InlineData("power", "?bottom=-4611686018427388001", "bottom must be at least -4.611686018427388E+18")]
     [InlineData("unheld", "?small=0", "small must be at least 1E-30")]
+    [InlineData("power", "?top=4611686018427387905", "top must be at most 4.611686018427388E+18")]
+    [InlineData("power", "?top=4611686018427388000", "top must be at most 4.611686018427388E+18")]
+    [InlineData("power", "?bottom=-4611686018427387905", "bottom must be at least -4.611686018427388E+18")]
+    [InlineData("power", "?bottom=-4611686018427388000", "bottom must be at least -4.611686018427388E+18")]
+    [InlineData("p57", "?top=144115188075855873", "top must be at most 1.4411518807585587E+17")]
+    [InlineData("p57", "?bottom=-144115188075855873", "bottom must be at least -1.4411518807585587E+17")]
+    [InlineData("p58", "?top=288230376151711745", "top must be at most 2.8823037615171174E+17")]
+    [InlineData("p58", "?bottom=-288230376151711745", "bottom must be at least -2.8823037615171174E+17")]
+    [InlineData("p58", "?floor=288230376151711743", "floor must be at least 2.8823037615171174E+17")]
+    [InlineData("sum", "?top=288230376151711745", "top must be at most 2.8823037615171174E+17")]
     public async Task A_value_beyond_the_bound_is_refused(string path, string query, string message) =>
         Assert.Equal((400, message), await Get(path, query));
 
@@ -105,8 +135,14 @@ public sealed class ApiParamLongBoundsTests
     [InlineData("range", "?top=9007199254740992", "9007199254740992")]
     [InlineData("range", "?bottom=-9007199254740992", "-9007199254740992")]
     [InlineData("range", "", "")]
-    [InlineData("power", "?top=4611686018427388000", "4611686018427388000")]
-    [InlineData("power", "?bottom=-4611686018427388000", "-4611686018427388000")]
+    [InlineData("power", "?top=4611686018427387904", "4611686018427387904")]
+    [InlineData("power", "?bottom=-4611686018427387904", "-4611686018427387904")]
+    [InlineData("p57", "?top=144115188075855872", "144115188075855872")]
+    [InlineData("p57", "?bottom=-144115188075855872", "-144115188075855872")]
+    [InlineData("p58", "?top=288230376151711744", "288230376151711744")]
+    [InlineData("p58", "?bottom=-288230376151711744", "-288230376151711744")]
+    [InlineData("p58", "?floor=288230376151711744", "288230376151711744")]
+    [InlineData("sum", "?top=288230376151711744", "288230376151711744")]
     [InlineData("ends", "?top=9223372036854775807", "9223372036854775807")]
     [InlineData("ends", "?bottom=-9223372036854775808", "-9223372036854775808")]
     [InlineData("unheld", "?huge=9223372036854775807", "9223372036854775807")]
@@ -120,11 +156,31 @@ public sealed class ApiParamLongBoundsTests
         { "Bottom", -9007199254740993L, "V must be at least -9007199254740992" },
         { "Unsigned", 9007199254740993UL, "V must be at most 9007199254740992" },
         { "Money", 9007199254740992.0000000001m, "V must be at most 9007199254740992" },
+        { "Top58", 288230376151711745L, "V must be at most 2.8823037615171174E+17" },
+        { "Bottom57", -144115188075855873L, "V must be at least -1.4411518807585587E+17" },
+        { "Unsigned57", 144115188075855873UL, "V must be at most 1.4411518807585587E+17" },
+        { "Money58", 288230376151711744.0000000001m, "V must be at most 2.8823037615171174E+17" },
+    };
+
+    public static TheoryData<string, object> AtTheBound() => new()
+    {
+        { "Top58", 288230376151711744L },
+        { "Bottom57", -144115188075855872L },
+        { "Unsigned57", 144115188075855872UL },
+        { "Money58", 288230376151711744m },
     };
 
     [Theory(DisplayName = "[SEC][UC-025] a long, ulong or decimal body member is compared with a double bound exactly")]
     [MemberData(nameof(Beyond))]
-    public void A_body_member_beyond_the_bound_is_refused(string type, object value, string expected)
+    public void A_body_member_beyond_the_bound_is_refused(string type, object value, string expected) =>
+        Assert.Equal(expected, Validated(type, value));
+
+    [Theory(DisplayName = "[UC-025] a body member equal to a double bound of 2^57 or 2^58 is accepted")]
+    [MemberData(nameof(AtTheBound))]
+    public void A_body_member_at_the_bound_is_accepted(string type, object value) =>
+        Assert.Null(Validated(type, value));
+
+    private static string? Validated(string type, object value)
     {
         var declared = Validators.Value.GetType("Probe." + type)!;
         var body = Activator.CreateInstance(declared)!;
@@ -132,6 +188,6 @@ public sealed class ApiParamLongBoundsTests
         var validate = Validators.Value.GetType("Neemle.ApiLite.Validation.GeneratedValidation")!
             .GetMethod("Validate", [declared])!;
 
-        Assert.Equal(expected, (string?)validate.Invoke(null, [body]));
+        return (string?)validate.Invoke(null, [body]);
     }
 }
