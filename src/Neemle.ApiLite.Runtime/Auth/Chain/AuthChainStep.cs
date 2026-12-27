@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -19,6 +20,10 @@ internal sealed class AuthChainStep : IEndpointFilter
     private readonly TimeSpan bound;
     private readonly bool walksAlongsideHost;
     private readonly ProviderChainAuthenticator facade = new();
+    // The walk of one [Authorize(Scheme = ...)] list: its providers, in surface order, and their challenges.
+    private ImmutableDictionary<string, (IAuthenticationProvider[] Providers, ProviderChallenges Challenges)>
+        restrictions = ImmutableDictionary.Create<string, (IAuthenticationProvider[], ProviderChallenges)>(
+            StringComparer.Ordinal);
 
     internal AuthChainStep(
         AuthSurface surface, IReadOnlyList<IAuthenticationProvider> providers, TimeSpan bound, bool walksAlongsideHost = false)
@@ -42,7 +47,25 @@ internal sealed class AuthChainStep : IEndpointFilter
         return await next(context);
     }
 
+    // An endpoint that restricts its caller ([Authorize(Scheme = ...)], written as endpoint metadata by the generated
+    // code) is walked over the listed providers only, challenges with theirs, and refuses a principal that names
+    // another provider, one stashed before included.
     internal async Task RunAsync(HttpContext ctx)
+    {
+        var allowed = ctx.GetEndpoint()?.Metadata.GetMetadata<AuthorizeAttribute>()?.Scheme;
+        if (allowed is null)
+        {
+            await WalkAsync(ctx, Providers, Challenges);
+            return;
+        }
+
+        var (listed, challenges) = ImmutableInterlocked.GetOrAdd(ref restrictions, allowed, Restrict);
+        await WalkAsync(ctx, listed, challenges);
+        Enforce(ctx, allowed, challenges);
+    }
+
+    private async Task WalkAsync(
+        HttpContext ctx, IReadOnlyList<IAuthenticationProvider> providers, ProviderChallenges challenges)
     {
         var services = ctx.RequestServices;
         if (services is LegacyRequestServices || ChainStash.Read(ctx) is not null) return;
@@ -56,6 +79,18 @@ internal sealed class AuthChainStep : IEndpointFilter
         }
 
         var time = ctx.RequestServices.GetRequiredService<TimeProvider>();
-        ChainStash.Write(ctx, await ProviderWalk.RunAsync(ctx, Providers, bound, time, Challenges));
+        ChainStash.Write(ctx, await ProviderWalk.RunAsync(ctx, providers, bound, time, challenges));
+    }
+
+    private (IAuthenticationProvider[] Providers, ProviderChallenges Challenges) Restrict(string allowed)
+    {
+        IAuthenticationProvider[] listed = [.. Providers.Where(p => SchemeList.Permits(allowed, p.Name))];
+        return (listed, new ProviderChallenges(listed));
+    }
+
+    private static void Enforce(HttpContext ctx, string allowed, ProviderChallenges challenges)
+    {
+        if (ChainStash.Read(ctx) is { Principal: { } principal } && !SchemeList.Permits(allowed, principal.Scheme))
+            ChainStash.Write(ctx, ChainOutcome.Failed.With(challenges.Missing()));
     }
 }
