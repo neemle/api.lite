@@ -204,7 +204,8 @@ internal static class ValidationEmit
     private static IEnumerable<CsStatement> Collecting(ValidationRule[] rules, Shared shared)
     {
         var members = rules.Select(rule => rule with { Listed = true })
-            .GroupBy(rule => rule.Member, System.StringComparer.Ordinal).Select(group => group.ToArray()).ToArray();
+            .GroupBy(rule => rule.Member, System.StringComparer.Ordinal).Select(group => group.ToArray())
+            .OrderBy(group => group.Any(rule => rule.Kind == ValidationKinds.ValidKind)).ToArray();
         for (var at = 0; at < members.Length; at++)
         {
             var own = members[at];
@@ -225,7 +226,7 @@ internal static class ValidationEmit
 
     // Whether the rule waits for the earlier rules of its member.
     private static bool Held(ValidationRule rule) =>
-        rule.Kind == ValidationKinds.CheckKind || rule.Kind == ValidationKinds.ValidKind;
+        rule.Kind == ValidationKinds.CheckKind;
 
     private static CsExpression Size(ValidationRule rule, CsExpression p) =>
         CsEmit.ConditionalMember(p, rule.Args[1]);
