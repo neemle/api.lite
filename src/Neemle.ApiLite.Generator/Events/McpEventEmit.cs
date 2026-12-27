@@ -21,7 +21,7 @@ internal static class McpEventEmit
         McpToolEmit.New(
             Cs.Type(Runtime + "McpEventType"),
             Text(declared.Name), Text(declared.Description), Delivery(declared.Delivery),
-            Text(declared.InputSchema), Text(declared.PayloadSchema), Security(declared.Access));
+            Text(declared.Input.Json), Text(declared.Payload.Json), Security(declared.Access));
 
     private static CsExpression Text(string? value) => value is null
         ? new CsExpression(ExpressionKind.NullForgiving, "", new Values<CsExpression>(new[] { Cs.Literal(null) }))
