@@ -104,7 +104,7 @@ internal static class BodyEmit
         {
             Type = EndpointEmit.GlobalType("Neemle.ApiLite.ValidationErrorSink"),
         };
-        var collect = "Collect" + body.Validator.Substring("Validate".Length);
+        var collect = "Collect";
         return Cs.Block(
             Cs.Var("__vsink", created),
             Cs.Statement(GeneratedValidator(collect).Call(Instance(body, value), sink)),
