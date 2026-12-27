@@ -68,8 +68,10 @@ type, the built-in source gives the new occurrence that one's time.
 `events/stream` answers one server-sent event stream: `notifications/events/active`, then `event`, `heartbeat`, `error`
 and, when the subscription ends, `terminated`. It reads the source every `McpOptions.EventStreamReadMs` and sends a
 heartbeat when quiet for the granted interval (`heartbeatMs`, held between `McpOptions.EventHeartbeatMinMs` and
-`McpOptions.EventHeartbeatMaxMs`). The type's gate, the admission stage and the access are asked before every frame; a
-refusal, or a removed or changed type, ends the stream with `terminated`.
+`McpOptions.EventHeartbeatMaxMs`). The type's gate, the admission stage and the access are asked when the stream is
+requested, and again before every `event`, every `heartbeat` and a later `active` (sent when a read reports
+`truncated`); a refusal, or a removed or changed type, ends the stream with `terminated`. The `error`, `terminated` and
+final-result frames are sent without asking: they carry no event data.
 
 A request that is wrong in `events/poll`, in `events/stream` before the stream opens, or in `subscriptions/listen` is
 answered `-32602` with HTTP `400`, as the two webhook methods answer. A refusal of the source at the first read of a
@@ -126,8 +128,8 @@ subscription from its saved position and POSTs each occurrence as `{eventId, nam
 
 - A `2xx` ends a message. `410` and `413` are not retried. Anything else, a redirect included, is retried with the same
   `webhook-id` and a fresh timestamp and signature, up to `McpOptions.WebhookMaxAttempts`. The wait before a retry
-  grows exponentially: `McpOptions.WebhookRetryBaseMs`, doubled for each retry after the first, plus a random part under
-  the base (jitter), capped at `2147483647` ms.
+  grows exponentially: `McpOptions.WebhookRetryBaseMs`, doubled for each retry after the first, at most 20 times, plus a
+  random part under the base (jitter), capped at `2147483647` ms.
 - Delivery is a bounded number of attempts, not a guarantee. After the final unsuccessful attempt the worker stops
   retrying that message and advances the subscription cursor. An occurrence can also arrive more than once. The
   `webhook-id` is the same only within one delivery: a later pass sends the occurrence with a new one, so a receiver
