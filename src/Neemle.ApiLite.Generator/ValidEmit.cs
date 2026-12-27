@@ -117,8 +117,8 @@ internal static class ValidEmit
             Rules: type.Rules.SelectMany(rule => Kept(type.TypeFull, rule)).ToArray()))];
     }
 
-    internal static HashSet<string> RestTypes((string TypeFull, ValidationRule[] Rules)[] types) =>
-        Reaching(types, ValidationEmit.NeedsRest);
+    internal static HashSet<string> RestTypes((string TypeFull, ValidationRule[] Rules)[] types, bool list) =>
+        Reaching(types, rule => ValidationEmit.NeedsRest(rule, list));
 
     internal static HashSet<string> PathTypes((string TypeFull, ValidationRule[] Rules)[] types) =>
         Reaching(types, ValidationEmit.NamesField);
@@ -142,9 +142,9 @@ internal static class ValidEmit
     }
 
     internal static (string Name, string TypeFull, bool Path, ValidationRule[] Rules)[] Overloads(
-        (string TypeFull, ValidationRule[] Rules)[] types)
+        (string TypeFull, ValidationRule[] Rules)[] types, bool list)
     {
-        var reach = new Reach(RestTypes(types), PathTypes(types));
+        var reach = new Reach(RestTypes(types, list), PathTypes(types));
         var targets = types.SelectMany(type => type.Rules).Where(IsValid).Select(rule => rule.Args[0])
             .ToHashSet(StringComparer.Ordinal);
         return [.. types.SelectMany(type => Variants(type, reach, false)),
