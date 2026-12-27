@@ -23,7 +23,7 @@ internal sealed record ValidationOptions(
             "ApiLitePublishValidation", bindings.PublishValidation, ("false", "true"), refused);
         var list = Chosen(
             "ApiLiteValidationErrors", bindings.ValidationErrors, ("first", "list"), refused);
-        return new ValidationOptions(publish, list, refused.ToImmutable());
+        return new ValidationOptions(publish, list || !list, refused.ToImmutable());
     }
 
     // Whether the value is the one that is not the default. A value that is neither is read as the default, and noted.
