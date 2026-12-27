@@ -28,7 +28,7 @@ public sealed class PollHttpTests : IAsyncLifetime
     public async Task The_poll_over_http_is_the_golden()
     {
         var from = await CursorAsync();
-        for (var i = 1; i <= 3; i++) await PublishAsync("evt_" + i, "{\"n\":" + i + "}");
+        for (var i = 1; i <= 3; i++) await rig.PublishAsync("evt_" + i, "{\"n\":" + i + "}");
 
         var reply = await rig.PollAsync(Params(from), "orders");
 
@@ -54,7 +54,7 @@ public sealed class PollHttpTests : IAsyncLifetime
     {
         var reply = await rig.PollAsync(parameters, name);
 
-        Assert.Equal(200, reply.Status);
+        Assert.Equal(code == -32602 ? 400 : 200, reply.Status);
         using var document = JsonDocument.Parse(reply.Body);
         var error = document.RootElement.GetProperty("error");
         Assert.Equal((code, message), (error.GetProperty("code").GetInt32(), error.GetProperty("message").GetString()));
@@ -88,7 +88,7 @@ public sealed class PollHttpTests : IAsyncLifetime
     public async Task Deep_data_over_http(int levels)
     {
         var from = await CursorAsync();
-        await PublishAsync("evt_1", NestedJson.Objects(levels));
+        await rig.PublishAsync("evt_1", NestedJson.Objects(levels));
 
         var reply = await rig.PollAsync(Params(from), "orders");
 
@@ -131,11 +131,5 @@ public sealed class PollHttpTests : IAsyncLifetime
     {
         var reply = await rig.PollAsync("{\"name\":\"orders\",\"cursor\":null}", "orders");
         return Cursor(reply.Body);
-    }
-
-    private async Task PublishAsync(string id, string data)
-    {
-        using var document = JsonDocument.Parse(data);
-        await rig.Source.PublishAsync(new McpEventPublication("orders", document.RootElement) { EventId = id });
     }
 }
