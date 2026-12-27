@@ -1,7 +1,7 @@
 name: ci
 
-# DO NOT MERGE. Red and green proof of the section 803 review tests (APIL-137, APIL-111) with the test run cut off
-# from the network. This file replaces the workflow on the proof branch only.
+# DO NOT MERGE. Red run of the APIL-118 refusal-audit tests on the code without the fix (d39cfc32: ed2f39e and the
+# tests only). This file replaces the workflow on the proof branch only.
 on:
   pull_request:
 
@@ -9,9 +9,7 @@ permissions:
   contents: read
 
 env:
-  HEAD_SHA: ed2f39e018464afeb0822c323c80d1a79d495b03
-  UNFIXED_SHA: 1e72590b25cdaddf7ca0dd0114af888881e84015
-  BEFORE_SHA: c3b5f9d9df0c09d52ffdcff3378a43349f1da44e
+  UNFIXED_SHA: d39cfc32791b31f830e5cfeb081c182c5af880ea
 
 jobs:
   proof:
@@ -20,78 +18,34 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-        with: { ref: "${{ env.HEAD_SHA }}", path: head }
-      - uses: actions/checkout@v7
         with: { ref: "${{ env.UNFIXED_SHA }}", path: unfixed }
-      - uses: actions/checkout@v7
-        with: { ref: "${{ env.BEFORE_SHA }}", path: before }
 
-      - name: Add the tests of the head to the two earlier trees
+      - name: Restore and build (with network)
         run: |
           set -euo pipefail
-          unit=tests/Neemle.ApiLite.UnitTests
-          mkdir -p "unfixed/$unit/AuthPerAction" "unfixed/$unit/McpEventsPoll" "before/$unit/AuthPerAction"
-          cp "head/$unit/AuthPerAction/RefusalOverrideCollisionTests.cs" "unfixed/$unit/AuthPerAction/"
-          cp "head/$unit/McpEventsPoll/DynamicEventAuditRequirementTests.cs" "unfixed/$unit/McpEventsPoll/"
-          cp "head/$unit/AuthPerAction/AuditTextModelNullabilityTests.cs" "before/$unit/AuthPerAction/"
-          for tree in head unfixed before; do git -C "$tree" status --short; done
-          sha256sum */"$unit"/AuthPerAction/RefusalOverrideCollisionTests.cs \
-            */"$unit"/McpEventsPoll/DynamicEventAuditRequirementTests.cs
-
-      - name: Restore and build each tree (with network)
-        run: |
-          set -euo pipefail
-          docker build -t apilite-proof head/docker/test
-          for tree in head unfixed before; do
-            mkdir -p "$tree/artifacts" "$tree/.dev-data/nuget" "$tree/.dev-data/nuget-http"
-            docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/$tree:/src" apilite-proof \
-              dotnet build tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release
-          done
+          docker build -t apilite-proof unfixed/docker/test
+          mkdir -p unfixed/artifacts unfixed/.dev-data/nuget unfixed/.dev-data/nuget-http
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/unfixed:/src" apilite-proof \
+            dotnet build tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release
 
       - name: Run the tests with --network none
         run: |
           set -uo pipefail
-          collision=FullyQualifiedName~RefusalOverrideCollisionTests
-          runtime=FullyQualifiedName~DynamicEventAuditRequirementTests
-          nullable=FullyQualifiedName~AuditTextModelNullabilityTests
           proof=0
+          filter='FullyQualifiedName~WebhookRefusalAuditTests|FullyQualifiedName~PushRefusalAuditTests'
+          if docker run --rm --network none --user "$(id -u):$(id -g)" -v "$PWD/unfixed:/src" apilite-proof \
+            bash -c 'echo "routes: $(tail -n +2 /proc/net/route | wc -l)"
+              dotnet test tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release --no-build \
+                --filter "$1" --logger "console;verbosity=normal"' _ "$filter" > red.log 2>&1
+          then echo "MISSING: the unfixed code did not fail"; proof=1; fi
+          cat red.log
 
-          # run <tree> <filter>: the container has no network but loopback; the listing of its interfaces is logged.
-          run() {
-            docker run --rm --network none --user "$(id -u):$(id -g)" -v "$PWD/$1:/src" apilite-proof \
-              bash -c 'echo "interfaces: $(ls /sys/class/net | tr "\n" " ")"; echo "routes: $(tail -n +2 /proc/net/route | wc -l)"
-                dotnet test tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release --no-build \
-                  --filter "$1" --logger "console;verbosity=normal"' _ "$2" > "$1.log" 2>&1
-            local status=$?
-            cat "$1.log"
-            echo "=== $1: dotnet test exit status $status"
-            return "$status"
-          }
-
-          # expect <log> <extended regular expression>
           expect() {
-            if grep -qE "$2" "$1"; then echo "ok: $1 has /$2/"; else echo "MISSING: $1 lacks /$2/"; proof=1; fi
+            if grep -qE "$1" red.log; then echo "ok: red.log has /$1/"; else echo "MISSING: /$1/"; proof=1; fi
           }
 
-          echo "=== RED on 1e72590: the two reviewer tests"
-          if run unfixed "$collision|$runtime"; then echo "MISSING: unfixed did not fail"; proof=1; fi
-          expect unfixed.log '^routes: 0$'
-          expect unfixed.log 'Total tests: 2$'
-          expect unfixed.log 'Failed: 2$'
-          expect unfixed.log 'The collection was empty'
-          expect unfixed.log 'Filter not matched in collection'
-
-          echo "=== RED on c3b5f9d: the text model default fixture"
-          if run before "$nullable"; then echo "MISSING: before did not fail"; proof=1; fi
-          expect before.log '^routes: 0$'
-          expect before.log 'Failed: 1$'
-          expect before.log '\.g\.cs\([0-9]+,[0-9]+\): warning CS8625'
-          if grep -qE ': error CS' before.log; then echo "MISSING: before has a compile error"; proof=1; fi
-
-          echo "=== GREEN on the head: all three"
-          if ! run head "$collision|$runtime|$nullable"; then echo "MISSING: head failed"; proof=1; fi
-          expect head.log '^routes: 0$'
-          expect head.log 'Total tests: 3$'
-          expect head.log 'Passed: 3$'
-
+          expect '^routes: 0$'
+          expect 'Total tests: 11$'
+          expect 'Passed: 3$'
+          expect 'Failed: 8$'
           exit "$proof"
