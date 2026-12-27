@@ -27,6 +27,7 @@
     <Compile Include="../Neemle.ApiLite.Runtime/ApiRoutePrefixDefault.cs" Link="ApiRoutePrefixDefault.cs" />
     <Compile Include="../Neemle.ApiLite.Runtime/ValidationResponse.cs" Link="ValidationResponse.cs" />
     <Compile Include="../Neemle.ApiLite.Runtime/Auth/OpenApi/SecurityMarker.cs" Link="SecurityMarker.cs" />
+    <Compile Include="../Neemle.ApiLite.Runtime/Auth/Providers/ProviderName.cs" Link="ProviderName.cs" />
     <AdditionalFiles Include="AnalyzerReleases.Shipped.md" />
     <AdditionalFiles Include="AnalyzerReleases.Unshipped.md" />
   </ItemGroup>

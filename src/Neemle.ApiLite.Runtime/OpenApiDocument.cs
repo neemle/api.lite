@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace Neemle.ApiLite;
 
@@ -39,6 +40,12 @@ public sealed record ConfiguredMapExpansion(string Description, IReadOnlyList<Co
 // of its own (expanded per caller, or stating security schemes) builds it with these members.
 public static class OpenApiDocument
 {
+    /// <summary>
+    /// The document of the given paths and schemas, stating <paramref name="securitySchemes"/>. An operation that needs
+    /// a caller lists them all as alternatives; one restricted to a list, such as "r,m", lists the names of its list, and
+    /// <paramref name="securitySchemes"/> must then hold a scheme for every listed name.
+    /// </summary>
+    /// <exception cref="ArgumentException">A listed name has no scheme, or a scheme lacks its definition.</exception>
     public static string Compose(
         OpenApiInfo info, string paths, string schemas, IReadOnlyList<OpenApiSecurityScheme> securitySchemes)
     {
@@ -47,9 +54,36 @@ public static class OpenApiDocument
         var schemes = string.Join(",", securitySchemes.Select(s => Q(s.Name) + ":" + Component(s)));
         var requirements = RestSecurityJson.Requirements(securitySchemes.Select(s => (s.Name, "[]")));
         return "{\"openapi\":" + Q(info.OpenApi) + ",\"info\":{\"title\":" + Q(info.Title) + ",\"version\":" + Q(info.Version) + "},"
-            + "\"paths\":{" + SecuritySubstitution.Replace(paths, requirements) + "},"
+            + "\"paths\":{" + SecuritySubstitution.Replace(paths, list => list is null ? requirements : Listed(list, securitySchemes)) + "},"
             + "\"components\":{\"securitySchemes\":{" + schemes + "},"
-            + "\"schemas\":{" + schemas + "}}}";
+            + "\"schemas\":{" + Written(info.OpenApi, schemas) + "}}}";
+    }
+
+    // The generator writes an exclusive bound as OpenAPI 3.0 states it, a flag beside the bound. 3.1 takes the bound
+    // itself under the exclusive keyword. A quote inside a JSON string is escaped, so the pair matched here is only
+    // ever a pair of members.
+    private static readonly Regex ExclusiveMinimum =
+        new("\"minimum\":([-+.0-9E]+),\"exclusiveMinimum\":true", RegexOptions.CultureInvariant);
+
+    private static readonly Regex ExclusiveMaximum =
+        new("\"maximum\":([-+.0-9E]+),\"exclusiveMaximum\":true", RegexOptions.CultureInvariant);
+
+    private static string Written(string version, string schemas) =>
+        version.StartsWith("3.1", StringComparison.Ordinal)
+            ? ExclusiveMaximum.Replace(
+                ExclusiveMinimum.Replace(schemas, "\"exclusiveMinimum\":$1"), "\"exclusiveMaximum\":$1")
+            : schemas;
+
+    // An action restricted with [Authorize(Scheme = ...)]: one requirement per name it declared, each of them a scheme
+    // the document was given, so the document never names one it does not declare.
+    private static string Listed(string list, IReadOnlyList<OpenApiSecurityScheme> securitySchemes)
+    {
+        var names = SchemeList.Names(list);
+        if (names.FirstOrDefault(n => securitySchemes.All(s => s.Name != n)) is { } unknown)
+            throw new ArgumentException(
+                $"An action allows the security scheme '{unknown}' and the document was given no scheme of that name.",
+                nameof(securitySchemes));
+        return RestSecurityJson.Requirements(names.Select(n => (n, "[]")));
     }
 
     private static string Component(OpenApiSecurityScheme scheme)

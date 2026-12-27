@@ -39,7 +39,8 @@ chapter and ends with `demo ok` (exit code 0) or `demo FAILED` (exit code 1). CI
 | --- | --- |
 | `Items.cs` | the whole API: the item records, `ItemsController` and the one-line MCP host. Each action is declared once with `[Get]`/`[Post]`/`[Put]`/`[Delete]`; three of them are also MCP tools (`[McpTool]`). |
 | `Program.cs` | the host: `AddApiLite()`, the three services the demo itself owns (the store, the field registry and the authenticator), `MapApiLite()`, run. |
-| `Auth.cs` | who the caller is: an `IAuthenticator` that accepts one fixed bearer token. The library ships none on purpose. |
+| `Auth.cs` | who the caller is: an `IAuthenticator` that accepts one fixed bearer token (the library ships none on purpose), and `DemoProviders`, a provider list per surface with a personal access token and an ASP.NET-delegation provider. |
+| `Caller.cs` | `CallerController`, whose one action takes `[CurrentPat]` on both surfaces. |
 | `Fields.cs` | fields defined at run time: the in-memory field registry, the check that holds an item's values against it, and the `fields` controller. |
 | `DemoCheck.cs` | the `--check` mode: the demo calling itself over HTTP. |
 | `ApiLiteDemo.csproj` | one `PackageReference` and `PublishAot=true`; no `ApiLite*` build property. |
@@ -56,6 +57,9 @@ chapter and ends with `demo ok` (exit code 0) or `demo FAILED` (exit code 1). CI
 | 6 | Fail closed | the same application built without an `IAuthenticator` does not start: `MapApiLite()` names the missing service and the action that needs it. |
 | 7 | Dynamic fields: declared | two fields are defined at run time (`POST /api/v1/fields`); `/openapi.json` and the `items.create` argument schema in `tools/list` publish `NewItem.fields` as the generator declares it, one container whose values are scalars and whose keys are not listed; the generated `ConfiguredMap` pointer names where an application would splice keys in; the `fields.list` tool lists them. See [dynamic fields](../docs/dynamic-fields.md). |
 | 8 | Dynamic fields: values | a value written over REST reads back over REST and MCP, a value written over MCP comes back from it; an undeclared field and a value of the wrong type are refused with `400` on REST and a tool error on MCP (the application's check), and a non-scalar value is refused by the generated MCP argument check before the action runs. |
+| 9 | Any JSON value | `items.inspect` takes any JSON over REST and MCP and answers it as it was sent. |
+| 10 | Two providers per surface | on a second host (`DemoProviders` in `Auth.cs`): `/openapi.json` declares every scheme it references; REST serves a personal access token or the demo's bearer token, MCP a personal access token or a delegated bearer token; no credential is `401`; `[CurrentPat]` is `null` on REST and on MCP holds what the demo's `IPatMapper` made of the token. |
+| 11 | Independent surfaces | the REST-only bearer token is refused on MCP, and the MCP-only delegated token on REST. See [authentication](../docs/authentication.md). |
 
 ## NativeAOT
 

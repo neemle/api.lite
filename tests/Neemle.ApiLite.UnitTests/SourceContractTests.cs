@@ -22,7 +22,7 @@ public sealed class SourceContractTests
         Assert.Contains("static (n, _) => n is ParameterSyntax", api, StringComparison.Ordinal);
         Assert.Contains("CheckUsage(symbol, declaration.Right)", api, StringComparison.Ordinal);
 
-        Assert.Contains("MemberProse(spc, where, p.Name, shape, field)", mcp, StringComparison.Ordinal);
+        Assert.Contains("MemberProse(spc, where, p.Name, shape, field, called)", mcp, StringComparison.Ordinal);
         Assert.Contains("ProseNobodyPublishes", mcp, StringComparison.Ordinal);
     }
 
