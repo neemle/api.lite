@@ -18,7 +18,7 @@ public sealed partial class McpToolGenerator
         foreach (var ask in asks.Where(a => ModelHooks.IsGuid(a.Root.IdType)))
             yield return Guard(
                 Cs.Binary(CsOperator.Equal, ask.Value, Gen.TypeRef("System.Guid").Member("Empty")),
-                EmptyRootRefusal(input));
+                EmptyRootRefusal(input, ask));
         var plain = PlainAsk(plan, asks, input);
         for (var n = 0; n < asks.Count; n++)
             yield return RootCheck(permission, row, input, asks, n);
@@ -26,11 +26,13 @@ public sealed partial class McpToolGenerator
     }
 
     // An empty id a ParentOf or a Resolve answered: the library refuses it with no permission asked, so it is handed to
-    // the declared denial audit like the refusals McpHost decides.
-    private CsStatement[] EmptyRootRefusal(SecurityInputs input)
+    // the declared denial audit like the refusals McpHost decides. A root that is the caller's own argument was refused
+    // as invalid where it was read: its guard is never taken, and no audit call is written into it.
+    private CsStatement[] EmptyRootRefusal(SecurityInputs input, RootAsk ask)
     {
         var refused = new List<CsStatement>();
-        if (input.Declarations.Audit is { } audit)
+        var answered = ask.Use.Resolved || ask.Root.Token != ask.Use.Model.Token;
+        if (answered && input.Declarations.Audit is { } audit)
             refused.Add(Cs.Statement(Cs.Await(RefusalRecord(
                 audit, Cs.Id(Scope), Cs.Id("__uid"), Cs.Literal(RefusedTool), Cs.Literal(input.Tool)))));
         refused.Add(Cs.Return(Refusal(ForbiddenText)));
