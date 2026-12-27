@@ -527,6 +527,8 @@ published by the validation attribute: two different values are an error, the sa
 - `[Pattern]` adds no anchors, and `$` also matches before a final line feed. `[Pattern]`, `[MinLength]` and
   `[MaxLength]` count UTF-16 code units, while a schema's `minLength` and `maxLength` count code points, so a published
   length is not exact for text outside the Basic Multilingual Plane.
+- `[MinLength]` refuses `null` on a `string` or `string?` member, so also a member left out with no default; the rule
+  alone does not put the member in the OpenAPI `required` list, so a `string?` member stays out of it.
 - The text of a `string?` check is trusted application text and is answered unchanged.
 - A validation attribute that another source generator adds to an existing member is not seen.
 - With `ApiLiteJson=stj` the runtime ships no converter that reads an `Optional<T>` or a `Clearable<T>`: without one in
