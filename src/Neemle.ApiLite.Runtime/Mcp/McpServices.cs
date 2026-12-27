@@ -17,6 +17,7 @@ internal static class McpServices
         services.TryAddSingleton<IMcpEventSource>(EventSource);
         services.TryAddSingleton<IMcpWebhookClient>(provider => new McpWebhookHttpClient(
             provider.GetRequiredService<ApiLiteOptions>().Mcp));
+        services.TryAddSingleton<IMcpWebhookStore>(_ => new InMemoryMcpWebhookStore());
         services.TryAddSingleton(_ => new McpIndexCache());
         services.TryAddSingleton(provider => new McpStreamBudget(
             provider.GetRequiredService<ApiLiteOptions>().Mcp.MaxStreams));
@@ -33,6 +34,8 @@ internal static class McpServices
             [McpEventsList.Method] = McpEventsGate.Guard(McpEventsList.HandleAsync),
             [McpEventsPoll.Method] = McpEventsGate.Guard(McpEventsPoll.HandleAsync),
             [McpEventsStream.Method] = McpEventsGate.Guard(McpEventsStream.HandleAsync),
+            [McpEventsSubscribe.Method] = McpEventsGate.Guard(McpEventsSubscribe.HandleAsync),
+            [McpEventsUnsubscribe.Method] = McpEventsGate.Guard(McpEventsUnsubscribe.HandleAsync),
         }));
     }
 
