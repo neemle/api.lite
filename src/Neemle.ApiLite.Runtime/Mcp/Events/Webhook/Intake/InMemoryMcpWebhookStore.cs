@@ -36,14 +36,23 @@ internal sealed class InMemoryMcpWebhookStore : IMcpWebhookStore
         }
     }
 
-    public ValueTask SaveCursorAsync(string id, string cursor, CancellationToken cancellationToken = default)
+    public ValueTask<bool> SaveCursorAsync(
+        string id, string expected, string cursor, CancellationToken cancellationToken = default)
     {
         lock (gate)
         {
-            if (held.TryGetValue(id, out var found)) held[id] = found with { Cursor = cursor, MaxAgeMs = null };
+            if (!held.TryGetValue(id, out var found) || found.Cursor != expected) return ValueTask.FromResult(false);
+            held[id] = found with { Cursor = cursor, MaxAgeMs = null };
+            return ValueTask.FromResult(true);
         }
+    }
 
-        return ValueTask.CompletedTask;
+    public ValueTask<bool> RemoveRevisionAsync(
+        string id, string revision, CancellationToken cancellationToken = default)
+    {
+        lock (gate)
+            return ValueTask.FromResult(
+                held.TryGetValue(id, out var found) && found.Revision == revision && held.Remove(id));
     }
 
     public ValueTask<IAsyncDisposable?> TryClaimAsync(string id, CancellationToken cancellationToken = default)

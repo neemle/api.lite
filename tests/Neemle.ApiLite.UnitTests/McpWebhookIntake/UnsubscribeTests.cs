@@ -138,8 +138,14 @@ public sealed class UnsubscribeTests
         await store.SaveAsync(kept);
         await store.SaveAsync(Subscription("sub_gone") with { RefreshBefore = now });
 
-        await store.SaveCursorAsync("sub_kept", "moved");
-        await store.SaveCursorAsync("sub_none", "moved");
+        Assert.True(await store.SaveCursorAsync("sub_kept", "c0", "moved"));
+        Assert.False(await store.SaveCursorAsync("sub_kept", "c0", "stale"));
+        Assert.False(await store.SaveCursorAsync("sub_none", "c0", "moved"));
+        Assert.False(await store.RemoveRevisionAsync("sub_kept", "other"));
+        Assert.False(await store.RemoveRevisionAsync("sub_none", ""));
+        await store.SaveAsync(Subscription("sub_judged") with { Revision = "r1" });
+        Assert.True(await store.RemoveRevisionAsync("sub_judged", "r1"));
+        Assert.Null(await store.FindAsync("sub_judged"));
         var active = await store.ListActiveAsync(now);
         var claim = await store.TryClaimAsync("sub_kept");
         var taken = await store.TryClaimAsync("sub_kept");
