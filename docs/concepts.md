@@ -793,9 +793,9 @@ is answered: `actor` is the caller's user id, the empty Guid when it has none; `
 `mcp.event`; `entityId` is the empty Guid; `attempted` is the tool's name or the event type's name; a model token is its
 default. What to record, and whether to, is the service's. It is registered in the request's container, so it reads
 anything more about the caller from the request. An exception it throws is not caught, and nothing that was refused runs.
-At a re-check of an open `events/stream` the method is asked once; when it throws, the stream is still told it was revoked
-and ends, and the exception then leaves the request. The method is awaited to its end there also when the caller has left,
-so the request's services last as long as it runs.
+At a re-check of an open `events/stream` the method is asked once; when it throws, the stream is still told it was
+revoked and ends, and the exception then leaves the request. The method is awaited to its end there also when the caller
+has left, so the request's services last as long as it runs.
 
 Every generated `McpHost` of such a project needs the service, and `MapApiLite()` refuses to start without it, also when
 the host declares nothing that is refused this way: a tool or an event type added at run time can be. The refusals reach
