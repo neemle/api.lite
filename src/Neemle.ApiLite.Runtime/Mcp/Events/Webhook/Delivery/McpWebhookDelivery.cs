@@ -107,25 +107,35 @@ internal sealed class McpWebhookDelivery(IServiceProvider services, McpRandomSou
 
             batch = await source.ReadAsync(Read(subscription, cursor, maxAge), stopping);
             ArgumentNullException.ThrowIfNull(batch.Cursor);
-            if (batch.Truncated && !await MessageAsync(
-                    pass, subscription, ControlId("gap"),
-                    McpWebhookMessages.Gap(batch.Events.Count == 0 ? batch.Cursor : cursor), stopping))
-                return;
-            foreach (var occurrence in batch.Events)
-            {
-                if (!await MessageAsync(
-                        pass, subscription, McpWebhookIds.NewWebhookId(random),
-                        McpWebhookMessages.Event(subscription.Name, occurrence), stopping)
-                    || !await MoveAsync(subscription.Id, cursor, occurrence.Cursor, stopping))
-                    return;
-                cursor = occurrence.Cursor;
-            }
-
-            if (!await MoveAsync(subscription.Id, cursor, batch.Cursor, stopping)) return;
+            if (!await BatchAsync(pass, subscription, batch, cursor, stopping)) return;
             cursor = batch.Cursor;
             maxAge = null;
         }
         while (batch.HasMore && batch.Events.Count > 0);
+    }
+
+    // The messages of one read that started at the position `from`, a gap first, and the position after each. False:
+    // the subscription has ended, or its position was moved by another, and the pass is over.
+    private async Task<bool> BatchAsync(
+        IServiceProvider pass, McpWebhookSubscription subscription, McpEventBatch batch, string from,
+        CancellationToken stopping)
+    {
+        if (batch.Truncated && !await MessageAsync(
+                pass, subscription, ControlId("gap"),
+                McpWebhookMessages.Gap(batch.Events.Count == 0 ? batch.Cursor : from), stopping))
+            return false;
+        var cursor = from;
+        foreach (var occurrence in batch.Events)
+        {
+            if (!await MessageAsync(
+                    pass, subscription, McpWebhookIds.NewWebhookId(random),
+                    McpWebhookMessages.Event(subscription.Name, occurrence), stopping)
+                || !await MoveAsync(subscription.Id, cursor, occurrence.Cursor, stopping))
+                return false;
+            cursor = occurrence.Cursor;
+        }
+
+        return await MoveAsync(subscription.Id, cursor, batch.Cursor, stopping);
     }
 
     private McpEventRead Read(McpWebhookSubscription subscription, string cursor, int? maxAge) =>
@@ -219,6 +229,8 @@ internal sealed class McpWebhookDelivery(IServiceProvider services, McpRandomSou
                 return false;
             var headers = new McpWebhookSigner(subscription.Secret).Sign(
                 webhookId, options.TimeProvider.GetUtcNow().ToUnixTimeSeconds(), body, id);
+            // The client may be the application's and look at no token: after a cancel nothing is handed to it.
+            stopping.ThrowIfCancellationRequested();
             var answer = await McpWebhookAttempt.SendAsync(
                 client, new McpWebhookRequest(subscription.Url, headers, body), stopping);
             if (answer is { Outcome: McpWebhookOutcome.Answered, Status: >= 200 and < 300 }) return true;
