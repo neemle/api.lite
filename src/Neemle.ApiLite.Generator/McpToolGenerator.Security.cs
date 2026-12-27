@@ -40,6 +40,7 @@ public sealed partial class McpToolGenerator
                 Gen.TypeRef(Resolver).Member("GetRequiredService"), Gen.TypeOf(ModelHooks.Plain(audit.Service)))
             .Call(services).Member(audit.Method).Call(arguments);
     }
+
     private const string RefusalType = "Neemle.ApiLite.AdmissionRefusal";
     private const string McpCallerType = "Neemle.ApiLite.McpCaller";
     private const string HttpContextType = "Microsoft.AspNetCore.Http.HttpContext";
