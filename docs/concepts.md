@@ -111,7 +111,7 @@ Per assembly that references the package directly:
 | `ApiLite.Validators.g.cs` | `GeneratedValidation.Validate(...)` for each type of the project that has a validation rule and is neither generic nor nested in a generic type; see [Which body types are validated](#which-body-types-are-validated). |
 | `ApiLite.SeenMembers.g.cs` | the manifest of the members the generators saw: assembly metadata only, one `Neemle.ApiLite.SeenMembers.v1:<metadata name>` entry per source type of the body graph plus a `#ignore` entry, written by `SeenMembersGenerator` (by the runner under `ApiLitePreCompile=true`) whenever the body graph is not empty. The `APILITE031` analyzer compares it with the final symbols; see [peer generators](peer-generators.md). |
 | `ApiLite.Registration.g.cs` | a module initializer that registers the assembly with `ApiLiteRegistry`: its endpoint table, its OpenAPI fragments and every service its controllers need: each constructor parameter of a controller, and per action the admission stage; for an `[Authorize]` action also `IAuthenticator`, the service of each model whose method its hooks call, `IAuthorizer` for a permission check that no root `Permission` method answers, and the service of `[assembly: ApiLiteDenialAudit]` when it audits denials (`MapApiLite()` checks them at start-up). |
-| `ApiLite.McpRegistration.g.cs` | when the project has one `[McpToolHost]` class that is not nested or generic, derives from `McpHost` and has a public parameterless constructor, at least one `[McpTool]`, and the default `ApiLiteMcpToolSpec`: the overrides that hand `McpHost` the generated catalogue, output schemas, tool access table, authentication rule and dispatcher (among them `ToolAccess`, with its field `ApiLiteToolAccess`), and a module initializer that registers the host with what each `[McpTool]` needs at start-up, which `MapApiLite()` checks: `IAuthenticator` for an `[Authorize]` tool, the service of each declared model the tool's questions call, `IAuthorizer` for a permission check no root `Permission` method answers, or for a tool that names no model or whose model ids are all `Bound` with an `AbsentReason`, the service of `[assembly: ApiLiteDenialAudit]` for a tool that audits denials, names a `Scheme` or cannot run without a `[CurrentPat]` token and for an event type that needs a caller, the service of `[assembly: ApiLiteWriteAudit]` for a tool that names `Audit`, and the admission stage when the host binds one of its own. |
+| `ApiLite.McpRegistration.g.cs` | when the project has one `[McpToolHost]` class that is not nested or generic, derives from `McpHost` and has a public parameterless constructor, at least one `[McpTool]`, and the default `ApiLiteMcpToolSpec`: the overrides that hand `McpHost` the generated catalogue, output schemas, tool access table, authentication rule and dispatcher (among them `ToolAccess`, with its field `ApiLiteToolAccess`), and a module initializer that registers the host with what each `[McpTool]` needs at start-up, which `MapApiLite()` checks: `IAuthenticator` for an `[Authorize]` tool, the service of each declared model the tool's questions call, `IAuthorizer` for a permission check no root `Permission` method answers, or for a tool that names no model or whose model ids are all `Bound` with an `AbsentReason`, the service of `[assembly: ApiLiteDenialAudit]` for every such host of a project that declares one ([refusals the library decides](#refusals-the-library-decides)), the service of `[assembly: ApiLiteWriteAudit]` for a tool that names `Audit`, and the admission stage when the host binds one of its own. |
 
 The generated code lives in the namespace `Neemle.ApiLite.Generated`. The generators build it as syntax through `Neemle.CSharpComposer`;
 no generator renders a text template.
@@ -764,19 +764,31 @@ MCP too.
 
 ### Refusals the library decides
 
-Three MCP refusals ask no code of the application: a tool call whose caller no provider of its
-`[Authorize(Scheme = "...")]` list named, an anonymous call included; a tool call whose non-nullable `[CurrentPat]` token is not there; and `events/poll`, `events/stream` or
-`events/subscribe` of an event type that needs a caller, by a caller with no GUID user id. With
-`[assembly: ApiLiteDenialAudit]` declared by the project of the `McpHost`, its method is awaited before the refusal is
-answered: `actor` is the caller's user id, the empty Guid when it has none; `entityType` is `mcp.tool` or `mcp.event`;
-`entityId` is the empty Guid; `attempted` is the tool's name or the event type's name; a model token is its default. What
-to record, and whether to, is the service's. It is registered in the request's container, so it reads anything more
-about the caller from the request. An exception it throws is not caught, and nothing that was refused runs.
-`MapApiLite()` requires the service when the host has such a tool or event type. The provider and event refusals reach
-the service through `McpHost.ApiLiteRefused`, which the generated host overrides; a host that declares that override
-itself keeps its own. The `[CurrentPat]` refusal is written into the generated tool and goes to the declared service
-either way. REST needs none of this: the application's middleware sees the `401` and the endpoint's
-`AuthorizeAttribute`.
+`McpHost` hands these refusals, which it decides itself with none of the application's checks asked, to the denial
+audit:
+
+- a tool call whose caller no provider of the tool's `[Authorize(Scheme = "...")]` list named, an anonymous call
+  included;
+- a tool call by a caller with no GUID user id, an anonymous one included, of a tool that needs a user: an
+  `[Authorize]` or `[RequirePermission]` tool, a tool with a `[CurrentUser]` parameter, or a tool added at run time
+  whose access is not public;
+- a tool call whose non-nullable `[CurrentPat]` token is not there;
+- `events/poll`, `events/stream` or `events/subscribe` of an event type that needs a caller, by a caller with no GUID
+  user id.
+
+With `[assembly: ApiLiteDenialAudit]` declared by the project of the `McpHost`, its method is awaited before the refusal
+is answered: `actor` is the caller's user id, the empty Guid when it has none; `entityType` is `mcp.tool` or
+`mcp.event`; `entityId` is the empty Guid; `attempted` is the tool's name or the event type's name; a model token is its
+default. What to record, and whether to, is the service's. It is registered in the request's container, so it reads
+anything more about the caller from the request. An exception it throws is not caught, and nothing that was refused runs.
+
+Every generated `McpHost` of such a project needs the service, and `MapApiLite()` refuses to start without it, also when
+the host declares nothing that is refused this way: a tool or an event type added at run time can be. The refusals reach
+the service through `McpHost.ApiLiteRefused`, which the generated host overrides; a host that overrides it itself, or
+derives from a class that does, keeps that override. The `[CurrentPat]` refusal is written into the generated tool and
+goes to the declared service either way. A call with invalid arguments to a tool that the caller's list does not hold is
+answered as a refusal instead of an argument error, and is not handed over. REST needs none of this: the application's
+middleware sees the `401` and the endpoint's `AuthorizeAttribute`.
 
 Module initializers run when their assembly is loaded. NativeAOT runs all of them at start-up (the curl suite runs
 against the NativeAOT demo in stages 6 and 7, see [the demo image](demo-image.md)); on the JIT runtime an assembly that

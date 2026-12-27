@@ -283,7 +283,8 @@ A constraint the parameter's type cannot honour is `APILITE012`. `[AuditPermissi
 The application registers what it needs, and `MapApiLite()` refuses to start naming any service an action or controller
 needs that is missing: `IAuthenticator` for an `[Authorize]` action, the service class of every model whose method a
 route or a tool calls, `IAuthorizer` for a permission check that no root `Permission` method answers, the service of
-`[assembly: ApiLiteDenialAudit]` when an action audits denials, the service of `[assembly: ApiLiteWriteAudit]` for a
+`[assembly: ApiLiteDenialAudit]` when an action audits denials and for every generated `McpHost` of a project that
+declares it, the service of `[assembly: ApiLiteWriteAudit]` for a
 tool that names `Audit`, and every controller constructor dependency. The library ships none of these services but an
 internal `IAuthenticator` facade. `AddApiLite()` registers an internal `IAuthenticator` only when the host registered
 none, and it answers only from the providers configured with `options.Auth`; at start-up it counts as none. An action or
@@ -418,7 +419,8 @@ The host class decides:
   gates, and a success audit by `[assembly: ApiLiteWriteAudit]`.
 - `ApiLiteRefused`: written by the generator when the project declares `[assembly: ApiLiteDenialAudit]`, to hand that
   service the refusals the library decides itself ([concepts](concepts.md#refusals-the-library-decides)). A class that
-  overrides it keeps its own.
+  overrides it, or derives from one that does, keeps that override; a method of the same name with other parameters is
+  not one.
 - `Catalogue`, `OutputSchemas`, `ToolAccess`, `RequiresAuthentication` and `Dispatch`: overridden by the code the
   generator writes for the class, together with the fields `ApiLiteCatalogue`, `ApiLiteOutputSchemas` and
   `ApiLiteToolAccess` and the method `ApiLiteRegister`. A member of the host named like one of them does not build,

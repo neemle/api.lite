@@ -118,6 +118,8 @@ internal static class ModelMcpRun
             _built = built;
             var services = new ServiceCollection();
             if (built.Assembly.GetType("MmAccess") is { } access) services.AddSingleton(access);
+            // The declared denial audit: a call refused for want of a user is handed to it (APIL-137).
+            if (built.Assembly.GetType("MmAudit") is { } audit) services.AddSingleton(audit);
             if (authorizer && built.Assembly.GetType("MmAuthorizer") is { } authorizerType)
                 services.AddSingleton(typeof(IAuthorizer), authorizerType);
             _provider = services.BuildServiceProvider();

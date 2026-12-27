@@ -104,7 +104,8 @@ public sealed class CurrentUserRefusalTests
 
         CurrentUserRefusal.IsToolError(refused.Body);
         Assert.DoesNotContain(Alice, refused.Body);
-        Assert.Empty(asked);
+        // The one call is the declared denial audit, handed the library's refusal with no actor (APIL-137).
+        Assert.Equal(["Record:" + Guid.Empty], asked);
         Assert.Empty(before);
         Assert.Equal(401, anonymous.Status);
         Assert.Contains("row:" + ran, served.Body);

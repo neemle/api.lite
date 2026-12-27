@@ -165,8 +165,7 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
             with { IsStatic = true };
         var registered = new List<CsExpression>
             { Cs.Literal(c.AssemblyName ?? "App"), Cs.Literal(host.ToDisplayString()), create };
-        var requirements = McpRequirements(tools, b, declarations);
-        requirements.AddRange(EventRequirements(events, declarations));
+        var requirements = McpRequirements(host.ToDisplayString(), tools, events, b, declarations);
         if (requirements.Count > 0) registered.Add(McpToolEmit.ArrayOf(
             Cs.Type(Runtime + "ApiLiteRequirement"), requirements.ToArray()));
         return New(Runtime + "ApiLiteMcpHostRegistration", registered.ToArray());
@@ -236,7 +235,8 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
     }
 
     // The override that hands a refusal the library decides to the declared denial audit. None without a declaration,
-    // and none where the host wrote an override of its own.
+    // and none where the host or a base of it wrote an override of its own. Every other host of a declaring project has
+    // it, whatever it declares: a tool or an event type added at run time can be refused too.
     private static TypeBuilder<FileBuilder> WithRefusals(
         TypeBuilder<FileBuilder> cls, INamedTypeSymbol host, ModelDeclarations declarations)
     {
@@ -250,8 +250,21 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
             .End();
     }
 
-    private static bool DeclaresRefusals(INamedTypeSymbol host) =>
-        host.GetMembers("ApiLiteRefused").OfType<IMethodSymbol>().Any(m => m.IsOverride);
+    private static bool DeclaresRefusals(INamedTypeSymbol host)
+    {
+        for (var type = host; type is not null && type.ToDisplayString() != McpHostBase; type = type.BaseType)
+            if (type.GetMembers("ApiLiteRefused").OfType<IMethodSymbol>().Any(OverridesRefusalHook)) return true;
+        return false;
+    }
+
+    // An override of McpHost's own member: the chain of overridden methods ends there. A method that only has its name,
+    // and an override of such a method, is not one.
+    private static bool OverridesRefusalHook(IMethodSymbol method)
+    {
+        var root = method;
+        while (root.OverriddenMethod is { } overridden) root = overridden;
+        return method.IsOverride && root.ContainingType.ToDisplayString() == McpHostBase;
+    }
 
     // The override of the seven-parameter Dispatch (the one that carries the request's token) is the generator's
     // unless the host wrote a Dispatch of its own with the library's parameters: the host's is then the dispatcher,
@@ -291,7 +304,7 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
     // The services a private MCP tool needs that no default supplies, named by the tool, grouped by service: the same
     // services (IAuthenticator, IAuthorizer, the declared audit) the REST endpoints with the same attributes need.
     private static List<CsExpression> McpRequirements(
-        SecuredTools tools, ApiLiteBindings b,
+        string host, SecuredTools tools, IReadOnlyList<McpEventDeclarations.Declared> events, ApiLiteBindings b,
         ModelDeclarations declarations)
     {
         var needs = new List<(string Service, string Site)>();
@@ -328,6 +341,8 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
                 needs.Add((ModelHooks.Plain(audit.Service), site));
             if (McpToolGenerator.WriteAuditService(tool, declarations) is { } written) needs.Add((written, site));
         }
+        if (declarations.Audit is { } declared)
+            AddRefusalNeeds(needs, ModelHooks.Plain(declared.Service), host, events);
         return needs.GroupBy(n => n.Service, System.StringComparer.Ordinal)
             .OrderBy(g => g.Key, System.StringComparer.Ordinal)
             .Select(g => New(
@@ -337,16 +352,16 @@ public sealed class RegistrationGenerator : IIncrementalGenerator
             .ToList();
     }
 
-    // A caller with no user id who is refused an event type that needs one is handed to the declared audit.
-    private static IEnumerable<CsExpression> EventRequirements(
-        IReadOnlyList<McpEventDeclarations.Declared> events, ModelDeclarations declarations)
+    // A caller with no user id who is refused an event type that needs one is handed to the declared audit. So is the
+    // refusal of a tool or an event type added at run time, which no build sees: every host of a declaring project
+    // needs the service, and is named itself when nothing it declares does.
+    private static void AddRefusalNeeds(
+        List<(string Service, string Site)> needs, string audit, string host,
+        IReadOnlyList<McpEventDeclarations.Declared> events)
     {
-        if (declarations.Audit is not { } audit) yield break;
-        var sites = events.Where(e => e.Access is not null).Select(e => $"{e.Type.Name} (MCP event {e.Name})").ToList();
-        if (sites.Count > 0)
-            yield return New(
-                Runtime + "ApiLiteRequirement", TypeOf(TypeOfName(ModelHooks.Plain(audit.Service))),
-                Cs.Literal(Sites(sites)));
+        needs.AddRange(events.Where(e => e.Access is not null)
+            .Select(e => (audit, $"{e.Type.Name} (MCP event {e.Name})")));
+        if (!needs.Any(n => n.Service == audit)) needs.Add((audit, $"{host} (MCP refusals)"));
     }
 
     // A restricted action is named apart from every other: two controllers of one name, and the overloads of one method,

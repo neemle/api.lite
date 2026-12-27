@@ -34,7 +34,11 @@ Assert.Equal("forbidden", answer.Kind);
 Assert.Empty(Order);
 Assert.Empty(Access);
 Assert.Empty(Asked);
-Assert.Empty(Denials);
+// The one record is the library's own refusal, handed to the declared audit: no actor, no entity, nothing read from
+// the arguments (APIL-137).
+Assert.Equal(
+new PermissionDenialAudit(Guid.Empty, Guid.Empty, null, "mcp.tool", Guid.Empty, "tenant.perm"),
+Assert.Single(Denials));
 Assert.Equal(0, Ran);
 }
 }

@@ -47,8 +47,8 @@ public sealed class McpPermissionDenialAuditTests
         Assert.Equal(Guid.Empty, Assert.Single(Denials).EntityId);
     }
 
-    [Fact(DisplayName = "[SEC][APIL-27] a granted permission, an undeclared tool and an unauthenticated call "
-        + "file nothing")]
+    [Fact(DisplayName = "[SEC][APIL-27] a granted permission and an undeclared tool file nothing, and an "
+        + "unauthenticated call files the library's own refusal alone (APIL-137)")]
     public void Nothing_else_files_a_row()
     {
         Reset();
@@ -65,7 +65,9 @@ public sealed class McpPermissionDenialAuditTests
         Assert.Equal("Unauthorized", anonymous.Text);
         Assert.Equal(2, Asked.Count);
 
-        Assert.Empty(Denials);
+        Assert.Equal(
+            new PermissionDenialAudit(Guid.Empty, Guid.Empty, null, "mcp.tool", Guid.Empty, "tenant.denied"),
+            Assert.Single(Denials));
     }
 
     private static Diagnostic Reported(string tools)
