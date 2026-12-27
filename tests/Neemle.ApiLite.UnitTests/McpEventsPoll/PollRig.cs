@@ -31,21 +31,22 @@ internal sealed class PollRig : IDisposable
 
     internal ManualTimeProvider Clock { get; } = new();
 
+    internal IServiceProvider Services => provider;
+
     internal IMcpEventTypeRegistry Registry => provider.GetRequiredService<IMcpEventTypeRegistry>();
 
     internal IMcpEventSource Source => provider.GetRequiredService<IMcpEventSource>();
 
     internal CancellationToken Aborted { get; set; }
 
-    internal IServiceProvider Services => provider;
-
     internal static JsonElement[] Events(string body) =>
         [.. PollWire.Result(body).GetProperty("events").EnumerateArray()];
 
     internal static string[] Ids(string body) => [.. Events(body).Select(x => x.GetProperty("eventId").GetString()!)];
 
-    internal async Task Publish(string id, string data = "{}", string? arguments = null, string name = Orders) =>
-        await EventSourceRig.Publish(Source, name, arguments, data, id);
+    internal Task<McpEventOccurrence> Publish(
+        string id, string data = "{}", string? arguments = null, string name = Orders) =>
+        EventSourceRig.Publish(Source, name, arguments, data, id);
 
     internal async Task<string> From(string? arguments = null)
     {

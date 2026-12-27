@@ -26,8 +26,13 @@ internal sealed class EventsHttpRig : IAsyncDisposable
 
     internal IMcpToolRegistry Tools => host.Services.GetRequiredService<IMcpToolRegistry>();
 
+    internal IServiceProvider Services => host.Services;
+
+    internal Uri BaseAddress => host.BaseAddress;
+
     internal static async Task<EventsHttpRig> StartAsync(
-        bool events, McpEras eras = McpEras.Both, bool authenticated = false, Action<McpOptions>? configure = null)
+        bool events, McpEras eras = McpEras.Both, bool authenticated = false, Action<McpOptions>? configure = null,
+        Action<IServiceCollection>? services = null)
     {
         var started = await LoopbackMcpHost.StartAsync(
             collection =>
@@ -43,6 +48,7 @@ internal sealed class EventsHttpRig : IAsyncDisposable
                 });
                 if (authenticated) collection.AddSingleton<IAuthenticator, SecHeaderAuthenticator>();
                 collection.AddSingleton<IAuthorizer, GrantsOneUser>();
+                services?.Invoke(collection);
             },
             app => McpEndpoint.Map(
                 app, new("apil108.http", nameof(EventsHttpHost), _ => new EventsHttpHost()),
@@ -59,10 +65,12 @@ internal sealed class EventsHttpRig : IAsyncDisposable
     internal Task<(int Status, string Body)> PollAsync(string parameters, string name) =>
         PostAsync("events/poll", null, Version, parameters, name);
 
-    private async Task<(int Status, string Body)> PostAsync(
-        string method, string? user, string? version, string? parameters = null, string? name = null)
+    internal async Task PublishAsync(string id, string data = "{}") =>
+        await Source.PublishAsync(new McpEventPublication("orders", EventSources.Json(data)) { EventId = id });
+
+    internal static HttpRequestMessage Request(string method, string? parameters, string? version, string? name)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/mcp")
+        var request = new HttpRequestMessage(HttpMethod.Post, "/mcp")
         {
             Content = new StringContent(PollWire.Request(method, parameters), Encoding.UTF8, "application/json"),
         };
@@ -73,6 +81,16 @@ internal sealed class EventsHttpRig : IAsyncDisposable
         }
 
         if (name is not null) request.Headers.Add("Mcp-Name", name);
+        return request;
+    }
+
+    internal Task<HttpResponseMessage> OpenAsync(HttpRequestMessage request) =>
+        client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+
+    private async Task<(int Status, string Body)> PostAsync(
+        string method, string? user, string? version, string? parameters = null, string? name = null)
+    {
+        using var request = Request(method, parameters, version, name);
         if (user is not null) request.Headers.Add(SecHeaderAuthenticator.Header, user);
         using var response = await client.SendAsync(request);
         return ((int)response.StatusCode, await response.Content.ReadAsStringAsync());

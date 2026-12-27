@@ -29,7 +29,7 @@ public sealed class PollErrorTests
 
         var reply = await rig.PollAsync(Params(more: "\"arguments\":" + arguments));
 
-        Assert.Equal(200, reply.Status);
+        Assert.Equal(400, reply.Status);
         GoldenJson.AssertByteExact(Failure(-32602, "Invalid params: arguments " + reason), reply.Body);
     }
 
@@ -55,7 +55,7 @@ public sealed class PollErrorTests
 
         var reply = await rig.PollAsync(Params());
 
-        Assert.Equal(200, reply.Status);
+        Assert.Equal(400, reply.Status);
         GoldenJson.AssertByteExact(Failure(-32602, "Invalid params: arguments lack region"), reply.Body);
     }
 
@@ -125,19 +125,27 @@ public sealed class PollErrorTests
         GoldenJson.AssertByteExact(Failure(-32024, "Forbidden"), refused.Body);
     }
 
-    [Theory(DisplayName = "[SEC][UC-045] [APIL-111 AC3] a params member of the wrong shape answers -32602 naming it")]
+    [Theory(DisplayName = "[SEC][UC-045] [APIL-111 AC3] a params member of the wrong shape, or sent twice, answers "
+                          + "-32602 naming it")]
     [InlineData(null, "params")]
     [InlineData("[]", "params")]
     [InlineData("{}", "name")]
     [InlineData("{\"name\":5}", "name")]
     [InlineData("{\"name\":\"orders\",\"cursor\":5}", "cursor")]
     [InlineData("{\"name\":\"orders\",\"cursor\":{}}", "cursor")]
+    [InlineData("{\"name\":\"orders\"},\"params\":{\"name\":\"orders\"}", "params")]
+    [InlineData("{\"name\":\"orders\",\"name\":\"orders\"}", "name")]
+    [InlineData("{\"name\":\"orders\",\"arguments\":{\"region\":\"a\"},\"arguments\":{}}", "arguments")]
+    [InlineData("{\"name\":\"orders\",\"cursor\":\"c\",\"cursor\":null}", "cursor")]
+    [InlineData("{\"name\":\"orders\",\"maxEvents\":\"abc\",\"maxEvents\":5}", "maxEvents")]
+    [InlineData("{\"name\":\"orders\",\"maxAgeMs\":\"abc\",\"maxAgeMs\":5}", "maxAgeMs")]
     public async Task A_wrong_shape(string? parameters, string member)
     {
         using var rig = new PollRig();
 
         var reply = await rig.PollAsync(parameters);
 
+        Assert.Equal(400, reply.Status);
         GoldenJson.AssertByteExact(Failure(-32602, "Invalid params: " + member), reply.Body);
     }
 
@@ -154,7 +162,7 @@ public sealed class PollErrorTests
         using var rig = new PollRig(services: services => services.AddSingleton<IMcpEventSource>(source));
 
         await rig.PollAsync(
-            Params("held", "\"arguments\":{\"region\":\"a\"},\"maxEvents\":7,\"maxAgeMs\":9", "ORDERS"));
+            Params("held", "\"arguments\":" + RegionA + ",\"maxEvents\":7,\"maxAgeMs\":9", "ORDERS"));
         await rig.PollAsync(Params());
 
         var first = source.Reads[0];
@@ -163,7 +171,7 @@ public sealed class PollErrorTests
         Assert.Equal(PollRig.User, first.Caller!.UserId);
         var second = source.Reads[1];
         Assert.Equal((null, null, null), ((string?)second.Cursor, second.MaxEvents, second.MaxAge));
-        Assert.Equal(["{\"region\":\"a\"}", "{}"], arguments);
+        Assert.Equal([RegionA, "{}"], arguments);
     }
 
     private static PollRig Bounded() => new(options =>
@@ -172,17 +180,10 @@ public sealed class PollErrorTests
         options.EventArgumentsMaxDepth = 2;
     });
 
-    private static McpEventBatch Broken(string failure)
+    private static McpEventBatch Broken(string failure) => failure switch
     {
-        var empty = new McpEventOccurrence("evt_1", Orders, DateTimeOffset.UnixEpoch, default(JsonElement), "c");
-        return failure switch
-        {
-            "throws" => throw new InvalidOperationException("secret of the source"),
-            "cancels" => throw new OperationCanceledException("secret of the source"),
-            "no batch" => null!,
-            "no events" => new McpEventBatch(null!, "c", false, false),
-            "no occurrence" => new McpEventBatch([null!], "c", false, false),
-            _ => new McpEventBatch([empty], "c", false, false),
-        };
-    }
+        "throws" => throw new InvalidOperationException("secret of the source"),
+        "cancels" => throw new OperationCanceledException("secret of the source"),
+        _ => BrokenBatches.Of(failure),
+    };
 }

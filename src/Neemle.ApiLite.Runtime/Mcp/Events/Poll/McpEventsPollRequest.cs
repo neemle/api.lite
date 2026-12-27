@@ -7,14 +7,16 @@ internal sealed record McpEventsPollRequest(
 {
     private static readonly JsonElement NoArguments = JsonElement.Parse("{}");
 
-    internal static McpEventsPollRequest Parse(JsonElement root)
+    internal static McpEventsPollRequest Parse(JsonElement root, bool paged = true)
     {
+        RefuseRepeated(root, paged ? "maxEvents" : "heartbeatMs");
         if (!root.TryGetProperty("params", out var found) || found.ValueKind != JsonValueKind.Object)
             throw McpEventRefusedException.Invalid("params");
         var name = Member(found, "name") is { ValueKind: JsonValueKind.String } given
             ? given.GetString()!
             : throw McpEventRefusedException.Invalid("name");
-        return new(name, Given(found), From(found), Whole(found, "maxEvents"), Whole(found, "maxAgeMs"));
+        var maxEvents = paged ? Whole(found, "maxEvents") : null;
+        return new(name, Given(found), From(found), maxEvents, Whole(found, "maxAgeMs"));
     }
 
     internal McpEventRead Read(string type, McpCaller caller) => new(type)
@@ -26,8 +28,14 @@ internal sealed record McpEventsPollRequest(
         Caller = caller,
     };
 
-    private static JsonElement? Member(JsonElement parameters, string member) =>
+    internal static JsonElement? Member(JsonElement parameters, string member) =>
         parameters.TryGetProperty(member, out var value) && value.ValueKind != JsonValueKind.Null ? value : null;
+
+    private static void RefuseRepeated(JsonElement root, string own)
+    {
+        if (McpJsonRpc.RepeatedParameter(root, "name", "arguments", "cursor", "maxAgeMs", own) is { } twice)
+            throw McpEventRefusedException.Invalid(twice);
+    }
 
     private static JsonElement Given(JsonElement parameters) =>
         McpEventArguments.Present(Member(parameters, "arguments")) ?? NoArguments;

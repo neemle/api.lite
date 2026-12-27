@@ -38,6 +38,14 @@ public sealed class McpOptions
 
     private int eventNextPollMs = 30000;
 
+    private int eventStreamReadMs = 1000;
+
+    private int eventHeartbeatMs = 30000;
+
+    private int eventHeartbeatMinMs = 1000;
+
+    private int eventHeartbeatMaxMs = 60000;
+
     public bool Events { get; set; }
 
     public McpEventDelivery EventDelivery
@@ -109,6 +117,30 @@ public sealed class McpOptions
     {
         get => eventNextPollMs;
         set => eventNextPollMs = OverZero(value, nameof(EventNextPollMs));
+    }
+
+    public int EventStreamReadMs
+    {
+        get => eventStreamReadMs;
+        set => eventStreamReadMs = OverZero(value, nameof(EventStreamReadMs));
+    }
+
+    public int EventHeartbeatMs
+    {
+        get => eventHeartbeatMs;
+        set => eventHeartbeatMs = OverZero(value, nameof(EventHeartbeatMs));
+    }
+
+    public int EventHeartbeatMinMs
+    {
+        get => eventHeartbeatMinMs;
+        set => eventHeartbeatMinMs = OverZero(value, nameof(EventHeartbeatMinMs));
+    }
+
+    public int EventHeartbeatMaxMs
+    {
+        get => eventHeartbeatMaxMs;
+        set => eventHeartbeatMaxMs = OverZero(value, nameof(EventHeartbeatMaxMs));
     }
 
     public TimeSpan CacheTtl

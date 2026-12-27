@@ -47,6 +47,14 @@ internal sealed class EraRig
 
     internal Func<HttpContext, McpCaller?> Authenticate { get; init; } = _ => new McpCaller("caller-1");
 
+    internal static Task<EraAnswer> NamedAsync(
+        IServiceProvider services, string method, McpModernHandler handler, string body, string[] names)
+    {
+        var handlers = new Dictionary<string, McpModernHandler> { [method] = McpEventsGate.Guard(handler) };
+        var rig = new EraRig(handlers) { Services = services };
+        return rig.RunAsync(McpEras.Both, body, [("MCP-Protocol-Version", ["2026-07-28"]), ("Mcp-Name", names)]);
+    }
+
     internal async Task<EraAnswer> RunAsync(
         McpEras eras, string? body, IEnumerable<(string Name, string[] Values)>? headers = null,
         string? contentType = "application/json", Stream? requestBody = null, StrongBox<int>? parses = null)

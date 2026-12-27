@@ -10,7 +10,7 @@ public sealed class PollCursorTests
     private static async Task<string> RefusedAsync(PollRig rig, string cursor)
     {
         var reply = await rig.PollAsync(Params(cursor));
-        Assert.Equal(200, reply.Status);
+        Assert.Equal(400, reply.Status);
         return reply.Body;
     }
 

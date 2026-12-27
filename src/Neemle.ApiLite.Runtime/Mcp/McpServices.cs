@@ -19,6 +19,7 @@ internal static class McpServices
         services.TryAddSingleton(provider => new McpStreamBudget(
             provider.GetRequiredService<ApiLiteOptions>().Mcp.MaxStreams));
         services.TryAddSingleton(_ => new McpSignalStatus());
+        services.TryAddSingleton(_ => new McpEventStreams());
         services.TryAddSingleton(Listeners);
         services.AddHostedService(provider => new McpDistributionStart(provider));
         services.TryAddSingleton(_ => new McpModernMethodTable(new Dictionary<string, McpModernHandler>(StringComparer.Ordinal)
@@ -29,6 +30,7 @@ internal static class McpServices
             [McpSubscriptionsListen.Method] = McpSubscriptionsListen.HandleAsync,
             [McpEventsList.Method] = McpEventsGate.Guard(McpEventsList.HandleAsync),
             [McpEventsPoll.Method] = McpEventsGate.Guard(McpEventsPoll.HandleAsync),
+            [McpEventsStream.Method] = McpEventsGate.Guard(McpEventsStream.HandleAsync),
         }));
     }
 

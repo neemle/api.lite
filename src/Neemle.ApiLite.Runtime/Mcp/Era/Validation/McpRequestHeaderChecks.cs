@@ -53,7 +53,8 @@ internal static class McpRequestHeaderChecks
     }
 
     private static bool NameBearing(string? method, bool events) =>
-        method is "tools/call" or "resources/read" or "prompts/get" || (events && method is McpEventsPoll.Method);
+        method is "tools/call" or "resources/read" or "prompts/get"
+        || (events && method is McpEventsPoll.Method or McpEventsStream.Method);
 
     private static bool Differs(JsonElement element, string? header, params ReadOnlySpan<string> path)
     {

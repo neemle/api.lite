@@ -10,11 +10,9 @@ internal static class McpSubscriptionsListen
 
     internal static async Task<IResult> HandleAsync(McpModernCall call)
     {
-        if (!McpSseAccept.Allows(call.Http.Request.Headers.Accept))
-            return ApiHelpers.Error(StatusCodes.Status406NotAcceptable, McpSseBody.NotAcceptableText);
-        if (!McpStreamRequestId.Allows(call.Id))
-            return McpEraResult.Json(
-                StatusCodes.Status400BadRequest, McpWire.RpcError("null", -32600, "Invalid Request"));
+        if (McpStreamRequestId.Refusal(call) is { } refused) return refused;
+        if (Repeated(call.Root) is { } twice)
+            return McpEventsPollAnswer.Refused(call.Id, McpEventRefusedException.Invalid(twice));
         if (!TryToolsListChanged(call.Root, out var wanted))
             return McpRequestParams.Invalid(
                 call.Id, "'params' and 'notifications' are objects and 'toolsListChanged' is a boolean");
@@ -40,4 +38,15 @@ internal static class McpSubscriptionsListen
         wanted = changed.ValueKind == JsonValueKind.True;
         return true;
     }
+
+    private static string? Repeated(JsonElement root) =>
+        McpJsonRpc.RepeatedParameter(root, "notifications")
+        ?? McpJsonRpc.Twice(Filter(root).GetValueOrDefault(), "toolsListChanged");
+
+    private static JsonElement? Filter(JsonElement root) => Member(Member(root, "params"), "notifications");
+
+    private static JsonElement? Member(JsonElement? parent, string name) =>
+        parent is { ValueKind: JsonValueKind.Object } element && element.TryGetProperty(name, out var child)
+            ? child
+            : null;
 }
