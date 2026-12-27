@@ -41,6 +41,8 @@ internal sealed class EraRig
 
     internal McpModernMethodTable Methods { get; }
 
+    internal IServiceProvider? Services { get; init; }
+
     internal IReadOnlyList<string> ServedLog => served;
 
     internal Func<HttpContext, McpCaller?> Authenticate { get; init; } = _ => new McpCaller("caller-1");
@@ -58,7 +60,7 @@ internal sealed class EraRig
             services.AddSingleton(options);
         }
 
-        var context = new DefaultHttpContext { RequestServices = services.BuildServiceProvider() };
+        var context = new DefaultHttpContext { RequestServices = Services ?? services.BuildServiceProvider() };
         if (Scheme is not null) context.Request.Scheme = Scheme;
         if (Host is not null) context.Request.Host = new HostString(Host);
         if (parses is not null) context.Items[McpJsonRpc.ParseCountItem] = parses;

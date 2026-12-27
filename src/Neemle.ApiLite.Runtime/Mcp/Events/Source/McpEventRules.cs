@@ -7,7 +7,6 @@ internal sealed class McpEventRules(McpOptions options)
 {
     private const int DataMaxDepth = 64;
     private const int DefaultMaxEvents = 100;
-    private const int ShownName = 64;
 
     private readonly int payloadMaxBytes = options.EventPayloadMaxBytes;
     private readonly int maxEventsBound = options.EventMaxEventsBound;
@@ -65,9 +64,6 @@ internal sealed class McpEventRules(McpOptions options)
     private static McpEventRefusedException Range(string member, int bound) =>
         new(member, $"Invalid params: {member} is between 1 and {bound}");
 
-    private static McpEventRefusedException Payload(string name, string reason)
-    {
-        var shown = string.Concat(name.EnumerateRunes().Take(ShownName));
-        return new("data", $"Invalid params: data of event type '{shown}' {reason}");
-    }
+    private static McpEventRefusedException Payload(string name, string reason) =>
+        new("data", $"Invalid params: data of event type '{McpDisplayName.Of(name)}' {reason}");
 }

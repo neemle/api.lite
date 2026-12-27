@@ -28,6 +28,7 @@ internal static class McpServices
             ["tools/call"] = McpModernToolsCall.HandleAsync,
             [McpSubscriptionsListen.Method] = McpSubscriptionsListen.HandleAsync,
             [McpEventsList.Method] = McpEventsGate.Guard(McpEventsList.HandleAsync),
+            [McpEventsPoll.Method] = McpEventsGate.Guard(McpEventsPoll.HandleAsync),
         }));
     }
 

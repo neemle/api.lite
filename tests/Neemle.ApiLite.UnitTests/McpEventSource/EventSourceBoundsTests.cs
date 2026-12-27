@@ -11,9 +11,6 @@ public sealed class EventSourceBoundsTests
 {
     private static string Sized(int bytes) => "{\"k\":\"" + new string('s', bytes - 8) + "\"}";
 
-    private static string Nested(int levels) =>
-        "{\"a\":" + new string('[', levels - 1) + new string(']', levels - 1) + "}";
-
     private static async Task<McpEventRefusedException> Refused(
         IMcpEventSource source, McpEventPublication publication) =>
         await Assert.ThrowsAsync<McpEventRefusedException>(async () => await source.PublishAsync(publication));
@@ -49,11 +46,11 @@ public sealed class EventSourceBoundsTests
     public async Task The_argument_depth(int bound)
     {
         var source = Source(o => o.EventArgumentsMaxDepth = bound);
-        var deepest = bound == 1 ? "{\"a\":1}" : Nested(bound);
-        var objects = string.Concat(Enumerable.Repeat("{\"a\":", bound + 1)) + "1" + new string('}', bound + 1);
+        var deepest = bound == 1 ? "{\"a\":1}" : NestedJson.Arrays(bound);
+        var objects = NestedJson.Objects(bound + 1);
 
         await Publish(source, arguments: deepest);
-        var arrays = await ArgumentsRefused(source, Json(Nested(bound + 1), 128));
+        var arrays = await ArgumentsRefused(source, Json(NestedJson.Arrays(bound + 1), 128));
         var members = await ArgumentsRefused(source, Json(objects, 128));
 
         Assert.Equal(("arguments", $"Invalid params: arguments is nested over {bound} levels"), arrays);
@@ -66,7 +63,7 @@ public sealed class EventSourceBoundsTests
     {
         var source = Source(o => o.EventArgumentsMaxBytes = 1_000_000);
 
-        var refused = await ArgumentsRefused(source, Json(Nested(100_000), 100_001));
+        var refused = await ArgumentsRefused(source, Json(NestedJson.Arrays(100_000), 100_001));
 
         Assert.Equal(("arguments", "Invalid params: arguments is nested over 16 levels"), refused);
     }
@@ -118,7 +115,7 @@ public sealed class EventSourceBoundsTests
     public async Task The_payload_shape()
     {
         var source = Source();
-        var objects = string.Concat(Enumerable.Repeat("{\"a\":", 65)) + "1" + new string('}', 65);
+        var objects = NestedJson.Objects(65);
 
         await Publish(source, data: new string('[', 64) + new string(']', 64));
         await Publish(source, data: "null");
@@ -177,13 +174,9 @@ public sealed class EventSourceBoundsTests
     [InlineData("{ \"a\" : 1, // one\n }")]
     public async Task Every_payload_is_kept_as_written(string text)
     {
-        var options = new JsonDocumentOptions
-        {
-            CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true,
-        };
         var source = Source();
         var first = await From(source);
-        using var document = JsonDocument.Parse(text, options);
+        using var document = JsonDocument.Parse(text, EventSources.Lenient);
 
         await source.PublishAsync(new McpEventPublication("orders", document.RootElement));
         var held = Assert.Single((await Read(source, first)).Events);

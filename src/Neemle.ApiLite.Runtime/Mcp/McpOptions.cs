@@ -36,6 +36,8 @@ public sealed class McpOptions
 
     private int eventArgumentsMaxDepth = 16;
 
+    private int eventNextPollMs = 30000;
+
     public bool Events { get; set; }
 
     public McpEventDelivery EventDelivery
@@ -101,6 +103,12 @@ public sealed class McpOptions
         set => eventArgumentsMaxDepth = value is >= 1 and <= 64
             ? value
             : throw new ArgumentOutOfRangeException(nameof(value), value, "EventArgumentsMaxDepth is 1 to 64");
+    }
+
+    public int EventNextPollMs
+    {
+        get => eventNextPollMs;
+        set => eventNextPollMs = OverZero(value, nameof(EventNextPollMs));
     }
 
     public TimeSpan CacheTtl

@@ -8,21 +8,13 @@ internal static class EventSourceRig
     internal const string Refusal =
         "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32602,\"message\":\"Invalid params: cursor\"}}";
 
-    internal static byte[] Key => [.. Enumerable.Range(0, 32).Select(i => (byte)i)];
+    internal static byte[] Key => EventSources.Key;
 
-    internal static JsonElement Json(string text, int depth = 64)
-    {
-        using var document = JsonDocument.Parse(text, new JsonDocumentOptions { MaxDepth = depth });
-        return document.RootElement.Clone();
-    }
+    internal static JsonElement Json(string text, int depth = 64) => EventSources.Json(text, depth);
 
     internal static InMemoryMcpEventSource Source(
-        Action<McpOptions>? configure = null, McpRandomSource? random = null)
-    {
-        var options = new McpOptions { EventCursorKey = Key, TimeProvider = new ManualTimeProvider() };
-        configure?.Invoke(options);
-        return new InMemoryMcpEventSource(options, random ?? new EventSourceRandom(1000));
-    }
+        Action<McpOptions>? configure = null, McpRandomSource? random = null) =>
+        EventSources.Source(configure, random ?? new EventSourceRandom(1000));
 
     internal static async Task<McpEventOccurrence> Publish(
         IMcpEventSource source, string name = "orders", string? arguments = null, string data = "{}",
