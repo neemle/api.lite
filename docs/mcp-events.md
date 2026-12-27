@@ -34,7 +34,9 @@ public sealed record AlertRaised(string Text);
 `[McpEvent]` takes `Description`, `Delivery` (left unset, the modes the host enabled) and `Arguments` (the record of a
 subscription's arguments; left unset, an object with no member). The access of the type is its `[Authorize]` or
 `[RequirePermission]`; a permission needs a registered `IAuthorizer`. The build reports `APILITE052`, `APILITE053` and
-`APILITE068` ([diagnostics](diagnostics.md)).
+`APILITE068` ([diagnostics](diagnostics.md)). An `[Authorize]` that carries an argument, such as
+`[Authorize(Scheme = ...)]`, counts as no access, even with a `[RequirePermission]` beside it: the build reports
+`APILITE053` and start-up refuses the type.
 
 A host adds and removes types at run time through `IMcpEventTypeRegistry` (`Add`, `Remove`, `Apply`); a change is all or
 none. An `McpEventType` carries a `McpToolSecurity`: an access and an optional gate of the application.
