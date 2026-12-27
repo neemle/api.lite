@@ -90,10 +90,10 @@ public sealed class ApiParamLongBoundsTests
     }
 
     [Theory(DisplayName = "[SEC][UC-026] a long beyond a bound of 2^53 or more is refused, however close to it")]
-    [InlineData("id", "?id=9007199254740993", "id must be at most 9.007199254740992E+15")]
-    [InlineData("range", "?top=9007199254740993", "top must be at most 9.007199254740992E+15")]
-    [InlineData("range", "?bottom=-9007199254740993", "bottom must be at least -9.007199254740992E+15")]
-    [InlineData("written", "?most=9007199254740993", "most must be at most 9.007199254740992E+15")]
+    [InlineData("id", "?id=9007199254740993", "id must be at most 9007199254740992")]
+    [InlineData("range", "?top=9007199254740993", "top must be at most 9007199254740992")]
+    [InlineData("range", "?bottom=-9007199254740993", "bottom must be at least -9007199254740992")]
+    [InlineData("written", "?most=9007199254740993", "most must be at most 9007199254740992")]
     [InlineData("power", "?top=4611686018427388001", "top must be at most 4.611686018427388E+18")]
     [InlineData("power", "?bottom=-4611686018427388001", "bottom must be at least -4.611686018427388E+18")]
     [InlineData("unheld", "?small=0", "small must be at least 1E-30")]
@@ -116,10 +116,10 @@ public sealed class ApiParamLongBoundsTests
 
     public static TheoryData<string, object, string> Beyond() => new()
     {
-        { "Top", 9007199254740993L, "V must be at most 9.007199254740992E+15" },
-        { "Bottom", -9007199254740993L, "V must be at least -9.007199254740992E+15" },
-        { "Unsigned", 9007199254740993UL, "V must be at most 9.007199254740992E+15" },
-        { "Money", 9007199254740992.0000000001m, "V must be at most 9.007199254740992E+15" },
+        { "Top", 9007199254740993L, "V must be at most 9007199254740992" },
+        { "Bottom", -9007199254740993L, "V must be at least -9007199254740992" },
+        { "Unsigned", 9007199254740993UL, "V must be at most 9007199254740992" },
+        { "Money", 9007199254740992.0000000001m, "V must be at most 9007199254740992" },
     };
 
     [Theory(DisplayName = "[SEC][UC-025] a long, ulong or decimal body member is compared with a double bound exactly")]
