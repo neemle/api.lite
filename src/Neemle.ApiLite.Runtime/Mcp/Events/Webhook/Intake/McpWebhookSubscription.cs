@@ -11,8 +11,17 @@ namespace Neemle.ApiLite;
 public sealed record McpWebhookSubscription(
     string Id, McpCaller Caller, string Name, string Arguments, Uri Url, string Secret, string Cursor)
 {
+    /// <summary>The input schema of the event type at subscribe; a changed one ends the subscription.</summary>
+    public string InputSchema { get; init; } = "";
+
+    /// <summary>The payload schema of the event type at subscribe; a changed one ends the subscription.</summary>
+    public string PayloadSchema { get; init; } = "";
+
     /// <summary>The age limit the subscription asked for.</summary>
     public int? MaxAgeMs { get; init; }
+
+    /// <summary>When that limit was asked; a later replay allows for the time passed since. A store keeps both.</summary>
+    public DateTimeOffset MaxAgeAskedAt { get; init; }
 
     /// <summary>When the subscription ends unless it is refreshed; null: it does not expire.</summary>
     public DateTimeOffset? RefreshBefore { get; init; }
