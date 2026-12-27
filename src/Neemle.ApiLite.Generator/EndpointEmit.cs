@@ -22,7 +22,8 @@ internal sealed record EndpointAction(
     string? OkTypeName,
     string? OkJsonLiteType = null,
     bool OkStatus = false,
-    ModelHookPlan? Hook = null);
+    ModelHookPlan? Hook = null,
+    string? Schemes = null);
 
 internal sealed record EndpointDenialAudit(
     string EntityType, string Attempted, CsExpression EntityId, string? EntityIdParameter = null);
@@ -58,8 +59,16 @@ internal static class EndpointEmit
         s.AddRange(a.Bindings);
         s.Add(Invoke(b, a));
         var handler = Cs.AsyncLambda(Cs.Body(s.ToArray()), Cs.LambdaParameter("ctx", Cs.Type("HttpContext")));
-        return Cs.Statement(Cs.Id("app").Member("Map" + a.Verb).Call(Cs.Literal(a.Route), handler));
+        var mapped = Cs.Id("app").Member("Map" + a.Verb).Call(Cs.Literal(a.Route), handler);
+        return Cs.Statement(a.Schemes is { } schemes ? Restricted(mapped, schemes) : mapped);
     }
+
+    // The action's restriction is endpoint metadata: the provider step reads it before it picks a principal.
+    private static CsExpression Restricted(CsExpression mapped, string schemes) =>
+        mapped.Member("WithMetadata").Call(New(Global("Neemle.ApiLite.AuthorizeAttribute")) with
+        {
+            Initializer = McpToolEmit.Initializer(Cs.Assign(Cs.Id("Scheme"), Cs.Literal(schemes))),
+        });
 
     // A stage that refuses and has answered nothing leaves the request looking successful: 403, through the bound
     // helper.

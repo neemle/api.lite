@@ -9,7 +9,9 @@ using System.Xml.Linq;
 //
 //   dotnet scripts/CoverageGaps.cs <results-dir>   per class of every package of the stage's Cobertura files: the
 //                                                  uncovered methods, the uncovered lines (ranges) and the lines
-//                                                  with a branch that is not taken, each line named by its file
+//                                                  with a branch that is not taken, each line named by its file;
+//                                                  then one row per source file, the covered ones included, with
+//                                                  its lines, branches and methods hit of valid
 //   dotnet scripts/CoverageGaps.cs selftest        plants a partial class whose two files have the SAME line number,
 //                                                  one covered and one not, and checks that the gap is named
 //
@@ -28,16 +30,21 @@ internal static class CoverageGaps
         var files = Directory.GetFiles(dir, "coverage.cobertura.xml", SearchOption.AllDirectories)
             .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}In{Path.DirectorySeparatorChar}")).ToArray();
         var classes = new SortedDictionary<string, Gaps>(StringComparer.Ordinal);
+        var sources = new SortedDictionary<string, Gaps>(StringComparer.Ordinal);
         foreach (var file in files)
             foreach (var cls in XDocument.Load(file).Descendants("class"))
             {
                 var package = (string)cls.Ancestors("package").First().Attribute("name")!;
                 var key = $"{package} {(string)cls.Attribute("name")!}";
-                (classes.TryGetValue(key, out var gaps) ? gaps : classes[key] = new Gaps()).Add(cls);
+                (classes.TryGetValue(key, out var gaps) ? gaps : classes[key] = new Gaps()).Add(cls, "");
+                // By file, two classes of one file may both have a method of one name: the class is part of its key.
+                var source = (string?)cls.Attribute("filename") ?? "";
+                (sources.TryGetValue(source, out var held) ? held : sources[source] = new Gaps()).Add(cls, key + " ");
             }
 
         foreach (var (name, gaps) in classes.Where(c => c.Value.HasGap)) gaps.Print(name, output);
         output.WriteLine($"{classes.Count(c => c.Value.HasGap)} of {classes.Count} classes have a gap");
+        foreach (var (source, counted) in sources) output.WriteLine($"file {source}: {counted.Counts()}");
         return 0;
     }
 
@@ -58,7 +65,8 @@ internal static class CoverageGaps
         var bad = new[]
         {
             "P.Partial (A.cs, B.cs): lines 3/4, branches 1/2, methods 3/3", "lines: B.cs: 5", "branches: B.cs:6(1/2)",
-            "1 of 1 classes have a gap",
+            "1 of 1 classes have a gap", "file A.cs: lines 1/1, branches 0/0, methods 1/1",
+            "file B.cs: lines 2/3, branches 1/2, methods 2/2",
         }.Where(expected => !said.Contains(expected, StringComparison.Ordinal))
             .Select(expected => $"the output does not say '{expected}'").ToList();
         if (said.Contains("A.cs:5", StringComparison.Ordinal)) bad.Add("the covered line 5 of A.cs is named as a gap");
@@ -90,13 +98,13 @@ internal static class CoverageGaps
         internal bool HasGap => methods.Values.Any(c => !c) || lines.Values.Any(h => h == 0)
             || branches.Values.Any(b => b.Hit < b.Valid);
 
-        internal void Add(XElement cls)
+        internal void Add(XElement cls, string owner)
         {
             var file = (string?)cls.Attribute("filename") ?? "";
             files.Add(file);
             foreach (var method in cls.Descendants("method"))
             {
-                var key = $"{(string)method.Attribute("name")!}{(string?)method.Attribute("signature")}";
+                var key = $"{owner}{(string)method.Attribute("name")!}{(string?)method.Attribute("signature")}";
                 var covered = false;
                 foreach (var line in method.Descendants("line"))
                 {
@@ -120,12 +128,13 @@ internal static class CoverageGaps
             branches[at] = (Math.Max(before.Hit, now.Hit), Math.Max(before.Valid, now.Valid));
         }
 
+        internal string Counts() => $"lines {lines.Values.Count(h => h > 0)}/{lines.Count}, "
+            + $"branches {branches.Values.Sum(b => b.Hit)}/{branches.Values.Sum(b => b.Valid)}, "
+            + $"methods {methods.Values.Count(c => c)}/{methods.Count}";
+
         internal void Print(string name, TextWriter output)
         {
-            output.WriteLine($"{name} ({string.Join(", ", files)}): "
-                + $"lines {lines.Values.Count(h => h > 0)}/{lines.Count}, "
-                + $"branches {branches.Values.Sum(b => b.Hit)}/{branches.Values.Sum(b => b.Valid)}, "
-                + $"methods {methods.Values.Count(c => c)}/{methods.Count}");
+            output.WriteLine($"{name} ({string.Join(", ", files)}): {Counts()}");
             var uncovered = methods.Where(m => !m.Value).Select(m => m.Key).ToList();
             if (uncovered.Count > 0) output.WriteLine("    methods: " + string.Join(" ; ", uncovered));
             var missing = lines.Where(l => l.Value == 0).Select(l => l.Key).Order().ToList();
