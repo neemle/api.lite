@@ -70,9 +70,9 @@ public sealed class EraParseOnceTests
     [InlineData(McpEras.Both, ToolsList, null, 200)]
     [InlineData(McpEras.Both, Broken, null, 200)]
     [InlineData(McpEras.Both, ToolsList, "2026-07-28", 200)]
-    [InlineData(McpEras.Both, Broken, "2026-07-28", 200)]
+    [InlineData(McpEras.Both, Broken, "2026-07-28", 400)]
     [InlineData(McpEras.Modern, ToolsList, "2026-07-28", 200)]
-    [InlineData(McpEras.Modern, Broken, "2026-07-28", 200)]
+    [InlineData(McpEras.Modern, Broken, "2026-07-28", 400)]
     [InlineData(McpEras.Modern, ToolsList, null, 400)]
     public async Task A_body_is_parsed_once_by_the_endpoint(McpEras eras, string body, string? version, int status)
     {
@@ -81,7 +81,8 @@ public sealed class EraParseOnceTests
         using var client = new HttpClient { BaseAddress = host.BaseAddress, Timeout = TimeSpan.FromSeconds(10) };
         using var request = new HttpRequestMessage(HttpMethod.Post, "/mcp")
         {
-            Content = new StringContent(body, Encoding.UTF8, "application/json"),
+            Content = new StringContent(
+                version is null ? body : ModernMeta.Complete(body), Encoding.UTF8, "application/json"),
         };
         if (version is not null) request.Headers.TryAddWithoutValidation(Version, version);
         if (version is not null) request.Headers.TryAddWithoutValidation("Mcp-Method", "tools/list");

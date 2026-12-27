@@ -321,14 +321,14 @@ public sealed class RuntimeMcpArgsTests
         Assert.StartsWith("outer.a must be an array of objects", at);
     }
 
-    [Fact(DisplayName = "TryDate reads a date string, treats absent, null and blank as unset, and refuses the rest")]
+    [Fact(DisplayName = "TryDate reads a date string, treats absent and null as unset, and refuses the rest")]
     public void TryDate_reads_dates()
     {
         Assert.True(McpArgs.TryDate(NotAnObject, "a", out var value, out _));
         Assert.Null(value);
         Assert.True(McpArgs.TryDate(Of("1"), "b", out value, out _));
         Assert.True(McpArgs.TryDate(Of("null"), "a", out value, out _));
-        Assert.True(McpArgs.TryDate(Of("\"  \""), "a", out value, out _));
+        Assert.False(McpArgs.TryDate(Of("\"  \""), "a", out value, out _));
         Assert.Null(value);
         Assert.True(McpArgs.TryDate(Of("\"2026-08-01\""), "a", out value, out _));
         Assert.Equal(new DateTime(2026, 8, 1), value);

@@ -98,7 +98,8 @@ public sealed class DiscoveryEraTests
         using var request = new HttpRequestMessage(HttpMethod.Post, "/mcp")
         {
             Content = new StringContent(
-                $$"""{"jsonrpc":"2.0","id":1,"method":"{{method}}"}""", Encoding.UTF8, "application/json"),
+                ModernMeta.Complete($$"""{"jsonrpc":"2.0","id":1,"method":"{{method}}"}"""), Encoding.UTF8,
+                "application/json"),
         };
         request.Headers.Add("MCP-Protocol-Version", DiscoveryRig.ModernVersion);
         request.Headers.Add("Mcp-Method", method);

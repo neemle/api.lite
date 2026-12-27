@@ -30,6 +30,8 @@ public class ApiLiteBindingsTests
         ("ActorEnter", ""),
         ("UniqueViolationCatch", ""),
         ("Json", "jsonlite"),
+        ("PublishValidation", "false"),
+        ("ValidationErrors", "first"),
     ];
 
     private static string Fixture(string name)

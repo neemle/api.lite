@@ -47,6 +47,7 @@ public sealed class ChallengeHttpTests
         };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", "presented");
         if (era == Legacy) return request;
+        request.Content = new StringContent(ModernMeta.Complete(WireText.ToolsList), Encoding.UTF8, "application/json");
         request.Headers.Add(McpJsonRpc.ProtocolVersionHeader, McpJsonRpc.ModernProtocolVersion);
         request.Headers.Add(McpRequestHeaderChecks.MethodHeader, "tools/list");
         return request;

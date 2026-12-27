@@ -30,6 +30,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
         ApiPipeline.EmitControllers(context, standDown, bindings, declarations, ApiPipeline.Buildable(read));
         ReportParameterProblems(context, standDown, bindings);
         InertToolParameters.Register(context, standDown);
+        RestBodyProse.Register(context, standDown);
     }
 
     private static void ReportParameterProblems(
@@ -103,10 +104,10 @@ public sealed class ApiGenerator : IIncrementalGenerator
         ReadController(s, ModelDeclarations.Empty);
 
     internal static Controller ReadController(
-        INamedTypeSymbol s, ModelDeclarations declarations, OpenApiWireSettings? wire = null)
+        INamedTypeSymbol s, ModelDeclarations declarations, OpenApiWireSettings? wire = null, bool list = false)
     {
         var deps = PublicConstructor(s)!.Parameters.Select(p => p.Type.ToDisplayString()).ToImmutableArray();
-        var checks = new BodyChecks(s.ContainingAssembly, wire);
+        var checks = new BodyChecks(s.ContainingAssembly, wire, list);
 
         var optIn = ReadRoutePrefix(s).OptIn;
 
@@ -156,7 +157,8 @@ public sealed class ApiGenerator : IIncrementalGenerator
                 security.Permission, security.DenialAudits, ps, OutcomeCarrier(m.ReturnType),
                 OutcomeOkTypeName(m.ReturnType), security.ModelTokens, security.Gates, security.SkipResourceGates,
                 OutcomeShape(m.ReturnType)?.TypeArguments[0].ToDisplayString(), OutcomeCarriesOkStatus(m.ReturnType),
-                declarations.Models.Any(x => x.Parent is null && security.ModelTokens.Contains(x.Token))));
+                declarations.Models.Any(x => x.Parent is null && security.ModelTokens.Contains(x.Token)),
+                security.Schemes));
         }
         return new Controller(s.ContainingNamespace.DeclaredName(), s.Name, deps, actions.ToImmutableArray());
     }
@@ -167,10 +169,10 @@ public sealed class ApiGenerator : IIncrementalGenerator
             ? wrapped.TypeArguments[0]
             : null;
 
-    private static IEnumerable<CsStatement> BodyStatements(AParam p, string? json, string validation) =>
+    private static IEnumerable<CsStatement> BodyStatements(AParam p, string? json, ApiLiteBindings b) =>
         BodyEmit.Statements(new BodyBinding(
-            p.TypeFull, p.Name, json, p.BodyTypeName!, p.Validate, validation, p.Maps, p.Underlying,
-            p.ValueBody, p.RestValidator ? "ValidateRest" : "Validate", p.Shape));
+            p.TypeFull, p.Name, json, p.BodyTypeName!, p.Validate, b.McpArgumentValidation, p.Maps, p.Underlying,
+            p.ValueBody, p.RestValidator ? "ValidateRest" : "Validate", p.Shape, ValidationOptions.From(b).ListErrors));
 
     // A REST body parameter whose type carries Neemle.ApiLite.Validation rules that no generated validator checks.
     internal sealed record UncheckedBody(
@@ -184,14 +186,14 @@ public sealed class ApiGenerator : IIncrementalGenerator
         UnconstructibleController? Unconstructible = null);
 
     internal static ControllerRead ReadControllerAndUncheckedBodies(
-        INamedTypeSymbol s, ModelDeclarations declarations, OpenApiWireSettings wire)
+        INamedTypeSymbol s, ModelDeclarations declarations, OpenApiWireSettings wire, bool list = false)
     {
         if (PublicConstructor(s) is null)
             return new ControllerRead(
                 null, ImmutableArray<UncheckedBody>.Empty,
                 // A controller is read from its declaration, so it has a source location.
                 new UnconstructibleController(s.Locations[0], s.ToDisplayString()));
-        var controller = ReadController(s, declarations, wire);
+        var controller = ReadController(s, declarations, wire, list);
         var found = ImmutableArray.CreateBuilder<UncheckedBody>();
         // ReadController adds one action per VerbActions entry and one AParam per parameter, in order: the body
         // classification is the one it made, not a second test.
@@ -279,6 +281,8 @@ public sealed class ApiGenerator : IIncrementalGenerator
 
                 var permissionDenialAudit = ValidatePermissionDenialAudit(spc, a, plan);
 
+                if (a.Schemes is { } schemes) ReportSchemeList(spc, a, schemes);
+
                 var outcomeOkTypeName = a.OutcomeCarrier == b.Outcome ? a.OutcomeOkTypeName : null;
                 if (outcomeOkTypeName is not null && json is null && !b.UsesJsonLite)
                     spc.ReportDiagnostic(Diagnostic.Create(OutcomeWithoutJsonContext, null, a.Name, a.Route));
@@ -324,7 +328,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
                             }
                             else
                             {
-                                bindings.AddRange(BodyStatements(p, json, b.McpArgumentValidation));
+                                bindings.AddRange(BodyStatements(p, json, b));
                             }
                             break;
                     }
@@ -352,7 +356,8 @@ public sealed class ApiGenerator : IIncrementalGenerator
                     isOutcome ? outcomeOkTypeName : null,
                     isOutcome && b.UsesJsonLite ? a.OutcomeOkTypeFull : null,
                     isOutcome && a.OutcomeOkStatus,
-                    plan));
+                    plan,
+                    a.Schemes));
             }
         }
 
@@ -508,7 +513,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
 
         string kind;
         string? queryType = null;
-        if (role == ParameterRole.Route) kind = "route";
+        if (role == ParameterRole.Route) { kind = "route"; queryType = QueryTypeOf(p.Type); }
         else if (role == ParameterRole.Query) { kind = "query"; queryType = QueryTypeOf(p.Type); }
         else if (!published && new McpToolGenerator(b).BindsOneArgument(p.Type)) kind = "mcp";
         else
@@ -710,6 +715,30 @@ public sealed class ApiGenerator : IIncrementalGenerator
         "being verified.",
         "ApiLite", DiagnosticSeverity.Error, true);
 
+    private static void ReportSchemeList(SourceProductionContext spc, Action action, string list)
+    {
+        var elements = ProviderName.Split(list);
+        foreach (var element in elements.Where(e => !ProviderName.IsValid(e)))
+            spc.ReportDiagnostic(Diagnostic.Create(
+                MalformedSchemeList, null, action.Name, action.Route, list, element));
+        foreach (var repeated in elements.Where(e => ProviderName.IsValid(e))
+                     .GroupBy(e => e, System.StringComparer.Ordinal).Where(g => g.Count() > 1))
+            spc.ReportDiagnostic(Diagnostic.Create(
+                RepeatedScheme, null, action.Name, action.Route, repeated.Key, list));
+    }
+
+    internal static readonly DiagnosticDescriptor MalformedSchemeList = new(
+        "APILITE067", "An [Authorize(Scheme = ...)] list is malformed",
+        "Action '{0}' (route '{1}') declares [Authorize(Scheme = \"{2}\")] with the element '{3}', which is not a " +
+        "provider name. The list is split on ',' with nothing trimmed, and each element is letters, digits, '.', " +
+        "'_' and '-'.",
+        "ApiLite", DiagnosticSeverity.Error, true);
+
+    internal static readonly DiagnosticDescriptor RepeatedScheme = new(
+        "APILITE051", "An [Authorize(Scheme = ...)] list names a scheme twice",
+        "Action '{0}' (route '{1}') names '{2}' twice in [Authorize(Scheme = \"{3}\")]. Name each provider once.",
+        "ApiLite", DiagnosticSeverity.Error, true);
+
     private static readonly DiagnosticDescriptor LeadingSlashInActionRoute = new(
         "APILITE003", "Opted-in action route begins with a leading slash",
         "Action route '{0}' begins with '/'; when the controller opts into the route-prefix model " +
@@ -749,7 +778,7 @@ public sealed class ApiGenerator : IIncrementalGenerator
         string? OutcomeCarrier = null, string? OutcomeOkTypeName = null,
         EquatableArray<string> RouteTokens = default, EquatableArray<GateUse> Gates = default,
         bool SkipResourceGates = false, string? OutcomeOkTypeFull = null, bool OutcomeOkStatus = false,
-        bool NamesRootModelToken = false)
+        bool NamesRootModelToken = false, string? Schemes = null)
     {
         internal EquatableArray<string> HookTokens => ModelHooks.HookTokens(SkipResourceGates, RouteTokens);
 
