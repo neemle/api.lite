@@ -104,8 +104,41 @@ public sealed partial class McpToolGenerator
         };
     }
 
+    private const string PatBindingType = "Neemle.ApiLite.PatBinding";
+    private const string PatMapperType = "Neemle.ApiLite.IPatMapper";
+
+    // A [CurrentPat] parameter the application's mapper fills: a class or an interface of the host's own.
+    private static bool Mapped(ITypeSymbol type) =>
+        type.SpecialType == SpecialType.None
+        && type.TypeKind is Microsoft.CodeAnalysis.TypeKind.Class or Microsoft.CodeAnalysis.TypeKind.Interface;
+
+    private static string TokenType(IParameterSymbol p) =>
+        p.Type.WithNullableAnnotation(NullableAnnotation.None).ToDisplayString();
+
+    // The mapper is read after every gate of the tool. A parameter that takes no null answers Unauthorized when there is
+    // nothing to hand it, and the action does not run.
+    private CsExpression MappedToken(IParameterSymbol p, int position, List<CsStatement> reads)
+    {
+        var local = $"__mapped{position}";
+        reads.Add(Cs.Var(local, Gen.Generic(Gen.TypeRef(PatBindingType).Member("From"), Gen.TypeOf(TokenType(p)))
+            .Call(Cs.Id("__pat"), Cs.Id(Scope))));
+        if (p.NullableAnnotation == NullableAnnotation.Annotated) return Cs.Id(local);
+        var held = $"__held{position}";
+        reads.Add(Guard(Gen.IsNot(Cs.Id(local), Gen.Capture(held)), Cs.Return(Refusal(UnauthorizedText))));
+        return Cs.Id(held);
+    }
+
+    // The mappers a tool cannot run without: one for each parameter the mapper fills that takes no null.
+    internal static IEnumerable<string> RequiredMappers(IMethodSymbol tool) =>
+        tool.Parameters
+            .Where(p => Carries(p, CurrentPatAttribute) && p.NullableAnnotation != NullableAnnotation.Annotated
+                && p.Type.OriginalDefinition.ToDisplayString() != McpCallerType && Mapped(p.Type))
+            .Select(p => PatMapperType + "<" + TokenType(p) + ">");
+
     internal static Gen.AccessRow AccessRow(string tool, IMethodSymbol action, ActionSecurity.Security security) =>
-        new(tool, security.Authorize, security.Permission, security.Gates.Count > 0 || AsksAModel(action));
+        new(
+            tool, security.Authorize, security.Permission, security.Gates.Count > 0 || AsksAModel(action),
+            security.Schemes);
 
     private CsStatement[]? Reject(SecurityInputs input, string reason)
     {

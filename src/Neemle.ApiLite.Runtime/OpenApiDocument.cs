@@ -47,9 +47,21 @@ public static class OpenApiDocument
         var schemes = string.Join(",", securitySchemes.Select(s => Q(s.Name) + ":" + Component(s)));
         var requirements = RestSecurityJson.Requirements(securitySchemes.Select(s => (s.Name, "[]")));
         return "{\"openapi\":" + Q(info.OpenApi) + ",\"info\":{\"title\":" + Q(info.Title) + ",\"version\":" + Q(info.Version) + "},"
-            + "\"paths\":{" + SecuritySubstitution.Replace(paths, requirements) + "},"
+            + "\"paths\":{" + SecuritySubstitution.Replace(paths, list => list is null ? requirements : Listed(list, securitySchemes)) + "},"
             + "\"components\":{\"securitySchemes\":{" + schemes + "},"
             + "\"schemas\":{" + schemas + "}}}";
+    }
+
+    // An action restricted with [Authorize(Scheme = ...)]: one requirement per name it declared, each of them a scheme
+    // the document was given, so the document never names one it does not declare.
+    private static string Listed(string list, IReadOnlyList<OpenApiSecurityScheme> securitySchemes)
+    {
+        var names = SchemeList.Names(list);
+        if (names.FirstOrDefault(n => securitySchemes.All(s => s.Name != n)) is { } unknown)
+            throw new ArgumentException(
+                $"An action allows the security scheme '{unknown}' and the document was given no scheme of that name.",
+                nameof(securitySchemes));
+        return RestSecurityJson.Requirements(names.Select(n => (n, "[]")));
     }
 
     private static string Component(OpenApiSecurityScheme scheme)
