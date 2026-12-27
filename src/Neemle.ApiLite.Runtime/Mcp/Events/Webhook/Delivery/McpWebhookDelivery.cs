@@ -4,8 +4,8 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Neemle.ApiLite;
 
-// Delivery to the webhook subscriptions. The event source has no publish notification, so each subscription is read from
-// its saved position every WebhookReadMs, one pass of a subscription at a time: the position is the backlog, and a
+// Delivery to the webhook subscriptions. The event source has no publish notification, so each subscription is read
+// from its saved position every WebhookReadMs, one pass of a subscription at a time: the position is the backlog, and a
 // message that is being retried delays its own subscription only. Delivery is at least once.
 internal sealed class McpWebhookDelivery(IServiceProvider services, McpRandomSource random)
 {
