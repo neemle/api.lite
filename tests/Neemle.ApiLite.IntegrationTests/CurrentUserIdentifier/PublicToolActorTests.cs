@@ -30,7 +30,8 @@ public sealed class PublicToolActorTests
     }
 
     [Theory(DisplayName = "[SEC][UC-010] a public tool that records the actor answers a subject that is not a GUID "
-        + "with the bad-request tool error, runs and records nothing, and records an anonymous caller as no user")]
+        + "with the bad-request tool error, runs nothing and files only the library's refusal, and records an anonymous "
+        + "caller as no user")]
     [InlineData("open.write", "{}", "write", "audit:")]
     [InlineData("open.refused", ItemArguments, "refused", "denial:")]
     public async Task A_recording_tool_invents_no_actor(string tool, string arguments, string ran, string record)
@@ -47,7 +48,8 @@ public sealed class PublicToolActorTests
 
         CurrentUserRefusal.IsToolError(refused.Body);
         Assert.DoesNotContain(Alice, refused.Body);
-        Assert.Empty(asked);
+        // The one call is the declared denial audit, handed the library's refusal with no actor (APIL-137).
+        Assert.Equal(["Record:" + NoUser], asked);
         Assert.Empty(before);
         Assert.Equal([ran, record + NoUser], anonymous);
         Assert.Equal(["actor:" + User, ran, record + User], live.Ran());
@@ -77,7 +79,8 @@ public sealed class PublicToolActorTests
         await live.OwnEndpoint("who.mine", "auth0|abc", Guid.Parse(User));
 
         CurrentUserRefusal.IsToolError(refused);
-        Assert.Empty(asked);
+        // The one call is the declared denial audit, handed the library's refusal with no actor (APIL-137).
+        Assert.Equal(["Record:" + NoUser], asked);
         Assert.Empty(before);
         Assert.Equal(["actor:" + User, "mine:" + User], live.Ran());
     }

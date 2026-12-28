@@ -116,8 +116,8 @@ public sealed class McpLibraryRefusalAuditTests
             "tools/call", request.RootElement, "2", new McpCaller(subject), provider, new ApiLiteOptions()));
 
         Assert.Equal(refused, answer.IsError);
-        Assert.Equal(
-            refused ? [Row(Guid.Empty, "mcp.tool", "open.write")] : [], McpSecurityFixtures.Denials.ToArray());
+        PermissionDenialAudit[] expected = refused ? [Row(Guid.Empty, "mcp.tool", "open.write")] : [];
+        Assert.Equal(expected, McpSecurityFixtures.Denials);
     }
 
     [Fact(DisplayName = "[SEC][UC-047] [APIL-137] a permission of a tool added at run time, in a host with no "
