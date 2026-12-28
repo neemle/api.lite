@@ -1,6 +1,6 @@
 name: ci
 
-# DO NOT MERGE. The first run of the APIL-74 FULL round 2 reviewer test, on the code without the fix for it (4ebb84ac),
+# DO NOT MERGE. The first run of the APIL-74 FULL round 3 reviewer tests, on the code without the fix for them (59e11d79),
 # with --network none. This file replaces the workflow on the proof branch only.
 on:
   push:
@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 env:
-  UNFIXED_SHA: 4ebb84ac89566cf60e51e07859eb6e5bc8109382
+  UNFIXED_SHA: 59e11d793b31a4cf0d3ce037d715536a0dc46738
 
 jobs:
   proof:
@@ -30,11 +30,12 @@ jobs:
           docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/unfixed:/src" apilite-proof \
             dotnet build tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release
 
-      - name: Run the test with --network none
+      - name: Run the tests with --network none
         run: |
           set -uo pipefail
           proof=0
-          filter='FullyQualifiedName~SseAcceptCharsetAttackTests'
+          filter='FullyQualifiedName~SseAcceptParameterPrecedenceAttackTests'
+          filter="$filter|FullyQualifiedName~SseAcceptQuotedCharsetAttackTests"
           if docker run --rm --network none --user "$(id -u):$(id -g)" -v "$PWD/unfixed:/src" apilite-proof \
             bash -c 'echo "routes: $(tail -n +2 /proc/net/route | wc -l)"
               dotnet test tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release --no-build \
@@ -47,6 +48,6 @@ jobs:
           }
 
           expect '^routes: 0$'
-          expect 'Total tests: 2$'
-          expect 'Failed: 2$'
+          expect 'Total tests: 3$'
+          expect 'Failed: 3$'
           exit "$proof"
