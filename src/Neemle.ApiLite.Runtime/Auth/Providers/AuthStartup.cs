@@ -11,7 +11,7 @@ internal static class AuthStartup
             [.. hosts.OrderBy(h => h.Assembly, StringComparer.Ordinal).SelectMany(h => h.Requires ?? [])];
 
         // Nothing declares a requirement for another surface.
-        return Refusals(auth, surface => surface switch { AuthSurface.Rest => rest, AuthSurface.Mcp => mcp, _ => [] });
+        return Refusals(auth, surface => surface switch { AuthSurface.Rest => rest, AuthSurface.Mcp => mcp, _ => rest });
     }
 
     internal static IReadOnlyList<string> Refusals(
