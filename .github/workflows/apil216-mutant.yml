@@ -1,0 +1,34 @@
+name: apil-216 throwaway
+
+on:
+  push:
+    branches:
+      - 'mutant/apil-216-*'
+
+permissions:
+  contents: read
+
+jobs:
+  isolated:
+    name: APIL-216 first run of the review test, no network
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      APILITE_TEST_IMAGE: apilite-test:local
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build the test image and the unit tests
+        run: |
+          export HOST_UID="$(id -u)" HOST_GID="$(id -g)"
+          mkdir -p .dev-data/nuget .dev-data/nuget-http .dev-temp
+          docker compose -f docker/test/compose.yml build --quiet tests
+          docker compose -f docker/test/compose.yml run --rm tests \
+            dotnet build tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release
+      - name: Run the review test with no network
+        run: |
+          docker run --rm --init --network none --user "$(id -u):$(id -g)" \
+            --mount "type=bind,src=$PWD,dst=/src" --workdir /src "$APILITE_TEST_IMAGE" \
+            dotnet test tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release --no-build \
+              --filter 'FullyQualifiedName~McpCombinedGateCoverageTests' --logger 'console;verbosity=normal'
