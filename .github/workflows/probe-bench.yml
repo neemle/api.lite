@@ -1,0 +1,59 @@
+# APIL-224: the bench of the probes P1, P2 and P3 of APIL-144. PROBE, NEVER MERGE: this file and probes/ live on the
+# probe branch only. One job per folder of probes/; probes/bench.sh says what such a folder holds. Public repository:
+# test data only, no secret, nothing released or published beyond the run's own artifacts.
+name: probe-bench
+
+on:
+  pull_request:
+    paths:
+      - 'probes/**'
+      - '.github/workflows/probe-bench.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  list:
+    name: list probes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      probes: ${{ steps.list.outputs.probes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: List the probe folders
+        id: list
+        shell: bash
+        run: |
+          probes="$(find probes -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort | jq -R . | jq -sc .)"
+          echo "$probes"
+          [ "$probes" != "[]" ]
+          echo "probes=$probes" >> "$GITHUB_OUTPUT"
+
+  probe:
+    name: probe ${{ matrix.probe }}
+    needs: list
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        probe: ${{ fromJSON(needs.list.outputs.probes) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Publish the server, start it and call it
+        env:
+          PROBE: ${{ matrix.probe }}
+        run: bash probes/bench.sh "$PROBE"
+      - name: Upload the publish log and the client output
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: probe-${{ matrix.probe }}
+          path: .dev-temp/probes/${{ matrix.probe }}/
+          if-no-files-found: error
+          include-hidden-files: true
