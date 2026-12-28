@@ -338,6 +338,12 @@ internal static class McpGoldenSource
                 [McpTool("gate.keyed", Description = "d", Mask = "Masked", View = typeof(ThingView))]
                 public Task<Outcome<Thing>> GateKeyed(Guid tenantId) => throw new NotImplementedException();
 
+                [Owner]
+                [RequirePermission("items.write")]
+                [McpAccess(McpAccessClass.Bound, Model = "tenantId", Arg = "tenantId")]
+                [McpTool("permission.gated", Description = "d", Mask = "Masked", View = typeof(ThingView))]
+                public Task<Outcome<Thing>> PermissionGated(Guid tenantId) => throw new NotImplementedException();
+
                 [RequirePermission("items.write")]
                 [McpAccess(McpAccessClass.Bound, Model = "tenantId", Arg = "tenantId")]
                 [McpTool("permission.tenant", Description = "d", Mask = "Masked", View = typeof(ThingView))]

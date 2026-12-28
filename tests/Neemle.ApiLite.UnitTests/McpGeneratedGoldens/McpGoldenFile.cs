@@ -20,9 +20,10 @@ internal static class McpGoldenFile
         var kept = Path.Combine(LibraryTree.Root, ".dev-temp", "golden-actual");
         Directory.CreateDirectory(kept);
         File.WriteAllBytes(Path.Combine(kept, name), actual);
-        Assert.Fail(
-            $"{name}: {FirstDifference(Utf8.GetString(expected), generated)}\n"
-            + $"the generated text is in .dev-temp/golden-actual/{name}");
+        // Bytes that are not UTF-8 can decode to the text that was generated, which leaves no line to name.
+        var difference = FirstDifference(Utf8.GetString(expected), generated)
+            ?? "the bytes differ and the text does not";
+        Assert.Fail($"{name}: {difference}\nthe generated text is in .dev-temp/golden-actual/{name}");
     }
 
     internal static string? FirstDifference(string golden, string generated)
