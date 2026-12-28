@@ -1198,9 +1198,10 @@ public partial class GoldenHost
                     global::Neemle.ApiLite.OutcomeErrorKind.Validation,
                     __g10));
         }
-        if (!global::Neemle.ApiLite.McpArgs.TryScalarMap(__a, "fields", out var __k11, out var __g11))
+        var __k11 = global::Neemle.ApiLite.McpArgs.Str(__a, "origin");
+        if (!global::Neemle.ApiLite.McpArgs.TryScalarMap(__a, "fields", out var __k12, out var __g12))
         {
-            return global::Neemle.ApiLite.McpWire.ToolError(__id, __g11);
+            return global::Neemle.ApiLite.McpWire.ToolError(__id, __g12);
         }
         var __stage = global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetService<
             global::Neemle.ApiLite.IAdmissionStage>(__sp);
@@ -1223,7 +1224,8 @@ public partial class GoldenHost
             __k8,
             __k9,
             __k10!,
-            (global::Neemle.ApiLite.ConfiguredFieldMap?)__k11);
+            __k11,
+            (global::Neemle.ApiLite.ConfiguredFieldMap?)__k12);
 #pragma warning disable CS0436
         var __verr1 = global::Neemle.ApiLite.Validation.GeneratedValidation.Validate(__body1);
 #pragma warning restore CS0436
@@ -1244,6 +1246,15 @@ public partial class GoldenHost
                 global::Neemle.ApiLite.McpWire.BuildToolErrorEnvelope(
                     global::Neemle.ApiLite.OutcomeErrorKind.Validation,
                     __unsent1_0));
+        }
+        if (global::Neemle.ApiLite.McpArgs.Omitted(__a, false, "origin") is { } __omitted1_0)
+        {
+            return global::Neemle.ApiLite.McpWire.ToolError(
+                __id,
+                __omitted1_0,
+                global::Neemle.ApiLite.McpWire.BuildToolErrorEnvelope(
+                    global::Neemle.ApiLite.OutcomeErrorKind.Validation,
+                    __omitted1_0));
         }
         var __outcome = await new global::Golden.BodyTools().Put(__b0, __body1);
         if (__outcome.Error is { } __e)
@@ -3982,6 +3993,373 @@ public partial class GoldenHost
         return global::Neemle.ApiLite.McpWire.ToolText(__id, global::Golden.ThingView.Render(__v));
     }
 
+    private async global::System.Threading.Tasks.Task<string> SkipGatedTool(
+        global::System.IServiceProvider __sp,
+        global::Neemle.ApiLite.McpCaller __pat,
+        string __id,
+        global::System.Guid __uid,
+        global::System.Text.Json.JsonElement __a,
+        global::System.Threading.CancellationToken __ct)
+    {
+        if (__uid == global::System.Guid.Empty)
+        {
+            return await ApiLiteWrapperRefusedAsync(
+                __sp,
+                __uid,
+                "skip.gated",
+                __pat.UserId is not null
+                    && !global::System.Guid.TryParse(
+                        __pat.UserId,
+                        out var __subject) ? global::Neemle.ApiLite.McpWire.ToolError(
+                    __id,
+                    "the current user's identifier is not a GUID",
+                    global::Neemle.ApiLite.McpWire.BuildToolErrorEnvelope(
+                        global::Neemle.ApiLite.OutcomeErrorKind.Validation,
+                        "the current user's identifier is not a GUID")) : global::Neemle.ApiLite.McpWire.ToolError(
+                    __id,
+                    "Unauthorized",
+                    global::Neemle.ApiLite.McpWire.BuildToolErrorEnvelope(
+                        global::Neemle.ApiLite.OutcomeErrorKind.Forbidden,
+                        "Unauthorized")));
+        }
+        if (global::Neemle.ApiLite.McpArgs.OnlyEmpty(__a, "tenantId"))
+        {
+            return global::Neemle.ApiLite.McpWire.ToolError(
+                __id,
+                "tenantId is required",
+                global::Neemle.ApiLite.McpWire.BuildToolErrorEnvelope(
+                    global::Neemle.ApiLite.OutcomeErrorKind.Validation,
+                    "tenantId is required"));
+        }
+        var __k0 = global::Neemle.ApiLite.McpArgs.GidN(__a, "tenantId");
+        if (__k0 is not { } __b0)
+        {
+            return global::Neemle.ApiLite.McpWire.ToolError(
+                __id,
+                "tenantId must be a valid guid",
+                global::Neemle.ApiLite.McpWire.BuildToolErrorEnvelope(
+                    global::Neemle.ApiLite.OutcomeErrorKind.Validation,
+                    "tenantId must be a valid guid"));
+        }
+        var __t0 = global::System.Convert.ToString(__b0, global::System.Globalization.CultureInfo.InvariantCulture);
+        if (global::System.String.IsNullOrEmpty(__t0))
+        {
+            return global::Neemle.ApiLite.McpWire.ToolError(
+                __id,
+                "tenantId is required",
+                global::Neemle.ApiLite.McpWire.BuildToolErrorEnvelope(
+                    global::Neemle.ApiLite.OutcomeErrorKind.Validation,
+                    "tenantId is required"));
+        }
+        var __m0 = (global::System.Guid?)null;
+        if (!global::System.String.IsNullOrEmpty(__t0))
+        {
+            if (!global::System.Guid.TryParse(__t0, out var __v0) || __v0 == global::System.Guid.Empty)
+            {
+                return global::Neemle.ApiLite.McpWire.ToolError(
+                    __id,
+                    "tenantId must be a valid guid",
+                    global::Neemle.ApiLite.McpWire.BuildToolErrorEnvelope(
+                        global::Neemle.ApiLite.OutcomeErrorKind.Validation,
+                        "tenantId must be a valid guid"));
+            }
+            __m0 = __v0;
+        }
+        if (__m0 is not null)
+        {
+            var __acc0_0 = global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<
+                global::Golden.RootAccess>(__sp);
+            if (!await __acc0_0.TenantOwner(__uid, __m0.Value))
+            {
+                return global::Neemle.ApiLite.McpWire.ToolError(
+                    __id,
+                    "Forbidden",
+                    global::Neemle.ApiLite.McpWire.BuildToolErrorEnvelope(
+                        global::Neemle.ApiLite.OutcomeErrorKind.Forbidden,
+                        "Forbidden"));
+            }
+        }
+        var __stage = global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetService<
+            global::Neemle.ApiLite.IAdmissionStage>(__sp);
+        if (__stage is not null)
+        {
+            var __http = global::Neemle.ApiLite.AdmissionRefusal.ContextOf(__sp);
+            var __facts = global::Golden.Facts.Of(__http);
+            __facts.TenantId = __m0;
+            __facts.ScopeId = null;
+            __facts.OrgId = null;
+            __facts.ProjectId = null;
+            if (!await __stage.AdmitAsync(__http))
+            {
+                return global::Neemle.ApiLite.AdmissionRefusal.McpAnswer(__http, __id);
+            }
+        }
+        var __outcome = await new global::Golden.SkippedGateTools().SkippedGated(__b0);
+        if (__outcome.Error is { } __e)
+        {
+            return __e.Kind is global::Neemle.ApiLite.OutcomeErrorKind.NotFound or global::Neemle.ApiLite.OutcomeErrorKind.Forbidden ? global::Neemle.ApiLite.McpWire.ToolError(
+                __id,
+                "Masked") : global::Neemle.ApiLite.McpWire.ToolError(
+                __id,
+                __e.Message,
+                global::Neemle.ApiLite.McpWire.BuildToolErrorEnvelope(__e.Kind, __e.Message));
+        }
+        if (__outcome.Value is not { } __v)
+        {
+            return global::Neemle.ApiLite.McpWire.ToolError(__id, "Masked");
+        }
+        return global::Neemle.ApiLite.McpWire.ToolText(__id, global::Golden.ThingView.Render(__v));
+    }
+
+    private async global::System.Threading.Tasks.Task<string> SkipPermissionTool(
+        global::System.IServiceProvider __sp,
+        global::Neemle.ApiLite.McpCaller __pat,
+        string __id,
+        global::System.Guid __uid,
+        global::System.Text.Json.JsonElement __a,
+        global::System.Threading.CancellationToken __ct)
+    {
+        if (__uid == global::System.Guid.Empty)
+        {
+            return await ApiLiteWrapperRefusedAsync(
+                __sp,
+                __uid,
+                "skip.permission",
+                __pat.UserId is not null
+                    && !global::System.Guid.TryParse(
+                        __pat.UserId,
+                        out var __subject) ? global::Neemle.ApiLite.McpWire.ToolError(
+                    __id,
+                    "the current user's identifier is not a GUID",
+                    global::Neemle.ApiLite.McpWire.BuildToolErrorEnvelope(
+                        global::Neemle.ApiLite.OutcomeErrorKind.Validation,
+                        "the current user's identifier is not a GUID")) : global::Neemle.ApiLite.McpWire.ToolError(
+                    __id,
+                    "Unauthorized",
+                    global::Neemle.ApiLite.McpWire.BuildToolErrorEnvelope(
+                        global::Neemle.ApiLite.OutcomeErrorKind.Forbidden,
+                        "Unauthorized")));
+        }
+        if (global::Neemle.ApiLite.McpArgs.OnlyEmpty(__a, "scopeId"))
+        {
+            return global::Neemle.ApiLite.McpWire.ToolError(
+                __id,
+                "scopeId is required",
+                global::Neemle.ApiLite.McpWire.BuildToolErrorEnvelope(
+                    global::Neemle.ApiLite.OutcomeErrorKind.Validation,
+                    "scopeId is required"));
+        }
+        var __k0 = global::Neemle.ApiLite.McpArgs.GidN(__a, "scopeId");
+        if (__k0 is not { } __b0)
+        {
+            return global::Neemle.ApiLite.McpWire.ToolError(
+                __id,
+                "scopeId must be a valid guid",
+                global::Neemle.ApiLite.McpWire.BuildToolErrorEnvelope(
+                    global::Neemle.ApiLite.OutcomeErrorKind.Validation,
+                    "scopeId must be a valid guid"));
+        }
+        var __t0 = global::System.Convert.ToString(__b0, global::System.Globalization.CultureInfo.InvariantCulture);
+        if (global::System.String.IsNullOrEmpty(__t0))
+        {
+            return global::Neemle.ApiLite.McpWire.ToolError(
+                __id,
+                "scopeId is required",
+                global::Neemle.ApiLite.McpWire.BuildToolErrorEnvelope(
+                    global::Neemle.ApiLite.OutcomeErrorKind.Validation,
+                    "scopeId is required"));
+        }
+        var __m0 = (global::System.Guid?)null;
+        if (!global::System.String.IsNullOrEmpty(__t0))
+        {
+            if (!global::System.Guid.TryParse(__t0, out var __v0) || __v0 == global::System.Guid.Empty)
+            {
+                return global::Neemle.ApiLite.McpWire.ToolError(
+                    __id,
+                    "scopeId must be a valid guid",
+                    global::Neemle.ApiLite.McpWire.BuildToolErrorEnvelope(
+                        global::Neemle.ApiLite.OutcomeErrorKind.Validation,
+                        "scopeId must be a valid guid"));
+            }
+            __m0 = __v0;
+        }
+        var __p0_1 = (global::System.Guid?)null;
+        if (__m0 is not null)
+        {
+            var __acc0_0 = global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<
+                global::Golden.Access>(__sp);
+            __p0_1 = await __acc0_0.TenantOfScope(__m0.Value);
+            if (__p0_1 is null)
+            {
+                return global::Neemle.ApiLite.McpWire.ToolError(
+                    __id,
+                    "Forbidden",
+                    global::Neemle.ApiLite.McpWire.BuildToolErrorEnvelope(
+                        global::Neemle.ApiLite.OutcomeErrorKind.Forbidden,
+                        "Forbidden"));
+            }
+        }
+        var __stage = global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetService<
+            global::Neemle.ApiLite.IAdmissionStage>(__sp);
+        if (__stage is not null)
+        {
+            var __http = global::Neemle.ApiLite.AdmissionRefusal.ContextOf(__sp);
+            if (!await __stage.AdmitAsync(__http))
+            {
+                return global::Neemle.ApiLite.AdmissionRefusal.McpAnswer(__http, __id);
+            }
+        }
+        if (__p0_1 == global::System.Guid.Empty)
+        {
+            await global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<
+                global::Golden.DenialLog>(__sp)
+                .Record(
+                    __uid,
+                    "mcp.tool",
+                    global::System.Guid.Empty,
+                    "skip.permission",
+                    default,
+                    default,
+                    default!,
+                    default);
+            return global::Neemle.ApiLite.McpWire.ToolError(
+                __id,
+                "Forbidden",
+                global::Neemle.ApiLite.McpWire.BuildToolErrorEnvelope(
+                    global::Neemle.ApiLite.OutcomeErrorKind.Forbidden,
+                    "Forbidden"));
+        }
+        if (__p0_1 is not null)
+        {
+            var __granted0 = await global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<
+                global::Golden.RootAccess>(__sp)
+                .TenantPermission(__uid, __p0_1.Value, "items.write");
+            if (!__granted0)
+            {
+                return global::Neemle.ApiLite.McpWire.ToolError(
+                    __id,
+                    "Forbidden",
+                    global::Neemle.ApiLite.McpWire.BuildToolErrorEnvelope(
+                        global::Neemle.ApiLite.OutcomeErrorKind.Forbidden,
+                        "Forbidden"));
+            }
+        }
+        var __outcome = await new global::Golden.SkippedGateTools().SkippedPermission(__b0);
+        if (__outcome.Error is { } __e)
+        {
+            return __e.Kind is global::Neemle.ApiLite.OutcomeErrorKind.NotFound or global::Neemle.ApiLite.OutcomeErrorKind.Forbidden ? global::Neemle.ApiLite.McpWire.ToolError(
+                __id,
+                "Masked") : global::Neemle.ApiLite.McpWire.ToolError(
+                __id,
+                __e.Message,
+                global::Neemle.ApiLite.McpWire.BuildToolErrorEnvelope(__e.Kind, __e.Message));
+        }
+        if (__outcome.Value is not { } __v)
+        {
+            return global::Neemle.ApiLite.McpWire.ToolError(__id, "Masked");
+        }
+        return global::Neemle.ApiLite.McpWire.ToolText(__id, global::Golden.ThingView.Render(__v));
+    }
+
+    private async global::System.Threading.Tasks.Task<string> SkipScopeTool(
+        global::System.IServiceProvider __sp,
+        global::Neemle.ApiLite.McpCaller __pat,
+        string __id,
+        global::System.Guid __uid,
+        global::System.Text.Json.JsonElement __a,
+        global::System.Threading.CancellationToken __ct)
+    {
+        if (__uid == global::System.Guid.Empty)
+        {
+            return await ApiLiteWrapperRefusedAsync(
+                __sp,
+                __uid,
+                "skip.scope",
+                __pat.UserId is not null
+                    && !global::System.Guid.TryParse(
+                        __pat.UserId,
+                        out var __subject) ? global::Neemle.ApiLite.McpWire.ToolError(
+                    __id,
+                    "the current user's identifier is not a GUID",
+                    global::Neemle.ApiLite.McpWire.BuildToolErrorEnvelope(
+                        global::Neemle.ApiLite.OutcomeErrorKind.Validation,
+                        "the current user's identifier is not a GUID")) : global::Neemle.ApiLite.McpWire.ToolError(
+                    __id,
+                    "Unauthorized",
+                    global::Neemle.ApiLite.McpWire.BuildToolErrorEnvelope(
+                        global::Neemle.ApiLite.OutcomeErrorKind.Forbidden,
+                        "Unauthorized")));
+        }
+        if (global::Neemle.ApiLite.McpArgs.OnlyEmpty(__a, "scopeId"))
+        {
+            return global::Neemle.ApiLite.McpWire.ToolError(
+                __id,
+                "scopeId is required",
+                global::Neemle.ApiLite.McpWire.BuildToolErrorEnvelope(
+                    global::Neemle.ApiLite.OutcomeErrorKind.Validation,
+                    "scopeId is required"));
+        }
+        var __k0 = global::Neemle.ApiLite.McpArgs.GidN(__a, "scopeId");
+        if (__k0 is not { } __b0)
+        {
+            return global::Neemle.ApiLite.McpWire.ToolError(
+                __id,
+                "scopeId must be a valid guid",
+                global::Neemle.ApiLite.McpWire.BuildToolErrorEnvelope(
+                    global::Neemle.ApiLite.OutcomeErrorKind.Validation,
+                    "scopeId must be a valid guid"));
+        }
+        var __t0 = global::System.Convert.ToString(__b0, global::System.Globalization.CultureInfo.InvariantCulture);
+        if (global::System.String.IsNullOrEmpty(__t0))
+        {
+            return global::Neemle.ApiLite.McpWire.ToolError(
+                __id,
+                "scopeId is required",
+                global::Neemle.ApiLite.McpWire.BuildToolErrorEnvelope(
+                    global::Neemle.ApiLite.OutcomeErrorKind.Validation,
+                    "scopeId is required"));
+        }
+        var __m0 = (global::System.Guid?)null;
+        if (!global::System.String.IsNullOrEmpty(__t0))
+        {
+            if (!global::System.Guid.TryParse(__t0, out var __v0) || __v0 == global::System.Guid.Empty)
+            {
+                return global::Neemle.ApiLite.McpWire.ToolError(
+                    __id,
+                    "scopeId must be a valid guid",
+                    global::Neemle.ApiLite.McpWire.BuildToolErrorEnvelope(
+                        global::Neemle.ApiLite.OutcomeErrorKind.Validation,
+                        "scopeId must be a valid guid"));
+            }
+            __m0 = __v0;
+        }
+        var __stage = global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetService<
+            global::Neemle.ApiLite.IAdmissionStage>(__sp);
+        if (__stage is not null)
+        {
+            var __http = global::Neemle.ApiLite.AdmissionRefusal.ContextOf(__sp);
+            if (!await __stage.AdmitAsync(__http))
+            {
+                return global::Neemle.ApiLite.AdmissionRefusal.McpAnswer(__http, __id);
+            }
+        }
+        var __outcome = await new global::Golden.SkippedGateTools().SkippedScope(__b0);
+        if (__outcome.Error is { } __e)
+        {
+            return __e.Kind is global::Neemle.ApiLite.OutcomeErrorKind.NotFound or global::Neemle.ApiLite.OutcomeErrorKind.Forbidden ? global::Neemle.ApiLite.McpWire.ToolError(
+                __id,
+                "Masked") : global::Neemle.ApiLite.McpWire.ToolError(
+                __id,
+                __e.Message,
+                global::Neemle.ApiLite.McpWire.BuildToolErrorEnvelope(__e.Kind, __e.Message));
+        }
+        if (__outcome.Value is not { } __v)
+        {
+            return global::Neemle.ApiLite.McpWire.ToolError(__id, "Masked");
+        }
+        return global::Neemle.ApiLite.McpWire.ToolText(__id, global::Golden.ThingView.Render(__v));
+    }
+
     private async global::System.Threading.Tasks.Task<string> ThingStructuredTool(
         global::System.IServiceProvider __sp,
         global::Neemle.ApiLite.McpCaller __pat,
@@ -4522,7 +4900,7 @@ public partial class GoldenHost
         if (!global::Neemle.ApiLite.McpArgs.TryDeclaredMembers(
             __el,
             __path,
-            new string[] { "label", "order", "value", "marks" },
+            new string[] { "label", "order", "value", "marks", "source" },
             out __err))
         {
             return false;
@@ -4555,7 +4933,18 @@ public partial class GoldenHost
         {
             return false;
         }
-        __v = new global::Golden.Step(__m0, __b1, __m2, __m3);
+        if (global::Neemle.ApiLite.McpArgs.Omitted(__el, false, "source") is { } __omittedSource)
+        {
+            __err = __path + "." + __omittedSource;
+            return false;
+        }
+        if (!global::Neemle.ApiLite.McpArgs.TryReadable(__el, "source", "string", out __err))
+        {
+            __err = __path + "." + __err;
+            return false;
+        }
+        var __m4 = global::Neemle.ApiLite.McpArgs.Str(__el, "source");
+        __v = new global::Golden.Step(__m0, __b1, __m2, __m3, __m4);
         return true;
     }
 
@@ -4702,6 +5091,7 @@ public partial class GoldenHost
                 new("owner", "string", false, null, false, null),
                 new("due", "string", false, null, false, null),
                 new("steps", "array", false, null, false, null),
+                new("origin", "string", false, null, false, null, RequiredByTool: true),
                 new(
                     "fields",
                     "object",
@@ -4819,6 +5209,18 @@ public partial class GoldenHost
             "d",
             new global::Neemle.ApiLite.McpToolArgumentSpec[] { new("id", "string", true, null, false, null) }),
         new(
+            "skip.gated",
+            "d",
+            new global::Neemle.ApiLite.McpToolArgumentSpec[] { new("tenantId", "string", true, null, false, null) }),
+        new(
+            "skip.permission",
+            "d",
+            new global::Neemle.ApiLite.McpToolArgumentSpec[] { new("scopeId", "string", true, null, false, null) }),
+        new(
+            "skip.scope",
+            "d",
+            new global::Neemle.ApiLite.McpToolArgumentSpec[] { new("scopeId", "string", true, null, false, null) }),
+        new(
             "thing.structured",
             "a hand-written structured answer",
             new global::Neemle.ApiLite.McpToolArgumentSpec[] { new("id", "string", true, null, false, null) }),
@@ -4888,6 +5290,9 @@ public partial class GoldenHost
         "permission.tenant" => PermissionTenantTool(__sp, __pat, __id, __uid, __a, __ct),
         "report.read" => ReportReadTool(__sp, __pat, __id, __uid, __a, __ct),
         "resolved.tenant" => ResolvedTenantTool(__sp, __pat, __id, __uid, __a, __ct),
+        "skip.gated" => SkipGatedTool(__sp, __pat, __id, __uid, __a, __ct),
+        "skip.permission" => SkipPermissionTool(__sp, __pat, __id, __uid, __a, __ct),
+        "skip.scope" => SkipScopeTool(__sp, __pat, __id, __uid, __a, __ct),
         "thing.structured" => ThingStructuredTool(__sp, __pat, __id, __uid, __a, __ct),
         "unscoped.user" => UnscopedUserTool(__sp, __pat, __id, __uid, __a, __ct),
         "write.create" => WriteCreateTool(__sp, __pat, __id, __uid, __a, __ct),
