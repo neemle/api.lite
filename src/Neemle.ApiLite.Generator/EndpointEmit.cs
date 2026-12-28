@@ -53,8 +53,8 @@ internal static class EndpointEmit
     {
         var s = new List<CsStatement>();
         if (a.Authorize) s.AddRange(Authenticate(b, a));
-        s.Add(Admission(b));
         if (a.Authorize && a.Permission is { } permission) s.Add(PermissionCheck(b, a, permission));
+        s.Add(Admission(b));
         s.Add(Cs.Var("__c", New(Global(a.Controller), a.CtorDeps.Select(Service).ToArray())));
         s.AddRange(a.Bindings);
         s.Add(Invoke(b, a));
