@@ -44,11 +44,14 @@ public sealed class McpGeneratedGoldenTests
             "McpGolden", McpGoldenSource.Text, McpGoldenReferences.All(), uniqueName: false);
         Assert.Empty(compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
 
-        // ApiGenerator is run for its diagnostics too: it is the one that reports a model, gate or audit declaration
-        // that is dropped, which would leave its question out of the pinned wrappers without a word.
+        // The REST generator reports a model, gate or audit declaration that is dropped, which would leave its question
+        // out of the pinned wrappers without a word, and an [ApiParam] no surface reads: the fixture is a host that
+        // builds with it.
+        var rest = GeneratorCompileHarness.Run(compilation, new ApiGenerator());
+        Assert.Empty(rest.Diagnostics.Select(d => d.ToString()));
+
         var run = GeneratorCompileHarness.Run(
-            compilation, new McpToolGenerator(), new ValidationGenerator(), new JsonCodecGenerator(),
-            new ApiGenerator());
+            compilation, new McpToolGenerator(), new ValidationGenerator(), new JsonCodecGenerator());
 
         Assert.All(run.Result.Results, result => Assert.Null(result.Exception));
         Assert.Empty(run.Diagnostics.Select(d => d.ToString()));

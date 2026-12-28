@@ -153,6 +153,7 @@ internal static class McpGoldenSource
         """;
 
     private const string ArgumentTools = """
+            [ApiController]
             public sealed class ArgumentTools(IClock clock)
             {
                 [McpAccess(McpAccessClass.Unscoped, Reason = "argument matrix")]
@@ -245,6 +246,7 @@ internal static class McpGoldenSource
         """;
 
     private const string BodyTools = """
+            [ApiController]
             public sealed class BodyTools
             {
                 [McpAccess(McpAccessClass.Unscoped, Reason = "bodies")]
@@ -274,6 +276,7 @@ internal static class McpGoldenSource
                 public Task<Outcome<Thing>> Structured(Guid id) => throw new NotImplementedException();
             }
 
+            [ApiController]
             public sealed class CheckedTools
             {
                 [Get("find")]
