@@ -14,7 +14,14 @@ internal static class McpSseAccept
         && Ranges.Select(level => Named(ranges, level)).FirstOrDefault(named => named.Length > 0)?.Any(Admits) == true;
 
     private static MediaTypeHeaderValue[] Named(IList<MediaTypeHeaderValue> ranges, string level) =>
-        [.. ranges.Where(range => range.MediaType.Equals(level, StringComparison.OrdinalIgnoreCase))];
+        [.. ranges.Where(range =>
+            range.MediaType.Equals(level, StringComparison.OrdinalIgnoreCase) && range.Parameters.All(Matches))];
+
+    // The stream is sent with no media parameter, so a range that asks for one does not name it. q is the weight, not a
+    // media parameter, and a charset is let through.
+    private static bool Matches(NameValueHeaderValue parameter) =>
+        parameter.Name.Equals("q", StringComparison.OrdinalIgnoreCase)
+        || parameter.Name.Equals("charset", StringComparison.OrdinalIgnoreCase);
 
     private static bool Admits(MediaTypeHeaderValue range) =>
         NameValueHeaderValue.Find(range.Parameters, "q") is not { } q
