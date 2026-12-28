@@ -1034,7 +1034,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
                         is not { } part) return null;
                     parts.Add(Passed(field.Type, part));
                 }
-                var marked = MarkedSent(p.Name, fields, aliases);
+                var marked = MarkedSent(p.Name, fields, aliases).Take(0).ToArray();
                 callArgs.Add(ValidatedBody(
                     notes, c, p, tool, shape, callArgs.Count,
                     Gen.New(Gen.TypeOf(shape.ToDisplayString()), parts.ToArray()), bodyChecks,
