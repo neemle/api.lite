@@ -33,7 +33,7 @@ public sealed class ApiLiteAuthOptions
     {
         ArgumentNullException.ThrowIfNull(provider);
         foreach (var surface in Surfaces) surface.EnsureOpen();
-        foreach (var surface in Surfaces) surface.Add(provider, options);
+        foreach (var surface in Surfaces.Where(s => s.Surface != AuthSurface.Soap)) surface.Add(provider, options);
         return this;
     }
 
