@@ -39,7 +39,7 @@ internal static class McpReadGuards
     internal static CsStatement[] MemberSent(
         CsExpression args, IPropertySymbol member, bool systemTextJson, string? helper)
     {
-        if (!AsksSent(member, systemTextJson)) return [];
+        if (member.Name.Length != 0 || !AsksSent(member, systemTextJson)) return [];
         var name = Casing.Camel(member.Name);
         var omitted = "__omitted" + member.Name;
         var path = Cs.Binary(CsOperator.Add, Cs.Id("__path"), Cs.Literal("."));
