@@ -1,6 +1,6 @@
 name: ci
 
-# DO NOT MERGE. The first run of the APIL-74 FULL round 1 reviewer test, on the code without the fix for it (af572ddd),
+# DO NOT MERGE. The first run of the APIL-74 FULL round 2 reviewer test, on the code without the fix for it (4ebb84ac),
 # with --network none. This file replaces the workflow on the proof branch only.
 on:
   push:
@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 env:
-  UNFIXED_SHA: af572ddd3c494757575791deedd6abd033d50409
+  UNFIXED_SHA: 4ebb84ac89566cf60e51e07859eb6e5bc8109382
 
 jobs:
   proof:
@@ -34,7 +34,7 @@ jobs:
         run: |
           set -uo pipefail
           proof=0
-          filter='FullyQualifiedName~SseAcceptParameterAttackTests'
+          filter='FullyQualifiedName~SseAcceptCharsetAttackTests'
           if docker run --rm --network none --user "$(id -u):$(id -g)" -v "$PWD/unfixed:/src" apilite-proof \
             bash -c 'echo "routes: $(tail -n +2 /proc/net/route | wc -l)"
               dotnet test tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release --no-build \
