@@ -32,9 +32,9 @@ internal static class McpGoldenSource
             Reach = nameof(Golden.Access.ProjectReach), Parent = "orgId",
             ParentOf = nameof(Golden.Access.OrgOfProject))]
         [assembly: ApiLiteGate(typeof(Golden.OwnerAttribute), Model = "tenantId",
-            Method = nameof(Golden.Access.TenantOwner))]
+            Method = nameof(Golden.RootAccess.TenantOwner))]
         [assembly: ApiLiteGate(typeof(Golden.KeyedAttribute), Model = "tenantId",
-            Method = nameof(Golden.Access.TenantKeyed))]
+            Method = nameof(Golden.RootAccess.TenantKeyed))]
         [assembly: ApiLiteFacts(typeof(Golden.Facts))]
         [assembly: ApiLiteDenialAudit(typeof(Golden.DenialLog), nameof(Golden.DenialLog.Record))]
         [assembly: ApiLiteWriteAudit(typeof(Golden.WriteLog), nameof(Golden.WriteLog.Record))]
@@ -72,6 +72,9 @@ internal static class McpGoldenSource
                 public Task<bool> TenantPermission(Guid caller, Guid id, string permission) =>
                     throw new NotImplementedException();
                 public Task<Guid?> ResolveTenant(string kind, string idValue) => throw new NotImplementedException();
+                public Task<bool> TenantOwner(Guid caller, Guid id) => throw new NotImplementedException();
+                public Task<bool> TenantKeyed(Guid caller, Guid id, string key) =>
+                    throw new NotImplementedException();
             }
 
             public sealed class Access
@@ -81,9 +84,6 @@ internal static class McpGoldenSource
                 public Task<bool> OrgReach(Guid caller, string id) => throw new NotImplementedException();
                 public Task<bool> ProjectReach(Guid caller, int id) => throw new NotImplementedException();
                 public Task<string?> OrgOfProject(int id) => throw new NotImplementedException();
-                public Task<bool> TenantOwner(Guid caller, Guid id) => throw new NotImplementedException();
-                public Task<bool> TenantKeyed(Guid caller, Guid id, string key) =>
-                    throw new NotImplementedException();
             }
 
             public sealed class DenialLog
