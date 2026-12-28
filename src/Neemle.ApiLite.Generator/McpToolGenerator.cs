@@ -2122,7 +2122,7 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
             return clearable.SpecialType == SpecialType.System_Int32
                 ? new Binder("TryClearableInteger", "integer", true, true)
                 : clearable.ToDisplayString() == "System.Guid"
-                    ? new Binder("TryClearableGuid", "string", true, true)
+                    ? new Binder("GidN", "string", false, true)
                     : (Binder?)null;
 
         var optional = false;
