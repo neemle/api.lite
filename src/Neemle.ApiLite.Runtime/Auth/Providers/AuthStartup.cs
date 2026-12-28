@@ -20,7 +20,7 @@ internal static class AuthStartup
         .. TimeoutRefusals(auth),
         .. auth.Surfaces.SelectMany(
             s => Refusals(s, s.Surface == AuthSurface.Mcp ? "tools" : "actions", requirements(s.Surface))),
-        .. auth.Surfaces.SelectMany(s => SchemeRefusals(auth, s.Surface, requirements(s.Surface))),
+        .. auth.Surfaces.Where(s => s.Surface != AuthSurface.Grpc).SelectMany(s => SchemeRefusals(auth, s.Surface, requirements(s.Surface))),
     ];
 
     // The providers an action restricts its caller to, against what the surfaces register: every element is a provider
