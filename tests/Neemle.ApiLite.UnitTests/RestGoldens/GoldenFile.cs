@@ -20,10 +20,22 @@ internal static class GoldenFile
         if (Difference(expected, bytes) is not { } difference) return;
 
         var written = Path.Combine(AppContext.BaseDirectory, "RestGoldens.actual", name);
-        Directory.CreateDirectory(Path.GetDirectoryName(written)!);
-        File.WriteAllBytes(written, bytes);
-        Assert.Fail($"{name} differs from the committed golden file: {difference}\nThe whole actual text is in "
-            + written);
+        Assert.Fail($"{name} differs from the committed golden file: {difference}\n{Kept(written, bytes)}");
+    }
+
+    // A failure to write the actual text is told beside the difference and never replaces it.
+    private static string Kept(string file, byte[] bytes)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllBytes(file, bytes);
+            return "The whole actual text is in " + file;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return "The actual text could not be written: " + e.Message;
+        }
     }
 
     // Null when the bytes are equal, else the first differing line, its column and what both sides hold there.

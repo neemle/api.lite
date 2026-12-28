@@ -1,4 +1,3 @@
-using System.Reflection;
 using Microsoft.CodeAnalysis;
 using Neemle.ApiLite.Generator;
 
@@ -216,7 +215,7 @@ internal static class RestGoldenFixture
         }
         """;
 
-    internal sealed record Outputs(string Endpoints, string OpenApi);
+    internal sealed record Outputs(GeneratorCompileHarness.Outcome Run, string Endpoints, string OpenApi);
 
     private static readonly Lazy<Outputs> Built = new(Build);
 
@@ -236,19 +235,19 @@ internal static class RestGoldenFixture
                 ["build_property.ApiLiteUniqueViolationCatch"] = "catch (global::Golden.UniqueViolation)",
             }),
             new ApiGenerator(), new OpenApiGenerator(), new ValidationGenerator(), new JsonCodecGenerator());
-        EndpointRuntimeHarness.AssertNoErrors("generator", run.Diagnostics);
 
-        // Emitting proves that the pinned source compiles; the fragments of the document are read from the assembly.
-        var fragments = GeneratorCompileHarness.EmitAndLoad(run).GetTypes()
-            .Single(t => t.Name == "RestGoldenFixtureOpenApi");
+        // Both texts are read from the generated source and nothing is emitted here, so a change after which that
+        // source no longer compiles still shows its first differing line. That it compiles is a test of its own.
+        var fragments = run.Output.GetTypeByMetadataName("Neemle.ApiLite.Generated.RestGoldenFixtureOpenApi")!;
         string Constant(string name) =>
-            (string)fragments.GetField(name, BindingFlags.Public | BindingFlags.Static)!.GetRawConstantValue()!;
+            (string)fragments.GetMembers(name).OfType<IFieldSymbol>().Single().ConstantValue!;
 
         var document = OpenApiDocument.Compose(
             new OpenApiInfo("golden", "1"), Constant("Paths"), Constant("Schemas"),
-            [new OpenApiSecurityScheme("bearer", "http", "bearer")]);
+            // Two schemes, so that an action restricted to one of them reads differently from an unrestricted one.
+            [new OpenApiSecurityScheme("bearer", "http", "bearer"), new OpenApiSecurityScheme("key", "http", "basic")]);
         var endpoints = run.Output.SyntaxTrees
             .Single(t => t.FilePath.EndsWith(EndpointRuntimeHarness.EndpointsFile, StringComparison.Ordinal));
-        return new Outputs(endpoints.ToString(), document);
+        return new Outputs(run, endpoints.ToString(), document);
     }
 }

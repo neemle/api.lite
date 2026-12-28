@@ -16,6 +16,15 @@ public sealed class RestGoldenTests
     public void The_openapi_document_is_pinned() =>
         GoldenFile.Matches("OpenApi.golden", RestGoldenFixture.Output.OpenApi);
 
+    [Fact(DisplayName = "[APIL-215] the fixture has no generator error and its generated source compiles")]
+    public void The_fixture_builds()
+    {
+        var run = RestGoldenFixture.Output.Run;
+
+        EndpointRuntimeHarness.AssertNoErrors("generator", run.Diagnostics);
+        GeneratorCompileHarness.EmitAndLoad(run);
+    }
+
     [Theory(DisplayName = "[APIL-215] a mismatch names the first differing line and column and shows both sides")]
     [InlineData("a\nbcd\ne", "a\nbXd\ne", "line 2, column 2\ngolden: |bcd|\nactual: |bXd|")]
     [InlineData("a", "a\nb", "line 2, column 1\ngolden: (no such line)\nactual: |b|")]
