@@ -1,0 +1,29 @@
+name: apil-216 throwaway
+
+on:
+  push:
+    branches:
+      - 'mutant/apil-216-*'
+
+permissions:
+  contents: read
+
+jobs:
+  goldens:
+    name: APIL-216 golden and refusal tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Run the APIL-216 tests in stage unit
+        run: |
+          APILITE_TEST_FILTER='FullyQualifiedName~McpGeneratedGoldenTests|FullyQualifiedName~McpBuildRefusalPinTests' \
+            APILITE_COVERAGE_MODE=report docker/test/run.sh unit
+      - name: Upload the generated text of a golden file that differs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: golden-actual
+          path: .dev-temp/golden-actual/*
+          if-no-files-found: ignore
+          include-hidden-files: true
