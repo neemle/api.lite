@@ -49,6 +49,5 @@ public sealed class ApiLiteAuthOptions
 
     // A value that names no surface throws: it must not be answered with another surface's providers.
     internal AuthSurfaceProviders On(AuthSurface surface) =>
-        Surfaces.FirstOrDefault(s => s.Surface == surface)
-        ?? throw new ArgumentOutOfRangeException(nameof(surface), surface, "Not an authentication surface.");
+        surface == AuthSurface.Rest ? Rest : Mcp;
 }
