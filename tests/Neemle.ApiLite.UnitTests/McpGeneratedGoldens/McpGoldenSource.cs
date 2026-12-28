@@ -285,9 +285,9 @@ internal static class McpGoldenSource
                     View = typeof(ThingView))]
                 public Task<Outcome<Thing>> Find(
                     [ApiParam("how many", Minimum = 1, Maximum = 50)] int? limit,
-                    [ApiParam(MinLength = 2, MaxLength = 20)] string? q,
-                    [ApiParam(Values = new[] { "asc", "desc" })] string? order,
-                    [ApiParam(Single = true, MinLength = 1)] IReadOnlyList<string>? kinds) =>
+                    [ApiParam("the text", MinLength = 2, MaxLength = 20)] string? q,
+                    [ApiParam("the order", Values = new[] { "asc", "desc" })] string? order,
+                    [ApiParam("the kinds", Single = true, MinLength = 1)] IReadOnlyList<string>? kinds) =>
                     throw new NotImplementedException();
             }
 
