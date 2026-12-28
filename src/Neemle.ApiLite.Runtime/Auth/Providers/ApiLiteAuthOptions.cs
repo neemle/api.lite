@@ -2,15 +2,20 @@ namespace Neemle.ApiLite;
 
 public sealed class ApiLiteAuthOptions
 {
-    public ApiLiteAuthOptions()
-    {
-        Rest = new AuthSurfaceProviders(AuthSurface.Rest);
-        Mcp = new AuthSurfaceProviders(AuthSurface.Mcp);
-    }
+    public ApiLiteAuthOptions() => Surfaces = [Rest, Mcp, Grpc, Soap, WebSocket];
 
-    public AuthSurfaceProviders Rest { get; }
+    public AuthSurfaceProviders Rest { get; } = new(AuthSurface.Rest);
 
-    public AuthSurfaceProviders Mcp { get; }
+    public AuthSurfaceProviders Mcp { get; } = new(AuthSurface.Mcp);
+
+    public AuthSurfaceProviders Grpc { get; } = new(AuthSurface.Grpc);
+
+    public AuthSurfaceProviders Soap { get; } = new(AuthSurface.Soap);
+
+    public AuthSurfaceProviders WebSocket { get; } = new(AuthSurface.WebSocket);
+
+    // Every surface, in the order the start-up checks report them.
+    internal IReadOnlyList<AuthSurfaceProviders> Surfaces { get; }
 
     public TimeSpan ProviderTimeout { get; set; } = TimeSpan.FromSeconds(5);
 
@@ -27,23 +32,23 @@ public sealed class ApiLiteAuthOptions
     private ApiLiteAuthOptions Register(IAuthenticationProvider provider, AuthProviderOptions options)
     {
         ArgumentNullException.ThrowIfNull(provider);
-        Rest.EnsureOpen();
-        Mcp.EnsureOpen();
-        Rest.Add(provider, options);
-        Mcp.Add(provider, options);
+        foreach (var surface in Surfaces) surface.EnsureOpen();
+        foreach (var surface in Surfaces) surface.Add(provider, options);
         return this;
     }
 
     // The legacy rule: while no surface is configured at all (not by Use, UseRegisteredAuthenticator or None) a host's
-    // registered IAuthenticator serves both. As soon as one is configured the other does not inherit it.
-    internal bool LegacyApplies => Rest.State == AuthSurfaceState.NeverConfigured && Mcp.State == AuthSurfaceState.NeverConfigured;
+    // registered IAuthenticator serves every surface. As soon as one is configured no other inherits it.
+    internal bool LegacyApplies => Surfaces.All(s => s.State == AuthSurfaceState.NeverConfigured);
 
-    // Shows the host's authenticator as the provider "bearer" on both surfaces; neither surface becomes configured.
+    // Shows the host's authenticator as the provider "bearer" on every surface; no surface becomes configured.
     internal void SeedLegacy()
     {
-        Rest.AddLegacy();
-        Mcp.AddLegacy();
+        foreach (var surface in Surfaces) surface.AddLegacy();
     }
 
-    internal AuthSurfaceProviders On(AuthSurface surface) => surface == AuthSurface.Rest ? Rest : Mcp;
+    // A value that names no surface throws: it must not be answered with another surface's providers.
+    internal AuthSurfaceProviders On(AuthSurface surface) =>
+        Surfaces.FirstOrDefault(s => s.Surface == surface)
+        ?? throw new ArgumentOutOfRangeException(nameof(surface), surface, "Not an authentication surface.");
 }
