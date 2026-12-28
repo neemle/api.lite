@@ -91,13 +91,24 @@ public sealed class McpBuildRefusalPinTests
     public void A_refusal_is_the_pinned_id_and_message(string parameters, string message) =>
         AssertRefused(Source(parameters), "APILITE007", Where + message);
 
+    // Of two names bound twice, the first in ordinal order is reported, whatever the order of the parameters.
     [Theory(DisplayName = "[APIL-216] AC3 an argument name bound twice is refused with this APILITE009")]
-    [InlineData("Guid id, string? other", "Arguments = new[] { \"other = id\" }", "id, other")]
-    [InlineData("Guid id, Patch patch", "", "id, patch.Id")]
-    public void A_duplicate_argument_is_the_pinned_id_and_message(string parameters, string named, string slots) =>
+    [InlineData("Guid id, string? other", "Arguments = new[] { \"other = id\" }", "id", "id, other")]
+    [InlineData("Guid id, Patch patch", "", "id", "id, patch.Id")]
+    [InlineData(
+        "string? zulu, string? other, string? alpha, string? also",
+        "Arguments = new[] { \"other = zulu\", \"also = alpha\" }", "alpha", "alpha, also")]
+    public void A_duplicate_argument_is_the_pinned_id_and_message(
+        string parameters, string named, string argument, string slots) =>
         AssertRefused(
             Source(parameters, named), "APILITE009",
-            Where + "two parameters both bind the MCP argument 'id' (" + slots + TwiceTail);
+            Where + "two parameters both bind the MCP argument '" + argument + "' (" + slots + TwiceTail);
+
+    [Fact(DisplayName = "[APIL-216] AC3 a parameter that cannot be taken is refused before a name bound twice")]
+    public void A_binding_refusal_comes_before_the_duplicate_name() =>
+        AssertRefused(
+            Source("Guid id, string? other, System.Uri address", "Arguments = new[] { \"other = id\" }"),
+            "APILITE007", Where + "parameter 'address' is System.Uri" + Unbindable);
 
     private static void AssertRefused(string source, string id, string message)
     {
