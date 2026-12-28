@@ -201,7 +201,10 @@ timeout is not verified by a test.
   host's own should honour the token.
 - A revoked credential takes effect at the next request. That is every later incoming request. Webhook delivery makes
   none: it goes on until the application's authorization (the type's gate, the access asked of `IAuthorizer`) refuses
-  the stored caller.
+  the stored caller. An application that revokes a caller's access and wants delivery to stop at once removes that
+  caller's subscriptions itself, through `IMcpWebhookStore`: of `ListActiveAsync`, each whose `Caller.UserId` is the
+  revoked one, with `RemoveAsync`. Nothing more is attempted for a removed subscription; an attempt already in flight is
+  not cancelled, and no `terminated` message is sent.
 - A webhook refresh made while a message is being delivered keeps its own position only when it changes the cursor: the
   worker moves a position only from the one it read, in one step in the store, so a refresh that stores the same cursor
   does not stop a running delivery from advancing it. A refresh stores the cursor it sends; when it sends none, or its

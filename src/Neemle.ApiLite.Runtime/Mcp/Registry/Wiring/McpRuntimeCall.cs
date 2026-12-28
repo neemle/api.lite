@@ -4,9 +4,10 @@ internal static class McpRuntimeCall
 {
     internal const string FailedText = "Tool execution failed";
 
-    internal static async Task<string> Run(McpRuntimeTool tool, McpToolInvocation call)
+    internal static async Task<string> Run(
+        McpRuntimeTool tool, McpToolInvocation call, Func<McpToolInvocation, Task> unasked)
     {
-        if (await McpRegistryGate.RefusedAsync(tool, call) is { } refused) return refused;
+        if (await McpRegistryGate.RefusedAsync(tool, call, unasked) is { } refused) return refused;
         try
         {
             return await tool.Handler!(call with { Progress = McpProgressSink.For(call.Services) })

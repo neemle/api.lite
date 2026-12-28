@@ -19,6 +19,9 @@ public sealed partial class McpToolGenerator
 
     private const string AuthorizerType = "Neemle.ApiLite.IAuthorizer";
 
+    // The generated member a wrapper returns a refusal of its own through, where a denial audit is declared.
+    internal const string WrapperRefused = "ApiLiteWrapperRefusedAsync";
+
     // McpHost.RefusedTool, which the generator cannot reference; the tests of both surfaces of a refusal hold them equal.
     internal const string RefusedTool = "mcp.tool";
 
@@ -76,7 +79,7 @@ public sealed partial class McpToolGenerator
         // runtime nor ASP.NET and dependency injection (not a web host: nothing can serve it through MapApiLite) has
         // no stage to call, and nothing is emitted there.
         var admission = AdmitsRequests(input.Compilation) ? Admission(input) : [];
-        return new Gates(Authentication(input.Security), access, admission, permission);
+        return new Gates(Authentication(input), access, admission, permission);
     }
 
     private static bool RolesConflict(SecurityInputs input)
@@ -93,11 +96,19 @@ public sealed partial class McpToolGenerator
         ToolError(Cs.Literal(text), Envelope(ErrorKind("Forbidden"), Cs.Literal(text)));
 
     // A call whose caller is no user (McpCaller.UserId missing or not a Guid reaches the wrapper as Guid.Empty).
-    private CsStatement[] Authentication(ActionSecurity.Security security) =>
-        security.Authorize
-            ? [Guard(NoGuidUser(), Cs.Return(
-                Gen.Conditional(UnreadableSubject(), SubjectNotGuid(), Refusal(UnauthorizedText))))]
+    private CsStatement[] Authentication(SecurityInputs input) =>
+        input.Security.Authorize
+            ? [Guard(NoGuidUser(), Answered(
+                input, Gen.Conditional(UnreadableSubject(), SubjectNotGuid(), Refusal(UnauthorizedText))))]
             : [];
+
+    // The return of a refusal the wrapper makes itself, no check of the application asked. McpHost refuses a private
+    // tool before its wrapper, so what reaches one is a host that calls the tool itself, and a public tool that records
+    // its actor. With a declared denial audit the fact is handed to it first.
+    private static CsStatement Answered(SecurityInputs input, CsExpression refusal) => Cs.Return(
+        input.Declarations.Audit is null
+            ? refusal
+            : Cs.Await(Cs.Id(WrapperRefused).Call(Cs.Id(Scope), Cs.Id("__uid"), Cs.Literal(input.Tool), refusal)));
 
     private static CsExpression NoGuidUser() =>
         Cs.Binary(CsOperator.Equal, Cs.Id("__uid"), Gen.TypeRef("System.Guid").Member("Empty"));
@@ -112,9 +123,10 @@ public sealed partial class McpToolGenerator
 
     private CsExpression SubjectNotGuid() => Invalid(Cs.Literal(ValidationResponse.CurrentUserNotGuid));
 
-    private CsStatement[] SubjectRefusal(ActionSecurity.Security security, bool recordsActor) =>
-        !security.Authorize && recordsActor
-            ? [Guard(Cs.Binary(CsOperator.AndAlso, NoGuidUser(), UnreadableSubject()), Cs.Return(SubjectNotGuid()))]
+    private CsStatement[] SubjectRefusal(SecurityInputs input, bool recordsActor) =>
+        !input.Security.Authorize && recordsActor
+            ? [Guard(Cs.Binary(CsOperator.AndAlso, NoGuidUser(), UnreadableSubject()),
+                Answered(input, SubjectNotGuid()))]
             : [];
 
     private CsStatement ActorScope(ActionSecurity.Security security)

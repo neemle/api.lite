@@ -653,7 +653,8 @@ In this order, on both surfaces:
    `IAuthorizer` is asked about the subject text as sent. A public MCP tool opens no actor scope for a caller with no
    GUID user (anonymous, not a Guid or the empty Guid). A public tool that names `Audit` or `AuditDenial` records the
    actor, so with no GUID user it answers a subject that is not a Guid with the same tool error of kind `Validation`; an
-   anonymous caller is recorded as the empty Guid. In every refusal nothing runs and nothing is audited. On MCP
+   anonymous caller is recorded as the empty Guid. In every refusal nothing runs and no success row is written; what the
+   denial audit is handed is under **Refusals the library decides** below. On MCP
    the generated host refuses a private tool before it checks the call's arguments
    (`McpHost.RequiresAuthentication`), so such a caller learns nothing from an argument error. A host that serves MCP
    through its own endpoint (see below) checks arguments in its own order: it puts the same refusal before
@@ -728,8 +729,9 @@ none is named); the entity id must be a required Guid argument of the tool and t
 a `Guid` id, else `APILITE034` is reported, and a host that declares no denial audit service cannot file the row at all
 (`APILITE034` on a tool, `APILITE018` on an action). A tool that names several models asks the permission of each root
 and files a row for the root that refused, so no root it names is hidden from the audit; the call is refused unless
-every root passes. A model id that is the empty `Guid` is refused without asking, and files no row (nobody was denied
-the permission). Host contract: `IAuthorizer.HasPermissionAsync(userId, permission)` receives no model id, so an
+every root passes. The permission is asked of the root of a chain: a root id that is the empty `Guid` is refused without
+asking, and files no permission row (nobody was denied the permission). Where a `ParentOf` or a `Resolve` answered that
+id, the refusal is one the library decides (below). Host contract: `IAuthorizer.HasPermissionAsync(userId, permission)` receives no model id, so an
 authorizer that grants a permission grants it for every model; a check that depends on the model id is the `Permission`
 method of the root model. The user is handed to the authorizer as the authenticator spelt it (`McpCaller.UserId`), as on
 REST; a host that does not carry the caller as an `McpCaller` is handed the Guid's own spelling. A `[RequirePermission]`
@@ -776,17 +778,27 @@ denial audit:
   `[Authorize]` or `[RequirePermission]` tool, a tool with a `[CurrentUser]` parameter, or a tool added at run time
   whose access is not public;
 - a tool call whose non-nullable `[CurrentPat]` token is not there;
-- a call of a `[RequirePermission]` tool whose `Guid` model id is the empty Guid, as a `ParentOf` or a `Resolve` may
-  answer it: `Forbidden`, with no permission asked;
+- a call of a `[RequirePermission]` tool where the root of a chain has the empty Guid as its `Guid` id, as a `ParentOf`
+  or a `Resolve` may answer it: `Forbidden`, with no permission asked;
 - `events/poll`, `events/stream` or `events/subscribe` of an event type that needs a caller, by a caller with no GUID
   user id, and the end of an `events/stream` that such a caller opened before the type came to need one;
 - `events/subscribe` or `events/unsubscribe` of a registered event type, whatever its access, by a caller with no user
-  id at all (none, a blank one or the empty Guid): a subscription needs one.
+  id at all (none, a blank one or the empty Guid): a subscription needs one;
+- a permission of a tool or an event type added at run time in an application that registers no `IAuthorizer`:
+  `Forbidden`, with nobody asked;
+- a call with invalid arguments to a tool that the caller's list does not hold, answered as a refusal instead of an
+  argument error. The list may hold a tool back on an answer of the application's `IAuthorizer`; the refusal of the
+  call is still the library's. One the `IAdmissionStage` answers is the stage's and is not handed over;
+- a public tool that records its actor, called by a subject that is not a GUID;
+- a generated tool that a host's own endpoint calls itself, past `McpHost`, by a caller with no user id where the tool
+  needs one.
 
 The scheme and the no-user refusals of a tool call, and those of `events/subscribe` and `events/unsubscribe` with no
-user id at all, are decided before any check of the application is asked. The other refusals of an event type are not:
-the type's `Gate` and the `IAdmissionStage` are asked first, and a refusal of theirs is their own and is not handed over.
-The `[CurrentPat]` and empty model id refusals are decided after the tool's gates.
+user id at all, are decided before any check of the application is asked, and so are the two wrapper refusals: of a
+subject that is not a GUID and of a tool called past `McpHost`. The other refusals of an event type are not: the type's
+`Gate` and the `IAdmissionStage` are asked first, and a refusal of theirs is their own and is not handed over. The same
+holds for a tool added at run time with no `IAuthorizer`. The `[CurrentPat]` and empty root id refusals are decided after
+the tool's gates.
 
 With `[assembly: ApiLiteDenialAudit]` declared by the project of the `McpHost`, its method is awaited before the refusal
 is answered: `actor` is the caller's user id, the empty Guid when it has none; `entityType` is `mcp.tool` or
@@ -794,27 +806,22 @@ is answered: `actor` is the caller's user id, the empty Guid when it has none; `
 default. What to record, and whether to, is the service's. It is registered in the request's container, so it reads
 anything more about the caller from the request. An exception it throws is not caught, and nothing that was refused runs.
 At a re-check of an open `events/stream` the method is asked once; when it throws, the stream is still told it was
-revoked and ends, and the exception then leaves the request. The method is awaited to its end there also when the caller
-has left, so the request's services last as long as it runs.
+revoked and ends, and the exception then leaves the request. The stream waits for the method no longer than
+`McpOptions.ProgressWriteTimeout`; past that it is told that it was revoked. The method is awaited to its end all the
+same, also when the caller has left, so the request, its services and its stream slot last as long as it runs.
 
 Every generated `McpHost` of such a project needs the service, and `MapApiLite()` refuses to start without it, also when
 the host declares nothing that is refused this way: a tool or an event type added at run time can be. The refusals reach
 the service through `McpHost.ApiLiteRefused`, which the generated host overrides; a host that overrides it itself, or
-derives from a class that does, keeps that override. The `[CurrentPat]` and empty model id refusals are written into the
-generated tool and go to the declared service either way.
+derives from a class that does, keeps that override. The refusals that are written into the generated tool go to the
+declared service either way: `[CurrentPat]`, the empty root id, a subject that is not a GUID at a public tool, and a tool
+called past `McpHost`.
 
 No other refusal is handed over:
 
 - one that the application's own code answered, or failed to answer by throwing: a `Gate`, `IAuthorizer`,
   `IAdmissionStage`, a model's `Resolve`, `ParentOf` or gate question, a visibility hook. A denied permission of an
   action with `[AuditPermissionDenial]` is filed by that declaration;
-- a call with invalid arguments to a tool that the caller's list does not hold, answered as a refusal instead of an
-  argument error;
-- a public tool that records its actor, called by a subject that is not a GUID;
-- a generated tool that a host's own endpoint calls itself, past `McpHost`: only its `[CurrentPat]` and empty model id
-  refusals are handed over;
-- a permission of an event type added at run time in an application that registers no `IAuthorizer`: it is answered
-  `Forbidden` and not handed over;
 - a webhook subscription that ends at a delivery because the type or its checks no longer admit it: there is no request
   to ask the service in;
 - `events/subscribe` or `events/unsubscribe` with no user id of a name that no type has, and `events/unsubscribe` of a

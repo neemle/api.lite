@@ -192,9 +192,16 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         var code = Gen.Render(
             host.ContainingNamespace.DeclaredName(), Keyword(host.DeclaredAccessibility), host.Name, McpCallerType, B,
             tools, readers.OrderBy(x => x.Key, System.StringComparer.Ordinal).Select(x => x.Value).ToList(), entries,
-            schemas, c.GetTypeByMetadataName(McpArgumentsType) is not null);
+            schemas, c.GetTypeByMetadataName(McpArgumentsType) is not null, WrapperRecord(tools, declarations));
         spc.AddSource("ApiLite.McpTools.g.cs", code);
     }
+
+    // What the wrappers' own refusals are recorded with: nothing where no wrapper hands one over.
+    private static CsExpression? WrapperRecord(IReadOnlyList<Gen.Tool> tools, ModelDeclarations declarations) =>
+        tools.Any(t => t.HandsRefusal)
+            ? RefusalRecord(
+                declarations.Audit!, Cs.Id(Scope), Cs.Id("__uid"), Cs.Literal(RefusedTool), Cs.Id("__tool"))
+            : null;
 
     private Gen.Tool? Build(
         SourceProductionContext spc, Compilation c, Dictionary<SyntaxTree, SemanticModel> models,
@@ -1466,7 +1473,8 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
             slots, declarations, declaredPlan, tool);
         if (SecurityGates(security) is not { } gates) return null;
         var body = new List<CsStatement>(gates.Authentication);
-        body.AddRange(SubjectRefusal(security.Security, writeAudit is not null || denying.Length > 0));
+        var subject = SubjectRefusal(security, writeAudit is not null || denying.Length > 0);
+        body.AddRange(subject);
         if (B.ActorEnter.Length > 0) body.Add(ActorScope(security.Security));
         body.AddRange(bindings.SelectMany(x => x));
         body.AddRange(scopeEntries);
@@ -1495,7 +1503,8 @@ public sealed partial class McpToolGenerator : IIncrementalGenerator
         body.Add(Cs.Return(Wire.Member("ToolText").Call(new[] { Cs.Id("__id") }.Concat(resultArgs).ToArray())));
 
         foreach (var note in notes) spc.ReportDiagnostic(note);
-        return new Gen.Tool(tool, MethodName(tool), body);
+        var handsRefusal = declarations.Audit is not null && (gates.Authentication.Length > 0 || subject.Length > 0);
+        return new Gen.Tool(tool, MethodName(tool), body, handsRefusal);
     }
 
     private readonly record struct MemberHint(string? Hint);

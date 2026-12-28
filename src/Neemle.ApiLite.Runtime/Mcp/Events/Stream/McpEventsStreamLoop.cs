@@ -22,6 +22,9 @@ internal sealed class McpEventsStreamLoop(McpEventsStreamFeed feed, McpEventsStr
     // then leaves the request.
     private ExceptionDispatchInfo? unrecorded;
 
+    // The denial audit of a re-check. It runs in the request's scope, so the request lasts until it has returned.
+    private Task recorded = Task.CompletedTask;
+
     private long Quiet => Math.Max(wire.SentAt, beatFrom);
 
     internal async Task RunAsync(McpEventBatch first, CancellationToken stopping)
@@ -30,6 +33,7 @@ internal sealed class McpEventsStreamLoop(McpEventsStreamFeed feed, McpEventsStr
         if (!await wire.SendAsync(Active(cursor, first.Truncated))) return;
         feed.Passed(cursor);
         await McpStreamEnding.RunAsync(wire.Closed, stopping, ending => OpenAsync(first, ending), CompleteAsync);
+        await recorded;
         unrecorded?.Throw();
     }
 
@@ -158,12 +162,26 @@ internal sealed class McpEventsStreamLoop(McpEventsStreamFeed feed, McpEventsStr
                 return Task.CompletedTask;
             },
             ending).WaitAsync(ending);
-        if (unasked is not null) await RecordAsync(unasked);
+        if (unasked is not null) await RecordInTimeAsync(unasked);
         ending.ThrowIfCancellationRequested();
         return end is null ? await wire.SendAsync(frame) : await TerminateAsync(end);
     }
 
-    // The audit runs in the request's scope, so it is awaited to its end, also when the caller has left.
+    // The stream waits for the audit no longer than it waits for a blocked write, and then is told that it ends. A
+    // caller that leaves does not end the wait.
+    private async Task RecordInTimeAsync(McpToolInvocation refused)
+    {
+        recorded = RecordAsync(refused);
+        try
+        {
+            await recorded.WaitAsync(wire.Options.ProgressWriteTimeout, time);
+        }
+        catch (TimeoutException)
+        {
+            // RecordAsync keeps what the audit throws, so this is the wait's own end. RunAsync awaits the audit.
+        }
+    }
+
     private async Task RecordAsync(McpToolInvocation refused)
     {
         try

@@ -62,6 +62,8 @@ public abstract class McpHost
     internal Task HandRefusalAsync(McpToolInvocation call, string entityType) =>
         ApiLiteRefused(call.Services, McpVisibility.UserOf(call.Caller), entityType, call.Name);
 
+    private Task HandToolRefusalAsync(McpToolInvocation call) => HandRefusalAsync(call, RefusedTool);
+
     internal IReadOnlyList<McpToolSpec> BaseTools => Catalogue;
 
     internal IReadOnlyDictionary<string, McpGeneratedToolAccess> AccessRows => ToolAccess;
@@ -115,7 +117,7 @@ public abstract class McpHost
         var invocation = new McpToolInvocation(name, services, caller, id, arguments.Json, RequestAborted(services));
         var visible = new McpVisibleRequest(overlay, ToolAccess, caller, services, id);
         if (await RefusalAsync(declared, visible, invocation, runtime) is { } refusal) return refusal;
-        if (runtime is not null) return await McpRuntimeCall.Run(runtime, invocation);
+        if (runtime is not null) return await McpRuntimeCall.Run(runtime, invocation, HandToolRefusalAsync);
         return await (Dispatch(
                 name, services, caller, id, McpVisibility.UserOf(caller), arguments.Json, invocation.CancellationToken)
             ?? Task.FromResult(unknown.Answer(id, name)));
@@ -133,20 +135,21 @@ public abstract class McpHost
         // A caller of a provider the tool does not allow is answered as a call with no credential is.
         if (runtime is null && !McpVisibleTools.SchemePermits(visible.Rows, call))
         {
-            await HandRefusalAsync(call, RefusedTool);
+            await HandToolRefusalAsync(call);
             return McpGateAdapter.Unauthorized(call.RpcId);
         }
 
         if (McpVisibility.UserOf(call.Caller) == Guid.Empty
             && (McpRegistryGate.NeedsUser(runtime) || RequiresAuthentication(call.Name)))
         {
-            await HandRefusalAsync(call, RefusedTool);
+            await HandToolRefusalAsync(call);
             return McpGateAdapter.NoUser(call);
         }
 
         var invalid = declared.ValidateShape(call.Name, call.Arguments)
             ?? declared.ValidateValues(call.Name, call.Arguments);
-        if (await McpHiddenCall.RefusedAsync(visible, call, invalid is not null) is { } hidden) return hidden;
+        if (await McpHiddenCall.RefusedAsync(visible, call, invalid is not null, HandToolRefusalAsync) is { } hidden)
+            return hidden;
         return invalid is { } refused ? McpArgumentValidation.RefusedBeforeDispatch(call.RpcId, refused) : null;
     }
 }

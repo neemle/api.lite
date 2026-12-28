@@ -8,7 +8,7 @@ namespace Neemle.ApiLite.Generator;
 
 internal static class McpToolEmit
 {
-    internal sealed record Tool(string Name, string Method, IReadOnlyList<CsStatement> Body);
+    internal sealed record Tool(string Name, string Method, IReadOnlyList<CsStatement> Body, bool HandsRefusal);
 
     internal sealed record Reader(
         string Method, string Type, IReadOnlyList<CsStatement> Bindings, IReadOnlyList<CsExpression> Args,
@@ -29,7 +29,7 @@ internal static class McpToolEmit
     internal static string Render(
         string ns, string accessibility, string type, string patType, ApiLiteBindings b,
         IReadOnlyList<Tool> tools, IReadOnlyList<Reader> readers, IReadOnlyList<CsExpression> catalogue,
-        IReadOnlyList<Schema> schemas, bool typedArguments = false)
+        IReadOnlyList<Schema> schemas, bool typedArguments, CsExpression? wrapperRecord)
     {
         var cls = CsEmit.Document(ns).Class(type).Modifier(accessibility).Partial();
         foreach (var tool in tools)
@@ -41,6 +41,15 @@ internal static class McpToolEmit
                 .Parameter(Cs.Type(JsonElement), "__a")
                 .Parameter(Cs.Type(CancellationToken), "__ct")
                 .Body(tool.Body.ToArray()).End();
+
+        if (wrapperRecord is not null)
+            cls = cls.Method(Cs.Generic(Task, Cs.Type<string>()), McpToolGenerator.WrapperRefused)
+                .Private().Static().Async()
+                .Parameter(Cs.Type(ServiceProvider), "__sp")
+                .Parameter(Cs.Type(Guid), "__uid")
+                .Parameter(Cs.Type<string>(), "__tool")
+                .Parameter(Cs.Type<string>(), "__answer")
+                .Body(Cs.Statement(Cs.Await(wrapperRecord)), Cs.Return(Cs.Id("__answer"))).End();
 
         foreach (var reader in readers)
         {

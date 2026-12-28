@@ -423,7 +423,8 @@ The host class decides:
   not one.
 - `Catalogue`, `OutputSchemas`, `ToolAccess`, `RequiresAuthentication` and `Dispatch`: overridden by the code the
   generator writes for the class, together with the fields `ApiLiteCatalogue`, `ApiLiteOutputSchemas` and
-  `ApiLiteToolAccess` and the method `ApiLiteRegister`. A member of the host named like one of them does not build,
+  `ApiLiteToolAccess`, the method `ApiLiteRegister` and, where a wrapper hands a refusal of its own to the denial audit,
+  `ApiLiteWrapperRefusedAsync`. A member of the host named like one of them does not build,
   except a method overload with other parameters and an override of `Dispatch` (the codes are on the page
   [migrating to model declarations](migration-model-declaration.md#what-now-stops-a-build-that-passed)).
   The generated `Dispatch` is the overload that takes the request's `CancellationToken`; a class that overrides a
