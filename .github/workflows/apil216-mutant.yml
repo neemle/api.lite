@@ -1,0 +1,35 @@
+name: apil-216 throwaway
+
+on:
+  push:
+    branches:
+      - 'mutant/apil-216-*'
+
+permissions:
+  contents: read
+
+jobs:
+  goldens:
+    name: APIL-216 golden and refusal tests
+    runs-on: [self-hosted, hel1-small]
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: global.json
+      - name: Run the APIL-216 tests
+        run: |
+          dotnet test tests/Neemle.ApiLite.UnitTests/Neemle.ApiLite.UnitTests.csproj -c Release \
+            --filter 'FullyQualifiedName~McpGeneratedGoldenTests|FullyQualifiedName~McpBuildRefusalPinTests|FullyQualifiedName~McpCombinedGateCoverageTests' \
+            --logger 'console;verbosity=normal'
+      - name: Upload the generated text of a golden file that differs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: golden-actual
+          path: .dev-temp/golden-actual/*
+          if-no-files-found: ignore
+          include-hidden-files: true
