@@ -9,17 +9,43 @@ on:
 permissions:
   contents: read
 
-# One job per stage of docker/test/run.sh, in the order of docs/testing.md; each job runs that stage in Docker,
-# so no .NET SDK step or dotnet command runs on the runner. A job starts only when the one before it
-# passed (needs), so the first failing stage stops the run. The base image floats on its major version (the owner's
-# decision, the FROM line of docker/test/Dockerfile), so a run can resolve to a newer patch and every stage's log
-# starts with the SDK and runtimes it resolved to (the sdk-info step of docker/test/stage.sh). CI is set to "true" by
-# Actions, which gives the test image its stable name apilite-test:local.
+# One job per stage of docker/test/run.sh, in the order of docs/testing.md; each of those jobs runs its stage in
+# Docker on a GitHub-hosted ubuntu-latest runner, with no .NET SDK step and no dotnet command on the runner. A stage
+# job starts only when the one before it passed (needs), so the first failing stage stops the run. The base image
+# floats on its major version (the owner's decision, the FROM line of docker/test/Dockerfile), so a run can resolve to
+# a newer patch and every stage's log starts with the SDK and runtimes it resolved to (the sdk-info step of
+# docker/test/stage.sh). CI is set to "true" by Actions, which gives the test image its stable name
+# apilite-test:local.
 # The security stages (docs/testing.md "Security stages") are standalone: a job of them needs the stage whose artifact
 # or target it uses, not the one before it in this file, and none of them is part of `implemented` or `all` of run.sh.
 # Stages 3a, 4 and 5 (AI eval, base UI, UI) are N/A for this repository (docs/testing.md) and have no job. The coverage
 # gate runs inside the stages unit and integration, so it has no job of its own.
+# The job quick is not a stage: the strict build and the pack, run without Docker, with an SDK that setup-dotnet installs
+# for global.json, on the shared self-hosted runners (hel1-small), and on ubuntu-latest for a pull request from a fork.
+# It needs no job and no job needs it, so it reports a compile or packaging error while the stages wait for a runner. A
+# newer run of the same pull request cancels it, and only it. A push run is never cancelled: each pushed commit has a
+# concurrency group of its own. It uploads nothing and is no stage's evidence. The repository defines no style check, so
+# it runs none.
 jobs:
+  quick:
+    name: quick build and pack
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","hel1-small"]') || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    concurrency:
+      group: ci-quick-${{ github.event_name == 'push' && github.sha || github.ref }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: global.json
+      - name: Strict build
+        run: dotnet build Neemle.ApiLite.slnx -c Release -warnaserror
+      - name: Pack
+        run: dotnet pack src/Neemle.ApiLite/Neemle.ApiLite.csproj -c Release -o artifacts -m:1
+
   # Stage 1: the shell tests of the runner, the strict build and every test of tests/Neemle.ApiLite.UnitTests.
   unit:
     name: 1 unit
