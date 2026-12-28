@@ -68,7 +68,7 @@ public sealed partial class McpToolGenerator
         string parameter, ImmutableArray<IPropertySymbol> members,
         IReadOnlyDictionary<string, ImmutableArray<string>> aliases) =>
         members
-            .Where(member => McpReadGuards.AsksSent(member, !B.UsesJsonLite))
+            .Where(member => member.Name.Length == 0 && McpReadGuards.AsksSent(member, !B.UsesJsonLite))
             .Select(member => (
                 Casing.Camel(member.Name),
                 aliases.TryGetValue(parameter + "." + member.Name, out var spelt)
