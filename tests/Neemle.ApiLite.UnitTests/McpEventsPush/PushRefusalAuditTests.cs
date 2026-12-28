@@ -1,3 +1,4 @@
+using System.Threading.Channels;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static Neemle.ApiLite.Tests.PollWire;
@@ -61,26 +62,33 @@ public sealed class PushRefusalAuditTests
 
     [Fact(DisplayName = "[SEC][UC-045] [APIL-118] a caller that leaves while the denial audit is running does not end "
                         + "the request under it: the request and its services last until the audit has returned")]
-    public async Task A_slow_audit_is_awaited_through_a_disconnect()
+    public void A_slow_audit_is_awaited_through_a_disconnect() => OneThread.Run(async turns =>
     {
-        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var order = new List<string>();
+        var entered = new TaskCompletionSource();
+        var release = new TaskCompletionSource();
         using var rig = new PushRig();
-        Bind(rig, () =>
+        Bind(rig, async () =>
         {
             entered.SetResult();
-            return release.Task;
+            await release.Task;
+            order.Add("audit returned");
         });
         var call = await TightenedAsync(rig);
         await entered.Task.WaitAsync(McpListenRig.Detector);
+        var ended = call.Run.ContinueWith(
+            _ => order.Add("request ended"), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
 
         call.Lifetime.Disconnect();
-        await Assert.ThrowsAsync<TimeoutException>(() => call.Run.WaitAsync(TimeSpan.FromSeconds(1)));
-
+        turns.Settle();
         release.SetResult();
         await call.EndedAsync();
+        await ended;
+
+        Assert.Equal(["audit returned", "request ended"], order);
         Assert.Equal((0, 0), (rig.Streams.Count, rig.Budget.Taken));
-    }
+    });
 
     private static void Bind(PushRig rig, Func<Task> record) =>
         rig.Poll.Services.GetRequiredService<McpBaseCatalogue>().Bind(
@@ -102,5 +110,46 @@ public sealed class PushRefusalAuditTests
     {
         protected override Task ApiLiteRefused(
             IServiceProvider services, Guid actor, string entityType, string attempted) => record();
+    }
+
+    // The test and the request take turns on one thread: a continuation is queued and run in order. So once Settle
+    // returns, everything a disconnect set going has happened, and no clock is waited on to learn it.
+    private sealed class OneThread : SynchronizationContext
+    {
+        private readonly Channel<(SendOrPostCallback Run, object? State)> posted =
+            Channel.CreateUnbounded<(SendOrPostCallback, object?)>();
+
+        public override void Post(SendOrPostCallback d, object? state) => posted.Writer.TryWrite((d, state));
+
+        internal void Settle()
+        {
+            while (posted.Reader.TryRead(out var next)) next.Run(next.State);
+        }
+
+        internal static void Run(Func<OneThread, Task> test)
+        {
+            var held = Current;
+            var turns = new OneThread();
+            SetSynchronizationContext(turns);
+            try
+            {
+                using var detector = new CancellationTokenSource(McpListenRig.Detector);
+                var running = test(turns);
+                _ = running.ContinueWith(
+                    _ => turns.Post(static _ => { }, null), CancellationToken.None,
+                    TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+                while (!running.IsCompleted)
+                {
+                    turns.posted.Reader.WaitToReadAsync(detector.Token).AsTask().GetAwaiter().GetResult();
+                    turns.Settle();
+                }
+
+                running.GetAwaiter().GetResult();
+            }
+            finally
+            {
+                SetSynchronizationContext(held);
+            }
+        }
     }
 }
