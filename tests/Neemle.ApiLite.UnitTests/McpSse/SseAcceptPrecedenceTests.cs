@@ -30,6 +30,7 @@ public sealed class SseAcceptPrecedenceTests
     [InlineData("text/*, */*;q=0")]
     [InlineData("text/event-stream;q=0.1, */*;q=0")]
     [InlineData("text/event-stream;q=0, text/event-stream;q=0.5")]
+    [InlineData("text/event-stream;charset=\"UTF-8\", */*;q=0")]
     public void The_most_specific_range_allows(params string[] accept)
     {
         Assert.True(McpSseAccept.Allows(new StringValues(accept)));

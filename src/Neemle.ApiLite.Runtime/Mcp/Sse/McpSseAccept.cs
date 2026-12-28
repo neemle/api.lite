@@ -17,11 +17,12 @@ internal static class McpSseAccept
         [.. ranges.Where(range =>
             range.MediaType.Equals(level, StringComparison.OrdinalIgnoreCase) && range.Parameters.All(Matches))];
 
-    // The stream is sent with no media parameter, so a range that asks for one does not name it. q is the weight, not a
-    // media parameter, and a charset is let through.
+    // The stream is UTF-8 and has no other media parameter, so a range that asks for anything else does not name it.
+    // q is the weight, not a media parameter.
     private static bool Matches(NameValueHeaderValue parameter) =>
         parameter.Name.Equals("q", StringComparison.OrdinalIgnoreCase)
-        || parameter.Name.Equals("charset", StringComparison.OrdinalIgnoreCase);
+        || parameter.Name.Equals("charset", StringComparison.OrdinalIgnoreCase)
+        && HeaderUtilities.RemoveQuotes(parameter.Value).Equals("utf-8", StringComparison.OrdinalIgnoreCase);
 
     private static bool Admits(MediaTypeHeaderValue range) =>
         NameValueHeaderValue.Find(range.Parameters, "q") is not { } q
