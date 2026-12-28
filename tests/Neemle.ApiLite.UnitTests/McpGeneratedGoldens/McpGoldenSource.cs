@@ -128,7 +128,8 @@ internal static class McpGoldenSource
             public sealed record Mark(string Text, double? Weight, bool Done, Guid Ref);
 
             public sealed record Step(
-                [property: Required] string? Label, int Order, JsonLiteValue? Value, IReadOnlyList<Mark>? Marks);
+                [property: Required] string? Label, int Order, JsonLiteValue? Value, IReadOnlyList<Mark>? Marks,
+                [property: System.Text.Json.Serialization.JsonRequired] string? Source);
 
             public sealed record Plan(string Title, IReadOnlyList<Mark> Marks);
 
@@ -143,6 +144,7 @@ internal static class McpGoldenSource
                 Clearable<Guid> Owner,
                 DateTime? Due,
                 IReadOnlyList<Step>? Steps,
+                [property: System.Text.Json.Serialization.JsonRequired] string? Origin,
                 [property: McpConfiguredMap] ConfiguredFieldMap? Fields);
 
             public sealed record ExtraBody(
@@ -408,6 +410,25 @@ internal static class McpGoldenSource
                 [McpTool("write.nested", Description = "d", Mask = "Masked", View = typeof(ThingView),
                     StampFrom = "Item", Audit = "item moved")]
                 public Task<Outcome<Wrapped>> WriteNested(Guid tenantId) => throw new NotImplementedException();
+            }
+
+            [ApiController(SkipResourceGates = true)]
+            [Authorize]
+            public sealed class SkippedGateTools
+            {
+                [McpAccess(McpAccessClass.Bound, Model = "scopeId", Arg = "scopeId")]
+                [McpTool("skip.scope", Description = "d", Mask = "Masked", View = typeof(ThingView))]
+                public Task<Outcome<Thing>> SkippedScope(Guid scopeId) => throw new NotImplementedException();
+
+                [Owner]
+                [McpAccess(McpAccessClass.Bound, Model = "tenantId", Arg = "tenantId")]
+                [McpTool("skip.gated", Description = "d", Mask = "Masked", View = typeof(ThingView))]
+                public Task<Outcome<Thing>> SkippedGated(Guid tenantId) => throw new NotImplementedException();
+
+                [RequirePermission("items.write")]
+                [McpAccess(McpAccessClass.Bound, Model = "scopeId", Arg = "scopeId")]
+                [McpTool("skip.permission", Description = "d", Mask = "Masked", View = typeof(ThingView))]
+                public Task<Outcome<Thing>> SkippedPermission(Guid scopeId) => throw new NotImplementedException();
             }
 
             public sealed class OpenTools
